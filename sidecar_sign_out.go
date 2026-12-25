@@ -24,8 +24,9 @@ package sdk
 // this phone up again while the app still has the sign-in. It also goes on with what
 // an app's end cut short.
 //
-// ur daemon signs a computer out by itself (ur logout), so the calls here answer
-// SidecarSignOutNotHere for an app that is paired with it.
+// A computer signs out by its services' own call (sidecar_daemon_sign_out.go), and one
+// whose person runs ur by ur logout, so the calls here answer SidecarSignOutNotHere for
+// an app that is paired with a daemon.
 
 import (
 	"context"
@@ -60,8 +61,14 @@ const (
 	// this device started new and isn't let in again yet: it has nothing to leave with until then
 	SidecarSignOutStartOver = "sign_out_start_over"
 	SidecarSignOutFailed    = "sign_out_failed"
-	// no storage of that network was kept here
+	// the ur services on this computer don't answer, so nobody can say what is here
+	SidecarSignOutNoAnswer = "sign_out_no_answer"
+	// no such storage is kept here
 	SidecarKeptStorageAbsent = "kept_storage_absent"
+	// others use the old device's storage, so it stays
+	SidecarKeptStorageShared = "kept_storage_shared"
+	// the old device's storage can't be read now, so it stays
+	SidecarKeptStorageUnread = "kept_storage_unread"
 )
 
 // SidecarResult.Value of a sign-out that is done while something of the network
@@ -109,10 +116,41 @@ type SidecarSignOutStorageCallback interface {
 	Result(storage *SidecarSignOutStorage, err error)
 }
 
-// Storage that a sign-out left on this device because it couldn't be read.
+// Why a storage is kept beside the one in use, or without one
+// (SidecarKeptStorage.ReasonId, SidecarLeftStorage.ReasonId).
+const (
+	// a sign-out left it because it couldn't be read, and its keys are gone
+	SidecarKeptStorageSignOut = "sign_out"
+	// it is this device's from before it started over, and the new one has its own
+	SidecarKeptStorageStartOver = "start_over"
+	// its person signed out of the app alone, and finds it again after signing in
+	SidecarKeptStorageLeftSignedIn = "left_signed_in"
+)
+
+// Which storage a device goes on in after a start over (Sidecar.StorageStartId).
+const (
+	// nobody could let it into the old one, so it started its own beside it
+	SidecarStorageStartOwn = "own"
+	// another device holds the network's storage, and this one has joined it
+	SidecarStorageStartJoined = "joined"
+)
+
+// Storage on this device that the device in place doesn't use.
 type SidecarKeptStorage struct {
-	NetworkId *Id `json:"network_id"`
-	// when this device signed out, in ms since the epoch
+	// names it for KeptStorageContents and DeleteKeptStorageByKey, and never
+	// changes; not to show
+	Key       string `json:"key"`
+	NetworkId *Id    `json:"network_id"`
+	// SidecarKeptStorageSignOut or SidecarKeptStorageStartOver
+	ReasonId string `json:"reason"`
+	// the old device whose storage it is, nil for a sign-out's
+	OldSidecarId *Id `json:"old_sidecar_id"`
+	// a device kept here can open it again
+	CanUse bool `json:"can_use"`
+	// DeleteKeptStorageByKey takes it, once the person confirmed. One that a start
+	// over left takes its old device with it, and the page says what is in it first
+	CanDelete bool `json:"can_delete"`
+	// when this device signed out, or started over, in ms since the epoch
 	KeptAtMillis int64 `json:"kept_at_millis"`
 	// what its files take, 0 where that can't be told
 	ByteCount int64 `json:"byte_count"`
@@ -151,7 +189,11 @@ func newSidecarSignOutStorage(held *sidecar.SidecarLogoutStorage) *SidecarSignOu
 	return storage
 }
 
-var errSidecarSignOutNotHere = errors.New("ur daemon has this device's sidecar: ur logout signs it out")
+var (
+	errSidecarSignOutNotHere = errors.New("ur daemon has this device's sidecar: ur logout signs it out")
+	// SidecarSignOutNoAnswer: nothing is known, and nothing was changed that anybody could tell
+	errSidecarSignOutNoAnswer = errors.New("the ur services on this computer don't answer")
+)
 
 // The core of this Sidecar with its instance held open for one call, until done.
 func (self *Sidecar) signOutCore() (core *sidecar.Sidecar, done func(), err error) {
@@ -186,8 +228,14 @@ func newSidecarSignOutResult(err error) *SidecarResult {
 		code = SidecarSignOutNotEnrolled
 	case errors.Is(err, errSidecarSignOutNotHere):
 		code = SidecarSignOutNotHere
+	case errors.Is(err, errSidecarSignOutNoAnswer):
+		code = SidecarSignOutNoAnswer
 	case errors.Is(err, sidecar.ErrSidecarNoKeptStorage):
 		code = SidecarKeptStorageAbsent
+	case errors.Is(err, sidecar.ErrSidecarKeptStorageShared):
+		code = SidecarKeptStorageShared
+	case errors.Is(err, sidecar.ErrSidecarKeptStorageUnread):
+		code = SidecarKeptStorageUnread
 	case errors.Is(err, sidecar.ErrSidecarStoreLocked):
 		code = SidecarSignOutLocked
 	case errors.Is(err, sidecar.ErrSidecarStartOverPending):
@@ -200,6 +248,17 @@ func newSidecarSignOutResult(err error) *SidecarResult {
 
 // Reads what a sign-out would do to the storage here, and changes nothing.
 func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
+	self.readStorage(callback, func(ctx context.Context, core *sidecar.Sidecar) (*sidecar.SidecarLogoutStorage, error) {
+		held, err := core.LogoutStorage(ctx)
+		if errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+			// not in the network yet, or its enrollment was cut off: a sign-out loses no storage
+			return &sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageNone}, nil
+		}
+		return held, err
+	})
+}
+
+func (self *Sidecar) readStorage(callback SidecarSignOutStorageCallback, read func(ctx context.Context, core *sidecar.Sidecar) (*sidecar.SidecarLogoutStorage, error)) {
 	go func() {
 		storage, err := traceWithReturnError(func() (*SidecarSignOutStorage, error) {
 			core, done, err := self.signOutCore()
@@ -207,7 +266,7 @@ func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
 				return nil, err
 			}
 			defer done()
-			held, err := core.LogoutStorage(self.ctx)
+			held, err := read(self.ctx, core)
 			if err != nil {
 				return nil, err
 			}
@@ -227,16 +286,34 @@ func (self *Sidecar) SignOutStorage(callback SidecarSignOutStorageCallback) {
 // Signs this device out of its network and erases the network from it: its keys,
 // what its agents worked on here, and its storage where deleteStorage is the
 // person's yes to that. keepUnreadableStorage is their yes to leaving storage here
-// that can't be read. Neither stands for the other. SidecarAppHost.SignOut's alone.
-func (self *Sidecar) signOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
+// that can't be read. Neither stands for the other. networkId is the network of the
+// app's sign-in: where this device never got into it, what its cut-off enrollment
+// left goes. SidecarAppHost.SignOut's alone.
+func (self *Sidecar) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
 	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
+		// the zero Id for one that doesn't parse, which names none
+		signedInId, _ := sidecar.ParseId(networkId)
 		return core.LogoutWith(ctx, &sidecar.SidecarLogoutArgs{
+			NetworkId:     signedInId,
 			DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage, Origin: sidecar.SidecarActConfirmed,
 		})
 	})
 }
 
-// The storage that sign-outs left on this device, of networks it is in no more.
+// Which storage this device goes on in after it started over: SidecarStorageStartOwn or
+// SidecarStorageStartJoined, and "" where it never did, goes on in the old one, or it
+// isn't certain, when the page says nothing. A daemon's is as of its last status.
+func (self *Sidecar) StorageStartId() string {
+	core, remote := self.viewBackends()
+	if core == nil {
+		row, _ := sidecarNetworkRowOf(remote)
+		return row.StorageStart
+	}
+	return string(core.StorageStart())
+}
+
+// The storage that sign-outs and start overs left in this person's state on this
+// device. What other people left is SidecarAppHost.LeftStorage's.
 func (self *Sidecar) KeptStorage() *SidecarKeptStorageList {
 	list := &SidecarKeptStorageList{exportedList: *newExportedList[*SidecarKeptStorage]()}
 	core, _ := self.viewBackends()
@@ -244,19 +321,41 @@ func (self *Sidecar) KeptStorage() *SidecarKeptStorageList {
 		return list
 	}
 	for _, kept := range core.KeptStorage() {
-		list.addAll(&SidecarKeptStorage{NetworkId: newSidecarSignOutId(kept.NetworkId), KeptAtMillis: kept.KeptAtMs, ByteCount: kept.ByteCount})
+		list.addAll(&SidecarKeptStorage{
+			Key: kept.Key, NetworkId: newSidecarSignOutId(kept.NetworkId), ReasonId: string(kept.Reason), OldSidecarId: newSidecarSignOutId(kept.OldSidecarId),
+			CanUse: kept.CanUse, CanDelete: true, KeptAtMillis: kept.KeptAtMs, ByteCount: kept.ByteCount,
+		})
 	}
 	return list
 }
 
-// Deletes the kept storage of networkId for good, once the person confirmed it in
-// the app.
+// Deletes the storage that a sign-out from networkId left, for good, once the person
+// confirmed it in the app. Storage that a device here uses is never taken.
 func (self *Sidecar) DeleteKeptStorage(networkId *Id, callback SidecarResultCallback) {
 	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
 		if networkId == nil {
 			return sidecar.ErrSidecarNoKeptStorage
 		}
 		return core.DeleteKeptStorage(ctx, sidecar.Id(networkId.id), sidecar.SidecarActConfirmed, false)
+	})
+}
+
+// What is in the storage that KeptStorage lists as key, and who else uses it, for the
+// page to say before the person decides. SidecarSignOutStorageUnknown for one that a
+// sign-out left, whose keys are gone.
+func (self *Sidecar) KeptStorageContents(key string, callback SidecarSignOutStorageCallback) {
+	self.readStorage(callback, func(ctx context.Context, core *sidecar.Sidecar) (*sidecar.SidecarLogoutStorage, error) {
+		return core.KeptStorageContents(ctx, key)
+	})
+}
+
+// Deletes the storage that KeptStorage lists as key, for good, once the person
+// confirmed it in the app. An old device's goes with that device, and only while
+// nobody else uses it: SidecarKeptStorageShared and SidecarKeptStorageUnread say why
+// it stays.
+func (self *Sidecar) DeleteKeptStorageByKey(key string, callback SidecarResultCallback) {
+	self.signOutAct(callback, func(ctx context.Context, core *sidecar.Sidecar) error {
+		return core.DeleteKeptStorageByKey(ctx, key, sidecar.SidecarActConfirmed, false)
 	})
 }
 

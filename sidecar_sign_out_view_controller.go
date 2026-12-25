@@ -92,12 +92,14 @@ type sidecarSignOutRead struct {
 
 // The device that is to be signed out. Safe for concurrent use.
 type sidecarSignOutSource interface {
-	// whether it is in a network
+	// whether it is in a network, or keeps what the person stored in one
 	enrolled() bool
 	// reads what a sign-out would take. An error is one of the storage: without its
 	// answer nobody signs out
 	read(ctx context.Context) (*sidecarSignOutRead, error)
 	signOut(ctx context.Context, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error)
+	// the question is answered: the app may sign the person out of itself from now on
+	answered()
 }
 
 type SidecarSignOutListener interface {
@@ -231,7 +233,7 @@ func (self *SidecarSignOutViewController) Cancel() {
 func (self *SidecarSignOutViewController) read() {
 	if !self.source.enrolled() {
 		self.reads.drop()
-		self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
+		self.done()
 		return
 	}
 	now := self.current()
@@ -271,6 +273,12 @@ func (self *SidecarSignOutViewController) speakUp() {
 	if self.current().quiet {
 		self.change(func(state *sidecarSignOutState) { state.quiet = false })
 	}
+}
+
+// The one way to Done. The app hears it after its host does, or it would be sent back to the question.
+func (self *SidecarSignOutViewController) done() {
+	self.source.answered()
+	self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
 }
 
 func (self *SidecarSignOutViewController) show(state sidecarSignOutState) {
@@ -331,7 +339,7 @@ func (self *SidecarSignOutViewController) LeaveStorageAndSignOut(version int64) 
 func (self *SidecarSignOutViewController) SignOutAndLeave(version int64) {
 	for _, stepId := range []string{SidecarSignOutStepShared, SidecarSignOutStepMoving, SidecarSignOutStepFailed} {
 		self.answer(version, stepId, func(state *sidecarSignOutState) {
-			self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
+			self.done()
 		})
 	}
 }
@@ -362,7 +370,7 @@ func (self *SidecarSignOutViewController) signOut(state *sidecarSignOutState, de
 		}
 		switch {
 		case result.Ok, result.Code == SidecarSignOutNotEnrolled:
-			self.show(sidecarSignOutState{stepId: SidecarSignOutStepDone})
+			self.done()
 		case result.Code == SidecarSignOutAsksOwn, result.Code == SidecarSignOutAsksShared, result.Code == SidecarSignOutAsksUnknown:
 			// the storage isn't what the person was asked about any more, or what let this go unasked
 			self.onlyIfLost = false

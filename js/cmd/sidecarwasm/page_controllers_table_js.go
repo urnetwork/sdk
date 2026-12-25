@@ -651,6 +651,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"confirmModel":     {{"version", pageControllerArgInteger}},
 			"dismissNotice":    nil,
 			"firstPassTold":    {{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
+			"goOn":             {{"words", pageControllerArgText}},
 			"openCompact":      nil,
 			"queue":            nil,
 			"retry":            nil,
@@ -692,6 +693,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.DismissNotice()
 					case "firstPassTold":
 						controller.FirstPassTold(args.text("agent_id"), args.text("run_id"))
+					case "goOn":
+						controller.GoOn(args.text("words"))
 					case "openCompact":
 						controller.OpenCompact()
 					case "queue":
