@@ -82,7 +82,6 @@ func TestSidecarBotRunHoldsForATier(t *testing.T) {
 			settings.NetworkTiers = []sidecar.ModelTier{sidecar.ModelTierEnterprise}
 		}, hold: SidecarBotHoldTeamTierOff},
 		{change: func(settings *sidecar.InferModelsSettings) { settings.McpReadRule = sidecar.ComputeModelRuleTier }, hold: SidecarBotHoldTierOff},
-		{change: func(settings *sidecar.InferModelsSettings) { settings.McpReadRule = sidecarModelRuleTeeOnly }, hold: SidecarBotHoldTierOff},
 	} {
 		models := testCoreModels(func(settings *sidecar.InferModelsSettings, listing *sidecar.InferModelsListing) {
 			test.change(settings)

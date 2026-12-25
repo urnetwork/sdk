@@ -9,7 +9,7 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 	controllers := map[string][]string{
 		"ComputePlans": {
 			"OpenEnclave", "SetEnclaveName", "SetEnclaveShape", "ChooseSeller", "SetReserve", "ChooseEnclave",
-			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "DisclosureShown", "GetSnapshot",
+			"SearchSellers", "MoreSellers", "SavedState", "RestoreState", "GetSnapshot",
 			"GetSnapshotSince", "AddListener", "SetBuild", "SetGuest", "SetProStore", "SetProRenewal", "Open", "OpenPlan", "OpenRequest", "Choose",
 			"SetCredits", "SetMethod", "Dismiss", "Refresh", "Proceed", "PayAgain", "StoreProduct", "StoreSubscription",
 			"ReportPurchase", "TakeHandoff", "HandoffDone", "SetSuggestion", "AdvanceSuggestion",
@@ -21,10 +21,10 @@ func TestSidecarComputeAndModelBindings(t *testing.T) {
 		"ModelPicker": {
 			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "SetTask", "SetShowAll", "SetQuery", "LoadOlder",
 			"ToggleDetail", "OpenCombination", "CloseCombination", "ClearError", "Pick", "ConfirmPick", "CancelPick",
-			"SetTeeOnly", "SetAnySeller", "SetAlternate", "Download", "Remove",
+			"SetAnySeller", "SetAlternate", "Download", "Remove",
 		},
 		"ModelSettings": {
-			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetDefault", "SetTeeOnly",
+			"GetSnapshot", "GetSnapshotSince", "AddListener", "Refresh", "ClearError", "SetDefault",
 			"SetCacheLonger", "SetResidencyRule", "SetResidencyPlace", "CancelResidency", "SaveResidency",
 			"EditAllowed", "CancelAllowed", "SetAllowed", "SetAllowedQuery", "LoadMoreAllowed", "SaveAllowed", "AllowEvery",
 			"OpenReset", "CancelReset", "ConfirmReset", "OpenExits", "CloseExits", "ChooseExit",

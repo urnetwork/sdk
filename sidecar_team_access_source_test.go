@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -122,6 +123,39 @@ func TestSidecarTeamAccessTakesNoUnknownAnswer(t *testing.T) {
 		remote := sidecarTeamAccessError(&sidecarControlError{Message: "team.access: " + err.Error()})
 		if code := sidecarTeamErrorOf(refused).code; code != want || want != SidecarTeamErrorFailed && sidecarTeamErrorOf(remote).code != want {
 			t.Errorf("%v is %q here and %q from a daemon, want %q", err, code, sidecarTeamErrorOf(remote).code, want)
+		}
+	}
+}
+
+// A save of the rules that nobody answered may have been made. One that was refused, or that no daemon was there to take,
+// was not, and a plan saves nothing.
+func TestSidecarTeamRulesSaveWithoutAnAnswerIsUnknown(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	source := &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}
+	for _, each := range []struct {
+		err  error
+		want string
+	}{
+		{err: context.DeadlineExceeded, want: SidecarTeamErrorUnknown},
+		{err: errSidecarRemoteOffline, want: SidecarTeamErrorUnknown},
+		{err: errSidecarRemoteClosed, want: SidecarTeamErrorUnknown},
+		{err: &sidecarControlError{Message: "team.rules.save: " + context.DeadlineExceeded.Error()}, want: SidecarTeamErrorUnknown},
+		{err: errSidecarRemoteNotSent, want: SidecarTeamErrorFailed},
+		{err: sidecar.ErrAclSaveStale, want: SidecarTeamErrorChanged},
+	} {
+		core.err = fmt.Errorf("save: %w", each.err)
+		for name, err := range map[string]error{
+			"the rules": source.saveRules(t.Context(), nil, nil, "ab"), "the switch": source.saveOwnSessions(t.Context(), true, "ab"),
+		} {
+			if code := sidecarTeamErrorOf(err).code; err == nil || code != each.want {
+				t.Errorf("%s: %v is %q, want %q", name, each.err, code, each.want)
+			}
+		}
+		if _, err := source.planRules(t.Context(), nil, nil); err == nil || sidecarTeamErrorOf(err).code == SidecarTeamErrorUnknown {
+			t.Errorf("a plan: %v is %v", each.err, err)
 		}
 	}
 }

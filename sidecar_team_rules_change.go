@@ -10,6 +10,10 @@ package sdk
 //     the save adds and takes out, as the policy writes them. The save names that
 //     plan, so a policy that changed meanwhile is not written over: StateId is then
 //     SidecarTeamRulesStepChanged, and the person asks for the change again.
+//   - A save can end without an answer, at a time limit or as the daemon goes. ErrorId is
+//     then SidecarTeamErrorUnknown, since the policy may have it. The policy is read
+//     again before the next save, and what it has of the draft leaves the draft, so that
+//     no rule is added twice.
 //   - The person's own edits of the rules (sidecar_team_rules_draft.go) are one
 //     change: every rule before and after, who gains and who loses what, and what to
 //     think of twice. A warning that is Hard takes a yes of its own (Understood).
@@ -116,8 +120,9 @@ const (
 )
 
 // Why a change can't be saved here (SidecarTeamRulesChange.ErrorId), beside
-// SidecarTeamErrorRole, SidecarTeamErrorPresence and SidecarTeamErrorFailed: this
-// device writes nothing of the network's config.
+// SidecarTeamErrorRole, SidecarTeamErrorPresence, SidecarTeamErrorFailed and, for a save
+// that ended without an answer, SidecarTeamErrorUnknown: this device writes nothing of
+// the network's config.
 const SidecarTeamRulesErrorDevice = "not_config_writer"
 
 // The switch for people's own Bot sessions.
@@ -354,6 +359,8 @@ type sidecarTeamRulesWriter interface {
 	// works out edits, with the members behind the addresses that they name
 	planRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string) (*sidecarTeamRulesPlan, error)
 	saveRules(ctx context.Context, edits []*sidecarTeamRulesEdit, members map[string]string, digest string) error
+	// the policy now, which says what became of a save without an answer
+	access(ctx context.Context) (*sidecarTeamAccess, error)
 
 	// what a field of a rule takes without a name of the Team's, an entry as the
 	// policy writes it or why it can't stand there, and why no policy takes a rule,
@@ -374,10 +381,14 @@ type sidecarTeamRulesChangeState struct {
 	// why the person's unlock did not work
 	presenceId string
 	// the draft it was worked out from, and the edits as they were sent
-	draft      *sidecarTeamRulesDraft
-	edits      []*sidecarTeamRulesEdit
+	draft *sidecarTeamRulesDraft
+	edits []*sidecarTeamRulesEdit
+	// the policy as it was worked out from it
+	before     *sidecarTeamAccess
 	understood bool
 	save       func(ctx context.Context, digest string) error
+	// what was saved of the draft, once it was confirmed
+	saved *sidecarTeamRulesSave
 	// as it is drawn
 	shown *SidecarTeamRulesChange
 }
@@ -392,11 +403,17 @@ func (self *sidecarTeamRulesChangeState) canConfirm() bool {
 
 // What of the draft it puts into the policy: nothing for a change that comes from none.
 func (self *sidecarTeamRulesChangeState) saves() *sidecarTeamRulesSave {
-	save := &sidecarTeamRulesSave{}
+	save := &sidecarTeamRulesSave{before: self.before}
 	if !self.draft.empty() {
 		save.edits, save.texts = self.draft.edits, self.plan.texts
 	}
 	return save
+}
+
+// Whether a save that ended without an answer was made after all, as access has it.
+func (self *sidecarTeamRulesChangeState) turnedOutMade(access *sidecarTeamAccess) bool {
+	return self.step == SidecarTeamRulesStepFailed && self.saved != nil && sidecarTeamRulesMayBeMade(self.errorId) &&
+		len(self.saved.edits) != 0 && len(self.saved.madeIn(access)) == len(self.saved.edits)
 }
 
 func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
@@ -579,12 +596,21 @@ func (self *sidecarTeamRulesChanger[S]) redraft(state *S, draft *sidecarTeamRule
 	}
 }
 
-// Takes up the person's draft as it is kept, once it is known who they are.
+// Takes up the person's draft as it is kept, once it is known who they are, without what
+// the policy has of a save that no answer came of.
 func (self *sidecarTeamRulesChanger[S]) takeUp() {
 	state := self.view.current()
 	key := self.keyOf(state)
 	if key == "" || self.saving() {
 		return
+	}
+	if book := self.bookOf(state); book != nil {
+		self.drafts.settle(key, book.sidecarTeamAccess)
+		if change := self.current(); change != nil && change.turnedOutMade(book.sidecarTeamAccess) {
+			made := *change
+			made.step, made.errorId, made.presenceId = SidecarTeamRulesStepDone, "", ""
+			self.set(&made)
+		}
 	}
 	if draft := self.drafts.get(key); draft != *self.draftOf(state) {
 		sidecarViewSet(self.view, func(state *S) {
@@ -618,10 +644,10 @@ func (self *sidecarTeamRulesChanger[S]) open(change sidecarTeamRulesChangeState,
 			next.step, next.plan = SidecarTeamRulesStepConfirm, plan
 		}
 		self.set(&next)
-		switch next.step {
-		case SidecarTeamRulesStepSame:
+		if next.step == SidecarTeamRulesStepSame {
 			self.forget(next.draft)
-		case SidecarTeamRulesStepChanged:
+		}
+		if next.step == SidecarTeamRulesStepChanged || err == nil && plan.conflict {
 			self.refresh()
 		}
 	})
@@ -659,10 +685,30 @@ func (self *sidecarTeamRulesChanger[S]) review() {
 }
 
 func (self *sidecarTeamRulesChanger[S]) openEdits(changeId string, draft *sidecarTeamRulesDraft, edits []*sidecarTeamRulesEdit, members map[string]string) {
-	self.open(sidecarTeamRulesChangeState{changeId: changeId, draft: draft, edits: edits, save: func(ctx context.Context, digest string) error {
+	change := sidecarTeamRulesChangeState{changeId: changeId, draft: draft, edits: edits, save: func(ctx context.Context, digest string) error {
 		return self.writer.saveRules(ctx, edits, members, digest)
-	}}, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
-		return self.writer.planRules(ctx, edits, members)
+	}}
+	state := self.view.current()
+	if book := self.bookOf(state); book != nil {
+		change.before = book.sidecarTeamAccess
+	}
+	key := self.keyOf(state)
+	self.open(change, func(ctx context.Context) (*sidecarTeamRulesPlan, error) {
+		plan, err := self.writer.planRules(ctx, edits, members)
+		if err != nil || draft.empty() || !self.drafts.isOpen(key) {
+			return plan, err
+		}
+		// The policy may have some of it already, from a save without an answer. It is read
+		// after the plan, so that it is no older: a save by this plan is refused where the
+		// policy goes on after it.
+		access, err := self.writer.access(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if self.drafts.settle(key, access) {
+			return &sidecarTeamRulesPlan{unchanged: self.drafts.get(key).empty(), conflict: true}, nil
+		}
+		return plan, nil
 	})
 }
 
@@ -699,14 +745,17 @@ func (self *sidecarTeamRulesChanger[S]) confirm(id int64) {
 		return
 	}
 	saving := *change
-	saving.step = SidecarTeamRulesStepSaving
+	saving.step, saving.saved = SidecarTeamRulesStepSaving, change.saves()
 	self.set(&saving)
 	key := self.keyOf(self.view.current())
+	self.drafts.saves(key, saving.saved)
 	sidecarViewSend(self.view, &self.sends, func(ctx context.Context) (struct{}, error) {
 		err := saving.save(ctx, saving.plan.digest)
+		// here, since a page that closed meanwhile hears nothing of it
 		if err == nil {
-			// here, since a page that closed meanwhile hears nothing of it
-			self.drafts.saved(key, saving.saves())
+			self.drafts.saved(key, saving.saved)
+		} else if !sidecarTeamRulesMayBeMade(sidecarTeamErrorOf(err).code) {
+			self.drafts.refused(key, saving.saved)
 		}
 		return struct{}{}, err
 	}, func(_ struct{}, err error) {
@@ -839,6 +888,12 @@ func (self *SidecarTeamRulesViewController) DropDeparted(id int64) {
 	self.do(func() { self.changes.dropDeparted(id) })
 }
 
+// Whether a save that ended with errorId may have been made: one without an answer, and
+// one that failed for a reason that nobody gave.
+func sidecarTeamRulesMayBeMade(errorId string) bool {
+	return errorId == SidecarTeamErrorUnknown || errorId == SidecarTeamErrorFailed
+}
+
 func sidecarTeamRulesStep(err error) (step string, errorId string) {
 	var refusal *sidecarTeamError
 	if errors.As(err, &refusal) {
@@ -846,7 +901,7 @@ func sidecarTeamRulesStep(err error) (step string, errorId string) {
 		case SidecarTeamErrorChanged:
 			return SidecarTeamRulesStepChanged, ""
 		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarViewUpdateRequired, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
-			SidecarTeamErrorPresence:
+			SidecarTeamErrorPresence, SidecarTeamErrorUnknown:
 			return SidecarTeamRulesStepFailed, refusal.code
 		}
 	}

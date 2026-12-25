@@ -85,6 +85,8 @@ func TestSidecarTeamOwnSessionsRefusals(t *testing.T) {
 			{err: &sidecarTeamError{code: SidecarTeamErrorChanged}, state: SidecarTeamRulesStepChanged},
 			{err: &sidecarTeamError{code: SidecarTeamErrorRole}, state: SidecarTeamRulesStepFailed, reason: SidecarTeamErrorRole},
 			{err: errors.New("no answer"), state: SidecarTeamRulesStepFailed, reason: SidecarTeamErrorFailed},
+			// the policy may have it
+			{err: &sidecarTeamError{code: SidecarTeamErrorUnknown}, state: SidecarTeamRulesStepFailed, reason: SidecarTeamErrorUnknown},
 		} {
 			source.set(func(*testTeamSource) { source.saveErr = each.err })
 			view.OpenOwnSessions(false)

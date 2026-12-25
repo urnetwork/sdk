@@ -28,8 +28,7 @@ type SidecarModelSettingsViewListener interface {
 	ModelSettingsViewChanged()
 }
 
-// The acts an error is of (SidecarModelSettingsSnapshot.ErrorAct), beside
-// SidecarModelActTeeOnly.
+// The acts an error is of (SidecarModelSettingsSnapshot.ErrorAct).
 const (
 	SidecarModelActDefault   = "default"
 	SidecarModelActCache     = "cache"
@@ -325,18 +324,6 @@ func (self *SidecarModelSettingsViewController) SetDefault(name string, effort s
 		}
 		self.set(SidecarModelActDefault, &sidecar.InferModelsChange{Default: &chosen}, func(settings *sidecar.InferModelsSettings) {
 			settings.Default = chosen
-		}, nil)
-	})
-}
-
-// Keeps the person's work to models in a TEE or on their device, or not.
-func (self *SidecarModelSettingsViewController) SetTeeOnly(teeOnly bool) {
-	self.do(func() {
-		if rules := self.current().rules.open(); rules == nil || rules.TeeOnly == teeOnly {
-			return
-		}
-		self.set(SidecarModelActTeeOnly, &sidecar.InferModelsChange{TeeOnly: &teeOnly}, func(settings *sidecar.InferModelsSettings) {
-			settings.TeeOnly = teeOnly
 		}, nil)
 	})
 }

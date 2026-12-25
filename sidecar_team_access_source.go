@@ -301,7 +301,7 @@ func (self *sidecarTeamCoreSource) saveOwnSessions(ctx context.Context, on bool,
 	}
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
 	defer cancel()
-	return sidecarTeamRulesError(core.saveOwnSessions(ctx, on, digest))
+	return sidecarTeamRulesSaveError(core.saveOwnSessions(ctx, on, digest))
 }
 
 // See sidecarTeamRulesWriter.
@@ -335,7 +335,7 @@ func (self *sidecarTeamCoreSource) saveRules(ctx context.Context, edits []*sidec
 	}
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
 	defer cancel()
-	return sidecarTeamRulesError(core.saveRules(ctx, editing, digest))
+	return sidecarTeamRulesSaveError(core.saveRules(ctx, editing, digest))
 }
 
 // See sidecarTeamRulesWriter.

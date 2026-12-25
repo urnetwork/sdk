@@ -56,7 +56,7 @@ func TestSidecarBotRunModelsOfTheCore(t *testing.T) {
 		}
 	}
 	models = testCoreModels(func(settings *sidecar.InferModelsSettings, listing *sidecar.InferModelsListing) {
-		settings.TeeOnly = true
+		settings.Tiers = []sidecar.ModelTier{sidecar.ModelTierEnterprise, sidecar.ModelTierLight}
 	})
 	if usable := testBotUsable(models); usable != "qwen-4b tinfoil-gpt-oss-high trusted-high harness/claude/opus " || !models.tierOff || models.teamTierOff {
 		t.Fatalf("in a TEE alone %q can be used", usable)

@@ -46,8 +46,3 @@ func (self *sidecarAttachedOwnerCalls) call(ctx context.Context, method string, 
 func (self *sidecarAttachedOwnerCalls) isLocal() bool {
 	return self.owner.HarnessRuns().args.local != nil
 }
-
-// See sidecarAttachedCalls.
-func (self *sidecarAttachedOwnerCalls) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	return readSidecarDisclosureText(ctx, self.owner, id)
-}
