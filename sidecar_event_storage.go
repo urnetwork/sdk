@@ -56,10 +56,15 @@ type SidecarStorageStatus struct {
 	// An import that brought a repo of the store back to an older history than this device had read: when its export was
 	// taken, 0 for none, how many files' later versions this device keeps aside, which LeftCount counts too, and how
 	// many it knew of and does not hold.
-	ImportExportMillis int64  `json:"import_export_millis,omitempty"`
-	ImportKeptCount    int32  `json:"import_kept_count,omitempty"`
-	ImportUnkeptCount  int32  `json:"import_unkept_count,omitempty"`
-	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	ImportExportMillis int64 `json:"import_export_millis,omitempty"`
+	ImportKeptCount    int32 `json:"import_kept_count,omitempty"`
+	ImportUnkeptCount  int32 `json:"import_unkept_count,omitempty"`
+	// Why the store this device holds did not open, "disk_full" or "again", each tried again; "" while it is open and for
+	// a store another device holds.
+	NotOpen         string `json:"not_open,omitempty"`
+	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	// The holder neither answered nor failed a dial since this device started: nobody knows yet whether it is offline.
+	HolderUnasked      bool   `json:"holder_unasked,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
 	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
 	MigrationCount     int32  `json:"migration_count,omitempty"`
@@ -113,7 +118,9 @@ type sidecarControlEventStorage struct {
 	ImportExportMs  int64  `json:"import_export_ms,omitempty"`
 	ImportKept      int    `json:"import_kept,omitempty"`
 	ImportUnkept    int    `json:"import_unkept,omitempty"`
+	NotOpen         string `json:"not_open,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	HolderUnasked   bool   `json:"holder_unasked,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
 	Migration       string `json:"migration,omitempty"`
@@ -165,7 +172,9 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		ImportExportMillis: self.ImportExportMs,
 		ImportKeptCount:    int32(min(max(self.ImportKept, 0), math.MaxInt32)),
 		ImportUnkeptCount:  int32(min(max(self.ImportUnkept, 0), math.MaxInt32)),
+		NotOpen:            self.NotOpen,
 		HolderReachable:    self.HolderReachable,
+		HolderUnasked:      self.HolderUnasked,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,
 		MigrationCount:     int32(min(max(self.Migrations, 0), math.MaxInt32)),

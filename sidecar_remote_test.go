@@ -1638,3 +1638,48 @@ func TestSidecarTeamMemberBoundFollowsReopenedDaemonNetwork(t *testing.T) {
 		t.Fatal("the reopened team did not send both routes")
 	}
 }
+
+// Each call on a control session of its own, which the app's own Close ends in its middle or before it, says that the
+// sidecar is closed and not that no daemon answers, as the calls on the shared session do.
+func TestSidecarOwnSessionCallsAcrossClose(t *testing.T) {
+	for name, call := range map[string]func(ctx context.Context, remote *sidecarRemoteBackend) error{
+		"a look at a run's questions": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			view := &SidecarHarness{args: &sidecarComputeArgs{ctx: ctx, remote: remote}}
+			_, err := view.PendingQuestions(sidecar.NewId().String(), sidecar.NewId().String())
+			return err
+		},
+		"an enclave's act": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			return newSidecarEnclaves(&sidecarComputeArgs{ctx: ctx, remote: remote}).act(ctx, "enclave.change", nil, nil)
+		},
+		"a Community hand-off": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			_, err := (&sidecarRemoteForwardingCommunity{backend: remote}).HandForwardingCommunity(ctx, sidecar.NewId(), nil, nil)
+			return err
+		},
+		"a search": func(ctx context.Context, remote *sidecarRemoteBackend) error {
+			source := &sidecarSearchRemoteSource{
+				backend: &sidecarSearchRemoteBackend{remote: remote, settings: defaultSidecarSearchSettings()},
+				params:  &sidecarControlSearchParams{}, pageSize: 1,
+			}
+			_, _, _, err := source.next(ctx)
+			return err
+		},
+	} {
+		callCount := 0
+		var remote *sidecarRemoteBackend
+		remote = newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+			return &tool1ControlProbe{invoke: func(context.Context, string, any, bool, any) error {
+				callCount += 1
+				remote.close()
+				return errors.New("synthetic: the session ended")
+			}}, nil
+		}, defaultSidecarRemoteSettings(), nil, nil)
+		for _, when := range []string{"in its middle", "before it"} {
+			if err := call(t.Context(), remote); !errors.Is(err, errSidecarRemoteClosed) || errors.Is(err, errSidecarRemoteOffline) {
+				t.Errorf("%s, closed %s: %v", name, when, err)
+			}
+		}
+		if callCount != 1 {
+			t.Errorf("%s: the daemon was called %d times", name, callCount)
+		}
+	}
+}

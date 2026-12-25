@@ -18,14 +18,16 @@
 //	                      team's rules under it does (rules), and the digest SaveOwnRole takes back. A range is a prefix
 //	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. The
 //	                      plan's address_moves reads "ready" where this change turns address moves on, which the person
-//	                      confirms with it. Refused in words for the person for each rule it breaks
+//	                      confirms with it, and is left out where addresses do not move and it takes the last role away.
+//	                      Refused in words for the person for each rule it breaks
 //	SaveOwnRole(json)     the same change with the plan's digest, the person having confirmed what the plan showed.
 //	                      Refused, to be planned again, once the team's rules, roles or addresses changed since
 //
 // The people of the team's rules are named to the signing device by their members, whom this reads from the server's
 // member list (Owners and Admins read it); that device holds each to the verified log. The server says which member an
 // email is, so an app shows the plan's rules.resolutions, each new or changed one with its member, before the person
-// confirms: a signature under an email alone would let the server choose who is in the role.
+// confirms: a signature under an email alone would let the server choose who is in the role. A plan without them, as a
+// signing device whose ur is an older one answers, is refused.
 
 package sdk
 
@@ -45,6 +47,9 @@ const (
 	sidecarControlMethodAdminRolesPlan = "admin.roles.plan"
 	sidecarControlMethodAdminRolesSave = "admin.roles.save"
 )
+
+// A plan that leaves out what its save signs, as ur admin roles refuses one too.
+var errSidecarTeamOwnRolePlan = errors.New("the device that signs does not show the whole change: update ur there and try again")
 
 // The member device's side of a team's own roles.
 type sidecarTeamOwnRoleCore interface {
@@ -99,16 +104,25 @@ func (self *sidecarTeamLocalCore) saveOwnRole(ctx context.Context, request *side
 // See sidecarTeamOwnRoleCore.
 func (self *sidecarTeamRemoteCore) ownRoles(ctx context.Context) (*sidecar.TeamRolesAnswer, error) {
 	reply := &sidecar.TeamRolesAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesList, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesList, self.networkParams(), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
 }
 
+// request as the daemon takes it: of the network this Sidecar follows, whatever the app's JSON named.
+func (self *sidecarTeamRemoteCore) ownRoleRequestOf(request *sidecar.TeamRoleRequest) *sidecar.TeamRoleRequest {
+	named := *request
+	if network := self.followedNetwork(); network != "" {
+		named.Network = network
+	}
+	return &named
+}
+
 // See sidecarTeamOwnRoleCore.
 func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRolePlanAnswer, error) {
 	reply := &sidecar.TeamRolePlanAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesPlan, request, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesPlan, self.ownRoleRequestOf(request), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -117,7 +131,7 @@ func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sid
 // See sidecarTeamOwnRoleCore: a Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) saveOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRoleSaveAnswer, error) {
 	reply := &sidecar.TeamRoleSaveAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, request, true, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, self.ownRoleRequestOf(request), true, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -168,9 +182,9 @@ type sidecarTeamOwnRolePlanAnswer struct {
 	Plan *sidecar.TeamRolePlanAnswer `json:"plan,omitempty"`
 }
 
-// The members of emails, from the server's member list: those of the first pages that hold them all. A person with no
-// membership yet is a refusal that names them, and so is one on none of the pages read of a list that goes on, who may
-// well be a member.
+// The members of emails, from the server's member list, read on once it holds them all: a later page may hold a second
+// member of one of the emails, and neither is then this device's to choose. A person with no membership yet is a refusal
+// that names them, and so is one on none of the pages read of a list that goes on, who may well be a member.
 func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (map[string]sidecar.Id, *sidecarTeamRefusal) {
 	members := map[string]sidecar.Id{}
 	missing := func() []string {
@@ -192,16 +206,28 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 				continue
 			}
 			after = member.MemberId.String()
-			if member.Email != nil && !member.Pending && slices.Contains(emails, strings.ToLower(*member.Email)) {
-				members[strings.ToLower(*member.Email)] = sidecar.Id(member.MemberId.id)
+			if member.Email == nil || member.Pending {
+				continue
 			}
-		}
-		if len(missing()) == 0 {
-			return members, nil
+			email, memberId := strings.ToLower(*member.Email), sidecar.Id(member.MemberId.id)
+			if !slices.Contains(emails, email) {
+				continue
+			}
+			if other, found := members[email]; found && other != memberId {
+				// taking either would sign for a person nobody chose
+				return nil, sidecarTeamRequestRefusal("the team's member list holds more than one member as " + email + ", so which of them is meant is not known")
+			}
+			members[email] = memberId
 		}
 		if !page.More || len(page.Members) == 0 {
+			if len(missing()) == 0 {
+				return members, nil
+			}
 			return nil, sidecarTeamRequestRefusal("the team has no member " + strings.Join(missing(), ", ") + ": invite them first")
 		}
+	}
+	if len(missing()) == 0 {
+		return members, nil
 	}
 	return nil, sidecarTeamRequestRefusal(fmt.Sprintf("the first %d pages of the team's member list, the most a role's change reads, do not hold %s",
 		self.settings.OwnRoleMemberPageCount, strings.Join(missing(), ", ")))
@@ -219,6 +245,11 @@ func (self *SidecarTeam) planOwnRole(ctx context.Context, request *sidecar.TeamR
 		if plan, err = self.core.planOwnRole(ctx, request); err == nil && 0 < len(plan.NeedMembers) {
 			err = errors.New("the signing device still asks for the members it was given")
 		}
+	}
+	if err == nil && (plan.Digest == "" || plan.Rules == nil) {
+		// a daemon of an older release counts the rules alone: the person would sign the members the server names for the
+		// emails without seeing them
+		err = errSidecarTeamOwnRolePlan
 	}
 	if err != nil {
 		return nil, self.coreRefusal(err)

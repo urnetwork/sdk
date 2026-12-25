@@ -252,10 +252,17 @@ func (self *sidecarControlIdReply) pending() error {
 	return nil
 }
 
-// One ur id call on the pairing's network, confirmed or not, and its reply's hold.
+// One ur id call on the pairing's network, confirmed or not, and its reply's hold. A confirmed one files statements and
+// may stop at the daemon's own presence prompt, so it has a session of its own (sidecarCallApart).
 func (self *sidecarMailRemoteBackend) idCall(ctx context.Context, method string, params any, confirmed bool, call string) (*sidecarControlIdReply, error) {
 	reply := &sidecarControlIdReply{}
-	if err := self.remote.call(ctx, method, params, confirmed, reply); err != nil {
+	send := self.remote.call
+	if confirmed {
+		send = func(ctx context.Context, method string, params any, confirmed bool, result any) error {
+			return sidecarCallApart(ctx, self.remote, method, params, confirmed, result)
+		}
+	}
+	if err := send(ctx, method, params, confirmed, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, call)
 	}
 	return reply, reply.pending()

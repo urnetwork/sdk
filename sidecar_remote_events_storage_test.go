@@ -25,12 +25,12 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 		Clearable: true, Backup: true, BackupRecovery: true, StoreByteCount: 100,
 		CapByteCount: 101, DiskByteCount: 102, DiskFreeByteCount: 103, Full: true,
 		Format2: true, Format2Purge: true, Format2Drop: true,
-		CacheByteCount: 104, CacheCapByteCount: 105, QueuedCount: 106, HolderReachable: true,
+		CacheByteCount: 104, CacheCapByteCount: 105, QueuedCount: 106, HolderReachable: true, HolderUnasked: true,
 		MigrationPending: true, MigrationByteCount: 107, MigrationCount: 108, Migration: "running",
 		PairedCount: 109, PairingPending: true, LeftCount: 110,
 		Restored: "words", RestoredExportMillis: state.RestoredExport.UnixMilli(),
 		RefusedCount: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",
-		MovingRepo: "notes", MovingWait: "disk_full",
+		MovingRepo: "notes", MovingWait: "disk_full", NotOpen: "disk_full",
 		ImportExportMillis: state.ImportExport.UnixMilli(), ImportKeptCount: 111, ImportUnkeptCount: 112,
 	}
 	wire, err := json.Marshal(&sidecar.DaemonEvent{

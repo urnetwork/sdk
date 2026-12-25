@@ -80,8 +80,18 @@ type SidecarTeamListener interface {
 type sidecarTeamSettings struct {
 	// The bound of one action, its route call and a removal's MemberRevoke together: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of one read of the whole state, its routes read side by side: 30 s.
 	ReadTimeout time.Duration
+	// How long IsOwnerForMemberWithApi makes its check again while other work holds a lock it reads: 3 s. Non-positive
+	// checks once.
+	OwnerCheckTimeout time.Duration
+	// The wait before each check it makes again: 20 ms.
+	OwnerCheckPause time.Duration
+	// The wait before an invitation makes a check again that met a lock other work holds, within CallTimeout: 20 ms.
+	InviteCheckPause time.Duration
 	// While a listener is held, how often the state is read again for what other admins and devices changed: 60 s.
 	// Non-positive reads only on Refresh, an action, a new Api and the Sidecar's team events.
 	RefreshInterval time.Duration
@@ -115,7 +125,11 @@ type sidecarTeamSettings struct {
 func defaultSidecarTeamSettings() *sidecarTeamSettings {
 	return &sidecarTeamSettings{
 		CallTimeout:                 30 * time.Second,
+		PresenceTimeout:             2 * time.Minute,
 		ReadTimeout:                 30 * time.Second,
+		OwnerCheckTimeout:           3 * time.Second,
+		OwnerCheckPause:             20 * time.Millisecond,
+		InviteCheckPause:            20 * time.Millisecond,
 		RefreshInterval:             60 * time.Second,
 		RefreshMinInterval:          2 * time.Second,
 		InviteDefaultExpireDays:     7,
@@ -193,6 +207,10 @@ type SidecarTeam struct {
 	now func() time.Time
 	// ends the subscription to the Sidecar's events; nil for none
 	removeEventListener func()
+	// a test's look at each owner check that settled nothing, before its pause; nil outside tests
+	testingOwnerCheckUnsettled func()
+	// the same for each check of an invitation
+	testingInviteCheckUnsettled func()
 
 	stateLock sync.Mutex
 	api       *Api
@@ -437,6 +455,9 @@ type sidecarTeamRefusal struct {
 	Limit    int64  `json:"limit,omitempty"`
 	// The wait a 429 asks for, in milliseconds.
 	RetryAfterMs int64 `json:"retry_after_ms,omitempty"`
+	// Set by a member-bound read (sidecar_team_member_reader.go) that met a lock other work held at that instant, or
+	// whose signed config moved on meanwhile: it says nothing of the member, and a new read can. No app hears it.
+	unsettled bool
 }
 
 // The team view controller of this Sidecar, made at the first call and the same one at every call after, the Sidecar

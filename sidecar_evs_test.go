@@ -668,18 +668,57 @@ func TestSidecarEvsFollowsAJoinAfterAPanic(t *testing.T) {
 	}
 }
 
-// A panic while evs follows the member replica ends the following alone: the app runs on, and a listener hears its repo.
+// A panic in the very first look at the member replica, as an app adds its first listener, costs neither the listener nor
+// the following: the listener hears its repo, and then the store the device joins.
+func TestSidecarEvsFollowsThoughItsFirstLookPanics(t *testing.T) {
+	first, second := newTestSidecarEvsBackend(), newTestSidecarEvsBackend()
+	joining := &testSidecarEvsJoin{testSidecarEvsBackend: first, replica: first, changed: make(chan struct{})}
+	settings := defaultSidecarEvsSettings()
+	settings.FollowRetryTimeout = time.Millisecond
+	evs := newTestSidecarEvs(t, joining, settings)
+	looked := atomic.Bool{}
+	evs.watchReplica = func() (any, <-chan struct{}) {
+		if looked.CompareAndSwap(false, true) {
+			panic(errors.New("a synthetic panic"))
+		}
+		return joining.watch()
+	}
+	repoId := testEvsRepoId(13)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	defer evs.AddRepoChangeListener(repoId, listener).Close()
+	if change := listener.next(t); !change.Gap {
+		t.Fatalf("the following began with %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "before.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("before the join %+v", change)
+	}
+	joining.move(second, second)
+	if change := listener.next(t); !change.Gap {
+		t.Fatalf("the join's gap %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "joined.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("after the join %+v", change)
+	}
+}
+
+// A panic while evs follows the member replica ends neither the app nor what a listener hears already: the commits of its
+// repo go on reaching it while the following waits to start again.
 func TestSidecarEvsOutlivesAPanicInItsReplica(t *testing.T) {
 	backend := newTestSidecarEvsBackend()
 	evs := newTestSidecarEvs(t, backend, nil)
 	panicked := make(chan struct{})
 	watchCount := atomic.Int32{}
 	evs.watchReplica = func() (any, <-chan struct{}) {
-		if watchCount.Add(1) == 1 {
+		switch watchCount.Add(1) {
+		case 1:
 			// the replica the first listener finds, before anything follows it
 			return backend, nil
+		case 2:
+			// told once: the following starts again later, and panics again
+			defer close(panicked)
 		}
-		defer close(panicked)
 		panic(errors.New("a synthetic panic"))
 	}
 	repoId := testEvsRepoId(11)

@@ -10,6 +10,7 @@ package sdk
 // requests pass through the core's real stubs. Every wait is on a page, a callback or a channel.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1435,6 +1436,7 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 	personal := true
 	proseRefused := false
 	revokeBuilt := false
+	newer := false
 	set := func(change func()) {
 		stateLock.Lock()
 		defer stateLock.Unlock()
@@ -1455,7 +1457,15 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 			if params.Untrusted == sidecar.DaemonDirectoryUntrustedInclude && proseRefused {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "the caller's process cannot be read, so no untrusted text is returned"}, true
 			}
-			return listReply(params.Untrusted == sidecar.DaemonDirectoryUntrustedInclude), nil, true
+			reply := listReply(params.Untrusted == sidecar.DaemonDirectoryUntrustedInclude)
+			if newer {
+				known := reply.Items[0]
+				unknown := *known
+				unknown.Kind, unknown.AnnouncementId = "later", sidecar.NewId()
+				known.Announcement = slices.Concat([]byte(`{"later_field":{"later":1},`), bytes.TrimPrefix(known.Announcement, []byte("{")))
+				reply.Items = []*sidecar.DaemonDirectoryListItem{&unknown, known}
+			}
+			return reply, nil, true
 		case sidecar.DaemonMethodDirectoryAnnounce:
 			return &sidecar.DaemonDirectoryAnnounceReply{Warnings: []string{"a label still names this repo"}}, nil, true
 		case sidecar.DaemonMethodDirectoryRevoke:
@@ -1544,6 +1554,19 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 	}
 	stubSub.Close()
 	set(func() { proseRefused = false })
+
+	// a daemon newer than this app: a field the app does not know changes nothing, and an item of a kind it does not
+	// know leaves the page partial, saying so, beside the item it does know
+	set(func() { newer = true })
+	newerListener := newTestDirectoryListener()
+	newerSub := directory.List(nil, newerListener)
+	partial := newerListener.await(t, "the newer daemon's listing", func(page *SidecarDirectoryPage) bool { return true })
+	if partial.Coverage.Complete || partial.Message != errSidecarDirectoryNewerItem.Error() || partial.Announcements.Len() != 1 ||
+		sidecar.Id(partial.Announcements.Get(0).AnnouncementId.id) != announcementId || !testDirectoryFieldsHold(partial.Announcements.Get(0).Identifiers, "main") {
+		t.Fatalf("the newer daemon's listing: complete %v, %q, %d announcements", partial.Coverage.Complete, partial.Message, partial.Announcements.Len())
+	}
+	newerSub.Close()
+	set(func() { newer = false })
 
 	// the repo acts go as the person's confirmed acts
 	repoId := sidecar.NewId()

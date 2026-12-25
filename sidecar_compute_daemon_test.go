@@ -33,6 +33,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodComputeTerms:         sidecar.DaemonMethodComputeTerms,
 		sidecarControlMethodComputeTermsAccept:   sidecar.DaemonMethodComputeTermsAccept,
 		sidecarControlMethodComputeOverruns:      sidecar.DaemonMethodComputeOverruns,
+		sidecarControlMethodComputeMismatches:    sidecar.DaemonMethodComputeMismatches,
 		sidecarControlMethodComputeAnswerOverrun: sidecar.DaemonMethodComputeAnswerOverrun,
 	} {
 		if own != daemon {
@@ -53,7 +54,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if confirms[sidecarControlMethodComputeTerms] || !confirms[sidecarControlMethodComputeTermsAccept] {
 		t.Error("only the terms write should require confirmation")
 	}
-	if confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeRequest] || confirms[sidecarControlMethodComputeBudgetRaise] {
+	if confirms[sidecarControlMethodComputeMismatches] || confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeRequest] || confirms[sidecarControlMethodComputeBudgetRaise] {
 		t.Errorf("the daemon's Confirm methods are %v", confirms)
 	}
 
@@ -70,6 +71,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	}
 	strict("balance", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
 	strict("terms", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
+	strict("mismatches", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
 	acceptTerms := &sidecar.DaemonComputeTermsAcceptParams{}
 	strict("terms.accept", &sidecarControlComputeTermsAcceptParams{Network: "n", Version: 2}, acceptTerms)
 	if acceptTerms.Network != "n" || acceptTerms.Version != 2 {

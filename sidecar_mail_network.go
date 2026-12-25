@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -107,12 +108,13 @@ func (self *sidecarMailRemoteBackend) receiveNetworkMail(ctx context.Context) (s
 	return self.enableNetworkMail(ctx, params)
 }
 
-// mail.enable's answer. A malformed or absent reply never confirms a change.
+// mail.enable's answer. A malformed or absent reply never confirms a change. The daemon files the network's mail repos
+// under the person's yes and may ask them for a presence check, so the call has a session of its own (sidecarCallApart).
 func (self *sidecarMailRemoteBackend) enableNetworkMail(ctx context.Context, params any) (string, error) {
 	var result *struct {
 		EnabledTimeMillis int64 `json:"enabled_time_ms"`
 	}
-	if err := self.remote.call(ctx, "mail.enable", params, true, &result); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, "mail.enable", params, true, &result); err != nil {
 		return "", sidecarMailRemoteErr(err, "enable mail through its daemon")
 	}
 	if result == nil || result.EnabledTimeMillis <= 0 {
@@ -141,8 +143,8 @@ func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context, enable bo
 }
 
 // Never infer network status from the presence of a local listener.
-func (self *SidecarMail) networkMail(callback SidecarResultCallback, call func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error)) {
-	sidecarMailAnswer(self, func(ctx context.Context) *SidecarResult {
+func (self *SidecarMail) networkMail(timeout time.Duration, callback SidecarResultCallback, call func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error)) {
+	sidecarMailAnswerWithin(self, timeout, func(ctx context.Context) *SidecarResult {
 		if err := self.callErr(); err != nil {
 			return sidecarMailResultOf("", err)
 		}
@@ -158,7 +160,7 @@ func (self *SidecarMail) networkMail(callback SidecarResultCallback, call func(c
 // Return on, off or unknown in Value. This read cannot enable mail.
 func (self *SidecarMail) GetNetworkMailState(callback SidecarResultCallback) {
 	trace(func() {
-		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+		self.networkMail(self.settings.CallTimeout, callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
 			return backend.networkMail(ctx, false)
 		})
 	})
@@ -167,7 +169,7 @@ func (self *SidecarMail) GetNetworkMailState(callback SidecarResultCallback) {
 // Explicitly enable network mail after the owner confirms the change.
 func (self *SidecarMail) EnableNetworkMail(callback SidecarResultCallback) {
 	trace(func() {
-		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+		self.networkMail(self.signTimeout(1), callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
 			return backend.networkMail(ctx, true)
 		})
 	})
@@ -178,7 +180,7 @@ func (self *SidecarMail) EnableNetworkMail(callback SidecarResultCallback) {
 // of the network's devices still receives. Value is on.
 func (self *SidecarMail) ReceiveNetworkMailHere(callback SidecarResultCallback) {
 	trace(func() {
-		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+		self.networkMail(self.signTimeout(1), callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
 			receiver, ok := backend.(sidecarMailReceiverBackend)
 			if !ok {
 				return "", errSidecarMailUnavailable
@@ -193,7 +195,7 @@ func (self *SidecarMail) ReceiveNetworkMailHere(callback SidecarResultCallback) 
 // is off.
 func (self *SidecarMail) DisableNetworkMail(callback SidecarResultCallback) {
 	trace(func() {
-		self.networkMail(callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
+		self.networkMail(self.settings.CallTimeout, callback, func(ctx context.Context, backend sidecarNetworkMailBackend) (string, error) {
 			return backend.networkMailOff(ctx)
 		})
 	})
