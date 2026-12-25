@@ -321,13 +321,14 @@ func (self *sidecarTuningThere) act(ctx context.Context, method string, params *
 	case tuning.MethodBack:
 		return self.own.act(ctx, method, params)
 	case tuning.MethodUse:
-		// written here, where the person pressed and, in a browser, their key is asked for
+		// written here, where the person pressed and, in a browser, their key is asked for. params has the model and the
+		// settings that they were shown, and that computer's answer has to be the same.
 		found := &tuning.RowView{}
-		if err := self.ask(ctx, tuning.MethodRow, params, found); err != nil {
+		if err := self.ask(ctx, tuning.MethodRow, &tuning.Params{Id: params.Id}, found); err != nil {
 			return err
 		}
-		if found.Model == "" || found.Row == nil {
-			return errSidecarTuningAnswer
+		if shown := params.Row; shown == nil || found.Row == nil || found.Model != params.Model || found.Row.TuningId != params.Id || found.Row.Settings != shown.Settings {
+			return &sidecarTuningRefusal{reason: SidecarTuningChanged, detail: "that computer named other settings than those shown"}
 		}
 		return self.own.act(ctx, tuning.MethodUse, &tuning.Params{Model: found.Model, Row: found.Row})
 	case tuning.MethodStart:

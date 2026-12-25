@@ -436,9 +436,16 @@ func (self *SidecarModelTuningViewController) GoOn(tuningId string, limitText st
 // Uses the settings that this tuning found, on all the person's devices.
 func (self *SidecarModelTuningViewController) Use(tuningId string) {
 	self.do(func() {
-		if self.beginOn(SidecarTuningActUse, tuningId, tuning.StateDone) {
-			self.make(SidecarTuningActUse, tuning.MethodUse, &tuning.Params{Id: tuningId}, nil)
+		if !self.beginOn(SidecarTuningActUse, tuningId, tuning.StateDone) {
+			return
 		}
+		params := &tuning.Params{Id: tuningId}
+		if state := self.current(); state.deviceKey != "" && state.model != nil {
+			// what the person was shown, for this device writes what another one says
+			params.Model = state.model.Model
+			params.Row = &sidecar.HarnessTunedRow{TuningId: tuningId, Settings: sidecarTuningFound(state.shown.Result)}
+		}
+		self.make(SidecarTuningActUse, tuning.MethodUse, params, nil)
 	})
 }
 

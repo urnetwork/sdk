@@ -87,12 +87,19 @@ func newSidecarTestTuningThere(ctx context.Context) (*sidecarTestTuningThere, *s
 		tuning.MethodModels:   `[{"model":"engy-glm-5.2","provider":"engy","pays":"balance"},{"model":"workkey-llama","provider":"workkey","pays":"key"},null]`,
 		tuning.MethodEstimate: `{"subject":{"model":"engy-glm-5.2","counting":"charged"},"estimate":{"likely_runs":240,"most_runs":528}}`,
 		tuning.MethodStart:    `{}`, tuning.MethodGo: `{}`, tuning.MethodStop: `{}`,
-		tuning.MethodRow: `{"model":"engy-glm-5.2","row":{"tuning_id":"an-id"}}`,
+		tuning.MethodRow: `{"model":"engy-glm-5.2","row":{"tuning":"an-id","settings":{"effort":"low","guards":false}}}`,
 	}}
 	own := newSidecarTestTuning()
 	caller := &sidecarHarnessCaller{ctx: ctx, clock: sidecar.RealClock{}, call: there.call, open: there.call}
 	source := newSidecarTuningThere(own, sidecarTestTuningDevice, func() (*sidecarHarnessCaller, error) { return caller, nil }, defaultSidecarTuningThereSettings())
 	return there, own, source
+}
+
+// What a page shows of the tuning that newSidecarTestTuningThere has.
+func sidecarTestTuningShown() *tuning.Params {
+	return &tuning.Params{Id: "an-id", Model: sidecarTestTunedModel, Row: &sidecar.HarnessTunedRow{
+		TuningId: "an-id", Settings: sidecar.HarnessTunedSettings{Effort: "low", Guards: sidecar.HarnessSwitchOff},
+	}}
 }
 
 func checkSidecarTestMade(t *testing.T, there *sidecarTestTuningThere, want ...string) {
@@ -131,7 +138,7 @@ func TestSidecarTuningThereCalls(t *testing.T) {
 		t.Fatalf("%+v, %v", started, err)
 	}
 	there.set(func(there *sidecarTestTuningThere) { there.callErr = nil })
-	if err := source.act(ctx, tuning.MethodUse, &tuning.Params{Id: "an-id"}); err != nil {
+	if err := source.act(ctx, tuning.MethodUse, sidecarTestTuningShown()); err != nil {
 		t.Fatal(err)
 	}
 	checkSidecarTestMade(t, there, "manage", `tune.row {"id":"an-id"}`, "unmanage")
@@ -139,7 +146,7 @@ func TestSidecarTuningThereCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	acts := own.made()
-	if len(acts) != 2 || !strings.HasPrefix(acts[0], `tune.use {"model":"engy-glm-5.2","row":{`) || !strings.Contains(acts[0], `"tuning_id":"an-id"`) || acts[1] != `tune.back {"model":"engy-glm-5.2"}` {
+	if len(acts) != 2 || !strings.HasPrefix(acts[0], `tune.use {"model":"engy-glm-5.2","row":{`) || !strings.Contains(acts[0], `"tuning":"an-id"`) || !strings.Contains(acts[0], `"settings":{"effort":"low","guards":false}`) || acts[1] != `tune.back {"model":"engy-glm-5.2"}` {
 		t.Fatalf("%q", acts)
 	}
 	// these stay on the computer that ran it
@@ -155,6 +162,43 @@ func TestSidecarTuningThereCalls(t *testing.T) {
 	checkSidecarTestMade(t, there)
 	if len(own.made()) != 2 {
 		t.Fatalf("%q", own.made())
+	}
+}
+
+// Only what the person was shown is put into use, whatever that computer answers.
+func TestSidecarTuningThereUsesOnlyWhatWasShown(t *testing.T) {
+	ctx := t.Context()
+	there, own, source := newSidecarTestTuningThere(ctx)
+	refused := func(params *tuning.Params, answer string) {
+		t.Helper()
+		there.set(func(there *sidecarTestTuningThere) { there.answers[tuning.MethodRow] = answer })
+		var refusal *sidecarTuningRefusal
+		if err := source.act(ctx, tuning.MethodUse, params); !errors.As(err, &refusal) || refusal.reason != SidecarTuningChanged || refusal.detail == "" {
+			t.Fatalf("%s: %v", answer, err)
+		}
+		if acts := own.made(); len(acts) != 0 {
+			t.Fatalf("%s: %q", answer, acts)
+		}
+	}
+	shown := `{"model":"engy-glm-5.2","row":{"tuning":"an-id","settings":{"effort":"low","guards":false}}}`
+	for _, answer := range []string{
+		`{}`,
+		`{"model":"engy-glm-5.2"}`,
+		strings.Replace(shown, "engy-glm-5.2", "engy-kimi-k3", 1),
+		strings.Replace(shown, "an-id", "another-id", 1),
+		strings.Replace(shown, "low", "high", 1),
+		strings.Replace(shown, `"effort":"low",`, "", 1),
+		strings.Replace(shown, "false", "true", 1),
+		strings.Replace(shown, "}}}", `,"fresh_retries":true}}}`, 1),
+	} {
+		if answer == shown {
+			t.Fatal("an answer is as shown")
+		}
+		refused(sidecarTestTuningShown(), answer)
+	}
+	refused(&tuning.Params{Id: "an-id"}, shown)
+	if err := source.act(ctx, tuning.MethodUse, sidecarTestTuningShown()); err != nil || len(own.made()) != 1 {
+		t.Fatalf("%v, %q", err, own.made())
 	}
 }
 
@@ -364,6 +408,16 @@ func TestSidecarTuningPageOfAnotherComputer(t *testing.T) {
 		page.Use(id)
 		if snapshot = page.checkFailed(SidecarTuningActUse, SidecarTuningUnreachable); snapshot.FailedDetail != "" {
 			t.Fatalf("%q", snapshot.FailedDetail)
+		}
+		// each time with the settings that the page shows
+		used := &tuning.Params{}
+		acts := desk.made()
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(acts[len(acts)-1], "tune.use ")), used); err != nil {
+			t.Fatal(err)
+		}
+		shown := sidecar.HarnessTunedSettings{Effort: "low", Guards: sidecar.HarnessSwitchOff, FreshRetries: sidecar.HarnessSwitchOn}
+		if len(acts) != 4 || used.Id != id || used.Model != sidecarTestTunedModel || used.Row == nil || used.Row.TuningId != id || used.Row.Settings != shown {
+			t.Fatalf("%q", acts)
 		}
 		page.Close()
 		page.app.checkGiven()

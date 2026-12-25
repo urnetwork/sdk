@@ -431,11 +431,7 @@ func (self *sidecarModelTuningState) result(shown *tuning.View) *SidecarTuningRe
 		CanUse: done && self.act == "" && found.Verdict == paired.Better && !self.uses(shown.Id.String()) && self.model.WhyId != SidecarTuningWhyNotGone,
 	}
 	if before, after := found.Release, found.Tuned; before != nil && after != nil {
-		settings := after.Settings
-		if after.Effort != before.Effort {
-			settings.Effort = after.Effort
-		}
-		result.Settings = sidecarTuningSettingsOf(settings)
+		result.Settings = sidecarTuningSettingsOf(sidecarTuningFound(found))
 		result.Runs, result.Solved, result.ByBefore = after.Runs, after.Passed, before.Passed
 		if 0 < after.Passed && 0 < before.Passed && 0 < before.Cost && 0 < before.ElapsedMs {
 			percent := func(after float64, before float64) int { return int(math.Round((after/before - 1) * 100)) }
@@ -460,6 +456,18 @@ func (self *sidecarModelTuningState) result(shown *tuning.View) *SidecarTuningRe
 	// proof that nothing was lost
 	result.CarefulIsRough = result.Careful != nil && found.Verdict == paired.Better
 	return result
+}
+
+// The settings that a tuning found, as its page shows them.
+func sidecarTuningFound(found *tuning.Result) sidecar.HarnessTunedSettings {
+	if found == nil || found.Release == nil || found.Tuned == nil {
+		return sidecar.HarnessTunedSettings{}
+	}
+	settings := found.Tuned.Settings
+	if found.Tuned.Effort != found.Release.Effort {
+		settings.Effort = found.Tuned.Effort
+	}
+	return settings
 }
 
 // Whether the settings of a tuning are in use and count.
