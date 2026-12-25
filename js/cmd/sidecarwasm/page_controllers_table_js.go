@@ -127,6 +127,8 @@ func (self pageControllerListener) SkillImportChanged() { self() }
 
 func (self pageControllerListener) SkillsChanged() { self() }
 
+func (self pageControllerListener) StandingApprovalsChanged() { self() }
+
 func (self pageControllerListener) StorageRestoreViewChanged() { self() }
 
 func (self pageControllerListener) StorageViewChanged() { self() }
@@ -140,6 +142,8 @@ func (self pageControllerListener) TemplatesChanged() { self() }
 func (self pageControllerListener) ThreadChanged() { self() }
 
 func (self pageControllerListener) TuningViewChanged() { self() }
+
+func (self pageControllerListener) UpdateChanged() { self() }
 
 func (self pageControllerListener) WaitingChanged() { self() }
 
@@ -3720,6 +3724,58 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"standingApprovals": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askTakeBack":   {{"key", pageControllerArgText}},
+			"cancelReview":  nil,
+			"confirm":       {{"revision", pageControllerArgText}},
+			"dismissNotice": nil,
+			"loadMore":      nil,
+			"loadMoreEnded": nil,
+			"refresh":       nil,
+			"select":        {{"key", pageControllerArgText}},
+			"setFilter":     {{"group_id", pageControllerArgText}},
+			"setQuery":      {{"query", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStandingApprovalsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askTakeBack":
+						controller.AskTakeBack(args.text("key"))
+					case "cancelReview":
+						controller.CancelReview()
+					case "confirm":
+						controller.Confirm(args.text("revision"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadMore":
+						controller.LoadMore()
+					case "loadMoreEnded":
+						controller.LoadMoreEnded()
+					case "refresh":
+						controller.Refresh()
+					case "select":
+						controller.Select(args.text("key"))
+					case "setFilter":
+						controller.SetFilter(args.text("group_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"storage": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -3757,7 +3813,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"storageRestore": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"cancel":  nil,
 			"check":   {{"file", pageControllerArgText}},
+			"giveUp":  nil,
 			"refresh": nil,
 		},
 		frame: map[string]pageControllerParams{
@@ -3777,8 +3835,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "cancel":
+						controller.Cancel()
 					case "check":
 						controller.Check(args.text("file"))
+					case "giveUp":
+						controller.GiveUp()
 					case "goOn":
 						return controller.GoOn(args.text("words")), nil
 					case "refresh":
@@ -4238,6 +4300,32 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevice(args.text("device_key"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"update": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"refresh": nil,
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenUpdateViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},

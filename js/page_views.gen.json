@@ -294,6 +294,9 @@
       "approvals.detail.workers.admitted_at_millis",
       "approvals.detail.workers.signature_count",
       "approvals.detail.asks_presence",
+      "approvals.detail.asks_unlock",
+      "approvals.detail.unlock_code",
+      "approvals.detail.asks_key",
       "approvals.detail.asks_compare",
       "approvals.detail.compared",
       "approvals.detail.offers_approve",
@@ -309,6 +312,7 @@
       "approvals.outcome_support_text",
       "approvals.outcome_reason_id",
       "approvals.outcome_presence_id",
+      "approvals.outcome_unlock_id",
       "waiting_count",
       "decidable_count"
     ]
@@ -1268,6 +1272,9 @@
       "detail.workers.admitted_at_millis",
       "detail.workers.signature_count",
       "detail.asks_presence",
+      "detail.asks_unlock",
+      "detail.unlock_code",
+      "detail.asks_key",
       "detail.asks_compare",
       "detail.compared",
       "detail.offers_approve",
@@ -1280,7 +1287,8 @@
       "outcome_text",
       "outcome_support_text",
       "outcome_reason_id",
-      "outcome_presence_id"
+      "outcome_presence_id",
+      "outcome_unlock_id"
     ]
   },
   "attachedRuns": {
@@ -4978,6 +4986,7 @@
       "sent.domains.readable",
       "sent.inside",
       "sent.inside_delivered",
+      "sent.keep_open",
       "sent.can_cancel",
       "sent.cancelling",
       "sent.cancel_error_id",
@@ -6937,6 +6946,7 @@
       "pick_key",
       "pick_name",
       "own_name",
+      "local_none_id",
       "recommended",
       "recommended.key",
       "recommended.version",
@@ -13947,6 +13957,255 @@
       "imports.can_raise"
     ]
   },
+  "standingApprovals": {
+    "params": [],
+    "actions": {
+      "askTakeBack": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelReview": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "loadMoreEnded": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "select": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setFilter": {
+        "params": [
+          {
+            "name": "group_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "approval_count",
+      "size_id",
+      "groups",
+      "groups.group_id",
+      "groups.count",
+      "filter_id",
+      "query",
+      "match_count",
+      "approvals",
+      "approvals.key",
+      "approvals.version",
+      "approvals.kind_id",
+      "approvals.group_id",
+      "approvals.name",
+      "approvals.host_name",
+      "approvals.action_id",
+      "approvals.program_id",
+      "approvals.device_id",
+      "approvals.device_name",
+      "approvals.target_device_id",
+      "approvals.target_device_name",
+      "approvals.network_id",
+      "approvals.agent_id",
+      "approvals.agent_name",
+      "approvals.run_id",
+      "approvals.tainted",
+      "approvals.approved_on_device_id",
+      "approvals.approved_on_device_name",
+      "approvals.approved_at_millis",
+      "approvals.approved_with_own_key",
+      "approvals.expires_at_millis",
+      "approvals.use_count",
+      "approvals.use_left_count",
+      "approvals.cloud_computers",
+      "approvals.can_take_back",
+      "approvals.blocked_id",
+      "approvals.ends_on_device_name",
+      "approvals.is_taking_back",
+      "approvals.outcome_id",
+      "more_approvals",
+      "unread_kind_ids",
+      "is_cut",
+      "ended",
+      "ended.key",
+      "ended.approval",
+      "ended.approval.key",
+      "ended.approval.version",
+      "ended.approval.kind_id",
+      "ended.approval.group_id",
+      "ended.approval.name",
+      "ended.approval.host_name",
+      "ended.approval.action_id",
+      "ended.approval.program_id",
+      "ended.approval.device_id",
+      "ended.approval.device_name",
+      "ended.approval.target_device_id",
+      "ended.approval.target_device_name",
+      "ended.approval.network_id",
+      "ended.approval.agent_id",
+      "ended.approval.agent_name",
+      "ended.approval.run_id",
+      "ended.approval.tainted",
+      "ended.approval.approved_on_device_id",
+      "ended.approval.approved_on_device_name",
+      "ended.approval.approved_at_millis",
+      "ended.approval.approved_with_own_key",
+      "ended.approval.expires_at_millis",
+      "ended.approval.use_count",
+      "ended.approval.use_left_count",
+      "ended.approval.cloud_computers",
+      "ended.approval.can_take_back",
+      "ended.approval.blocked_id",
+      "ended.approval.ends_on_device_name",
+      "ended.approval.is_taking_back",
+      "ended.approval.outcome_id",
+      "ended.ended_on_id",
+      "ended.ended_on_name",
+      "ended.ended_at_millis",
+      "ended_count",
+      "more_ended",
+      "selected",
+      "selected.key",
+      "selected.version",
+      "selected.kind_id",
+      "selected.group_id",
+      "selected.name",
+      "selected.host_name",
+      "selected.action_id",
+      "selected.program_id",
+      "selected.device_id",
+      "selected.device_name",
+      "selected.target_device_id",
+      "selected.target_device_name",
+      "selected.network_id",
+      "selected.agent_id",
+      "selected.agent_name",
+      "selected.run_id",
+      "selected.tainted",
+      "selected.approved_on_device_id",
+      "selected.approved_on_device_name",
+      "selected.approved_at_millis",
+      "selected.approved_with_own_key",
+      "selected.expires_at_millis",
+      "selected.use_count",
+      "selected.use_left_count",
+      "selected.cloud_computers",
+      "selected.can_take_back",
+      "selected.blocked_id",
+      "selected.ends_on_device_name",
+      "selected.is_taking_back",
+      "selected.outcome_id",
+      "selected_gone",
+      "review",
+      "review.revision",
+      "review.approval",
+      "review.approval.key",
+      "review.approval.version",
+      "review.approval.kind_id",
+      "review.approval.group_id",
+      "review.approval.name",
+      "review.approval.host_name",
+      "review.approval.action_id",
+      "review.approval.program_id",
+      "review.approval.device_id",
+      "review.approval.device_name",
+      "review.approval.target_device_id",
+      "review.approval.target_device_name",
+      "review.approval.network_id",
+      "review.approval.agent_id",
+      "review.approval.agent_name",
+      "review.approval.run_id",
+      "review.approval.tainted",
+      "review.approval.approved_on_device_id",
+      "review.approval.approved_on_device_name",
+      "review.approval.approved_at_millis",
+      "review.approval.approved_with_own_key",
+      "review.approval.expires_at_millis",
+      "review.approval.use_count",
+      "review.approval.use_left_count",
+      "review.approval.cloud_computers",
+      "review.approval.can_take_back",
+      "review.approval.blocked_id",
+      "review.approval.ends_on_device_name",
+      "review.approval.is_taking_back",
+      "review.approval.outcome_id",
+      "notice",
+      "notice.outcome_id",
+      "notice.approval",
+      "notice.approval.key",
+      "notice.approval.version",
+      "notice.approval.kind_id",
+      "notice.approval.group_id",
+      "notice.approval.name",
+      "notice.approval.host_name",
+      "notice.approval.action_id",
+      "notice.approval.program_id",
+      "notice.approval.device_id",
+      "notice.approval.device_name",
+      "notice.approval.target_device_id",
+      "notice.approval.target_device_name",
+      "notice.approval.network_id",
+      "notice.approval.agent_id",
+      "notice.approval.agent_name",
+      "notice.approval.run_id",
+      "notice.approval.tainted",
+      "notice.approval.approved_on_device_id",
+      "notice.approval.approved_on_device_name",
+      "notice.approval.approved_at_millis",
+      "notice.approval.approved_with_own_key",
+      "notice.approval.expires_at_millis",
+      "notice.approval.use_count",
+      "notice.approval.use_left_count",
+      "notice.approval.cloud_computers",
+      "notice.approval.can_take_back",
+      "notice.approval.blocked_id",
+      "notice.approval.ends_on_device_name",
+      "notice.approval.is_taking_back",
+      "notice.approval.outcome_id"
+    ]
+  },
   "storage": {
     "params": [],
     "actions": {
@@ -14075,6 +14334,9 @@
   "storageRestore": {
     "params": [],
     "actions": {
+      "cancel": {
+        "params": []
+      },
       "check": {
         "params": [
           {
@@ -14082,6 +14344,9 @@
             "kind": "text"
           }
         ]
+      },
+      "giveUp": {
+        "params": []
       },
       "refresh": {
         "params": []
@@ -14118,6 +14383,8 @@
       "read.error_id",
       "read.error_device_name",
       "state_id",
+      "offered",
+      "begun",
       "export",
       "export.time_millis",
       "export.devices",
@@ -14127,13 +14394,24 @@
       "export.devices.tagged",
       "export.member_count",
       "export.has_code",
+      "export.byte_count",
+      "export.need_byte_count",
+      "export.free_byte_count",
+      "export.has_room",
       "export.admits_at_millis",
       "export.lapses_at_millis",
       "admits_at_millis",
       "lapses_at_millis",
       "act_id",
       "error_id",
-      "error_act_id"
+      "error_act_id",
+      "done_byte_count",
+      "total_byte_count",
+      "can_cancel",
+      "stopped_export_millis",
+      "stopped_byte_count",
+      "can_give_up",
+      "holds_folder"
     ]
   },
   "support": {
@@ -16481,6 +16759,18 @@
       "rows.in_use_day",
       "rows.stale_id",
       "no_match"
+    ]
+  },
+  "update": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "update_required"
     ]
   },
   "waiting": {

@@ -616,23 +616,27 @@ func testSidecarAppHost(t *testing.T, test func(t *testing.T, host *testAppHost)
 		host.SetDevice(host.device)
 		host.SetUserUnlocked(true)
 		test(t, host)
-		host.Close()
-		// what is still to open answers
-		platform.settledSet(func() {
-			platform.over = true
-			for _, open := range platform.opens {
-				select {
-				case open.answer <- testAppOpened{err: errors.New("the test is over")}:
-				default:
-				}
+		host.end()
+	})
+}
+
+// Closes the host, and what is still to open or to erase answers.
+func (self *testAppHost) end() {
+	self.Close()
+	self.platform.settledSet(func() {
+		self.platform.over = true
+		for _, open := range self.platform.opens {
+			select {
+			case open.answer <- testAppOpened{err: errors.New("the test is over")}:
+			default:
 			}
-			for _, erase := range platform.erases {
-				select {
-				case erase.answer <- errors.New("the test is over"):
-				default:
-				}
+		}
+		for _, erase := range self.platform.erases {
+			select {
+			case erase.answer <- errors.New("the test is over"):
+			default:
 			}
-		})
+		}
 	})
 }
 
@@ -2605,10 +2609,11 @@ type testAppCloudKeyHost struct {
 // that serves a window has none of them.
 func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		connectHost, cloudKeyHost := &testAppConnectHost{}, &testAppCloudKeyHost{}
+		connectHost, cloudKeyHost, localEngine := &testAppConnectHost{}, &testAppCloudKeyHost{}, &testLocalInferenceHost{name: "app"}
 		host.SetLocale("de-AT")
 		host.SetConnectHost(connectHost)
 		host.SetCloudKeyHost(cloudKeyHost)
+		host.SetLocalInferenceHost(localEngine)
 		served := func(role *testAppRole) (services sidecarAppServices) {
 			host.platform.settledSet(func() { services = role.served })
 			return
@@ -2623,14 +2628,51 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		synctest.Wait()
 		window.finishClose()
 		first := host.opened("online", "")
-		if services := served(first); services != (sidecarAppServices{connectHost: connectHost, cloudKeyHost: cloudKeyHost, locale: "de-AT"}) {
+		if services := served(first); services != (sidecarAppServices{connectHost: connectHost, cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "de-AT"}) {
 			t.Fatalf("the app's has %v", services)
 		}
 		host.SetLocale("fr")
 		host.SetConnectHost(nil)
-		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, locale: "fr"}) {
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("after a change it has %v", services)
 		}
+	})
+}
+
+// Notes the engine its role has as the shell shows its Sidecar.
+type testAppEngineShell struct {
+	testAppShell
+	role   *testAppRole
+	engine SidecarLocalInferenceHost
+}
+
+func (self *testAppEngineShell) AttachSidecar(owner *Sidecar) {
+	if owner != nil {
+		self.role.platform.set(func() { self.engine = self.role.served.localEngine })
+	}
+	self.testAppShell.AttachSidecar(owner)
+}
+
+// The app's engine for local models is there before a screen has the Sidecar, so no run starts without it.
+func TestSidecarAppHostGivesTheEngineBeforeAScreen(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		localEngine := &testLocalInferenceHost{name: "app"}
+		host.SetLocalInferenceHost(localEngine)
+		shell := &testAppEngineShell{testAppShell: testAppShell{open: true}}
+		host.setShell(shell)
+		host.SetForeground(true)
+		open := host.lastOpen()
+		memberId := open.account.memberId.String()
+		shell.role = &testAppRole{platform: host.platform, memberId: memberId, owner: &Sidecar{}, said: newTestAppCore(memberId, "online", "")}
+		open.answer <- testAppOpened{role: shell.role}
+		if shell.shows() != shell.role.owner {
+			t.Fatal("the shell never showed the Sidecar")
+		}
+		host.platform.settledSet(func() {
+			if shell.engine != localEngine {
+				t.Errorf("the screen came with the engine %v", shell.engine)
+			}
+		})
 	})
 }
 

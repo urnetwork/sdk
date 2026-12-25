@@ -301,6 +301,7 @@ func TestSidecarMailWaitingOverTheDaemon(t *testing.T) {
 	sendId := sidecar.NewId()
 	older := atomic.Bool{}
 	older.Store(true)
+	here := atomic.Bool{}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		if request.Method == sidecarControlMethodMailStatus {
 			return map[string]any{"enabled": true, "off_here": true, "not_receiver": true, "problem": "mail is off", "receive_end_time_ms": 7}, nil, true
@@ -313,7 +314,11 @@ func TestSidecarMailWaitingOverTheDaemon(t *testing.T) {
 		}
 		switch request.Method {
 		case sidecarControlMethodMailOutsideSender:
-			return &sidecar.DaemonMailOutsideSenderReply{Sender: string(sidecar.MailOutsideSenderNone)}, nil, true
+			sender := sidecar.MailOutsideSenderNone
+			if here.Load() {
+				sender = sidecar.MailOutsideSenderHere
+			}
+			return &sidecar.DaemonMailOutsideSenderReply{Sender: string(sender)}, nil, true
 		case sidecarControlMethodMailWaitingSends:
 			return &sidecar.DaemonMailWaitingSendsReply{Sends: []*sidecar.DaemonMailWaitingSend{{
 				SendId: sendId, From: "me@net.example", Recipients: []string{"a@plain.example"}, Subject: "s", CreateTimeMillis: 1234,
@@ -337,6 +342,11 @@ func TestSidecarMailWaitingOverTheDaemon(t *testing.T) {
 	older.Store(false)
 	if sender, err := backend.outsideSender(t.Context()); sender != sidecar.MailOutsideSenderNone || err != nil {
 		t.Errorf("ur says %q sends: %v", sender, err)
+	}
+	// ur sends here with the app closed too, so the app asks nobody to keep it open
+	here.Store(true)
+	if sender, err := backend.outsideSender(t.Context()); sender != sidecar.MailOutsideSenderComputer || err != nil {
+		t.Errorf("an ur that sends itself is %q: %v", sender, err)
 	}
 	sends, err := backend.waitingSends(t.Context())
 	if err != nil || len(sends) != 1 || sends[0].SendId != sendId || sends[0].From != "me@net.example" || sends[0].Subject != "s" ||

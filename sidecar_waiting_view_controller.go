@@ -55,6 +55,15 @@ const (
 	SidecarWaitingByNobody = "nobody"
 )
 
+// What the app host says of a restore from an export that has begun (SidecarAppHostSnapshot.ReasonId of
+// SidecarAppHostWaiting). OpenStorageRestoreViewController's page is the one to open.
+const (
+	// it runs, or the wait after it does: nothing to do now
+	SidecarWaitingRestore = "restore"
+	// the person has something to do: it stopped, or the recovery code's words go on from here
+	SidecarWaitingRestoreWords = "restore_words"
+)
+
 // Where the recovery code stands (SidecarWaitingSnapshot.CodeId), "" while none was entered.
 const (
 	SidecarWaitingCodeTrying = "trying"

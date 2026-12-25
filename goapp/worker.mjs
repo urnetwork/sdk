@@ -9,15 +9,19 @@
 //   read    {run, name}: answers a file of the toolchain, unpacked, as the bytes of `ended`. For its manifest, which the
 //           driver in the core reads
 //   file    {name, last} + bytes: the next part of the toolchain's file that was asked for; or {name, missing: true}
-//   start   {run, args, areas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `areas` is a list of
-//           [import module, its functions' names]. With {module} and no bytes it runs a file of the toolchain in the same way:
-//           on ur.io the builds' driver is one, since nothing that builds may be in the page Worker
-//   answer  {run, id, code} + bytes: the answer to a call. One that comes after its run is dropped
+//   start   {run, args, pipeAreas, maxMemoryByteCount, maxFileByteCount} + bytes: runs a Go app's file. `pipeAreas` are the
+//           import modules that it may open a stream to. With {module, areas} and no bytes it runs a file of the toolchain in
+//           the same way: on ur.io the builds' driver is one, since nothing that builds may be in the page Worker. It makes
+//           calls, and `areas` is a list of [import module, its functions' names]
+//   pipe    {run} + frames (pipe.mjs), once the file has opened a stream
+//   answer  {run, id, code} + bytes: the answer to a call. What comes after its run is dropped, as it is of the pipe
 // To the app:
 //   want    {name, plain}: the toolchain's file is needed, as it lies in the app, compressed with gzip, or unpacked where
 //           `plain` is true, since this engine can't (iOS before 16.4). An engine opened for a Go app is never given one.
-//   started {run, areas}: the areas that the file's own import list names
+//   started {run, areas}: the areas that the file's own import list names, before its first instruction
 //   output  {run, stream, droppedByteCount} + bytes
+//   open    {run, area, stream}: the file opened a stream; in one order with `pipe`
+//   pipe    {run} + frames
 //   call    {run, area, name, id} + bytes
 //   ended   {run, reason, code, message, outputs, stats} + bytes: `reason` is exited, failed, refused or deadlock; the page
 //           adds stopped (page.mjs). Each of `outputs` is {path, byteCount}, in the order of the bytes, or {path, missing: true}
@@ -117,6 +121,8 @@ export class EngineWorker {
         return this.run(head, async () => ({ head: { reason: "exited", code: 0 }, bytes: await this.file(head.name) }));
       case "file":
         return this.receiveFile(head, bytes);
+      case "pipe":
+        return head.run === this.runId ? this.bridge?.receive(bytes) : undefined;
       case "answer":
         return head.run === this.runId ? this.bridge?.answer(head.id, head.code, bytes) : undefined;
       default:
@@ -270,9 +276,16 @@ export class EngineWorker {
     };
     const module = await (head.module ? this.module(head.module, maxMemoryByteCount) : compile());
     const areas = new Map((head.areas ?? []).map(([area, names]) => [area, new Set(names)]));
+    const pipeAreas = head.pipeAreas ?? [];
     const used = checkImports(
       module,
-      new Map([[WASI_MODULE, new Set(WASI_FUNCTION_NAMES)], ["ur.rt", new Set(["idle", "take"])], ...areas]),
+      new Map([
+        [WASI_MODULE, new Set(WASI_FUNCTION_NAMES)],
+        ["ur.rt", new Set(["idle", "take"])],
+        ...(0 < pipeAreas.length ? [["ur.pipe", new Set(["read", "write"])]] : []),
+        ...pipeAreas.map((area) => [area, new Set(["open"])]),
+        ...areas,
+      ]),
     );
     const output = this.output(head.run);
     const files = new MemoryFiles({ maxByteCount: head.maxFileByteCount ?? DEFAULT_FILE_BYTE_COUNT });
@@ -283,13 +296,17 @@ export class EngineWorker {
     const finished = new Promise((resolve) => {
       finish = resolve;
     });
+    // what was printed before is seen before what the file does now
+    const say = (message, content) => {
+      output.flush();
+      this.send({ run: head.run, ...message }, content);
+    };
     const bridge = new Bridge({
       areas,
-      send: ({ area, name, id, bytes: request }) => {
-        // what was printed before the call is seen before what the call does
-        output.flush();
-        this.send({ type: "call", run: head.run, area, name, id }, request);
-      },
+      send: ({ area, name, id, bytes: request }) => say({ type: "call", area, name, id }, request),
+      pipeAreas,
+      opened: (area, stream) => say({ type: "open", area, stream }),
+      sendFrames: (frames) => say({ type: "pipe" }, frames),
       ended: finish,
       idled: () => output.flush(),
     });

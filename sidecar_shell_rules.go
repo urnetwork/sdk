@@ -87,6 +87,7 @@ const (
 const (
 	SidecarShellRowPendingApprovals   = "pending_approvals"
 	SidecarShellRowAutomaticApprovals = "automatic_approvals"
+	SidecarShellRowLastingApprovals   = "lasting_approvals"
 	SidecarShellRowModelProviders     = "model_providers"
 	SidecarShellRowPrivacy            = "privacy"
 	SidecarShellRowDisclosures        = "disclosures"
@@ -480,6 +481,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 	return []sidecarShellRow{
 		{id: SidecarShellRowPendingApprovals, groupId: SidecarShellGroupApprovals},
 		{id: SidecarShellRowAutomaticApprovals, groupId: SidecarShellGroupApprovals},
+		{id: SidecarShellRowLastingApprovals, groupId: SidecarShellGroupApprovals},
 		{id: SidecarShellRowModelProviders, groupId: SidecarShellGroupApprovals},
 		{id: SidecarShellRowPrivacy, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowDisclosures, groupId: SidecarShellGroupPrivacy},

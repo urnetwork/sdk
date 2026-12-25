@@ -328,7 +328,7 @@ func TestSidecarShellRows(t *testing.T) {
 		"leaderboard", "compute_balance", "team", "bridge", "connected_apps", "plans", "storage",
 	})
 	connect.AssertEqual(t, ids(testShellOpen.settingsRows()), []string{
-		"pending_approvals", "automatic_approvals", "model_providers",
+		"pending_approvals", "automatic_approvals", "lasting_approvals", "model_providers",
 		"privacy", "disclosures",
 		"other_devices", "recovery_code", "connected_services", "calendars",
 		"agents", "models", "memory", "default_mentor",
