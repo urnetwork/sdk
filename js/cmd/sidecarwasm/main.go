@@ -139,7 +139,9 @@ type pageNetwork struct {
 	// the person's database; nil for a quick burner
 	database *indexedDb
 	instance *sidecar.SidecarInstance
-	local    *sidecar.Sidecar
+	// local's host; nil in a test of a part that asks it nothing
+	host  *pageHost
+	local *sidecar.Sidecar
 	// what signs local out, which is local but in a test
 	signsOut   pageSignsOut
 	worker     *sidecarworker.Worker
@@ -272,7 +274,8 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId), memberDevice)
 	supportLog := newPageSupportLog(settings, memberDevice)
-	local, tlsGroup, err := newPageSidecar(self.ctx, &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}, settings)
+	host := &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}
+	local, tlsGroup, err := newPageSidecar(self.ctx, host, settings)
 	if err != nil {
 		supportLog.Close()
 		instance.Close()
@@ -286,6 +289,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		settings:     settings,
 		database:     database,
 		instance:     instance,
+		host:         host,
 		local:        local,
 		signsOut:     local,
 		supportLog:   supportLog,

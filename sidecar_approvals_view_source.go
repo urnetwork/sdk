@@ -301,8 +301,11 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		// a device is let in only by a number the person compared
 		detail.CanApprove = false
 	}
-	if item.Kind == SidecarApprovalKindAdmission {
+	switch item.Kind {
+	case SidecarApprovalKindAdmission:
 		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalAdmissionMeaning()}, nil)
+	case SidecarApprovalKindRecoveryWindow:
+		detail.Meanings = sidecarApprovalNotesOf([]*sidecar.ApprovalNote{sidecar.ApprovalRecoveryMeaning(item.StopBy, item.Alone)}, nil)
 	}
 	card := &sidecarApprovalCard{proof: item}
 	if len(item.ProposalId) != 0 {

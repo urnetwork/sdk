@@ -143,7 +143,13 @@ build_sidecar_store_wasm: PROGRAM := sidecar-store
 build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page,sidecar_store
 build_sidecar_store_wasm: PROGRAM_MAIN := ./cmd/sidecarstorewasm
 
-build_sidecar_store_wasm:
+# sidecar-proof.wasm: the proof that lets a mail leave URnetwork. In quotes, by which a release finds an import path and
+# gives it its version (build's all/run.sh, go_edit_require_subpackages).
+build_sidecar_proof_wasm: PROGRAM := sidecar-proof
+build_sidecar_proof_wasm: PROGRAM_TAGS := smtpproof_part
+build_sidecar_proof_wasm: PROGRAM_MAIN := "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker"
+
+build_sidecar_store_wasm build_sidecar_proof_wasm:
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	mkdir -p wasm; \
@@ -190,7 +196,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

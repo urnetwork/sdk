@@ -526,6 +526,8 @@ type sidecarAppSignInAsk struct {
 	account *sidecarAppAccount
 	asked   bool
 	actId   string
+	// the server could not be asked: the next try of the person asks again
+	failed bool
 }
 
 // A paused Sidecar's leave to run for one window: end once the core gave it.
@@ -771,7 +773,14 @@ func (self *SidecarAppHost) SignInChanged() {
 
 // Takes where the state of this sign-in's person is.
 func (self *SidecarAppHost) placeWithLock(place sidecarAppPlace) {
+	signOut := self.signOutWithLock()
 	self.place = place
+	if signOut != nil && signOut.asked && !signOut.begun && signOut.record.instance != place.instance {
+		// the state of an earlier build isn't this person's: their sign-out goes on in their own place
+		delete(self.signOuts, signOut.record.instance)
+		signOut.record.instance = place.instance
+		self.signOuts[place.instance] = signOut
+	}
 	if _, ok := self.enrolled[place.instance]; !ok && place.instance != "" {
 		self.enrolled[place.instance] = place.enrolledUnder
 	}
@@ -908,6 +917,9 @@ func (self *SidecarAppHost) Retry() {
 func (self *SidecarAppHost) retryWithLock() {
 	self.retryErasesWithLock()
 	self.retrySignOutsWithLock()
+	if ask := self.signInAsk; ask != nil && ask.failed {
+		self.signInAsk = &sidecarAppSignInAsk{account: ask.account, actId: ask.actId}
+	}
 	session := self.session
 	if session == nil {
 		return
@@ -1644,6 +1656,7 @@ func (self *SidecarAppHost) askSignInWithLock() {
 			self.update(func() {
 				switch {
 				case err != nil:
+					ask.failed = true
 				case guest:
 					ask.actId = SidecarAppHostActAddSignIn
 				default:

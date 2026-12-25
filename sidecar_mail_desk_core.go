@@ -258,7 +258,12 @@ func (self *sidecarMailOwnerSource) readBook(ctx context.Context) (*sidecarDeskB
 				return nil, sidecarMailReadErrorOfCode(part.Code, part.err)
 			}
 		}
-		return sidecarDeskBookOf(state), nil
+		book := sidecarDeskBookOf(state)
+		book.domainsInApp = self.domainsInApp()
+		if !book.misses(sidecarDeskPartVault) {
+			book.trash = self.readTrash(ctx, mail)
+		}
+		return book, nil
 	})
 }
 
@@ -546,7 +551,7 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 		own := &sidecarDeskStatus{
 			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
 			receiverProblem: status.ReceiverProblem != "" && !status.NotReceiver, receiverApprovalId: status.ReceiverApprovalId, receiverRefused: status.ReceiverRefused,
-			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere,
+			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere, turnedOff: status.TurnedOff,
 			indexer: SidecarMailIndexerUnknown, rules: sidecarDeskRulesOf(status.Rules),
 		}
 		switch {
@@ -554,6 +559,9 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			own.indexer = SidecarMailIndexerStanding
 		case status.MailIndexerKnown:
 			own.indexer = SidecarMailIndexerNone
+		}
+		if status.Receiving && !status.Serving {
+			own.startsAtMillis = status.ServeTimeMillis
 		}
 		if trash := status.Trash; trash != nil {
 			own.trash = &sidecarDeskTrash{left: trash.Left, sinceMillis: trash.SinceTimeMillis, unerasedCount: trash.UnerasedCount}
@@ -733,7 +741,7 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 			createdMillis: site.CreatedMillis, updatedMillis: site.UpdatedMillis, burned: site.State == sidecarDeskCategoryBurned,
 		}
 	}
-	book := &sidecarDeskBook{coverage: state.Coverage, domainsInApp: sidecarMailDomainsInApp, secretsBlocked: sidecarMailSecretsBlocked}
+	book := &sidecarDeskBook{coverage: state.Coverage, secretsBlocked: sidecarMailSecretsBlocked}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),

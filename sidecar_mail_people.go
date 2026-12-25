@@ -417,7 +417,7 @@ func (self *sidecarMailPeopleModel[S]) snapshot(state *S) *SidecarMailPeople {
 		CanInvite:   people.team != nil && people.team.memberId != "" && people.team.canInvite,
 		Count:       people.count,
 		ChosenCount: len(people.chosen),
-		CanSearch:   self.settings.MediumCount <= people.count,
+		CanSearch:   self.settings.MediumCount <= people.count || people.query != "",
 		Query:       people.query,
 	}
 }

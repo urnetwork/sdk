@@ -69,3 +69,24 @@ func TestSidecarTeamPlanBuysInAStore(t *testing.T) {
 		connect.AssertEqual(t, view.take(SidecarComputeHandoffAcknowledge).ProofId, "proof")
 	})
 }
+
+// A proof that comes while the store's own sheet has the page stopped is reported at
+// the next start.
+func TestSidecarTeamPlanReportsAProofAfterAStop(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPlanSource()
+		source.status, source.finalize = PurchaseReportStatusCredited, SidecarComputeFinalizeAcknowledge
+		view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionPlay)
+		defer view.Close()
+		view.shown()
+		view.Stop()
+		view.ReportPurchase(nil, sidecarComputeMarketGooglePlay, "proof", testTeamPlanMonthProduct, "{}")
+		view.wait()
+		testTeamPlanIs(t, source.made())
+		view.Start()
+		// the app hands over again what it still has
+		view.ReportPurchase(nil, sidecarComputeMarketGooglePlay, "proof", testTeamPlanMonthProduct, "{}")
+		connect.AssertEqual(t, view.take(SidecarComputeHandoffAcknowledge).ProofId, "proof")
+		testTeamPlanIs(t, source.made(), "report "+sidecarComputeMarketGooglePlay+" {}")
+	})
+}

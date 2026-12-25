@@ -37,6 +37,8 @@ type testModelsDaemon struct {
 	scripts   map[string][]any
 	// the models key models.set changed, confirmed
 	key *sidecar.InferModelsSettings
+	// it is from before the privacy tiers, and passes over a change of them
+	beforeTiers bool
 }
 
 func newTestModelsDaemon(scripts map[string][]any) *testModelsDaemon {
@@ -83,6 +85,8 @@ func (self *testModelsDaemon) call(ctx context.Context, method string, params an
 		change := &sidecar.InferModelsChange{}
 		if err := json.Unmarshal(paramsJson, change); err == nil && change.TeeOnly != nil {
 			self.key.TeeOnly = *change.TeeOnly
+		} else if err == nil && change.Tiers != nil && !self.beforeTiers {
+			self.key.Tiers = *change.Tiers
 		}
 		reply = self.key
 	} else {

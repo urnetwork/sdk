@@ -138,8 +138,10 @@ func testMailLines(lines *SidecarMailSendLineList) string {
 	texts := []string{}
 	for _, line := range lines.getAll() {
 		text := line.Domain + " " + line.Kind
-		if line.Size != nil {
+		if line.Cap != nil {
 			text += fmt.Sprintf(" %d %s of %d %s", line.Size.Tenths, line.Size.Unit, line.Cap.Tenths, line.Cap.Unit)
+		} else if line.Size != nil {
+			text += fmt.Sprintf(" %d %s", line.Size.Tenths, line.Size.Unit)
 		} else {
 			text += fmt.Sprintf(" %d h %d min", line.DelayHourCount, line.DelayMinuteCount)
 		}
@@ -904,6 +906,20 @@ func TestMailQueuedSaysWhoSendsIt(t *testing.T) {
 	}
 }
 
+// The app that sends a mail itself says how much it uploads, where that is known.
+func TestMailSentSaysWhatItUploads(t *testing.T) {
+	send := &sidecarMailSend{form: &sidecarMailForm{}, stage: SidecarMailOutboxSent, outcomes: &sidecarMailOutcomes{domains: []*sidecarDeskOutcome{
+		{domain: "one.example", outcome: SidecarMailOutcomeQueued, uploadByteCount: 12_000_000}, {domain: "two.example", outcome: SidecarMailOutcomeQueued},
+	}}}
+	domains := send.sentOf(sidecarMailSenderHere).Domains
+	if size := domains.Get(0).Size; size == nil || size.Tenths != 120 || size.FractionDigitCount != 0 || size.Unit != SidecarMailSizeMegabyte {
+		t.Errorf("12 MB reads %+v", size)
+	}
+	if domains.Get(1).Size != nil || send.sentOf(sidecarMailSenderComputer).Domains.Get(0).Size != nil {
+		t.Error("an upload that isn't known, or that a computer makes, has a size")
+	}
+}
+
 // The app that sends a mail itself says to keep it open, and only until every domain
 // has an end: a mail that a computer sends goes with the app closed too.
 func TestMailSentSaysToKeepTheAppOpen(t *testing.T) {
@@ -944,6 +960,8 @@ func TestMailComposeSendLines(t *testing.T) {
 		{*testMailTooLarge("plain.example")[0], testMailTooLargeLine},
 		{sidecarDeskSendCheck{byteCount: 700_001, capByteCount: 614_400, prediction: sidecarDeskPredictionUnknown}, "plain.example maybe_large 7010 kilobyte of 6140 kilobyte"},
 		{sidecarDeskSendCheck{data: true, prediction: sidecarDeskPredictionOk, delay: 105 * time.Minute}, "plain.example slow 1 h 50 min"},
+		{sidecarDeskSendCheck{data: true, prediction: sidecarDeskPredictionOk, delay: day, uploadByteCount: 12_000_000}, "plain.example upload 120 megabyte"},
+		{sidecarDeskSendCheck{prediction: sidecarDeskPredictionOk, uploadByteCount: 3_000_000}, ""},
 		// only a domain that takes no message in parts makes it slow
 		{sidecarDeskSendCheck{prediction: sidecarDeskPredictionOk, delay: day}, ""},
 		{sidecarDeskSendCheck{data: true, prediction: sidecarDeskPredictionOk}, ""},

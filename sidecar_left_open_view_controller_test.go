@@ -613,6 +613,54 @@ func TestSidecarLeftOpenReviewSearch(t *testing.T) {
 		if calls := source.take(); calls != "read, preview finish w1" {
 			t.Fatalf("a search asked the source again: %q", calls)
 		}
+
+		// one that got short meanwhile keeps what clears the search
+		screen.SearchReview("", "FILE-499")
+		source.set(func(source *testLeftOpenSource) {
+			source.previewOf = func(choice *sidecarLeftOpenChoice) (*sidecarLeftOpenPreview, error) {
+				return testLeftOpenPreview("few", 3), nil
+			}
+		})
+		screen.RetryReview()
+		if limited = screen.settled().Review; limited.RowCount != 4 || limited.List.Count != 0 || !limited.CanSearch || limited.CanConfirm {
+			t.Fatalf("a short review that is limited is %+v", limited)
+		}
+		screen.SearchReview("", "")
+		if review = screen.settled().Review; review.List.Count != 4 || review.CanSearch || !review.CanConfirm {
+			t.Fatalf("all of a short review is %+v", review)
+		}
+	})
+}
+
+// A list that gets short while it is limited keeps what clears the search.
+func TestSidecarLeftOpenShortListKeepsItsSearch(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		items := []*sidecarLeftOpenItem{}
+		for i := range defaultSidecarLeftOpenSettings().SearchRowCount {
+			item := testLeftOpenItem("w1")
+			item.row.Key = fmt.Sprintf("w%05d", i)
+			item.row.Branch = fmt.Sprintf("branch-%05d", i)
+			items = append(items, item)
+		}
+		source := newTestLeftOpenSource(items...)
+		screen := openTestLeftOpen(t, ownerCtx, source)
+		screen.settled()
+		screen.Search("", "branch-00000")
+		if snapshot := screen.settled(); !snapshot.CanSearch || screen.keys() != "w00000" {
+			t.Fatalf("the search found %q", screen.keys())
+		}
+		source.changes(items[1:]...)
+		if snapshot := screen.settled(); !snapshot.CanSearch || !snapshot.NoMatch {
+			t.Fatalf("with one less it can be searched %t, no match %t", snapshot.CanSearch, snapshot.NoMatch)
+		}
+		screen.Search(items[1].row.GroupKey, "")
+		if snapshot := screen.settled(); !snapshot.CanSearch {
+			t.Fatal("a group has nothing that shows the others again")
+		}
+		screen.Search("", "")
+		if snapshot := screen.settled(); snapshot.CanSearch || len(screen.rows.rows) != len(items)-1 {
+			t.Fatalf("all of it is %d rows, searched %t", len(screen.rows.rows), snapshot.CanSearch)
+		}
 	})
 }
 

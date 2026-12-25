@@ -353,7 +353,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			continue
 		}
 		made := &sidecarTeamAccessProposal{
-			id: proposal.ProposalId, change: proposal.Change, shown: proposal.Shown, notAfterMillis: proposal.NotAfterMs, window: proposal.Window,
+			id: proposal.ProposalId, change: proposal.Change, shown: proposal.Shown, notAfterMillis: proposal.NotAfterMs, window: proposal.Window, stopBy: proposal.StopBy, alone: proposal.Alone,
 			counted: int64(proposal.Counted), needed: int64(proposal.Needed), signed: proposal.Signed, maySign: proposal.MaySign,
 			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
 			tags: proposal.Tags, compromised: proposal.Compromised, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),

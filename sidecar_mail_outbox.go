@@ -106,6 +106,8 @@ type sidecarDeskOutcome struct {
 	// too_large: the message's size and the most the domain takes
 	byteCount    int64
 	capByteCount int64
+	// queued: about what this device uploads to send it, 0 for not known
+	uploadByteCount int64
 	// deferred: when it is tried again
 	retryAtMillis int64
 	// refused: the mail server's code, 0 where it gave none

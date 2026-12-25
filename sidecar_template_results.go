@@ -282,7 +282,33 @@ const (
 	// the runs could not tell it from no rule
 	SidecarTemplateNoDifference = "no_difference"
 	SidecarTemplateCostsMore    = "costs_more"
+	// a skill that too few of its runs opened to say anything of its text
+	SidecarTemplateRarelyOpened = "rarely_opened"
 )
+
+// How far a library's first skill came (SidecarTemplateReport.TeachStateId).
+const (
+	SidecarTemplateTeachMeasured = "measured"
+	// every run passed without one
+	SidecarTemplateTeachNotNeeded = "not_needed"
+	// the draft was given up before anything was measured
+	SidecarTemplateTeachDropped = "dropped"
+)
+
+// What a draft changes (SidecarTemplateDraft.KindId).
+const (
+	SidecarTemplateDraftAgents     = "agents"
+	SidecarTemplateDraftRepository = "repository"
+	// only the line that a model decides by whether to open the skill
+	SidecarTemplateDraftDescription = "description"
+)
+
+// The core's words for them.
+var sidecarTemplateDraftKinds = map[string]string{
+	"how the agents work":        SidecarTemplateDraftAgents,
+	"what this repository needs": SidecarTemplateDraftRepository,
+	"its description":            SidecarTemplateDraftDescription,
+}
 
 // The core's words for them.
 var sidecarTemplateVerdicts = map[string]string{
@@ -290,6 +316,7 @@ var sidecarTemplateVerdicts = map[string]string{
 	"hurts":                    SidecarTemplateHurts,
 	"no detectable difference": SidecarTemplateNoDifference,
 	"costs more for nothing":   SidecarTemplateCostsMore,
+	"rarely opened":            SidecarTemplateRarelyOpened,
 }
 
 // What a rule changed, in the share of runs that pass. Each is a difference of the
@@ -310,6 +337,21 @@ type SidecarTemplateEffect struct {
 	// the difference that counts as none, and the smallest these runs can find
 	Margin        float64 `json:"margin"`
 	MinimumPoints int     `json:"minimum_points"`
+	// it helps, though most of its runs never opened the skill
+	ClearerDescription bool `json:"clearer_description"`
+}
+
+// How often runs opened a skill. A run with no record is in no rate. Immutable.
+type SidecarTemplateOpenings struct {
+	OpenedCount   int `json:"opened_count"`
+	KnownCount    int `json:"known_count"`
+	NotKnownCount int `json:"not_known_count"`
+	// too few of the known runs opened it to judge its text
+	Rare bool `json:"rare"`
+	// how the runs that opened it did beside the same tasks without it, in points.
+	// The model chose those runs, so it decides nothing. False when there is none
+	HasGain    bool `json:"has_gain"`
+	GainPoints int  `json:"gain_points"`
 }
 
 // How runs with one wording did. Immutable.
@@ -324,6 +366,8 @@ type SidecarTemplateScore struct {
 	HasPerPass     bool    `json:"has_per_pass"`
 	NanoUsdPerPass int64   `json:"nano_usd_per_pass"`
 	MinutesPerPass float64 `json:"minutes_per_pass"`
+	// nil for a rule file, which is always read, and for runs without the skill
+	Openings *SidecarTemplateOpenings `json:"openings"`
 }
 
 type SidecarTemplateScoreList struct {
@@ -339,7 +383,8 @@ func NewSidecarTemplateScoreList() *SidecarTemplateScoreList {
 // A wording a model drafted from some tasks and that was measured on the others.
 // Immutable.
 type SidecarTemplateDraft struct {
-	// for how the agents work, else for what the repository needs
+	// a SidecarTemplateDraft* value, and whether it is for how the agents work
+	KindId      string                 `json:"kind_id"`
 	ForAgents   bool                   `json:"for_agents"`
 	Model       string                 `json:"model"`
 	Effect      *SidecarTemplateEffect `json:"effect"`
@@ -364,10 +409,25 @@ func NewSidecarTemplateDraftList() *SidecarTemplateDraftList {
 
 // What the eval's page shows. Immutable.
 type SidecarTemplateReport struct {
-	// the rule measured, untrusted, and its digest
+	// the rule or skill measured, untrusted, and its digest, "" where none was
 	Path   string `json:"path"`
 	Sha256 string `json:"sha256"`
+	// the skill's name, "" for a rule file, which every run reads
+	Skill      string `json:"skill"`
+	AlwaysRead bool   `json:"always_read"`
 
+	// The library a first skill was written for, untrusted, "" for a report on what
+	// the repository has. Then TeachStateId is a SidecarTemplateTeach* value
+	Library      string `json:"library"`
+	TeachStateId string `json:"teach_state_id"`
+	// the tasks the skill was written from, none of which measured it
+	DraftedFrom *StringList `json:"drafted_from"`
+	// the skill as a new file, nil where none was measured
+	SkillLines *SidecarDiffLineList `json:"skill_lines"`
+	// the pull request that adds it, only for one that helps
+	Addition *SidecarTemplatePull `json:"addition"`
+
+	// nil where nothing was measured
 	Effect *SidecarTemplateEffect `json:"effect"`
 	// without the rule first, then with it, then with its other wordings
 	Scores *SidecarTemplateScoreList `json:"scores"`
@@ -383,6 +443,8 @@ type SidecarTemplateReport struct {
 	// the pull request that removes it, only for one that hurts
 	Removal *SidecarTemplatePull      `json:"removal"`
 	Drafts  *SidecarTemplateDraftList `json:"drafts"`
+	// drafts given up before they were measured: a command in them fails here
+	DroppedDraftCount int `json:"dropped_draft_count"`
 }
 
 // The effect of an object, whose names are those of a report or of a draft's.
@@ -428,7 +490,35 @@ func newSidecarTemplateScore(object sidecarJsonObject, passName string, passAll 
 	return score
 }
 
-// The report of programId (sidecar.ProgramTemplateEvalReport), nil for a page that
+// How often runCount runs opened a skill, nil for counts that can't be. withGain is
+// for runs that stand beside runs without the skill.
+func newSidecarTemplateOpenings(object sidecarJsonObject, runCount int64, below float64, withGain bool) *SidecarTemplateOpenings {
+	opened, openedRead := object.count("opened")
+	known, knownRead := object.count("known")
+	notKnown, notKnownRead := object.count("not_known")
+	gain, gainRead := object.number("gain")
+	if !openedRead || !knownRead || !notKnownRead || !gainRead || known < opened || runCount < known || notKnown != runCount-known || math.MaxInt32 < runCount || 1 < math.Abs(gain) {
+		return nil
+	}
+	openings := &SidecarTemplateOpenings{
+		OpenedCount: int(opened), KnownCount: int(known), NotKnownCount: int(notKnown),
+		Rare: 0 < known && float64(opened) < below*float64(known), HasGain: withGain && 0 < opened,
+	}
+	if openings.HasGain {
+		openings.GainPoints = int(math.Round(100 * gain))
+	}
+	return openings
+}
+
+// Whether a verdict is one that these openings allow: a text most runs never read
+// isn't judged by its cost, and only such a text is rarely opened.
+func (self *SidecarTemplateEffect) setOpenings(openings *SidecarTemplateOpenings) bool {
+	rare := openings != nil && openings.Rare
+	self.ClearerDescription = rare && self.Verdict == SidecarTemplateHelps
+	return rare || self.Verdict != SidecarTemplateRarelyOpened
+}
+
+// The report of programId (sidecar.ProgramTemplateReportView), nil for a page that
 // is not one, or that contradicts itself.
 func newSidecarTemplateReport(encoded []byte, programId string) *SidecarTemplateReport {
 	object := newSidecarJsonObject(encoded)
@@ -438,10 +528,25 @@ func newSidecarTemplateReport(encoded []byte, programId string) *SidecarTemplate
 	plan := measured.object("preview")
 	report := &SidecarTemplateReport{
 		Path: plan.plainText("path"), Model: plan.plainText("model"), Cli: plan.plainText("cli_version"),
-		Effect: newSidecarTemplateEffect(measured, "wording_spread", plan, "minimum_points"),
+		Skill: plan.plainText("skill"), Library: plan.plainText("library"),
 		Scores: NewSidecarTemplateScoreList(), Drafts: NewSidecarTemplateDraftList(),
 	}
-	report.Sha256, _ = plan.text("rule_sha256")
+	report.AlwaysRead = report.Skill == ""
+	below, _ := plan.number("rarely_opened_below")
+	teach := object.object("teach")
+	dropped, droppedRead := object.countOrNone("dropped_drafts")
+	if teach != nil {
+		report.TeachStateId, _ = teach.text("state")
+	}
+	// of a library whose skill wasn't measured there is nothing but the runs without
+	isMeasured := teach == nil || report.TeachStateId == SidecarTemplateTeachMeasured
+	if isMeasured {
+		report.Sha256, _ = plan.text("rule_sha256")
+		report.Effect = newSidecarTemplateEffect(measured, "wording_spread", plan, "minimum_points")
+		if !sidecarDigestFits(report.Sha256) || report.Effect == nil {
+			return nil
+		}
+	}
 	var tasksRead, removalRead bool
 	report.Tasks, tasksRead = measured.uniqueNames("tasks")
 	report.Removal, removalRead = object.pull("removal")
@@ -451,10 +556,19 @@ func newSidecarTemplateReport(encoded []byte, programId string) *SidecarTemplate
 	armCount, _ := plan.count("arms")
 	arms, armsRead := measured.wholeObjects("arms")
 	drafts, draftsRead := object.wholeObjects("drafts")
-	if pageProgramId != programId || !entryRead || report.Path == "" || !sidecarDigestFits(report.Sha256) || report.Model == "" || report.Cli == "" || report.Effect == nil ||
-		!tasksRead || taskCount == 0 || taskCount != int64(report.Tasks.Len()) || !armsRead || armCount != int64(len(arms)) || len(arms) < 3 || 4 < len(arms) ||
-		report.RunCount < 3 || math.MaxInt32 < report.RunCount || report.TotalRunCount != taskCount*armCount*report.RunCount ||
-		!removalRead || report.Removal != nil && report.Effect.Verdict != SidecarTemplateHurts || !draftsRead || 2 < len(drafts) {
+	if pageProgramId != programId || !entryRead || report.Path == "" || report.Model == "" || report.Cli == "" ||
+		plan.has("skill") != (report.Skill != "") || plan.has("library") != (report.Library != "") || report.AlwaysRead && plan.has("rarely_opened_below") || !sidecarShareFits(below) ||
+		!tasksRead || taskCount == 0 || taskCount != int64(report.Tasks.Len()) || !armsRead ||
+		report.RunCount < 3 || math.MaxInt32 < report.RunCount ||
+		!removalRead || report.Removal != nil && (!isMeasured || report.Effect.Verdict != SidecarTemplateHurts) || !draftsRead || !droppedRead || 2 < int64(len(drafts))+dropped {
+		return nil
+	}
+	report.DroppedDraftCount = int(dropped)
+	if teach == nil {
+		if report.Library != "" || object.has("teach") || armCount != int64(len(arms)) || len(arms) < 3 || 4 < len(arms) || report.TotalRunCount != taskCount*armCount*report.RunCount {
+			return nil
+		}
+	} else if armCount != 2 || !report.setTeach(teach, arms, taskCount) || len(drafts) != 0 || dropped != 0 || report.Removal != nil {
 		return nil
 	}
 	for i, arm := range arms {
@@ -466,16 +580,70 @@ func newSidecarTemplateReport(encoded []byte, programId string) *SidecarTemplate
 			return nil
 		}
 		score.Text = text
+		if arm.has("openings") != (i != 0 && report.Skill != "") {
+			return nil
+		}
+		if arm.has("openings") {
+			score.Openings = newSidecarTemplateOpenings(arm.object("openings"), taskCount*report.RunCount, below, true)
+			if score.Openings == nil {
+				return nil
+			}
+		}
 		report.Scores.Add(score)
+	}
+	if isMeasured && !report.Effect.setOpenings(report.Scores.Get(1).Openings) {
+		return nil
 	}
 	for _, one := range drafts {
 		draft := report.newDraft(one)
-		if draft == nil || report.Drafts.Len() == 1 && report.Drafts.Get(0).ForAgents == draft.ForAgents {
+		if draft == nil || report.Drafts.Len() == 1 && report.Drafts.Get(0).KindId == draft.KindId {
 			return nil
 		}
 		report.Drafts.Add(draft)
 	}
 	return report
+}
+
+// What came of a library's first skill: the tasks it was written from, a quarter of
+// all, its file, and the pull request that waits.
+func (self *SidecarTemplateReport) setTeach(teach sidecarJsonObject, arms []sidecarJsonObject, taskCount int64) bool {
+	changes, changesRead := teach.wholeObjects("changes")
+	var fromRead, additionRead bool
+	self.DraftedFrom, fromRead = teach.uniqueNames("drafted_from")
+	self.Addition, additionRead = teach.pull("addition")
+	if self.Library == "" || self.Skill == "" || !changesRead || !fromRead || !additionRead {
+		return false
+	}
+	fromCount := int64(self.DraftedFrom.Len())
+	if fromCount != (fromCount+taskCount)/4 || self.TotalRunCount != self.RunCount*(fromCount+2*taskCount) ||
+		slices.ContainsFunc(self.DraftedFrom.getAll(), func(name string) bool { return self.Tasks.Contains(name) }) {
+		return false
+	}
+	switch self.TeachStateId {
+	case SidecarTemplateTeachMeasured:
+		if len(arms) != 2 || len(changes) == 0 || self.Addition != nil && self.Effect.Verdict != SidecarTemplateHelps {
+			return false
+		}
+		text, _ := arms[1].text("text")
+		for i, change := range changes {
+			action, _ := change.text("action")
+			after, _ := change.text("after")
+			path := change.plainText("path")
+			if action != SidecarTemplateFileNew || change.has("before") || after != text || !sidecarSkillPathFits(path) || i == 0 && path != self.Path {
+				return false
+			}
+		}
+		self.SkillLines = newSidecarLineDiff("", text)
+		return true
+	case SidecarTemplateTeachNotNeeded, SidecarTemplateTeachDropped:
+		return len(arms) == 1 && len(changes) == 0 && self.Addition == nil
+	}
+	return false
+}
+
+// The path of a skill's own file.
+func sidecarSkillPathFits(path string) bool {
+	return sidecarRepositoryPathFits(path) && strings.HasSuffix(path, "/SKILL.md")
 }
 
 // The plain names of a field, each once.
@@ -504,11 +672,25 @@ func (self *SidecarTemplateReport) newDraft(object sidecarJsonObject) *SidecarTe
 		Effect: newSidecarTemplateEffect(comparison, "wordingSpread", split, "minimumPoints"),
 	}
 	scope, _ := comparison.text("scope")
-	draft.ForAgents = scope == "how the agents work"
+	draft.KindId = sidecarTemplateDraftKinds[scope]
+	draft.ForAgents = draft.KindId == SidecarTemplateDraftAgents
+	below, _ := split.number("rarelyOpenedBelow")
+	measuredOn, _ := split.names("measuredOn")
 	scoreOf := func(name string) *SidecarTemplateScore {
 		scores := object.object(name)
 		passAll, passAllRead := scores.number("pass_all")
-		return newSidecarTemplateScore(scores, "pass", passAll, passAllRead)
+		score := newSidecarTemplateScore(scores, "pass", passAll, passAllRead)
+		if score == nil || measuredOn == nil || scores.has("openings") != (self.Skill != "") {
+			return nil
+		}
+		if self.Skill != "" {
+			// none of these runs is without the skill, so there is no gain to give
+			score.Openings = newSidecarTemplateOpenings(scores.object("openings"), int64(measuredOn.Len())*self.RunCount, below, false)
+			if score.Openings == nil {
+				return nil
+			}
+		}
+		return score
 	}
 	draft.Before = scoreOf("before")
 	draft.After = scoreOf("after")
@@ -519,7 +701,8 @@ func (self *SidecarTemplateReport) newDraft(object sidecarJsonObject) *SidecarTe
 	draft.DraftedFrom, fromRead = split.uniqueNames("draftedFrom")
 	draft.MeasuredOn, onRead = split.uniqueNames("measuredOn")
 	draft.Pull, pullRead = object.pull("pull")
-	if draft.Model == "" || draft.Effect == nil || !draft.ForAgents && scope != "what this repository needs" || draft.Before == nil || draft.After == nil ||
+	if draft.Model == "" || draft.Effect == nil || draft.KindId == "" || draft.KindId == SidecarTemplateDraftDescription && self.Skill == "" || draft.Before == nil || draft.After == nil ||
+		!sidecarShareFits(below) || !draft.Effect.setOpenings(draft.After.Openings) ||
 		change.plainText("path") != self.Path || action != SidecarTemplateFileUpdate || !beforeRead || before != self.Scores.Get(1).Text ||
 		!afterRead || strings.TrimSpace(after) == "" || !fromRead || !onRead || !pullRead || draft.Effect.Margin != self.Effect.Margin {
 		return nil

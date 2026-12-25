@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -73,6 +74,13 @@ func testTemplateDraftsPlan() map[string]any {
 		plan[name] = value
 	}
 	return plan
+}
+
+// What teaching a library would do: 22 tasks of merged pull requests and two of the person's own. A sample for the apps'
+// own pictures.
+func testTemplateTeachPlan(library string) map[string]any {
+	return map[string]any{"library": library, "skill": "widgetkit", "paths": []string{".agents/skills/widgetkit/SKILL.md"}, "mined": 22, "own": 2, "tasks_path": ".ur/evals/tasks",
+		"drafted_from": 6, "measured_on": 18, "needed": 9, "runs": 126, "nano_usd": 90, "asks_over_nano_usd": 50}
 }
 
 // The page of the program an update or a change is of.
@@ -192,6 +200,9 @@ func (self *testTemplatesSource) preview(ctx context.Context, request []byte) ([
 			reviewer = map[string]any{"choice": "named", "model": model, "label": "none", "disclosure_id": testReviewDisclosure, "disclosure_version": 3, "worst_case_nano_usd": 25, "same_family": true}
 		}
 		plan["reviewers"] = map[string]any{"helper": reviewer}
+	}
+	if library, ok := object.text("library"); ok {
+		plan["teach"] = testTemplateTeachPlan(library)
 	}
 	if self.changePlan != nil {
 		self.changePlan(plan)
@@ -492,6 +503,143 @@ func TestTemplateChoicesAreEachReviewedAgain(t *testing.T) {
 		}
 		connect.AssertEqual(t, []string{"selected-model", "none", testTemplatePin, testTemplateDigest}, values)
 	})
+}
+
+// A library is taught only once it is named and a model is there to write its skill. The plan says what that takes, and
+// too few tasks stop it before anything runs.
+func TestTemplateTeachesALibrary(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTemplatesSource(SidecarTemplateInstall)
+		source.key = "evals"
+		app := newTestTemplatesApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		connect.AssertEqual(t, true, app.settle().Templates.Get(0).CanTeach)
+		app.vc.Choose("evals")
+		app.vc.SetRepository("mine/project")
+		connect.AssertEqual(t, true, app.settle().Form.Whole)
+		app.vc.SetTeach(true)
+		form := app.settle().Form
+		connect.AssertEqual(t, []bool{true, false, true}, []bool{form.Teach, form.Whole, form.NeedsDraftModel})
+		app.vc.SetLibrary(" github.com/acme/widgetkit ")
+		connect.AssertEqual(t, false, app.settle().Form.Whole)
+		app.vc.SetDraftModel(0, "writer")
+		form = app.settle().Form
+		connect.AssertEqual(t, []bool{true, false}, []bool{form.Whole, form.NeedsDraftModel})
+		// a library can't be taught with no model to write its skill
+		app.vc.SetDraftModel(0, "")
+		connect.AssertEqual(t, "writer", app.settle().Form.DraftModel)
+		app.vc.Review()
+		snapshot := app.settle()
+		if snapshot.Plan == nil || snapshot.Plan.Teach == nil {
+			t.Fatal("no plan for the library", snapshot.Review)
+		}
+		teach := snapshot.Plan.Teach
+		connect.AssertEqual(t, "", snapshot.Plan.Blocked)
+		connect.AssertEqual(t, "github.com/acme/widgetkit", teach.Library)
+		connect.AssertEqual(t, []int{22, 2, 6, 18, 9, 126}, []int{teach.MinedCount, teach.OwnCount, teach.DraftedFromCount, teach.MeasuredOnCount, teach.NeededCount, teach.RunCount})
+		connect.AssertEqual(t, []int64{90, 50}, []int64{teach.CostNanoUsd, teach.AsksOverNanoUsd})
+		connect.AssertEqual(t, []string{".agents/skills/widgetkit/SKILL.md"}, teach.SkillPaths.getAll())
+
+		// measuring what the repository has sends no library, and keeps what was typed
+		app.vc.Back()
+		app.vc.SetTeach(false)
+		app.vc.Review()
+		snapshot = app.settle()
+		connect.AssertEqual(t, true, snapshot.Plan != nil && snapshot.Plan.Teach == nil)
+		connect.AssertEqual(t, " github.com/acme/widgetkit ", snapshot.Form.Library)
+	})
+	for name, c := range map[string]struct {
+		change  func(plan map[string]any)
+		blocked string
+		refused bool
+	}{
+		"too few tasks": {func(plan map[string]any) {
+			plan["can_install"] = false
+			maps.Copy(plan["teach"].(map[string]any), map[string]any{"mined": 8, "own": 2, "drafted_from": 2, "measured_on": 8, "runs": 0, "nano_usd": 0, "asks_over_nano_usd": 0, "reason": "too_few_tasks"})
+		}, SidecarTemplateTeachTooFew, false},
+		"a library nobody uses": {func(plan map[string]any) {
+			plan["can_install"] = false
+			maps.Copy(plan["teach"].(map[string]any), map[string]any{"mined": 0, "own": 0, "drafted_from": 0, "measured_on": 0, "runs": 0, "nano_usd": 0, "asks_over_nano_usd": 0, "reason": "library_not_used"})
+		}, SidecarTemplateTeachNotUsed, false},
+		"another library":            {func(plan map[string]any) { plan["teach"].(map[string]any)["library"] = "other" }, "", true},
+		"no plan for it":             {func(plan map[string]any) { delete(plan, "teach") }, "", true},
+		"tasks that don't add up":    {func(plan map[string]any) { plan["teach"].(map[string]any)["measured_on"] = 17 }, "", true},
+		"a cost over what is said":   {func(plan map[string]any) { delete(plan["teach"].(map[string]any), "asks_over_nano_usd") }, "", true},
+		"a skill outside its folder": {func(plan map[string]any) { plan["teach"].(map[string]any)["paths"] = []string{"../SKILL.md"} }, "", true},
+		"a reason beside an install": {func(plan map[string]any) {
+			maps.Copy(plan["teach"].(map[string]any), map[string]any{"runs": 0, "nano_usd": 0, "asks_over_nano_usd": 0, "reason": "has_skill"})
+		}, "", true},
+	} {
+		request := sidecarJsonObject{}
+		request.setText("template", "evals")
+		request.setText("repository", "mine/project")
+		request.setText("library", "widgetkit")
+		request.setText("draft_model", "writer")
+		plan := testTemplatePlan("evals")
+		plan["drafts"] = map[string]any{"model": "writer", "label": "none", "disclosure_id": testReviewDisclosure, "disclosure_version": 3, "extra_nano_usd": 17}
+		plan["teach"] = testTemplateTeachPlan("widgetkit")
+		c.change(plan)
+		encoded, err := json.Marshal(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gallery, err := json.Marshal(testTemplateGallery("evals"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		templates, ok := newSidecarTemplates(gallery)
+		if !ok {
+			t.Fatal("no templates")
+		}
+		held, err := newSidecarTemplatePlan(encoded, templates.Get(0), request, nil)
+		if c.refused != (err != nil) || err == nil && held.shown.Blocked != c.blocked {
+			t.Errorf("%s: %v, %+v", name, err, held)
+		}
+	}
+}
+
+// A program that teaches a library keeps it, through an update and a change of its model.
+func TestTemplateKeepsTheLibraryItTeaches(t *testing.T) {
+	for _, kind := range []string{SidecarTemplateUpdate, SidecarTemplateDrafts} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestTemplatesSource(kind)
+			source.key = "evals"
+			source.changePage = func(page map[string]any) {
+				page["template_update"].(map[string]any)["template"] = "evals"
+				for _, name := range []string{"template_update", "template_drafts"} {
+					if offer, ok := page[name].(map[string]any); ok {
+						offer["library"], offer["draft_model"] = "widgetkit", "old-model"
+					}
+				}
+			}
+			source.changePlan = func(plan map[string]any) { plan["teach"] = testTemplateTeachPlan("widgetkit") }
+			app := newTestTemplatesApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			form := app.settle().Form
+			if form == nil {
+				t.Fatal(kind, "has no form")
+			}
+			connect.AssertEqual(t, true, form.Teach)
+			connect.AssertEqual(t, []string{"widgetkit", "old-model"}, []string{form.Library, form.DraftModel})
+			app.vc.SetLibrary("other")
+			app.vc.SetTeach(false)
+			connect.AssertEqual(t, "widgetkit", app.settle().Form.Library)
+			if kind == SidecarTemplateDrafts {
+				app.vc.SetDraftModel(0, "new-model")
+			}
+			snapshot := app.settle()
+			if snapshot.Plan == nil || snapshot.Plan.Teach == nil || snapshot.Plan.Teach.Library != "widgetkit" {
+				t.Fatalf("%s: the plan lost its library: %+v", kind, snapshot.Plan)
+			}
+			for _, request := range source.previewed {
+				if request.has("library") {
+					t.Errorf("%s sent the library again", kind)
+				}
+			}
+		})
+	}
 }
 
 func TestTemplateRefusesDraftsThatAreNotAsChosen(t *testing.T) {

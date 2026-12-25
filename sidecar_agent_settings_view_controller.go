@@ -410,6 +410,8 @@ func (self *SidecarAgentSettingsViewController) start() {
 			first = false
 		})
 	}))
+	// the wait for its end was dropped with the page's stop
+	self.waitForUndo()
 }
 
 // Reads the folders again while the index of one is being made.
