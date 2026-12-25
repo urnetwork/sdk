@@ -14332,6 +14332,9 @@
   "storageRestore": {
     "params": [],
     "actions": {
+      "cancel": {
+        "params": []
+      },
       "check": {
         "params": [
           {
@@ -14339,6 +14342,9 @@
             "kind": "text"
           }
         ]
+      },
+      "giveUp": {
+        "params": []
       },
       "refresh": {
         "params": []
@@ -14375,6 +14381,8 @@
       "read.error_id",
       "read.error_device_name",
       "state_id",
+      "offered",
+      "begun",
       "export",
       "export.time_millis",
       "export.devices",
@@ -14384,13 +14392,24 @@
       "export.devices.tagged",
       "export.member_count",
       "export.has_code",
+      "export.byte_count",
+      "export.need_byte_count",
+      "export.free_byte_count",
+      "export.has_room",
       "export.admits_at_millis",
       "export.lapses_at_millis",
       "admits_at_millis",
       "lapses_at_millis",
       "act_id",
       "error_id",
-      "error_act_id"
+      "error_act_id",
+      "done_byte_count",
+      "total_byte_count",
+      "can_cancel",
+      "stopped_export_millis",
+      "stopped_byte_count",
+      "can_give_up",
+      "holds_folder"
     ]
   },
   "support": {
@@ -16738,6 +16757,18 @@
       "rows.in_use_day",
       "rows.stale_id",
       "no_match"
+    ]
+  },
+  "update": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "update_required"
     ]
   },
   "waiting": {
