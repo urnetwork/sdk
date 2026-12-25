@@ -18,7 +18,8 @@
 //	                      team's rules under it does (rules), and the digest SaveOwnRole takes back. A range is a prefix
 //	                      of the block or a size alone, /24 to /20, and a role made without one takes a free /24. The
 //	                      plan's address_moves reads "ready" where this change turns address moves on, which the person
-//	                      confirms with it. Refused in words for the person for each rule it breaks
+//	                      confirms with it, and is left out where addresses do not move and it takes the last role away.
+//	                      Refused in words for the person for each rule it breaks
 //	SaveOwnRole(json)     the same change with the plan's digest, the person having confirmed what the plan showed.
 //	                      Refused, to be planned again, once the team's rules, roles or addresses changed since
 //
@@ -99,16 +100,25 @@ func (self *sidecarTeamLocalCore) saveOwnRole(ctx context.Context, request *side
 // See sidecarTeamOwnRoleCore.
 func (self *sidecarTeamRemoteCore) ownRoles(ctx context.Context) (*sidecar.TeamRolesAnswer, error) {
 	reply := &sidecar.TeamRolesAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesList, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesList, self.networkParams(), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
 }
 
+// request as the daemon takes it: of the network this Sidecar follows, whatever the app's JSON named.
+func (self *sidecarTeamRemoteCore) ownRoleRequestOf(request *sidecar.TeamRoleRequest) *sidecar.TeamRoleRequest {
+	named := *request
+	if network := self.followedNetwork(); network != "" {
+		named.Network = network
+	}
+	return &named
+}
+
 // See sidecarTeamOwnRoleCore.
 func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRolePlanAnswer, error) {
 	reply := &sidecar.TeamRolePlanAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesPlan, request, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesPlan, self.ownRoleRequestOf(request), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -117,7 +127,7 @@ func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sid
 // See sidecarTeamOwnRoleCore: a Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) saveOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRoleSaveAnswer, error) {
 	reply := &sidecar.TeamRoleSaveAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, request, true, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, self.ownRoleRequestOf(request), true, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -192,9 +202,18 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 				continue
 			}
 			after = member.MemberId.String()
-			if member.Email != nil && !member.Pending && slices.Contains(emails, strings.ToLower(*member.Email)) {
-				members[strings.ToLower(*member.Email)] = sidecar.Id(member.MemberId.id)
+			if member.Email == nil || member.Pending {
+				continue
 			}
+			email, memberId := strings.ToLower(*member.Email), sidecar.Id(member.MemberId.id)
+			if !slices.Contains(emails, email) {
+				continue
+			}
+			if other, found := members[email]; found && other != memberId {
+				// taking either would sign for a person nobody chose
+				return nil, sidecarTeamRequestRefusal("the team's member list holds more than one member as " + email + ", so which of them is meant is not known")
+			}
+			members[email] = memberId
 		}
 		if len(missing()) == 0 {
 			return members, nil
