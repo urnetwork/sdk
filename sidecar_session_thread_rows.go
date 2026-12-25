@@ -331,6 +331,10 @@ type SidecarThreadSearch struct {
 	Queries   *StringList                    `json:"queries"`
 	Results   *SidecarThreadSearchResultList `json:"results"`
 	NanoUsd   int64                          `json:"nano_usd"`
+	// who answered it, "" for not known, and the privacy tier it had then
+	ProviderName string `json:"provider_name"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 	// the disclosure the search names, whose words Disclosures() has; "" for none
 	DisclosureId      string `json:"disclosure_id"`
 	DisclosureVersion int64  `json:"disclosure_version"`
@@ -364,6 +368,13 @@ type SidecarThreadStatusView struct {
 	ModelName string `json:"model_name"`
 	// the label its attestation gave: local, A1, A2, AP or none; "" for not known
 	Label string `json:"label"`
+	// the privacy tier that the answer's call had, a SidecarModelTier* value: a
+	// later change of the company's tier or of the switches leaves it as it was. ""
+	// where nothing says one, as for an answer of an older version
+	TierId string `json:"tier_id"`
+	// who ran the model, and who holds the machine, as far as anyone vouches
+	ProviderName string `json:"provider_name"`
+	HolderText   string `json:"holder_text"`
 	// this answer's calls, and the run up to it
 	NanoUsd    int64 `json:"nano_usd"`
 	RunNanoUsd int64 `json:"run_nano_usd"`

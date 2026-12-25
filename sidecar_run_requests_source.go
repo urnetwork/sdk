@@ -203,6 +203,9 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 		asked.kind = SidecarRunRequestInput
 	case sidecar.HarnessUiDisclosure:
 		asked.kind = SidecarRunRequestDisclosure
+		if request.DisclosureId == sidecar.ComputeDisclosureIdModelTiers {
+			asked.kind = SidecarRunRequestModelTiers
+		}
 	case sidecar.HarnessUiConnect:
 		asked.kind = SidecarRunRequestConnect
 	default:
@@ -257,6 +260,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 				offered.InputNanoUsdPerMillion = price.InputNanoUsdPerMillion
 				offered.CachedInputNanoUsdPerMillion = price.CachedInputNanoUsdPerMillion
 				offered.OutputNanoUsdPerMillion = price.OutputNanoUsdPerMillion
+				offered.TierId = sidecarModelTierIdOf(price.Tier)
 			}
 		}
 		asked.options = append(asked.options, offered)

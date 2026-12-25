@@ -150,8 +150,12 @@ type sidecarThreadEvent struct {
 	Output     string `json:"output"`
 	StopReason string `json:"stopReason"`
 
-	Model         string              `json:"model"`
-	Label         string              `json:"label"`
+	Model string `json:"model"`
+	Label string `json:"label"`
+	// of an attestation: the privacy tier that the call had, and who holds the
+	// machine. Provider ran the model
+	Tier          string              `json:"tier"`
+	Holder        string              `json:"holder"`
 	ChargeNanoUsd int64               `json:"chargeNanoUsd"`
 	RunNanoUsd    int64               `json:"runNanoUsd"`
 	TurnMeter     *sidecarThreadMeter `json:"turnMeter"`
@@ -161,7 +165,7 @@ type sidecarThreadEvent struct {
 		Why  string `json:"why"`
 	} `json:"cut"`
 	Plan string `json:"plan"`
-	// of provider_once
+	// of provider_once and an attestation
 	Provider  string `json:"provider"`
 	ResetAtMs int64  `json:"resetAtMs"`
 
@@ -396,6 +400,7 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		Queries    []string                     `json:"queries"`
 		Results    []*SidecarThreadSearchResult `json:"results"`
 		NanoUsd    int64                        `json:"price_nano_usd"`
+		Tier       sidecar.ModelTier            `json:"tier"`
 		Disclosure struct {
 			Id      string `json:"id"`
 			Version int64  `json:"version"`
@@ -420,6 +425,10 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		NanoUsd:           value.NanoUsd,
 		DisclosureId:      sidecarThreadWords(value.Disclosure.Id),
 		DisclosureVersion: value.Disclosure.Version,
+		TierId:            sidecarModelTierIdOf(value.Tier),
+	}
+	if provider, ok := strings.CutPrefix(value.Disclosure.Id, sidecarModelTierFamilySearch+":"); ok {
+		search.ProviderName = sidecarThreadWords(sidecarModelProviderName(provider))
 	}
 	for _, result := range value.Results {
 		if result == nil {
