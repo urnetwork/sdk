@@ -752,21 +752,6 @@ func (self *sidecarRemoteBackend) network() string {
 	return self.networkId.String()
 }
 
-// Whose approvals the daemon lists for this app: the network the pairing bound, or the one it follows before any, as when
-// ur paired the daemon, and its device there.
-func (self *sidecarRemoteBackend) approvalsReader() sidecarApprovalsReader {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	reader := sidecarApprovalsReader{}
-	if networkId := self.followedWithLock(); networkId != nil {
-		reader.network = networkId.String()
-	}
-	if self.status.sidecarId != nil {
-		reader.sidecarId = self.status.sidecarId.String()
-	}
-	return reader
-}
-
 // See sidecarBackend. While the events long-poll carries the state, a read from here moves the sidecar_id and the
 // networks and leaves the state to the events, so an answer that crossed an event cannot undo it.
 func (self *sidecarRemoteBackend) refresh(ctx context.Context) error {
