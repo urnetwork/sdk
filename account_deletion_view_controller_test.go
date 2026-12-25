@@ -686,6 +686,26 @@ func TestAccountDeletionCancelPageAfterARejectedNetworkCredentialSaysSignInAgain
 	connect.AssertEqual(t, len(server.sentPortalArgs()), 1)
 }
 
+// A sheet whose sign-in another one replaced opens no page and asks for no
+// sign-in: the person has one, and the sheet isn't its own.
+func TestAccountDeletionCancelPageAfterAnotherSignInFails(t *testing.T) {
+	server := &testingAccountDeletionServer{
+		detailsBody: testingAccountDeletionDetails(
+			testingAccountDeletionDetail("stripe", testingAccountDeletionPeriodEnd(5), "true", false, ""),
+		),
+	}
+	fixture := newTestingAccountDeletion(t, server, credentialTestNetworkJwt(t, credentialTestNetworkId))
+	fixture.vc.Start()
+	fixture.waitCheckEnded(t)
+	onlyAccountDeletionSubscription(t, fixture.vc.GetSnapshot())
+
+	fixture.vc.api.SetByJwt(credentialTestNetworkJwt(t, connect.NewId().String()))
+	url, errorId := cancelPageFor(t, fixture.vc, SubscriptionStoreStripe)
+	connect.AssertEqual(t, url, "")
+	connect.AssertEqual(t, errorId, AccountDeletionCancelPageErrorFailed)
+	connect.AssertEqual(t, len(server.sentPortalArgs()), 0)
+}
+
 // A busy server or a failure the server did not pin on the credential is
 // still failed: tapping again may work.
 func TestAccountDeletionCancelPageOtherFailuresStayFailed(t *testing.T) {

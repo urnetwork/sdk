@@ -111,6 +111,7 @@ func licenseYamlOwner(name string, data []byte, owner string) (bool, error) {
 func licenseSidecarReaders(pkg *licenseRuntimePackage) error {
 	owners := map[string]string{
 		"harness_outcome_parse.go":    "harnessParseFile",
+		"program_eval_draft_ask.go":   "skillFrontMatter",
 		"program_import_detect.go":    "importDeclaredSkill",
 		"program_template_preview.go": "templateMergeConfig",
 	}

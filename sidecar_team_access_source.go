@@ -98,7 +98,7 @@ func (self *sidecarTeamLocalCore) turnRolesOn(ctx context.Context, digest string
 	return self.local.TurnTeamRolesOn(ctx, digest, sidecar.SidecarActConfirmed)
 }
 
-// The daemon's methods; TestSidecarTeamRemoteAccessMethodsMatchUr holds them and
+// The daemon's methods; TestSidecarTeamRemoteAccessMethods holds them and
 // their params to its source.
 const (
 	sidecarControlMethodTeamAccess       = "team.access"

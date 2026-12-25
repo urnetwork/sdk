@@ -51,6 +51,9 @@ func TestApiCredentialCasesCoverEverySdkRoute(t *testing.T) {
 			if !included {
 				continue
 			}
+		} else if strings.HasSuffix(file, "_js.go") {
+			// A call only the browser's build has is in its table alone.
+			continue
 		}
 		for i, line := range strings.Split(string(source), "\n") {
 			if strings.HasPrefix(strings.TrimSpace(line), "//") || !strings.Contains(line, "self.apiUrl") {

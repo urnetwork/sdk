@@ -23,18 +23,35 @@ import (
 // sync.OnceValue where its expression is computed.
 var testRegexpsAtStart = map[string][]string{
 	".":        {},
-	"hotspot":  {"darwinSharingBridgeName"},
+	"hotspot":  {},
 	"licenses": {"bsdRe", "copyrightRe", "gplNoticeRe", "gradleDepRe", "licenseFileRe", "mitRe", "nonWordRe", "sidecarUnicodeLicenses"},
 }
 
-// The package-level values that compile an expression the source does not spell out, each by its first use.
+// The package-level values that compile an expression in a function, or one the source does not spell out, each by its first use.
 var testRegexpsComputed = map[string]func() error{
-	"apiAdminRoutePatterns":             func() error { apiAdminRoutePatterns(); return nil },
-	"builtInDnsPresetCatalog":           func() error { builtInDnsPresetCatalog(); return nil },
-	"exitDiagnosticsMeasurePattern":     func() error { exitDiagnosticsMeasurePattern(); return nil },
-	"exitDiagnosticsReasonPatternsOnce": func() error { exitDiagnosticsReasonPatternsOnce(); return nil },
-	"metricKitOtherExitCountKeyPattern": func() error { metricKitOtherExitCountKeyPattern(); return nil },
-	"subscriptionStoreCryptoRe":         func() error { subscriptionStoreCryptoRe(); return nil },
+	"apiAdminRoutePatterns":                func() error { apiAdminRoutePatterns(); return nil },
+	"exitDiagnosticsMeasurePattern":        func() error { exitDiagnosticsMeasurePattern(); return nil },
+	"exitDiagnosticsReasonPatternsOnce":    func() error { exitDiagnosticsReasonPatternsOnce(); return nil },
+	"logEmailPattern":                      func() error { logEmailPattern(); return nil },
+	"metricKitOtherExitCountKeyPattern":    func() error { metricKitOtherExitCountKeyPattern(); return nil },
+	"networkAcquisitionHostLabelPattern":   func() error { networkAcquisitionHostLabelPattern(); return nil },
+	"networkAcquisitionHostPattern":        func() error { networkAcquisitionHostPattern(); return nil },
+	"networkAcquisitionPathSegmentPattern": func() error { networkAcquisitionPathSegmentPattern(); return nil },
+	"networkAcquisitionUuidPattern":        func() error { networkAcquisitionUuidPattern(); return nil },
+	"networkAcquisitionValuePattern":       func() error { networkAcquisitionValuePattern(); return nil },
+	"planAccountGuestNamePattern":          func() error { planAccountGuestNamePattern(); return nil },
+	"redactAddrBytesPattern":               func() error { redactAddrBytesPattern(); return nil },
+	"redactIPv4Pattern":                    func() error { redactIPv4Pattern(); return nil },
+	"redactIPv6Pattern":                    func() error { redactIPv6Pattern(); return nil },
+	"redactUUIDPattern":                    func() error { redactUUIDPattern(); return nil },
+	"signInRefusalCodePattern":             func() error { signInRefusalCodePattern(); return nil },
+	"signInRefusalStatusPattern":           func() error { signInRefusalStatusPattern(); return nil },
+	"snHexRe":                              func() error { snHexRe(); return nil },
+	"subscriptionStoreAppleRe":             func() error { subscriptionStoreAppleRe(); return nil },
+	"subscriptionStoreCryptoRe":            func() error { subscriptionStoreCryptoRe(); return nil },
+	"subscriptionStoreGoogleRe":            func() error { subscriptionStoreGoogleRe(); return nil },
+	"subscriptionStoreStripeRe":            func() error { subscriptionStoreStripeRe(); return nil },
+	"userAuthEmailPattern":                 func() error { userAuthEmailPattern(); return nil },
 }
 
 // Every expression the package compiles at first use does compile, those of other platforms' files too: a broken one
