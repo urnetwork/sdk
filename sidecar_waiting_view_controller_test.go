@@ -307,6 +307,12 @@ func TestSidecarWaitingACodeWaitsOutItsWindow(t *testing.T) {
 				atMillis: at.UnixMilli(), untilMillis: ends.Add(-24 * time.Hour).UnixMilli(),
 			},
 			{recovery: sidecar.SidecarRecovery{ProposalKind: bridge.ProposalKind_PROPOSAL_KIND_RECOVERY_SCOPED}, shown: "waiting device admin"},
+			// the code alone isn't enough, or no longer, and then an admin signed
+			{
+				recovery:  sidecar.SidecarRecovery{ActivatesAfter: at, NeedsSignature: true},
+				activator: sidecar.SidecarWaitActivatorServer, shown: "waiting device signature",
+			},
+			{recovery: sidecar.SidecarRecovery{ActivatesAfter: at}, activator: sidecar.SidecarWaitActivatorServer, shown: "waiting device counts", atMillis: at.UnixMilli()},
 			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryVetoed}, shown: "waiting device stopped code?"},
 			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryVoided}, shown: "waiting device ended code?"},
 			{recovery: sidecar.SidecarRecovery{Ended: sidecar.SidecarRecoveryExpired}, shown: "waiting device expired code?"},
@@ -318,6 +324,16 @@ func TestSidecarWaitingACodeWaitsOutItsWindow(t *testing.T) {
 			connect.AssertEqual(t, view.GetSnapshot().CodeAtMillis, test.atMillis)
 			connect.AssertEqual(t, view.GetSnapshot().CodeUntilMillis, test.untilMillis)
 		}
+
+		// what the network asks of a next code says nothing of the one that waits
+		needed := testWaitingBy(sidecar.SidecarAdmitterAdmin, false, 72*time.Hour)
+		needed.Admission.CodeNeeded, needed.Activator = true, sidecar.SidecarWaitActivatorServer
+		needed.Recovery = &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Proposal: true, ActivatesAfter: at}
+		source.says(needed)
+		connect.AssertEqual(t, view.shown(), "waiting admin counts")
+		needed.Recovery = &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, Proposal: true}
+		source.says(needed)
+		connect.AssertEqual(t, view.shown(), "waiting admin sent")
 
 		admitted := &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryAdmitted, Proposal: true}
 		source.says(sidecar.SidecarWaiting{State: sidecar.SidecarWaitAdmitted, Recovery: admitted})
