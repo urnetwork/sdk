@@ -202,7 +202,7 @@ func TestAdvancedModeDegradedWithoutMultiClient(t *testing.T) {
 
 	// the remote path with no service at all (the cold launch: the remote
 	// exists from login, the service process is not up)
-	deviceRemote := &DeviceRemote{}
+	deviceRemote := &DeviceRemote{settings: defaultDeviceRpcSettings()}
 	connect.AssertEqual(t, deviceRemote.DropExit(exitClientId.IdStr), false)
 	connect.AssertEqual(t, deviceRemote.StallExit(exitClientId.IdStr, true), false)
 	connect.AssertEqual(t, deviceRemote.StallExit(exitClientId.IdStr, false), false)
