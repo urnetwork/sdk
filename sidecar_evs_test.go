@@ -628,10 +628,13 @@ func TestSidecarEvsFollowsAJoinAfterAPanic(t *testing.T) {
 	evs := newTestSidecarEvs(t, joining, settings)
 	panics := atomic.Bool{}
 	evs.watchReplica = func() (any, <-chan struct{}) {
+		// the panic is asked after the look: a look under way as the panic falls due, which a check before it would let
+		// pass, could find the joined store already, and nothing would look again
+		replica, changed := joining.watch()
 		if panics.CompareAndSwap(true, false) {
 			panic(errors.New("a synthetic panic"))
 		}
-		return joining.watch()
+		return replica, changed
 	}
 	settled := make(chan bool, 4)
 	evs.leaseSettled = func(repoId sidecar.Id, kept bool) {
