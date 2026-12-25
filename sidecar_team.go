@@ -139,9 +139,6 @@ const (
 	sidecarTeamCodeSessionChanged = "session_changed"
 	// The person's role does not permit the route (RolePermissionRefused, or the route's own 403); still signed in.
 	sidecarTeamCodeRole = "role"
-	// The server takes a recent sign-in for the route, and the credential is a limited one: nothing was done, the person
-	// stays signed in, and the same request goes once they signed in again (owner decision 1356).
-	sidecarTeamCodeSignInAgain = "sign_in_again"
 	// The network is not on the team tier, a 402 QuotaRefusal that an upgrade lifts.
 	sidecarTeamCodeUpgrade = "upgrade"
 	// The server confirmed the credential is no longer good, a 401: sign in again.
