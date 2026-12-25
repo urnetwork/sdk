@@ -243,7 +243,7 @@ func (self *SidecarSetUpViewController) SetOffline(offline bool) {
 func (self *SidecarSetUpViewController) read() {
 	if self.source.start() == SidecarNetworkStartAsked {
 		self.change(func(state *sidecarSetUpState) { state.step, state.code = SidecarSetUpWorking, SidecarSetUpCodeNone })
-		self.run(func(ctx context.Context) error { return nil }, nil)
+		self.run(func(ctx context.Context, words *sidecarTeamSecret) error { return nil }, nil)
 		return
 	}
 	self.askAgainIn = 0
@@ -406,7 +406,7 @@ func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly
 	self.change(func(state *sidecarSetUpState) {
 		state.step, state.words, state.failure = SidecarSetUpWorking, words, ""
 	})
-	self.run(func(ctx context.Context) error {
+	self.run(func(ctx context.Context, words *sidecarTeamSecret) error {
 		if codeOnly {
 			return nil
 		}
@@ -429,10 +429,13 @@ type sidecarSetUpEnd struct {
 	codeRefusal error
 }
 
-// The one pass: begin, then the wait for the log, then the code. It goes on while the page is hidden.
-func (self *SidecarSetUpViewController) run(begin func(ctx context.Context) error, words *sidecarTeamSecret) {
+// The one pass: begin, then the wait for the log, then the code. It goes on while the page is hidden, and once it closed,
+// where nothing of the page hears its end: the words it needs are its own, and go with it.
+func (self *SidecarSetUpViewController) run(begin func(ctx context.Context, words *sidecarTeamSecret) error, words *sidecarTeamSecret) {
+	own := newSidecarTeamSecret([]byte(words.text()))
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarSetUpEnd, error) {
-		if err := begin(ctx); err != nil && !errors.Is(err, sidecar.ErrSidecarBindingPending) && !errors.Is(err, sidecar.ErrSidecarNetworkStarted) {
+		defer own.clear()
+		if err := begin(ctx, own); err != nil && !errors.Is(err, sidecar.ErrSidecarBindingPending) && !errors.Is(err, sidecar.ErrSidecarNetworkStarted) {
 			return &sidecarSetUpEnd{refusal: err}, nil
 		}
 		started, err := self.source.awaitStarted(ctx)
@@ -443,13 +446,15 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context) erro
 			return nil, err
 		}
 		end := &sidecarSetUpEnd{started: started, code: SidecarSetUpCodeNone}
-		if text := words.text(); text != "" && !started.other {
+		// a code is bound for the member who wrote it down alone
+		if text := own.text(); text != "" && !started.other && self.checkMember() {
 			end.code, end.codeRefusal = self.source.bindCode(ctx, text)
 		}
 		return end, nil
 	}, func(end *sidecarSetUpEnd, err error) {
 		if end == nil {
-			// the page's Sidecar closed
+			// the page's Sidecar closed, or another member is signed in and nothing was begun
+			own.clear()
 			words.clear()
 			return
 		}
@@ -535,12 +540,7 @@ func (self *SidecarSetUpViewController) followCode() {
 
 // Ends the page, with the words it holds.
 func (self *SidecarSetUpViewController) Close() {
-	self.do(func() {
-		if state := self.current(); state.step != SidecarSetUpWorking {
-			// a pass under way still needs them, and clears them
-			state.words.clear()
-		}
-	})
+	self.do(func() { self.current().words.clear() })
 	self.sidecarView.Close()
 }
 

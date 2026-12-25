@@ -557,6 +557,27 @@ func TestSidecarSetUpClearsTheWordsAsThePageGoes(t *testing.T) {
 	})
 }
 
+// A page that closes over a start under way clears its words too, and the start goes on with its own to the code.
+func TestSidecarSetUpClosedWhileItWorksClearsTheWords(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testSetUpSource{may: true, code: SidecarSetUpCodeOn}
+		view := openTestSetUpView(t, ownerCtx, source)
+		view.shown()
+		view.SetUp()
+		view.shown()
+		words := view.current().words
+		view.WroteDown()
+		connect.AssertEqual(t, view.shown(), "working")
+		view.Close()
+		sidecarViewSettle()
+		connect.AssertEqual(t, words.text(), "")
+		source.set(func() { source.started = &sidecarSetUpStarted{starterId: "a-sidecar"} })
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.called(), "words start bind")
+		connect.AssertEqual(t, source.bound, testSetUpWords)
+	})
+}
+
 // A device's core that stands in for one over ur.
 type testSetUpCore struct {
 	starterId string
