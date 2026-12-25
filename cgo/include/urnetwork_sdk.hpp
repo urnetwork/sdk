@@ -6354,6 +6354,7 @@ struct SidecarApprovalItem {
 	std::optional<int64_t> raised_millis;
 	std::optional<std::string> safety_number;
 	std::optional<std::string> joins_as;
+	std::optional<bool> recovery_refused;
 	std::optional<std::string> action;
 	std::optional<bool> template_;
 	std::optional<int64_t> uses;
@@ -27796,6 +27797,9 @@ inline void to_json(nlohmann::json& j, const SidecarApprovalItem& v) {
 	if (v.joins_as) {
 		j["joins_as"] = *v.joins_as;
 	}
+	if (v.recovery_refused) {
+		j["recovery_refused"] = *v.recovery_refused;
+	}
 	if (v.action) {
 		j["action"] = *v.action;
 	}
@@ -27890,6 +27894,11 @@ inline void from_json(const nlohmann::json& j, SidecarApprovalItem& v) {
 		std::string tmp{};
 		it->get_to(tmp);
 		v.joins_as = std::move(tmp);
+	}
+	if (auto it = j.find("recovery_refused"); it != j.end() && !it->is_null()) {
+		bool tmp{};
+		it->get_to(tmp);
+		v.recovery_refused = std::move(tmp);
 	}
 	if (auto it = j.find("action"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
