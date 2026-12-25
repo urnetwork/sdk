@@ -280,16 +280,19 @@ func (self *testTeamCore) savePolicy(ctx context.Context, request *sidecar.AclPo
 	return nil, errSidecarTeamNoCore
 }
 
-func (self *testTeamCore) authKeyNames() map[sidecar.Id]string {
+func (self *testTeamCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return maps.Clone(self.keyNames)
 }
 
-func (self *testTeamCore) namesAuthKeys() bool {
+func (self *testTeamCore) authKeyNameRefusal(ctx context.Context) error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.keyNames != nil
+	if self.keyNames == nil {
+		return errSidecarTeamAuthKeyNames
+	}
+	return nil
 }
 
 func (self *testTeamCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
@@ -1283,7 +1286,7 @@ func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
 	connect.AssertEqual(t, answer["ok"], true)
 	connect.AssertEqual(t, answer["auth_key"], "ur-authkey-testbearer")
 	connect.AssertEqual(t, answer["name_unsaved"], nil)
-	connect.AssertEqual(t, core.authKeyNames()[keyId], keyName)
+	connect.AssertEqual(t, core.authKeyNames(t.Context())[keyId], keyName)
 	sent := 0
 	for _, request := range server.take() {
 		if request.method+" "+request.path == "POST /network/auth-keys" {
@@ -1298,7 +1301,7 @@ func TestSidecarTeamAuthKeyNameStaysInTheConfig(t *testing.T) {
 	connect.AssertEqual(t, state.InviteNotice, "")
 
 	connect.AssertEqual(t, teamTestAnswerOf(t)(team.RevokeAuthKey(`{"auth_key_id":"` + teamTestAuthKeyId + `"}`))["ok"], true)
-	connect.AssertEqual(t, len(core.authKeyNames()), 0)
+	connect.AssertEqual(t, len(core.authKeyNames(t.Context())), 0)
 	connect.AssertEqual(t, teamTestRead(t, team).AuthKeys[0].Name, "")
 
 	// the key stands where filing its name failed, and the answer says so beside the secret

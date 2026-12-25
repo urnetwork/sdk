@@ -1228,7 +1228,7 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		return []*sidecarTeamAuthKey{}, refusal
 	}
 	authKeys := []*sidecarTeamAuthKey{}
-	names := self.core.authKeyNames()
+	names := self.core.authKeyNames(ctx)
 	for _, key := range result.AuthKeys {
 		if key == nil || key.AuthKeyId == nil {
 			continue
