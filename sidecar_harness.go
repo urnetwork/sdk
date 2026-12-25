@@ -441,9 +441,10 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 }
 
 // What switching agentId's run to model would cost its cache now, as JSON: {from, to, context_tokens, cached_percent,
-// write_nano_usd, read_nano_usd}, the context the new model writes cold, the run's cached share of its input so far,
-// the new model's write of it and the current model's read of it from its cache (DESIGN-SECOND-PASS.md entry 25 §50.6,
-// D-CACHE-29). A person's switch shows it before SetModel applies the change; asking changes nothing. Refused for a
+// write_nano_usd, read_nano_usd, pays_from_tokens}, the context the new model writes cold, the run's cached share of its
+// input so far, the new model's write of it, the current model's read of it from its cache, and the input still to come
+// from which a lower price makes up for the write, left out for a model that costs as much or more
+// (DESIGN-SECOND-PASS.md entry 25 §50.6, D-CACHE-29). A person's switch shows it before SetModel applies the change; asking changes nothing. Refused for a
 // model the catalog does not name.
 func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
