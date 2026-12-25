@@ -1820,9 +1820,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_enclaves_egress_plan(long a0, String a1, String a2, PointerByReference a3);
     byte urnet_sidecar_enclaves_grant_mailbox(long a0, byte a1, PointerByReference a2);
     Pointer urnet_sidecar_enclaves_held(long a0, String a1, PointerByReference a2);
-    Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1);
   }
   public interface Part6 extends Library {
+    Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1);
     byte urnet_sidecar_enclaves_keeper(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2);
@@ -2122,6 +2122,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_programs_schedule(long a0, String a1, PointerByReference a2);
+  }
+  public interface Part7 extends Library {
     Pointer urnet_sidecar_programs_set_instructions(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
     byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6);
   }
@@ -2424,6 +2426,8 @@ public final class RawImpl implements Raw {
     void urnet_wallet_view_controller_stop(long a0);
     void urnet_wallet_view_controller_validate_address(long a0, String a1, String a2, Raw.urnet_validate_address_cb a3, Pointer a4);
     byte urnet_websocket_device_rpc_listener_close(long a0, PointerByReference a1);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_x_sign_in_attempt_encode(long a0);
     Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2);
   }
@@ -2726,6 +2730,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_bittensor_challenge_message(String a0, PointerByReference a1);
     Pointer urnet_parse_bittensor_wallet_return(String a0, String a1, PointerByReference a2);
     Pointer urnet_parse_checkout_redirect(String a0, PointerByReference a1);
+  }
+  public interface Part9 extends Library {
     Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
     Pointer urnet_parse_hotspot_proxy_devices_link(String a0);
   }
@@ -4676,7 +4682,7 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_enclaves_egress_plan(long a0, String a1, String a2, PointerByReference a3) { return part5.urnet_sidecar_enclaves_egress_plan(a0, a1, a2, a3); }
   public byte urnet_sidecar_enclaves_grant_mailbox(long a0, byte a1, PointerByReference a2) { return part5.urnet_sidecar_enclaves_grant_mailbox(a0, a1, a2); }
   public Pointer urnet_sidecar_enclaves_held(long a0, String a1, PointerByReference a2) { return part5.urnet_sidecar_enclaves_held(a0, a1, a2); }
-  public Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1) { return part5.urnet_sidecar_enclaves_indexer_shape(a0, a1); }
+  public Pointer urnet_sidecar_enclaves_indexer_shape(long a0, PointerByReference a1) { return part6.urnet_sidecar_enclaves_indexer_shape(a0, a1); }
   public byte urnet_sidecar_enclaves_keeper(long a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sidecar_enclaves_keeper(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_enclaves_keeper_plan(long a0, String a1, String a2, PointerByReference a3) { return part6.urnet_sidecar_enclaves_keeper_plan(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_enclaves_launch_plan(long a0, String a1, PointerByReference a2) { return part6.urnet_sidecar_enclaves_launch_plan(a0, a1, a2); }
