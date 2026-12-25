@@ -598,7 +598,7 @@ func (self *sidecarTeamRemoteCore) waits(ctx context.Context, change *sidecarTea
 		return change
 	}
 	reply := &sidecarControlApprovalsReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodApprovalsList, self.networkParams(), false, reply); err != nil {
 		return change
 	}
 	for _, item := range reply.Items {
