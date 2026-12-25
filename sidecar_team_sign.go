@@ -69,6 +69,10 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 		return SidecarTeamChangeSuperseded
 	case signs && self.locking:
 		return SidecarTeamChangeAllAdmins
+	case signs && self.noDevice:
+		return SidecarTeamChangeNoDevice
+	case signs && self.ownerFirst:
+		return SidecarTeamChangeOwnerFirst
 	case !self.maySign:
 		return SidecarTeamChangeNotCounted
 	}

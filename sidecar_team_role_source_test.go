@@ -31,9 +31,10 @@ type testTeamRoleCore struct {
 	// nil for this one
 	remote *sidecarTeamRemoteCore
 
-	rolePlan *sidecar.SidecarRolePlan
-	reply    *sidecarControlTeamRoleReply
-	asked    []string
+	rolePlan   *sidecar.SidecarRolePlan
+	rightsPlan *sidecar.SidecarRightsPlan
+	reply      *sidecarControlTeamRoleReply
+	asked      []string
 }
 
 func (self *testTeamRoleCore) planRole(ctx context.Context, memberId sidecar.Id, role string, address string) (*sidecar.SidecarRolePlan, error) {
@@ -49,6 +50,20 @@ func (self *testTeamRoleCore) signRole(ctx context.Context, memberId sidecar.Id,
 		return self.remote.signRole(ctx, memberId, role, address, digest)
 	}
 	self.asked = append(self.asked, fmt.Sprintf("sign %s %s %s", role, address, digest))
+	return self.reply, self.err
+}
+
+func (self *testTeamRoleCore) planRoleRights(ctx context.Context, asked *sidecarTeamCoreRights) (*sidecar.SidecarRightsPlan, error) {
+	if self.remote != nil {
+		return self.remote.planRoleRights(ctx, asked)
+	}
+	return self.rightsPlan, self.err
+}
+
+func (self *testTeamRoleCore) signRoleRights(ctx context.Context, asked *sidecarTeamCoreRights, digest string) (*sidecarControlTeamRoleReply, error) {
+	if self.remote != nil {
+		return self.remote.signRoleRights(ctx, asked, digest)
+	}
 	return self.reply, self.err
 }
 
@@ -128,7 +143,7 @@ func TestSidecarTeamRemoteRoleChange(t *testing.T) {
 		testTeamRoleDecode(t, calls[i], each.method, i != 0, each.params)
 	}
 	for _, params := range []*sidecar.DaemonTeamRoleParams{planParams, beginParams} {
-		if params.Network != "the paired network" || params.MemberId != memberId || params.Role != SidecarTeamRoleAdmin || params.Address != asked.address {
+		if params.Network != "the paired network" || params.MemberId != memberId || params.Role != SidecarTeamRoleAdmin || params.Address == nil || *params.Address != asked.address {
 			t.Errorf("asked %+v", params)
 		}
 	}
@@ -210,6 +225,11 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 		want string
 	}{
 		{err: sidecar.ErrSidecarAddressDiffers, want: SidecarTeamErrorAddressUnconfirmed},
+		{err: sidecar.ErrSidecarAddressUnsaid, want: SidecarTeamErrorAddressUnconfirmed},
+		{err: sidecar.ErrSidecarRoleOwner, want: SidecarTeamErrorRole},
+		{err: sidecar.ErrSidecarRightsOff, want: SidecarTeamErrorChanged},
+		{err: sidecar.ErrSidecarRightsNotHeld, want: SidecarTeamErrorTooFewAdmins},
+		{err: sidecar.ErrSidecarRightsNoDevice, want: SidecarTeamErrorNoDevice},
 		{err: sidecar.ErrSidecarRoleLastOwner, want: SidecarTeamErrorLastOwner},
 		{err: sidecar.ErrSidecarRoleStep, want: SidecarTeamErrorMemberFirst},
 		{err: sidecar.ErrSidecarRoleNoDevice, want: SidecarTeamErrorNoDevice},
@@ -230,7 +250,9 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 			_, planErr := source.planRole(t.Context(), testTeamRoleAsked())
 			_, changeErr := source.changeRole(t.Context(), testTeamRoleAsked(), "cd")
 			_, signErr := source.signChange(t.Context(), proposal, map[string]string{})
-			for _, refused := range []error{planErr, changeErr, signErr} {
+			_, rightsPlanErr := source.planRights(t.Context(), testTeamRightsAsked(t))
+			_, rightsErr := source.signRights(t.Context(), testTeamRightsAsked(t), "cd")
+			for _, refused := range []error{planErr, changeErr, signErr, rightsPlanErr, rightsErr} {
 				if refused == nil || sidecarTeamErrorOf(refused).code != each.want {
 					t.Errorf("%v is %v, want %s", err, refused, each.want)
 				}
@@ -373,5 +395,110 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 		if !strings.Contains(root[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, root[name])
 		}
+	}
+	for own, name := range map[string]string{
+		sidecarControlMethodTeamRightsPlan:         sidecar.DaemonMethodTeamRightsPlan,
+		sidecarControlMethodTeamRightsChangeBegin:  sidecar.DaemonMethodTeamRightsChangeBegin,
+		sidecarControlMethodTeamRightsChangeFinish: sidecar.DaemonMethodTeamRightsChangeFinish,
+		sidecarControlMethodTeamRulesPlan:          sidecar.DaemonMethodTeamRulesPlan,
+		sidecarControlMethodTeamRulesSave:          sidecar.DaemonMethodTeamRulesSave,
+		sidecarControlMethodTeamRolesOnPlan:        sidecar.DaemonMethodTeamRolesOnPlan,
+		sidecarControlMethodTeamRolesOn:            sidecar.DaemonMethodTeamRolesOn,
+	} {
+		if own != name {
+			t.Errorf("the daemon has %q for %q", name, own)
+		}
+	}
+}
+
+func testTeamRightsAsked(t *testing.T) *sidecarTeamRightsAsked {
+	t.Helper()
+	return &sidecarTeamRightsAsked{
+		roleId: testTeamOwnRoleId, rights: []string{SidecarTeamRightRead, SidecarTeamRightDevices}, memberIds: []string{teamTestOtherMemberId},
+		addresses: map[string]string{teamTestOtherMemberId: "priya@team-test.example"},
+	}
+}
+
+// The rights of an own role from the plan to the signature over a daemon, whose params
+// are the daemon's own. A plan about anything but what was asked is no plan, and a person
+// whose address the server doesn't have is said to have none.
+func TestSidecarTeamRemoteRoleRights(t *testing.T) {
+	signer := newTestPresenceSigner(t)
+	memberId, roleId, actId := teamTestSidecarId(t, teamTestOtherMemberId), teamTestSidecarId(t, testTeamOwnRoleId), sidecar.Id{9}
+	countersigned := []byte("the act's countersigned bytes, as the daemon built them")
+	read := &sidecar.SidecarRightsPlan{
+		RoleId: roleId, Before: []string{}, After: []string{"read", "devices"}, Needed: 2, NeedsOwner: true, Waiting: []string{"ab"}, Digest: "the plan",
+		People: []*sidecar.TeamAccessRightsChange{{MemberId: memberId, Gains: []string{"read", "devices"}}},
+	}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodTeamRightsPlan:         read,
+		sidecarControlMethodTeamRightsChangeBegin:  map[string]any{"act_id": actId, "countersigned": countersigned},
+		sidecarControlMethodTeamRightsChangeFinish: &sidecar.DaemonTeamRoleReply{ProposalId: "cd", Position: 12},
+	}}
+	core := &testTeamRoleCore{remote: &sidecarTeamRemoteCore{remote: daemon, presenceSigner: signer}}
+	source, _ := newTestTeamRoleSource(t, core)
+	asked := testTeamRightsAsked(t)
+	plan, err := source.planRights(t.Context(), asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.digest != "the plan" || plan.signaturesNeeded != 2 || !plan.needsOwner || !plan.replaces || !slices.Equal(plan.after, asked.rights) ||
+		len(plan.people) != 1 || plan.people[0].memberId != teamTestOtherMemberId || !slices.Equal(plan.people[0].gains, asked.rights) {
+		t.Errorf("the plan is %+v", plan)
+	}
+	signed, err := source.signRights(t.Context(), asked, plan.digest)
+	if err != nil || signed.signature != SidecarTeamSignatureProposed || signed.endsMillis == 0 {
+		t.Fatalf("signed %+v, %v", signed, err)
+	}
+	calls := daemon.taken()
+	if len(calls) != 3 {
+		t.Fatalf("%d calls", len(calls))
+	}
+	planParams, beginParams, finishParams := &sidecar.DaemonTeamRightsParams{}, &sidecar.DaemonTeamRightsParams{}, &sidecar.DaemonPresenceFinishParams{}
+	testTeamRoleDecode(t, calls[0], sidecar.DaemonMethodTeamRightsPlan, false, planParams)
+	testTeamRoleDecode(t, calls[1], sidecar.DaemonMethodTeamRightsChangeBegin, true, beginParams)
+	testTeamRoleDecode(t, calls[2], sidecar.DaemonMethodTeamRightsChangeFinish, true, finishParams)
+	for _, params := range []*sidecar.DaemonTeamRightsParams{planParams, beginParams} {
+		if params.Network != "the paired network" || params.RoleId != roleId || !slices.Equal(params.Rights, asked.rights) || !slices.Equal(params.MemberIds, []sidecar.Id{memberId}) ||
+			params.Addresses[memberId] != "priya@team-test.example" {
+			t.Errorf("asked %+v", params)
+		}
+	}
+	if planParams.Digest != "" || beginParams.Digest != "the plan" || finishParams.ActId != actId || !signer.verifies(finishParams.Evidence, countersigned) {
+		t.Errorf("the plan %+v, the first call %+v, the second %+v", planParams, beginParams, finishParams)
+	}
+
+	for name, change := range map[string]func(){
+		"another role":     func() { read.RoleId = sidecar.Id{7} },
+		"another right":    func() { read.After = []string{"read"} },
+		"nobody it is for": func() { read.People = nil },
+		"no digest":        func() { read.Digest = "" },
+	} {
+		held := *read
+		change()
+		if plan, err := source.planRights(t.Context(), asked); plan != nil || sidecarTeamErrorOf(err).code != SidecarTeamErrorFailed {
+			t.Errorf("a plan of %s is %+v, %v", name, plan, err)
+		}
+		*read = held
+	}
+}
+
+// A person whom the server has no address for is still said to be shown, or the daemon
+// would refuse every change of their role.
+func TestSidecarTeamRoleSaysThatThereIsNoAddress(t *testing.T) {
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{sidecarControlMethodTeamRolesPlan: &sidecar.SidecarRolePlan{}}}
+	core := &testTeamRoleCore{remote: &sidecarTeamRemoteCore{remote: daemon}}
+	source, _ := newTestTeamRoleSource(t, core)
+	asked := testTeamRoleAsked()
+	asked.address = ""
+	_, _ = source.planRole(t.Context(), asked)
+	calls := daemon.taken()
+	if len(calls) != 1 {
+		t.Fatalf("%d calls", len(calls))
+	}
+	params := &sidecar.DaemonTeamRoleParams{}
+	testTeamRoleDecode(t, calls[0], sidecar.DaemonMethodTeamRolesPlan, false, params)
+	if params.Address == nil || *params.Address != "" {
+		t.Errorf("asked %+v", params)
 	}
 }

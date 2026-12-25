@@ -408,15 +408,6 @@ func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sideca
 	return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
 }
 
-// See sidecarTeamRightsWriter. TODO over the core's PlanRoleRights and SignRoleRights.
-func (self *sidecarTeamCoreSource) planRights(ctx context.Context, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
-	return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
-}
-
-func (self *sidecarTeamCoreSource) signRights(ctx context.Context, asked *sidecarTeamRightsAsked, digest string) (*sidecarTeamSigned, error) {
-	return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
-}
-
 // See sidecarTeamRightsWriter.
 func (self *sidecarTeamCoreSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
 	core, err := self.accessCore()

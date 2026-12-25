@@ -130,7 +130,8 @@ type SidecarTeamRightsChange struct {
 	SignaturesNeeded int64 `json:"signatures_needed"`
 	// an Owner has to sign too, and none has with this person's signature counted
 	NeedsOwner bool `json:"needs_owner"`
-	// another change of the admins waits, and this one takes its place
+	// another change of this role's rights waits: whichever is complete first ends the
+	// other
 	ReplacesWaiting bool `json:"replaces_waiting"`
 	// the outcome, a SidecarTeamSignature* value, and when a proposed change ends by
 	// itself
@@ -458,21 +459,19 @@ func (self *SidecarTeamRoleEditViewController) SetRightHolder(memberId string, o
 	})
 }
 
-// What the person set, whole, nil where it is what the log signs already.
+// What the person set, whole, nil where it is what the log signs already. The log has
+// rights and people of a role, or neither: without the one the other is nothing, so
+// taking the last person out takes the rights, and rights for nobody are no change yet.
 func (self *sidecarTeamRoleEditState) rightsAsked(entry *sidecarTeamOwnRoleEntry) *sidecarTeamRightsAsked {
 	asked := &sidecarTeamRightsAsked{roleId: entry.fields.id, rights: []string{}, memberIds: []string{}, addresses: map[string]string{}}
 	rows, holders := self.rightsShown(entry)
-	moved := false
 	for i := range rows.Len() {
-		row := rows.Get(i)
-		moved = moved || row.On != row.Chosen
-		if row.Chosen {
+		if row := rows.Get(i); row.Chosen {
 			asked.rights = append(asked.rights, row.RightId)
 		}
 	}
 	for i := range holders.Len() {
 		holder := holders.Get(i)
-		moved = moved || holder.On != holder.Chosen
 		if holder.Chosen {
 			asked.memberIds = append(asked.memberIds, holder.MemberId)
 		}
@@ -480,7 +479,11 @@ func (self *sidecarTeamRoleEditState) rightsAsked(entry *sidecarTeamOwnRoleEntry
 			asked.addresses[holder.MemberId] = self.book.sidecarTeamAccess.emails[holder.MemberId]
 		}
 	}
-	if !moved {
+	if len(asked.rights) == 0 || len(asked.memberIds) == 0 {
+		asked.rights, asked.memberIds = []string{}, []string{}
+	}
+	signed := self.book.rightsOf(entry.fields.id)
+	if slices.Equal(asked.rights, signed.rights) && slices.Equal(slices.Sorted(slices.Values(asked.memberIds)), slices.Sorted(slices.Values(signed.memberIds))) {
 		return nil
 	}
 	return asked

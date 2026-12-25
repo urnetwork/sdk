@@ -9,6 +9,7 @@ package sdk
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/connect"
@@ -224,6 +225,14 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
 		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), oneOwner: read.OneOwner, ownSessions: read.OwnSessions,
 		testCount: int64(len(read.Tests)), keptKeys: read.Kept,
+		ownRolesOn: read.OwnRolesOn, mayGive: read.MayGiveRights, notSignable: read.RightsNotSignable,
+	}
+	for _, rights := range read.RoleRights {
+		if rights != nil {
+			access.rights = append(access.rights, &sidecarTeamRoleRights{
+				roleId: sidecarTeamAccessIdOf(&rights.RoleId), rights: rights.Rights, memberIds: sidecarTeamAccessIdsOf(rights.MemberIds),
+			})
+		}
 	}
 	if saved := read.Saved; saved != nil {
 		access.savedMemberId, access.savedDeviceId = sidecarTeamAccessIdOf(saved.MemberId), sidecarTeamAccessIdOf(&saved.SidecarId)
@@ -299,6 +308,9 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
 			tags: proposal.Tags, compromised: proposal.Compromised, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),
 			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
+			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst,
+			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
+			rightsMoved: sidecarTeamRightsMovedOf(proposal.People),
 		}
 		for _, signer := range proposal.Signers {
 			if signer != nil {
@@ -315,6 +327,28 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		access.proposals = append(access.proposals, made)
 	}
 	return access
+}
+
+func sidecarTeamRightsMovedOf(people []*sidecar.TeamAccessRightsChange) []*sidecarTeamRightsMoved {
+	moved := []*sidecarTeamRightsMoved{}
+	for _, change := range people {
+		if change != nil {
+			moved = append(moved, &sidecarTeamRightsMoved{memberId: sidecarTeamAccessIdOf(&change.MemberId), gains: change.Gains, loses: change.Loses})
+		}
+	}
+	return moved
+}
+
+// The core's plan of a role's rights in the page's own values. One that isn't about what
+// was asked is no plan: nobody signs what they could not read.
+func sidecarTeamRightsPlanOf(read *sidecar.SidecarRightsPlan, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	if read.Digest == "" || sidecarTeamAccessIdOf(&read.RoleId) != asked.roleId || !slices.Equal(read.After, asked.rights) || len(read.People) == 0 {
+		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
+	}
+	return &sidecarTeamRightsPlan{
+		digest: read.Digest, before: read.Before, after: read.After, people: sidecarTeamRightsMovedOf(read.People),
+		signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner, replaces: len(read.Waiting) != 0,
+	}, nil
 }
 
 // What the core says of turning own roles on. Roles that are on already are another
