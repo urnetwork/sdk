@@ -616,23 +616,27 @@ func testSidecarAppHost(t *testing.T, test func(t *testing.T, host *testAppHost)
 		host.SetDevice(host.device)
 		host.SetUserUnlocked(true)
 		test(t, host)
-		host.Close()
-		// what is still to open answers
-		platform.settledSet(func() {
-			platform.over = true
-			for _, open := range platform.opens {
-				select {
-				case open.answer <- testAppOpened{err: errors.New("the test is over")}:
-				default:
-				}
+		host.end()
+	})
+}
+
+// Closes the host, and what is still to open or to erase answers.
+func (self *testAppHost) end() {
+	self.Close()
+	self.platform.settledSet(func() {
+		self.platform.over = true
+		for _, open := range self.platform.opens {
+			select {
+			case open.answer <- testAppOpened{err: errors.New("the test is over")}:
+			default:
 			}
-			for _, erase := range platform.erases {
-				select {
-				case erase.answer <- errors.New("the test is over"):
-				default:
-				}
+		}
+		for _, erase := range self.platform.erases {
+			select {
+			case erase.answer <- errors.New("the test is over"):
+			default:
 			}
-		})
+		}
 	})
 }
 
