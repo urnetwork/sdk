@@ -20,6 +20,7 @@ import (
 )
 
 type testCloudSource struct {
+	testModelTiersNeed
 	stateLock sync.Mutex
 	answer    sidecarCloudSetupReading
 	err       error

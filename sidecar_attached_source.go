@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -26,6 +27,7 @@ type sidecarAttachedCalls interface {
 // See sidecarAttachedSource.
 type sidecarAttachedRunsSource struct {
 	sidecarAttachedCalls
+	*sidecarModelTiersOwner
 }
 
 // The runs' answer has two of one id, or one with none.
@@ -88,7 +90,18 @@ func (self *sidecarAttachedRunsSource) runs(ctx context.Context) ([]*sidecarAtta
 	if err != nil {
 		return nil, sidecarAttachedReadError(err)
 	}
-	return sidecarAttachedRunsOf(runsJson)
+	runs, err := sidecarAttachedRunsOf(runsJson)
+	if err != nil || len(runs) == 0 {
+		return runs, err
+	}
+	tierIds := self.modelTierIds(ctx)
+	for _, run := range runs {
+		// "harness/<binary>/<model>"
+		if parts := strings.Split(run.model, "/"); 2 < len(parts) && parts[0] == "harness" {
+			run.tierId = tierIds.of(sidecarModelTierFamilyHarness, parts[1])
+		}
+	}
+	return runs, nil
 }
 
 func sidecarAttachedRunsOf(runsJson string) ([]*sidecarAttachedRunRead, error) {
@@ -161,7 +174,15 @@ func (self *sidecarAttachedRunsSource) offers(ctx context.Context) ([]*sidecarAt
 	if err != nil {
 		return nil, sidecarAttachedReadError(err)
 	}
-	return sidecarAttachedOffersOf(offersJson)
+	offers, err := sidecarAttachedOffersOf(offersJson)
+	if err != nil || len(offers) == 0 {
+		return offers, err
+	}
+	tierIds := self.modelTierIds(ctx)
+	for _, offer := range offers {
+		offer.tierId = tierIds.of(sidecarModelTierFamilyHarness, offer.binary)
+	}
+	return offers, nil
 }
 
 func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error) {
@@ -313,6 +334,9 @@ func sidecarAttachedWriteError(err error, isLocal bool) error {
 	case "withdrawal_pending":
 		// the queued run was withdrawn, or will be, and nothing says that it was sent again
 		return errSidecarAttachedUnsure
+	}
+	if sidecarNeedsModelTiers(err) {
+		return err
 	}
 	var refused *sidecar.ComputeModelRefusedError
 	if errors.As(err, &refused) {

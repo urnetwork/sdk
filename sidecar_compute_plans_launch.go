@@ -13,6 +13,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -138,6 +139,8 @@ type sidecarComputeLaunchState struct {
 	restart         bool
 	disclosure      *sidecarComputeDisclosure
 	disclosureShown bool
+	// the start waits for the page of the privacy tiers
+	needsTiers bool
 	// the sheet to come back to after a payment for the reserve, "" for none
 	returnSheet string
 }
@@ -178,6 +181,7 @@ func (self *sidecarComputeLaunchState) clearReview() {
 	self.restart = false
 	self.disclosure = nil
 	self.disclosureShown = false
+	self.needsTiers = false
 }
 
 // The saved enclave to start again, nil for a new one. An indexer that is there
@@ -230,6 +234,19 @@ func (self *sidecarComputePlansState) launchMarket() *sidecarComputeEnclaveMarke
 	return market
 }
 
+// The privacy tier of a seller, "" where nothing says one.
+func (self *sidecarComputePlansState) launchTierId(provider string) string {
+	if self.catalog == nil {
+		return ""
+	}
+	return self.catalog.tierIds.of(sidecarModelTierFamilyEnclave, provider)
+}
+
+// Whether the privacy tier of a seller is off, so that no enclave of its is started.
+func (self *sidecarComputePlansState) launchTierOff(provider string) bool {
+	return self.catalog != nil && self.catalog.tierIds.isOff(sidecarModelTierFamilyEnclave, provider)
+}
+
 // The shape shown: the saved enclave's, the chosen one, or the first.
 func (self *sidecarComputePlansState) launchShape() string {
 	if restart := self.launch.restarting(); restart != nil {
@@ -266,7 +283,7 @@ func (self *sidecarComputePlansState) launchChoice() *sidecarComputeLaunchChoice
 		provider, name = restart.provider, restart.name
 	}
 	for _, offer := range self.launchMarket().offers(self.launchShape(), restart) {
-		if offer.cloud == nil && provider != "" && offer.seller.provider == provider {
+		if offer.cloud == nil && provider != "" && offer.seller.provider == provider && !self.launchTierOff(provider) {
 			return &sidecarComputeLaunchChoice{
 				name: name, role: self.launch.role, indexerShape: self.launch.indexerShape,
 				reserve: self.launch.reserve(), offer: offer, restart: restart,
@@ -301,6 +318,9 @@ func (self *sidecarComputePlansState) launchButton() sidecarComputeButton {
 	case SidecarComputeLaunchStarted:
 		return sidecarComputeButton{}
 	case SidecarComputeLaunchReview:
+		if launch.needsTiers {
+			return sidecarComputeButton{act: SidecarComputeActStart, state: SidecarComputeButtonBusy}
+		}
 		act := SidecarComputeActStart
 		if launch.disclosure != nil {
 			act = SidecarComputeActAcknowledge
@@ -750,11 +770,14 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		state.launch.errorId = SidecarComputeErrorNone
 	})
 	sidecarViewSend(self.sidecarView, &self.launchSends, func(ctx context.Context) (bool, error) {
+		if err := self.source.askModelTiers(ctx); err != nil {
+			return false, err
+		}
 		err := self.source.launch(ctx, plan)
 		if err == nil {
 			return true, nil
 		}
-		if _, refused := sidecarComputeActErrorOf(err); refused {
+		if _, refused := sidecarComputeActErrorOf(err); refused || errors.Is(err, errSidecarModelTiersNeeded) {
 			return false, err
 		}
 		enclaves, readErr := self.source.enclaves(ctx)
@@ -768,6 +791,10 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		}
 		return false, &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
 	}, func(started bool, err error) {
+		if errors.Is(err, errSidecarModelTiersNeeded) {
+			self.needLaunchTiers(plan)
+			return
+		}
 		self.change(func(state *sidecarComputePlansState) {
 			if started {
 				state.launch.setDraft(sidecarComputeLaunchDraft{})
@@ -781,5 +808,48 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		if self.current().sheet != SidecarComputeSheetNone {
 			self.readEnclaves(false)
 		}
+	})
+}
+
+// The start was refused before anything of it, for want of the page of the privacy
+// tiers. The terms stay as they were shown, and exactly they are started once the
+// page is accepted.
+func (self *SidecarComputePlansViewController) needLaunchTiers(plan *sidecarComputeLaunchPlan) {
+	if self.current().launch.state != SidecarComputeLaunchStarting {
+		return
+	}
+	self.plan = plan
+	self.change(func(state *sidecarComputePlansState) {
+		state.launch.state = SidecarComputeLaunchReview
+		state.launch.needsTiers = true
+	})
+	self.waitLaunchTiers()
+}
+
+// Leaves a start that waits for the page of the privacy tiers: its terms stay, to
+// be started or not.
+func (self *SidecarComputePlansViewController) CancelStart() {
+	self.do(func() {
+		self.launchTierWaits.drop()
+		self.change(func(state *sidecarComputePlansState) {
+			state.launch.needsTiers = false
+		})
+	})
+}
+
+// Goes on with a start that waits for the page. Every change of what is chosen, and
+// closing the sheet, takes it back.
+func (self *SidecarComputePlansViewController) waitLaunchTiers() {
+	if !self.current().launch.needsTiers {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.launchTierWaits, self.source.waitModelTiers, func(accepted bool, err error) {
+		if !accepted || err != nil || !self.current().launch.needsTiers {
+			return
+		}
+		self.change(func(state *sidecarComputePlansState) {
+			state.launch.needsTiers = false
+		})
+		self.startEnclave()
 	})
 }

@@ -17,7 +17,7 @@ type sidecarAttachedOwnerCalls struct {
 }
 
 func newSidecarAttachedSource(owner *Sidecar) sidecarAttachedSource {
-	return &sidecarAttachedRunsSource{sidecarAttachedCalls: &sidecarAttachedOwnerCalls{owner: owner}}
+	return &sidecarAttachedRunsSource{sidecarAttachedCalls: &sidecarAttachedOwnerCalls{owner: owner}, sidecarModelTiersOwner: &sidecarModelTiersOwner{owner: owner}}
 }
 
 type sidecarAttachedChanged func()

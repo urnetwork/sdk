@@ -130,6 +130,9 @@ type sidecarComputeEnclave struct {
 	shape       string
 	provider    string
 	keeper      bool
+	// its privacy tier as the core says it, and whether that is off
+	tierId  string
+	tierOff bool
 }
 
 func (self *sidecarComputeEnclave) known() bool {

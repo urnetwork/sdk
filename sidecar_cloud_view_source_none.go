@@ -57,6 +57,15 @@ func (self sidecarCloudNoSource) price(ctx context.Context, choice SidecarCloudC
 	return nil, errSidecarViewUnavailable
 }
 
+// Nothing is created here, so nothing waits for the page.
+func (self sidecarCloudNoSource) askModelTiers(ctx context.Context) error {
+	return nil
+}
+
+func (self sidecarCloudNoSource) waitModelTiers(ctx context.Context) (bool, error) {
+	return false, errSidecarViewUnavailable
+}
+
 func (self sidecarCloudNoSource) create(ctx context.Context, planId string, tell func(machine *SidecarCloudMachine)) error {
 	return errSidecarViewUnavailable
 }

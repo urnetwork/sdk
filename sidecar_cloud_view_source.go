@@ -339,6 +339,16 @@ func (self *sidecarCloudCoreSource) making(ctx context.Context, key string, tell
 	}
 }
 
+// See sidecarModelTiersNeed.
+func (self *sidecarCloudCoreSource) askModelTiers(ctx context.Context) error {
+	return (&sidecarModelTiersOwner{owner: self.owner}).askModelTiers(ctx)
+}
+
+// See sidecarModelTiersNeed.
+func (self *sidecarCloudCoreSource) waitModelTiers(ctx context.Context) (bool, error) {
+	return (&sidecarModelTiersOwner{owner: self.owner}).waitModelTiers(ctx)
+}
+
 // See sidecarCloudSetupViewSource.
 func (self *sidecarCloudCoreSource) create(ctx context.Context, planId string, tell func(machine *SidecarCloudMachine)) error {
 	return self.making(ctx, planId, tell, (*SidecarCloudSetup).Create)
@@ -390,6 +400,7 @@ func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloud
 	}
 	if record := status.Record; record != nil && sidecarCloudIsEnclave(record.Kind) {
 		machine.ConfidentialId = sidecar.CloudEnclaveMachine(record.Cloud, record.MachineType)
+		machine.TierId, machine.TierOff = sidecarModelTierIdOf(status.Tier), status.TierOff
 	}
 	return machine
 }
