@@ -2533,6 +2533,39 @@ func TestSidecarAppHostAPausedOneServesAWindow(t *testing.T) {
 	}
 }
 
+// A mail that is being sent as the person leaves goes on for as long as the OS gives, past the pause too. Nothing opens
+// for one that isn't running.
+func TestSidecarAppHostASendGoesOnInTheBackground(t *testing.T) {
+	keep := time.Duration(DefaultSidecarAppHostSettings().PauseKeepMillis) * time.Millisecond
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetWindow(SidecarAppWindowSend, 25000)
+		connect.AssertEqual(t, host.openCount(), 0)
+		host.SetWindow(SidecarAppWindowSend, 0)
+
+		role := host.front("online", "")
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, false)
+		core := newTestAppCore(role.memberId, "online", "")
+		core.sendingMail = true
+		role.saysAll(core)
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, true)
+		role.called()
+
+		host.SetForeground(false)
+		host.SetWindow(SidecarAppWindowSend, 25000)
+		connect.AssertEqual(t, role.called(), "back send:25s")
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, true)
+		testAppAfter(keep + time.Second)
+		connect.AssertEqual(t, role.isClosed(), false)
+
+		core.sendingMail = false
+		role.saysAll(core)
+		connect.AssertEqual(t, host.GetSnapshot().SendingMail, false)
+		host.SetWindow(SidecarAppWindowSend, 0)
+		connect.AssertEqual(t, role.called(), "end-send close")
+		connect.AssertEqual(t, host.openCount(), 1)
+	})
+}
+
 // A search may take minutes, so it has a Sidecar of its own, which serves a wake too.
 func TestSidecarAppHostASearchReplacesAPausedOne(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
