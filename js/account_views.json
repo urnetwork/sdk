@@ -22,6 +22,11 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "connectedApps": {
+    "unversioned": [
+      "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
+    ]
+  },
   "supportForm": {
     "unversioned": ["restore", "save", "send", "setDraft", "setOffline", "setReason"]
   },
