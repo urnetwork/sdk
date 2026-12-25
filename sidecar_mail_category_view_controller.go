@@ -29,6 +29,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The part of a login a person can see (Reveal). Keep these untyped so gomobile
@@ -97,8 +99,7 @@ type SidecarMailLogin struct {
 	HasPasskey  bool   `json:"has_passkey"`
 	// its password can be rotated, while CanEditLogins
 	CanRotate bool `json:"can_rotate"`
-	// it can be ended (SidecarMailCategoryViewController.ReviewEnd): it is of a
-	// category, and this device can change it
+	// it is of a category, so it can be ended (ReviewEnd)
 	CanEnd bool `json:"can_end"`
 	// it was last changed
 	UpdatedMillis int64 `json:"updated_millis"`
@@ -274,8 +275,9 @@ type SidecarMailCategorySnapshot struct {
 	AddressRotation  *SidecarMailAddressRotation  `json:"address_rotation"`
 	PasswordRotation *SidecarMailPasswordRotation `json:"password_rotation"`
 	End              *SidecarMailLoginEnd         `json:"end"`
-	// the logins that were ended here less than 30 days ago, the last one first:
-	// in a category its own, and among the logins with no category all there are
+	// the logins ended in the last 30 days, the last one first: in a category its
+	// own, among the logins with no category all there are, and in a login's own
+	// page that one
 	Trash *SidecarMailTrashedLoginList `json:"trash"`
 	// what the last PutBack came to
 	TrashTask *SidecarMailTask `json:"trash_task"`
@@ -365,6 +367,14 @@ type sidecarMailCategorySource interface {
 	// note, and to its history. Asked again with the password that is set, it is
 	// done. A refusal is unknown where it may have been set.
 	rotatePassword(ctx context.Context, entryId string, password string, note string) error
+	// What ending a login will do, and where an act on it that runs is.
+	reviewLoginEnd(ctx context.Context, entryId string) (*sidecar.MailLoginEndReview, error)
+	// Ends it as the person confirmed that review. The steps come with an error too,
+	// where any was made. A refusal is unknown where the act may go on.
+	endLogin(ctx context.Context, entryId string, review string) (*sidecar.MailLoginEndState, error)
+	// The steps of the act that runs or ran last, empty for none.
+	loginEndState(ctx context.Context, entryId string) (*sidecar.MailLoginEndState, error)
+	putBackLogin(ctx context.Context, entryId string) error
 }
 
 type sidecarMailCategorySettings struct {
@@ -384,6 +394,8 @@ type sidecarMailCategorySettings struct {
 	// How long an ask to unlock stands with the screen hidden, as the system's
 	// prompt can do, and how long after it what was unlocked can still show: 60 s.
 	UnlockTimeout time.Duration
+	// How often the steps of a login's end are asked for while it runs: 400 ms.
+	EndPollInterval time.Duration
 	// A new password's length (DESIGN-UI.md UI-90), and the bounds a person can
 	// set: the vault's own.
 	PasswordLength    int
@@ -400,6 +412,7 @@ func defaultSidecarMailCategorySettings() *sidecarMailCategorySettings {
 		CodeRetryInterval: 15 * time.Second,
 		RevealTimeout:     60 * time.Second,
 		UnlockTimeout:     60 * time.Second,
+		EndPollInterval:   400 * time.Millisecond,
 		PasswordLength:    24,
 		PasswordLengthMin: 4,
 		PasswordLengthMax: 64,
@@ -412,6 +425,8 @@ type sidecarMailUnlockState struct {
 	secret  string
 	// for the login's form, else for its card
 	form bool
+	// for the end of the login, the version of the sheet that was confirmed
+	endVersion int64
 	// the person did, and the secret did not show since
 	granted bool
 	// it is dropped from then on, zero for no end
@@ -475,6 +490,9 @@ type sidecarMailCategoryState struct {
 	form             *sidecarMailLoginFormState
 	addressRotation  *sidecarMailAddressRotationState
 	passwordRotation *sidecarMailPasswordRotationState
+	end              *sidecarMailLoginEndState
+	trash            sidecarWindow[SidecarMailTrashedLogin]
+	trashTask        sidecarMailTask
 	usedEntryId      string
 	usedRead         sidecarRead
 	used             []*SidecarMailUse
@@ -535,6 +553,7 @@ type SidecarMailCategoryViewController struct {
 	notesAsks    sidecarViewAsks
 	usesAsks     sidecarViewAsks
 	drawAsks     sidecarViewAsks
+	endAsks      sidecarViewAsks
 	mailAsks     sidecarViewAsks
 	mailRevision int64
 	mailReading  bool
@@ -542,11 +561,16 @@ type SidecarMailCategoryViewController struct {
 	sends        sidecarViewSends
 	// counts what is asked, and each move to another category: the answer of an
 	// earlier one is dropped
-	taskNumber  int64
-	draft       *sidecarMailLoginDraft
-	attempt     *sidecarMailPasswordAttempt
-	drawNumber  int64
+	taskNumber int64
+	draft      *sidecarMailLoginDraft
+	attempt    *sidecarMailPasswordAttempt
+	drawNumber int64
+	// rises with each change of what a login's end says
+	endVersion int64
+	// an act of this controller's runs
+	ending      bool
 	loginKeeper sidecarRowKeeper[SidecarMailLogin]
+	trashKeeper sidecarRowKeeper[SidecarMailTrashedLogin]
 	mailKeeper  sidecarRowKeeper[SidecarMailRow]
 	loginLimit  int
 	showing     bool
@@ -629,6 +653,7 @@ func (self *SidecarMailCategoryViewController) ShowCategory(label string) {
 		self.mailRevision = 0
 		self.draft = nil
 		self.attempt = nil
+		self.ending = false
 		self.clearSecrets()
 		self.dropAsks()
 		self.change(func(state *sidecarMailCategoryState) {
@@ -671,12 +696,15 @@ func (self *SidecarMailCategoryViewController) Burn(label string) {
 	})
 }
 
-// What the last Pause, Resume or Burn came to was seen.
+// What the last Pause, Resume, Burn or PutBack came to was seen.
 func (self *SidecarMailCategoryViewController) DismissTask() {
 	self.do(func() {
 		self.change(func(state *sidecarMailCategoryState) {
 			if !state.task.running() {
 				state.task = sidecarMailTask{}
+			}
+			if !state.trashTask.running() {
+				state.trashTask = sidecarMailTask{}
 			}
 		})
 	})
@@ -814,6 +842,8 @@ func (self *SidecarMailCategoryViewController) useUnlock() {
 		if form := self.current().form; form != nil && form.entryId == unlock.entryId {
 			self.showLoginNotes()
 		}
+	case unlock.secret == SidecarMailSecretEnd:
+		self.endUnlocked(unlock)
 	case self.reveals(unlock.entryId, unlock.secret) && self.takeUnlock(unlock.entryId, unlock.secret, false):
 		self.reveal(unlock.entryId, unlock.secret)
 	}
@@ -898,6 +928,7 @@ func (self *SidecarMailCategoryViewController) start() {
 		self.do(self.followDesk)
 	}))
 	self.followDesk()
+	self.followEnd()
 }
 
 func (self *SidecarMailCategoryViewController) followDay() {
@@ -971,7 +1002,7 @@ func (self *SidecarMailCategoryViewController) clearSecretsWithLock() {
 }
 
 func (self *SidecarMailCategoryViewController) dropAsks() {
-	for _, asks := range []*sidecarViewAsks{&self.revealAsks, &self.hideWaits, &self.notesAsks, &self.usesAsks, &self.drawAsks, &self.mailAsks} {
+	for _, asks := range []*sidecarViewAsks{&self.revealAsks, &self.hideWaits, &self.notesAsks, &self.usesAsks, &self.drawAsks, &self.endAsks, &self.mailAsks} {
 		asks.drop()
 	}
 }
@@ -1010,6 +1041,7 @@ func (self *SidecarMailCategoryViewController) checkOpen() {
 	if state.usedEntryId != "" && self.login(state.usedEntryId) == nil {
 		self.closeUses()
 	}
+	self.checkEnd()
 	if category != nil {
 		self.checkRotation(category)
 	}
@@ -1034,7 +1066,8 @@ func (self *sidecarMailCategoryState) current() bool {
 }
 
 func (self *sidecarMailCategoryState) busy() bool {
-	return self.task.running() || self.form != nil && self.form.task.running() ||
+	return self.task.running() || self.trashTask.running() || self.form != nil && self.form.task.running() ||
+		self.end != nil && self.end.task.running() ||
 		self.addressRotation != nil && self.addressRotation.task.running() ||
 		self.passwordRotation != nil && self.passwordRotation.task.running()
 }
@@ -1215,9 +1248,12 @@ func (self *SidecarMailCategoryViewController) readReveal(wait time.Duration) {
 func (self *SidecarMailCategoryViewController) workOutLogins() {
 	state := self.current()
 	category := state.category()
+	trash := state.trashRows()
+	trashWindow := self.trashKeeper.keep(&state.trash, trash, len(trash))
 	if category == nil || !state.vaultOpen() {
 		self.change(func(state *sidecarMailCategoryState) {
 			state.logins = sidecarWindow[SidecarMailLogin]{}
+			state.trash = trashWindow
 		})
 		return
 	}
@@ -1257,6 +1293,7 @@ func (self *SidecarMailCategoryViewController) workOutLogins() {
 	window := self.loginKeeper.keep(&state.logins, rows, count)
 	self.change(func(state *sidecarMailCategoryState) {
 		state.logins = window
+		state.trash = trashWindow
 	})
 }
 
@@ -1273,6 +1310,7 @@ func (self *sidecarDeskBook) loginRow(site *sidecarDeskSite, group string) *Side
 		HasCode:       site.hasCode && group != SidecarMailLoginArchived,
 		HasPasskey:    site.hasPasskey,
 		CanRotate:     group != SidecarMailLoginArchived && site.hasPassword && self.secretsBlocked == "",
+		CanEnd:        self.categoryOf(site.address) != nil,
 		UpdatedMillis: site.updatedMillis,
 	}
 	if 0 < len(site.urls) {
@@ -1397,11 +1435,13 @@ func (self *sidecarMailCategoryState) snapshot(settings *sidecarMailCategorySett
 		LoginDays:   NewSidecarMailDayList(),
 		LoginQuery:  self.loginQuery,
 		Trash:       NewSidecarMailTrashedLoginList(),
-		TrashTask:   (&sidecarMailTask{}).snapshot(),
+		TrashTask:   self.trashTask.snapshot(),
+		End:         self.endOf(),
 		UsedEntryId: self.usedEntryId,
 		Mail:        NewSidecarMailRowList(),
 		MailRead:    self.mailRead.snapshot(),
 	}
+	snapshot.Trash.addAll(self.trash.rows...)
 	if sidecarMailLoginsKeyed(self.label) {
 		// said before it is read, and after the login is gone; its key is no name
 		snapshot.Name = ""
