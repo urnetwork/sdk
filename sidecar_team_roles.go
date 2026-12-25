@@ -104,8 +104,8 @@ type sidecarTeamProposal struct {
 	MaySign    bool   `json:"may_sign,omitempty"`
 	Presence   bool   `json:"presence,omitempty"`
 	// The shared inboxes whose keys the removal or role change may take along, and the repos that may lose what was moved
-	// into them (inbox moved), as this device sees them now: the app
-	// shows each one's notice before the person signs. Shown alone, never held.
+	// into them (inbox moved), as this device sees them now: the app shows each one's notice before the person signs.
+	// Shown alone, never held.
 	Inboxes []*sidecarTeamRevokeInbox `json:"inboxes,omitempty"`
 	Effect  string                    `json:"effect"`
 }
