@@ -100,13 +100,14 @@ func TestSidecarStandingReadingBlocks(t *testing.T) {
 	reading := &sidecar.StandingApprovalsReading{CanTakeBack: true, Approvals: []*sidecar.StandingApproval{
 		nil, {Id: "listen:1", Kind: sidecar.StandingApprovalListen}, {Id: "listen:2", Kind: sidecar.StandingApprovalListen, EndsOn: &deskId, EndsOnName: "Desk"},
 		{Id: "network_share:3", Kind: sidecar.StandingApprovalNetwork, AdminEnds: true},
+		{Id: "template:4", Kind: sidecar.StandingApprovalTemplate, ApproverEnds: true},
 	}}
 	read := sidecarStandingReadingOf(reading, nil)
 	blocked := []string{}
 	for _, approval := range read.approvals {
 		blocked = append(blocked, approval.BlockedId+approval.EndsOnDeviceName)
 	}
-	connect.AssertEqual(t, blocked, []string{"", SidecarStandingBlockedElsewhere + "Desk", SidecarStandingBlockedAdmin})
+	connect.AssertEqual(t, blocked, []string{"", SidecarStandingBlockedElsewhere + "Desk", SidecarStandingBlockedAdmin, SidecarStandingBlockedApprover})
 	// one that can't be shown isn't left out unsaid
 	connect.AssertEqual(t, read.isCut, true)
 	reading.CanTakeBack = false
