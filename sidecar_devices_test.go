@@ -451,6 +451,7 @@ func TestRevokeCodesSurface(t *testing.T) {
 		SidecarCodeRevokeSince:      sidecar.DeviceRevokeCodeSince,
 		SidecarCodeRevokeParksSelf:  sidecar.DeviceRevokeCodeParksSelf,
 		SidecarCodeRevokeStale:      sidecar.DeviceRevokeCodeStale,
+		SidecarCodeRevokeMoving:     sidecar.DeviceRevokeCodeMoving,
 		SidecarCodeRevokeRefused:    sidecar.DeviceRevokeCodeRefused,
 		SidecarRevokeLost:           sidecar.DeviceRevokeLost,
 		SidecarRevokeCompromise:     sidecar.DeviceRevokeCompromise,

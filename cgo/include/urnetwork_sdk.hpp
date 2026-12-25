@@ -2200,6 +2200,7 @@ inline constexpr const char* SidecarCodeRecoveryUnlockUnavailable = "RECOVERY_UN
 inline constexpr const char* SidecarCodeRecoveryUnlockWrongCode = "RECOVERY_UNLOCK_WRONG_CODE";
 inline constexpr const char* SidecarCodeRecoveryWords = "RECOVERY_CODE_WORDS";
 inline constexpr const char* SidecarCodeRevokeCancelled = "REVOKE_CANCELLED";
+inline constexpr const char* SidecarCodeRevokeMoving = "REVOKE_MOVING";
 inline constexpr const char* SidecarCodeRevokeNotCapable = "REVOKE_NOT_CAPABLE";
 inline constexpr const char* SidecarCodeRevokeNotOwn = "REVOKE_NOT_OWN";
 inline constexpr const char* SidecarCodeRevokeParksSelf = "REVOKE_PARKS_SELF";
@@ -2644,8 +2645,11 @@ inline constexpr const char* SidecarGoAppAreaDns = "dns";
 inline constexpr const char* SidecarGoAppAreaEnclaves = "enclaves";
 inline constexpr const char* SidecarGoAppAreaEvs = "evs";
 inline constexpr const char* SidecarGoAppAreaFetch = "fetch";
+inline constexpr const char* SidecarGoAppAreaInternet = "internet";
+inline constexpr const char* SidecarGoAppAreaListen = "listen";
 inline constexpr const char* SidecarGoAppAreaMail = "mail";
 inline constexpr const char* SidecarGoAppAreaModels = "models";
+inline constexpr const char* SidecarGoAppAreaNet = "net";
 inline constexpr const char* SidecarGoAppAreaOther = "other";
 inline constexpr const char* SidecarGoAppAreaRecord = "record";
 inline constexpr const char* SidecarGoAppAreaSearch = "search";
@@ -6573,6 +6577,7 @@ struct SidecarStandingApprovalsSnapshot;
 struct SidecarStorageBackup;
 struct SidecarStorageExport;
 struct SidecarStorageMoveDeviceRow;
+struct SidecarStorageMoveLeftRow;
 struct SidecarStorageMovePlace;
 struct SidecarStorageMove;
 struct SidecarStorageMoveClash;
@@ -7270,6 +7275,7 @@ using SidecarStandingApprovalEndedList = std::vector<SidecarStandingApprovalEnde
 using SidecarStandingApprovalGroupList = std::vector<SidecarStandingApprovalGroup>;
 using SidecarStandingApprovalList = std::vector<SidecarStandingApproval>;
 using SidecarStorageMoveDeviceRowList = std::vector<SidecarStorageMoveDeviceRow>;
+using SidecarStorageMoveLeftRowList = std::vector<SidecarStorageMoveLeftRow>;
 using SidecarStorageMovePlaceList = std::vector<SidecarStorageMovePlace>;
 using SidecarStorageMoveRepoRowList = std::vector<SidecarStorageMoveRepoRow>;
 using SidecarStorageMoveRowList = std::vector<SidecarStorageMoveRow>;
@@ -18828,6 +18834,12 @@ struct SidecarStorageMoveDeviceRow {
 	int64_t paired_at_millis{};
 };
 
+struct SidecarStorageMoveLeftRow {
+	std::string key{};
+	std::string name{};
+	bool keyless{};
+};
+
 struct SidecarStorageMovePlace {
 	std::string key{};
 	std::string store_id{};
@@ -18881,6 +18893,9 @@ struct SidecarStorageMove {
 	std::string closed_name{};
 	std::optional<StringList> trash_names;
 	std::optional<StringList> reconnect_names;
+	std::optional<StringList> depositing_names;
+	std::optional<StringList> reader_names;
+	std::optional<SidecarStorageMoveLeftRowList> left;
 	std::string phase_id{};
 	int64_t kept_byte_count{};
 	int64_t kept_count{};
@@ -24415,6 +24430,8 @@ void to_json(nlohmann::json& j, const SidecarStorageExport& v);
 void from_json(const nlohmann::json& j, SidecarStorageExport& v);
 void to_json(nlohmann::json& j, const SidecarStorageMoveDeviceRow& v);
 void from_json(const nlohmann::json& j, SidecarStorageMoveDeviceRow& v);
+void to_json(nlohmann::json& j, const SidecarStorageMoveLeftRow& v);
+void from_json(const nlohmann::json& j, SidecarStorageMoveLeftRow& v);
 void to_json(nlohmann::json& j, const SidecarStorageMovePlace& v);
 void from_json(const nlohmann::json& j, SidecarStorageMovePlace& v);
 void to_json(nlohmann::json& j, const SidecarStorageMove& v);
@@ -77364,6 +77381,27 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMoveD
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMoveLeftRow& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["name"] = v.name;
+	j["keyless"] = v.keyless;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMoveLeftRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("keyless"); it != j.end() && !it->is_null()) {
+		it->get_to(v.keyless);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMovePlace& v) {
 	j = nlohmann::json::object();
 	j["key"] = v.key;
@@ -77444,6 +77482,15 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMove& v
 	}
 	if (v.reconnect_names) {
 		j["reconnect_names"] = *v.reconnect_names;
+	}
+	if (v.depositing_names) {
+		j["depositing_names"] = *v.depositing_names;
+	}
+	if (v.reader_names) {
+		j["reader_names"] = *v.reader_names;
+	}
+	if (v.left) {
+		j["left"] = *v.left;
 	}
 	j["phase_id"] = v.phase_id;
 	j["kept_byte_count"] = v.kept_byte_count;
@@ -77610,6 +77657,21 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMove&
 		StringList tmp{};
 		it->get_to(tmp);
 		v.reconnect_names = std::move(tmp);
+	}
+	if (auto it = j.find("depositing_names"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.depositing_names = std::move(tmp);
+	}
+	if (auto it = j.find("reader_names"); it != j.end() && !it->is_null()) {
+		StringList tmp{};
+		it->get_to(tmp);
+		v.reader_names = std::move(tmp);
+	}
+	if (auto it = j.find("left"); it != j.end() && !it->is_null()) {
+		SidecarStorageMoveLeftRowList tmp{};
+		it->get_to(tmp);
+		v.left = std::move(tmp);
 	}
 	if (auto it = j.find("phase_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.phase_id);

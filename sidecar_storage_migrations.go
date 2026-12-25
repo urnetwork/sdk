@@ -161,10 +161,11 @@ func (self *SidecarMigrations) answerRemovedDevice(migrationId *Id, remove bool,
 	})
 }
 
-// The person's yes, on their second device, to bring in what it stores.
-func (self *SidecarMigrations) approveSecond(migrationId *Id, callback SidecarResultCallback) {
+// The person's yes, on their second device, to bring in what it stores, as they read it in
+// migration.
+func (self *SidecarMigrations) approveSecond(migration *SidecarMigration, callback SidecarResultCallback) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
-		return self.storage.backend.approveSecond(ctx, migrationId)
+		return self.storage.backend.approveSecond(ctx, migration)
 	})
 }
 
@@ -658,9 +659,19 @@ func (self *sidecarStorageRemoteBackend) answerRemovedDevice(ctx context.Context
 	return self.callMigrate(ctx, sidecarControlMethodStorageAnswerGone, params)
 }
 
+// storage.approve_second's params.
+type sidecarControlStorageApproveSecondParams struct {
+	Network         string   `json:"network,omitempty"`
+	Migration       string   `json:"migration"`
+	ReaderNames     []string `json:"reader_names,omitempty"`
+	DepositingNames []string `json:"depositing_names,omitempty"`
+}
+
 // See sidecarStorageBackend.
-func (self *sidecarStorageRemoteBackend) approveSecond(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	return self.callMigrate(ctx, sidecarControlMethodStorageApproveSecond, &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()})
+func (self *sidecarStorageRemoteBackend) approveSecond(ctx context.Context, migration *SidecarMigration) (*SidecarMigration, error) {
+	return self.callMigrate(ctx, sidecarControlMethodStorageApproveSecond, &sidecarControlStorageApproveSecondParams{
+		Network: self.network(), Migration: migration.MigrationId.String(), ReaderNames: migration.readerNames, DepositingNames: migration.depositingNames,
+	})
 }
 
 // See sidecarStorageBackend.
