@@ -78,7 +78,7 @@ func TestSidecarTeamRulesList(t *testing.T) {
 		}
 
 		for role, reason := range map[string]string{
-			SidecarTeamRoleOwner: SidecarViewNotBuilt, SidecarTeamRoleNetworkAdmin: SidecarViewNotBuilt, SidecarTeamRoleItAdmin: SidecarTeamNotRole,
+			SidecarTeamRoleOwner: SidecarViewUpdateRequired, SidecarTeamRoleNetworkAdmin: SidecarViewUpdateRequired, SidecarTeamRoleItAdmin: SidecarTeamNotRole,
 		} {
 			source.move(func(facts *sidecarTeamFacts) { facts.standing.role = role }, false)
 			sidecarViewSettle()
@@ -188,7 +188,7 @@ func TestSidecarTeamRulesWaitingChanges(t *testing.T) {
 		if snapshot.NeededCount != 2 || snapshot.AdminCount != 3 || snapshot.Waiting.Len() != 6 || !snapshot.OneOwner {
 			t.Fatalf("%d of %d, %d wait", snapshot.NeededCount, snapshot.AdminCount, snapshot.Waiting.Len())
 		}
-		for i, reason := range []string{"", SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, "", SidecarViewNotBuilt} {
+		for i, reason := range []string{"", SidecarTeamChangeSigned, SidecarTeamChangeNotCounted, SidecarTeamChangeNotShown, "", SidecarViewUpdateRequired} {
 			if change := snapshot.Waiting.Get(i); change.ReasonId != reason {
 				t.Errorf("%s: %q, want %q", change.Key, change.ReasonId, reason)
 			}

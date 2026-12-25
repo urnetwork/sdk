@@ -223,7 +223,7 @@ func (self *testAppRole) stopsMail() (sending bool) {
 }
 
 func (self *testAppRole) setMetered(metered bool) {
-	self.say(fmt.Sprintf("metered %t", metered))
+	self.call(fmt.Sprintf("metered:%t", metered))
 }
 
 func (self *testAppRole) setForeground(on bool) {
@@ -2689,6 +2689,10 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		host.SetConnectHost(nil)
 		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("after a change it has %v", services)
+		}
+		host.SetGoAppsHidden(true)
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, goAppsHidden: true, localEngine: localEngine, locale: "fr"}) {
+			t.Fatalf("without Go apps it has %v", services)
 		}
 	})
 }

@@ -181,6 +181,8 @@ type sidecarTeamRuleEntry struct {
 	kind   string
 	fields *sidecarTeamRuleFields
 	mark   string
+	// how the draft's edits name the rule, where it stood elsewhere as they were made
+	named []sidecarTeamRuleAt
 }
 
 // Names an entry to the page: a rule by its id, an edit by its own.
@@ -272,6 +274,14 @@ func (self *sidecarTeamRulesDraft) lay(rules []*sidecarTeamAccessRule) ([]*sidec
 		}
 		return first[kind][at.text]
 	}
+	// the rule that an edit is about, which knows from then on how the edit names it
+	about := func(edit *sidecarTeamRulesEdit) *sidecarTeamRuleEntry {
+		entry := find(edit.kind, &edit.at)
+		if entry != nil && entry.at() != edit.at {
+			entry.named = append(entry.named, edit.at)
+		}
+		return entry
+	}
 	// right below what after names, and the list's end for a rule that is gone
 	below := func(kind string, after *sidecarTeamRuleAt) int {
 		if after == nil {
@@ -297,7 +307,7 @@ func (self *sidecarTeamRulesDraft) lay(rules []*sidecarTeamAccessRule) ([]*sidec
 			}
 			lists[edit.kind] = slices.Insert(list, place, entry)
 		case sidecarTeamRulesEditSet, sidecarTeamRulesEditRemove:
-			entry := find(edit.kind, &edit.at)
+			entry := about(edit)
 			if entry == nil {
 				conflictCount += 1
 				entry = &sidecarTeamRuleEntry{edit: edit, kind: edit.kind, fields: edit.fields, mark: SidecarTeamRulesMarkConflict}
@@ -310,7 +320,7 @@ func (self *sidecarTeamRulesDraft) lay(rules []*sidecarTeamAccessRule) ([]*sidec
 				entry.fields, entry.mark = edit.fields, SidecarTeamRulesMarkChanged
 			}
 		case sidecarTeamRulesEditMove:
-			entry, to := find(edit.kind, &edit.at), below(edit.kind, edit.after)
+			entry, to := about(edit), below(edit.kind, edit.after)
 			if entry == nil || to < 0 {
 				// what it was moved by is gone, and where a rule stands gives nobody anything
 				continue
@@ -351,12 +361,13 @@ func (self *sidecarTeamRulesDraft) add(edit sidecarTeamRulesEdit) *sidecarTeamRu
 	return next
 }
 
-// Whether the edit is about the rule at at.
-func (self *sidecarTeamRulesEdit) of(kind string, at sidecarTeamRuleAt) bool {
+// Whether the edit is about entry's rule.
+func (self *sidecarTeamRulesEdit) of(entry *sidecarTeamRuleEntry) bool {
+	at := entry.at()
 	if at.addedId != 0 {
 		return self.id == at.addedId || self.at.addedId == at.addedId
 	}
-	return self.kind == kind && self.at == at && at.text != ""
+	return self.kind == entry.kind && self.at.text != "" && (self.at == at || slices.Contains(entry.named, self.at))
 }
 
 // The draft with entry's rule saying fields: no edit where that is what the policy
@@ -377,7 +388,7 @@ func (self *sidecarTeamRulesDraft) set(entry *sidecarTeamRuleEntry, fields *side
 	}
 	without := self.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit {
 		return slices.DeleteFunc(edits, func(edit *sidecarTeamRulesEdit) bool {
-			return edit.of(entry.kind, at) && edit.act != sidecarTeamRulesEditMove
+			return edit.of(entry) && edit.act != sidecarTeamRulesEditMove
 		})
 	})
 	if entry.rule != nil && entry.rule.fields().equal(fields) {
@@ -401,7 +412,7 @@ func (self *sidecarTeamRulesDraft) undo(entry *sidecarTeamRuleEntry) *sidecarTea
 			}
 		}
 		return slices.DeleteFunc(edits, func(edit *sidecarTeamRulesEdit) bool {
-			return edit.of(entry.kind, at) && (entry.mark != SidecarTeamRulesMarkConflict || edit.id == entry.edit.id)
+			return edit.of(entry) && (entry.mark != SidecarTeamRulesMarkConflict || edit.id == entry.edit.id)
 		})
 	})
 }
@@ -421,7 +432,7 @@ func (self *sidecarTeamRulesDraft) remove(entry *sidecarTeamRuleEntry) *sidecarT
 func (self *sidecarTeamRulesDraft) move(entry *sidecarTeamRuleEntry, after *sidecarTeamRuleAt, rules []*sidecarTeamAccessRule) *sidecarTeamRulesDraft {
 	at := entry.at()
 	next := self.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit {
-		if last := len(edits) - 1; 0 <= last && edits[last].act == sidecarTeamRulesEditMove && edits[last].kind == entry.kind && edits[last].at == at {
+		if last := len(edits) - 1; 0 <= last && edits[last].act == sidecarTeamRulesEditMove && edits[last].of(entry) {
 			return edits[:last]
 		}
 		return edits
@@ -528,6 +539,35 @@ func (self *sidecarTeamRulesDraft) sent(rules []*sidecarTeamAccessRule) []*sidec
 	return append(edits, removals...)
 }
 
+// The draft without what saved has, which the policy has now. Where a rule stood below
+// one that saved added, it is the last of its kind.
+func (self *sidecarTeamRulesDraft) without(saved *sidecarTeamRulesDraft) *sidecarTeamRulesDraft {
+	added := map[int64]bool{}
+	for _, edit := range saved.edits {
+		if edit.act == sidecarTeamRulesEditAdd {
+			added[edit.id] = true
+		}
+	}
+	return self.with(func(edits []*sidecarTeamRulesEdit) []*sidecarTeamRulesEdit {
+		kept := edits[:0]
+		for _, edit := range edits {
+			if slices.Contains(saved.edits, edit) || added[edit.at.addedId] {
+				continue
+			}
+			if edit.after != nil && added[edit.after.addedId] {
+				if edit.act == sidecarTeamRulesEditMove {
+					continue
+				}
+				last := *edit
+				last.after, last.atEnd = nil, true
+				edit = &last
+			}
+			kept = append(kept, edit)
+		}
+		return kept
+	})
+}
+
 // The drafts that a Sidecar holds while the app runs, by member. Safe for
 // concurrent use; the zero value holds none.
 type sidecarTeamRulesDrafts struct {
@@ -570,6 +610,23 @@ func (self *sidecarTeamRulesDrafts) change(change func(drafts map[string]*sideca
 	for _, changed := range self.callbacks().Get() {
 		changed()
 	}
+}
+
+// Takes what a save of draft put into the policy out of the draft under key. What the
+// person changed on another page while it was saved stays.
+func (self *sidecarTeamRulesDrafts) saved(key string, draft *sidecarTeamRulesDraft) {
+	if draft.empty() {
+		return
+	}
+	self.change(func(drafts map[string]*sidecarTeamRulesDraft) {
+		held := drafts[key]
+		if held.empty() {
+			return
+		}
+		if drafts[key] = held.without(draft); drafts[key].empty() {
+			delete(drafts, key)
+		}
+	})
 }
 
 // Keeps draft under key, or forgets the one there where it says nothing.

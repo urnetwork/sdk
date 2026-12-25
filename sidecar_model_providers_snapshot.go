@@ -15,6 +15,8 @@ import (
 type SidecarModelProviderRow struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
+	// a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
 	// SidecarModelProvider*
 	State string `json:"state"`
 	// Someone has to answer whether to keep it. The person when CanKeep.
@@ -242,7 +244,7 @@ func (self *sidecarModelProvidersState) snapshot(version int64, held *sidecarMod
 
 func (self *sidecarModelProvider) row(canAnswer bool) *SidecarModelProviderRow {
 	return &SidecarModelProviderRow{
-		Key: self.provider, Name: self.name, State: self.state, Question: self.open,
+		Key: self.provider, Name: self.name, TierId: self.tierId, State: self.state, Question: self.open,
 		CanKeep:     canAnswer && self.takes(SidecarModelProviderKeep),
 		CanStop:     canAnswer && self.takes(SidecarModelProviderStop),
 		CanResume:   canAnswer && self.takes(SidecarModelProviderResume),

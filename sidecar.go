@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -97,6 +98,8 @@ type Sidecar struct {
 	cancel         context.CancelFunc
 	settings       *SidecarSettings
 	presenceSigner SidecarPresenceSigner
+	// see SidecarAppHost.SetGoAppsHidden
+	goAppsHidden atomic.Bool
 	// the app's, which says who is signed in; nil on the remote backend
 	networkSpace *NetworkSpace
 	// A remote Sidecar's sign-in, whose networkSpace is nil (signedInMember).

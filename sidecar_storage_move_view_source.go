@@ -107,6 +107,13 @@ func (self *sidecarStorageMoveSource) answerRemovedDevice(ctx context.Context, m
 }
 
 // See sidecarStorageMoveViewSource.
+func (self *sidecarStorageMoveSource) pauseSession(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, func(storage *SidecarStorage, callback SidecarResultCallback) {
+		storage.Migrations().pauseSession(migration.MigrationId, callback)
+	})
+}
+
+// See sidecarStorageMoveViewSource.
 func (self *sidecarStorageMoveSource) goOnWithout(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return self.act(ctx, func(storage *SidecarStorage, callback SidecarResultCallback) {
 		storage.Migrations().goOnWithout(migration.MigrationId, callback)

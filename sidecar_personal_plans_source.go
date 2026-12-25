@@ -68,6 +68,10 @@ func (self *sidecarPersonalPlansCoreSource) plans(ctx context.Context) (*sidecar
 		self.addAppsHere(plans, views)
 	}
 	self.nameDevices(plans)
+	tierIds := self.modelTierIds(ctx)
+	for _, plan := range append(slices.Clone(plans.logins), plans.google) {
+		plan.tierId = tierIds.of(sidecarModelTierFamilyPlan, plan.plan)
+	}
 	return plans, nil
 }
 
