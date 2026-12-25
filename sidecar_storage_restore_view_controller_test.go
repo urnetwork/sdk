@@ -37,6 +37,8 @@ type testStorageRestoreSource struct {
 	stop context.CancelFunc
 	// the export stays while the page is hidden, and a restore goes on when it closes, as in an app
 	goesOn bool
+	// how long a reading takes
+	readWait time.Duration
 }
 
 func (self *testStorageRestoreSource) set(change func()) {
@@ -50,6 +52,11 @@ func (self *testStorageRestoreSource) follow(ctx context.Context, changed func()
 }
 
 func (self *testStorageRestoreSource) reading(ctx context.Context) (reading *sidecarStorageRestoreReading, err error) {
+	wait := time.Duration(0)
+	self.set(func() { wait = self.readWait })
+	if err := sidecarViewWait(ctx, wait); err != nil {
+		return nil, err
+	}
 	self.set(func() {
 		value := self.value
 		reading = &value
@@ -334,7 +341,10 @@ func TestSidecarStorageRestoreKeepsTheExportWhileHidden(t *testing.T) {
 			}
 		})
 		page.Stop()
-		sidecarViewSettle()
+		// the core reads the folder on, so the page holds it
+		if now := page.settled(); now.ActId != SidecarStorageRestoreActCheck || !now.HoldsFolder {
+			t.Fatalf("hidden while it is checked: %+v", now)
+		}
 		page.Start()
 		if now := page.settled(); now.Export == nil || now.ActId != "" {
 			t.Fatalf("after a check that went on: %+v", now)
@@ -348,6 +358,47 @@ func TestSidecarStorageRestoreKeepsTheExportWhileHidden(t *testing.T) {
 			t.Fatalf("closed: let go of %d times", page.source.letGoes)
 		}
 	})
+}
+
+// A check that ended while an app's page was hidden shows its export, or why there is none, and one that was cancelled
+// lets go of the folder.
+func TestSidecarStorageRestoreCheckEndedWhileHidden(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		err   error
+		found bool
+	}{
+		{name: "checked", found: true},
+		{name: "refused", err: errors.New(SidecarStorageRestoreErrorNoRoom)},
+		{name: "cancelled"},
+	} {
+		testStorageRestoreShown(t, SidecarStorageRestoreReady, func(t *testing.T, page *testStorageRestorePage) {
+			page.source.set(func() { page.source.goesOn = true })
+			page.settled()
+			page.Check("a-folder")
+			time.Sleep(time.Second / 2)
+			page.Stop()
+			page.settled()
+			page.source.set(func() {
+				page.source.value = sidecarStorageRestoreReading{stateId: SidecarStorageRestoreReady, err: test.err}
+				if test.found {
+					page.source.value.export = page.source.export
+				}
+				if test.err != nil {
+					page.source.value.errActId = SidecarStorageRestoreActCheck
+				}
+			})
+			page.Start()
+			now := page.settled()
+			if now.ActId != "" || (now.Export != nil) != test.found || now.HoldsFolder != test.found || (now.ErrorId != "") != (test.err != nil) {
+				t.Fatalf("%s: %+v", test.name, now)
+			}
+			page.Check("another-folder")
+			if now := page.settled(); now.Export == nil || now.ActId != "" || !slices.Equal(page.asked(), []string{"check a-folder", "check another-folder"}) {
+				t.Fatalf("%s, checked again: %+v, asked %q", test.name, now, page.asked())
+			}
+		})
+	}
 }
 
 // A page that only offers the way in, as the first set-up page does, never lets go of the export that another page checked.
@@ -430,6 +481,32 @@ func TestSidecarStorageRestoreFollowsWhatRunsAlready(t *testing.T) {
 		}
 		if want := []string{"await"}; !slices.Equal(page.asked(), want) {
 			t.Fatalf("asked %q", page.asked())
+		}
+	})
+}
+
+// A core that tells how far it is more often than it answers still shows it.
+func TestSidecarStorageRestoreShowsProgressOfASlowCore(t *testing.T) {
+	testStorageRestoreShown(t, SidecarStorageRestoreReady, func(t *testing.T, page *testStorageRestorePage) {
+		page.settled()
+		page.source.set(func() {
+			page.source.readWait = time.Second
+			page.source.value = sidecarStorageRestoreReading{stateId: SidecarStorageRestoreStopped}
+		})
+		for i := range 50 {
+			var changed func()
+			page.source.set(func() {
+				page.source.value.stoppedByteCount = int64(i)
+				changed = page.source.changed
+			})
+			changed()
+			time.Sleep(200 * time.Millisecond)
+		}
+		if now := page.GetSnapshot(); now.StateId != SidecarStorageRestoreStopped || now.StoppedByteCount < 30 {
+			t.Fatalf("while it tells: %+v", now)
+		}
+		if now := page.settled(); now.StoppedByteCount != 49 {
+			t.Fatalf("at its end: %+v", now)
 		}
 	})
 }

@@ -70,10 +70,10 @@ type testPageSnapshot struct {
 
 type testPageControllers struct {
 	*pageControllers
-	identity               pageRunIdentity
-	isAdmitted, isEnrolled bool
-	opened                 []*testPageController
-	posted                 []string
+	identity                          pageRunIdentity
+	isAdmitted, isEnrolled, isDeleted bool
+	opened                            []*testPageController
+	posted                            []string
 }
 
 func newTestPageControllers(t *testing.T) *testPageControllers {
@@ -117,11 +117,15 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	}
 	early := counter
 	early.beforeAdmission = true
-	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early}
+	last := counter
+	last.afterDeletion = true
+	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last}
 	self.pageControllers = newPageControllers(t.Context(), openers, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isAdmitted
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isEnrolled
+	}, func(ctx context.Context) (pageRunIdentity, bool) {
+		return self.identity, self.isDeleted
 	}, func(ctx context.Context) *sdk.Sidecar {
 		return sdk.NewSidecarOfPage(ctx, nil)
 	}, func(change []byte) { self.posted = append(self.posted, string(change)) })
@@ -298,6 +302,35 @@ func TestPageControllersOpenBeforeTheAdmissionOnlyWhatIsMarked(t *testing.T) {
 	}
 	if _, code := controllers.ask(t, `"op":"view_open","controller":"early","args":{"name":"n"}`); code != "unavailable" {
 		t.Fatalf("without an enrollment it opened: %q", code)
+	}
+}
+
+// A browser whose network was deleted has the controller marked for that alone, and no other browser has it.
+func TestPageControllersOpenAfterADeletionOnlyWhatIsMarked(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	open := func(name string) (map[string]any, string) {
+		return controllers.ask(t, `"op":"view_open","controller":"`+name+`","args":{"name":"n"}`)
+	}
+	if _, code := open("last"); code != "unavailable" || len(controllers.opened) != 0 {
+		t.Fatalf("a standing network's browser answered %q", code)
+	}
+	controllers.isAdmitted, controllers.isEnrolled, controllers.isDeleted = false, false, true
+	for _, name := range []string{"counter", "early"} {
+		if _, code := open(name); code != "unavailable" {
+			t.Fatalf("after the deletion %s answered %q", name, code)
+		}
+	}
+	view, code := open("last")
+	if code != "" || len(controllers.opened) != 1 {
+		t.Fatalf("the marked one answered %q", code)
+	}
+	id := view["id"].(string)
+	if _, code := controllers.ask(t, `"op":"view_act","view":"`+id+`","controller":"last","action":"add","args":{"version":1,"on":true,"by":1}`); code != "" {
+		t.Fatalf("its action answered %q", code)
+	}
+	controllers.SignedOut()
+	if controllers.opened[0].secret != "" {
+		t.Fatal("the sign-out left it open")
 	}
 }
 
@@ -495,17 +528,19 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 	}
 }
 
-// What starts a network, and the recovery words, shown or typed, are the frame's alone, and only the set-up and a restore
-// from an export open before the admission.
+// What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
+// an export and the wait for an approver open before the admission, and only the erase after a deletion.
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
 		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
 		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
 	}
 	for name, opener := range pageControllerOpeners {
 		frame := slices.Sorted(maps.Keys(opener.frame))
 		want, opensEarly := early[name]
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
+		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
 			connect.AssertEqual(t, len(frame), 0)
 			continue

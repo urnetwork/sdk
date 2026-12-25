@@ -171,7 +171,7 @@ func TestSidecarTeamChangeIsSignable(t *testing.T) {
 			admin: SidecarTeamChangeOnApprovals, other: SidecarTeamChangeOnApprovals},
 		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.change = SidecarTeamChangeSuspend }), admin: SidecarViewNotBuilt, other: SidecarViewNotBuilt},
 		// an older daemon says what it does and not what a signature names
-		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.digest = "" }), admin: SidecarViewNotBuilt, other: SidecarViewNotBuilt},
+		{proposal: with(func(proposal *sidecarTeamAccessProposal) { proposal.digest = "" }), admin: SidecarViewUpdateRequired, other: SidecarViewUpdateRequired},
 	} {
 		if admin, other := each.proposal.notSignable(true), each.proposal.notSignable(false); admin != each.admin || other != each.other {
 			t.Errorf("%+v: %q and %q, want %q and %q", each.proposal, admin, other, each.admin, each.other)

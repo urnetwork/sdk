@@ -362,10 +362,10 @@ func TestSidecarStorageMoveClashes(t *testing.T) {
 		connect.AssertEqual(t, len(page.source.acts), 1)
 
 		// a device that may not answer is told of it and not asked
-		elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver = false })
 		for _, phone := range []bool{false, true} {
+			elsewhere := testMigrationLater(answered, func(migration *SidecarMigration) { migration.Driver, migration.DriverPhone = false, phone })
 			page.source.set(func() {
-				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}, phone: phone}
+				page.source.value = &sidecarMovesReading{migrations: []*SidecarMigration{elsewhere}}
 			})
 			page.Refresh()
 			snapshot := page.settled()

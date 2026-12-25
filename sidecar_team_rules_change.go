@@ -381,7 +381,7 @@ func (self *sidecarTeamRulesState) ownSessions() *SidecarTeamOwnSessions {
 		shown.StateId = book.ownSessions
 		switch {
 		case shown.StateId == "":
-			shown.EditReasonId = SidecarViewNotBuilt
+			shown.EditReasonId = SidecarViewUpdateRequired
 		case shown.EditReasonId != "":
 		case shown.StateId == SidecarTeamOwnSessionsEnclavesOff:
 			shown.EditReasonId = SidecarTeamOwnSessionsEnclavesOff
@@ -473,7 +473,7 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 // The row among entries that edit is about, "" for none: a group's person has none.
 func sidecarTeamRulesRowOf(entries []*sidecarTeamRuleEntry, edit *sidecarTeamRulesEdit) string {
 	for _, entry := range entries {
-		if edit.kind != "" && edit.of(entry.kind, entry.at()) {
+		if edit.kind != "" && edit.of(entry) {
 			return entry.key()
 		}
 	}
@@ -667,16 +667,17 @@ func (self *sidecarTeamRulesChanger[S]) confirm(id int64) {
 	saving := *change
 	saving.step = SidecarTeamRulesStepSaving
 	self.set(&saving)
+	key := self.keyOf(self.view.current())
 	sidecarViewSend(self.view, &self.sends, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, saving.save(ctx, saving.plan.digest)
-	}, func(_ struct{}, err error) {
+		err := saving.save(ctx, saving.plan.digest)
 		if err == nil {
-			// saved, whatever became of the page since
-			self.forget(saving.draft)
-		} else {
-			// a draft that another page changed meanwhile
-			defer self.takeUp()
+			// here, since a page that closed meanwhile hears nothing of it
+			self.drafts.saved(key, saving.draft)
 		}
+		return struct{}{}, err
+	}, func(_ struct{}, err error) {
+		// what is left of the draft, with what another page changed meanwhile
+		defer self.takeUp()
 		if held := self.current(); held == nil || held.id != id {
 			// the person signed out meanwhile
 			return
@@ -810,7 +811,7 @@ func sidecarTeamRulesStep(err error) (step string, errorId string) {
 		switch refusal.code {
 		case SidecarTeamErrorChanged:
 			return SidecarTeamRulesStepChanged, ""
-		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
+		case SidecarTeamErrorRole, SidecarTeamRulesErrorDevice, SidecarViewNotBuilt, SidecarViewUpdateRequired, SidecarTeamOwnSessionsEnclavesOff, SidecarTeamRulesNoPolicy,
 			SidecarTeamErrorPresence:
 			return SidecarTeamRulesStepFailed, refusal.code
 		}

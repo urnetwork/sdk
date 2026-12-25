@@ -271,7 +271,7 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 	}
 	// a daemon from before them
 	core.err = &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
-	if _, err := source.planRole(t.Context(), testTeamRoleAsked()); sidecarTeamErrorOf(err).code != SidecarViewNotBuilt {
+	if _, err := source.planRole(t.Context(), testTeamRoleAsked()); sidecarTeamErrorOf(err).code != SidecarViewUpdateRequired {
 		t.Errorf("an older daemon: %v", err)
 	}
 }

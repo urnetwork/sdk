@@ -62,7 +62,7 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 		if plan != nil {
 			catalog.plans = append(catalog.plans, sidecarComputePlan{
 				plan: plan.Plan, tier: plan.Tier, name: plan.Name, monthNanoUsd: plan.MonthNanoUsd, computeCredits: plan.ComputeCredits,
-				appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
+				storageByteCount: max(0, plan.StorageByteCount), appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
 			})
 		}
 	}

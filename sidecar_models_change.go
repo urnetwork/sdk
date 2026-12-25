@@ -68,8 +68,8 @@ func sidecarCheckModelsChange(change *sidecar.InferModelsChange) error {
 }
 
 // Makes a change that was checked and that the person made in the app's UI. A
-// daemon must say that it made one of where the models run or of the cache: an
-// older one does not know them.
+// daemon must say that it made one of where the models run, of the privacy tiers or
+// of the cache: an older one does not know them.
 func sidecarSetModels(ctx context.Context, core *sidecar.Sidecar, remote sidecarBackend, change *sidecar.InferModelsChange) error {
 	if remote == nil {
 		_, err := core.InferSetModels(ctx, change)
