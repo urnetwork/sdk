@@ -41,6 +41,8 @@ func TestSidecarTeamAccessPageReadsWhatTheCoreHolds(t *testing.T) {
 		"plan own roles":        func() error { _, err := source.planRolesOn(t.Context()); return err },
 		"turn own roles on":     func() error { return source.turnRolesOn(t.Context(), "") },
 		"confirm the deletion":  func() error { return source.confirmDeletion(t.Context(), sidecarTeamTarget{networkName: "northwind"}) },
+		"ask to be let in":      func() error { return source.ask(t.Context(), "") },
+		"say where it stands":   func() error { _, err := source.askDevice(t.Context()); return err },
 		"say whether one Owner": func() error { _, err := source.oneOwner(t.Context()); return err },
 	} {
 		if err := run(); err == nil {

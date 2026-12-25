@@ -77,6 +77,9 @@ type SidecarMailReceivingSnapshot struct {
 	// milliseconds; "" and 0 for none
 	ApprovalId   string `json:"approval_id"`
 	EndsAtMillis int64  `json:"ends_at_millis"`
+	// while it is starting, when mail comes in, in unix milliseconds: until then
+	// senders try again. 0 where that isn't known
+	StartsAtMillis int64 `json:"starts_at_millis"`
 	// the person's first address and how many they have. "" where all of them
 	// are burners
 	Address      string `json:"address"`
@@ -112,6 +115,8 @@ type sidecarMailReceivingReading struct {
 	lapsed       bool
 	approvalId   string
 	endsAtMillis int64
+	// 0 where it serves, or isn't known
+	startsAtMillis int64
 }
 
 func (self *sidecarMailReceivingReading) stateId() string {
@@ -343,6 +348,9 @@ func (self *SidecarMailReceivingViewController) GetSnapshotSince(version int64) 
 	if reading.elsewhere {
 		snapshot.AwayId = SidecarMailReceivingAwayDevice
 		snapshot.ReceiverName = sidecarShownName(reading.receiverName)
+	}
+	if stateId == SidecarMailReceivingStarting && !state.asking {
+		snapshot.StartsAtMillis = reading.startsAtMillis
 	}
 	switch {
 	case state.asking:

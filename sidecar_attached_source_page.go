@@ -67,8 +67,3 @@ func (self *sidecarAttachedPageCalls) call(ctx context.Context, method string, r
 func (self *sidecarAttachedPageCalls) isLocal() bool {
 	return true
 }
-
-// See sidecarAttachedCalls.
-func (self *sidecarAttachedPageCalls) disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error) {
-	return readSidecarDisclosureText(ctx, self.owner, id)
-}

@@ -113,6 +113,8 @@ const (
 	SidecarDaemonErrorPairRefused = "pair_refused"
 	// The network has as many devices as its plan holds.
 	SidecarDaemonErrorPairLimit = "pair_limit"
+	// The network is a Team that isn't paid for yet. Pairing again works once the Team plan is bought.
+	SidecarDaemonErrorPairTeamUnpaid = SidecarErrorTeamUnpaid
 	// The network's server did not answer. Pairing again can mend it.
 	SidecarDaemonErrorPairNoAnswer = SidecarErrorNoAnswer
 	// The daemon took the pairing, and its sidecar has not come up yet.
@@ -618,6 +620,8 @@ func sidecarDaemonPairErrorOf(err error) string {
 			return SidecarDaemonErrorPairLimit
 		}
 		return SidecarDaemonErrorPairRefused
+	case errors.Is(err, errSidecarRemotePairTeamUnpaid):
+		return SidecarDaemonErrorPairTeamUnpaid
 	case errors.Is(err, errSidecarRemotePairNotReady):
 		return SidecarDaemonErrorPairUnready
 	case errors.Is(err, errSidecarRemotePairRefused), errors.Is(err, errSidecarRemoteChildMarks), errors.As(err, &refusal):

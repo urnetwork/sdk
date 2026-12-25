@@ -3507,6 +3507,7 @@ public interface Raw extends Library {
   void urnet_sidecar_mail_records_view_controller_stop(long a0);
   void urnet_sidecar_mail_records_view_controller_stop_managing(long a0, String a1);
   void urnet_sidecar_mail_records_view_controller_turn_off_here(long a0);
+  void urnet_sidecar_mail_records_view_controller_turn_off_mail(long a0);
   void urnet_sidecar_mail_records_view_controller_turn_on_here(long a0);
   void urnet_sidecar_mail_records_view_controller_turn_on_mail(long a0);
   long urnet_sidecar_mail_rules_view_controller_add_listener(long a0, urnet_sidecar_mail_rules_cb a1, Pointer a2);
@@ -4780,8 +4781,10 @@ public interface Raw extends Library {
   void urnet_sidecar_templates_view_controller_set_draft_model(long a0, long a1, String a2);
   void urnet_sidecar_templates_view_controller_set_every(long a0, String a1);
   void urnet_sidecar_templates_view_controller_set_hours(long a0, long a1);
+  void urnet_sidecar_templates_view_controller_set_library(long a0, String a1);
   void urnet_sidecar_templates_view_controller_set_repository(long a0, String a1);
   void urnet_sidecar_templates_view_controller_set_reviewer(long a0, long a1, String a2, String a3);
+  void urnet_sidecar_templates_view_controller_set_teach(long a0, byte a1);
   void urnet_sidecar_templates_view_controller_set_time(long a0, long a1, long a2);
   void urnet_sidecar_templates_view_controller_set_zone(long a0, String a1);
   void urnet_sidecar_templates_view_controller_start(long a0);

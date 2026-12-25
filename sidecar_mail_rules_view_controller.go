@@ -268,8 +268,10 @@ type SidecarMailRulesViewController struct {
 	senderKeeper sidecarRowKeeper[SidecarMailRuleSender]
 	// of the previews, one after another
 	previewVersion int64
-	limit          int
-	revision       int64
+	// how often it began again by itself since the person asked for it
+	previewAgainCount int
+	limit             int
+	revision          int64
 	// nil for none
 	asked *sidecarMailRuleAsked
 }
@@ -386,6 +388,7 @@ func (self *SidecarMailRulesViewController) Refresh() {
 	self.do(func() {
 		self.reader.ask(true)
 		if preview := self.current().preview; preview != nil && preview.read.failed && !preview.working {
+			self.previewAgainCount = 0
 			self.readPreview()
 		}
 	})
@@ -400,6 +403,7 @@ func (self *SidecarMailRulesViewController) Preview(ruleId string) {
 			return
 		}
 		self.setError("")
+		self.previewAgainCount = 0
 		self.beginPreview(ruleId, nil)
 	})
 }
@@ -577,9 +581,14 @@ func (self *SidecarMailRulesViewController) wrote(ruleId string, on bool, rules 
 	// what stands, whatever came of it
 	self.reader.ask(false)
 	if on && changed {
+		self.previewAgainCount = 0
 		self.beginPreview(ruleId, kept)
 	}
 }
+
+// How often a preview begins again by itself before it says that it failed. A device too slow for it, or another page's
+// preview in its place, would have it begin for ever.
+const sidecarMailRulePreviewAgainMaxCount = 3
 
 func sidecarMailRuleErrorOf(err error) string {
 	if sidecarIsOffline(err) || sidecarMailErrorIdOf(err) == sidecarMailCodeHolderOffline {
@@ -630,8 +639,9 @@ func (self *SidecarMailRulesViewController) tookPreview(review string, lists *si
 		// nothing more was read, and would be asked for on and on
 		err = &sidecarReadError{}
 	case err == nil:
-	case errorId == sidecarMailCodeRuleChanged && review != "":
+	case errorId == sidecarMailCodeRuleChanged && review != "" && self.previewAgainCount < sidecarMailRulePreviewAgainMaxCount:
 		// it stood for too long, or the mail's process began again
+		self.previewAgainCount += 1
 		self.beginPreview(preview.ruleId, preview.kept)
 		return
 	case errorId == sidecarMailCodeRuleNotHere:

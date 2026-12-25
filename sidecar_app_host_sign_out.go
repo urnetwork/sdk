@@ -174,6 +174,11 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 		self.step(func() {
 			answers(&SidecarResult{Code: SidecarSignOutLocked, Message: "the keys on this phone are locked"})
 		})
+	case session.isCutOff():
+		signOut.begun = true
+		self.step(func() {
+			answers(&SidecarResult{Code: SidecarSignOutNotOpen, Message: "the sidecar on this phone was never set up to its end"})
+		})
 	case session.kindId == sidecarAppSessionApp && session.shown:
 		signOut.begun = true
 		role, record := session.role, signOut.record

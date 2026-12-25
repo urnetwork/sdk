@@ -21,7 +21,6 @@ type sidecarAttachedCalls interface {
 	call(ctx context.Context, method string, requestJson string) (string, error)
 	// a refusal is the core's own in this process, where nothing can be lost on the way
 	isLocal() bool
-	disclosure(ctx context.Context, id string) (*SidecarDisclosureText, error)
 }
 
 // See sidecarAttachedSource.
@@ -224,6 +223,8 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 			whenBusy:   choice.WhenBusy,
 			busy:       choice.Busy,
 			closed:     choice.Closed,
+
+			updatedMillis: choice.UpdatedMs,
 		}
 		if notice := choice.Disclosure; notice != nil {
 			offer.notice = &sidecarAttachedNotice{
@@ -243,19 +244,11 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 
 // See sidecarAttachedSource.
 func (self *sidecarAttachedRunsSource) start(ctx context.Context, start *sidecarAttachedStart) (string, error) {
-	type notice struct {
-		Id      string `json:"id"`
-		Version int64  `json:"version"`
-	}
 	request := struct {
-		Offer      string  `json:"offer"`
-		Task       string  `json:"task"`
-		WhenBusy   string  `json:"when_busy"`
-		Disclosure *notice `json:"disclosure,omitempty"`
+		Offer    string `json:"offer"`
+		Task     string `json:"task"`
+		WhenBusy string `json:"when_busy"`
 	}{Offer: start.offerId, Task: start.task, WhenBusy: start.whenBusy}
-	if understood := start.understood; understood != nil {
-		request.Disclosure = &notice{Id: understood.id, Version: understood.version}
-	}
 	answer := struct {
 		Run     string   `json:"run"`
 		Matches []string `json:"matches"`

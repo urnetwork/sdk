@@ -200,6 +200,13 @@ type SidecarBurnerHomeSnapshot struct {
 	// a SidecarMailIndexer* value, and a SidecarBurnerAsk* value where none stands
 	Indexer    string `json:"indexer"`
 	IndexerAsk string `json:"indexer_ask"`
+	// Body is off because an Owner or Admin turned mail off for the whole network,
+	// which everybody in it is told. An Owner or Admin turns it on again with the
+	// mail records (SidecarMailRecordsSnapshot.TurnedOff); nobody else can
+	TurnedOff bool `json:"turned_off"`
+	// this device was just allowed to receive, and mail comes in from then on, in
+	// unix milliseconds: until then senders try again. 0 for nothing to wait for
+	StartsAtMillis int64 `json:"starts_at_millis"`
 	// the network's storage is full, so mail waits
 	StorageFull bool `json:"storage_full"`
 
@@ -1310,6 +1317,7 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 		IndexerAsk:  self.indexerAsk(),
 		StorageFull: self.status != nil && self.status.storageFull,
 		Rules:       self.rules(),
+		TurnedOff:   self.body() == SidecarBurnerHomeOff && self.status != nil && self.status.turnedOff,
 		CanAddInbox: self.canAddInbox(),
 
 		OffersSendWhenApproved: self.choice.offered,
@@ -1332,6 +1340,9 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 	}
 	if snapshot.Body == SidecarBurnerHomeNone && snapshot.Read.State == SidecarReadContent {
 		snapshot.Read.State = SidecarReadLoading
+	}
+	if self.status != nil && snapshot.Body == SidecarBurnerHomeMail {
+		snapshot.StartsAtMillis = self.status.startsAtMillis
 	}
 	off := snapshot.Body == SidecarBurnerHomeOff
 	if !off {

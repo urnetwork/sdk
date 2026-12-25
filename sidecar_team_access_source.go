@@ -317,7 +317,7 @@ func (self *sidecarTeamCoreSource) planRules(ctx context.Context, edits []*sidec
 	if err != nil {
 		return nil, sidecarTeamRulesError(err)
 	}
-	return sidecarTeamRulesPlanOf(read), nil
+	return sidecarTeamRulesPlanOf(read, edits), nil
 }
 
 // See sidecarTeamRulesWriter.

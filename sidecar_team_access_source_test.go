@@ -291,6 +291,24 @@ func TestSidecarTeamRemoteOwnSessionsMethods(t *testing.T) {
 		[]string{sidecar.AclAttachOn, sidecar.AclAttachSome, sidecar.AclAttachOff, sidecar.AclAttachEnclavesOff})
 }
 
+// A plan says what the policy has afterwards of each rule that the edits write, without the comments that the core shows
+// around it.
+func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
+	edits := []*sidecarTeamRulesEdit{
+		{serial: 7, act: sidecarTeamRulesEditSet, kind: SidecarTeamAccessRuleGrant, at: sidecarTeamRuleAt{text: "{ old }"}},
+		{serial: 8, act: sidecarTeamRulesEditAdd, kind: SidecarTeamAccessRuleGrant},
+		{serial: 9, act: sidecarTeamRulesEditRemove, kind: SidecarTeamAccessRuleGrant, at: sidecarTeamRuleAt{text: "{ gone }"}},
+	}
+	plan := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{Changes: []*sidecar.AclPolicyEditChange{
+		{Act: sidecar.AclPolicyEditRuleSet, Edit: 0, Before: "// above\n{ old } // beside", After: "// above\n{ set } // beside"},
+		{Act: sidecar.AclPolicyEditRuleAdd, Edit: 1, After: "{ added }"},
+		{Act: sidecar.AclPolicyEditRuleRemove, Edit: 2, Before: "{ gone }"},
+		// what a person who left was taken out of
+		{Act: sidecar.AclPolicyEditRuleSet, Edit: 3, Before: "{ theirs }", After: "{ }"},
+	}}, edits)
+	connect.AssertEqual(t, plan.texts, map[int64]string{7: "{ set }", 8: "{ added }"})
+}
+
 // A Team of more people than the server lists at once is read to its last page, once each: the pages name everybody that
 // a rule or a role can be given to. A page that can't be read leaves those after it unnamed, and the rest stands.
 func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
