@@ -166,6 +166,8 @@ type deviceForwardingDeps struct {
 	// after the fork hold is read and before the posture's write of it (applyFork)
 	testingBeforeLapseHold func()
 	testingBeforeForkWrite func()
+	// told each peer whose binding a role's Forwarder is to read again (readBindingAgain), nil for none; never blocks
+	testingReadBindingAgain func(networkId connect.Id, sidecarId connect.Id)
 }
 
 // deps' clock, or real time.
@@ -1263,6 +1265,29 @@ func (self *deviceLocalForwarding) stop() {
 	self.loops.Wait()
 	if forwarder != nil {
 		forwarder.Close()
+	}
+}
+
+// Has networkId's Forwarder read the binding of the peer sidecarId again, once the network's bridge refused what a client
+// the peer has replaced would explain (sidecar.Forwarder.ReadBindingAgain); nothing while none runs. Called inside a
+// contract's first flow and on the links' own goroutine, so it never blocks: the two locks it takes, one after the other,
+// are held across no call into a bridge.
+func (self *deviceLocalForwardingHost) readBindingAgain(networkId connect.Id, sidecarId connect.Id) {
+	role, deps := func() (*deviceLocalForwarding, *deviceForwardingDeps) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.roles[networkId], self.deps
+	}()
+	if role == nil {
+		return
+	}
+	forwarder := role.currentForwarder()
+	if forwarder == nil {
+		return
+	}
+	forwarder.ReadBindingAgain(sidecar.Id(sidecarId))
+	if deps != nil && deps.testingReadBindingAgain != nil {
+		deps.testingReadBindingAgain(networkId, sidecarId)
 	}
 }
 

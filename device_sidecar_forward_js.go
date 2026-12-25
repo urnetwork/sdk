@@ -46,6 +46,9 @@ func (self *deviceLocalForwardingHost) releaseDirectory() {}
 
 func (self *deviceLocalForwardingHost) publishTunnelExclusions(prefixes []netip.Prefix) {}
 
+// No role's Forwarder to read a binding on js.
+func (self *deviceLocalForwardingHost) readBindingAgain(networkId connect.Id, sidecarId connect.Id) {}
+
 // No role's clock to check on js.
 func (self *deviceLocalForwardingHost) checkClock() {}
 
