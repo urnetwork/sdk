@@ -47,6 +47,7 @@ func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokeP
 		Role:          sidecarMailRoleWord(plan.Role),
 		AdminSet:      plan.AdminSet,
 		Signatures:    plan.Signatures,
+		NeedsOwner:    plan.NeedsOwner,
 		DeviceIds:     sidecarTeamIdsOf(plan.DeviceIds),
 		AgentIds:      sidecarTeamIdsOf(plan.AgentIds),
 		ReposRotating: sidecarTeamIdsOf(plan.ReposRotating),
@@ -60,7 +61,7 @@ func sidecarTeamCoreOfWithLock(self *Sidecar) sidecarTeamCore {
 	case self.local != nil:
 		return &sidecarTeamLocalCore{local: self.local, presenceSigner: self.presenceSigner}
 	case self.remote != nil:
-		return &sidecarTeamRemoteCore{remote: self.remote}
+		return &sidecarTeamRemoteCore{remote: self.remote, presenceSigner: self.presenceSigner}
 	}
 	return &sidecarTeamNoCore{}
 }
@@ -164,7 +165,8 @@ func (self *sidecarTeamConfigMembers) unsignedRemovals(serverMemberIds []sidecar
 
 // The daemon's side (the file's comment).
 type sidecarTeamRemoteCore struct {
-	remote sidecarBackend
+	remote         sidecarBackend
+	presenceSigner SidecarPresenceSigner
 }
 
 // The daemon's member methods, as ur admin members remove names them (sidecar/cli/cmd_admin.go);
@@ -189,6 +191,7 @@ type sidecarControlMemberRevokePlanReply struct {
 	Role          string `json:"role"`
 	AdminSet      bool   `json:"admin_set,omitempty"`
 	Signatures    int    `json:"signatures"`
+	NeedsOwner    bool   `json:"needs_owner,omitempty"`
 	DeviceIds     []*Id  `json:"device_ids"`
 	AgentIds      []*Id  `json:"agent_ids"`
 	ReposRotating []*Id  `json:"repos_rotating"`
@@ -248,6 +251,7 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 		Role:          reply.Role,
 		AdminSet:      reply.AdminSet,
 		Signatures:    reply.Signatures,
+		NeedsOwner:    reply.NeedsOwner,
 		DeviceIds:     slices.DeleteFunc(slices.Clone(reply.DeviceIds), func(id *Id) bool { return id == nil }),
 		AgentIds:      slices.DeleteFunc(slices.Clone(reply.AgentIds), func(id *Id) bool { return id == nil }),
 		ReposRotating: slices.DeleteFunc(slices.Clone(reply.ReposRotating), func(id *Id) bool { return id == nil }),

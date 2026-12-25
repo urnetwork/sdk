@@ -253,6 +253,8 @@ type sidecarDeskMail struct {
 	// validated, opportunistic, member-signed, "" for any other
 	tlsLabel string
 	code     string
+	// the person's rule that used its unsubscribe link, "" for none
+	unsubscribedRuleId string
 }
 
 // The category of a message, by its current label.

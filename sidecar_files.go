@@ -39,6 +39,8 @@ func (self *SidecarFiles) Find(requestJson string) (string, error) {
 		var err error
 		switch {
 		case local != nil:
+			// the app's own search is the person's, their mail with it
+			args.Mail = sidecar.FileFindMailPerson
 			answer, err = local.FindFiles(owner.ctx, args, nil)
 		case remote != nil:
 			answer = &sidecar.FileFindResult{}

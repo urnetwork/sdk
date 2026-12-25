@@ -178,6 +178,19 @@ func (self *testMailSenders) unblock(ctx context.Context, key string) error {
 	})
 }
 
+func (self *testMailSenders) keepRuleList(ctx context.Context, key string, keep bool) error {
+	return self.write(ctx, fmt.Sprintf("keep %s %t", key, keep), func() {
+		self.history = slices.Clone(self.history)
+		for i, entry := range self.history {
+			if entry.card.key == key {
+				kept := *entry
+				kept.kept = keep
+				self.history[i] = &kept
+			}
+		}
+	})
+}
+
 func (self *testMailSenders) readBlockHistory(ctx context.Context) (*sidecarDeskBlockHistory, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
@@ -621,6 +634,58 @@ func TestMailBlockedBySize(t *testing.T) {
 			})
 		})
 	}
+}
+
+// What the rule did is the history's, and blocks nobody: it is kept from the rule or given back to it, once for each
+// press, and there is no Unblock and no change of it.
+func TestMailBlockedOfTheRule(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		senders := newTestMailSenders()
+		senders.history = append([]*sidecarDeskBlockEntry{
+			{card: testMailCard("letters", "list", "post"), state: SidecarMailBlockedUnsubscribed, timeMillis: 9, subscribeUrl: "https://letters.example/join", ruleId: SidecarMailRuleUnopenedLists},
+			{card: testMailCard("offers", "list", "post"), state: SidecarMailBlockedKept, timeMillis: 8, ruleId: SidecarMailRuleUnopenedLists, kept: true},
+			{card: testMailCard("news", "list", "post"), state: SidecarMailBlockedPending, timeMillis: 7, subscribeUrl: "http://news.example/join", ruleId: SidecarMailRuleUnopenedLists},
+		}, testMailHistory(5)...)
+		blocked := openTestMailBlocked(ctx, senders)
+		snapshot := blocked.GetSnapshot()
+		if snapshot.RuleCount != 3 || snapshot.BlockedCount+snapshot.KeptCount+snapshot.UnblockedCount != 5 || snapshot.Rows.Len() != 8 {
+			t.Fatalf("it is %+v", snapshot)
+		}
+		letters, offers, news := snapshot.Rows.Get(0), snapshot.Rows.Get(1), snapshot.Rows.Get(2)
+		if letters.RuleId != SidecarMailRuleUnopenedLists || !letters.CanSubscribe || !letters.CanKeep || letters.Kept || letters.CanUnblock || letters.ChangeTo != "" {
+			t.Errorf("a list it left is %+v", letters)
+		}
+		if !offers.Kept || !offers.CanKeep || offers.State != SidecarMailBlockedKept || offers.ChangeTo != "" {
+			t.Errorf("a list the person keeps is %+v", offers)
+		}
+		if news.CanSubscribe || news.SubscribeUrl != "" || !news.CanKeep {
+			t.Errorf("a list that is asked is %+v", news)
+		}
+		if own := snapshot.Rows.Get(3); own.RuleId != "" || own.CanKeep || own.Kept {
+			t.Errorf("a decision of the person's own is %+v", own)
+		}
+
+		// not what its row offers
+		blocked.Unblock("letters")
+		blocked.Keep("offers", true)
+		blocked.Keep("sender0", true)
+		senders.do(func() { senders.waiting = time.Second })
+		blocked.Keep("letters", true)
+		blocked.Keep("letters", true)
+		blocked.Keep("offers", false)
+		time.Sleep(time.Millisecond)
+		if row := blocked.GetSnapshot().Rows.Get(0); row.Task == nil || row.Task.State != SidecarMailTaskRunning || row.CanKeep {
+			t.Fatalf("while it runs it is %+v", row)
+		}
+		time.Sleep(5 * time.Second)
+		senders.checkWrites(t, "keep letters true", "keep offers false")
+		blocked.Show(SidecarMailBlockedFilterRule)
+		sidecarViewSettle()
+		snapshot = blocked.GetSnapshot()
+		if snapshot.Filter != SidecarMailBlockedFilterRule || snapshot.Rows.Len() != 3 || !snapshot.Rows.Get(0).Kept || snapshot.Rows.Get(1).Kept || snapshot.Rows.Get(0).State != SidecarMailBlockedUnsubscribed {
+			t.Fatalf("the rule's are %+v", snapshot)
+		}
+	})
 }
 
 func TestMailBlockedFull(t *testing.T) {

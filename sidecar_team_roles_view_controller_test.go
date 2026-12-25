@@ -34,6 +34,11 @@ type testTeamAccessSource struct {
 	rulesPlanOf func(edits []*sidecarTeamRulesEdit) (*sidecarTeamRulesPlan, error)
 	// what the pages over this source share
 	drafts sidecarTeamRulesDrafts
+
+	// what was signed of the changes that wait (sidecar_team_sign_test.go)
+	signed  []string
+	signDid *sidecarTeamSigned
+	signErr error
 }
 
 type testTeamRulesPlanned struct {
@@ -156,7 +161,7 @@ func newTestTeamAccessSource() *testTeamAccessSource {
 				{id: "device-db", sponsorId: "member-ben", name: "catalog", tags: []string{"tag:db"}, address: "100.80.1.3"},
 			},
 			proposals: []*sidecarTeamAccessProposal{
-				{id: "proposal-1", change: SidecarTeamChangeMemberRemove, shown: true, notAfterMillis: 1_700_000_500_000, counted: 1, needed: 2, maySign: true, memberId: "member-ben",
+				{id: "proposal-1", change: SidecarTeamChangeMemberRemove, shown: true, notAfterMillis: 1_700_000_500_000, counted: 1, needed: 2, maySign: true, memberId: "member-ben", digest: "removes ben",
 					signers: []*sidecarTeamAccessSigner{{memberId: testTeamMemberId, deviceId: "device-ana"}}},
 			},
 		},
@@ -180,7 +185,7 @@ type testTeamRolesView struct {
 func openTestTeamRolesView(t *testing.T, ownerCtx context.Context, source *testTeamAccessSource) *testTeamRolesView {
 	t.Helper()
 	self := &testTeamRolesView{member: &testTeamMember{}, roles: &sidecarTestHolder[SidecarTeamAccessRoleRow]{}, holders: &sidecarTestHolder[SidecarTeamAccessHolderRow]{}}
-	self.SidecarTeamRolesViewController = newSidecarTeamRolesViewController(ownerCtx, source, self.member)
+	self.SidecarTeamRolesViewController = newSidecarTeamRolesViewController(ownerCtx, source, source, self.member, &source.drafts)
 	self.app = &sidecarTestApp[SidecarTeamRolesSnapshot]{
 		t:         t,
 		since:     self.GetSnapshotSince,

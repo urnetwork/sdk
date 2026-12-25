@@ -21,9 +21,9 @@ import (
 	"time"
 )
 
-// What a role is made of (SidecarTeamAccessRoleRow.KindId). A Team can't make
-// roles of its own yet, so the page lists the groups and tags of its policy under
-// that name (D-UI-64).
+// What a role is made of (SidecarTeamAccessRoleRow.KindId), beside
+// SidecarTeamAccessOwn. The groups and tags of the policy that no role of the Team's
+// own is made of are listed as roles too (D-UI-64).
 const (
 	// one of the seven, SidecarTeamRole* in RoleId
 	SidecarTeamAccessBuiltIn = "built_in"
@@ -35,7 +35,7 @@ const (
 	SidecarTeamAccessDevice = "device"
 )
 
-// Why a role has no address range (SidecarTeamAccessRoleRow.RangeId).
+// A role has no address range (SidecarTeamAccessRoleRow.RangeId).
 const SidecarTeamRangeNone = "not_set_up"
 
 // Why an admitted device may not be used now (SidecarTeamAccessHolderRow.StateId),
@@ -99,11 +99,12 @@ var sidecarTeamManages = []struct {
 type SidecarTeamAccessRoleRow struct {
 	Key     string `json:"key"`
 	Version int64  `json:"version"`
-	// SidecarTeamAccessBuiltIn, SidecarTeamAccessGroup or SidecarTeamAccessTag
+	// SidecarTeamAccessOwn, SidecarTeamAccessBuiltIn, SidecarTeamAccessGroup or
+	// SidecarTeamAccessTag
 	KindId string `json:"kind_id"`
 	// a built-in role's SidecarTeamRole* value, else ""
 	RoleId string `json:"role_id"`
-	// a group's or a tag's name as its writer has it, else ""
+	// an own role's, a group's or a tag's name as its writer has it, else ""
 	Name string `json:"name"`
 	// an identity provider keeps the group
 	Directory bool `json:"directory"`
@@ -112,8 +113,17 @@ type SidecarTeamAccessRoleRow struct {
 	DeviceCount int64 `json:"device_count"`
 	// the rules that let its holders reach something
 	RuleCount int64 `json:"rule_count"`
-	// SidecarTeamRangeNone: no role has an address range yet
+	// SidecarTeamRangeNone or SidecarTeamRangeSet
 	RangeId string `json:"range_id"`
+	// the range, "" where this device can't read the Team's block, how many addresses it
+	// has, and how many of them devices have. An address says nothing about who somebody
+	// is: a device may choose its own
+	Range      string `json:"range"`
+	RangeSize  int64  `json:"range_size"`
+	RangeTaken int64  `json:"range_taken"`
+	// what the person's draft does with an own role, a SidecarTeamRulesMark* value, ""
+	// for nothing
+	MarkId string `json:"mark_id"`
 }
 
 type SidecarTeamAccessRoleRowList struct {
@@ -270,6 +280,7 @@ type sidecarTeamAccess struct {
 	// how many of the admins a change of theirs takes
 	signaturesNeeded int64
 	adminCount       int64
+	oneOwner         bool
 	// a SidecarTeamOwnSessions* value
 	ownSessions string
 
@@ -279,6 +290,15 @@ type sidecarTeamAccess struct {
 	keptKeys      []string
 	savedMemberId string
 	savedDeviceId string
+
+	// the Team's own roles, and the ranges of the built-in ones, as the policy has them
+	ownRoles []*sidecarTeamOwnRole
+	// what the log signs for each role, the Team can make roles, and the rights that this
+	// person can sign for and those that too few people could
+	rights      []*sidecarTeamRoleRights
+	ownRolesOn  bool
+	mayGive     []string
+	notSignable []string
 }
 
 type sidecarTeamAccessRole struct {
@@ -291,6 +311,8 @@ type sidecarTeamAccessRole struct {
 	owners    []string
 	// the places in rules of those that take a holder of this role
 	reach []int
+	// of an own role
+	addressRange string
 }
 
 type sidecarTeamAccessPerson struct {
@@ -355,6 +377,26 @@ type sidecarTeamAccessProposal struct {
 	roles          []*sidecarTeamAccessRoleChange
 	neededBefore   int64
 	neededAfter    int64
+	// the signature of this device is the last it takes
+	completes bool
+	// it makes or removes an Owner, and no Owner has signed, this device's signature
+	// counted
+	needsOwner bool
+	// a later set of the admins waits
+	superseded bool
+	// every admin would have to sign from then on
+	locking bool
+	// somebody who would gain by it has no device of their own yet
+	noDevice bool
+	// an Owner has to sign before this device
+	ownerFirst bool
+	// names at its signature what this says it does, "" from an older daemon
+	digest string
+	// of an own role's rights
+	ownRoleId    string
+	rightsBefore []string
+	rightsAfter  []string
+	rightsMoved  []*sidecarTeamRightsMoved
 }
 
 type sidecarTeamAccessSigner struct {
@@ -394,7 +436,8 @@ type sidecarTeamAccessAnswer struct {
 // The access pages' source. Safe for concurrent use.
 type sidecarTeamAccessSource interface {
 	sidecarTeamSource
-	// The whole policy as this device last verified it. It asks no server.
+	// The whole policy as this device last verified it. It asks no server, save for the
+	// people of a Team that has more of them than the Team's own read lists.
 	access(ctx context.Context) (*sidecarTeamAccess, error)
 	check(ctx context.Context, question *sidecarTeamAccessQuestion) (*sidecarTeamAccessAnswer, error)
 }
@@ -413,6 +456,9 @@ type sidecarTeamAccessBook struct {
 	// the Team's people whose address is known, by address, and each one's member
 	people    []*sidecarTeamAccessPerson
 	memberIds map[string]string
+	// the Team's own roles, and the keys of the groups and tags that they are made of
+	own  []*sidecarTeamAccessRole
+	made map[string]bool
 }
 
 func newSidecarTeamAccessBook(access *sidecarTeamAccess, facts *sidecarTeamFacts) *sidecarTeamAccessBook {
@@ -457,6 +503,7 @@ func newSidecarTeamAccessBook(access *sidecarTeamAccess, facts *sidecarTeamFacts
 	slices.SortFunc(book.people, func(a *sidecarTeamAccessPerson, b *sidecarTeamAccessPerson) int {
 		return strings.Compare(a.email, b.email)
 	})
+	book.addOwnRoles()
 	return book
 }
 
@@ -495,6 +542,12 @@ func (self *sidecarTeamAccessRule) row() *SidecarTeamAccessRuleRow {
 // Who holds role, the person's own row first and then as the policy has them.
 func (self *sidecarTeamAccessBook) holders(role *sidecarTeamAccessRole) []*SidecarTeamAccessHolderRow {
 	rows := []*SidecarTeamAccessHolderRow{}
+	if role.kind == SidecarTeamAccessOwn {
+		// its people, then its devices
+		people := &sidecarTeamAccessRole{kind: SidecarTeamAccessGroup, people: role.people}
+		devices := &sidecarTeamAccessRole{kind: SidecarTeamAccessTag, deviceIds: role.deviceIds}
+		return append(self.holders(people), self.holders(devices)...)
+	}
 	if role.kind == SidecarTeamAccessTag {
 		for _, deviceId := range role.deviceIds {
 			if device := self.devices[deviceId]; device != nil {

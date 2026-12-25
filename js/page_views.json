@@ -23,7 +23,7 @@
       "stopTurn"
     ],
     "left_out": {
-      "stopAskingAway": "only a run of this browser's own agents can be told so",
+      "stopAskingAway": "a request's own card says it (agentApprovals): this thread shows none",
       "abort": "stopTurn says in the snapshot what became of it",
       "followUp": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
       "prompt": "say does, and the snapshot tells a text that wasn't sent from one that may have arrived",
@@ -660,7 +660,7 @@
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
   },
   "mailTools": {
-    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
   "mailCleanup": {
@@ -678,7 +678,11 @@
     ]
   },
   "mailBlocked": {
-    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+    "unversioned": ["keep", "loadMore", "refresh", "search", "setFilter", "show", "unblock"]
+  },
+  "mailRules": {
+    "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
+    "lists": {"preview.list": "preview.rows"}
   },
   "mailIndexer": {
     "unversioned": [
@@ -763,7 +767,7 @@
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
   "fileEditor": {
-    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
     "left_out": {
       "edit": "the page gives each change as a range",
       "exportTo": "a page writes to no folder",

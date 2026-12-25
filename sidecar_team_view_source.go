@@ -485,6 +485,7 @@ func (self *sidecarTeamCoreSource) planRemoval(ctx context.Context, memberId str
 		planId:         plan.PlanId,
 		role:           plan.Role,
 		signatureCount: plan.Signatures,
+		needsOwner:     plan.NeedsOwner,
 		deviceIds:      sidecarTeamIdTexts(plan.DeviceIds),
 		agentIds:       sidecarTeamIdTexts(plan.AgentIds),
 		repoIds:        sidecarTeamIdTexts(plan.ReposRotating),

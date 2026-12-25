@@ -185,7 +185,7 @@ const (
 )
 
 // What a list is made of, over the types of the state and the row. Every field
-// is needed but newestFirst and setFacts.
+// is needed but newestFirst, setFacts and answeredRows.
 type sidecarListConfig[S any, R any] = sidecarSharedListConfig[*S, *R]
 
 type sidecarSharedListConfig[S any, R any] struct {
@@ -202,6 +202,9 @@ type sidecarSharedListConfig[S any, R any] struct {
 	// sets a page's facts in the state, in the one change that sets its rows;
 	// nil when no page has any
 	setFacts func(state S, facts any)
+	// a page's rows came to the window: for what is read for the rows shown, after
+	// them; nil for nothing
+	answeredRows func()
 }
 
 // A windowed list of a controller. For the view's goroutine alone, as its
@@ -501,6 +504,9 @@ func (self *sidecarSharedList[S, R]) answered(
 		// a source whose newest page has no row and says there is more is not
 		// asked for ever
 		self.openIfGone()
+	}
+	if err == nil && self.answeredRows != nil {
+		self.answeredRows()
 	}
 }
 

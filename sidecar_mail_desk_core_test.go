@@ -243,6 +243,111 @@ func TestMailDeskBlocks(t *testing.T) {
 	}
 }
 
+// The mail's own answers about a rule.
+type testMailRuleBackend struct {
+	*testMailReadBackend
+	rule  sidecar.MailListRule
+	asked []*sidecar.MailListRuleRequest
+	err   error
+}
+
+func (self *testMailRuleBackend) ruleRequest(ctx context.Context, request *sidecar.MailListRuleRequest) (*sidecar.MailListRuleResult, error) {
+	self.asked = append(self.asked, request)
+	if self.err != nil {
+		return nil, self.err
+	}
+	switch request.Action {
+	case "preview":
+		return &sidecar.MailListRuleResult{Preview: &sidecar.MailListRulePreview{Review: "one", ToCheckCount: 2}}, nil
+	case "preview_next":
+		return &sidecar.MailListRuleResult{Preview: &sidecar.MailListRulePreview{Review: request.Review, CheckedCount: 2, ToCheckCount: 2, Done: true, Lists: []*sidecar.MailListRulePreviewList{
+			{Key: "list:news.example", Name: "News", Address: "news@news.example", Verified: true, MessageCount: 9, LastMillis: 1710000000000},
+		}}}, nil
+	case "turn_on", "turn_off":
+		self.rule.On = request.Action == "turn_on"
+	}
+	rule := self.rule
+	return &sidecar.MailListRuleResult{Rules: []*sidecar.MailListRule{&rule}}, nil
+}
+
+func TestMailDeskRules(t *testing.T) {
+	backend := &testMailRuleBackend{testMailReadBackend: newTestMailReadBackend(), rule: sidecar.MailListRule{
+		Id: sidecar.MailListRuleUnopened, DoneCount: 12, TodayCount: 2, LastRun: 1710000000000, MessageMinCount: 4, WindowDays: 60, DayMaxCount: 10,
+	}}
+	source := newTestMailOwnerSource(t, backend)
+	for notHere, id := range map[string]string{
+		"": "", sidecar.MailListRuleNoModel: SidecarMailRuleNoModel, sidecar.MailListRuleModelNotReady: SidecarMailRuleModelNotReady,
+		sidecar.MailListRuleModelUnread: SidecarMailRuleModelUnread, "of a later daemon": SidecarMailRuleModelUnread,
+	} {
+		backend.rule.NotHere = notHere
+		rules, err := source.readMailRules(t.Context())
+		if err != nil || len(rules) != 1 {
+			t.Fatalf("the rules are %+v, %v", rules, err)
+		}
+		if rule := rules[0]; rule.id != SidecarMailRuleUnopenedLists || rule.on || rule.notHereId != id || rule.doneCount != 12 || rule.todayCount != 2 ||
+			rule.lastRunMillis != 1710000000000 || rule.messageMinCount != 4 || rule.windowDays != 60 || rule.dayMaxCount != 10 {
+			t.Errorf("%q is %+v", notHere, rule)
+		}
+	}
+	backend.asked = nil
+	begun, err := source.readMailRulePreview(t.Context(), SidecarMailRuleUnopenedLists, "")
+	if err != nil || begun.review != "one" || begun.done || begun.toCheckCount != 2 {
+		t.Fatalf("it begins as %+v, %v", begun, err)
+	}
+	preview, err := source.readMailRulePreview(t.Context(), SidecarMailRuleUnopenedLists, begun.review)
+	if err != nil || !preview.done || len(preview.lists) != 1 || preview.lists[0].key != "list:news.example" || preview.lists[0].messageCount != 9 {
+		t.Fatalf("it goes on as %+v, %v", preview, err)
+	}
+	if rules, err := source.turnOnMailRule(t.Context(), preview.review, []string{"list:news.example"}); err != nil || !rules[0].on {
+		t.Fatalf("on it is %+v, %v", rules, err)
+	}
+	if count, err := source.countMailRules(t.Context()); err != nil || count != 1 {
+		t.Fatalf("%d are on, %v", count, err)
+	}
+	if err := source.keepRuleList(t.Context(), "rule_list:list:news.example", false); err != nil {
+		t.Fatal(err)
+	}
+	if rules, err := source.turnOffMailRule(t.Context(), SidecarMailRuleUnopenedLists); err != nil || rules[0].on {
+		t.Fatalf("off it is %+v, %v", rules, err)
+	}
+	actions := []string{}
+	for _, request := range backend.asked {
+		actions = append(actions, request.Action)
+	}
+	if !slices.Equal(actions, []string{"preview", "preview_next", "turn_on", "list", "keep", "turn_off"}) ||
+		!slices.Equal(backend.asked[2].Keep, []string{"list:news.example"}) || *backend.asked[4].Kept {
+		t.Fatalf("it asked %q", actions)
+	}
+	for err, code := range map[error]string{
+		sidecar.ErrMailListRuleChanged: sidecarMailCodeRuleChanged, sidecar.ErrMailListRuleNotHere: sidecarMailCodeRuleNotHere, sidecar.ErrMailListRuleBusy: sidecarMailCodeBusy,
+		// as a daemon says it
+		&sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: "mail.rule: " + sidecar.ErrMailListRuleChanged.Error()}: sidecarMailCodeRuleChanged,
+	} {
+		backend.err = err
+		if _, err := source.turnOnMailRule(t.Context(), "one", nil); sidecarMailErrorIdOf(err) != code {
+			t.Errorf("%v is %q", err, sidecarMailErrorIdOf(err))
+		}
+	}
+	// a daemon from before the rules
+	backend.err = errSidecarMailNotLanded("the mail's rules through its daemon")
+	var readError *sidecarReadError
+	if _, err := source.readMailRules(t.Context()); !errors.As(err, &readError) || readError.state != SidecarReadUnavailable {
+		t.Errorf("with no such method it is %v", err)
+	}
+}
+
+// The label the rule leaves on the message whose link it used.
+func TestMailDeskMessageOfTheRule(t *testing.T) {
+	message := testMailInboxMessage(1)
+	if mail := sidecarDeskMailOf(message); mail.unsubscribedRuleId != "" {
+		t.Errorf("a message of no rule is %+v", mail)
+	}
+	message.Labels = append(message.Labels, "receipts", sidecar.MailLabelRuleUnopened)
+	if mail := sidecarDeskMailOf(message); mail.unsubscribedRuleId != SidecarMailRuleUnopenedLists {
+		t.Errorf("the rule's message is %+v", mail)
+	}
+}
+
 func TestMailDeskRecords(t *testing.T) {
 	backend := &testMailRecordsBackend{testMailReadBackend: newTestMailReadBackend()}
 	source := newTestMailOwnerSource(t, backend)

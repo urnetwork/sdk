@@ -134,6 +134,13 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 			if params["id"] != message.Id {
 				return nil, &sidecar.DaemonRpcError{Code: -32000, Message: sidecar.ErrMailViewEntryAbsent.Error()}, true
 			}
+			if params["head"] == true {
+				// a daemon reads its params strictly
+				if len(params) != 3 && len(params) != 4 || params["withhold_sign_in"] != true {
+					t.Errorf("the head's params %s", request.Params)
+				}
+				return map[string]any{"message": &sidecar.MailInboxRead{MailInboxMessage: *message}}, nil, true
+			}
 			return map[string]any{"message": &sidecar.MailInboxRead{MailInboxMessage: *message, Text: "a synthetic text", ReplyFrom: "sam@net.example"}}, nil, true
 		case sidecarControlMethodMailUnread:
 			return &sidecar.MailInboxUnread{Inboxes: 3, Complete: true, Addresses: []*sidecar.MailInboxUnreadAddress{{Address: "sam@net.example", Unread: 3}}}, nil, true
@@ -155,6 +162,17 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 	read := testMailInboxAnswerer(t)(inbox.Read(message.Id))
 	if !read.Ok || read.Read == nil || read.Read.Text != "a synthetic text" || read.Read.ReplyFrom != "sam@net.example" {
 		t.Fatalf("the remote read %+v", read)
+	}
+	backend, err := remote.GetMail().readBackend()
+	if err != nil {
+		t.Fatal(err)
+	}
+	messageRef, err := sidecar.ParseMailMessageRef(message.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head, err := backend.readMessageHead(t.Context(), messageRef, true); err != nil || head.Id != message.Id || head.Subject != message.Subject {
+		t.Errorf("the remote head %+v, %v", head, err)
 	}
 	if absent := testMailInboxAnswerer(t)(inbox.Read(testMailInboxMessage(2).Id)); absent.Ok || absent.Code != sidecarMailCodeInvalid {
 		t.Errorf("a message the daemon's core does not hold %+v", absent)
@@ -222,7 +240,7 @@ func TestMailInboxRemoteCallsTheDaemon(t *testing.T) {
 			archiveFlagged = archiveFlagged || (len(params) == 2 && params["archive"] == true)
 		}
 	}
-	if seen[sidecarControlMethodMailList] != 2 || seen[sidecarControlMethodMailRead] != 2 || seen[sidecarControlMethodMailFlags] != 3 ||
+	if seen[sidecarControlMethodMailList] != 2 || seen[sidecarControlMethodMailRead] != 3 || seen[sidecarControlMethodMailFlags] != 3 ||
 		seen[sidecarControlMethodMailUnread] != 1 || seen[sidecarControlMethodMailStatus] != 1 || !archiveListed || !archiveFlagged {
 		t.Errorf("the daemon saw %v, the archive listed %t and flagged %t", seen, archiveListed, archiveFlagged)
 	}
