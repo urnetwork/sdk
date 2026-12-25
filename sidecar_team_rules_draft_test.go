@@ -229,6 +229,48 @@ func TestSidecarTeamRulesDraftMeetsAnothersSave(t *testing.T) {
 	})
 }
 
+// Somebody else saves a rule above those that the draft changes. Nothing of them is a
+// conflict, and each can still be changed again and taken back.
+func TestSidecarTeamRulesDraftFollowsRulesThatMoved(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.EditRule("rule-admin")
+		view.SetRuleNote("mine")
+		view.KeepRule()
+		view.RemoveRule("rule-db")
+		sidecarViewSettle()
+		source.save(func(policy *sidecarTeamAccess) {
+			rules := []*sidecarTeamAccessRule{{id: "rule-new", kind: SidecarTeamAccessRuleGrant, number: 1, text: "{ theirs }", from: []string{"autogroup:admin"}, to: []string{"tag:db"}, allow: []string{"dial"}}}
+			for _, rule := range policy.rules {
+				moved := *rule
+				if moved.kind == SidecarTeamAccessRuleGrant {
+					moved.number += 1
+				}
+				rules = append(rules, &moved)
+			}
+			policy.rules = rules
+		})
+		sidecarViewSettle()
+		if marks, want := view.marks(), []string{"rule-new ", "rule-own ", "rule-admin changed", "rule-db removed", "rule-ask "}; !slices.Equal(marks, want) {
+			t.Fatalf("the rows are %q, want %q", marks, want)
+		}
+		view.EditRule("rule-admin")
+		view.SetRuleNote("mine again")
+		view.KeepRule()
+		sidecarViewSettle()
+		if edits := view.current().draft.edits; len(edits) != 2 || edits[1].fields.note != "mine again" {
+			t.Errorf("a rule that is changed twice has %d edits with the removal", len(edits))
+		}
+		view.UndoRule("rule-admin")
+		view.UndoRule("rule-db")
+		sidecarViewSettle()
+		if draft := view.GetSnapshot().Draft; draft.EditCount != 0 || view.current().draft != nil {
+			t.Errorf("taken back: %+v, %q", draft, view.marks())
+		}
+	})
+}
+
 // A group's people and the rules are one draft, which another page shows at once and
 // a page that opens later takes up; only people of the Team are added.
 func TestSidecarTeamGroupSharesTheDraft(t *testing.T) {

@@ -473,7 +473,7 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 // The row among entries that edit is about, "" for none: a group's person has none.
 func sidecarTeamRulesRowOf(entries []*sidecarTeamRuleEntry, edit *sidecarTeamRulesEdit) string {
 	for _, entry := range entries {
-		if edit.kind != "" && edit.of(entry.kind, entry.at()) {
+		if edit.kind != "" && edit.of(entry) {
 			return entry.key()
 		}
 	}
