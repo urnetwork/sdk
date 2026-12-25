@@ -11,8 +11,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
-	"strings"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
