@@ -288,6 +288,10 @@ type sidecarTeamRulesLaid struct {
 	byKey         map[string]*sidecarTeamRuleEntry
 	conflictCount int
 	editCount     int64
+	// the Team's own roles
+	roles []*sidecarTeamOwnRoleEntry
+	// a role of the draft has a name that can't be saved
+	unnamed bool
 }
 
 // The rules of book with draft in them; as they are where neither moved.
@@ -298,6 +302,11 @@ func (self *sidecarTeamRulesLaid) of(book *sidecarTeamAccessBook, draft *sidecar
 	laid := sidecarTeamRulesLaid{book: book, draft: draft, byKey: map[string]*sidecarTeamRuleEntry{}}
 	if book != nil {
 		laid.entries, laid.conflictCount = draft.lay(book.sidecarTeamAccess.rules)
+		roles, conflictCount := draft.layRoles(book.ownRoles)
+		laid.roles, laid.conflictCount = roles, laid.conflictCount+conflictCount
+		laid.unnamed = slices.ContainsFunc(roles, func(entry *sidecarTeamOwnRoleEntry) bool {
+			return (entry.mark == SidecarTeamRulesMarkAdded || entry.mark == SidecarTeamRulesMarkChanged) && laid.roleNameError(entry) != ""
+		})
 	}
 	for _, entry := range laid.entries {
 		laid.byKey[entry.key()] = entry
@@ -363,6 +372,8 @@ func sidecarTeamRulesDraftState(facts *sidecarTeamFacts, book *sidecarTeamAccess
 		shown.ReviewReasonId = SidecarTeamNotOffline
 	case 0 < shown.ConflictCount:
 		shown.ReviewReasonId = SidecarTeamRulesMarkConflict
+	case laid.unnamed:
+		shown.ReviewReasonId = SidecarTeamRulesRoleName
 	}
 	return shown
 }

@@ -60,6 +60,10 @@ func sidecarTeamRulesEditingOf(edits []*sidecarTeamRulesEdit, members map[string
 		return &sidecar.AclPolicyEditAt{Index: at.index, Text: at.text}
 	}
 	for _, edit := range edits {
+		if edit.own != nil {
+			// TODO the core's edits of own roles
+			return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
+		}
 		made := &sidecar.AclPolicyEdit{Act: edit.act, Kind: edit.kind, Group: edit.group, Email: edit.email, List: edit.list, Check: edit.check}
 		switch edit.act {
 		case sidecarTeamRulesEditAdd, sidecarTeamRulesEditSet:
@@ -245,6 +249,10 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		})
 	}
 	for _, role := range read.Roles {
+		if role != nil && role.Kind == SidecarTeamAccessOwn {
+			// made from the policy's own block and the groups and tags here
+			continue
+		}
 		if role == nil {
 			continue
 		}

@@ -251,6 +251,23 @@ func (self *sidecarTeamCoreSource) saveRules(ctx context.Context, edits []*sidec
 	return errSidecarTeamNotBuilt()
 }
 
+// A member device signs an own role's rights.
+func (self *sidecarTeamCoreSource) planRights(ctx context.Context, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) signRights(ctx context.Context, asked *sidecarTeamRightsAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) turnRolesOn(ctx context.Context, digest string) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamCoreSource) ruleWords(kind string, fieldId string) []string {
 	return nil
 }

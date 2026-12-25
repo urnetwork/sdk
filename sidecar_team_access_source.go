@@ -187,7 +187,38 @@ func (self *sidecarTeamCoreSource) access(ctx context.Context) (*sidecarTeamAcce
 	for id, email := range names {
 		access.emails[connect.Id(id).String()] = email
 	}
+	self.nameRest(ctx, access)
 	return access, nil
+}
+
+// Names the people after the Team's first page, which is all that its own read lists: an
+// address that no list was seen to have counts as nobody's. A page that can't be read
+// ends it, and those after it stay unnamed.
+func (self *sidecarTeamCoreSource) nameRest(ctx context.Context, access *sidecarTeamAccess) {
+	state := self.team.viewStateOf(self.api)
+	if state == nil || !state.MembersMore || len(state.Members) == 0 {
+		return
+	}
+	after := ""
+	for _, member := range state.Members {
+		after = max(after, member.MemberId.String())
+	}
+	for {
+		page, err := self.people(ctx, after)
+		if err != nil {
+			return
+		}
+		for _, person := range page.people {
+			if person.email != "" {
+				access.emails[person.memberId] = person.email
+			}
+		}
+		last := page.lastId()
+		if !page.more || last <= after {
+			return
+		}
+		after = last
+	}
 }
 
 // See sidecarTeamAccessSource.
@@ -340,4 +371,21 @@ func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sideca
 		}
 	}
 	return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+}
+
+// See sidecarTeamRightsWriter. TODO over the core's SignRoleRights and TurnTeamRolesOn.
+func (self *sidecarTeamCoreSource) planRights(ctx context.Context, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
+}
+
+func (self *sidecarTeamCoreSource) signRights(ctx context.Context, asked *sidecarTeamRightsAsked, digest string) (*sidecarTeamSigned, error) {
+	return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
+}
+
+func (self *sidecarTeamCoreSource) planRolesOn(ctx context.Context) (*sidecarTeamRolesOnPlan, error) {
+	return nil, &sidecarTeamError{code: SidecarViewNotBuilt}
+}
+
+func (self *sidecarTeamCoreSource) turnRolesOn(ctx context.Context, digest string) error {
+	return &sidecarTeamError{code: SidecarViewNotBuilt}
 }
