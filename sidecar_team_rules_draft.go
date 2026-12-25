@@ -49,7 +49,8 @@ type SidecarTeamRulesDraftState struct {
 	EditCount     int64 `json:"edit_count"`
 	ConflictCount int64 `json:"conflict_count"`
 	// why it can't be reviewed now, "" where it can: SidecarTeamRulesMarkConflict while
-	// a conflict stands, or as EditReasonId says, offline too
+	// a conflict stands, SidecarTeamRulesRoleName while a role has no name that can be
+	// saved, or as EditReasonId says, offline too
 	ReviewReasonId string `json:"review_reason_id"`
 }
 
@@ -71,6 +72,9 @@ const (
 	sidecarTeamRulesEditPersonDrop   = "person_drop"
 	sidecarTeamRulesEditCheckRemove  = "check_remove"
 	sidecarTeamRulesEditStart        = "start"
+	sidecarTeamRulesEditRoleAdd      = "role_add"
+	sidecarTeamRulesEditRoleSet      = "role_set"
+	sidecarTeamRulesEditRoleRemove   = "role_remove"
 )
 
 // A rule as the person writes it, each list as DESIGN §8.4 writes its entries.
@@ -149,13 +153,17 @@ type sidecarTeamRulesEdit struct {
 	// atEnd puts a new one last
 	after *sidecarTeamRuleAt
 	atEnd bool
-	// a group's person: the group's key, and the member behind the address
+	// a group's person: the group's key, or an own role's that has no group in the
+	// policy yet, and the member behind the address
 	group    string
 	email    string
 	memberId string
 	// one line of a test of the policy
 	list  string
 	check string
+	// an own role as the person has it (sidecar_team_own_roles.go), and as it is sent
+	role *sidecarTeamOwnRoleFields
+	own  *sidecarTeamOwnRole
 }
 
 // What a person changed. Immutable; nil is none.

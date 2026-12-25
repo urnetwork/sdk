@@ -8,7 +8,7 @@
 //	        (StorageActRefusal), its code and words unchanged
 //	remote  ur daemon's storage methods (§5.8), named here since a mobile build links none of the daemon's code, and
 //	        held to the root's by sidecar_storage_remote_test.go. storage.status, storage.cache, storage.export and
-//	        storage.migrations go plain; storage.cap, storage.designate, storage.import, storage.migrate,
+//	        storage.migrations and storage.look_for_team go plain; storage.go_on_without, storage.cap, storage.designate, storage.import, storage.migrate,
 //	        storage.pause, storage.resume, storage.pair and storage.unpair go confirmed. A reply's refusal,
 //	        {refusal: {code, message}}, is the answer; a daemon's rpc error is the call's
 //
@@ -39,6 +39,10 @@ const (
 	sidecarControlMethodStorageMigrate      = "storage.migrate"
 	sidecarControlMethodStoragePause        = "storage.pause"
 	sidecarControlMethodStorageResume       = "storage.resume"
+	sidecarControlMethodStorageLookForTeam  = "storage.look_for_team"
+	sidecarControlMethodStorageGoOnWithout  = "storage.go_on_without"
+	sidecarControlMethodStorageAnswerGone   = "storage.answer_removed_device"
+	sidecarControlMethodStoragePauseSession = "storage.pause_session"
 	sidecarControlMethodStoragePairings     = "storage.pairings"
 	sidecarControlMethodStoragePair         = "storage.pair"
 	sidecarControlMethodStoragePairBegin    = "storage.pair.begin"

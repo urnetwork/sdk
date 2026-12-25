@@ -644,6 +644,194 @@
       "handoffs.proof_id"
     ]
   },
+  "connectedApps": {
+    "params": [],
+    "actions": {
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "closeSite": {
+        "params": []
+      },
+      "confirmChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "openChange": {
+        "params": [
+          {
+            "name": "act_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openSite": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "site_count",
+      "paying_count",
+      "size_id",
+      "query",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.section_id",
+      "rows.address",
+      "rows.signed_in_millis",
+      "rows.device_name",
+      "rows.paying",
+      "rows.refreshing",
+      "rows.has_usage",
+      "rows.byte_count",
+      "rows.usage_year",
+      "rows.usage_month",
+      "rows.can_revoke",
+      "rows.can_forget",
+      "site_key",
+      "site",
+      "site.key",
+      "site.version",
+      "site.section_id",
+      "site.address",
+      "site.signed_in_millis",
+      "site.device_name",
+      "site.paying",
+      "site.refreshing",
+      "site.has_usage",
+      "site.byte_count",
+      "site.usage_year",
+      "site.usage_month",
+      "site.can_revoke",
+      "site.can_forget",
+      "change",
+      "change.id",
+      "change.key",
+      "change.address",
+      "change.act_id",
+      "change.state_id"
+    ]
+  },
+  "supportForm": {
+    "params": [
+      {
+        "name": "app_version",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "restore": {
+        "params": [
+          {
+            "name": "saved_json",
+            "kind": "text"
+          }
+        ]
+      },
+      "save": {
+        "params": [],
+        "answers": true
+      },
+      "send": {
+        "params": []
+      },
+      "setDraft": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setOffline": {
+        "params": [
+          {
+            "name": "offline",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setReason": {
+        "params": [
+          {
+            "name": "help_reason_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "state_id",
+      "error_id",
+      "offline",
+      "can_send",
+      "attached",
+      "draft",
+      "draft_version"
+    ]
+  },
   "team": {
     "params": [],
     "actions": {
@@ -1518,6 +1706,7 @@
       "person.row.me",
       "person.row.reauth_deadline_millis",
       "person.remove_reason_id",
+      "person.role_reason_id",
       "removal",
       "removal.id",
       "removal.member_id",
@@ -1525,6 +1714,7 @@
       "removal.state_id",
       "removal.role_id",
       "removal.signatures_needed",
+      "removal.needs_owner",
       "removal.device_count",
       "removal.agent_count",
       "removal.project_count",
@@ -1533,7 +1723,35 @@
       "removal.ended_key_count",
       "removal.key_still_admits",
       "removal.error_id",
-      "removal.error_message"
+      "removal.error_message",
+      "role_change",
+      "role_change.id",
+      "role_change.member_id",
+      "role_change.email",
+      "role_change.state_id",
+      "role_change.from_role_id",
+      "role_change.to_role_id",
+      "role_change.choices",
+      "role_change.devices",
+      "role_change.devices.member_id",
+      "role_change.devices.email",
+      "role_change.devices.me",
+      "role_change.devices.device_id",
+      "role_change.devices.device_name",
+      "role_change.devices.recovery",
+      "role_change.signatures_needed",
+      "role_change.needs_owner",
+      "role_change.needed_before",
+      "role_change.needed_after",
+      "role_change.replaces_waiting",
+      "role_change.ends_invites",
+      "role_change.signature_id",
+      "role_change.ends_millis",
+      "role_change.address_id",
+      "role_change.error_id",
+      "role_change.error_message",
+      "role_change.presence_id",
+      "one_owner"
     ]
   },
   "teamPlan": {

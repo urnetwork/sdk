@@ -84,7 +84,79 @@ type SidecarMigration struct {
 	Code string `json:"code,omitempty"`
 	// What went wrong, for a person; never a token or a key (I-7).
 	Message string `json:"message,omitempty"`
+
+	// The part of a move to a Team's hosted storage before its files: offer, account or unpaid, "" for every other
+	// move and once the files move. An offer is no move yet: nothing records it.
+	PartId string `json:"part_id,omitempty"`
+	// Why an offer can't be taken here, a SidecarStorageMoveBlocked* value, and the device that is about; and the space
+	// that is missing here (room).
+	Blocked       string `json:"blocked,omitempty"`
+	BlockedName   string `json:"blocked_name,omitempty"`
+	NeedByteCount int64  `json:"need_byte_count,omitempty"`
+	// Another admin has to approve what is offered too.
+	NeedsSecond bool `json:"needs_second,omitempty"`
+	// This app's own process does the moving, which goes on only while the app is open.
+	InApp bool `json:"in_app,omitempty"`
+	// What its run waits for, a SidecarStorageMoveWaitsFor* value.
+	WaitsFor string `json:"waits_for,omitempty"`
+	// The device that it asks about (removed_device), or the first session that it waits for (session) and how many there
+	// are.
+	WaitsForName  string `json:"waits_for_name,omitempty"`
+	WaitsForCount int64  `json:"waits_for_count,omitempty"`
+	// Where its run is, a SidecarStorageMovePhase* value, and what stays on the device because it couldn't be read or
+	// compared.
+	Phase         string `json:"phase,omitempty"`
+	KeptByteCount int64  `json:"kept_byte_count,omitempty"`
+	KeptCount     int64  `json:"kept_count,omitempty"`
+	// The device that does the moving where our servers named it, whether it is a phone, and when it was last heard.
+	DriverName  string `json:"driver_name,omitempty"`
+	DriverPhone bool   `json:"driver_phone,omitempty"`
+	HeardMillis int64  `json:"heard_millis,omitempty"`
+	// What the plan keeps without credit, what the storage above it costs a month, and what of the credit is missing.
+	IncludedByteCount int64 `json:"included_byte_count,omitempty"`
+	MonthNanoUsd      int64 `json:"month_nano_usd,omitempty"`
+	NeedNanoUsd       int64 `json:"need_nano_usd,omitempty"`
+	// How many repos move and have moved where Repos is empty: another device's move, which our servers answer.
+	RepoCount      int64 `json:"repo_count,omitempty"`
+	MovedRepoCount int64 `json:"moved_repo_count,omitempty"`
+	// The device that does the moving hasn't been heard from for long, and whether changes to the network could be
+	// missing without it.
+	Lost        bool `json:"lost,omitempty"`
+	LostChanges bool `json:"lost_changes,omitempty"`
+
+	// each device that brings a storage in, this one first where it has a part
+	devices []*sidecarMigrationDevice
+	// an offer's plan, a SidecarStorageMovePlan* value
+	planId string
+	// what can't be restored from this device's trash after its change-over, and what is connected again then
+	trashNames     []string
+	reconnectNames []string
 }
+
+// One device's part of a move to a plan's hosted storage. Immutable.
+type sidecarMigrationDevice struct {
+	ClientId       *Id    `json:"client_id"`
+	Name           string `json:"name"`
+	This           bool   `json:"this"`
+	Phone          bool   `json:"phone"`
+	State          string `json:"state"`
+	WaitsFor       string `json:"waits_for"`
+	ByteCount      int64  `json:"byte_count"`
+	MovedByteCount int64  `json:"moved_byte_count"`
+	HeardAtMs      int64  `json:"heard_at"`
+	LetIn          bool   `json:"let_in"`
+	PairedMillis   int64  `json:"paired_ms"`
+}
+
+// The reason of a move to a hosted plan's storage.
+const sidecarMigrationUpgrade = "upgrade"
+
+// A move to a Team's storage before its files, as SidecarMigration.PartId names it.
+const (
+	sidecarMigrationPartOffer   = "offer"
+	sidecarMigrationPartAccount = "account"
+	sidecarMigrationPartUnpaid  = "unpaid"
+)
 
 // The migrations, oldest first.
 type SidecarMigrationList struct {

@@ -9,11 +9,45 @@ package sdk
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
+
+// The page's question as the core takes it.
+func sidecarTeamAccessQuestionOf(question *sidecarTeamAccessQuestion) (*sidecar.TeamAccessQuestion, error) {
+	hostId, err := connect.ParseId(question.hostId)
+	if err != nil {
+		return nil, err
+	}
+	asked := &sidecar.TeamAccessQuestion{Role: sidecarTeamCoreRoleKey(question.role), Host: sidecar.Id(hostId), Protocol: question.protocol, Port: int(question.port)}
+	if question.deviceId != "" {
+		deviceId, err := connect.ParseId(question.deviceId)
+		if err != nil {
+			return nil, err
+		}
+		sidecarId := sidecar.Id(deviceId)
+		asked.SidecarId = &sidecarId
+	}
+	return asked, nil
+}
+
+// The core's answer to a question.
+func sidecarTeamAccessAnswerOf(read *sidecar.TeamAccessAnswer) *sidecarTeamAccessAnswer {
+	answer := &sidecarTeamAccessAnswer{answer: read.Answer, reason: read.Reason, host: read.Host, granted: read.GrantId != "", timeMillis: read.TimeMs}
+	if read.Rule != nil {
+		answer.ruleId = sidecarTeamAccessIdOf(&read.Rule.RuleId)
+	}
+	switch answer.answer {
+	case SidecarTeamAccessAllowed, SidecarTeamAccessDenied:
+	default:
+		// a word of a newer daemon's is no answer
+		answer.answer = SidecarTeamAccessUnknown
+	}
+	return answer
+}
 
 func sidecarTeamLeftOutOf(records []*sidecar.ConfigLeftOutRecord) []sidecarTeamLeftOut {
 	leftOut := []sidecarTeamLeftOut{}
@@ -61,6 +95,17 @@ func sidecarTeamRulesEditingOf(edits []*sidecarTeamRulesEdit, members map[string
 	}
 	for _, edit := range edits {
 		made := &sidecar.AclPolicyEdit{Act: edit.act, Kind: edit.kind, Group: edit.group, Email: edit.email, List: edit.list, Check: edit.check}
+		if own := edit.own; own != nil {
+			id, err := connect.ParseId(own.id)
+			if err != nil {
+				return nil, err
+			}
+			roleId := sidecar.Id(id)
+			made.RoleId = &roleId
+			if edit.act != sidecarTeamRulesEditRoleRemove {
+				made.Role = &sidecar.AclOwnRole{Id: roleId, Name: own.name, Group: own.group, Tag: own.tag, Range: own.addressRange, Directory: own.directory}
+			}
+		}
 		switch edit.act {
 		case sidecarTeamRulesEditAdd, sidecarTeamRulesEditSet:
 			made.Rule = sidecarTeamRuleFieldsTo(edit.fields)
@@ -102,10 +147,13 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan) *sidecarTeamRulesPl
 			MarkId: SidecarTeamRulesMarkChanged, KindId: change.Kind, Before: sidecarShownText(change.Before), After: sidecarShownText(change.After),
 			Group: sidecarViewLine(change.Group), Email: sidecarViewLine(change.Email),
 		}
+		if change.Role != "" {
+			item.KindId, item.Group = SidecarTeamAccessOwn, sidecarViewLine(change.Role)
+		}
 		switch change.Act {
-		case sidecar.AclPolicyEditRuleAdd, sidecar.AclPolicyEditGroupAdd, sidecar.AclPolicyEditPersonAdd, sidecar.AclPolicyEditStart:
+		case sidecar.AclPolicyEditRuleAdd, sidecar.AclPolicyEditGroupAdd, sidecar.AclPolicyEditPersonAdd, sidecar.AclPolicyEditStart, sidecar.AclPolicyEditRoleAdd:
 			item.MarkId = SidecarTeamRulesMarkAdded
-		case sidecar.AclPolicyEditRuleRemove, sidecar.AclPolicyEditGroupRemove, sidecar.AclPolicyEditPersonRemove, sidecar.AclPolicyEditCheckRemove:
+		case sidecar.AclPolicyEditRuleRemove, sidecar.AclPolicyEditGroupRemove, sidecar.AclPolicyEditPersonRemove, sidecar.AclPolicyEditCheckRemove, sidecar.AclPolicyEditRoleRemove:
 			item.MarkId = SidecarTeamRulesMarkRemoved
 		case sidecar.AclPolicyEditRuleMove:
 			item.MarkId = SidecarTeamRulesMarkMoved
@@ -166,6 +214,8 @@ func sidecarTeamRulesError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamErrorRole}
 	case is(sidecar.ErrConfigWriterNotWriter):
 		return &sidecarTeamError{code: SidecarTeamRulesErrorDevice}
+	case is(sidecar.ErrSidecarActPresence):
+		return &sidecarTeamError{code: SidecarTeamErrorPresence}
 	case is(sidecar.ErrAclSaveUnconfirmed), is(sidecar.ErrAclSaveStale), is(sidecar.ErrConfigHeadConflict), is(sidecar.ErrConfigHeadMismatch):
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
 	case is(sidecar.ErrAclAttachEnclavesOff):
@@ -216,8 +266,23 @@ func sidecarTeamAccessIdsOf(ids []sidecar.Id) []string {
 func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 	access := &sidecarTeamAccess{
 		stateNumber: read.N, timeMillis: read.TimeMs, hasDocument: read.HasDocument, emails: map[string]string{},
-		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), ownSessions: read.OwnSessions,
+		signaturesNeeded: int64(read.SignaturesNeeded), adminCount: int64(read.Admins), oneOwner: read.OneOwner, ownSessions: read.OwnSessions,
 		testCount: int64(len(read.Tests)), keptKeys: read.Kept,
+		ownRolesOn: read.OwnRolesOn, mayGive: read.MayGiveRights, notSignable: read.RightsNotSignable,
+	}
+	for _, own := range read.OwnRoles {
+		if own != nil {
+			access.ownRoles = append(access.ownRoles, &sidecarTeamOwnRole{
+				id: sidecarTeamAccessIdOf(&own.Id), name: own.Name, group: own.Group, tag: own.Tag, addressRange: own.Range, directory: own.Directory, builtIn: own.BuiltIn,
+			})
+		}
+	}
+	for _, rights := range read.RoleRights {
+		if rights != nil {
+			access.rights = append(access.rights, &sidecarTeamRoleRights{
+				roleId: sidecarTeamAccessIdOf(&rights.RoleId), rights: rights.Rights, memberIds: sidecarTeamAccessIdsOf(rights.MemberIds),
+			})
+		}
 	}
 	if saved := read.Saved; saved != nil {
 		access.savedMemberId, access.savedDeviceId = sidecarTeamAccessIdOf(saved.MemberId), sidecarTeamAccessIdOf(&saved.SidecarId)
@@ -245,6 +310,10 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		})
 	}
 	for _, role := range read.Roles {
+		if role != nil && role.Kind == SidecarTeamAccessOwn {
+			// made from the policy's own block and the groups and tags here
+			continue
+		}
 		if role == nil {
 			continue
 		}
@@ -288,6 +357,10 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			counted: int64(proposal.Counted), needed: int64(proposal.Needed), signed: proposal.Signed, maySign: proposal.MaySign,
 			memberId: sidecarTeamAccessIdOf(proposal.MemberId), deviceId: sidecarTeamAccessIdOf(proposal.SidecarId), role: proposal.Role,
 			tags: proposal.Tags, compromised: proposal.Compromised, neededBefore: int64(proposal.NeededBefore), neededAfter: int64(proposal.NeededAfter),
+			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
+			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst,
+			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
+			rightsMoved: sidecarTeamRightsMovedOf(proposal.People),
 		}
 		for _, signer := range proposal.Signers {
 			if signer != nil {
@@ -304,4 +377,67 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 		access.proposals = append(access.proposals, made)
 	}
 	return access
+}
+
+// The key by which the core's question names a role of the page's key.
+func sidecarTeamCoreRoleKey(key string) string {
+	if id, own := strings.CutPrefix(key, SidecarTeamAccessOwn+":"); own {
+		return "role:" + id
+	}
+	return key
+}
+
+func sidecarTeamRightsMovedOf(people []*sidecar.TeamAccessRightsChange) []*sidecarTeamRightsMoved {
+	moved := []*sidecarTeamRightsMoved{}
+	for _, change := range people {
+		if change != nil {
+			moved = append(moved, &sidecarTeamRightsMoved{memberId: sidecarTeamAccessIdOf(&change.MemberId), gains: change.Gains, loses: change.Loses})
+		}
+	}
+	return moved
+}
+
+// The core's plan of a role's rights in the page's own values. One that isn't about what
+// was asked is no plan: nobody signs what they could not read.
+func sidecarTeamRightsPlanOf(read *sidecar.SidecarRightsPlan, asked *sidecarTeamRightsAsked) (*sidecarTeamRightsPlan, error) {
+	if read.Digest == "" || sidecarTeamAccessIdOf(&read.RoleId) != asked.roleId || !slices.Equal(read.After, asked.rights) || len(read.People) == 0 {
+		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
+	}
+	return &sidecarTeamRightsPlan{
+		digest: read.Digest, before: read.Before, after: read.After, people: sidecarTeamRightsMovedOf(read.People),
+		signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner, replaces: len(read.Waiting) != 0,
+	}, nil
+}
+
+// What the core says of turning own roles on. Roles that are on already are another
+// Team than the one that was shown.
+func sidecarTeamRolesOnPlanOf(read *sidecar.SidecarRolesOnPlan) (*sidecarTeamRolesOnPlan, error) {
+	if read.On || read.Digest == "" {
+		return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
+	}
+	plan := &sidecarTeamRolesOnPlan{digest: read.Digest, deviceCount: int64(len(read.DeviceIds)), more: read.More}
+	for _, deviceId := range read.DeviceIds {
+		plan.deviceIds = append(plan.deviceIds, sidecarTeamAccessIdOf(&deviceId))
+	}
+	return plan, nil
+}
+
+// What a refused turning-on says.
+func sidecarTeamRolesOnError(err error) error {
+	is := func(target error) bool { return sidecarTeamAccessIs(err, target) }
+	switch {
+	case err == nil:
+		return nil
+	case is(sidecar.ErrSidecarApprovalChanged):
+		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case is(sidecar.ErrSidecarActPresence):
+		return &sidecarTeamError{code: SidecarTeamErrorPresence}
+	case is(sidecar.ErrAuthFeatureUnsupported):
+		return &sidecarTeamError{code: SidecarTeamAccessUpgrade}
+	case is(sidecar.ErrAuthFeatureServicesLack), is(sidecar.ErrTeamRolesOnUnknown):
+		return &sidecarTeamError{code: SidecarTeamRolesOnNotYet}
+	case is(sidecar.ErrServiceSettingsSigner):
+		return &sidecarTeamError{code: SidecarTeamErrorRole}
+	}
+	return sidecarTeamRulesError(err)
 }

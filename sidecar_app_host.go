@@ -363,6 +363,7 @@ type sidecarAppRole interface {
 	setForeground(on bool)
 	// frees the memory of the AI models on this device that no run uses now
 	freeModels()
+	setMetered(metered bool)
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -567,6 +568,8 @@ type SidecarAppHost struct {
 	// the phone has no network, and how often one came back
 	offline     bool
 	returnCount int
+	// whether the connection costs by the byte, nil until the app says so
+	metered *bool
 	// each window's end, by its kind
 	windows  map[string]time.Time
 	services sidecarAppServices
@@ -822,6 +825,20 @@ func (self *SidecarAppHost) SetOffline(offline bool) {
 			}
 		}
 		self.offline = offline
+	})
+}
+
+// Whether what this phone or computer is connected over costs by the byte, as the OS says it: true for mobile data, a
+// hotspot or a Low Data Mode connection. The app reports it at its start and at each change. A move of the storage to
+// our servers then waits, or asks (SidecarStorageMoveViewController.UseMobileData); on a phone that never reports it, it
+// waits too.
+func (self *SidecarAppHost) SetMetered(metered bool) {
+	self.update(func() {
+		self.metered = &metered
+		if session := self.session; session != nil {
+			role := session.role
+			self.step(func() { role.setMetered(metered) })
+		}
 	})
 }
 
@@ -1319,6 +1336,10 @@ func (self *SidecarAppHost) openedWithLock(session *sidecarAppSession, role side
 // Hands the Sidecar over to what it was opened for.
 func (self *SidecarAppHost) showWithLock(session *sidecarAppSession) {
 	session.shown = true
+	if metered := self.metered; metered != nil {
+		role := session.role
+		self.step(func() { role.setMetered(*metered) })
+	}
 	if session.kindId != sidecarAppSessionApp {
 		if until, ok := self.windows[session.kindId]; ok && session.kindId == SidecarAppWindowFill {
 			// it opened paused, and runs for the fill alone
