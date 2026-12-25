@@ -114,7 +114,10 @@ func TestSidecarModelTiersRefusal(t *testing.T) {
 func TestSidecarAttachedSendWaitsForTheTiers(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestAttachedSource()
-		source.sessions = []*sidecarAttachedOffer{testAttachedOffer("high", "laptop", "high")}
+		// the core says of its text that the page asks for it, and doesn't have it accepted
+		offer := testAttachedOffer("high", "laptop", "high")
+		offer.notice.acknowledged, offer.notice.onPage = false, true
+		source.sessions = []*sidecarAttachedOffer{offer}
 		source.needTiers()
 		screen := openTestAttached(t, ownerCtx, source)
 		screen.settled()

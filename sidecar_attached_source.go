@@ -195,6 +195,7 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 			Locale       string `json:"locale"`
 			Text         string `json:"text"`
 			Acknowledged bool   `json:"acknowledged"`
+			OnPage       bool   `json:"on_page"`
 		} `json:"disclosure"`
 	}{}
 	if err := json.Unmarshal([]byte(offersJson), &choices); err != nil {
@@ -232,6 +233,7 @@ func sidecarAttachedOffersOf(offersJson string) ([]*sidecarAttachedOffer, error)
 				locale:       notice.Locale,
 				text:         notice.Text,
 				acknowledged: notice.Acknowledged,
+				onPage:       notice.OnPage,
 			}
 		}
 		offers = append(offers, offer)

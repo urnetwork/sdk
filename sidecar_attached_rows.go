@@ -428,10 +428,17 @@ type sidecarAttachedNotice struct {
 	text     string
 	// not a part of what was shown
 	acknowledged bool
+	// it asks nothing itself: the send waits for the page of the privacy tiers
+	onPage bool
+}
+
+// Whether a send to it needs no yes to this text.
+func (self *sidecarAttachedNotice) isSettled() bool {
+	return self.acknowledged || self.onPage
 }
 
 func (self sidecarAttachedNotice) sameText(other sidecarAttachedNotice) bool {
-	self.acknowledged = other.acknowledged
+	self.acknowledged, self.onPage = other.acknowledged, other.onPage
 	return self == other
 }
 

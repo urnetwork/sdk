@@ -839,7 +839,7 @@ func (self *SidecarAttachedRunsViewController) pick(send *sidecarAttachedSending
 	next.failedReason, next.failedCode = "", ""
 	next.disclosure = nil
 	next.disclosureRead = sidecarRead{}
-	if offer.notice.acknowledged {
+	if offer.notice.isSettled() {
 		self.start(&next, nil)
 		return
 	}
@@ -926,14 +926,14 @@ func (self *SidecarAttachedRunsViewController) start(picked *sidecarAttachedSend
 			return "", err
 		}
 		offer := sidecarAttachedAsShown(offers, send.key, send.picked)
-		if offer == nil || !offer.notice.acknowledged && understood == nil {
+		if offer == nil || !offer.notice.isSettled() && understood == nil {
 			return "", errSidecarAttachedChanged
 		}
 		start := &sidecarAttachedStart{offerId: offer.id, task: send.task, whenBusy: send.whenBusy}
 		if start.whenBusy == "" {
 			start.whenBusy = offer.whenBusy
 		}
-		if !offer.notice.acknowledged {
+		if !offer.notice.isSettled() {
 			start.understood = understood
 		}
 		runId, err := self.source.start(ctx, start)
