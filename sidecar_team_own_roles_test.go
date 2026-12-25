@@ -141,6 +141,36 @@ func TestSidecarTeamOwnRolesAreTheDaemonsAnswers(t *testing.T) {
 	}
 }
 
+// A plan that does not say what its save does to the team's rules, the members its emails name among it, as an older ur
+// answers one, is shown to nobody and nothing is saved under it.
+func TestSidecarTeamOwnRolePlanWithoutItsRulesIsRefused(t *testing.T) {
+	digest := strings.Repeat("cd", 32)
+	role := &sidecar.TeamRoleAnswer{Name: "contractors", Range: "100.80.32.0/24"}
+	for name, plan := range map[string]*sidecar.TeamRolePlanAnswer{
+		"no rules":  {Digest: digest, Role: role},
+		"no digest": {Role: role, Rules: &sidecar.AclSavePreviewAnswer{}},
+	} {
+		daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+			sidecarControlMethodAdminRolesPlan: plan,
+			sidecarControlMethodAdminRolesSave: &sidecar.TeamRoleSaveAnswer{EntryVersion: 12},
+		}}
+		team := newTestTeam(t, &sidecarTeamRemoteCore{remote: daemon})
+		answerOf := teamTestAnswerOf(t)
+		planned := answerOf(team.PlanOwnRole(`{"name":"contractors","range":"/23"}`))
+		if message, _ := planned["message"].(string); planned["ok"] == true || planned["plan"] != nil || !strings.Contains(message, "update ur") {
+			t.Errorf("%s: the plan answers %v", name, planned)
+		}
+		if saved := answerOf(team.SaveOwnRole(`{"name":"contractors","range":"/23","digest":"` + digest + `"}`)); saved["ok"] == true {
+			t.Errorf("%s: the save answers %v", name, saved)
+		}
+		for _, call := range daemon.taken() {
+			if call.method == sidecarControlMethodAdminRolesSave {
+				t.Errorf("%s: the daemon was asked to save", name)
+			}
+		}
+	}
+}
+
 // A change reads the same through JSON as the plan of it, and one that is none is refused before anything is asked.
 func TestSidecarTeamOwnRoleRequest(t *testing.T) {
 	request := &sidecar.TeamRoleRequest{}
