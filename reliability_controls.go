@@ -1022,8 +1022,12 @@ func (self *DeviceLocal) ProbeAllExits() int32 {
 // wifi-to-cellular migration triggers -- so the storm drill the uplink gate
 // exists for becomes one tap instead of physically moving between networks. It
 // routes through the same production path as NotifyNetworkChange so the drill
-// cannot drift from it. No-op while disconnected.
+// cannot drift from it. No-op while disconnected, and on a hosted device, where
+// this tool is not available.
 func (self *DeviceLocal) SimulateNetworkChange() {
+	if self.hostedIncompatibleGuarded("SimulateNetworkChange") {
+		return
+	}
 	if multi, ok := self.multiClient(); ok {
 		multi.SimulateNetworkChange()
 		// SimulateNetworkChange owns the liveness rebase and process kick;

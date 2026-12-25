@@ -8180,6 +8180,9 @@ func (self *DeviceRemote) GetProbeResults() *ProbeResultList {
 // SimulateNetworkChange fires the platform network-change path on demand --
 // the storm drill. No-op while the rpc is down.
 func (self *DeviceRemote) SimulateNetworkChange() {
+	if self.hostedIncompatibleGuarded("SimulateNetworkChange") {
+		return
+	}
 	// delivered in the background, and dropped while the rpc is down
 	// (device_remote_write_queue.go)
 	deviceRemoteWrite(
@@ -14647,6 +14650,9 @@ func (self *DeviceLocalRpc) GetProbeResults(_ RpcNoArg, deviceProbeResults **Dev
 }
 
 func (self *DeviceLocalRpc) SimulateNetworkChange(_ RpcNoArg, _ RpcVoid) error {
+	if self.hostedIncompatibleRpcGuarded("SimulateNetworkChange") {
+		return nil
+	}
 	self.deviceLocal.SimulateNetworkChange()
 	return nil
 }
@@ -14771,6 +14777,9 @@ func (self *DeviceLocalRpc) DiagnosticManifestJson(_ RpcNoArg, manifestJson *str
 }
 
 func (self *DeviceLocalRpc) FlushGlog(_ RpcNoArg, _ RpcVoid) error {
+	if self.hostedIncompatibleRpcGuarded("FlushGlog") {
+		return nil
+	}
 	self.deviceLocal.FlushGlog()
 	return nil
 }
