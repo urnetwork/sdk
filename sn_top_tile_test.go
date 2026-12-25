@@ -182,3 +182,116 @@ func TestSnTopMeResultDecodesItsTile(t *testing.T) {
 	}
 	connect.AssertEqual(t, *failed.Tile, SnTopTile{Kind: SnTopTileKindNone, Action: SnTopTileActionNone})
 }
+
+// The server ends the claim prompt as soon as a binding is on record, and a
+// binding starts with the next epoch at the soonest. Until then a network that
+// had claimed got no tile at all: nothing said the spot was its own, and the
+// claim's own card, which binds the rest of the devices, went with the tile.
+func TestSnTopTileOfASpotThatStartsLater(t *testing.T) {
+	cases := []struct {
+		name       string
+		answer     string
+		tile       SnTopTile
+		startsText string
+		millis     int64
+	}{
+		{
+			name: "ranked, binding open",
+			answer: `{"snapshot": {"id": "snapshot-7", "binding_open": true},
+				"me": {"row": {"position": 143, "label": "estimate", "margin": 0.6, "bound_from_epoch": 13, "bound_from_time": "2027-01-01T18:40:00Z"}}}`,
+			tile:       SnTopTile{Kind: SnTopTileKindStarts, Action: SnTopTileActionSign},
+			startsText: SnTopStartsTextDated,
+			millis:     1798828800000,
+		},
+		{
+			// a rank counts only once the spot has started
+			name: "far below the line, binding closed",
+			answer: `{"snapshot": {"id": "snapshot-7", "binding_open": false},
+				"me": {"row": {"position": 320, "label": "unlikely", "margin": -0.6, "bound_from_epoch": 13, "bound_from_time": "2027-01-01T18:40:00Z"}}}`,
+			tile:       SnTopTile{Kind: SnTopTileKindStarts, Action: SnTopTileActionNone},
+			startsText: SnTopStartsTextDated,
+			millis:     1798828800000,
+		},
+		{
+			name: "not ranked, a server that doesn't know the time",
+			answer: `{"snapshot": {"id": "snapshot-7", "binding_open": true},
+				"me": {"row": {"position": 0, "label": "not_measurable", "bound_from_epoch": 13}}}`,
+			tile:       SnTopTile{Kind: SnTopTileKindStarts, Action: SnTopTileActionSign},
+			startsText: SnTopStartsTextUndated,
+		},
+		{
+			name: "before the board's first snapshot",
+			answer: `{"snapshot": {"id": "", "binding_open": true},
+				"me": {"row": {"position": 0, "label": "not_measurable", "bound_from_epoch": 13}}}`,
+			tile:       SnTopTile{Kind: SnTopTileKindStarts, Action: SnTopTileActionSign},
+			startsText: SnTopStartsTextUndated,
+		},
+		{
+			// farther than a time.Duration reaches
+			name: "from an epoch centuries away",
+			answer: `{"snapshot": {"id": "snapshot-7", "binding_open": true},
+				"me": {"row": {"position": 143, "label": "estimate", "margin": 0.6, "bound_from_epoch": 27135, "bound_from_time": "2546-10-21T18:40:00Z"}}}`,
+			tile:       SnTopTile{Kind: SnTopTileKindStarts, Action: SnTopTileActionSign},
+			startsText: SnTopStartsTextDated,
+			millis:     18202214400000,
+		},
+		{
+			name: "started: the fleet's own tile",
+			answer: `{"snapshot": {"id": "snapshot-7", "binding_open": true},
+				"me": {"row": {"position": 143, "label": "estimate", "margin": 0.6, "fleets": [{"uid": 81}]}}}`,
+			tile: SnTopTile{Kind: SnTopTileKindClaimed, Action: SnTopTileActionSign},
+		},
+		{
+			name: "no binding: the claim flow",
+			answer: `{"snapshot": {"id": "snapshot-7", "binding_open": true},
+				"me": {"row": {"position": 143, "label": "estimate", "margin": 0.6, "claim_prompt": true}}}`,
+			tile: SnTopTile{Kind: SnTopTileKindClaim, Action: SnTopTileActionClaim},
+		},
+	}
+	for _, c := range cases {
+		var result SnTopMeResult
+		if err := json.Unmarshal([]byte(c.answer), &result); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if *result.Tile != c.tile {
+			t.Errorf("%s: tile = %+v, want %+v", c.name, *result.Tile, c.tile)
+		}
+		row := result.Me.Row
+		if row.StartsText != c.startsText {
+			t.Errorf("%s: text = %q, want %q", c.name, row.StartsText, c.startsText)
+		}
+		if (row.BoundFromTime != nil) != (c.millis != 0) || (row.BoundFromTime != nil && row.BoundFromTime.UnixMilli() != c.millis) {
+			t.Errorf("%s: starts at %v, want %d", c.name, row.BoundFromTime, c.millis)
+		}
+	}
+}
+
+// The text goes with the binding it names, whatever a decoded answer carried.
+func TestSnTopRowDecidesItsStartsText(t *testing.T) {
+	var row SnTopRow
+	if err := json.Unmarshal([]byte(`{"position": 10, "starts_text": "top200_starts_epoch"}`), &row); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, row.StartsText, "")
+}
+
+// GET /sn/head names the same start.
+func TestSnHeadDecodesALaterStart(t *testing.T) {
+	var head SnHeadResult
+	if err := json.Unmarshal([]byte(`{"bound": false, "bound_from_epoch": 13, "bound_from_time": "2027-01-01T18:40:00Z"}`), &head); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, head.Bound, false)
+	connect.AssertEqual(t, head.BoundFromEpoch, int64(13))
+	if head.BoundFromTime == nil || head.BoundFromTime.UnixMilli() != 1798828800000 {
+		t.Fatalf("starts at %v", head.BoundFromTime)
+	}
+	head = SnHeadResult{}
+	if err := json.Unmarshal([]byte(`{"bound": true, "uid": 81}`), &head); err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, head.BoundFromEpoch, int64(0))
+	if head.BoundFromTime != nil {
+		t.Fatalf("starts at %v without a later binding", head.BoundFromTime)
+	}
+}
