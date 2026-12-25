@@ -18,8 +18,8 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-// The admitted invitation may have taken effect without a recoverable receipt.
-const sidecarTeamCodeAmbiguousInvite = "ambiguous"
+// An admitted invitation, or an IdP's removal, may have taken effect though no answer says so.
+const sidecarTeamCodeAmbiguous = "ambiguous"
 
 // The complete request sent to the invite route.
 type sidecarTeamInviteRequest struct {
@@ -245,5 +245,5 @@ func teamMemberInviteTransportUnavailable() *sidecarTeamRefusal {
 
 // An admitted write has no confirmed receipt.
 func teamMemberInviteAmbiguous() *sidecarTeamRefusal {
-	return &sidecarTeamRefusal{Code: sidecarTeamCodeAmbiguousInvite, Message: "the invitation may have been created without a receipt"}
+	return &sidecarTeamRefusal{Code: sidecarTeamCodeAmbiguous, Message: "the invitation may have been created without a receipt"}
 }

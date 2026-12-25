@@ -204,6 +204,9 @@ func pageStorageCode(err error) string {
 	// a store too slow for a request's own time ends it with a cancel that nobody asked for
 	unanswered := errors.Is(err, sidecar.ErrEvsReplyCut) || errors.Is(err, sidecar.ErrEvsReplyLate)
 	switch {
+	case sidecar.EvsForkFound(err):
+		// whatever ended the act beside it
+		return sidecarworker.CodeUnverified
 	case errors.Is(err, errPageFolderEnded):
 		return sidecarworker.CodeCancelled
 	case !unanswered && errors.Is(err, context.Canceled):

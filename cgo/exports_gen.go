@@ -41056,6 +41056,21 @@ func urnet_sidecar_team_plan_own_role(self C.uint64_t, requestJson *C.char, outE
 	return cString(string(r0))
 }
 
+//export urnet_sidecar_team_plan_remove_idp
+func urnet_sidecar_team_plan_remove_idp(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_plan_remove_idp")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_plan_remove_idp")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.PlanRemoveIdp(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
 //export urnet_sidecar_team_plan_remove_member
 func urnet_sidecar_team_plan_remove_member(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
 	defer cgoGuard("urnet_sidecar_team_plan_remove_member")
@@ -41119,6 +41134,21 @@ func urnet_sidecar_team_remove_domain(self C.uint64_t, requestJson *C.char, outE
 		return nil
 	}
 	r0, err := self_.RemoveDomain(goString(requestJson))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	return cString(string(r0))
+}
+
+//export urnet_sidecar_team_remove_idp
+func urnet_sidecar_team_remove_idp(self C.uint64_t, requestJson *C.char, outError **C.char) *C.char {
+	defer cgoGuard("urnet_sidecar_team_remove_idp")
+	self_, ok := resolveHandle[*sdk.SidecarTeam](uint64(self), "urnet_sidecar_team_remove_idp")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.RemoveIdp(goString(requestJson))
 	if err != nil {
 		setErrorOut(outError, err)
 		return nil

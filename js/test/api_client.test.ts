@@ -95,6 +95,24 @@ test("direct overrun decisions preserve the displayed revision and surface confl
   }
 });
 
+// A page's fetch answers a redirect that it does not follow with no status and no body: a person reads what came, not "HTTP 0".
+test("a redirect that a page's fetch hides is told as one", async () => {
+  const client = createURNetworkApiClient({
+    baseURL: "https://api.example",
+    token: "synthetic-jwt",
+    fetch: async () => {
+      const hidden = Response.error();
+      Object.defineProperty(hidden, "type", { value: "opaqueredirect" });
+      return hidden;
+    },
+  });
+  await assert.rejects(client.getNetworkUser(), (error: unknown) => {
+    assert.ok(error instanceof URNetworkApiError);
+    assert.match(error.message, /answered with a redirect/);
+    return true;
+  });
+});
+
 // The runtime's own fetch against two local servers: what a redirect's target gets.
 test("a request with a credential or a body follows no redirect, and a public read does", async () => {
   const reached: string[] = [];
@@ -124,6 +142,7 @@ test("a request with a credential or a body follows no redirect, and a public re
     const redirected = (error: unknown) => {
       assert.ok(error instanceof URNetworkApiError);
       assert.equal(error.status, 307);
+      assert.match(error.message, /answered with a redirect/);
       return true;
     };
     // a bearer, to the same origin

@@ -478,7 +478,8 @@ func (self *Sidecar) startForwardingSetup() {
 	}
 	forwarding.settingUp = true
 	go func() {
-		err := self.runForwardingSetup(false)
+		// a panic is a setup that failed: the app goes on, and the setup goes again
+		err := traceWithError(func() error { return self.runForwardingSetup(false) })
 		// another signer's revocation waits for the person, and a device that hosts no component for another one, not for a repeat
 		failed := err != nil && !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) && !errors.Is(err, errDeviceBridgeOff)
 		forwarding.stateLock.Lock()

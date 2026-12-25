@@ -2638,11 +2638,13 @@ public interface Raw extends Library {
   Pointer urnet_sidecar_team_own_roles(long a0, PointerByReference a1);
   Pointer urnet_sidecar_team_plan_change_role(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_plan_own_role(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_plan_remove_idp(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_plan_remove_member(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_quote_seats(long a0, String a1, PointerByReference a2);
   void urnet_sidecar_team_refresh(long a0);
   Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_remove_domain(long a0, String a1, PointerByReference a2);
+  Pointer urnet_sidecar_team_remove_idp(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_remove_member(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_remove_seats(long a0, String a1, PointerByReference a2);
   Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
