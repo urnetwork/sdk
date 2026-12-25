@@ -1199,6 +1199,7 @@ EXPORTS
 	urnet_file_editor_view_controller_export
 	urnet_file_editor_view_controller_find
 	urnet_file_editor_view_controller_get_snapshot
+	urnet_file_editor_view_controller_hand_over
 	urnet_file_editor_view_controller_history
 	urnet_file_editor_view_controller_save
 	urnet_file_editor_view_controller_search
