@@ -2350,6 +2350,13 @@ void urnet_invoke_sidecar_model_settings_view(urnet_sidecar_model_settings_view_
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_model_tiers_view(urnet_sidecar_model_tiers_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_model_tuning(urnet_sidecar_model_tuning_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

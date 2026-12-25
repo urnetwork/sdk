@@ -114,6 +114,7 @@ require (
 	github.com/urnetwork/proxy v0.0.0 // indirect
 	github.com/urnetwork/quic-go v0.0.0 // indirect
 	github.com/urnetwork/sidecar v0.0.0 // indirect
+	github.com/urnetwork/sidecar/smtpproof v0.0.0 // indirect
 	github.com/urnetwork/userwireguard v0.0.0 // indirect
 	github.com/veraison/go-cose v1.3.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
@@ -174,6 +175,8 @@ tool (
 replace github.com/urnetwork/operator-core => ../../operator-core
 
 replace github.com/urnetwork/sidecar => ../../sidecar
+
+replace github.com/urnetwork/sidecar/smtpproof => ../../sidecar/smtpproof
 
 // sidecar's go-smtp fork and mox subset, which a dependency's replaces cannot carry here
 // (sidecar/third_party/*/URNETWORK.md).
