@@ -651,7 +651,7 @@
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
   },
   "mailTools": {
-    "unversioned": ["countCleanup", "loadMore", "refresh", "search", "show"],
+    "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
   "mailCleanup": {
@@ -669,7 +669,11 @@
     ]
   },
   "mailBlocked": {
-    "unversioned": ["loadMore", "refresh", "search", "setFilter", "unblock"]
+    "unversioned": ["keep", "loadMore", "refresh", "search", "setFilter", "show", "unblock"]
+  },
+  "mailRules": {
+    "unversioned": ["cancelPreview", "clearError", "leave", "loadMore", "preview", "refresh", "turnOff"],
+    "lists": {"preview.list": "preview.rows"}
   },
   "mailIndexer": {
     "unversioned": [
