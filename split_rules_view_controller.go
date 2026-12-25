@@ -176,12 +176,13 @@ type SplitRulesViewController struct {
 
 	overridesSub Sub
 
-	stateLock    sync.Mutex
-	capabilities *SplitTunnelCapabilities
-	overrides    *BlockActionOverrideList
-	loaded       bool
-	snapshot     *SplitRulesSnapshot
-	versions     snapshotVersions
+	stateLock     sync.Mutex
+	capabilities  *SplitTunnelCapabilities
+	overrides     *BlockActionOverrideList
+	overridesRead openingRead
+	loaded        bool
+	snapshot      *SplitRulesSnapshot
+	versions      snapshotVersions
 
 	listeners *connect.CallbackList[SplitRulesListener]
 }
@@ -197,7 +198,7 @@ func newSplitRulesViewController(ctx context.Context, store splitRuleStore) *Spl
 		listeners:    connect.NewCallbackList[SplitRulesListener](),
 	}
 	vc.overridesSub = store.AddBlockActionOverridesChangeListener(vc)
-	vc.BlockActionOverridesChanged(store.GetBlockActionOverrides())
+	vc.setOverrides(store.GetBlockActionOverrides(), false)
 	return vc
 }
 
@@ -232,7 +233,15 @@ func (self *SplitRulesViewController) SetCapabilities(capabilities *SplitTunnelC
 
 // BlockActionOverridesChangeListener
 func (self *SplitRulesViewController) BlockActionOverridesChanged(overrides *BlockActionOverrideList) {
+	self.setOverrides(overrides, true)
+}
+
+// Takes the rules, from the listener or from the opening read.
+func (self *SplitRulesViewController) setOverrides(overrides *BlockActionOverrideList, heard bool) {
 	self.update(func() {
+		if !self.overridesRead.applies(heard) {
+			return
+		}
 		owned := NewBlockActionOverrideList()
 		if overrides != nil {
 			owned.addAll(overrides.getAll()...)
