@@ -283,6 +283,9 @@ type sidecarTeamAccess struct {
 	oneOwner         bool
 	// a SidecarTeamOwnSessions* value
 	ownSessions string
+	// a SidecarTeamUnlock* value, and how many rules say otherwise
+	computerUnlock  string
+	unlockRuleCount int64
 
 	// how many tests the policy has, its parts that no page draws, and who saved it,
 	// "" where that is not known
