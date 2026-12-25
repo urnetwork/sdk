@@ -226,10 +226,18 @@ func TestDeviceUniqueExitRotationRetriesItsUnknownOutcomeWithItsKey(t *testing.T
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"exit":{"exit_id":%q,"provider_client_id":%q,"state":"assigned","replace_mode":"auto"}}`, connect.NewId().String(), providerClientId.String())
+		exitProviderClientId := providerClientId
+		if r.URL.Path == "/network/client-exit/rotate" {
+			exitProviderClientId = connect.NewId()
+		}
+		fmt.Fprintf(w, `{"exit":{"exit_id":%q,"provider_client_id":%q,"state":"assigned","replace_mode":"auto"}}`, connect.NewId().String(), exitProviderClientId.String())
 	}))
 	device := &DeviceLocal{api: api, byJwt: clientJwt}
-	controller := newDeviceUniqueExit(ctx, defaultDeviceUniqueExitSettings(), &deviceUniqueExitApi{device: device}, nil, nil, nil)
+	rotationStates := make(chan string, 16)
+	controller := newDeviceUniqueExit(ctx, defaultDeviceUniqueExitSettings(), &deviceUniqueExitApi{device: device}, nil, nil, nil, func(rotationState string) func() {
+		rotationStates <- rotationState
+		return nil
+	})
 	controller.update(uniqueExitWant{uniqueIp: true, enabled: true, locationId: connect.NewId()})
 	waitRotateRequest := func(name string) {
 		t.Helper()
@@ -239,12 +247,30 @@ func TestDeviceUniqueExitRotationRetriesItsUnknownOutcomeWithItsKey(t *testing.T
 			t.Fatalf("the server received no %s", name)
 		}
 	}
+	waitRotationState := func(want string) {
+		t.Helper()
+		timeout := time.After(10 * time.Second)
+		for {
+			select {
+			case rotationState := <-rotationStates:
+				if rotationState == want {
+					return
+				}
+			case <-timeout:
+				t.Fatalf("the rotation state did not become %q", want)
+			}
+		}
+	}
 
+	// there is an exit to move once the first one came
+	waitRotationState(UniqueIpRotationStateReady)
 	if !controller.rotate() {
 		t.Fatal("the loop took no rotation")
 	}
 	waitRotateRequest("rotation")
 	waitRotateRequest("retry of the rotation whose outcome was unknown")
+	// a rotation asked for before the answer is the one that runs
+	waitRotationState(UniqueIpRotationStateChanged)
 	if !controller.rotate() {
 		t.Fatal("the loop took no second rotation")
 	}

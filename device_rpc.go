@@ -587,6 +587,7 @@ type DeviceRemote struct {
 	extenderProvideStatusChangeListeners     map[connect.Id]ExtenderProvideStatusChangeListener
 	clientLimitStatusChangeListeners         map[connect.Id]ClientLimitStatusChangeListener
 	exitFilterStatusChangeListeners          map[connect.Id]ExitFilterStatusChangeListener
+	uniqueIpRotationStateChangeListeners     map[connect.Id]UniqueIpRotationStateChangeListener
 	provideShareStatusChangeListeners        map[connect.Id]ProvideShareStatusChangeListener
 	hotspotProxyStatusChangeListeners        map[connect.Id]HotspotProxyStatusChangeListener
 	hotspotProxyDevicesChangeListeners       map[connect.Id]HotspotProxyDevicesChangeListener
@@ -703,6 +704,9 @@ type DeviceRemote struct {
 	// the last exit filter status the local device answered or pushed
 	// (device_local_advanced.go)
 	lastExitFilterStatus string
+	// the last rotation state of the unique exit the local device answered or
+	// pushed (device_local_unique_exit_rotation.go)
+	lastUniqueIpRotationState string
 	// the last provide share status the local device answered or pushed, so
 	// a status read while the rpc is down still shows this month's sharing
 	lastProvideShareStatus *ProvideShareStatus
@@ -920,6 +924,7 @@ func newDeviceRemoteWithOverrides(
 		extenderProvideStatusChangeListeners:     map[connect.Id]ExtenderProvideStatusChangeListener{},
 		clientLimitStatusChangeListeners:         map[connect.Id]ClientLimitStatusChangeListener{},
 		exitFilterStatusChangeListeners:          map[connect.Id]ExitFilterStatusChangeListener{},
+		uniqueIpRotationStateChangeListeners:     map[connect.Id]UniqueIpRotationStateChangeListener{},
 		provideShareStatusChangeListeners:        map[connect.Id]ProvideShareStatusChangeListener{},
 		hotspotProxyStatusChangeListeners:        map[connect.Id]HotspotProxyStatusChangeListener{},
 		hotspotProxyDevicesChangeListeners:       map[connect.Id]HotspotProxyDevicesChangeListener{},
@@ -1185,6 +1190,7 @@ func (self *DeviceRemote) takeSyncRequestWithLock() *DeviceRemoteSyncRequest {
 		ExtenderProvideStatusChangeListenerIds:    slices.Collect(maps.Keys(self.extenderProvideStatusChangeListeners)),
 		ClientLimitStatusChangeListenerIds:        slices.Collect(maps.Keys(self.clientLimitStatusChangeListeners)),
 		ExitFilterStatusChangeListenerIds:         slices.Collect(maps.Keys(self.exitFilterStatusChangeListeners)),
+		UniqueIpRotationStateChangeListenerIds:    slices.Collect(maps.Keys(self.uniqueIpRotationStateChangeListeners)),
 		ProvideShareStatusChangeListenerIds:       slices.Collect(maps.Keys(self.provideShareStatusChangeListeners)),
 		HotspotProxyStatusChangeListenerIds:       slices.Collect(maps.Keys(self.hotspotProxyStatusChangeListeners)),
 		HotspotProxyDevicesChangeListenerIds:      slices.Collect(maps.Keys(self.hotspotProxyDevicesChangeListeners)),
@@ -3809,6 +3815,61 @@ func (self *DeviceRemote) exitFilterStatusChanged(status string) {
 	for _, listener := range listeners {
 		connect.HandleError(func() {
 			listener.ExitFilterStatusChanged(status)
+		})
+	}
+}
+
+// The unique exit's rotation state mirrors the same way
+// (device_local_unique_exit_rotation.go).
+func (self *DeviceRemote) AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub {
+	return addCompatibleListener(
+		self,
+		listener,
+		self.uniqueIpRotationStateChangeListeners,
+		"DeviceLocalRpc.AddUniqueIpRotationStateChangeListener",
+		"DeviceLocalRpc.RemoveUniqueIpRotationStateChangeListener",
+	)
+}
+
+// GetUniqueIpRotationState answers the last rotation state of the local device;
+// its reports and a read in the background refresh it
+// (device_remote_getter_read.go). A device process too old to answer reads
+// unavailable.
+func (self *DeviceRemote) GetUniqueIpRotationState() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetUniqueIpRotationState",
+		func(status *DeviceRemoteUniqueIpRotationState) func() {
+			if status == nil || status.UniqueIpRotationState == self.lastUniqueIpRotationState {
+				return nil
+			}
+			self.lastUniqueIpRotationState = status.UniqueIpRotationState
+			return deviceRemoteTellWithLock(
+				self,
+				self.uniqueIpRotationStateChangeListeners,
+				func() string { return self.lastUniqueIpRotationState },
+				UniqueIpRotationStateChangeListener.UniqueIpRotationStateChanged,
+			)
+		},
+		nil,
+	)
+	return self.lastUniqueIpRotationState
+}
+
+// The pushed rotation state replaces the cached last value, so a getter
+// called right after a disconnect answers what the device last said.
+func (self *DeviceRemote) uniqueIpRotationStateChanged(status string) {
+	listeners := func() []UniqueIpRotationStateChangeListener {
+		defer self.lockCommand()()
+		self.lastUniqueIpRotationState = status
+		return listenerList(self.uniqueIpRotationStateChangeListeners)
+	}()
+	for _, listener := range listeners {
+		connect.HandleError(func() {
+			listener.UniqueIpRotationStateChanged(status)
 		})
 	}
 }
@@ -8894,6 +8955,12 @@ type DeviceRemoteExitFilterStatus struct {
 	ExitFilterStatus string
 }
 
+// The unique exit's rotation state as it crosses the device rpc
+// (device_local_unique_exit_rotation.go).
+type DeviceRemoteUniqueIpRotationState struct {
+	UniqueIpRotationState string
+}
+
 // DeviceRemoteState is the state a DeviceRemote replays to the device process
 // on the next sync, for calls the rpc could not carry when they were made.
 //
@@ -9275,6 +9342,9 @@ type DeviceRemoteSyncRequest struct {
 	// the remote's exit filter status listeners; a device that predates them
 	// ignores the field
 	ExitFilterStatusChangeListenerIds []connect.Id
+	// the remote's rotation state listeners; a device that predates them
+	// ignores the field
+	UniqueIpRotationStateChangeListenerIds []connect.Id
 	// the remote's provide share status listeners; a device that predates
 	// the share limits ignores them, and the remote reads the getter
 	ProvideShareStatusChangeListenerIds []connect.Id
@@ -11519,6 +11589,7 @@ type DeviceLocalRpc struct {
 	extenderProvideStatusChangeListenerIds     map[connect.Id]bool
 	clientLimitStatusChangeListenerIds         map[connect.Id]bool
 	exitFilterStatusChangeListenerIds          map[connect.Id]bool
+	uniqueIpRotationStateChangeListenerIds     map[connect.Id]bool
 	provideShareStatusChangeListenerIds        map[connect.Id]bool
 	hotspotProxyStatusChangeListenerIds        map[connect.Id]bool
 	hotspotProxyDevicesChangeListenerIds       map[connect.Id]bool
@@ -11584,6 +11655,7 @@ type DeviceLocalRpc struct {
 	extenderProvideStatusChangeListenerSub     Sub
 	clientLimitStatusChangeListenerSub         Sub
 	exitFilterStatusChangeListenerSub          Sub
+	uniqueIpRotationStateChangeListenerSub     Sub
 	provideShareStatusChangeListenerSub        Sub
 	hotspotProxyStatusChangeListenerSub        Sub
 	hotspotProxyDevicesChangeListenerSub       Sub
@@ -11698,6 +11770,7 @@ func newDeviceLocalRpc(
 		extenderProvideStatusChangeListenerIds:     map[connect.Id]bool{},
 		clientLimitStatusChangeListenerIds:         map[connect.Id]bool{},
 		exitFilterStatusChangeListenerIds:          map[connect.Id]bool{},
+		uniqueIpRotationStateChangeListenerIds:     map[connect.Id]bool{},
 		provideShareStatusChangeListenerIds:        map[connect.Id]bool{},
 		hotspotProxyStatusChangeListenerIds:        map[connect.Id]bool{},
 		hotspotProxyDevicesChangeListenerIds:       map[connect.Id]bool{},
@@ -11946,6 +12019,9 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for exitFilterStatusChangeListenerId := range self.exitFilterStatusChangeListenerIds {
 		self.removeExitFilterStatusChangeListenerWithLock(exitFilterStatusChangeListenerId)
+	}
+	for uniqueIpRotationStateChangeListenerId := range self.uniqueIpRotationStateChangeListenerIds {
+		self.removeUniqueIpRotationStateChangeListenerWithLock(uniqueIpRotationStateChangeListenerId)
 	}
 	for provideShareStatusChangeListenerId := range self.provideShareStatusChangeListenerIds {
 		self.removeProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
@@ -12704,6 +12780,9 @@ func (self *DeviceLocalRpc) Sync(
 	for _, exitFilterStatusChangeListenerId := range syncRequest.ExitFilterStatusChangeListenerIds {
 		self.addExitFilterStatusChangeListenerWithLock(exitFilterStatusChangeListenerId)
 	}
+	for _, uniqueIpRotationStateChangeListenerId := range syncRequest.UniqueIpRotationStateChangeListenerIds {
+		self.addUniqueIpRotationStateChangeListenerWithLock(uniqueIpRotationStateChangeListenerId)
+	}
 	for _, provideShareStatusChangeListenerId := range syncRequest.ProvideShareStatusChangeListenerIds {
 		self.addProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
 	}
@@ -12917,6 +12996,9 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	}
 	if self.exitFilterStatusChangeListenerSub != nil {
 		self.exitFilterStatusChangedWithLock(self.deviceLocal.GetExitFilterStatus())
+	}
+	if self.uniqueIpRotationStateChangeListenerSub != nil {
+		self.uniqueIpRotationStateChangedWithLock(self.deviceLocal.GetUniqueIpRotationState())
 	}
 	if self.provideShareStatusChangeListenerSub != nil {
 		self.provideShareStatusChangedWithLock(self.deviceLocal.GetProvideShareStatus())
@@ -13292,6 +13374,41 @@ func (self *DeviceLocalRpc) RemoveExitFilterStatusChangeListener(listenerId conn
 	return nil
 }
 
+// AddUniqueIpRotationStateChangeListener forwards the device's rotation state
+// to the remote listener listenerId.
+func (self *DeviceLocalRpc) AddUniqueIpRotationStateChangeListener(listenerId connect.Id, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.addUniqueIpRotationStateChangeListenerWithLock(listenerId)
+	return nil
+}
+
+// Subscribes to the device once, for the first remote listener.
+func (self *DeviceLocalRpc) addUniqueIpRotationStateChangeListenerWithLock(listenerId connect.Id) {
+	self.uniqueIpRotationStateChangeListenerIds[listenerId] = true
+	if self.uniqueIpRotationStateChangeListenerSub == nil {
+		self.uniqueIpRotationStateChangeListenerSub = self.deviceLocal.AddUniqueIpRotationStateChangeListener(self)
+	}
+}
+
+// Unsubscribes from the device with the last remote listener.
+func (self *DeviceLocalRpc) removeUniqueIpRotationStateChangeListenerWithLock(listenerId connect.Id) {
+	delete(self.uniqueIpRotationStateChangeListenerIds, listenerId)
+	if len(self.uniqueIpRotationStateChangeListenerIds) == 0 && self.uniqueIpRotationStateChangeListenerSub != nil {
+		self.uniqueIpRotationStateChangeListenerSub.Close()
+		self.uniqueIpRotationStateChangeListenerSub = nil
+	}
+}
+
+// RemoveUniqueIpRotationStateChangeListener stops forwarding to the remote listener
+// listenerId.
+func (self *DeviceLocalRpc) RemoveUniqueIpRotationStateChangeListener(listenerId connect.Id, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.removeUniqueIpRotationStateChangeListenerWithLock(listenerId)
+	return nil
+}
+
 // AddTransportDelayChangeListener forwards the device's transport quality to
 // the remote listener listenerId.
 func (self *DeviceLocalRpc) AddTransportDelayChangeListener(listenerId connect.Id, _ RpcVoid) error {
@@ -13429,6 +13546,20 @@ func (self *DeviceLocalRpc) ExitFilterStatusChanged(exitFilterStatus string) {
 func (self *DeviceLocalRpc) exitFilterStatusChangedWithLock(exitFilterStatus string) {
 	self.reverseNotify("DeviceRemoteRpc.ExitFilterStatusChanged", &DeviceRemoteExitFilterStatus{
 		ExitFilterStatus: exitFilterStatus,
+	})
+}
+
+// UniqueIpRotationStateChanged is the device's UniqueIpRotationStateChangeListener.
+func (self *DeviceLocalRpc) UniqueIpRotationStateChanged(uniqueIpRotationState string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.uniqueIpRotationStateChangedWithLock(uniqueIpRotationState)
+}
+
+// Enqueues an async, coalescing reverse notification (see sendLoop).
+func (self *DeviceLocalRpc) uniqueIpRotationStateChangedWithLock(uniqueIpRotationState string) {
+	self.reverseNotify("DeviceRemoteRpc.UniqueIpRotationStateChanged", &DeviceRemoteUniqueIpRotationState{
+		UniqueIpRotationState: uniqueIpRotationState,
 	})
 }
 
@@ -15022,6 +15153,12 @@ func (self *DeviceLocalRpc) GetClientLimitStatus(_ RpcNoArg, status **ClientLimi
 // GetExitFilterStatus answers the device's exit filter status.
 func (self *DeviceLocalRpc) GetExitFilterStatus(_ RpcNoArg, status **DeviceRemoteExitFilterStatus) error {
 	*status = &DeviceRemoteExitFilterStatus{ExitFilterStatus: self.deviceLocal.GetExitFilterStatus()}
+	return nil
+}
+
+// GetUniqueIpRotationState answers the device's rotation state.
+func (self *DeviceLocalRpc) GetUniqueIpRotationState(_ RpcNoArg, status **DeviceRemoteUniqueIpRotationState) error {
+	*status = &DeviceRemoteUniqueIpRotationState{UniqueIpRotationState: self.deviceLocal.GetUniqueIpRotationState()}
 	return nil
 }
 
@@ -16660,6 +16797,19 @@ func (self *DeviceRemoteRpc) ExitFilterStatusChanged(status *DeviceRemoteExitFil
 	}
 	self.dispatch(func() {
 		self.deviceRemote.exitFilterStatusChanged(status.ExitFilterStatus)
+	})
+	return nil
+}
+
+// UniqueIpRotationStateChanged re-emits a rotation state the device process
+// pushed.
+func (self *DeviceRemoteRpc) UniqueIpRotationStateChanged(status *DeviceRemoteUniqueIpRotationState, _ RpcVoid) error {
+	self.deviceRemote.log.Infof("[drrpc]UniqueIpRotationStateChanged")
+	if status == nil {
+		return nil
+	}
+	self.dispatch(func() {
+		self.deviceRemote.uniqueIpRotationStateChanged(status.UniqueIpRotationState)
 	})
 	return nil
 }
