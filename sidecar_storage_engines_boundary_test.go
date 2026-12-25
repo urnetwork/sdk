@@ -42,3 +42,30 @@ func TestOnlyThePhoneAppBuildsLinkTheStorageEngines(t *testing.T) {
 		t.Fatal("no phone's build was checked")
 	}
 }
+
+// ur.io keeps a person's store in a program of its own (js/cmd/sidecarstorewasm), which only a browser with a store in it
+// loads. The page's own program links no engine, and the store's links no sdk.
+func TestOnlyTheStoresProgramOfThePageLinksTheStorageEngines(t *testing.T) {
+	const storeMainPath = "github.com/urnetwork/sdk/js/cmd/sidecarstorewasm"
+	for mainPath, wanted := range map[string]bool{sidecarWasmMainPath: false, storeMainPath: true} {
+		leg := messagingBoundaryLeg{
+			name: mainPath, moduleDirectory: "js", environment: []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"},
+			tags: "sidecar_page", patterns: []string{mainPath},
+		}
+		packages, findings := messagingBoundaryLegPackages(t, ".", leg)
+		if !slices.Contains(packages, mainPath) {
+			t.Fatalf("CONTROL FAILED: %d packages without the program itself", len(packages))
+		}
+		for _, engine := range storageEnginesBoundaryPackages {
+			if linked := slices.Contains(packages, engine); linked != wanted {
+				t.Errorf("%s links %s %t, want %t", mainPath, engine, linked, wanted)
+			}
+		}
+		if wanted {
+			findings = append(findings, sidecarWasmClosureFindings(leg.name, mainPath, packages)...)
+		}
+		for _, finding := range findings {
+			t.Errorf("%s", finding)
+		}
+	}
+}
