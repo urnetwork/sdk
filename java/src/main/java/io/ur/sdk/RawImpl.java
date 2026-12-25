@@ -2424,9 +2424,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_x_sign_in_attempt_encode(long a0);
     Pointer urnet_x_sign_in_attempt_finish(long a0, String a1, PointerByReference a2);
     Pointer urnet_x_sign_in_attempt_get_nonce(long a0);
-    Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
   }
   public interface Part8 extends Library {
+    Pointer urnet_x_sign_in_attempt_get_return_scheme(long a0);
     Pointer urnet_x_sign_in_attempt_get_state(long a0);
     Pointer urnet_x_sign_in_attempt_start_url(long a0, String a1);
   }
@@ -2728,9 +2728,9 @@ public final class RawImpl implements Raw {
     Pointer urnet_parse_client_events_json(String a0, PointerByReference a1);
     Pointer urnet_parse_hotspot_proxy_devices_link(String a0);
     Pointer urnet_parse_id(String a0, PointerByReference a1);
-    Pointer urnet_parse_play_install_referrer(String a0);
   }
   public interface Part9 extends Library {
+    Pointer urnet_parse_play_install_referrer(String a0);
     Pointer urnet_parse_vless_link(String a0);
     byte urnet_password_long_enough(String a0);
   }
