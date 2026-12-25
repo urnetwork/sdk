@@ -694,6 +694,9 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 	if message.RepoId == (sidecar.Id{}) {
 		mail.repoId = ""
 	}
+	if slices.Contains(message.Labels, sidecar.MailLabelRuleUnopened) {
+		mail.unsubscribedRuleId = SidecarMailRuleUnopenedLists
+	}
 	switch message.SpamReason {
 	case "":
 	case sidecar.MailInboxSpamReasonVerdict:

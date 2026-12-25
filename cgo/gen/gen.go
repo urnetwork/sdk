@@ -344,6 +344,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailMessageViewController":   true,
 	"SidecarMailOutboxViewController":    true,
 	"SidecarMailRecordsViewController":   true,
+	"SidecarMailRulesViewController":     true,
 	"SidecarMailSearchViewController":    true,
 	"SidecarMailToolsViewController":     true,
 	"SidecarNewCategoryViewController":   true,

@@ -144,6 +144,9 @@ type sidecarMailTrashStatus struct {
 type sidecarMailReadBackend interface {
 	listMessages(ctx context.Context, request *sidecarMailListRequest) (*sidecar.MailInboxPage, error)
 	readMessage(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailInboxRead, error)
+	// what a list says of the message now, without reading it, and with withholdSignIn no more of sign-in mail than an
+	// agent is given
+	readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error)
 	readSent(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailSentMessage, error)
 	readSentPicture(ctx context.Context, ref sidecar.MailMessageRef, number int) (*sidecar.MailSentImage, error)
 	// ErrMailSentPicturesOff where the device that has the mail loads none
@@ -240,6 +243,14 @@ func (self *sidecarMailCoreBackend) readMessage(ctx context.Context, ref sidecar
 		return nil, sidecar.ErrMailUnbound
 	}
 	return self.client.ReadMessage(ctx, ref)
+}
+
+// See sidecarMailReadBackend.
+func (self *sidecarMailCoreBackend) readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error) {
+	if self.client == nil {
+		return nil, sidecar.ErrMailUnbound
+	}
+	return self.client.ReadMessageHead(ctx, ref, withholdSignIn)
 }
 
 // See sidecarMailReadBackend.
@@ -377,6 +388,13 @@ type sidecarControlMailReadParams struct {
 	Id      string `json:"id"`
 }
 
+// mail.read's params for the head alone.
+type sidecarControlMailHeadParams struct {
+	sidecarControlMailReadParams
+	Head           bool `json:"head"`
+	WithholdSignIn bool `json:"withhold_sign_in,omitempty"`
+}
+
 type sidecarControlMailReadReply struct {
 	Message *sidecar.MailInboxRead `json:"message"`
 }
@@ -483,6 +501,23 @@ func (self *sidecarMailRemoteBackend) readMessage(ctx context.Context, ref sidec
 		return nil, errSidecarMailReadEmpty
 	}
 	return reply.Message, nil
+}
+
+// See sidecarMailReadBackend: the daemon's mail.read for the head alone, sent unconfirmed.
+func (self *sidecarMailRemoteBackend) readMessageHead(ctx context.Context, ref sidecar.MailMessageRef, withholdSignIn bool) (*sidecar.MailInboxMessage, error) {
+	reply := &sidecarControlMailReadReply{}
+	params := &sidecarControlMailHeadParams{
+		sidecarControlMailReadParams: sidecarControlMailReadParams{Network: self.network(), Id: ref.String()},
+		Head:                         true,
+		WithholdSignIn:               withholdSignIn,
+	}
+	if err := self.remote.call(ctx, sidecarControlMethodMailRead, params, false, reply); err != nil {
+		return nil, sidecarMailRemoteErr(err, "read mail through its daemon")
+	}
+	if reply.Message == nil {
+		return nil, errSidecarMailReadEmpty
+	}
+	return &reply.Message.MailInboxMessage, nil
 }
 
 // See sidecarMailReadBackend: the daemon's mail.read_sent, a plain read sent unconfirmed.
