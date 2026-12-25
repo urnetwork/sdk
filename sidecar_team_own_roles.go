@@ -99,16 +99,25 @@ func (self *sidecarTeamLocalCore) saveOwnRole(ctx context.Context, request *side
 // See sidecarTeamOwnRoleCore.
 func (self *sidecarTeamRemoteCore) ownRoles(ctx context.Context) (*sidecar.TeamRolesAnswer, error) {
 	reply := &sidecar.TeamRolesAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesList, nil, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesList, self.networkParams(), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
 }
 
+// request as the daemon takes it: of the network this Sidecar follows, whatever the app's JSON named.
+func (self *sidecarTeamRemoteCore) ownRoleRequestOf(request *sidecar.TeamRoleRequest) *sidecar.TeamRoleRequest {
+	named := *request
+	if network := self.followedNetwork(); network != "" {
+		named.Network = network
+	}
+	return &named
+}
+
 // See sidecarTeamOwnRoleCore.
 func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRolePlanAnswer, error) {
 	reply := &sidecar.TeamRolePlanAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesPlan, request, false, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesPlan, self.ownRoleRequestOf(request), false, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -117,7 +126,7 @@ func (self *sidecarTeamRemoteCore) planOwnRole(ctx context.Context, request *sid
 // See sidecarTeamOwnRoleCore: a Confirm method, sent confirmed.
 func (self *sidecarTeamRemoteCore) saveOwnRole(ctx context.Context, request *sidecar.TeamRoleRequest) (*sidecar.TeamRoleSaveAnswer, error) {
 	reply := &sidecar.TeamRoleSaveAnswer{}
-	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, request, true, reply); err != nil {
+	if err := self.remote.call(ctx, sidecarControlMethodAdminRolesSave, self.ownRoleRequestOf(request), true, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -192,9 +201,14 @@ func (self *SidecarTeam) ownRoleMembers(ctx context.Context, emails []string) (m
 				continue
 			}
 			after = member.MemberId.String()
-			if member.Email != nil && !member.Pending && slices.Contains(emails, strings.ToLower(*member.Email)) {
-				members[strings.ToLower(*member.Email)] = sidecar.Id(member.MemberId.id)
+			if member.Email == nil || member.Pending {
+				continue
 			}
+			email, memberId := strings.ToLower(*member.Email), sidecar.Id(member.MemberId.id)
+			if !slices.Contains(emails, email) {
+				continue
+			}
+			members[email] = memberId
 		}
 		if len(missing()) == 0 {
 			return members, nil
