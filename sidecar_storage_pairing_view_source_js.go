@@ -14,8 +14,17 @@ func (self *Sidecar) OpenStoragePairingViewController(api *Api) *SidecarStorageP
 	return newSidecarStoragePairingViewController(self.ctx, nil, sidecarStoragePairingNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
 }
 
-type sidecarStoragePairingNoSource struct {
-	sidecarStorageNoSource
+type sidecarStoragePairingNoSource struct{}
+
+func (self sidecarStoragePairingNoSource) follow(ctx context.Context, changed func()) {
+}
+
+func (self sidecarStoragePairingNoSource) refresh(ctx context.Context) error {
+	return errSidecarViewUnavailable
+}
+
+func (self sidecarStoragePairingNoSource) owns(ctx context.Context) (bool, error) {
+	return false, errSidecarViewUnavailable
 }
 
 func (self sidecarStoragePairingNoSource) reading() (*sidecarPairingReading, error) {

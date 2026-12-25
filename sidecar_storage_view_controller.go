@@ -33,23 +33,6 @@ const (
 	SidecarStorageActBackup = "backup"
 )
 
-// How the last act went, where that is not to be seen
-// (SidecarStorageSnapshot.NoticeId).
-const (
-	SidecarStorageNoticeNone = ""
-	// it was refused, and NoticeText says why
-	SidecarStorageNoticeRefused = "refused"
-	// it may have been done: what is shown once read again says
-	SidecarStorageNoticeCheck = "check"
-	// nothing was done: it asks for the person's unlock, and no window of this computer
-	// can ask for its password (as SidecarSetUpErrorNoUnlock)
-	SidecarStorageNoticeNoUnlock = "no_unlock"
-)
-
-// The refusal of an act that the person closed the prompt of: nothing was done, and
-// they know it.
-const sidecarStorageCodeNotUnlocked = "not_unlocked"
-
 // How an export goes (SidecarStorageExport.StateId).
 const (
 	SidecarStorageExportRunning = "running"
@@ -366,21 +349,6 @@ func (self *SidecarStorageViewController) act(actId string, act func(ctx context
 			self.refresh(false)
 		}
 	})
-}
-
-// What to say of an act by its answer: nothing of one that was done.
-func sidecarStorageNoticeOf(result *SidecarResult, err error) (noticeId string, text string) {
-	switch {
-	case err == nil && result != nil && result.Code == SidecarStorageNoticeNoUnlock:
-		return SidecarStorageNoticeNoUnlock, ""
-	case err == nil && result != nil && result.Code == sidecarStorageCodeNotUnlocked:
-		return SidecarStorageNoticeNone, ""
-	case err != nil || result == nil || result.Code == SidecarCodeUnavailable:
-		return SidecarStorageNoticeCheck, ""
-	case result.Ok:
-		return SidecarStorageNoticeNone, ""
-	}
-	return SidecarStorageNoticeRefused, sidecarShownText(result.Message)
 }
 
 // The notice was seen.

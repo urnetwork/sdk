@@ -589,15 +589,6 @@ func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*Side
 	return offer, nil
 }
 
-// An offer of which nothing is known but that it stands.
-func newSidecarMigrationOffer() *SidecarMigration {
-	return &SidecarMigration{
-		Reason: sidecarMigrationUpgrade, State: "pending", PartId: sidecarMigrationPartOffer, RoomByteCount: -1,
-		Destination: SidecarStorageStoreHosted, Driver: true,
-		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
-	}
-}
-
 // See sidecarStorageBackend: a daemon's move never waits for a connection that costs nothing.
 func (self *sidecarStorageRemoteBackend) useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
 	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: "ur daemon moves over any connection"}

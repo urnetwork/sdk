@@ -42,15 +42,10 @@ func (self *sidecarStorageLocalBackend) moveOfCore(ctx context.Context, record *
 // The network's move where this device has no part in it, nil for none.
 func (self *sidecarStorageLocalBackend) moveElsewhere(ctx context.Context) *SidecarMigration {
 	moves := self.local.StorageMoves()
-	move := moves.ElsewhereShown()
-	if move == nil {
+	if moves.ElsewhereShown() == nil {
 		return nil
 	}
-	_, files := moves.Elsewhere()
-	migration := sidecarMigrationOfServed(move, files, time.Now())
-	migration.planId = moves.Plan()
-	migration.devices = sidecarMigrationDevicesOf(moves.Devices(ctx, nil))
-	return migration
+	return sidecarMigrationElsewhereOf(moves.Elsewhere(), moves.Devices(ctx, nil), moves.Plan(), time.Now())
 }
 
 func (self *sidecarStorageLocalBackend) startMove(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
@@ -138,22 +133,6 @@ func (self *sidecarStorageLocalBackend) goOnWithout(ctx context.Context, migrati
 		return nil, sidecarStorageLocalErr(err)
 	}
 	return self.moveElsewhere(ctx), nil
-}
-
-func sidecarMigrationDevicesOf(devices []*sidecar.StorageMoveDevice) []*sidecarMigrationDevice {
-	rows := make([]*sidecarMigrationDevice, 0, len(devices))
-	for _, device := range devices {
-		row := &sidecarMigrationDevice{
-			Name: device.Name, This: device.This, Phone: device.Phone, State: device.State, WaitsFor: string(device.WaitsFor),
-			ByteCount: device.ByteCount, MovedByteCount: device.MovedByteCount, HeardAtMs: device.HeardAtMs,
-			LetIn: device.LetIn, PairedMillis: device.PairedMillis,
-		}
-		if !device.This {
-			row.ClientId = sidecarIdOfValue(device.ClientId)
-		}
-		rows = append(rows, row)
-	}
-	return rows
 }
 
 // Tells the core whether the connection costs by the byte, which a move waits for.
