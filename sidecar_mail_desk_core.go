@@ -259,6 +259,7 @@ func (self *sidecarMailOwnerSource) readBook(ctx context.Context) (*sidecarDeskB
 			}
 		}
 		book := sidecarDeskBookOf(state)
+		book.domainsInApp = self.domainsInApp()
 		if !book.misses(sidecarDeskPartVault) {
 			book.trash = self.readTrash(ctx, mail)
 		}
@@ -737,7 +738,7 @@ func sidecarDeskBookOf(state *sidecarMailBookState) *sidecarDeskBook {
 			createdMillis: site.CreatedMillis, updatedMillis: site.UpdatedMillis, burned: site.State == sidecarDeskCategoryBurned,
 		}
 	}
-	book := &sidecarDeskBook{coverage: state.Coverage, domainsInApp: sidecarMailDomainsInApp, secretsBlocked: sidecarMailSecretsBlocked}
+	book := &sidecarDeskBook{coverage: state.Coverage, secretsBlocked: sidecarMailSecretsBlocked}
 	if place := state.Place; place != nil {
 		book.place = &sidecarDeskPlace{
 			mode: place.Mode, receiver: place.Receiver, receiverClientId: idText(place.ReceiverClientId),
