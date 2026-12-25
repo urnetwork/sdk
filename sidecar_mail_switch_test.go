@@ -76,6 +76,8 @@ func TestNetworkMailSwitchTakesTheRoutesOwnAnswerAlone(t *testing.T) {
 		{true, 200, `{"enabled_time":0}`, sidecarTeamCodeError},
 		{true, 200, `{"disabled":true}`, sidecarTeamCodeError},
 		{true, 403, `{}`, sidecarTeamCodeRole},
+		{true, 403, `{"error":"Sign in again to do this.","code":"sign_in_again"}`, sidecarTeamCodeSignInAgain},
+		{false, 403, `{"error":"Sign in again to do this.","code":"sign_in_again"}`, sidecarTeamCodeSignInAgain},
 		{false, 403, `{}`, sidecarTeamCodeRole},
 		{false, 503, `{}`, sidecarTeamCodeUnavailable},
 	} {

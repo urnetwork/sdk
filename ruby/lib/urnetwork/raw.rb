@@ -4780,8 +4780,10 @@ module URnetwork
       attach_function :urnet_sidecar_templates_view_controller_set_draft_model, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_every, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_hours, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_templates_view_controller_set_library, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_repository, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_reviewer, [:uint64, :int64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_templates_view_controller_set_teach, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_time, [:uint64, :int64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_set_zone, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_templates_view_controller_start, [:uint64], :void, blocking: true

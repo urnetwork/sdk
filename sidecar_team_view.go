@@ -37,6 +37,9 @@ const (
 	SidecarTeamErrorChanged = "changed"
 	// sign in again
 	SidecarTeamErrorSignedOut = "signed_out"
+	// nothing was done, and the person is still signed in: this act takes a recent
+	// sign-in, after which the same press works
+	SidecarTeamErrorSignInAgain = "sign_in_again"
 	// the app is signed in to another network than this device's sidecar
 	SidecarTeamErrorWrongNetwork = "wrong_network"
 	// the plan's seats or limits do not allow it
@@ -124,6 +127,9 @@ func sidecarTeamStatusError(status *connect.HttpStatusError) (refusal *sidecarTe
 		// the role gate's own words or the route's: either way the person stays
 		// signed in
 		refusal.code = SidecarTeamErrorRole
+		if sidecarTeamAsksSignIn(status) {
+			refusal.code, refusal.message = SidecarTeamErrorSignInAgain, ""
+		}
 	case http.StatusServiceUnavailable:
 		refusal.code = SidecarTeamErrorUnavailable
 	case http.StatusBadRequest:
