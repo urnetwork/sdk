@@ -4,8 +4,7 @@ package sdk
 
 // sidecar_compute_plans_launch.go -- starting an enclave from its sheet
 // (DESIGN-UI T67): the sellers side by side, the month set aside, a review of
-// what the device itself says it would start, its signed disclosure, and the
-// start. The rules are in sidecar_compute_plans_enclave.go.
+// what the device itself says it would start, and the start. The rules are in sidecar_compute_plans_enclave.go.
 //
 // No seller is chosen for the person. What was typed and chosen is kept while a
 // payment is made, and over a restart by the app (SavedState). A start is sent
