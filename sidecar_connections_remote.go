@@ -10,6 +10,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -119,7 +120,7 @@ func (self *SidecarConnections) signInRemote(remote sidecarBackend, method strin
 	ctx := self.ctx()
 	channel, err := dialer.dialOwn(ctx)
 	if err != nil {
-		return err
+		return sidecarSessionEndedErr(remote, err)
 	}
 	signIn, ok := channel.(sidecarConnectSignInChannel)
 	if !ok {
@@ -148,8 +149,13 @@ func (self *SidecarConnections) signInRemote(remote sidecarBackend, method strin
 			refusal, err = readSidecarConnectionsReply(raw, connected)
 		}
 		if !shown && (err != nil || refusal != nil) {
-			if err == nil {
+			var control *sidecarControlError
+			switch {
+			case err == nil:
 				err = sidecarConnectionsRefused(refusal)
+			case !errors.As(err, &control) && !errors.Is(err, sidecar.ErrConnectRedirect):
+				// neither the daemon's refusal nor a page that does not read: the session ended (sidecarCallApart)
+				err = sidecarSessionEndedErr(remote, err)
 			}
 			refused <- err
 			return

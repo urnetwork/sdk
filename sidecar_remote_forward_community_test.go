@@ -34,6 +34,8 @@ type testForwardingCommunityDaemon struct {
 	unwaitedCount int
 	// before the method: the daemon answers that it knows none
 	old bool
+	// past its pages the hand is gone, as after another began, and tells no end
+	breaks bool
 }
 
 func (self *testForwardingCommunityDaemon) answer(pin []byte) func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
@@ -58,6 +60,9 @@ func (self *testForwardingCommunityDaemon) answer(pin []byte) func(request testR
 			}
 			if step < len(self.pages) {
 				return &sidecar.DaemonForwardingCommunityReply{Run: "run-1", Page: self.pages[step]}, nil, true
+			}
+			if self.breaks {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrDaemonForwardingCommunityRun.Error()}, true
 			}
 			return self.end, nil, true
 		}
@@ -149,6 +154,33 @@ func TestRemoteForwardingCommunityCarriesTheDaemonsPages(t *testing.T) {
 	}
 	if app.forwardingState().undone() {
 		t.Error("a hand that went whole is taken for unfinished")
+	}
+}
+
+// A hand that breaks off after the component took a first page tells of no part, and the rest of the log did not go: the
+// pin waits, which the component would else find withheld from it.
+func TestRemoteForwardingWitnessWaitsForAHandThatBrokeOff(t *testing.T) {
+	daemon := &testForwardingCommunityDaemon{
+		pages:  []*sidecar.DaemonForwardingCommunityPage{{}, {SignedGenesis: []byte("genesis"), Entries: [][]byte{[]byte("entry")}}},
+		breaks: true,
+	}
+	channel := &testingCommunityChannel{
+		testingForwardingChannel: &testingForwardingChannel{},
+		standing:                 &DeviceRemoteForwardingCommunityStanding{Community: true, PageByteCount: 1 << 20},
+	}
+	app, _ := openTestForwardingCommunityApp(t, daemon, channel)
+	if app.sendForwardingWitness(t.Context()) || !slices.Equal(channel.calls, []string{"community", "community"}) {
+		t.Fatalf("a hand that broke off was followed by %v", channel.calls)
+	}
+	if !app.forwardingState().undone() {
+		t.Error("nothing is left to the next run")
+	}
+
+	daemon.stateLock.Lock()
+	daemon.steps, daemon.breaks, daemon.end = nil, false, &sidecar.DaemonForwardingCommunityReply{Run: "run-1"}
+	daemon.stateLock.Unlock()
+	if !app.sendForwardingWitness(t.Context()) || len(channel.witnesses) != 1 {
+		t.Fatalf("a hand that went whole was followed by %d witnesses", len(channel.witnesses))
 	}
 }
 

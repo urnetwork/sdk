@@ -114,3 +114,42 @@ func TestSidecarConnectionsSignInOverTheSocket(t *testing.T) {
 		t.Fatal("the daemon waited on for a person who left")
 	}
 }
+
+// A sign-in with no daemon to run it, or whose daemon goes away before its page, answers what the app's reads answer
+// then, that no daemon does, and one the app's own Close ended says that instead; the listener hears nothing.
+func TestSidecarConnectionsSignInWithoutADaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	remote, backend, _ := openTestRemoteSidecar(t, socketPath)
+	host, listener := &testSidecarConnectHost{}, newTestSidecarConnectEnded()
+	remote.SetConnectHost(host)
+	connections := remote.Connections()
+	if err := connections.Connect(`{"service":"google"}`, listener); !errors.Is(err, errSidecarRemoteOffline) {
+		t.Fatalf("a sign-in with no daemon: %v", err)
+	}
+
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecar.DaemonMethodConnectionsConnect {
+			return nil, nil, false
+		}
+		// called with the daemon's lock: every session ends before the answer
+		for _, conn := range daemon.conns {
+			conn.Close()
+		}
+		return nil, nil, true
+	}
+	daemon.start()
+	if err := connections.UseHere("personal", listener); !errors.Is(err, errSidecarRemoteOffline) {
+		t.Fatalf("a daemon that went away before the page: %v", err)
+	}
+	if err := connections.Replace("personal", listener); err == nil || errors.Is(err, errSidecarRemoteOffline) {
+		t.Fatalf("a daemon's refusal reads as %v", err)
+	}
+	backend.close()
+	if err := connections.Connect(`{"service":"google"}`, listener); !errors.Is(err, errSidecarRemoteClosed) {
+		t.Fatalf("a sign-in after the app closed: %v", err)
+	}
+	if len(host.opened) != 0 || len(listener.ended) != 0 {
+		t.Fatalf("a sign-in with no page opened %v and told the listener %d times", host.opened, len(listener.ended))
+	}
+}

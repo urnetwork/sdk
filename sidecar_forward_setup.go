@@ -730,7 +730,8 @@ func (self *Sidecar) handForwardingCommunity(ctx context.Context, core sidecarFo
 	if core == nil && result != nil && result.Standing != nil && result.Standing.Community {
 		self.followForwardingCommunity(ctx)
 	}
-	return err == nil || result.LogHanded()
+	// a hand that broke off, its daemon's session gone, tells of no part, though pages went before
+	return err == nil || errors.Is(err, sidecar.ErrForwardingCommunityIncomplete) && result.LogHanded()
 }
 
 // The person's confirmation in the app, after bridge_alarm forwarding_revoked, that forwarding may be set up again in
