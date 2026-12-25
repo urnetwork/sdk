@@ -17524,6 +17524,18 @@
       "no_match"
     ]
   },
+  "update": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "update_required"
+    ]
+  },
   "waiting": {
     "params": [],
     "actions": {

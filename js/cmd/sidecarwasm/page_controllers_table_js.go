@@ -151,6 +151,8 @@ func (self pageControllerListener) ThreadChanged() { self() }
 
 func (self pageControllerListener) TuningViewChanged() { self() }
 
+func (self pageControllerListener) UpdateChanged() { self() }
+
 func (self pageControllerListener) WaitingChanged() { self() }
 
 // Every controller the page may open.
@@ -4533,6 +4535,32 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevice(args.text("device_key"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"update": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"refresh": nil,
+		},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenUpdateViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
