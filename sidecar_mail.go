@@ -119,6 +119,8 @@ const (
 	// The call names nothing it can act on: no draft, site, address, entry or message, a message id, folder or cursor
 	// out of shape, or a message this device's view does not hold.
 	sidecarMailCodeInvalid = "MAIL_INVALID"
+	// An Owner or Admin turned mail off for the whole network, so no device turns it on (sidecar_mail_switch.go).
+	sidecarMailCodeTurnedOff = "MAIL_TURNED_OFF"
 	// This device is not a consented device of the mailbox's owner, who alone reads vault entries (§8.5, §15.8).
 	sidecarMailCodeNotConsented = "MAIL_NOT_CONSENTED"
 	// This device's member has no mailbox, or the network has no mailcfg: mail is not enabled.
@@ -377,6 +379,8 @@ func sidecarMailCodeOf(err error) string {
 		return "MAIL_BLOCK_FULL"
 	case errors.Is(err, sidecar.ErrMailBlockChoice):
 		return sidecarMailCodeInvalid
+	case errors.Is(err, sidecar.ErrMailTurnedOff):
+		return sidecarMailCodeTurnedOff
 	case errors.Is(err, sidecar.ErrMemberTeamScopeBusy):
 		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
@@ -455,6 +459,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		code string
 	}{
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
+		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
 		{sidecar.ErrMailRemoteSendFiles, sidecarMailCodeFiles},
 		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},

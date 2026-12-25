@@ -116,8 +116,12 @@ type sidecarMailStatus struct {
 	// When this device's permission to receive ends, 0 where it has no end: until mail is turned off here, the device is
 	// removed or an admin takes it back.
 	ReceiveEndTimeMillis int64 `json:"receive_end_time_ms,omitempty"`
+	// While the receiver starts, when mail comes in: once its key is known everywhere. 0 where that isn't known.
+	ServeTimeMillis int64 `json:"serve_time_ms,omitempty"`
 	// Mail was turned off on this device, though the network has it.
 	OffHere bool `json:"off_here,omitempty"`
+	// An Owner or Admin turned mail off for the whole network.
+	TurnedOff bool `json:"turned_off,omitempty"`
 	// This device is not one to receive now, as a phone whose mail another device takes: ReceiverProblem is no fault then.
 	NotReceiver bool `json:"not_receiver,omitempty"`
 	// Whether a mail indexer stands for the network, and whether that could be told.
@@ -333,12 +337,16 @@ func (self *sidecarMailCoreBackend) status(ctx context.Context) (*sidecarMailSta
 	if status.Receiver.ApprovalId != nil {
 		bound.ReceiverApprovalId = status.Receiver.ApprovalId.String()
 	}
+	if serve := status.Receiver.ServeTime; !serve.IsZero() {
+		bound.ServeTimeMillis = serve.UnixMilli()
+	}
 	if end := status.Receiver.GrantEndTime; !end.IsZero() {
 		bound.ReceiveEndTimeMillis = end.UnixMilli()
 	}
 	if status.Network != nil {
 		bound.NetworkKnown = true
 		bound.StorageFull = status.Network.StorageFull
+		bound.TurnedOff = !status.Enabled && !status.Network.TurnedOffTime.IsZero()
 	}
 	if trash := status.Trash; trash != nil {
 		bound.Trash = &sidecarMailTrashStatus{Left: trash.Left, UnerasedCount: trash.UnerasedCount}
@@ -444,6 +452,8 @@ type sidecarControlMailStatusReply struct {
 	OffHere          bool        `json:"off_here,omitempty"`
 	NotReceiver      bool        `json:"not_receiver,omitempty"`
 	EndTimeMillis    int64       `json:"receive_end_time_ms,omitempty"`
+	ServeTimeMillis  int64       `json:"serve_time_ms,omitempty"`
+	TurnedOffMillis  int64       `json:"turned_off_time_ms,omitempty"`
 	Problem          string      `json:"problem,omitempty"`
 	MailIndexer      bool        `json:"mail_indexer"`
 	MailIndexerKnown bool        `json:"mail_indexer_known"`
@@ -635,7 +645,7 @@ func (self *sidecarMailRemoteBackend) status(ctx context.Context) (*sidecarMailS
 	status := &sidecarMailStatus{
 		Enabled: reply.Enabled, NetworkKnown: reply.NetworkKnown, StorageFull: reply.StorageFull, Receiving: reply.Receiving, Listening: reply.Listening, Serving: reply.Serving,
 		ReceiverProblem: reply.Problem, ReceiverRefused: reply.Refused, OffHere: reply.OffHere, ReceiveEndTimeMillis: reply.EndTimeMillis,
-		NotReceiver: reply.NotReceiver,
+		NotReceiver: reply.NotReceiver, ServeTimeMillis: reply.ServeTimeMillis, TurnedOff: !reply.Enabled && reply.TurnedOffMillis != 0,
 		MailIndexer: reply.MailIndexer, MailIndexerKnown: reply.MailIndexerKnown, Prompt: reply.Prompt, Rules: reply.Rules, Trash: reply.Trash,
 	}
 	if reply.ApprovalId != nil {

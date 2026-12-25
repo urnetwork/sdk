@@ -209,6 +209,10 @@ type sidecarDeskStatus struct {
 	// turned off on this device
 	receiveEndMillis int64
 	offHere          bool
+	// while the receiver starts, when mail comes in, 0 for not known
+	startsAtMillis int64
+	// an Owner or Admin turned mail off for the whole network
+	turnedOff bool
 	// a SidecarMailIndexer* value
 	indexer string
 	// nil where the network's rules let the person have an address

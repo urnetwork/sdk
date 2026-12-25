@@ -546,7 +546,7 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 		own := &sidecarDeskStatus{
 			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
 			receiverProblem: status.ReceiverProblem != "" && !status.NotReceiver, receiverApprovalId: status.ReceiverApprovalId, receiverRefused: status.ReceiverRefused,
-			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere,
+			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere, turnedOff: status.TurnedOff,
 			indexer: SidecarMailIndexerUnknown, rules: sidecarDeskRulesOf(status.Rules),
 		}
 		switch {
@@ -554,6 +554,9 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			own.indexer = SidecarMailIndexerStanding
 		case status.MailIndexerKnown:
 			own.indexer = SidecarMailIndexerNone
+		}
+		if status.Receiving && !status.Serving {
+			own.startsAtMillis = status.ServeTimeMillis
 		}
 		if trash := status.Trash; trash != nil {
 			own.trash = &sidecarDeskTrash{left: trash.Left, sinceMillis: trash.SinceTimeMillis, unerasedCount: trash.UnerasedCount}

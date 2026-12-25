@@ -656,7 +656,8 @@
       "openedProvider": "a custom domain's mail is changed in the app",
       "protectDomain": "a custom domain's mail is changed in the app",
       "setUpDomain": "a custom domain's mail is changed in the app",
-      "stopManaging": "a custom domain's mail is changed in the app"
+      "stopManaging": "a custom domain's mail is changed in the app",
+      "turnOffMail": "the page does it with the person's own sign-in: the account's networkMail"
     },
     "lists": {"domain_list": "domains", "page.record_list": "page.records"}
   },

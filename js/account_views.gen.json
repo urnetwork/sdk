@@ -644,6 +644,24 @@
       "handoffs.proof_id"
     ]
   },
+  "networkMail": {
+    "params": [],
+    "actions": {
+      "turnOff": {
+        "params": []
+      },
+      "turnOn": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "act",
+      "state_id",
+      "error_id",
+      "error_message"
+    ]
+  },
   "team": {
     "params": [],
     "actions": {
