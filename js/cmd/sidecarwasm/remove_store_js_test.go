@@ -170,7 +170,7 @@ func TestRemoveWaitsForTheWorkerThatEnded(t *testing.T) {
 	}
 	person.worker.close(t.Context())
 	disk := testFakeOpfs(t)
-	path := "store/" + person.stores.instance + "/" + person.store + "/format"
+	path := "store/" + person.stores.Instance + "/" + person.store + "/format"
 	disk.Call("hold", path)
 	const wait = 200 * time.Millisecond
 	began := time.Now()
