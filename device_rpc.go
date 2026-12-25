@@ -12513,7 +12513,7 @@ func (self *DeviceLocalRpc) Sync(
 		}
 	}
 	if state.RemoveDestination.IsSet {
-		if err := applyPreference(self.deviceLocal.setConnectLocationCheckedDeferred(nil, false)); err != nil {
+		if err := applyPreference(self.deviceLocal.setRemoteConnectLocationDeferred(nil, false)); err != nil {
 			return err
 		}
 	}
@@ -12521,7 +12521,7 @@ func (self *DeviceLocalRpc) Sync(
 		destination := state.Destination.Value
 		providerSpecList := NewProviderSpecList()
 		providerSpecList.addAll(destination.Specs...)
-		if err := applyPreference(self.deviceLocal.setDestinationCheckedDeferred(
+		if err := applyPreference(self.deviceLocal.setRemoteDestinationDeferred(
 			destination.Location.toConnectLocation(),
 			providerSpecList,
 			false,
@@ -12538,12 +12538,12 @@ func (self *DeviceLocalRpc) Sync(
 			if self.deviceLocal.log.V(1).Enabled() {
 				self.deviceLocal.log.Infof("[dlrpc]sync refused performance profile: %v", err)
 			}
-		} else if err := applyPreference(self.deviceLocal.setLocalCatalogPreferenceDeferred("performance-profile", state.PerformanceProfile.Value)); err != nil {
+		} else if err := applyPreference(self.deviceLocal.setLocalCatalogPreferenceDeferred("performance-profile", self.deviceLocal.remotePerformanceProfile(state.PerformanceProfile.Value))); err != nil {
 			return err
 		}
 	}
 	if state.Location.IsSet {
-		if err := applyPreference(self.deviceLocal.setConnectLocationCheckedDeferred(state.Location.Value.toConnectLocation(), false)); err != nil {
+		if err := applyPreference(self.deviceLocal.setRemoteConnectLocationDeferred(state.Location.Value.toConnectLocation(), false)); err != nil {
 			return err
 		}
 	}
@@ -14986,7 +14986,7 @@ func (self *DeviceLocalRpc) GetBlockerEnabled(_ RpcNoArg, blockerEnabled *bool) 
 }
 
 func (self *DeviceLocalRpc) SetPerformanceProfile(devicePerformanceProfile *DevicePerformanceProfile, _ RpcVoid) error {
-	return self.deviceLocal.setLocalCatalogPreference("performance-profile", devicePerformanceProfile.PerformanceProfile)
+	return self.deviceLocal.setLocalCatalogPreference("performance-profile", self.deviceLocal.remotePerformanceProfile(devicePerformanceProfile.PerformanceProfile))
 }
 
 func (self *DeviceLocalRpc) GetPublicIdentityKey(_ RpcNoArg, devicePublicIdentityKey **DevicePublicIdentityKey) error {
@@ -16053,13 +16053,13 @@ func (self *DeviceLocalRpc) GetVpnInterfaceWhileOffline(_ RpcNoArg, vpnInterface
 }
 
 func (self *DeviceLocalRpc) RemoveDestination(_ RpcNoArg, _ RpcVoid) error {
-	return self.deviceLocal.SetConnectLocationChecked(nil)
+	return self.deviceLocal.setRemoteDestination(nil, nil, false)
 }
 
 func (self *DeviceLocalRpc) SetDestination(destination *DeviceRemoteDestination, _ RpcVoid) error {
 	providerSpecList := NewProviderSpecList()
 	providerSpecList.addAll(destination.Specs...)
-	return self.deviceLocal.setDestinationChecked(
+	return self.deviceLocal.setRemoteDestination(
 		destination.Location.toConnectLocation(),
 		providerSpecList,
 		false,
@@ -16067,11 +16067,13 @@ func (self *DeviceLocalRpc) SetDestination(destination *DeviceRemoteDestination,
 }
 
 func (self *DeviceLocalRpc) SetConnectLocation(location *DeviceRemoteConnectLocation, _ RpcVoid) error {
-	return self.deviceLocal.SetConnectLocationChecked(location.toConnectLocation())
+	connectLocation := location.toConnectLocation()
+	return self.deviceLocal.setRemoteDestination(connectLocation, locationProviderSpecs(connectLocation), false)
 }
 
 func (self *DeviceLocalRpc) Reconnect(location *DeviceRemoteConnectLocation, _ RpcVoid) error {
-	return self.deviceLocal.ReconnectChecked(location.toConnectLocation())
+	connectLocation := location.toConnectLocation()
+	return self.deviceLocal.setRemoteDestination(connectLocation, locationProviderSpecs(connectLocation), true)
 }
 
 func (self *DeviceLocalRpc) GetConnectLocation(_ RpcNoArg, location **DeviceRemoteConnectLocation) error {
