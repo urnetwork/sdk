@@ -226,6 +226,10 @@ func (self *testAppRole) setForeground(on bool) {
 	self.call(map[bool]string{true: "front", false: "back"}[on])
 }
 
+func (self *testAppRole) freeModels() {
+	self.call("free")
+}
+
 func (self *testAppRole) grant(kindId string, budget time.Duration) func() {
 	self.call(fmt.Sprintf("%s:%v", kindId, budget))
 	return func() { self.call("end-" + kindId) }
@@ -2421,8 +2425,12 @@ func TestSidecarAppHostMeasuresThePauseOfAHeldProcess(t *testing.T) {
 
 func TestSidecarAppHostClosesWhenMemoryIsShort(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		role := host.front("online", "")
 		host.LowMemory()
+		role := host.front("online", "")
+		role.called()
+		host.LowMemory()
+		// in front only the models that nothing uses go
+		connect.AssertEqual(t, role.called(), "free")
 		connect.AssertEqual(t, role.isClosed(), false)
 		host.SetForeground(false)
 		connect.AssertEqual(t, role.isClosed(), false)
