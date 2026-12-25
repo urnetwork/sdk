@@ -42,8 +42,11 @@ func TestARevocationThatWaitsAnswersForWhom(t *testing.T) {
 		}
 	}
 
+	// an earlier revocation of the device whose post's answer was lost waits for no signature
+	unread := &SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindProposal, SidecarId: deviceId, Outcome: sidecar.SidecarProposalWaiting,
+		Text: "This device has yet to read whether the network took it.", Decisions: newSidecarDecisionList([]string{}), source: sidecarApprovalSourceAuthority}
 	second := alarm()
-	backend.set(second)
+	backend.set(second, unread)
 	if result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
 		approvals.Decide(second.ApprovalId, SidecarDecisionRevoke, callback)
 	}); !result.Ok || result.Value != "" || result.Message != "" {

@@ -1262,7 +1262,8 @@ func (self *SidecarApprovals) waitsResult(ctx context.Context, value string, mat
 		return result
 	}
 	for _, item := range items {
-		if item.Kind == SidecarApprovalKindProposal && item.Outcome == sidecar.SidecarProposalWaiting && match(item) {
+		// an act without a proposal waits for this device's own read of the log, not for others
+		if item.Kind == SidecarApprovalKindProposal && item.Outcome == sidecar.SidecarProposalWaiting && 0 < len(item.ProposalId) && match(item) {
 			result.Value, result.Message = sidecarAuthorityPendingPrefix+hex.EncodeToString(item.ProposalId), item.Text
 			break
 		}
