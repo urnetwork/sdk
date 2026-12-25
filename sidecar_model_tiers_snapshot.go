@@ -57,8 +57,8 @@ const (
 // Why a company of a tier that is on isn't used (SidecarModelTierCompanyRow.OffId).
 const (
 	SidecarModelTierCompanyOffNone = ""
-	// the network is billed in the EEA or the UK, and who holds its machines isn't
-	// known
+	// who holds its machines isn't known, and nothing shows yet that this network may
+	// use such machines: it may be billed in the EEA or the UK
 	SidecarModelTierCompanyOffRegion = "region"
 )
 
