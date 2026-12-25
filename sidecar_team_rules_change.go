@@ -128,9 +128,20 @@ type SidecarTeamOwnSessions struct {
 	EditReasonId string `json:"edit_reason_id"`
 }
 
-// Settings that a save leaves out, since the one who signed them may not.
+// What of the Team's settings somebody changed (SidecarTeamLeftOut.RecordId).
+const (
+	SidecarTeamRecordServices = "service_settings"
+	SidecarTeamRecordVersions = "versioning_rules"
+	// the access rules, with all that belongs to them
+	SidecarTeamRecordPolicy = "policy.hujson"
+	// what Bridge does for the whole Team
+	SidecarTeamRecordBridge = "bridge/block"
+)
+
+// Settings that a save leaves out, since the one who signed or saved them may not
+// change them, or that it puts in force with its own.
 type SidecarTeamLeftOut struct {
-	// service_settings or versioning_rules
+	// a SidecarTeamRecord* value
 	RecordId string                    `json:"record_id"`
 	Signer   *SidecarTeamAccessSubject `json:"signer"`
 }
@@ -233,9 +244,12 @@ type SidecarTeamRulesChange struct {
 	StateId string `json:"state_id"`
 	// the rules that the save of a switch adds and takes out, as the policy writes
 	// them
-	Added   *StringList             `json:"added"`
-	Removed *StringList             `json:"removed"`
+	Added   *StringList `json:"added"`
+	Removed *StringList `json:"removed"`
+	// what others changed: LeftOut is dropped by the save, and Pending, which isn't in
+	// force yet, comes in force with it
 	LeftOut *SidecarTeamLeftOutList `json:"left_out"`
+	Pending *SidecarTeamLeftOutList `json:"pending"`
 	ErrorId string                  `json:"error_id"`
 	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value, "" where it is not known
 	PresenceId string `json:"presence_id"`
@@ -272,6 +286,7 @@ type sidecarTeamRulesPlan struct {
 	added   []string
 	removed []string
 	leftOut []sidecarTeamLeftOut
+	pending []sidecarTeamLeftOut
 	// names the plan at its save, "" where there is nothing to save
 	digest string
 	// this device can show the change and not save it
@@ -418,11 +433,15 @@ func (self *sidecarTeamAccessBook) subjects(memberIds []string, deviceIds []stri
 	return list, int64(len(memberIds) + len(deviceIds))
 }
 
+func (self *sidecarTeamAccessBook) leftOut(record sidecarTeamLeftOut) *SidecarTeamLeftOut {
+	return &SidecarTeamLeftOut{RecordId: record.record, Signer: self.subject(record.memberId, record.deviceId)}
+}
+
 // A change as it is drawn. book is nil where the policy isn't read.
 func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *SidecarTeamRulesChange {
 	shown := &SidecarTeamRulesChange{
 		Id: self.id, ChangeId: self.changeId, StateId: self.step, ErrorId: self.errorId, PresenceId: self.presenceId, Understood: self.understood, NeedsUnderstood: self.hard(), CanConfirm: self.canConfirm(),
-		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
+		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Pending: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
 		Gains: &SidecarTeamRulesEffectList{}, Loses: &SidecarTeamRulesEffectList{}, Warnings: &SidecarTeamRulesWarningList{}, People: &SidecarTeamRulesPersonList{},
 		Problems: &SidecarTeamRuleProblemList{}, Failed: &SidecarTeamRulesFailedCheckList{}, Departed: NewStringList(),
 	}
@@ -435,7 +454,10 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 	}
 	shown.Added, shown.Removed, shown.Departed = sidecarTeamAccessTexts(plan.added), sidecarTeamAccessTexts(plan.removed), sidecarTeamAccessTexts(plan.departed)
 	for _, record := range plan.leftOut {
-		shown.LeftOut.Add(&SidecarTeamLeftOut{RecordId: record.record, Signer: book.subject(record.memberId, record.deviceId)})
+		shown.LeftOut.Add(book.leftOut(record))
+	}
+	for _, record := range plan.pending {
+		shown.Pending.Add(book.leftOut(record))
 	}
 	for _, item := range plan.items {
 		shown.Items.Add(item)

@@ -67,7 +67,7 @@ func (self *sidecarTeamAccessPageSource) planOwnSessions(ctx context.Context, on
 	plan := &sidecarTeamRulesPlan{added: change.Added, removed: change.Removed}
 	if change.Save != nil {
 		plan.digest, plan.previewOnly = hex.EncodeToString(change.Save.Digest[:]), change.Save.PreviewOnly
-		plan.leftOut = sidecarTeamLeftOutOf(change.Save.LeftOut)
+		plan.leftOut, plan.pending = sidecarTeamLeftOutOf(change.Save.LeftOut), sidecarTeamLeftOutOf(change.Save.Pending)
 	}
 	return plan, nil
 }
