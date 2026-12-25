@@ -228,13 +228,15 @@ func TestSidecarCloudSignInEndsOverADaemon(t *testing.T) {
 		{name: "declined", err: &sidecar.CloudError{Code: sidecar.CloudCodeSignIn, Reason: "declined"}, want: SidecarCloudErrorSignIn},
 		{name: "replaced", err: &sidecar.CloudError{Code: sidecar.CloudCodeReplaced, Reason: "another"}, want: SidecarCloudErrorReplaced},
 		{name: "another member's", err: &sidecar.CloudError{Code: sidecar.CloudCodeOtherMember, Reason: "another member"}, want: SidecarCloudErrorOtherMember},
-		{name: "an older ur", err: &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}, want: SidecarErrorUnsupported},
 		{name: "a refused call", err: sidecar.ErrDaemonCloudSignInPersonOnly, want: SidecarCloudErrorRefused},
 	} {
 		daemon.set(func(ctx context.Context, call *sidecar.DaemonCall) (any, error) { return nil, c.err })
 		refused(c.name, source, c.want)
 	}
 	refused("nobody signed in", &sidecarCloudCoreSource{owner: owner}, SidecarCloudErrorOtherMember)
+	older, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), nil)
+	older.SetPageOpener(&testPageOpener{})
+	refused("an older ur", &sidecarCloudCoreSource{owner: older, memberId: source.memberId}, SidecarErrorUnsupported)
 	for _, address := range []string{"http://accounts.sdktest.example/", "https://sam@accounts.sdktest.example/", "file:///etc/hosts", ""} {
 		daemon.set(func(ctx context.Context, call *sidecar.DaemonCall) (any, error) {
 			call.Notify(sidecar.DaemonNotifyCloudSignInPage, &sidecar.DaemonCloudSignInPage{Url: address})

@@ -193,7 +193,9 @@ func (self *Api) networkTargetCurrent(target networkRenewalTarget) bool {
 func (self *Api) currentNetworkTarget(target networkRenewalTarget) (networkRenewalTarget, bool) {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	if target.byJwt == "" || target.generation != self.networkByJwtGeneration || target.store != self.networkByJwtStore {
+	// a session-only credential leaves its store without a new sign-in (settleStoredSignIn)
+	if target.byJwt == "" || target.generation != self.networkByJwtGeneration ||
+		(target.store != self.networkByJwtStore && !self.networkByJwtSessionOnly) {
 		return target, false
 	}
 	if target.byJwt == self.networkByJwt {

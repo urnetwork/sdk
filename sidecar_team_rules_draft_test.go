@@ -1,0 +1,430 @@
+//go:build !ios_extension && !sidecar_http && !js
+
+package sdk
+
+// sidecar_team_rules_draft_test.go -- the draft of the Team's access policy
+// (sidecar_team_rules_draft.go) through the two pages that share it: what each row
+// says, what is sent, what stands in its way, and what it costs with a thousand
+// rules.
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"testing"
+)
+
+// The policy of newTestTeamAccessSource as a present daemon has it, with a group
+// that is the Team's own.
+func newTestTeamRulesSource() *testTeamAccessSource {
+	source := newTestTeamAccessSource()
+	policy := source.policy
+	policy.emails[testTeamMemberId] = "ana@fleet.example"
+	policy.emails["member-ivy"] = "ivy@fleet.example"
+	policy.roles = append(policy.roles, &sidecarTeamAccessRole{key: "group:ops", kind: SidecarTeamAccessGroup, name: "ops", people: []*sidecarTeamAccessPerson{
+		{memberId: "member-ben", email: "Ben@fleet.example", inTeam: true, inForce: true},
+	}})
+	for i, rule := range policy.rules {
+		rule.text = fmt.Sprintf("{ rule %d }", i)
+	}
+	return source
+}
+
+func (self *testTeamRulesView) marks() []string {
+	marks := []string{}
+	for _, row := range self.rules.rows {
+		marks = append(marks, row.Key+" "+row.MarkId)
+	}
+	return marks
+}
+
+type testTeamGroupListener func()
+
+func (self testTeamGroupListener) TeamGroupChanged() {
+	self()
+}
+
+func openTestTeamGroupView(t *testing.T, ownerCtx context.Context, source *testTeamAccessSource, key string) *SidecarTeamGroupViewController {
+	t.Helper()
+	view := newSidecarTeamGroupViewController(ownerCtx, source, source, &testTeamMember{}, &source.drafts, key)
+	view.AddListener(testTeamGroupListener(func() {}))
+	view.Start()
+	sidecarViewSettle()
+	return view
+}
+
+func testTeamGroupPeople(snapshot *SidecarTeamGroupSnapshot) []string {
+	people := []string{}
+	for _, row := range snapshot.Rows.getAll() {
+		people = append(people, row.Key+" "+row.MarkId)
+	}
+	return people
+}
+
+// A rule is added, changed, moved and removed, each row says so, and all of it is
+// one change that names each rule by its text and is saved once.
+func TestSidecarTeamRulesDraftIsOneChange(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		if snapshot := view.GetSnapshot(); snapshot.EditReasonId != "" || snapshot.Draft.EditCount != 0 || snapshot.Editor != nil {
+			t.Fatalf("opened: %q, %+v", snapshot.EditReasonId, snapshot.Draft)
+		}
+
+		view.AddRule(SidecarTeamAccessRuleGrant)
+		sidecarViewSettle()
+		if editor := view.GetSnapshot().Editor; editor == nil || editor.CanKeep || editor.ChoiceFieldId != SidecarTeamRuleFieldFrom || editor.Choices.Len() == 0 {
+			t.Fatalf("a new rule is %+v", editor)
+		}
+		view.AddRulePart(SidecarTeamRuleFieldFrom, "group:ops")
+		view.AddRulePart(SidecarTeamRuleFieldTo, "tag:db")
+		view.SetRuleWay("dial", true)
+		view.AddRulePart(SidecarTeamRuleFieldPorts, "all of them")
+		sidecarViewSettle()
+		if editor := view.GetSnapshot().Editor; editor.Problem == nil || editor.Problem.FieldId != SidecarTeamRuleFieldPorts || editor.Ports.Len() != 0 || !editor.CanKeep {
+			t.Fatalf("a port that is none: %+v, %+v", editor, editor.Problem)
+		}
+		view.AddRulePart(SidecarTeamRuleFieldPorts, "tcp:22")
+		view.KeepRule()
+		view.EditRule("rule-admin")
+		view.SetRuleNote("for the night shift")
+		view.KeepRule()
+		view.RemoveRule("rule-own")
+		view.MoveRuleUp("draft:1")
+		sidecarViewSettle()
+		if marks, want := view.marks(), []string{"rule-own removed", "rule-admin changed", "draft:1 added", "rule-db ", "rule-ask "}; !slices.Equal(marks, want) {
+			t.Fatalf("the rows are %q, want %q", marks, want)
+		}
+		snapshot := view.GetSnapshot()
+		if snapshot.Editor != nil || snapshot.Draft.EditCount != 3 || snapshot.Draft.ReviewReasonId != "" || view.rules.rows[1].Note != "for the night shift" || len(source.planned) != 0 {
+			t.Fatalf("the draft is %+v, planned %d times", snapshot.Draft, len(source.planned))
+		}
+
+		view.Review()
+		sidecarViewSettle()
+		change := view.GetSnapshot().Change
+		if change == nil || change.StateId != SidecarTeamRulesStepConfirm || change.ChangeId != SidecarTeamRulesEdits || !change.CanConfirm {
+			t.Fatalf("the change is %+v", change)
+		}
+		editing, err := sidecarTeamRulesEditingOf(source.planned[0].edits, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent := []string{}
+		for _, edit := range editing.Edits {
+			line := edit.Act
+			if edit.At != nil {
+				line += fmt.Sprintf(" at %q added %d", edit.At.Text, edit.At.Added)
+			}
+			if edit.After != nil {
+				line += fmt.Sprintf(" after %q", edit.After.Text)
+			}
+			sent = append(sent, line)
+		}
+		want := []string{"rule_add", `rule_set at "{ rule 1 }" added 0`, `rule_move at "" added 1 after "{ rule 1 }"`, `rule_remove at "{ rule 0 }" added 0`}
+		if !slices.Equal(sent, want) {
+			t.Errorf("sent %q, want %q", sent, want)
+		}
+		view.ConfirmChange(change.Id)
+		view.ConfirmChange(change.Id)
+		sidecarViewSettle()
+		if snapshot = view.GetSnapshot(); !slices.Equal(source.saved, []string{"rules"}) || snapshot.Change.StateId != SidecarTeamRulesStepDone || snapshot.Draft.EditCount != 0 {
+			t.Errorf("saved %q: %+v, the draft %+v", source.saved, snapshot.Change, snapshot.Draft)
+		}
+	})
+}
+
+// What takes itself back leaves no draft: an edit to what the policy says, a move
+// there and back, a rule that was added and removed, and each undo.
+func TestSidecarTeamRulesDraftTakesBack(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		for name, act := range map[string]func(){
+			"a note there and back": func() {
+				for _, note := range []string{"new", ""} {
+					view.EditRule("rule-admin")
+					view.SetRuleNote(note)
+					view.KeepRule()
+				}
+			},
+			"a move there and back": func() {
+				view.MoveRuleDown("rule-own")
+				view.MoveRuleUp("rule-own")
+			},
+			"a removal undone": func() {
+				view.RemoveRule("rule-db")
+				view.UndoRule("rule-db")
+			},
+			"everything thrown away": func() {
+				view.RemoveRule("rule-db")
+				view.MoveRule("rule-admin", "")
+				view.DiscardDraft()
+			},
+			"a rule below another list's": func() { view.MoveRule("rule-own", "rule-ask") },
+		} {
+			act()
+			sidecarViewSettle()
+			if snapshot := view.GetSnapshot(); snapshot.Draft.EditCount != 0 || view.current().draft != nil {
+				t.Errorf("%s: %+v, %q", name, snapshot.Draft, view.marks())
+			}
+			if marks, want := view.marks(), []string{"rule-own ", "rule-admin ", "rule-db ", "rule-ask "}; !slices.Equal(marks, want) {
+				t.Errorf("%s: the rows are %q", name, marks)
+			}
+			view.DiscardDraft()
+			sidecarViewSettle()
+		}
+	})
+}
+
+// Somebody else changes a rule that the draft changes: the person's wish stands
+// beside it, nothing can be reviewed, and they keep it as a rule of its own or take
+// it back. An editor that is open says so too.
+func TestSidecarTeamRulesDraftMeetsAnothersSave(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.EditRule("rule-admin")
+		view.SetRuleNote("mine")
+		view.KeepRule()
+		view.RemoveRule("rule-db")
+		view.EditRule("rule-admin")
+		sidecarViewSettle()
+		source.save(func(policy *sidecarTeamAccess) {
+			policy.rules = slices.Clone(policy.rules)
+			for _, i := range []int{1, 2} {
+				theirs := *policy.rules[i]
+				theirs.text, theirs.note = theirs.text+" theirs", "theirs"
+				policy.rules[i] = &theirs
+			}
+		})
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.Editor == nil || !snapshot.Editor.ChangedMeanwhile {
+			t.Errorf("the open rule is %+v", snapshot.Editor)
+		}
+		view.CloseRule()
+		sidecarViewSettle()
+		if marks, want := view.marks(), []string{"rule-own ", "draft:1 conflict", "draft:2 conflict", "rule-admin ", "rule-db ", "rule-ask "}; !slices.Equal(marks, want) {
+			t.Fatalf("the rows are %q, want %q", marks, want)
+		}
+		if mine, gone := view.rules.rows[1], view.rules.rows[2]; mine.WantedId != SidecarTeamRulesMarkChanged || mine.Note != "mine" || gone.WantedId != SidecarTeamRulesMarkRemoved || gone.Ports.Get(0) != "tcp:5432" {
+			t.Errorf("the conflicts are %+v and %+v", mine, gone)
+		}
+		if snapshot = view.GetSnapshot(); snapshot.Draft.ConflictCount != 2 || snapshot.Draft.ReviewReasonId != SidecarTeamRulesMarkConflict {
+			t.Errorf("the draft is %+v", snapshot.Draft)
+		}
+		view.Review()
+		sidecarViewSettle()
+		if view.GetSnapshot().Change != nil || len(source.planned) != 0 {
+			t.Error("a conflict was reviewed")
+		}
+		view.KeepConflict("draft:2")
+		view.UndoRule("draft:2")
+		view.KeepConflict("draft:1")
+		sidecarViewSettle()
+		if marks, want := view.marks(), []string{"rule-own ", "rule-admin ", "rule-db ", "draft:3 added", "rule-ask "}; !slices.Equal(marks, want) {
+			t.Errorf("the rows are %q, want %q", marks, want)
+		}
+	})
+}
+
+// A group's people and the rules are one draft, which another page shows at once and
+// a page that opens later takes up; only people of the Team are added.
+func TestSidecarTeamGroupSharesTheDraft(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		rules := openTestTeamRulesView(t, ownerCtx, source)
+		group := openTestTeamGroupView(t, ownerCtx, source, "group:ops")
+		rules.RemoveRule("rule-db")
+		group.AddPerson("stranger@elsewhere.example")
+		sidecarViewSettle()
+		if snapshot := group.GetSnapshot(); snapshot.Problem == nil || snapshot.Problem.ReasonId != SidecarTeamRuleProblemPerson || snapshot.Draft.EditCount != 1 {
+			t.Errorf("a stranger: %+v, the draft %+v", snapshot.Problem, snapshot.Draft)
+		}
+		group.AddPerson(" Ivy@Fleet.example ")
+		group.RemovePerson("ben@fleet.example")
+		sidecarViewSettle()
+		snapshot := group.GetSnapshot()
+		if people := testTeamGroupPeople(snapshot); !slices.Equal(people, []string{"ben@fleet.example removed", "ivy@fleet.example added"}) || snapshot.Problem != nil {
+			t.Errorf("the people are %q", people)
+		}
+		if own, other := snapshot.Draft.EditCount, rules.GetSnapshot().Draft.EditCount; own != 3 || other != 3 {
+			t.Errorf("the pages count %d and %d edits", own, other)
+		}
+		group.Review()
+		sidecarViewSettle()
+		if change := group.GetSnapshot().Change; change == nil || change.ChangeId != SidecarTeamRulesEdits || len(source.planned[0].edits) != 3 || source.planned[0].members["ivy@fleet.example"] != "member-ivy" {
+			t.Errorf("the change is %+v of %+v", change, source.planned)
+		}
+
+		later := openTestTeamRulesView(t, ownerCtx, source)
+		if count := later.GetSnapshot().Draft.EditCount; count != 3 {
+			t.Errorf("a page that opens later counts %d", count)
+		}
+		later.DiscardDraft()
+		sidecarViewSettle()
+		if people := testTeamGroupPeople(group.GetSnapshot()); !slices.Equal(people, []string{"ben@fleet.example "}) || rules.GetSnapshot().Draft.EditCount != 0 {
+			t.Errorf("after it was thrown away the people are %q", people)
+		}
+
+		// an identity provider's group is shown, and nobody changes it here
+		kept := openTestTeamGroupView(t, ownerCtx, source, "group:design")
+		kept.AddPerson("ivy@fleet.example")
+		sidecarViewSettle()
+		if snapshot := kept.GetSnapshot(); snapshot.EditReasonId != SidecarTeamRuleProblemDirectory || snapshot.Draft.EditCount != 0 || snapshot.Rows.Len() != 3 {
+			t.Errorf("a provider's group: %q, %+v", snapshot.EditReasonId, snapshot.Draft)
+		}
+	})
+}
+
+// A policy that can't be saved as it would be says why, and each repair is an edit
+// of the draft that works the change out again. A hard warning waits for its yes.
+func TestSidecarTeamRulesBlockedChange(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		source.rulesPlanOf = func(edits []*sidecarTeamRulesEdit) (*sidecarTeamRulesPlan, error) {
+			has := func(act string) bool {
+				return slices.ContainsFunc(edits, func(edit *sidecarTeamRulesEdit) bool { return edit.act == act })
+			}
+			plan := &sidecarTeamRulesPlan{warnings: []*sidecarTeamRulesPlanWarning{{id: SidecarTeamRulesWarnYou, hard: true, memberIds: []string{testTeamMemberId}}}}
+			switch {
+			case !has(sidecarTeamRulesEditPersonDrop):
+				plan.departed = []string{"gone@fleet.example"}
+			case !has(sidecarTeamRulesEditCheckRemove):
+				plan.failed = []*sidecarTeamRulesPlanFailed{{at: sidecarTeamRuleAt{text: "{ a test }"}, list: "accept", asker: "group:ops", check: "tag:db#dial"}}
+			default:
+				plan.digest = "repaired"
+			}
+			return plan, nil
+		}
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.RemoveRule("rule-db")
+		view.Review()
+		sidecarViewSettle()
+		change := view.GetSnapshot().Change
+		if change.StateId != SidecarTeamRulesStepBlocked || change.CanConfirm || change.Departed.Len() != 1 {
+			t.Fatalf("with somebody who left: %+v", change)
+		}
+		view.DropDeparted(change.Id)
+		sidecarViewSettle()
+		if change = view.GetSnapshot().Change; change.StateId != SidecarTeamRulesStepBlocked || change.Failed.Len() != 1 || !change.Failed.Get(0).WantsAllowed {
+			t.Fatalf("with a test that fails: %+v", change)
+		}
+		view.RemoveCheck(change.Id, change.Failed.Get(0).Key)
+		sidecarViewSettle()
+		change = view.GetSnapshot().Change
+		if change.StateId != SidecarTeamRulesStepConfirm || !change.NeedsUnderstood || change.CanConfirm || !change.Warnings.Get(0).Subjects.Get(0).Me || view.GetSnapshot().Draft.EditCount != 3 {
+			t.Fatalf("repaired: %+v", change)
+		}
+		view.ConfirmChange(change.Id)
+		sidecarViewSettle()
+		if len(source.saved) != 0 {
+			t.Fatal("a hard warning was saved without its yes")
+		}
+		view.SetChangeUnderstood(change.Id, true)
+		view.ConfirmChange(change.Id)
+		sidecarViewSettle()
+		if !slices.Equal(source.saved, []string{"repaired"}) {
+			t.Errorf("saved %q", source.saved)
+		}
+	})
+}
+
+// Offline a person drafts and reviews nothing; a role that may not, and a Team with
+// no policy of its own, draft nothing; and that Team takes its first policy.
+func TestSidecarTeamRulesWhoDrafts(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.offline = true }, false)
+		view.RemoveRule("rule-db")
+		view.Review()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.EditReasonId != "" || snapshot.Draft.EditCount != 1 || snapshot.Draft.ReviewReasonId != SidecarTeamNotOffline || snapshot.Change != nil {
+			t.Errorf("offline: %q, %+v, %+v", snapshot.EditReasonId, snapshot.Draft, snapshot.Change)
+		}
+		source.move(func(facts *sidecarTeamFacts) {
+			facts.standing.offline, facts.standing.role = false, SidecarTeamRoleItAdmin
+		}, false)
+		sidecarViewSettle()
+		view.RemoveRule("rule-own")
+		view.Review()
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.EditReasonId != SidecarTeamNotRole || snapshot.Draft.EditCount != 1 || snapshot.Change != nil {
+			t.Errorf("an IT admin: %q, %+v", snapshot.EditReasonId, snapshot.Draft)
+		}
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleOwner }, false)
+		source.save(func(policy *sidecarTeamAccess) { policy.hasDocument = false })
+		sidecarViewSettle()
+		view.DiscardDraft()
+		view.AddRule(SidecarTeamAccessRuleGrant)
+		view.StartPolicy()
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.EditReasonId != SidecarTeamRulesNoPolicy || snapshot.Editor != nil || snapshot.Change == nil || snapshot.Change.ChangeId != SidecarTeamRulesStart ||
+			len(source.planned) != 1 || source.planned[0].edits[0].act != sidecarTeamRulesEditStart {
+			t.Errorf("no policy: %q, %+v, planned %d", snapshot.EditReasonId, snapshot.Change, len(source.planned))
+		}
+	})
+}
+
+// The filter by a role falls when the policy has the role no more, so the page never
+// says that a Team without the role has no rules.
+func TestSidecarTeamRulesForgetsARoleThatIsGone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		view.SetRole("group:design")
+		sidecarViewSettle()
+		if len(view.shown()) != 2 {
+			t.Fatalf("of the group it shows %q", view.shown())
+		}
+		source.save(func(policy *sidecarTeamAccess) {
+			policy.roles = slices.DeleteFunc(slices.Clone(policy.roles), func(role *sidecarTeamAccessRole) bool { return role.key == "group:design" })
+		})
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Role != nil || len(view.shown()) != 4 {
+			t.Errorf("without the group: %+v, %q", snapshot.Role, view.shown())
+		}
+	})
+}
+
+// A thousand rules and five hundred people: the page opens in one read with a window
+// of rows, an edit sends the rows that it changed and asks nobody, and so does a
+// letter typed into the choices.
+func TestSidecarTeamRulesOfAThousandRules(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamRulesSource()
+		policy := source.policy
+		for i := range 500 {
+			policy.emails[fmt.Sprintf("member-%d", i)] = fmt.Sprintf("person-%03d@fleet.example", i)
+		}
+		for i := range 1000 {
+			policy.rules = append(policy.rules, &sidecarTeamAccessRule{
+				id: fmt.Sprintf("rule-%d", i), kind: SidecarTeamAccessRuleGrant, number: int64(i + 4), text: fmt.Sprintf("{ many %d }", i),
+				from: []string{"group:ops"}, to: []string{"tag:db"}, allow: []string{"dial"}, ports: []string{fmt.Sprintf("tcp:%d", i+1)},
+			})
+		}
+		view := openTestTeamRulesView(t, ownerCtx, source)
+		if len(view.rules.rows) != sidecarTeamAccessPageRowCount || source.readCount != 1 {
+			t.Fatalf("opened with %d rows in %d reads", len(view.rules.rows), source.readCount)
+		}
+		version := view.GetSnapshot().Version
+		view.RemoveRule("rule-3")
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshotSince(version); snapshot.Rows.Len() != 1 || snapshot.Draft.EditCount != 1 {
+			t.Errorf("a removal sends %d rows", snapshot.Rows.Len())
+		}
+		version = view.GetSnapshot().Version
+		view.AddRule(SidecarTeamAccessRuleGrant)
+		view.SetRuleChoices(SidecarTeamRuleFieldFrom, "person-4")
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshotSince(version); snapshot.Rows.Len() != 0 || snapshot.Editor.Choices.Len() != sidecarTeamAccessChoiceCount || !snapshot.Editor.MoreChoices {
+			t.Errorf("typing sends %d rows and %d choices", snapshot.Rows.Len(), snapshot.Editor.Choices.Len())
+		}
+		if source.readCount != 1 || len(source.planned) != 0 {
+			t.Errorf("%d reads and %d plans for edits", source.readCount, len(source.planned))
+		}
+	})
+}

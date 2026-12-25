@@ -208,6 +208,87 @@ func TestSidecarViewMemberKeepsThroughARenewal(t *testing.T) {
 	requireViewMember(t, member, false, "renewed again")
 }
 
+// Where the account's sign-in is not kept over a restart, the person is the one whose client this device is. What comes
+// and goes beside the client ends no view, and another person's sign-in does.
+func TestSidecarViewMemberGoesByTheDevicesClient(t *testing.T) {
+	clientJwt := credentialTestClientJwt(t, credentialTestNetworkId, "device")
+	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
+	otherUserId := NewId().String()
+	otherJwt := credentialTestJwt(t, map[string]any{"network_id": credentialTestNetworkId, "user_id": otherUserId})
+	otherClientJwt := credentialTestJwt(t, map[string]any{
+		"network_id": credentialTestNetworkId, "user_id": otherUserId,
+		"client_id": credentialTestClientId, "device_id": credentialTestDeviceId,
+	})
+	keptBy := func(clientJwt string) *LocalState {
+		store := newTestSealedLocalState(t, t.TempDir(), nil, true)
+		if err := store.SetByClientJwt(clientJwt); err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	started := func() (*testViewMember, *LocalState) {
+		world, store := newTestViewMember(t), keptBy(clientJwt)
+		world.api.SetByJwt("")
+		world.api.restoreAuthorization(store)
+		return world, store
+	}
+
+	world, store := started()
+	member := world.open()
+	requireViewMember(t, member, true, "by the client")
+	// it administers nothing
+	if may, err := sidecarMayStartNetwork(t.Context(), world.api); may || err == nil {
+		t.Fatalf("a client may start the network: %t, %v", may, err)
+	}
+	if outcome := world.api.keepAccountSignIn(otherJwt, store); outcome != AccountSignInOtherAccount {
+		t.Fatalf("another person's sign-in: %s", outcome)
+	}
+	requireViewMember(t, member, true, "with another person's sign-in refused")
+	if outcome := world.api.keepAccountSignIn(networkJwt, store); outcome != AccountSignInKept {
+		t.Fatalf("the person's sign-in: %s", outcome)
+	}
+	requireViewMember(t, member, true, "with the account's sign-in")
+	owner := installTestDeviceByJwt(t, world.api, store, clientJwt, store.GetInstanceId())
+	requireViewMember(t, member, true, "with a device")
+	world.api.closeDeviceOwner(owner)
+	requireViewMember(t, member, true, "between two runs of the device")
+
+	ends := map[string]func(world *testViewMember, store *LocalState){
+		"another person's sign-in": func(world *testViewMember, _ *LocalState) {
+			world.api.SetByJwt(otherJwt)
+		},
+		"another person's client": func(world *testViewMember, _ *LocalState) {
+			world.api.restoreAuthorization(keptBy(otherClientJwt))
+		},
+		"another person's device": func(world *testViewMember, _ *LocalState) {
+			other := keptBy(otherClientJwt)
+			installTestDeviceByJwt(t, world.api, other, otherClientJwt, other.GetInstanceId())
+		},
+		"a sign-out": func(world *testViewMember, _ *LocalState) {
+			world.api.SetByJwt("")
+		},
+		"a sign-out that the store alone has seen": func(_ *testViewMember, store *LocalState) {
+			if err := store.Logout(); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a refused client": func(world *testViewMember, _ *LocalState) {
+			world.api.rejectByJwt(world.api.GetByJwt(), "")
+		},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			world, store := started()
+			member := world.open()
+			requireViewMember(t, member, true, "by the client")
+			end(world, store)
+			requireViewMember(t, member, false, name)
+			world.api.restoreAuthorization(keptBy(clientJwt))
+			requireViewMember(t, member, false, "signed in again")
+		})
+	}
+}
+
 func TestSidecarViewMemberEndsWithItsEnrollment(t *testing.T) {
 	ends := map[string]func(enrollment *sidecarViewEnrollment) bool{
 		"lost": func(enrollment *sidecarViewEnrollment) bool {

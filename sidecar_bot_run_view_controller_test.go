@@ -419,9 +419,10 @@ func TestSidecarBotRunKeepsWhatWasNotTaken(t *testing.T) {
 		}
 		// a cause that the apps have words for has an id: what the core says is for a log
 		for failedId, err := range map[string]error{
-			SidecarBotFailedNotReady: fmt.Errorf("%w: no config follower", sidecar.ErrHarnessConfigUnavailable),
-			SidecarBotFailedNoVault:  sidecar.ErrHarnessConfigNoVault,
-			"":                       errors.New("no credit"),
+			SidecarBotFailedNotReady:  fmt.Errorf("%w: no config follower", sidecar.ErrHarnessConfigUnavailable),
+			SidecarBotFailedNoVault:   sidecar.ErrHarnessConfigNoVault,
+			SidecarBotFailedPickModel: sidecar.ErrInferPickRequired,
+			"":                        errors.New("no credit"),
 		} {
 			screen.source.set(func(source *testBotRunSource) { source.errs["start"] = err })
 			screen.Send()

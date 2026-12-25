@@ -81,7 +81,10 @@ const (
 	SidecarSetUpErrorOffline  = "offline"
 	// a new sign-in is needed
 	SidecarSetUpErrorSignIn = "sign_in"
-	SidecarSetUpErrorFailed = "failed"
+	// a URnetwork app or browser extension on this computer keeps the account's sign-in where other programs read it: the
+	// person updates it, and then this works
+	SidecarSetUpErrorHostStore = "host_store"
+	SidecarSetUpErrorFailed    = "failed"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -589,6 +592,8 @@ func sidecarSetUpFailureOf(err error) string {
 		return failure.id
 	case errors.Is(err, sidecar.ErrSidecarActPresence):
 		return SidecarSetUpErrorPresence
+	case sidecarHostStoreRefused(err):
+		return SidecarSetUpErrorHostStore
 	case errors.Is(err, sidecar.ErrSidecarEnrollNotAdminRefused), errors.Is(err, sidecar.ErrSidecarOtherMember), errors.Is(err, sidecar.ErrSidecarNetworkStartStore):
 		return SidecarSetUpErrorFailed
 	}

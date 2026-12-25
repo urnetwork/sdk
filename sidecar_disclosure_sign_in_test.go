@@ -27,6 +27,34 @@ func TestDisclosureSignInRefusesSameCredentialAfterRelogin(t *testing.T) {
 	}
 }
 
+// Where the account's sign-in is not kept over a restart, a review opens for the person whose client this device is.
+func TestDisclosureSignInGoesByTheDevicesClient(t *testing.T) {
+	world := newTestTeamPageRead(t)
+	networkId := teamTestSidecarId(t, credentialTestNetworkId)
+	memberId := teamTestSidecarId(t, teamTestMemberId)
+	store := newTestSealedLocalState(t, t.TempDir(), nil, true)
+	if err := store.SetByClientJwt(credentialTestJwt(t, map[string]any{
+		"network_id": credentialTestNetworkId, "user_id": credentialTestUserId, "member_id": teamTestMemberId,
+		"client_id": credentialTestClientId, "device_id": credentialTestDeviceId,
+	})); err != nil {
+		t.Fatal(err)
+	}
+	world.api.SetByJwt("")
+	world.api.restoreAuthorization(store)
+	core := world.owner.Core()
+	if captureSidecarDisclosureSignIn(world.owner, core, world.api, networkId, networkId) != nil {
+		t.Fatal("a different member acquired the client's sign-in")
+	}
+	signIn := captureSidecarDisclosureSignIn(world.owner, core, world.api, networkId, memberId)
+	if signIn == nil || !signIn.current() {
+		t.Fatal("no review opened by the client")
+	}
+	world.api.SetByJwt(world.jwt)
+	if signIn.current() {
+		t.Fatal("a new sign-in kept the review of the one before")
+	}
+}
+
 // Only the opening network and member may use the app's sign-in to start a disclosure review.
 func TestDisclosureSignInRefusesOtherNetworkAndMember(t *testing.T) {
 	world := newTestTeamPageRead(t)

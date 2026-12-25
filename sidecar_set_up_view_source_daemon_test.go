@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -245,5 +246,20 @@ func TestSidecarSetUpOverUrReadsTheRow(t *testing.T) {
 			t.Fatal(err)
 		}
 		connect.AssertEqual(t, *opening, check.want)
+	}
+}
+
+// A computer with an app or a browser extension that keeps a readable sign-in says so: the person updates it, and no
+// connection is blamed. The core's own refusal and the daemon's answer read alike.
+func TestSidecarSetUpBesideAReadableSignIn(t *testing.T) {
+	own := &sidecar.SidecarHostCredentialStoreError{Stores: []sidecar.SidecarHostCredentialStore{{Kind: "extension", Browser: "Firefox"}}}
+	overUr := &sidecarControlError{Message: own.Error(), Reason: sidecar.SidecarHostCredentialStoreRefused}
+	for name, err := range map[string]error{"here": own, "over ur": sidecarRemoteKnown(overUr, sidecarNetworkStartDaemonErrs...)} {
+		if id := sidecarSetUpFailureOf(fmt.Errorf("synthetic: %w", err)); id != SidecarSetUpErrorHostStore {
+			t.Errorf("%s: the page says %q", name, id)
+		}
+		if result := sidecarResultOf("", err); result.Ok || result.Code != SidecarErrorHostStore || !strings.Contains(result.Message, "Firefox") {
+			t.Errorf("%s: the result is %+v", name, result)
+		}
 	}
 }

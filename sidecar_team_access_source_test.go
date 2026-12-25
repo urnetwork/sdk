@@ -170,7 +170,9 @@ type testTeamAccessCore struct {
 	access *sidecar.TeamAccess
 	answer *sidecar.TeamAccessAnswer
 	plan   *sidecarControlTeamSessionsPlanReply
-	err    error
+	// what a plan of edits answers
+	rulesPlan *sidecar.AclPolicyEditPlan
+	err       error
 }
 
 func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*sidecarControlTeamSessionsPlanReply, error) {
@@ -178,6 +180,14 @@ func (self *testTeamAccessCore) planOwnSessions(ctx context.Context, on bool) (*
 }
 
 func (self *testTeamAccessCore) saveOwnSessions(ctx context.Context, on bool, digest string) error {
+	return self.err
+}
+
+func (self *testTeamAccessCore) planRules(ctx context.Context, editing *sidecar.AclPolicyEditing) (*sidecar.AclPolicyEditPlan, error) {
+	return self.rulesPlan, self.err
+}
+
+func (self *testTeamAccessCore) saveRules(ctx context.Context, editing *sidecar.AclPolicyEditing, digest string) error {
 	return self.err
 }
 

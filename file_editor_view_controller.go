@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 // One controller owns one screen and one enrollment. A single worker
 // orders open, draft, save and leave. Fast local edits never wait on I/O.
@@ -54,7 +54,10 @@ type FileEditorViewController struct {
 	editor    fileViewEditor
 	queue     []fileViewWork
 	version   int64
-	listeners []*fileViewSubscription
+	// the version that the text of textOf came with
+	textVersion int64
+	textOf      int64
+	listeners   []*fileViewSubscription
 }
 
 // Bound to the owner lifetime. The native host attaches before Start.
@@ -141,6 +144,9 @@ func (self *FileEditorViewController) GetSnapshot() *FileEditorSnapshot {
 // Called with the lock held. All listeners share the same current version.
 func (self *FileEditorViewController) publish() {
 	self.version++
+	if self.textOf != self.editor.textRevision {
+		self.textOf, self.textVersion = self.editor.textRevision, self.version
+	}
 	select {
 	case self.change <- struct{}{}:
 	default:

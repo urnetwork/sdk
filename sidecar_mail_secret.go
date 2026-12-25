@@ -110,9 +110,9 @@ func (self *SidecarMail) LostNetwork(api *Api) *SidecarLostNetwork {
 	if api == nil {
 		return lost
 	}
-	credential := api.networkCredential()
-	if person, ok := sidecarViewPersonOf(credential); ok && person.networkId == *networkId {
-		claims, _ := unverifiedCredentialClaims(credential)
+	signedIn := api.signedIn()
+	if person, ok := signedIn.person(); ok && person.networkId == *networkId {
+		claims, _ := unverifiedCredentialClaims(signedIn.byJwt)
 		name, _ := claims["network_name"].(string)
 		if lost.Name = sidecarViewLine(name); lost.Name == "" {
 			lost.Name = networkId.String()

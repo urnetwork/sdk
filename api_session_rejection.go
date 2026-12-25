@@ -305,6 +305,7 @@ func (self *Api) endNetworkCredentialWithCheck(target networkRenewalTarget, caus
 		self.rejectedByJwt = self.byJwt
 		self.authLogoutCause = cause
 		self.setByJwtWithLock("")
+		self.endClientSignInWithLock()
 		self.deviceAuthGeneration++
 		self.authLogoutGeneration = self.deviceAuthGeneration
 		logoutGeneration = self.authLogoutGeneration

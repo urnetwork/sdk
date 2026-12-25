@@ -72,6 +72,9 @@ type Sidecar struct {
 	listeners map[int]SidecarEventListener
 	nextId    int
 	closed    bool
+
+	// what each member changed in the Team's access policy and has not saved (sidecar_team_rules_draft.go)
+	teamRulesDrafts sidecarTeamRulesDrafts
 }
 
 // What a test adjusts in a js Sidecar. Production passes the zero value.

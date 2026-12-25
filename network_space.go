@@ -2294,6 +2294,10 @@ func newNetworkSpaceManagerWithContextAndOptions(ctx context.Context, storagePat
 		activeNetworkSpaceChangeListeners: connect.NewCallbackList[ActiveNetworkSpaceChangeListener](),
 	}
 	networkSpaceManager.load()
+	if localStateSealer != nil {
+		// the spaces in use were sealed as they were read
+		networkSpaceManager.endUnusedSignIns()
+	}
 	return networkSpaceManager
 }
 
@@ -2774,6 +2778,9 @@ func (self *NetworkSpaceManager) updateNetworkSpace(key *NetworkSpaceKey, callba
 	}
 	if previousNetworkSpace != nil {
 		self.closeReplacedNetworkSpace(previousNetworkSpace)
+	}
+	if copyValues.SessionOnlyNetworkCredential {
+		self.endUnusedSignIns()
 	}
 	self.store()
 	self.networkSpacesChanged()

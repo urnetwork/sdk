@@ -175,6 +175,17 @@ func TestSidecarRecoveryEntryDoesNotDiscloseBindingExistence(t *testing.T) {
 	}
 }
 
+// A removed device is told so, and not to try again, by its own core and over a daemon.
+func TestSidecarRecoveryOnARemovedDeviceSaysSo(t *testing.T) {
+	pending := &sidecar.SidecarRecovery{Phase: sidecar.SidecarRecoveryPending, StatementId: make([]byte, 32)}
+	overDaemon := sidecarRemoteKnown(&sidecarControlError{Message: sidecar.ErrSidecarRevoked.Error()}, sidecarRecoveryDaemonErrs...)
+	for _, err := range []error{sidecar.ErrSidecarRevoked, overDaemon} {
+		if result := sidecarAppRecoveryResult(pending, err); result.Ok || result.Code != SidecarCodeRecoveryRemoved {
+			t.Fatalf("a removed device: %+v", result)
+		}
+	}
+}
+
 func assertSidecarRecoveryNoPhrase(t *testing.T, result *SidecarRecoveryResult, input []byte) {
 	t.Helper()
 	wire, err := json.Marshal(result)
