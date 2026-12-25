@@ -104,7 +104,7 @@ func (self *sidecarTeamAccessPageSource) planRules(ctx context.Context, edits []
 	if err != nil {
 		return nil, sidecarTeamRulesError(err)
 	}
-	return sidecarTeamRulesPlanOf(read), nil
+	return sidecarTeamRulesPlanOf(read, edits), nil
 }
 
 // See sidecarTeamRulesWriter.
