@@ -30,6 +30,8 @@ type testMailRules struct {
 	// it was done, and its answer was lost
 	made    bool
 	waiting time.Duration
+	// another page begins a preview after each of this one's
+	isReplaced bool
 
 	reads    int
 	previews []string
@@ -81,8 +83,12 @@ func (self *testMailRules) readMailRulePreview(ctx context.Context, ruleId strin
 	} else {
 		self.checked += 1
 	}
+	review = fmt.Sprintf("r%d", self.reviews)
+	if self.isReplaced {
+		self.reviews += 1
+	}
 	return &sidecarDeskMailRulePreview{
-		review: fmt.Sprintf("r%d", self.reviews), lists: slices.Clone(self.lists[:self.checked]), checkedCount: self.checked, toCheckCount: len(self.lists),
+		review: review, lists: slices.Clone(self.lists[:self.checked]), checkedCount: self.checked, toCheckCount: len(self.lists),
 		done: self.checked == len(self.lists),
 	}, nil
 }
@@ -348,6 +354,30 @@ func TestMailRulesPreviewGoesOn(t *testing.T) {
 		sidecarViewSettle()
 		if !view.GetSnapshot().Rules.Get(0).On {
 			t.Fatal("it is off")
+		}
+	})
+}
+
+// Another page's preview takes this one's place each time: it says that it failed after a few, and "Try again" reads it.
+func TestMailRulesPreviewDoesNotBeginForEver(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		rules := newTestMailRules()
+		rules.isReplaced = true
+		view := openTestMailRules(ctx, rules)
+		view.Preview(SidecarMailRuleUnopenedLists)
+		sidecarViewSettle()
+		preview := view.GetSnapshot().Preview
+		if preview == nil || preview.Read.State != SidecarReadFailed || !preview.Read.CanRetry || preview.CanTurnOn {
+			t.Fatalf("replaced again and again it is %+v", preview)
+		}
+		if previews := testMailHeld(rules, &rules.previews); len(previews) != 2*(1+sidecarMailRulePreviewAgainMaxCount) {
+			t.Fatalf("it asked %q", previews)
+		}
+		rules.do(func() { rules.isReplaced = false })
+		view.Refresh()
+		sidecarViewSettle()
+		if preview := view.GetSnapshot().Preview; preview == nil || preview.Rows.Len() != 3 || !preview.CanTurnOn {
+			t.Fatalf("tried again it is %+v", preview)
 		}
 	})
 }

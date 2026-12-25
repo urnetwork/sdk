@@ -1536,6 +1536,8 @@ export interface SidecarBurnerHomeSnapshot {
   receiver: SidecarMailReceiver | null;
   indexer: string;
   indexer_ask: string;
+  turned_off: boolean;
+  starts_at_millis: number;
   storage_full: boolean;
   rules: SidecarMailRules | null;
   create: SidecarAddressForm | null;
@@ -2421,11 +2423,15 @@ export interface SidecarMailRecordsSnapshot {
   read: SidecarReadState | null;
   mail_state: string;
   can_turn_on: boolean;
+  turned_off: boolean;
+  can_turn_off: boolean;
+  own_domains: string[] | null;
   unfinished: SidecarMailUnfinished | null;
   here_state: string;
   can_turn_off_here: boolean;
   can_turn_on_here: boolean;
   others: string;
+  starts_at_millis: number;
   indexer: string;
   receiver: SidecarMailReceiver | null;
   checking: boolean;
@@ -4285,6 +4291,7 @@ export interface SidecarTemplate {
   when: SidecarProgramScheduleForm | null;
   task: string;
   can_draft: boolean;
+  can_teach: boolean;
   sha256: string;
 }
 
@@ -4331,6 +4338,7 @@ export interface SidecarTemplatePlan {
   draft_model: string;
   draft_label: string;
   draft_nano_usd: number;
+  teach: SidecarTemplateTeachPlan | null;
   run_budget_nano_usd: number;
   month_budget_nano_usd: number;
   sha256: string;
@@ -4407,6 +4415,7 @@ export interface SidecarTemplateEffect {
   wording_spread: number;
   margin: number;
   minimum_points: number;
+  clearer_description: boolean;
 }
 
 export interface SidecarTemplateScore {
@@ -4416,9 +4425,11 @@ export interface SidecarTemplateScore {
   has_per_pass: boolean;
   nano_usd_per_pass: number;
   minutes_per_pass: number;
+  openings: SidecarTemplateOpenings | null;
 }
 
 export interface SidecarTemplateDraft {
+  kind_id: string;
   for_agents: boolean;
   model: string;
   effect: SidecarTemplateEffect | null;
@@ -4433,6 +4444,13 @@ export interface SidecarTemplateDraft {
 export interface SidecarTemplateReport {
   path: string;
   sha256: string;
+  skill: string;
+  always_read: boolean;
+  library: string;
+  teach_state_id: string;
+  drafted_from: string[] | null;
+  skill_lines: SidecarDiffLine[] | null;
+  addition: SidecarTemplatePull | null;
   effect: SidecarTemplateEffect | null;
   scores: SidecarTemplateScore[] | null;
   model: string;
@@ -4442,6 +4460,7 @@ export interface SidecarTemplateReport {
   total_run_count: number;
   removal: SidecarTemplatePull | null;
   drafts: SidecarTemplateDraft[] | null;
+  dropped_draft_count: number;
 }
 
 export interface SidecarTemplateResultsSnapshot {
@@ -4463,6 +4482,9 @@ export interface SidecarTemplateForm {
   repository: string;
   when: SidecarProgramScheduleForm | null;
   draft_model: string;
+  teach: boolean;
+  library: string;
+  needs_draft_model: boolean;
   whole: boolean;
   when_problem: string;
 }

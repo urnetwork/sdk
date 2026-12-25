@@ -318,7 +318,8 @@ func sidecarStorageBarReadOfMigration(migration *SidecarMigration, pending []*Si
 	skippedStep := string(sidecar.SidecarMigrationStepSkipped)
 	read := sidecarStorageBarRead{
 		source: migration.Source, heldHere: !migration.HeldElsewhere, owner: owner, pending: true,
-		running:    migration.Running || migration.State == string(sidecar.SidecarMigrationRunning),
+		// before the files of a move to our servers, which wait for the person or their payment, nothing on the bar moves
+		running:    (migration.Running || migration.State == string(sidecar.SidecarMigrationRunning)) && migration.PartId == "",
 		repoCount:  int64(len(pending)),
 		holderName: migration.SourceName, destinationName: migration.DestinationName,
 		graceEndMillis: migration.GraceEndMillis, skippedRepoNames: []string{},

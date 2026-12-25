@@ -272,6 +272,10 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			Switching:       storage.Switching,
 			SwitchingWaits:  storage.SwitchingWaits,
 			FinishingWrites: storage.FinishingWrites,
+			HostedBytes:     storage.HostedBytes,
+			IncludedBytes:   storage.IncludedBytes,
+			CanMoveToHosted: storage.CanMoveToHosted,
+			MoveVersion:     storage.MoveVersion,
 		}
 	}
 	return core

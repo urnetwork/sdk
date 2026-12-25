@@ -352,7 +352,7 @@ func TestSendResultsReachGetSendResultAndMailSend(t *testing.T) {
 		t.Fatalf("%d domains", queued.Domains.Len())
 	}
 	for i := 0; i < queued.Domains.Len(); i += 1 {
-		if domain := queued.Domains.Get(i); domain.Outcome != SidecarSendOutcomeQueued || domain.Copy != "Waiting for one of your computers to send it." {
+		if domain := queued.Domains.Get(i); domain.Outcome != SidecarSendOutcomeQueued || domain.Copy != "Waiting for another of your devices to send it." {
 			t.Errorf("a queued domain reads %+v", domain)
 		}
 	}
@@ -429,7 +429,7 @@ func TestSendCopyText(t *testing.T) {
 		{check: true, domain: &SidecarSendDomain{Domain: "plain.example", Mode: SidecarSendModeData, Prediction: SidecarSendPredictionTooLarge, ByteCount: 10}},
 		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeSent}},
 		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeQueued},
-			want: "Waiting for one of your computers to send it."},
+			want: "Waiting for another of your devices to send it."},
 		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeDeferred, RetryAtMillis: now.Add(30 * time.Minute).UnixMilli()},
 			want: "Sending again at 18:30 UTC."},
 		{domain: &SidecarSendDomain{Domain: "plain.example", Outcome: SidecarSendOutcomeDeferred, RetryAtMillis: now.Add(7 * time.Hour).UnixMilli()},

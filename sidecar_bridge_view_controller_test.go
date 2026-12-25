@@ -35,6 +35,8 @@ func testBridgeText(version int64) *SidecarDisclosureText {
 
 // A network's lists and this device's disclosure. Safe for concurrent use.
 type testBridgeSource struct {
+	*testBridgeHolds
+
 	stateLock sync.Mutex
 	listJson  string
 	listErr   error
@@ -70,7 +72,8 @@ func newTestBridgeSource(listJson string) *testBridgeSource {
 	text := testBridgeText(2)
 	text.Acknowledged, text.Covered = true, true
 	return &testBridgeSource{
-		listJson: listJson, text: text, person: true, id: testBridgeDeviceId,
+		testBridgeHolds: newTestBridgeHolds(),
+		listJson:        listJson, text: text, person: true, id: testBridgeDeviceId,
 		changed: map[int]func(){}, asked: map[int]func(){}, texts: map[int]func(){},
 	}
 }

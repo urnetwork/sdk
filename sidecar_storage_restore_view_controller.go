@@ -256,7 +256,10 @@ type SidecarStorageRestoreViewController struct {
 	holds bool
 	// the check that the page began goes on in the core while the page is hidden, and the first reading after says how it is
 	checkGoesOn bool
-	readings    sidecarViewAsks
+	// what was picked while the page was hidden, as by a phone's picker over it, or had read nothing yet, "" for none:
+	// checked after the next reading
+	picked   string
+	readings sidecarViewAsks
 	// asked again quietly while a reading was out
 	askNext bool
 	looks   sidecarViewAsks
@@ -347,6 +350,9 @@ func (self *SidecarStorageRestoreViewController) ask(asked bool) {
 		if err == nil {
 			self.pickUp(reading)
 			self.lookLater(reading)
+			if self.picked != "" {
+				self.check(self.picked)
+			}
 		}
 		if self.askNext {
 			self.ask(false)
@@ -406,19 +412,28 @@ func sidecarStorageRestoreReadOf(state *sidecarStorageRestoreViewState) *sidecar
 // written.
 func (self *SidecarStorageRestoreViewController) Check(file string) {
 	self.do(func() {
-		state := self.current()
-		if !state.reading.takesExport() || state.actId != "" && state.actId != SidecarStorageRestoreActCheck {
+		if self.stopped || !self.hasRead {
+			self.picked = file
 			return
 		}
-		self.holds, self.checkGoesOn = true, false
-		self.begin(SidecarStorageRestoreActCheck)
-		self.change(func(state *sidecarStorageRestoreViewState) { state.export = nil })
-		sidecarViewAsk(self.sidecarView, &self.checks, func(ctx context.Context) (*SidecarStorageRestoreExport, error) {
-			return self.source.check(ctx, file)
-		}, func(export *SidecarStorageRestoreExport, err error) {
-			self.change(func(state *sidecarStorageRestoreViewState) { state.export = export })
-			self.end(SidecarStorageRestoreActCheck, err)
-		})
+		self.check(file)
+	})
+}
+
+func (self *SidecarStorageRestoreViewController) check(file string) {
+	self.picked = ""
+	state := self.current()
+	if !state.reading.takesExport() || state.actId != "" && state.actId != SidecarStorageRestoreActCheck {
+		return
+	}
+	self.holds, self.checkGoesOn = true, false
+	self.begin(SidecarStorageRestoreActCheck)
+	self.change(func(state *sidecarStorageRestoreViewState) { state.export = nil })
+	sidecarViewAsk(self.sidecarView, &self.checks, func(ctx context.Context) (*SidecarStorageRestoreExport, error) {
+		return self.source.check(ctx, file)
+	}, func(export *SidecarStorageRestoreExport, err error) {
+		self.change(func(state *sidecarStorageRestoreViewState) { state.export = export })
+		self.end(SidecarStorageRestoreActCheck, err)
 	})
 }
 

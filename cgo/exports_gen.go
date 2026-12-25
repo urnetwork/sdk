@@ -53482,6 +53482,16 @@ func urnet_sidecar_mail_records_view_controller_turn_off_here(self C.uint64_t) {
 	self_.TurnOffHere()
 }
 
+//export urnet_sidecar_mail_records_view_controller_turn_off_mail
+func urnet_sidecar_mail_records_view_controller_turn_off_mail(self C.uint64_t) {
+	defer cgoGuard("urnet_sidecar_mail_records_view_controller_turn_off_mail")
+	self_, ok := resolveHandle[*sdk.SidecarMailRecordsViewController](uint64(self), "urnet_sidecar_mail_records_view_controller_turn_off_mail")
+	if !ok {
+		return
+	}
+	self_.TurnOffMail()
+}
+
 //export urnet_sidecar_mail_records_view_controller_turn_on_here
 func urnet_sidecar_mail_records_view_controller_turn_on_here(self C.uint64_t) {
 	defer cgoGuard("urnet_sidecar_mail_records_view_controller_turn_on_here")
@@ -68103,6 +68113,16 @@ func urnet_sidecar_templates_view_controller_set_hours(self C.uint64_t, hours C.
 	self_.SetHours(int(int64(hours)))
 }
 
+//export urnet_sidecar_templates_view_controller_set_library
+func urnet_sidecar_templates_view_controller_set_library(self C.uint64_t, library *C.char) {
+	defer cgoGuard("urnet_sidecar_templates_view_controller_set_library")
+	self_, ok := resolveHandle[*sdk.SidecarTemplatesViewController](uint64(self), "urnet_sidecar_templates_view_controller_set_library")
+	if !ok {
+		return
+	}
+	self_.SetLibrary(goString(library))
+}
+
 //export urnet_sidecar_templates_view_controller_set_repository
 func urnet_sidecar_templates_view_controller_set_repository(self C.uint64_t, repository *C.char) {
 	defer cgoGuard("urnet_sidecar_templates_view_controller_set_repository")
@@ -68121,6 +68141,16 @@ func urnet_sidecar_templates_view_controller_set_reviewer(self C.uint64_t, revie
 		return
 	}
 	self_.SetReviewer(int64(reviewVersion), goString(model), goString(quote))
+}
+
+//export urnet_sidecar_templates_view_controller_set_teach
+func urnet_sidecar_templates_view_controller_set_teach(self C.uint64_t, on C.bool) {
+	defer cgoGuard("urnet_sidecar_templates_view_controller_set_teach")
+	self_, ok := resolveHandle[*sdk.SidecarTemplatesViewController](uint64(self), "urnet_sidecar_templates_view_controller_set_teach")
+	if !ok {
+		return
+	}
+	self_.SetTeach(bool(on))
 }
 
 //export urnet_sidecar_templates_view_controller_set_time

@@ -44,6 +44,13 @@ type SidecarStorageStatus struct {
 	SwitchingWaits bool `json:"switching_waits,omitempty"`
 	// it waits for its last writes to be answered
 	FinishingWrites bool `json:"finishing_writes,omitempty"`
+	// what is stored with our servers, and what the plan includes of it without credit, 0 for not known
+	HostedByteCount   int64 `json:"hosted_byte_count,omitempty"`
+	IncludedByteCount int64 `json:"included_byte_count,omitempty"`
+	// the plan includes storage with our servers, and the network's is still on its own devices
+	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
+	// counts on with each change of a move to our servers that no other field shows
+	MoveVersion int64 `json:"move_version,omitempty"`
 }
 
 // The storage object on the daemon's event wire. The JS and mobile builds
@@ -81,6 +88,10 @@ type sidecarControlEventStorage struct {
 	Switching       bool   `json:"switching,omitempty"`
 	SwitchingWaits  bool   `json:"switching_waits,omitempty"`
 	FinishingWrites bool   `json:"finishing_writes,omitempty"`
+	HostedBytes     int64  `json:"hosted_bytes,omitempty"`
+	IncludedBytes   int64  `json:"included_bytes,omitempty"`
+	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
+	MoveVersion     int64  `json:"move_version,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -121,5 +132,9 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		Switching:          self.Switching,
 		SwitchingWaits:     self.SwitchingWaits,
 		FinishingWrites:    self.FinishingWrites,
+		HostedByteCount:    self.HostedBytes,
+		IncludedByteCount:  self.IncludedBytes,
+		CanMoveToHosted:    self.CanMoveToHosted,
+		MoveVersion:        self.MoveVersion,
 	}
 }

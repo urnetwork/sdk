@@ -73,8 +73,6 @@ type SidecarPageNetwork interface {
 	Ask(ctx context.Context, name string, body []byte) (int, []byte, error)
 }
 
-var errSidecarPageNetwork = errors.New("the page sends no request to the network")
-
 var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
 
 // A Sidecar over the page Worker's core, to open the screens' controllers from.
@@ -127,17 +125,11 @@ func (self *Sidecar) SetPageNetwork(network SidecarPageNetwork) {
 	self.network = network
 }
 
-// See SidecarPageNetwork.
-func (self *Sidecar) askPageNetwork(ctx context.Context, name string, body []byte) (int, []byte, error) {
-	network := func() SidecarPageNetwork {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.network
-	}()
-	if network == nil {
-		return 0, nil, errSidecarPageNetwork
-	}
-	return network.Ask(ctx, name, body)
+// Nil where the page makes no request.
+func (self *Sidecar) pageNetwork() SidecarPageNetwork {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.network
 }
 
 func (self *Sidecar) pagePresence() SidecarPagePresence {

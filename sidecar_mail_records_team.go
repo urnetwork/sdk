@@ -10,13 +10,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
-	"github.com/urnetwork/sidecar"
+	"slices"
 )
 
-// The person's own device changes a custom domain's mail
-// (SidecarMailDomainPage.InApp).
-const sidecarMailDomainsInApp = false
+// This device changes a custom domain's mail (SidecarMailDomainPage.InApp).
+func (self *sidecarMailOwnerSource) domainsInApp() bool {
+	return false
+}
 
 // See sidecarMailRecordsSource. On a personal network the owner alone may.
 func (self *sidecarMailOwnerSource) readMailAdmin(ctx context.Context) (bool, error) {
@@ -48,10 +48,7 @@ func (self *sidecarMailOwnerSource) askTeamMail(ctx context.Context, request any
 		return &sidecarMailRefusal{code: sidecarTeamCodeCredential}
 	}
 	credential := sidecarTeamCredentialOf(self.api.networkCredential())
-	team := self.owner.Team()
-	if team.currentApi() != self.api {
-		team.SetApi(self.api)
-	}
+	team := self.team()
 	requestJson, err := json.Marshal(request)
 	if err != nil {
 		return err
@@ -76,9 +73,41 @@ func (self *sidecarMailOwnerSource) askTeamMail(ctx context.Context, request any
 		return err
 	}
 	if !refusal.Ok {
-		return &sidecarMailRefusal{code: refusal.Code, unknown: refusal.Code == sidecarTeamCodeUnavailable || refusal.Code == sidecarTeamCodeError}
+		return sidecarMailRefusalOfTeam(refusal.Code)
 	}
 	return json.Unmarshal([]byte(answerJson), answer)
+}
+
+// See sidecarMailRecordsSource.
+func (self *sidecarMailOwnerSource) switchNetworkMail(ctx context.Context, on bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if self.api == nil {
+		return &sidecarMailRefusal{code: sidecarTeamCodeCredential}
+	}
+	credential := sidecarTeamCredentialOf(self.api.networkCredential())
+	if refusal := self.team().switchNetworkMail(ctx, credential, on); refusal != nil {
+		return sidecarMailRefusalOfTeam(refusal.Code)
+	}
+	if mail, err := self.mail(ctx); err == nil {
+		mail.Book().change()
+	}
+	return nil
+}
+
+// The Team that asks with this screen's own Api.
+func (self *sidecarMailOwnerSource) team() *SidecarTeam {
+	team := self.owner.Team()
+	if team.currentApi() != self.api {
+		team.SetApi(self.api)
+	}
+	return team
+}
+
+// A refusal that has no answer may have been done.
+func sidecarMailRefusalOfTeam(code string) *sidecarMailRefusal {
+	return &sidecarMailRefusal{code: code, unknown: code == sidecarTeamCodeUnavailable || code == sidecarTeamCodeError}
 }
 
 // Asks for the review of a mail host, or allows it. The Team refuses a preview
@@ -161,27 +190,15 @@ func (self *sidecarMailOwnerSource) copyStep(ctx context.Context, domain string,
 }
 
 func (self *sidecarMailOwnerSource) changeDomain(ctx context.Context, domain string, request map[string]any) (*sidecarDeskDomainChange, error) {
-	answer := &struct {
-		Domain   string                `json:"domain"`
-		ApplyUrl string                `json:"apply_url"`
-		Provider string                `json:"provider"`
-		Records  []*sidecar.MailRecord `json:"records"`
-	}{}
+	answer := &sidecarMailDomainAnswer{}
 	request["domain"] = domain
 	if err := self.askTeamMail(ctx, request, answer); err != nil {
 		return nil, sidecarMailTeamRefusalOf(err)
 	}
-	if answer.Domain != domain {
+	if answer.Domain != domain || slices.Contains(answer.Records, nil) {
 		return nil, sidecarMailTeamRefusalOf(errSidecarMailReadEmpty)
 	}
-	change := &sidecarDeskDomainChange{provider: answer.Provider, applyUrl: answer.ApplyUrl}
-	for _, record := range answer.Records {
-		if record == nil {
-			return nil, sidecarMailTeamRefusalOf(errSidecarMailReadEmpty)
-		}
-		change.records = append(change.records, sidecarDeskRecordOf(record))
-	}
-	return change, nil
+	return answer.change(), nil
 }
 
 // See sidecarMailRecordsSource.

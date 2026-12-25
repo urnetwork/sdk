@@ -196,6 +196,9 @@ func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
 	switch status.StatusCode {
 	case http.StatusForbidden:
 		refusal.Code, refusal.Message = sidecarTeamCodeRole, RolePermissionRefusedMessage
+		if sidecarTeamAsksSignIn(status) {
+			refusal.Code, refusal.Message = sidecarTeamCodeSignInAgain, "the team route takes a recent sign-in"
+		}
 	case http.StatusServiceUnavailable:
 		refusal.Code, refusal.Message = sidecarTeamCodeUnavailable, "the team route is unavailable"
 	case http.StatusBadRequest:

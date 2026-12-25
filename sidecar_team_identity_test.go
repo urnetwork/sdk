@@ -251,6 +251,9 @@ func TestSidecarTeamMemberBoundKeepsCredentialOutOfRefusals(t *testing.T) {
 		{name: "transport panic", panics: true, code: sidecarTeamCodeError},
 		{name: "mixed 401 and transport error", err: errors.Join(unauthorized, unavailable), code: sidecarTeamCodeError},
 		{name: "role refusal", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(memberJwt)}, code: sidecarTeamCodeRole},
+		{name: "a limited sign-in", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(`{"error":"` + memberJwt + `","code":"sign_in_again"}`)}, code: sidecarTeamCodeSignInAgain},
+		{name: "another code at a 403", err: &connect.HttpStatusError{StatusCode: http.StatusForbidden, Body: []byte(`{"code":"` + memberJwt + `"}`)}, code: sidecarTeamCodeRole},
+		{name: "its code at another status", err: &connect.HttpStatusError{StatusCode: http.StatusBadRequest, Body: []byte(`{"code":"sign_in_again"}`)}, code: sidecarTeamCodeRequest},
 		{
 			name:         "untrusted quota key",
 			err:          &connect.HttpStatusError{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"limit_key":"` + memberJwt + `","retry_after_ms":42}`)},

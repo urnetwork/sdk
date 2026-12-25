@@ -463,6 +463,8 @@ type sidecarAttachedOffer struct {
 	whenBusy   string
 	busy       bool
 	closed     bool
+	// when its device last told of it
+	updatedMillis int64
 	// nil where there is no current one, and then nothing is sent
 	notice *sidecarAttachedNotice
 }

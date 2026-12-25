@@ -731,22 +731,38 @@ func TestSidecarDaemonPairs(t *testing.T) {
 
 // A pairing the daemon refuses says so by id and is offered again.
 func TestSidecarDaemonPairRefused(t *testing.T) {
-	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
-	device := newTestBoundRemoteDeviceApi(t, daemon)
-	test := newTestingSidecarDaemon(t, device.api, nil)
-	defer test.close()
-	daemon.networkId = test.daemon.networkId
-	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-		return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no"}, request.Method == sidecar.DaemonMethodPair
-	}
-	test.hold.dial = sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)
-	daemon.start()
-	test.hold.start()
-	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
-	test.hold.Pair()
-	snapshot := test.until("the refusal", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.ActionError != "" })
-	if snapshot.ActionError != SidecarDaemonErrorPairRefused || snapshot.Busy != "" {
-		t.Fatalf("refused: %+v", snapshot)
+	for want, answer := range map[string]func() (any, *sidecar.DaemonRpcError){
+		SidecarDaemonErrorPairRefused: func() (any, *sidecar.DaemonRpcError) {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "no"}
+		},
+		// the first device of a Team that nobody paid for yet: the same press works once it is paid
+		SidecarDaemonErrorPairTeamUnpaid: func() (any, *sidecar.DaemonRpcError) {
+			return &sidecar.DaemonPairRefusal{Refused: sidecar.SidecarApiCodeTeamUnpaid}, nil
+		},
+	} {
+		t.Run(want, func(t *testing.T) {
+			daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+			device := newTestBoundRemoteDeviceApi(t, daemon)
+			test := newTestingSidecarDaemon(t, device.api, nil)
+			defer test.close()
+			daemon.networkId = test.daemon.networkId
+			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+				if request.Method != sidecar.DaemonMethodPair {
+					return nil, nil, false
+				}
+				reply, refusal := answer()
+				return reply, refusal, true
+			}
+			test.hold.dial = sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion)
+			daemon.start()
+			test.hold.start()
+			test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
+			test.hold.Pair()
+			snapshot := test.until("the refusal", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.ActionError != "" })
+			if snapshot.ActionError != want || snapshot.Busy != "" || snapshot.Action != SidecarDaemonActionPair {
+				t.Fatalf("refused: %+v", snapshot)
+			}
+		})
 	}
 }
 

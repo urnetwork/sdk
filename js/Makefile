@@ -134,6 +134,30 @@ build_sidecar_page_wasm:
 	fi
 	$(MAKE) check_wasm
 
+# Build a program that ur.io loads beside sidecar_page.wasm once a page needs it (mmm's sidecar.ur.io/v1/loader.js), packed
+# the same way, with the file that it is packed from. cmd/packwasm takes an earlier build of both away first. The program
+# runs on build_sidecar_page_wasm's wasm_exec.js. sidecar's size gate builds both into a folder of its own.
+PROGRAM_DIRECTORY ?= wasm
+
+# sidecar-store.wasm: a person's own storage in the browsers that hold one.
+build_sidecar_store_wasm: PROGRAM := sidecar-store
+build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page,sidecar_store
+build_sidecar_store_wasm: PROGRAM_MAIN := ./cmd/sidecarstorewasm
+
+# sidecar-proof.wasm: the proof that lets a mail leave URnetwork. In quotes, by which a release finds an import path and
+# gives it its version (build's all/run.sh, go_edit_require_subpackages).
+build_sidecar_proof_wasm: PROGRAM := sidecar-proof
+build_sidecar_proof_wasm: PROGRAM_TAGS := smtpproof_part
+build_sidecar_proof_wasm: PROGRAM_MAIN := "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker"
+
+build_sidecar_store_wasm build_sidecar_proof_wasm:
+	set -e; \
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
+	mkdir -p "$(PROGRAM_DIRECTORY)"; \
+	go run ./cmd/packwasm build -o "$(PROGRAM_DIRECTORY)/$(PROGRAM).wasm" -unpacked "$(PROGRAM_DIRECTORY)/$(PROGRAM).unpacked.wasm" -- \
+		-tags $(PROGRAM_TAGS) -trimpath \
+		-ldflags "-s -w -X github.com/urnetwork/sidecar.Version=$${WARP_VERSION}" $(PROGRAM_MAIN)
+
 # Verify the packaged wasm_exec.js is byte-identical to the building toolchain's
 # copy, so a committed or published glue can never skew from the wasm it loads.
 # The wasm binary itself is paired by construction (built and copied in the same
@@ -173,7 +197,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:
