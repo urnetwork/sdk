@@ -217,8 +217,8 @@ func sidecarMailInboxDecode(requestJson string, request any) error {
 	return nil
 }
 
-// A call's context within CallTimeout of the mail's, and the read backend, or the error the call answers.
-func (self *SidecarMailInbox) callCtx() (context.Context, context.CancelFunc, sidecarMailReadBackend, error) {
+// A call's context within timeout of the mail's, and the read backend, or the error the call answers.
+func (self *SidecarMailInbox) callCtx(timeout time.Duration) (context.Context, context.CancelFunc, sidecarMailReadBackend, error) {
 	if err := self.mail.callErr(); err != nil {
 		return nil, nil, nil, err
 	}
@@ -226,14 +226,19 @@ func (self *SidecarMailInbox) callCtx() (context.Context, context.CancelFunc, si
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
+	ctx, cancel := context.WithTimeout(self.mail.ctx, timeout)
 	return ctx, cancel, backend, nil
 }
 
-// Runs a read or an action and answers what it answers as JSON, telling the listeners once an action that answered
-// ok changed something.
+// Runs a read or an action within CallTimeout and answers what it answers as JSON, telling the listeners once an action
+// that answered ok changed something.
 func (self *SidecarMailInbox) answer(acts bool, call func(ctx context.Context, backend sidecarMailReadBackend) (any, bool)) (string, error) {
-	ctx, cancel, backend, err := self.callCtx()
+	return self.answerWithin(self.mail.settings.CallTimeout, acts, call)
+}
+
+// As answer, within timeout.
+func (self *SidecarMailInbox) answerWithin(timeout time.Duration, acts bool, call func(ctx context.Context, backend sidecarMailReadBackend) (any, bool)) (string, error) {
+	ctx, cancel, backend, err := self.callCtx(timeout)
 	if err != nil {
 		return sidecarMailBookJson(sidecarMailInboxRefusal(err))
 	}

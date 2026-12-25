@@ -10,7 +10,9 @@
 //	                  "name (2).pdf" where that one is taken. Answers {"ok": true, "attachment": {"path", "name", "type",
 //	                  "byte_count", "damaged"}}, damaged where the message's own copy is broken and the file holds what came
 //	                  before that. The bytes never enter the answer, so a large file costs a phone no memory. On a device
-//	                  paired with the network's mail receiver they come from there, and while it is away the call is refused
+//	                  paired with the network's mail receiver they come from there, and while it is away the call is refused.
+//	                  A large one over a slow line takes minutes, so it is called off the app's main thread; the app's
+//	                  other calls go on meanwhile, and closing the Sidecar ends it
 //
 // A refusal answers {"ok": false, "code", "message"}: MAIL_ATTACHMENT_FOLDER where the folder is not there, is full or takes
 // no file, MAIL_INVALID for an id, a place or a folder out of shape or an attachment the message lacks, else SidecarMail's.
@@ -69,7 +71,7 @@ func (self *SidecarMailInbox) SaveAttachment(messageId string, index int64, dire
 		if err != nil {
 			return sidecarMailBookJson(sidecarMailAttachmentRefusal(err))
 		}
-		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
+		return self.answerWithin(self.mail.settings.AttachmentTimeout, false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
 			saver, ok := backend.(sidecarMailAttachmentBackend)
 			if !ok {
 				return sidecarMailAttachmentRefusal(errSidecarMailNotLanded("save an attachment")), false
@@ -100,13 +102,15 @@ type sidecarControlMailAttachmentParams struct {
 }
 
 // See sidecarMailAttachmentBackend: the daemon's mail.attachment, a Confirm method sent confirmed, the bound call being the
-// person's tap in the app's UI. The daemon runs as the person, so the folder is theirs on both sides.
+// person's tap in the app's UI. The daemon runs as the person, so the folder is theirs on both sides. On a session of its
+// own, whose end stops the daemon's work: the shared one would answer no other call of the app until the file is there, and
+// would end at its own bound.
 func (self *sidecarMailRemoteBackend) saveAttachment(ctx context.Context, args *sidecar.MailAttachmentArgs, directory string) (*sidecar.MailAttachmentSaved, error) {
 	var saved *sidecar.MailAttachmentSaved
 	params := &sidecarControlMailAttachmentParams{
 		Network: self.network(), Id: sidecar.MailMessageRef{Month: args.Month, Id: args.Id}.String(), Index: args.Index, Directory: directory,
 	}
-	if err := self.remote.call(ctx, sidecarControlMethodMailAttachment, params, true, &saved); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailAttachment, params, true, &saved); err != nil {
 		return nil, sidecarMailRemoteErr(err, "save an attachment through its daemon")
 	}
 	if saved == nil || saved.Path == "" {
