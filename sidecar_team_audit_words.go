@@ -92,6 +92,9 @@ const (
 	SidecarTeamAuditCertificateChanged = "certificate_changed"
 	SidecarTeamAuditCertificateDue     = "certificate_due"
 
+	// mail for the whole network, by an Owner or Admin
+	SidecarTeamAuditMailOff            = "mail_off"
+	SidecarTeamAuditMailOn             = "mail_on"
 	SidecarTeamAuditMailRecordsChanged = "mail_records_changed"
 	SidecarTeamAuditMailRecordsFault   = "mail_records_fault"
 	SidecarTeamAuditMailRecordsFixed   = "mail_records_fixed"
@@ -201,6 +204,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"tls.custom tls_custom_renewal_due":  SidecarTeamAuditCertificateDue,
 	"tls.custom tls_custom_renewal_late": SidecarTeamAuditCertificateDue,
 
+	"mail.disable":                            SidecarTeamAuditMailOff,
+	"mail.enable":                             SidecarTeamAuditMailOn,
 	sidecarTeamAuditMailRecords:               SidecarTeamAuditMailRecordsChanged,
 	sidecarTeamAuditMailRecords + "fault":     SidecarTeamAuditMailRecordsFault,
 	sidecarTeamAuditMailRecords + "clear":     SidecarTeamAuditMailRecordsFixed,
