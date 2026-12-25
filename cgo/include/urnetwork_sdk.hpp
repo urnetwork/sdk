@@ -6736,6 +6736,10 @@ struct SidecarStorageStatus {
 	std::optional<int64_t> cache_cap_byte_count;
 	std::optional<int32_t> queued_count;
 	std::optional<int32_t> left_count;
+	std::optional<int32_t> refused_count;
+	std::optional<std::string> refused_repo;
+	std::optional<std::string> refused_path;
+	std::optional<std::string> refused_code;
 	std::optional<std::string> moving_repo;
 	std::optional<std::string> moving_wait;
 	std::optional<int64_t> import_export_millis;
@@ -29991,6 +29995,18 @@ inline void to_json(nlohmann::json& j, const SidecarStorageStatus& v) {
 	if (v.left_count) {
 		j["left_count"] = *v.left_count;
 	}
+	if (v.refused_count) {
+		j["refused_count"] = *v.refused_count;
+	}
+	if (v.refused_repo) {
+		j["refused_repo"] = *v.refused_repo;
+	}
+	if (v.refused_path) {
+		j["refused_path"] = *v.refused_path;
+	}
+	if (v.refused_code) {
+		j["refused_code"] = *v.refused_code;
+	}
 	if (v.moving_repo) {
 		j["moving_repo"] = *v.moving_repo;
 	}
@@ -30175,6 +30191,26 @@ inline void from_json(const nlohmann::json& j, SidecarStorageStatus& v) {
 		int32_t tmp{};
 		it->get_to(tmp);
 		v.left_count = std::move(tmp);
+	}
+	if (auto it = j.find("refused_count"); it != j.end() && !it->is_null()) {
+		int32_t tmp{};
+		it->get_to(tmp);
+		v.refused_count = std::move(tmp);
+	}
+	if (auto it = j.find("refused_repo"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refused_repo = std::move(tmp);
+	}
+	if (auto it = j.find("refused_path"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refused_path = std::move(tmp);
+	}
+	if (auto it = j.find("refused_code"); it != j.end() && !it->is_null()) {
+		std::string tmp{};
+		it->get_to(tmp);
+		v.refused_code = std::move(tmp);
 	}
 	if (auto it = j.find("moving_repo"); it != j.end() && !it->is_null()) {
 		std::string tmp{};
