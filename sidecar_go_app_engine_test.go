@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // An app whose web view is this test: page answers the messages that the sdk sends, on one goroutine as a page does.
@@ -252,6 +255,83 @@ func TestGoAppRunsWithCalls(t *testing.T) {
 	}
 	if !slices.Equal(started, []string{"ur.echo"}) || !maps.Equal(answers, map[uint32]string{1: "0 first!", 2: "-3 "}) {
 		t.Errorf("started with %v, answered %v", started, answers)
+	}
+}
+
+// The app's end of a pipe, which notes what it is told.
+type testingGoAppPipe struct {
+	send func(frames []byte)
+	told []string
+}
+
+func (self *testingGoAppPipe) Attach(send func(frames []byte)) {
+	self.send = send
+	self.told = append(self.told, "attached")
+}
+
+func (self *testingGoAppPipe) Open(area string, stream uint32) {
+	self.told = append(self.told, fmt.Sprintf("%s %d", area, stream))
+	self.send(fmt.Appendf(nil, "to %d", stream))
+}
+
+func (self *testingGoAppPipe) Write(frames []byte) {
+	self.told = append(self.told, string(frames))
+}
+
+// What a file opens and writes reaches its app in order, and what the app sends reaches the file. However the file ends, the
+// web view is gone once the run has returned, and neither end hears of the other any more.
+func TestGoAppPipe(t *testing.T) {
+	for name, endApp := range map[string]func(engine *testingGoAppEngine, run *int, stop context.CancelFunc){
+		"exited": func(engine *testingGoAppEngine, run *int, stop context.CancelFunc) {
+			engine.say(&goAppMessageHead{Type: "ended", Run: run, Reason: "exited", Code: json.RawMessage("0")}, nil)
+		},
+		// it loops, and never says anything again
+		"stopped": func(engine *testingGoAppEngine, run *int, stop context.CancelFunc) { stop() },
+		// its engine crashed
+		"lost": func(engine *testingGoAppEngine, run *int, stop context.CancelFunc) {
+			engine.listener.Ended(goAppEngineLost)
+		},
+	} {
+		ctx, stop := context.WithCancel(testingGoAppContext(t))
+		sent := make(chan string, 16)
+		host := &testingGoAppHost{page: func(engine *testingGoAppEngine, head *goAppMessageHead, content []byte) {
+			switch head.Type {
+			case "start":
+				if !slices.Equal(head.PipeAreas, []string{"ur.evs", "ur.tls"}) || string(head.Areas) != "[]" || string(content) != "the file" {
+					t.Errorf("started %q with %v and %s", content, head.PipeAreas, head.Areas)
+				}
+				engine.say(&goAppMessageHead{Type: "started", Run: head.Run, Areas: json.RawMessage(`["ur.evs"]`)}, nil)
+				engine.say(&goAppMessageHead{Type: "open", Run: head.Run, Area: "ur.evs", Stream: 4294967295}, nil)
+				engine.say(&goAppMessageHead{Type: "pipe", Run: head.Run}, []byte("frames"))
+			case "pipe":
+				sent <- string(content)
+				endApp(engine, head.Run, stop)
+			}
+		}}
+		pipe := &testingGoAppPipe{}
+		started := []string{}
+		end, err := (&goAppWebRunner{host: host}).RunGoApp(ctx, &sidecar.GoAppEngineRun{
+			File: []byte("the file"), Areas: []string{"ur.evs", "ur.tls"}, Pipe: pipe, Started: func(areas []string) { started = areas },
+		})
+		switch {
+		case name == "lost" && !errors.Is(err, errGoAppEngineLost):
+			t.Errorf("%s: the run gave %v", name, err)
+		case name != "lost" && (err != nil || end.Reason != name):
+			t.Errorf("%s: the run gave %+v, %v", name, end, err)
+		}
+		select {
+		case <-host.engine.closed:
+		default:
+			t.Errorf("%s: the engine is still open", name)
+		}
+		pipe.send([]byte("late"))
+		if len(sent) != 1 || <-sent != "to 4294967295" || len(host.engine.messages) != 0 && name != "stopped" {
+			t.Errorf("%s: the file was sent something else", name)
+		}
+		if !slices.Equal(started, []string{"ur.evs"}) || !slices.Equal(pipe.told, []string{"attached", "ur.evs 4294967295", "frames"}) {
+			t.Errorf("%s: started with %v, and the app was told %q", name, started, pipe.told)
+		}
+		stop()
 	}
 }
 
