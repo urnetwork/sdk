@@ -280,7 +280,9 @@ type ProviderSpeedCheckViewController struct {
 	stateLock sync.Mutex
 	// whether the device is connected (GetConnected)
 	connected bool
-	running   bool
+	// its reads, which can overlap: each change is read off the device's call
+	connectedReads numberedReads
+	running        bool
 	// each test's own, so a test's reads end with it
 	testGeneration uint64
 	// whether a test has completed
@@ -339,10 +341,10 @@ func newProviderSpeedCheckViewControllerWithDevice(
 		listeners: connect.NewCallbackList[ProviderSpeedCheckListener](),
 	}
 	if device != nil {
-		self.connected = device.GetConnectEnabled()
-		self.refresh(false)
+		// listens before it reads, so a change in between is not missed
 		self.locationsSub = device.AddConnectedProviderLocationChangeListener(providerSpeedCheckLocationsListener{self})
 		self.connectSub = device.AddConnectChangeListener(providerSpeedCheckConnectListener{self})
+		self.connectChanged()
 	}
 	return self
 }
@@ -363,10 +365,18 @@ func (self providerSpeedCheckConnectListener) ConnectChanged(connectEnabled bool
 // Takes the device's connection as it stands: a disconnect ends a running
 // test; the rows follow the provider list.
 func (self *ProviderSpeedCheckViewController) connectChanged() {
+	read := func() uint64 {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.connectedReads.begin()
+	}()
 	connected := self.device.GetConnectEnabled()
 	connectedChanged, endTest, generation := func() (bool, bool, uint64) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.connectedReads.stores(read) {
+			return false, false, 0
+		}
 		changed := self.connected != connected
 		self.connected = connected
 		return changed, !connected && self.running, self.testGeneration

@@ -16,8 +16,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -78,7 +80,11 @@ func (self *testingClientLimitPlatformConnection) live(t *testing.T) bool {
 }
 
 // closeForClientLimit sends the platform's client limit close: the close
-// control, the WebSocket close code on WebSocket only, then the socket close.
+// control, the WebSocket close code on WebSocket only, then the socket close,
+// once the client has ended the connection, as it does when it reads the close
+// control. A socket closed sooner fails the write a client is making, and the
+// client lets go of the connection with the close control unread: an ordinary
+// loss, with no hold.
 func (self *testingClientLimitPlatformConnection) closeForClientLimit() {
 	_ = self.conn.WriteMessage(
 		websocket.BinaryMessage,
@@ -90,6 +96,11 @@ func (self *testingClientLimitPlatformConnection) closeForClientLimit() {
 			websocket.FormatCloseMessage(connect.ClientLimitCloseCode, connect.ClientLimitCloseText),
 			time.Now().Add(time.Second),
 		)
+	}
+	self.startReader()
+	select {
+	case <-self.done:
+	case <-time.After(testingScaled(60 * time.Second)):
 	}
 	self.conn.Close()
 }
@@ -346,6 +357,38 @@ func (self *testingClientLimitPlatform) nextConnectionDeclaring(
 	}
 }
 
+// The connection the device's provider keeps, declaring provideIntent: a mode
+// change or a token refresh replaces the provider's transport while the one
+// before it still reads its socket, so a connection picked before the provider
+// settled can be the one that is let go.
+func (self *testingClientLimitPlatform) nextSettledConnectionDeclaring(
+	t *testing.T,
+	device *DeviceLocal,
+	provideIntent string,
+) *testingClientLimitPlatformConnection {
+	t.Helper()
+	return self.nextConnectionDeclaringAfter(t, provideIntent, func() {
+		waitProviderSettled(t, device)
+	})
+}
+
+// The next connection declaring provideIntent that the client still reads once
+// settle returned.
+func (self *testingClientLimitPlatform) nextConnectionDeclaringAfter(
+	t *testing.T,
+	provideIntent string,
+	settle func(),
+) *testingClientLimitPlatformConnection {
+	t.Helper()
+	for {
+		connection := self.nextConnectionDeclaring(t, provideIntent)
+		settle()
+		if connection.live(t) {
+			return connection
+		}
+	}
+}
+
 // drain discards every connection accepted so far, so a later wait reads only
 // connections made after this point.
 func (self *testingClientLimitPlatform) drain() {
@@ -472,6 +515,51 @@ func TestNewClientLimitStatusMapsTheHold(t *testing.T) {
 	connect.AssertEqual(t, noneClientLimitStatus().Status, ClientLimitStatusNone)
 	connect.AssertEqual(t, noneClientLimitStatus().RetryTime, int64(0))
 	connect.AssertEqual(t, noneClientLimitStatus().Prompt, ClientLimitPromptNone)
+}
+
+// A connection the client replaces while the provider settles is not the one
+// a test closes: the next one is, though both were live when they were picked.
+func TestClientLimitPlatformPicksTheConnectionKeptOnceSettled(t *testing.T) {
+	platform := newTestingClientLimitPlatform(t)
+	// a client that echoes every message, as a transport echoes a probe
+	dial := func() *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.DefaultDialer.Dial(platform.url, http.Header{
+			connect.HeaderProvideIntent: []string{connect.ProvideIntentDeclared},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		go func() {
+			for {
+				messageType, message, err := conn.ReadMessage()
+				if err != nil {
+					return
+				}
+				if err := conn.WriteMessage(messageType, message); err != nil {
+					return
+				}
+			}
+		}()
+		return conn
+	}
+	replaced := dial()
+	var kept *websocket.Conn
+	settleCount := 0
+	connection := platform.nextConnectionDeclaringAfter(t, connect.ProvideIntentDeclared, func() {
+		settleCount += 1
+		if settleCount == 1 {
+			kept = dial()
+			replaced.Close()
+		}
+	})
+	connect.AssertEqual(t, settleCount, 2)
+	ws, ok := connection.conn.(*websocket.Conn)
+	if !ok {
+		t.Fatal("the platform did not accept a WebSocket")
+	}
+	connect.AssertEqual(t, ws.RemoteAddr().String(), kept.LocalAddr().String())
 }
 
 // The provider declares provide intent exactly while its mode includes public:
@@ -665,6 +753,44 @@ func TestDeviceLocalClientLimitCloseReachesTheConnectionTheDeviceKeeps(t *testin
 		t.Fatalf("retry time = %d, want at least %d (15 minutes after the close)", status.RetryTime, earliest)
 	}
 	connect.AssertEqual(t, device.GetClientLimitStatus(), status)
+}
+
+// The client limit close reaches a device that is writing when it comes: here it
+// still has many latency probes to send back, one for each it reads, before it
+// reads the close. In several rounds, since on a socket closed too soon the
+// device's writes fail a moment later, and it may have read the close by then.
+func TestClientLimitCloseReachesADeviceThatIsWriting(t *testing.T) {
+	for round := range 8 {
+		t.Run(fmt.Sprintf("round %d", round), testClientLimitCloseReachesADeviceThatIsWriting)
+	}
+}
+
+func testClientLimitCloseReachesADeviceThatIsWriting(t *testing.T) {
+	platform := newTestingClientLimitPlatform(t)
+	_, device := newTestingClientLimitDevice(t, platform, nil)
+	listener := newTestingClientLimitListener()
+	sub := device.AddClientLimitStatusChangeListener(listener)
+	defer sub.Close()
+
+	device.SetProvideMode(ProvideModePublic)
+	declared := platform.nextSettledConnectionDeclaring(t, device, connect.ProvideIntentDeclared)
+	probes := slices.Repeat([][]byte{make([]byte, 16)}, 4096)
+	if framed, ok := declared.conn.(*connect.FramedMessageConn); ok {
+		// a few socket writes, against one of the device for each probe
+		if err := framed.WriteMessages(probes); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		for _, probe := range probes {
+			if err := declared.conn.WriteMessage(websocket.BinaryMessage, probe); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	declared.closeForClientLimit()
+	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
+		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)
+	}
 }
 
 // A device dials before it knows its provide mode, so its first connection
@@ -984,8 +1110,7 @@ func TestDeviceRemoteClientLimitSkipsRetiredPlatformConnection(t *testing.T) {
 	sub := deviceRemote.AddClientLimitStatusChangeListener(listener)
 	defer sub.Close()
 
-	first := platform.nextConnectionDeclaring(t, "")
-	waitProviderSettled(t, deviceLocal)
+	first := platform.nextSettledConnectionDeclaring(t, deviceLocal, "")
 	// Keep the accepted socket queued, as when the test has not selected it yet.
 	platform.connections <- first
 	transport := func() *connect.FamilyPlatformTransportGroup {
@@ -1003,11 +1128,10 @@ func TestDeviceRemoteClientLimitSkipsRetiredPlatformConnection(t *testing.T) {
 		t.Fatal("the kicked platform connection did not retire")
 	}
 
-	current := platform.nextConnectionDeclaring(t, "")
+	current := platform.nextSettledConnectionDeclaring(t, deviceLocal, "")
 	if current.conn == first.conn {
 		t.Fatal("the platform selected a retired connection for the client limit close")
 	}
-	waitProviderSettled(t, deviceLocal)
 	current.closeForClientLimit()
 	var status *ClientLimitStatus
 	for status == nil || status.Status != ClientLimitStatusExceeded {
@@ -1032,14 +1156,13 @@ func TestClientLimitCloseReachesTheConnectionTheDeviceKept(t *testing.T) {
 	sub := device.AddClientLimitStatusChangeListener(listener)
 	defer sub.Close()
 
-	kept := platform.nextConnectionDeclaring(t, "")
+	kept := platform.nextSettledConnectionDeclaring(t, device, "")
 	if !platform.order.framedAnsweredLate.Load() {
 		t.Fatal("the platform answered no h1+ upgrade after the device's WebSocket fallback")
 	}
 	if _, ok := kept.conn.(*websocket.Conn); !ok {
 		t.Fatal("the fixture selected the h1+ socket the device gave up on")
 	}
-	waitProviderSettled(t, device)
 	kept.closeForClientLimit()
 	if status := listener.next(t, "the client limit close reached no listener"); status.Status != ClientLimitStatusExceeded {
 		t.Fatalf("listener status = %+v, want %s", status, ClientLimitStatusExceeded)

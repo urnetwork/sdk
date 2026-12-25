@@ -95,7 +95,7 @@ func TestApiSendFeedbackSendsOnlyAnEmailReasonId(t *testing.T) {
 			t.Errorf("feedback route = %q", requestUrl)
 		}
 		bodies <- body
-		return []byte(`{"feedback_id":"01a177fa-0e54-e3ef-8026-140b8fe92f62"}`), nil
+		return []byte(`{"feedback_id":"01a10000-0000-4000-8000-000000000001"}`), nil
 	})
 
 	// sends args and returns the request body's email_reason, "" when absent

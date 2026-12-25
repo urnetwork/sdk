@@ -55,7 +55,8 @@ type DnsLookupViewController struct {
 	// keep at most this many of the most recent lookups
 	maxDnsLookups int
 	// oldest first: the ones the list shows, then the pending ones
-	dnsLookups []*DnsLookup
+	dnsLookups     []*DnsLookup
+	dnsLookupsRead openingRead
 
 	// the app's list is at the top of its lookups
 	atTop bool
@@ -88,8 +89,9 @@ func newDnsLookupViewController(ctx context.Context, device Device) *DnsLookupVi
 	}
 	vc.dnsLookupWindowChangedSub = device.AddDnsLookupWindowChangeListener(vc)
 
-	// subscribed, then seeded from the device: the window as it stands
-	vc.DnsLookupWindowChanged(device.GetDnsLookups())
+	// subscribed, then seeded from the device: the window as it stands, unless
+	// the listener has heard a newer one
+	vc.setDnsLookupWindow(device.GetDnsLookups(), false)
 
 	go connect.HandleError(vc.run, cancel)
 
@@ -197,9 +199,17 @@ func dnsLookupIdString(dnsLookup *DnsLookup) string {
 
 // DnsLookupWindowChangeListener
 func (self *DnsLookupViewController) DnsLookupWindowChanged(dnsLookupWindow *DnsLookupWindow) {
+	self.setDnsLookupWindow(dnsLookupWindow, true)
+}
+
+// Takes the device's lookups, from the listener or from the opening read.
+func (self *DnsLookupViewController) setDnsLookupWindow(dnsLookupWindow *DnsLookupWindow, heard bool) {
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.dnsLookupsRead.applies(heard) {
+			return
+		}
 		var dnsLookups []*DnsLookup
 		if dnsLookupWindow != nil && dnsLookupWindow.DnsLookups != nil {
 			dnsLookups = dnsLookupWindow.DnsLookups.values

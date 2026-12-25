@@ -338,8 +338,7 @@ func TestDeviceRemoteLearnsProviderConnectedFromTheDevice(t *testing.T) {
 	connect.AssertEqual(t, deviceRemote.settings.BrowserStateOnly, false)
 
 	deviceLocal.SetProvideMode(ProvideModePublic)
-	platform.nextConnectionDeclaring(t, connect.ProvideIntentDeclared)
-	waitProviderSettled(t, deviceLocal)
+	platform.nextSettledConnectionDeclaring(t, deviceLocal, connect.ProvideIntentDeclared)
 	connect.AssertEqual(t, testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetProviderConnected), true)
 
 	deviceRemote.stateLock.Lock()

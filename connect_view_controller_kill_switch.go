@@ -112,11 +112,8 @@ func (self *ConnectViewController) setRouteLocal(routeLocal bool, fromListener b
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if !fromListener && self.routeLocalHeard {
+		if !self.routeLocalRead.applies(fromListener) {
 			return
-		}
-		if fromListener {
-			self.routeLocalHeard = true
 		}
 		self.killSwitch = !routeLocal
 	}()

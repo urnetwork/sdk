@@ -44,6 +44,9 @@ type SplitTunnelEnforcement struct {
 	capabilities *SplitTunnelCapabilities
 	adapter      SplitTunnelAdapter
 	overrides    *BlockActionOverrideList
+	// a rule changed while the enforcement opens is enforced, not replaced by
+	// the rules read just before it
+	overridesRead openingRead
 	// the last plan handed to the adapter, nil before the first
 	applied        *SplitTunnelPlan
 	appliedHostKey string
@@ -63,7 +66,7 @@ func newSplitTunnelEnforcement(ctx context.Context, device Device) *SplitTunnelE
 		dirty:        make(chan struct{}, 1),
 	}
 	enforcement.overridesSub = device.AddBlockActionOverridesChangeListener(enforcement)
-	enforcement.BlockActionOverridesChanged(device.GetBlockActionOverrides())
+	enforcement.setOverrides(device.GetBlockActionOverrides(), false)
 	go connect.HandleError(enforcement.run, cancel)
 	return enforcement
 }
@@ -114,6 +117,11 @@ func (self *SplitTunnelEnforcement) GetPlan() *SplitTunnelPlan {
 
 // BlockActionOverridesChangeListener
 func (self *SplitTunnelEnforcement) BlockActionOverridesChanged(overrides *BlockActionOverrideList) {
+	self.setOverrides(overrides, true)
+}
+
+// Takes the device's rules, from the listener or from the opening read.
+func (self *SplitTunnelEnforcement) setOverrides(overrides *BlockActionOverrideList, heard bool) {
 	owned := NewBlockActionOverrideList()
 	if overrides != nil {
 		owned.addAll(overrides.getAll()...)
@@ -121,6 +129,9 @@ func (self *SplitTunnelEnforcement) BlockActionOverridesChanged(overrides *Block
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
+		if !self.overridesRead.applies(heard) {
+			return
+		}
 		self.overrides = owned
 	}()
 	self.markDirty()

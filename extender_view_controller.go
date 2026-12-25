@@ -127,6 +127,11 @@ type ExtenderViewController struct {
 
 	extenderStatusChangedSub Sub
 
+	// the status the listeners were last told and its read: one the device
+	// reported, or the one asked for at Start
+	extenderStatus      *ExtenderStatus
+	extenderStatusReads numberedReads
+
 	extenderViewControllerListeners *connect.CallbackList[ExtenderViewControllerListener]
 }
 
@@ -158,7 +163,38 @@ func (self *ExtenderViewController) AddStatusListener(
 
 // ExtenderStatusChangeListener. re-emitted to the ui listeners
 func (self *ExtenderViewController) ExtenderStatusChanged(status *ExtenderStatus) {
-	self.extenderStatusChanged(status)
+	self.setReadStatus(self.beginStatusRead(), status)
+}
+
+func (self *ExtenderViewController) beginStatusRead() uint64 {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.extenderStatusReads.begin()
+}
+
+// setReadStatus tells the listeners the status, unless they were told a later
+// read's. When a later one comes while they are told, that one is told again,
+// so the last one a listener hears is the newest.
+func (self *ExtenderViewController) setReadStatus(read uint64, status *ExtenderStatus) {
+	tell := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if !self.extenderStatusReads.stores(read) {
+			return false
+		}
+		self.extenderStatus = status
+		return true
+	}()
+	for tell {
+		self.extenderStatusChanged(status)
+		func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			tell = read != self.extenderStatusReads.stored
+			read = self.extenderStatusReads.stored
+			status = self.extenderStatus
+		}()
+	}
 }
 
 func (self *ExtenderViewController) extenderStatusChanged(status *ExtenderStatus) {
@@ -447,8 +483,10 @@ func (self *ExtenderViewController) Start() {
 			self.extenderStatusChangedSub = self.device.AddExtenderStatusChangeListener(self)
 		}
 	}()
-	// seed the ui with the current state
-	self.extenderStatusChanged(self.GetStatus())
+	// seed the ui with the current state, unless a newer one is reported
+	// meanwhile
+	read := self.beginStatusRead()
+	self.setReadStatus(read, self.GetStatus())
 }
 
 func (self *ExtenderViewController) Stop() {

@@ -324,6 +324,10 @@ func (self *generationWindowIdentityStore) LoadWindowClientIdentitiesContext(ctx
 	if !self.owner.isCurrent(self.generation) {
 		return nil
 	}
+	if ctx.Err() != nil {
+		// the window was closed before it loaded
+		return nil
+	}
 	if !self.allowRestore {
 		self.storeSnapshot(nil, true)
 		return nil
