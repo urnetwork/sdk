@@ -767,7 +767,7 @@
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
   "fileEditor": {
-    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine"],
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
     "left_out": {
       "edit": "the page gives each change as a range",
       "exportTo": "a page writes to no folder",
