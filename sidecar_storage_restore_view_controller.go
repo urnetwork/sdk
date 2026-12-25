@@ -257,9 +257,11 @@ type SidecarStorageRestoreViewController struct {
 	// the check that the page began goes on in the core while the page is hidden, and the first reading after says how it is
 	checkGoesOn bool
 	readings    sidecarViewAsks
-	looks       sidecarViewAsks
-	checks      sidecarViewAsks
-	acts        sidecarViewSends
+	// asked again quietly while a reading was out
+	askNext bool
+	looks   sidecarViewAsks
+	checks  sidecarViewAsks
+	acts    sidecarViewSends
 }
 
 func newSidecarStorageRestoreViewController(
@@ -317,7 +319,14 @@ func (self *SidecarStorageRestoreViewController) Refresh() {
 	self.do(func() { self.ask(true) })
 }
 
+// Reads again. A change that the core told of is read once the reading that is out answered: it tells how far it is more
+// often than a slow device answers, which would show nothing till the end.
 func (self *SidecarStorageRestoreViewController) ask(asked bool) {
+	if !asked && self.readings.asking() {
+		self.askNext = true
+		return
+	}
+	self.askNext = false
 	self.change(func(state *sidecarStorageRestoreViewState) { state.read.begin(asked) })
 	sidecarViewAsk(self.sidecarView, &self.readings, self.source.reading, func(reading *sidecarStorageRestoreReading, err error) {
 		self.change(func(state *sidecarStorageRestoreViewState) {
@@ -338,6 +347,9 @@ func (self *SidecarStorageRestoreViewController) ask(asked bool) {
 		if err == nil {
 			self.pickUp(reading)
 			self.lookLater(reading)
+		}
+		if self.askNext {
+			self.ask(false)
 		}
 	})
 }
