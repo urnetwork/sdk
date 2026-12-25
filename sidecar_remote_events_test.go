@@ -330,6 +330,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					State:       "waiting",
 					ObjectsLeft: 7,
 					BytesLeft:   8192,
+					Unreached:   at.Add(time.Second),
 					NextTry:     at.Add(time.Minute),
 					Finish:      at.Add(time.Hour),
 				}))

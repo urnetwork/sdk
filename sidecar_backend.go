@@ -286,6 +286,7 @@ type sidecarControlEventErasure struct {
 	State       string `json:"state"`
 	ObjectsLeft int64  `json:"objects_left,omitempty"`
 	BytesLeft   int64  `json:"bytes_left,omitempty"`
+	UnreachedMs int64  `json:"unreached_ms,omitempty"`
 	NextTryMs   int64  `json:"next_try_ms,omitempty"`
 	FinishMs    int64  `json:"finish_ms,omitempty"`
 }
@@ -332,12 +333,13 @@ func (self *sidecarControlEvent) boundEvent() *SidecarEvent {
 	}
 	if erasure := self.Erasure; erasure != nil {
 		bound.Erasure = &SidecarErasure{
-			ErasureId:     sidecarControlIdOf(erasure.ErasureId),
-			State:         erasure.State,
-			ObjectsLeft:   erasure.ObjectsLeft,
-			BytesLeft:     erasure.BytesLeft,
-			NextTryMillis: erasure.NextTryMs,
-			FinishMillis:  erasure.FinishMs,
+			ErasureId:       sidecarControlIdOf(erasure.ErasureId),
+			State:           erasure.State,
+			ObjectsLeft:     erasure.ObjectsLeft,
+			BytesLeft:       erasure.BytesLeft,
+			UnreachedMillis: erasure.UnreachedMs,
+			NextTryMillis:   erasure.NextTryMs,
+			FinishMillis:    erasure.FinishMs,
 		}
 	}
 	return bound

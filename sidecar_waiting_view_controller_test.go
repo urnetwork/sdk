@@ -269,7 +269,7 @@ func TestSidecarWaitingAsksTheLogWhileItIsShown(t *testing.T) {
 	})
 }
 
-const testWaitingWords = "abandon ability able about above absent absorb abstract absurd abuse access accident"
+const testWaitingWords = "abandon ability able about above absent absorb abstract absurd abuse access actress"
 
 // A code of an owner's counts after the window. It is entered once more then, and the page says when.
 func TestSidecarWaitingACodeWaitsOutItsWindow(t *testing.T) {

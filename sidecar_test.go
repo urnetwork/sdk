@@ -564,7 +564,8 @@ func TestNoSidecarTypeCrosses(t *testing.T) {
 	}
 }
 
-// No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4), and the iOS extension's links of the sidecar module
+// No leg the sdk ships links mcp/, cli/ or sidecarctl (R-SDK-4) but the library of the Windows and Linux apps, which
+// holds ur's daemon (cgo/in_app_daemon.go; owner decisions 1226 and 1227) and so mcp/ and cli/, and the iOS extension's links of the sidecar module
 // only the forwarding role: sidecar/device and protocol/bridge, and the root and protocol, whose files the sidecar
 // module's ios_extension leg list holds (D-SDK-20, DESIGN-DETAILS 4.2.3; owner decision 197), which
 // TestSdkImportsTheSidecarModuleByRole's list rule checks file by file. The sidecar role is !ios_extension.
@@ -580,6 +581,7 @@ func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 		"github.com/urnetwork/sidecar",
 		"github.com/urnetwork/sidecar/protocol",
 	}
+	daemonLegs := []string{"cgo linux/amd64", "cgo windows/amd64"}
 	linksSidecar := false
 	extensionLinksDeviceRole := false
 	for _, leg := range messagingBoundaryLegs {
@@ -589,6 +591,9 @@ func TestBindingsLinkNoMcpOrCli(t *testing.T) {
 		packages, _ := messagingBoundaryLegPackages(t, ".", leg)
 		for _, packagePath := range packages {
 			for _, root := range refused {
+				if slices.Contains(daemonLegs, leg.name) && strings.HasPrefix(root, sidecarImportModulePath+"/") {
+					continue
+				}
 				if packagePath == root || strings.HasPrefix(packagePath, root+"/") {
 					t.Errorf("%s links %s", leg.name, packagePath)
 				}
