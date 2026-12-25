@@ -62,6 +62,7 @@ func sidecarAgentApprovalCardOf(card *sidecarApprovalCard) *sidecarAgentApproval
 		agentId:             sidecarApprovalIdText(item.AgentId),
 		runId:               sidecarApprovalIdText(item.RunId),
 		reviewRunId:         sidecarApprovalIdText(item.ReviewRunId),
+		review:              item.DeliveryReview,
 		tainted:             item.Tainted,
 	}
 }
