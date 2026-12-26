@@ -417,20 +417,12 @@
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
       "setVisible", "showUnread", "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
       "handOver",
-      "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents"
+      "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents",
+      "openAttach", "closeAttach", "attach", "addFile", "removeFile", "setFilesChecked",
+      "readBundle", "closeBundle", "setBundleChecked", "removeBundle"
     ],
     "left_out": {
-      "setFileRoot": "a file is taken by its path, and a page has none",
-      "addFile": "a file is taken by its path, and a page has none",
-      "removeFile": "a file is taken by its path, and a page has none",
-      "setFilesChecked": "a file is taken by its path, and a page has none",
-      "openAttach": "nothing can be attached on a page",
-      "closeAttach": "nothing can be attached on a page",
-      "attach": "nothing can be attached on a page",
-      "readBundle": "a page only writes its support log",
-      "closeBundle": "a page only writes its support log",
-      "setBundleChecked": "a page only writes its support log",
-      "removeBundle": "a page only writes its support log"
+      "setFileRoot": "a page has no folder: it gives a file with file_put, and names it with addFile"
     }
   },
   "burnerHome": {
@@ -452,11 +444,9 @@
       "setBurnedOpen",
       "setNewInboxSettings",
       "setProfileName",
+      "setSendWhenApproved",
       "turnOnMailRules"
     ],
-    "left_out": {
-      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
-    },
     "lists": {
       "inbox_list": "inboxes",
       "group_list": "groups",
@@ -493,6 +483,7 @@
       "loadMoreFiles",
       "loadPictures",
       "refresh",
+      "saveFile",
       "searchFiles",
       "showAsText",
       "showMessage",
@@ -500,8 +491,8 @@
       "unsubscribeFrom"
     ],
     "left_out": {
-      "dropFile": "a page's files come through file_take, not into a folder",
-      "readFile": "a page's files come through file_take, not into a folder",
+      "dropFile": "a page's files come through file_take, not into a folder: saveFile",
+      "readFile": "a page's files come through file_take, not into a folder: saveFile",
       "readPicture": "its answer does not cross yet",
       "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
@@ -624,12 +615,14 @@
   },
   "mailCompose": {
     "unversioned": [
+      "attachExpected",
       "cancelSend",
       "checkAgain",
       "continue",
       "discard",
       "edit",
       "enterRecipients",
+      "expectCopy",
       "forward",
       "refresh",
       "removeFile",
@@ -641,17 +634,15 @@
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
+      "setSendWhenApproved",
       "setSubject",
       "setText",
       "write",
       "writeFromLink"
     ],
     "left_out": {
-      "attachCopy": "a page has no path to a file: its files come through file_put",
-      "attachExpected": "a page has no path to a file: its files come through file_put",
-      "expectCopy": "a page has no path to a file: its files come through file_put",
-      "attachFile": "a page has no path to a file: its files come through file_put",
-      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
+      "attachCopy": "a page has no path to a file: it gives one with file_put, and names it with attachExpected",
+      "attachFile": "a page has no path to a file: it gives one with file_put, and names it with attachExpected"
     }
   },
   "mailOutbox": {

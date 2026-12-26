@@ -232,3 +232,55 @@ func TestSidecarPageFileNameIsNoPath(t *testing.T) {
 		}
 	}
 }
+
+// What takes a file for good reads it alone, and nothing of it stays. One that nothing opened is dropped by its name.
+func TestSidecarPageFilesOpenedForGood(t *testing.T) {
+	files := newTestPageFiles()
+	held := func() int {
+		files.stateLock.Lock()
+		defer files.stateLock.Unlock()
+		return len(files.files)
+	}
+	name := addTestPageFile(t, files, "picked")
+	input, err := files.open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.open(name); !errors.Is(err, errSidecarPageFile) {
+		t.Errorf("it opens twice: %v", err)
+	}
+	// an opened one is its reader's
+	if files.drop(name); held() != 1 {
+		t.Error("an opened file was dropped under its reader")
+	}
+	if data, err := io.ReadAll(input); err != nil || string(data) != "picked" {
+		t.Errorf("read %q: %v", data, err)
+	}
+	if err := input.Close(); err != nil || held() != 0 {
+		t.Errorf("%d files stay once it is closed: %v", held(), err)
+	}
+	if _, err := files.open(name); !errors.Is(err, errSidecarPageFile) {
+		t.Errorf("it opens again: %v", err)
+	}
+	left := addTestPageFile(t, files, "left")
+	if files.drop(left); held() != 0 {
+		t.Error("a file that nothing opened stays")
+	}
+	// one that is asked for keeps its room until it is opened or dropped
+	claimed := addTestPageFile(t, files, "one")
+	files.claim(claimed)
+	addTestPageFile(t, files, "two")
+	addTestPageFile(t, files, "three")
+	if input, err := files.open(claimed); err != nil {
+		t.Errorf("a claimed file went: %v", err)
+	} else {
+		input.Close()
+	}
+	claimed = addTestPageFile(t, files, "one")
+	files.claim(claimed)
+	files.drop(claimed)
+	if _, err := files.open(claimed); !errors.Is(err, errSidecarPageFile) {
+		t.Errorf("a claimed file can't be dropped: %v", err)
+	}
+	files.drop("/etc/hosts")
+}
