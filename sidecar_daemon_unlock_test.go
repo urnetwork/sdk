@@ -341,9 +341,10 @@ func TestSidecarDaemonAnIdleLockThatStaysShut(t *testing.T) {
 		test := newTestingIdleLockDaemon(t)
 		test.pass = needsPass
 		test.begin()
-		shown := test.until("attached, its events answering", func(snapshot *SidecarDaemonSnapshot) bool {
-			return snapshot.State == SidecarDaemonStateReady && test.backend().eventsCarry()
-		})
+		test.untilState(SidecarDaemonStateReady)
+		// no snapshot changes when its events begin to answer
+		test.eventually("its events answer", test.backend().eventsCarry)
+		shown := test.hold.GetSnapshot()
 		held := test.hold.GetSidecar()
 		stays := func(what string) *SidecarDaemonSnapshot {
 			t.Helper()

@@ -1059,13 +1059,17 @@ func (self *sidecarRemoteBackend) refreshStatus(ctx context.Context) (*sidecarCo
 // a read with no long-poll does, and with always it emits the state even unchanged, as after a gap, whose lost events
 // may have moved it and back.
 func (self *sidecarRemoteBackend) refreshFromEvents(ctx context.Context, always bool) error {
-	revision := self.revision()
-	reply := &sidecarControlStatus{}
-	if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
-		return err
+	for {
+		revision := self.revision()
+		reply := &sidecarControlStatus{}
+		if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
+			return err
+		}
+		if self.applyStatusAt(reply, true, always, revision) {
+			return nil
+		}
+		// another read named the sidecar meanwhile and left the state to this one: no later event would bring it
 	}
-	self.applyStatusAt(reply, true, always, revision)
-	return nil
 }
 
 // See sidecarBackend.
@@ -1387,13 +1391,18 @@ func (self *sidecarRemoteBackend) revision() uint64 {
 	return self.identityRevision
 }
 
-// Applies an authoritative response for the same selection that issued the request.
-func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fromEvents bool, always bool, revision uint64) {
-	fresh := false
+// Applies an authoritative response for the same selection that issued the request. False where that selection changed
+// meanwhile, so that nothing of reply was looked at.
+func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fromEvents bool, always bool, revision uint64) bool {
+	fresh, same := false, true
 	emitted, next := func() (bool, sidecarRemoteStatus) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.closed || revision != self.identityRevision {
+		if self.closed {
+			return false, self.status
+		}
+		if revision != self.identityRevision {
+			same = false
 			return false, self.status
 		}
 		if accepted := self.acceptedStatus; accepted != nil && reply.sequence != 0 && reply.sequence <= accepted.sequence {
@@ -1510,6 +1519,7 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 	if emitted {
 		self.stateChanged(next.generation, next.state, next.reason, fresh)
 	}
+	return same
 }
 
 // No daemon answers: offline, the sidecar_id and generation kept for when one does. While the events long-poll
