@@ -154,6 +154,60 @@ func (self *App) hasAcknowledged(id string) bool {
 	return 0 < detail.Number("detail.acknowledged_at_millis")
 }
 
+// Models: where models may run (T49, T62). The person has them stay in Europe, looks at the choice once more, and only Save keeps it.
+func TestJourneyKeepsWhereModelsMayRun(t *testing.T) {
+	t.Parallel()
+	const rule = `{"allow":["EU/EEA"]}`
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			set := func(answer string) string {
+				return app.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, "models", "set", "--residency="+rule)
+			}
+			if set("n"); strings.Contains(app.Ur("models", "settings"), "EU/EEA") {
+				t.Fatal("ur changed where models may run on a no")
+			}
+			set("y")
+			return
+		}
+		page := app.openToRead("ModelSettings")
+		defer page.Close()
+		page.Await("where models may run", func(page Snapshot) bool { return page.Bool("can_change") && page.Text("residency.rule") == "anywhere" })
+		choose := func() {
+			page.Act("SetResidencyRule", "allow")
+			page.Await("the places", func(page Snapshot) bool {
+				return page.Text("residency.rule") == "allow" && page.has("places", "EU/EEA")
+			})
+			page.Act("SetResidencyPlace", "EU/EEA", true)
+			page.Await("Save", func(page Snapshot) bool {
+				return page.Bool("can_save_residency") && page.has("residency.places", "EU/EEA")
+			})
+		}
+		choose()
+		page.Act("CancelResidency")
+		page.Await("the choice from before", func(page Snapshot) bool {
+			return page.Text("residency.rule") == "anywhere" && !page.Bool("residency_changed")
+		})
+		choose()
+		page.Act("SaveResidency")
+		page.Await("the choice saved", func(page Snapshot) bool {
+			return page.Text("residency_saved.rule") == "allow" && !page.Bool("residency_changed") && page.Text("error_id") == ""
+		})
+	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			if shown := app.Ur("models", "settings"); !strings.Contains(shown, "Residency "+rule) {
+				t.Fatalf("ur lost where models may run: %s", shown)
+			}
+			return
+		}
+		page := app.openToRead("ModelSettings")
+		defer page.Close()
+		page.Await("Europe alone", func(page Snapshot) bool {
+			places := page.Texts("residency_saved.places")
+			return page.Text("residency_saved.rule") == "allow" && len(places) == 1 && places[0] == "EU/EEA"
+		})
+	})
+}
+
 // What ur harness settings says of a setting.
 func (self *App) urSetting(name string) string {
 	self.t.Helper()
