@@ -2923,8 +2923,11 @@ func (self *DeviceRemote) GetLicenses(app string) *LicenseInfoList {
 	return GetLicenses(app)
 }
 
-// GetStats returns nil while the rpc is down, and for a hosted device, which
-// doesn't serve it: the counters have no exported field to send.
+// GetStats answers the counters as the local device last answered them, with
+// the semantics of GetExtenderStats: a copy that a read in the background
+// replaces, and nil when there is no service or no answer yet, or when the
+// device process is from before the read. nil for a hosted device too, which
+// doesn't serve it.
 func (self *DeviceRemote) GetStats() *DeviceStats {
 	if self.settings.DisableHostedIncompatible {
 		return nil
@@ -2932,11 +2935,11 @@ func (self *DeviceRemote) GetStats() *DeviceStats {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
-	stats, ok := deviceRemoteNoArgGetterAnswerWithLock[*DeviceStats](self, "DeviceLocalRpc.GetStats", nil, nil)
-	if !ok {
+	stats, ok := deviceRemoteNewerNoArgGetterAnswerWithLock[*DeviceStatsRpc](self, "DeviceLocalRpc.GetDeviceStats", nil, nil)
+	if !ok || stats == nil {
 		return nil
 	}
-	return stats
+	return stats.toDeviceStats()
 }
 
 /**
@@ -15020,8 +15023,9 @@ func (self *DeviceLocalRpc) SimulateNetworkChange(_ RpcNoArg, _ RpcVoid) error {
 	return nil
 }
 
-func (self *DeviceLocalRpc) GetStats(_ RpcNoArg, stats **DeviceStats) error {
-	*stats = self.deviceLocal.GetStats()
+// GetDeviceStats answers the device's counters (Device.GetStats).
+func (self *DeviceLocalRpc) GetDeviceStats(_ RpcNoArg, stats **DeviceStatsRpc) error {
+	*stats = newDeviceStatsRpc(self.deviceLocal.GetStats())
 	return nil
 }
 
