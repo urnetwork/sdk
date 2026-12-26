@@ -7,13 +7,12 @@ package main
 
 import (
 	"errors"
-	"path/filepath"
 	"reflect"
 
 	"github.com/urnetwork/sdk"
 )
 
-// apple app/network/Shared/ViewModels/NetworkMenuStore.swift: open(api:device:readsDaemon:)
+// apple app/network/Shared/ViewModels/NetworkMenuStore.swift: open
 // windows app/src/App/SdkHost.cpp, and linux app/src/SdkHost.cpp: OpenNetworkMenuController
 func (self *app) openMenu() (*sdk.NetworkMenuViewController, error) {
 	self.stateLock.Lock()
@@ -21,11 +20,6 @@ func (self *app) openMenu() (*sdk.NetworkMenuViewController, error) {
 	self.stateLock.Unlock()
 	api, local := space.GetApi(), space.GetAsyncLocalState().GetLocalState()
 	switch self.start.menu {
-	case "socket":
-		settings := sdk.DefaultSidecarSettings()
-		// the folder that the app's sandbox shares with ur
-		settings.DaemonSocketDir = filepath.Join(self.config.Directory, "group")
-		return api.OpenNetworkMenuViewControllerWithDaemonSettings(local, settings), nil
 	case "daemon":
 		return api.OpenNetworkMenuViewControllerWithDaemon(local), nil
 	case "sidecar":

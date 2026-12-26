@@ -261,7 +261,7 @@ var sdkNames = []string{
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult",
 	"NewDeviceLocalWithDefaults", "SetLogDir", "SetLogDirForProcess", "UploadLogsResult",
 	// the menu beside a desktop's clock (desktop.go)
-	"DefaultSidecarSettings", "NetworkMenuViewController",
+	"NetworkMenuViewController",
 	// what a page answers with, where it isn't a value: a file of a message
 	"SidecarMailFileCallback", "SidecarMailFileCopy",
 	// the platform's key store and prompt

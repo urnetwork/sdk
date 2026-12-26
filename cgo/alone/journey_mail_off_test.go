@@ -143,8 +143,7 @@ func (self *App) TurnMailOffHere() {
 	page := self.Open("MailRecords")
 	defer page.Close()
 	page.Await("the switch, and who else receives", func(page Snapshot) bool { return page.Bool("can_turn_off_here") && page.Text("others") == "none" })
-	page.Act("TurnOffHere")
-	page.Await("mail off here", func(page Snapshot) bool {
+	page.pressing("mail off here", func() { page.Act("TurnOffHere") }, func(page Snapshot) bool {
 		return page.Text("here_state") == "off" && page.Text("task.state") != "running"
 	})
 }
@@ -157,7 +156,7 @@ func (self *App) TurnMailOnHere() {
 		page := self.Open("MailRecords")
 		defer page.Close()
 		page.Await("the switch", func(page Snapshot) bool { return page.Bool("can_turn_on_here") })
-		page.Act("TurnOnHere")
+		page.pressing("mail on here", func() { page.Act("TurnOnHere") }, func(page Snapshot) bool { return taskAt(page, "task") != "" })
 	}
 	self.Approve("listen")
 	self.awaitMailHere("on")
@@ -203,8 +202,7 @@ func (self *App) TurnNetworkMail(on bool) {
 		page := self.Open("MailRecords")
 		defer page.Close()
 		page.Await("the network's switch", func(page Snapshot) bool { return page.Bool("can_turn_off") && !on || page.Bool("can_turn_on") && on })
-		page.Act(act)
-		if end := page.Await("the answer", func(page Snapshot) bool { return taskAt(page, "task") != "" }); taskAt(end, "task") != "done" {
+		if end := page.pressing("the answer", func() { page.Act(act) }, func(page Snapshot) bool { return taskAt(page, "task") != "" }); taskAt(end, "task") != "done" {
 			self.t.Fatalf("%s doesn't switch the network's mail: %s", self.Name, end)
 		}
 	}

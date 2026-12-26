@@ -7,23 +7,29 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
+
+// An app of a phone that was left ends within five minutes.
+const leftAppEnds = 330 * time.Second
 
 // The menu beside a desktop's clock (DESIGN-UI.md D1 to D4, UI-26): this computer and the person's other device, the ports that
 // both serve and the programs, each row with what it copies or opens. A port that the person hides is gone from it. The app
-// alone fills it: nothing else of ours is on the computer.
+// alone fills it: nothing else of ours is on the computer. A phone, the browser and ur have no such menu: there Bridge shows the
+// person's computer and its ports.
 func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		app.requireMenu()
-		app.SignUp()
-		app.Pay(Pro)
-		app.SetUp()
-		other := app.Beside("linux")
-		other.SignIn(app)
-		app.LetIn(other, other.AwaitWaiting())
-		other.AwaitOnline()
+		other := app.withComputer()
+		if !app.hasPorts() {
+			port := other.StartServer()
+			other.LabelPort(port, "the cellar page")
+			app.AwaitPort(port, true)
+			other.HidePort(port, true)
+			app.AwaitPort(port, false)
+			return
+		}
 		here, there := app.StartServer(), other.StartServer()
 		app.LabelPort(here, "the garden page")
 		other.LabelPort(there, "the cellar page")
@@ -57,25 +63,29 @@ func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 	})
 }
 
-// A desktop app goes on once its window is closed (owner decision 1231, the setting keep_running): its other devices still see
-// what the computer serves, and what starts meanwhile.
+// A desktop app goes on once its window is closed (owner decision 1231, the setting keep_running): the person's other devices
+// still see what the computer serves, and what starts meanwhile. A phone stops soon after the person leaves it, and shows what came
+// meanwhile once they are back.
 func TestJourneyRunsOnWithItsWindowClosed(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		app.requireMenu()
-		app.SignUp()
-		app.Pay(Pro)
-		app.SetUp()
-		other := app.Beside("linux")
-		other.SignIn(app)
-		app.LetIn(other, other.AwaitWaiting())
-		other.AwaitOnline()
+		other := app.withComputer()
+		if !app.hasPorts() {
+			app.Leave()
+			port := other.StartServer()
+			time.Sleep(leftAppEnds)
+			app.Return()
+			app.AwaitOnline()
+			app.AwaitPort(port, true)
+			return
+		}
 		before := app.StartServer()
 		app.LabelPort(before, "the garden page")
 		other.AwaitPort(before, true)
 
 		app.Leave()
+		time.Sleep(leftAppEnds)
 		meanwhile := app.StartServer()
 		other.AwaitPort(meanwhile, true)
 		other.AwaitPort(before, true)
@@ -96,9 +106,15 @@ func menuRow(page Snapshot, line string, text string) Snapshot {
 	return rows[at]
 }
 
-func (self *App) requireMenu() {
+// A new network with this app in it, and a computer of the same person's.
+func (self *App) withComputer() *App {
 	self.t.Helper()
-	if !self.hasPorts() {
-		self.t.Fatalf("%s has no menu beside a clock, and no window that is closed while it runs on", self.Name)
-	}
+	self.SignUp()
+	self.Pay(Pro)
+	self.SetUp()
+	other := self.Beside("linux")
+	other.SignIn(self)
+	self.LetIn(other, other.AwaitWaiting())
+	other.AwaitOnline()
+	return other
 }

@@ -45,7 +45,7 @@ type Config struct {
 type Request struct {
 	Id int64  `json:"id"`
 	Op string `json:"op"`
-	// what the call is on: sidecar, calendar, api, app (the app host or the daemon), shell, or a view's number
+	// what the call is on: sidecar, book, api, app (the app host or the daemon), shell, or a view's number
 	On   string            `json:"on"`
 	View int64             `json:"view"`
 	Name string            `json:"name"`
@@ -317,12 +317,9 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 				return reflect.ValueOf(handle), nil
 			}
 		}
-	case "sidecar", "calendar", "book":
+	case "sidecar", "book":
 		if running != nil {
 			if owner := running.sidecar(); owner != nil {
-				if request.On == "calendar" {
-					return reflect.ValueOf(owner.Calendar()), nil
-				}
 				if request.On == "book" {
 					return self.book(owner)
 				}

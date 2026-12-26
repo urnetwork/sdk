@@ -43,12 +43,27 @@ func (self *App) file(name string, content []byte) string {
 
 func contentIs(page Snapshot) bool { return page.Text("read.state") == "content" }
 
+// Mail finds what it works on some time after the app's start, half a minute at most. Until then a button does nothing and the page
+// says so, and the person presses it again.
+func (self *View) pressing(what string, press func(), is func(page Snapshot) bool) Snapshot {
+	self.app.t.Helper()
+	unready := func(page Snapshot) bool {
+		return slices.ContainsFunc([]string{"task.error_id", "create.result_error_id"}, func(path string) bool { return page.Text(path) == "MAIL_UNAVAILABLE" })
+	}
+	for end := time.Now().Add(time.Minute); ; time.Sleep(3 * time.Second) {
+		press()
+		page := self.Await(what, func(page Snapshot) bool { return is(page) || unready(page) })
+		if !unready(page) || !time.Now().Before(end) {
+			return page
+		}
+	}
+}
+
 // Does act, and where it waits for the person's yes gives it for action and does it once more. begin presses the button, and at
 // reads where that stands: "done", "waiting", or "" for neither yet.
 func (self *App) approving(page *View, action string, shows string, begin func(), at func(page Snapshot) string) Snapshot {
 	self.t.Helper()
-	begin()
-	asked := page.Await("the answer to "+action, func(page Snapshot) bool { return at(page) != "" })
+	asked := page.pressing("the answer to "+action, begin, func(page Snapshot) bool { return at(page) != "" })
 	if at(asked) != "waiting" {
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
@@ -60,8 +75,7 @@ func (self *App) approving(page *View, action string, shows string, begin func()
 // As approving, with the person's no: act, done once more, ends refused.
 func (self *App) refusing(page *View, action string, shows string, begin func(), at func(page Snapshot) string) {
 	self.t.Helper()
-	begin()
-	asked := page.Await("the answer to "+action, func(page Snapshot) bool { return at(page) != "" })
+	asked := page.pressing("the answer to "+action, begin, func(page Snapshot) bool { return at(page) != "" })
 	if at(asked) != "waiting" {
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
@@ -370,7 +384,7 @@ func (self *App) writeMail(draft *draft, sendWhenApproved bool) *View {
 	}
 	page.Act("SetText", draft.text, 1)
 	if draft.file != "" {
-		page.Act("AttachFile", filepath.Base(draft.file), draft.file)
+		self.attach(page, draft.file)
 		page.Await("the file", func(page Snapshot) bool {
 			return len(page.List("files")) == 1 && !page.List("files")[0].Bool("reading")
 		})
@@ -380,6 +394,24 @@ func (self *App) writeMail(draft *draft, sendWhenApproved bool) *View {
 		return page.Bool("can_send") && page.Bool("send_when_approved") == sendWhenApproved
 	})
 	return page
+}
+
+// The app's own way to a file that the person picks: a phone and the Mac copy it first, and the copy is gone once it is attached.
+func (self *App) attach(page *View, path string) {
+	self.t.Helper()
+	name := filepath.Base(path)
+	switch self.Name {
+	case "ios", "mac", "android":
+		content, err := os.ReadFile(path)
+		if err != nil {
+			self.t.Fatal(err)
+		}
+		row := ""
+		page.Read("ExpectCopy", &row, name)
+		page.Act("AttachExpected", row, self.file("copy-"+name, content))
+	default:
+		page.Act("AttachFile", name, path)
+	}
 }
 
 // ur's command for draft.

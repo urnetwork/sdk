@@ -284,7 +284,7 @@ func TestJourneyMakesANewRecoveryCode(t *testing.T) {
 // The pages behind the rows of A1. A row that isn't here has none that this harness can open, and fails.
 var settingsPages = map[string]string{"pending_approvals": "Approvals", "automatic_approvals": "AutoApprovals", "lasting_approvals": "StandingApprovals",
 	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
-	"connected_services": "Connections", "calendars": "calendar", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
+	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
 
 // Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
 var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
@@ -371,8 +371,6 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 		switch name := pages[row]; name {
 		case "":
 			self.t.Errorf("%s lists %s, which opens no page here", self.Name, row)
-		case "calendar":
-			self.must(&request{Op: "act", On: "calendar", Name: "Links"})
 		case "Privacy":
 			page := self.Open(name)
 			page.Await(name, func(page Snapshot) bool {
