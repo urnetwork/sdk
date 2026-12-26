@@ -3,10 +3,13 @@ module github.com/urnetwork/sdk/cgo
 go 1.27.5
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/urnetwork/connect v0.0.0
 	github.com/urnetwork/glog v0.0.0
 	github.com/urnetwork/sdk v0.0.0
+	github.com/urnetwork/sidecar v0.0.0
 	github.com/urnetwork/sidecar/cli v0.0.0
+	golang.org/x/sys v0.50.0
 	golang.org/x/tools v0.53.1-0.20261126161324-9b1bd87ef490
 	google.golang.org/protobuf v1.36.12
 )
@@ -22,7 +25,6 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/cosmos/go-bip39 v1.0.0 // indirect
-	github.com/creack/pty v1.1.24 // indirect
 	github.com/davidlazar/go-crypto v0.0.0-20200604182044-b73af7476f6c // indirect
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/docopt/docopt-go v0.0.0-20180111231733-ee0de3bc6815 // indirect
@@ -123,7 +125,6 @@ require (
 	github.com/urnetwork/operator-core v0.0.0 // indirect
 	github.com/urnetwork/proxy v0.0.0 // indirect
 	github.com/urnetwork/quic-go v0.0.0 // indirect
-	github.com/urnetwork/sidecar v0.0.0 // indirect
 	github.com/urnetwork/sidecar/smtpproof v0.0.0 // indirect
 	github.com/urnetwork/userwireguard v0.0.0 // indirect
 	github.com/veraison/go-cose v1.3.0 // indirect
@@ -138,7 +139,6 @@ require (
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect

@@ -42,6 +42,8 @@ const (
 	// an admin signed the person into the network
 	SidecarTeamAuditPersonApproved = "person_approved"
 	SidecarTeamAuditPersonRemoved  = "person_removed"
+	// the person left by themselves
+	SidecarTeamAuditPersonLeft = "person_left"
 	// the directory asks for a person, and for one no more
 	SidecarTeamAuditPersonAsked     = "person_asked"
 	SidecarTeamAuditPersonWithdrawn = "person_withdrawn"
@@ -152,6 +154,7 @@ var sidecarTeamAuditWords = map[string]string{
 	"member_invite.create": SidecarTeamAuditPersonInvited,
 	"member.add":           SidecarTeamAuditPersonAdded,
 	"member.remove":        SidecarTeamAuditPersonRemoved,
+	"member.leave":         SidecarTeamAuditPersonLeft,
 	"scim.deactivate":      SidecarTeamAuditPersonRemoved,
 	"scim.user_create":     SidecarTeamAuditPersonAsked,
 	"scim.user_withdraw":   SidecarTeamAuditPersonWithdrawn,

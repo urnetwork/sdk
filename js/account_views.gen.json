@@ -1131,6 +1131,8 @@
       "add_reason_id",
       "show_join",
       "show_services",
+      "show_leave",
+      "leave_reason_id",
       "show_delete",
       "delete_reason_id",
       "deletion",
@@ -1817,6 +1819,35 @@
       "opening.by_jwt",
       "opening.error_id",
       "opening.error_message"
+    ]
+  },
+  "teamLeave": {
+    "params": [],
+    "actions": {
+      "confirmLeave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "id",
+      "state_id",
+      "network_id",
+      "network_name",
+      "role_id",
+      "signs_for_admins",
+      "waiting_count",
+      "can_confirm",
+      "error_id",
+      "error_message"
     ]
   },
   "teamPeople": {

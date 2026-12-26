@@ -84,6 +84,14 @@ type testTeamSource struct {
 	changesReads int
 	changesErr   error
 
+	// what a leaving asks and is told
+	left        []sidecarTeamTarget
+	leaveErr    error
+	stillInTeam bool
+	stillInErr  error
+	looks       int
+	one         bool
+
 	ownsErr     error
 	deleteErr   error
 	networksErr error

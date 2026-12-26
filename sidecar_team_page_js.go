@@ -25,6 +25,17 @@ func (self *Api) OpenSidecarTeamViewController() *SidecarTeamViewController {
 	return newSidecarTeamViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
 }
 
+// Opens "Leave the Team", which the person's own sign-in sends.
+func (self *Api) OpenSidecarTeamLeaveViewController() *SidecarTeamLeaveViewController {
+	return newSidecarTeamLeaveViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
+}
+
+// Confirm for the page, which reads in the snapshot that the person left and
+// ends the sign-in then.
+func (self *SidecarTeamLeaveViewController) ConfirmLeave(id int64) {
+	self.Confirm(id, nil)
+}
+
 // Opens Team > People.
 func (self *Api) OpenSidecarTeamPeopleViewController() *SidecarTeamPeopleViewController {
 	return newSidecarTeamPeopleViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))

@@ -66,7 +66,7 @@ type sidecarLocalOptions struct {
 	searchNow func() time.Time
 	// When a reopen has found the previous owner and is about to wait, if set.
 	stateDirWaiting func()
-	// The storage engines a phone's class holds its island with. Nil: the build's, which only a phone's links
+	// The storage engines the core holds its island with. Nil: the build's, which only an app's with a core of its own links
 	// (sidecar_storage_engines.go), so a test on another system names them here.
 	storageEngines func(settings *sidecar.SidecarStorageSettings) sidecar.SidecarStorageEngines
 }
@@ -298,7 +298,7 @@ func newSidecarLocal(
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
-	applySidecarStorageEngines(hostClass, coreSettings, options.storageEngines)
+	applySidecarStorageEngines(coreSettings, options.storageEngines)
 
 	closeDone := make(chan struct{})
 	var stateDirOwner *sidecarStateDirOwner
@@ -417,6 +417,11 @@ func newSidecarLocal(
 	// label row), as ur daemon adds it to each network's Sidecar; the core closes it with itself
 	if _, err := local.AddComponent(local.NewDnsComponent()); err != nil {
 		return nil, fmt.Errorf("the dns component: %w", err)
+	}
+	// api's own answer of the network's names beside it, as ur daemon and ur.io's page add it: a new network knows its
+	// label before any zone was read, which a program's link and a mail address need
+	if _, err := local.AddComponent(local.NewNetworkLabelRefreshComponent(nil)); err != nil {
+		return nil, fmt.Errorf("the label refresh: %w", err)
 	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
 	// class runs the CT watch (sidecar_dns_watch.go; QD-1384); a foreground-only class leaves it to the network's daemons

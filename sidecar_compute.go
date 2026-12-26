@@ -22,8 +22,8 @@
 //	                        refusal's reason; remote: the Confirm method compute.redeem, sent confirmed
 //	Upsell, Request, Reserve the sheet, Ask your admin and a month for an enclave
 //	RaiseBudget(requestJson)
-//	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
-//	                        approval's id; remote: compute.budget.raise
+//	                        kind 21 filed for the person to approve (§16.3): done, approval_pending with the
+//	                        approval's id, or uncertain; remote: compute.budget.raise
 //	Spend(requestJson)      §9.13's spend view, its ids named on this device; remote: compute.spend
 //	AddListener(listener)   invalidates balance and spend after a change and at each refresh interval while held.
 //	                        Reads compute.balance to see booked charges and Stripe settlements.
@@ -689,8 +689,8 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 }
 
 // A raise of an agent's or a gateway grant's budget for a day, a month or a run, filed as kind 21 for the person to
-// approve on an approval-capable device (§16.3): JSON, done once the approved raise reached the broker, or
-// approval_pending with the approval's id. Refused before anything is filed while kind 21's effect is not in this
+// approve on an approval-capable device (§16.3): JSON, done once the broker kept the approved raise, approval_pending with
+// the approval's id, or uncertain while it isn't known yet whether the limit was raised. Refused before anything is filed while kind 21's effect is not in this
 // build (BAL-M12-16).
 func (self *SidecarCompute) RaiseBudget(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
