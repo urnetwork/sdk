@@ -803,6 +803,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarBotRunSnapshot{},
 		sdk.SidecarNoModel{},
 		sdk.SidecarNoModelWay{},
+		sdk.SidecarMailFileCopy{},
 	}
 
 	for _, t := range types {
