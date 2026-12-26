@@ -25,7 +25,7 @@ import (
 // A connected hosted device, and the rpc client of a remote synced with it.
 func testing_newHostedToolsDevice(t *testing.T, ctx context.Context) (*testingHostedRpcDevice, *DeviceRemote, *rpcClient) {
 	t.Helper()
-	networkSpace, byJwt, err := testing_newNetworkSpace(ctx)
+	networkSpace, byJwt, err := testing_newNetworkSpace(t, ctx)
 	connect.AssertEqual(t, err, nil)
 	hosted := testing_newHostedRpcDeviceWithSettings(t, ctx, networkSpace, byJwt, func(settings *DeviceLocalSettings) {
 		settings.HostedIncompatible = true
