@@ -18,6 +18,7 @@ import (
 	"errors"
 	"math"
 	"math/bits"
+	"slices"
 	"time"
 )
 
@@ -136,32 +137,49 @@ func (self *sidecarComputeBarAmounts) checked() (*sidecarComputeBarAmounts, erro
 }
 
 // The widths of parts, none below 0, in points: together exactly whole, or all 0
-// when there is nothing. A part that isn't 0 has at least the least width, which the
-// widest gives, so whole must hold that for every part.
+// when there is nothing. A part that isn't 0 has at least the least width, and the
+// others share what that leaves by their size, so a larger part is never the narrower
+// one. whole must hold the least width of every part.
 func sidecarComputeBarShares(whole int64, parts ...int64) []int64 {
-	total := uint64(0)
-	for _, part := range parts {
-		total += uint64(part)
-	}
 	points := make([]int64, len(parts))
-	if total == 0 {
-		return points
-	}
-	widest, left := 0, whole
+	widest := 0
 	for i, part := range parts {
-		if part == 0 {
-			continue
-		}
-		high, low := bits.Mul64(uint64(part), uint64(whole))
-		share, _ := bits.Div64(high, low, total)
-		points[i] = max(sidecarComputeBarLeastPoints, int64(share))
-		left -= points[i]
 		if parts[widest] < part {
 			widest = i
 		}
 	}
-	points[widest] += left
-	return points
+	if len(parts) == 0 || parts[widest] == 0 {
+		return points
+	}
+	// each round finds the parts that are too small for their share of the rest
+	for {
+		rest, total := whole, uint64(0)
+		for i, part := range parts {
+			if points[i] == sidecarComputeBarLeastPoints {
+				rest -= points[i]
+			} else {
+				total += uint64(part)
+			}
+		}
+		shares, left, found := slices.Clone(points), rest, false
+		for i, part := range parts {
+			if part == 0 || points[i] == sidecarComputeBarLeastPoints {
+				continue
+			}
+			high, low := bits.Mul64(uint64(part), uint64(rest))
+			share, _ := bits.Div64(high, low, total)
+			if share < sidecarComputeBarLeastPoints {
+				points[i] = sidecarComputeBarLeastPoints
+				found = true
+			}
+			shares[i] = int64(share)
+			left -= shares[i]
+		}
+		if !found {
+			shares[widest] += left
+			return shares
+		}
+	}
 }
 
 // The widths of the bar's parts: storage used and left, then used, set aside and

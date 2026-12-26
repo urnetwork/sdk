@@ -124,6 +124,8 @@ func TestSidecarComputeBarWidthsAddUp(t *testing.T) {
 	cases := [][3]int64{
 		{0, 0, 1}, {1, 0, 0}, {1, 1, 1}, {1, 1, 1_000_000_000_000}, {most, 1, 1}, {most, most, most}, {most, 0, most}, {0, 1, most},
 		{3_100_000_000, 4_320_000_000, 12_400_000_000}, {9_999, 1, 0}, {1, 9_998, 1},
+		// what the smallest part is given comes from both others, or the larger one were the narrower
+		{3_620, 724_477_173_815_577, 732_019_231_583_416},
 	}
 	seed := uint64(time.Now().UnixNano())
 	random := rand.New(rand.NewPCG(seed, 1))
