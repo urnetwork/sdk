@@ -167,7 +167,7 @@ func (self *SidecarMailCategoryViewController) showLoginNotes() {
 		form.notesAsked = true
 		form.notes = sidecarRead{}
 	})
-	sidecarViewAsk(self.sidecarView, &self.notesAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
+	sidecarViewAskOnce(self.sidecarView, &self.notesAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
 		if entryId == "" {
 			return &sidecarDeskSecret{}, nil
 		}

@@ -611,17 +611,15 @@ type %sListener func()
 	for _, method := range slices.Sorted(maps.Keys(changed)) {
 		fmt.Fprintf(&output, "\nfunc (self %sListener) %s() { self() }\n", self.prefix, method)
 	}
-	fmt.Fprintf(&output, "\n// Every controller the page may open.\nvar %[1]sOpeners = map[string]*%[1]sOpener{\n", self.prefix)
+	// all of it is plain data: a map's entries would be code that runs at every start
+	fmt.Fprintf(&output, "\n// Every controller the page may open.\nvar %[1]sTable = []%[1]sOpener{\n", self.prefix)
 	for _, name := range slices.Sorted(maps.Keys(controllers)) {
 		controller := controllers[name]
 		params := self.goParams(controller.Params)
-		if 0 < len(controller.Params) {
-			params = self.prefix + "Params" + params
-		}
-		fmt.Fprintf(&output, "%q: {\nparams: %s,\nactions: map[string]%sParams{\n", name, params, self.prefix)
+		fmt.Fprintf(&output, "{\nname: %q,\nparams: %s,\nactions: %sActions{\n", name, params, self.prefix)
 		self.goActions(&output, controller.Actions)
 		if 0 < len(controller.Frame) {
-			fmt.Fprintf(&output, "},\nframe: map[string]%sParams{\n", self.prefix)
+			fmt.Fprintf(&output, "},\nframe: %sActions{\n", self.prefix)
 			self.goActions(&output, controller.Frame)
 		}
 		opens := ""
@@ -636,9 +634,10 @@ type %sListener func()
 		}
 		all := maps.Clone(controller.Actions)
 		maps.Copy(all, controller.Frame)
-		snapshotCall := "GetSnapshot()"
+		snapshotCall, unchanged := "GetSnapshot()", ""
 		if controller.since {
-			snapshotCall = "GetSnapshotSince(version)"
+			// some answer nothing where nothing changed
+			snapshotCall, unchanged = "GetSnapshotSince(version)", "if snapshot == nil {\nreturn nil, version\n}\n"
 		}
 		fmt.Fprintf(&output, `},
 %[6]sopen: func(%[7]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
@@ -651,11 +650,11 @@ type %sListener func()
 		listen: func(changed func()) sdk.Sub { return controller.AddListener(%[1]sListener(changed)) },
 		since: func(version int64) (any, int64) {
 			snapshot := controller.%[5]s
-			return snapshot, snapshot.Version
+%[8]s			return snapshot, snapshot.Version
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, self.opensWithin)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, self.opensWithin, unchanged)
 		for _, name := range slices.Sorted(maps.Keys(all)) {
 			action := all[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
@@ -675,7 +674,7 @@ type %sListener func()
 
 func (self *viewsLeg) goActions(output *bytes.Buffer, actions map[string]*viewAction) {
 	for _, action := range slices.Sorted(maps.Keys(actions)) {
-		fmt.Fprintf(output, "%q: %s,\n", action, self.goParams(actions[action].Params))
+		fmt.Fprintf(output, "{%q, %s},\n", action, self.goParams(actions[action].Params))
 	}
 }
 
@@ -687,7 +686,7 @@ func (self *viewsLeg) goParams(params []*viewParam) string {
 	for _, param := range params {
 		parts = append(parts, fmt.Sprintf("{%q, %sArg%s}", param.Name, self.prefix, upperFirst(param.Kind)))
 	}
-	return "{" + strings.Join(parts, ", ") + "}"
+	return self.prefix + "Params{" + strings.Join(parts, ", ") + "}"
 }
 
 func goArgs(params []*viewParam) string {

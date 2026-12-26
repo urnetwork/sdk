@@ -705,15 +705,19 @@ func TestEveryPendingKindMaps(t *testing.T) {
 
 	// the core's access request
 	accessId, repoId := sidecar.NewId(), sidecar.NewId()
-	access := sidecarAccessItemOf(&sidecar.DirectoryRequestStub{
+	accessItems := sidecarAccessItemsOf([]*sidecarDirectoryAsked{nil, {}, {Stub: &sidecar.DirectoryRequestStub{
 		RequestId: accessId.String(), TargetKind: SidecarAccessTargetRepo, Target: repoId.String(), Access: SidecarAccessReader,
 		State: "pending", Decidable: true,
-	})
-	if access == nil || access.Kind != SidecarApprovalKindAccessRequest || sidecar.Id(access.ApprovalId.id) != accessId ||
+	}}})
+	if len(accessItems) != 1 {
+		t.Fatalf("%d access requests", len(accessItems))
+	}
+	access := accessItems[0]
+	if access.Kind != SidecarApprovalKindAccessRequest || sidecar.Id(access.ApprovalId.id) != accessId ||
 		access.AccessRequest == nil || sidecar.Id(access.AccessRequest.RepoId.id) != repoId || access.Decisions.Len() != 2 {
 		t.Errorf("an access request: %+v", access)
 	}
-	if sidecarAccessItemOf(&sidecar.DirectoryRequestStub{RequestId: accessId.String(), Decidable: false}) != nil {
+	if len(sidecarAccessItemsOf([]*sidecarDirectoryAsked{{Stub: &sidecar.DirectoryRequestStub{RequestId: accessId.String(), Decidable: false}}})) != 0 {
 		t.Error("an access request this device does not decide is listed")
 	}
 

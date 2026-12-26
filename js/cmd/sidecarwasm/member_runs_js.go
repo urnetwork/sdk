@@ -75,7 +75,7 @@ func (self *pageNetwork) currentMember(ctx context.Context) (pageRunIdentity, bo
 	after := self.local.Identity()
 	if identity == nil || after == nil || identity.NetworkId != self.networkId ||
 		identity.NetworkId != after.NetworkId || identity.SidecarId != after.SidecarId || identity.Generation != after.Generation ||
-		own == nil || own.Row == nil || own.Row.GetCapabilities() != 0 {
+		!pageActsAsMember(own) {
 		return pageRunIdentity{}, false
 	}
 	return pageRunIdentity{network: identity.NetworkId, member: own.MemberId, device: identity.SidecarId, generation: identity.Generation}, true
@@ -93,7 +93,7 @@ func (self *pageNetwork) enrolledMember(ctx context.Context) (pageRunIdentity, b
 		return pageRunIdentity{}, false
 	}
 	if replica, _, err := self.standingReplica(); err == nil {
-		if own := self.admittedMember(replica.State()); own != nil && own.Row.GetCapabilities() != 0 {
+		if own := self.admittedMember(replica.State()); own != nil && !pageActsAsMember(own) {
 			return pageRunIdentity{}, false
 		}
 	}

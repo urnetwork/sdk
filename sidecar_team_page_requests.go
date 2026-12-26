@@ -1,0 +1,147 @@
+//go:build !ios_extension && !sidecar_http && js && sidecar_page
+
+package sdk
+
+// sidecar_team_page_requests.go -- the two requests that change who is in a Team on ur.io. The server takes them from
+// the person's own sign-in alone, which stays in the page: the page makes them here by their names (SidecarPageNetwork),
+// after the person's key said yes (sidecar's RemoveMember and MakeMemberInvite). Nobody signed what it answers. A
+// "denied" that isn't true leaves the person to the signature that follows, which is what every device goes by, and a
+// bearer that isn't one makes no invite.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
+)
+
+// The names of the requests in the frame's closed list (networkAsks in sidecar.ur.io's loader.js).
+const (
+	sidecarPageNetworkTeamInvite = "team_invite"
+	sidecarPageNetworkTeamRemove = "team_remove"
+)
+
+const (
+	sidecarTeamPageRemoveTimeout = 30 * time.Second
+	// until the person signed in again, which the server asks for an invite where their sign-in is old and the page asks
+	// of them before it sends it once more (owner decision 1356)
+	sidecarTeamPageInviteTimeout = 10 * time.Minute
+)
+
+// Has the page send the request name, and reads into result what it says that the server answered. An error wraps
+// sidecar.ErrMemberAnswerUnknown where the request may have been done; any other says that it wasn't.
+func (self *sidecarTeamAccessPageSource) askServer(ctx context.Context, name string, timeout time.Duration, request any, result any) error {
+	network := self.owner.pageNetwork()
+	if network == nil {
+		return &sidecarTeamError{code: SidecarTeamErrorUnavailable}
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	askCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	status, reply, err := network.Ask(askCtx, name, body)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w: %w", sidecar.ErrMemberAnswerUnknown, err)
+	case http.StatusBadRequest <= status && status < http.StatusInternalServerError, status == http.StatusServiceUnavailable:
+		refusal, _ := sidecarTeamStatusError(&connect.HttpStatusError{StatusCode: status, Body: reply})
+		// the server's words cross a page that nobody checks: the app's own say it
+		refusal.message = ""
+		return refusal
+	case status != http.StatusOK:
+		return fmt.Errorf("%w: status %d", sidecar.ErrMemberAnswerUnknown, status)
+	}
+	if err := json.Unmarshal(reply, result); err != nil {
+		return fmt.Errorf("%w: the answer did not parse", sidecar.ErrMemberAnswerUnknown)
+	}
+	return nil
+}
+
+// The refusal of a route that answers 200 with an error in it: nothing was done.
+func sidecarTeamPageRouteError(refused *sidecarTeamRouteError) error {
+	switch refused.Code {
+	case "":
+		return &sidecarTeamError{code: SidecarTeamErrorFailed}
+	case SidecarTeamErrorRole, SidecarTeamErrorUpgrade, SidecarTeamErrorLimited, SidecarTeamErrorUnavailable, SidecarTeamErrorSignInAgain:
+		return &sidecarTeamError{code: refused.Code}
+	}
+	return &sidecarTeamError{code: SidecarTeamErrorFailed}
+}
+
+// What the server ended with the person's access, as the page says.
+type sidecarTeamPageDenial struct {
+	DeactivatedClientCount int64                  `json:"deactivated_client_count,omitempty"`
+	RevokedAuthKeyCount    int64                  `json:"revoked_auth_key_count,omitempty"`
+	DeletedApiKeyCount     int64                  `json:"deleted_api_key_count,omitempty"`
+	BundleStillAdmits      bool                   `json:"bundle_still_admits,omitempty"`
+	Error                  *sidecarTeamRouteError `json:"error,omitempty"`
+}
+
+// Has the server deny the person. nil where they have no access any more, also where they had none before.
+func (self *sidecarTeamAccessPageSource) denyPerson(ctx context.Context, memberId string) (*sidecarTeamPageDenial, error) {
+	denial := &sidecarTeamPageDenial{}
+	if err := self.askServer(ctx, sidecarPageNetworkTeamRemove, sidecarTeamPageRemoveTimeout, &struct {
+		MemberId string `json:"member_id"`
+	}{MemberId: memberId}, denial); err != nil {
+		return nil, err
+	}
+	if denial.Error != nil && strings.TrimSpace(denial.Error.Message) != sidecarTeamNoSuchMemberMessage {
+		return nil, sidecarTeamPageRouteError(denial.Error)
+	}
+	return denial, nil
+}
+
+// Has the server make the invite: its bearer, and when it ends.
+func (self *sidecarTeamAccessPageSource) requestInvite(ctx context.Context, ask *sidecar.MemberInviteAsk) (string, time.Time, error) {
+	made := &struct {
+		InviteBearer string                 `json:"invite_bearer,omitempty"`
+		ExpireTime   *time.Time             `json:"expire_time,omitempty"`
+		Error        *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	if err := self.askServer(ctx, sidecarPageNetworkTeamInvite, sidecarTeamPageInviteTimeout, &struct {
+		Email      string `json:"email"`
+		Role       string `json:"role"`
+		ExpireDays int    `json:"expire_days"`
+	}{Email: ask.Email, Role: sidecarMailRoleWord(ask.Role), ExpireDays: ask.ExpireDays}, made); err != nil {
+		return "", time.Time{}, err
+	}
+	if made.Error != nil {
+		return "", time.Time{}, sidecarTeamPageRouteError(made.Error)
+	}
+	// never later than the person agreed to
+	expireAt := time.Now().Add(time.Duration(ask.ExpireDays) * 24 * time.Hour)
+	if made.ExpireTime != nil && made.ExpireTime.Before(expireAt) {
+		expireAt = *made.ExpireTime
+	}
+	return made.InviteBearer, expireAt, nil
+}
+
+// What the core says of an invite or a removal, by the page's ids, nil for no error.
+func sidecarTeamPagePersonError(err error) *sidecarTeamError {
+	var refusal *sidecarTeamError
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errSidecarViewLeft):
+		return &sidecarTeamError{code: SidecarTeamErrorSignedOut}
+	case errors.Is(err, sidecar.ErrMemberRemovalOwed):
+		return &sidecarTeamError{code: SidecarTeamErrorSignatureOwed}
+	case errors.Is(err, sidecar.ErrMemberAnswerUnknown):
+		return &sidecarTeamError{code: SidecarTeamErrorUnknown}
+	case errors.As(err, &refusal):
+		return refusal
+	case errors.Is(err, sidecar.ErrMemberPlanChanged), errors.Is(err, sidecar.ErrMemberPlanNoMember):
+		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case errors.Is(err, sidecar.ErrMemberInviteMalformed):
+		return &sidecarTeamError{code: sidecarTeamViewRequest}
+	}
+	return sidecarTeamErrorOf(sidecarTeamPageError(err, sidecarTeamSignError))
+}

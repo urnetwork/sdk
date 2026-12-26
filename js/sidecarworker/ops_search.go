@@ -90,6 +90,8 @@ type WorkerConditions struct {
 	LowPower  bool `json:"low_power"`
 	// Some tab of this network's pages is visible.
 	Foreground bool `json:"foreground"`
+	// A move of this browser's storage asks before it uses the connection. The search doesn't read it.
+	Metered bool `json:"metered"`
 }
 
 // How a page Worker's, or a quick burner's, core search runs (§18.4's Search block: the browsers, caps and targets

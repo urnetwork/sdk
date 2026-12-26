@@ -159,6 +159,9 @@ type SidecarMailMessageSnapshot struct {
 	// the files are in the order of their kinds, one after another
 	FilesByKind bool   `json:"files_by_kind"`
 	FileQuery   string `json:"file_query"`
+	// in a browser, the file that SaveFile was last asked for, nil for none: without a
+	// Path or an ErrorId it is still being read
+	SavedFile *SidecarMailFileCopy `json:"saved_file"`
 	// a search is offered
 	CanSearchFiles bool `json:"can_search_files"`
 	// what the person can do, in the order the bar and the menu show it
@@ -244,6 +247,7 @@ type sidecarMailMessageState struct {
 	fileByteCount int64
 	files         sidecarWindow[SidecarMailFile]
 	fileQuery     string
+	savedFile     *SidecarMailFileCopy
 	// of the desk
 	book        *sidecarDeskBook
 	notice      *SidecarMailNotice
@@ -316,6 +320,7 @@ func newSidecarMailMessageViewController(
 				self.file.set(nil)
 				self.web.drop()
 				state.webPictures = ""
+				state.savedFile = nil
 				state.message = nil
 				state.content = nil
 				state.sent = nil
@@ -894,6 +899,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 		Files:         NewSidecarMailFileList(),
 		FileByteCount: self.fileByteCount,
 		FileQuery:     self.fileQuery,
+		SavedFile:     self.savedFile,
 		CanShowAsText: self.sent != nil,
 		AsText:        self.asText,
 

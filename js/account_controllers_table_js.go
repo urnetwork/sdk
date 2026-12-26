@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type accountControllerListener func()
 
+func (self accountControllerListener) ComputeBarChanged() { self() }
+
 func (self accountControllerListener) ComputePlansChanged() { self() }
 
 func (self accountControllerListener) ComputeViewChanged() { self() }
@@ -33,6 +35,8 @@ func (self accountControllerListener) TeamDomainsChanged() { self() }
 
 func (self accountControllerListener) TeamJoinChanged() { self() }
 
+func (self accountControllerListener) TeamLeaveChanged() { self() }
+
 func (self accountControllerListener) TeamPeopleChanged() { self() }
 
 func (self accountControllerListener) TeamPlanChanged() { self() }
@@ -40,21 +44,29 @@ func (self accountControllerListener) TeamPlanChanged() { self() }
 func (self accountControllerListener) TeamSignInChanged() { self() }
 
 // Every controller the page may open.
-var accountControllerOpeners = map[string]*accountControllerOpener{
-	"compute": {
+var accountControllerTable = []accountControllerOpener{
+	{
+		name:   "compute",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"acceptTerms":      {{"version", accountControllerArgText}},
-			"clearNotices":     nil,
-			"loadNewer":        nil,
-			"loadOlder":        nil,
-			"redeem":           {{"code", accountControllerArgText}},
-			"refresh":          nil,
-			"setActivityShown": {{"shown", accountControllerArgBool}},
-			"setAtNewest":      {{"at_newest", accountControllerArgBool}},
-			"setBuild":         {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
-			"setReserve":       {{"enclave_id", accountControllerArgText}, {"revision", accountControllerArgText}, {"on", accountControllerArgBool}},
-			"setWindow":        {{"window", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"acceptTerms", accountControllerParams{{"version", accountControllerArgText}}},
+			{"clearNotices", nil},
+			{"closeRefund", nil},
+			{"loadNewer", nil},
+			{"loadNewerCredits", nil},
+			{"loadOlder", nil},
+			{"loadOlderCredits", nil},
+			{"openRefund", accountControllerParams{{"key", accountControllerArgText}}},
+			{"redeem", accountControllerParams{{"code", accountControllerArgText}}},
+			{"refresh", nil},
+			{"sendRefund", accountControllerParams{{"revision", accountControllerArgText}}},
+			{"setActivityShown", accountControllerParams{{"shown", accountControllerArgBool}}},
+			{"setAtNewest", accountControllerParams{{"at_newest", accountControllerArgBool}}},
+			{"setBuild", accountControllerParams{{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}}},
+			{"setCreditsAtNewest", accountControllerParams{{"at_newest", accountControllerArgBool}}},
+			{"setCreditsShown", accountControllerParams{{"shown", accountControllerArgBool}}},
+			{"setReserve", accountControllerParams{{"enclave_id", accountControllerArgText}, {"revision", accountControllerArgText}, {"on", accountControllerArgBool}}},
+			{"setWindow", accountControllerParams{{"window", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputeViewController()
@@ -66,6 +78,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -74,20 +89,34 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.AcceptTerms(args.text("version"))
 					case "clearNotices":
 						controller.ClearNotices()
+					case "closeRefund":
+						controller.CloseRefund()
 					case "loadNewer":
 						controller.LoadNewer()
+					case "loadNewerCredits":
+						controller.LoadNewerCredits()
 					case "loadOlder":
 						controller.LoadOlder()
+					case "loadOlderCredits":
+						controller.LoadOlderCredits()
+					case "openRefund":
+						controller.OpenRefund(args.text("key"))
 					case "redeem":
 						controller.Redeem(args.text("code"))
 					case "refresh":
 						controller.Refresh()
+					case "sendRefund":
+						controller.SendRefund(args.text("revision"))
 					case "setActivityShown":
 						controller.SetActivityShown(args.bool("shown"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setBuild":
 						controller.SetBuild(args.text("distribution"), args.bool("beta"))
+					case "setCreditsAtNewest":
+						controller.SetCreditsAtNewest(args.bool("at_newest"))
+					case "setCreditsShown":
+						controller.SetCreditsShown(args.bool("shown"))
 					case "setReserve":
 						controller.SetReserve(args.text("enclave_id"), args.text("revision"), args.bool("on"))
 					case "setWindow":
@@ -98,31 +127,63 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"computePlans": {
+	{
+		name:   "computeBar",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"advanceSuggestion": {{"suggestion", accountControllerArgText}, {"used", accountControllerArgBool}},
-			"choose":            {{"plan", accountControllerArgText}},
-			"chooseAnother":     {{"purchase_id", accountControllerArgInteger}},
-			"dismiss":           nil,
-			"handoffDone":       {{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}},
-			"manageRenewal":     {{"market", accountControllerArgText}},
-			"open":              {{"sheet", accountControllerArgText}, {"action", accountControllerArgText}},
-			"openPlan":          {{"plan", accountControllerArgText}},
-			"openRequest":       {{"key", accountControllerArgText}},
-			"payAgain":          {{"purchase_id", accountControllerArgInteger}},
-			"proceed":           {{"offer_id", accountControllerArgText}},
-			"refresh":           nil,
-			"restoreState":      {{"text", accountControllerArgText}},
-			"savedState":        nil,
-			"setBuild":          {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
-			"setCredits":        {{"credits", accountControllerArgInteger}},
-			"setGuest":          {{"guest", accountControllerArgText}},
-			"setMethod":         {{"method", accountControllerArgText}},
-			"setProRenewal":     {{"store", accountControllerArgText}, {"renew_millis", accountControllerArgInteger}},
-			"setProStore":       {{"store", accountControllerArgText}},
-			"setSuggestion":     {{"suggestion", accountControllerArgText}},
-			"takeHandoff":       {{"handoff_id", accountControllerArgInteger}},
+		actions: accountControllerActions{
+			{"refresh", nil},
+			{"setOn", accountControllerParams{{"on", accountControllerArgBool}}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarComputeBarViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setOn":
+						controller.SetOn(args.bool("on"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "computePlans",
+		params: nil,
+		actions: accountControllerActions{
+			{"advanceSuggestion", accountControllerParams{{"suggestion", accountControllerArgText}, {"used", accountControllerArgBool}}},
+			{"choose", accountControllerParams{{"plan", accountControllerArgText}}},
+			{"chooseAnother", accountControllerParams{{"purchase_id", accountControllerArgInteger}}},
+			{"dismiss", nil},
+			{"handoffDone", accountControllerParams{{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}}},
+			{"manageRenewal", accountControllerParams{{"market", accountControllerArgText}}},
+			{"open", accountControllerParams{{"sheet", accountControllerArgText}, {"action", accountControllerArgText}}},
+			{"openPlan", accountControllerParams{{"plan", accountControllerArgText}}},
+			{"openRequest", accountControllerParams{{"key", accountControllerArgText}}},
+			{"payAgain", accountControllerParams{{"purchase_id", accountControllerArgInteger}}},
+			{"proceed", accountControllerParams{{"offer_id", accountControllerArgText}}},
+			{"refresh", nil},
+			{"restoreState", accountControllerParams{{"text", accountControllerArgText}}},
+			{"savedState", nil},
+			{"setBuild", accountControllerParams{{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}}},
+			{"setCredits", accountControllerParams{{"credits", accountControllerArgInteger}}},
+			{"setGuest", accountControllerParams{{"guest", accountControllerArgText}}},
+			{"setMethod", accountControllerParams{{"method", accountControllerArgText}}},
+			{"setProRenewal", accountControllerParams{{"store", accountControllerArgText}, {"renew_millis", accountControllerArgInteger}}},
+			{"setProStore", accountControllerParams{{"store", accountControllerArgText}}},
+			{"setSuggestion", accountControllerParams{{"suggestion", accountControllerArgText}}},
+			{"takeHandoff", accountControllerParams{{"handoff_id", accountControllerArgInteger}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputePlansViewController()
@@ -134,6 +195,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -188,19 +252,20 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"connectedApps": {
+	{
+		name:   "connectedApps",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"closeChange":   {{"id", accountControllerArgInteger}},
-			"closeSite":     nil,
-			"confirmChange": {{"id", accountControllerArgInteger}},
-			"loadEarlier":   nil,
-			"loadMore":      nil,
-			"openChange":    {{"act_id", accountControllerArgText}},
-			"openSite":      {{"key", accountControllerArgText}},
-			"refresh":       nil,
-			"setAtStart":    {{"at_start", accountControllerArgBool}},
-			"setQuery":      {{"query", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"closeChange", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"closeSite", nil},
+			{"confirmChange", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"loadEarlier", nil},
+			{"loadMore", nil},
+			{"openChange", accountControllerParams{{"act_id", accountControllerArgText}}},
+			{"openSite", accountControllerParams{{"key", accountControllerArgText}}},
+			{"refresh", nil},
+			{"setAtStart", accountControllerParams{{"at_start", accountControllerArgBool}}},
+			{"setQuery", accountControllerParams{{"query", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarConnectedAppsViewController()
@@ -212,6 +277,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -242,11 +310,12 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"networkMail": {
+	{
+		name:   "networkMail",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"turnOff": nil,
-			"turnOn":  nil,
+		actions: accountControllerActions{
+			{"turnOff", nil},
+			{"turnOn", nil},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarNetworkMailViewController()
@@ -258,6 +327,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -272,16 +344,17 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"storageMove": {
+	{
+		name:   "storageMove",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"choose":        {{"key", accountControllerArgText}},
-			"dismissNotice": nil,
-			"loadNewer":     nil,
-			"loadOlder":     nil,
-			"lookForPro":    nil,
-			"lookForTeam":   nil,
-			"refresh":       nil,
+		actions: accountControllerActions{
+			{"choose", accountControllerParams{{"key", accountControllerArgText}}},
+			{"dismissNotice", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"lookForPro", nil},
+			{"lookForTeam", nil},
+			{"refresh", nil},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarStorageMoveViewController()
@@ -293,6 +366,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -317,15 +393,16 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"supportForm": {
+	{
+		name:   "supportForm",
 		params: accountControllerParams{{"app_version", accountControllerArgText}},
-		actions: map[string]accountControllerParams{
-			"restore":    {{"saved_json", accountControllerArgText}},
-			"save":       nil,
-			"send":       nil,
-			"setDraft":   {{"text", accountControllerArgText}},
-			"setOffline": {{"offline", accountControllerArgBool}},
-			"setReason":  {{"help_reason_id", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"restore", accountControllerParams{{"saved_json", accountControllerArgText}}},
+			{"save", nil},
+			{"send", nil},
+			{"setDraft", accountControllerParams{{"text", accountControllerArgText}}},
+			{"setOffline", accountControllerParams{{"offline", accountControllerArgBool}}},
+			{"setReason", accountControllerParams{{"help_reason_id", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarSupportFormViewController(args.text("app_version"))
@@ -337,6 +414,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -359,16 +439,17 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"team": {
+	{
+		name:   "team",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"closeCharges":   {{"id", accountControllerArgInteger}},
-			"confirmCharges": {{"id", accountControllerArgInteger}},
-			"openCharges":    {{"allowed", accountControllerArgBool}},
-			"openNetworks":   nil,
-			"refresh":        nil,
-			"stayHere":       nil,
-			"switchNetwork":  {{"network_id", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"closeCharges", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmCharges", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"openCharges", accountControllerParams{{"allowed", accountControllerArgBool}}},
+			{"openNetworks", nil},
+			{"refresh", nil},
+			{"stayHere", nil},
+			{"switchNetwork", accountControllerParams{{"network_id", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamViewController()
@@ -380,6 +461,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -404,24 +488,25 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamAdd": {
+	{
+		name:   "teamAdd",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"cancelEnd":        {{"id", accountControllerArgInteger}},
-			"closeForm":        {{"id", accountControllerArgInteger}},
-			"confirmEnd":       {{"id", accountControllerArgInteger}},
-			"leaveEmail":       {{"id", accountControllerArgInteger}},
-			"openEnd":          {{"way_id", accountControllerArgText}, {"target_id", accountControllerArgText}},
-			"openForm":         {{"way_id", accountControllerArgText}},
-			"refresh":          nil,
-			"send":             {{"id", accountControllerArgInteger}},
-			"setEmail":         {{"id", accountControllerArgInteger}, {"email", accountControllerArgText}},
-			"setEphemeral":     {{"id", accountControllerArgInteger}, {"ephemeral", accountControllerArgBool}},
-			"setExpireDays":    {{"id", accountControllerArgInteger}, {"days", accountControllerArgInteger}},
-			"setExpireSeconds": {{"id", accountControllerArgInteger}, {"seconds", accountControllerArgInteger}},
-			"setRole":          {{"id", accountControllerArgInteger}, {"role_id", accountControllerArgText}},
-			"setScope":         {{"id", accountControllerArgInteger}, {"scope", accountControllerArgText}, {"chosen", accountControllerArgBool}},
-			"setUses":          {{"id", accountControllerArgInteger}, {"uses", accountControllerArgInteger}},
+		actions: accountControllerActions{
+			{"cancelEnd", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"closeForm", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmEnd", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"leaveEmail", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"openEnd", accountControllerParams{{"way_id", accountControllerArgText}, {"target_id", accountControllerArgText}}},
+			{"openForm", accountControllerParams{{"way_id", accountControllerArgText}}},
+			{"refresh", nil},
+			{"send", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"setEmail", accountControllerParams{{"id", accountControllerArgInteger}, {"email", accountControllerArgText}}},
+			{"setEphemeral", accountControllerParams{{"id", accountControllerArgInteger}, {"ephemeral", accountControllerArgBool}}},
+			{"setExpireDays", accountControllerParams{{"id", accountControllerArgInteger}, {"days", accountControllerArgInteger}}},
+			{"setExpireSeconds", accountControllerParams{{"id", accountControllerArgInteger}, {"seconds", accountControllerArgInteger}}},
+			{"setRole", accountControllerParams{{"id", accountControllerArgInteger}, {"role_id", accountControllerArgText}}},
+			{"setScope", accountControllerParams{{"id", accountControllerArgInteger}, {"scope", accountControllerArgText}, {"chosen", accountControllerArgBool}}},
+			{"setUses", accountControllerParams{{"id", accountControllerArgInteger}, {"uses", accountControllerArgInteger}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamAddViewController()
@@ -433,6 +518,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -473,21 +561,22 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamAudit": {
+	{
+		name:   "teamAudit",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"closeChange":       {{"id", accountControllerArgInteger}},
-			"confirmChange":     {{"id", accountControllerArgInteger}},
-			"leaveWebhookUrl":   {{"id", accountControllerArgInteger}},
-			"loadNewer":         nil,
-			"loadOlder":         nil,
-			"openAddWebhook":    nil,
-			"openNewest":        nil,
-			"openRemoveWebhook": {{"webhook_id", accountControllerArgText}},
-			"refresh":           nil,
-			"setAtNewest":       {{"at_newest", accountControllerArgBool}},
-			"setTimeZone":       {{"name", accountControllerArgText}, {"offset_seconds", accountControllerArgInteger}},
-			"setWebhookUrl":     {{"id", accountControllerArgInteger}, {"webhook_url", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"closeChange", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmChange", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"leaveWebhookUrl", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"openAddWebhook", nil},
+			{"openNewest", nil},
+			{"openRemoveWebhook", accountControllerParams{{"webhook_id", accountControllerArgText}}},
+			{"refresh", nil},
+			{"setAtNewest", accountControllerParams{{"at_newest", accountControllerArgBool}}},
+			{"setTimeZone", accountControllerParams{{"name", accountControllerArgText}, {"offset_seconds", accountControllerArgInteger}}},
+			{"setWebhookUrl", accountControllerParams{{"id", accountControllerArgInteger}, {"webhook_url", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamAuditViewController()
@@ -499,6 +588,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -533,10 +625,11 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamBilling": {
+	{
+		name:   "teamBilling",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"refresh": nil,
+		actions: accountControllerActions{
+			{"refresh", nil},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamBillingViewController()
@@ -560,19 +653,20 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamDomains": {
+	{
+		name:   "teamDomains",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"add":            {{"id", accountControllerArgInteger}},
-			"cancelRemoval":  {{"id", accountControllerArgInteger}},
-			"checkNow":       {{"domain", accountControllerArgText}},
-			"closeAdd":       {{"id", accountControllerArgInteger}},
-			"confirmRemoval": {{"id", accountControllerArgInteger}},
-			"leaveDomain":    {{"id", accountControllerArgInteger}},
-			"openAdd":        nil,
-			"openRemoval":    {{"domain", accountControllerArgText}},
-			"refresh":        nil,
-			"setDomain":      {{"id", accountControllerArgInteger}, {"domain", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"add", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"cancelRemoval", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"checkNow", accountControllerParams{{"domain", accountControllerArgText}}},
+			{"closeAdd", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmRemoval", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"leaveDomain", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"openAdd", nil},
+			{"openRemoval", accountControllerParams{{"domain", accountControllerArgText}}},
+			{"refresh", nil},
+			{"setDomain", accountControllerParams{{"id", accountControllerArgInteger}, {"domain", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamDomainsViewController()
@@ -584,6 +678,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -614,14 +711,15 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamJoin": {
+	{
+		name:   "teamJoin",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"join":      {{"text", accountControllerArgText}},
-			"openTeam":  nil,
-			"refresh":   nil,
-			"setInvite": {{"text", accountControllerArgText}},
-			"stayHere":  nil,
+		actions: accountControllerActions{
+			{"join", accountControllerParams{{"text", accountControllerArgText}}},
+			{"openTeam", nil},
+			{"refresh", nil},
+			{"setInvite", accountControllerParams{{"text", accountControllerArgText}}},
+			{"stayHere", nil},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamJoinViewController()
@@ -653,16 +751,51 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamPeople": {
+	{
+		name:   "teamLeave",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"closePerson": nil,
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"openPerson":  {{"member_id", accountControllerArgText}},
-			"refresh":     nil,
-			"setAtNewest": {{"at_newest", accountControllerArgBool}},
-			"setQuery":    {{"query", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"confirmLeave", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"retry", nil},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamLeaveViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "confirmLeave":
+						controller.ConfirmLeave(args.integer("id"))
+					case "retry":
+						controller.Retry()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "teamPeople",
+		params: nil,
+		actions: accountControllerActions{
+			{"closePerson", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"openPerson", accountControllerParams{{"member_id", accountControllerArgText}}},
+			{"refresh", nil},
+			{"setAtNewest", accountControllerParams{{"at_newest", accountControllerArgBool}}},
+			{"setQuery", accountControllerParams{{"query", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamPeopleViewController()
@@ -674,6 +807,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -698,23 +834,24 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamPlan": {
+	{
+		name:   "teamPlan",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"askSeats":       {{"seats", accountControllerArgInteger}},
-			"cancelPurchase": nil,
-			"cancelSeats":    nil,
-			"chooseTerm":     {{"term_id", accountControllerArgText}},
-			"confirmSeats":   {{"quote_id", accountControllerArgText}},
-			"handoffDone":    {{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}},
-			"manageRenewal":  {{"market", accountControllerArgText}},
-			"payAgain":       {{"purchase_id", accountControllerArgInteger}},
-			"proceed":        {{"offer_id", accountControllerArgText}},
-			"refresh":        nil,
-			"setBuild":       {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
-			"setGuest":       {{"guest", accountControllerArgText}},
-			"setSeats":       {{"seats", accountControllerArgInteger}},
-			"takeHandoff":    {{"handoff_id", accountControllerArgInteger}},
+		actions: accountControllerActions{
+			{"askSeats", accountControllerParams{{"seats", accountControllerArgInteger}}},
+			{"cancelPurchase", nil},
+			{"cancelSeats", nil},
+			{"chooseTerm", accountControllerParams{{"term_id", accountControllerArgText}}},
+			{"confirmSeats", accountControllerParams{{"quote_id", accountControllerArgText}}},
+			{"handoffDone", accountControllerParams{{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}}},
+			{"manageRenewal", accountControllerParams{{"market", accountControllerArgText}}},
+			{"payAgain", accountControllerParams{{"purchase_id", accountControllerArgInteger}}},
+			{"proceed", accountControllerParams{{"offer_id", accountControllerArgText}}},
+			{"refresh", nil},
+			{"setBuild", accountControllerParams{{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}}},
+			{"setGuest", accountControllerParams{{"guest", accountControllerArgText}}},
+			{"setSeats", accountControllerParams{{"seats", accountControllerArgInteger}}},
+			{"takeHandoff", accountControllerParams{{"handoff_id", accountControllerArgInteger}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamPlanViewController()
@@ -764,22 +901,23 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
-	"teamSignIn": {
+	{
+		name:   "teamSignIn",
 		params: nil,
-		actions: map[string]accountControllerParams{
-			"closeConnect":    {{"id", accountControllerArgInteger}},
-			"closeSync":       {{"id", accountControllerArgInteger}},
-			"confirmSync":     {{"id", accountControllerArgInteger}},
-			"connect":         {{"id", accountControllerArgInteger}},
-			"leaveIssuer":     {{"id", accountControllerArgInteger}},
-			"openConnect":     nil,
-			"openNewToken":    nil,
-			"openTurnOff":     nil,
-			"refresh":         nil,
-			"setAuth":         {{"id", accountControllerArgInteger}, {"auth_id", accountControllerArgText}},
-			"setClientId":     {{"id", accountControllerArgInteger}, {"client_id", accountControllerArgText}},
-			"setClientSecret": {{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}},
-			"setIssuer":       {{"id", accountControllerArgInteger}, {"issuer", accountControllerArgText}},
+		actions: accountControllerActions{
+			{"closeConnect", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"closeSync", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmSync", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"connect", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"leaveIssuer", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"openConnect", nil},
+			{"openNewToken", nil},
+			{"openTurnOff", nil},
+			{"refresh", nil},
+			{"setAuth", accountControllerParams{{"id", accountControllerArgInteger}, {"auth_id", accountControllerArgText}}},
+			{"setClientId", accountControllerParams{{"id", accountControllerArgInteger}, {"client_id", accountControllerArgText}}},
+			{"setClientSecret", accountControllerParams{{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}}},
+			{"setIssuer", accountControllerParams{{"id", accountControllerArgInteger}, {"issuer", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamSignInViewController()
@@ -791,6 +929,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {

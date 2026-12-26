@@ -23,6 +23,8 @@ package sdk
 //     another file is read, and when the screen closes or its member changes. A
 //     screen that is hidden keeps it, since the system's dialogs hide it. An app
 //     calls RemoveSidecarMailFiles as it starts, for what a crash left.
+//   - ur.io's page has no folder: SaveFile gives it the file in the memory of its
+//     Worker, which it takes once and has the browser save. It opens none.
 
 import (
 	"context"
@@ -57,7 +59,7 @@ type SidecarMailFileCopy struct {
 	Number int `json:"number"`
 	// the name to save it under
 	Name string `json:"name"`
-	// where it is, until DropFile
+	// where it is, until DropFile; in a browser the name that file_take takes it by, once
 	Path string `json:"path"`
 	// This disk could not mark it as a file from outside, so the system does not warn
 	// before it runs: the app says so once, as the person opens it
@@ -262,8 +264,61 @@ func sidecarMailFileWrite(ctx context.Context, directory string, name string, wr
 // The file read before it is gone. A large file from another device takes
 // minutes, and the screen may be hidden meanwhile.
 func (self *SidecarMailMessageViewController) ReadFile(id string, number int, directory string, callback SidecarMailFileCallback) {
+	self.readFile(id, number, func(ctx context.Context, name string, write func(out io.Writer) error) (*SidecarMailFileCopy, error) {
+		path, err := sidecarMailFileWrite(ctx, directory, name, write)
+		if err != nil {
+			return nil, err
+		}
+		// as the system marks what a browser fetched, before anyone else hears of it
+		return &SidecarMailFileCopy{Path: path, Unmarked: self.settings.MarkFile(path) != nil}, nil
+	}, func(file *SidecarMailFileCopy) {
+		callback.Result(file, nil)
+	})
+}
+
+// ReadFile for ur.io's page, which has no folder: into one of files, and the snapshot
+// says what came of it (SavedFile). The browser marks what it saves as one from
+// outside by itself.
+func (self *SidecarMailMessageViewController) savePageFile(id string, number int, files *sidecarPageFiles) {
+	asked := &SidecarMailFileCopy{Number: number}
+	self.do(func() {
+		self.change(func(state *sidecarMailMessageState) {
+			if state.id == id {
+				state.savedFile = asked
+			}
+		})
+	})
+	self.readFile(id, number, func(ctx context.Context, name string, write func(out io.Writer) error) (*SidecarMailFileCopy, error) {
+		view := files.ofView()
+		path, err := view.write(write)
+		if err != nil {
+			view.close()
+			return nil, err
+		}
+		context.AfterFunc(ctx, view.close)
+		return &SidecarMailFileCopy{Path: path}, nil
+	}, func(file *SidecarMailFileCopy) {
+		self.do(func() {
+			self.change(func(state *sidecarMailMessageState) {
+				// another may be asked for by now
+				if state.savedFile == asked {
+					state.savedFile = file
+				}
+			})
+		})
+	})
+}
+
+// Has write take the file's bytes from the mail and put them where the app reads
+// them, until ctx ends. answer hears once, on a Go thread.
+func (self *SidecarMailMessageViewController) readFile(
+	id string,
+	number int,
+	write func(ctx context.Context, name string, write func(out io.Writer) error) (*SidecarMailFileCopy, error),
+	answer func(file *SidecarMailFileCopy),
+) {
 	failed := func(errorId string) {
-		go callback.Result(&SidecarMailFileCopy{Number: number, ErrorId: errorId}, nil)
+		go answer(&SidecarMailFileCopy{Number: number, ErrorId: errorId})
 	}
 	self.doOrClosed(func() {
 		self.file.set(nil)
@@ -282,24 +337,24 @@ func (self *SidecarMailMessageViewController) ReadFile(id string, number int, di
 		self.file.set(drop)
 		go func() {
 			written, err := sidecarViewCall(ctx, func(ctx context.Context) (*SidecarMailFileCopy, error) {
-				path, err := sidecarMailFileWrite(ctx, directory, name, func(out io.Writer) error {
+				written, err := write(ctx, name, func(out io.Writer) error {
 					return source.readSentFile(ctx, id, number, out)
 				})
 				if err != nil {
 					return nil, err
 				}
-				// as the system marks what a browser fetched, before anyone else hears of it
-				return &SidecarMailFileCopy{Number: number, Name: name, Path: path, Unmarked: self.settings.MarkFile(path) != nil}, nil
+				written.Number, written.Name = number, name
+				return written, nil
 			})
 			var readError *sidecarReadError
 			switch {
 			case err == nil && ctx.Err() == nil:
-				callback.Result(written, nil)
+				answer(written)
 				return
 			case errors.Is(err, errSidecarMailFileGone):
 				failed(SidecarMailFileCopyGone)
 			case errors.As(err, &readError) && readError.offline:
-				go callback.Result(&SidecarMailFileCopy{Number: number, ErrorId: SidecarMailFileCopyOffline, Receiver: receiver}, nil)
+				go answer(&SidecarMailFileCopy{Number: number, ErrorId: SidecarMailFileCopyOffline, Receiver: receiver})
 			default:
 				failed(SidecarMailFileCopyFailed)
 			}

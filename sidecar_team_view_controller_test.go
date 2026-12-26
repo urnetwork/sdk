@@ -79,10 +79,23 @@ type testTeamSource struct {
 	setOwnKeysErr error
 	rulesChanged  func()
 
+	// the projects that the Team's people show each other
+	projectsOn  bool
+	projectsNow int64
+
 	// the changes that wait for the person's signature
 	changesNow   int64
 	changesReads int
 	changesErr   error
+
+	// what a leaving asks and is told
+	left        []sidecarTeamTarget
+	leaveErr    error
+	signInHolds int
+	stillInTeam bool
+	stillInErr  error
+	looks       int
+	one         bool
 
 	ownsErr     error
 	deleteErr   error
@@ -328,6 +341,16 @@ func (self *testTeamSource) ownKeys(ctx context.Context) (*sidecarTeamOwnKeysNow
 		return &sidecarTeamOwnKeysNow{absent: true}, nil
 	}
 	return now, nil
+}
+
+// Without projectsOn a Team has none of it.
+func (self *testTeamSource) projectCount(ctx context.Context) (int64, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.projectsOn {
+		return 0, errSidecarViewUnavailable
+	}
+	return self.projectsNow, nil
 }
 
 func (self *testTeamSource) waitingChanges(ctx context.Context) (int64, error) {
@@ -610,7 +633,11 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestTeamSource()
 		source.now.owedMemberIds = []string{testTeamOtherId}
+		source.now.adminsStanding = SidecarTeamAdminsOneLeft
 		view := openTestTeamView(t, ownerCtx, source)
+		if standing := view.GetSnapshot().AdminsStandingId; standing != SidecarTeamAdminsOneLeft {
+			t.Fatalf("the admins stand %q", standing)
+		}
 		attention := func() string {
 			ids := []string{}
 			for _, each := range view.GetSnapshot().Attention.getAll() {
@@ -633,10 +660,30 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleItAdmin }, false)
 		source.wait(0)
 		sidecarViewSettle()
-		if ids := attention(); ids != "" {
-			t.Fatalf("waits: %q", ids)
+		if ids := attention(); ids != "" || view.GetSnapshot().AdminsStandingId != "" {
+			t.Fatalf("waits: %q %q", ids, view.GetSnapshot().AdminsStandingId)
 		}
 		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowWaiting); !row.HasCount || row.Count != 0 {
+			t.Fatalf("the row says %+v", *row)
+		}
+	})
+}
+
+// Every member finds the projects that the Team shows, an ordinary one too, and a Team with none of it has no row.
+func TestSidecarTeamViewLeadsToTheProjects(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		row := SidecarTeamSectionPeople + "/" + SidecarTeamRowProjects
+		if rows := testTeamRows(view.GetSnapshot()); strings.Contains(rows, row) {
+			t.Fatalf("the rows are %q", rows)
+		}
+		source.stateLock.Lock()
+		source.projectsOn, source.projectsNow = true, 2
+		source.stateLock.Unlock()
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleMember }, false)
+		sidecarViewSettle()
+		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowProjects); !row.Enabled || !row.HasCount || row.Count != 2 {
 			t.Fatalf("the row says %+v", *row)
 		}
 	})

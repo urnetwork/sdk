@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -85,8 +84,8 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	}
 	counter := pageControllerOpener{
 		params:  pageControllerParams{{"name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{"add": {{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}},
-		frame:   map[string]pageControllerParams{"tell": {{"times", pageControllerArgInteger}}},
+		actions: pageControllerActions{{"add", pageControllerParams{{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}}},
+		frame:   pageControllerActions{{"tell", pageControllerParams{{"times", pageControllerArgInteger}}}},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			if args.text("name") == "" {
 				return nil
@@ -551,20 +550,37 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 }
 
 // What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
-// an export and the wait for an approver open before the admission, and only the erase after a deletion.
+// an export, which the person can stop and take off this browser again, asking to be let in with the wait for an
+// approver, and what a page that is too old says open before the admission, and only the erase after a deletion. After
+// the admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar
+// (B18) and a link to a file (decision 1433).
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
 		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
-		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+		"storageRestore": {{"goOn", "restore"}, {"cancel", "check", "giveUp", "refresh"}},
+		"teamAsk":        {nil, {"ask", "refresh", "setInvite"}},
+		"update":         {nil, {"refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
+	}
+	names := func(actions pageControllerActions) []string {
+		var names []string // nil for none
+		for _, action := range actions {
+			names = append(names, action.name)
+		}
+		slices.Sort(names)
+		return names
 	}
 	// what else the frame's sheets alone ask of a controller that the page has open
 	framed := map[string][]string{
+		"calendars": {"enter"},
+		"fileLinks": {"getMadeLink", "openLink"},
 		// what the person types for an agent
 		"humanInput": {"decline", "enter"},
+		// an invite's code (decision 1434)
+		"networkShares": {"inviteCode", "look"},
 	}
 	for name, opener := range pageControllerOpeners {
-		frame := slices.Sorted(maps.Keys(opener.frame))
+		frame := names(opener.frame)
 		want, opensEarly := early[name]
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
@@ -578,7 +594,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])
-		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), want[1])
+		connect.AssertEqual(t, names(opener.actions), want[1])
 	}
 }
 
@@ -758,5 +774,21 @@ func TestPageControllersOfTheFramesOwnSheet(t *testing.T) {
 	}
 	if calls := controllers.opened[len(controllers.opened)-1].calls; !slices.Contains(calls, "close") {
 		t.Errorf("it stayed open: %v", calls)
+	}
+}
+
+// Automatic approvals are turned on in the frame's own sheet alone: the page has no action for it, and can't open the
+// sheet's controller.
+func TestPageControllersTurnApprovalsOnInTheFrameAlone(t *testing.T) {
+	page, sheet := pageControllerOpeners["autoApprovals"], pageControllerOpeners["autoApprovalsSheet"]
+	if _, has := page.actions.params("turnOn"); has || page.frame != nil || page.frameOnly {
+		t.Fatalf("the page's own: %v, the frame's %v", page.actions, page.frame)
+	}
+	names := []string{}
+	for _, action := range sheet.frame {
+		names = append(names, action.name)
+	}
+	if slices.Sort(names); !sheet.frameOnly || len(sheet.actions) != 0 || !slices.Equal(names, []string{"refresh", "setMode", "turnOn"}) {
+		t.Fatalf("the sheet's: %v, the page's %v", names, sheet.actions)
 	}
 }

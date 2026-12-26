@@ -823,6 +823,11 @@ func apiCredentialCases() []apiCredentialCase {
 				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, cb)
 			})
 		}},
+		{"teamLeave", "POST /network/member-leave", "/network/member-leave", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*apiTeamLeaveResult]) {
+				api.teamLeave(&teamDeletionConfirmation{NetworkId: credentialTestNetworkId, NetworkName: "credential-test", MemberId: credentialTestUserId}, cb)
+			})
+		}},
 		{"AuthCodeCreate", "POST /auth/code-create", "/auth/code-create", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthCodeCreateResult]) { api.AuthCodeCreate(&AuthCodeCreateArgs{}, cb) })
 		}},
@@ -1061,6 +1066,14 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"teamMemberRemove", "POST /network/member-remove", "/network/member-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamMemberRemove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberSuspend", "POST /network/member-suspend", "/network/member-suspend", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberSuspend(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberRestore", "POST /network/member-restore", "/network/member-restore", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberRestore(ctx, []byte("{}"))
 			return err
 		}},
 		{"teamAuthKeys", "GET /network/auth-keys", "/network/auth-keys", sendsNetwork, func(ctx context.Context, api *Api) error {

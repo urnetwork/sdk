@@ -67,9 +67,15 @@ func (self *sidecarPageLeftOpenThreads) review(ctx context.Context) (*sidecar.Th
 	return page.harness.ThreadReview(ctx)
 }
 
-// See sidecarLeftOpenThreads. A page's sessions leave no folder (sidecar's harness_workspace_js.go).
+// See sidecarLeftOpenThreads. A page keeps no folder: these are the sessions whose work goes with the tab
+// (sidecar_unsaved_work_view_controller.go).
 func (self *sidecarPageLeftOpenThreads) keptCount(ctx context.Context) (int, error) {
-	return 0, nil
+	page, err := sidecarPageHarnessOf(self.owner)
+	if err != nil {
+		return 0, err
+	}
+	held, err := page.harness.MemoryWork(ctx)
+	return len(held), err
 }
 
 // See sidecarLeftOpenThreads. A page is no device that is asked for one.

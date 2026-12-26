@@ -24,13 +24,20 @@ import (
 const SidecarPlanAppScheme = "network.ur"
 
 // The scheme of a build for goos: a phone's. A desktop's page comes back to the
-// daemon's own loopback, and ur.io starts no sign-in.
+// loopback of the core that asked, the daemon's or the app's own, and ur.io
+// starts no sign-in.
 func sidecarPlanAppScheme(goos string) string {
 	switch goos {
 	case "android", "ios":
 		return SidecarPlanAppScheme
 	}
 	return ""
+}
+
+// Whether a core inside an app for goos takes a page's answer on its own
+// loopback: a computer's does.
+func sidecarPlanLoopsBack(goos string) bool {
+	return goos == "darwin" || goos == "windows" || goos == "linux"
 }
 
 // A subscription to the person's account changes and newly seen limits.
@@ -49,7 +56,9 @@ type SidecarPlans struct {
 	cancel    context.CancelFunc
 	listeners *connect.CallbackList[SidecarPlansListener]
 	// a phone's return address (sidecarPlanAppScheme), "" elsewhere
-	scheme         string
+	scheme string
+	// this build's own core takes a page's answer itself (sidecarPlanLoopsBack)
+	loopsBack      bool
 	stateLock      sync.Mutex
 	noticeAccepted bool
 	signingIn      string
@@ -65,7 +74,7 @@ func newSidecarPlans(args *sidecarComputeArgs, owner *Sidecar) *SidecarPlans {
 		parent = context.Background()
 	}
 	ctx, cancel := context.WithCancel(parent)
-	return &SidecarPlans{machines: connect.NewCallbackList[SidecarPlanMachineListener](), scheme: sidecarPlanAppScheme(runtime.GOOS), args: args, owner: owner, ctx: ctx, cancel: cancel, listeners: connect.NewCallbackList[SidecarPlansListener](), limits: map[string]int64{}}
+	return &SidecarPlans{machines: connect.NewCallbackList[SidecarPlanMachineListener](), scheme: sidecarPlanAppScheme(runtime.GOOS), loopsBack: sidecarPlanLoopsBack(runtime.GOOS), args: args, owner: owner, ctx: ctx, cancel: cancel, listeners: connect.NewCallbackList[SidecarPlansListener](), limits: map[string]int64{}}
 }
 
 // End an active sign-in or read.
@@ -278,13 +287,14 @@ func (self *SidecarPlans) hostPresenter() sidecar.PlanPresenter {
 }
 
 // Whether a page of the company's own can come back to this app: a phone needs
-// its registered address for that, and a desktop's daemon has its own.
+// its registered address for that. A desktop's core has its own, in the daemon
+// or in the app itself, as the Mac's.
 func (self *SidecarPlans) canReturn() bool {
 	if self.args.remote != nil && self.owner.pageOpenerNow() != nil {
 		return true
 	}
 	host := self.owner.planConnectHost()
-	return host != nil && (self.args.remote != nil || self.scheme != "")
+	return host != nil && (self.args.remote != nil || self.scheme != "" || self.args.local != nil && self.loopsBack)
 }
 
 // One sign-in a person asked for.

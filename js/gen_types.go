@@ -401,6 +401,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProgramGraph{},
 		sdk.SidecarProgramNotice{},
 		sdk.SidecarProgramNoticesSnapshot{},
+		sdk.SidecarLeftOpenNotice{},
+		sdk.SidecarLeftOpenNoticeSnapshot{},
 		sdk.SidecarProgramProblem{},
 		sdk.SidecarProgramLink{},
 		sdk.SidecarProgramTimes{},
@@ -530,6 +532,10 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarComputeSpendDay{},
 		sdk.SidecarComputeServiceRow{},
 		sdk.SidecarComputeSpendRow{},
+		sdk.SidecarComputeCreditRow{},
+		sdk.SidecarComputeRefund{},
+		// the compute balance bar, under each transfer balance bar
+		sdk.SidecarComputeBarSnapshot{},
 		// the model picker (T4, T47, T48)
 		sdk.SidecarModelPickerSnapshot{},
 		sdk.SidecarModelTag{},
@@ -624,6 +630,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},
 		sdk.SidecarApprovalDetail{},
+		sdk.SidecarApprovalAccess{},
 		sdk.SidecarApprovalField{},
 		sdk.SidecarApprovalEvent{},
 		sdk.SidecarApprovalPage{},
@@ -800,6 +807,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarBotRunSnapshot{},
 		sdk.SidecarNoModel{},
 		sdk.SidecarNoModelWay{},
+		sdk.SidecarMailFileCopy{},
+		sdk.SidecarTuningUnfinished{},
 	}
 
 	for _, t := range types {

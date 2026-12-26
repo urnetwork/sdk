@@ -37,6 +37,10 @@ func (self pageControllerListener) BridgeSignInChanged() { self() }
 
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
+func (self pageControllerListener) CalendarsViewChanged() { self() }
+
+func (self pageControllerListener) ComputeBarChanged() { self() }
+
 func (self pageControllerListener) ComputeSpendChanged() { self() }
 
 func (self pageControllerListener) ConnectionsViewChanged() { self() }
@@ -44,6 +48,10 @@ func (self pageControllerListener) ConnectionsViewChanged() { self() }
 func (self pageControllerListener) DeletedNetworkChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
+
+func (self pageControllerListener) EnclaveLaunchChanged() { self() }
+
+func (self pageControllerListener) FileLinksViewChanged() { self() }
 
 func (self pageControllerListener) GitViewChanged() { self() }
 
@@ -58,6 +66,8 @@ func (self pageControllerListener) HarnessesChanged() { self() }
 func (self pageControllerListener) HumanInputChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
+
+func (self pageControllerListener) LeftOpenNoticeChanged() { self() }
 
 func (self pageControllerListener) MailBlockedChanged() { self() }
 
@@ -103,6 +113,8 @@ func (self pageControllerListener) ModelTiersViewChanged() { self() }
 
 func (self pageControllerListener) ModelTuningChanged() { self() }
 
+func (self pageControllerListener) NetworkSharesChanged() { self() }
+
 func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
@@ -130,6 +142,8 @@ func (self pageControllerListener) ProgramScheduleChanged() { self() }
 func (self pageControllerListener) ProgramsChanged() { self() }
 
 func (self pageControllerListener) ProviderKeysViewChanged() { self() }
+
+func (self pageControllerListener) PublishNameViewChanged() { self() }
 
 func (self pageControllerListener) ReviewerChanged() { self() }
 
@@ -165,13 +179,19 @@ func (self pageControllerListener) TeamDeletionChanged() { self() }
 
 func (self pageControllerListener) TeamGroupChanged() { self() }
 
+func (self pageControllerListener) TeamMembershipChanged() { self() }
+
 func (self pageControllerListener) TeamPeopleChanged() { self() }
+
+func (self pageControllerListener) TeamProjectsChanged() { self() }
 
 func (self pageControllerListener) TeamRoleEditChanged() { self() }
 
 func (self pageControllerListener) TeamRolesChanged() { self() }
 
 func (self pageControllerListener) TeamRulesChanged() { self() }
+
+func (self pageControllerListener) TeamSheetChanged() { self() }
 
 func (self pageControllerListener) TemplateResultsChanged() { self() }
 
@@ -181,18 +201,21 @@ func (self pageControllerListener) ThreadChanged() { self() }
 
 func (self pageControllerListener) TuningViewChanged() { self() }
 
+func (self pageControllerListener) UnsavedWorkChanged() { self() }
+
 func (self pageControllerListener) UpdateChanged() { self() }
 
 func (self pageControllerListener) WaitingChanged() { self() }
 
 // Every controller the page may open.
-var pageControllerOpeners = map[string]*pageControllerOpener{
-	"agent": {
+var pageControllerTable = []pageControllerOpener{
+	{
+		name:   "agent",
 		params: pageControllerParams{{"name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"closeThread": nil,
-			"openThread":  {{"key", pageControllerArgText}},
-			"retry":       nil,
+		actions: pageControllerActions{
+			{"closeThread", nil},
+			{"openThread", pageControllerParams{{"key", pageControllerArgText}}},
+			{"retry", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentViewController(nil, args.text("name"))
@@ -220,12 +243,13 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"agentApprovals": {
+	{
+		name:   "agentApprovals",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"retry":          nil,
-			"setAgent":       {{"agent_id", pageControllerArgText}},
-			"stopAskingAway": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"retry", nil},
+			{"setAgent", pageControllerParams{{"agent_id", pageControllerArgText}}},
+			{"stopAskingAway", pageControllerParams{{"key", pageControllerArgText}, {"version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
@@ -253,14 +277,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"agentInstructions": {
+	{
+		name:   "agentInstructions",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"discardDraft": nil,
-			"restoreDraft": {{"text", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"retry":        nil,
-			"save":         {{"revision", pageControllerArgText}},
-			"setDraft":     {{"text", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"discardDraft", nil},
+			{"restoreDraft", pageControllerParams{{"text", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"retry", nil},
+			{"save", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"setDraft", pageControllerParams{{"text", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentInstructionsViewController(nil)
@@ -272,6 +297,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -292,14 +320,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"agentMentor": {
+	{
+		name:   "agentMentor",
 		params: pageControllerParams{{"agent_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":    nil,
-			"choose":  {{"revision", pageControllerArgInteger}, {"model", pageControllerArgText}},
-			"refresh": nil,
-			"save":    {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"revision", pageControllerArgInteger}, {"model", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentMentorViewController(nil, args.text("agent_id"))
@@ -331,14 +360,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"agentReviewer": {
+	{
+		name:   "agentReviewer",
 		params: pageControllerParams{{"agent", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":    nil,
-			"choose":  {{"model", pageControllerArgText}},
-			"refresh": nil,
-			"save":    {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"model", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentReviewerViewController(nil, args.text("agent"))
@@ -370,25 +400,26 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"agentSettings": {
+	{
+		name:   "agentSettings",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"askRemoveFolder":       {{"path", pageControllerArgText}},
-			"askRevoke":             {{"approval_key", pageControllerArgText}},
-			"cancelReview":          nil,
-			"clearError":            nil,
-			"confirm":               {{"revision", pageControllerArgText}},
-			"loadMoreApprovals":     nil,
-			"loadMoreFolders":       nil,
-			"refresh":               nil,
-			"setDefaultMinutes":     {{"minutes", pageControllerArgInteger}},
-			"setDigest":             {{"on", pageControllerArgBool}, {"day", pageControllerArgInteger}, {"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
-			"setFolderQuery":        {{"query", pageControllerArgText}},
-			"setHedge":              {{"hedge", pageControllerArgText}},
-			"setNotifyFirstPass":    {{"notify", pageControllerArgBool}},
-			"setProposalCapMinutes": {{"minutes", pageControllerArgInteger}},
-			"setWhenBusy":           {{"when_busy", pageControllerArgText}},
-			"undo":                  nil,
+		actions: pageControllerActions{
+			{"askRemoveFolder", pageControllerParams{{"path", pageControllerArgText}}},
+			{"askRevoke", pageControllerParams{{"approval_key", pageControllerArgText}}},
+			{"cancelReview", nil},
+			{"clearError", nil},
+			{"confirm", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"loadMoreApprovals", nil},
+			{"loadMoreFolders", nil},
+			{"refresh", nil},
+			{"setDefaultMinutes", pageControllerParams{{"minutes", pageControllerArgInteger}}},
+			{"setDigest", pageControllerParams{{"on", pageControllerArgBool}, {"day", pageControllerArgInteger}, {"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}}},
+			{"setFolderQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setHedge", pageControllerParams{{"hedge", pageControllerArgText}}},
+			{"setNotifyFirstPass", pageControllerParams{{"notify", pageControllerArgBool}}},
+			{"setProposalCapMinutes", pageControllerParams{{"minutes", pageControllerArgInteger}}},
+			{"setWhenBusy", pageControllerParams{{"when_busy", pageControllerArgText}}},
+			{"undo", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentSettingsViewController(nil)
@@ -400,6 +431,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -442,26 +476,27 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"agentsFeed": {
+	{
+		name:   "agentsFeed",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"chooseMention":      {{"name", pageControllerArgText}},
-			"closeItem":          nil,
-			"dismissSendOutcome": nil,
-			"loadMoreAgents":     nil,
-			"loadNewer":          nil,
-			"loadOlder":          nil,
-			"loadPreviousAgents": nil,
-			"messageAgent":       {{"name", pageControllerArgText}},
-			"openItem":           {{"key", pageControllerArgText}},
-			"retry":              nil,
-			"send":               nil,
-			"setAgentsAtStart":   {{"at_start", pageControllerArgBool}},
-			"setAtNewest":        {{"at_newest", pageControllerArgBool}},
-			"setDraft":           {{"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}},
-			"setHost":            {{"host_name", pageControllerArgText}},
-			"setQuery":           {{"query", pageControllerArgText}},
-			"setShowAll":         {{"show_all", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"chooseMention", pageControllerParams{{"name", pageControllerArgText}}},
+			{"closeItem", nil},
+			{"dismissSendOutcome", nil},
+			{"loadMoreAgents", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"loadPreviousAgents", nil},
+			{"messageAgent", pageControllerParams{{"name", pageControllerArgText}}},
+			{"openItem", pageControllerParams{{"key", pageControllerArgText}}},
+			{"retry", nil},
+			{"send", nil},
+			{"setAgentsAtStart", pageControllerParams{{"at_start", pageControllerArgBool}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setDraft", pageControllerParams{{"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}}},
+			{"setHost", pageControllerParams{{"host_name", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setShowAll", pageControllerParams{{"show_all", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentsFeedViewController(nil)
@@ -473,6 +508,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -517,18 +555,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"approvals": {
+	{
+		name:   "approvals",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"closeDetail":    nil,
-			"dismissOutcome": nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"open":           {{"key", pageControllerArgText}},
-			"refresh":        nil,
-			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
-			"setCompared":    {{"detail_version", pageControllerArgInteger}, {"compared", pageControllerArgBool}},
-			"setEventOn":     {{"index", pageControllerArgInteger}, {"on", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"closeDetail", nil},
+			{"dismissOutcome", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"open", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setAccessHours", pageControllerParams{{"detail_version", pageControllerArgInteger}, {"hours", pageControllerArgInteger}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setCompared", pageControllerParams{{"detail_version", pageControllerArgInteger}, {"compared", pageControllerArgBool}}},
+			{"setEventOn", pageControllerParams{{"index", pageControllerArgInteger}, {"on", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenApprovalsViewController(nil)
@@ -540,6 +580,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -556,6 +599,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Open(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "setAccessHours":
+						controller.SetAccessHours(args.integer("detail_version"), args.integer("hours"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setCompared":
@@ -568,25 +613,26 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"attachedRuns": {
+	{
+		name:   "attachedRuns",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"answer":         {{"run_id", pageControllerArgText}, {"prompt_id", pageControllerArgText}, {"allow", pageControllerArgBool}},
-			"cancelSend":     nil,
-			"chooseSession":  {{"version", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"closeRun":       nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"openRun":        {{"run_id", pageControllerArgText}},
-			"resend":         {{"version", pageControllerArgInteger}},
-			"retry":          nil,
-			"search":         {{"filter", pageControllerArgText}, {"words", pageControllerArgText}},
-			"searchSessions": {{"words", pageControllerArgText}},
-			"send":           {{"offer_id", pageControllerArgText}, {"model", pageControllerArgText}, {"effort", pageControllerArgText}, {"when_busy", pageControllerArgText}, {"task", pageControllerArgText}},
-			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
-			"steer":          {{"run_id", pageControllerArgText}, {"text", pageControllerArgText}},
-			"stopRun":        {{"run_id", pageControllerArgText}},
-			"switchTo":       {{"run_id", pageControllerArgText}, {"when_busy", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"answer", pageControllerParams{{"run_id", pageControllerArgText}, {"prompt_id", pageControllerArgText}, {"allow", pageControllerArgBool}}},
+			{"cancelSend", nil},
+			{"chooseSession", pageControllerParams{{"version", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"closeRun", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"openRun", pageControllerParams{{"run_id", pageControllerArgText}}},
+			{"resend", pageControllerParams{{"version", pageControllerArgInteger}}},
+			{"retry", nil},
+			{"search", pageControllerParams{{"filter", pageControllerArgText}, {"words", pageControllerArgText}}},
+			{"searchSessions", pageControllerParams{{"words", pageControllerArgText}}},
+			{"send", pageControllerParams{{"offer_id", pageControllerArgText}, {"model", pageControllerArgText}, {"effort", pageControllerArgText}, {"when_busy", pageControllerArgText}, {"task", pageControllerArgText}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"steer", pageControllerParams{{"run_id", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"stopRun", pageControllerParams{{"run_id", pageControllerArgText}}},
+			{"switchTo", pageControllerParams{{"run_id", pageControllerArgText}, {"when_busy", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAttachedRunsViewController(nil)
@@ -598,6 +644,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -640,16 +689,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"autoApprovals": {
+	{
+		name:   "autoApprovals",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelReview":  nil,
-			"dismissNotice": nil,
-			"loadNewer":     nil,
-			"loadOlder":     nil,
-			"refresh":       nil,
-			"save":          {{"review_version", pageControllerArgInteger}},
-			"setMode":       {{"mode_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"cancelReview", nil},
+			{"dismissNotice", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"setMode", pageControllerParams{{"mode_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAutoApprovalsViewController(nil)
@@ -661,6 +711,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -685,30 +738,70 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"botRun": {
+	{
+		name:    "autoApprovalsSheet",
+		params:  pageControllerParams{{"locale", pageControllerArgText}},
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"refresh", nil},
+			{"setMode", pageControllerParams{{"mode_id", pageControllerArgText}}},
+			{"turnOn", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAutoApprovalsSheetViewController(nil, args.text("locale"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setMode":
+						controller.SetMode(args.text("mode_id"))
+					case "turnOn":
+						return nil, controller.TurnOn(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "botRun",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelModel":      nil,
-			"chooseLocalModel": {{"name", pageControllerArgText}},
-			"chooseModel":      {{"name", pageControllerArgText}},
-			"closeCompact":     nil,
-			"compact":          {{"focus", pageControllerArgText}},
-			"confirmModel":     {{"version", pageControllerArgInteger}},
-			"dismissNotice":    nil,
-			"firstPassTold":    {{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
-			"goOn":             {{"words", pageControllerArgText}},
-			"openCompact":      nil,
-			"queue":            nil,
-			"retry":            nil,
-			"runCommand":       {{"command", pageControllerArgText}},
-			"screenOpened":     nil,
-			"send":             nil,
-			"setAgent":         {{"agent_id", pageControllerArgText}},
-			"setDraft":         {{"text", pageControllerArgText}},
-			"setFallback":      {{"model", pageControllerArgText}},
-			"setSingleAttempt": {{"single_attempt", pageControllerArgBool}},
-			"setTask":          {{"task_id", pageControllerArgText}},
-			"stopTurn":         nil,
+		actions: pageControllerActions{
+			{"cancelModel", nil},
+			{"chooseLocalModel", pageControllerParams{{"name", pageControllerArgText}}},
+			{"chooseModel", pageControllerParams{{"name", pageControllerArgText}}},
+			{"closeCompact", nil},
+			{"compact", pageControllerParams{{"focus", pageControllerArgText}}},
+			{"confirmModel", pageControllerParams{{"version", pageControllerArgInteger}}},
+			{"dismissNotice", nil},
+			{"firstPassTold", pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}}},
+			{"goOn", pageControllerParams{{"words", pageControllerArgText}}},
+			{"openCompact", nil},
+			{"queue", nil},
+			{"retry", nil},
+			{"runCommand", pageControllerParams{{"command", pageControllerArgText}}},
+			{"screenOpened", nil},
+			{"send", nil},
+			{"setAgent", pageControllerParams{{"agent_id", pageControllerArgText}}},
+			{"setDraft", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setFallback", pageControllerParams{{"model", pageControllerArgText}}},
+			{"setSingleAttempt", pageControllerParams{{"single_attempt", pageControllerArgBool}}},
+			{"setTask", pageControllerParams{{"task_id", pageControllerArgText}}},
+			{"stopTurn", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBotRunViewController(nil)
@@ -772,26 +865,32 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"bridge": {
+	{
+		name:   "bridge",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"addRule":              {{"id", pageControllerArgText}},
-			"closeEndpoints":       nil,
-			"closeEntry":           nil,
-			"closeUse":             {{"id", pageControllerArgInteger}},
-			"loadEarlierDevices":   nil,
-			"loadEarlierEndpoints": nil,
-			"loadMoreDevices":      nil,
-			"loadMoreEndpoints":    nil,
-			"openDevice":           {{"device_id", pageControllerArgText}},
-			"openEndpoints":        {{"filter_id", pageControllerArgText}},
-			"openEntry":            {{"key", pageControllerArgText}},
-			"refresh":              nil,
-			"retryRule":            nil,
-			"setAtStart":           {{"devices", pageControllerArgBool}, {"endpoints", pageControllerArgBool}},
-			"setDevicesQuery":      {{"query", pageControllerArgText}},
-			"setQuery":             {{"query", pageControllerArgText}},
-			"useEntry":             {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"act_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"addRule", pageControllerParams{{"id", pageControllerArgText}}},
+			{"cancelEnclave", nil},
+			{"cancelStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"closeEndpoints", nil},
+			{"closeEntry", nil},
+			{"closeUse", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"loadEarlierDevices", nil},
+			{"loadEarlierEndpoints", nil},
+			{"loadMoreDevices", nil},
+			{"loadMoreEndpoints", nil},
+			{"makeEnclave", pageControllerParams{{"version", pageControllerArgInteger}}},
+			{"openDevice", pageControllerParams{{"device_id", pageControllerArgText}}},
+			{"openEndpoints", pageControllerParams{{"filter_id", pageControllerArgText}}},
+			{"openEntry", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"retryRule", nil},
+			{"setAtStart", pageControllerParams{{"devices", pageControllerArgBool}, {"endpoints", pageControllerArgBool}}},
+			{"setDevicesQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"stopEnclave", pageControllerParams{{"id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
+			{"useEntry", pageControllerParams{{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"act_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeViewController(nil)
@@ -803,18 +902,27 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
 					case "addRule":
 						controller.AddRule(args.text("id"))
+					case "cancelEnclave":
+						controller.CancelEnclave()
+					case "cancelStopEnclave":
+						controller.CancelStopEnclave(args.text("id"))
 					case "closeEndpoints":
 						controller.CloseEndpoints()
 					case "closeEntry":
 						controller.CloseEntry()
 					case "closeUse":
 						controller.CloseUse(args.integer("id"))
+					case "confirmStopEnclave":
+						controller.ConfirmStopEnclave(args.text("id"))
 					case "loadEarlierDevices":
 						controller.LoadEarlierDevices()
 					case "loadEarlierEndpoints":
@@ -823,6 +931,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadMoreDevices()
 					case "loadMoreEndpoints":
 						controller.LoadMoreEndpoints()
+					case "makeEnclave":
+						controller.MakeEnclave(args.integer("version"))
 					case "openDevice":
 						controller.OpenDevice(args.text("device_id"))
 					case "openEndpoints":
@@ -839,6 +949,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevicesQuery(args.text("query"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					case "stopEnclave":
+						controller.StopEnclave(args.text("id"), args.integer("version"))
 					case "useEntry":
 						controller.UseEntry(args.text("key"), args.integer("version"), args.text("act_id"))
 					}
@@ -847,10 +959,23 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"bridgeSignIn": {
+	{
+		name:   "bridgeSignIn",
 		params: pageControllerParams{{"host", pageControllerArgText}, {"port", pageControllerArgInteger}},
-		actions: map[string]pageControllerParams{
-			"refresh": nil,
+		actions: pageControllerActions{
+			{"addInvites", pageControllerParams{{"text", pageControllerArgText}}},
+			{"addRoute", pageControllerParams{{"prefix", pageControllerArgText}}},
+			{"closeSave", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmSave", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"openSave", nil},
+			{"refresh", nil},
+			{"removeInvite", pageControllerParams{{"email", pageControllerArgText}}},
+			{"removeRoute", pageControllerParams{{"prefix", pageControllerArgText}}},
+			{"revertEdits", nil},
+			{"setAudience", pageControllerParams{{"audience_id", pageControllerArgText}}},
+			{"setRouteMode", pageControllerParams{{"prefix", pageControllerArgText}, {"mode_id", pageControllerArgText}}},
+			{"setSignInOn", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setVisitorsPay", pageControllerParams{{"pay_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeSignInViewController(nil, args.text("host"), args.integer("port"))
@@ -866,35 +991,61 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addInvites":
+						controller.AddInvites(args.text("text"))
+					case "addRoute":
+						controller.AddRoute(args.text("prefix"))
+					case "closeSave":
+						controller.CloseSave(args.integer("id"))
+					case "confirmSave":
+						controller.ConfirmSave(args.integer("id"))
+					case "openSave":
+						controller.OpenSave()
 					case "refresh":
 						controller.Refresh()
+					case "removeInvite":
+						controller.RemoveInvite(args.text("email"))
+					case "removeRoute":
+						controller.RemoveRoute(args.text("prefix"))
+					case "revertEdits":
+						controller.RevertEdits()
+					case "setAudience":
+						controller.SetAudience(args.text("audience_id"))
+					case "setRouteMode":
+						controller.SetRouteMode(args.text("prefix"), args.text("mode_id"))
+					case "setSignInOn":
+						controller.SetSignInOn(args.bool("on"))
+					case "setVisitorsPay":
+						controller.SetVisitorsPay(args.text("pay_id"))
 					}
 					return nil, nil
 				},
 			}
 		},
 	},
-	"burnerHome": {
+	{
+		name:   "burnerHome",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"checkNameAgain":       nil,
-			"checkNewInboxAgain":   nil,
-			"closeNewInbox":        nil,
-			"createAddress":        nil,
-			"createInbox":          nil,
-			"editName":             {{"text", pageControllerArgText}},
-			"editNewInbox":         {{"text", pageControllerArgText}},
-			"loadMoreBurned":       nil,
-			"loadMoreCategories":   nil,
-			"loadMoreLogins":       nil,
-			"openNewInbox":         nil,
-			"refresh":              nil,
-			"saveNewInboxSettings": nil,
-			"search":               {{"query", pageControllerArgText}},
-			"setBurnedOpen":        {{"open", pageControllerArgBool}},
-			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
-			"setProfileName":       {{"name", pageControllerArgText}},
-			"turnOnMailRules":      nil,
+		actions: pageControllerActions{
+			{"checkNameAgain", nil},
+			{"checkNewInboxAgain", nil},
+			{"closeNewInbox", nil},
+			{"createAddress", nil},
+			{"createInbox", nil},
+			{"editName", pageControllerParams{{"text", pageControllerArgText}}},
+			{"editNewInbox", pageControllerParams{{"text", pageControllerArgText}}},
+			{"loadMoreBurned", nil},
+			{"loadMoreCategories", nil},
+			{"loadMoreLogins", nil},
+			{"openNewInbox", nil},
+			{"refresh", nil},
+			{"saveNewInboxSettings", nil},
+			{"search", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setBurnedOpen", pageControllerParams{{"open", pageControllerArgBool}}},
+			{"setNewInboxSettings", pageControllerParams{{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}}},
+			{"setProfileName", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setSendWhenApproved", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"turnOnMailRules", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
@@ -906,6 +1057,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -944,6 +1098,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
 					case "setProfileName":
 						controller.SetProfileName(args.text("name"))
+					case "setSendWhenApproved":
+						controller.SetSendWhenApproved(args.bool("on"))
 					case "turnOnMailRules":
 						controller.TurnOnMailRules()
 					}
@@ -952,11 +1108,130 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"computeSpend": {
+	{
+		name:   "calendars",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"refresh":   nil,
-			"setWindow": {{"window", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"back", nil},
+			{"check", nil},
+			{"chooseAccount", pageControllerParams{{"key", pageControllerArgText}}},
+			{"chooseForm", pageControllerParams{{"form_id", pageControllerArgText}}},
+			{"chooseFound", pageControllerParams{{"key", pageControllerArgText}}},
+			{"closeAdd", nil},
+			{"confirmKey", pageControllerParams{{"key_hex", pageControllerArgText}}},
+			{"dismissNotice", nil},
+			{"openAdd", nil},
+			{"refresh", nil},
+			{"remove", pageControllerParams{{"key", pageControllerArgText}}},
+			{"save", nil},
+			{"setAddDefault", pageControllerParams{{"is_default", pageControllerArgBool}}},
+			{"setAgain", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setDefault", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setName", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setTimeZone", pageControllerParams{{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}}},
+			{"showLater", nil},
+		},
+		frame: pageControllerActions{
+			{"enter", pageControllerParams{{"address", pageControllerArgText}, {"username", pageControllerArgText}, {"secret", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenCalendarsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back()
+					case "check":
+						controller.Check()
+					case "chooseAccount":
+						controller.ChooseAccount(args.text("key"))
+					case "chooseForm":
+						controller.ChooseForm(args.text("form_id"))
+					case "chooseFound":
+						controller.ChooseFound(args.text("key"))
+					case "closeAdd":
+						controller.CloseAdd()
+					case "confirmKey":
+						controller.ConfirmKey(args.text("key_hex"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "enter":
+						return controller.Enter(args.text("address"), args.text("username"), args.text("secret")), nil
+					case "openAdd":
+						controller.OpenAdd()
+					case "refresh":
+						controller.Refresh()
+					case "remove":
+						controller.Remove(args.text("key"))
+					case "save":
+						controller.Save()
+					case "setAddDefault":
+						controller.SetAddDefault(args.bool("is_default"))
+					case "setAgain":
+						controller.SetAgain(args.text("key"))
+					case "setDefault":
+						controller.SetDefault(args.text("key"))
+					case "setName":
+						controller.SetName(args.text("name"))
+					case "setTimeZone":
+						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
+					case "showLater":
+						controller.ShowLater()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "computeBar",
+		params: nil,
+		actions: pageControllerActions{
+			{"refresh", nil},
+			{"setOn", pageControllerParams{{"on", pageControllerArgBool}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenComputeBarViewController()
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setOn":
+						controller.SetOn(args.bool("on"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "computeSpend",
+		params: nil,
+		actions: pageControllerActions{
+			{"refresh", nil},
+			{"setWindow", pageControllerParams{{"window", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenComputeSpendViewController()
@@ -982,16 +1257,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"connections": {
+	{
+		name:   "connections",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"askDisconnect":  {{"key", pageControllerArgText}},
-			"disconnect":     {{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}},
-			"dismissNotice":  nil,
-			"keepConnection": nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"refresh":        nil,
+		actions: pageControllerActions{
+			{"askDisconnect", pageControllerParams{{"key", pageControllerArgText}}},
+			{"disconnect", pageControllerParams{{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}}},
+			{"dismissNotice", nil},
+			{"keepConnection", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"refresh", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenConnectionsViewController(nil)
@@ -1003,6 +1279,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1027,11 +1306,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"deletedNetwork": {
+	{
+		name:   "deletedNetwork",
 		params: pageControllerParams{{"kind_id", pageControllerArgText}, {"network_name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"dismiss": {{"key", pageControllerArgText}},
-			"erase":   {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"dismiss", pageControllerParams{{"key", pageControllerArgText}}},
+			{"erase", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		afterDeletion: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1058,17 +1338,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"disclosures": {
+	{
+		name:   "disclosures",
 		params: pageControllerParams{{"locale", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"acknowledge":    {{"detail_version", pageControllerArgInteger}},
-			"closeDetail":    nil,
-			"dismissNotice":  nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"open":           {{"key", pageControllerArgText}},
-			"openDisclosure": {{"disclosure_id", pageControllerArgText}},
-			"refresh":        nil,
+		actions: pageControllerActions{
+			{"acknowledge", pageControllerParams{{"detail_version", pageControllerArgInteger}}},
+			{"closeDetail", nil},
+			{"dismissNotice", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"open", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openDisclosure", pageControllerParams{{"disclosure_id", pageControllerArgText}}},
+			{"refresh", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenDisclosuresViewController(nil, args.text("locale"))
@@ -1080,6 +1361,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1106,22 +1390,84 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"fileEditor": {
+	{
+		name:   "enclaveLaunch",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"back":       {{"discard", pageControllerArgBool}},
-			"checkpoint": nil,
-			"choose":     {{"path", pageControllerArgText}, {"draft_id", pageControllerArgText}},
-			"copied":     {{"file", pageControllerArgText}, {"kind", pageControllerArgText}},
-			"editRange":  {{"text_revision", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}},
-			"export":     {{"share", pageControllerArgBool}},
-			"find":       {{"query", pageControllerArgText}, {"advance", pageControllerArgBool}},
-			"history":    {{"forward", pageControllerArgBool}},
-			"save":       {{"choice", pageControllerArgText}},
-			"search":     {{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}},
-			"show":       {{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}},
-			"showLine":   {{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}},
-			"type":       {{"words", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"cancelStart", nil},
+			{"chooseEnclave", pageControllerParams{{"enclave_id", pageControllerArgText}}},
+			{"chooseSeller", pageControllerParams{{"provider", pageControllerArgText}}},
+			{"dismiss", nil},
+			{"moreSellers", nil},
+			{"open", pageControllerParams{{"sheet", pageControllerArgText}}},
+			{"proceed", pageControllerParams{{"offer_id", pageControllerArgText}}},
+			{"refresh", nil},
+			{"searchSellers", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setEnclaveName", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setEnclaveShape", pageControllerParams{{"shape", pageControllerArgText}}},
+			{"setReserve", pageControllerParams{{"reserve", pageControllerArgBool}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenEnclaveLaunchViewController()
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelStart":
+						controller.CancelStart()
+					case "chooseEnclave":
+						controller.ChooseEnclave(args.text("enclave_id"))
+					case "chooseSeller":
+						controller.ChooseSeller(args.text("provider"))
+					case "dismiss":
+						controller.Dismiss()
+					case "moreSellers":
+						controller.MoreSellers()
+					case "open":
+						controller.Open(args.text("sheet"))
+					case "proceed":
+						controller.Proceed(args.text("offer_id"))
+					case "refresh":
+						controller.Refresh()
+					case "searchSellers":
+						controller.SearchSellers(args.text("text"))
+					case "setEnclaveName":
+						controller.SetEnclaveName(args.text("name"))
+					case "setEnclaveShape":
+						controller.SetEnclaveShape(args.text("shape"))
+					case "setReserve":
+						controller.SetReserve(args.bool("reserve"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "fileEditor",
+		params: nil,
+		actions: pageControllerActions{
+			{"back", pageControllerParams{{"discard", pageControllerArgBool}}},
+			{"checkpoint", nil},
+			{"choose", pageControllerParams{{"path", pageControllerArgText}, {"draft_id", pageControllerArgText}}},
+			{"copied", pageControllerParams{{"file", pageControllerArgText}, {"kind", pageControllerArgText}}},
+			{"editRange", pageControllerParams{{"text_revision", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}}},
+			{"export", pageControllerParams{{"share", pageControllerArgBool}}},
+			{"find", pageControllerParams{{"query", pageControllerArgText}, {"advance", pageControllerArgBool}}},
+			{"history", pageControllerParams{{"forward", pageControllerArgBool}}},
+			{"save", pageControllerParams{{"choice", pageControllerArgText}}},
+			{"search", pageControllerParams{{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}}},
+			{"show", pageControllerParams{{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}}},
+			{"showLine", pageControllerParams{{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}}},
+			{"type", pageControllerParams{{"words", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
@@ -1133,6 +1479,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1169,12 +1518,64 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"git": {
+	{
+		name:   "fileLinks",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelAsk":     nil,
-			"dismissNotice": nil,
-			"refresh":       nil,
+		actions: pageControllerActions{
+			{"closeMade", nil},
+			{"closeOpened", nil},
+			{"endLink", pageControllerParams{{"id", pageControllerArgText}}},
+			{"makeLink", pageControllerParams{{"path", pageControllerArgText}, {"name", pageControllerArgText}, {"use_count", pageControllerArgInteger}, {"expires_millis", pageControllerArgInteger}}},
+			{"refresh", nil},
+		},
+		frame: pageControllerActions{
+			{"getMadeLink", nil},
+			{"openLink", pageControllerParams{{"text", pageControllerArgText}, {"path", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenFileLinksViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeMade":
+						controller.CloseMade()
+					case "closeOpened":
+						controller.CloseOpened()
+					case "endLink":
+						controller.EndLink(args.text("id"))
+					case "getMadeLink":
+						return controller.GetMadeLink(), nil
+					case "makeLink":
+						controller.MakeLink(args.text("path"), args.text("name"), args.integer("use_count"), args.integer("expires_millis"))
+					case "openLink":
+						controller.OpenLink(args.text("text"), args.text("path"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "git",
+		params: nil,
+		actions: pageControllerActions{
+			{"cancelAsk", nil},
+			{"dismissNotice", nil},
+			{"refresh", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGitViewController(nil)
@@ -1186,6 +1587,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1202,30 +1606,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"goApp": {
+	{
+		name:   "goApp",
 		params: pageControllerParams{{"key", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"addModules":     nil,
-			"allowTools":     {{"byte_count", pageControllerArgInteger}},
-			"answer":         {{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"access_id", pageControllerArgText}},
-			"build":          nil,
-			"cancelBuild":    nil,
-			"cancelRun":      nil,
-			"confirmRun":     {{"digest", pageControllerArgText}},
-			"dismissError":   nil,
-			"dismissTools":   nil,
-			"findFaults":     {{"search", pageControllerArgText}, {"path", pageControllerArgText}, {"filtered", pageControllerArgBool}},
-			"keepPermission": {{"permission_key", pageControllerArgText}, {"kept", pageControllerArgBool}},
-			"keepRunning":    {{"device_id", pageControllerArgText}},
-			"loadMoreFaults": nil,
-			"openChange":     {{"path", pageControllerArgText}, {"open", pageControllerArgBool}},
-			"publish":        {{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}},
-			"refresh":        nil,
-			"run":            nil,
-			"setDayBudget":   {{"usd", pageControllerArgText}},
-			"setPublish":     {{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}},
-			"stopGoApp":      {{"device_id", pageControllerArgText}},
-			"withdraw":       {{"permission_key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"addModules", nil},
+			{"allowTools", pageControllerParams{{"byte_count", pageControllerArgInteger}}},
+			{"answer", pageControllerParams{{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"access_id", pageControllerArgText}}},
+			{"build", nil},
+			{"cancelBuild", nil},
+			{"cancelRun", nil},
+			{"confirmRun", pageControllerParams{{"digest", pageControllerArgText}}},
+			{"dismissError", nil},
+			{"dismissTools", nil},
+			{"findFaults", pageControllerParams{{"search", pageControllerArgText}, {"path", pageControllerArgText}, {"filtered", pageControllerArgBool}}},
+			{"keepPermission", pageControllerParams{{"permission_key", pageControllerArgText}, {"kept", pageControllerArgBool}}},
+			{"keepRunning", pageControllerParams{{"device_id", pageControllerArgText}}},
+			{"loadMoreFaults", nil},
+			{"openChange", pageControllerParams{{"path", pageControllerArgText}, {"open", pageControllerArgBool}}},
+			{"publish", pageControllerParams{{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"run", nil},
+			{"setDayBudget", pageControllerParams{{"usd", pageControllerArgText}}},
+			{"setPublish", pageControllerParams{{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}}},
+			{"stopGoApp", pageControllerParams{{"device_id", pageControllerArgText}}},
+			{"withdraw", pageControllerParams{{"permission_key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGoAppViewController(nil, args.text("key"))
@@ -1237,6 +1642,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1289,16 +1697,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"goAppLog": {
+	{
+		name:   "goAppLog",
 		params: pageControllerParams{{"key", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"openNewest":  nil,
-			"refresh":     nil,
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
-			"setDevice":   {{"device_id", pageControllerArgText}},
-			"setSearch":   {{"search", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"openNewest", nil},
+			{"refresh", nil},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setDevice", pageControllerParams{{"device_id", pageControllerArgText}}},
+			{"setSearch", pageControllerParams{{"search", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGoAppLogViewController(nil, args.text("key"))
@@ -1310,6 +1719,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1334,14 +1746,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"goApps": {
+	{
+		name:   "goApps",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"dismissMake": nil,
-			"loadOlder":   nil,
-			"makeGoApp":   {{"name", pageControllerArgText}},
-			"refresh":     nil,
-			"setSearch":   {{"search", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"dismissMake", nil},
+			{"loadOlder", nil},
+			{"makeGoApp", pageControllerParams{{"name", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setSearch", pageControllerParams{{"search", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGoAppsViewController(nil)
@@ -1353,6 +1766,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1373,19 +1789,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"harnessThread": {
+	{
+		name:   "harnessThread",
 		params: pageControllerParams{{"harness_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"answerDialog": {{"request_id", pageControllerArgText}, {"response_json", pageControllerArgText}},
-			"closeOutput":  nil,
-			"goToNewest":   nil,
-			"loadNewer":    nil,
-			"loadOlder":    nil,
-			"readOutput":   {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
-			"refresh":      nil,
-			"say":          {{"how", pageControllerArgText}, {"text", pageControllerArgText}},
-			"setAtNewest":  {{"at_newest", pageControllerArgBool}},
-			"stopTurn":     nil,
+		actions: pageControllerActions{
+			{"answerDialog", pageControllerParams{{"request_id", pageControllerArgText}, {"response_json", pageControllerArgText}}},
+			{"closeOutput", nil},
+			{"goToNewest", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"readOutput", pageControllerParams{{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"say", pageControllerParams{{"how", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"stopTurn", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessThreadViewController(nil, args.text("harness_id"), args.text("agent_id"), args.text("run_id"))
@@ -1397,6 +1814,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1427,14 +1847,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"harnesses": {
+	{
+		name:   "harnesses",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"retry":       nil,
-			"search":      {{"filter", pageControllerArgText}, {"text", pageControllerArgText}},
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"retry", nil},
+			{"search", pageControllerParams{{"filter", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessesViewController(nil)
@@ -1446,6 +1867,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1466,14 +1890,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"humanInput": {
+	{
+		name:   "humanInput",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"dismissEnded": nil,
+		actions: pageControllerActions{
+			{"dismissEnded", nil},
 		},
-		frame: map[string]pageControllerParams{
-			"decline": {{"request_version", pageControllerArgInteger}},
-			"enter":   {{"request_version", pageControllerArgInteger}, {"inputs_json", pageControllerArgText}},
+		frame: pageControllerActions{
+			{"decline", pageControllerParams{{"request_version", pageControllerArgInteger}}},
+			{"enter", pageControllerParams{{"request_version", pageControllerArgInteger}, {"inputs_json", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHumanInputViewController()
@@ -1485,6 +1910,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1501,38 +1929,39 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"leftOpen": {
+	{
+		name:   "leftOpen",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"back":                nil,
-			"choose":              {{"part", pageControllerArgInteger}, {"option", pageControllerArgInteger}, {"chosen", pageControllerArgBool}},
-			"confirm":             {{"version", pageControllerArgInteger}},
-			"drop":                {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"dropAll":             {{"group_key", pageControllerArgText}},
-			"finish":              {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"finishAll":           {{"group_key", pageControllerArgText}},
-			"finishRecommended":   {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"loadNewer":           nil,
-			"loadNewerOfReview":   nil,
-			"loadOlder":           nil,
-			"loadOlderOfReview":   nil,
-			"openItem":            {{"key", pageControllerArgText}},
-			"openProblem":         {{"program_id", pageControllerArgText}, {"item_key", pageControllerArgText}},
-			"openWork":            {{"run_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"item_key", pageControllerArgText}},
-			"restore":             {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"retry":               nil,
-			"retryReview":         nil,
-			"reviewAnswer":        {{"version", pageControllerArgInteger}},
-			"search":              {{"group_key", pageControllerArgText}, {"words", pageControllerArgText}},
-			"searchReview":        {{"kind", pageControllerArgText}, {"words", pageControllerArgText}},
-			"setAlways":           {{"version", pageControllerArgInteger}, {"always", pageControllerArgBool}},
-			"setAnswer":           {{"answer", pageControllerArgText}},
-			"setAtNewest":         {{"at_newest", pageControllerArgBool}},
-			"setAtNewestOfReview": {{"at_newest", pageControllerArgBool}},
-			"setClosePull":        {{"version", pageControllerArgInteger}, {"close_pull", pageControllerArgBool}},
-			"setLooking":          {{"looking", pageControllerArgBool}},
-			"setOther":            {{"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}},
-			"setPractice":         {{"version", pageControllerArgInteger}, {"practice", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"back", nil},
+			{"choose", pageControllerParams{{"part", pageControllerArgInteger}, {"option", pageControllerArgInteger}, {"chosen", pageControllerArgBool}}},
+			{"confirm", pageControllerParams{{"version", pageControllerArgInteger}}},
+			{"drop", pageControllerParams{{"key", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"dropAll", pageControllerParams{{"group_key", pageControllerArgText}}},
+			{"finish", pageControllerParams{{"key", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"finishAll", pageControllerParams{{"group_key", pageControllerArgText}}},
+			{"finishRecommended", pageControllerParams{{"key", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"loadNewer", nil},
+			{"loadNewerOfReview", nil},
+			{"loadOlder", nil},
+			{"loadOlderOfReview", nil},
+			{"openItem", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openProblem", pageControllerParams{{"program_id", pageControllerArgText}, {"item_key", pageControllerArgText}}},
+			{"openWork", pageControllerParams{{"run_id", pageControllerArgText}, {"agent_id", pageControllerArgText}, {"item_key", pageControllerArgText}}},
+			{"restore", pageControllerParams{{"key", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"retry", nil},
+			{"retryReview", nil},
+			{"reviewAnswer", pageControllerParams{{"version", pageControllerArgInteger}}},
+			{"search", pageControllerParams{{"group_key", pageControllerArgText}, {"words", pageControllerArgText}}},
+			{"searchReview", pageControllerParams{{"kind", pageControllerArgText}, {"words", pageControllerArgText}}},
+			{"setAlways", pageControllerParams{{"version", pageControllerArgInteger}, {"always", pageControllerArgBool}}},
+			{"setAnswer", pageControllerParams{{"answer", pageControllerArgText}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setAtNewestOfReview", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setClosePull", pageControllerParams{{"version", pageControllerArgInteger}, {"close_pull", pageControllerArgBool}}},
+			{"setLooking", pageControllerParams{{"looking", pageControllerArgBool}}},
+			{"setOther", pageControllerParams{{"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}}},
+			{"setPractice", pageControllerParams{{"version", pageControllerArgInteger}, {"practice", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenLeftOpenViewController(nil)
@@ -1544,6 +1973,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1612,38 +2044,67 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"loginSheet": {
+	{
+		name:   "leftOpenNotice",
+		params: nil,
+		actions: pageControllerActions{
+			{"told", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenLeftOpenNoticeViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "told":
+						controller.Told(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:    "loginSheet",
 		params:  nil,
-		actions: map[string]pageControllerParams{},
-		frame: map[string]pageControllerParams{
-			"askUnlock":             {{"number", pageControllerArgInteger}},
-			"canUnlock":             nil,
-			"closeEnd":              nil,
-			"closeLoginForm":        nil,
-			"closePasswordRotation": nil,
-			"drawLoginPassword":     nil,
-			"editLoginName":         {{"text", pageControllerArgText}},
-			"editLoginNotes":        {{"text", pageControllerArgText}},
-			"editLoginPassword":     {{"text", pageControllerArgText}},
-			"editLoginUsername":     {{"text", pageControllerArgText}},
-			"endLogin":              {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
-			"hideReveal":            nil,
-			"loadMoreLogins":        nil,
-			"loginNotes":            nil,
-			"newPassword":           nil,
-			"openLoginForm":         {{"entry_id", pageControllerArgText}},
-			"openPasswordRotation":  {{"entry_id", pageControllerArgText}},
-			"redrawPassword":        nil,
-			"refresh":               nil,
-			"reveal":                {{"entry_id", pageControllerArgText}, {"secret", pageControllerArgText}},
-			"revealedText":          {{"number", pageControllerArgInteger}},
-			"reviewEnd":             {{"entry_id", pageControllerArgText}},
-			"rotatePassword":        {{"old_password_note", pageControllerArgText}},
-			"saveLogin":             nil,
-			"setPasswordRules":      {{"length", pageControllerArgInteger}, {"capital", pageControllerArgBool}, {"digits", pageControllerArgBool}, {"symbols", pageControllerArgBool}},
-			"setTimeZone":           {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
-			"showCategory":          {{"label", pageControllerArgText}},
-			"showLoginNotes":        nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"askUnlock", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"canUnlock", nil},
+			{"closeEnd", nil},
+			{"closeLoginForm", nil},
+			{"closePasswordRotation", nil},
+			{"drawLoginPassword", nil},
+			{"editLoginName", pageControllerParams{{"text", pageControllerArgText}}},
+			{"editLoginNotes", pageControllerParams{{"text", pageControllerArgText}}},
+			{"editLoginPassword", pageControllerParams{{"text", pageControllerArgText}}},
+			{"editLoginUsername", pageControllerParams{{"text", pageControllerArgText}}},
+			{"endLogin", pageControllerParams{{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
+			{"hideReveal", nil},
+			{"loadMoreLogins", nil},
+			{"loginNotes", nil},
+			{"newPassword", nil},
+			{"openLoginForm", pageControllerParams{{"entry_id", pageControllerArgText}}},
+			{"openPasswordRotation", pageControllerParams{{"entry_id", pageControllerArgText}}},
+			{"redrawPassword", nil},
+			{"refresh", nil},
+			{"reveal", pageControllerParams{{"entry_id", pageControllerArgText}, {"secret", pageControllerArgText}}},
+			{"revealedText", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"reviewEnd", pageControllerParams{{"entry_id", pageControllerArgText}}},
+			{"rotatePassword", pageControllerParams{{"old_password_note", pageControllerArgText}}},
+			{"saveLogin", nil},
+			{"setPasswordRules", pageControllerParams{{"length", pageControllerArgInteger}, {"capital", pageControllerArgBool}, {"digits", pageControllerArgBool}, {"symbols", pageControllerArgBool}}},
+			{"setTimeZone", pageControllerParams{{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}}},
+			{"showCategory", pageControllerParams{{"label", pageControllerArgText}}},
+			{"showLoginNotes", nil},
 		},
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1656,6 +2117,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1722,16 +2186,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailBlocked": {
+	{
+		name:   "mailBlocked",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"keep":      {{"key", pageControllerArgText}, {"keep", pageControllerArgBool}},
-			"loadMore":  nil,
-			"refresh":   nil,
-			"search":    {{"query", pageControllerArgText}},
-			"setFilter": {{"filter", pageControllerArgText}},
-			"show":      {{"filter", pageControllerArgText}},
-			"unblock":   {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"keep", pageControllerParams{{"key", pageControllerArgText}, {"keep", pageControllerArgBool}}},
+			{"loadMore", nil},
+			{"refresh", nil},
+			{"search", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setFilter", pageControllerParams{{"filter", pageControllerArgText}}},
+			{"show", pageControllerParams{{"filter", pageControllerArgText}}},
+			{"unblock", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailBlockedViewController(nil)
@@ -1743,6 +2208,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1767,24 +2235,25 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailCategory": {
+	{
+		name:   "mailCategory",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"burn":                 {{"label", pageControllerArgText}},
-			"closeAddressRotation": nil,
-			"dismissTask":          nil,
-			"hideUses":             nil,
-			"loadMoreLogins":       nil,
-			"openAddressRotation":  nil,
-			"putBack":              {{"entry_id", pageControllerArgText}},
-			"refresh":              nil,
-			"rotateAddress":        {{"label", pageControllerArgText}},
-			"searchLogins":         {{"query", pageControllerArgText}},
-			"setPaused":            {{"paused", pageControllerArgBool}},
-			"setStopNow":           {{"stop_now", pageControllerArgBool}},
-			"setTimeZone":          {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
-			"showCategory":         {{"label", pageControllerArgText}},
-			"showUses":             {{"entry_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"burn", pageControllerParams{{"label", pageControllerArgText}}},
+			{"closeAddressRotation", nil},
+			{"dismissTask", nil},
+			{"hideUses", nil},
+			{"loadMoreLogins", nil},
+			{"openAddressRotation", nil},
+			{"putBack", pageControllerParams{{"entry_id", pageControllerArgText}}},
+			{"refresh", nil},
+			{"rotateAddress", pageControllerParams{{"label", pageControllerArgText}}},
+			{"searchLogins", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setPaused", pageControllerParams{{"paused", pageControllerArgBool}}},
+			{"setStopNow", pageControllerParams{{"stop_now", pageControllerArgBool}}},
+			{"setTimeZone", pageControllerParams{{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}}},
+			{"showCategory", pageControllerParams{{"label", pageControllerArgText}}},
+			{"showUses", pageControllerParams{{"entry_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailCategoryViewController(nil)
@@ -1796,6 +2265,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1836,19 +2308,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailCleanup": {
+	{
+		name:   "mailCleanup",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"back":        nil,
-			"blockSender": {{"key", pageControllerArgText}},
-			"choose":      {{"key", pageControllerArgText}, {"choice", pageControllerArgText}},
-			"editCard":    {{"key", pageControllerArgText}},
-			"finish":      {{"review", pageControllerArgText}},
-			"more":        nil,
-			"refresh":     nil,
-			"showChange":  {{"key", pageControllerArgText}, {"choice", pageControllerArgText}},
-			"showCleanup": {{"spam", pageControllerArgBool}},
-			"showSender":  {{"message_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"back", nil},
+			{"blockSender", pageControllerParams{{"key", pageControllerArgText}}},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}, {"choice", pageControllerArgText}}},
+			{"editCard", pageControllerParams{{"key", pageControllerArgText}}},
+			{"finish", pageControllerParams{{"review", pageControllerArgText}}},
+			{"more", nil},
+			{"refresh", nil},
+			{"showChange", pageControllerParams{{"key", pageControllerArgText}, {"choice", pageControllerArgText}}},
+			{"showCleanup", pageControllerParams{{"spam", pageControllerArgBool}}},
+			{"showSender", pageControllerParams{{"message_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailCleanupViewController(nil)
@@ -1890,30 +2363,34 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailCompose": {
+	{
+		name:   "mailCompose",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelSend":       nil,
-			"checkAgain":       nil,
-			"continue":         {{"key", pageControllerArgText}},
-			"discard":          nil,
-			"edit":             nil,
-			"enterRecipients":  {{"field", pageControllerArgText}},
-			"forward":          {{"message_id", pageControllerArgText}},
-			"refresh":          nil,
-			"removeFile":       {{"id", pageControllerArgText}},
-			"removeRecipient":  {{"field", pageControllerArgText}, {"address", pageControllerArgText}},
-			"reply":            {{"message_id", pageControllerArgText}},
-			"retryOutcomes":    nil,
-			"send":             nil,
-			"sendAgain":        nil,
-			"setFrom":          {{"address", pageControllerArgText}},
-			"setQuoteLine":     {{"line", pageControllerArgText}},
-			"setRecipientText": {{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
-			"setSubject":       {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
-			"setText":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
-			"write":            {{"from", pageControllerArgText}},
-			"writeFromLink":    {{"message_id", pageControllerArgText}, {"number", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"attachExpected", pageControllerParams{{"id", pageControllerArgText}, {"path", pageControllerArgText}}},
+			{"cancelSend", nil},
+			{"checkAgain", nil},
+			{"continue", pageControllerParams{{"key", pageControllerArgText}}},
+			{"discard", nil},
+			{"edit", nil},
+			{"enterRecipients", pageControllerParams{{"field", pageControllerArgText}}},
+			{"expectCopy", pageControllerParams{{"name", pageControllerArgText}}},
+			{"forward", pageControllerParams{{"message_id", pageControllerArgText}}},
+			{"refresh", nil},
+			{"removeFile", pageControllerParams{{"id", pageControllerArgText}}},
+			{"removeRecipient", pageControllerParams{{"field", pageControllerArgText}, {"address", pageControllerArgText}}},
+			{"reply", pageControllerParams{{"message_id", pageControllerArgText}}},
+			{"retryOutcomes", nil},
+			{"send", nil},
+			{"sendAgain", nil},
+			{"setFrom", pageControllerParams{{"address", pageControllerArgText}}},
+			{"setQuoteLine", pageControllerParams{{"line", pageControllerArgText}}},
+			{"setRecipientText", pageControllerParams{{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}}},
+			{"setSendWhenApproved", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setSubject", pageControllerParams{{"text", pageControllerArgText}, {"number", pageControllerArgInteger}}},
+			{"setText", pageControllerParams{{"text", pageControllerArgText}, {"number", pageControllerArgInteger}}},
+			{"write", pageControllerParams{{"from", pageControllerArgText}}},
+			{"writeFromLink", pageControllerParams{{"message_id", pageControllerArgText}, {"number", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailComposeViewController(nil)
@@ -1925,10 +2402,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "attachExpected":
+						controller.AttachExpected(args.text("id"), args.text("path"))
 					case "cancelSend":
 						controller.CancelSend()
 					case "checkAgain":
@@ -1941,6 +2423,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Edit()
 					case "enterRecipients":
 						controller.EnterRecipients(args.text("field"))
+					case "expectCopy":
+						return controller.ExpectCopy(args.text("name")), nil
 					case "forward":
 						controller.Forward(args.text("message_id"))
 					case "refresh":
@@ -1963,6 +2447,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetQuoteLine(args.text("line"))
 					case "setRecipientText":
 						controller.SetRecipientText(args.text("field"), args.text("text"), args.integer("number"))
+					case "setSendWhenApproved":
+						controller.SetSendWhenApproved(args.bool("on"))
 					case "setSubject":
 						controller.SetSubject(args.text("text"), args.integer("number"))
 					case "setText":
@@ -1977,22 +2463,23 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailGroup": {
+	{
+		name:   "mailGroup",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"addChosen":       nil,
-			"choosePerson":    {{"member_id", pageControllerArgText}, {"chosen", pageControllerArgBool}},
-			"closeAddPeople":  nil,
-			"delete":          {{"repo_id", pageControllerArgText}},
-			"dismissTask":     nil,
-			"loadMorePeople":  nil,
-			"loadMorePersons": nil,
-			"openAddPeople":   nil,
-			"refresh":         nil,
-			"removePerson":    {{"member_id", pageControllerArgText}, {"repo_id", pageControllerArgText}},
-			"searchPeople":    {{"query", pageControllerArgText}},
-			"searchPersons":   {{"query", pageControllerArgText}},
-			"showGroup":       {{"address", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"addChosen", nil},
+			{"choosePerson", pageControllerParams{{"member_id", pageControllerArgText}, {"chosen", pageControllerArgBool}}},
+			{"closeAddPeople", nil},
+			{"delete", pageControllerParams{{"repo_id", pageControllerArgText}}},
+			{"dismissTask", nil},
+			{"loadMorePeople", nil},
+			{"loadMorePersons", nil},
+			{"openAddPeople", nil},
+			{"refresh", nil},
+			{"removePerson", pageControllerParams{{"member_id", pageControllerArgText}, {"repo_id", pageControllerArgText}}},
+			{"searchPeople", pageControllerParams{{"query", pageControllerArgText}}},
+			{"searchPersons", pageControllerParams{{"query", pageControllerArgText}}},
+			{"showGroup", pageControllerParams{{"address", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailGroupViewController(nil)
@@ -2004,6 +2491,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2040,16 +2530,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailInboxEdit": {
+	{
+		name:   "mailInboxEdit",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"delete":          {{"address", pageControllerArgText}},
-			"dismissTask":     nil,
-			"editName":        {{"text", pageControllerArgText}},
-			"refresh":         nil,
-			"save":            nil,
-			"setInAllInboxes": {{"in_all_inboxes", pageControllerArgBool}},
-			"showInbox":       {{"address", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"delete", pageControllerParams{{"address", pageControllerArgText}}},
+			{"dismissTask", nil},
+			{"editName", pageControllerParams{{"text", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", nil},
+			{"setInAllInboxes", pageControllerParams{{"in_all_inboxes", pageControllerArgBool}}},
+			{"showInbox", pageControllerParams{{"address", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailInboxEditViewController(nil)
@@ -2085,18 +2576,19 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailIndexer": {
+	{
+		name:   "mailIndexer",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"allowSearch":   {{"member_id", pageControllerArgText}, {"allow", pageControllerArgBool}},
-			"closeReview":   nil,
-			"confirm":       {{"number", pageControllerArgInteger}},
-			"refresh":       nil,
-			"reviewDelete":  {{"enclave_id", pageControllerArgText}},
-			"reviewKeeper":  {{"enclave_id", pageControllerArgText}, {"sidecar_id", pageControllerArgText}},
-			"reviewMailbox": {{"on", pageControllerArgBool}},
-			"reviewStop":    {{"enclave_id", pageControllerArgText}},
-			"setReserve":    {{"enclave_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"allowSearch", pageControllerParams{{"member_id", pageControllerArgText}, {"allow", pageControllerArgBool}}},
+			{"closeReview", nil},
+			{"confirm", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"reviewDelete", pageControllerParams{{"enclave_id", pageControllerArgText}}},
+			{"reviewKeeper", pageControllerParams{{"enclave_id", pageControllerArgText}, {"sidecar_id", pageControllerArgText}}},
+			{"reviewMailbox", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"reviewStop", pageControllerParams{{"enclave_id", pageControllerArgText}}},
+			{"setReserve", pageControllerParams{{"enclave_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailIndexerViewController(nil, owner.PagePresenceCheck(ctx))
@@ -2136,26 +2628,27 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailList": {
+	{
+		name:   "mailList",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"change":         {{"change", pageControllerArgText}, {"key", pageControllerArgText}},
-			"dismissNotice":  {{"number", pageControllerArgInteger}},
-			"goToNewest":     nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"lookFurther":    nil,
-			"narrow":         {{"address", pageControllerArgText}},
-			"neighborKey":    {{"key", pageControllerArgText}, {"older", pageControllerArgBool}},
-			"refresh":        nil,
-			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
-			"setTimeZone":    {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
-			"showAllInboxes": nil,
-			"showCategory":   {{"label", pageControllerArgText}},
-			"showFolder":     {{"folder", pageControllerArgText}},
-			"showGroup":      {{"address", pageControllerArgText}, {"repo_id", pageControllerArgText}},
-			"showInbox":      {{"address", pageControllerArgText}},
-			"undo":           {{"number", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"change", pageControllerParams{{"change", pageControllerArgText}, {"key", pageControllerArgText}}},
+			{"dismissNotice", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"goToNewest", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"lookFurther", nil},
+			{"narrow", pageControllerParams{{"address", pageControllerArgText}}},
+			{"neighborKey", pageControllerParams{{"key", pageControllerArgText}, {"older", pageControllerArgBool}}},
+			{"refresh", nil},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setTimeZone", pageControllerParams{{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}}},
+			{"showAllInboxes", nil},
+			{"showCategory", pageControllerParams{{"label", pageControllerArgText}}},
+			{"showFolder", pageControllerParams{{"folder", pageControllerArgText}}},
+			{"showGroup", pageControllerParams{{"address", pageControllerArgText}, {"repo_id", pageControllerArgText}}},
+			{"showInbox", pageControllerParams{{"address", pageControllerArgText}}},
+			{"undo", pageControllerParams{{"number", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailListViewController(nil)
@@ -2167,6 +2660,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2211,19 +2707,21 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailMessage": {
+	{
+		name:   "mailMessage",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"change":          {{"change", pageControllerArgText}},
-			"dismissNotice":   {{"number", pageControllerArgInteger}},
-			"loadMoreFiles":   nil,
-			"loadPictures":    nil,
-			"refresh":         nil,
-			"searchFiles":     {{"query", pageControllerArgText}},
-			"showAsText":      {{"on", pageControllerArgBool}},
-			"showMessage":     {{"id", pageControllerArgText}},
-			"undo":            {{"number", pageControllerArgInteger}},
-			"unsubscribeFrom": {{"id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"change", pageControllerParams{{"change", pageControllerArgText}}},
+			{"dismissNotice", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"loadMoreFiles", nil},
+			{"loadPictures", nil},
+			{"refresh", nil},
+			{"saveFile", pageControllerParams{{"id", pageControllerArgText}, {"number", pageControllerArgInteger}}},
+			{"searchFiles", pageControllerParams{{"query", pageControllerArgText}}},
+			{"showAsText", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"showMessage", pageControllerParams{{"id", pageControllerArgText}}},
+			{"undo", pageControllerParams{{"number", pageControllerArgInteger}}},
+			{"unsubscribeFrom", pageControllerParams{{"id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailMessageViewController(nil)
@@ -2235,6 +2733,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2249,6 +2750,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadPictures()
 					case "refresh":
 						controller.Refresh()
+					case "saveFile":
+						controller.SaveFile(args.text("id"), int(args.integer("number")))
 					case "searchFiles":
 						controller.SearchFiles(args.text("query"))
 					case "showAsText":
@@ -2265,11 +2768,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailOutbox": {
+	{
+		name:   "mailOutbox",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancel": {{"key", pageControllerArgText}},
-			"remove": {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"cancel", pageControllerParams{{"key", pageControllerArgText}}},
+			{"remove", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailOutboxViewController(nil)
@@ -2281,6 +2785,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2295,12 +2802,13 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailReceiving": {
+	{
+		name:   "mailReceiving",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"ask":           nil,
-			"refresh":       nil,
-			"stopReceiving": nil,
+		actions: pageControllerActions{
+			{"ask", nil},
+			{"refresh", nil},
+			{"stopReceiving", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailReceivingViewController(nil)
@@ -2312,6 +2820,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2328,37 +2839,38 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailRecords": {
+	{
+		name:   "mailRecords",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"addDelivery":     {{"domain", pageControllerArgText}},
-			"allowHost":       {{"review_id", pageControllerArgText}},
-			"applyFix":        {{"fix_id", pageControllerArgText}},
-			"checkNow":        nil,
-			"closeCopy":       nil,
-			"closeFix":        nil,
-			"closeStep":       nil,
-			"copyStep":        {{"step_id", pageControllerArgText}},
-			"dismissTask":     nil,
-			"loadMoreDomains": nil,
-			"loadMoreRecords": nil,
-			"manageDomain":    {{"domain", pageControllerArgText}},
-			"openFix":         nil,
-			"openStep":        nil,
-			"openedProvider":  nil,
-			"protectDomain":   {{"domain", pageControllerArgText}},
-			"refresh":         nil,
-			"replaceKey":      {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
-			"searchDomains":   {{"query", pageControllerArgText}},
-			"searchRecords":   {{"query", pageControllerArgText}},
-			"setUpDomain":     {{"domain", pageControllerArgText}, {"with_delivery", pageControllerArgBool}},
-			"showDomain":      {{"domain", pageControllerArgText}},
-			"skipKey":         {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
-			"startAgain":      {{"id", pageControllerArgText}},
-			"stopManaging":    {{"domain", pageControllerArgText}},
-			"turnOffHere":     nil,
-			"turnOnHere":      nil,
-			"turnOnMail":      nil,
+		actions: pageControllerActions{
+			{"addDelivery", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"allowHost", pageControllerParams{{"review_id", pageControllerArgText}}},
+			{"applyFix", pageControllerParams{{"fix_id", pageControllerArgText}}},
+			{"checkNow", nil},
+			{"closeCopy", nil},
+			{"closeFix", nil},
+			{"closeStep", nil},
+			{"copyStep", pageControllerParams{{"step_id", pageControllerArgText}}},
+			{"dismissTask", nil},
+			{"loadMoreDomains", nil},
+			{"loadMoreRecords", nil},
+			{"manageDomain", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"openFix", nil},
+			{"openStep", nil},
+			{"openedProvider", nil},
+			{"protectDomain", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"refresh", nil},
+			{"replaceKey", pageControllerParams{{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}}},
+			{"searchDomains", pageControllerParams{{"query", pageControllerArgText}}},
+			{"searchRecords", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setUpDomain", pageControllerParams{{"domain", pageControllerArgText}, {"with_delivery", pageControllerArgBool}}},
+			{"showDomain", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"skipKey", pageControllerParams{{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}}},
+			{"startAgain", pageControllerParams{{"id", pageControllerArgText}}},
+			{"stopManaging", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"turnOffHere", nil},
+			{"turnOnHere", nil},
+			{"turnOnMail", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailRecordsViewController(nil)
@@ -2370,6 +2882,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2436,17 +2951,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailRules": {
+	{
+		name:   "mailRules",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelPreview": nil,
-			"clearError":    nil,
-			"leave":         {{"key", pageControllerArgText}, {"leave", pageControllerArgBool}},
-			"loadMore":      nil,
-			"preview":       {{"rule_id", pageControllerArgText}},
-			"refresh":       nil,
-			"turnOff":       {{"rule_id", pageControllerArgText}},
-			"turnOn":        {{"rule_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"cancelPreview", nil},
+			{"clearError", nil},
+			{"leave", pageControllerParams{{"key", pageControllerArgText}, {"leave", pageControllerArgBool}}},
+			{"loadMore", nil},
+			{"preview", pageControllerParams{{"rule_id", pageControllerArgText}}},
+			{"refresh", nil},
+			{"turnOff", pageControllerParams{{"rule_id", pageControllerArgText}}},
+			{"turnOn", pageControllerParams{{"rule_id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailRulesViewController(nil)
@@ -2458,6 +2974,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2484,18 +3003,19 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailSearch": {
+	{
+		name:   "mailSearch",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"allowDownload": {{"number", pageControllerArgInteger}, {"byte_count", pageControllerArgInteger}},
-			"answerNotice":  {{"number", pageControllerArgInteger}, {"allow", pageControllerArgBool}},
-			"clear":         nil,
-			"loadMore":      nil,
-			"refresh":       nil,
-			"searchOlder":   nil,
-			"setScope":      {{"address", pageControllerArgText}, {"group_repo_id", pageControllerArgText}, {"category", pageControllerArgText}},
-			"setText":       {{"text", pageControllerArgText}},
-			"setTime":       {{"time", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"allowDownload", pageControllerParams{{"number", pageControllerArgInteger}, {"byte_count", pageControllerArgInteger}}},
+			{"answerNotice", pageControllerParams{{"number", pageControllerArgInteger}, {"allow", pageControllerArgBool}}},
+			{"clear", nil},
+			{"loadMore", nil},
+			{"refresh", nil},
+			{"searchOlder", nil},
+			{"setScope", pageControllerParams{{"address", pageControllerArgText}, {"group_repo_id", pageControllerArgText}, {"category", pageControllerArgText}}},
+			{"setText", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setTime", pageControllerParams{{"time", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailSearchViewController(nil)
@@ -2507,6 +3027,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2535,15 +3058,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mailTools": {
+	{
+		name:   "mailTools",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"countCleanup": nil,
-			"countRules":   nil,
-			"loadMore":     nil,
-			"refresh":      nil,
-			"search":       {{"query", pageControllerArgText}},
-			"show":         {{"address", pageControllerArgText}, {"group_repo_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"countCleanup", nil},
+			{"countRules", nil},
+			{"loadMore", nil},
+			{"refresh", nil},
+			{"search", pageControllerParams{{"query", pageControllerArgText}}},
+			{"show", pageControllerParams{{"address", pageControllerArgText}, {"group_repo_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailToolsViewController(nil)
@@ -2555,6 +3079,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2577,18 +3104,19 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"memory": {
+	{
+		name:   "memory",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"changePreference": {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"text", pageControllerArgText}},
-			"erase":            {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
-			"eraseAll":         {{"revision", pageControllerArgText}},
-			"loadNewer":        nil,
-			"loadOlder":        nil,
-			"refresh":          nil,
-			"search":           {{"kind", pageControllerArgText}, {"text", pageControllerArgText}},
-			"setAtNewest":      {{"at_newest", pageControllerArgBool}},
-			"setEnabled":       {{"enabled", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"changePreference", pageControllerParams{{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"erase", pageControllerParams{{"key", pageControllerArgText}, {"version", pageControllerArgInteger}}},
+			{"eraseAll", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"refresh", nil},
+			{"search", pageControllerParams{{"kind", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setEnabled", pageControllerParams{{"enabled", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMemoryViewController(nil)
@@ -2600,6 +3128,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2628,14 +3159,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"mentor": {
+	{
+		name:   "mentor",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":    nil,
-			"choose":  {{"revision", pageControllerArgInteger}, {"model", pageControllerArgText}},
-			"refresh": nil,
-			"save":    {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"revision", pageControllerArgInteger}, {"model", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMentorViewController(nil)
@@ -2667,22 +3199,23 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"modelPicker": {
+	{
+		name:   "modelPicker",
 		params: pageControllerParams{{"use", pageControllerArgText}, {"task", pageControllerArgText}, {"program_id", pageControllerArgText}, {"program_version", pageControllerArgText}, {"pick", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"cancelPick":       nil,
-			"clearError":       nil,
-			"closeCombination": nil,
-			"confirmPick":      {{"revision", pageControllerArgText}},
-			"loadOlder":        nil,
-			"openCombination":  {{"key", pageControllerArgText}},
-			"pick":             {{"key", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"refresh":          nil,
-			"setAlternate":     {{"name", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setQuery":         {{"query", pageControllerArgText}},
-			"setShowAll":       {{"show_all", pageControllerArgBool}},
-			"setTask":          {{"task", pageControllerArgText}},
-			"toggleDetail":     {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"cancelPick", nil},
+			{"clearError", nil},
+			{"closeCombination", nil},
+			{"confirmPick", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"loadOlder", nil},
+			{"openCombination", pageControllerParams{{"key", pageControllerArgText}}},
+			{"pick", pageControllerParams{{"key", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setAlternate", pageControllerParams{{"name", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setShowAll", pageControllerParams{{"show_all", pageControllerArgBool}}},
+			{"setTask", pageControllerParams{{"task", pageControllerArgText}}},
+			{"toggleDetail", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelPickerViewController(nil, args.text("use"), args.text("task"), args.text("program_id"), args.text("program_version"), args.text("pick"))
@@ -2694,6 +3227,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2730,19 +3266,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"modelProviders": {
+	{
+		name:   "modelProviders",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"answer":        {{"revision", pageControllerArgText}},
-			"ask":           {{"provider", pageControllerArgText}, {"answer", pageControllerArgText}},
-			"cancelAnswer":  nil,
-			"clearError":    nil,
-			"closeProvider": nil,
-			"loadNewer":     nil,
-			"loadOlder":     nil,
-			"openProvider":  {{"provider", pageControllerArgText}},
-			"refresh":       nil,
-			"setAtNewest":   {{"at_newest", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"answer", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"ask", pageControllerParams{{"provider", pageControllerArgText}, {"answer", pageControllerArgText}}},
+			{"cancelAnswer", nil},
+			{"clearError", nil},
+			{"closeProvider", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"openProvider", pageControllerParams{{"provider", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelProvidersViewController(nil)
@@ -2754,6 +3291,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2784,30 +3324,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"modelSettings": {
+	{
+		name:   "modelSettings",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"allowEvery":        nil,
-			"cancelAllowed":     nil,
-			"cancelReset":       nil,
-			"cancelResidency":   nil,
-			"chooseExit":        {{"key", pageControllerArgText}},
-			"clearError":        nil,
-			"closeExits":        nil,
-			"confirmReset":      {{"revision", pageControllerArgText}},
-			"editAllowed":       nil,
-			"loadMoreAllowed":   nil,
-			"openExits":         {{"provider", pageControllerArgText}, {"away", pageControllerArgText}},
-			"openReset":         nil,
-			"refresh":           nil,
-			"saveAllowed":       nil,
-			"saveResidency":     nil,
-			"setAllowed":        {{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}},
-			"setAllowedQuery":   {{"query", pageControllerArgText}},
-			"setCacheLonger":    {{"mode", pageControllerArgText}},
-			"setDefault":        {{"name", pageControllerArgText}, {"effort", pageControllerArgText}},
-			"setResidencyPlace": {{"place", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setResidencyRule":  {{"rule", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"allowEvery", nil},
+			{"cancelAllowed", nil},
+			{"cancelReset", nil},
+			{"cancelResidency", nil},
+			{"chooseExit", pageControllerParams{{"key", pageControllerArgText}}},
+			{"clearError", nil},
+			{"closeExits", nil},
+			{"confirmReset", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"editAllowed", nil},
+			{"loadMoreAllowed", nil},
+			{"openExits", pageControllerParams{{"provider", pageControllerArgText}, {"away", pageControllerArgText}}},
+			{"openReset", nil},
+			{"refresh", nil},
+			{"saveAllowed", nil},
+			{"saveResidency", nil},
+			{"setAllowed", pageControllerParams{{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}}},
+			{"setAllowedQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setCacheLonger", pageControllerParams{{"mode", pageControllerArgText}}},
+			{"setDefault", pageControllerParams{{"name", pageControllerArgText}, {"effort", pageControllerArgText}}},
+			{"setResidencyPlace", pageControllerParams{{"place", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setResidencyRule", pageControllerParams{{"rule", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelSettingsViewController(nil)
@@ -2819,6 +3360,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2871,15 +3415,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"modelTiers": {
+	{
+		name:   "modelTiers",
 		params: pageControllerParams{{"locale", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":       {{"text_version", pageControllerArgInteger}},
-			"clearError":   nil,
-			"closeCompany": nil,
-			"openCompany":  {{"key", pageControllerArgText}},
-			"refresh":      nil,
-			"setTier":      {{"tier_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"text_version", pageControllerArgInteger}}},
+			{"clearError", nil},
+			{"closeCompany", nil},
+			{"openCompany", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setTier", pageControllerParams{{"tier_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelTiersViewController(nil, args.text("locale"))
@@ -2891,6 +3436,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2913,18 +3461,26 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"modelTuning": {
+	{
+		name:   "modelTuning",
 		params: pageControllerParams{{"device_key", pageControllerArgText}, {"model", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"begin":       {{"limit_text", pageControllerArgText}},
-			"clearFailed": nil,
-			"closeStart":  nil,
-			"goBack":      {{"tuning_id", pageControllerArgText}},
-			"goOn":        {{"tuning_id", pageControllerArgText}, {"limit_text", pageControllerArgText}},
-			"openStart":   nil,
-			"refresh":     nil,
-			"stopTuning":  {{"tuning_id", pageControllerArgText}},
-			"use":         {{"tuning_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"begin", pageControllerParams{{"limit_text", pageControllerArgText}}},
+			{"clearFailed", nil},
+			{"closeSend", nil},
+			{"closeStart", nil},
+			{"forget", pageControllerParams{{"tuning_id", pageControllerArgText}}},
+			{"goBack", pageControllerParams{{"tuning_id", pageControllerArgText}}},
+			{"goOn", pageControllerParams{{"tuning_id", pageControllerArgText}, {"limit_text", pageControllerArgText}}},
+			{"openSend", pageControllerParams{{"tuning_id", pageControllerArgText}}},
+			{"openStart", nil},
+			{"refresh", nil},
+			{"send", pageControllerParams{{"digest", pageControllerArgText}}},
+			{"sendAnyway", pageControllerParams{{"digest", pageControllerArgText}}},
+			{"setSendText", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setWithName", pageControllerParams{{"with_name", pageControllerArgBool}}},
+			{"stopTuning", pageControllerParams{{"tuning_id", pageControllerArgText}}},
+			{"use", pageControllerParams{{"tuning_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelTuningViewControllerOn(nil, args.text("device_key"), args.text("model"))
@@ -2936,6 +3492,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2944,16 +3503,30 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Begin(args.text("limit_text"))
 					case "clearFailed":
 						controller.ClearFailed()
+					case "closeSend":
+						controller.CloseSend()
 					case "closeStart":
 						controller.CloseStart()
+					case "forget":
+						controller.Forget(args.text("tuning_id"))
 					case "goBack":
 						controller.GoBack(args.text("tuning_id"))
 					case "goOn":
 						controller.GoOn(args.text("tuning_id"), args.text("limit_text"))
+					case "openSend":
+						controller.OpenSend(args.text("tuning_id"))
 					case "openStart":
 						controller.OpenStart()
 					case "refresh":
 						controller.Refresh()
+					case "send":
+						controller.Send(args.text("digest"))
+					case "sendAnyway":
+						controller.SendAnyway(args.text("digest"))
+					case "setSendText":
+						controller.SetSendText(args.text("text"))
+					case "setWithName":
+						controller.SetWithName(args.bool("with_name"))
 					case "stopTuning":
 						controller.StopTuning(args.text("tuning_id"))
 					case "use":
@@ -2964,14 +3537,99 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"newCategory": {
+	{
+		name:   "networkShares",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"create":   nil,
-			"editSite": {{"text", pageControllerArgText}},
-			"loadMore": nil,
-			"refresh":  nil,
-			"search":   {{"query", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"revision", pageControllerArgInteger}}},
+			{"ask", pageControllerParams{{"key", pageControllerArgText}, {"act_id", pageControllerArgText}}},
+			{"cancelLook", nil},
+			{"cancelReview", nil},
+			{"cancelShare", nil},
+			{"closeInvite", nil},
+			{"confirm", pageControllerParams{{"revision", pageControllerArgInteger}}},
+			{"dismissNotice", nil},
+			{"makeInvite", pageControllerParams{{"revision", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"select", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setLifetime", pageControllerParams{{"lifetime_id", pageControllerArgText}}},
+			{"setTarget", pageControllerParams{{"key", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setTargetQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"startShare", nil},
+			{"startShareOf", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		frame: pageControllerActions{
+			{"inviteCode", nil},
+			{"look", pageControllerParams{{"code", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenNetworkSharesViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("revision"))
+					case "ask":
+						controller.Ask(args.text("key"), args.text("act_id"))
+					case "cancelLook":
+						controller.CancelLook()
+					case "cancelReview":
+						controller.CancelReview()
+					case "cancelShare":
+						controller.CancelShare()
+					case "closeInvite":
+						controller.CloseInvite()
+					case "confirm":
+						controller.Confirm(args.integer("revision"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "inviteCode":
+						return controller.InviteCode(), nil
+					case "look":
+						controller.Look(args.text("code"))
+					case "makeInvite":
+						controller.MakeInvite(args.integer("revision"))
+					case "refresh":
+						controller.Refresh()
+					case "select":
+						controller.Select(args.text("key"))
+					case "setLifetime":
+						controller.SetLifetime(args.text("lifetime_id"))
+					case "setTarget":
+						controller.SetTarget(args.text("key"), args.bool("on"))
+					case "setTargetQuery":
+						controller.SetTargetQuery(args.text("query"))
+					case "startShare":
+						controller.StartShare()
+					case "startShareOf":
+						controller.StartShareOf(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "newCategory",
+		params: nil,
+		actions: pageControllerActions{
+			{"create", nil},
+			{"editSite", pageControllerParams{{"text", pageControllerArgText}}},
+			{"loadMore", nil},
+			{"refresh", nil},
+			{"search", pageControllerParams{{"query", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenNewCategoryViewController(nil)
@@ -2983,6 +3641,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3003,17 +3664,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"newGroup": {
+	{
+		name:   "newGroup",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"choosePerson":   {{"member_id", pageControllerArgText}, {"chosen", pageControllerArgBool}},
-			"create":         nil,
-			"editAddress":    {{"text", pageControllerArgText}},
-			"editName":       {{"text", pageControllerArgText}},
-			"loadMorePeople": nil,
-			"refresh":        nil,
-			"searchPeople":   {{"query", pageControllerArgText}},
-			"setPrivate":     {{"private", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"choosePerson", pageControllerParams{{"member_id", pageControllerArgText}, {"chosen", pageControllerArgBool}}},
+			{"create", nil},
+			{"editAddress", pageControllerParams{{"text", pageControllerArgText}}},
+			{"editName", pageControllerParams{{"text", pageControllerArgText}}},
+			{"loadMorePeople", nil},
+			{"refresh", nil},
+			{"searchPeople", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setPrivate", pageControllerParams{{"private", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenNewGroupViewController(nil)
@@ -3025,6 +3687,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3051,23 +3716,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"otherDevices": {
+	{
+		name:   "otherDevices",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"answer":         {{"reason_id", pageControllerArgText}},
-			"back":           nil,
-			"choose":         {{"key", pageControllerArgText}},
-			"dismissOutcome": nil,
-			"loadMorePlan":   nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"loadPlanBefore": nil,
-			"preview":        {{"since_n", pageControllerArgInteger}},
-			"previewAgain":   nil,
-			"refresh":        nil,
-			"revoke":         {{"revocation_version", pageControllerArgInteger}},
-			"setHeldAt":      {{"held_at_millis", pageControllerArgInteger}},
-			"setKeyOn":       {{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"answer", pageControllerParams{{"reason_id", pageControllerArgText}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"dismissOutcome", nil},
+			{"loadMorePlan", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"loadPlanBefore", nil},
+			{"preview", pageControllerParams{{"since_n", pageControllerArgInteger}}},
+			{"previewAgain", nil},
+			{"refresh", nil},
+			{"revoke", pageControllerParams{{"revocation_version", pageControllerArgInteger}}},
+			{"setHeldAt", pageControllerParams{{"held_at_millis", pageControllerArgInteger}}},
+			{"setKeyOn", pageControllerParams{{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenOtherDevicesViewController(owner.PagePresenceCheck(ctx))
@@ -3079,6 +3745,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3117,23 +3786,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"personalPlans": {
+	{
+		name:   "personalPlans",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"askMachine":       {{"machine_key", pageControllerArgText}, {"act", pageControllerArgText}},
-			"cancel":           nil,
-			"clearError":       nil,
-			"closeMachines":    nil,
-			"connect":          {{"plan", pageControllerArgText}},
-			"disconnect":       {{"plan", pageControllerArgText}},
-			"loadMoreMachines": nil,
-			"openPageAgain":    nil,
-			"proceed":          {{"revision", pageControllerArgText}},
-			"refresh":          nil,
-			"replace":          {{"plan", pageControllerArgText}},
-			"sendCode":         {{"code", pageControllerArgText}},
-			"setLimitWait":     {{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}},
-			"setMachineQuery":  {{"query", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"askMachine", pageControllerParams{{"machine_key", pageControllerArgText}, {"act", pageControllerArgText}}},
+			{"cancel", nil},
+			{"clearError", nil},
+			{"closeMachines", nil},
+			{"connect", pageControllerParams{{"plan", pageControllerArgText}}},
+			{"disconnect", pageControllerParams{{"plan", pageControllerArgText}}},
+			{"loadMoreMachines", nil},
+			{"openPageAgain", nil},
+			{"proceed", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"refresh", nil},
+			{"replace", pageControllerParams{{"plan", pageControllerArgText}}},
+			{"sendCode", pageControllerParams{{"code", pageControllerArgText}}},
+			{"setLimitWait", pageControllerParams{{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}}},
+			{"setMachineQuery", pageControllerParams{{"query", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPersonalPlansViewController(nil)
@@ -3145,6 +3815,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3183,14 +3856,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"privacy": {
+	{
+		name:   "privacy",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"decide":     {{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}},
-			"erase":      {{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}},
-			"refresh":    nil,
-			"setSearch":  {{"text", pageControllerArgText}},
-			"setSection": {{"section_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"decide", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}}},
+			{"erase", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"setSearch", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setSection", pageControllerParams{{"section_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPrivacyViewController()
@@ -3202,6 +3876,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3222,29 +3899,30 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"program": {
+	{
+		name:   "program",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"closeSheet":          nil,
-			"confirm":             {{"review_version", pageControllerArgInteger}},
-			"loadNewerRuns":       nil,
-			"loadOlderRuns":       nil,
-			"narrow":              {{"key", pageControllerArgText}},
-			"openGraphFold":       {{"name", pageControllerArgText}},
-			"openRun":             nil,
-			"refresh":             nil,
-			"reviewTrust":         nil,
-			"revoke":              {{"key", pageControllerArgText}},
-			"setAtNewestRun":      {{"at_newest", pageControllerArgBool}},
-			"setDueAtMillis":      {{"due_at_millis", pageControllerArgInteger}},
-			"setFavorite":         {{"favorite", pageControllerArgBool}},
-			"setGraphColumns":     {{"count", pageControllerArgInteger}},
-			"setInput":            {{"name", pageControllerArgText}, {"value", pageControllerArgText}},
-			"setNotifies":         {{"notifies", pageControllerArgBool}},
-			"setParallelAttempts": {{"version", pageControllerArgText}, {"parallel", pageControllerArgBool}},
-			"startRun":            nil,
-			"stopProgram":         nil,
-			"unschedule":          {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"closeSheet", nil},
+			{"confirm", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"loadNewerRuns", nil},
+			{"loadOlderRuns", nil},
+			{"narrow", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openGraphFold", pageControllerParams{{"name", pageControllerArgText}}},
+			{"openRun", nil},
+			{"refresh", nil},
+			{"reviewTrust", nil},
+			{"revoke", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setAtNewestRun", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setDueAtMillis", pageControllerParams{{"due_at_millis", pageControllerArgInteger}}},
+			{"setFavorite", pageControllerParams{{"favorite", pageControllerArgBool}}},
+			{"setGraphColumns", pageControllerParams{{"count", pageControllerArgInteger}}},
+			{"setInput", pageControllerParams{{"name", pageControllerArgText}, {"value", pageControllerArgText}}},
+			{"setNotifies", pageControllerParams{{"notifies", pageControllerArgBool}}},
+			{"setParallelAttempts", pageControllerParams{{"version", pageControllerArgText}, {"parallel", pageControllerArgBool}}},
+			{"startRun", nil},
+			{"stopProgram", nil},
+			{"unschedule", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramViewController(nil, args.text("program_id"))
@@ -3256,6 +3934,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3306,26 +3987,27 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programExport": {
+	{
+		name:   "programExport",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"acceptEditor":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"acceptPlan":      {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"acceptProposal":  {{"proposal_version", pageControllerArgInteger}},
-			"back":            nil,
-			"discardProposal": {{"proposal_version", pageControllerArgInteger}},
-			"editProposal":    {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}},
-			"export":          {{"review_version", pageControllerArgInteger}, {"path", pageControllerArgText}},
-			"propose":         {{"review_version", pageControllerArgInteger}},
-			"refresh":         nil,
-			"review":          nil,
-			"reviewEditor":    nil,
-			"setAllowHistory": {{"allow", pageControllerArgBool}},
-			"setBinary":       {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
-			"setCitation":     {{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
-			"setForGoal":      {{"for_goal", pageControllerArgBool}},
-			"setGoal":         {{"goal", pageControllerArgText}},
-			"setHistory":      {{"history", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"acceptEditor", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"acceptPlan", pageControllerParams{{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"acceptProposal", pageControllerParams{{"proposal_version", pageControllerArgInteger}}},
+			{"back", nil},
+			{"discardProposal", pageControllerParams{{"proposal_version", pageControllerArgInteger}}},
+			{"editProposal", pageControllerParams{{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}}},
+			{"export", pageControllerParams{{"review_version", pageControllerArgInteger}, {"path", pageControllerArgText}}},
+			{"propose", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"reviewEditor", nil},
+			{"setAllowHistory", pageControllerParams{{"allow", pageControllerArgBool}}},
+			{"setBinary", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}}},
+			{"setCitation", pageControllerParams{{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}}},
+			{"setForGoal", pageControllerParams{{"for_goal", pageControllerArgBool}}},
+			{"setGoal", pageControllerParams{{"goal", pageControllerArgText}}},
+			{"setHistory", pageControllerParams{{"history", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramExportViewController(nil, args.text("program_id"))
@@ -3381,12 +4063,13 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programImport": {
+	{
+		name:   "programImport",
 		params: pageControllerParams{{"path", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"add":      {{"review_version", pageControllerArgInteger}},
-			"review":   nil,
-			"setModel": {{"review_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"model", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"add", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"review", nil},
+			{"setModel", pageControllerParams{{"review_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"model", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramImportViewController(nil, args.text("path"))
@@ -3414,10 +4097,11 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programNotices": {
+	{
+		name:   "programNotices",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"told": {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"told", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramNoticesViewController(nil)
@@ -3441,21 +4125,22 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programPlan": {
+	{
+		name:   "programPlan",
 		params: pageControllerParams{{"program_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"closeStep":         nil,
-			"loadEarlier":       nil,
-			"loadNextItems":     nil,
-			"loadPreviousItems": nil,
-			"openStep":          {{"key", pageControllerArgText}},
-			"refresh":           nil,
-			"refreshItems":      nil,
-			"setItemsAtStart":   {{"at_start", pageControllerArgBool}},
-			"setItemsCell":      {{"cell", pageControllerArgInteger}},
-			"setItemsCellCount": {{"count", pageControllerArgInteger}},
-			"setItemsSearch":    {{"search", pageControllerArgText}},
-			"setItemsState":     {{"items_state", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"closeStep", nil},
+			{"loadEarlier", nil},
+			{"loadNextItems", nil},
+			{"loadPreviousItems", nil},
+			{"openStep", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"refreshItems", nil},
+			{"setItemsAtStart", pageControllerParams{{"at_start", pageControllerArgBool}}},
+			{"setItemsCell", pageControllerParams{{"cell", pageControllerArgInteger}}},
+			{"setItemsCellCount", pageControllerParams{{"count", pageControllerArgInteger}}},
+			{"setItemsSearch", pageControllerParams{{"search", pageControllerArgText}}},
+			{"setItemsState", pageControllerParams{{"items_state", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramPlanViewController(nil, args.text("program_id"), args.text("run_id"))
@@ -3467,6 +4152,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3501,14 +4189,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programReviewer": {
+	{
+		name:   "programReviewer",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":    nil,
-			"choose":  {{"model", pageControllerArgText}},
-			"refresh": nil,
-			"save":    {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"model", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramReviewerViewController(nil, args.text("program_id"))
@@ -3540,34 +4229,35 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programSchedule": {
+	{
+		name:   "programSchedule",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":            {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"act":               {{"review_version", pageControllerArgInteger}},
-			"addFinish":         {{"repository", pageControllerArgText}, {"branch", pageControllerArgText}, {"target", pageControllerArgText}, {"remote", pageControllerArgText}, {"destination", pageControllerArgText}, {"practice", pageControllerArgText}},
-			"addReach":          {{"kind", pageControllerArgText}, {"name", pageControllerArgText}},
-			"back":              nil,
-			"refresh":           nil,
-			"removeFinish":      {{"key", pageControllerArgText}},
-			"removeReach":       {{"kind", pageControllerArgText}, {"name", pageControllerArgText}},
-			"review":            nil,
-			"setAllowsFinish":   {{"allows", pageControllerArgBool}},
-			"setCatchUpMinutes": {{"minutes", pageControllerArgInteger}},
-			"setDate":           {{"date", pageControllerArgText}},
-			"setDay":            {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setDefaultZone":    {{"zone", pageControllerArgText}},
-			"setDueMinutes":     {{"minutes", pageControllerArgInteger}},
-			"setDueTime":        {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
-			"setEvery":          {{"every", pageControllerArgText}},
-			"setHasDue":         {{"has_due", pageControllerArgBool}},
-			"setHours":          {{"hours", pageControllerArgInteger}},
-			"setMonthBudget":    {{"usd", pageControllerArgText}},
-			"setPauseMinutes":   {{"minutes", pageControllerArgInteger}},
-			"setRunBudget":      {{"usd", pageControllerArgText}},
-			"setRunner":         {{"key", pageControllerArgText}},
-			"setTime":           {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
-			"setZone":           {{"zone", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"act", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"addFinish", pageControllerParams{{"repository", pageControllerArgText}, {"branch", pageControllerArgText}, {"target", pageControllerArgText}, {"remote", pageControllerArgText}, {"destination", pageControllerArgText}, {"practice", pageControllerArgText}}},
+			{"addReach", pageControllerParams{{"kind", pageControllerArgText}, {"name", pageControllerArgText}}},
+			{"back", nil},
+			{"refresh", nil},
+			{"removeFinish", pageControllerParams{{"key", pageControllerArgText}}},
+			{"removeReach", pageControllerParams{{"kind", pageControllerArgText}, {"name", pageControllerArgText}}},
+			{"review", nil},
+			{"setAllowsFinish", pageControllerParams{{"allows", pageControllerArgBool}}},
+			{"setCatchUpMinutes", pageControllerParams{{"minutes", pageControllerArgInteger}}},
+			{"setDate", pageControllerParams{{"date", pageControllerArgText}}},
+			{"setDay", pageControllerParams{{"day", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setDefaultZone", pageControllerParams{{"zone", pageControllerArgText}}},
+			{"setDueMinutes", pageControllerParams{{"minutes", pageControllerArgInteger}}},
+			{"setDueTime", pageControllerParams{{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}}},
+			{"setEvery", pageControllerParams{{"every", pageControllerArgText}}},
+			{"setHasDue", pageControllerParams{{"has_due", pageControllerArgBool}}},
+			{"setHours", pageControllerParams{{"hours", pageControllerArgInteger}}},
+			{"setMonthBudget", pageControllerParams{{"usd", pageControllerArgText}}},
+			{"setPauseMinutes", pageControllerParams{{"minutes", pageControllerArgInteger}}},
+			{"setRunBudget", pageControllerParams{{"usd", pageControllerArgText}}},
+			{"setRunner", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setTime", pageControllerParams{{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}}},
+			{"setZone", pageControllerParams{{"zone", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramScheduleViewController(nil, args.text("program_id"))
@@ -3639,27 +4329,28 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programShare": {
+	{
+		name:   "programShare",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"acceptEditor":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"acceptPlan":      {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"acceptProposal":  {{"proposal_version", pageControllerArgInteger}},
-			"back":            nil,
-			"discardProposal": {{"proposal_version", pageControllerArgInteger}},
-			"editProposal":    {{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}},
-			"propose":         {{"review_version", pageControllerArgInteger}},
-			"refresh":         nil,
-			"review":          nil,
-			"reviewEditor":    nil,
-			"setAllowHistory": {{"allow", pageControllerArgBool}},
-			"setAudience":     {{"audience", pageControllerArgText}},
-			"setBinary":       {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
-			"setCitation":     {{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}},
-			"setForGoal":      {{"for_goal", pageControllerArgBool}},
-			"setGoal":         {{"goal", pageControllerArgText}},
-			"setHistory":      {{"history", pageControllerArgBool}},
-			"share":           {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"acceptEditor", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"acceptPlan", pageControllerParams{{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"acceptProposal", pageControllerParams{{"proposal_version", pageControllerArgInteger}}},
+			{"back", nil},
+			{"discardProposal", pageControllerParams{{"proposal_version", pageControllerArgInteger}}},
+			{"editProposal", pageControllerParams{{"proposal_version", pageControllerArgInteger}, {"agent", pageControllerArgText}, {"instructions", pageControllerArgText}}},
+			{"propose", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"reviewEditor", nil},
+			{"setAllowHistory", pageControllerParams{{"allow", pageControllerArgBool}}},
+			{"setAudience", pageControllerParams{{"audience", pageControllerArgText}}},
+			{"setBinary", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}}},
+			{"setCitation", pageControllerParams{{"proposal_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"included", pageControllerArgBool}}},
+			{"setForGoal", pageControllerParams{{"for_goal", pageControllerArgBool}}},
+			{"setGoal", pageControllerParams{{"goal", pageControllerArgText}}},
+			{"setHistory", pageControllerParams{{"history", pageControllerArgBool}}},
+			{"share", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramShareViewController(nil, args.text("program_id"))
@@ -3717,17 +4408,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"programs": {
+	{
+		name:   "programs",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"loadNewer":   nil,
-			"loadOlder":   nil,
-			"refresh":     nil,
-			"setAtNewest": {{"at_newest", pageControllerArgBool}},
-			"setFavorite": {{"program_id", pageControllerArgText}, {"favorite", pageControllerArgBool}},
-			"setFilter":   {{"activity_group", pageControllerArgText}, {"kind", pageControllerArgText}, {"place", pageControllerArgText}},
-			"setSearch":   {{"search", pageControllerArgText}},
-			"stopProgram": {{"program_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"refresh", nil},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setFavorite", pageControllerParams{{"program_id", pageControllerArgText}, {"favorite", pageControllerArgBool}}},
+			{"setFilter", pageControllerParams{{"activity_group", pageControllerArgText}, {"kind", pageControllerArgText}, {"place", pageControllerArgText}}},
+			{"setSearch", pageControllerParams{{"search", pageControllerArgText}}},
+			{"stopProgram", pageControllerParams{{"program_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramsViewController(nil)
@@ -3739,6 +4431,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3765,29 +4460,30 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"providerKeys": {
+	{
+		name:   "providerKeys",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"addModel":       {{"id", pageControllerArgText}},
-			"answerChoices":  {{"slug", pageControllerArgText}, {"revision", pageControllerArgText}, {"keep", pageControllerArgBool}},
-			"cancel":         nil,
-			"checkAgain":     {{"slug", pageControllerArgText}},
-			"choose":         {{"slug", pageControllerArgText}},
-			"clearError":     nil,
-			"keepKey":        {{"slug", pageControllerArgText}, {"revision", pageControllerArgText}},
-			"moreModels":     nil,
-			"openKey":        {{"slug", pageControllerArgText}},
-			"proceed":        {{"revision", pageControllerArgText}},
-			"readTerms":      {{"slug", pageControllerArgText}},
-			"refresh":        nil,
-			"remove":         {{"slug", pageControllerArgText}},
-			"setLimit":       {{"amount", pageControllerArgText}},
-			"setModel":       {{"id", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setModelPrice":  {{"id", pageControllerArgText}, {"input", pageControllerArgText}, {"output", pageControllerArgText}},
-			"setModelQuery":  {{"query", pageControllerArgText}},
-			"setModelWindow": {{"id", pageControllerArgText}, {"token_count", pageControllerArgInteger}},
-			"setNoLimit":     nil,
-			"tryAgain":       nil,
+		actions: pageControllerActions{
+			{"addModel", pageControllerParams{{"id", pageControllerArgText}}},
+			{"answerChoices", pageControllerParams{{"slug", pageControllerArgText}, {"revision", pageControllerArgText}, {"keep", pageControllerArgBool}}},
+			{"cancel", nil},
+			{"checkAgain", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"choose", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"clearError", nil},
+			{"keepKey", pageControllerParams{{"slug", pageControllerArgText}, {"revision", pageControllerArgText}}},
+			{"moreModels", nil},
+			{"openKey", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"proceed", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"readTerms", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"refresh", nil},
+			{"remove", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"setLimit", pageControllerParams{{"amount", pageControllerArgText}}},
+			{"setModel", pageControllerParams{{"id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setModelPrice", pageControllerParams{{"id", pageControllerArgText}, {"input", pageControllerArgText}, {"output", pageControllerArgText}}},
+			{"setModelQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setModelWindow", pageControllerParams{{"id", pageControllerArgText}, {"token_count", pageControllerArgInteger}}},
+			{"setNoLimit", nil},
+			{"tryAgain", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProviderKeysViewController(nil)
@@ -3799,6 +4495,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3849,14 +4548,70 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"reviewer": {
+	{
+		name:   "publishName",
+		params: pageControllerParams{{"device_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"closeForm", nil},
+			{"forgetName", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openAgain", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openForm", pageControllerParams{{"port", pageControllerArgInteger}}},
+			{"publish", pageControllerParams{{"digest", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setChoice", pageControllerParams{{"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}}},
+			{"setName", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setPort", pageControllerParams{{"text", pageControllerArgText}}},
+			{"stopName", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenPublishNameViewController(nil, args.text("device_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeForm":
+						controller.CloseForm()
+					case "forgetName":
+						controller.ForgetName(args.text("key"))
+					case "openAgain":
+						controller.OpenAgain(args.text("key"))
+					case "openForm":
+						controller.OpenForm(args.integer("port"))
+					case "publish":
+						controller.Publish(args.text("digest"))
+					case "refresh":
+						controller.Refresh()
+					case "setChoice":
+						controller.SetChoice(args.text("audience_id"), args.integer("duration_millis"))
+					case "setName":
+						controller.SetName(args.text("text"))
+					case "setPort":
+						controller.SetPort(args.text("text"))
+					case "stopName":
+						controller.StopName(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "reviewer",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":    nil,
-			"choose":  {{"model", pageControllerArgText}},
-			"refresh": nil,
-			"save":    {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"model", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenReviewerViewController(nil)
@@ -3888,18 +4643,19 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"runDeadline": {
+	{
+		name:   "runDeadline",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"extend":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"minutes", pageControllerArgInteger}},
-			"moveBack":  {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"step_id", pageControllerArgText}},
-			"moveStep":  {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"step_id", pageControllerArgText}, {"before_step_id", pageControllerArgText}},
-			"removeDue": {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
-			"retry":     nil,
-			"review":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
-			"setAgent":  {{"agent_id", pageControllerArgText}},
-			"setDue":    {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"due_millis", pageControllerArgInteger}},
-			"stopRun":   {{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"extend", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"minutes", pageControllerArgInteger}}},
+			{"moveBack", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"step_id", pageControllerArgText}}},
+			{"moveStep", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"step_id", pageControllerArgText}, {"before_step_id", pageControllerArgText}}},
+			{"removeDue", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}}},
+			{"retry", nil},
+			{"review", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}}},
+			{"setAgent", pageControllerParams{{"agent_id", pageControllerArgText}}},
+			{"setDue", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}, {"due_millis", pageControllerArgInteger}}},
+			{"stopRun", pageControllerParams{{"run_id", pageControllerArgText}, {"revision", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunDeadlineViewController(nil)
@@ -3939,21 +4695,22 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"runPlan": {
+	{
+		name:   "runPlan",
 		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"closeStep":         nil,
-			"loadEarlier":       nil,
-			"loadNextItems":     nil,
-			"loadPreviousItems": nil,
-			"openStep":          {{"key", pageControllerArgText}},
-			"refresh":           nil,
-			"refreshItems":      nil,
-			"setItemsAtStart":   {{"at_start", pageControllerArgBool}},
-			"setItemsCell":      {{"cell", pageControllerArgInteger}},
-			"setItemsCellCount": {{"count", pageControllerArgInteger}},
-			"setItemsSearch":    {{"search", pageControllerArgText}},
-			"setItemsState":     {{"items_state", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"closeStep", nil},
+			{"loadEarlier", nil},
+			{"loadNextItems", nil},
+			{"loadPreviousItems", nil},
+			{"openStep", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"refreshItems", nil},
+			{"setItemsAtStart", pageControllerParams{{"at_start", pageControllerArgBool}}},
+			{"setItemsCell", pageControllerParams{{"cell", pageControllerArgInteger}}},
+			{"setItemsCellCount", pageControllerParams{{"count", pageControllerArgInteger}}},
+			{"setItemsSearch", pageControllerParams{{"search", pageControllerArgText}}},
+			{"setItemsState", pageControllerParams{{"items_state", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunPlanViewController(nil, args.text("agent_id"), args.text("run_id"))
@@ -3965,6 +4722,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3999,15 +4759,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"runPrivacy": {
+	{
+		name:   "runPrivacy",
 		params: pageControllerParams{{"run", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"confirmPreview": {{"version", pageControllerArgInteger}, {"confirm", pageControllerArgBool}},
-			"decide":         {{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}},
-			"previewText":    {{"version", pageControllerArgInteger}, {"text", pageControllerArgText}},
-			"refresh":        nil,
-			"setSearch":      {{"text", pageControllerArgText}},
-			"setSection":     {{"section_id", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"confirmPreview", pageControllerParams{{"version", pageControllerArgInteger}, {"confirm", pageControllerArgBool}}},
+			{"decide", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}}},
+			{"previewText", pageControllerParams{{"version", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setSearch", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setSection", pageControllerParams{{"section_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunPrivacyViewController(args.text("run"))
@@ -4019,6 +4780,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4041,15 +4805,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"runQuestions": {
+	{
+		name:   "runQuestions",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"choose":          {{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"option", pageControllerArgInteger}, {"chosen", pageControllerArgBool}},
-			"retry":           nil,
-			"send":            {{"key", pageControllerArgText}},
-			"sendRecommended": {{"key", pageControllerArgText}},
-			"setAgent":        {{"agent_id", pageControllerArgText}},
-			"setOther":        {{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"choose", pageControllerParams{{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"option", pageControllerArgInteger}, {"chosen", pageControllerArgBool}}},
+			{"retry", nil},
+			{"send", pageControllerParams{{"key", pageControllerArgText}}},
+			{"sendRecommended", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setAgent", pageControllerParams{{"agent_id", pageControllerArgText}}},
+			{"setOther", pageControllerParams{{"key", pageControllerArgText}, {"part", pageControllerArgInteger}, {"chosen", pageControllerArgBool}, {"text", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunQuestionsViewController(nil)
@@ -4083,19 +4848,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"runRequests": {
+	{
+		name:   "runRequests",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"acknowledge":    {{"key", pageControllerArgText}, {"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
-			"cancel":         {{"key", pageControllerArgText}},
-			"choose":         {{"key", pageControllerArgText}, {"option", pageControllerArgText}},
-			"confirm":        {{"key", pageControllerArgText}, {"confirmed", pageControllerArgBool}},
-			"readDisclosure": {{"id", pageControllerArgText}},
-			"retry":          nil,
-			"sendText":       {{"key", pageControllerArgText}},
-			"setAgent":       {{"agent_id", pageControllerArgText}},
-			"setAlwaysWait":  {{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}},
-			"setText":        {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"acknowledge", pageControllerParams{{"key", pageControllerArgText}, {"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}}},
+			{"cancel", pageControllerParams{{"key", pageControllerArgText}}},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}, {"option", pageControllerArgText}}},
+			{"confirm", pageControllerParams{{"key", pageControllerArgText}, {"confirmed", pageControllerArgBool}}},
+			{"readDisclosure", pageControllerParams{{"id", pageControllerArgText}}},
+			{"retry", nil},
+			{"sendText", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setAgent", pageControllerParams{{"agent_id", pageControllerArgText}}},
+			{"setAlwaysWait", pageControllerParams{{"plan", pageControllerArgText}, {"wait", pageControllerArgBool}}},
+			{"setText", pageControllerParams{{"key", pageControllerArgText}, {"text", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunRequestsViewController(nil)
@@ -4137,17 +4903,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"sessionThread": {
+	{
+		name:   "sessionThread",
 		params: pageControllerParams{{"agent_id", pageControllerArgText}, {"run_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"closeOutput":    nil,
-			"goToNewest":     nil,
-			"loadNewer":      nil,
-			"loadOlder":      nil,
-			"readOutput":     {{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}},
-			"refresh":        nil,
-			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
-			"stopAskingAway": nil,
+		actions: pageControllerActions{
+			{"closeOutput", nil},
+			{"goToNewest", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"readOutput", pageControllerParams{{"key", pageControllerArgText}, {"offset", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"stopAskingAway", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionThreadViewController(nil, args.text("agent_id"), args.text("run_id"))
@@ -4159,6 +4926,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4185,24 +4955,25 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"sessions": {
+	{
+		name:   "sessions",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"choose":          {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}},
-			"chooseModel":     {{"model", pageControllerArgText}},
-			"confirmSwitch":   {{"plan", pageControllerArgInteger}},
-			"dismissSwitch":   nil,
-			"loadNewer":       nil,
-			"loadOlder":       nil,
-			"openRun":         {{"run_id", pageControllerArgText}, {"label", pageControllerArgText}},
-			"openTaken":       nil,
-			"retry":           nil,
-			"search":          nil,
-			"setAtNewest":     {{"at_newest", pageControllerArgBool}},
-			"setCurrentAgent": {{"agent_id", pageControllerArgText}},
-			"setDays":         {{"today_start_millis", pageControllerArgInteger}, {"yesterday_start_millis", pageControllerArgInteger}, {"week_start_millis", pageControllerArgInteger}},
-			"setDevice":       {{"device_id", pageControllerArgText}},
-			"setQuery":        {{"query", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"choose", pageControllerParams{{"key", pageControllerArgText}, {"version", pageControllerArgInteger}}},
+			{"chooseModel", pageControllerParams{{"model", pageControllerArgText}}},
+			{"confirmSwitch", pageControllerParams{{"plan", pageControllerArgInteger}}},
+			{"dismissSwitch", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"openRun", pageControllerParams{{"run_id", pageControllerArgText}, {"label", pageControllerArgText}}},
+			{"openTaken", nil},
+			{"retry", nil},
+			{"search", nil},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setCurrentAgent", pageControllerParams{{"agent_id", pageControllerArgText}}},
+			{"setDays", pageControllerParams{{"today_start_millis", pageControllerArgInteger}, {"yesterday_start_millis", pageControllerArgInteger}, {"week_start_millis", pageControllerArgInteger}}},
+			{"setDevice", pageControllerParams{{"device_id", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionsViewController(nil)
@@ -4214,6 +4985,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4254,17 +5028,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"setUp": {
+	{
+		name:   "setUp",
 		params: pageControllerParams{{"may_start", pageControllerArgBool}},
-		actions: map[string]pageControllerParams{
-			"createCode": nil,
-			"setOffline": {{"offline", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"createCode", nil},
+			{"setOffline", pageControllerParams{{"offline", pageControllerArgBool}}},
 		},
-		frame: map[string]pageControllerParams{
-			"later":     nil,
-			"setUp":     nil,
-			"words":     nil,
-			"wroteDown": nil,
+		frame: pageControllerActions{
+			{"later", nil},
+			{"setUp", nil},
+			{"words", nil},
+			{"wroteDown", nil},
 		},
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -4277,6 +5052,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4299,17 +5077,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"skillCopy": {
+	{
+		name:   "skillCopy",
 		params: pageControllerParams{{"name", pageControllerArgText}, {"is_featured", pageControllerArgBool}},
-		actions: map[string]pageControllerParams{
-			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":     nil,
-			"get":      {{"review_version", pageControllerArgInteger}},
-			"refresh":  nil,
-			"review":   nil,
-			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
-			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
-			"setLink":  {{"link", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"get", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setField", pageControllerParams{{"key", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setItem", pageControllerParams{{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}}},
+			{"setLink", pageControllerParams{{"link", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillCopyViewController(nil, args.text("name"), args.bool("is_featured"))
@@ -4347,17 +5126,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"skillGet": {
+	{
+		name:   "skillGet",
 		params: pageControllerParams{{"name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":     nil,
-			"get":      {{"review_version", pageControllerArgInteger}},
-			"refresh":  nil,
-			"review":   nil,
-			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
-			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
-			"setLink":  {{"link", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"get", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setField", pageControllerParams{{"key", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setItem", pageControllerParams{{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}}},
+			{"setLink", pageControllerParams{{"link", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillGetViewController(nil, args.text("name"))
@@ -4395,20 +5175,21 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"skillImport": {
+	{
+		name:   "skillImport",
 		params: pageControllerParams{{"name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":    {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"ask":       {{"act", pageControllerArgText}, {"key", pageControllerArgText}},
-			"closeAct":  nil,
-			"closeFile": nil,
-			"closeTalk": nil,
-			"confirm":   {{"review_version", pageControllerArgInteger}},
-			"openFile":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"refresh":   nil,
-			"review":    nil,
-			"setLimit":  {{"text", pageControllerArgText}},
-			"talk":      nil,
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"ask", pageControllerParams{{"act", pageControllerArgText}, {"key", pageControllerArgText}}},
+			{"closeAct", nil},
+			{"closeFile", nil},
+			{"closeTalk", nil},
+			{"confirm", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"openFile", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setLimit", pageControllerParams{{"text", pageControllerArgText}}},
+			{"talk", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillImportViewController(nil, args.text("name"))
@@ -4452,17 +5233,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"skillLink": {
+	{
+		name:   "skillLink",
 		params: pageControllerParams{{"link", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":   {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":     nil,
-			"get":      {{"review_version", pageControllerArgInteger}},
-			"refresh":  nil,
-			"review":   nil,
-			"setField": {{"key", pageControllerArgText}, {"text", pageControllerArgText}},
-			"setItem":  {{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}},
-			"setLink":  {{"link", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"get", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setField", pageControllerParams{{"key", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setItem", pageControllerParams{{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}}},
+			{"setLink", pageControllerParams{{"link", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillLinkViewController(nil, args.text("link"))
@@ -4500,11 +5282,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"skills": {
+	{
+		name:   "skills",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"refresh":   nil,
-			"setSearch": {{"search", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"refresh", nil},
+			{"setSearch", pageControllerParams{{"search", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillsViewController(nil)
@@ -4530,19 +5313,20 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"standingApprovals": {
+	{
+		name:   "standingApprovals",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"askTakeBack":   {{"key", pageControllerArgText}},
-			"cancelReview":  nil,
-			"confirm":       {{"revision", pageControllerArgText}},
-			"dismissNotice": nil,
-			"loadMore":      nil,
-			"loadMoreEnded": nil,
-			"refresh":       nil,
-			"select":        {{"key", pageControllerArgText}},
-			"setFilter":     {{"group_id", pageControllerArgText}},
-			"setQuery":      {{"query", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"askTakeBack", pageControllerParams{{"key", pageControllerArgText}}},
+			{"cancelReview", nil},
+			{"confirm", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"dismissNotice", nil},
+			{"loadMore", nil},
+			{"loadMoreEnded", nil},
+			{"refresh", nil},
+			{"select", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setFilter", pageControllerParams{{"group_id", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStandingApprovalsViewController(nil)
@@ -4584,13 +5368,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"storage": {
+	{
+		name:   "storage",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"dismissNotice":           nil,
-			"dismissRepositoryAnswer": nil,
-			"makeRepository":          {{"name", pageControllerArgText}, {"for_team", pageControllerArgBool}},
-			"refresh":                 nil,
+		actions: pageControllerActions{
+			{"dismissNotice", nil},
+			{"dismissRepositoryAnswer", nil},
+			{"makeRepository", pageControllerParams{{"name", pageControllerArgText}, {"for_team", pageControllerArgBool}}},
+			{"refresh", nil},
+			{"saveCap", pageControllerParams{{"part_id", pageControllerArgText}, {"byte_count", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
@@ -4602,6 +5388,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4614,23 +5403,33 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.MakeRepository(args.text("name"), args.bool("for_team"))
 					case "refresh":
 						controller.Refresh()
+					case "saveCap":
+						controller.SaveCap(args.text("part_id"), args.integer("byte_count"))
 					}
 					return nil, nil
 				},
 			}
 		},
 	},
-	"storageMove": {
+	{
+		name:   "storageMove",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"choose":        {{"key", pageControllerArgText}},
-			"dismissNotice": nil,
-			"goOnWithout":   {{"plan_version", pageControllerArgInteger}},
-			"loadNewer":     nil,
-			"loadOlder":     nil,
-			"lookForPro":    nil,
-			"lookForTeam":   nil,
-			"refresh":       nil,
+		actions: pageControllerActions{
+			{"answer", pageControllerParams{{"clash_version", pageControllerArgInteger}, {"choice_id", pageControllerArgText}}},
+			{"answerRemovedDevice", pageControllerParams{{"key", pageControllerArgText}, {"remove", pageControllerArgBool}}},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"dismissNotice", nil},
+			{"goOnWithout", pageControllerParams{{"plan_version", pageControllerArgInteger}}},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"lookForPro", nil},
+			{"lookForTeam", nil},
+			{"pause", pageControllerParams{{"key", pageControllerArgText}}},
+			{"pauseSession", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"resume", pageControllerParams{{"key", pageControllerArgText}}},
+			{"startMove", pageControllerParams{{"plan_version", pageControllerArgInteger}, {"place_key", pageControllerArgText}}},
+			{"useMobileData", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageMoveViewController(nil)
@@ -4642,10 +5441,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "answer":
+						controller.Answer(args.integer("clash_version"), args.text("choice_id"))
+					case "answerRemovedDevice":
+						controller.AnswerRemovedDevice(args.text("key"), args.bool("remove"))
 					case "choose":
 						controller.Choose(args.text("key"))
 					case "dismissNotice":
@@ -4660,25 +5466,36 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LookForPro()
 					case "lookForTeam":
 						controller.LookForTeam()
+					case "pause":
+						controller.Pause(args.text("key"))
+					case "pauseSession":
+						controller.PauseSession(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "resume":
+						controller.Resume(args.text("key"))
+					case "startMove":
+						controller.StartMove(args.integer("plan_version"), args.text("place_key"))
+					case "useMobileData":
+						controller.UseMobileData(args.text("key"))
 					}
 					return nil, nil
 				},
 			}
 		},
 	},
-	"storageRestore": {
+	{
+		name:   "storageRestore",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancel":  nil,
-			"check":   {{"file", pageControllerArgText}},
-			"giveUp":  nil,
-			"refresh": nil,
+		actions: pageControllerActions{
+			{"cancel", nil},
+			{"check", pageControllerParams{{"file", pageControllerArgText}}},
+			{"giveUp", nil},
+			{"refresh", nil},
 		},
-		frame: map[string]pageControllerParams{
-			"goOn":    {{"words", pageControllerArgText}},
-			"restore": {{"words", pageControllerArgText}},
+		frame: pageControllerActions{
+			{"goOn", pageControllerParams{{"words", pageControllerArgText}}},
+			{"restore", pageControllerParams{{"words", pageControllerArgText}}},
 		},
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -4691,6 +5508,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4713,37 +5533,48 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"support": {
+	{
+		name:   "support",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"acknowledgeNotice": {{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
-			"clearReply":        nil,
-			"closeErasure":      nil,
-			"closeNotice":       nil,
-			"delete":            {{"entry", pageControllerArgText}},
-			"discard":           {{"client_ref", pageControllerArgText}},
-			"eraseRecord":       {{"entry", pageControllerArgText}},
-			"handOver":          nil,
-			"keepEditing":       nil,
-			"loadNewer":         nil,
-			"loadOlder":         nil,
-			"markSeen":          {{"key", pageControllerArgText}},
-			"openedNotice":      {{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
-			"refresh":           nil,
-			"replyTo":           {{"entry", pageControllerArgText}},
-			"resend":            {{"client_ref", pageControllerArgText}},
-			"restore":           {{"saved_json", pageControllerArgText}},
-			"save":              nil,
-			"search":            {{"query", pageControllerArgText}},
-			"send":              nil,
-			"sendAnyway":        nil,
-			"setAgents":         {{"may_write", pageControllerArgBool}, {"may_attach", pageControllerArgBool}},
-			"setAtNewest":       {{"at_newest", pageControllerArgBool}},
-			"setDraft":          {{"text", pageControllerArgText}},
-			"setFilter":         {{"status_id", pageControllerArgText}},
-			"setVisible":        {{"first_key", pageControllerArgText}, {"last_key", pageControllerArgText}},
-			"showNewest":        nil,
-			"showUnread":        nil,
+		actions: pageControllerActions{
+			{"acknowledgeNotice", pageControllerParams{{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}}},
+			{"addFile", pageControllerParams{{"name", pageControllerArgText}, {"path", pageControllerArgText}}},
+			{"attach", nil},
+			{"clearReply", nil},
+			{"closeAttach", nil},
+			{"closeBundle", nil},
+			{"closeErasure", nil},
+			{"closeNotice", nil},
+			{"delete", pageControllerParams{{"entry", pageControllerArgText}}},
+			{"discard", pageControllerParams{{"client_ref", pageControllerArgText}}},
+			{"eraseRecord", pageControllerParams{{"entry", pageControllerArgText}}},
+			{"handOver", nil},
+			{"keepEditing", nil},
+			{"loadNewer", nil},
+			{"loadOlder", nil},
+			{"markSeen", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openAttach", nil},
+			{"openedNotice", pageControllerParams{{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}}},
+			{"readBundle", nil},
+			{"refresh", nil},
+			{"removeBundle", nil},
+			{"removeFile", pageControllerParams{{"key", pageControllerArgText}}},
+			{"replyTo", pageControllerParams{{"entry", pageControllerArgText}}},
+			{"resend", pageControllerParams{{"client_ref", pageControllerArgText}}},
+			{"restore", pageControllerParams{{"saved_json", pageControllerArgText}}},
+			{"save", nil},
+			{"search", pageControllerParams{{"query", pageControllerArgText}}},
+			{"send", nil},
+			{"sendAnyway", nil},
+			{"setAgents", pageControllerParams{{"may_write", pageControllerArgBool}, {"may_attach", pageControllerArgBool}}},
+			{"setAtNewest", pageControllerParams{{"at_newest", pageControllerArgBool}}},
+			{"setBundleChecked", pageControllerParams{{"checked", pageControllerArgBool}}},
+			{"setDraft", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setFilesChecked", pageControllerParams{{"checked", pageControllerArgBool}}},
+			{"setFilter", pageControllerParams{{"status_id", pageControllerArgText}}},
+			{"setVisible", pageControllerParams{{"first_key", pageControllerArgText}, {"last_key", pageControllerArgText}}},
+			{"showNewest", nil},
+			{"showUnread", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSupportViewController(nil)
@@ -4755,14 +5586,25 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
 					case "acknowledgeNotice":
 						controller.AcknowledgeNotice(args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "addFile":
+						controller.AddFile(args.text("name"), args.text("path"))
+					case "attach":
+						controller.Attach()
 					case "clearReply":
 						controller.ClearReply()
+					case "closeAttach":
+						controller.CloseAttach()
+					case "closeBundle":
+						controller.CloseBundle()
 					case "closeErasure":
 						controller.CloseErasure()
 					case "closeNotice":
@@ -4783,10 +5625,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadOlder()
 					case "markSeen":
 						controller.MarkSeen(args.text("key"))
+					case "openAttach":
+						controller.OpenAttach()
 					case "openedNotice":
 						controller.OpenedNotice(args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "readBundle":
+						controller.ReadBundle()
 					case "refresh":
 						controller.Refresh()
+					case "removeBundle":
+						controller.RemoveBundle()
+					case "removeFile":
+						controller.RemoveFile(args.text("key"))
 					case "replyTo":
 						controller.ReplyTo(args.text("entry"))
 					case "resend":
@@ -4805,8 +5655,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetAgents(args.bool("may_write"), args.bool("may_attach"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					case "setBundleChecked":
+						controller.SetBundleChecked(args.bool("checked"))
 					case "setDraft":
 						controller.SetDraft(args.text("text"))
+					case "setFilesChecked":
+						controller.SetFilesChecked(args.bool("checked"))
 					case "setFilter":
 						controller.SetFilter(args.text("status_id"))
 					case "setVisible":
@@ -4821,12 +5675,13 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamAsk": {
+	{
+		name:   "teamAsk",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"ask":       {{"text", pageControllerArgText}},
-			"refresh":   nil,
-			"setInvite": {{"text", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"ask", pageControllerParams{{"text", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setInvite", pageControllerParams{{"text", pageControllerArgText}}},
 		},
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -4855,13 +5710,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamDeletion": {
+	{
+		name:   "teamDeletion",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancel":  {{"id", pageControllerArgInteger}},
-			"confirm": {{"id", pageControllerArgInteger}},
-			"open":    {{"network_name", pageControllerArgText}},
-			"setName": {{"id", pageControllerArgInteger}, {"name", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"cancel", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirm", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"open", pageControllerParams{{"network_name", pageControllerArgText}}},
+			{"setName", pageControllerParams{{"id", pageControllerArgInteger}, {"name", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamDeletionViewController(nil)
@@ -4891,23 +5747,24 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamGroup": {
+	{
+		name:   "teamGroup",
 		params: pageControllerParams{{"role_key", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"addPerson":           {{"email", pageControllerArgText}},
-			"closeChange":         {{"id", pageControllerArgInteger}},
-			"confirmChange":       {{"id", pageControllerArgInteger}},
-			"discardDraft":        nil,
-			"dropDeparted":        {{"id", pageControllerArgInteger}},
-			"loadOlder":           nil,
-			"refresh":             nil,
-			"removeCheck":         {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"removePerson":        {{"key", pageControllerArgText}},
-			"review":              nil,
-			"setChangeUnderstood": {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
-			"setChoices":          {{"query", pageControllerArgText}},
-			"setQuery":            {{"query", pageControllerArgText}},
-			"undoPerson":          {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"addPerson", pageControllerParams{{"email", pageControllerArgText}}},
+			{"closeChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"discardDraft", nil},
+			{"dropDeparted", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"loadOlder", nil},
+			{"refresh", nil},
+			{"removeCheck", pageControllerParams{{"id", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"removePerson", pageControllerParams{{"key", pageControllerArgText}}},
+			{"review", nil},
+			{"setChangeUnderstood", pageControllerParams{{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}}},
+			{"setChoices", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"undoPerson", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamGroupViewController(nil, args.text("role_key"))
@@ -4919,6 +5776,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4957,16 +5817,48 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamPeople": {
+	{
+		name:   "teamMembership",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelRoleChange":  {{"id", pageControllerArgInteger}},
-			"chooseRole":        {{"id", pageControllerArgInteger}, {"role_id", pageControllerArgText}},
-			"closePerson":       nil,
-			"confirmRoleChange": {{"id", pageControllerArgInteger}},
-			"openNamedPerson":   {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
-			"openRoleChange":    {{"member_id", pageControllerArgText}},
-			"refresh":           nil,
+		actions: pageControllerActions{
+			{"dismiss", nil},
+			{"endUnfinished", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamMembershipViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismiss":
+						controller.Dismiss()
+					case "endUnfinished":
+						controller.EndUnfinished()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "teamPeople",
+		params: nil,
+		actions: pageControllerActions{
+			{"cancelRoleChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"chooseRole", pageControllerParams{{"id", pageControllerArgInteger}, {"role_id", pageControllerArgText}}},
+			{"closePerson", nil},
+			{"confirmRoleChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"openNamedPerson", pageControllerParams{{"member_id", pageControllerArgText}, {"email", pageControllerArgText}}},
+			{"openRoleChange", pageControllerParams{{"member_id", pageControllerArgText}}},
+			{"refresh", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamPeopleViewController(nil)
@@ -4978,6 +5870,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5002,34 +5897,111 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamRoleEdit": {
+	{
+		name:   "teamProjects",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"cancelRightsChange":  {{"id", pageControllerArgInteger}},
-			"cancelTurnOn":        {{"id", pageControllerArgInteger}},
-			"closeChange":         {{"id", pageControllerArgInteger}},
-			"confirmChange":       {{"id", pageControllerArgInteger}},
-			"confirmRightsChange": {{"id", pageControllerArgInteger}},
-			"confirmTurnOn":       {{"id", pageControllerArgInteger}},
-			"discardDraft":        nil,
-			"dropDeparted":        {{"id", pageControllerArgInteger}},
-			"leaveRole":           nil,
-			"newRole":             nil,
-			"openRightsChange":    nil,
-			"openRole":            {{"key", pageControllerArgText}},
-			"openTurnOn":          nil,
-			"refresh":             nil,
-			"removeCheck":         {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"removeRole":          nil,
-			"restoreRole":         nil,
-			"review":              nil,
-			"setChangeUnderstood": {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
-			"setForDevices":       {{"on", pageControllerArgBool}},
-			"setForPeople":        {{"on", pageControllerArgBool}},
-			"setName":             {{"name", pageControllerArgText}},
-			"setRangeSize":        {{"size", pageControllerArgInteger}},
-			"setRight":            {{"right_id", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setRightHolder":      {{"member_id", pageControllerArgText}, {"on", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"askEnd", pageControllerParams{{"access_key", pageControllerArgText}}},
+			{"cancelEnd", nil},
+			{"closeAsk", nil},
+			{"confirmEnd", pageControllerParams{{"end_id", pageControllerArgInteger}}},
+			{"dismissNotice", nil},
+			{"loadMore", nil},
+			{"openPage", pageControllerParams{{"key", pageControllerArgText}, {"name", pageControllerArgText}}},
+			{"refresh", nil},
+			{"sendAsk", pageControllerParams{{"ask_id", pageControllerArgInteger}}},
+			{"setAskAccess", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"access_id", pageControllerArgText}}},
+			{"setAskHours", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"hours", pageControllerArgInteger}}},
+			{"setAskReason", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"reason", pageControllerArgText}}},
+			{"setMember", pageControllerParams{{"member_id", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setShown", pageControllerParams{{"shown", pageControllerArgBool}}},
+			{"startAsk", pageControllerParams{{"key", pageControllerArgText}}},
+			{"takeBack", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamProjectsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askEnd":
+						controller.AskEnd(args.text("access_key"))
+					case "cancelEnd":
+						controller.CancelEnd()
+					case "closeAsk":
+						controller.CloseAsk()
+					case "confirmEnd":
+						controller.ConfirmEnd(args.integer("end_id"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadMore":
+						controller.LoadMore()
+					case "openPage":
+						controller.OpenPage(args.text("key"), args.text("name"))
+					case "refresh":
+						controller.Refresh()
+					case "sendAsk":
+						controller.SendAsk(args.integer("ask_id"))
+					case "setAskAccess":
+						controller.SetAskAccess(args.integer("ask_id"), args.text("access_id"))
+					case "setAskHours":
+						controller.SetAskHours(args.integer("ask_id"), args.integer("hours"))
+					case "setAskReason":
+						controller.SetAskReason(args.integer("ask_id"), args.text("reason"))
+					case "setMember":
+						controller.SetMember(args.text("member_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setShown":
+						controller.SetShown(args.bool("shown"))
+					case "startAsk":
+						controller.StartAsk(args.text("key"))
+					case "takeBack":
+						controller.TakeBack(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "teamRoleEdit",
+		params: nil,
+		actions: pageControllerActions{
+			{"cancelRightsChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"cancelTurnOn", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"closeChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmRightsChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmTurnOn", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"discardDraft", nil},
+			{"dropDeparted", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"leaveRole", nil},
+			{"newRole", nil},
+			{"openRightsChange", nil},
+			{"openRole", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openTurnOn", nil},
+			{"refresh", nil},
+			{"removeCheck", pageControllerParams{{"id", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"removeRole", nil},
+			{"restoreRole", nil},
+			{"review", nil},
+			{"setChangeUnderstood", pageControllerParams{{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}}},
+			{"setForDevices", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setForPeople", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setName", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setRangeSize", pageControllerParams{{"size", pageControllerArgInteger}}},
+			{"setRight", pageControllerParams{{"right_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setRightHolder", pageControllerParams{{"member_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamRoleEditViewController(nil)
@@ -5101,24 +6073,25 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamRoles": {
+	{
+		name:   "teamRoles",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"closeChange":         {{"id", pageControllerArgInteger}},
-			"closeRole":           nil,
-			"confirmChange":       {{"id", pageControllerArgInteger}},
-			"discardDraft":        nil,
-			"dropDeparted":        {{"id", pageControllerArgInteger}},
-			"loadOlder":           nil,
-			"loadOlderHolders":    nil,
-			"namePerson":          {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
-			"openRole":            {{"key", pageControllerArgText}},
-			"refresh":             nil,
-			"removeCheck":         {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"review":              nil,
-			"setChangeUnderstood": {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
-			"setHolderQuery":      {{"query", pageControllerArgText}},
-			"setQuery":            {{"query", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"closeChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"closeRole", nil},
+			{"confirmChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"discardDraft", nil},
+			{"dropDeparted", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"loadOlder", nil},
+			{"loadOlderHolders", nil},
+			{"namePerson", pageControllerParams{{"member_id", pageControllerArgText}, {"email", pageControllerArgText}}},
+			{"openRole", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"removeCheck", pageControllerParams{{"id", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"review", nil},
+			{"setChangeUnderstood", pageControllerParams{{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}}},
+			{"setHolderQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamRolesViewController(nil)
@@ -5130,6 +6103,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5170,53 +6146,54 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"teamRules": {
+	{
+		name:   "teamRules",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"addRule":              {{"kind_id", pageControllerArgText}},
-			"addRulePart":          {{"field_id", pageControllerArgText}, {"text", pageControllerArgText}},
-			"cancelSign":           {{"id", pageControllerArgInteger}},
-			"check":                nil,
-			"closeChange":          {{"id", pageControllerArgInteger}},
-			"closeRule":            nil,
-			"confirmChange":        {{"id", pageControllerArgInteger}},
-			"confirmSign":          {{"id", pageControllerArgInteger}},
-			"discardDraft":         nil,
-			"dropDeparted":         {{"id", pageControllerArgInteger}},
-			"editRule":             {{"key", pageControllerArgText}},
-			"keepConflict":         {{"key", pageControllerArgText}},
-			"keepRule":             nil,
-			"loadOlder":            nil,
-			"moveRule":             {{"key", pageControllerArgText}, {"after_key", pageControllerArgText}},
-			"moveRuleDown":         {{"key", pageControllerArgText}},
-			"moveRuleUp":           {{"key", pageControllerArgText}},
-			"namePerson":           {{"member_id", pageControllerArgText}, {"email", pageControllerArgText}},
-			"openComputerUnlock":   {{"on", pageControllerArgBool}},
-			"openOwnSessions":      {{"on", pageControllerArgBool}},
-			"openSign":             {{"key", pageControllerArgText}},
-			"refresh":              nil,
-			"removeCheck":          {{"id", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"removeRule":           {{"key", pageControllerArgText}},
-			"removeRulePart":       {{"field_id", pageControllerArgText}, {"text", pageControllerArgText}},
-			"review":               nil,
-			"setAsker":             {{"key", pageControllerArgText}},
-			"setAskerQuery":        {{"query", pageControllerArgText}},
-			"setChangeUnderstood":  {{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}},
-			"setHost":              {{"key", pageControllerArgText}},
-			"setHostQuery":         {{"query", pageControllerArgText}},
-			"setPort":              {{"port", pageControllerArgInteger}},
-			"setProtocol":          {{"protocol_id", pageControllerArgText}},
-			"setQuery":             {{"query", pageControllerArgText}},
-			"setRole":              {{"key", pageControllerArgText}},
-			"setRuleApproverCount": {{"count", pageControllerArgInteger}},
-			"setRuleChoices":       {{"field_id", pageControllerArgText}, {"query", pageControllerArgText}},
-			"setRuleExpires":       {{"expires_millis", pageControllerArgInteger}},
-			"setRuleMaxDuration":   {{"duration_millis", pageControllerArgInteger}},
-			"setRuleName":          {{"name", pageControllerArgText}},
-			"setRuleNote":          {{"note", pageControllerArgText}},
-			"setRuleWay":           {{"way_id", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"startPolicy":          nil,
-			"undoRule":             {{"key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"addRule", pageControllerParams{{"kind_id", pageControllerArgText}}},
+			{"addRulePart", pageControllerParams{{"field_id", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"cancelSign", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"check", nil},
+			{"closeChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"closeRule", nil},
+			{"confirmChange", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmSign", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"discardDraft", nil},
+			{"dropDeparted", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"editRule", pageControllerParams{{"key", pageControllerArgText}}},
+			{"keepConflict", pageControllerParams{{"key", pageControllerArgText}}},
+			{"keepRule", nil},
+			{"loadOlder", nil},
+			{"moveRule", pageControllerParams{{"key", pageControllerArgText}, {"after_key", pageControllerArgText}}},
+			{"moveRuleDown", pageControllerParams{{"key", pageControllerArgText}}},
+			{"moveRuleUp", pageControllerParams{{"key", pageControllerArgText}}},
+			{"namePerson", pageControllerParams{{"member_id", pageControllerArgText}, {"email", pageControllerArgText}}},
+			{"openComputerUnlock", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"openOwnSessions", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"openSign", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"removeCheck", pageControllerParams{{"id", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"removeRule", pageControllerParams{{"key", pageControllerArgText}}},
+			{"removeRulePart", pageControllerParams{{"field_id", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"review", nil},
+			{"setAsker", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setAskerQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setChangeUnderstood", pageControllerParams{{"id", pageControllerArgInteger}, {"understood", pageControllerArgBool}}},
+			{"setHost", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setHostQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setPort", pageControllerParams{{"port", pageControllerArgInteger}}},
+			{"setProtocol", pageControllerParams{{"protocol_id", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setRole", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setRuleApproverCount", pageControllerParams{{"count", pageControllerArgInteger}}},
+			{"setRuleChoices", pageControllerParams{{"field_id", pageControllerArgText}, {"query", pageControllerArgText}}},
+			{"setRuleExpires", pageControllerParams{{"expires_millis", pageControllerArgInteger}}},
+			{"setRuleMaxDuration", pageControllerParams{{"duration_millis", pageControllerArgInteger}}},
+			{"setRuleName", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setRuleNote", pageControllerParams{{"note", pageControllerArgText}}},
+			{"setRuleWay", pageControllerParams{{"way_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"startPolicy", nil},
+			{"undoRule", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamRulesViewController(nil)
@@ -5228,6 +6205,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5326,12 +6306,46 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"templateChecks": {
+	{
+		name:    "teamSheet",
+		params:  pageControllerParams{{"kind_id", pageControllerArgText}, {"member_id", pageControllerArgText}, {"email", pageControllerArgText}, {"role_id", pageControllerArgText}, {"expire_days", pageControllerArgInteger}},
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"confirm", pageControllerParams{{"digest", pageControllerArgText}}},
+			{"handedOver", nil},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamSheetViewController(nil, args.text("kind_id"), args.text("member_id"), args.text("email"), args.text("role_id"), args.integer("expire_days"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "confirm":
+						return nil, controller.Confirm(args.text("digest"))
+					case "handedOver":
+						return nil, controller.HandedOver()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "templateChecks",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"mark":    {{"checks_version", pageControllerArgInteger}, {"finding_key", pageControllerArgText}},
-			"refresh": nil,
-			"resume":  {{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"mark", pageControllerParams{{"checks_version", pageControllerArgInteger}, {"finding_key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"resume", pageControllerParams{{"checks_version", pageControllerArgInteger}, {"row_key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateChecksViewController(nil, args.text("program_id"))
@@ -5359,27 +6373,28 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"templateDrafts": {
+	{
+		name:   "templateDrafts",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":          nil,
-			"choose":        {{"key", pageControllerArgText}},
-			"closeFile":     nil,
-			"install":       {{"review_version", pageControllerArgInteger}},
-			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"refresh":       nil,
-			"review":        nil,
-			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
-			"setEvery":      {{"every", pageControllerArgText}},
-			"setHours":      {{"hours", pageControllerArgInteger}},
-			"setLibrary":    {{"library", pageControllerArgText}},
-			"setRepository": {{"repository", pageControllerArgText}},
-			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
-			"setTeach":      {{"on", pageControllerArgBool}},
-			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
-			"setZone":       {{"zone", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"closeFile", nil},
+			{"install", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"openFile", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setDay", pageControllerParams{{"day", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setDraftModel", pageControllerParams{{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}}},
+			{"setEvery", pageControllerParams{{"every", pageControllerArgText}}},
+			{"setHours", pageControllerParams{{"hours", pageControllerArgInteger}}},
+			{"setLibrary", pageControllerParams{{"library", pageControllerArgText}}},
+			{"setRepository", pageControllerParams{{"repository", pageControllerArgText}}},
+			{"setReviewer", pageControllerParams{{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}}},
+			{"setTeach", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setTime", pageControllerParams{{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}}},
+			{"setZone", pageControllerParams{{"zone", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateDraftsViewController(nil, args.text("program_id"))
@@ -5437,10 +6452,11 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"templateReport": {
+	{
+		name:   "templateReport",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"refresh": nil,
+		actions: pageControllerActions{
+			{"refresh", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateReportViewController(nil, args.text("program_id"))
@@ -5464,14 +6480,15 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"templateReviewer": {
+	{
+		name:   "templateReviewer",
 		params: pageControllerParams{{"model", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":  {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":    nil,
-			"choose":  {{"model", pageControllerArgText}},
-			"refresh": nil,
-			"save":    {{"review_version", pageControllerArgInteger}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"model", pageControllerArgText}}},
+			{"refresh", nil},
+			{"save", pageControllerParams{{"review_version", pageControllerArgInteger}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateReviewerViewController(nil, args.text("model"))
@@ -5503,27 +6520,28 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"templateUpdate": {
+	{
+		name:   "templateUpdate",
 		params: pageControllerParams{{"program_id", pageControllerArgText}},
-		actions: map[string]pageControllerParams{
-			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":          nil,
-			"choose":        {{"key", pageControllerArgText}},
-			"closeFile":     nil,
-			"install":       {{"review_version", pageControllerArgInteger}},
-			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"refresh":       nil,
-			"review":        nil,
-			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
-			"setEvery":      {{"every", pageControllerArgText}},
-			"setHours":      {{"hours", pageControllerArgInteger}},
-			"setLibrary":    {{"library", pageControllerArgText}},
-			"setRepository": {{"repository", pageControllerArgText}},
-			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
-			"setTeach":      {{"on", pageControllerArgBool}},
-			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
-			"setZone":       {{"zone", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"closeFile", nil},
+			{"install", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"openFile", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setDay", pageControllerParams{{"day", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setDraftModel", pageControllerParams{{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}}},
+			{"setEvery", pageControllerParams{{"every", pageControllerArgText}}},
+			{"setHours", pageControllerParams{{"hours", pageControllerArgInteger}}},
+			{"setLibrary", pageControllerParams{{"library", pageControllerArgText}}},
+			{"setRepository", pageControllerParams{{"repository", pageControllerArgText}}},
+			{"setReviewer", pageControllerParams{{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}}},
+			{"setTeach", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setTime", pageControllerParams{{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}}},
+			{"setZone", pageControllerParams{{"zone", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplateUpdateViewController(nil, args.text("program_id"))
@@ -5581,27 +6599,28 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"templates": {
+	{
+		name:   "templates",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"accept":        {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}},
-			"back":          nil,
-			"choose":        {{"key", pageControllerArgText}},
-			"closeFile":     nil,
-			"install":       {{"review_version", pageControllerArgInteger}},
-			"openFile":      {{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}},
-			"refresh":       nil,
-			"review":        nil,
-			"setDay":        {{"day", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setDraftModel": {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}},
-			"setEvery":      {{"every", pageControllerArgText}},
-			"setHours":      {{"hours", pageControllerArgInteger}},
-			"setLibrary":    {{"library", pageControllerArgText}},
-			"setRepository": {{"repository", pageControllerArgText}},
-			"setReviewer":   {{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}},
-			"setTeach":      {{"on", pageControllerArgBool}},
-			"setTime":       {{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}},
-			"setZone":       {{"zone", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"closeFile", nil},
+			{"install", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"openFile", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setDay", pageControllerParams{{"day", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setDraftModel", pageControllerParams{{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}}},
+			{"setEvery", pageControllerParams{{"every", pageControllerArgText}}},
+			{"setHours", pageControllerParams{{"hours", pageControllerArgInteger}}},
+			{"setLibrary", pageControllerParams{{"library", pageControllerArgText}}},
+			{"setRepository", pageControllerParams{{"repository", pageControllerArgText}}},
+			{"setReviewer", pageControllerParams{{"review_version", pageControllerArgInteger}, {"model", pageControllerArgText}, {"quote", pageControllerArgText}}},
+			{"setTeach", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setTime", pageControllerParams{{"hour", pageControllerArgInteger}, {"minute", pageControllerArgInteger}}},
+			{"setZone", pageControllerParams{{"zone", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplatesViewController(nil)
@@ -5659,13 +6678,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"tuning": {
+	{
+		name:   "tuning",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"loadOlder": nil,
-			"refresh":   nil,
-			"setDevice": {{"device_key", pageControllerArgText}},
-			"setQuery":  {{"query", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"loadOlder", nil},
+			{"refresh", nil},
+			{"setDevice", pageControllerParams{{"device_key", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTuningViewController(nil)
@@ -5677,6 +6697,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5695,14 +6718,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"update": {
+	{
+		name:   "unsavedWork",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"refresh": nil,
+		actions: pageControllerActions{
+			{"refresh", nil},
 		},
-		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenUpdateViewController()
+			controller := owner.OpenUnsavedWorkViewController(nil)
 			if controller == nil {
 				return nil
 			}
@@ -5710,7 +6733,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
-					snapshot := controller.GetSnapshotSince(version)
+					snapshot := controller.GetSnapshot()
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5723,14 +6746,47 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"waiting": {
+	{
+		name:   "update",
 		params: nil,
-		actions: map[string]pageControllerParams{
-			"lookAgain":  nil,
-			"setOffline": {{"offline", pageControllerArgBool}},
+		actions: pageControllerActions{
+			{"refresh", nil},
 		},
-		frame: map[string]pageControllerParams{
-			"enterWords": {{"words", pageControllerArgText}},
+		beforeAdmission: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenUpdateViewController()
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "waiting",
+		params: nil,
+		actions: pageControllerActions{
+			{"lookAgain", nil},
+			{"setOffline", pageControllerParams{{"offline", pageControllerArgBool}}},
+		},
+		frame: pageControllerActions{
+			{"enterWords", pageControllerParams{{"words", pageControllerArgText}}},
 		},
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -5743,6 +6799,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {

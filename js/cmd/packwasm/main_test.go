@@ -83,9 +83,10 @@ const (
 	testTableAddress = 5000
 	// the last function's code ends in the third of its 16 parts
 	testLastEntryCount = 3
-	// one for the text before the table, one for each function but the first, whose index is all zeros, three for the last
-	// function's entries, and one for the text behind the table
-	testSegmentCount = 1 + (testFunctionCount - 2) + testLastEntryCount + 1
+	// how many texts stand apart from each other behind the table
+	testTextCount = 800
+	// one for the text before the table, three for the last function's entries, and one for each text behind it
+	testSegmentCount = 1 + testLastEntryCount + testTextCount
 )
 
 // The linker's table for functionCount functions.
@@ -110,7 +111,10 @@ func newTestModule() *testModule {
 	copy(memory[1000:], "text before the table")
 	copy(memory[1000+21+defaultPackSettings().minGapByteCount-1:], "after nine zeros")
 	memory = append(memory, testFunctionTable(testFunctionCount)...)
-	memory = append(memory, "text right behind the table\x00\x00"...)
+	for range testTextCount {
+		memory = append(memory, "text behind the table"...)
+		memory = append(memory, make([]byte, 2*defaultPackSettings().minGapByteCount)...)
+	}
 	return &testModule{
 		goVersion:     defaultPackSettings().goVersions[0],
 		functionCount: testFunctionCount,
@@ -151,15 +155,10 @@ func testMemory(t *testing.T, module []byte) []byte {
 	return memory
 }
 
-// The memory newTestModule's program is to have: its own, without what is unread of each function but the last.
+// The memory newTestModule's program is to have: its own, without the entries of each function but the last.
 func testPackedMemory(module *testModule) []byte {
 	memory := slices.Clone(module.segments[0].data)
-	for functionIndex := range testFunctionCount - 1 {
-		address := testTableAddress + functionIndex*functionByteCount
-		for offset := functionTableEntryByteCount; offset < functionByteCount; offset += 1 {
-			memory[address+offset] = 0
-		}
-	}
+	clear(memory[testTableAddress : testTableAddress+(testFunctionCount-1)*functionByteCount])
 	return bytes.TrimRight(memory, "\x00")
 }
 
@@ -182,8 +181,8 @@ func TestPackLeavesOutOnlyWhatNothingReads(t *testing.T) {
 	if report.FunctionCount != testFunctionCount || report.ByteCount != len(module) || report.PackedByteCount != len(packed) {
 		t.Errorf("the report is of another program: %+v", report)
 	}
-	if leftOut := len(module) - len(packed); leftOut < (testFunctionCount-1)*300 {
-		t.Errorf("%d bytes are left out of a table with %d unread ones", leftOut, (testFunctionCount-1)*300)
+	if leftOut := len(module) - len(packed); leftOut < (testFunctionCount-1)*functionByteCount {
+		t.Errorf("%d bytes are left out of a table with %d unread ones", leftOut, (testFunctionCount-1)*functionByteCount)
 	}
 }
 

@@ -539,14 +539,81 @@ func TestMailAttachThroughTheDaemon(t *testing.T) {
 	if sidecarMailMayHaveSent(&sidecarMailRefusal{code: SidecarMailErrorFiles}) {
 		t.Error("a message without its files may have gone")
 	}
-	if chosen, err := sidecarMailOpenChosen(path); err != nil {
+	if chosen, err := (&sidecarMailOwnerSource{}).openChosen(path); err != nil {
 		t.Error(err)
 	} else {
 		chosen.Close()
 	}
 	for _, place := range []string{t.TempDir(), filepath.Join(t.TempDir(), "none")} {
-		if _, err := sidecarMailOpenChosen(place); err == nil {
+		if _, err := (&sidecarMailOwnerSource{}).openChosen(place); err == nil {
 			t.Errorf("%s was opened", place)
 		}
 	}
+}
+
+// A device that keeps no draft and has a message's files in memory, as ur.io's page.
+type testMailPageFiles struct {
+	*testMailPost
+	files *testMailFiles
+	// the picked files that nobody removed
+	picked map[string]bool
+}
+
+func (self *testMailPageFiles) attachFile(ctx context.Context, key string, name string, path string) (*sidecar.MailDraftFile, error) {
+	return self.files.attachFile(ctx, key, name, path)
+}
+
+func (self *testMailPageFiles) detachFile(ctx context.Context, key string, id sidecar.Id) error {
+	return self.files.detachFile(ctx, key, id)
+}
+
+func (self *testMailPageFiles) dropDraft(ctx context.Context, key string) error {
+	return self.files.dropDraft(ctx, key)
+}
+
+func (self *testMailPageFiles) claimCopy(path string) {}
+
+func (self *testMailPageFiles) removeCopy(path string) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	delete(self.picked, path)
+}
+
+// Where no draft is kept, a message that went or was discarded still takes its files along, and a picked file goes by
+// the source's own way and not from a disk.
+func TestMailAttachWhereNoDraftIsKept(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		files := &testMailFiles{testMailDrafts: newTestMailDrafts(), files: map[string]string{}}
+		page := &testMailPageFiles{testMailPost: files.testMailPost, files: files, picked: map[string]bool{}}
+		outbox := newSidecarMailOutbox(ctx, page, defaultSidecarMailOutboxSettings())
+		outbox.attach(page)
+		outbox.follow(func() {})
+		sidecarViewSettle()
+		if _, keeps := any(page).(sidecarMailDraftSource); keeps {
+			t.Fatal("the page keeps drafts")
+		}
+		for _, end := range []string{"discard", "send"} {
+			compose := newTestMailComposeFrom(t, ctx, page, files.testMailPost, newSidecarMailDesk(ctx, page, defaultSidecarMailDeskSettings()), outbox)
+			compose.act(compose.Start, func() { compose.Write(testMailSam) })
+			compose.act(compose.typeIn(sidecarMailFieldTo, "someone@plain.example"))
+			page.do(func() { page.picked["page-file-1"] = true })
+			id := ""
+			compose.act(func() { id = compose.ExpectCopy("lease.pdf") })
+			snapshot := compose.act(func() { compose.AttachExpected(id, "page-file-1") })
+			if text := testMailAttached(snapshot); text != "lease.pdf document PDF 11" || files.fileCount() != 1 || len(page.picked) != 0 {
+				t.Fatalf("%s: it has %s, %d files, %d picked", end, text, files.fileCount(), len(page.picked))
+			}
+			if end == "send" {
+				compose.act(compose.Send)
+				files.answer(t, nil)
+			} else {
+				compose.act(compose.Discard)
+			}
+			sidecarViewSettle()
+			if files.fileCount() != 0 {
+				t.Errorf("%s leaves %d files", end, files.fileCount())
+			}
+			compose.Close()
+		}
+	})
 }

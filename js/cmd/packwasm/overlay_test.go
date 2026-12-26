@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -15,8 +16,8 @@ import (
 // One overlay for all tests, so that Go builds its library with it once. TestMain removes it.
 var (
 	testOverlayDirectory string
-	sharedTestOverlay    = sync.OnceValues(func() (*sortOverlay, error) {
-		return newSortOverlay(testOverlayDirectory, "")
+	sharedTestOverlay    = sync.OnceValues(func() (*goOverlay, error) {
+		return newGoOverlay(testOverlayDirectory, "")
 	})
 )
 
@@ -31,7 +32,7 @@ func TestMain(m *testing.M) {
 	os.Exit(exitCode)
 }
 
-func testOverlay(t *testing.T) *sortOverlay {
+func testOverlay(t *testing.T) *goOverlay {
 	t.Helper()
 	overlay, err := sharedTestOverlay()
 	if err != nil {
@@ -97,7 +98,9 @@ func TestGoSortTestsPassWithTheOverlay(t *testing.T) {
 func TestOverlayRefusesOtherSources(t *testing.T) {
 	sourceDirectory := filepath.Join(testOverlay(t).goRoot, "src")
 	copied := t.TempDir()
-	for path := range sortSourceSums {
+	sourceSums := maps.Clone(sortSourceSums)
+	maps.Copy(sourceSums, functionSourceSums)
+	for path := range sourceSums {
 		data, err := os.ReadFile(filepath.Join(sourceDirectory, path))
 		if err != nil {
 			t.Fatal(err)
@@ -112,7 +115,10 @@ func TestOverlayRefusesOtherSources(t *testing.T) {
 	if files, err := sharedSortFiles(copied); err != nil || len(files) != 2 {
 		t.Fatalf("Go's own files, copied, make %d files: %v", len(files), err)
 	}
-	for path := range sortSourceSums {
+	if file, err := numberedFunctionFile(copied); err != nil || strings.Count(file, "findfuncByNumber(") != 2 {
+		t.Fatalf("Go's own runtime file, copied, makes one that finds no function by its number: %v", err)
+	}
+	for path := range sourceSums {
 		data, err := os.ReadFile(filepath.Join(copied, path))
 		if err != nil {
 			t.Fatal(err)
@@ -120,7 +126,9 @@ func TestOverlayRefusesOtherSources(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(copied, path), append(data, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if files, err := sharedSortFiles(copied); err == nil || files != nil || !strings.Contains(err.Error(), path+" isn't the file") {
+		_, sortErr := sharedSortFiles(copied)
+		_, functionErr := numberedFunctionFile(copied)
+		if err := errors.Join(sortErr, functionErr); err == nil || !strings.Contains(err.Error(), path+" isn't the file") || sortErr != nil && functionErr != nil {
 			t.Errorf("%s with another byte: %v", path, err)
 		}
 		if err := os.WriteFile(filepath.Join(copied, path), data, 0o644); err != nil {
@@ -136,7 +144,7 @@ func TestOverlayTakesAnotherIn(t *testing.T) {
 	if err := os.WriteFile(otherPath, []byte(`{"Replace":{"/planted/file.go":"/planted/by.go"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	overlay, err := newSortOverlay(directory, otherPath)
+	overlay, err := newGoOverlay(directory, otherPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,9 +158,10 @@ func TestOverlayTakesAnotherIn(t *testing.T) {
 	}
 	slicesDirectory := filepath.Join(overlay.goRoot, "src", "slices")
 	wanted := map[string]string{
-		"/planted/file.go":                                 "/planted/by.go",
-		filepath.Join(slicesDirectory, "sort.go"):          filepath.Join(directory, "sort.go"),
-		filepath.Join(slicesDirectory, sharedSortFileName): filepath.Join(directory, sharedSortFileName),
+		"/planted/file.go":                                           "/planted/by.go",
+		filepath.Join(slicesDirectory, "sort.go"):                    filepath.Join(directory, "slices_sort.go"),
+		filepath.Join(slicesDirectory, sharedSortFileName):           filepath.Join(directory, "slices_"+sharedSortFileName),
+		filepath.Join(overlay.goRoot, "src", "runtime", "symtab.go"): filepath.Join(directory, "runtime_symtab.go"),
 	}
 	if !maps.Equal(read.Replace, wanted) {
 		t.Errorf("the overlay replaces %v", read.Replace)

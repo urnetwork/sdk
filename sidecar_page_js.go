@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
@@ -22,8 +23,7 @@ type sidecarPageCore struct {
 	// (sidecar_harness_page_testhooks.go)
 	harness     *sidecar.Harness
 	disclosures *sidecarDisclosureMemory
-	// none: a page only writes its log, and no screen reads it (DESIGN-COMPUTE.md
-	// 28.7)
+	// none: the core has the page's log (sidecar_support_page_js.go)
 	supportLog *sidecarSupportLog
 	localWork  sync.WaitGroup
 	// each made at its first call (sidecarComputeWrapperOf)
@@ -36,9 +36,13 @@ type sidecarPageCore struct {
 	// the page's own way to the network's API, nil for none, set before a controller
 	// opens
 	network SidecarPageNetwork
+	// the Worker's way to its other program, nil for none, set before a controller opens
+	whole SidecarPageWhole
 	// what the Worker's agents ask the person to type in private, nil where they are
 	// asked nothing here, set before a controller opens
 	inputs *SidecarPageInputs
+	// the tunings the page runs, nil where it runs none, set before a controller opens
+	tunings *SidecarPageTunings
 	// the Worker's remote control, nil where it has none, and this Sidecar's views by
 	// it (sidecar_harness_page.go)
 	harnesses    sidecar.HarnessPageRemote
@@ -50,6 +54,10 @@ type sidecarPageCore struct {
 	// its controllers are of the key origin's own sheets, and show the person what a
 	// login holds (NewSidecarOfPageFrame)
 	framed bool
+	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
+	pageFileShares *sidecar.SidecarPageFileShares
+	// the public names' sign-in, made at its first call
+	tlsSignIn *SidecarTlsSignIn
 	sidecarPageMail
 	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
 	teamNames sidecarTeamPageNames
@@ -183,6 +191,42 @@ func (self *Sidecar) PagePresenceCheck(ctx context.Context) sidecar.SidecarPrese
 		}
 		return check(message)
 	}
+}
+
+// The person's approval of a request that this browser filed itself, by the passkey that
+// it holds for the device. Every other request is decided on the approvals' own screen.
+// The core refuses a requestSha256 that isn't the waiting request's.
+func (self *Sidecar) approvePageRequest(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error {
+	core, _ := self.viewBackends()
+	if core == nil {
+		return errSidecarViewUnavailable
+	}
+	approver, err := core.ApprovalApprover()
+	if err != nil {
+		return err
+	}
+	err = approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, approvalId, &sidecar.SidecarRequestDecision{
+		Decision: sidecar.SidecarDecisionApprove, RequestSha256: requestSha256, OwnRequest: true,
+	}, sidecar.SidecarActConfirmed, self.PagePresenceCheck(ctx))
+	if errors.Is(err, sidecar.ErrPagePresenceSession) {
+		// the prompt was closed, or nobody answered it: nothing is signed
+		return errSidecarPresenceRefused
+	}
+	return err
+}
+
+// How long the person has for the passkey that starts an enclave. Closing the page ends
+// it sooner.
+const sidecarPageApproveTimeout = 5 * time.Minute
+
+// The network's enclaves for one act on a screen, which ends with ctx. What it signs
+// takes the browser's passkey, asked while that screen is shown, and so does the
+// approval that a start needs.
+func (self *Sidecar) pageEnclaves(ctx context.Context) *SidecarEnclaves {
+	args := self.computeArgs()
+	args.ctx = sidecar.WithEnclaveAsk(ctx, sidecarEnclaveAsk(self.approvePageRequest, sidecarPageApproveTimeout))
+	args.presence = sidecarStandingCheckOf(ctx, self)
+	return newSidecarEnclaves(args)
 }
 
 // The core's state: locked, unenrolled, offline, online or revoked.

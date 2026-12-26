@@ -54,6 +54,8 @@ func (self *sidecarApprovalsPageSource) follow(ctx context.Context, changed func
 	ticker := time.NewTicker(sidecarPendingPageRefreshInterval)
 	defer ticker.Stop()
 	for {
+		// an invited person's device that asks shows as an event of its own
+		self.owner.readTeamJoins(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -156,6 +158,10 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	detail.ClaimedDeviceName = claims.DeviceName
 	detail.ClaimedMemberEmail = claims.MemberEmail
 	detail.ClaimedMemberMine = claims.MemberMine
+	if invite := item.Invite; invite != nil && detail.ClaimedMemberEmail == "" {
+		// the person this browser invited, by its own record: the device proved that it has their invite
+		detail.ClaimedMemberEmail = invite.Email
+	}
 	detail.AtMillis = item.RaisedAt.UnixMilli()
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
 	if len(item.ProposalId) != 0 {

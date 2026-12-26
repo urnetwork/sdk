@@ -89,21 +89,40 @@ type pageControllerParam struct {
 
 type pageControllerParams []pageControllerParam
 
-// Values the params checked, by name.
+// What an action takes, by the actions' names.
+type pageControllerActions []struct {
+	name   string
+	params pageControllerParams
+}
+
+func (self pageControllerActions) params(name string) (pageControllerParams, bool) {
+	for _, action := range self {
+		if action.name == name {
+			return action.params, true
+		}
+	}
+	return nil, false
+}
+
+// Values the params checked, by name. The table reads a thousand of them, so none of the four is inlined there.
 type pageControllerArgs map[string]any
 
+//go:noinline
 func (self pageControllerArgs) text(name string) string {
 	return self[name].(string)
 }
 
+//go:noinline
 func (self pageControllerArgs) bool(name string) bool {
 	return self[name].(bool)
 }
 
+//go:noinline
 func (self pageControllerArgs) integer(name string) int64 {
 	return self[name].(int64)
 }
 
+//go:noinline
 func (self pageControllerArgs) number(name string) float64 {
 	return self[name].(float64)
 }
@@ -145,10 +164,11 @@ func pageControllerArg[T any](raw json.RawMessage) (T, error) {
 
 // One controller of the generated table.
 type pageControllerOpener struct {
+	name    string
 	params  pageControllerParams
-	actions map[string]pageControllerParams
+	actions pageControllerActions
 	// the key origin's frame alone asks these, none of them an action's name
-	frame map[string]pageControllerParams
+	frame pageControllerActions
 	// the key origin's frame alone opens it
 	frameOnly bool
 	// it opens in a browser that is enrolled and not admitted
@@ -157,6 +177,17 @@ type pageControllerOpener struct {
 	afterDeletion bool
 	// ctx ends as the page closes the view, before the controller does
 	open func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
+}
+
+// The generated table by the controllers' names.
+var pageControllerOpeners = pageControllersByName(pageControllerTable)
+
+func pageControllersByName(table []pageControllerOpener) map[string]*pageControllerOpener {
+	openers := map[string]*pageControllerOpener{}
+	for i := range table {
+		openers[table[i].name] = &table[i]
+	}
+	return openers
 }
 
 // An open controller's calls, each typed in the table, nil where its args name nothing to open. act takes only an action
@@ -236,6 +267,8 @@ type pageControllers struct {
 
 	// what the page asks the network's API for with its own sign-in
 	networkAsks *pageNetworkAsks
+	// ends the page's tunings with the admitted member, nil for none. They open again for the next one
+	endTunings func()
 }
 
 func startPageControllers(network *pageNetwork) (pageComponent, error) {
@@ -245,6 +278,8 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 	approvals := func() (pageControllerApprovals, error) { return network.pageApprovals() }
 	presence := &pageControllerPresence{approvals: approvals, post: postPageController}
 	inputs := startPageInputs(network, presence)
+	// one for the page, since a tuning goes on while its screen is closed
+	tunings := sdk.NewSidecarPageTunings(network.local, openPageTuningProgram)
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
 	var controllers *pageControllers
@@ -258,13 +293,17 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		owner.SetPageNetwork(controllers.networkAsks)
+		owner.SetPageWhole(pageWholeProgram{})
 		owner.SetPageInputs(inputs)
+		owner.SetPageTunings(tunings)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
 	}, postPageController)
+	controllers.endTunings = tunings.End
+	watchPageWhole(network.ctx, network.local, pageWholeProgram{})
 	return controllers, nil
 }
 
@@ -339,6 +378,9 @@ func (self *pageControllers) end(scope *pageControllerScope) {
 	for _, view := range views {
 		view.end()
 		self.postChange(&pageControllerChange{Id: view.id, Ended: true})
+	}
+	if scope == self.admitted && self.endTunings != nil {
+		self.endTunings()
 	}
 }
 
@@ -550,8 +592,8 @@ func (self *pageControllers) open(scope *pageControllerScope, identity pageRunId
 	return &pageControllerAnswer{Id: view.id, Snapshot: snapshot}, nil
 }
 
-func (self *pageControllers) act(view *pageControllerView, actions map[string]pageControllerParams, request *pageControllerRequest) (*pageControllerAnswer, error) {
-	params, ok := actions[request.Action]
+func (self *pageControllers) act(view *pageControllerView, actions pageControllerActions, request *pageControllerRequest) (*pageControllerAnswer, error) {
+	params, ok := actions.params(request.Action)
 	if !ok || request.Controller != view.name {
 		return nil, errPageControllerArgs
 	}

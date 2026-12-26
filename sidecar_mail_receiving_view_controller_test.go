@@ -123,6 +123,7 @@ func TestSidecarMailReceivingSaysWhereItStands(t *testing.T) {
 		change  func(reading *sidecarMailReceivingReading)
 		stateId string
 		canAsk  bool
+		canStop bool
 		awayId  string
 		errorId string
 	}{
@@ -136,14 +137,17 @@ func TestSidecarMailReceivingSaysWhereItStands(t *testing.T) {
 		{name: "a request waits", change: func(reading *sidecarMailReceivingReading) { reading.running, reading.approvalId = true, "a1" },
 			stateId: SidecarMailReceivingAsked, awayId: SidecarMailReceivingAwayRetry},
 		{name: "allowed, its key new", change: func(reading *sidecarMailReceivingReading) { reading.running = true },
-			stateId: SidecarMailReceivingStarting, awayId: SidecarMailReceivingAwayRetry},
+			stateId: SidecarMailReceivingStarting, canStop: true, awayId: SidecarMailReceivingAwayRetry},
 		{name: "allowed, and its listen fails", change: func(reading *sidecarMailReceivingReading) { reading.running, reading.problem = true, true },
-			stateId: SidecarMailReceivingStarting, awayId: SidecarMailReceivingAwayRetry, errorId: SidecarMailReceivingErrorFailed},
+			stateId: SidecarMailReceivingStarting, canStop: true, awayId: SidecarMailReceivingAwayRetry, errorId: SidecarMailReceivingErrorFailed},
 		{name: "it receives", change: func(reading *sidecarMailReceivingReading) { reading.running, reading.serving = true, true },
-			stateId: SidecarMailReceivingOn, awayId: SidecarMailReceivingAwayRetry},
+			stateId: SidecarMailReceivingOn, canStop: true, awayId: SidecarMailReceivingAwayRetry},
 		{name: "it receives beside another device", change: func(reading *sidecarMailReceivingReading) {
 			reading.running, reading.serving, reading.elsewhere = true, true, true
-		}, stateId: SidecarMailReceivingOn, awayId: SidecarMailReceivingAwayDevice},
+		}, stateId: SidecarMailReceivingOn, canStop: true, awayId: SidecarMailReceivingAwayDevice},
+		{name: "let, and another device receives", change: func(reading *sidecarMailReceivingReading) {
+			reading.running, reading.problem, reading.elsewhere, reading.takesTurns = true, true, true, true
+		}, stateId: SidecarMailReceivingElsewhere, canStop: true, awayId: SidecarMailReceivingAwayDevice},
 		{name: "a no", change: func(reading *sidecarMailReceivingReading) { reading.running, reading.refused = true, true },
 			stateId: SidecarMailReceivingDenied, canAsk: true, awayId: SidecarMailReceivingAwayRetry},
 		{name: "a no, and another device receives", change: func(reading *sidecarMailReceivingReading) {
@@ -158,6 +162,7 @@ func TestSidecarMailReceivingSaysWhereItStands(t *testing.T) {
 				connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
 				connect.AssertEqual(t, snapshot.StateId, c.stateId)
 				connect.AssertEqual(t, snapshot.CanAsk, c.canAsk)
+				connect.AssertEqual(t, snapshot.CanStop, c.canStop)
 				connect.AssertEqual(t, snapshot.AwayId, c.awayId)
 				connect.AssertEqual(t, snapshot.ErrorId, c.errorId)
 				// where there is nothing to say or nothing is offered, a press asks nothing

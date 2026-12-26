@@ -85,9 +85,6 @@ func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 type sidecarComputePlansSource interface {
 	sidecarViewMember
 	sidecarComputeEnclaveSource
-	sidecarModelTiersNeed
-	tiers(ctx context.Context) (*sidecarComputeCatalog, error)
-	balance(ctx context.Context) (*sidecarComputeAmounts, error)
 	// Which sheet the action needs. From memory. asked is whether the person
 	// opened it: something then always opens, also while pay as you go covers it.
 	prompt(catalog *sidecarComputeCatalog, build sidecarComputeBuild, action string, asked bool) sidecarComputePrompt
@@ -124,49 +121,6 @@ type sidecarComputeStorageCost struct {
 	monthNanoUsd     int64
 }
 
-// What the button does (SidecarComputeButton.Act). Keep these untyped so
-// gomobile exports them on every app platform.
-const (
-	SidecarComputeActNone = ""
-	// buy the chosen plan
-	SidecarComputeActPlan = "buy_plan"
-	// buy the credits: a checkout page or a coin's invoice
-	SidecarComputeActCredits = "buy_credits"
-	// a new invoice in place of one that expired
-	SidecarComputeActQuote = "new_quote"
-	// ask those who may buy
-	SidecarComputeActRequest = "request"
-	// add a way to sign in, after which the payment goes on
-	SidecarComputeActSignIn = "add_sign_in"
-	// open the checkout page again
-	SidecarComputeActPage = "open_page"
-	// read what is missing again
-	SidecarComputeActRetry = "retry"
-	// read whether a payment that was begun went through. It never pays, and
-	// nothing is sold on the sheet until it is known or PayAgain: a quiet button,
-	// with Done as the main one
-	SidecarComputeActCheck = "check"
-)
-
-// Whether the button can be pressed (SidecarComputeButton.State).
-const (
-	SidecarComputeButtonReady = "ready"
-	// it was pressed and its work runs
-	SidecarComputeButtonBusy = "busy"
-	// it can't be, and Reason says why
-	SidecarComputeButtonOff = "off"
-)
-
-// More reasons of the button, beside those of a plan (SidecarComputeReason*).
-const (
-	// the plans or the store's prices are being read
-	SidecarComputeReasonLoading = "loading"
-	// the request was sent
-	SidecarComputeReasonSent = "sent"
-	// no amount of credits is on sale here
-	SidecarComputeReasonNoCredits = "no_credits"
-)
-
 // What an app is asked to do (SidecarComputeHandoff.Kind).
 const (
 	// read every plan's product and the account's subscriptions: StoreProduct
@@ -182,7 +136,9 @@ const (
 	// acknowledge Play's subscription, and then forget the proof
 	SidecarComputeHandoffFinish      = "finish"
 	SidecarComputeHandoffAcknowledge = "acknowledge"
-	// the server is done with the proof: only forget it
+	// the server is done with the proof: only forget it. A proof the server does
+	// not hold yet gets none of the three: the app keeps it, and the App Store's
+	// transaction open
 	SidecarComputeHandoffForget = "forget"
 )
 
@@ -295,20 +251,6 @@ type sidecarComputeHandoff struct {
 	proofId          string
 }
 
-// The button of the open sheet.
-type sidecarComputeButton struct {
-	act        string
-	state      string
-	reason     string
-	offerId    string
-	nanoUsd    int64
-	storePrice string
-	// pressing it charges at once, with no page or store sheet between
-	chargesNow bool
-	// pressing it asks a guest for a sign-in, and the payment follows
-	signInFirst bool
-}
-
 // The plan sheets of the signed-in shell. It is safe for concurrent use.
 type SidecarComputePlansViewController struct {
 	*sidecarView[sidecarComputePlansState]
@@ -350,13 +292,8 @@ type SidecarComputePlansViewController struct {
 
 	proofs map[string]*sidecarComputeProof
 
-	enclaveAsks        sidecarViewAsks
-	enclavesAnsweredAt time.Time
-	launchAsks         sidecarViewAsks
-	launchSends        sidecarViewSends
-	launchTierWaits    sidecarViewAsks
-	// the terms in review, which are started exactly as they came
-	plan *sidecarComputeLaunchPlan
+	// the start of an enclave, on its sheet (T67)
+	launch *sidecarEnclaveLaunchFlow[sidecarComputePlansState]
 }
 
 // What the app read from its store so far, for one handoff.
@@ -373,7 +310,10 @@ type sidecarComputeProof struct {
 	purchaseJson string
 	purchaseId   int64
 	attempt      int
-	asks         sidecarViewAsks
+	// the person was told that it paid for another network; it is still
+	// reported, until the server holds it for that one
+	told bool
+	asks sidecarViewAsks
 }
 
 // Opens the plan sheets. One serves the whole signed-in shell.
@@ -402,6 +342,7 @@ func newSidecarComputePlansViewController(
 		start: self.start,
 		stop:  self.stop,
 	})
+	self.launch = newSidecarComputePlansLaunch(self)
 	return self
 }
 
@@ -428,12 +369,12 @@ func (self *SidecarComputePlansViewController) start() {
 	))
 	self.waitExpire()
 	self.waitAgain()
-	self.waitLaunchTiers()
+	self.launch.waitTiers()
 	state := self.current()
 	enclave := sidecarComputeRoleOf(state.sheet) != ""
 	switch {
 	case enclave:
-		self.readEnclaves(false)
+		self.launch.read(false)
 	case state.sheet != SidecarComputeSheetNone:
 		self.readStore(false)
 	}
@@ -461,11 +402,7 @@ func (self *SidecarComputePlansViewController) stop() {
 			// nothing had opened, so nothing was bought
 			state.purchase = sidecarComputePurchase{}
 		}
-		if state.launch.state == SidecarComputeLaunchChecking {
-			state.launch.clearReview()
-		}
-		// the next start reads by itself
-		state.launch.cloudsAsked = false
+		state.launch.stop()
 	})
 }
 
@@ -882,7 +819,7 @@ func (self *SidecarComputePlansViewController) Refresh() {
 		state := self.current()
 		enclave := sidecarComputeRoleOf(state.sheet) != ""
 		if enclave {
-			self.readEnclaves(true)
+			self.launch.read(true)
 		}
 		if !enclave || state.purchase.waits() {
 			self.refresh(true)
@@ -1272,16 +1209,12 @@ func (self *SidecarComputePlansViewController) acceptsEvent(action string) bool 
 func (self *SidecarComputePlansViewController) Proceed(offerId string) {
 	self.do(func() {
 		state := self.current()
-		button := state.button()
-		if button.state != SidecarComputeButtonReady {
+		if sidecarComputeRoleOf(state.sheet) != "" {
+			self.launch.proceed(offerId)
 			return
 		}
-		if button.offerId != offerId && sidecarComputeRoleOf(state.sheet) != "" {
-			if button.offerId != "" && offerId != "" {
-				self.change(func(state *sidecarComputePlansState) {
-					state.launch.errorId = SidecarComputeErrorTermsChanged
-				})
-			}
+		button := state.button()
+		if button.state != SidecarComputeButtonReady {
 			return
 		}
 		if button.offerId != offerId {
@@ -1297,15 +1230,7 @@ func (self *SidecarComputePlansViewController) Proceed(offerId string) {
 			return
 		}
 		switch button.act {
-		case SidecarComputeActReview:
-			self.reviewLaunch()
-		case SidecarComputeActStart:
-			self.startEnclave()
 		case SidecarComputeActRetry:
-			if sidecarComputeRoleOf(state.sheet) != "" {
-				self.readEnclaves(true)
-				return
-			}
 			if state.catalog == nil {
 				self.refresh(true)
 			}
@@ -1366,7 +1291,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		}
 		return ready(SidecarComputeActRequest)
 	case SidecarComputeSheetIndexer, SidecarComputeSheetTask:
-		return self.launchButton()
+		return self.launch.button(self.catalog)
 	default:
 		return sidecarComputeButton{}
 	}
@@ -2043,7 +1968,22 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 			if err != nil {
 				errorId, _ = sidecarComputeActErrorOf(err)
 			}
-			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, errorId)
+			if !proof.told {
+				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, errorId)
+			}
+			proof.attempt += 1
+			self.report(proofId, proof)
+			return
+		}
+		if reported.finalize == SidecarComputeFinalizeKeep && proof.purchaseId != 0 {
+			// another network's, which the server was not told of yet: it is said
+			// once, and the store's transaction stays open and is reported again,
+			// in this run and at each start, until the server holds it
+			if !proof.told {
+				proof.told = true
+				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidOtherNetwork)
+				self.refresh(false)
+			}
 			proof.attempt += 1
 			self.report(proofId, proof)
 			return
@@ -2064,7 +2004,9 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 				// the next start tells of it: paid for nothing is never kept quiet
 				return
 			}
-			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, refusedId)
+			if !proof.told {
+				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, refusedId)
+			}
 		}
 		kind := SidecarComputeHandoffForget
 		switch reported.finalize {

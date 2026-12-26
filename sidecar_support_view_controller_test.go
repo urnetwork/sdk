@@ -201,13 +201,14 @@ func (self *testSupportSource) ackNotice(ctx context.Context, shown *SidecarDisc
 	return
 }
 
-func (self *testSupportSource) checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (byteCount int64, err error) {
+func (self *testSupportSource) checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (checked SidecarSupportFile, err error) {
 	if err := self.wait(ctx); err != nil {
-		return 0, err
+		return file, err
 	}
+	checked = file
 	self.set(func() {
 		var ok bool
-		if byteCount, ok = self.files[root+"/"+file.Path]; !ok {
+		if checked.ByteCount, ok = self.files[root+"/"+file.Path]; !ok {
 			err = &sidecarReadError{id: SidecarSupportRefusedFile}
 		}
 	})
