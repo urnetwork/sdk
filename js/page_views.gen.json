@@ -4227,16 +4227,232 @@
   "git": {
     "params": [],
     "actions": {
+      "addHost": {
+        "params": [
+          {
+            "name": "host",
+            "kind": "text"
+          }
+        ]
+      },
+      "addRepository": {
+        "params": [
+          {
+            "name": "address",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelAsk": {
         "params": []
+      },
+      "chooseKey": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmHost": {
+        "params": [
+          {
+            "name": "fingerprint",
+            "kind": "text"
+          }
+        ]
       },
       "dismissNotice": {
         "params": []
       },
       "refresh": {
         "params": []
+      },
+      "removeHost": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeKey": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRepository": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPerson": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "email",
+            "kind": "text"
+          },
+          {
+            "name": "makes_address",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setRepositoryKey": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       }
     },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "off_id",
+      "can_change",
+      "person",
+      "person.name",
+      "person.email",
+      "suggested",
+      "suggested.name",
+      "suggested.email",
+      "address_id",
+      "ask_person_id",
+      "keys",
+      "keys.key",
+      "keys.name",
+      "keys.unread",
+      "keys.public_line",
+      "keys.fingerprint",
+      "keys.fingerprint.type_name",
+      "keys.fingerprint.text",
+      "keys.brought",
+      "keys.saved_at_millis",
+      "keys.here",
+      "keys.former_device_names",
+      "keys.repository_names",
+      "keys.host_names",
+      "hosts",
+      "hosts.name",
+      "hosts.known",
+      "hosts.keys_page_url",
+      "hosts.fingerprints",
+      "hosts.fingerprints.type_name",
+      "hosts.fingerprints.text",
+      "hosts.confirmed_at_millis",
+      "hosts.needs_own_connection",
+      "hosts.own_connection",
+      "hosts.repository_names",
+      "repositories",
+      "repositories.name",
+      "repositories.address",
+      "repositories.host_name",
+      "repositories.key_key",
+      "repositories.key_name",
+      "repositories.allowed_at_millis",
+      "repositories.blocked_id",
+      "unread_count",
+      "act_id",
+      "act_key",
+      "ask",
+      "ask.id",
+      "ask.host_name",
+      "ask.repository_name",
+      "ask.fingerprint",
+      "ask.fingerprint.type_name",
+      "ask.fingerprint.text",
+      "notice_id",
+      "notice_name",
+      "notice_host_name",
+      "refusal_id",
+      "notice_fingerprint",
+      "notice_fingerprint.type_name",
+      "notice_fingerprint.text",
+      "new_key",
+      "new_key.key",
+      "new_key.name",
+      "new_key.unread",
+      "new_key.public_line",
+      "new_key.fingerprint",
+      "new_key.fingerprint.type_name",
+      "new_key.fingerprint.text",
+      "new_key.brought",
+      "new_key.saved_at_millis",
+      "new_key.here",
+      "new_key.former_device_names",
+      "new_key.repository_names",
+      "new_key.host_names"
+    ]
+  },
+  "gitKeySheet": {
+    "params": [],
+    "actions": {},
+    "frame": {
+      "bringKey": {
+        "params": [
+          {
+            "name": "replaces_key",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "private_key",
+            "kind": "bytes"
+          },
+          {
+            "name": "passphrase",
+            "kind": "bytes"
+          }
+        ]
+      },
+      "canConfirm": {
+        "params": [],
+        "answers": true
+      },
+      "makeKey": {
+        "params": [
+          {
+            "name": "replaces_key",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "frame_only": true,
     "fields": [
       "version",
       "read",

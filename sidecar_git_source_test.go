@@ -174,7 +174,7 @@ func TestSidecarGitOverTheDaemon(t *testing.T) {
 		sidecar.GitHostCodeName, sidecar.GitHostCodeNetwork, sidecar.GitHostCodeNoKey, sidecar.GitHostCodeNotEnrolled,
 		sidecar.GitHostCodeNotFound, sidecar.GitHostCodeOff, sidecar.GitHostCodeOwnConnection, sidecar.GitHostCodeOwnOff,
 		sidecar.GitHostCodeOwnUnneeded, sidecar.GitHostCodePolicyUnread, sidecar.GitHostCodeUnavailable, sidecar.GitHostCodeUnreachable,
-		sidecar.GitHostCodeWhichKey, sidecar.GitHostCodeWrongPassphrase,
+		sidecar.GitHostCodeWhichKey, sidecar.GitHostCodeWrongPassphrase, sidecar.GitHostCodeOwnNever,
 	} {
 		refusal = code
 		if end, err := source.allowRepository(ctx, testGitAddress, ""); err != nil || end.refusalId != code || end.repositoryName != testGitName {

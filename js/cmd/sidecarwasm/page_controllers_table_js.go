@@ -1582,9 +1582,18 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "git",
 		params: nil,
 		actions: pageControllerActions{
+			{"addHost", pageControllerParams{{"host", pageControllerArgText}}},
+			{"addRepository", pageControllerParams{{"address", pageControllerArgText}, {"key", pageControllerArgText}}},
 			{"cancelAsk", nil},
+			{"chooseKey", pageControllerParams{{"key", pageControllerArgText}}},
+			{"confirmHost", pageControllerParams{{"fingerprint", pageControllerArgText}}},
 			{"dismissNotice", nil},
 			{"refresh", nil},
+			{"removeHost", pageControllerParams{{"name", pageControllerArgText}}},
+			{"removeKey", pageControllerParams{{"key", pageControllerArgText}}},
+			{"removeRepository", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setPerson", pageControllerParams{{"name", pageControllerArgText}, {"email", pageControllerArgText}, {"makes_address", pageControllerArgBool}}},
+			{"setRepositoryKey", pageControllerParams{{"name", pageControllerArgText}, {"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGitViewController(nil)
@@ -1603,12 +1612,69 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addHost":
+						controller.AddHost(args.text("host"))
+					case "addRepository":
+						controller.AddRepository(args.text("address"), args.text("key"))
 					case "cancelAsk":
 						controller.CancelAsk()
+					case "chooseKey":
+						controller.ChooseKey(args.text("key"))
+					case "confirmHost":
+						controller.ConfirmHost(args.text("fingerprint"))
 					case "dismissNotice":
 						controller.DismissNotice()
 					case "refresh":
 						controller.Refresh()
+					case "removeHost":
+						controller.RemoveHost(args.text("name"))
+					case "removeKey":
+						controller.RemoveKey(args.text("key"))
+					case "removeRepository":
+						controller.RemoveRepository(args.text("name"))
+					case "setPerson":
+						controller.SetPerson(args.text("name"), args.text("email"), args.bool("makes_address"))
+					case "setRepositoryKey":
+						controller.SetRepositoryKey(args.text("name"), args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:    "gitKeySheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"bringKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}, {"private_key", pageControllerArgBytes}, {"passphrase", pageControllerArgBytes}}},
+			{"canConfirm", nil},
+			{"makeKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGitKeySheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "bringKey":
+						controller.BringKey(args.text("replaces_key"), args.text("name"), args.bytes("private_key"), args.bytes("passphrase"))
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "makeKey":
+						controller.MakeKey(args.text("replaces_key"), args.text("name"))
 					}
 					return nil, nil
 				},

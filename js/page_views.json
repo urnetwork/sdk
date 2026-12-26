@@ -144,20 +144,14 @@
     "lists": {"items.list": "items.rows"}
   },
   "git": {
-    "unversioned": ["cancelAsk", "dismissNotice", "refresh"],
+    "unversioned": [
+      "cancelAsk", "dismissNotice", "refresh", "setPerson", "addHost", "confirmHost", "addRepository", "chooseKey", "setRepositoryKey", "removeKey", "removeHost", "removeRepository"
+    ],
     "left_out": {
-      "addHost": "add keys in the app on a phone or computer",
-      "addRepository": "add keys in the app on a phone or computer",
-      "allowOwnConnection": "add keys in the app on a phone or computer",
-      "bringKey": "add keys in the app on a phone or computer",
-      "chooseKey": "add keys in the app on a phone or computer",
-      "confirmHost": "add keys in the app on a phone or computer",
-      "makeKey": "add keys in the app on a phone or computer",
-      "removeHost": "add keys in the app on a phone or computer",
-      "removeKey": "add keys in the app on a phone or computer",
-      "removeRepository": "add keys in the app on a phone or computer",
-      "setPerson": "add keys in the app on a phone or computer",
-      "setRepositoryKey": "add keys in the app on a phone or computer"
+      "allowOwnConnection": "a browser has no connection of its own, and the controller asks for none there",
+      "bringKey": "a page never has the key: it is taken in the key origin's own sheet (gitKeySheet)",
+      "canConfirm": "the key origin's own sheet asks it before a key is picked (gitKeySheet)",
+      "makeKey": "the key origin's own sheet makes it (gitKeySheet)"
     }
   },
   "providerKeys": {
@@ -583,6 +577,16 @@
       "choose": "the page does it, and the passkey confirms what the core saves", "remove": "the page does it", "checkAgain": "the page does it",
       "answerChoices": "the page does it, and the passkey confirms what the core saves", "keepKey": "the page does it, and the passkey confirms what the core saves",
       "setAllowed": "another program of a computer is allowed on that computer"
+    }
+  },
+  "gitKeySheet": {
+    "opener": "OpenGitKeySheetViewController",
+    "frame_only": "an SSH key's file and its passphrase are taken in the key origin's own sheet alone, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the keys as it opens", "cancelAsk": "the page asks", "chooseKey": "the page asks", "confirmHost": "the page asks", "dismissNotice": "a sheet is left",
+      "allowOwnConnection": "a browser has no connection of its own", "addHost": "the page does it, and the passkey confirms what the core saves",
+      "addRepository": "the page does it, and the passkey confirms what the core saves", "setRepositoryKey": "the page does it, and the passkey confirms what the core saves",
+      "removeHost": "the page does it", "removeKey": "the page does it", "removeRepository": "the page does it", "setPerson": "the page does it"
     }
   },
   "loginSheet": {

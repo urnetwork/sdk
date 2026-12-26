@@ -214,7 +214,12 @@ type SidecarGitViewController struct {
 // Git outside URnetwork, for the member signed in to api. It ends with Close, or
 // with the Sidecar.
 func (self *Sidecar) OpenGitViewController(api *Api) *SidecarGitViewController {
-	return newSidecarGitViewController(self.ctx, newSidecarViewMember(self, api), &sidecarGitHostsSource{owner: self}, defaultSidecarViewSettings())
+	return self.openGit(self.ctx, api)
+}
+
+// ctx is the one that its acts reach the core with.
+func (self *Sidecar) openGit(ctx context.Context, api *Api) *SidecarGitViewController {
+	return newSidecarGitViewController(ctx, newSidecarViewMember(self, api), &sidecarGitHostsSource{owner: self}, defaultSidecarViewSettings())
 }
 
 func newSidecarGitViewController(ownerCtx context.Context, member sidecarViewMember, source sidecarGitSource, settings *sidecarViewSettings) *SidecarGitViewController {
@@ -394,6 +399,10 @@ func (self *SidecarGitViewController) MakeKey(replacesKey string, name string) {
 func (self *SidecarGitViewController) BringKey(replacesKey string, name string, privateKey []byte, passphrase []byte) {
 	// gomobile lends the bytes for the call alone
 	privateCopy, passphraseCopy := bytes.Clone(privateKey), bytes.Clone(passphrase)
+	if len(passphraseCopy) == 0 {
+		// none, which a key that has one is refused for by its own name
+		passphraseCopy = nil
+	}
 	clear(privateKey)
 	clear(passphrase)
 	forget := func() {
