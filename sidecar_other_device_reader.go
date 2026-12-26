@@ -348,6 +348,8 @@ func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error
 				RevokeReason:     row.RevokeReason,
 				AdmittedMillis:   sidecarMillisOf(row.AdmittedAt),
 				LastChangeMillis: sidecarMillisOf(row.LastChange),
+
+				KeepsFilesFromMillis: sidecarMillisOf(row.KeepsFilesFrom),
 			})
 		}
 		if !self.reader.publish(self.inventory.Current) {
@@ -478,6 +480,12 @@ func sidecarOtherDevicePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan
 		Items:       NewSidecarRevokeItemList(),
 		Signatures:  int32(plan.Signatures),
 		Presence:    plan.Presence,
+	}
+	if plan.Loses != nil {
+		if plan.Loses.KeepsFromN > math.MaxInt64 {
+			return nil
+		}
+		bound.setLoses(plan.Loses)
 	}
 	for _, item := range plan.Items {
 		if item.Position > math.MaxInt64 {

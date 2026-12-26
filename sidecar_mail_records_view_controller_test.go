@@ -533,6 +533,48 @@ func TestMailTurnedOffMeanwhileIsNotTurnedOnUnread(t *testing.T) {
 	})
 }
 
+// The page of another device follows by itself while it shows: off, and on again. A read that fails leaves what shows, and
+// a page that was left asks nothing.
+func TestMailRecordsFollowMailThatWasTurnedOffElsewhere(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		domains := newTestMailDomains(testMailDomain("sam.net.example", "label", "hidden"), testMailDomain("shop.example", "custom", "hidden"))
+		domains.status = sidecarDeskStatus{enabled: true, receiving: true}
+		records := openTestMailRecords(ctx, domains, "")
+		check := func(what string, mail string, turnedOff bool, here string, domainCount int) {
+			t.Helper()
+			sidecarViewSettle()
+			sidecarViewSettle()
+			now := records.GetSnapshot()
+			if now.MailState != mail || now.TurnedOff != turnedOff || now.CanTurnOff == turnedOff || now.CanTurnOn != turnedOff || now.HereState != here || now.Domains.Len() != domainCount {
+				t.Fatalf("%s: %+v, %d domains", what, now, now.Domains.Len())
+			}
+		}
+		check("on", SidecarNetworkMailOn, false, SidecarMailHereOn, 2)
+		domains.do(func() {
+			domains.mail, domains.turnedOff, domains.status = SidecarNetworkMailOff, true, sidecarDeskStatus{off: true, turnedOff: true}
+		})
+		// the network's own names have no records while it is off
+		check("turned off elsewhere", SidecarNetworkMailOff, true, SidecarMailHereUnknown, 1)
+		domains.do(func() { domains.mailErr = &sidecarReadError{offline: true} })
+		check("offline", SidecarNetworkMailOff, true, SidecarMailHereUnknown, 1)
+		domains.do(func() {
+			domains.mail, domains.turnedOff, domains.status = SidecarNetworkMailOn, false, sidecarDeskStatus{enabled: true, receiving: true}
+			domains.mailErr = nil
+		})
+		check("on again elsewhere", SidecarNetworkMailOn, false, SidecarMailHereOn, 2)
+
+		records.Stop()
+		domains.do(func() { domains.mail, domains.turnedOff = SidecarNetworkMailOff, true })
+		check("left", SidecarNetworkMailOn, false, SidecarMailHereOn, 2)
+		records.Start()
+		sidecarViewSettle()
+		if now := records.GetSnapshot(); !now.TurnedOff {
+			t.Fatalf("back on the page: %+v", now)
+		}
+		domains.checkWrites(t)
+	})
+}
+
 // While a device that was just allowed to receive waits for its key to be known, the switch says from when mail comes in.
 func TestMailRecordsSayWhenMailComesInHere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {

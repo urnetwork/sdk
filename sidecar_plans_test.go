@@ -128,6 +128,38 @@ func TestPlansPhoneReturnAddress(t *testing.T) {
 	}
 }
 
+// A computer's app that runs its core itself, as the Mac's does, has no daemon:
+// the core takes the page's answer on its own loopback. So the app only has to
+// open the page. Without that nothing is offered, nor on a phone without its
+// address, nor in a page.
+func TestPlansDesktopReturnsToItsOwnCore(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": true, "windows": true, "linux": true, "ios": false, "android": false, "js": false} {
+		if sidecarPlanLoopsBack(goos) != want {
+			t.Errorf("%s: %t", goos, !want)
+		}
+		if want && sidecarPlanAppScheme(goos) != "" {
+			t.Errorf("%s: the core refuses a computer's sign-in that names a scheme", goos)
+		}
+	}
+	owner := newTestEnrolledSidecar(t)
+	plans := owner.Plans()
+	plans.scheme, plans.loopsBack = sidecarPlanAppScheme("darwin"), sidecarPlanLoopsBack("darwin")
+	if plans.args.local == nil || plans.args.remote != nil {
+		t.Fatal("this app doesn't run its core itself")
+	}
+	if plans.canReturn() {
+		t.Fatal("an app that can open no page")
+	}
+	owner.SetConnectHost(&testPlansHost{})
+	if !plans.canReturn() {
+		t.Fatal("a computer's own core, whose app opens the page")
+	}
+	plans.scheme, plans.loopsBack = "", sidecarPlanLoopsBack("ios")
+	if plans.canReturn() {
+		t.Fatal("a phone without its address")
+	}
+}
+
 // Accepting the warning stands for a single attempt.
 func TestPlansGrokNoticeRequired(t *testing.T) {
 	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}

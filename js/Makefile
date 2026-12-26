@@ -157,13 +157,26 @@ build_sidecar_store_wasm: PROGRAM_TAGS := sidecar_page
 build_sidecar_store_wasm: PROGRAM_FLAGS := -inits 'github.com/urnetwork/sidecar=config_*,acl_*,bridge_statement*,!acl_compute_view.go'
 build_sidecar_store_wasm: PROGRAM_MAIN := ./cmd/sidecarstorewasm
 
+# sidecar-whole.wasm: the page's program with the storage service in it, which a browser runs in the place of
+# sidecar_page.wasm while its storage moves to a plan's hosted storage.
+build_sidecar_whole_wasm: PROGRAM := sidecar-whole
+build_sidecar_whole_wasm: PROGRAM_TAGS := sidecar_page,sidecar_page_whole
+build_sidecar_whole_wasm: PROGRAM_MAIN := ./cmd/sidecarwasm
+
 # sidecar-proof.wasm: the proof that lets a mail leave URnetwork. In quotes, by which a release finds an import path and
 # gives it its version (build's all/run.sh, go_edit_require_subpackages).
 build_sidecar_proof_wasm: PROGRAM := sidecar-proof
 build_sidecar_proof_wasm: PROGRAM_TAGS := smtpproof_part
 build_sidecar_proof_wasm: PROGRAM_MAIN := "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker"
 
-build_sidecar_store_wasm build_sidecar_proof_wasm:
+# sidecar-tuning.wasm: finds a model's best settings (sidecar's tuning/program.go). It needs nothing that the core's root
+# registers
+build_sidecar_tuning_wasm: PROGRAM := sidecar-tuning
+build_sidecar_tuning_wasm: PROGRAM_TAGS := sidecar_page
+build_sidecar_tuning_wasm: PROGRAM_FLAGS := -inits 'github.com/urnetwork/sidecar=!*'
+build_sidecar_tuning_wasm: PROGRAM_MAIN := ./cmd/sidecartuningwasm
+
+build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm:
 	set -e; \
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	mkdir -p "$(PROGRAM_DIRECTORY)"; \
@@ -210,7 +223,7 @@ build_checked: check_generated
 	npm ci && \
 	npm run build;
 
-.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm
+.PHONY: package check-package smoke publish generate_types generate_openapi check_openapi check_types generate_lag check_lag generate_views check_views generate_crypto_parity check_crypto_parity check_generated build_checked build_sidecar_wasm build_sidecar_page_wasm build_sidecar_store_wasm build_sidecar_proof_wasm build_sidecar_tuning_wasm build_sidecar_whole_wasm
 package: build
 	go -C ../packaging run . npm package
 check-package:

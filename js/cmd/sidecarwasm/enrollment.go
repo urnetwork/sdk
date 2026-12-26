@@ -74,6 +74,24 @@ func (self *pageNetwork) enroll(ctx context.Context, code string) error {
 	})
 }
 
+// Tells the core when the browser is online again, which the Worker hears for itself, until the Worker ends.
+func (self *pageNetwork) followConnection() {
+	worker := js.Global()
+	if worker.Get("addEventListener").Type() != js.TypeFunction {
+		return
+	}
+	online := js.FuncOf(func(js.Value, []js.Value) any {
+		go self.local.ConnectionReturned()
+		return nil
+	})
+	worker.Call("addEventListener", "online", online)
+	go func() {
+		<-self.ctx.Done()
+		worker.Call("removeEventListener", "online", online)
+		online.Release()
+	}()
+}
+
 // Whether the server told this browser's core that its network was deleted.
 func (self *pageNetwork) isDeleted() bool {
 	if self.local.Status().Reason == sidecar.SidecarReasonNetworkDeleted {
@@ -98,6 +116,8 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 		view.State = string(status.State)
 		return view
 	case self.local.NetworkId() == nil, status.State == sidecar.SidecarStateUnenrolled && status.Reason != "":
+		// the browser still holds what it had, where the network ended here while it was away
+		view.Expired = self.local.NetworkId() != nil && status.Reason == sidecar.SidecarReasonExpired
 		return view
 	}
 	view.State = "waiting"

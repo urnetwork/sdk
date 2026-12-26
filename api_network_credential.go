@@ -216,6 +216,9 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /network/members":              apiRouteAccessNetwork,
 	"POST /network/member-invite":       apiRouteAccessNetwork,
 	"POST /network/member-remove":       apiRouteAccessNetwork,
+	"POST /network/member-leave":        apiRouteAccessNetwork,
+	"POST /network/member-suspend":      apiRouteAccessNetwork,
+	"POST /network/member-restore":      apiRouteAccessNetwork,
 	"POST /network/idp":                 apiRouteAccessNetwork,
 	"POST /network/idp-secret":          apiRouteAccessNetwork,
 	"POST /network/idp-remove":          apiRouteAccessNetwork,
@@ -242,6 +245,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// either
 	"GET /network/team-settings": apiRouteAccessNetwork,
 	"GET /account/networks":      apiRouteAccessNetwork,
+	"GET /account/removal-teams": apiRouteAccessNetwork,
 	// a person's own sign-in, which every role may send (§7.5): the invitee's,
 	// which joins it to a team from an invite, and the caller's, which buys it
 	// a credential of another network it signs in to. The server takes no
@@ -411,6 +415,14 @@ func credentialMemberId(byJwt string) (connect.Id, bool) {
 		return connect.Id{}, false
 	}
 	return memberId, true
+}
+
+// credentialNamesTeam is whether a credential signs in a Team's member, without
+// verifying it: only those have a member_id. False says nothing: a Team's owner
+// may still hold the credential of the time before it was a Team.
+func credentialNamesTeam(byJwt string) bool {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	return ok && claims["member_id"] != nil
 }
 
 // sameNetworkOrUnknown is false only when both credentials name a network and
@@ -608,6 +620,9 @@ func (self *Api) getHttpPostRawWithAdmission(admit func(context.Context) error, 
 			result, requestErr = httpPostRaw(ctx, requestUrl, requestBodyBytes, byJwt)
 		}
 		noteCantReachApiResult(requestErr)
+		if requestErr == nil {
+			self.noteBalanceNews(http.MethodPost, requestUrl)
+		}
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
 			if self.rejectNetworkCredential(target, confirmedRejectionCause(requestErr)) {
 				requestErr = errors.Join(requestErr, self.GetCredentialPersistenceError())
@@ -653,6 +668,9 @@ func (self *Api) getHttpGetRawWithAdmission(admit func(context.Context) error, e
 			result, requestErr = httpGetRaw(ctx, requestUrl, byJwt)
 		}
 		noteCantReachApiResult(requestErr)
+		if requestErr == nil {
+			self.noteBalanceNews(http.MethodGet, requestUrl)
+		}
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
 			if self.rejectNetworkCredential(target, confirmedRejectionCause(requestErr)) {
 				requestErr = errors.Join(requestErr, self.GetCredentialPersistenceError())

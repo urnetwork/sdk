@@ -285,9 +285,9 @@ type sidecarSupportViewSource interface {
 	notice(ctx context.Context) (*SidecarDisclosureText, error)
 	openNotice(ctx context.Context, shown *SidecarDisclosureText) error
 	ackNotice(ctx context.Context, shown *SidecarDisclosureText) error
-	// the size of a file the app copied under root, with the files before it in
-	// the message
-	checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (int64, error)
+	// a file the app copied under root, with its size, and the files before it in the
+	// message
+	checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (SidecarSupportFile, error)
 	bundle(ctx context.Context, entry string) (*SidecarSupportBundle, error)
 	send(ctx context.Context, message *sidecarSupportOutgoing) (*sidecarSupportSent, error)
 	resend(ctx context.Context, clientRef string) (*sidecarSupportSent, error)
@@ -1203,7 +1203,7 @@ func (self *SidecarSupportViewController) Save() string {
 		PersonId: self.source.personId(),
 		Text:     self.typedNow(),
 		Entry:    state.replyEntry,
-		Files:    state.attached.files,
+		Files:    sidecarSupportKeptFiles(state.attached.files),
 		Checked:  state.attached.filesChecked,
 	}
 	if state.sending {
@@ -1336,13 +1336,28 @@ func (self *SidecarSupportViewController) changeSelection(change func(state *sid
 
 // One more file, which the app copied to path under the file root. It is checked
 // as it will be when it is sent, and joins the selection.
+//
+// ur.io's page has no file root: path is the name that file_put answered, and the file
+// is this message's from here on.
 func (self *SidecarSupportViewController) AddFile(name string, path string) {
+	drop := func() {
+		if source, ok := self.source.(sidecarPageCopySource); ok {
+			source.removeCopy(path)
+		}
+	}
+	if source, ok := self.source.(sidecarPageCopySource); ok {
+		source.claimCopy(path)
+	}
+	// also where the screen is closed already
+	context.AfterFunc(self.ctx, drop)
 	self.do(func() {
 		state := self.current()
 		if !state.attachOpen {
+			drop()
 			return
 		}
 		if self.settings.FileMaxCount <= len(state.selection.files)+state.checkingCount {
+			drop()
 			self.change(func(state *sidecarSupportViewState) {
 				state.selectionErrorId = SidecarSupportFileErrorLimit
 				state.selectionErrorName = ""
@@ -1357,9 +1372,9 @@ func (self *SidecarSupportViewController) AddFile(name string, path string) {
 			state.selectionErrorId = SidecarSupportFileErrorNone
 			state.selectionErrorName = ""
 		})
-		sidecarViewSend(self.sidecarView, &self.checks, func(ctx context.Context) (int64, error) {
+		sidecarViewSend(self.sidecarView, &self.checks, func(ctx context.Context) (SidecarSupportFile, error) {
 			return self.source.checkFile(ctx, root, self.current().selection.files, file)
-		}, func(byteCount int64, err error) {
+		}, func(checked SidecarSupportFile, err error) {
 			if selectionId != self.selectionId {
 				return
 			}
@@ -1370,8 +1385,7 @@ func (self *SidecarSupportViewController) AddFile(name string, path string) {
 					state.selectionErrorName = name
 					return
 				}
-				file.ByteCount = byteCount
-				state.selection.files = append(slices.Clone(state.selection.files), file)
+				state.selection.files = append(slices.Clone(state.selection.files), checked)
 				state.selection.filesChecked = true
 			})
 		})

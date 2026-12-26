@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -408,7 +409,31 @@ func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloud
 		machine.ConfidentialId = sidecar.CloudEnclaveMachine(record.Cloud, record.MachineType)
 		machine.TierId, machine.TierOff = sidecarModelTierIdOf(status.Tier), status.TierOff
 	}
+	if claim := status.Claim; claim != nil && status.Record == nil {
+		machine.StateId, machine.ErrorId, machine.IsUnchecked = SidecarCloudMachineFailed, SidecarCloudErrorUnchecked, true
+		machine.ByDeviceId, machine.ByTimeMillis, machine.ByDeviceRemoved = sidecarIdOfValue(claim.SidecarId).String(), claim.TimeMillis, claim.Removed
+		machine.ConsoleUrl = claim.ConsoleUrl
+		if record := claim.Record; record != nil {
+			machine.CloudId, machine.RegionId, machine.KindId = sidecarShownText(record.Cloud), sidecarShownText(record.Region), sidecarShownText(record.Kind)
+			if record.Resources != nil {
+				machine.AccountName = sidecarShownText(record.Resources.Account)
+			}
+		}
+	}
 	return machine
+}
+
+// Names the removed devices that wrote the unchecked ones of machines.
+func (self *sidecarCloudCoreSource) nameUnchecked(machines []*SidecarCloudMachine) {
+	if !slices.ContainsFunc(machines, func(machine *SidecarCloudMachine) bool { return machine.IsUnchecked }) {
+		return
+	}
+	names := (&sidecarNetworkMember{owner: self.owner}).deviceNames()
+	for _, machine := range machines {
+		if machine.IsUnchecked {
+			machine.ByDeviceName = names[machine.ByDeviceId]
+		}
+	}
 }
 
 // See sidecarCloudMachinesViewSource.
@@ -436,6 +461,7 @@ func (self *sidecarCloudCoreSource) machinesOf(ctx context.Context, unfinishedOn
 			machines = append(machines, sidecarCloudMachineOfStatus(status))
 		}
 	}
+	self.nameUnchecked(machines)
 	return machines, nil
 }
 
@@ -450,6 +476,17 @@ func (self *sidecarCloudCoreSource) machine(ctx context.Context, key string) (*S
 		return nil, &sidecarReadError{id: sidecar.CloudCodeInvalid}
 	}
 	status, err := setup.status(ctx, id)
+	if err != nil && sidecarCloudCodeOf(err) == SidecarCloudErrorUnchecked {
+		// it has no record to answer: the list alone says what is known of it
+		machines, err := self.machines(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if i := slices.IndexFunc(machines, func(machine *SidecarCloudMachine) bool { return machine.Key == key }); 0 <= i {
+			return machines[i], nil
+		}
+		return nil, &sidecarCloudRefusal{id: SidecarCloudErrorUnchecked}
+	}
 	if err != nil {
 		return nil, sidecarCloudRefusalOf(err)
 	}
@@ -497,4 +534,9 @@ func (self *sidecarCloudCoreSource) deleteRemoved(ctx context.Context, key strin
 	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
 		setup.DeleteRemoved(id, withStore, callback)
 	})
+}
+
+// See sidecarCloudMachinesViewSource.
+func (self *sidecarCloudCoreSource) forget(ctx context.Context, key string) error {
+	return self.actOn(ctx, key, (*SidecarCloudSetup).Forget)
 }

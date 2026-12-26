@@ -94,6 +94,14 @@ type SidecarComputeViewSnapshot struct {
 	ChargeList   *SidecarListWindow           `json:"charge_list"`
 	Charges      *SidecarComputeChargeRowList `json:"charge_rows"`
 
+	// The credits that were added: what changed of their rows since the version
+	// held.
+	CreditRead *SidecarReadState            `json:"credit_read"`
+	CreditList *SidecarListWindow           `json:"credit_list"`
+	Credits    *SidecarComputeCreditRowList `json:"credit_rows"`
+	// The question whether to give one back (OpenRefund). Never nil.
+	Refund *SidecarComputeRefund `json:"refund"`
+
 	// The web search terms. TermsVersion is AcceptTerms's, "" with no text.
 	TermsRead            *SidecarReadState `json:"terms_read"`
 	TermsVersion         string            `json:"terms_version"`
@@ -148,16 +156,18 @@ func (self *SidecarComputeViewController) GetSnapshot() *SidecarComputeViewSnaps
 	return self.GetSnapshotSince(0)
 }
 
-// What is shown, with ChargeList and Charges as what changed since the snapshot
-// with version, the one the app holds.
+// What is shown, with the charges and the credits as what changed since the
+// snapshot with version, the one the app holds.
 func (self *SidecarComputeViewController) GetSnapshotSince(version int64) *SidecarComputeViewSnapshot {
 	state, nowVersion, held := self.since(version)
 	snapshot := state.snapshot(nowVersion)
-	var heldWindow *sidecarWindow[SidecarComputeChargeRow]
+	var heldCharges *sidecarWindow[SidecarComputeChargeRow]
+	var heldCredits *sidecarWindow[SidecarComputeCreditRow]
 	if held != nil {
-		heldWindow = &held.charges
+		heldCharges, heldCredits = &held.charges, &held.credits
 	}
-	snapshot.ChargeList = sidecarListWindowOf(&state.charges, heldWindow, snapshot.Charges.Add)
+	snapshot.ChargeList = sidecarListWindowOf(&state.charges, heldCharges, snapshot.Charges.Add)
+	snapshot.CreditList = sidecarListWindowOf(&state.credits, heldCredits, snapshot.Credits.Add)
 	return snapshot
 }
 
@@ -170,6 +180,7 @@ func (self *sidecarComputeViewState) snapshot(version int64) *SidecarComputeView
 		Days: NewSidecarComputeSpendDayList(), Services: NewSidecarComputeServiceRowList(), Models: NewSidecarComputeSpendRowList(),
 		AgentRead: self.agentRead.snapshot(), Agents: NewSidecarComputeSpendRowList(),
 		ActivityRead: self.activityRead.snapshot(), Charges: NewSidecarComputeChargeRowList(),
+		CreditRead: self.creditRead.snapshot(), Credits: NewSidecarComputeCreditRowList(), Refund: self.refund(),
 		TermsRead: self.termsRead.snapshot(), AcceptState: self.acceptState, AcceptErrorId: self.acceptErrorId,
 		RedeemState: self.redeemState, RedeemErrorId: self.redeemErrorId,
 	}

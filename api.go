@@ -23,6 +23,8 @@ type Api struct {
 	credentialPersistenceError error
 	networkSessionsListeners   *connect.CallbackList[NetworkSessionsChangeListener]
 	clientInfo                 connect.ClientInfo
+	// when the compute balance is worth another read (api_balance_news.go)
+	balanceNews *apiBalanceNews
 	// the device's zone and languages the api sends with sign-up, sign-in
 	// and auth-client (api_mail_locale.go); guarded by mutex
 	mailTimeZone                   string
@@ -96,6 +98,8 @@ type Api struct {
 	selfRevokedSessionIds []connect.Id
 	// the network whose deletion this API asked for and saw confirmed
 	selfDeletedNetworkId *connect.Id
+	// has its own lock (api_sign_in_hold.go)
+	signInHold apiSignInHold
 
 	httpPostRaw            connect.HttpPostRawFunction
 	httpPostRawGeneration  uint64 // POST binding epoch, guarded by mutex
@@ -249,6 +253,7 @@ func newApi(
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
+		balanceNews:                     newApiBalanceNews(),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
@@ -410,8 +415,13 @@ func (self *Api) setRefreshedByJwt(previousByJwt string, byJwt string, expectedG
 // persistence/UI/process policy and run after every auth lock is released.
 // The rejected session signs out, so its network credential goes with it.
 // The cause (confirmedRejectionCause, or "" for a refusal in a result) is
-// recorded only for the current credential, before the listeners run.
+// recorded only for the current credential, before the listeners run. While the
+// sign-in's rejection is held back (api_sign_in_hold.go) it answers true, and the
+// end of the hold does it.
 func (self *Api) rejectByJwt(rejectedByJwt string, cause string, expectedGeneration ...uint64) bool {
+	if self.signInHold.keeps(&self.signInHold.client, func() { self.rejectByJwt(rejectedByJwt, cause, expectedGeneration...) }) {
+		return true
+	}
 	self.authMutationLock.Lock()
 	self.mutex.Lock()
 	if self.byJwt != rejectedByJwt ||
@@ -2427,6 +2437,10 @@ type SubscriptionBalanceResult struct {
 	// PaidWithoutSignIn - the network has no login method and holds something
 	// it paid for, so it is asked to add one.
 	PaidWithoutSignIn bool `json:"paid_without_sign_in,omitempty"`
+	// Team - the network is a Team, whose own plan takes the place of Pro:
+	// nothing offers it Pro (SubscriptionStateTracker.CanBuyPro). False from an
+	// older server.
+	Team bool `json:"team,omitempty"`
 
 	// ----- the onboarding plan fields (onboarding_api.go) -----
 	// PriceTier is the caller's regional price tier (an estimate unless the
@@ -4798,6 +4812,11 @@ type VerifyStorePurchaseResult struct {
 	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
 	// other answer, from the other verify endpoints, and from an older server.
 	InvoiceId string `json:"invoice_id,omitempty"`
+	// Beside wrong_network, for a compute or a Team purchase: the network it
+	// belongs to was credited for it, so the app can finish with the store.
+	// False while only the store knows of the payment, on every other answer,
+	// and from an older server.
+	Held bool `json:"held,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0

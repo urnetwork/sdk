@@ -281,10 +281,12 @@ type sidecarTeamState struct {
 	MembersMore bool                 `json:"members_more,omitempty"`
 	// The members the verified config holds that the server no longer lists: denials whose MemberRevoke no device has
 	// signed, so members still encrypt to their devices. Read only where the whole member list fit one page.
-	RemovalsOwed []*Id                     `json:"removals_owed,omitempty"`
-	Devices      []*sidecarTeamDevice      `json:"devices"`
-	AuthKeys     []*sidecarTeamAuthKey     `json:"auth_keys"`
-	OauthClients []*sidecarTeamOauthClient `json:"oauth_clients"`
+	RemovalsOwed []*Id `json:"removals_owed,omitempty"`
+	// How the team's admins stand, a SidecarTeamAdmins* value, empty for a team that can lose one of them.
+	AdminsStanding string                    `json:"admins_standing,omitempty"`
+	Devices        []*sidecarTeamDevice      `json:"devices"`
+	AuthKeys       []*sidecarTeamAuthKey     `json:"auth_keys"`
+	OauthClients   []*sidecarTeamOauthClient `json:"oauth_clients"`
 	// The team's IdPs as GET /network/team-settings reads them, or the IdP this session added where that is not read.
 	Idp *sidecarTeamIdp `json:"idp,omitempty"`
 	// The members whose access ended with an IdP that the team removed since, from the settings read alone;
@@ -321,6 +323,10 @@ type sidecarTeamMember struct {
 	Pending bool `json:"pending,omitempty"`
 	// The member joined while every paid seat was taken, and waits for one: nothing an admin's device admits.
 	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
+	// Their access was ended and can be given back (§7.10), and whether it is the IdP's end of the membership, which
+	// waits: nothing an admin's device admits either.
+	Suspended    bool `json:"suspended,omitempty"`
+	RemovalWaits bool `json:"removal_waits,omitempty"`
 	// §7.6: without SCIM, the member's access ends here unless the IdP signs it in again; 0 for none.
 	ReauthDeadlineMillis int64 `json:"reauth_deadline_millis,omitempty"`
 	// The person's own membership.
@@ -1060,6 +1066,7 @@ func (self *SidecarTeam) readRoles(state *sidecarTeamState, members *sidecarTeam
 	signed, signedOk := self.core.signedMembers()
 	if members != nil {
 		state.MembersMore = members.More
+		state.AdminsStanding = members.AdminsStanding
 		serverMemberIds := []sidecarTeamId{}
 		var signedRole func(sidecarTeamId) (string, bool)
 		if signedOk {
@@ -1105,6 +1112,8 @@ func (self *SidecarTeam) get(ctx context.Context, route func(ctx context.Context
 type sidecarTeamMembersPage struct {
 	Members []*sidecarTeamServerMember `json:"members"`
 	More    bool                       `json:"more,omitempty"`
+	// A SidecarTeamAdmins* value on the first page, empty for a team that can lose an admin.
+	AdminsStanding string `json:"admins_standing,omitempty"`
 }
 
 // One member on the server's wire. The viewer is established locally.
@@ -1116,6 +1125,8 @@ type sidecarTeamServerMember struct {
 	// The member reaches nothing yet: no admin admitted it, or it waits for a seat.
 	Pending        bool       `json:"pending,omitempty"`
 	WaitingForSeat bool       `json:"waiting_for_seat,omitempty"`
+	Suspended      bool       `json:"suspended,omitempty"`
+	RemovalWaits   bool       `json:"removal_waits,omitempty"`
 	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
 }
 
@@ -1126,7 +1137,8 @@ func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRo
 	}
 	bound := &sidecarTeamMember{
 		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role,
-		Pending: member.Pending && !member.WaitingForSeat, WaitingForSeat: member.WaitingForSeat,
+		Pending: member.Pending && !member.WaitingForSeat && !member.Suspended, WaitingForSeat: member.WaitingForSeat,
+		Suspended: member.Suspended, RemovalWaits: member.RemovalWaits,
 		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
 	}
 	if member.Email != nil {

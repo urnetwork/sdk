@@ -4,6 +4,8 @@
 //	list     every function by its address, which reads the table that packwasm makes smaller, and at some addresses in it
 //	         the calls that were inlined there
 //	stacks   the stacks of goroutines that wait, and of calls that panicked
+//	grow     stacks that grow from their first few KiB to some hundred, with a deferred call in each function: a panic from
+//	         the bottom that one in the middle recovers, a collection there, and the calls that runtime.Callers finds
 //	wrapper  the panic of a value's method that is called with a nil pointer, whose text comes from the function's name
 //	crash    it ends in a panic
 package main
@@ -38,6 +40,8 @@ func main() {
 		list(out)
 	case "stacks":
 		stacks(out)
+	case "grow":
+		grow(out)
 	case "wrapper":
 		var value *named.Value
 		fmt.Fprintln(out, panicked(func() { get(value) }))
@@ -122,6 +126,79 @@ func stacks(out *bufio.Writer) {
 	fmt.Fprintln(out, panicked(func() {
 		sort.Slice(goroutines, func(i int, j int) bool { panic("in a comparison") })
 	}))
+}
+
+const (
+	// a browser's own stack holds a frame for each call too
+	growDepth    = 3000
+	recoverDepth = 1200
+)
+
+func grow(out *bufio.Writer) {
+	growths := make([]string, 4)
+	waiting := sync.WaitGroup{}
+	for i := range growths {
+		waiting.Add(1)
+		go func() {
+			defer waiting.Done()
+			state := &growth{}
+			held := growTo(growDepth+i, state)
+			growths[i] = fmt.Sprintf("held %d, deferred %d, recovered %q\n%s", held, state.deferredCount, state.recovered, state.calls)
+		}()
+	}
+	waiting.Wait()
+	for _, growth := range growths {
+		fmt.Fprintln(out, growth)
+	}
+}
+
+type growth struct {
+	deferredCount int
+	recovered     string
+	calls         string
+}
+
+// How many of the functions from depth on still held their own values as they returned.
+func growTo(depth int, state *growth) (held int) {
+	values := [8]*int{}
+	for i := range values {
+		values[i] = new(int)
+		*values[i] = depth * i
+	}
+	defer func() {
+		state.deferredCount += 1
+		if depth == recoverDepth {
+			state.recovered = fmt.Sprint(recover())
+		}
+		for i, value := range values {
+			if *value != depth*i {
+				return
+			}
+		}
+		held += 1
+	}()
+	if depth == 0 {
+		runtime.GC()
+		state.calls = calls()
+		panic("at the bottom")
+	}
+	return growTo(depth-1, state)
+}
+
+// Two calls that Go puts into their caller, which runtime.Callers names nevertheless.
+func calls() string { return callsWithin() }
+
+func callsWithin() string {
+	addresses := make([]uintptr, 5)
+	frames := runtime.CallersFrames(addresses[:runtime.Callers(1, addresses)])
+	text := strings.Builder{}
+	for {
+		frame, more := frames.Next()
+		fmt.Fprintf(&text, "called from %s\n", frame.Function)
+		if !more {
+			return text.String()
+		}
+	}
 }
 
 func wait(waiting *sync.WaitGroup, release chan struct{}) {

@@ -4,7 +4,7 @@ package sdk
 
 // sidecar_storage_move_served.go -- another device's part of a move to a plan's
 // hosted storage, as our servers have it. An app shows it where it has no part of its
-// own, and ur.io always: a browser moves nothing.
+// own, and so does ur.io.
 
 import (
 	"context"
@@ -87,8 +87,8 @@ func defaultSidecarStorageMoveServedSettings() *sidecarStorageMoveServedSettings
 	}
 }
 
-// A browser's source of the move's page: what our servers know of it. A browser moves
-// nothing, so what would be done on the device that does the moving is unavailable.
+// The move's page for whoever moves nothing here: what our servers know of it. What would be
+// done on the device that does the moving is unavailable.
 // Safe for concurrent use.
 type sidecarStorageMoveServedSource struct {
 	read func(ctx context.Context) (*sidecarServedMoves, error)
@@ -217,7 +217,7 @@ func (self *sidecarStorageMoveServedSource) look(ctx context.Context) (*SidecarM
 	offer.Source, offer.Driver = SidecarStorageStoreNetwork, false
 	offer.Blocked, offer.BlockedName = SidecarStorageMoveBlockedDevice, served.LogDeviceName
 	if self.holds() {
-		// our servers would name another device, or this browser, which moves nothing
+		// our servers would name another device, or this browser, whose storage may not go
 		offer.Blocked, offer.BlockedName = SidecarStorageMoveBlockedRefused, ""
 	}
 	return offer, nil

@@ -21,6 +21,8 @@ package sdk
 //	POST /network/member-invite-accept   teamInviteAccept
 //	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
+//	POST /network/member-suspend         teamMemberSuspend
+//	POST /network/member-restore         teamMemberRestore
 //	GET  /network/auth-keys              teamAuthKeys
 //	POST /network/auth-keys              teamAuthKeyCreate
 //	POST /network/auth-key-revoke        teamAuthKeyRevoke
@@ -254,6 +256,16 @@ func (self *Api) teamInviteJoins(ctx context.Context, after string, session *api
 // POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.
 func (self *Api) teamMemberRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-remove", self.apiUrl), requestBody)
+}
+
+// POST /network/member-suspend {member_id}: the member's access ends at once and the membership stays.
+func (self *Api) teamMemberSuspend(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-suspend", self.apiUrl), requestBody)
+}
+
+// POST /network/member-restore {member_id}: a suspended member's access back.
+func (self *Api) teamMemberRestore(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-restore", self.apiUrl), requestBody)
 }
 
 // GET /network/auth-keys: the network's unexpired auth keys the caller may list, without their secrets.

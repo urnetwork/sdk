@@ -73,6 +73,8 @@ func sidecarDevicesOf(memberDevices []sidecar.MemberDevice) []*SidecarDevice {
 			RevokeReason:     memberDevice.RevokeReason,
 			AdmittedMillis:   sidecarMillisOf(memberDevice.AdmittedAt),
 			LastChangeMillis: sidecarMillisOf(memberDevice.LastChange),
+
+			KeepsFilesFromMillis: sidecarMillisOf(memberDevice.KeepsFilesFrom),
 		})
 	}
 	return devices

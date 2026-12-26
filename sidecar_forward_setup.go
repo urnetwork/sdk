@@ -18,6 +18,9 @@
 //	          Android, DeviceRemote over the device RPC to the Apple extensions): a role that has none since its start,
 //	          as after a restart before the app enrolls again, runs nothing, since no other bound call names the device
 //	          (DESIGN-DETAILS 4.7: setup has no other app-facing API; question sdk-m8-04-setup-device-at-start)
+//	names     the zones of the network's private names, which the component may not read at api, once the core knows
+//	          them, at each change, and after each hand-off (Sidecar.FollowBridgeNameZones; §12.9;
+//	          device_sidecar_channel_names.go): on the local backend, where the core and the device both answer it
 //	community on a Community network, at each witness and before it, the core's pages from its store to the component
 //	          (Sidecar.HandForwardingCommunity; device_sidecar_channel_community.go; STORAGE-814 T62, D-SDK-35), where
 //	          the core and the device both answer it: what the component lacks of the log, its bases' rows and heads,
@@ -65,6 +68,13 @@ type sidecarForwardingCommunityCore interface {
 
 var _ sidecarForwardingCommunityCore = (*sidecar.Sidecar)(nil)
 
+// What the private names' hand-over asks of the core, where it answers it: *sidecar.Sidecar, or a test's.
+type sidecarForwardingNameZonesCore interface {
+	FollowBridgeNameZones(ctx context.Context, settings *sidecar.BridgeNameZonesSettings, set func(names *sidecar.BridgeNameZones)) func()
+}
+
+var _ sidecarForwardingNameZonesCore = (*sidecar.Sidecar)(nil)
+
 // What the setup run is held to.
 type sidecarForwardingSetupSettings struct {
 	// The bound of one setup, its Delegation's landing and F's mint included: 3 min.
@@ -107,6 +117,13 @@ type sidecarForwarding struct {
 	pendingHandOff *bridge.ForwardingHandOff
 	// wakes the witness loop at once: a head_alarm the core raised
 	wake chan struct{}
+	// the private names' zones as the core last told them, nil before, and the ones of them the component took since its
+	// last hand-off, nil for none
+	nameZones     *sidecar.BridgeNameZones
+	sentNameZones *sidecar.BridgeNameZones
+
+	// one hand-over of the private names' zones at a time, so none overtakes a newer one; taken before stateLock
+	nameZonesLock sync.Mutex
 }
 
 // The witness loop's wake on the Sidecar's events: a head_alarm, which may be a fork the core found, sends the witness
@@ -137,6 +154,8 @@ func (self *sidecarForwarding) deliver(device deviceForwardingChannel, handOff *
 	switch {
 	case err == nil:
 		self.pendingHandOff = nil
+		// a component set up again may have lost what it kept
+		self.sentNameZones = nil
 	case errors.Is(err, errDeviceForwardingUnreachable), errors.Is(err, errDeviceForwardingDirectoryBusy):
 		self.pendingHandOff = handOff
 	default:
@@ -194,6 +213,7 @@ func (self *Sidecar) SetForwardingDevice(device Device) {
 	if channel != forwarding.device {
 		forwarding.pendingHandOff = nil
 		forwarding.sentOnce = false
+		forwarding.sentNameZones = nil
 		forwarding.device = channel
 	}
 	if forwarding.cancel == nil {
@@ -278,7 +298,11 @@ func (self *Sidecar) runForwardingSetup(confirmed bool) error {
 		}
 		return err
 	}
-	return forwarding.deliver(device, handOff)
+	if err := forwarding.deliver(device, handOff); err != nil {
+		return err
+	}
+	self.sendForwardingNameZones()
+	return nil
 }
 
 // The remote backend's run: the daemon says what is due in its witness, runs the setup, and the app relays the
@@ -349,8 +373,18 @@ func (self *Sidecar) runForwardingWitness(ctx context.Context) {
 		remove := self.events.addListener(&sidecarForwardingWitnessWake{wake: forwarding.wake})
 		defer remove()
 	}
+	var unfollow func()
+	defer func() {
+		if unfollow != nil {
+			unfollow()
+		}
+	}()
 	for {
 		self.sendForwardingWitness(ctx)
+		if unfollow == nil {
+			unfollow = self.followForwardingNameZones(ctx)
+		}
+		self.sendForwardingNameZones()
 		select {
 		case <-ctx.Done():
 			return
@@ -428,6 +462,71 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	}
 	forwarding.stateLock.Unlock()
 	return true
+}
+
+// Follows the private names' zones in the core and hands each change to the component, once the core knows its network:
+// what ends that, nil while there is nothing to follow.
+func (self *Sidecar) followForwardingNameZones(ctx context.Context) func() {
+	_, core, err := self.forwardingNetwork()
+	if err != nil {
+		return nil
+	}
+	named, ok := core.(sidecarForwardingNameZonesCore)
+	if !ok {
+		return nil
+	}
+	forwarding := self.forwardingState()
+	return named.FollowBridgeNameZones(ctx, nil, func(names *sidecar.BridgeNameZones) {
+		forwarding.stateLock.Lock()
+		forwarding.nameZones = names
+		forwarding.stateLock.Unlock()
+		self.sendForwardingNameZones()
+	})
+}
+
+// Hands the component the private names' zones it has not taken yet. One that can't take them now, unreachable or not
+// set up, is asked again after its hand-off and at each witness.
+func (self *Sidecar) sendForwardingNameZones() {
+	forwarding := self.forwardingState()
+	forwarding.nameZonesLock.Lock()
+	defer forwarding.nameZonesLock.Unlock()
+	forwarding.stateLock.Lock()
+	names, sent, stopped := forwarding.nameZones, forwarding.sentNameZones, forwarding.stopped
+	device := forwarding.device
+	forwarding.stateLock.Unlock()
+	channel, ok := device.(deviceForwardingNameZonesChannel)
+	if !ok || stopped || names == nil || names == sent {
+		return
+	}
+	networkId, _, err := self.forwardingNetwork()
+	if err != nil {
+		return
+	}
+	if err := channel.forwardingNameZones(deviceRemoteForwardingNameZonesOf(connect.Id(networkId), names)); err != nil {
+		return
+	}
+	forwarding.stateLock.Lock()
+	defer forwarding.stateLock.Unlock()
+	if forwarding.device == device {
+		forwarding.sentNameZones = names
+	}
+}
+
+// names as the device channel carries them. A network that publishes more labels than the bound holds is handed the first
+// of them: a client name equal to one left out then answers its device, on this phone alone.
+func deviceRemoteForwardingNameZonesOf(networkId connect.Id, names *sidecar.BridgeNameZones) *DeviceRemoteForwardingNameZones {
+	carried := &DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: names.Zones, PublishedNamesKnown: names.PublishedNames != nil}
+	byteCount := 0
+	for _, zone := range names.Zones {
+		byteCount += len(zone)
+	}
+	for _, name := range names.PublishedNames {
+		if byteCount += len(name); deviceForwardNameZonesMaxByteCount < byteCount {
+			break
+		}
+		carried.PublishedNames = append(carried.PublishedNames, name)
+	}
+	return carried
 }
 
 // One run of the Community hand-off (the file's community row): the core's pages to device's component for networkId,

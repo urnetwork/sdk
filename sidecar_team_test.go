@@ -1184,6 +1184,48 @@ func TestSidecarTeamRemoveMemberRefusedSignsNothing(t *testing.T) {
 	connect.AssertEqual(t, len(core.taken()), 0)
 }
 
+// A removal that waits says so with the way to end the access at once, and signs nothing; that end and its return are
+// one request each, and need no core.
+func TestSidecarTeamRemovalThatWaitsOffersTheEndOfTheAccess(t *testing.T) {
+	server := newTeamTestServer()
+	server.set("POST /network/member-remove", 0, `{"error":{"code":"admins_unsigned","message":"sign first","can_suspend":true,"unsigned_member_ids":["`+teamTestOwedMemberId+`"]}}`)
+	server.set("POST /network/member-suspend", 0, `{"member_id":"`+teamTestOtherMemberId+`","suspended":true}`)
+	server.set("POST /network/member-restore", 0, `{"suspended":false,"error":{"message":"Only the team's Owners."}}`)
+	core := &testTeamCore{revocation: &sidecarTeamRevocation{EntryVersion: 1}}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+
+	answer := teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], SidecarTeamErrorAdminsUnsigned)
+	connect.AssertEqual(t, answer["can_suspend"], true)
+	connect.AssertEqual(t, answer["unsigned_member_ids"], []any{teamTestOwedMemberId})
+	connect.AssertEqual(t, answer["denied"], nil)
+
+	answer = teamTestAnswerOf(t)(team.SuspendMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["suspended"], true)
+	answer = teamTestAnswerOf(t)(team.RestoreMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRefused)
+	connect.AssertEqual(t, teamTestRoutes(server.take()), []string{"POST /network/member-remove", "POST /network/member-suspend", "POST /network/member-restore"})
+	connect.AssertEqual(t, len(core.taken()), 0)
+	answer = teamTestAnswerOf(t)(team.SuspendMember(`{}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, len(server.take()), 0)
+}
+
+// A suspended person is not one who waits for an admin, and the first page's standing is the state's.
+func TestSidecarTeamStateTellsASuspendedMember(t *testing.T) {
+	member := &sidecarTeamServerMember{}
+	if err := json.Unmarshal([]byte(`{"member_id":"`+teamTestOtherMemberId+`","email":"a@example.invalid","role":"admin","pending":true,"suspended":true,"removal_waits":true}`), member); err != nil {
+		t.Fatal(err)
+	}
+	row := sidecarTeamMemberOf(member, nil, func(sidecar.Id) (string, bool) { return "", false })
+	if row == nil || row.Pending || !row.Suspended || !row.RemovalWaits {
+		t.Fatalf("the row: %+v", row)
+	}
+}
+
 // A member that the config holds is removed only by a plan that the person was shown: without one the server isn't
 // asked to deny them.
 func TestSidecarTeamRemoveMemberNamesThePlanThatWasShown(t *testing.T) {

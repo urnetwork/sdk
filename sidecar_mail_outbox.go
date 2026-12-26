@@ -198,6 +198,12 @@ type sidecarMailDraftSource interface {
 	// errSidecarMailDraftErased where it answers an erased message, and another
 	// error where it could not be kept.
 	keepDraft(ctx context.Context, send *sidecarMailSend) error
+	sidecarMailDropSource
+}
+
+// Where a source has something of a message that is let go of. One that keeps no
+// draft may have its files still.
+type sidecarMailDropSource interface {
 	dropDraft(ctx context.Context, key string) error
 }
 
@@ -685,7 +691,7 @@ func (self *sidecarMailOutbox) letGo(key string) {
 	delete(self.keptSends, key)
 	delete(self.filed, key)
 	self.dropped[key] = true
-	source, ok := self.source.(sidecarMailDraftSource)
+	source, ok := self.source.(sidecarMailDropSource)
 	if !ok {
 		return
 	}

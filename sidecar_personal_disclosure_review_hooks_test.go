@@ -34,9 +34,11 @@ func (self *testPersonalDisclosureBackend) SyncDirectory(path string) error {
 func installTestPersonalDisclosurePolicy(t *testing.T, core *sidecar.Sidecar, id string) {
 	t.Helper()
 	now := time.Now()
+	roots, tcb := newTestComputePolicyFloors(t)
 	build, err := sidecar.NewComputePolicyBuilder(nil).Build(&sidecar.ComputePolicyBuildArgs{
 		Version: 3, SignedAt: now,
 		Changes: &sidecar.ComputePolicyChangeSet{
+			Roots: roots, Tcb: tcb,
 			Disclosures: []*sidecar.ComputePolicyDisclosureChange{{
 				Change: sidecar.ComputePolicyDisclosureFact,
 				Disclosure: &sidecar.ComputePolicyDisclosure{

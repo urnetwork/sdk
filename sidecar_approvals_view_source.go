@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -170,7 +171,16 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected)), nil
+	if card.accessHours != 0 {
+		given := *item
+		given.accessUntilMillis = sidecarAccessUntil(card.accessHours, time.Now())
+		item = &given
+	}
+	answer := sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected))
+	if answer.outcomeId == SidecarApprovalsOutcomeLosesFiles && item.ApprovalId != nil && item.SidecarId != nil {
+		answer.alarmId, answer.deviceKey = item.ApprovalId.String(), item.SidecarId.String()
+	}
+	return answer, nil
 }
 
 func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
@@ -184,8 +194,12 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		switch result.Code {
 		case SidecarCodeApprovalUnknown, SidecarCodeApprovalChanged, SidecarCodeApprovalDecided:
 			outcomeId = SidecarApprovalsOutcomeChanged
+		case SidecarCodeApprovalRetired:
+			outcomeId = SidecarApprovalsOutcomeEnded
 		case SidecarCodeRevokeCancelled:
 			outcomeId = SidecarApprovalsOutcomePresence
+		case SidecarCodeRevokeLosesFiles:
+			outcomeId = SidecarApprovalsOutcomeLosesFiles
 		case SidecarCodeApprovalNotEligible, SidecarCodeApprovalAuthority:
 			outcomeId = SidecarApprovalsOutcomeNotHere
 		case SidecarCodeUnavailable:
@@ -281,6 +295,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		UseCount:      item.Uses,
 		Template:      item.Template,
 		RefusedText:   sidecarShownText(item.Refused),
+		Retired:       item.Retired,
 		Fields:        NewSidecarApprovalFieldList(),
 		SupportFields: NewSidecarApprovalFieldList(),
 		Reasons:       NewSidecarApprovalNoteList(),
@@ -358,26 +373,29 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 	case len(request.SocketToken) != 0:
 		target += " " + hex.EncodeToString(request.SocketToken)
 	}
-	self.addField(SidecarApprovalFieldTarget, target)
-	self.addField(SidecarApprovalFieldAccess, request.Access)
+	facts := &sidecarApprovalAccessFacts{
+		targetText: target, subjectText: sidecarApprovalIdText(request.SubjectId), filedById: request.FiledBy, tainted: request.Tainted,
+	}
 	if request.TcpPorts != nil {
-		ports := []string{}
 		for _, port := range request.TcpPorts.getAll() {
-			ports = append(ports, strconv.Itoa(port))
+			facts.ports = append(facts.ports, strconv.Itoa(port))
 		}
-		self.addField(SidecarApprovalFieldPorts, strings.Join(ports, ", "))
-	}
-	self.addField(SidecarApprovalFieldFor, sidecarApprovalIdText(request.SubjectId))
-	self.addField(SidecarApprovalFieldFiledBy, request.FiledBy)
-	if request.GrantExpiresMillis != 0 {
-		self.addField(SidecarApprovalFieldUntil, strconv.FormatInt(request.GrantExpiresMillis, 10))
-	}
-	if request.Tainted {
-		self.addField(SidecarApprovalFieldTainted, "true")
 	}
 	if request.UntrustedText != nil {
 		for _, field := range request.UntrustedText.getAll() {
-			self.addField(SidecarApprovalFieldReason, field.Value)
+			facts.reasons = append(facts.reasons, field.Value)
 		}
 	}
+	self.showAccess(&SidecarApprovalAccess{
+		PersonName:          sidecarViewLine(request.RequesterName),
+		DeviceName:          sidecarViewLine(request.RequesterDeviceName),
+		TargetKindId:        request.TargetKind,
+		ProjectName:         sidecarViewLine(request.RepoName),
+		AccessId:            request.Access,
+		OneDevice:           !request.SubjectIsMember,
+		AskedUntilMillis:    request.GrantExpiresMillis,
+		Replaces:            request.StandingAccess != "",
+		ReplacesAccessId:    request.StandingAccess,
+		ReplacesUntilMillis: request.StandingUntilMillis,
+	}, facts)
 }
