@@ -96,6 +96,8 @@ type ViewControllerManager interface {
 
 	OpenPlanChangeViewController() *PlanChangeViewController
 
+	OpenTrialQuestionViewController() *TrialQuestionViewController
+
 	// Deprecated: use the split client/provider entry points below.
 	OpenContractDetailsViewController() *ContractDetailsViewController
 	OpenClientContractDetailsViewController() *ContractDetailsViewController
@@ -338,6 +340,14 @@ func (self *viewControllerManager) OpenCryptoInvoiceViewController() *CryptoInvo
 // Owned by this manager until closed.
 func (self *viewControllerManager) OpenPlanChangeViewController() *PlanChangeViewController {
 	vc := newPlanChangeViewController(self.ctx, self.device.GetApi())
+	self.openViewController(vc)
+	return vc
+}
+
+// Opens the controller of the question after a free trial that didn't start.
+// Owned by this manager until closed.
+func (self *viewControllerManager) OpenTrialQuestionViewController() *TrialQuestionViewController {
+	vc := newTrialQuestionViewController(self.ctx, self.device.GetApi())
 	self.openViewController(vc)
 	return vc
 }

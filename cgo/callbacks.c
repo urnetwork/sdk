@@ -673,6 +673,14 @@ void urnet_invoke_onboarding_offer_issue(urnet_onboarding_offer_issue_cb cb, voi
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_optimize(urnet_optimize_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_optimize_status_change(urnet_optimize_status_change_cb cb, void* user_data, const char* status_json) {
+	cb(user_data, status_json);
+}
+
 void urnet_invoke_packet_stats_change(urnet_packet_stats_change_cb cb, void* user_data, const char* packet_stats_json) {
 	cb(user_data, packet_stats_json);
 }
@@ -1101,6 +1109,10 @@ void urnet_invoke_stripe_prices(urnet_stripe_prices_cb cb, void* user_data, cons
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_stripe_trial_answer(urnet_stripe_trial_answer_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_subprotocol(urnet_subprotocol_cb cb, void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len) {
 	cb(user_data, subprotocol_id, source_client_id, message_bytes, message_bytes_len);
 }
@@ -1167,6 +1179,10 @@ void urnet_invoke_transport_settings_change(urnet_transport_settings_change_cb c
 
 void urnet_invoke_transport_status_change(urnet_transport_status_change_cb cb, void* user_data, const char* transport_status_json) {
 	cb(user_data, transport_status_json);
+}
+
+void urnet_invoke_trial_question(urnet_trial_question_cb cb, void* user_data) {
+	cb(user_data);
 }
 
 void urnet_invoke_tunnel_change(urnet_tunnel_change_cb cb, void* user_data, bool tunnel_started) {

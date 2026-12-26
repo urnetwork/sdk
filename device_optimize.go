@@ -1,10 +1,10 @@
 package sdk
 
 // device_optimize.go -- Optimize: one tap, or a new window by itself, tests
-// the connected providers and replaces the slow ones and those that do not
-// support the speed test (owner, 2026-12-26: "the optimize button should run
-// the speed test and remove slow providers in one tap", and "the first connect
-// is a key moment for us to start with a high quality connection").
+// the connected providers and replaces the slow ones (owner, 2026-12-26: "the
+// optimize button should run the speed test and remove slow providers in one
+// tap", and "the first connect is a key moment for us to start with a high
+// quality connection").
 //
 // It lives in the device (DeviceLocal), so it also runs with no screen open: a
 // connection made from a tray, a widget or a shortcut. The apps draw what
@@ -32,9 +32,11 @@ package sdk
 //     download would have read then changes no verdict. When the day has no
 //     data left for a test of every exit, the run asks for pings only and
 //     removes only exits that do not answer.
-//   - An exit goes when it does not work, does not support the test, or is slow
-//     by the shared rules (provider_speed_rules.go) and not fast by itself
-//     (optimizeFastLatencyMillis, optimizeFastBytesPerSecond).
+//   - An exit goes when it does not work, or is slow by the shared rules
+//     (provider_speed_rules.go) and not fast by itself
+//     (optimizeFastLatencyMillis, optimizeFastBytesPerSecond). One that does
+//     not serve the test has no speed to judge, which says nothing of how fast
+//     it is, so its latency alone decides (optimizeSlow).
 //   - At most MaxRemoveFraction of the tested exits go, the worst first, and
 //     never below the connection's fewest providers. In a window of two one may
 //     go while the other has just been measured as fast by itself.
@@ -51,7 +53,9 @@ package sdk
 //   - Short of memory, as beside the limit of the iOS packet tunnel, an
 //     automatic run ends. A tap's goes on one small step at a time, and stands
 //     still while there is no memory for the next
-//     (device_local_speed_memory.go).
+//     (device_local_speed_memory.go). Its downloads are then as small as the
+//     automatic run's, and from the first of them on it compares speeds as
+//     that does.
 //   - A pass that proved nothing, as on a slow or broken link of the device's
 //     own, removes nothing.
 
@@ -162,15 +166,9 @@ type optimizeSettings struct {
 	// The longest a run takes.
 	AutomaticTimeout time.Duration
 	TapTimeout       time.Duration
-	// The pings of a tap's run while memory is low
+	// The steps of a tap's run while memory is low
 	// (device_local_speed_memory.go).
-	LowPingSettings *connect.ExitMeasureSettings
-	// While memory is low, a tap's run starts no step this long before its end,
-	// so that the last one is over in time and the run ends with what it
-	// measured. A second try takes at most 12 s, 6 to connect and 6 to read.
-	LastStepTimeout time.Duration
-	// Its last round of pings is given up this long before its end.
-	EndMargin time.Duration
+	StepGateSettings *speedStepGateSettings
 	// How long the result shows.
 	DoneDuration time.Duration
 	// How often a run is looked at.
@@ -182,11 +180,6 @@ func defaultOptimizeSettings() *optimizeSettings {
 	// a few new exits beside one known to be fast: each stands for itself
 	shortProofSettings.MaxFailedFraction = 0
 	shortProofSettings.SlowLinkExitCount = 0
-	automaticDownloadSettings := defaultSpeedDownloadSettings()
-	automaticDownloadSettings.ByteCount = optimizeAutomaticExitByteCount
-	automaticDownloadSettings.ReadDuration = 1500 * time.Millisecond
-	automaticDownloadSettings.Timeout = 6 * time.Second
-	automaticDownloadSettings.Meter = defaultSpeedMeterSettings()
 	// the Advanced editor's download, that also tells of a pause
 	tapDownloadSettings := defaultSpeedDownloadSettings()
 	tapDownloadSettings.Meter = defaultSpeedMeterSettings()
@@ -208,7 +201,7 @@ func defaultOptimizeSettings() *optimizeSettings {
 		RunByteCount:              optimizeAutomaticRunByteCount,
 		DayByteCount:              optimizeAutomaticDayByteCount,
 		TestedAge:                 1 * time.Hour,
-		AutomaticDownloadSettings: automaticDownloadSettings,
+		AutomaticDownloadSettings: defaultSmallSpeedDownloadSettings(),
 		TapDownloadSettings:       tapDownloadSettings,
 		ProofSettings:             defaultSpeedProofSettings(),
 		ShortProofSettings:        shortProofSettings,
@@ -216,15 +209,9 @@ func defaultOptimizeSettings() *optimizeSettings {
 		ReplaceTimeout:            15 * time.Second,
 		AutomaticTimeout:          60 * time.Second,
 		TapTimeout:                120 * time.Second,
-		LowPingSettings: &connect.ExitMeasureSettings{
-			SampleCount:   3,
-			SampleTimeout: 3 * time.Second,
-			Concurrency:   1,
-		},
-		LastStepTimeout: 15 * time.Second,
-		EndMargin:       2 * time.Second,
-		DoneDuration:    6 * time.Second,
-		PollInterval:    250 * time.Millisecond,
+		StepGateSettings:          defaultSpeedStepGateSettings(),
+		DoneDuration:              6 * time.Second,
+		PollInterval:              250 * time.Millisecond,
 	}
 }
 
@@ -424,8 +411,10 @@ type optimizeRun struct {
 	automatic bool
 	startTime time.Time
 	release   func()
-	// a tap's run that was short of memory: some of its downloads are small
+	// a tap's run that was short of memory
 	lowMemory bool
+	// some of its downloads were small (takeMeasures)
+	smallDownloads bool
 	// the running or latest pass
 	passRunId int64
 	progress  float64
@@ -826,20 +815,14 @@ func (self *optimizeCore) startPass(providerClientIds []connect.Id, proof *speed
 		options.downloadSettings = &downloadSettings
 	} else {
 		options.downloadSettings = self.settings.TapDownloadSettings
-		options.gate = &speedStepGate{
-			lowDownloadSettings: self.settings.AutomaticDownloadSettings,
-			lowPingSettings:     self.settings.LowPingSettings,
-			pollInterval:        self.settings.PollInterval,
-			limitTime:           self.lastStepTime(),
-			endTime:             self.run.startTime.Add(self.settings.TapTimeout - self.settings.EndMargin),
-		}
+		options.gate = newSpeedStepGate(self.settings.StepGateSettings, self.run.startTime, self.settings.TapTimeout)
 	}
 	return self.actions.startPass(options)
 }
 
 // When a run that is short of memory starts its last step.
 func (self *optimizeCore) lastStepTime() time.Time {
-	return self.run.startTime.Add(self.settings.TapTimeout - self.settings.LastStepTimeout)
+	return self.run.startTime.Add(self.settings.TapTimeout - self.settings.StepGateSettings.LastStepTimeout)
 }
 
 // Whether the run has to end: its time is over, or the memory for one that
@@ -976,17 +959,25 @@ func (self *optimizeCore) shortTesting(facts *optimizeFacts) {
 }
 
 // Takes what the pass proved of the providers still in the window, and returns
-// them.
+// them. A small download ends once the exit reads as fast, so it doesn't tell
+// how much faster the exit is: one of them in either pass, and all speeds of
+// the run compare up to that reading only.
 func (self *optimizeCore) takeMeasures(facts *optimizeFacts, pass *speedCheckPassView) []connect.Id {
+	run := self.run
+	if run.automatic || 0 < pass.maxBytesPerSecond {
+		run.smallDownloads = true
+	}
 	providerClientIds := []connect.Id{}
 	for providerClientId, provider := range pass.providers {
 		if provider.proven && slices.Contains(facts.providerClientIds, providerClientId) {
-			measure := provider.measure
-			if self.run.automatic || self.run.lowMemory {
-				measure.speedBytesPerSecond = min(measure.speedBytesPerSecond, optimizeFastBytesPerSecond)
-			}
-			self.run.measures[providerClientId] = measure
+			run.measures[providerClientId] = provider.measure
 			providerClientIds = append(providerClientIds, providerClientId)
+		}
+	}
+	if run.smallDownloads {
+		for providerClientId, measure := range run.measures {
+			measure.speedBytesPerSecond = min(measure.speedBytesPerSecond, optimizeFastBytesPerSecond)
+			run.measures[providerClientId] = measure
 		}
 	}
 	return providerClientIds
@@ -998,16 +989,13 @@ func (self *optimizeCore) worst(candidates []connect.Id) []connect.Id {
 	medians := providerSpeedMeasureMedians(slices.Collect(maps.Values(measures)))
 	worst := slices.DeleteFunc(slices.Clone(candidates), func(providerClientId connect.Id) bool {
 		measure := measures[providerClientId]
-		switch {
-		case self.run.pingOnly:
+		if self.run.pingOnly {
 			return measure.state != ProviderSpeedStateNoAnswer
-		case measure.legacy:
-			return false
 		}
-		return optimizeFast(measure) || !measure.slow(medians, speedCheckSlowLatencyFactor, speedCheckSlowSpeedFactor)
+		return !optimizeSlow(measure, medians)
 	})
 	slices.SortFunc(worst, func(a connect.Id, b connect.Id) int {
-		aSlowness, bSlowness := measures[a].slowness(medians), measures[b].slowness(medians)
+		aSlowness, bSlowness := optimizeSlowness(measures[a], medians), optimizeSlowness(measures[b], medians)
 		switch {
 		case bSlowness < aSlowness:
 			return -1
@@ -1018,6 +1006,29 @@ func (self *optimizeCore) worst(candidates []connect.Id) []connect.Id {
 		}
 	})
 	return worst
+}
+
+// Whether the provider is slow enough to go. One that does not serve the test
+// is judged by its latency, against the others' and by itself.
+func optimizeSlow(measure providerSpeedMeasure, medians providerSpeedMedians) bool {
+	if measure.legacy {
+		return optimizeFastLatencyMillis < measure.latencyMillis &&
+			speedCheckSlowLatencyFactor < optimizeSlowness(measure, medians)
+	}
+	return !optimizeFast(measure) && measure.slow(medians, speedCheckSlowLatencyFactor, speedCheckSlowSpeedFactor)
+}
+
+// How far past the rules the provider is (providerSpeedMeasure.slowness). One
+// that does not serve the test ranks by its latency over the median. The shared
+// order puts it before every slow one, for the Advanced editor.
+func optimizeSlowness(measure providerSpeedMeasure, medians providerSpeedMedians) float64 {
+	if !measure.legacy {
+		return measure.slowness(medians)
+	}
+	if !measure.hasLatency || medians.latencyMillis <= 0 {
+		return 0
+	}
+	return measure.latencyMillis / medians.latencyMillis
 }
 
 // Whether the provider works and is fast by itself.

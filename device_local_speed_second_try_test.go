@@ -35,6 +35,8 @@ type testingSpeedExitModel struct {
 	cutByteCount int64
 	// it leaves the window at its second connection
 	leaves bool
+	// it leaves as the second round of pings starts
+	leavesLater bool
 	// the pause in its first download, after this many bytes
 	pauseByteCount int64
 	pauseDuration  time.Duration
@@ -54,6 +56,11 @@ type testingSpeedNet struct {
 	jitter []float64
 	// the link answers nothing from then on
 	downTime time.Time
+	// the rounds of pings in which each exit loses one, from 1
+	lossRounds []int
+	// the device's own packet path carries no connection after this many, 0
+	// for never. Pings do not take it
+	pathDialCount int
 	// how long a round of pings waits for a silent exit, on the bubble's clock
 	silentDuration time.Duration
 
@@ -121,12 +128,17 @@ func (self *testingSpeedNet) dial(ctx context.Context, address string) (net.Conn
 	defer self.stateLock.Unlock()
 	exit := self.exitWithLock(self.pins[netip.MustParseAddr(host)])
 	exit.dialCount += 1
+	dialCount := 0
+	for _, exit := range self.exits {
+		dialCount += exit.dialCount
+	}
 	self.events = append(self.events, fmt.Sprintf("dial %d", 1+slices.Index(self.exits, exit)))
 	if exit.leaves && 1 < exit.dialCount {
 		exit.gone = true
 	}
 	switch {
-	case exit.gone, self.downWithLock(), exit.dialCount <= exit.unansweredCount:
+	case exit.gone, self.downWithLock(), exit.dialCount <= exit.unansweredCount,
+		0 < self.pathDialCount && self.pathDialCount < dialCount:
 		return nil, testingSpeedDialTimeout{}
 	case exit.dialCount <= exit.refusedCount:
 		return nil, errors.New("connection refused")
@@ -148,7 +160,11 @@ func (self *testingSpeedNet) ping(ctx context.Context, settings *connect.ExitMea
 	self.events = append(self.events, "ping")
 	self.pingConcurrency = append(self.pingConcurrency, settings.Concurrency)
 	measurements := []*connect.ExitMeasurement{}
+	round := len(self.pingConcurrency)
 	for _, exit := range self.exits {
+		if exit.leavesLater && 1 < round {
+			exit.gone = true
+		}
 		if exit.gone {
 			continue
 		}
@@ -158,6 +174,10 @@ func (self *testingSpeedNet) ping(ctx context.Context, settings *connect.ExitMea
 		} else {
 			measurement.SampleCount = settings.SampleCount
 			measurement.LatencyMillis = float64((exit.roundTrip + self.roundTrip) / time.Millisecond)
+			if slices.Contains(self.lossRounds, round) {
+				measurement.SampleCount -= 1
+				measurement.LostCount = 1
+			}
 		}
 		measurements = append(measurements, measurement)
 	}
@@ -573,6 +593,110 @@ func TestSpeedSecondTryRepeatsAPausedDownload(t *testing.T) {
 	}
 }
 
+// The nearest exits serve the test, and the others answer their pings only, the
+// last of them far behind the rest.
+func testingUnsupportedNet(t *testing.T, servedCount int, unsupportedCount int) *testingSpeedNet {
+	exits := []*testingSpeedExitModel{}
+	for i := range servedCount + unsupportedCount {
+		exit := &testingSpeedExitModel{roundTrip: time.Duration(20+5*i) * time.Millisecond, bitsPerSecond: 50e6}
+		if servedCount <= i {
+			exit.unansweredCount = 9
+			if i+1 == servedCount+unsupportedCount {
+				exit.roundTrip = 300 * time.Millisecond
+			}
+		}
+		exits = append(exits, exit)
+	}
+	return newTestingSpeedNet(t, 300e6, 5*time.Millisecond, exits...)
+}
+
+// The automatic run of a full window of the net's exits, with good exits to
+// replace them.
+func testingOptimizeNet(t *testing.T, speedNet *testingSpeedNet) (*speedCheckPassView, *testingOptimizeWorld) {
+	t.Helper()
+	view := speedNet.pass(speedCheckPassOptions{runId: 1, downloadSettings: testingAutomaticDownloadSettings()})
+	world := newTestingOptimizeWorld(t, len(speedNet.exits))
+	world.views = view.providers
+	world.inconclusive = view.inconclusive
+	world.spares = testingOptimizeIds(40)[20:]
+	world.advance(2 * time.Second)
+	world.finishRun()
+	return view, world
+}
+
+// Many providers do not serve the test. With their pings back that is no fault
+// of the link: the run judges the window, and only the far one of them goes.
+func TestSpeedProofDoesNotTakeUnsupportedForItsOwnLink(t *testing.T) {
+	for _, window := range []struct{ servedCount, unsupportedCount int }{
+		{servedCount: 3, unsupportedCount: 5},
+		{servedCount: 1, unsupportedCount: 5},
+		{servedCount: 1, unsupportedCount: 3},
+	} {
+		speedNet := testingUnsupportedNet(t, window.servedCount, window.unsupportedCount)
+		view, world := testingOptimizeNet(t, speedNet)
+		if view.inconclusive != "" || world.status.RemovedCount != 1 {
+			t.Fatalf("%+v: %q, %+v", window, view.inconclusive, world.status)
+		}
+		world.requireRemoved(testingOptimizeId(window.servedCount + window.unsupportedCount))
+		for i := range speedNet.exits {
+			provider := view.providers[testingOptimizeId(i+1)]
+			if !provider.proven || provider.measure.legacy != (window.servedCount <= i) {
+				t.Fatalf("%+v: exit %d reads %+v", window, i+1, provider)
+			}
+		}
+		servedDialCount := 0
+		for _, exit := range speedNet.exits[:window.servedCount] {
+			servedDialCount += exit.dialCount
+		}
+		if servedDialCount != window.servedCount+1 || len(speedNet.askedByteCounts) != window.servedCount {
+			t.Fatalf("%+v: %d connections and %d downloads", window, servedDialCount, len(speedNet.askedByteCounts))
+		}
+	}
+}
+
+// The same window, but something else may be wrong: nothing goes.
+func TestSpeedProofRemovesNoUnsupportedExitInDoubt(t *testing.T) {
+	good := testingUnsupportedNet(t, 3, 0)
+	good.pass(speedCheckPassOptions{runId: 1, downloadSettings: testingAutomaticDownloadSettings()})
+	for _, doubt := range []struct {
+		name         string
+		inconclusive string
+		set          func(speedNet *testingSpeedNet)
+	}{
+		{"lost pings", speedInconclusiveMostFailed, func(speedNet *testingSpeedNet) {
+			speedNet.lossRounds = []int{1}
+		}},
+		{"lost pings around the second try", speedInconclusiveMostFailed, func(speedNet *testingSpeedNet) {
+			speedNet.lossRounds = []int{2, 3}
+		}},
+		{"the link is gone after the good downloads", speedInconclusiveMostFailed, func(speedNet *testingSpeedNet) {
+			speedNet.downTime = good.now
+		}},
+		{"no exit serves the test", speedInconclusiveUnsupported, func(speedNet *testingSpeedNet) {
+			for _, exit := range speedNet.exits {
+				exit.unansweredCount = 9
+			}
+		}},
+		{"the device connects no more after three", speedInconclusiveNoConnection, func(speedNet *testingSpeedNet) {
+			for _, exit := range speedNet.exits {
+				exit.unansweredCount = 0
+			}
+			speedNet.pathDialCount = 3
+		}},
+		{"no exit is left that delivered", speedInconclusiveNoConnection, func(speedNet *testingSpeedNet) {
+			for _, exit := range speedNet.exits[:3] {
+				exit.leavesLater = true
+			}
+		}},
+	} {
+		speedNet := testingUnsupportedNet(t, 3, 5)
+		doubt.set(speedNet)
+		if view, world := testingOptimizeNet(t, speedNet); view.inconclusive != doubt.inconclusive || len(world.removes) != 0 {
+			t.Fatalf("%s: %q, removed %d", doubt.name, view.inconclusive, len(world.removes))
+		}
+	}
+}
+
 // Most exits failing is the device's own link, or no better exit to be had.
 func TestSpeedProofTakesMostFailedForItsOwnLink(t *testing.T) {
 	models := func(failedCount int) []*testingSpeedExitModel {
@@ -581,7 +705,7 @@ func TestSpeedProofTakesMostFailedForItsOwnLink(t *testing.T) {
 			exit.bitsPerSecond = 50e6
 		}
 		for i := range failedCount {
-			exits[i].unansweredCount = 9
+			exits[i].cutByteCount = 1
 		}
 		return exits
 	}

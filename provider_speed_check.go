@@ -182,6 +182,9 @@ type ProviderSpeedResult struct {
 	// the test's download speed, in bytes per second, once measured
 	HasSpeed            bool
 	SpeedBytesPerSecond int64
+	// The speed is at least that: the test read no further, as one short of
+	// memory (device_local_speed_memory.go), and the apps say "or more".
+	SpeedAtLeast bool
 	// slow compared with the rest, once a test is done: RemoveSlowProviders
 	// removes it
 	Slow bool
@@ -1101,6 +1104,7 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 		row.LatencyMillis = values.LatencyMillis
 		row.HasSpeed = values.HasSpeed
 		row.SpeedBytesPerSecond = values.SpeedBytesPerSecond
+		row.SpeedAtLeast = values.SpeedAtLeast
 		row.testedSpeed = values.testedSpeed
 		row.Legacy = values.Legacy
 		row.speedConnecting = values.speedConnecting
@@ -1175,6 +1179,7 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 			}
 			row.HasSpeed = false
 			row.SpeedBytesPerSecond = 0
+			row.SpeedAtLeast = false
 			row.testedSpeed = false
 			row.speedConnecting = false
 			row.SpeedProgress = 0
@@ -1258,18 +1263,20 @@ func (self *ProviderSpeedCheckViewController) removeProviders(providerIds []conn
 }
 
 // Disconnects the slow providers, the slowest first, keeping at least the
-// connection's fewest providers, and returns how many it removed. The rows of
-// the removed providers go.
+// connection's fewest providers in the window that the profile uses, and
+// returns how many it removed. The rows of the removed providers go.
 func (self *ProviderSpeedCheckViewController) RemoveSlowProviders() int32 {
 	if self.device == nil {
 		return 0
 	}
-	minKeep := speedCheckMinKeep(self.device.GetPerformanceProfile())
+	performanceProfile := self.device.GetPerformanceProfile()
+	minKeep := speedCheckMinKeep(performanceProfile)
+	otherWindow := speedCheckOtherWindow(self.device.GetExits().getAll(), performanceProfile)
 	removeIds := func() []connect.Id {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		removeIds := []connect.Id{}
-		for _, clientId := range slowProvidersToRemove(self.orderedRowsWithLock(), minKeep, self.settings) {
+		for _, clientId := range slowProvidersToRemove(self.orderedRowsWithLock(), minKeep, otherWindow) {
 			removeIds = append(removeIds, clientId.toConnectId())
 		}
 		return removeIds
@@ -1290,6 +1297,7 @@ type providerSpeedRowSnapshot struct {
 	latencyMillis       float64
 	hasSpeed            bool
 	speedBytesPerSecond int64
+	speedAtLeast        bool
 	slow                bool
 	latencyProgress     float64
 	speedProgress       float64
@@ -1312,6 +1320,7 @@ func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSn
 			latencyMillis:       row.LatencyMillis,
 			hasSpeed:            row.HasSpeed,
 			speedBytesPerSecond: row.SpeedBytesPerSecond,
+			speedAtLeast:        row.SpeedAtLeast,
 			slow:                row.Slow,
 			latencyProgress:     row.LatencyProgress,
 			speedProgress:       row.SpeedProgress,
@@ -1336,6 +1345,7 @@ func addProviderSpeedExit(result *ProviderSpeedResult, exit *Exit, current bool,
 		if result.Legacy {
 			result.HasSpeed = false
 			result.SpeedBytesPerSecond = 0
+			result.SpeedAtLeast = false
 			result.testedSpeed = false
 		}
 	}()
@@ -1351,7 +1361,10 @@ func addProviderSpeedExit(result *ProviderSpeedResult, exit *Exit, current bool,
 		}
 		result.testedSpeed = true
 		result.HasSpeed = true
-		result.SpeedBytesPerSecond = max(result.SpeedBytesPerSecond, exit.TestSpeedBytesPerSecond)
+		if result.SpeedBytesPerSecond < exit.TestSpeedBytesPerSecond {
+			result.SpeedBytesPerSecond = exit.TestSpeedBytesPerSecond
+			result.SpeedAtLeast = exit.TestSpeedAtLeast
+		}
 	} else if goodputFallback && !result.testedSpeed && 0 < exit.GoodputBytesPerSecond {
 		result.HasSpeed = true
 		result.SpeedBytesPerSecond += exit.GoodputBytesPerSecond
@@ -1427,10 +1440,39 @@ func providerSpeedResults(
 	return results
 }
 
+// The providers whose exits are all in a window that the profile doesn't use.
+// With Web or Streaming chosen the other window still holds a few exits. They
+// take no new connection, so a removal doesn't count them among the fewest it
+// keeps. None when the profile uses every window.
+func speedCheckOtherWindow(exits []*Exit, performanceProfile *PerformanceProfile) map[connect.Id]bool {
+	otherWindow := map[connect.Id]bool{}
+	if performanceProfile == nil {
+		return otherWindow
+	}
+	switch performanceProfile.WindowType {
+	case WindowTypeQuality, WindowTypeSpeed:
+	default:
+		return otherWindow
+	}
+	for _, exit := range exits {
+		if exit == nil || exit.ProviderClientId == nil || exit.Done {
+			continue
+		}
+		providerId := exit.ProviderClientId.toConnectId()
+		other := exit.WindowType != "" && exit.WindowType != performanceProfile.WindowType
+		if seen, ok := otherWindow[providerId]; ok {
+			other = other && seen
+		}
+		otherWindow[providerId] = other
+	}
+	return otherWindow
+}
+
 // The slow and legacy providers to remove, the slowest first: every one that
 // does not work or is legacy, and the merely slow ones while at least minKeep
-// rows remain.
-func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings *providerSpeedCheckSettings) []*Id {
+// rows remain. One in otherWindow (speedCheckOtherWindow) is none of those that
+// remain, so a slow one there goes whatever is left.
+func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, otherWindow map[connect.Id]bool) []*Id {
 	slow := []*ProviderSpeedResult{}
 	for _, result := range results {
 		if result.Slow || result.Legacy {
@@ -1454,15 +1496,23 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 	})
 	// every row that does not work goes, the fewest regardless; the merely
 	// slow ones keep the fewest of what remains
-	deadCount := 0
-	for _, result := range slow {
-		if result.Legacy || result.measure().notWorking() {
-			deadCount += 1
+	counts := func(result *ProviderSpeedResult) bool {
+		return !result.Legacy && !result.measure().notWorking() && !otherWindow[result.ClientId.toConnectId()]
+	}
+	remainingCount := 0
+	for _, result := range results {
+		if counts(result) {
+			remainingCount += 1
 		}
 	}
-	removeCount := deadCount + min(len(slow)-deadCount, max(0, len(results)-deadCount-max(1, minKeep)))
-	clientIds := make([]*Id, 0, removeCount)
-	for _, result := range slow[:removeCount] {
+	clientIds := make([]*Id, 0, len(slow))
+	for _, result := range slow {
+		if counts(result) {
+			if remainingCount <= max(1, minKeep) {
+				continue
+			}
+			remainingCount -= 1
+		}
 		clientIds = append(clientIds, cloneId(result.ClientId))
 	}
 	return clientIds

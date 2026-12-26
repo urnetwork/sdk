@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,9 +30,9 @@ var testingHostedRpcRefusedMethodNames = []string{
 	"DiagnosticManifestJson",
 	"DropExit",
 	"GetControlIpFamilyStatus",
+	"GetDeviceStats",
 	"GetProbeResults",
 	"GetSnClientKey",
-	"GetStats",
 	"MigrateExit",
 	"ProbeAllExits",
 	"ProbeSuiteRunning",
@@ -213,17 +214,16 @@ func TestHostedDeviceRemoteStateFieldsAreSorted(t *testing.T) {
 
 	for _, direction := range []struct {
 		name              string
-		fieldNames        map[string]bool
+		fieldNames        []string
 		omittedFieldNames []string
 	}{
 		{name: "applied", fieldNames: hostedDeviceRemoteStateFieldNames, omittedFieldNames: testingHostedDroppedStateFieldNames},
 		{name: "told", fieldNames: hostedDeviceToldStateFieldNames, omittedFieldNames: testingHostedUntoldStateFieldNames},
 	} {
-		listedFieldNames := slices.Collect(maps.Keys(direction.fieldNames))
-		for _, fieldName := range testingNotInOneList(fieldNames, listedFieldNames, direction.omittedFieldNames) {
+		for _, fieldName := range testingNotInOneList(fieldNames, direction.fieldNames, direction.omittedFieldNames) {
 			t.Errorf("DeviceRemoteState.%s must be in one list: is it %s on a hosted device?", fieldName, direction.name)
 		}
-		for _, fieldName := range slices.Concat(listedFieldNames, direction.omittedFieldNames) {
+		for _, fieldName := range slices.Concat(direction.fieldNames, direction.omittedFieldNames) {
 			if !slices.Contains(fieldNames, fieldName) {
 				t.Errorf("%s is listed but isn't a field of DeviceRemoteState", fieldName)
 			}
@@ -496,6 +496,21 @@ func TestHostedDeviceRemoteAnswersRefusedCalls(t *testing.T) {
 	deviceRemote, service := testing_newSyncedHostedRemote(t, hosted)
 	exitClientId := NewId().IdStr
 
+	// the reads the remote makes in the background, each once it has ended
+	var readMethodNamesLock sync.Mutex
+	readMethodNames := map[string]bool{}
+	func() {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		deviceRemote.testingAfterBackground = func(key string) {
+			readMethodNamesLock.Lock()
+			defer readMethodNamesLock.Unlock()
+			readMethodNames[strings.TrimPrefix(key, "DeviceLocalRpc.")] = true
+		}
+	}()
+	// one the device serves, so that a read is known to be noticed
+	deviceRemote.GetSupportsExtenderPin()
+
 	deviceRemote.SetReliabilitySettings(&ReliabilitySettings{DialFailureRerace: true})
 	deviceRemote.ResetReliabilitySettings()
 	deviceRemote.ResetReliabilityMetrics()
@@ -539,6 +554,22 @@ func TestHostedDeviceRemoteAnswersRefusedCalls(t *testing.T) {
 	deviceRemote.lockCommandAfterWrites()()
 	if deviceRemote.getService() != service {
 		t.Error("a refused call ended the rpc session")
+	}
+
+	// A getter starts its read in the background and answers at once, so a read
+	// the device refuses would end the session only later. A closed remote
+	// starts none, so all have ended after the wait.
+	deviceRemote.Close()
+	deviceRemote.backgroundWorkers.Wait()
+	readMethodNamesLock.Lock()
+	defer readMethodNamesLock.Unlock()
+	if !readMethodNames["GetSupportsExtenderPin"] {
+		t.Error("the test doesn't notice the remote's reads")
+	}
+	for _, methodName := range testingHostedRpcRefusedMethodNames {
+		if readMethodNames[methodName] {
+			t.Errorf("the remote sent %s, which a hosted device refuses", methodName)
+		}
 	}
 }
 

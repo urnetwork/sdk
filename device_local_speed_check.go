@@ -84,6 +84,9 @@ type deviceSpeedCheckSettings struct {
 	// The download through each exit (defaultSpeedDownloadSettings). nil
 	// measures latency only.
 	DownloadSettings *speedDownloadSettings
+	// The steps of the Advanced editor's own pass while memory is low
+	// (device_local_speed_memory.go).
+	StepGateSettings *speedStepGateSettings
 }
 
 func defaultDeviceSpeedCheckSettings() *deviceSpeedCheckSettings {
@@ -91,6 +94,7 @@ func defaultDeviceSpeedCheckSettings() *deviceSpeedCheckSettings {
 		PassTimeout:         120 * time.Second,
 		ExitMeasureSettings: connect.DefaultExitMeasureSettings(),
 		DownloadSettings:    defaultSpeedDownloadSettings(),
+		StepGateSettings:    defaultSpeedStepGateSettings(),
 	}
 }
 
@@ -103,8 +107,8 @@ type deviceSpeedCheck struct {
 	// hears that a pass began or ended, with no lock held. Set before the
 	// check is used; nil hears nothing
 	changed func()
-	// changes the exits' path of a pass that proves what it says. Set by a
-	// test before the device connects
+	// changes the exits' path of a pass. Set by a test before the device
+	// connects
 	testingExitsPath func(path *speedProofExitsPath)
 
 	stateLock sync.Mutex
@@ -128,6 +132,9 @@ type deviceSpeedCheckPass struct {
 	pingOnly bool
 	// what its steps ask (speedCheckPassOptions)
 	gate *speedStepGate
+	// the most its speeds say, "at least this", 0 for no such bound
+	// (readsAtMost)
+	maxBytesPerSecond float64
 	// whether an exit that fails is tried a second time before it counts
 	// (device_local_speed_second_try.go)
 	secondTry bool
@@ -165,6 +172,11 @@ type deviceSpeedCheckProvider struct {
 	legacy bool
 	// failed once, waiting for its second try
 	suspect bool
+	// failed its first try, whatever the second said
+	failed bool
+	// that was a connection not answered or refused, though every ping before
+	// it came back. No longer once the second try showed anything else
+	unsupported bool
 	// its first try delivered, with a pause in it
 	paused bool
 	// its second try proved nothing: neither working nor failed
@@ -198,7 +210,7 @@ type speedCheckPassOptions struct {
 	proof *speedProofSettings
 	// asks the exits for an answer to their pings only, with proof
 	pingOnly bool
-	// asked before each step of a pass with proof, nil for none
+	// asked before each step of a pass, nil for none
 	// (device_local_speed_memory.go)
 	gate *speedStepGate
 }
@@ -378,8 +390,7 @@ func (self *deviceSpeedCheckPass) latencyMeasured(measurement *connect.ExitMeasu
 	switch {
 	case measurement.SampleCount == 0 && self.secondTry:
 		// asked once more before it counts as no answer
-		provider.suspect = true
-		provider.state = ProviderSpeedStateWaiting
+		self.suspectWithLock(provider)
 	case measurement.SampleCount == 0:
 		provider.state = ProviderSpeedStateNoAnswer
 	case self.downloadSettings == nil:
@@ -497,6 +508,8 @@ func (self *deviceSpeedCheckPass) downloadLegacy(providerClientId connect.Id) {
 	}
 	if self.secondTry && !provider.suspect {
 		self.suspectWithLock(provider)
+		measurement := provider.measurement
+		provider.unsupported = measurement != nil && 0 < measurement.SampleCount && measurement.LostCount == 0
 		return
 	}
 	provider.state = ProviderSpeedStateDone
@@ -661,9 +674,41 @@ func (self *deviceSpeedCheck) annotate(exits *ExitList) {
 			exit.TestJitterMillis = measurement.JitterMillis
 		}
 		if provider.hasSpeed {
-			exit.TestSpeedBytesPerSecond = int64(provider.speed)
+			speed := provider.speed
+			if most := self.pass.maxBytesPerSecond; 0 < most && most <= speed {
+				speed = most
+				exit.TestSpeedAtLeast = true
+			}
+			exit.TestSpeedBytesPerSecond = int64(speed)
 		}
 	}
+}
+
+// The pass uses such a download. One that ends once it reads fast
+// (speedMeterSettings.EndsEarly) doesn't tell how much faster the exit is, so
+// from then on the exits' speeds compare up to that reading only: past it, one
+// exit would look slow beside another just because its download was the small
+// one.
+func (self *deviceSpeedCheckPass) readsAtMost(settings *speedDownloadSettings) {
+	if settings == nil || settings.Meter == nil || !settings.Meter.EndsEarly {
+		return
+	}
+	self.check.stateLock.Lock()
+	defer self.check.stateLock.Unlock()
+	self.maxBytesPerSecond = settings.Meter.FastBytesPerSecond
+}
+
+// Ends a pass that memory left no time for another step. One that proves what
+// it says ends with what it proved (device_local_speed_second_try.go). In the
+// Advanced editor's own, a provider with no result waits again, as after a
+// stop: it did not fail.
+func (self *deviceSpeedCheckPass) endShortOfMemory(log connect.Logger) {
+	if self.secondTry {
+		self.endInconclusive(speedInconclusiveMemory, log)
+		self.finish(time.Now())
+		return
+	}
+	self.check.stopWhere(time.Now(), func(pass *deviceSpeedCheckPass) bool { return pass == self })
 }
 
 // The progress of a pass's downloads (deviceSpeedCheck).
@@ -704,23 +749,11 @@ type speedDownloadPauseProgress interface {
 // little, a body under MinByteCount; unrouted, the device's own failure; and
 // ended with the pass, stopped or skipped. Each failure, with its provider, is
 // logged at level 1.
+//
+// It ends before the next download once next or goOn is false. next, when set,
+// is asked before each download, which takes the settings it returns; goOn,
+// when set, after each, with its result.
 func speedDownloadExits(
-	ctx context.Context,
-	measurements []*connect.ExitMeasurement,
-	pin func(destination netip.Addr, providerClientId connect.Id) func(),
-	dial func(ctx context.Context, address string) (net.Conn, error),
-	settings *speedDownloadSettings,
-	now func() time.Time,
-	log connect.Logger,
-	progress speedDownloadProgress,
-) map[connect.Id]float64 {
-	return speedDownloadExitsWhile(ctx, measurements, pin, dial, settings, now, log, progress, nil, nil)
-}
-
-// speedDownloadExits that ends before the next download once next or goOn is
-// false. next, when set, is asked before each download, which takes the
-// settings it returns; goOn, when set, after each, with its result.
-func speedDownloadExitsWhile(
 	ctx context.Context,
 	measurements []*connect.ExitMeasurement,
 	pin func(destination netip.Addr, providerClientId connect.Id) func(),
@@ -938,7 +971,12 @@ func (self *DeviceLocal) testConnectedProviders(runId int64) (int32, int64) {
 			return 0, speedCheckRunNone
 		}
 	}
-	return self.startSpeedCheckPass(speedCheckPassOptions{runId: runId}, release)
+	settings := self.speedCheck.settings
+	options := speedCheckPassOptions{runId: runId}
+	if 0 < settings.PassTimeout {
+		options.gate = newSpeedStepGate(settings.StepGateSettings, time.Now(), settings.PassTimeout)
+	}
+	return self.startSpeedCheckPass(options, release)
 }
 
 // Asks the host for a pass (DeviceLocalSettings.SpeedCheckGate). release, not
@@ -980,6 +1018,7 @@ func (self *DeviceLocal) startSpeedCheckPass(options speedCheckPassOptions, done
 			providerClientIds = append(providerClientIds, exit.ProviderClientId)
 		}
 	}
+	self.armSpeedStepGate(options.gate)
 	settings := self.speedCheck.settings
 	var ctx context.Context
 	var cancel context.CancelFunc
@@ -1005,41 +1044,62 @@ func (self *DeviceLocal) startSpeedCheckPass(options speedCheckPassOptions, done
 		measureSettings := settings.ExitMeasureSettings
 		low, ok := pass.gate.wait(ctx)
 		if !ok {
-			pass.endInconclusive(speedInconclusiveMemory)
-			pass.finish(time.Now())
+			pass.endShortOfMemory(self.log)
 			return
 		}
+		pingCtx := ctx
 		if low {
 			measureSettings = pass.gate.lowPingSettings
+			var pingCancel context.CancelFunc
+			pingCtx, pingCancel = context.WithDeadline(ctx, pass.gate.endTime)
+			defer pingCancel()
 		}
-		measurements := multi.MeasureExitsObserved(ctx, measureSettings, &connect.ExitMeasureObserver{
-			Started:  pass.latencyStarted,
-			Measured: pass.latencyMeasured,
-			Sampled:  pass.latencySampled,
+		measurements := multi.MeasureExitsObserved(pingCtx, measureSettings, &connect.ExitMeasureObserver{
+			Started: pass.latencyStarted,
+			Measured: func(measurement *connect.ExitMeasurement) {
+				if measurement.SampleCount == 0 && pingCtx.Err() != nil {
+					// the round was over before the exit had its time
+					return
+				}
+				pass.latencyMeasured(measurement)
+			},
+			Sampled: pass.latencySampled,
 		})
+		if low && options.proof == nil && pingCtx.Err() != nil {
+			pass.endShortOfMemory(self.log)
+			return
+		}
 		if (pass.downloadSettings != nil || options.pingOnly) && ctx.Err() == nil {
 			sockets := self.newSpeedDownloadSockets()
+			path := &speedProofExitsPath{
+				pin:  multi.PinDestinationExit,
+				dial: sockets.dial,
+				ping: func(ctx context.Context, settings *connect.ExitMeasureSettings) []*connect.ExitMeasurement {
+					return multi.MeasureExits(ctx, settings)
+				},
+				inWindow: func(providerClientId connect.Id) bool {
+					return slices.ContainsFunc(multi.Exits(), func(exit *connect.ExitInfo) bool {
+						return exit != nil && !exit.Done && exit.ProviderClientId == providerClientId
+					})
+				},
+				now: time.Now,
+			}
+			if testingExitsPath := self.speedCheck.testingExitsPath; testingExitsPath != nil {
+				testingExitsPath(path)
+			}
 			if options.proof == nil {
 				// top to bottom, as the rows show the provider list
 				measurements = speedCheckDownloadOrder(measurements, self.GetConnectedProviderLocations().getAll())
-				speedDownloadExits(ctx, measurements, multi.PinDestinationExit, sockets.dial, pass.downloadSettings, time.Now, self.log, pass)
+				remaining := true
+				speedDownloadExits(ctx, measurements, path.pin, path.dial, pass.downloadSettings, path.now, self.log, pass,
+					func() (settings *speedDownloadSettings, ok bool) {
+						settings, remaining = pass.nextDownload(ctx)
+						return settings, remaining
+					}, nil)
+				if !remaining {
+					pass.endShortOfMemory(self.log)
+				}
 			} else {
-				path := &speedProofExitsPath{
-					pin:  multi.PinDestinationExit,
-					dial: sockets.dial,
-					ping: func(ctx context.Context, settings *connect.ExitMeasureSettings) []*connect.ExitMeasurement {
-						return multi.MeasureExits(ctx, settings)
-					},
-					inWindow: func(providerClientId connect.Id) bool {
-						return slices.ContainsFunc(multi.Exits(), func(exit *connect.ExitInfo) bool {
-							return exit != nil && !exit.Done && exit.ProviderClientId == providerClientId
-						})
-					},
-					now: time.Now,
-				}
-				if testingExitsPath := self.speedCheck.testingExitsPath; testingExitsPath != nil {
-					testingExitsPath(path)
-				}
 				speedProofExits(ctx, pass, measurements, path, options.proof, self.log)
 			}
 			sockets.close()

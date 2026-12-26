@@ -15,6 +15,16 @@ package sdk
 //   - An exit that fails in any way is tried once more, after the others. More
 //     than MaxFailedFraction of the exits failing is the device's own link, or
 //     no better exit to be had: nothing proven (speedInconclusiveMostFailed).
+//   - A provider that does not serve the test says nothing of the link, and many
+//     do not. An exit that answered every ping but not its connection does not
+//     count above, unless its second try, with pings of its own, shows anything
+//     else: the link may have gone after the first pings. When it takes such
+//     exits to pass MaxFailedFraction, the device must still connect through one
+//     that delivered (speedInconclusiveNoConnection). Pings do not take the
+//     device's packet path, so they come back when that fails, no connection
+//     does, and what the last exits measured is in doubt. And when no exit
+//     delivers, nothing shows that the test works from here
+//     (speedInconclusiveUnsupported).
 //   - Every exit is pinged as the second try starts, and once more after it. A
 //     ping needs a round trip and the second try sends its connection request
 //     at the start and again each second or so, so pings answered at both ends
@@ -76,6 +86,10 @@ func defaultSpeedProofSettings() *speedProofSettings {
 const (
 	speedInconclusiveSlowLink   = "slow_link"
 	speedInconclusiveMostFailed = "most_failed"
+	// every exit answers its pings, and none its connection
+	speedInconclusiveUnsupported = "unsupported"
+	// the device connects no more
+	speedInconclusiveNoConnection = "no_connection"
 	// memory allowed no step (device_local_speed_memory.go)
 	speedInconclusiveMemory = "memory"
 )
@@ -122,7 +136,7 @@ func speedProofExits(
 	log connect.Logger,
 ) {
 	if pass.mostFailed(settings.MaxFailedFraction) {
-		pass.endInconclusive(speedInconclusiveMostFailed)
+		pass.endInconclusive(speedInconclusiveMostFailed, log)
 		return
 	}
 	measurements = speedProofOrder(measurements)
@@ -133,14 +147,8 @@ func speedProofExits(
 	best := 0.0
 	deliveredCount := 0
 	inconclusive := ""
-	speedDownloadExitsWhile(ctx, measurements, path.pin, path.dial, pass.downloadSettings, path.now, log, pass,
-		func() (*speedDownloadSettings, bool) {
-			low, ok := pass.gate.wait(ctx)
-			if low {
-				return pass.gate.lowDownloadSettings, ok
-			}
-			return pass.downloadSettings, ok
-		},
+	speedDownloadExits(ctx, measurements, path.pin, path.dial, pass.downloadSettings, path.now, log, pass,
+		func() (*speedDownloadSettings, bool) { return pass.nextDownload(ctx) },
 		func(bytesPerSecond float64, measured bool) bool {
 			if measured {
 				deliveredCount += 1
@@ -160,9 +168,12 @@ func speedProofExits(
 	}
 	if inconclusive == "" && best < settings.SlowLinkBytesPerSecond {
 		inconclusive = speedInconclusiveSlowLink
+		if count, _, unsupportedCount := pass.failures(); count == unsupportedCount {
+			inconclusive = speedInconclusiveUnsupported
+		}
 	}
 	if inconclusive != "" {
-		pass.endInconclusive(inconclusive)
+		pass.endInconclusive(inconclusive, log)
 		return
 	}
 	speedSecondTry(ctx, pass, measurements, path, settings, log)
@@ -273,12 +284,26 @@ func speedSecondTry(
 	}
 	wait.Wait()
 	var after []*connect.ExitMeasurement
+	connects := true
 	if slices.ContainsFunc(results, func(result *speedSecondTryResult) bool { return !result.measured }) {
 		if low, ok := pass.gate.wait(ctx); ok {
 			if low {
+				start = func(work func()) { work() }
 				pingSettings = pass.gate.lowPingSettings
 			}
-			after = pass.gate.ping(ctx, path.ping, pingSettings)
+			start(func() {
+				after = pass.gate.ping(ctx, path.ping, pingSettings)
+			})
+			if count, failedCount, _ := pass.failures(); 0 < settings.MaxFailedFraction &&
+				settings.MaxFailedFraction*float64(count) < float64(failedCount) {
+				connects = false
+				start(func() {
+					if _, ok := pass.gate.wait(ctx); ok {
+						connects = speedProofConnects(ctx, pass, measurements, len(measurements)+len(suspects), path)
+					}
+				})
+			}
+			wait.Wait()
 		}
 	}
 	if ctx.Err() != nil {
@@ -303,6 +328,47 @@ func speedSecondTry(
 			counts[speedVerdictUnproven],
 		)
 	}
+	switch {
+	case pass.mostFailed(settings.MaxFailedFraction):
+		pass.endInconclusive(speedInconclusiveMostFailed, log)
+	case !connects:
+		// what the exits around it measured is in doubt as well, so none goes
+		pass.endInconclusive(speedInconclusiveNoConnection, log)
+	}
+}
+
+// Whether the device still connects through the fastest exit that delivered in
+// the first round and is still in the window, false when there is none.
+// Nothing is downloaded. addressIndex is an address no try of the pass used.
+func speedProofConnects(
+	ctx context.Context,
+	pass *deviceSpeedCheckPass,
+	measurements []*connect.ExitMeasurement,
+	addressIndex int,
+	path *speedProofExitsPath,
+) bool {
+	var fastest *connect.ExitMeasurement
+	fastestSpeed := 0.0
+	for _, measurement := range measurements {
+		speed := pass.measuredSpeed(measurement.ProviderClientId)
+		if fastestSpeed < speed && path.inWindow(measurement.ProviderClientId) {
+			fastest = measurement
+			fastestSpeed = speed
+		}
+	}
+	address, ok := speedDownloadAddress(addressIndex)
+	if fastest == nil || !ok {
+		return false
+	}
+	unpin := path.pin(address, fastest.ProviderClientId)
+	defer unpin()
+	settings := pass.downloadSettings
+	conn, err := speedDownloadDial(ctx, path.dial, address, settings, speedDownloadConnectTimeout(settings, fastest))
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
 }
 
 func speedSecondTryExit(
@@ -354,6 +420,7 @@ func speedSecondTryExit(
 	}
 	if low {
 		settings = pass.gate.lowDownloadSettings.forExit(suspect)
+		pass.readsAtMost(settings)
 	}
 	downloadCtx, start := pass.secondDownloadStarting(ctx, providerClientId)
 	if !start {
@@ -468,6 +535,7 @@ func speedSecondTryVerdict(
 // stateLock.
 func (self *deviceSpeedCheckPass) suspectWithLock(provider *deviceSpeedCheckProvider) {
 	provider.suspect = true
+	provider.failed = true
 	provider.state = ProviderSpeedStateWaiting
 }
 
@@ -505,32 +573,57 @@ func (self *deviceSpeedCheckPass) isPaused(providerClientId connect.Id) bool {
 	return provider != nil && provider.paused
 }
 
-// Whether more than fraction of the pass's providers failed their first try.
-func (self *deviceSpeedCheckPass) mostFailed(fraction float64) bool {
-	if fraction <= 0 {
-		return false
-	}
+// The provider's speed in bytes per second, 0 for none.
+func (self *deviceSpeedCheckPass) measuredSpeed(providerClientId connect.Id) float64 {
 	self.check.stateLock.Lock()
 	defer self.check.stateLock.Unlock()
-	count, failedCount := 0, 0
+	provider := self.runningProviderWithLock(providerClientId)
+	if provider == nil || !provider.hasSpeed {
+		return 0
+	}
+	return provider.speed
+}
+
+// How many providers the pass has, how many of them failed their first try, and
+// how many of those only do not serve the test, as far as it knows.
+func (self *deviceSpeedCheckPass) failures() (count int, failedCount int, unsupportedCount int) {
+	self.check.stateLock.Lock()
+	defer self.check.stateLock.Unlock()
 	for _, provider := range self.providers {
 		if provider.skipped {
 			continue
 		}
 		count += 1
-		if provider.suspect {
+		if provider.failed {
 			failedCount += 1
 		}
+		if provider.unsupported {
+			unsupportedCount += 1
+		}
 	}
-	return fraction*float64(count) < float64(failedCount)
+	return count, failedCount, unsupportedCount
+}
+
+// Whether more than fraction of the pass's providers failed their first try,
+// not counting those that only do not serve the test.
+func (self *deviceSpeedCheckPass) mostFailed(fraction float64) bool {
+	count, failedCount, unsupportedCount := self.failures()
+	return 0 < fraction && fraction*float64(count) < float64(failedCount-unsupportedCount)
 }
 
 // The pass proved nothing about any exit, for the reason.
-func (self *deviceSpeedCheckPass) endInconclusive(reason string) {
-	self.check.stateLock.Lock()
-	defer self.check.stateLock.Unlock()
-	if self.check.running && self.check.pass == self {
+func (self *deviceSpeedCheckPass) endInconclusive(reason string, log connect.Logger) {
+	ended := func() bool {
+		self.check.stateLock.Lock()
+		defer self.check.stateLock.Unlock()
+		if !self.check.running || self.check.pass != self {
+			return false
+		}
 		self.inconclusive = reason
+		return true
+	}()
+	if ended && log != nil {
+		log.Infof("[speed]proved nothing reason=%s\n", reason)
 	}
 }
 
@@ -557,6 +650,9 @@ func (self *deviceSpeedCheckPass) settle(providerClientId connect.Id, verdict sp
 		provider.cancelDownload = nil
 	}
 	provider.speedProgress = 1
+	if verdict != speedVerdictLegacy {
+		provider.unsupported = false
+	}
 	if verdict == speedVerdictUnproven {
 		provider.unprovenWithLock()
 		return
@@ -582,6 +678,9 @@ type speedCheckPassView struct {
 	stopped bool
 	// why it proved nothing, "" when it did
 	inconclusive string
+	// the most its speeds say, 0 when each was read from a whole download
+	// (deviceSpeedCheckPass.readsAtMost)
+	maxBytesPerSecond float64
 	// how far along the whole pass is, 0 to 1
 	progress  float64
 	providers map[connect.Id]speedCheckProviderView
@@ -605,11 +704,12 @@ func (self *deviceSpeedCheck) view() *speedCheckPassView {
 		return nil
 	}
 	view := &speedCheckPassView{
-		runId:        self.pass.runId,
-		running:      self.running,
-		stopped:      self.pass.stopped,
-		inconclusive: self.pass.inconclusive,
-		providers:    map[connect.Id]speedCheckProviderView{},
+		runId:             self.pass.runId,
+		running:           self.running,
+		stopped:           self.pass.stopped,
+		inconclusive:      self.pass.inconclusive,
+		maxBytesPerSecond: self.pass.maxBytesPerSecond,
+		providers:         map[connect.Id]speedCheckProviderView{},
 	}
 	count := 0
 	for providerClientId, provider := range self.pass.providers {

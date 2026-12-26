@@ -444,10 +444,40 @@ func TestOptimizeStartsAndRestsAmongListenersAndTaps(t *testing.T) {
 // A footprint the test sets.
 type testingOptimizeFootprint struct {
 	byteCount atomic.Int64
+	// adds to it, nil for nothing
+	more atomic.Pointer[func() int64]
 }
 
 func (self *testingOptimizeFootprint) PhysicalFootprintByteCount() int64 {
+	if more := self.more.Load(); more != nil {
+		return self.byteCount.Load() + (*more)()
+	}
 	return self.byteCount.Load()
+}
+
+// A window on a phone's packet tunnel, whose brake engages at 42 MiB and
+// releases at 38, with the footprint that set gives it, 47 MiB so far.
+func newTestingPhoneWindow(t *testing.T, network *testingFixedIpNetwork) (window *testingOptimizeWindow, footprint *testingOptimizeFootprint, set func(byteCount int64)) {
+	t.Helper()
+	const mib = 1024 * 1024
+	window = newTestingOptimizeWindowWith(t, network, false, false, func(settings *DeviceLocalSettings) {
+		settings.LowMemoryProfile = true
+		settings.MemoryTargetByteCount = 64 * mib
+		settings.memoryBrake.EngageByteCount = 42 * mib
+		settings.memoryBrake.ReleaseByteCount = 38 * mib
+	})
+	if !window.device.steadyMemoryBrake() {
+		t.Fatal("the device has no memory brake")
+	}
+	footprint = &testingOptimizeFootprint{}
+	set = func(byteCount int64) {
+		footprint.byteCount.Store(byteCount)
+		time.Sleep(time.Second)
+	}
+	set(47 * mib)
+	window.device.SetPhysicalFootprintSource(footprint)
+	time.Sleep(time.Second)
+	return window, footprint, set
 }
 
 // A phone's packet tunnel beside its memory limit: with the brake engaged a tap
@@ -456,24 +486,8 @@ func (self *testingOptimizeFootprint) PhysicalFootprintByteCount() int64 {
 func TestOptimizeTapBesideTheMemoryLimit(t *testing.T) {
 	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
 		const mib = 1024 * 1024
-		window := newTestingOptimizeWindowWith(t, network, false, false, func(settings *DeviceLocalSettings) {
-			settings.LowMemoryProfile = true
-			settings.MemoryTargetByteCount = 64 * mib
-			settings.memoryBrake.EngageByteCount = 42 * mib
-			settings.memoryBrake.ReleaseByteCount = 38 * mib
-		})
+		window, _, set := newTestingPhoneWindow(t, network)
 		device, speedNet := window.device, window.speedNet
-		if !device.steadyMemoryBrake() {
-			t.Fatal("the device has no memory brake")
-		}
-		footprint := &testingOptimizeFootprint{}
-		set := func(byteCount int64) {
-			footprint.byteCount.Store(byteCount)
-			time.Sleep(time.Second)
-		}
-		set(47 * mib)
-		device.SetPhysicalFootprintSource(footprint)
-		time.Sleep(time.Second)
 		tap := func() {
 			t.Helper()
 			for range 60 {

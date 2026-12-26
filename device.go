@@ -306,14 +306,17 @@ type BlockAction struct {
 	// host values: the safety rules blocked the action, its reason is one a
 	// route-local rule is offered for (RouteLocalOverridable), no override
 	// decided it or matched any of its hosts, and it has a host value for the
-	// rule. With the kill switch off, the default, the same traffic is routed
-	// locally already, so it is not offered.
+	// rule. What the rules route locally already (with the kill switch off, the
+	// default: a program's own protocol such as ssh, and an unrecognized
+	// encrypted one) is not offered.
 	OffersRouteLocal bool
 }
 
 // BlockAction reasons. The security reasons mean the URnetwork safety rules kept
-// the traffic off the providers: blocked with the kill switch on, routed from the
-// device's own address with it off.
+// the traffic off the providers. With the kill switch on it is blocked. With it
+// off, a program's own protocol on its tcp port (ssh, ftp), smtp's port 25 and
+// unrecognized encrypted traffic take the device's own route, and what else the
+// port and address rules refuse is blocked (connect ip_security_local_route.go).
 const (
 	// looked fully encrypted and matched no recognized protocol
 	BlockActionReasonSecurityEncrypted = connect.BlockActionReasonSecurityEncrypted
@@ -351,8 +354,9 @@ func (self *BlockAction) IsSecurity() bool {
 // RouteLocalOverridable reports whether the apps offer a route-local override
 // (a host or app rule) for the reason: an unrecognized encrypted protocol, or
 // a port that is not allowed. The safety rules drop that traffic rather than
-// refuse it outright: it never goes to a provider, and it is routed from the
-// device's own address with the kill switch off and blocked with it on.
+// refuse it outright: it never goes to a provider, it is blocked with the kill
+// switch on, and with it off some of it takes the device's own route (the
+// reasons above).
 // BitTorrent and non-public destinations are refused whatever an override
 // says, and the other security reasons are not offered.
 func (self *BlockAction) RouteLocalOverridable() bool {
@@ -1020,12 +1024,13 @@ type Device interface {
 
 	// Optimize improves the connection's providers in one run: it measures the
 	// latency and the download speed of each connected provider, replaces those
-	// that do not work, do not support the speed test, or are slow beside the
-	// others and not fast by themselves (within 100 ms, at least 10 Mbit/s), and
-	// tests the replacements once. It needs no view controller. It returns without
-	// waiting for the run, on a remote device once the device process has the
-	// call. The run takes up to 2 minutes, and GetOptimizeStatus and its listener
-	// tell how it goes and how it ends (OptimizeStatus).
+	// that do not work, or are slow beside the others and not fast by themselves
+	// (within 100 ms, at least 10 Mbit/s), and tests the replacements once. A
+	// provider that answers no speed test is judged by its latency. It needs no
+	// view controller. It returns without waiting for the run, on a remote device
+	// once the device process has the call. The run takes up to 2 minutes, and
+	// GetOptimizeStatus and its listener tell how it goes and how it ends
+	// (OptimizeStatus).
 	//
 	// It downloads up to 4 MiB through each provider, the replacements too,
 	// which counts as the account's data. It removes no provider when what it

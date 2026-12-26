@@ -13,7 +13,7 @@ test("owned WASM close promises do not change caller-supplied transport callback
     "ContractViewController", "BlockActionViewController", "OptimizeViewController", "LocationsViewController", "DevicesViewController",
     "PointsLeaderboardViewController", "ProviderLocationsViewController", "PeerViewController",
     "AccountPreferencesViewController", "NetworkUserViewController", "FeedbackViewController", "ReferralCodeViewController",
-    "SubscriptionBalanceViewController", "AccountDeletionViewController", "PlanChangeViewController", "AccountHost"]) {
+    "SubscriptionBalanceViewController", "AccountDeletionViewController", "PlanChangeViewController", "TrialQuestionViewController", "AccountHost"]) {
     const body = declarations.match(new RegExp(`export interface ${name}\\b[\\s\\S]*?\\n}`))?.[0];
     assert.match(body || "", /close\(\): Promise<void>/, name);
   }
@@ -290,6 +290,7 @@ test("account host and controller declarations match WASM runtime keys", () => {
     "openSubscriptionBalanceViewController",
     "openAccountDeletionViewController",
     "openPlanChangeViewController",
+    "openTrialQuestionViewController",
     "getNetworkClients",
     "removeNetworkClient",
     "getNetworkReferralCode",
