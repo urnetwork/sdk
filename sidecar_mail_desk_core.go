@@ -307,10 +307,15 @@ func (self *sidecarMailOwnerSource) readMail(ctx context.Context, request *sidec
 		if err != nil {
 			return nil, err
 		}
-		page := &sidecarDeskMailPage{cursor: answer.NextCursor, unreadableCount: answer.Unreadable}
+		page := &sidecarDeskMailPage{cursor: answer.NextCursor, unreadableCount: answer.Unreadable, waitingMore: answer.WaitingMore}
 		for _, message := range answer.Messages {
 			if message != nil {
 				page.mails = append(page.mails, sidecarDeskMailOf(message))
+			}
+		}
+		for _, message := range answer.Waiting {
+			if message != nil {
+				page.waiting = append(page.waiting, sidecarDeskMailOf(message))
 			}
 		}
 		return page, nil

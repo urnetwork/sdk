@@ -2335,6 +2335,8 @@ export interface SidecarMailListSnapshot {
   unreadable: boolean;
   notice: SidecarMailNotice | null;
   trash: SidecarMailTrash | null;
+  waiting: SidecarMailRow[] | null;
+  waiting_more: boolean;
 }
 
 export interface SidecarMailTextPart {
