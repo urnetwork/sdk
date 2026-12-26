@@ -158,6 +158,20 @@ const SidecarErrorTeamUnpaid = sidecar.SidecarApiCodeTeamUnpaid
 // sign-in where other programs read it. The message says which, and to update it. Trying again then works.
 const SidecarErrorHostStore = sidecar.SidecarHostCredentialStoreRefused
 
+// The code of an outward action that the network's approval gate refused is this and the reason, one of the core's
+// SidecarRefusal* values: action_denied where a person said no, action_expired, action_spent, action_cancelled,
+// action_policy where the network doesn't allow it here, action_not_ready where this device can't ask yet and trying
+// again helps, and action_refused for anything else. Nothing was done.
+const SidecarErrorActionPrefix = "action_"
+
+const (
+	SidecarErrorActionDenied   = SidecarErrorActionPrefix + sidecar.SidecarRefusalDenied
+	SidecarErrorActionExpired  = SidecarErrorActionPrefix + sidecar.SidecarRefusalExpired
+	SidecarErrorActionPolicy   = SidecarErrorActionPrefix + sidecar.SidecarRefusalPolicy
+	SidecarErrorActionNotReady = SidecarErrorActionPrefix + sidecar.SidecarRefusalNotReady
+	SidecarErrorActionRefused  = SidecarErrorActionPrefix + sidecar.SidecarRefusalRefused
+)
+
 // Whether err is that refusal, from the core in this process or over the daemon.
 func sidecarHostStoreRefused(err error) bool {
 	var refusal *sidecarControlError
@@ -198,6 +212,9 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 	}
 	if errors.Is(err, errSidecarRemoteNoMethod) {
 		return &SidecarResult{Code: SidecarErrorUnsupported, Message: "the ur daemon this app uses does not do this yet: update it"}
+	}
+	if refusal := sidecar.SidecarRefusalIdOf(err); refusal != "" {
+		return &SidecarResult{Code: SidecarErrorActionPrefix + refusal, Message: err.Error()}
 	}
 	return &SidecarResult{Message: err.Error()}
 }
