@@ -110,7 +110,8 @@ func (self *SidecarLeftOpenNoticeViewController) set(state *sidecarLeftOpenNotic
 	if notice != nil && notice.Key == self.told {
 		if !self.isSettled {
 			// it could not be settled before
-			self.do(func() { self.settle(notice.Key) })
+			key := notice.Key
+			self.do(func() { self.settle(key) })
 		}
 		notice = nil
 	}
