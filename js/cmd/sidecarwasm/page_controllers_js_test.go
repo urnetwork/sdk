@@ -544,13 +544,14 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 }
 
 // What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
-// an export, asking to be let in with the wait for an approver, and what a page that is too old says open before the admission, and only the erase after a deletion. After the
-// admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar (B18)
-// and a link to a file (decision 1433).
+// an export, which the person can stop and take off this browser again, asking to be let in with the wait for an
+// approver, and what a page that is too old says open before the admission, and only the erase after a deletion. After
+// the admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar
+// (B18) and a link to a file (decision 1433).
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
 		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
-		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+		"storageRestore": {{"goOn", "restore"}, {"cancel", "check", "giveUp", "refresh"}},
 		"teamAsk":        {nil, {"ask", "refresh", "setInvite"}},
 		"update":         {nil, {"refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
