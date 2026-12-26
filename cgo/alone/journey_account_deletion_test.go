@@ -8,7 +8,6 @@ package alone
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,7 +104,7 @@ func (self *App) makeCategory(site string) {
 // its address or its site. app.log is these tests' record of what the app printed.
 func (self *App) requireNothingOf(networkId string, words ...string) {
 	self.t.Helper()
-	err := filepath.WalkDir(self.directory, func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(self.directory, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || path == self.logPath() {
 			return nil
 		}
