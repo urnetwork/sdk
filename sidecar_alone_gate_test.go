@@ -335,7 +335,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionRestore:                "only the daemon's MCP server has the tool",
 	sidecar.SidecarActionMailTlsUnauthenticated: "no call files it",
 	sidecar.SidecarActionEnclaveCreate:          "",
-	sidecar.SidecarActionEnclaveEgressDirect:    "",
+	sidecar.SidecarActionEnclaveEgressDirect:    "no host offers the choice: none implements the core's EnclaveEgressHost, a daemon's no more than an app's",
 	sidecar.SidecarActionComputeBudgetRaise:     "",
 	sidecar.SidecarActionEnclaveDelete:          "",
 	sidecar.SidecarActionFetchUnlistedUrl:       "",
@@ -354,10 +354,9 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 
 // The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.
 var testAloneFirstUse = map[sidecar.SidecarActionKind]func(phone *testAlonePhone){
-	sidecar.SidecarActionAliasCreate:         testAloneMailPage,
-	sidecar.SidecarActionAliasDelete:         testAloneMailPage,
-	sidecar.SidecarActionEnclaveEgressDirect: testAloneCloudPage,
-	sidecar.SidecarActionEnclaveDelete:       testAloneCloudPage,
+	sidecar.SidecarActionAliasCreate:   testAloneMailPage,
+	sidecar.SidecarActionAliasDelete:   testAloneMailPage,
+	sidecar.SidecarActionEnclaveDelete: testAloneCloudPage,
 }
 
 func testAloneMailPage(phone *testAlonePhone) {
@@ -554,6 +553,21 @@ func (self *testAlonePhone) mustWait(amount int64) string {
 	return approvalId
 }
 
+// Asks for a raise that its person has answered, again while the answer isn't read back from this phone's record yet, as
+// the page does on each change. What waits then is the same request.
+func (self *testAlonePhone) raiseAnswered(amount int64, approvalId string) (string, error) {
+	self.t.Helper()
+	for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+		outcome, waits, err := self.raise(amount)
+		if err != nil || outcome != sidecar.ComputeBudgetRaisePending || time.Now().After(end) {
+			return outcome, err
+		}
+		if waits != approvalId {
+			self.t.Fatalf("asked again it filed another request: %s, %s", approvalId, waits)
+		}
+	}
+}
+
 // One act on a phone that is all its network has, on Community: asked, it waits; approved on this phone, it is done once;
 // denied, never; and neither the app's end in between nor the phone's sleep changes that.
 func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
@@ -581,7 +595,7 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 	// and the phone sleeps between the answer and the act
 	phone.restart()
 	phone.clock.pass(2 * time.Minute)
-	if outcome, _, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
 		t.Fatalf("the approved raise: %q %v, %d", outcome, err, broker.count())
 	}
 	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
@@ -597,7 +611,7 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 		if restarted {
 			phone.restart()
 		}
-		if _, _, err := phone.raise(3_000_000_000); !errors.Is(err, sidecar.ErrApprovalDenied) || broker.count() != 1 {
+		if _, err := phone.raiseAnswered(3_000_000_000, denied); !errors.Is(err, sidecar.ErrApprovalDenied) || broker.count() != 1 {
 			t.Fatalf("after the refusal, restarted %t: %v, %d", restarted, err, broker.count())
 		}
 	}
@@ -613,20 +627,20 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 		t.Fatalf("the approval: %+v", result)
 	}
 	broker.set(false, true)
-	if outcome, _, err := phone.raise(2_000_000_000); err == nil {
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err == nil {
 		t.Fatalf("a lost answer reads %q", outcome)
 	}
 	broker.set(true, false)
 	phone.restart()
 	// not this one, nor the like under the same approval
-	if outcome, _, err := phone.raise(2_000_000_000); err == nil {
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err == nil {
 		t.Fatalf("an unseen end reads %q", outcome)
 	}
 	if other := phone.mustWait(2_500_000_000); other == first {
 		t.Fatal("another act took the approval")
 	}
 	broker.set(false, false)
-	if outcome, _, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone {
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone {
 		t.Fatalf("gone on with once the broker answered: %q %v", outcome, err)
 	}
 	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
@@ -746,6 +760,20 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		}
 		return pending.ApprovalId.String()
 	}
+	// asks what the person has answered, again while the answer isn't read back yet
+	answered := func(act *testAloneAct, name string, approvalId string) error {
+		t.Helper()
+		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+			var pending *sidecar.ApprovalPendingError
+			err := act.ask(phone, name)
+			if !errors.As(err, &pending) || time.Now().After(end) {
+				return err
+			}
+			if pending.ApprovalId.String() != approvalId {
+				t.Fatalf("%s, asked again, filed another request: %s, %s", act.name, approvalId, pending.ApprovalId)
+			}
+		}
+	}
 	for _, act := range testAloneActs {
 		before := len(act.made(phone))
 		approved, denied := waits(act, "wanted"), waits(act, "unwanted")
@@ -759,12 +787,13 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		if made := act.made(phone); len(made) != before {
 			t.Fatalf("%s was made before it was asked again: %v", act.name, made)
 		}
-		if err := act.ask(phone, "wanted"); err != nil {
+		if err := answered(act, "wanted", approved); err != nil {
 			t.Fatalf("%s, approved: %v", act.name, err)
 		}
-		if err := act.ask(phone, "unwanted"); !errors.Is(err, sidecar.ErrApprovalDenied) {
+		if err := answered(act, "unwanted", denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
 			t.Fatalf("%s, refused: %v", act.name, err)
 		}
+		phone.await(act.name+" in the list", func() bool { return before < len(act.made(phone)) })
 		if made := act.made(phone); len(made) != before+1 {
 			t.Fatalf("%s, once approved and once refused: %v, before %d", act.name, made, before)
 		}
@@ -795,8 +824,9 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 		var encoded string
 		var err error
 		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
-			// the list of programs shows it once the vault has read it back
-			if encoded, err = phone.local.Programs().ReviewShare(program.Id.String(), "{}"); !errors.Is(err, sidecar.ErrProgramNotFound) || time.Now().After(end) {
+			// the list of programs shows it once the vault has read it back, and the link needs the network's name from api
+			encoded, err = phone.local.Programs().ReviewShare(program.Id.String(), "{}")
+			if !errors.Is(err, sidecar.ErrProgramNotFound) && !errors.Is(err, sidecar.ErrProgramShareNoLabel) || time.Now().After(end) {
 				break
 			}
 		}
@@ -820,6 +850,19 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 		return result, nil
+	}
+	// asks what the person has answered, again while the answer isn't read back yet
+	answered := func(reviewId string, approvalId string) (*sidecar.ProgramShareResult, error) {
+		t.Helper()
+		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+			result, err := share(reviewId)
+			if err != nil || result.State != sidecar.ProgramShareStatePending || time.Now().After(end) {
+				return result, err
+			}
+			if result.ApprovalId == nil || result.ApprovalId.String() != approvalId {
+				t.Fatalf("a share asked again filed another request: %+v, %s", result, approvalId)
+			}
+		}
 	}
 	waits := func(reviewId string) string {
 		t.Helper()
@@ -850,9 +893,10 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	if shared() != 0 {
 		t.Fatal("shared before it was asked again")
 	}
-	if result, err := share(reviewId); err != nil || result.State != sidecar.ProgramShareStateShared || shared() != 1 {
+	if result, err := answered(reviewId, approvalId); err != nil || result.State != sidecar.ProgramShareStateShared {
 		t.Fatalf("the approved share: %+v %v, %d", result, err, shared())
 	}
+	phone.await("the share in the list", func() bool { return shared() == 1 })
 
 	reviewId = review()
 	denied := waits(reviewId)
@@ -862,7 +906,7 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	if result := phone.decide(denied, SidecarDecisionDeny); !result.Ok {
 		t.Fatalf("the refusal: %+v", result)
 	}
-	if result, err := share(reviewId); !errors.Is(err, sidecar.ErrApprovalDenied) || shared() != 1 {
+	if result, err := answered(reviewId, denied); !errors.Is(err, sidecar.ErrApprovalDenied) || shared() != 1 {
 		t.Fatalf("the refused share: %+v %v, %d", result, err, shared())
 	}
 
