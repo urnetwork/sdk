@@ -12,6 +12,9 @@ package sdk
 // the page's: when it starts, with the transfer balance at most once a minute, and
 // when something moved the balance. An account with no credit is asked about more
 // seldom, since only an act or a payment changes it.
+//
+// The bar is there only while the app has the sidecar open for the account (SetOn).
+// It starts off, and while it is off it asks for nothing.
 
 import (
 	"context"
@@ -202,6 +205,9 @@ func (self *sidecarComputeBarAmounts) points() (storage []int64, money []int64) 
 }
 
 type sidecarComputeBarState struct {
+	// what the app said last (SetOn). While off there is nothing to show, whatever
+	// the rest holds, and nothing is asked
+	on      bool
 	read    sidecarRead
 	amounts sidecarComputeBarAmounts
 }
@@ -229,11 +235,8 @@ func newSidecarComputeBarViewController(ctx context.Context, source sidecarCompu
 	self := &SidecarComputeBarViewController{settings: settings, source: source}
 	self.sidecarView = newSidecarView(ctx, settings.view, sidecarComputeBarState{}, sidecarViewHooks[sidecarComputeBarState]{
 		member: source,
-		left: func(state *sidecarComputeBarState) {
-			state.read.fail(errSidecarComputeBarNotAllowed, time.Time{})
-		},
-		start: self.start,
-		stop:  self.stop,
+		start:  self.start,
+		stop:   self.stop,
 	})
 	self.amounts = sidecarReader[sidecarComputeBarState, *sidecarComputeBarAmounts]{
 		view:   self.sidecarView,
@@ -259,6 +262,35 @@ func newSidecarComputeBarViewController(ctx context.Context, source sidecarCompu
 
 func (self *SidecarComputeBarViewController) AddListener(listener SidecarComputeBarViewListener) Sub {
 	return self.listen(listener.ComputeBarChanged)
+}
+
+// Turns the bar on, or off as it is at first: on is whether the person's app has
+// the sidecar open, which the app says at each change, from where it opens it. Off,
+// there is no bar, nothing is read, and an answer still on its way is dropped. On,
+// it reads at once.
+func (self *SidecarComputeBarViewController) SetOn(on bool) {
+	changed := false
+	// at once, so that no bar draws what it held for a moment more. It stays off once
+	// the person it is for has left
+	self.change(func(state *sidecarComputeBarState) {
+		if changed = state.on != on; changed {
+			*state = sidecarComputeBarState{on: on}
+		}
+	})
+	if !changed {
+		return
+	}
+	self.do(func() {
+		self.waitAsks.drop()
+		self.amounts.drop()
+		// an answer may have come between the two
+		self.change(func(state *sidecarComputeBarState) {
+			*state = sidecarComputeBarState{on: state.on}
+		})
+		if on && self.following {
+			self.ask(false)
+		}
+	})
 }
 
 func (self *SidecarComputeBarViewController) start() {
@@ -316,6 +348,9 @@ func (self *SidecarComputeBarViewController) Refresh() {
 }
 
 func (self *SidecarComputeBarViewController) ask(asked bool) {
+	if !self.current().on {
+		return
+	}
 	self.waitAsks.drop()
 	self.askedAt = time.Now()
 	self.amounts.ask(asked)
@@ -324,6 +359,9 @@ func (self *SidecarComputeBarViewController) ask(asked bool) {
 // The transfer balance was read: the bar beside it is, when its own is old.
 func (self *SidecarComputeBarViewController) polled() {
 	state := self.current()
+	if !state.on {
+		return
+	}
 	read := &state.read
 	interval := self.settings.PollInterval
 	switch {
@@ -340,7 +378,7 @@ func (self *SidecarComputeBarViewController) polled() {
 // The balance moved: it is read soon, and once for all that moves until then.
 func (self *SidecarComputeBarViewController) moved(version int64) {
 	state := self.current()
-	if !self.following || version != 0 && state.read.answered && version == state.amounts.version {
+	if !state.on || !self.following || version != 0 && state.read.answered && version == state.amounts.version {
 		return
 	}
 	wait := self.settings.MoveInterval - time.Since(self.askedAt)
@@ -362,8 +400,8 @@ func (self *SidecarComputeBarViewController) moved(version int64) {
 type SidecarComputeBarSnapshot struct {
 	// Rises at every change, and is never 0.
 	Version int64 `json:"version"`
-	// Whether there is a bar at all: the service has compute, and this person may
-	// see what the network used of it.
+	// Whether there is a bar at all: it is on (SetOn), the service has compute, and
+	// this person may see what the network used of it.
 	Shown bool              `json:"shown"`
 	Read  *SidecarReadState `json:"read"`
 	// active, low, grace, suspended or closed, "" before the first answer.
@@ -406,6 +444,9 @@ func (self *SidecarComputeBarViewController) GetSnapshot() *SidecarComputeBarSna
 }
 
 func (self *sidecarComputeBarState) snapshot(version int64) *SidecarComputeBarSnapshot {
+	if !self.on {
+		return &SidecarComputeBarSnapshot{Version: version, Read: (&sidecarRead{hidden: SidecarReadUnavailable}).snapshot()}
+	}
 	snapshot := &SidecarComputeBarSnapshot{Version: version, Read: self.read.snapshot()}
 	snapshot.Shown = snapshot.Read.State != SidecarReadUnavailable && snapshot.Read.State != SidecarReadNotAllowed
 	if !self.read.answered {

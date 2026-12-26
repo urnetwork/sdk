@@ -113,6 +113,7 @@ func (self *testComputeBarApp) ComputeBarChanged() {
 func openTestComputeBar(ctx context.Context, t *testing.T, source *testComputeBarSource) *SidecarComputeBarViewController {
 	bar := newSidecarComputeBarViewController(ctx, source, defaultSidecarComputeBarSettings())
 	t.Cleanup(bar.Close)
+	bar.SetOn(true)
 	bar.Start()
 	return bar
 }
@@ -398,6 +399,135 @@ func TestSidecarComputeBarIsNotShown(t *testing.T) {
 	})
 }
 
+// The bar is there only while the app says so, which it doesn't at first: off, nothing is shown and nothing is asked,
+// whatever would make it read, and it comes and goes at once.
+func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputeBarSource()
+		source.answer.storageIncludedByteCount, source.answer.storageMonthNanoUsd = 10_000_000_000, 500_000_000
+		bar := newSidecarComputeBarViewController(ownerCtx, source, defaultSidecarComputeBarSettings())
+		defer bar.Close()
+		app := &testComputeBarApp{}
+		sub := bar.AddListener(app)
+		defer sub.Close()
+		off := func() {
+			t.Helper()
+			snapshot := bar.GetSnapshot()
+			connect.AssertEqual(t, *snapshot, SidecarComputeBarSnapshot{Version: snapshot.Version, Read: &SidecarReadState{State: SidecarReadUnavailable, Stale: SidecarStaleNone}})
+		}
+		// everything that makes a bar read
+		tries := func(reads int) {
+			t.Helper()
+			for range 3 {
+				time.Sleep(11 * time.Minute)
+				source.poll()
+				source.move(0)
+				source.move(99)
+				bar.Refresh()
+				sidecarViewSettle()
+				time.Sleep(time.Minute)
+			}
+			connect.AssertEqual(t, source.readCount(), reads)
+		}
+		off()
+		bar.Refresh()
+		bar.Start()
+		bar.SetOn(false)
+		sidecarViewSettle()
+		off()
+		tries(0)
+		connect.AssertEqual(t, app.changes.Load(), int64(0))
+
+		// on while it runs: loading, then what it read, at once
+		source.set(func(source *testComputeBarSource) { source.delay = time.Second })
+		bar.SetOn(true)
+		connect.AssertEqual(t, []any{bar.GetSnapshot().Shown, bar.GetSnapshot().Read.State}, []any{true, SidecarReadLoading})
+		sidecarViewSettle()
+		time.Sleep(time.Second)
+		sidecarViewSettle()
+		snapshot := bar.GetSnapshot()
+		connect.AssertEqual(t, []any{snapshot.Shown, snapshot.Read.State, snapshot.StorageShown, snapshot.AvailableNanoUsd}, []any{true, SidecarReadContent, true, int64(12_400_000_000)})
+		// said again, it is no change
+		bar.SetOn(true)
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.readCount(), 1)
+		connect.AssertEqual(t, bar.GetSnapshot().Version, snapshot.Version)
+
+		// off while it is drawn, with a read on its way and another that waits: the call has not returned before it is gone
+		changes := app.changes.Load()
+		bar.Refresh()
+		sidecarViewSettle()
+		source.move(2)
+		connect.AssertEqual(t, source.readCount(), 2)
+		bar.SetOn(false)
+		off()
+		time.Sleep(time.Minute)
+		sidecarViewSettle()
+		off()
+		connect.AssertEqual(t, changes < app.changes.Load(), true)
+		tries(2)
+		off()
+
+		// off and on in one breath reads anew, and shows nothing of before
+		bar.SetOn(true)
+		sidecarViewSettle()
+		time.Sleep(time.Second)
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.readCount(), 3)
+		bar.SetOn(false)
+		bar.SetOn(true)
+		sidecarViewSettle()
+		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadLoading)
+		time.Sleep(time.Second)
+		sidecarViewSettle()
+		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadContent)
+		connect.AssertEqual(t, source.readCount(), 4)
+
+		// on while the app is behind: it reads as it is in front again
+		bar.Stop()
+		bar.SetOn(false)
+		bar.SetOn(true)
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.readCount(), 4)
+		bar.Start()
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.readCount(), 5)
+	})
+}
+
+// The app turns it on where the shell is open, and each kind of preview is not that.
+func TestSidecarComputeBarFollowsTheShell(t *testing.T) {
+	for name, test := range map[string]struct {
+		gate sidecarShellGate
+		on   bool
+	}{
+		"signed out, a guest, or not open":              {},
+		"may ask, waits, or is paused":                  {gate: sidecarShellGate{testChannel: true, beta: SidecarShellBetaOffered}},
+		"admitted before the server opens":              {gate: sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember}},
+		"not in, on an open server":                     {gate: sidecarShellGate{testChannel: true, available: true}},
+		"the developer switch in a build that has none": {gate: sidecarShellGate{developer: true}},
+		"admitted":             {gate: sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember, available: true}, on: true},
+		"open to everybody":    {gate: sidecarShellGate{available: true}, on: true},
+		"the developer switch": {gate: sidecarShellGate{developerAllowed: true, developer: true}, on: true},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestComputeBarSource()
+			bar := newSidecarComputeBarViewController(ownerCtx, source, defaultSidecarComputeBarSettings())
+			defer bar.Close()
+			bar.Start()
+			bar.SetOn(test.gate.open())
+			sidecarViewSettle()
+			reads := 0
+			if test.on {
+				reads = 1
+			}
+			if bar.GetSnapshot().Shown != test.on || source.readCount() != reads {
+				t.Errorf("%s: shown %t after %d reads", name, bar.GetSnapshot().Shown, source.readCount())
+			}
+		})
+	}
+}
+
 // A period that begins today, and a renewal while the bar is shown.
 func TestSidecarComputeBarPeriod(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -533,7 +663,11 @@ func TestSidecarComputeBarLeavesWithThePerson(t *testing.T) {
 		snapshot := bar.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.Shown, snapshot.AvailableNanoUsd, snapshot.UsedPoints}, []any{false, int64(0), int64(0)})
 		bar.Refresh()
+		// nor does the app's own word on another person turn it on
+		bar.SetOn(false)
+		bar.SetOn(true)
 		sidecarViewSettle()
+		connect.AssertEqual(t, bar.GetSnapshot().Shown, false)
 		connect.AssertEqual(t, source.readCount(), 1)
 	})
 }
@@ -677,6 +811,8 @@ func TestSidecarComputeBarReadsItsApi(t *testing.T) {
 	service.set("GET /compute/balance", 0, testComputeBarPeriod)
 	bar := api.OpenSidecarComputeBarViewController()
 	defer bar.Close()
+	bar.SetOn(true)
+	connect.AssertEqual(t, bar.GetSnapshot().Shown, true)
 	_, other := newTestComputeApi(t)
 	connect.AssertEqual(t, []bool{bar.ReadsApi(api), bar.ReadsApi(other), bar.ReadsApi(nil)}, []bool{true, false, false})
 	api.SetByJwt(testComputeApiJwt(t, testComputeNetworkId, connect.NewId().String()))
