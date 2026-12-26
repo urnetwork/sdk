@@ -34,12 +34,22 @@ type sdkApiUrl struct {
 // service url, the sn artifact host) are not the api server's.
 func sdkApiUrls(t *testing.T, sdkDir string) []*sdkApiUrl {
 	t.Helper()
+	fset := token.NewFileSet()
+	urls := []*sdkApiUrl{}
+	for _, file := range sdkSourceFiles(t, fset, sdkDir) {
+		urls = append(urls, sdkApiUrlsIn(fset, file)...)
+	}
+	return urls
+}
+
+// The non-test go files in sdkDir, parsed.
+func sdkSourceFiles(t *testing.T, fset *token.FileSet, sdkDir string) []*ast.File {
+	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(sdkDir, "*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fset := token.NewFileSet()
-	urls := []*sdkApiUrl{}
+	files := []*ast.File{}
 	for _, path := range paths {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -48,40 +58,47 @@ func sdkApiUrls(t *testing.T, sdkDir string) []*sdkApiUrl {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ast.Inspect(file, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok || len(call.Args) < 2 {
-				return true
-			}
-			if selector, ok := call.Fun.(*ast.SelectorExpr); !ok || selector.Sel.Name != "Sprintf" {
-				return true
-			}
-			literal, ok := call.Args[0].(*ast.BasicLit)
-			if !ok || literal.Kind != token.STRING {
-				return true
-			}
-			format, err := strconv.Unquote(literal.Value)
-			if err != nil || !strings.HasPrefix(format, "%s/") {
-				return true
-			}
-			base := ""
-			switch baseExpr := call.Args[1].(type) {
-			case *ast.SelectorExpr:
-				base = baseExpr.Sel.Name
-			case *ast.Ident:
-				base = baseExpr.Name
-			}
-			if base != "apiUrl" {
-				return true
-			}
-			path, _, _ := strings.Cut(strings.TrimPrefix(format, "%s"), "?")
-			urls = append(urls, &sdkApiUrl{
-				path:     path,
-				position: fset.Position(call.Pos()).String(),
-			})
-			return true
-		})
+		files = append(files, file)
 	}
+	return files
+}
+
+// The urls sdkApiUrls looks for, in one node.
+func sdkApiUrlsIn(fset *token.FileSet, node ast.Node) []*sdkApiUrl {
+	urls := []*sdkApiUrl{}
+	ast.Inspect(node, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok || len(call.Args) < 2 {
+			return true
+		}
+		if selector, ok := call.Fun.(*ast.SelectorExpr); !ok || selector.Sel.Name != "Sprintf" {
+			return true
+		}
+		literal, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || literal.Kind != token.STRING {
+			return true
+		}
+		format, err := strconv.Unquote(literal.Value)
+		if err != nil || !strings.HasPrefix(format, "%s/") {
+			return true
+		}
+		base := ""
+		switch baseExpr := call.Args[1].(type) {
+		case *ast.SelectorExpr:
+			base = baseExpr.Sel.Name
+		case *ast.Ident:
+			base = baseExpr.Name
+		}
+		if base != "apiUrl" {
+			return true
+		}
+		path, _, _ := strings.Cut(strings.TrimPrefix(format, "%s"), "?")
+		urls = append(urls, &sdkApiUrl{
+			path:     path,
+			position: fset.Position(call.Pos()).String(),
+		})
+		return true
+	})
 	return urls
 }
 
