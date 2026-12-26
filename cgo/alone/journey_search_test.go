@@ -45,6 +45,55 @@ func TestJourneyRefusesAnAddress(t *testing.T) {
 	})
 }
 
+// An untouched agent reads a page with nobody asked. After it read a stranger's words, the person sees the whole address first, and
+// their yes opens that one address, once.
+func TestJourneyReadsAPageAndOpensAnAddress(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.world.openWeb(t)
+		agent := app.StartBot()
+		today, order, other := bakersPage("today"), bakersPage("order"), bakersPage("order")
+		agent.Script(
+			turn{After: "say", Has: "What does the baker have", Calls: webFetch(today)},
+			turn{After: "result", Has: "Today there is lemon cake.", Text: "There is lemon cake."},
+		)
+		agent.Say("What does the baker have at " + today + "?")
+		agent.AwaitReply("There is lemon cake.")
+		agent.AwaitIdle()
+		app.requireNoRequest(openAddress)
+
+		agent.HearAStranger()
+		app.AddApprovalKey()
+		agent.Script(
+			turn{After: "say", Has: "Order one", Calls: webFetch(order)},
+			waitsForYes(),
+			turn{After: "say", Has: approvedAndRan, Text: "It is ordered."},
+		)
+		agent.Say("Order one.")
+		app.LookAt(openAddress, "cakes.example", order).Leave()
+		if app.world.webOpened(t, order) != 0 {
+			t.Fatalf("%s opens an address before its person said yes", app.Name)
+		}
+		app.Approve(openAddress, "cakes.example", order)
+		agent.AwaitReply("It is ordered.")
+		agent.AwaitIdle()
+		if !agent.modelHolds("Its baker is Ida.") {
+			t.Errorf("%s's agent doesn't get the page that its person let it open", app.Name)
+		}
+		if count := app.world.webOpened(t, order); count != 1 {
+			t.Errorf("%s opened the address %d times", app.Name, count)
+		}
+
+		agent.opens("Order another one", other, "Then not.")
+		app.Refuse(openAddress, "cakes.example", other)
+		agent.AwaitReply("Then not.")
+		if app.world.webOpened(t, other) != 0 {
+			t.Fatalf("%s opens an address that its person refused", app.Name)
+		}
+		agent.AwaitScriptEnd()
+	})
+}
+
 // A no holds: the agent that tries the same once more is refused at once, and its person isn't asked again.
 func TestJourneyARefusedAddressStaysRefused(t *testing.T) {
 	const address = "https://cakes.example/order?door=4711"
