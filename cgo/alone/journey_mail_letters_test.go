@@ -10,10 +10,12 @@ import (
 // The whole of a person's mail with somebody outside, on either plan: DESIGN-UI.md B1, B2, B10 to B12 and B14, 15-MAIL.md §15.5 and
 // §15.9, gate.txt rows 2, 8 and 14. The app makes the proofs of what it sends (decision 1214).
 func TestJourneyMailWithTheInternetOnCommunity(t *testing.T) {
+	t.Parallel()
 	journeyMailWithTheInternet(t, Community)
 }
 
 func TestJourneyMailWithTheInternetOnPro(t *testing.T) {
+	t.Parallel()
 	journeyMailWithTheInternet(t, Pro)
 }
 
@@ -67,6 +69,7 @@ func journeyMailWithTheInternet(t *testing.T, plan Plan) {
 // Mail that comes while nothing of the person's runs waits at the shop, and is there after the app opens (§15.5). Then the person
 // has enough of that sender: a block, which lasts through a restart, and its end (B25, B26).
 func TestJourneyMailComesWhileTheAppIsClosedAndASenderIsBlocked(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.startMail()

@@ -15,14 +15,17 @@ import (
 )
 
 func TestJourneySendsFeedback(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) { journeyFeedback(t, app, false) })
 }
 
 func TestJourneySendsFeedbackWithLogs(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) { journeyFeedback(t, app, true) })
 }
 
 func journeyFeedback(t *testing.T, app *App, logs bool) {
+	t.Parallel()
 	app.SignUp()
 	words := "The list of categories stays empty " + app.NetworkId
 	if app.Name == "ur" {
@@ -51,7 +54,9 @@ func journeyFeedback(t *testing.T, app *App, logs bool) {
 // Support's own form, for somebody whose Sidecar doesn't start: nothing goes before Send, and what went is the text on the
 // screen with the line that the page shows under it.
 func TestJourneyWritesWithTheSupportForm(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		words := "Burner doesn't open here " + app.NetworkId
 		if app.Name == "ur" {
