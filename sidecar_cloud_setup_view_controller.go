@@ -519,7 +519,7 @@ func (self *SidecarCloudSetupViewController) askPrice(settle bool) {
 // A refusal as a read's error, with the app's words for it.
 func sidecarCloudReadErr(err error) error {
 	if refusal, ok := err.(*sidecarCloudRefusal); ok {
-		if refusal.id == SidecarCloudErrorNotOffered {
+		if refusal.id == SidecarCloudErrorNotOffered || refusal.id == SidecarCloudErrorNotReleased {
 			return &sidecarReadError{state: SidecarReadUnavailable, id: refusal.id}
 		}
 		return &sidecarReadError{id: refusal.id}

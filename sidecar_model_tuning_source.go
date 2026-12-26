@@ -4,9 +4,9 @@ package sdk
 
 // sidecar_model_tuning_source.go -- where the tuning's pages have their tunings
 // from: the daemon of a computer with ur, the app itself where it hosts its own
-// Sidecar (sidecar_tuning_here.go), another computer of the person
-// (sidecar_tuning_there.go), or, in a page of a browser, the core alone, which
-// knows the person's settings and runs none.
+// Sidecar, as ur.io's page does too (sidecar_tuning_here.go), another computer of
+// the person (sidecar_tuning_there.go), or the core alone, which knows the
+// person's settings and runs none.
 
 import (
 	"context"

@@ -9585,8 +9585,19 @@
       "clearFailed": {
         "params": []
       },
+      "closeSend": {
+        "params": []
+      },
       "closeStart": {
         "params": []
+      },
+      "forget": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
       },
       "goBack": {
         "params": [
@@ -9608,11 +9619,51 @@
           }
         ]
       },
+      "openSend": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
       "openStart": {
         "params": []
       },
       "refresh": {
         "params": []
+      },
+      "send": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "sendAnyway": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSendText": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setWithName": {
+        "params": [
+          {
+            "name": "with_name",
+            "kind": "bool"
+          }
+        ]
       },
       "stopTuning": {
         "params": [
@@ -9676,6 +9727,7 @@
       "go_on_limit",
       "go_on_limit_text",
       "pauses_away",
+      "updated",
       "result",
       "result.tuning_id",
       "result.verdict",
@@ -9699,6 +9751,10 @@
       "result.can_use",
       "result.can_send",
       "result.sent_day",
+      "unfinished",
+      "unfinished.runs",
+      "unfinished.can_send",
+      "unfinished.sent_day",
       "can_open_start",
       "start",
       "start.read",

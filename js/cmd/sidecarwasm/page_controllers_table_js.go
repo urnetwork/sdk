@@ -2854,11 +2854,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"begin":       {{"limit_text", pageControllerArgText}},
 			"clearFailed": nil,
+			"closeSend":   nil,
 			"closeStart":  nil,
+			"forget":      {{"tuning_id", pageControllerArgText}},
 			"goBack":      {{"tuning_id", pageControllerArgText}},
 			"goOn":        {{"tuning_id", pageControllerArgText}, {"limit_text", pageControllerArgText}},
+			"openSend":    {{"tuning_id", pageControllerArgText}},
 			"openStart":   nil,
 			"refresh":     nil,
+			"send":        {{"digest", pageControllerArgText}},
+			"sendAnyway":  {{"digest", pageControllerArgText}},
+			"setSendText": {{"text", pageControllerArgText}},
+			"setWithName": {{"with_name", pageControllerArgBool}},
 			"stopTuning":  {{"tuning_id", pageControllerArgText}},
 			"use":         {{"tuning_id", pageControllerArgText}},
 		},
@@ -2880,16 +2887,30 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Begin(args.text("limit_text"))
 					case "clearFailed":
 						controller.ClearFailed()
+					case "closeSend":
+						controller.CloseSend()
 					case "closeStart":
 						controller.CloseStart()
+					case "forget":
+						controller.Forget(args.text("tuning_id"))
 					case "goBack":
 						controller.GoBack(args.text("tuning_id"))
 					case "goOn":
 						controller.GoOn(args.text("tuning_id"), args.text("limit_text"))
+					case "openSend":
+						controller.OpenSend(args.text("tuning_id"))
 					case "openStart":
 						controller.OpenStart()
 					case "refresh":
 						controller.Refresh()
+					case "send":
+						controller.Send(args.text("digest"))
+					case "sendAnyway":
+						controller.SendAnyway(args.text("digest"))
+					case "setSendText":
+						controller.SetSendText(args.text("text"))
+					case "setWithName":
+						controller.SetWithName(args.bool("with_name"))
 					case "stopTuning":
 						controller.StopTuning(args.text("tuning_id"))
 					case "use":

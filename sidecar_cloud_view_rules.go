@@ -63,6 +63,8 @@ const (
 // Refusals the app has words for (ErrorId).
 const (
 	SidecarCloudErrorNotOffered = "CLOUD_NOT_OFFERED"
+	// this version names not everything that computer needs yet: the page shows it as a cloud that can't be set up
+	SidecarCloudErrorNotReleased = "CLOUD_NOT_RELEASED"
 	// this device is not signed in to that cloud
 	SidecarCloudErrorSignIn = "CLOUD_SIGN_IN"
 	// the network's store is on it: move or export it first

@@ -533,6 +533,50 @@ func TestSidecarTuningSendsWhatWasShown(t *testing.T) {
 	})
 }
 
+// A tuning that an update paused goes on from its runs or sends them, and one that
+// a change ended sends them. Neither shows a verdict to send, and one that goes on
+// by itself has nothing to send.
+func TestSidecarTuningSendsWhatAnUpdateLeft(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newSidecarTestTuning()
+		page := newSidecarTestTuningPage(t, ownerCtx, source)
+		page.Start()
+		page.settle()
+		id := sidecarTestTuningId.String()
+		stands := func(state tuning.State, runs int, updated bool) *SidecarModelTuningSnapshot {
+			return page.told(sidecarTestTuningView(sidecarTestTuningId, state, func(view *tuning.View) {
+				view.Runs, view.Updated, view.SentDay = runs, updated, "2026-12-26"
+			}))
+		}
+		for _, one := range []struct {
+			state   tuning.State
+			runs    int
+			updated bool
+			sends   bool
+		}{
+			{tuning.StatePaused, 7, true, true}, {tuning.StateEnded, 7, false, true}, {tuning.StatePaused, 7, false, false}, {tuning.StatePaused, 0, true, false},
+			{tuning.StateEnded, 0, false, false}, {tuning.StateRunning, 7, true, false},
+		} {
+			snapshot := stands(one.state, one.runs, one.updated)
+			if left := snapshot.Unfinished; (left != nil) != one.sends || one.sends && (left.Runs != one.runs || !left.CanSend || left.SentDay != "2026-12-26") ||
+				snapshot.Updated != (one.updated && one.state == tuning.StatePaused) || snapshot.CanGoOn != (one.state == tuning.StatePaused) {
+				t.Fatalf("%+v: %+v, %+v", one, *snapshot, snapshot.Unfinished)
+			}
+			page.OpenSend(id)
+			if !one.sends {
+				page.checkFailed(SidecarTuningActSend, SidecarTuningChanged)
+				continue
+			}
+			if send := page.settle().Send; send == nil || !send.CanSend || send.Digest != "aa" {
+				t.Fatalf("%+v: %+v", one, send)
+			}
+			page.CloseSend()
+			page.settle()
+		}
+		page.Close()
+	})
+}
+
 // Each answer of Support's is one thing on the page, and only a person sends what
 // looks like a secret.
 func TestSidecarTuningSendAnswers(t *testing.T) {

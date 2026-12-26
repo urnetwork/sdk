@@ -216,6 +216,11 @@ func (self *testCloudSignInAdapter) Cloud() string {
 	return sidecar.CloudGcp
 }
 
+// Nothing: this cloud's build is whole.
+func (self *testCloudSignInAdapter) MissingToMake(kind string) string {
+	return ""
+}
+
 func (self *testCloudSignInAdapter) Plan(ctx context.Context, args *sidecar.CloudPlanArgs) (*sidecar.CloudPlan, error) {
 	return testCloudPlanReply(args), nil
 }
