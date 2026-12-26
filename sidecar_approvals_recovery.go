@@ -56,7 +56,8 @@ func sidecarRecoveryCodeResultOf(rotation *sidecar.RecoveryRotation, err error) 
 		return sidecarResultOf("", err)
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity), errors.Is(err, errSidecarRecoveryAnchorReply):
 		return &SidecarResult{Code: SidecarCodeUnavailable, Message: err.Error()}
-	case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrRecoveryBindingGated):
+	case errors.Is(err, sidecar.ErrRecoveryBindingNotReady), errors.Is(err, sidecar.ErrRecoveryBindingGated),
+		errors.Is(err, sidecar.ErrRecoveryBindingRolesOff):
 		return &SidecarResult{Code: SidecarCodeFailedPrecondition, Message: err.Error()}
 	case errors.Is(err, sidecar.ErrRecoveryBindingNotEligible):
 		return &SidecarResult{Code: SidecarCodeApprovalNotEligible, Message: err.Error()}
@@ -72,7 +73,7 @@ func sidecarRecoveryCodeResultOf(rotation *sidecar.RecoveryRotation, err error) 
 		notes = append(notes, result.Message)
 	}
 	if len(rotation.ProposalId) != 0 {
-		note := "This code doesn't count yet: an Owner or admin must approve it first (change " + hex.EncodeToString(rotation.ProposalId) + ")."
+		note := "This code doesn't count yet: an Owner or Admin must approve it first (change " + hex.EncodeToString(rotation.ProposalId) + ")."
 		if len(rotation.PreviousKeySha256) != 0 {
 			note += " Your old code works until then."
 		}
