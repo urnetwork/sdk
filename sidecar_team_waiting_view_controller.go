@@ -443,8 +443,11 @@ type sidecarTeamWaitingRequest struct {
 	admitted bool
 	// the step is the refusal's
 	refusing bool
-	step     string
-	err      *sidecarTeamError
+	// the person said that the device shows another number. Only a request that is
+	// compared anew takes it back: leaving the refusal, or one that failed, does not
+	mismatched bool
+	step       string
+	err        *sidecarTeamError
 }
 
 type sidecarTeamWaitingState struct {
@@ -610,8 +613,8 @@ func (self *SidecarTeamWaitingViewController) take(admissions []sidecarTeamAdmis
 			// another number to compare: what is tapped of the one before is nothing
 			self.nextId += 1
 			next.id = self.nextId
-			if next.step == SidecarTeamStepMismatch || next.step == SidecarTeamStepRefuse {
-				next.step, next.refusing = SidecarTeamStepConfirm, false
+			if next.mismatched || next.step == SidecarTeamStepRefuse {
+				next.step, next.mismatched, next.refusing, next.err = SidecarTeamStepConfirm, false, false, nil
 			}
 		}
 		next.admission = *admission
@@ -765,13 +768,13 @@ func (self *SidecarTeamWaitingViewController) SayMismatch(id int64) {
 			return
 		}
 		next := *state.request
-		next.step, next.refusing, next.err = SidecarTeamStepMismatch, false, nil
+		next.step, next.mismatched, next.refusing, next.err = SidecarTeamStepMismatch, true, false, nil
 		self.setRequest(&next)
 	})
 }
 
 func (self *sidecarTeamWaitingState) canApprove() bool {
-	return self.request != nil && self.request.step != SidecarTeamStepSending && self.request.step != SidecarTeamStepMismatch &&
+	return self.request != nil && !self.request.mismatched && self.request.step != SidecarTeamStepSending &&
 		self.request.step != SidecarTeamStepRefuse && self.requestReason() == ""
 }
 
@@ -821,12 +824,16 @@ func (self *SidecarTeamWaitingViewController) OpenRefusal(id int64) {
 	})
 }
 
-// Leaves the question whether to refuse the device. It still waits.
+// Leaves the question whether to refuse the device. It still waits, and one that
+// shows another number is warned of again and not approved.
 func (self *SidecarTeamWaitingViewController) CancelRefusal(id int64) {
 	self.do(func() {
 		if request := self.current().request; request != nil && request.id == id && request.step == SidecarTeamStepRefuse {
 			next := *request
 			next.step = SidecarTeamStepConfirm
+			if next.mismatched {
+				next.step = SidecarTeamStepMismatch
+			}
 			self.setRequest(&next)
 		}
 	})

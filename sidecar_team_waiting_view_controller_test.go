@@ -10,6 +10,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -623,9 +624,22 @@ func TestSidecarTeamWaitingRefuses(t *testing.T) {
 		}
 		view.CancelRefusal(request.Id)
 		sidecarViewSettle()
-		if left := view.GetSnapshot().Request; left.StateId != SidecarTeamStepConfirm || !left.CanApprove {
-			t.Fatalf("left as %s", sidecarTestJson(t, left))
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if left := view.GetSnapshot().Request; left.StateId != SidecarTeamStepMismatch || left.CanApprove || !left.CanRefuse || len(source.approved) != 0 {
+			t.Fatalf("approved %v, left as %s", source.approved, sidecarTestJson(t, left))
 		}
+		// a refusal that failed takes the other number back no more than one that was left
+		view.OpenRefusal(request.Id)
+		source.set(func(*testTeamSource) { source.refuseErr = errors.New("no answer") })
+		view.Refuse(request.Id)
+		sidecarViewSettle()
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if failed := view.GetSnapshot().Request; failed.StateId != SidecarTeamStepFailed || failed.CanApprove || !failed.CanRefuse || len(source.approved) != 0 {
+			t.Fatalf("approved %v, failed as %s", source.approved, sidecarTestJson(t, failed))
+		}
+		source.set(func(*testTeamSource) { source.refuseErr, source.refused = nil, nil })
 		view.OpenRefusal(request.Id)
 		changed := testTeamAdmission(1)
 		changed.safetyNumber = testSafetyNumber[1:] + "0"
