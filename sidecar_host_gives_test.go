@@ -58,9 +58,10 @@ var sidecarPhoneGoesWithout = map[string]string{
 }
 
 var sidecarPageGoesWithout = map[string]string{
-	"set Connect.StorageEngines": "the page's storage engine is a program of its own (sidecar-store.wasm, leg_page_store_js.go)",
-	"set Instance":               "its store in the browser names the instance (NewSidecarInstance, store_indexeddb.go)",
-	"set Tls.CertsResource":      "a page serves no name, so it holds no certificate",
+	"set Connect.StorageEngines":  "the page's storage engine is a program of its own (sidecar-store.wasm, leg_page_store_js.go)",
+	"set Infer.ComputeServiceUrl": "applyPageComputeUrl gives it, on a copy of the inference settings (leg_page_js.go)",
+	"set Instance":                "its store in the browser names the instance (NewSidecarInstance, store_indexeddb.go)",
+	"set Tls.CertsResource":       "a page serves no name, so it holds no certificate",
 }
 
 // That the host table fills the settings (SidecarHostList.ApplyServiceUrls).
@@ -92,7 +93,8 @@ func TestAnAppsCoreIsGivenWhatUrsDaemonGives(t *testing.T) {
 		without     map[string]string
 	}{
 		{"a Mac's app", "darwin", "sdk_mobile_bind", []string{"."}, nil},
-		{"a phone's app", "android", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
+		{"Android's app", "android", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
+		{"an iPhone's app", "ios", "sdk_mobile_bind", []string{"."}, sidecarPhoneGoesWithout},
 		// its components have a list of their own: js/cmd/sidecarwasm/page_components_list_test.go
 		{"ur.io's page", "js", "sidecar_page", []string{".", filepath.Join("js", "cmd", "sidecarwasm")}, sidecarPageGoesWithout},
 	}
