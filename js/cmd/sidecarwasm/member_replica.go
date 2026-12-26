@@ -71,13 +71,21 @@ func (self *pageNetwork) admittedMember(state *sidecar.ConfigState) *sidecar.Acl
 		return nil
 	}
 	own := sidecar.PageDeviceAdmission(state, identity, self.ephemeral)
-	if own != nil && !self.ephemeral {
-		caps := own.Row.GetCapabilities()
-		if caps&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) == 0 && (caps != 0 || !self.memberDevice) {
-			return nil
-		}
+	if own != nil && !self.ephemeral && !pageOnlyReads(own) && !(self.memberDevice && pageActsAsMember(own)) {
+		return nil
 	}
 	return own
+}
+
+// Whether this browser was admitted to read only.
+func pageOnlyReads(own *sidecar.AclSidecar) bool {
+	return own.Row.GetCapabilities()&uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY) != 0
+}
+
+// Whether this browser was admitted as its member's full device: with no capability bit, or a browser's own mark alone,
+// which gives it nothing.
+func pageActsAsMember(own *sidecar.AclSidecar) bool {
+	return own != nil && own.Row != nil && sidecar.PageMemberCapabilities(own.Row.GetCapabilities())
 }
 
 func (self *pageNetwork) pageApprovals() (*sidecar.PageApprovalChannel, error) {

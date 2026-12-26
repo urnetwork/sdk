@@ -28,14 +28,8 @@ package sdk
 
 import (
 	"context"
-	"errors"
 	"math"
-
-	"github.com/urnetwork/sidecar"
 )
-
-// The local backend's acts, until the job layer links into app hosts (the file's comment).
-const sidecarStorageMigrationActsNotBuilt = "moving a store from this app is not built yet: move it from ur daemon"
 
 // A Storage's migrations. Safe for concurrent use.
 type SidecarMigrations struct {
@@ -176,159 +170,9 @@ func (self *SidecarMigrations) pauseSession(migrationId *Id, callback SidecarRes
 	})
 }
 
-// See sidecarStorageBackend: the core's own records.
-func (self *sidecarStorageLocalBackend) migrations(ctx context.Context) ([]*SidecarMigration, error) {
-	engine := self.local.StorageMigrations()
-	if engine == nil {
-		// before enrollment, or while the store is locked: no record to read
-		return []*SidecarMigration{}, nil
-	}
-	records, err := engine.List()
-	if err != nil {
-		return nil, sidecarStorageLocalErr(err)
-	}
-	migrations := make([]*SidecarMigration, 0, len(records))
-	for _, record := range records {
-		if record.Stage != "" {
-			// the app's own runner drives it
-			migrations = append(migrations, self.moveOfCore(ctx, record))
-			continue
-		}
-		// no act of this app drives it yet (the file's comment)
-		migrations = append(migrations, sidecarStorageMigrationOfCore(record, false))
-	}
-	if elsewhere := self.moveElsewhere(ctx); elsewhere != nil {
-		migrations = append(migrations, elsewhere)
-	}
-	return migrations, nil
-}
-
-// See sidecarStorageBackend: a move to a plan's hosted storage is the core's own runner's, and no other is built in an app
-// host (the file's comment).
-func (self *sidecarStorageLocalBackend) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
-	if args.clashId == nil && self.holdsMove(args.migrationId) {
-		return self.startMove(ctx, args)
-	}
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
-}
-
-// See sidecarStorageBackend: as migrate.
-func (self *sidecarStorageLocalBackend) pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	if self.holdsMove(migrationId) {
-		return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
-			return moves.Pause(sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
-		})
-	}
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
-}
-
-// See sidecarStorageBackend: as migrate.
-func (self *sidecarStorageLocalBackend) resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
-	if self.holdsMove(migrationId) {
-		return self.moveAct(ctx, func(moves *sidecar.StorageMoves) (*sidecar.SidecarMigration, error) {
-			return moves.Resume(sidecar.Id(migrationId.id), sidecar.SidecarActConfirmed)
-		})
-	}
-	return nil, &sidecarStorageRefusal{code: SidecarCodeUnavailable, message: sidecarStorageMigrationActsNotBuilt}
-}
-
-// A store as the source and destination name it, and its holder's row among the choices.
-func sidecarStorageStoreRowOf(mode string, holderId *Id, name string) *SidecarDevice {
-	row := &SidecarDevice{SidecarId: holderId, Name: name, State: sidecarStorageDeviceLive}
-	if mode == sidecarStorageModeHosted {
-		row.State = SidecarStorageStoreHosted
-	}
-	return row
-}
-
-// A device row's state for a store's holder or a readmission's subject.
-const sidecarStorageDeviceLive = "live"
-
 // A count as an int64 the bindings carry, capped.
 func sidecarStorageCount(count uint64) int64 {
 	return int64(min(count, uint64(math.MaxInt64)))
-}
-
-// The core's migration as the bindings carry it; driver says this device drives its records.
-func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool) *SidecarMigration {
-	migration := &SidecarMigration{
-		MigrationId:    sidecarIdOfValue(record.MigrationId),
-		Reason:         string(record.Reason),
-		Source:         string(record.Source.Mode),
-		SourceName:     record.Source.Name,
-		Choices:        NewSidecarDeviceList(),
-		State:          string(record.State),
-		Driver:         driver,
-		Repos:          NewSidecarMigrationRepoList(),
-		Clashes:        NewSidecarMigrationClashList(),
-		ByteCount:      record.ByteCount,
-		RoomByteCount:  record.RoomByteCount,
-		EstimateMillis: record.Estimate.Milliseconds(),
-		NeedsReview:    record.NeedsReview,
-		Reviewed:       record.Reviewed,
-		Readmit:        NewSidecarDeviceList(),
-		Message:        record.Error,
-	}
-	if record.State == sidecar.SidecarMigrationFailed && record.Error != "" {
-		if refusal := sidecar.StorageActRefusal(errors.New(record.Error)); refusal != nil {
-			migration.Code = refusal.Code
-		}
-	}
-	for _, ref := range record.Destinations {
-		migration.Choices.Add(sidecarStorageStoreRowOf(string(ref.Mode), sidecarIdOf(ref.HolderId), ref.Name))
-	}
-	if destination := record.Destination; destination != nil {
-		migration.Destination = string(destination.Mode)
-		migration.DestinationId = sidecarIdOf(destination.HolderId)
-		migration.DestinationName = destination.Name
-	}
-	for _, readmit := range record.Readmit {
-		if readmit != nil {
-			migration.Readmit.Add(&SidecarDevice{SidecarId: sidecarIdOfValue(readmit.SidecarId), State: sidecarStorageDeviceLive})
-		}
-	}
-	for _, repo := range record.Repos {
-		if repo == nil {
-			continue
-		}
-		row := &SidecarMigrationRepo{
-			RepoId: sidecarIdOfValue(repo.RepoId), Name: repo.Name, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
-			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: sidecarIdOf(repo.AdminDeviceId), Step: string(repo.Step),
-			Finished: repo.Finished(), ClashId: sidecarIdOf(repo.ClashId), Message: repo.Error, WholeArrival: repo.WholeArrival && !repo.Finished(),
-		}
-		if repo.Kind != 0 {
-			row.Kind = repo.Kind.String()
-		}
-		if row.Finished {
-			migration.MovedByteCount += repo.ByteCount
-		}
-		migration.Repos.Add(row)
-	}
-	for _, clash := range record.Clashes {
-		if clash == nil {
-			continue
-		}
-		row := &SidecarMigrationClash{
-			ClashId: sidecarIdOfValue(clash.RepoId), Detected: clash.ClashId != nil, Reason: clash.Reason, RepoId: sidecarIdOfValue(clash.RepoId),
-			WithRepoId: sidecarIdOf(clash.WithRepoId), Name: clash.Name, Choices: NewStringList(),
-			KeepBothName: clash.KeepBothName, Choice: string(clash.Choice), Order: int32(min(max(clash.Order, 0), math.MaxInt32)),
-			Review: clash.Review, Open: clash.Open(), Message: clash.Error,
-		}
-		if clash.ClashId != nil {
-			row.ClashId = sidecarIdOf(clash.ClashId)
-			for _, choice := range clash.Choices {
-				row.Choices.Add(string(choice))
-			}
-		} else {
-			row.Choices.Add(SidecarMigrationRetry)
-			row.Choices.Add(SidecarMigrationSkip)
-		}
-		if clash.Kind != 0 {
-			row.Kind = clash.Kind.String()
-		}
-		migration.Clashes.Add(row)
-	}
-	return migration
 }
 
 // One store as the daemon's migrations name it.
@@ -564,15 +408,6 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		migration.Repos.Add(row)
 	}
 	return migration
-}
-
-// A stage of the core's as the page's phase, "" outside the files.
-func sidecarMigrationPhaseOf(stage string) string {
-	switch stage {
-	case SidecarStorageMovePhaseWait, SidecarStorageMovePhaseFiles, SidecarStorageMovePhaseSwitch, SidecarStorageMovePhaseTogether:
-		return stage
-	}
-	return SidecarStorageMovePhaseNone
 }
 
 // Fills what a move to a plan's hosted storage says beside the rest.

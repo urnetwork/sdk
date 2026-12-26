@@ -787,7 +787,7 @@ func TestSidecarStorageBarLocalIsTheCores(t *testing.T) {
 	if got := testStorageBarKind(t, storage.Bar()); got != sidecarStorageBarNone {
 		t.Fatalf("before enrollment: %s", storage.Bar())
 	}
-	if (&sidecarStorageLocalBackend{local: local.Core()}).ownerDevice(context.Background()) {
+	if (&sidecarStorageLocalBackend{sidecarStorageMoveRunner{local: local.Core()}}).ownerDevice(context.Background()) {
 		t.Fatal("an Owner's device with no member scope")
 	}
 	world.close(t, local)

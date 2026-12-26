@@ -25,6 +25,8 @@ type testingSignOutHost struct {
 	inApp  atomic.Bool
 	starts atomic.Int32
 	stops  atomic.Int32
+	// what goes on while they start, nil for nothing
+	starting func()
 }
 
 func (self *testingSignOutHost) hasInApp() bool { return true }
@@ -33,6 +35,9 @@ func (self *testingSignOutHost) isInApp() bool { return self.inApp.Load() }
 
 func (self *testingSignOutHost) startInApp(ctx context.Context, instance string, helperDirectory string, urPath func() string) error {
 	self.starts.Add(1)
+	if self.starting != nil {
+		self.starting()
+	}
 	return errors.New("they can't start")
 }
 
@@ -312,5 +317,51 @@ func TestSidecarDaemonSignOutIsThePersonsWhoWasAsked(t *testing.T) {
 	result, err := source.signOut(t.Context(), false, false)
 	if err != nil || result.Ok || result.Code != SidecarSignOutAsksUnknown || test.called(sidecarControlMethodLogout) {
 		t.Errorf("answered %+v, %v", result, err)
+	}
+}
+
+// A look that was under way when the sign-out was answered finds the services gone, and starts none.
+func TestSidecarDaemonSignOutWhileItLooks(t *testing.T) {
+	test := newTestingSignOutDaemon(t, true)
+	defer test.close()
+	dial := test.hold.dial
+	var dials atomic.Int32
+	test.hold.dial = func(ctx context.Context) (sidecarControlChannel, error) {
+		if dials.Add(1) == 1 {
+			test.hold.leave()
+		}
+		return dial(ctx)
+	}
+	test.hold.start()
+	test.untilReason(SidecarDaemonReasonSignedOut, SidecarDaemonActionSignIn)
+	test.eventually("the services stop", func() bool { return test.host.stops.Load() == 1 })
+	if starts := test.host.starts.Load(); starts != 0 {
+		t.Errorf("%d starts for a person who signs out", starts)
+	}
+}
+
+// Services whose start was under way when the sign-out was answered stop once it ends, though the app has signed the
+// person out by then.
+func TestSidecarDaemonSignOutWhileTheServicesStart(t *testing.T) {
+	test := newTestingSignOutDaemon(t, true)
+	defer test.close()
+	test.host.starting = func() {
+		if test.host.starts.Load() != 1 {
+			return
+		}
+		test.hold.leave()
+		test.eventually("the first stop, which finds none", func() bool { return test.host.stops.Load() == 1 })
+		test.api.SetByJwt("")
+		test.eventually("the hold forgets who left", func() bool {
+			test.hold.stateLock.Lock()
+			defer test.hold.stateLock.Unlock()
+			return test.hold.leaving == sidecarPerson{}
+		})
+	}
+	test.hold.start()
+	test.eventually("the services stop again", func() bool { return test.host.stops.Load() == 2 })
+	test.untilReason(SidecarDaemonReasonSignedOut, SidecarDaemonActionSignIn)
+	if starts := test.host.starts.Load(); starts != 1 {
+		t.Errorf("%d starts", starts)
 	}
 }

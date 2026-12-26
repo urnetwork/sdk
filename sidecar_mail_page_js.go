@@ -3,13 +3,17 @@
 package sdk
 
 // sidecar_mail_page_js.go -- the mail screens' controllers in ur.io's page Worker,
-// whose core starts its mail when it is asked for. The Worker has no Team, no store
-// of the app's and no gate that finishes what a person approves, so each says so.
+// whose core starts its mail when it is asked for. The Worker has no Team, and says
+// so. What a person approves is finished by the gate of the core in it, as on every
+// device, for as long as the page is open.
 
 import (
 	"context"
+	"io"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // How often the page asks again for a mail that has not started: 1 s, a pause that
@@ -106,21 +110,96 @@ func (self *Sidecar) mailOutboxOf(api *Api, source sidecarMailOutboxSource) *sid
 	return outbox
 }
 
-// Nothing in the page's Worker finishes a send or an address once it is approved:
-// the person presses again.
-func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
-	return nil
+// See sidecarMailAttachSource. path is the name of a file that the page picked: it is
+// the message's alone from here on, and goes once it is copied.
+func (self *sidecarMailOwnerSource) openChosen(path string) (io.ReadCloser, error) {
+	return self.owner.pageFiles.open(path)
 }
 
-// See sidecarMailDeskSource. Only a device that holds the gate can finish what a
-// person approves, and the page's is not asked to.
+// See sidecarPageCopySource.
+func (self *sidecarMailOwnerSource) claimCopy(path string) {
+	self.owner.pageFiles.claim(path)
+}
+
+// See sidecarPageCopySource.
+func (self *sidecarMailOwnerSource) removeCopy(path string) {
+	self.owner.pageFiles.drop(path)
+}
+
+// See sidecarMailDropSource. The page keeps no draft, and its core has the files of
+// this one.
+func (self *sidecarMailOwnerSource) dropDraft(ctx context.Context, key string) error {
+	id, err := sidecar.ParseId(key)
+	if err != nil {
+		return err
+	}
+	mail, err := self.mail(ctx)
+	if err != nil {
+		return err
+	}
+	backend, ok := mail.backend.(*sidecarMailCoreBackend)
+	if !ok || backend.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	return backend.client.DropDraft(ctx, id)
+}
+
+// Reads one of the shown message's files for the page, by the message's id and the
+// file's Number: the snapshot's SavedFile says when file_take has it.
+func (self *SidecarMailMessageViewController) SaveFile(id string, number int) {
+	if source, ok := self.source.(*sidecarMailOwnerSource); ok {
+		self.savePageFile(id, number, source.owner.pageFiles)
+	}
+}
+
+// What finishes this member's send or address once it is approved: the core in the
+// page's Worker, which hosts the gate that asked for the approval.
+func (self *sidecarMailOwnerSource) completion(mail *SidecarMail) sidecarMailCompletionBackend {
+	own, _ := mail.backend.(sidecarMailCompletionBackend)
+	return own
+}
+
+func (self *sidecarMailOwnerSource) sendWhenApprovedStore() (sidecar.SidecarStore, *sidecarPageSendWhenApproved, error) {
+	enrollment, enrolled := sidecarViewEnrollmentOf(self.owner)
+	if !enrolled || !self.current() || enrollment.sidecarId == (sidecar.Id{}) {
+		return nil, nil, errSidecarViewLeft
+	}
+	store, err := self.owner.core.LocalStore().Directory(sidecarPageMailDirectory, sidecarPageMailClass)
+	return store, &sidecarPageSendWhenApproved{NetworkId: enrollment.networkId, SidecarId: enrollment.sidecarId}, err
+}
+
+// See sidecarMailDeskSource. It is off until the person chooses it in this browser, and
+// offered once the core hosts the gate that finishes it.
 func (self *sidecarMailOwnerSource) readSendWhenApproved(ctx context.Context) (*sidecarDeskSendChoice, error) {
-	return &sidecarDeskSendChoice{}, nil
+	mail, err := self.mail(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if self.completion(mail) == nil {
+		return &sidecarDeskSendChoice{}, nil
+	}
+	if _, err := self.owner.core.ApprovalGate(); err != nil {
+		// not yet: it is asked again with the mail's next change
+		return nil, err
+	}
+	store, own, err := self.sendWhenApprovedStore()
+	if err != nil {
+		return nil, err
+	}
+	on, err := own.isKept(store)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarDeskSendChoice{offered: true, on: on}, nil
 }
 
 // See sidecarMailDeskSource.
 func (self *sidecarMailOwnerSource) setSendWhenApproved(ctx context.Context, on bool) error {
-	return errSidecarViewLeft
+	store, own, err := self.sendWhenApprovedStore()
+	if err != nil {
+		return err
+	}
+	return own.keep(store, on)
 }
 
 // See sidecarMailPeopleSource. The page asks nobody for the Team's people, so the
@@ -130,8 +209,14 @@ func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []st
 }
 
 // What a login holds, its codes among them, stays in the key origin: ur.io's own
-// script, which whoever serves the page can change, never has it (§18.8).
-const sidecarMailSecretsBlocked = SidecarMailSecretsInApp
+// script, which whoever serves the page can change, never has it (§18.8). The key
+// origin's own sheets show it.
+func (self *Sidecar) mailSecretsBlocked() string {
+	if self.framed {
+		return ""
+	}
+	return SidecarMailSecretsInApp
+}
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) unlocksItself() bool {
@@ -152,14 +237,49 @@ func (self *sidecarMailOwnerSource) loginEnds(mail *SidecarMail) (sidecarMailLog
 	return nil, errSidecarMailUnavailable
 }
 
-// See sidecarMailCategorySource.
+// See sidecarMailCategorySource. The key origin's own sheets alone change one.
 func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
-	return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))
+	if !self.owner.framed {
+		return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))
+	}
+	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (bool, error) {
+		id, err := sidecar.ParseId(entryId)
+		if err != nil {
+			return false, err
+		}
+		client := sidecarPageMailClientOf(mail)
+		if client == nil {
+			return false, errSidecarMailUnavailable
+		}
+		err = client.RotatePassword(ctx, id, password, note)
+		if sidecarMailLoginGone(err) {
+			return false, &sidecarReadError{id: SidecarMailErrorLogin}
+		}
+		return err == nil, err
+	})
+	return err
 }
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
-	return "", sidecarMailRefusalOf(errSidecarMailNotLanded("make a password"))
+	if !self.owner.framed {
+		return "", sidecarMailRefusalOf(errSidecarMailNotLanded("make a password"))
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+		client := sidecarPageMailClientOf(mail)
+		if client == nil {
+			return "", &sidecarReadError{state: SidecarReadUnavailable, id: sidecarMailCodeUnavailable}
+		}
+		return client.GenerateBookPassword(ctx, rules.length, rules.classes())
+	})
+}
+
+// The core behind mail, nil for another.
+func sidecarPageMailClientOf(mail *SidecarMail) *sidecar.MailClient {
+	if backend, ok := mail.backend.(*sidecarMailCoreBackend); ok && backend != nil {
+		return backend.client
+	}
+	return nil
 }
 
 // See sidecarBurnerHomeSource: the page knows no profile here.

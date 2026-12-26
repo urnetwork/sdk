@@ -54,7 +54,7 @@ func (self *sidecarMailOwnerSource) readSecret(ctx context.Context, entryId stri
 
 // The code that a login makes now, "" for none.
 func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId string) (*sidecarDeskSecret, error) {
-	if sidecarMailSecretsBlocked != "" {
+	if self.owner.mailSecretsBlocked() != "" {
 		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
 	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecret, error) {
@@ -75,7 +75,7 @@ func (self *sidecarMailOwnerSource) readLoginCode(ctx context.Context, entryId s
 
 // The secrets of a vault that the app holds: ur daemon answers none this way.
 func (self *sidecarMailOwnerSource) readSecrets(ctx context.Context, entryId string) (*sidecarDeskSecrets, error) {
-	if sidecarMailSecretsBlocked != "" {
+	if self.owner.mailSecretsBlocked() != "" {
 		return nil, sidecarMailReadErrorOf(errSidecarMailNotLanded("show what a login holds"))
 	}
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskSecrets, error) {

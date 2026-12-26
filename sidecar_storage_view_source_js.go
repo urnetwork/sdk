@@ -7,11 +7,12 @@ package sdk
 // of it and what waits to be sent. On Community the browser can hold the store
 // itself, which is then all it can export: the page asks its Worker for that
 // export part by part (js/cmd/sidecarwasm/storage_export_js.go), so nothing here
-// starts one. A browser has no backup of its own, and its cap is the core's. Its
-// git repositories are read and made as on any other device.
+// starts one. A browser has no backup of its own. Its cap is kept, and its git
+// repositories are read and made, as on any other device.
 
 import (
 	"context"
+	"errors"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -68,8 +69,43 @@ func (self *sidecarStoragePageSource) owns(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
+// The core has kept the choice once it answers, and tells of the change. As in
+// the apps, the person's press on Save is the confirmed act that it asks for.
 func (self *sidecarStoragePageSource) setCap(ctx context.Context, partId string, byteCount int64) (*SidecarResult, error) {
-	return nil, errSidecarViewUnavailable
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return nil, errSidecarViewUnavailable
+	}
+	return sidecarStoragePageCap(core, partId, byteCount)
+}
+
+// What of the core keeps this browser's caps: the store's, which the program
+// that holds the store follows at once and after each start, and the cache's.
+type sidecarStorageCapCore interface {
+	SetStorageCap(choice string, byteCount int64, origin sidecar.SidecarActOrigin) error
+	SetStorageCache(choice string, byteCount int64) error
+}
+
+// The core's own refusal is an answer, and any other error is one that was lost.
+func sidecarStoragePageCap(core sidecarStorageCapCore, partId string, byteCount int64) (*SidecarResult, error) {
+	choice := "bytes"
+	if byteCount == 0 {
+		choice = "none"
+	}
+	var err error
+	if partId == SidecarStoragePartCache {
+		err = core.SetStorageCache(choice, byteCount)
+	} else {
+		err = core.SetStorageCap(choice, byteCount, sidecar.SidecarActConfirmed)
+	}
+	var refusal *sidecar.StorageRefusalError
+	switch {
+	case err == nil:
+		return &SidecarResult{Ok: true}, nil
+	case errors.As(err, &refusal):
+		return &SidecarResult{Code: refusal.Code, Message: refusal.Message}, nil
+	}
+	return nil, err
 }
 
 func (self *sidecarStoragePageSource) setBackup(ctx context.Context, on bool) (*SidecarResult, error) {

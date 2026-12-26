@@ -24,6 +24,7 @@ package sdk
 
 import (
 	"context"
+	"io"
 	"strings"
 	"sync"
 
@@ -181,13 +182,18 @@ type FeedbackViewController struct {
 	api *Api
 	// replaces the api call when set (tests drive the result without a network)
 	sendFeedbackRequest func(args *FeedbackSendArgs, callback SendFeedbackCallback)
+	// the same for ur.io's log upload
+	uploadPageLogRequest func(feedbackId string, body io.Reader, callback UploadLogsCallback)
 
 	stateLock sync.Mutex
 
 	isSendingFeedback bool
 	// the email reason the next feedback carries (SetEmailReason)
 	emailReason string
+	// ur.io's log for the next feedback, masked, "" for none (feedback_page_log.go)
+	pageLog string
 
+	pageLogListeners             *connect.CallbackList[FeedbackSendErrorListener]
 	isSendingFeedbackListeners   *connect.CallbackList[IsSendingFeedbackListener]
 	feedbackSendErrorListeners   *connect.CallbackList[FeedbackSendErrorListener]
 	feedbackSendSuccessListeners *connect.CallbackList[FeedbackSendSuccessListener]
@@ -201,6 +207,7 @@ func newFeedbackViewController(ctx context.Context, device Device) *FeedbackView
 		cancel: cancel,
 		device: device,
 
+		pageLogListeners:             connect.NewCallbackList[FeedbackSendErrorListener](),
 		isSendingFeedbackListeners:   connect.NewCallbackList[IsSendingFeedbackListener](),
 		feedbackSendErrorListeners:   connect.NewCallbackList[FeedbackSendErrorListener](),
 		feedbackSendSuccessListeners: connect.NewCallbackList[FeedbackSendSuccessListener](),
@@ -365,6 +372,7 @@ func (vc *FeedbackViewController) SendFeedback(
 					vc.emailReason = FeedbackEmailReasonAfterSend(vc.emailReason, emailReason)
 				}()
 				vc.feedbackSendSucceeded()
+				vc.uploadPageLog(result.FeedbackId)
 			}
 			vc.setIsSendingFeedback(false)
 		},

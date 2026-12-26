@@ -2,10 +2,12 @@
 
 package sdk
 
-// sidecar_auto_approvals_view_source_js.go -- Automatic approvals on ur.io, over the core of the page's Worker. A
-// browser shows the setting and what was approved by it, and can set it to ask every time. It never turns Automatic
-// on: that waits for a disclosure that an app shows, and the core refuses it here (safety_modes_js.go). No check
-// decides in a browser, so it has no count of today either.
+// sidecar_auto_approvals_view_source_js.go -- Automatic approvals on ur.io, over the core of the page's Worker. The page
+// shows the setting and what was approved by it, and can set it to ask every time. It never turns Automatic on: a script on
+// it could, without the person. That is the key origin's own sheet's, over the same controller: it shows what the core
+// verified of the disclosure, and the person's passkey confirms exactly that change, which each of their other devices
+// checks (sidecar's safety_modes_proof.go). No check decides in a browser, so its own agents still ask every time, and it
+// has no count of today either.
 
 import (
 	"context"
@@ -18,10 +20,46 @@ type sidecarAutoApprovalsPageSource struct {
 	owner *Sidecar
 }
 
+// Whether the key origin's own sheet reads and saves here (NewSidecarOfPageFrame).
+func (self *sidecarAutoApprovalsPageSource) inSheet() bool {
+	return self.owner.framed
+}
+
 // Opens Automatic approvals for the member the Worker's core is enrolled as. It shows nothing once they are not.
 func (self *Sidecar) OpenAutoApprovalsViewController(api *Api) *SidecarAutoApprovalsViewController {
 	member, source := self.autoApprovalsSourceOf(api)
 	return newSidecarAutoApprovalsViewController(self.ctx, member, source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+}
+
+// Opens the change to Automatic for the key origin's own sheet, which alone opens it (page_views.json's frame_only), with
+// the disclosure in locale. SetMode prepares the change, and TurnOn makes it.
+func (self *Sidecar) OpenAutoApprovalsSheetViewController(api *Api, locale string) *SidecarAutoApprovalsViewController {
+	self.SetDisclosureLocale(locale)
+	return self.OpenAutoApprovalsViewController(api)
+}
+
+// Turns Automatic on as Review of that version shows it, with the person's passkey, and answers once it is saved. An error
+// can follow a save that was made: the mode says so once it is read again.
+func (self *SidecarAutoApprovalsViewController) TurnOn(reviewVersion int64) error {
+	source, _ := self.source.(*sidecarAutoApprovalsPageSource)
+	if source == nil || !source.inSheet() {
+		return errSidecarViewUnavailable
+	}
+	saved := make(chan error, 1)
+	self.do(func() {
+		state := self.current()
+		if state.review == nil || state.reviewVersion != reviewVersion || state.saving || state.review.targetId != SidecarAutoApprovalAuto {
+			saved <- errSidecarViewUnavailable
+			return
+		}
+		self.save(state.review, func(err error) { saved <- err })
+	})
+	select {
+	case err := <-saved:
+		return err
+	case <-self.ctx.Done():
+		return self.ctx.Err()
+	}
 }
 
 func (self *Sidecar) autoApprovalsSourceOf(api *Api) (sidecarViewMember, sidecarAutoApprovalsViewSource) {
@@ -36,8 +74,8 @@ func (self *sidecarAutoApprovalsPageSource) core() (*sidecar.Sidecar, error) {
 	return core, nil
 }
 
-// See sidecarAutoApprovalsViewSource. Where the policy has no disclosure for Automatic, the mode is read as the change
-// to ask reads it, as in the apps.
+// See sidecarAutoApprovalsViewSource. Automatic without its disclosure acknowledged approves nothing, so it is shown as ask.
+// Where the policy has no disclosure for it, the mode is read as the change to ask reads it, as in the apps.
 func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidecarAutoApprovalSettings, error) {
 	core, err := self.core()
 	if err != nil {
@@ -45,7 +83,8 @@ func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidec
 	}
 	settings := sidecarAutoApprovalSettings{autoElsewhere: true, todayCount: -1}
 	if overview, err := core.SafetyApprovalOverview(ctx); err == nil {
-		settings.modeId = overview.Preference
+		settings.modeId = sidecarAutoApprovalModeOf(overview.Preference, overview.Acknowledged)
+		settings.autoOffered = overview.DisclosureVersion != 0
 		settings.acknowledged = overview.Acknowledged
 		settings.networkRefuses = overview.NetworkAllows != nil && !*overview.NetworkAllows
 		return settings, nil
@@ -58,26 +97,42 @@ func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidec
 	return settings, nil
 }
 
-// See sidecarAutoApprovalsViewSource. Only the change to ask is prepared.
+// The mode as it acts: automatic only with its disclosure acknowledged.
+func sidecarAutoApprovalModeOf(preference string, acknowledged bool) string {
+	if !acknowledged {
+		return SidecarAutoApprovalAsk
+	}
+	return preference
+}
+
+// See sidecarAutoApprovalsViewSource. The change to Automatic is the key origin's own sheet's to prepare.
 func (self *sidecarAutoApprovalsPageSource) prepare(ctx context.Context, modeId string) (*sidecarAutoApprovalProposal, error) {
 	core, err := self.core()
 	if err != nil {
 		return nil, err
 	}
-	if modeId != SidecarAutoApprovalAsk {
+	if modeId != SidecarAutoApprovalAsk && !self.inSheet() {
 		return nil, errSidecarViewUnavailable
+	}
+	if self.inSheet() && !self.owner.pagePresenceHeld() {
+		return nil, sidecarAutoApprovalsNotice(SidecarSaveNoKey)
 	}
 	identity := core.Identity()
 	memberId, ok := core.OwnMemberId()
 	if identity == nil || !ok {
 		return nil, errSidecarViewUnavailable
 	}
-	review, err := core.ReviewSafetyApprovalSettings(ctx, identity.NetworkId, memberId, modeId, "")
+	review, err := core.ReviewSafetyApprovalSettings(ctx, identity.NetworkId, memberId, modeId, self.owner.disclosureMemoryOf().localeNow())
 	if err != nil {
 		return nil, err
 	}
 	view := review.View()
-	return &sidecarAutoApprovalProposal{priorId: view.Preference, targetId: view.TargetMode, proof: review}, nil
+	proposal := &sidecarAutoApprovalProposal{priorId: view.Preference, targetId: view.TargetMode, proof: review}
+	if view.Disclosure != nil {
+		proposal.priorId = sidecarAutoApprovalModeOf(view.Preference, view.Acknowledged)
+		proposal.disclosure = sidecarDisclosureTextOf(view.Disclosure)
+	}
+	return proposal, nil
 }
 
 // See sidecarAutoApprovalsViewSource.
@@ -86,8 +141,14 @@ func (self *sidecarAutoApprovalsPageSource) save(ctx context.Context, proposal *
 	if err != nil {
 		return err
 	}
+	if self.inSheet() {
+		ctx = withSidecarFramePresence(ctx, self.owner.pagePresence())
+	}
 	_, err = core.SetSafetyApprovalSettingsIfCurrent(ctx, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed},
 		proposal.proof.(*sidecar.SafetyApprovalSettingsReview), nil)
+	if reason := sidecarSaveKeyReason(err); reason != "" && self.inSheet() {
+		return sidecarAutoApprovalsNotice(reason)
+	}
 	return err
 }
 

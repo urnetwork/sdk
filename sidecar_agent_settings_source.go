@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/urnetwork/sidecar"
@@ -85,19 +84,14 @@ func sidecarAgentDigestOf(word string) (*sidecarAgentDigest, error) {
 	if err := json.Unmarshal([]byte(word), view); err != nil {
 		return nil, err
 	}
-	digest := &sidecarAgentDigest{}
 	if len(view.Weekly) == 0 {
-		return digest, nil
+		return sidecarAgentDigestOfWeekly(nil)
 	}
 	weekly := &sidecar.ThreadWeekly{}
 	if !sidecarAgentGroupOf(view.Weekly, weekly, "day", "hour", "minute") {
 		return nil, errSidecarThreadsUnavailable
 	}
-	*digest = sidecarAgentDigest{on: true, day: int(weekly.Day), hour: weekly.Hour, minute: weekly.Minute}
-	if !digest.valid() {
-		return nil, errSidecarThreadsUnavailable
-	}
-	return digest, nil
+	return sidecarAgentDigestOfWeekly(weekly)
 }
 
 func (self *sidecarAgentSettingsCoreSource) setDigest(ctx context.Context, before sidecarAgentDigest, next sidecarAgentDigest) error {
@@ -106,11 +100,7 @@ func (self *sidecarAgentSettingsCoreSource) setDigest(ctx context.Context, befor
 	} else if *now != before {
 		return &sidecarAgentSettingsError{id: SidecarAgentErrorChanged}
 	}
-	params := &sidecar.ThreadDaemonParams{}
-	if next.on {
-		params.Weekly = &sidecar.ThreadWeekly{Day: time.Weekday(next.day), Hour: next.hour, Minute: next.minute}
-	}
-	_, err := self.threads.request(ctx, sidecar.ThreadDaemonWeekly, params, true)
+	_, err := self.threads.request(ctx, sidecar.ThreadDaemonWeekly, &sidecar.ThreadDaemonParams{Weekly: next.weekly()}, true)
 	return sidecarAgentSettingsWriteError(err)
 }
 
@@ -129,7 +119,7 @@ func sidecarAgentApprovalsOf(word string) ([]sidecarAgentApproval, error) {
 	if err := json.Unmarshal([]byte(word), &rows); err != nil {
 		return nil, err
 	}
-	approvals := []sidecarAgentApproval{}
+	policies := []sidecar.ThreadFinishPolicy{}
 	for _, row := range rows {
 		policy := &sidecar.ThreadFinishPolicy{}
 		names := []string{"repository", "target", "remote", "destination", "practice", "standing"}
@@ -144,21 +134,9 @@ func sidecarAgentApprovalsOf(word string) ([]sidecarAgentApproval, error) {
 		if !sidecarAgentGroupOf(row, policy, names...) {
 			return nil, errSidecarThreadsUnavailable
 		}
-		approval := sidecarAgentApproval{
-			repository: policy.Repository, target: policy.Target, remote: policy.Remote, destination: policy.Destination,
-			practice: policy.Practice, standing: policy.Standing, approvalId: policy.ApprovalId, allowedMs: policy.AllowedMs,
-		}
-		for _, name := range []string{approval.repository, approval.target, approval.remote, approval.destination} {
-			if strings.TrimSpace(name) == "" || strings.ContainsFunc(name, unicode.IsControl) {
-				return nil, errSidecarThreadsUnavailable
-			}
-		}
-		if approval.practice != "merge" && approval.practice != "pull_request" || slices.Contains(approvals, approval) {
-			return nil, errSidecarThreadsUnavailable
-		}
-		approvals = append(approvals, approval)
+		policies = append(policies, *policy)
 	}
-	return approvals, nil
+	return sidecarAgentApprovalsOfPolicies(policies)
 }
 
 func (self *sidecarAgentSettingsCoreSource) revoke(ctx context.Context, approval sidecarAgentApproval) error {
@@ -169,10 +147,7 @@ func (self *sidecarAgentSettingsCoreSource) revoke(ctx context.Context, approval
 	if !approval.standing || !slices.Contains(now, approval) {
 		return &sidecarAgentSettingsError{id: SidecarAgentErrorChanged}
 	}
-	_, err = self.threads.request(ctx, sidecar.ThreadDaemonRevoke, &sidecar.ThreadDaemonParams{Policy: &sidecar.ThreadFinishPolicy{
-		Repository: approval.repository, Target: approval.target, Remote: approval.remote, Destination: approval.destination,
-		Practice: approval.practice, Standing: true, ApprovalId: approval.approvalId, AllowedMs: approval.allowedMs,
-	}}, true)
+	_, err = self.threads.request(ctx, sidecar.ThreadDaemonRevoke, &sidecar.ThreadDaemonParams{Policy: approval.policy()}, true)
 	return sidecarAgentSettingsWriteError(err)
 }
 
