@@ -12,6 +12,7 @@ package sdk
 import (
 	"net"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +46,11 @@ func testing_requireRefusedFlowBlockedAndOffered(t *testing.T, app *testing_host
 	defer device.CloseViewController(vc)
 
 	refusedIp := net.ParseIP("203.0.113.81")
+	// the dials of the local route, the test's independent witness: a device
+	// with a provider may dial for itself too, but never the refused address
+	refusedDial := func(dialed string) bool {
+		return strings.HasPrefix(dialed, refusedIp.String()+":")
+	}
 	requireDial := func(address string) {
 		t.Helper()
 		deadline := time.After(5 * time.Second)
@@ -54,8 +60,25 @@ func testing_requireRefusedFlowBlockedAndOffered(t *testing.T, app *testing_host
 				if dialed == address {
 					return
 				}
+				if refusedDial(dialed) {
+					t.Fatalf("the local route dialed %s, want %s", dialed, address)
+				}
 			case <-deadline:
 				t.Fatalf("the local route did not dial %s", address)
+			}
+		}
+	}
+	requireNoRefusedDial := func() {
+		t.Helper()
+		quiet := time.After(250 * time.Millisecond)
+		for {
+			select {
+			case dialed := <-app.localDials:
+				if refusedDial(dialed) {
+					t.Fatalf("the local route dialed %s, want no dial", dialed)
+				}
+			case <-quiet:
+				return
 			}
 		}
 	}
@@ -75,6 +98,7 @@ func testing_requireRefusedFlowBlockedAndOffered(t *testing.T, app *testing_host
 	case <-time.After(5 * time.Second):
 		t.Fatal("the app was not told")
 	}
+	requireNoRefusedDial()
 
 	// ssh to the same address, as before
 	if !app.sendSyn(refusedIp, 22) {
@@ -117,4 +141,11 @@ func testing_requireRefusedFlowBlockedAndOffered(t *testing.T, app *testing_host
 	if after := device.GetPacketStats(); after.BlockEgressPacketCount != before.BlockEgressPacketCount+2 || after.LocalEgressPacketCount != before.LocalEgressPacketCount {
 		t.Fatalf("kill switch on: block %d -> %d, local %d -> %d, want both blocked", before.BlockEgressPacketCount, after.BlockEgressPacketCount, before.LocalEgressPacketCount, after.LocalEgressPacketCount)
 	}
+	// smtp's port 25 is routed locally with the kill switch on too, so its dial
+	// comes after any the two refused flows made
+	if !app.sendSyn(testing_hostedNeverLocalSmtpIp, 25) {
+		t.Fatal("smtp was not routed locally")
+	}
+	requireDial(net.JoinHostPort(testing_hostedNeverLocalSmtpIp.String(), "25"))
+	requireNoRefusedDial()
 }
