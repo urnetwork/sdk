@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gojwt "github.com/golang-jwt/jwt/v5"
@@ -92,7 +93,7 @@ func (self *testComputeBarSource) poll() {
 	if polled != nil {
 		polled()
 	}
-	sidecarViewSettle()
+	testComputeBarSettle()
 }
 
 func (self *testComputeBarSource) move(version int64) {
@@ -108,6 +109,11 @@ type testComputeBarApp struct {
 
 func (self *testComputeBarApp) ComputeBarChanged() {
 	self.changes.Add(1)
+}
+
+// Waits until the view has nothing left to do now. No time passes, since when it asks is what is tested.
+func testComputeBarSettle() {
+	synctest.Wait()
 }
 
 func openTestComputeBar(ctx context.Context, t *testing.T, source *testComputeBarSource) *SidecarComputeBarViewController {
@@ -195,7 +201,7 @@ func TestSidecarComputeBarBeginsWithTheIncludedStorage(t *testing.T) {
 			source.answer.usedNanoUsd, source.answer.setAsideNanoUsd, source.answer.availableNanoUsd = test.used, test.setAside, test.available
 			source.answer.storageUsedByteCount, source.answer.storageIncludedByteCount, source.answer.storageMonthNanoUsd = test.held, test.included, test.month
 			bar := openTestComputeBar(ownerCtx, t, source)
-			sidecarViewSettle()
+			testComputeBarSettle()
 			snapshot := bar.GetSnapshot()
 			points := []int64{snapshot.StorageUsedPoints, snapshot.StorageLeftPoints, snapshot.UsedPoints, snapshot.SetAsidePoints, snapshot.AvailablePoints}
 			if snapshot.Read.State != test.state || snapshot.StorageShown != (0 < test.included) || !slices.Equal(points, test.points) {
@@ -259,7 +265,7 @@ func TestSidecarComputeBarOfStorageAloneAsksSeldom(t *testing.T) {
 		source := newTestComputeBarSource()
 		source.answer = sidecarComputeBarAmounts{version: 1, startMillis: 1, storageIncludedByteCount: 10_000_000_000, storageMonthNanoUsd: 500_000_000}
 		bar := openTestComputeBar(ownerCtx, t, source)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadContent)
 		for range 19 {
 			time.Sleep(30 * time.Second)
@@ -294,7 +300,7 @@ func TestSidecarComputeBarAmounts(t *testing.T) {
 			source := newTestComputeBarSource()
 			source.answer.usedNanoUsd, source.answer.setAsideNanoUsd, source.answer.availableNanoUsd = test.used, test.setAside, test.available
 			bar := openTestComputeBar(ownerCtx, t, source)
-			sidecarViewSettle()
+			testComputeBarSettle()
 			snapshot := bar.GetSnapshot()
 			connect.AssertEqual(t, snapshot.Shown, true)
 			connect.AssertEqual(t, snapshot.Read.State, test.state)
@@ -308,13 +314,13 @@ func TestSidecarComputeBarAmounts(t *testing.T) {
 		source := newTestComputeBarSource()
 		source.answer.usedNanoUsd, source.answer.setAsideNanoUsd, source.answer.availableNanoUsd = math.MaxInt64, math.MaxInt64, math.MaxInt64
 		bar := openTestComputeBar(ownerCtx, t, source)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		snapshot := bar.GetSnapshot()
 		connect.AssertEqual(t, snapshot.UsedNanoUsd+snapshot.SetAsideNanoUsd+snapshot.AvailableNanoUsd, snapshot.TotalNanoUsd)
 		connect.AssertEqual(t, 0 < snapshot.TotalNanoUsd, true)
 		source.set(func(source *testComputeBarSource) { source.answer.usedNanoUsd = -1 })
 		bar.Refresh()
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, bar.GetSnapshot().Read.Stale, SidecarStaleRefreshFailed)
 		connect.AssertEqual(t, bar.GetSnapshot().UsedNanoUsd, snapshot.UsedNanoUsd)
 	})
@@ -330,7 +336,7 @@ func TestSidecarComputeBarStates(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Read.State, SidecarReadLoading)
 		connect.AssertEqual(t, []any{snapshot.Shown, snapshot.TotalNanoUsd, snapshot.PeriodStartDay, snapshot.Period}, []any{true, int64(0), "", ""})
 		time.Sleep(source.delay)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadContent)
 		bar.Close()
 
@@ -338,13 +344,13 @@ func TestSidecarComputeBarStates(t *testing.T) {
 		source = newTestComputeBarSource()
 		source.err = offline
 		bar = openTestComputeBar(ownerCtx, t, source)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		snapshot = bar.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.Shown, snapshot.Read.State, snapshot.Read.Stale, snapshot.Read.CanRetry}, []any{true, SidecarReadFailed, SidecarStaleOffline, true})
 
 		source.set(func(source *testComputeBarSource) { source.err = nil })
 		bar.Refresh()
-		sidecarViewSettle()
+		testComputeBarSettle()
 		held := bar.GetSnapshot()
 		connect.AssertEqual(t, held.Read.State, SidecarReadContent)
 		for _, test := range []struct {
@@ -358,7 +364,7 @@ func TestSidecarComputeBarStates(t *testing.T) {
 		} {
 			source.set(func(source *testComputeBarSource) { source.err = test.err })
 			bar.Refresh()
-			sidecarViewSettle()
+			testComputeBarSettle()
 			snapshot = bar.GetSnapshot()
 			connect.AssertEqual(t, []any{snapshot.Shown, snapshot.Read.State, snapshot.Read.Stale}, []any{true, SidecarReadContent, test.stale})
 			connect.AssertEqual(t, []int64{snapshot.UsedNanoUsd, snapshot.AvailableNanoUsd, snapshot.UsedPoints}, []int64{held.UsedNanoUsd, held.AvailableNanoUsd, held.UsedPoints})
@@ -379,7 +385,7 @@ func TestSidecarComputeBarIsNotShown(t *testing.T) {
 			source := newTestComputeBarSource()
 			source.err = test.err
 			bar := openTestComputeBar(ownerCtx, t, source)
-			sidecarViewSettle()
+			testComputeBarSettle()
 			snapshot := bar.GetSnapshot()
 			connect.AssertEqual(t, []any{snapshot.Shown, snapshot.TotalNanoUsd, snapshot.UsedPoints}, []any{false, int64(0), int64(0)})
 			source.set(func(source *testComputeBarSource) { source.err = nil })
@@ -391,7 +397,7 @@ func TestSidecarComputeBarIsNotShown(t *testing.T) {
 			// a role that may not see it any more takes away what it saw
 			source.set(func(source *testComputeBarSource) { source.err = errSidecarComputeBarNotAllowed })
 			bar.Refresh()
-			sidecarViewSettle()
+			testComputeBarSettle()
 			snapshot = bar.GetSnapshot()
 			connect.AssertEqual(t, []any{snapshot.Shown, snapshot.AvailableNanoUsd, snapshot.State}, []any{false, int64(0), ""})
 			bar.Close()
@@ -424,7 +430,7 @@ func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
 				source.move(0)
 				source.move(99)
 				bar.Refresh()
-				sidecarViewSettle()
+				testComputeBarSettle()
 				time.Sleep(time.Minute)
 			}
 			connect.AssertEqual(t, source.readCount(), reads)
@@ -433,7 +439,7 @@ func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
 		bar.Refresh()
 		bar.Start()
 		bar.SetOn(false)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		off()
 		tries(0)
 		connect.AssertEqual(t, app.changes.Load(), int64(0))
@@ -442,27 +448,27 @@ func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
 		source.set(func(source *testComputeBarSource) { source.delay = time.Second })
 		bar.SetOn(true)
 		connect.AssertEqual(t, []any{bar.GetSnapshot().Shown, bar.GetSnapshot().Read.State}, []any{true, SidecarReadLoading})
-		sidecarViewSettle()
+		testComputeBarSettle()
 		time.Sleep(time.Second)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		snapshot := bar.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.Shown, snapshot.Read.State, snapshot.StorageShown, snapshot.AvailableNanoUsd}, []any{true, SidecarReadContent, true, int64(12_400_000_000)})
 		// said again, it is no change
 		bar.SetOn(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 1)
 		connect.AssertEqual(t, bar.GetSnapshot().Version, snapshot.Version)
 
 		// off while it is drawn, with a read on its way and another that waits: the call has not returned before it is gone
 		changes := app.changes.Load()
 		bar.Refresh()
-		sidecarViewSettle()
+		testComputeBarSettle()
 		source.move(2)
 		connect.AssertEqual(t, source.readCount(), 2)
 		bar.SetOn(false)
 		off()
 		time.Sleep(time.Minute)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		off()
 		connect.AssertEqual(t, changes < app.changes.Load(), true)
 		tries(2)
@@ -470,16 +476,16 @@ func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
 
 		// off and on in one breath reads anew, and shows nothing of before
 		bar.SetOn(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		time.Sleep(time.Second)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 3)
 		bar.SetOn(false)
 		bar.SetOn(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadLoading)
 		time.Sleep(time.Second)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadContent)
 		connect.AssertEqual(t, source.readCount(), 4)
 
@@ -487,10 +493,10 @@ func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
 		bar.Stop()
 		bar.SetOn(false)
 		bar.SetOn(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 4)
 		bar.Start()
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 5)
 	})
 }
@@ -516,7 +522,7 @@ func TestSidecarComputeBarFollowsTheShell(t *testing.T) {
 			defer bar.Close()
 			bar.Start()
 			bar.SetOn(test.gate.open())
-			sidecarViewSettle()
+			testComputeBarSettle()
 			reads := 0
 			if test.on {
 				reads = 1
@@ -533,7 +539,7 @@ func TestSidecarComputeBarPeriod(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputeBarSource()
 		bar := openTestComputeBar(ownerCtx, t, source)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		snapshot := bar.GetSnapshot()
 		connect.AssertEqual(t, []string{snapshot.Period, snapshot.PeriodStartDay}, []string{SidecarComputeBarPeriodRecent, "2026-11-27"})
 		// the plan renewed: used starts again at 0 and the month's credit is there
@@ -563,7 +569,7 @@ func TestSidecarComputeBarAsksSeldom(t *testing.T) {
 			defer sub.Close()
 			bar.Start()
 		}
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 1)
 		for range 20 {
 			time.Sleep(30 * time.Second)
@@ -580,7 +586,7 @@ func TestSidecarComputeBarAsksSeldom(t *testing.T) {
 		})
 		// another page read this version
 		source.move(1)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 11)
 		for range 5 {
 			source.move(2)
@@ -588,7 +594,7 @@ func TestSidecarComputeBarAsksSeldom(t *testing.T) {
 			time.Sleep(time.Second)
 		}
 		time.Sleep(10 * time.Second)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 12)
 		connect.AssertEqual(t, bar.GetSnapshot().UsedNanoUsd, int64(3_200_000_000))
 
@@ -610,17 +616,17 @@ func TestSidecarComputeBarAsksSeldom(t *testing.T) {
 		connect.AssertEqual(t, source.readCount(), 14)
 		// but at once when credit is added
 		source.move(3)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 15)
 
 		// a hidden app asks for nothing, and reads as it is back
 		bar.Stop()
-		sidecarViewSettle()
+		testComputeBarSettle()
 		time.Sleep(time.Hour)
 		source.poll()
 		connect.AssertEqual(t, source.readCount(), 15)
 		bar.Start()
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 16)
 	})
 }
@@ -630,24 +636,24 @@ func TestSidecarComputeBarAttachedSidecar(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputeBarSource()
 		bar := openTestComputeBar(ownerCtx, t, source)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		compute := newSidecarCompute(&sidecarComputeArgs{})
 		bar.attach(compute.listenMoved)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		time.Sleep(10 * time.Second)
 		compute.beginChange()(false)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 1)
 		compute.beginChange()(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 2)
 		// it never makes the Sidecar read by itself
 		connect.AssertEqual(t, compute.watch == nil, true)
 		bar.attach(nil)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		time.Sleep(10 * time.Second)
 		compute.beginChange()(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 2)
 		connect.AssertEqual(t, len(compute.movedListeners.Get()), 0)
 	})
@@ -658,7 +664,7 @@ func TestSidecarComputeBarLeavesWithThePerson(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputeBarSource()
 		bar := openTestComputeBar(ownerCtx, t, source)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		source.set(func(source *testComputeBarSource) { source.left = true })
 		snapshot := bar.GetSnapshot()
 		connect.AssertEqual(t, []any{snapshot.Shown, snapshot.AvailableNanoUsd, snapshot.UsedPoints}, []any{false, int64(0), int64(0)})
@@ -666,7 +672,7 @@ func TestSidecarComputeBarLeavesWithThePerson(t *testing.T) {
 		// nor does the app's own word on another person turn it on
 		bar.SetOn(false)
 		bar.SetOn(true)
-		sidecarViewSettle()
+		testComputeBarSettle()
 		connect.AssertEqual(t, bar.GetSnapshot().Shown, false)
 		connect.AssertEqual(t, source.readCount(), 1)
 	})
