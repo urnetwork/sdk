@@ -15,6 +15,7 @@ package sdk
 import (
 	"cmp"
 	"context"
+	"errors"
 	"time"
 )
 
@@ -382,9 +383,20 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 	})
 }
 
-// What the browser's key was to a change that failed, or else notice.
+// A NoticeId that a source gives as the error of a change that failed.
+type sidecarAutoApprovalsNotice string
+
+func (self sidecarAutoApprovalsNotice) Error() string {
+	return "the change to automatic approvals ended with " + string(self)
+}
+
+// The source's own notice for err, or else noticeId.
 func sidecarAutoApprovalsNoticeOf(err error, noticeId string) string {
-	return cmp.Or(sidecarSaveKeyReason(err), noticeId)
+	var own sidecarAutoApprovalsNotice
+	if errors.As(err, &own) {
+		return string(own)
+	}
+	return noticeId
 }
 
 // Reads the mode again after a change that did not go as asked. What was shown

@@ -760,3 +760,15 @@ func TestPageControllersOfTheFramesOwnSheet(t *testing.T) {
 		t.Errorf("it stayed open: %v", calls)
 	}
 }
+
+// Automatic approvals are turned on in the frame's own sheet alone: the page has no action for it, and can't open the
+// sheet's controller.
+func TestPageControllersTurnApprovalsOnInTheFrameAlone(t *testing.T) {
+	page, sheet := pageControllerOpeners["autoApprovals"], pageControllerOpeners["autoApprovalsSheet"]
+	if _, has := page.actions["turnOn"]; has || page.frame != nil || page.frameOnly {
+		t.Fatalf("the page's own: %v, the frame's %v", page.actions, page.frame)
+	}
+	if names := slices.Sorted(maps.Keys(sheet.frame)); !sheet.frameOnly || len(sheet.actions) != 0 || !slices.Equal(names, []string{"refresh", "setMode", "turnOn"}) {
+		t.Fatalf("the sheet's: %v, the page's %v", names, sheet.actions)
+	}
+}

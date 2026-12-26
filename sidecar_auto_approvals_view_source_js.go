@@ -115,7 +115,7 @@ func (self *sidecarAutoApprovalsPageSource) prepare(ctx context.Context, modeId 
 		return nil, errSidecarViewUnavailable
 	}
 	if self.inSheet() && !self.owner.pagePresenceHeld() {
-		return nil, errSidecarPresenceNoSigner
+		return nil, sidecarAutoApprovalsNotice(SidecarSaveNoKey)
 	}
 	identity := core.Identity()
 	memberId, ok := core.OwnMemberId()
@@ -146,6 +146,9 @@ func (self *sidecarAutoApprovalsPageSource) save(ctx context.Context, proposal *
 	}
 	_, err = core.SetSafetyApprovalSettingsIfCurrent(ctx, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed},
 		proposal.proof.(*sidecar.SafetyApprovalSettingsReview), nil)
+	if reason := sidecarSaveKeyReason(err); reason != "" && self.inSheet() {
+		return sidecarAutoApprovalsNotice(reason)
+	}
 	return err
 }
 
