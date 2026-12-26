@@ -32,6 +32,7 @@ var testingHostedRpcRefusedMethodNames = []string{
 	"ForwardingCommunity",
 	"ForwardingHandOff",
 	"ForwardingKeys",
+	"ForwardingNameZones",
 	"ForwardingWitness",
 	"GetControlIpFamilyStatus",
 	"GetProbeResults",
