@@ -936,10 +936,16 @@ var accountControllerTable = []accountControllerOpener{
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
 					switch action {
+					case "chooseLate":
+						controller.ChooseLate(args.text("member_id"), args.bool("chosen"))
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
 					case "closeConnect":
 						controller.CloseConnect(args.integer("id"))
 					case "closeSync":
 						controller.CloseSync(args.integer("id"))
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
 					case "confirmSync":
 						controller.ConfirmSync(args.integer("id"))
 					case "connect":
@@ -950,6 +956,16 @@ var accountControllerTable = []accountControllerOpener{
 						controller.OpenConnect()
 					case "openNewToken":
 						controller.OpenNewToken()
+					case "openReadmitAll":
+						controller.OpenReadmitAll()
+					case "openReadmitChosen":
+						controller.OpenReadmitChosen()
+					case "openRemove":
+						controller.OpenRemove(args.text("provider_id"))
+					case "openRenew":
+						controller.OpenRenew(args.text("provider_id"))
+					case "openRequire":
+						controller.OpenRequire(args.bool("required"))
 					case "openTurnOff":
 						controller.OpenTurnOff()
 					case "refresh":
@@ -962,6 +978,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.SetClientSecret(args.integer("id"), args.text("client_secret"))
 					case "setIssuer":
 						controller.SetIssuer(args.integer("id"), args.text("issuer"))
+					case "setNewSecret":
+						controller.SetNewSecret(args.integer("id"), args.text("client_secret"))
 					}
 					return nil, nil
 				},
