@@ -24,9 +24,6 @@ import (
 // The person's password on this computer, which its unlock asks for (run.sh).
 const passwordEnv = "URNETWORK_ALONE_PASSWORD"
 
-// A device's first approval key counts this long after it was made: the network's clocks may differ by ten minutes.
-const approvalKeyWait = 11 * time.Minute
-
 const (
 	yes = "approve"
 	no  = "deny"
@@ -51,8 +48,9 @@ func (self *App) unlocking(unlocks bool) typed {
 	return typed{prompt: "Password: ", answer: password}
 }
 
-// Settings > Approval key: the person makes this device's key and confirms it. It counts only later, so a journey that
-// approves something does it right after the set-up. Where the computer's unlock approves, there is none to make.
+// Settings > Approval key: the person makes this device's key and confirms it, and the app shows that it stands. On Windows and Linux
+// such a key is Windows Hello's or a security key's, which the journeys' computer hasn't, like many a person's: the page says so, and there, as in
+// ur, the computer's unlock is the yes.
 func (self *App) AddApprovalKey() {
 	self.t.Helper()
 	switch self.Name {
@@ -69,11 +67,14 @@ func (self *App) AddApprovalKey() {
 		}
 		page.Act("Add")
 		end := page.Await("the key", func(page Snapshot) bool { return page.Text("outcome_id") != "" })
+		if (self.Name == "linux" || self.Name == "windows") && end.Text("outcome_id") == "not_confirmed" && end.Text("outcome_presence_id") == "unsupported" {
+			return
+		}
 		if id := end.Text("outcome_id"); id != "added" && id != "sending" {
 			self.t.Fatalf("%s makes no approval key: %s", self.Name, end)
 		}
+		page.Await("the key in the network", func(page Snapshot) bool { return page.Text("state_id") == "ok" })
 	}
-	self.approvalKey = time.Now()
 }
 
 // The person looks at the one request to do action, by its name in the record (mail_send), sees each of shows in it, and
@@ -135,7 +136,6 @@ func (self *App) decide(action string, decision string, shows []string) {
 			return false
 		})
 		require(item.shows, item)
-		self.awaitApprovalKey()
 		answered := ""
 		if err := json.Unmarshal(self.must(&request{Op: "decide", Args: []any{item.Text("approval_id"), decision}}), &answered); err != nil || answered != "" {
 			self.t.Fatalf("the page's %s of %s ended with %q (%v)", decision, action, answered, err)
@@ -161,10 +161,6 @@ func (self *App) decide(action string, decision string, shows []string) {
 	}
 	detail := page.Await("what it asks", open)
 	require(detail.shows, detail)
-	// the system's own prompt stands beside the app (showUnlocks)
-	if !detail.Bool("detail.asks_unlock") {
-		self.awaitApprovalKey()
-	}
 	// the card may have been drawn again since
 	detail = page.Await("what it asks", open)
 	page.Act("Decide", int64(detail.Number("detail.version")), decision)
@@ -202,15 +198,6 @@ func (self *App) requireNoRequest(action string) {
 			}
 			return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
 		})
-	}
-}
-
-// A person who made no key waits for none, and the app says what it takes from them.
-func (self *App) awaitApprovalKey() {
-	self.t.Helper()
-	if wait := time.Until(self.approvalKey.Add(approvalKeyWait)); 0 < wait {
-		self.t.Logf("%s waits %s for its approval key", self.Name, wait.Round(time.Second))
-		time.Sleep(wait)
 	}
 }
 

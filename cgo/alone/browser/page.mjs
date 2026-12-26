@@ -453,7 +453,12 @@ const operations = {
     if (!ok || presence?.state !== "enroll") throw new Error("the browser makes no key: " + (code ?? presence?.state ?? "unavailable"));
     const outcome = await addKey();
     if (outcome !== "added") throw new Error("the browser makes no key: " + outcome);
-    return true;
+    // connection/pageApprovals.js: the card goes on once the network has the key
+    for (const end = Date.now() + 120_000; Date.now() < end; await page.waitForTimeout(1000)) {
+      const now = await page.evaluate(() => window.member.presenceStatus());
+      if (now.ok && now.presence?.state !== "enroll") return true;
+    }
+    throw new Error("the browser's new key does not count after two minutes");
   },
   close: async ({view}) => {
     if (accountViews.delete(view)) return account.close(view);

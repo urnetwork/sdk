@@ -161,14 +161,6 @@ func (self *App) signs() []typed {
 	return []typed{{prompt: "[y/N] ", answer: "y"}, unlock}
 }
 
-// Waits until this device's own yes counts, in an app that signs with a key of its own.
-func (self *App) awaitSigning() {
-	self.t.Helper()
-	if !self.approvalKey.IsZero() {
-		self.awaitApprovalKey()
-	}
-}
-
 var invitationPattern = regexp.MustCompile(`\S*ur-invite-\S+`)
 
 // The person invites somebody by their address, and gets the invitation to send.
@@ -208,7 +200,6 @@ func (self *App) Invite(address string, role string) (invitation string) {
 // ur.io's page names whom and as what. The sheet of the key origin says it again, takes the yes, and alone has the invitation.
 func (self *App) inviteInSheet(address string, role string) (invitation string) {
 	self.t.Helper()
-	self.awaitSigning()
 	page := self.Open("TeamMembership")
 	defer page.Close()
 	outcome, shown := self.decideSheet("team_invite", map[string]any{"email": address, "role": role, "days": 7}, true)
@@ -387,7 +378,6 @@ type roleChanged struct {
 // The person gives member another role: the page says what it does, and they sign it.
 func (self *App) ChangeRole(member *App, role string) (changed roleChanged) {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		shown, err := self.UrTrySigningIn(self.signs(), "admin", "members", "role", member.Address, role)
 		switch {
@@ -463,7 +453,6 @@ func (self *App) KeepPerson(member *App) {
 // The person removes member from the Team, and answers what ended it, "" where it was done.
 func (self *App) RemovePerson(member *App) (refused string) {
 	self.t.Helper()
-	self.awaitSigning()
 	key := self.awaitPerson(member.Address, member.Address, func(row Snapshot) bool { return row.Text("key") != "" }).Text("key")
 	if self.ur != nil {
 		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "members", "remove", key); err != nil {
@@ -507,7 +496,6 @@ func (self *App) RemovePerson(member *App) (refused string) {
 // Signs the one change of kind that waits for this person, once they saw whom it is about.
 func (self *App) SignWaiting(kind string, member *App) {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		id := ""
 		self.Until("asked to sign", func() bool {
@@ -556,7 +544,6 @@ const (
 // are signed apart.
 func (self *App) MakeRole(name string, holder *App, rights ...right) {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		if shown, err := self.ur.enter(self.t.Context(), self.signs(), "acl", "role", "add", name); err != nil {
 			self.t.Fatalf("ur makes no role: %v: %s", err, shown)

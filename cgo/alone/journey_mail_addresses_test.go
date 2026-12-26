@@ -100,8 +100,7 @@ func TestJourneyMakesAnAddressWhenApproved(t *testing.T) {
 			app.requireAddress(app.MakeAddress("dana"), true)
 			return
 		}
-		home := app.Open("BurnerHome")
-		home.Await("where its mail stands", func(page Snapshot) bool { return page.Text("body") != "" })
+		home := app.openMail()
 		home.Act("SetSendWhenApproved", true)
 		ask := func(name string) {
 			home.Act("EditName", name)
