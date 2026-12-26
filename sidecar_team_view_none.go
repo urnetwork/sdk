@@ -122,6 +122,10 @@ func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) refuse(ctx context.Context, sidecarId string) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) bills(ctx context.Context) (*sidecarTeamBills, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

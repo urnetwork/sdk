@@ -31,6 +31,8 @@ func (self accountControllerListener) TeamChanged() { self() }
 
 func (self accountControllerListener) TeamDomainsChanged() { self() }
 
+func (self accountControllerListener) TeamInvitesChanged() { self() }
+
 func (self accountControllerListener) TeamJoinChanged() { self() }
 
 func (self accountControllerListener) TeamLeaveChanged() { self() }
@@ -610,6 +612,42 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.Refresh()
 					case "setDomain":
 						controller.SetDomain(args.integer("id"), args.text("domain"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamInvites": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"cancelTakeBack":  {{"id", accountControllerArgInteger}},
+			"confirmTakeBack": {{"id", accountControllerArgInteger}},
+			"openTakeBack":    {{"key", accountControllerArgText}},
+			"refresh":         nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamInvitesViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "cancelTakeBack":
+						controller.CancelTakeBack(args.integer("id"))
+					case "confirmTakeBack":
+						controller.ConfirmTakeBack(args.integer("id"))
+					case "openTakeBack":
+						controller.OpenTakeBack(args.text("key"))
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},

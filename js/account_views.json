@@ -83,6 +83,9 @@
       "add", "cancelRemoval", "checkNow", "closeAdd", "confirmRemoval", "leaveDomain", "openAdd", "openRemoval", "refresh", "setDomain"
     ]
   },
+  "teamInvites": {
+    "unversioned": ["cancelTakeBack", "confirmTakeBack", "openTakeBack", "refresh"]
+  },
   "teamJoin": {
     "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
   },

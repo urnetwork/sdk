@@ -162,7 +162,9 @@ type testTeamCore struct {
 	keepErr    error
 	takeErr    error
 	askErr     error
+	refuseErr  error
 	kept       []*testTeamKeptInvite
+	forgotten  []sidecar.Id
 	joinsTaken [][]*sidecar.SidecarMemberJoin
 	joined     *sidecar.SidecarJoinState
 	// the server whose requests a signature counts, so a test sees the denial came first
@@ -233,6 +235,20 @@ func (self *testTeamCore) inviter(ctx context.Context) (*sidecar.SidecarInviter,
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return teamTestInviter(), self.inviterErr
+}
+
+func (self *testTeamCore) forgetInvite(ctx context.Context, inviteId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.forgotten = append(self.forgotten, inviteId)
+	return nil
+}
+
+func (self *testTeamCore) refuseWaiting(ctx context.Context, sidecarId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, "refuse "+sidecarId.String())
+	return self.refuseErr
 }
 
 func (self *testTeamCore) keepInvite(ctx context.Context, link string, email string, role string, expireAt time.Time) error {

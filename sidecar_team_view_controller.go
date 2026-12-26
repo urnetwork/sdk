@@ -79,6 +79,8 @@ const (
 	SidecarTeamStepFailed  = "failed"
 	// a waiting device shows another number (SidecarTeamWaitingRequest)
 	SidecarTeamStepMismatch = "mismatch"
+	// whether to refuse a waiting device waits for the person (SidecarTeamWaitingRequest)
+	SidecarTeamStepRefuse = "refuse"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
