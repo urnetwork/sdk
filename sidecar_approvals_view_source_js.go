@@ -149,8 +149,8 @@ func sidecarPendingPageIdText(id *sidecar.Id) string {
 	return id.String()
 }
 
-// What the network asks of an admin. The page decides an admission and the alarm of one, and lets a device in only by a
-// number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
+// What the network asks of an admin. The page decides an admission, the alarm of one and a recovery's, by its channel's
+// own card (sidecar's PageApprovalChannel), and lets a device in only by a number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
 func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims) *sidecarApprovalCard {
 	detail := newSidecarPendingPageDetail(item.Kind)
 	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
@@ -176,7 +176,8 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	if item.Kind == SidecarApprovalKindAdmission {
 		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())
 	}
-	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
+	offers := func(decision string) bool { return slices.Contains(item.Decisions, decision) }
+	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
 	meanings = append(meanings, recovery.Meanings()...)
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
@@ -184,9 +185,16 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 
 	switch item.Kind {
 	case SidecarApprovalKindAdmission, SidecarApprovalKindAdmissionAlarm:
-		detail.CanApprove = detail.SafetyNumber != "" && slices.Contains(item.Decisions, sidecarApprovalApprove)
-		detail.CanDeny = slices.Contains(item.Decisions, sidecarApprovalDeny)
-		detail.CanRevoke = slices.Contains(item.Decisions, sidecarApprovalRevoke)
+		detail.CanApprove = detail.SafetyNumber != "" && offers(sidecarApprovalApprove)
+		detail.CanDeny = offers(sidecarApprovalDeny)
+		detail.CanRevoke = offers(sidecarApprovalRevoke)
+	case SidecarApprovalKindRecoveryWindow:
+		// a person who may not stop it decides nothing of it
+		detail.CanDeny = offers(sidecarApprovalDeny)
+		detail.CanApprove = detail.CanDeny && offers(sidecarApprovalApprove)
+	case SidecarApprovalKindRecoveryRebind, SidecarApprovalKindRecoveryUnseen:
+		detail.CanDeny = offers(sidecarApprovalDeny)
+		detail.CanRevoke = offers(sidecarApprovalRevoke)
 	}
 	return &sidecarApprovalCard{detail: detail}
 }
