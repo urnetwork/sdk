@@ -2,8 +2,8 @@
 
 package sdk
 
-// sidecar_team_membership_view_controller_page.go -- what ur.io's page may know of the removals and invites that a person
-// makes in the key origin's own sheet (DESIGN-UI.md's TM2; sidecar_team_sheet_view_controller_page.go). It starts nothing
+// sidecar_team_membership_view_controller_page.go -- what ur.io's page may know of what a person decides about the Team's
+// people in the key origin's own sheet (DESIGN-UI.md's TM2; sidecar_team_sheet_view_controller_page.go). It starts nothing
 // and holds no link: it says how the last one went, that an invite's link waits in the sheet, and which invite stopped
 // before its link was there, which nobody can use.
 
@@ -21,11 +21,11 @@ type SidecarTeamMembershipViewListener interface {
 // The last act, and the invites that wait, as they are now.
 type SidecarTeamMembershipSnapshot struct {
 	Version int64 `json:"version"`
-	// SidecarTeamSheetRemove or SidecarTeamSheetInvite, "" for none
+	// a SidecarTeamSheet* value, never SidecarTeamSheetLink; "" for none
 	KindId string `json:"kind_id"`
 	// SidecarTeamStepSending while the key or the server is asked, SidecarTeamStepDone or SidecarTeamStepFailed
 	StateId string `json:"state_id"`
-	// whom it is about; MemberId for a removal alone
+	// whom it is about; no MemberId for an invite
 	MemberId string `json:"member_id"`
 	Email    string `json:"email"`
 
@@ -41,6 +41,10 @@ type SidecarTeamMembershipSnapshot struct {
 	ErrorMessage string `json:"error_message"`
 	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value
 	PresenceId string `json:"presence_id"`
+	// of a removal that did nothing: the person's access can be ended now (SidecarTeamSheetSuspend), and whose removals
+	// have to be signed first
+	CanSuspend        bool        `json:"can_suspend"`
+	UnsignedMemberIds *StringList `json:"unsigned_member_ids"`
 
 	// an invite's link waits in the sheet, for LinkEmail
 	LinkReady bool   `json:"link_ready"`
@@ -141,7 +145,7 @@ func (self *SidecarTeamMembershipViewController) EndUnfinished() {
 // The snapshot now.
 func (self *SidecarTeamMembershipViewController) GetSnapshot() *SidecarTeamMembershipSnapshot {
 	state, version, _ := self.since(0)
-	snapshot := &SidecarTeamMembershipSnapshot{Version: version, SignatureId: SidecarTeamSignatureNone}
+	snapshot := &SidecarTeamMembershipSnapshot{Version: version, SignatureId: SidecarTeamSignatureNone, UnsignedMemberIds: NewStringList()}
 	if last := state.last; last != nil {
 		snapshot.KindId, snapshot.StateId, snapshot.MemberId, snapshot.Email = last.kind, last.step, last.memberId, last.email
 		if outcome := last.outcome; outcome != nil {
@@ -150,6 +154,10 @@ func (self *SidecarTeamMembershipViewController) GetSnapshot() *SidecarTeamMembe
 		}
 		snapshot.ErrorId, snapshot.ErrorMessage = last.err.snapshot()
 		snapshot.PresenceId = last.err.presence()
+		snapshot.CanSuspend = last.offersSuspension()
+		if last.err != nil {
+			snapshot.UnsignedMemberIds.addAll(last.err.unsignedMemberIds...)
+		}
 	}
 	if ask := state.linkAsk; ask != nil {
 		snapshot.LinkReady, snapshot.LinkEmail = true, ask.Email
