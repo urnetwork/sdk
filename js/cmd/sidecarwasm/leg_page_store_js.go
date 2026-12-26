@@ -26,11 +26,8 @@ import (
 )
 
 const (
-	// The store's program as worker.js knows it, and worker.js's functions: one that starts a program or answers that it
-	// runs, and one that it calls when a program ended.
-	pageStoreProgramName         = "store"
-	pageProgramStartFunctionName = "urnetworkSidecarProgram"
-	pageProgramEndFunctionName   = "urnetworkSidecarProgramEnded"
+	// The store's program as worker.js knows it.
+	pageStoreProgramName = "store"
 )
 
 // What keeps the stores of the person whose disk is instance's: the store's program.

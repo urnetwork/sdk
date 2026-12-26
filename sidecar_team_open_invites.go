@@ -26,6 +26,16 @@ const (
 	SidecarTeamErrorInviteNotOpen = "not_open"
 )
 
+// Why a waiting device was not refused, beside the refusals every Team call has.
+const (
+	// it was let in, or taken out, already
+	SidecarTeamErrorWaitingSettled = "settled"
+	// it waits no longer
+	SidecarTeamErrorWaitingGone = "gone"
+	// an Owner, Admin or IT admin refuses it
+	SidecarTeamErrorWaitingForbidden = "forbidden"
+)
+
 // An invite that nobody accepted yet. Comparable.
 type sidecarTeamOpenInvite struct {
 	inviteId string
