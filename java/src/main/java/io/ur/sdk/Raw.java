@@ -265,6 +265,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_burner_home_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_bytes_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_calendar_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_calendars_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_cloud_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_cloud_machines_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_cloud_plan_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
@@ -292,6 +293,7 @@ public interface Raw extends Library {
   interface urnet_sidecar_drops_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_erasures_cb extends Callback { void invoke(Pointer a0, String a1, String a2); }
   interface urnet_sidecar_event_cb extends Callback { void invoke(Pointer a0, String a1); }
+  interface urnet_sidecar_file_links_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_files_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_delete_secret_cb extends Callback { long invoke(Pointer a0, String a1); }
   interface urnet_sidecar_forward_key_store_get_secret_cb extends Callback { Pointer invoke(Pointer a0, String a1); }
@@ -422,6 +424,8 @@ public interface Raw extends Library {
   interface urnet_sidecar_team_domains_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_team_group_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_team_join_view_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_team_leave_view_cb extends Callback { void invoke(Pointer a0); }
+  interface urnet_sidecar_team_left_cb extends Callback { void invoke(Pointer a0, String a1); }
   interface urnet_sidecar_team_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_team_people_view_cb extends Callback { void invoke(Pointer a0); }
   interface urnet_sidecar_team_plan_view_cb extends Callback { void invoke(Pointer a0); }
@@ -2296,6 +2300,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_bridge_sign_in_view_controller(long a0, long a1, String a2, long a3);
   long urnet_sidecar_open_bridge_view_controller(long a0, long a1);
   long urnet_sidecar_open_burner_home_view_controller(long a0, long a1);
+  long urnet_sidecar_open_calendars_view_controller(long a0, long a1);
   long urnet_sidecar_open_cloud_machines_view_controller(long a0, long a1);
   long urnet_sidecar_open_cloud_setup_view_controller(long a0, long a1, String a2, String a3);
   long urnet_sidecar_open_cloud_unfinished_view_controller(long a0, long a1);
@@ -2310,6 +2315,7 @@ public interface Raw extends Library {
   byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
   long urnet_sidecar_open_disclosures_view_controller(long a0, long a1);
   long urnet_sidecar_open_file_editor_view_controller(long a0, long a1);
+  long urnet_sidecar_open_file_links_view_controller(long a0, long a1);
   long urnet_sidecar_open_git_view_controller(long a0, long a1);
   long urnet_sidecar_open_go_app_log_view_controller(long a0, long a1, String a2);
   long urnet_sidecar_open_go_app_view_controller(long a0, long a1, String a2);
@@ -2392,6 +2398,7 @@ public interface Raw extends Library {
   long urnet_sidecar_open_team_billing_view_controller(long a0, long a1);
   long urnet_sidecar_open_team_domains_view_controller(long a0, long a1);
   long urnet_sidecar_open_team_group_view_controller(long a0, long a1, String a2);
+  long urnet_sidecar_open_team_leave_view_controller(long a0, long a1);
   long urnet_sidecar_open_team_people_view_controller(long a0, long a1);
   long urnet_sidecar_open_team_role_edit_view_controller(long a0, long a1);
   long urnet_sidecar_open_team_roles_view_controller(long a0, long a1);
@@ -2717,6 +2724,33 @@ public interface Raw extends Library {
   byte urnet_sidecar_calendar_remove_link(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_set_default(long a0, String a1, PointerByReference a2);
   byte urnet_sidecar_calendar_set_link(long a0, String a1, PointerByReference a2);
+  long urnet_sidecar_calendars_view_controller_add_listener(long a0, urnet_sidecar_calendars_view_cb a1, Pointer a2);
+  void urnet_sidecar_calendars_view_controller_back(long a0);
+  void urnet_sidecar_calendars_view_controller_check(long a0);
+  void urnet_sidecar_calendars_view_controller_choose_account(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_choose_form(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_choose_found(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_close(long a0);
+  void urnet_sidecar_calendars_view_controller_close_add(long a0);
+  void urnet_sidecar_calendars_view_controller_confirm_key(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_dismiss_notice(long a0);
+  Pointer urnet_sidecar_calendars_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_calendars_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_calendars_view_controller_open_add(long a0);
+  void urnet_sidecar_calendars_view_controller_refresh(long a0);
+  void urnet_sidecar_calendars_view_controller_remove(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_save(long a0);
+  void urnet_sidecar_calendars_view_controller_set_add_default(long a0, byte a1);
+  void urnet_sidecar_calendars_view_controller_set_address(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_set_again(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_set_default(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_set_name(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_set_secret(long a0, Pointer a1, int a2);
+  void urnet_sidecar_calendars_view_controller_set_time_zone(long a0, String a1, long a2);
+  void urnet_sidecar_calendars_view_controller_set_username(long a0, String a1);
+  void urnet_sidecar_calendars_view_controller_show_later(long a0);
+  void urnet_sidecar_calendars_view_controller_start(long a0);
+  void urnet_sidecar_calendars_view_controller_stop(long a0);
   long urnet_sidecar_cloud_machines_view_controller_add_listener(long a0, urnet_sidecar_cloud_machines_view_cb a1, Pointer a2);
   void urnet_sidecar_cloud_machines_view_controller_cancel_sign_in(long a0);
   void urnet_sidecar_cloud_machines_view_controller_cancel_start(long a0);
@@ -3028,6 +3062,19 @@ public interface Raw extends Library {
   void urnet_sidecar_evs_read_head(long a0, String a1, String a2, urnet_sidecar_bytes_cb a3, Pointer a4);
   void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, urnet_sidecar_bytes_cb a4, Pointer a5);
   void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, urnet_sidecar_result_cb a6, Pointer a7);
+  long urnet_sidecar_file_links_view_controller_add_listener(long a0, urnet_sidecar_file_links_view_cb a1, Pointer a2);
+  void urnet_sidecar_file_links_view_controller_close(long a0);
+  void urnet_sidecar_file_links_view_controller_close_made(long a0);
+  void urnet_sidecar_file_links_view_controller_close_opened(long a0);
+  void urnet_sidecar_file_links_view_controller_end_link(long a0, String a1);
+  Pointer urnet_sidecar_file_links_view_controller_get_made_link(long a0);
+  Pointer urnet_sidecar_file_links_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_file_links_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_file_links_view_controller_make_link(long a0, String a1, String a2, long a3, long a4);
+  void urnet_sidecar_file_links_view_controller_open_link(long a0, String a1, String a2);
+  void urnet_sidecar_file_links_view_controller_refresh(long a0);
+  void urnet_sidecar_file_links_view_controller_start(long a0);
+  void urnet_sidecar_file_links_view_controller_stop(long a0);
   long urnet_sidecar_files_add_listener(long a0, urnet_sidecar_files_cb a1, Pointer a2);
   byte urnet_sidecar_files_attach_editor(long a0, long a1, urnet_file_editor_guard_cb a2, Pointer a3);
   Pointer urnet_sidecar_files_card(long a0, String a1, PointerByReference a2);
@@ -4654,6 +4701,14 @@ public interface Raw extends Library {
   void urnet_sidecar_team_join_view_controller_start(long a0);
   void urnet_sidecar_team_join_view_controller_stay_here(long a0);
   void urnet_sidecar_team_join_view_controller_stop(long a0);
+  long urnet_sidecar_team_leave_view_controller_add_listener(long a0, urnet_sidecar_team_leave_view_cb a1, Pointer a2);
+  void urnet_sidecar_team_leave_view_controller_close(long a0);
+  void urnet_sidecar_team_leave_view_controller_confirm(long a0, long a1, urnet_sidecar_team_left_cb a2, Pointer a3);
+  Pointer urnet_sidecar_team_leave_view_controller_get_snapshot(long a0);
+  Pointer urnet_sidecar_team_leave_view_controller_get_snapshot_since(long a0, long a1);
+  void urnet_sidecar_team_leave_view_controller_retry(long a0);
+  void urnet_sidecar_team_leave_view_controller_start(long a0);
+  void urnet_sidecar_team_leave_view_controller_stop(long a0);
   long urnet_sidecar_team_people_view_controller_add_listener(long a0, urnet_sidecar_team_people_view_cb a1, Pointer a2);
   void urnet_sidecar_team_people_view_controller_cancel_removal(long a0, long a1);
   void urnet_sidecar_team_people_view_controller_cancel_role_change(long a0, long a1);
@@ -5502,6 +5557,7 @@ public interface Raw extends Library {
   Pointer urnet_short_client_id(String a0);
   Pointer urnet_short_ss58(String a0);
   Pointer urnet_sidecar_instance_for_member(String a0, String a1);
+  byte urnet_sidecar_is_file_link(String a0);
   Pointer urnet_sidecar_mail_name_of(String a0);
   Pointer urnet_sidecar_shell_section_for_address(String a0);
   Pointer urnet_sidecar_team_store_product_ids();

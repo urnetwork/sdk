@@ -2405,6 +2405,7 @@ export interface SidecarMailMessageSnapshot {
   file_byte_count: number;
   files_by_kind: boolean;
   file_query: string;
+  saved_file: SidecarMailFileCopy | null;
   can_search_files: boolean;
   bar: SidecarMailAct[] | null;
   menu: SidecarMailAct[] | null;
@@ -5443,7 +5444,9 @@ export interface SidecarModelTuningSnapshot {
   go_on_limit: number;
   go_on_limit_text: string;
   pauses_away: boolean;
+  updated: boolean;
   result: SidecarTuningResult | null;
+  unfinished: SidecarTuningUnfinished | null;
   can_open_start: boolean;
   start: SidecarTuningStart | null;
   can_forget: boolean;
@@ -8480,5 +8483,20 @@ export interface SidecarNoModelWay {
   model_name: string;
   byte_count: number;
   started: boolean;
+}
+
+export interface SidecarMailFileCopy {
+  number: number;
+  name: string;
+  path: string;
+  unmarked: boolean;
+  error_id: string;
+  receiver: string;
+}
+
+export interface SidecarTuningUnfinished {
+  runs: number;
+  can_send: boolean;
+  sent_day: string;
 }
 

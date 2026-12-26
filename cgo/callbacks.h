@@ -530,6 +530,8 @@ typedef void (*urnet_sidecar_bytes_cb)(void* user_data, const char* result_json,
 void urnet_invoke_sidecar_bytes(urnet_sidecar_bytes_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_calendar_cb)(void* user_data);
 void urnet_invoke_sidecar_calendar(urnet_sidecar_calendar_cb cb, void* user_data);
+typedef void (*urnet_sidecar_calendars_view_cb)(void* user_data);
+void urnet_invoke_sidecar_calendars_view(urnet_sidecar_calendars_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_cloud_cb)(void* user_data, const char* resource_json);
 void urnet_invoke_sidecar_cloud(urnet_sidecar_cloud_cb cb, void* user_data, const char* resource_json);
 typedef void (*urnet_sidecar_cloud_machines_view_cb)(void* user_data);
@@ -584,6 +586,8 @@ typedef void (*urnet_sidecar_erasures_cb)(void* user_data, const char* result_js
 void urnet_invoke_sidecar_erasures(urnet_sidecar_erasures_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_sidecar_event_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_event(urnet_sidecar_event_cb cb, void* user_data, const char* event_json);
+typedef void (*urnet_sidecar_file_links_view_cb)(void* user_data);
+void urnet_invoke_sidecar_file_links_view(urnet_sidecar_file_links_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_files_cb)(void* user_data, const char* event_json);
 void urnet_invoke_sidecar_files(urnet_sidecar_files_cb cb, void* user_data, const char* event_json);
 typedef int64_t (*urnet_sidecar_forward_key_store_delete_secret_cb)(void* user_data, const char* name);
@@ -842,6 +846,10 @@ typedef void (*urnet_sidecar_team_group_view_cb)(void* user_data);
 void urnet_invoke_sidecar_team_group_view(urnet_sidecar_team_group_view_cb cb, void* user_data);
 typedef void (*urnet_sidecar_team_join_view_cb)(void* user_data);
 void urnet_invoke_sidecar_team_join_view(urnet_sidecar_team_join_view_cb cb, void* user_data);
+typedef void (*urnet_sidecar_team_leave_view_cb)(void* user_data);
+void urnet_invoke_sidecar_team_leave_view(urnet_sidecar_team_leave_view_cb cb, void* user_data);
+typedef void (*urnet_sidecar_team_left_cb)(void* user_data, const char* network_id);
+void urnet_invoke_sidecar_team_left(urnet_sidecar_team_left_cb cb, void* user_data, const char* network_id);
 typedef void (*urnet_sidecar_team_cb)(void* user_data);
 void urnet_invoke_sidecar_team(urnet_sidecar_team_cb cb, void* user_data);
 typedef void (*urnet_sidecar_team_people_view_cb)(void* user_data);
