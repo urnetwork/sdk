@@ -797,7 +797,7 @@ func (self *SidecarBridgeViewController) readList(asked bool) {
 		wait = max(self.settings.ReadInterval-time.Since(self.readAt), 0)
 	}
 	held := self.current().base
-	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (*sidecarBridgeAnswer, error) {
+	sidecarViewAskShown(self.sidecarView, &self.reads, func(ctx context.Context) (*sidecarBridgeAnswer, error) {
 		if 0 < wait {
 			if err := sidecarViewWait(ctx, wait); err != nil {
 				return nil, err

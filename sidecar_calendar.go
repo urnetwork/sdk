@@ -194,6 +194,17 @@ func sidecarCalendarJson(value any, err error) (string, error) {
 	return string(data), nil
 }
 
+// A list of this device's own core as JSON. While the device still starts it waits for the list, whose member and store
+// are not known until then (sidecar_view_starting.go).
+func (self *SidecarCalendar) localJson(list func(ctx context.Context) ([]*sidecar.CalendarLinkView, error)) (answer string, err error) {
+	sidecarReadStarted(self.ctx(), func(ctx context.Context) error {
+		links, failure := list(ctx)
+		answer, err = sidecarCalendarJson(links, failure)
+		return failure
+	})
+	return
+}
+
 // A remote call's answer as JSON, as the daemon wrote it.
 func (self *SidecarCalendar) remoteJson(remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
 	var result json.RawMessage
@@ -227,7 +238,7 @@ func (self *SidecarCalendar) Links() (string, error) {
 		if remote != nil {
 			return self.remoteJson(remote, sidecarControlMethodCalendarLinkLs, &sidecar.DaemonCalendarParams{Network: sidecarCalendarNetwork(remote)}, false)
 		}
-		return sidecarCalendarJson(local.CalendarLinks(self.ctx()))
+		return self.localJson(local.CalendarLinks)
 	})
 }
 
@@ -249,7 +260,9 @@ func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, er
 				&sidecar.DaemonCalendarMemberParams{Network: sidecarCalendarNetwork(remote), MemberId: memberId}, false)
 			return answer, sidecarRemoteError(err)
 		}
-		return sidecarCalendarJson(local.CalendarLinksForMember(self.ctx(), memberId))
+		return self.localJson(func(ctx context.Context) ([]*sidecar.CalendarLinkView, error) {
+			return local.CalendarLinksForMember(ctx, memberId)
+		})
 	})
 }
 

@@ -403,6 +403,8 @@ type sidecarControlError struct {
 	HolderId string
 	// the disclosure that is to be accepted first, for the reason that asks for one
 	DisclosureId string
+	// where the daemon's Sidecar is with its start, a sidecarStart* value
+	Start string
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.
@@ -1083,6 +1085,8 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 	}
 	var refusal *sidecarControlError
 	if errors.As(err, &refusal) {
+		// here too, since a source may answer with what it has, or make another error of it
+		sidecarViewStartOf(ctx).note(refusal)
 		return refusal
 	}
 	self.channel.close()

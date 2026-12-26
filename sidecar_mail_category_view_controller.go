@@ -1181,7 +1181,7 @@ func (self *SidecarMailCategoryViewController) readReveal(wait time.Duration) {
 		return
 	}
 	reveal := *shown
-	sidecarViewAsk(self.sidecarView, &self.revealAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
+	sidecarViewAskOnce(self.sidecarView, &self.revealAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
 		if err := sidecarViewWait(ctx, wait); err != nil {
 			return nil, err
 		}
