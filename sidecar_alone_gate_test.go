@@ -225,15 +225,25 @@ func (self *testAlonePhone) open() {
 	local, err := newTestSidecarLocal(context.Background(), self.world.space, self.world.keyStore,
 		NewSidecarPresenceKeySigners(self.chip).PresenceSigner(testPresenceInstance), settings, &sidecarLocalOptions{
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-				settings.ApiUrl = self.coreUrl
-				// what the broker and the zone service take a token of
-				settings.AuthUrl = self.coreUrl
-				settings.PlatformUrl = "wss://127.0.0.1:1"
+				// where the app's host names a service, the test's own server stands there instead, and nowhere else
+				for service, at := range map[*string]string{
+					&settings.ApiUrl:                  self.coreUrl,
+					// what the broker and the zone service take a token of
+					&settings.AuthUrl:                 self.coreUrl,
+					&settings.PlatformUrl:             "wss://127.0.0.1:1",
+					&settings.DnsUrl:                  self.zone.server.URL,
+					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
+				} {
+					if *service == "" {
+						self.t.Errorf("the app's host names no service where %s stands in the test", at)
+						continue
+					}
+					*service = at
+				}
 				settings.Connect.Platform = &testAlonePlatform{broker: self.broker}
-				settings.Infer.ComputeServiceUrl = self.broker.server.URL
-				settings.DnsUrl = self.zone.server.URL
 				settings.Clock = self.clock
 			},
+			// an app's build links them by itself (sidecar_storage_engines_app.go), and this test's build is no app's
 			storageEngines: storageengines.New,
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 				return nil
