@@ -39,6 +39,7 @@ package sdk
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -75,6 +76,9 @@ const uploadLogsEntryByteCount = int64(1024)
 // MiB), so this only stops a caller that hands over
 // far more descriptors than any log directory holds.
 const uploadLogsMaxOpenFileCount = 64
+
+// The upload's answer on a hosted device, where this tool is not available.
+var errUploadLogsHosted = errors.New("log upload is not available on a hosted device")
 
 // Bounds the length of a folder name (UploadLogsFile.Source).
 const uploadLogsMaxSourceLength = 32

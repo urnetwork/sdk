@@ -57,15 +57,27 @@ func TestMobilePackQueueBudgetUsesProviderOffHeadroomWithinHardBounds(t *testing
 		t.Fatalf("tiny-share pack budget = %d, want floor %d", got, mobilePackQueueBudgetMinByteCount)
 	}
 
-	budget := packQueueBudgetForTarget(mobileSteadyMemoryTargetByteCount, providerOffShare)
+	budget := mobilePackQueueBudgetForPlatform(
+		mobileSteadyMemoryTargetByteCount,
+		providerOffShare,
+		true,
+	)
 	if budget == nil || budget.TotalByteCount() != mobilePackQueueBudgetMaxByteCount {
 		t.Fatalf("mobile pack budget = %v, want %d bytes", budget, mobilePackQueueBudgetMaxByteCount)
 	}
-	if targetless := packQueueBudgetForTarget(0, providerOffShare); targetless != nil {
-		t.Fatal("settings without a memory target unexpectedly gained a pack queue budget")
+	if desktop := mobilePackQueueBudgetForPlatform(
+		mobileSteadyMemoryTargetByteCount,
+		providerOffShare,
+		false,
+	); desktop != nil {
+		t.Fatal("desktop/server settings unexpectedly gained a pack queue budget")
 	}
 	// A raised target keeps the budget and scales its ceiling with the target.
-	aboveTarget := packQueueBudgetForTarget(2*mobileSteadyMemoryTargetByteCount, providerOffShare)
+	aboveTarget := mobilePackQueueBudgetForPlatform(
+		2*mobileSteadyMemoryTargetByteCount,
+		providerOffShare,
+		true,
+	)
 	want := mobilePackQueueBudgetByteCountForTarget(
 		providerOffShare,
 		2*mobileSteadyMemoryTargetByteCount,
@@ -655,7 +667,7 @@ func mobileMemoryPolicySnapshotForTarget(target ByteCount) mobileMemoryPolicySna
 	// measures the share rather than the policy
 	clientShareByteCount := ByteCount(1) << 30
 	packBudget := ByteCount(0)
-	if budget := packQueueBudgetForTarget(target, clientShareByteCount); budget != nil {
+	if budget := mobilePackQueueBudgetForPlatform(target, clientShareByteCount, true); budget != nil {
 		packBudget = budget.TotalByteCount()
 	}
 
