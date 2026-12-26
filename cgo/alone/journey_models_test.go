@@ -78,6 +78,58 @@ func TestJourneyUsesAKeyOfItsOwn(t *testing.T) {
 	})
 }
 
+// T28, T31: the person's own stronger model is the mentor of a session whose agent runs on a cheaper one. The agent asks it, and
+// asks nobody once the person has taken it away.
+func TestJourneyPairsAMentor(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		bot := app.StartBot()
+		key, host := app.world.providerKey(t, app.Address)
+		app.CallModelsDirectly()
+		app.AddOwnKey("work", "https://"+host+"/v1", key)
+		mentor := app.ownKeyModelName()
+		if app.ur == nil {
+			mentor = app.PickModel(ownKeyModel)
+		}
+		bot.Script(turn{After: "say", Text: "I can't decide."})
+		bot.Say("Which color does the door get?")
+		bot.AwaitReply("I can't decide.")
+		bot.AwaitIdle()
+
+		// a mentor is there from the next run on
+		again := func() {
+			bot.Close()
+			app.Restart()
+			app.AwaitOnline()
+			bot.Reopen()
+		}
+		bot.SetMentor(mentor)
+		again()
+		// the mentor's talk has a word of its own, longer than its worker's
+		advice := newTalk() + "advice"
+		app.world.script(t, advice, turn{Text: "Take the dark blue."})
+		bot.Script(
+			turn{After: "say", Has: "your mentor", Calls: []call{{Name: "mentor_ask", Arguments: map[string]any{"question": "Which color does the door get? (" + advice + ")"}}}},
+			turn{After: "result", Has: "Take the dark blue.", Text: "The door gets dark blue."},
+		)
+		bot.Say("Ask your mentor.")
+		bot.AwaitReply("The door gets dark blue.")
+		bot.AwaitIdle()
+		if asks := app.world.heard(t, advice).Asks; len(asks) != 1 || asks[0].Key != app.Address || asks[0].Model != ownKeyModel {
+			t.Fatalf("%s's agent asked somebody else than its mentor: %+v", app.Name, asks)
+		}
+
+		bot.SetMentor("none")
+		again()
+		bot.Script(turn{After: "say", Has: "the window", Text: "White, I think."})
+		bot.Say("And the window?")
+		bot.AwaitReply("White, I think.")
+		asks := bot.Heard().Asks
+		if last := asks[len(asks)-1]; slices.Contains(last.Tools, "mentor_ask") {
+			t.Fatalf("%s's agent can still ask the mentor that its person took away: %v", app.Name, last.Tools)
+		}
+	})
+}
+
 // T4: a model on this device is offered where the device can run one. Where it can't, the row stands there and says why.
 func TestJourneyLooksForALocalModel(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {

@@ -51,6 +51,38 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 	})
 }
 
+// The balance is there only while the beta is on for the account (decision 1429): it comes as the person is admitted and goes as
+// they leave, while the app runs, and without it nothing is asked of compute.
+func TestJourneySeesTheBalanceOnlyInTheBeta(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUpOutside()
+		app.world.credit(t, app.NetworkId, 5*usd)
+		app.requireOutside()
+		bar := app.OpenBalance()
+		defer bar.Close()
+		if asked := bar.requireNone(); asked != 0 {
+			t.Errorf("%s asked compute %d times for an account outside the beta", app.Name, asked)
+		}
+
+		app.GetIn()
+		app.SetUp()
+		app.AwaitOnline()
+		bar.Await("the balance", func(now Snapshot) bool {
+			return now.Bool("shown") && now.Number("available_nano_usd") == float64(5*usd)
+		})
+		if app.ur != nil {
+			return
+		}
+
+		app.LeaveBeta()
+		app.awaitOutside()
+		asked := bar.requireNone()
+		if more := bar.requireNone(); more != asked {
+			t.Errorf("%s asks compute on after its person left the beta: %v", app.Name, app.world.computeAsked(t, app.NetworkId))
+		}
+	})
+}
+
 // Kind 21: an agent asks for a higher limit for the day. No changes nothing, and yes is what it then has.
 func TestJourneyRaisesASpendingLimit(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -58,10 +90,12 @@ func TestJourneyRaisesASpendingLimit(t *testing.T) {
 		app.AddApprovalKey()
 		raise := []call{{Name: "compute_budget_raise", Arguments: map[string]any{"period": "day", "amount_usd": json.Number("7.50"), "reason": "The index is long."}}}
 		bot.Script(
-			turn{After: "say", Calls: raise},
-			turn{After: "result", Text: "Then I go slowly."},
+			turn{After: "say", Has: "the whole index", Calls: raise},
+			waitsForYes(),
+			turn{After: "say", Has: refusedByThem, Text: "Then I go slowly."},
 			turn{After: "say", Has: "after all", Calls: raise},
-			turn{After: "result", Has: "$7.50", Calls: []call{{Name: "compute_balance"}}},
+			waitsForYes(),
+			turn{After: "say", Has: approvedAndRan, Calls: []call{{Name: "compute_balance"}}},
 			turn{After: "result", Has: "$7.50", Text: "Then I read it today."},
 		)
 		bot.Say("Read the whole index.")
@@ -69,7 +103,7 @@ func TestJourneyRaisesASpendingLimit(t *testing.T) {
 		bot.AwaitReply("Then I go slowly.")
 		bot.AwaitIdle()
 		for _, ask := range bot.Heard().Asks {
-			if ask.Role == "tool" && strings.Contains(ask.Text, "now $7.50") {
+			if strings.Contains(ask.Text, "now $7.50") {
 				t.Fatalf("%s raised the limit that the person refused: %+v", app.Name, ask)
 			}
 		}

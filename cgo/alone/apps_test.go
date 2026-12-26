@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +68,13 @@ type App struct {
 	NetworkId string
 	Address   string
 	password  string
+
+	// the app's beta build (beta_test.go)
+	testing bool
+
+	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
+	callsLock sync.Mutex
+	calls     []string
 
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
@@ -135,8 +143,8 @@ func (self *App) start() {
 		self.startUr()
 		return
 	}
-	config, err := json.Marshal(map[string]string{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
-		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl})
+	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
+		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing})
 	if err != nil {
 		self.t.Fatal(err)
 	}
@@ -226,6 +234,9 @@ func (self *process) send(request *request) (json.RawMessage, error) {
 
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
+	if request.Op == "act" && request.On != "" {
+		self.called(request.On + "." + request.Name)
+	}
 	value, err := self.process.send(request)
 	if err != nil {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
@@ -233,7 +244,18 @@ func (self *App) must(request *request) json.RawMessage {
 	return value
 }
 
+func (self *App) called(call string) {
+	self.callsLock.Lock()
+	defer self.callsLock.Unlock()
+	if !slices.Contains(self.calls, call) {
+		self.calls = append(self.calls, call)
+	}
+}
+
 func (self *App) end() {
+	self.callsLock.Lock()
+	self.t.Logf("calls of %s: %s", self.Name, strings.Join(self.calls, " "))
+	self.callsLock.Unlock()
 	if self.t.Failed() {
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 	}
@@ -299,8 +321,15 @@ func (self *App) Crash() {
 	self.start()
 }
 
-// A new account, made in the app: the form, the mailed code, and the person is signed in.
+// A new account that is in the beta (beta_test.go), so that its person has Sidecar.
 func (self *App) SignUp() {
+	self.t.Helper()
+	self.SignUpOutside()
+	self.GetIn()
+}
+
+// A new account, made in the app: the form, the mailed code, and the person is signed in.
+func (self *App) SignUpOutside() {
 	self.t.Helper()
 	name := "dana" + strings.ToLower(rand.Text()[:12])
 	self.Address = name + "@signup.example"

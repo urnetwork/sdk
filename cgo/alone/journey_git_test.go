@@ -31,12 +31,13 @@ func TestJourneyPushesWithThePersonsKey(t *testing.T) {
 		app.AddRepository(address)
 
 		bot.Script(
-			turn{After: "say", Calls: git("clone", address, "notes")},
+			turn{After: "say", Has: "Add salt", Calls: git("clone", address, "notes")},
 			turn{After: "result", Calls: []call{{Name: "read", Arguments: map[string]any{"path": "notes/README.md"}}}},
 			turn{After: "result", Has: "Bring bread.", Calls: write("notes/README.md", "Bring bread and salt.\n")},
 			turn{After: "result", Calls: git("-C", "notes", "commit", "-a", "-m", "Salt too")},
 			turn{After: "result", Calls: git("-C", "notes", "push", "origin", "main")},
-			turn{After: "result", Text: "The salt is at the host."},
+			waitsForYes(),
+			turn{After: "say", Has: approvedAndRan, Text: "The salt is at the host."},
 		)
 		bot.Say("Add salt to my notes and push them.")
 		app.Approve("git_push", path)
@@ -48,10 +49,11 @@ func TestJourneyPushesWithThePersonsKey(t *testing.T) {
 		}
 
 		bot.Script(
-			turn{After: "say", Calls: write("notes/README.md", "Bring nothing.\n")},
+			turn{After: "say", Has: "Empty my notes", Calls: write("notes/README.md", "Bring nothing.\n")},
 			turn{After: "result", Calls: git("-C", "notes", "commit", "-a", "-m", "Nothing at all")},
 			turn{After: "result", Calls: git("-C", "notes", "push", "origin", "main")},
-			turn{After: "result", Text: "The host stays as it was."},
+			waitsForYes(),
+			turn{After: "say", Has: refusedByThem, Text: "The host stays as it was."},
 		)
 		bot.Say("Empty my notes and push them.")
 		app.Refuse("git_push", path)
@@ -81,10 +83,12 @@ func TestJourneyAnAgentAsksForARepository(t *testing.T) {
 		address := app.world.gitRepository(t, other, "The other one.")
 
 		bot.Script(
-			turn{After: "say", Calls: git("clone", address, "other")},
-			turn{After: "result", Text: "Then I leave it."},
+			turn{After: "say", Has: "my other repository", Calls: git("clone", address, "other")},
+			waitsForYes(),
+			turn{After: "say", Has: refusedByThem, Text: "Then I leave it."},
 			turn{After: "say", Has: "after all", Calls: git("clone", address, "other")},
-			turn{After: "result", Calls: []call{{Name: "read", Arguments: map[string]any{"path": "other/README.md"}}}},
+			waitsForYes(),
+			turn{After: "say", Has: approvedAndRan, Calls: []call{{Name: "read", Arguments: map[string]any{"path": "other/README.md"}}}},
 			turn{After: "result", Has: "The other one.", Text: "I have read it."},
 		)
 		bot.Say("Read my other repository.")

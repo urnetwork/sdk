@@ -20,13 +20,17 @@ import (
 )
 
 // The output of runs of the journeys (go test -v), a path each between colons: every journey of the list has passed there in
-// each app. Without it the tests only say that each row has its journeys.
+// each app, and each page and call of theirs is one that the app's own screens make: a journey drives the sdk, so it could pass
+// in an app that has no button for it. Without it the tests only say that each row has its journeys.
 const resultsEnv = "URNETWORK_ALONE_RESULTS"
 
 // The columns of "The apps' own tests", and each one's repo. ur has none: its journeys are at the real program's terminal.
 var listApps = []struct{ column, repo string }{
 	{"iPhone, iPad and Mac", "apple"}, {"Android", "android"}, {"Browser", "mmm"}, {"Windows", "windows"}, {"Linux", "linux"},
 }
+
+// Where the screens of a journey's app stand.
+var listRepos = map[string]string{"ios": "apple", "mac": "apple", "android": "android", "browser": "mmm", "windows": "windows", "linux": "linux"}
 
 type listRow struct {
 	name                                                 string
@@ -38,7 +42,8 @@ type everyApp struct {
 	// what is named so that nothing is unnamed: design rows, kinds, pages and settings that are no person's row
 	noRow map[string][]string
 	calls []string
-	// why an app can't: row and app
+	// the app has no button for it, by the design's or the platform's word: row and app. The journey still passes there, and
+	// shows what the person has instead
 	cannot map[string]bool
 }
 
@@ -99,6 +104,9 @@ func readEveryApp(t *testing.T) *everyApp {
 				if !strings.HasPrefix(cells[3], "https://") &&
 					!strings.Contains(quoted.ReplaceAllString(readSource(t, "sidecar", cells[3]), " "), quoted.ReplaceAllString(cells[2], " ")) {
 					t.Errorf("%s doesn't say %q", cells[3], cells[2])
+				}
+				if _, ok := listRepos[cells[1]]; !ok {
+					t.Errorf("%s: %q is no app", cells[0], cells[1])
 				}
 				list.cannot[cells[0]+" "+cells[1]] = true
 			case "The apps' own tests":
@@ -270,14 +278,35 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			passed[name] = true
 		}
 	}
-	tests := map[string]map[string]string{}
+	tests, made := map[string]map[string]string{}, map[string]map[string]bool{}
 	for _, app := range listApps {
-		tests[app.repo] = map[string]string{}
+		tests[app.repo], made[app.repo] = map[string]string{}, map[string]bool{}
 		eachFile(t, app.repo, func(path string, test bool, content string) {
 			if test {
 				tests[app.repo][filepath.Base(path)] += content
+			} else {
+				screenCalls(app.repo, path, content, made[app.repo])
 			}
 		})
+	}
+	for _, path := range results {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, match := range regexp.MustCompile(`(?m)calls of (\w+): (.*)$`).FindAllStringSubmatch(string(content), -1) {
+			repo, ok := listRepos[match[1]]
+			if !ok {
+				// ur's journeys type its commands, and nothing else
+				continue
+			}
+			for _, name := range strings.Fields(match[2]) {
+				page, call, isCall := strings.Cut(name, ".")
+				if isCall && !made[repo][strings.ToLower(call)] || !isCall && !made[repo][strings.ToLower(strings.TrimPrefix(page, "Sidecar"))+"viewcontroller"] {
+					t.Errorf("no screen of %s makes the call %s, which a journey makes there", match[1], name)
+				}
+			}
+		}
 	}
 	for _, row := range list.rows {
 		if len(row.journeys) == 0 {
@@ -285,13 +314,15 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 		}
 		for _, app := range appKinds {
 			for _, journey := range row.journeys {
-				if 0 < len(results) && !passed[journey+"/"+app.name] && !list.cannot[row.name+" "+app.name] {
+				if 0 < len(results) && !passed[journey+"/"+app.name] {
 					t.Errorf("%s: %s hasn't passed in %s", row.name, journey, app.name)
 				}
 			}
 		}
 		for i, app := range listApps {
-			if len(row.own) != len(listApps) || list.cannot[row.name+" "+app.repo] {
+			if len(row.own) != len(listApps) || !slices.ContainsFunc(appKinds, func(kind appKind) bool {
+				return listRepos[kind.name] == app.repo && !list.cannot[row.name+" "+kind.name]
+			}) {
 				continue
 			}
 			file, name, _ := strings.Cut(row.own[i], ": ")
@@ -305,6 +336,52 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			case name != strings.TrimSuffix(file, filepath.Ext(file)) && !strings.Contains(content, name):
 				t.Errorf("%s: %s has no %q", row.name, file, name)
 			}
+		}
+	}
+}
+
+var (
+	pageName     = regexp.MustCompile(`\b(?:open|Open)?(?:Sdk)?(?:Sidecar)?(\w+)ViewController\b`)
+	anyName      = regexp.MustCompile(`[A-Za-z_]\w*`)
+	memberName   = regexp.MustCompile(`(?:\.|->)\s*(\w+)`)
+	swiftCall    = regexp.MustCompile(`\.(\w+)\(\s*(\w+)\s*:`)
+	kotlinCall   = regexp.MustCompile(`(fun\s+)?\b([a-z]\w*)\s*\(|::([a-z]\w*)`)
+	functionName = regexp.MustCompile(`&\w+(?:::\w+)*::(\w+)`)
+)
+
+// The names, in small letters, of the pages that a source file of an app opens and of the calls that it makes on an object.
+// Too many are no harm but a gap unseen, so a function of the file's own doesn't count where the language tells it apart.
+func screenCalls(repo string, path string, content string, into map[string]bool) {
+	add := func(name string) { into[strings.ToLower(name)] = true }
+	for _, name := range firstOf(pageName.FindAllStringSubmatch(content, -1)) {
+		add(name + "ViewController")
+	}
+	switch repo {
+	case "mmm":
+		if strings.HasPrefix(filepath.ToSlash(path), "ur.io/react/src/") {
+			// ur.io names a page and a call as text
+			for _, name := range anyName.FindAllString(content, -1) {
+				add(name)
+				add(name + "ViewController")
+			}
+		}
+	case "android":
+		for _, match := range kotlinCall.FindAllStringSubmatch(content, -1) {
+			if match[1] == "" {
+				add(match[2] + match[3])
+			}
+		}
+	default:
+		for _, name := range firstOf(memberName.FindAllStringSubmatch(content, -1)) {
+			// the C++ of export and delete is export_ and delete_
+			add(strings.TrimSuffix(name, "_"))
+		}
+		for _, name := range firstOf(functionName.FindAllStringSubmatch(content, -1)) {
+			add(name)
+		}
+		for _, match := range swiftCall.FindAllStringSubmatch(content, -1) {
+			// Swift's name of confirmTurnOn: is confirmTurn(on:)
+			add(match[1] + match[2])
 		}
 	}
 }

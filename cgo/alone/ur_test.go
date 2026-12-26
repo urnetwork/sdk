@@ -271,15 +271,30 @@ func (self *App) siteSignIn() (credential string) {
 // Gives ur a key that the person made on our site.
 func (self *App) connectUr(credential string) {
 	self.t.Helper()
+	self.Ur("connect", "--token-file="+self.keyForUr(credential))
+}
+
+// ur tells a person outside the beta so, and holds no network.
+func (self *App) requireUrOutside() {
+	self.t.Helper()
+	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.credential))
+	if err == nil || !strings.Contains(shown, "not in the preview") {
+		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
+	}
+	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
+}
+
+func (self *App) keyForUr(credential string) (path string) {
+	self.t.Helper()
 	key := struct {
 		AuthKey string `json:"auth_key"`
 	}{}
 	self.site("/network/auth-keys", credential, map[string]any{"duration_seconds": 300, "max_uses": 1}, &key)
-	path := filepath.Join(self.directory, "key")
+	path = filepath.Join(self.directory, "key")
 	if err := os.WriteFile(path, []byte(key.AuthKey), 0o600); err != nil {
 		self.t.Fatal(err)
 	}
-	self.Ur("connect", "--token-file="+path)
+	return path
 }
 
 // Reaches our server as a browser or a program of the person's does.
@@ -340,7 +355,13 @@ func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 // UrSigningIn, for a command that may refuse what the person asks after it.
 func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	says := func(shown string) bool {
+	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn()}, more...), append(args, "--device")...)
+}
+
+// The code that a command shows for our site, and what the person does with it there.
+func (self *App) signingIn() typed {
+	self.t.Helper()
+	return typed{prompt: "a code for our site", does: func(shown string) bool {
 		codes := urSignInPrompt.FindStringSubmatch(shown)
 		if codes == nil {
 			return false
@@ -366,6 +387,5 @@ func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err
 			self.t.Errorf("the page took another answer than %t", yes)
 		}
 		return true
-	}
-	return self.ur.enter(self.t.Context(), append([]typed{{prompt: "a code for our site", does: says}}, more...), append(args, "--device")...)
+	}}
 }

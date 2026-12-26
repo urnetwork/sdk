@@ -28,6 +28,7 @@ func (self *App) Open(name string, args ...any) *View {
 
 func (self *App) openOn(on string, name string, args ...any) *View {
 	self.t.Helper()
+	self.called(name)
 	view := &View{app: self, name: name}
 	if err := json.Unmarshal(self.must(&request{Op: "open", On: on, Name: name, Args: args}), &view.id); err != nil {
 		self.t.Fatal(err)
@@ -37,12 +38,14 @@ func (self *App) openOn(on string, name string, args ...any) *View {
 
 func (self *View) Act(method string, args ...any) {
 	self.app.t.Helper()
+	self.app.called(self.name + "." + method)
 	self.app.must(&request{Op: "act", View: self.id, Name: method, Args: args})
 }
 
 // What a method of the controller answers, into value.
 func (self *View) Read(method string, value any, args ...any) {
 	self.app.t.Helper()
+	self.app.called(self.name + "." + method)
 	if err := json.Unmarshal(self.app.must(&request{Op: "act", View: self.id, Name: method, Args: args}), value); err != nil {
 		self.app.t.Fatalf("%s: %s.%s: %v", self.app.Name, self.name, method, err)
 	}
