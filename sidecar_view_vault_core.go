@@ -26,9 +26,10 @@ func sidecarStorageHolderIdOfCore(err error) string {
 // (sidecarViewCall). core is the one in this process, which alone knows it here; nil where
 // a daemon says it itself, with its answer. nameOf names a device by its id from memory,
 // "" for one it doesn't know. An error that a source made another of is told only where
-// that keeps the first as its cause.
+// that keeps the first as its cause. A read of a core that still starts knows it too
+// (withSidecarStart).
 func withSidecarStorageFailure(ctx context.Context, core *sidecar.Sidecar, nameOf func(deviceId string) string) context.Context {
-	return context.WithValue(ctx, sidecarViewFailureKey{}, func(err error) error {
+	return context.WithValue(withSidecarStart(ctx, core), sidecarViewFailureKey{}, func(err error) error {
 		if core != nil {
 			err = sidecarStorageFailureOfCore(core, err)
 		}

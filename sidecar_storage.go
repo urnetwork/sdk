@@ -426,13 +426,15 @@ func (self *SidecarStorage) close() {
 
 // Reads every part when woken, RefreshMinInterval apart, until close.
 func (self *SidecarStorage) run() {
+	var started <-chan struct{}
 	for {
 		select {
 		case <-self.ctx.Done():
 			return
 		case <-self.wake:
+		case <-started:
 		}
-		self.read()
+		started = self.read().through(self.ctx)
 		if 0 < self.settings.RefreshMinInterval {
 			select {
 			case <-self.ctx.Done():
@@ -453,10 +455,24 @@ func (self *SidecarStorage) Refresh() {
 	})
 }
 
-// One read of every part: the status first, since the others' refusals depend on its mode.
-func (self *SidecarStorage) read() {
+// One read of every part, which a device that still starts makes again before it tells of one (sidecar_view_starting.go).
+func (self *SidecarStorage) read() *sidecarViewStart {
 	defer self.readMonitor.NotifyAll()
-	ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	apply := func() {}
+	start := sidecarReadStarted(self.ctx, func(ctx context.Context) (err error) {
+		apply, err = self.readParts(ctx)
+		return
+	})
+	if self.ctx.Err() == nil {
+		apply()
+	}
+	return start
+}
+
+// Reads every part: the status first, since the others' refusals depend on its mode. Answers what puts it in the state,
+// and what failed. A part's own refusal is no failure.
+func (self *SidecarStorage) readParts(ctx context.Context) (apply func(), failure error) {
+	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
 	defer cancel()
 	unavailable := []*sidecarStorageUnavailable{}
 	status, err := self.backend.status(ctx)
@@ -475,9 +491,17 @@ func (self *SidecarStorage) read() {
 	if err == nil && migrationsErr == nil {
 		owner = self.readBarOwner(ctx, status, migrations)
 	}
-	if self.ctx.Err() != nil {
-		return
+	for _, part := range unavailable {
+		if !part.isAnswer() {
+			failure = errors.Join(err, migrationsErr, pairingsErr)
+		}
 	}
+	return func() {
+		self.applyParts(owner, status, err, migrations, migrationsErr, pairings, pairingsErr, unavailable)
+	}, failure
+}
+
+func (self *SidecarStorage) applyParts(owner bool, status *SidecarStorageStatus, err error, migrations []*SidecarMigration, migrationsErr error, pairings *sidecarStoragePairings, pairingsErr error, unavailable []*sidecarStorageUnavailable) {
 	self.update(func(state *sidecarStorageState) {
 		self.barOwner = owner
 		if err == nil {

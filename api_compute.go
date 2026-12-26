@@ -61,6 +61,9 @@ type ComputeApiError struct {
 	MaxNanoUsd int64
 }
 
+// See sidecarServerAnswer.
+func (self *ComputeApiError) serverAnswered() {}
+
 func (self *ComputeApiError) Error() string {
 	return fmt.Sprintf("compute api refused: %d %s", self.StatusCode, self.Code)
 }
