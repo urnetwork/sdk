@@ -104,8 +104,9 @@
   },
   "teamSignIn": {
     "unversioned": [
-      "closeConnect", "closeSync", "confirmSync", "connect", "leaveIssuer", "openConnect", "openNewToken", "openTurnOff", "refresh",
-      "setAuth", "setClientId", "setClientSecret", "setIssuer"
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
+      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },
   "teamPlan": {

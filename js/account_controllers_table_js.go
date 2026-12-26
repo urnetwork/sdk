@@ -741,19 +741,28 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 	"teamSignIn": {
 		params: nil,
 		actions: map[string]accountControllerParams{
-			"closeConnect":    {{"id", accountControllerArgInteger}},
-			"closeSync":       {{"id", accountControllerArgInteger}},
-			"confirmSync":     {{"id", accountControllerArgInteger}},
-			"connect":         {{"id", accountControllerArgInteger}},
-			"leaveIssuer":     {{"id", accountControllerArgInteger}},
-			"openConnect":     nil,
-			"openNewToken":    nil,
-			"openTurnOff":     nil,
-			"refresh":         nil,
-			"setAuth":         {{"id", accountControllerArgInteger}, {"auth_id", accountControllerArgText}},
-			"setClientId":     {{"id", accountControllerArgInteger}, {"client_id", accountControllerArgText}},
-			"setClientSecret": {{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}},
-			"setIssuer":       {{"id", accountControllerArgInteger}, {"issuer", accountControllerArgText}},
+			"chooseLate":        {{"member_id", accountControllerArgText}, {"chosen", accountControllerArgBool}},
+			"closeChange":       {{"id", accountControllerArgInteger}},
+			"closeConnect":      {{"id", accountControllerArgInteger}},
+			"closeSync":         {{"id", accountControllerArgInteger}},
+			"confirmChange":     {{"id", accountControllerArgInteger}},
+			"confirmSync":       {{"id", accountControllerArgInteger}},
+			"connect":           {{"id", accountControllerArgInteger}},
+			"leaveIssuer":       {{"id", accountControllerArgInteger}},
+			"openConnect":       nil,
+			"openNewToken":      nil,
+			"openReadmitAll":    nil,
+			"openReadmitChosen": nil,
+			"openRemove":        {{"provider_id", accountControllerArgText}},
+			"openRenew":         {{"provider_id", accountControllerArgText}},
+			"openRequire":       {{"required", accountControllerArgBool}},
+			"openTurnOff":       nil,
+			"refresh":           nil,
+			"setAuth":           {{"id", accountControllerArgInteger}, {"auth_id", accountControllerArgText}},
+			"setClientId":       {{"id", accountControllerArgInteger}, {"client_id", accountControllerArgText}},
+			"setClientSecret":   {{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}},
+			"setIssuer":         {{"id", accountControllerArgInteger}, {"issuer", accountControllerArgText}},
+			"setNewSecret":      {{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamSignInViewController()
@@ -767,10 +776,16 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
 					switch action {
+					case "chooseLate":
+						controller.ChooseLate(args.text("member_id"), args.bool("chosen"))
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
 					case "closeConnect":
 						controller.CloseConnect(args.integer("id"))
 					case "closeSync":
 						controller.CloseSync(args.integer("id"))
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
 					case "confirmSync":
 						controller.ConfirmSync(args.integer("id"))
 					case "connect":
@@ -781,6 +796,16 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.OpenConnect()
 					case "openNewToken":
 						controller.OpenNewToken()
+					case "openReadmitAll":
+						controller.OpenReadmitAll()
+					case "openReadmitChosen":
+						controller.OpenReadmitChosen()
+					case "openRemove":
+						controller.OpenRemove(args.text("provider_id"))
+					case "openRenew":
+						controller.OpenRenew(args.text("provider_id"))
+					case "openRequire":
+						controller.OpenRequire(args.bool("required"))
 					case "openTurnOff":
 						controller.OpenTurnOff()
 					case "refresh":
@@ -793,6 +818,8 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetClientSecret(args.integer("id"), args.text("client_secret"))
 					case "setIssuer":
 						controller.SetIssuer(args.integer("id"), args.text("issuer"))
+					case "setNewSecret":
+						controller.SetNewSecret(args.integer("id"), args.text("client_secret"))
 					}
 					return nil, nil
 				},
