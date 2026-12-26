@@ -422,9 +422,6 @@
   },
   "otherDevices": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
-    "left_out": {
-      "revokeLosing": "the passkey's sheet doesn't name yet what is lost with the device"
-    },
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -875,6 +872,27 @@
   },
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
+  },
+  "cloudSetup": {
+    "unversioned": [
+      "refresh", "chooseCloud", "signIn", "openSignInPageAgain", "cancelSignIn", "searchProjects", "chooseProject", "chooseKind", "setStoreOn", "next", "back",
+      "chooseRegion", "chooseSize", "setDiskGib", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade", "dismissNotice"
+    ],
+    "left_out": {
+      "compareRegions": "it reads every region's offers and distances for a table that ur.io has no room for: the region's own price is shown"
+    }
+  },
+  "cloudMachines": {
+    "unversioned": [
+      "refresh", "open", "closeMachine", "setSize", "signInHere", "cancelSignIn", "openSignInPageAgain", "startMachine", "cancelStart", "stopMachine", "delete",
+      "deleteRemoved", "forget", "dismissNotice"
+    ]
+  },
+  "cloudUnfinished": {
+    "unversioned": ["refresh"]
+  },
+  "cloudSignIn": {
+    "unversioned": ["leave"]
   },
   "enclaveLaunch": {
     "unversioned": [

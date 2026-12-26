@@ -55,6 +55,50 @@ func (self *pageApprovalsForTest) Unlock(ctx context.Context, ask func(step *sid
 	return self.err
 }
 
+func (self *pageApprovalsForTest) Press(ctx context.Context, facts []*sidecar.ApprovalLine, ask func(step *sidecar.PagePresenceStep)) error {
+	ask(&sidecar.PagePresenceStep{SessionId: "press", Ceremony: &sidecar.PagePresenceCeremony{Operation: sidecar.PagePresencePress, Facts: facts}})
+	return self.err
+}
+
+// A press is asked for with the act's lines, by a name of ours alone, and its sheet closes whatever came of it. The browser
+// needs no key for it, and a sheet of the frame's own asks for none.
+func TestPageControllerPresenceAsksForAPress(t *testing.T) {
+	refused := errors.New("refused")
+	for _, c := range []struct {
+		save    string
+		facts   []*sidecar.ApprovalLine
+		framed  bool
+		err     error
+		want    error
+		isAsked bool
+	}{
+		{save: string(sidecar.HarnessSaveOwnCloud), facts: pageFactsForTest(), isAsked: true},
+		{save: string(sidecar.HarnessSaveOwnCloud), facts: pageFactsForTest(), err: refused, want: refused, isAsked: true},
+		{save: string(sidecar.HarnessSaveOwnCloud), want: errPagePresenceFacts},
+		{save: string(sidecar.HarnessSaveOwnCloud), facts: pageFactsForTest(), framed: true, want: errPagePress},
+		{save: "a name of nobody's", facts: pageFactsForTest(), want: errPagePress},
+		{facts: pageFactsForTest(), want: errPagePress},
+	} {
+		posted := []string{}
+		presence := &pageControllerPresence{
+			approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{err: c.err}, nil },
+			post:      func(change []byte) { posted = append(posted, string(change)) },
+			framed:    c.framed,
+		}
+		if err := presence.Press(t.Context(), c.save, c.facts); err != c.want {
+			t.Errorf("%q: %v, wanted %v", c.save, err, c.want)
+		}
+		if !c.isAsked {
+			connect.AssertEqual(t, len(posted), 0)
+			continue
+		}
+		connect.AssertEqual(t, len(posted), 2)
+		connect.AssertEqual(t, strings.Contains(posted[0], `"operation":"press"`) && strings.Contains(posted[0], `"save":"own_cloud"`) &&
+			strings.Contains(posted[0], `"a change"`), true)
+		connect.AssertEqual(t, posted[1], `{"presence_step":{"session_id":"press","done":true}}`)
+	}
+}
+
 // The unlock before a sheet of the key origin's shows a secret: the frame alone asks for it, and hears that it is over
 // whatever came of it. A page's own screen has none.
 func TestPageControllerPresenceUnlocksForTheFrameAlone(t *testing.T) {
@@ -173,7 +217,7 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure,
 		sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveApprovals,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud,
 	} {
 		connect.AssertEqual(t, presence.Check(t.Context(), string(save), "") != nil, true)
 	}

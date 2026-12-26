@@ -300,7 +300,7 @@ func (self *SidecarCloudMachinesViewController) CloseMachine() {
 
 // Whether a refusal goes away once this device has a key of its own again.
 func sidecarCloudAsksSignIn(errorId string) bool {
-	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorAccessRemoved || errorId == SidecarCloudErrorOtherAccount
+	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorSignInEnded || errorId == SidecarCloudErrorAccessRemoved || errorId == SidecarCloudErrorOtherAccount
 }
 
 // How long a machine that is starting or stopping is left before it is read

@@ -29,9 +29,12 @@ type pageControllerApprovals interface {
 	PresenceHeld() bool
 	PresenceCheck(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) sidecar.SidecarPresenceCheck
 	Unlock(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) error
+	Press(ctx context.Context, facts []*sidecar.ApprovalLine, ask func(step *sidecar.PagePresenceStep)) error
 }
 
 var errPagePresenceFacts = errors.New("nothing says what this save does")
+
+var errPagePress = errors.New("the key origin's sheet doesn't ask for a press here")
 
 var errPagePresenceFrame = errors.New("a sheet of the key origin's alone asks for an unlock")
 
@@ -54,7 +57,7 @@ func pagePresenceNames(save string) bool {
 		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
 		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete, sidecar.HarnessSaveTeamInvite,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud,
 		pagePresencePrivateInput:
 		return true
 	}
@@ -136,6 +139,30 @@ func (self *pageControllerPresence) Unlock(ctx context.Context) error {
 	err = approvals.Unlock(ctx, func(step *sidecar.PagePresenceStep) {
 		sessionId = step.SessionId
 		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step})
+	})
+	if sessionId != "" {
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
+	}
+	return err
+}
+
+// The lines go along as a passkey's do, and the frame says them in the same sheet, whose button asks for no key. A sheet of
+// the frame's own needs no second one.
+func (self *pageControllerPresence) Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error {
+	if self.framed || save == "" || !pagePresenceNames(save) {
+		return errPagePress
+	}
+	if len(facts) == 0 {
+		return errPagePresenceFacts
+	}
+	approvals, err := self.approvals()
+	if err != nil {
+		return err
+	}
+	sessionId := ""
+	err = approvals.Press(ctx, facts, func(step *sidecar.PagePresenceStep) {
+		sessionId = step.SessionId
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step, Save: save})
 	})
 	if sessionId != "" {
 		self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
