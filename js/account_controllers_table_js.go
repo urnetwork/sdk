@@ -33,6 +33,8 @@ func (self accountControllerListener) TeamDomainsChanged() { self() }
 
 func (self accountControllerListener) TeamJoinChanged() { self() }
 
+func (self accountControllerListener) TeamLeaveChanged() { self() }
+
 func (self accountControllerListener) TeamPeopleChanged() { self() }
 
 func (self accountControllerListener) TeamPlanChanged() { self() }
@@ -625,6 +627,34 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetInvite(args.text("text"))
 					case "stayHere":
 						controller.StayHere()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamLeave": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"confirmLeave": {{"id", accountControllerArgInteger}},
+			"retry":        nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamLeaveViewController()
+
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "confirmLeave":
+						controller.ConfirmLeave(args.integer("id"))
+					case "retry":
+						controller.Retry()
 					}
 					return nil, nil
 				},

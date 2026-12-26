@@ -774,7 +774,13 @@ func TestSidecarTlsSignInOffEndsTheChargesAtApi(t *testing.T) {
 
 	// a sign-in of another network ends nothing
 	network.move("00000000-0000-0000-0000-00000000b002")
-	testAwaitTlsSignIn(t, listener.states, func(state *sidecarTlsSignInState) bool { return len(state.Endpoints) == 1 })
+	// as watchLocalSelection does where the core says that its state changed
+	signIn.refreshScope(false)
+	testAwaitTlsSignIn(t, listener.states, func(*sidecarTlsSignInState) bool {
+		// a state sent before the move is the former network's
+		state, _ := signIn.State()
+		return strings.Contains(state, published.Name)
+	})
 	text, err = signIn.SetSignIn(published.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff)
 	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeChargesPending)
 	select {

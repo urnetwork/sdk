@@ -10,8 +10,10 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/urnetwork/sdk"
@@ -42,6 +44,9 @@ func main() {
 		fmt.Println("Generated TypeScript types successfully")
 	}
 }
+
+// The struct types that fields name and that are not declared, while the types are made.
+var undeclared = map[string]bool{}
 
 func generateTypes() ([]byte, error) {
 	var output strings.Builder
@@ -243,6 +248,16 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarAddressForm{},
 		sdk.SidecarMailBlocked{},
 		sdk.SidecarMailBlockedSnapshot{},
+		sdk.SidecarMailBlock{},
+		sdk.SidecarMailSpan{},
+		sdk.SidecarMailLink{},
+		sdk.SidecarMailLinkMessage{},
+		sdk.SidecarMailPicture{},
+		sdk.SidecarMailAttachedFile{},
+		sdk.SidecarMailUnfinished{},
+		sdk.SidecarMailTrash{},
+		sdk.SidecarMailTrashedLogin{},
+		sdk.SidecarMailLoginEnd{},
 		sdk.SidecarMailCategoryAddress{},
 		sdk.SidecarMailLogin{},
 		sdk.SidecarMailUnlock{},
@@ -315,6 +330,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailRuleSender{},
 		sdk.SidecarMailRulePreview{},
 		sdk.SidecarMailRulesSnapshot{},
+		sdk.SidecarMailRules{},
 		sdk.SidecarMailToolsInbox{},
 		sdk.SidecarMailCalendar{},
 		sdk.SidecarMailToolsSnapshot{},
@@ -488,6 +504,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarTemplateForm{},
 		sdk.SidecarTemplateFileText{},
 		sdk.SidecarTemplatesSnapshot{},
+		sdk.SidecarTemplateOpenings{},
+		sdk.SidecarTemplateTeachPlan{},
 		sdk.SidecarWorkSegment{},
 		sdk.SidecarWorkWait{},
 		sdk.SidecarWorkStatus{},
@@ -545,6 +563,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarTuningGroup{},
 		sdk.SidecarTuningRow{},
 		sdk.SidecarTuningSend{},
+		sdk.SidecarTuningDevice{},
 		sdk.SidecarModelPickRow{},
 		sdk.SidecarModelDefault{},
 		sdk.SidecarModelResidency{},
@@ -600,6 +619,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSupportBundle{},
 		sdk.SidecarSupportAgents{},
 		sdk.SidecarSupportErasure{},
+		sdk.SidecarSupportUnread{},
 		// pending and automatic approvals
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},
@@ -668,6 +688,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarStorageMoveClash{},
 		sdk.SidecarStorageMoveRepoRow{},
 		sdk.SidecarStorageMoveDeviceRow{},
+		sdk.SidecarStorageMoveLeftRow{},
+		sdk.SidecarStorageMoveTurnOnRow{},
 		// a run's thread
 		sdk.SidecarThreadSnapshot{},
 		sdk.SidecarThreadCan{},
@@ -776,6 +798,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarBotRunOpen{},
 		sdk.SidecarBotRunFirstPass{},
 		sdk.SidecarBotRunSnapshot{},
+		sdk.SidecarNoModel{},
+		sdk.SidecarNoModelWay{},
 	}
 
 	for _, t := range types {
@@ -785,6 +809,13 @@ func generateTypes() ([]byte, error) {
 		}
 		output.WriteString(ts)
 		output.WriteString("\n\n")
+	}
+	// a field's type that is not in the list above would be a name nobody declares, which only a program built over these types finds
+	for _, t := range types {
+		delete(undeclared, reflect.TypeOf(t).Name())
+	}
+	if 0 < len(undeclared) {
+		return nil, fmt.Errorf("types that a field names and the list lacks: %s", strings.Join(slices.Sorted(maps.Keys(undeclared)), ", "))
 	}
 
 	return []byte(output.String()), nil
@@ -985,6 +1016,7 @@ func goTypeToTypeScript(t reflect.Type) string {
 					return goTypeToTypeScript(element) + "[]"
 				}
 			}
+			undeclared[t.Name()] = true
 			return t.Name()
 		}
 	}

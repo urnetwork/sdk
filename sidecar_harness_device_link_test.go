@@ -217,6 +217,17 @@ func (self *testLinkWorld) member() *sidecarHarnessMember {
 	return &sidecarHarnessMember{id: self.device.memberId}
 }
 
+// Runs act until it says anything but that the member isn't allowed, or ctx ends. The member's scope is read without
+// waiting for a lock, and refused where the configuration changes at that instant, as a new enrollment's still does.
+func testUntilAllowed(ctx context.Context, act func() error) error {
+	for {
+		err := act()
+		if sidecarErrorIdOf(err) != SidecarReadNotAllowed || sidecarViewWait(ctx, testTeamEnrolledReadPause) != nil {
+			return err
+		}
+	}
+}
+
 func TestSidecarHarnessDeviceLinksAlikeOnBothBackends(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -240,10 +251,16 @@ func TestSidecarHarnessDeviceLinksAlikeOnBothBackends(t *testing.T) {
 			t.Errorf("%s: another member's management: %v", name, err)
 		}
 		// a device that is not the member's
-		if agent, err := harness.joinFor(ctx, &sidecarHarnessMember{id: owner.memberId}, device, run); agent != "" || err == nil || sidecarErrorIdOf(err) != "" {
+		agent := ""
+		err = testUntilAllowed(ctx, func() (err error) {
+			agent, err = harness.joinFor(ctx, &sidecarHarnessMember{id: owner.memberId}, device, run)
+			return err
+		})
+		if agent != "" || err == nil || sidecarErrorIdOf(err) != "" {
 			t.Errorf("%s: a join of no device of theirs: %q, %v", name, agent, err)
 		}
-		if err := harness.ManageForMember(owner.memberId.String(), device); err == nil || sidecarErrorIdOf(err) != "" {
+		err = testUntilAllowed(ctx, func() error { return harness.ManageForMember(owner.memberId.String(), device) })
+		if err == nil || sidecarErrorIdOf(err) != "" {
 			t.Errorf("%s: the management of no device of theirs: %v", name, err)
 		}
 		if err := harness.ManageForMember("", device); !errors.Is(err, errSidecarHarnessRequest) {
