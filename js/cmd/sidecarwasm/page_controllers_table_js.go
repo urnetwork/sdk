@@ -760,13 +760,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		params: nil,
 		actions: map[string]pageControllerParams{
 			"addRule":              {{"id", pageControllerArgText}},
+			"cancelEnclave":        nil,
+			"cancelStopEnclave":    {{"id", pageControllerArgText}},
 			"closeEndpoints":       nil,
 			"closeEntry":           nil,
 			"closeUse":             {{"id", pageControllerArgInteger}},
+			"confirmStopEnclave":   {{"id", pageControllerArgText}},
 			"loadEarlierDevices":   nil,
 			"loadEarlierEndpoints": nil,
 			"loadMoreDevices":      nil,
 			"loadMoreEndpoints":    nil,
+			"makeEnclave":          {{"version", pageControllerArgInteger}},
 			"openDevice":           {{"device_id", pageControllerArgText}},
 			"openEndpoints":        {{"filter_id", pageControllerArgText}},
 			"openEntry":            {{"key", pageControllerArgText}},
@@ -775,6 +779,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAtStart":           {{"devices", pageControllerArgBool}, {"endpoints", pageControllerArgBool}},
 			"setDevicesQuery":      {{"query", pageControllerArgText}},
 			"setQuery":             {{"query", pageControllerArgText}},
+			"stopEnclave":          {{"id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"useEntry":             {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"act_id", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -791,12 +796,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "addRule":
 						controller.AddRule(args.text("id"))
+					case "cancelEnclave":
+						controller.CancelEnclave()
+					case "cancelStopEnclave":
+						controller.CancelStopEnclave(args.text("id"))
 					case "closeEndpoints":
 						controller.CloseEndpoints()
 					case "closeEntry":
 						controller.CloseEntry()
 					case "closeUse":
 						controller.CloseUse(args.integer("id"))
+					case "confirmStopEnclave":
+						controller.ConfirmStopEnclave(args.text("id"))
 					case "loadEarlierDevices":
 						controller.LoadEarlierDevices()
 					case "loadEarlierEndpoints":
@@ -805,6 +816,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadMoreDevices()
 					case "loadMoreEndpoints":
 						controller.LoadMoreEndpoints()
+					case "makeEnclave":
+						controller.MakeEnclave(args.integer("version"))
 					case "openDevice":
 						controller.OpenDevice(args.text("device_id"))
 					case "openEndpoints":
@@ -821,6 +834,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevicesQuery(args.text("query"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					case "stopEnclave":
+						controller.StopEnclave(args.text("id"), args.integer("version"))
 					case "useEntry":
 						controller.UseEntry(args.text("key"), args.integer("version"), args.text("act_id"))
 					}

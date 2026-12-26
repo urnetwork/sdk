@@ -2022,6 +2022,17 @@
           }
         ]
       },
+      "cancelEnclave": {
+        "params": []
+      },
+      "cancelStopEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "closeEndpoints": {
         "params": []
       },
@@ -2036,6 +2047,14 @@
           }
         ]
       },
+      "confirmStopEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "loadEarlierDevices": {
         "params": []
       },
@@ -2047,6 +2066,14 @@
       },
       "loadMoreEndpoints": {
         "params": []
+      },
+      "makeEnclave": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
       },
       "openDevice": {
         "params": [
@@ -2103,6 +2130,18 @@
           {
             "name": "query",
             "kind": "text"
+          }
+        ]
+      },
+      "stopEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
           }
         ]
       },
