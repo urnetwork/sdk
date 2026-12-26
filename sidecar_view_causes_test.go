@@ -39,6 +39,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 			return sidecarBotWriteError(&SidecarHarness{harness: &sidecar.Harness{}}, err)
 		},
 		"sidecarBridgePageError":              sidecarBridgePageError,
+		"sidecarCalendarRefusedOf":            sidecarCalendarRefusedOf,
 		"sidecarCloudReadErr":                 sidecarCloudReadErr,
 		"sidecarCloudRefusalOf":               sidecarCloudRefusalOf,
 		"sidecarConnectedAppsChangeError":     func(err error) error { return sidecarConnectedAppsChangeError("", err) },
