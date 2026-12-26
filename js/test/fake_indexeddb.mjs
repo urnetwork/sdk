@@ -44,17 +44,16 @@ class FakeRequest {
 }
 
 class FakeKeyRange {
-  constructor(lower, upper) {
-    this.lower = lower;
-    this.upper = upper;
+  constructor(lower, upper, lowerOpen = false, upperOpen = false) {
+    Object.assign(this, { lower, upper, lowerOpen, upperOpen });
   }
 
-  static bound(lower, upper) {
-    return new FakeKeyRange(lower, upper);
+  static bound(lower, upper, lowerOpen, upperOpen) {
+    return new FakeKeyRange(lower, upper, lowerOpen, upperOpen);
   }
 
   includes(key) {
-    return this.lower <= key && key <= this.upper;
+    return (this.lowerOpen ? this.lower < key : this.lower <= key) && (this.upperOpen ? key < this.upper : key <= this.upper);
   }
 }
 
@@ -133,12 +132,27 @@ class FakeObjectStore {
     });
   }
 
-  openCursor(range) {
-    this.transaction.checkActive();
+  // every key of the store, those this transaction wrote included
+  keys() {
     const keys = new Set([...this.transaction.database.stores.get(this.name).keys()]);
     for (const key of this.transaction.writes.get(this.name)?.keys() ?? []) {
       keys.add(key);
     }
+    return keys;
+  }
+
+  // no limit, or 0, is all of them, as in a browser
+  getAllKeys(range, limit = 0) {
+    return this.request(() => {
+      this.transaction.control.takeFault("read");
+      const found = [...this.keys()].filter((key) => range.includes(key) && this.view(key) !== undefined).sort();
+      return limit > 0 ? found.slice(0, limit) : found;
+    });
+  }
+
+  openCursor(range) {
+    this.transaction.checkActive();
+    const keys = this.keys();
     const request = new FakeRequest(this.transaction);
     let sorted = null;
     let index = 0;
