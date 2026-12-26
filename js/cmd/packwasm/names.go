@@ -13,6 +13,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -107,18 +108,33 @@ func shortName(name string) string {
 	return last
 }
 
-// What each name becomes, no two the same. A name whose short one is another's own, or that of two, has its number too.
+// The digits of a number that stands for a name. A program has a hundred thousand of them, and three digits are enough.
+const nameDigits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+func nameNumber(number int) string {
+	digits := []byte{nameDigits[number%len(nameDigits)]}
+	for number /= len(nameDigits); 0 < number; number /= len(nameDigits) {
+		digits = append(digits, nameDigits[number%len(nameDigits)])
+	}
+	slices.Reverse(digits)
+	return string(digits)
+}
+
+// What each name becomes, no two the same. The numbers count the names in the unpacked program's order. A name whose short one is another's own, or that of two, has its number too.
 func packedNames(names map[string]*functionName, kind packedNameKind) map[string]string {
 	packed := map[string]string{}
 	if kind == numberedNames {
-		for name, about := range names {
+		inOrder := slices.SortedFunc(maps.Keys(names), func(a string, b string) int {
+			return names[a].offset - names[b].offset
+		})
+		for i, name := range inOrder {
 			switch {
 			case isRuntimeName(name):
 				packed[name] = name
-			case about.wrapper && strings.Contains(name, ".(*"):
-				packed[name] = fmt.Sprintf("f.(*f).%x", about.offset)
+			case names[name].wrapper && strings.Contains(name, ".(*"):
+				packed[name] = "f.(*f)." + nameNumber(i)
 			default:
-				packed[name] = fmt.Sprintf("f.%x", about.offset)
+				packed[name] = "f." + nameNumber(i)
 			}
 		}
 		return packed
