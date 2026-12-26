@@ -22,6 +22,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -118,6 +119,8 @@ type sidecarAppWaiting struct {
 	approvalsWhole bool
 	// the inbox's newest mail, the newest first, nil where it couldn't be read
 	mail []sidecarAppWaitingMail
+	// mail is all there is since then, so what came later and isn't in it has left the inbox
+	mailFromMillis int64
 }
 
 type sidecarAppWaitingMail struct {
@@ -132,9 +135,9 @@ type sidecarAppWaitingMail struct {
 type sidecarAppToldRecord struct {
 	Approvals []string `json:"approvals,omitempty"`
 	Mail      []string `json:"mail,omitempty"`
-	// those of Mail whose notice may still stand on the phone: it was shown, the app wasn't opened since, and no wake has
-	// answered yet that the mail is read
-	MailNotices []string `json:"mail_notices,omitempty"`
+	// the mail whose notice may still stand on the phone, with the time each came: the notice was shown, the app wasn't opened
+	// since, and no wake has answered yet that the mail is read or gone
+	MailNotices map[string]int64 `json:"mail_notices,omitempty"`
 	// whether the inbox was ever read here, and the time before which all of its mail counts as told
 	MailKnown      bool  `json:"mail_known,omitempty"`
 	MailFromMillis int64 `json:"mail_from_millis,omitempty"`
@@ -142,18 +145,35 @@ type sidecarAppToldRecord struct {
 
 func (self *sidecarAppToldRecord) clone() *sidecarAppToldRecord {
 	record := *self
-	record.Approvals, record.Mail, record.MailNotices = slices.Clone(self.Approvals), slices.Clone(self.Mail), slices.Clone(self.MailNotices)
+	record.Approvals, record.Mail, record.MailNotices = slices.Clone(self.Approvals), slices.Clone(self.Mail), maps.Clone(self.MailNotices)
 	return &record
 }
 
 func (self *sidecarAppToldRecord) equal(other *sidecarAppToldRecord) bool {
-	return slices.Equal(self.Approvals, other.Approvals) && slices.Equal(self.Mail, other.Mail) && slices.Equal(self.MailNotices, other.MailNotices) &&
+	return slices.Equal(self.Approvals, other.Approvals) && slices.Equal(self.Mail, other.Mail) && maps.Equal(self.MailNotices, other.MailNotices) &&
 		self.MailKnown == other.MailKnown && self.MailFromMillis == other.MailFromMillis
 }
 
 func sidecarAppNoticeKey(kindId string, instance string, targetId string) string {
 	sum := sha256.Sum256([]byte(kindId + "\x00" + instance + "\x00" + targetId))
 	return kindId + "-" + hex.EncodeToString(sum[:8])
+}
+
+// The notice of the mail key, which came at timeMillis, is on the phone. The oldest goes where there are too many.
+func (self *sidecarAppToldRecord) noticed(key string, timeMillis int64) {
+	if self.MailNotices == nil {
+		self.MailNotices = map[string]int64{}
+	}
+	self.MailNotices[key] = timeMillis
+	for sidecarAppWakeMailMax < len(self.MailNotices) {
+		oldest := key
+		for other, otherMillis := range self.MailNotices {
+			if otherMillis < self.MailNotices[oldest] {
+				oldest = other
+			}
+		}
+		delete(self.MailNotices, oldest)
+	}
 }
 
 // The person has the app in front: all that waits is theirs to see there.
@@ -220,16 +240,10 @@ func (self *sidecarAppToldRecord) found(instance string, waiting *sidecarAppWait
 	}
 	if wanted.mail && waiting.mail != nil {
 		count := 0
-		next.MailNotices = nil
+		there := map[string]bool{}
 		next.mailTold(instance, waiting.mail, func(mail sidecarAppWaitingMail, key string) bool {
 			told := slices.Contains(self.Mail, key) || mail.timeMillis < self.MailFromMillis
-			if slices.Contains(self.MailNotices, key) {
-				if mail.read {
-					endedKeys = append(endedKeys, key)
-				} else {
-					next.MailNotices = append(next.MailNotices, key)
-				}
-			}
+			there[key] = !mail.read
 			if told || mail.quiet {
 				return true
 			}
@@ -241,8 +255,21 @@ func (self *sidecarAppToldRecord) found(instance string, waiting *sidecarAppWait
 			notices = append(notices, &SidecarWakeNotice{Key: key, KindId: SidecarWakeNoticeMail, TargetId: mail.id})
 			return false
 		})
+		for _, key := range slices.Sorted(maps.Keys(self.MailNotices)) {
+			// read, or deleted or moved elsewhere
+			if unread, listed := there[key]; !unread && (listed || waiting.mailFromMillis <= self.MailNotices[key]) {
+				endedKeys = append(endedKeys, key)
+				delete(next.MailNotices, key)
+			}
+		}
 	}
 	return
+}
+
+// What a notice that a wake offered is about: the state it is of, and when its mail came, 0 for an approval.
+type sidecarAppOffer struct {
+	instance   string
+	mailMillis int64
 }
 
 // One wake, from its push to its answer.
@@ -315,8 +342,8 @@ func (self *SidecarAppHost) NoticeShown(key string) {
 	instance := func() string {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		instance, ok := self.offered[key]
-		record := self.told[instance]
+		offer, ok := self.offered[key]
+		record := self.told[offer.instance]
 		if !ok || record == nil {
 			return ""
 		}
@@ -325,9 +352,10 @@ func (self *SidecarAppHost) NoticeShown(key string) {
 			record.Approvals = append(record.Approvals, key)
 			record.Approvals = record.Approvals[max(0, len(record.Approvals)-sidecarAppToldApprovalMax):]
 		case strings.HasPrefix(key, SidecarWakeNoticeMail+"-") && !slices.Contains(record.Mail, key):
-			record.Mail, record.MailNotices = append(record.Mail, key), append(record.MailNotices, key)
+			record.Mail = append(record.Mail, key)
+			record.noticed(key, offer.mailMillis)
 		}
-		return instance
+		return offer.instance
 	}()
 	if instance != "" {
 		self.keepTold(instance)
@@ -621,7 +649,11 @@ func (self *SidecarAppHost) readForWakeWithLock(ask *sidecarAppWakeAsk, session 
 					ask.found = 0 < len(ask.notices) || 0 < len(endedKeys)
 				}
 				for _, notice := range ask.notices {
-					self.offered[notice.Key] = instance
+					offer := sidecarAppOffer{instance: instance}
+					if index := slices.IndexFunc(waiting.mail, func(mail sidecarAppWaitingMail) bool { return mail.id == notice.TargetId }); 0 <= index {
+						offer.mailMillis = waiting.mail[index].timeMillis
+					}
+					self.offered[notice.Key] = offer
 				}
 			})
 			if changed {

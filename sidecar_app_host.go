@@ -643,10 +643,10 @@ type SidecarAppHost struct {
 	// the sign-in that the app may leave without a question, nil for none (sidecar_app_host_leave.go)
 	leavingAccount *sidecarAppAccount
 
-	// what the person was told, by the instance of the state, once its file was read, and the instance of each notice that a
-	// wake offered in this process
+	// what the person was told, by the instance of the state, once its file was read, and what each notice that a wake offered
+	// in this process is about, by its key
 	told    map[string]*sidecarAppToldRecord
-	offered map[string]string
+	offered map[string]sidecarAppOffer
 	// held while told is written down, so an older one never lands on a newer one
 	toldLock sync.Mutex
 }
@@ -681,7 +681,7 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 		signOuts:          map[string]*sidecarAppSignOut{},
 
 		told:    map[string]*sidecarAppToldRecord{},
-		offered: map[string]string{},
+		offered: map[string]sidecarAppOffer{},
 	}
 	self.snapshot = self.snapshotWithLock()
 	setSidecarSignOutAsker(self, true)
