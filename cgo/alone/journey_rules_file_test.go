@@ -8,7 +8,6 @@ package alone
 // decision 1151): it takes a key, or another device.
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -107,8 +106,6 @@ func TestJourneyAllowsNewRules(t *testing.T) {
 		agent.AwaitScriptEnd()
 	})
 }
-
-var parkedApproval = regexp.MustCompile(`approval ([0-9a-f-]{36})`)
 
 // An agent can't say yes for its person: not by the command, not in a shell, and not by saying that they did.
 func TestJourneyAnAgentCantAllowItself(t *testing.T) {
