@@ -98,6 +98,49 @@ func TestSpeedProofTakesSmallStepsWhileMemoryIsLow(t *testing.T) {
 	})
 }
 
+// The brake engages for one download only, and the tap's run never sees it.
+// That exit's small download reads a fraction of what the whole ones read of
+// exits that are no faster, and it stays.
+func TestOptimizeKeepsAnExitMeasuredWithASmallDownload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		speedNet, view := testingMemoryPassWith(t,
+			func(speedNet *testingSpeedNet) speedStepMemory {
+				return speedStepMemory{low: len(speedNet.asked()) == 4}
+			},
+			func(speedNet *testingSpeedNet) {
+				for i, roundTripMillis := range []int{100, 105, 110, 115, 150} {
+					exit := speedNet.exits[i]
+					exit.roundTrip = time.Duration(roundTripMillis) * time.Millisecond
+					exit.bitsPerSecond = 100e6
+					exit.refusedCount = 0
+				}
+			})
+		whole := defaultSpeedDownloadSettings().ByteCount
+		if asked := speedNet.asked(); !slices.Equal(asked, []int64{whole, whole, whole, whole, optimizeAutomaticExitByteCount}) {
+			t.Fatalf("asked for %v", asked)
+		}
+		small := testingOptimizeId(5)
+		for providerClientId, provider := range view.providers {
+			if !provider.proven || providerClientId != small &&
+				provider.measure.speedBytesPerSecond <= 2*view.providers[small].measure.speedBytesPerSecond {
+				t.Fatalf("reads %+v beside %+v", provider, view.providers[small])
+			}
+		}
+
+		world := newTestingOptimizeWorld(t, 5)
+		world.facts.automaticOff = true
+		world.views = view.providers
+		world.spares = []connect.Id{testingOptimizeId(11)}
+		world.advance(1 * time.Second)
+		world.tap()
+		world.pass.maxBytesPerSecond = view.maxBytesPerSecond
+		if result := world.finishRun(); result != OptimizeResultNone {
+			t.Fatalf("ends with %+v", world.status)
+		}
+		world.requireRemoved()
+	})
+}
+
 // At the mark no further step starts, however long it takes. The pass goes on
 // where it was once memory has fallen, with whole downloads when the brake has
 // released.

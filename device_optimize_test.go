@@ -1151,6 +1151,35 @@ func testingOptimizeShortOfMemory(t *testing.T) *testingOptimizeWorld {
 	return world
 }
 
+// Only the short pass's downloads are small: the replacement is compared with
+// what the whole ones read before, and stays.
+func TestOptimizeKeepsAReplacementMeasuredWithASmallDownload(t *testing.T) {
+	world := newTestingOptimizeWorld(t, 6)
+	world.facts.automaticOff = true
+	for _, providerClientId := range testingOptimizeIds(6) {
+		world.views[providerClientId] = testingOptimizeMeasured(150, 100)
+	}
+	world.views[testingOptimizeId(2)] = testingOptimizeNoAnswer()
+	world.views[testingOptimizeId(11)] = testingOptimizeMeasured(150, 12)
+	world.spares = []connect.Id{testingOptimizeId(11), testingOptimizeId(12)}
+	world.advance(1 * time.Second)
+	world.tap()
+	for range 80 {
+		if len(world.passes) == 2 {
+			break
+		}
+		world.step(world.settings.PollInterval)
+	}
+	if len(world.passes) != 2 || !slices.Contains(world.passes[1].providerClientIds, testingOptimizeId(11)) {
+		t.Fatalf("no short pass over the replacement: %+v", world.passes)
+	}
+	world.pass.maxBytesPerSecond = optimizeFastBytesPerSecond
+	if result := world.finishRun(); result != OptimizeResultRemoved {
+		t.Fatalf("ends with %+v", world.status)
+	}
+	world.requireRemoved(testingOptimizeId(2))
+}
+
 // At the mark nothing more is removed or tested. The run goes on once memory
 // has fallen.
 func TestOptimizeWaitsForMemoryBetweenItsSteps(t *testing.T) {

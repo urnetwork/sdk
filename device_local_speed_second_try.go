@@ -678,6 +678,9 @@ type speedCheckPassView struct {
 	stopped bool
 	// why it proved nothing, "" when it did
 	inconclusive string
+	// the most its speeds say, 0 when each was read from a whole download
+	// (deviceSpeedCheckPass.readsAtMost)
+	maxBytesPerSecond float64
 	// how far along the whole pass is, 0 to 1
 	progress  float64
 	providers map[connect.Id]speedCheckProviderView
@@ -701,11 +704,12 @@ func (self *deviceSpeedCheck) view() *speedCheckPassView {
 		return nil
 	}
 	view := &speedCheckPassView{
-		runId:        self.pass.runId,
-		running:      self.running,
-		stopped:      self.pass.stopped,
-		inconclusive: self.pass.inconclusive,
-		providers:    map[connect.Id]speedCheckProviderView{},
+		runId:             self.pass.runId,
+		running:           self.running,
+		stopped:           self.pass.stopped,
+		inconclusive:      self.pass.inconclusive,
+		maxBytesPerSecond: self.pass.maxBytesPerSecond,
+		providers:         map[connect.Id]speedCheckProviderView{},
 	}
 	count := 0
 	for providerClientId, provider := range self.pass.providers {

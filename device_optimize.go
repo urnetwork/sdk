@@ -53,7 +53,9 @@ package sdk
 //   - Short of memory, as beside the limit of the iOS packet tunnel, an
 //     automatic run ends. A tap's goes on one small step at a time, and stands
 //     still while there is no memory for the next
-//     (device_local_speed_memory.go).
+//     (device_local_speed_memory.go). Its downloads are then as small as the
+//     automatic run's, and from the first of them on it compares speeds as
+//     that does.
 //   - A pass that proved nothing, as on a slow or broken link of the device's
 //     own, removes nothing.
 
@@ -409,8 +411,10 @@ type optimizeRun struct {
 	automatic bool
 	startTime time.Time
 	release   func()
-	// a tap's run that was short of memory: some of its downloads are small
+	// a tap's run that was short of memory
 	lowMemory bool
+	// some of its downloads were small (takeMeasures)
+	smallDownloads bool
 	// the running or latest pass
 	passRunId int64
 	progress  float64
@@ -955,17 +959,25 @@ func (self *optimizeCore) shortTesting(facts *optimizeFacts) {
 }
 
 // Takes what the pass proved of the providers still in the window, and returns
-// them.
+// them. A small download ends once the exit reads as fast, so it doesn't tell
+// how much faster the exit is: one of them in either pass, and all speeds of
+// the run compare up to that reading only.
 func (self *optimizeCore) takeMeasures(facts *optimizeFacts, pass *speedCheckPassView) []connect.Id {
+	run := self.run
+	if run.automatic || 0 < pass.maxBytesPerSecond {
+		run.smallDownloads = true
+	}
 	providerClientIds := []connect.Id{}
 	for providerClientId, provider := range pass.providers {
 		if provider.proven && slices.Contains(facts.providerClientIds, providerClientId) {
-			measure := provider.measure
-			if self.run.automatic || self.run.lowMemory {
-				measure.speedBytesPerSecond = min(measure.speedBytesPerSecond, optimizeFastBytesPerSecond)
-			}
-			self.run.measures[providerClientId] = measure
+			run.measures[providerClientId] = provider.measure
 			providerClientIds = append(providerClientIds, providerClientId)
+		}
+	}
+	if run.smallDownloads {
+		for providerClientId, measure := range run.measures {
+			measure.speedBytesPerSecond = min(measure.speedBytesPerSecond, optimizeFastBytesPerSecond)
+			run.measures[providerClientId] = measure
 		}
 	}
 	return providerClientIds
