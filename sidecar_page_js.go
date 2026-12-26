@@ -79,6 +79,9 @@ type SidecarPagePresence interface {
 	// is empty for any other. accepts names the provider whose disclosure is accepted
 	// with it, untrusted, and is empty for none.
 	Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck
+	// Asks for the person's press in the key origin's own sheet, which says facts, for
+	// an act that takes no key and that the page can't vouch for: nil once it came.
+	Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error
 }
 
 // The requests to the network's API that the person's own sign-in has to make, which
@@ -126,6 +129,7 @@ func newSidecarOfPage(ctx context.Context, core *sidecar.Sidecar, framed bool) *
 		if !framed {
 			// one for the core: the page's screens save what its agents follow
 			core.SetHarnessSavePresence(self.pageSavePresence)
+			core.SetHarnessSavePress(self.pageSavePress)
 		}
 		// the callback does not block: a full queue drops the event, and a screen
 		// reads where things stand

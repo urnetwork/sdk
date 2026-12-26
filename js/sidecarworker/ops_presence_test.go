@@ -36,6 +36,7 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 		{Id: "status", Operation: OperationPresenceStatus},
 		{Id: "enroll", Operation: OperationPresenceEnroll, Confirmation: digest},
 		answer(&Request{Id: "answer", Operation: OperationPresenceAnswer}),
+		{Id: "press", Operation: OperationPresenceAnswer, PresenceSessionId: sessionId, Pressed: true},
 		{Id: "cancel", Operation: OperationPresenceCancel, PresenceSessionId: sessionId},
 	}
 	for _, request := range shaped {
@@ -53,6 +54,12 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 		{Id: "enroll-safety", Operation: OperationPresenceEnroll, Confirmation: digest, SafetyNumber: "12345"},
 		{Id: "enroll-session", Operation: OperationPresenceEnroll, Confirmation: digest, PresenceSessionId: sessionId},
 		answer(&Request{Id: "answer-approval", Operation: OperationPresenceAnswer, ApprovalId: sidecar.NewId().String()}),
+		answer(&Request{Id: "press-answer", Operation: OperationPresenceAnswer, Pressed: true}),
+		{Id: "press-bare", Operation: OperationPresenceAnswer, Pressed: true},
+		{Id: "cancel-press", Operation: OperationPresenceCancel, PresenceSessionId: sessionId, Pressed: true},
+		{Id: "enroll-press", Operation: OperationPresenceEnroll, Confirmation: digest, Pressed: true},
+		{Id: "decide-press", Operation: OperationApprovalDecide, ApprovalId: sidecar.NewId().String(), Decision: sidecar.SidecarDecisionApprove,
+			Confirmation: digest, Pressed: true},
 		{Id: "answer-empty", Operation: OperationPresenceAnswer, PresenceSessionId: sessionId},
 		{Id: "answer-session", Operation: OperationPresenceAnswer, PresenceSessionId: "not-an-id", CredentialId: []byte("c"),
 			ClientDataJson: []byte("{}")},
