@@ -1436,6 +1436,15 @@ type DeviceLocalSettings struct {
 	//
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`
+	// SpeedCheckGate, when set, is asked before each test of the connected
+	// providers: an Optimize run, once for all of its passes, or the Advanced
+	// editor's test. allowed false starts none. release gives an allowed one
+	// back when it has ended, and may be nil. A host of many devices bounds
+	// here how often a device tests, and how many test at once. It must not
+	// block. nil allows every one.
+	//
+	//gomobile:noexport Go-only host hook.
+	SpeedCheckGate func() (release func(), allowed bool) `json:"-"`
 	// FixedConnectLocation, when set on a hosted device, is the location the
 	// device keeps: a remote can disconnect it and connect it again, and
 	// change nothing else of its destination (device_local_fixed_location.go).
@@ -2089,6 +2098,9 @@ type DeviceLocal struct {
 	// the speed check's passes and the last one's results
 	// (device_local_speed_check.go). Always set by the constructor
 	speedCheck *deviceSpeedCheck
+	// tests the exits of each new window and replaces the slow ones
+	// (device_optimize.go). Always set by the constructor
+	optimize *deviceOptimize
 	// Unique IP's requests, pin and status (device_local_unique_exit.go). nil
 	// on a hosted device
 	uniqueExit *deviceUniqueExit
@@ -3120,6 +3132,15 @@ func newDeviceLocalWithOverridesForPlatform(
 	go connect.HandleError(func() {
 		defer deviceLocal.lifecycleWorkers.Done()
 		deviceLocal.networkRetry.Run(deviceLocal.ctx)
+	})
+
+	// Optimize follows the window from its first change
+	deviceLocal.optimize = newDeviceOptimize(deviceLocal, defaultOptimizeSettings())
+	deviceLocal.speedCheck.changed = deviceLocal.optimize.wake
+	deviceLocal.lifecycleWorkers.Add(1)
+	go connect.HandleError(func() {
+		defer deviceLocal.lifecycleWorkers.Done()
+		deviceLocal.optimize.run(deviceLocal.ctx)
 	})
 
 	// the provider extender status, coalesced to one callback per second (F3).
@@ -7265,6 +7286,8 @@ func (self *DeviceLocal) readWindowStatus() *WindowStatus {
 			// legacy, which reads as v4-only and dualproto
 			ProviderV4OnlyCount: n,
 			UdpAvailable:        0 < n,
+			// and there is nothing more to come
+			Filled: true,
 		}
 	case *connect.RemoteUserNatMultiClient:
 		windowStatus = toWindowStatus(v.Monitor())
@@ -7286,6 +7309,9 @@ func toWindowStatus(monitor connect.MultiClientMonitor) *WindowStatus {
 		Failed:        windowExpandEvent.Failed,
 		Ipv6Available: windowExpandEvent.Ipv6Available,
 		UdpAvailable:  windowExpandEvent.UdpAvailable,
+		Filled:        windowExpandEvent.Filled,
+		// gomobile has no unsigned integers
+		FormGeneration: int64(windowExpandEvent.FormGeneration),
 	}
 	for _, providerEvent := range providerEvents {
 		switch providerEvent.State {

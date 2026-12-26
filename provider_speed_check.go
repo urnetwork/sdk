@@ -248,8 +248,8 @@ func defaultProviderSpeedCheckSettings() *providerSpeedCheckSettings {
 	return &providerSpeedCheckSettings{
 		PollInterval:      250 * time.Millisecond,
 		Timeout:           135 * time.Second,
-		SlowLatencyFactor: 2,
-		SlowSpeedFactor:   0.5,
+		SlowLatencyFactor: speedCheckSlowLatencyFactor,
+		SlowSpeedFactor:   speedCheckSlowSpeedFactor,
 	}
 }
 
@@ -285,6 +285,8 @@ type ProviderSpeedCheckViewController struct {
 	running        bool
 	// each test's own, so a test's reads end with it
 	testGeneration uint64
+	// the latest run of Optimize that showed here
+	joinedRunId int64
 	// whether a test has completed
 	tested bool
 	// the running test's run, once the device answered (runStarted): its run
@@ -292,8 +294,11 @@ type ProviderSpeedCheckViewController struct {
 	// comment). For an unknown run, the device's latest pass start before the
 	// test, which its own pass starts after, and the start of the pass with no
 	// run seen running since
-	runStarted              bool
-	runId                   int64
+	runStarted bool
+	runId      int64
+	// the running test follows a pass somebody else started, which its end
+	// leaves alone (startTest)
+	joined                  bool
 	baselineStartedMillis   int64
 	unknownRunStartedMillis int64
 	// the rows the running test measures (InTest): those present when it
@@ -309,9 +314,17 @@ type ProviderSpeedCheckViewController struct {
 	removed map[connect.Id]bool
 
 	listeners *connect.CallbackList[ProviderSpeedCheckListener]
-	// the device's provider list and connection listeners
+	// the device's provider list, connection and Optimize listeners
 	locationsSub Sub
 	connectSub   Sub
+	optimizeSub  Sub
+}
+
+// What the speed check reads of a device's Optimize (device_optimize.go),
+// whose test of every exit shows here as a test.
+type providerSpeedCheckOptimizeDevice interface {
+	GetOptimizeStatus() *OptimizeStatus
+	AddOptimizeStatusChangeListener(listener OptimizeStatusChangeListener) Sub
 }
 
 func newProviderSpeedCheckViewController(
@@ -345,6 +358,11 @@ func newProviderSpeedCheckViewControllerWithDevice(
 		self.locationsSub = device.AddConnectedProviderLocationChangeListener(providerSpeedCheckLocationsListener{self})
 		self.connectSub = device.AddConnectChangeListener(providerSpeedCheckConnectListener{self})
 		self.connectChanged()
+		if optimizeDevice, ok := device.(providerSpeedCheckOptimizeDevice); ok {
+			listener := providerSpeedCheckOptimizeListener{self}
+			self.optimizeSub = optimizeDevice.AddOptimizeStatusChangeListener(listener)
+			listener.OptimizeStatusChanged(optimizeDevice.GetOptimizeStatus())
+		}
 	}
 	return self
 }
@@ -390,6 +408,38 @@ func (self *ProviderSpeedCheckViewController) connectChanged() {
 	}
 }
 
+// A run of Optimize that tests every exit shows as a test, its rows filling
+// as in one started here. The device runs one pass at a time, so there is no
+// other test it could be taken for.
+type providerSpeedCheckOptimizeListener struct {
+	speedCheck *ProviderSpeedCheckViewController
+}
+
+func (self providerSpeedCheckOptimizeListener) OptimizeStatusChanged(status *OptimizeStatus) {
+	speedCheck := self.speedCheck
+	if status == nil || status.TestRunId == 0 || speedCheck.ctx.Err() != nil || !speedCheck.joinsRun(status.TestRunId) {
+		return
+	}
+	runId := status.TestRunId
+	go connect.HandleError(func() {
+		speedCheck.startTest(runId, func() int64 {
+			return runId
+		})
+	})
+}
+
+// Whether the run is one to join: not one joined before, whose end here can
+// come before the device's.
+func (self *ProviderSpeedCheckViewController) joinsRun(runId int64) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.joinedRunId == runId {
+		return false
+	}
+	self.joinedRunId = runId
+	return true
+}
+
 // The provider list's changes, refreshed off the device's call.
 type providerSpeedCheckLocationsListener struct {
 	speedCheck *ProviderSpeedCheckViewController
@@ -418,6 +468,9 @@ func (self *ProviderSpeedCheckViewController) Close() {
 	}
 	if self.connectSub != nil {
 		self.connectSub.Close()
+	}
+	if self.optimizeSub != nil {
+		self.optimizeSub.Close()
 	}
 }
 
@@ -567,6 +620,22 @@ func (self *ProviderSpeedCheckViewController) GetHasSlowProviders() bool {
 // connected provider to test: the "Test connected providers" button. A test
 // that does not start leaves the list as it was, untested if it was.
 func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
+	if self.device == nil {
+		return
+	}
+	// positive, and the test's own
+	runId := rand.Int64N(math.MaxInt64) + 1
+	self.startTest(runId, func() int64 {
+		return self.device.TestConnectedProvidersRun(runId)
+	})
+}
+
+// Starts a test of the pass that startRun starts or names: startRun returns
+// the run of the pass that then runs, as Device.TestConnectedProvidersRun
+// answers for runId. A pass another started, or that Optimize runs, is
+// followed and not stopped once the rows here have their results: it may have
+// more to measure.
+func (self *ProviderSpeedCheckViewController) startTest(runId int64, startRun func() int64) {
 	if self.device == nil || !self.GetConnected() {
 		return
 	}
@@ -582,8 +651,6 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 			baselineStartedMillis = max(baselineStartedMillis, exit.TestStartedMillis)
 		}
 	}
-	// positive, and the test's own
-	runId := rand.Int64N(math.MaxInt64) + 1
 	var generation uint64
 	started := func() bool {
 		self.stateLock.Lock()
@@ -596,6 +663,7 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 		generation = self.testGeneration
 		self.runStarted = false
 		self.runId = 0
+		self.joined = self.joinedRunId == runId
 		self.baselineStartedMillis = baselineStartedMillis
 		self.unknownRunStartedMillis = 0
 		// a test starts in the provider list's order, every row waiting
@@ -614,7 +682,7 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 		return
 	}
 	self.changed()
-	run := self.device.TestConnectedProvidersRun(runId)
+	run := startRun()
 	if run < 0 {
 		// the device has no exit to measure after all: no test
 		self.abandon(generation)
@@ -628,6 +696,7 @@ func (self *ProviderSpeedCheckViewController) TestConnectedProviders() {
 			// was already running, or 0 for an unknown run
 			self.runStarted = true
 			self.runId = run
+			self.joined = self.joined || run != 0 && run != runId
 		}
 	}()
 	go connect.HandleError(func() {
@@ -800,11 +869,19 @@ func (self *ProviderSpeedCheckViewController) complete(generation uint64, exits 
 
 // Ends the test of generation, every row of which has a result. The device's
 // pass stops first, so what it measures past the rows ends with the test and a
-// next test starts a pass of its own. The rows take the exits' reading as the
+// next test starts a pass of its own, unless another started it (startTest).
+// The rows take the exits' reading as the
 // test's last: a row whose download measured nothing shows the goodput its
 // provider carried, as at the end of a pass.
 func (self *ProviderSpeedCheckViewController) completeAnswered(generation uint64, exits []*Exit) {
-	self.device.StopTestingConnectedProviders()
+	joined := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.joined
+	}()
+	if !joined {
+		self.device.StopTestingConnectedProviders()
+	}
 	completed := func() bool {
 		self.refreshLock.Lock()
 		defer self.refreshLock.Unlock()
@@ -1113,25 +1190,32 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 
 // Marks each slow row (see the file comment). A legacy row is not slow.
 func judgeProviderSpeedRows(rows []*ProviderSpeedResult, settings *providerSpeedCheckSettings) {
-	medianLatency, medianSpeed, anyTested := providerSpeedMedians(rows)
-	for _, row := range rows {
-		row.Slow = !row.Legacy && (providerSpeedNotWorking(row) ||
-			(row.HasLatency && settings.SlowLatencyFactor*medianLatency < row.LatencyMillis) ||
-			(speedJudged(row, anyTested) && float64(row.SpeedBytesPerSecond) < settings.SlowSpeedFactor*medianSpeed))
+	measures := providerSpeedMeasures(rows)
+	medians := providerSpeedMeasureMedians(measures)
+	for i, row := range rows {
+		row.Slow = measures[i].slow(medians, settings.SlowLatencyFactor, settings.SlowSpeedFactor)
 	}
 }
 
-// Whether the row's provider does not work: it answered no ping, or its test
-// is done with no download speed.
-func providerSpeedNotWorking(row *ProviderSpeedResult) bool {
-	return row.State == ProviderSpeedStateNoAnswer || providerSpeedZero(row)
+// What the rules read of the row (provider_speed_rules.go).
+func (self *ProviderSpeedResult) measure() providerSpeedMeasure {
+	return providerSpeedMeasure{
+		state:               self.State,
+		hasLatency:          self.HasLatency,
+		latencyMillis:       self.LatencyMillis,
+		hasSpeed:            self.HasSpeed,
+		speedBytesPerSecond: self.SpeedBytesPerSecond,
+		testedSpeed:         self.testedSpeed,
+		legacy:              self.Legacy,
+	}
 }
 
-// Whether the row's test is done with no download speed and it is not legacy:
-// the download was cut off, measured too little, or timed out after it
-// connected.
-func providerSpeedZero(row *ProviderSpeedResult) bool {
-	return row.State == ProviderSpeedStateDone && !row.testedSpeed && !row.Legacy
+func providerSpeedMeasures(rows []*ProviderSpeedResult) []providerSpeedMeasure {
+	measures := make([]providerSpeedMeasure, 0, len(rows))
+	for _, row := range rows {
+		measures = append(measures, row.measure())
+	}
+	return measures
 }
 
 // Removes the provider from the connection, as the provider list's remove
@@ -1192,18 +1276,6 @@ func (self *ProviderSpeedCheckViewController) RemoveSlowProviders() int32 {
 	}()
 	self.removeProviders(removeIds)
 	return int32(len(removeIds))
-}
-
-// The fewest providers a removal keeps: Web and Streaming's minimum window,
-// else the default fewest.
-func speedCheckMinKeep(performanceProfile *PerformanceProfile) int {
-	if performanceProfile != nil && performanceProfile.WindowSize != nil {
-		switch performanceProfile.WindowType {
-		case WindowTypeQuality, WindowTypeSpeed:
-			return max(1, performanceProfile.WindowSize.WindowSizeMin)
-		}
-	}
-	return defaultAdvancedProviderSettingsSettings().DefaultMinProviders
 }
 
 // What a refresh compares of the rows, by value.
@@ -1355,31 +1427,6 @@ func providerSpeedResults(
 	return results
 }
 
-// The median latency and the median speed of the rows, and whether any row
-// has the test's download, which decides whose speeds compare (speedJudged).
-func providerSpeedMedians(results []*ProviderSpeedResult) (medianLatency float64, medianSpeed float64, anyTested bool) {
-	anyTested = slices.ContainsFunc(results, func(result *ProviderSpeedResult) bool {
-		return result.testedSpeed
-	})
-	latencies := []float64{}
-	speeds := []float64{}
-	for _, result := range results {
-		if result.HasLatency {
-			latencies = append(latencies, result.LatencyMillis)
-		}
-		if speedJudged(result, anyTested) {
-			speeds = append(speeds, float64(result.SpeedBytesPerSecond))
-		}
-	}
-	return median(latencies), median(speeds), anyTested
-}
-
-// Whether the row's speed compares with the rest: once any row has the test's
-// download, only downloads do.
-func speedJudged(result *ProviderSpeedResult, anyTested bool) bool {
-	return result.HasSpeed && (result.testedSpeed || !anyTested)
-}
-
 // The slow and legacy providers to remove, the slowest first: every one that
 // does not work or is legacy, and the merely slow ones while at least minKeep
 // rows remain.
@@ -1390,24 +1437,9 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 			slow = append(slow, result)
 		}
 	}
-	medianLatency, medianSpeed, anyTested := providerSpeedMedians(results)
-	// how far past the rule a row is: no answer first, then no speed, then
-	// the latency over its median, else the speed under its median
+	medians := providerSpeedMeasureMedians(providerSpeedMeasures(results))
 	slowness := func(result *ProviderSpeedResult) float64 {
-		switch {
-		case result.State == ProviderSpeedStateNoAnswer:
-			return math.Inf(1)
-		case result.Legacy, providerSpeedZero(result):
-			return math.MaxFloat64
-		}
-		value := 0.0
-		if result.HasLatency && 0 < medianLatency {
-			value = max(value, result.LatencyMillis/medianLatency)
-		}
-		if speedJudged(result, anyTested) && 0 < result.SpeedBytesPerSecond {
-			value = max(value, medianSpeed/float64(result.SpeedBytesPerSecond))
-		}
-		return value
+		return result.measure().slowness(medians)
 	}
 	slices.SortStableFunc(slow, func(a *ProviderSpeedResult, b *ProviderSpeedResult) int {
 		aSlowness, bSlowness := slowness(a), slowness(b)
@@ -1424,7 +1456,7 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 	// slow ones keep the fewest of what remains
 	deadCount := 0
 	for _, result := range slow {
-		if result.Legacy || providerSpeedNotWorking(result) {
+		if result.Legacy || result.measure().notWorking() {
 			deadCount += 1
 		}
 	}
@@ -1434,18 +1466,4 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 		clientIds = append(clientIds, cloneId(result.ClientId))
 	}
 	return clientIds
-}
-
-// The median of values, 0 for none.
-func median(values []float64) float64 {
-	if len(values) == 0 {
-		return 0
-	}
-	sorted := slices.Clone(values)
-	slices.Sort(sorted)
-	n := len(sorted)
-	if n%2 == 1 {
-		return sorted[n/2]
-	}
-	return (sorted[n/2-1] + sorted[n/2]) / 2
 }

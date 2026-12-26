@@ -26,6 +26,9 @@ type ViewControllerManager interface {
 	// status and speed check in one (advanced_settings_view_controller.go)
 	OpenAdvancedSettingsViewController() *AdvancedSettingsViewController
 
+	// the connect screen's Optimize control (optimize_view_controller.go)
+	OpenOptimizeViewController() *OptimizeViewController
+
 	OpenConnectViewController() *ConnectViewController
 
 	// the connect screen's pill stack, top right, following the connect
@@ -159,6 +162,12 @@ func (self *viewControllerManager) OpenProviderSpeedCheckViewController() *Provi
 
 func (self *viewControllerManager) OpenAdvancedSettingsViewController() *AdvancedSettingsViewController {
 	vc := newAdvancedSettingsViewController(self.ctx, self.device)
+	self.openViewController(vc)
+	return vc
+}
+
+func (self *viewControllerManager) OpenOptimizeViewController() *OptimizeViewController {
+	vc := newOptimizeViewController(self.ctx, self.device)
 	self.openViewController(vc)
 	return vc
 }
