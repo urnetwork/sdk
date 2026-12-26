@@ -47,8 +47,20 @@ type pageNetworkAskChange struct {
 
 // The requests that a controller of the key origin's own sheets may have ur.io's page make. That page sees all of a
 // request and of its answer, and could answer anything itself, so neither may hold or decide on what such a sheet keeps
-// from it. None is needed so far: a name comes in here with the reason that it holds nothing of a secret.
-var pageFrameNetworkNames = map[string]string{}
+// from it. A name comes in here with the reason that it holds nothing of a secret (decision 1485).
+var pageFrameNetworkNames = map[string]string{
+	// The address, the role and the days, which the page named to the sheet itself, and the server's half of the link.
+	// The other half, without which nobody is let in, is drawn here after the answer and never leaves the key origin
+	// (sidecar's SidecarInviter.Link, which refuses an answer that brings one).
+	"team_invite": "the server's half of an invite's link",
+	// Whom it is about, which the page named to the sheet itself, and what the server ended. Who is out of the Team is
+	// decided by the signature that follows, and not by this answer.
+	"team_remove": "a member's id and counts",
+	// Whom it is about, and whether their access is ended now: the page can ask for both by its own sign-in, and the
+	// signed log changes by neither.
+	"team_suspend": "a member's id and a yes or no",
+	"team_restore": "a member's id and a yes or no",
+}
 
 var errPageNetworkFramed = errors.New("a sheet of the key origin's asks ur.io's page for nothing")
 
