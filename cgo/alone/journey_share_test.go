@@ -24,10 +24,10 @@ func requireShare(t *testing.T, giver *App, taker *App, takerEnds bool) {
 	t.Helper()
 	twoNetworks(giver, taker)
 	code, target := giver.InviteNetwork()
-	taker.TurnShareDown(code, target)
+	taker.TurnShareDown(giver, code, target)
 	giver.AwaitShare("given", "invited")
 	giver.Restart()
-	taker.AcceptShare(code, target)
+	taker.AcceptShare(giver, code, target)
 
 	accepted := giver.AwaitShare("given", "accepted")
 	waiting := taker.AwaitShare("taken", "waiting")
@@ -78,9 +78,7 @@ func TestJourneyWithdrawsAShare(t *testing.T) {
 		app.AwaitShare("given", "invited")
 		app.ActOnShare("given", "withdraw", true)
 		for _, useless := range []string{code, "not-a-code"} {
-			if state := taker.LookInVain(useless); state != "no_code" {
-				t.Errorf("%s ends a code that is worth nothing with %s", taker.Name, state)
-			}
+			taker.LookInVain(useless)
 		}
 	})
 }

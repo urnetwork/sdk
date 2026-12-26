@@ -181,6 +181,9 @@ func (self *App) Invite(address string, role string) (invitation string) {
 		}
 		return invitation
 	}
+	if self.Name == "browser" {
+		return self.inviteInSheet(address, role)
+	}
 	page := self.Open("TeamAdd")
 	defer page.Close()
 	ways := page.Await("the ways to add somebody", func(page Snapshot) bool { return len(page.List("ways")) != 0 })
@@ -200,6 +203,44 @@ func (self *App) Invite(address string, role string) (invitation string) {
 		self.t.Fatalf("%s makes no invitation: %s", self.Name, end)
 	}
 	return invitation
+}
+
+// ur.io's page names whom and as what. The sheet of the key origin says it again, takes the yes, and alone has the invitation.
+func (self *App) inviteInSheet(address string, role string) (invitation string) {
+	self.t.Helper()
+	self.awaitSigning()
+	page := self.Open("TeamMembership")
+	defer page.Close()
+	outcome, shown := self.decideSheet("team_invite", map[string]any{"email": address, "role": role, "days": 7}, true)
+	if !strings.Contains(shown, address) {
+		self.t.Errorf("the sheet doesn't say whom it invites: %s", shown)
+	}
+	end := page.Await("that the invitation is made", func(page Snapshot) bool {
+		return page.Text("kind_id") == "invite" && slices.Contains([]string{"done", "failed"}, page.Text("state_id"))
+	})
+	if outcome != "decided" || !end.Bool("link_ready") {
+		self.t.Fatalf("%s makes no invitation (%s): %s", self.Name, outcome, end)
+	}
+	if err := json.Unmarshal(self.must(&request{Op: "invite_link"}), &invitation); err != nil || invitation == "" {
+		self.t.Fatalf("%s shows no invitation: %v", self.Name, err)
+	}
+	if left := page.Await("the page after it", func(Snapshot) bool { return true }); left.shows(invitation) {
+		self.t.Errorf("%s hands the invitation to its page", self.Name)
+	}
+	return invitation
+}
+
+// Lays the key origin's own sheet name over ur.io's page, and gives the person's yes or no to what stands there.
+func (self *App) decideSheet(name string, args map[string]any, yes bool) (outcome string, shown string) {
+	self.t.Helper()
+	decided := struct {
+		Outcome string `json:"outcome"`
+		Shown   string `json:"shown"`
+	}{}
+	if err := json.Unmarshal(self.must(&request{Op: "decide_sheet", Name: name, Args: []any{args}, Yes: yes}), &decided); err != nil {
+		self.t.Fatal(err)
+	}
+	return decided.Outcome, decided.Shown
 }
 
 func (self *App) join(invitation string) (page *View, joined Snapshot) {
@@ -407,6 +448,12 @@ func (self *App) KeepPerson(member *App) {
 	defer page.Close()
 	self.openPerson(page, key, member)
 	page.Await("the person's page", func(page Snapshot) bool { return page.Text("person.row.key") == key })
+	if self.Name == "browser" {
+		if outcome, shown := self.decideSheet("team_remove", map[string]any{"member": key, "email": member.Address}, false); outcome != "closed" || !strings.Contains(shown, member.Address) {
+			self.t.Fatalf("a no in the sheet ends with %s: %s", outcome, shown)
+		}
+		return
+	}
 	page.Act("OpenRemoval", key)
 	plan := page.Await("what it does", func(page Snapshot) bool { return page.Text("removal.state_id") == "confirm" })
 	page.Act("CancelRemoval", plan.Number("removal.id"))
@@ -430,6 +477,18 @@ func (self *App) RemovePerson(member *App) (refused string) {
 	person := page.Await("the person's page", func(page Snapshot) bool { return page.Text("person.row.key") == key })
 	if reason := person.Text("person.remove_reason_id"); reason != "" {
 		return reason
+	}
+	if self.Name == "browser" {
+		result := self.Open("TeamMembership")
+		defer result.Close()
+		outcome, _ := self.decideSheet("team_remove", map[string]any{"member": key, "email": member.Address}, true)
+		end := result.Await("that it is done", func(page Snapshot) bool {
+			return page.Text("kind_id") == "remove" && slices.Contains([]string{"done", "failed"}, page.Text("state_id"))
+		})
+		if outcome != "decided" && end.Text("error_id") == "" {
+			self.t.Fatalf("the sheet ends with %s: %s", outcome, end)
+		}
+		return end.Text("error_id")
 	}
 	page.Act("OpenRemoval", key)
 	plan := page.Await("what it does", func(page Snapshot) bool {
@@ -685,14 +744,21 @@ func (self *App) LeaveTeam(team string, answer bool) (refused string) {
 	if !answer {
 		return ""
 	}
-	page.Act("Confirm", asks.at("id"))
+	confirm := "Confirm"
+	if self.Name == "browser" {
+		// the sdk's name for it on our site
+		confirm = "ConfirmLeave"
+	}
+	page.Act(confirm, asks.at("id"))
 	end := page.Await("that the person left", func(page Snapshot) bool {
 		return slices.Contains([]string{"done", "failed", "unknown"}, page.Text("state_id"))
 	})
 	if end.Text("state_id") != "done" {
 		return end.Text("state_id") + ": " + end.Text("error_id")
 	}
-	self.awaitTeamEnd()
+	if self.Name != "browser" {
+		self.awaitTeamEnd()
+	}
 	return ""
 }
 

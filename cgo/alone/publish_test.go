@@ -21,7 +21,7 @@ var urPublishedPattern = regexp.MustCompile(`(?m)^published  (\S+)$`)
 // The computer that the person publishes from: this one, or for a phone and a browser a computer of theirs.
 func (self *App) computerOfTheirs() *App {
 	self.t.Helper()
-	if self.hasPorts() || self.ur != nil {
+	if self.hasPorts() {
 		return self
 	}
 	computer := self.Beside("linux")

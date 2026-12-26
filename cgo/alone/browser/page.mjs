@@ -261,6 +261,30 @@ async function enterWords(view, purpose, words) {
   return true;
 }
 
+// One of the key origin's own sheets over the page, laid by the client's call named method, and what the person does there.
+// It ends with the outcome alone.
+async function overPage(method, asks, does) {
+  await page.evaluate(([method, asks]) => { window.sheet = window.member[method]({...asks, language: "en", theme: "dark"}); }, [method, asks]);
+  const ended = page.evaluate(() => window.sheet).then((reply) => {
+    if (!reply?.ok) throw new Error(method + ": " + reply?.code);
+    return reply.sheet.outcome;
+  });
+  const dialog = (await frame()).getByRole("dialog");
+  // a sheet that isn't there says why at once
+  await Promise.race([dialog.waitFor(), ended]);
+  await Promise.race([does(dialog, ended), ended]);
+  return ended;
+}
+// Presses the button until the sheet is over or shows another one: in the first second nothing that is pressed counts.
+async function pressIn(button, ended) {
+  let over = false;
+  ended.then(() => { over = true; }, () => { over = true; });
+  while (!over && await button.isVisible()) {
+    await button.click({timeout: 1500}).catch(() => {});
+    await page.waitForTimeout(500);
+  }
+}
+
 // The site's own sign-in with a credential, and what stood under the one before is gone.
 async function enter(credential) {
   await page.evaluate((credential) => { window.member?.close(); localStorage.setItem("by_jwt", credential); }, credential);
@@ -351,6 +375,45 @@ const operations = {
     if (!action) throw new Error(`${controller} has no ${name} in the page`);
     const reply = await request("view_act", {view, controller, action: camel(name), args: named(action.params, args, name)});
     return reply.value ?? null;
+  },
+  // team/useMembership.js: a sheet that asks, and the person's yes or no to what stands there
+  decide_sheet: async ({name, args: [args], yes = false}) => {
+    let shown = "";
+    const outcome = await overPage("showSheet", {sheet: name, args}, async (dialog, ended) => {
+      await dialog.locator("dl").waitFor();
+      shown = await dialog.innerText();
+      await pressIn(yes ? dialog.locator("button.primary") : dialog.getByRole("button", {name: "Cancel", exact: true}), ended);
+    });
+    return {outcome, shown};
+  },
+  // the invitation's link, which the person copies there
+  invite_link: async () => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin: keyOrigin});
+    let link = "";
+    await overPage("showSheet", {sheet: "team_link"}, async (dialog, ended) => {
+      link = await dialog.locator("code").textContent();
+      await pressIn(dialog.getByRole("button", {name: "Copy", exact: true}), ended);
+      await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
+    });
+    return link;
+  },
+  // PORTING-SHARE-NET.md: the code of the invite that a view just made, and another network's code for it
+  share_code: async ({view}) => {
+    let code = "";
+    await overPage("showInviteCode", {view}, async (dialog, ended) => {
+      await dialog.locator("p.secret:not(:empty)").waitFor();
+      code = await dialog.locator("p.secret").textContent();
+      await pressIn(dialog.getByRole("button", {name: "Close", exact: true}), ended);
+    });
+    return code;
+  },
+  enter_share_code: async ({view, args: [code]}) => {
+    const outcome = await overPage("enterInviteCode", {view}, async (dialog, ended) => {
+      await dialog.locator("textarea").fill(code);
+      await pressIn(dialog.getByRole("button", {name: "Continue", exact: true}), ended);
+    });
+    if (outcome !== "sent") throw new Error("the sheet ended with " + outcome);
+    return true;
   },
   // storage/storageExport.js, toFiles: each part of the export is a download, and the next one waits for the press after it
   save_export: async ({args: [directory]}) => {
