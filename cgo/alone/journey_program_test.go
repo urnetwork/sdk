@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-// T13, T14, T16, kind 28: a link that anyone may open, refused once and then approved.
+// T13, T14, T16, kind 28: a link that anyone may open, refused once and then approved. The person's own computer answers it, and one
+// alone is enough for that (decision 1423).
 func TestJourneySharesAProgram(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
@@ -30,10 +31,23 @@ func TestJourneySharesAProgram(t *testing.T) {
 		}
 		approved := program.Share()
 		app.Approve("program_share")
-		if link := approved.AwaitEnd(); !strings.HasPrefix(link, "https://") {
+		link := approved.AwaitEnd()
+		if !strings.HasPrefix(link, "https://") {
 			t.Fatalf("%s has no link for the approved share: %q", app.Name, link)
 		}
 		app.requireNoRequest("program_share")
+		if !app.hasPorts() {
+			// a phone and a browser answer nobody, so the person reads that before they make the link
+			if approved.warning != "none" {
+				t.Fatalf("%s makes a link that nothing answers and says %q", app.Name, approved.warning)
+			}
+			return
+		}
+		stranger := app.Beside(app.colleague())
+		app.Until("answering whoever opens the program's link", func() bool {
+			seen := stranger.visit(link, "none")
+			return seen.Status == 200 && strings.Contains(seen.Body, link[strings.LastIndex(link, "/"):]+"/graph")
+		})
 	})
 }
 
