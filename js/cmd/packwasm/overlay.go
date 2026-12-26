@@ -4,7 +4,8 @@ package main
 // again for every type that is sorted: 110 times in ur.io's page Worker, 2.7 MB. The package sort has the same sort once,
 // for two functions that compare and swap by index (sort.Slice), which Go's authors generate from the same template
 // (sort/gen_sort_variants.go): it makes the same comparisons and the same swaps in the same order. The overlay lets
-// SortFunc and SortStableFunc call that one.
+// SortFunc and SortStableFunc call that one, and swap as sort.Slice does, with one function for all types
+// (internal/reflectlite's Swapper).
 //
 // It is for one build (build.go), and the installed Go isn't written to. The files are made from the installed Go's own,
 // and where one of those isn't the file that was read here, there is no overlay and no build. Go takes no overlay for files
@@ -40,6 +41,11 @@ const (
 
 // The type that sort/zsortfunc.go works on, as sort/sort.go has it.
 const sharedSortType = `
+import "internal/reflectlite"
+
+// The swap of sort.Slice, by the elements' type and not compiled for each.
+func sharedSwapper(x any) func(i, j int) { return reflectlite.Swapper(x) }
+
 // lessSwap is a pair of Less and Swap function for use with the
 // auto-generated func-optimized variant of sort.go in
 // zsortfunc.go.
@@ -51,7 +57,7 @@ type lessSwap struct {
 
 const sharedSortValue = `lessSwap{
 		Less: func(i, j int) bool { return cmp(x[i], x[j]) < 0 },
-		Swap: func(i, j int) { x[i], x[j] = x[j], x[i] },
+		Swap: sharedSwapper(x),
 	}`
 
 // The Go that builds: the one that GO names, or the one in the path.

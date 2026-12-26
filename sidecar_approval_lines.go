@@ -256,6 +256,11 @@ const (
 	SidecarApprovalFieldSetupSites       = "setup_sites"
 	SidecarApprovalFieldLaterSites       = "later_sites"
 	SidecarApprovalFieldImportRepository = "import_repository"
+	// A public name for a port of a computer: the whole name, the program that is on the port, and that people outside the
+	// network can reach it.
+	SidecarApprovalFieldPublicName  = "public_name"
+	SidecarApprovalFieldPortProgram = "port_program"
+	SidecarApprovalFieldStrangers   = "strangers"
 )
 
 // What a named choice is (SidecarApprovalNoteValue.Id where KindId is

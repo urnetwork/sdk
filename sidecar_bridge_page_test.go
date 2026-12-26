@@ -3,8 +3,8 @@
 package sdk
 
 // What a browser shows of the network's lists (sidecar_bridge_page.go; owner
-// decision 1165): never itself, no link but a public name's, and no rule or
-// sign-in that could be changed here; and the page follows the lists with nothing
+// decision 1165): never itself, no link but a public name's, and no rule that
+// could be added here without the person's passkey; and the page follows the lists with nothing
 // to acknowledge, since it tells nobody anything.
 
 import (
@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -91,23 +90,6 @@ func TestSidecarBridgePageAddsARuleOnlyWithAPasskey(t *testing.T) {
 	}
 	if !plan.MayEdit || plan.PlanId != "plan" {
 		t.Fatal("the core's own plan was changed")
-	}
-}
-
-func TestSidecarBridgePageChangesNoSignIn(t *testing.T) {
-	stateJson, err := json.Marshal(sidecarBridgePageNames(&sidecar.TlsSignInState{MayEditRules: true, Endpoints: []*sidecar.TlsSignInEndpoint{{
-		Name: "tls/443/shop.example", Host: "shop.example", Port: 443, Url: "https://shop.example", Published: true, Granted: true, Agreed: true,
-		Audience: SidecarBridgeAudienceMembers, AppMode: "http", VisitorPays: SidecarBridgePayOff, Invites: []string{"dana@example.com"},
-	}}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	name, err := sidecarBridgeNameOf(stateJson, "tls/443/shop.example")
-	if err != nil || name == nil {
-		t.Fatalf("read as %+v, %v", name, err)
-	}
-	if name.writer || name.fixed(time.UnixMilli(1)) != SidecarBridgeFixedNotPublisher || name.Audience != SidecarBridgeAudienceMembers || len(name.Invites) != 1 {
-		t.Fatalf("the page's name: %+v", name)
 	}
 }
 
