@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
@@ -232,7 +233,7 @@ func TestSidecarHumanInputUnverified(t *testing.T) {
 		if err := view.Submit(current.Version, input); err != nil {
 			t.Fatal(err)
 		}
-	case <-t.Context().Done():
+	case <-time.After(testSidecarTimeout):
 		t.Fatal("the request did not come back")
 	}
 	if got := <-results; got.err != nil || len(got.answer.Values) != 1 || string(got.answer.Values[0]) != "synthetic-one" {
