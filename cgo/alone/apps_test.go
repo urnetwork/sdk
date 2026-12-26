@@ -79,9 +79,6 @@ type App struct {
 	callsLock sync.Mutex
 	calls     []string
 
-	// when the person made this device's approval key (approve_test.go)
-	approvalKey time.Time
-
 	// the phone's system starts the app behind the others (wake_test.go)
 	behind bool
 	// how many wakes the phone has taken

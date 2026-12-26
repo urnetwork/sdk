@@ -119,15 +119,39 @@ func (self *App) UrAnswering(answers []typed, args ...string) string {
 	return shown
 }
 
-// The question at the end of what a command shows, "" for none.
-func unanswered(shown []byte) string {
+// The question at the end of what a command shows, "" for none. After an answer, shown begins behind the words that it was given to,
+// and the rest of their line is still that question's.
+func unanswered(shown []byte, answered bool) string {
 	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): "} {
-		if bytes.HasSuffix(shown, []byte(prompt)) {
-			line := shown[bytes.LastIndexByte(shown, '\n')+1:]
-			return string(line)
+		if !bytes.HasSuffix(shown, []byte(prompt)) {
+			continue
 		}
+		start := bytes.LastIndexByte(shown, '\n') + 1
+		if answered && start == 0 {
+			return ""
+		}
+		return string(shown[start:])
 	}
 	return ""
+}
+
+func TestUrsQuestionIsAnsweredOnce(t *testing.T) {
+	for _, each := range []struct {
+		shown    string
+		answered bool
+		asked    string
+	}{
+		{"This makes your code.\r\nrotate the recovery code? [y/N] ", false, "rotate the recovery code? [y/N] "},
+		// the answer went to "rotate the recovery code?"
+		{" [y/N] ", true, ""},
+		{" [y/N] y\r\nPassword: ", true, "Password: "},
+		{"Password: ", false, "Password: "},
+		{" [y/N] y\r\nthe code: words\r\n", true, ""},
+	} {
+		if asked := unanswered([]byte(each.shown), each.answered); asked != each.asked {
+			t.Errorf("after %q it asks %q, not %q", each.shown, asked, each.asked)
+		}
+	}
 }
 
 func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (string, error) {
@@ -167,7 +191,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 			}
 			answers = answers[1:]
 		}
-		if asked := unanswered(shown.Bytes()[from:]); err == nil && len(answers) == 0 && asked != "" {
+		if asked := unanswered(shown.Bytes()[from:], 0 < from); err == nil && len(answers) == 0 && asked != "" {
 			// the journey has no answer to it, so the command would only stand there until its time is over
 			command.Process.Kill()
 			command.Wait()

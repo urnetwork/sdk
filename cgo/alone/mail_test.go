@@ -60,7 +60,7 @@ func contentIs(page Snapshot) bool { return page.Text("read.state") == "content"
 func (self *View) pressing(what string, press func(), is func(page Snapshot) bool) Snapshot {
 	self.app.t.Helper()
 	unready := func(page Snapshot) bool {
-		return slices.ContainsFunc([]string{"task.error_id", "create.result_error_id"}, func(path string) bool { return page.Text(path) == "MAIL_UNAVAILABLE" })
+		return slices.ContainsFunc([]string{"task.error_id", "create.result_error_id", "new_inbox.form.result_error_id"}, func(path string) bool { return page.Text(path) == "MAIL_UNAVAILABLE" })
 	}
 	for end := time.Now().Add(time.Minute); ; time.Sleep(3 * time.Second) {
 		press()
@@ -131,7 +131,34 @@ func taskAt(page Snapshot, path string) string {
 	return ""
 }
 
-// An address of the person's own, name@ their network's (B2), and mail on with it.
+// Mail is off on a new network. Burner's home says so and leads to its settings, where the person turns it on (B1, B21). ur does it with
+// the first address.
+func (self *App) turnMailOn(home *View) {
+	self.t.Helper()
+	page := self.Open("MailRecords")
+	defer page.Close()
+	page.Await("the switch for mail", func(page Snapshot) bool { return page.Bool("can_turn_on") && !page.Bool("turned_off") })
+	if end := page.pressing("mail on", func() { page.Act("TurnOnMail") }, func(page Snapshot) bool {
+		state := taskAt(page, "task")
+		return state != "" && state != "waiting"
+	}); taskAt(end, "task") != "done" {
+		self.t.Fatalf("%s doesn't turn mail on: %s", self.Name, end)
+	}
+	home.Await("mail as on", func(page Snapshot) bool { return page.Text("body") == "mail" })
+}
+
+// Burner's home with the network's mail on.
+func (self *App) openMail() (home *View) {
+	self.t.Helper()
+	home = self.Open("BurnerHome")
+	if home.Await("where its mail stands", func(page Snapshot) bool { return page.Text("body") != "" }).Text("body") == "off" {
+		self.turnMailOn(home)
+	}
+	return home
+}
+
+// An address of the person's own, name@ their network's: the first in Create your address (B2), and mail on with it, and each other in
+// New inbox (B9).
 func (self *App) MakeAddress(name string) string {
 	self.t.Helper()
 	if self.ur != nil {
@@ -144,20 +171,24 @@ func (self *App) MakeAddress(name string) string {
 		}
 		self.t.Fatalf("ur makes no address: %s", shown)
 	}
-	home := self.Open("BurnerHome")
+	home := self.openMail()
 	defer home.Close()
-	home.Await("where its mail stands", func(page Snapshot) bool { return page.Text("body") != "" })
-	home.Act("EditName", name)
-	home.Await("the name", func(page Snapshot) bool { return page.Bool("create.can_create") })
+	form, edit, create := "create", "EditName", "CreateAddress"
+	if home.Await("a form for an address", func(page Snapshot) bool { return page.at("create") != nil || page.Bool("can_add_inbox") }).Bool("can_add_inbox") {
+		form, edit, create = "new_inbox.form", "EditNewInbox", "CreateInbox"
+		home.Act("OpenNewInbox")
+	}
+	home.Act(edit, name)
+	home.Await("the name", func(page Snapshot) bool { return page.Bool(form + ".can_create") })
 	address := ""
-	self.approving(home, "alias_create", name, func() { home.Act("CreateAddress") }, func(page Snapshot) string {
+	self.approving(home, "alias_create", name, func() { home.Act(create) }, func(page Snapshot) string {
 		for _, inbox := range page.List("inboxes") {
 			if strings.HasPrefix(inbox.Text("address"), name+"@") {
 				address = inbox.Text("address")
 				return "done"
 			}
 		}
-		if page.Text("create.result") == "waiting" && !page.Bool("create.creating") {
+		if page.Text(form+".result") == "waiting" && !page.Bool(form+".creating") {
 			return "waiting"
 		}
 		return ""
@@ -572,7 +603,6 @@ type loginSeen struct {
 // ur.io: the person opens the login's sheet for purpose, show, rotate or end, and their passkey stands for the unlock.
 func (self *App) loginSheet(purpose string, label string) (seen *loginSeen) {
 	self.t.Helper()
-	self.awaitApprovalKey()
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
