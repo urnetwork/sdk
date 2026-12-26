@@ -22,8 +22,15 @@ test("a program of net/http is built by the compiler in the engine, and runs the
   const built = await build(folder, { "go.mod": goMod, "main.go": main }, { kept });
   assert.deepEqual([built.message, built.faults], [undefined, undefined]);
   assert.deepEqual(built.asked, ["compile", "link"]);
-  const ended = await openEngine(folder).run({ type: "start", args: ["app"], areas: [] }, built.file);
-  assert.deepEqual([ended.reason, ended.code, ended.printed[1]], ["exited", 0, "1000 requests, 7890 bytes\n"]);
+  // Go's own net dials through its app, so such a program names the device's area. This one stays within itself
+  assert.deepEqual(built.modules, ["ur.device"]);
+  const calls = [];
+  const engine = openEngine(folder, undefined, async ({ area, call }) => {
+    calls.push(`${area}.${call}`);
+    return { result: {} };
+  });
+  const ended = await engine.run({ type: "start", args: ["app"], areas: [], pipeAreas: ["ur.device"] }, built.file);
+  assert.deepEqual([ended.reason, ended.code, ended.printed[1], calls], ["exited", 0, "1000 requests, 7890 bytes\n", []]);
   // nothing changed, so the second build only links, and gives the same file
   const again = await build(folder, { "go.mod": goMod, "main.go": main }, { kept });
   assert.deepEqual(again.asked, ["link"]);
