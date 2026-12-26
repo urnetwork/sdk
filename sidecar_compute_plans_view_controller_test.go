@@ -1459,10 +1459,16 @@ func TestSidecarComputeAnotherNetworksPurchaseStaysOpenUntilHeld(t *testing.T) {
 		first.vc.ReportPurchase(nil, "app_store", "proof-1", "compute.pro.monthly", "{}")
 		connect.AssertEqual(t, told(first).Handoffs.Len(), 0)
 		purchaseId := first.vc.GetSnapshot().Purchase.PurchaseId
-		time.Sleep(time.Hour)
-		synctest.Wait()
-		if reported := len(source.reported); reported < 5 {
-			t.Fatalf("reported %d times in an hour", reported)
+		// at once, then after 1 s, 5 s, 30 s, 5, 10, 20 and 40 min, and from there each hour
+		for _, step := range []struct {
+			wait     time.Duration
+			reported int
+		}{{wait: 37 * time.Second, reported: 4}, {wait: 36 * time.Minute, reported: 7}, {wait: 40 * time.Minute, reported: 8}, {wait: 10 * time.Hour, reported: 18}} {
+			time.Sleep(step.wait)
+			synctest.Wait()
+			if reported := len(source.reported); reported != step.reported {
+				t.Fatalf("%s later: reported %d times, want %d", step.wait, reported, step.reported)
+			}
 		}
 		// told once, and still open
 		snapshot := told(first)
