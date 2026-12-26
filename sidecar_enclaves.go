@@ -270,7 +270,7 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 		}
 		result.EnclaveId = review.EnclaveId.String()
 	} else {
-		if err := self.args.remote.call(ctx, "enclave.launch", request, true, result); err != nil {
+		if err := self.act(ctx, "enclave.launch", request, result); err != nil {
 			return "", err
 		}
 		if result.EnclaveId != review.EnclaveId.String() {
@@ -347,7 +347,20 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 		return lifecycle.ConfirmChange(sidecar.WithEnclavePresence(ctx, self.args.presence), *review, sidecar.SidecarActConfirmed)
 	}
 	request := &sidecarEnclaveChange{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Remove: remove, Review: review}
-	return self.args.remote.call(ctx, "enclave.change", request, true, &struct{}{})
+	return self.act(ctx, "enclave.change", request, &struct{}{})
+}
+
+// Has the daemon do what the person confirmed. It waits for their approval, and for
+// the machine after that, so it has a session of its own: the app's other calls go on
+// meanwhile, the approval's among them.
+func (self *SidecarEnclaves) act(ctx context.Context, method string, params any, result any) error {
+	// a page has no daemon, so its own build holds no such session
+	if remote, ok := self.args.remote.(interface {
+		callOnOwnSession(ctx context.Context, method string, params any, reply any) error
+	}); ok {
+		return remote.callOnOwnSession(ctx, method, params, result)
+	}
+	return self.args.remote.call(ctx, method, params, true, result)
 }
 
 // Preview the exact personal mailbox and reader. A conflicting concurrent

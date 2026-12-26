@@ -87,6 +87,6 @@ func (self *SidecarEnclaves) Release(name string, refsJson string) error {
 			return controller.Release(ctx, list, refs, sidecar.SidecarActConfirmed)
 		}
 		request := &sidecarEnclaveRelease{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: list.EnclaveId, List: list, Refs: refs}
-		return self.args.remote.call(ctx, "enclave.release", request, true, &struct{}{})
+		return self.act(ctx, "enclave.release", request, &struct{}{})
 	})
 }

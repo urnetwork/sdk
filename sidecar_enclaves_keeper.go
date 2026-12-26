@@ -81,6 +81,6 @@ func (self *SidecarEnclaves) Keeper(name string, sidecarId string) error {
 			return keeper.Confirm(ctx, *review, sidecar.SidecarActConfirmed)
 		}
 		request := &sidecarEnclaveKeeper{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.EnclaveId, Choice: sidecarId, Review: review}
-		return self.args.remote.call(ctx, "enclave.keeper", request, true, &struct{}{})
+		return self.act(ctx, "enclave.keeper", request, &struct{}{})
 	})
 }
