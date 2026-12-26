@@ -446,7 +446,11 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
 	clientSettings.ReceiveBufferSettings.PackQueueBudget =
-		packQueueBudgetForTarget(memoryTargetByteCount, clientShareByteCount)
+		mobilePackQueueBudgetForPlatform(
+			memoryTargetByteCount,
+			clientShareByteCount,
+			lowMemoryProfile,
+		)
 	// p2p peer connections admit against a DEDICATED budget (see
 	// deviceLocalWebRtcBudget) with a phone-sized SCTP buffer, not the shared
 	// receive queue that active transfer starves. Only on a memory-targeted
@@ -468,7 +472,6 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		connectLedgerTargetFraction:   1.0 / 32,
 		flowMemoryTargetFraction:      1.0 / 64,
 		tunnelNatMemoryTargetFraction: 1.0 / 64,
-		exitFlowMemoryTargetFraction:  1.0 / 8,
 		// every platform with a soft limit, sized from it
 		memoryBackstop: defaultMemoryBackstopSettings(),
 		// the steady-memory gate has not failed: the limited window follows
@@ -876,15 +879,6 @@ type DeviceLocalSettings struct {
 	// KiB at 32 MiB. Non-positive: the nat counts nothing and keeps its count
 	// cap.
 	tunnelNatMemoryTargetFraction float64
-	// The share of the memory target that the connections of the device's exit
-	// nat may hold in the transfer root (connect
-	// LocalUserNatSettings.FlowMemoryBudget), at least as much as the nat's
-	// ledger, which then holds the data they move, and otherwise at most half
-	// of what the root's other parts leave the device's own traffic. A ceiling
-	// under the root, whose limit is unchanged. With both in the nat's ledger,
-	// the runtime reserve left the connections of others' pages next to no
-	// room. Non-positive: the nat's ledger holds both.
-	exitFlowMemoryTargetFraction float64
 	// The measured memory backstop (memory_backstop.go): while the process's
 	// heap objects and goroutine stacks are over a line sized from the soft
 	// limit and the runtime reserve, new flows and DNS questions are dropped,
@@ -3814,11 +3808,6 @@ type DeviceLocalMemoryUsage struct {
 	// ClientStrategy.ResponseBodyOverflowByteCount).
 	// Cumulative for the device's strategy; zero without a ledger.
 	DialLedgerResponseBodyOverflowByteCount int64
-	// What the connections of the exit nat hold for their lifetime, in the root
-	// beside the data they move (DeviceLocalSettings.exitFlowMemoryTargetFraction).
-	// Zero when the nat's ledger holds both.
-	NatFlowBudgetByteCount int64
-	NatFlowUsedByteCount   int64
 
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
@@ -4031,6 +4020,10 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		// MultiClientSettings.CPingJitter), as its transports do
 		// (windowPlatformTransportSettings); apps keep the aligned pings
 		settings.CPingJitter = settings.CPingRestTimeout
+		// a hosted device's connections say their own receive window from the
+		// start (connect MultiClientSettings.DownloadStartWindowByteCount); apps
+		// keep connect's default
+		settings.DownloadStartWindowByteCount = 0
 	}
 	// an app's windows leave a stalled exit in seconds while the device's
 	// link delivers (app_window_exit_timers.go)
@@ -6634,8 +6627,11 @@ func (self *DeviceLocal) SetPerformanceDegraded(degraded bool) {
 // pooled connections, which can wait on a dead path. Play Android vitals (28
 // days to 12-01) had the Android main thread inside this call when the system
 // declared it not responding. Changes reported while one is pending are
-// delivered together.
+// delivered together. A hosted device takes no report.
 func (self *DeviceLocal) NetworkChanged() {
+	if self.hostedIncompatibleGuarded("NetworkChanged") {
+		return
+	}
 	select {
 	case self.networkChangeRequests <- struct{}{}:
 	default:
@@ -6673,8 +6669,12 @@ func (self *DeviceLocal) applyNetworkChanged() {
 
 // NetworkQualityChanged reports a radio or path-quality change that does not
 // require reconnecting a working transport. The transfer clients remeasure
-// their adaptive pacing and notify active peers, including provider clients.
+// their adaptive pacing and notify active peers, including provider clients. A
+// hosted device takes no report.
 func (self *DeviceLocal) NetworkQualityChanged() {
+	if self.hostedIncompatibleGuarded("NetworkQualityChanged") {
+		return
+	}
 	connect.NetworkQualityChanged()
 	self.networkChangeReported(networkChangeQuality)
 }
@@ -8545,7 +8545,6 @@ func (self *DeviceLocal) ensureRemoteUserNatProviderWithLock() error {
 		applyProviderExitEgress(localUserNatSettings, self.networkSpace, self.settings.ProviderDialContextSettings)
 		if self.transferMemory != nil {
 			localUserNatSettings.MemoryBudget = self.transferMemory.nat
-			localUserNatSettings.FlowMemoryBudget = self.transferMemory.natFlows
 		}
 		// the held device role's hook, decided from its first flow; this NAT
 		// alone takes it, never the fallback NAT built from the same settings,
@@ -11036,8 +11035,12 @@ func (self *DeviceLocal) networkPeersChanged(networkPeers *NetworkPeers) {
 // the log root, else of this process's log directory, newest first up to the
 // upload's cap (log_upload.go). On ios this runs in the network extension,
 // whose sockets stay outside the tunnel, and the root is the app group's Logs,
-// so the zip holds the app's logs as well as the extension's.
+// so the zip holds the app's logs as well as the extension's. Refused on a
+// hosted device, where this tool is not available.
 func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogs") {
+		return errUploadLogsHosted
+	}
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
@@ -11058,6 +11061,9 @@ func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallba
 // descriptors once it has returned, whatever it returned. A file that is not a
 // regular file with a glog name is left out, and the rest still go.
 func (self *DeviceLocal) UploadLogsWithFiles(feedbackId string, uploadLogsFiles *UploadLogsFileList, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogsWithFiles") {
+		return errUploadLogsHosted
+	}
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
@@ -11098,7 +11104,11 @@ func (self *DeviceLocal) DiagnosticManifestJson() string {
 
 // FlushGlog flushes this process's buffered glog output to disk, so a
 // diagnostic bundle assembled in another process sees the most recent lines.
+// Nothing on a hosted device, which has no log upload.
 func (self *DeviceLocal) FlushGlog() {
+	if self.hostedIncompatibleGuarded("FlushGlog") {
+		return
+	}
 	FlushGlog()
 }
 

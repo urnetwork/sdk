@@ -43,10 +43,22 @@ func testing_newHostedRpcDevice(t *testing.T, ctx context.Context) *testingHoste
 
 func testing_newHostedRpcDeviceInSpace(t *testing.T, ctx context.Context, networkSpace *NetworkSpace, byJwt string) *testingHostedRpcDevice {
 	t.Helper()
+	return testing_newHostedRpcDeviceWithSettings(t, ctx, networkSpace, byJwt, func(settings *DeviceLocalSettings) {})
+}
+
+func testing_newHostedRpcDeviceWithSettings(
+	t *testing.T,
+	ctx context.Context,
+	networkSpace *NetworkSpace,
+	byJwt string,
+	configure func(settings *DeviceLocalSettings),
+) *testingHostedRpcDevice {
+	t.Helper()
 
 	settings := testDeviceLocalSettingsRpc()
 	// the hosted listener replaces the localhost one
 	settings.EnableRpc = false
+	configure(settings)
 	instanceId := NewId()
 	deviceLocal, err := newDeviceLocalWithOverrides(
 		networkSpace, byJwt, "", "", "", instanceId, settings, connect.NewId(),

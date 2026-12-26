@@ -165,6 +165,8 @@ func newTestingUploadLogsLedgerDevice(t *testing.T, planned func()) (*DeviceLoca
 	}
 
 	settings := dialLedgerTestSettings(dialLedgerTestMib, false)
+	// the upload tests' device is an app's device
+	settings.HostedIncompatible = false
 	settings.DisableLogging = false
 	settings.ClientSettings.Log = newTestingUploadLogsMemoryLogger(
 		fmt.Sprintf("[log]upload leaves out a file of folder %q", testingUploadLogsLeftOutSource),

@@ -1,4 +1,4 @@
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerTsResolve } from "../ts-resolve.ts";
 import { startMockExtender, type MockExtender } from "./client_mock_extender.ts";
@@ -7,7 +7,7 @@ import type { LagDownloadToPage, LagDownloadToWorker } from "../../src/lag/downl
 
 registerTsResolve();
 const { openLagSession } = await import("../../src/lag/client.ts");
-const { LagDownloadStreams, LagDownloadWorkerHost, LAG_DOWNLOAD_BATCH_MS } = await import("../../src/lag/download.ts");
+const { LagDownloadWorkerHost, LAG_DOWNLOAD_BATCH_MS } = await import("../../src/lag/download.ts");
 const { LAG_SPREAD_MAX_MS: SPREAD_MAX_MS } = await import("../../src/lag/stats.ts");
 
 // The download read in a Worker (lag.dev/PLAN.md S5): a load whose streams
@@ -159,7 +159,7 @@ const openWithWorker = (mock: MockExtender, ticket: string, options: FakeWorkerO
 };
 
 test("a load's download is read in the Worker, and reports what one read on the page would", { timeout: 30_000 }, async () => {
-  await withMock({ uploadBytesPerSecond: 16 << 20, downloadStartsWith: 4 }, async (mock) => {
+  await withMock({ uploadBytesPerSecond: 16 << 20 }, async (mock) => {
     const { session, events, workers } = openWithWorker(mock, "ticket-worker");
     await session.ready;
     const result = await session.startLoad();
@@ -199,7 +199,6 @@ test("through the Worker, each `received` report carries its interval's final va
     downloadPauseMs: 20,
     slowDownloadStream: { stream: 2, pauseMs: 400 },
     refuseDownloadStream: 3,
-    downloadStartsWith: 3,
     downloadOverrunMs: 1000,
     uploadBytesPerSecond: 4 << 20,
   };
@@ -209,9 +208,7 @@ test("through the Worker, each `received` report carries its interval's final va
     const result = await session.startLoad();
     const record = mock.sessions[0];
     assert.equal(result.download.streams, 3);
-    // how many tries fit the window is the machine's; their times are checked
-    // on a clock of the test's own, below
-    assert.ok(1 <= record.downloadRefused && record.downloadRefused <= 4, `${record.downloadRefused} tries were refused`);
+    assert.equal(record.downloadRefused, 4);
     assert.equal(result.download.intervalBytes.length, hello.downloadMs / hello.intervalMs);
     assert.deepEqual(record.received, expectedReceived(result.download.intervalBytes, hello.intervalMs));
     const progress = ofType(events, "progress").filter((event) => event.direction === "download");
@@ -553,46 +550,4 @@ test("the Worker hands over a download's first chunk at once and the rest in bat
       host.receive({ type: "close", id: 7 });
     }
   }
-});
-
-// The tries of a stream that is refused each time, as [ms, stream], while
-// stream 0 opens at once and its first chunk starts a window of `downloadMs`.
-const refusedTries = async (t: TestContext, downloadMs: number) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let now = 0;
-  const tries: number[] = [];
-  const ended: Array<[number, number]> = [];
-  const answer: typeof fetch = async (input) => {
-    if (String(input).endsWith("&stream=0")) {
-      return new Response(new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(1000)) }));
-    }
-    tries.push(now);
-    return new Response(null, { status: 409 });
-  };
-  const streams = new LagDownloadStreams(
-    { url: "http://extender.test/lag/v1/down?session=s", streams: 2, downloadMs, openRetries: 3 },
-    answer,
-    { chunk: () => {}, ended: (stream) => ended.push([now, stream]) },
-    () => now,
-  );
-  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
-  streams.run();
-  await settle();
-  while (now < 2000) {
-    now += 1;
-    t.mock.timers.tick(1);
-    await settle();
-  }
-  const endedBeforeClose = [...ended];
-  streams.close();
-  await settle();
-  return { tries, ended: endedBeforeClose };
-};
-
-test("a download stream that is refused asks again after 100, 200 and 400 ms, and then no more", async (t) => {
-  assert.deepEqual(await refusedTries(t, 2000), { tries: [0, 100, 300, 700], ended: [[700, 1]] });
-});
-
-test("a download stream that is refused does not ask again once the window has passed", async (t) => {
-  assert.deepEqual(await refusedTries(t, 250), { tries: [0, 100, 300], ended: [[300, 1]] });
 });
