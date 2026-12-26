@@ -97,8 +97,10 @@ type SidecarCompute struct {
 	closed    bool
 	listeners map[*sidecarComputeListen]struct{}
 	watch     *sidecarComputeWatch
-	// Billing permissions can change without moving the account version.
-	balanceRead       uint64
+	// Counts the balance reads in the order they were sent.
+	balanceRead uint64
+	// What the newest answer says of a suspended network's hosted files.
+	storageNotice     sidecarComputeStorageNotice
 	changeEpoch       uint64
 	changing          int
 	providerQuestions map[string]sidecar.ComputeProviderStatus
@@ -577,6 +579,7 @@ func (self *SidecarCompute) Balance() (string, error) {
 			return self.balanceRead, self.changeEpoch
 		}()
 		var answer string
+		var scope sidecarComputeStorageScope
 		available := true
 		if remote != nil {
 			selection := func() sidecarComputeSelection {
@@ -593,17 +596,24 @@ func (self *SidecarCompute) Balance() (string, error) {
 			}
 			state, _ := remote.state()
 			available = before.network != "" && state == sidecarRemoteStateOnline
+			scope = sidecarComputeStorageScope{sidecarComputeSelection: before, generation: generation}
 		} else {
+			if identity := self.args.local.Identity(); identity != nil {
+				scope.network, scope.generation = identity.NetworkId.String(), identity.Generation
+			}
 			answer, err = sidecarComputeJson(client.BalanceView(self.ctx()))
 		}
 		if err != nil {
 			return "", err
 		}
+		if available {
+			self.observeStorage(scope, read, answer)
+		}
 		answer = self.balanceSignedIn(answer)
 		current := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
-			return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && read == self.balanceRead
+			return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && self.storageDueWithLock(scope)
 		}()
 		return sidecarComputeStorageWarningJson(answer, self.clock.Now(), current)
 	})
