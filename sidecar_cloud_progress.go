@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // The app keeps the first resource id through a restart. The wizard owns the running steps and keeps the stack
 // record. The listener follows that record by reading cloud.status, submitting cloud.create again only when
@@ -127,14 +127,14 @@ func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, start *sidecar
 	if self.owner == nil {
 		return errSidecarCloudNoHost
 	}
-	host, _, _ := self.owner.computeHosts()
+	host := self.owner.cloudSignInHost()
 	if host == nil {
 		return errSidecarCloudNoHost
 	}
 	if start.Cloud != sidecar.CloudAws || start.Url == "" || start.SignInId == (sidecar.Id{}) || start.ExpiresMs <= self.now().UnixMilli() {
 		return errSidecarCloudSignInLeft
 	}
-	answer, err := sidecarCloudOpenPage(host, start, false)
+	answer, err := host.openCloudSignIn(ctx, start, false)
 	if err != nil {
 		return err
 	}

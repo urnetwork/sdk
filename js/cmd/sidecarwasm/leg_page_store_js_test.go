@@ -116,7 +116,7 @@ func TestProgramStreamEndsWithItsProgram(t *testing.T) {
 
 // Each word that worker.js says of a program that doesn't start is an error with a name, and no word is a running program.
 func TestPageProgramStartNamesWhyItFailed(t *testing.T) {
-	if err := runPageProgram(t.Context(), pageStoreProgramName); !errors.Is(err, sidecar.ErrStorageUnsupported) {
+	if err := runPageStoreProgram(t.Context()); !errors.Is(err, sidecar.ErrStorageUnsupported) {
 		t.Fatalf("a page that starts no programs: %v", err)
 	}
 	var word, asked string
@@ -143,7 +143,7 @@ func TestPageProgramStartNamesWhyItFailed(t *testing.T) {
 		{"", nil},
 	} {
 		word = c.word
-		if err := runPageProgram(t.Context(), pageStoreProgramName); !errors.Is(err, c.want) || asked != "store" {
+		if err := runPageStoreProgram(t.Context()); !errors.Is(err, c.want) || asked != "store" {
 			t.Errorf("%q of the program %q is %v", c.word, asked, err)
 		}
 	}

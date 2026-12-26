@@ -273,6 +273,9 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	}
 	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId), memberDevice)
+	if memberDevice {
+		applyPageCloud(settings, database)
+	}
 	supportLog := newPageSupportLog(settings, memberDevice)
 	host := &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}
 	local, tlsGroup, err := newPageSidecar(self.ctx, host, settings)

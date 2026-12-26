@@ -251,6 +251,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		owner.SetPageNetwork(controllers.networkAsks)
+		owner.SetPageCloudReturn(pageCloudReturn())
 		owner.SetPageInputs(inputs)
 		owner.SetPageTunings(tunings)
 		if remote := pageHarnessRemoteOf(network); remote != nil {

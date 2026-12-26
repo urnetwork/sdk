@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"net"
 	"sync"
-	"syscall/js"
 
 	"github.com/urnetwork/sidecar"
 
@@ -30,11 +29,8 @@ const (
 	// it a full island would leave the keychain's own database (store_indexeddb.go) no room to write. A daemon's 1 GiB
 	// keeps a person's disk usable, which a browser does itself, and is more than a private window's whole quota.
 	pageStoreReserveByteCount = 64 * 1024 * 1024
-	// The store's program as worker.js knows it, and worker.js's functions: one that starts a program or answers that it
-	// runs, and one that it calls when a program ended.
-	pageStoreProgramName         = "store"
-	pageProgramStartFunctionName = "urnetworkSidecarProgram"
-	pageProgramEndFunctionName   = "urnetworkSidecarProgramEnded"
+	// The store's program as worker.js knows it.
+	pageStoreProgramName = "store"
 )
 
 // Gives a person's Sidecar the disk of the stores in this browser, kept under instance, the person's in this network, and
@@ -61,38 +57,21 @@ func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDe
 var pageStoreProgram = sync.OnceValue(func() *sidecar.StorageProgramPage {
 	link := pageworker.NewLink(pageworker.StoreFunctionName)
 	program := sidecar.NewStorageProgramPage(func(ctx context.Context) (net.Conn, error) {
-		if err := runPageProgram(ctx, pageStoreProgramName); err != nil {
+		if err := runPageStoreProgram(ctx); err != nil {
 			return nil, err
 		}
 		return link.Dial(ctx)
 	}, nil, nil)
 	link.Serve(pageworker.PageFunctionName, program.ServeConn)
-	js.Global().Set(pageProgramEndFunctionName, js.FuncOf(func(_ js.Value, args []js.Value) any {
-		if args[0].String() == pageStoreProgramName {
-			link.Ended()
-		}
-		return nil
-	}))
+	pageSidePrograms.whenEnded(pageStoreProgramName, link.Ended)
 	return program
 })
 
-// Waits until worker.js has the program running, and names why it doesn't.
-func runPageProgram(ctx context.Context, name string) error {
-	run := js.Global().Get(pageProgramStartFunctionName)
-	if run.Type() != js.TypeFunction {
-		return sidecar.ErrStorageUnsupported
-	}
-	// "" once it runs, and else worker.js's word
-	answers := make(chan string, 1)
-	go func() {
-		// to its end, also past ctx: the promise needs its callbacks until then
-		answers <- pageworker.AwaitWord(run.Invoke(name))
-	}()
-	var word string
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case word = <-answers:
+// Waits until the store's program runs, and names why it doesn't.
+func runPageStoreProgram(ctx context.Context) error {
+	word, err := pageSidePrograms.run(ctx, pageStoreProgramName)
+	if err != nil {
+		return err
 	}
 	switch word {
 	case "":
