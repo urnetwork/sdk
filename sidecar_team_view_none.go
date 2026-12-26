@@ -98,6 +98,10 @@ func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId stri
 	return nil, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) setSuspended(ctx context.Context, memberId string, suspended bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
 	return newSub(func() {})
 }

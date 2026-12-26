@@ -31,12 +31,15 @@ import (
 // done (SidecarTeamLeaveSnapshot.StateId), beside the SidecarTeamStep* values.
 const SidecarTeamStepUnknown = "unknown"
 
-// Why a leaving was refused (SidecarTeamLeaveSnapshot.ErrorId), beside
+// Why a leaving was refused (SidecarTeamLeaveSnapshot.ErrorId), or a removal
+// waits (SidecarTeamRemoval.ErrorId), beside
 // SidecarTeamErrorLastOwner, SidecarTeamErrorTooFewAdmins and the refusals every
 // Team call has.
 const (
 	// an admin who left or was removed still counts, until the others confirm it
 	SidecarTeamErrorAdminsUnsigned = "admins_unsigned"
+	// the Team's log could not be read; asked again it may go
+	SidecarTeamErrorLogUnread = "log_unread"
 	// nothing was sent
 	SidecarTeamErrorOffline = "offline"
 )

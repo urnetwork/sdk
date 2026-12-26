@@ -618,7 +618,11 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestTeamSource()
 		source.now.owedMemberIds = []string{testTeamOtherId}
+		source.now.adminsStanding = SidecarTeamAdminsOneLeft
 		view := openTestTeamView(t, ownerCtx, source)
+		if standing := view.GetSnapshot().AdminsStandingId; standing != SidecarTeamAdminsOneLeft {
+			t.Fatalf("the admins stand %q", standing)
+		}
 		attention := func() string {
 			ids := []string{}
 			for _, each := range view.GetSnapshot().Attention.getAll() {
@@ -641,8 +645,8 @@ func TestSidecarTeamViewAttention(t *testing.T) {
 		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleItAdmin }, false)
 		source.wait(0)
 		sidecarViewSettle()
-		if ids := attention(); ids != "" {
-			t.Fatalf("waits: %q", ids)
+		if ids := attention(); ids != "" || view.GetSnapshot().AdminsStandingId != "" {
+			t.Fatalf("waits: %q %q", ids, view.GetSnapshot().AdminsStandingId)
 		}
 		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowWaiting); !row.HasCount || row.Count != 0 {
 			t.Fatalf("the row says %+v", *row)

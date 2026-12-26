@@ -1068,6 +1068,14 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamMemberRemove(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamMemberSuspend", "POST /network/member-suspend", "/network/member-suspend", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberSuspend(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberRestore", "POST /network/member-restore", "/network/member-restore", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberRestore(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamAuthKeys", "GET /network/auth-keys", "/network/auth-keys", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamAuthKeys(ctx)
 			return err
