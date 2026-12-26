@@ -618,15 +618,15 @@ func (self *SidecarTeamProjectsViewController) StartAsk(key string) {
 	})
 }
 
-// Changes the sheet of askId while it can be.
-func (self *SidecarTeamProjectsViewController) edit(askId int64, change func(asking *sidecarTeamProjectAsking)) {
+// Changes the sheet of askId while it can be. change has the state's lock, so it reads the state that it is given.
+func (self *SidecarTeamProjectsViewController) edit(askId int64, change func(state *sidecarTeamProjectsState, asking *sidecarTeamProjectAsking)) {
 	self.do(func() {
 		self.change(func(state *sidecarTeamProjectsState) {
 			if state.ask == nil || state.ask.id != askId || state.ask.sending {
 				return
 			}
 			ask := *state.ask
-			change(&ask.asking)
+			change(state, &ask.asking)
 			ask.errorId = ""
 			state.ask = &ask
 		})
@@ -635,8 +635,8 @@ func (self *SidecarTeamProjectsViewController) edit(askId int64, change func(ask
 
 // Asks for accessId, one of the sheet's AccessIds.
 func (self *SidecarTeamProjectsViewController) SetAskAccess(askId int64, accessId string) {
-	self.edit(askId, func(asking *sidecarTeamProjectAsking) {
-		if project := self.current().projectOf(asking.repoId); project != nil && slices.Contains(project.offers(self.now()), accessId) {
+	self.edit(askId, func(state *sidecarTeamProjectsState, asking *sidecarTeamProjectAsking) {
+		if project := state.projectOf(asking.repoId); project != nil && slices.Contains(project.offers(self.now()), accessId) {
 			asking.accessId = accessId
 		}
 	})
@@ -644,7 +644,7 @@ func (self *SidecarTeamProjectsViewController) SetAskAccess(askId int64, accessI
 
 // Asks for so many hours, one of the sheet's HourChoices.
 func (self *SidecarTeamProjectsViewController) SetAskHours(askId int64, hours int64) {
-	self.edit(askId, func(asking *sidecarTeamProjectAsking) {
+	self.edit(askId, func(_ *sidecarTeamProjectsState, asking *sidecarTeamProjectAsking) {
 		if slices.Contains(sidecarAccessHours, hours) {
 			asking.hours = hours
 		}
@@ -653,7 +653,7 @@ func (self *SidecarTeamProjectsViewController) SetAskHours(askId int64, hours in
 
 // Why the person asks, "" for nothing said.
 func (self *SidecarTeamProjectsViewController) SetAskReason(askId int64, reason string) {
-	self.edit(askId, func(asking *sidecarTeamProjectAsking) { asking.reason = reason })
+	self.edit(askId, func(_ *sidecarTeamProjectsState, asking *sidecarTeamProjectAsking) { asking.reason = reason })
 }
 
 // Leaves the sheet with nothing asked. One that is being sent stays until it was.
