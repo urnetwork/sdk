@@ -262,6 +262,28 @@ func testCloudSetupPageShown(t *testing.T, purposeId string, resumeKey string, t
 	})
 }
 
+// Only a standard machine that holds the store gets the network's mail: an
+// enclave does its search and its mirror, whoever holds the store.
+func TestCloudSetupGivesAnEnclaveNoMail(t *testing.T) {
+	for _, one := range []struct {
+		kindId   string
+		unhosted bool
+		storeOn  bool
+		services []string
+	}{
+		{SidecarCloudKindIndexer, false, false, []string{"mail", "mirror", "search"}},
+		{SidecarCloudKindIndexer, true, true, []string{"mail", "mirror", "search"}},
+		{SidecarCloudKindIndexer, true, false, []string{"mirror", "search"}},
+		{SidecarCloudKindIndexerEnclave, false, false, []string{"mirror", "search"}},
+		{SidecarCloudKindIndexerEnclave, true, true, []string{"mirror", "search"}},
+		{SidecarCloudKindAgentsEnclave, false, false, nil},
+	} {
+		state := &sidecarCloudSetupViewState{unhosted: one.unhosted}
+		state.choice.KindId, state.choice.StoreOn = one.kindId, one.storeOn
+		connect.AssertEqual(t, one.services, state.services())
+	}
+}
+
 // Google is signed in to first, and what follows is of the project picked.
 func TestSidecarCloudSetupGoogle(t *testing.T) {
 	testCloudSetupPageShown(t, SidecarCloudForStore, "", func(t *testing.T, page *testCloudSetupPage) {
