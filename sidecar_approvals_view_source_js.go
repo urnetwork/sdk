@@ -73,6 +73,8 @@ var sidecarPendingPageEvents = []sidecar.SidecarEventKind{
 	sidecar.SidecarEventRecoveryWindow,
 	sidecar.SidecarEventRecoveryUnseen,
 	sidecar.SidecarEventAdmissionsNearCap,
+	sidecar.SidecarEventAccessRequest,
+	sidecar.SidecarEventAccessDecided,
 }
 
 // See sidecarApprovalsViewSource. A browser that was let in to read alone is asked nothing by an agent.
@@ -119,6 +121,9 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		if request != nil {
 			add(sidecarPendingPageRequestCard(request, names))
 		}
+	}
+	for _, request := range core.PendingAccessRequests(ctx) {
+		add(sidecarPendingPageAccessCard(request))
 	}
 	return cards, nil
 }
@@ -223,6 +228,27 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	}
 	card.detail = detail
 	return card
+}
+
+// A teammate's request for a repository, which approval_decide takes with the hours that the person chose (Access.Hours).
+func sidecarPendingPageAccessCard(request *sidecar.PendingAccessRequest) *sidecarApprovalCard {
+	asked := request.Access
+	detail := newSidecarPendingPageDetail(SidecarApprovalKindAccessRequest)
+	detail.ApprovalId = request.RequestId.String()
+	detail.Key = detail.KindId + ":" + detail.ApprovalId
+	detail.DeviceId = request.RequesterSidecarId.String()
+	detail.MemberId = asked.MemberId
+	detail.CanApprove, detail.CanDeny = true, true
+	detail.showAccess(&SidecarApprovalAccess{
+		PersonName: sidecarViewLine(asked.PersonName), DeviceName: sidecarViewLine(asked.DeviceName),
+		TargetKindId: sidecarAccessTargetRepo, ProjectName: sidecarViewLine(asked.ProjectName),
+		AccessId: asked.Access, OneDevice: asked.OneDevice, AskedUntilMillis: asked.AskedUntilMillis,
+		Replaces: asked.StandsAccess != "", ReplacesAccessId: asked.StandsAccess, ReplacesUntilMillis: asked.StandsUntilMillis,
+	}, &sidecarApprovalAccessFacts{
+		targetText: sidecarAccessTargetRepo + " " + asked.RepoId, subjectText: asked.Subject, filedById: asked.FiledBy, tainted: asked.Tainted,
+		reasons: []string{asked.Reason},
+	})
+	return &sidecarApprovalCard{detail: detail}
 }
 
 // What the core says of a request in words that the app has too; nil for one that this device shows refused.

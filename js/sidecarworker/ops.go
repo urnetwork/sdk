@@ -123,10 +123,12 @@ type Request struct {
 	ApprovalId       string    `json:"approval_id,omitempty"`
 	Decision         string    `json:"decision,omitempty"`
 	Selected         []*uint32 `json:"selected,omitempty"`
-	Confirmation     string    `json:"confirmation,omitempty"`
-	SafetyNumber     string    `json:"safety_number,omitempty"`
-	TargetSidecarId  string    `json:"target_sidecar_id,omitempty"`
-	MemberDevice     *bool     `json:"member_device,omitempty"`
+	// approval_decide on a request for access: the hours it is given for, absent for as long as was asked.
+	AccessHours     *int64 `json:"access_hours,omitempty"`
+	Confirmation    string `json:"confirmation,omitempty"`
+	SafetyNumber    string `json:"safety_number,omitempty"`
+	TargetSidecarId string `json:"target_sidecar_id,omitempty"`
+	MemberDevice    *bool  `json:"member_device,omitempty"`
 	// presence_answer's and presence_cancel's session, as a step named it, and presence_answer's browser fields as
 	// base64, each bounded again by sidecar's PagePresenceSettings.
 	PresenceSessionId string `json:"presence_session_id,omitempty"`
@@ -206,6 +208,7 @@ type requestFields struct {
 	search          *searchFields
 	approvalId      *sidecar.Id
 	selected        []uint32
+	accessHours     int64
 	targetSidecarId *sidecar.Id
 	// presence_answer's and presence_cancel's session id, in its canonical text
 	presenceSessionId string
@@ -274,7 +277,7 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		refuse(request.Scope != "" || request.SinceMs != "" || request.UntilMs != "" || request.Fuzzy || request.AllowMetered, self.searchQuery) ||
 		refuse(request.PageSize != "", self.searchPageSize) || refuse(request.SearchId != "", self.searchId) ||
 		refuse(request.Policy != "", self.searchPolicy) || refuse(request.ApprovalRevision != "", self.approvalRevision) ||
-		refuse(request.ApprovalId != "" || request.Decision != "" || request.Selected != nil, self.approvalDecision) ||
+		refuse(request.ApprovalId != "" || request.Decision != "" || request.Selected != nil || request.AccessHours != nil, self.approvalDecision) ||
 		refuse(request.TargetSidecarId != "" || request.MemberDevice != nil, self.browserAdmission) ||
 		refuse(request.Confirmation != "", self.confirmation || self.presenceConfirmation) ||
 		refuse(request.SafetyNumber != "", self.confirmation) || refuse(request.PresenceSessionId != "", self.presenceSession) ||
@@ -395,6 +398,12 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 				}
 				fields.selected[i] = *index
 			}
+		}
+		if request.AccessHours != nil {
+			if *request.AccessHours <= 0 || request.Decision != sidecar.SidecarDecisionApprove {
+				return nil, errors.New("invalid hours of access")
+			}
+			fields.accessHours = *request.AccessHours
 		}
 	}
 	if self.browserAdmission {
@@ -578,7 +587,8 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 	case OperationApprovalDecide:
 		// a card that takes this device's presence answers its session's first ceremony
 		reply.PresenceStep, err = channel.DecideWithPresence(ctx, sidecar.PageApprovalDecision{ApprovalId: *fields.approvalId,
-			Decision: request.Decision, Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: fields.selected})
+			Decision: request.Decision, Confirmation: request.Confirmation, SafetyNumber: request.SafetyNumber, Selected: fields.selected,
+			AccessHours: fields.accessHours})
 	case OperationBrowserAdmissionPreview:
 		reply.BrowserAdmission, err = channel.PreviewBrowserAdmission(ctx, *fields.targetSidecarId, *request.MemberDevice)
 	case OperationBrowserAdmissionConfirm:
