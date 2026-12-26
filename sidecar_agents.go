@@ -316,11 +316,17 @@ func (self *SidecarAgents) send(args *sidecar.AgentPersonSendArgs) (string, erro
 		return "", err
 	}
 	if remote != nil {
-		// the person confirmed it in the app's UI (D-CORE-13); the daemon writes it as theirs
-		return self.remoteJson(remote, sidecarControlMethodAgentsSend, &sidecarControlAgentsSendParams{
+		// the person confirmed it in the app's UI (D-CORE-13); the daemon writes it as theirs. Its write may wait for a key's
+		// log and goes on without the app, so it is not given up meanwhile: the person would send it again
+		// (sidecar_config_save.go)
+		var result json.RawMessage
+		if err := sidecarConfigSaveApart(self.ctx(), remote, sidecarControlMethodAgentsSend, &sidecarControlAgentsSendParams{
 			Network: sidecarSupportNetwork(remote), To: args.To, Subject: args.Subject, Body: args.Body, Thread: args.Thread,
 			Broadcast: args.Broadcast, Scope: args.Scope, Close: args.Close,
-		}, true)
+		}, &result); err != nil {
+			return "", err
+		}
+		return string(result), nil
 	}
 	result, err := client.SendAsPerson(self.ctx(), args)
 	if err != nil {
