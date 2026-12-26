@@ -221,3 +221,38 @@ func TestSidecarSshRefusalKeepsTheDevicesOwnWords(t *testing.T) {
 		}
 	}
 }
+
+// This device's core, which answers a terminal's preview with err or, where that is nil, a review of root's.
+type testSshCore struct {
+	err error
+}
+
+func (self *testSshCore) Call(ctx context.Context, p *sidecar.HarnessRemoteParams) (*sidecar.HarnessRemoteReply, error) {
+	if self.err != nil {
+		return nil, self.err
+	}
+	return &sidecar.HarnessRemoteReply{SshReview: &sidecar.SshReview{Host: "guest", User: "root", Cols: 90, Rows: 35, Network: "network",
+		Reference: "one", EnclaveId: "enclave", Fingerprint: "SHA256:synthetic", Incarnation: 2}}, nil
+}
+
+// The preview hands on what this device's own core said of a refusal, and no other error's words.
+func TestSidecarSshPreviewSaysWhyTheDeviceRefused(t *testing.T) {
+	worded := fmt.Errorf("%w: enclave guest: confirm this device first", sidecar.ErrSshCommandRefused)
+	for _, refused := range []struct {
+		core *testSshCore
+		want error
+	}{
+		{core: &testSshCore{err: worded}, want: worded},
+		{core: &testSshCore{err: io.ErrUnexpectedEOF}, want: sidecar.ErrSshCommandRefused},
+		// a review of another user than the one asked for
+		{core: &testSshCore{}, want: sidecar.ErrSshCommandRefused},
+	} {
+		ctx, stop := context.WithCancel(t.Context())
+		control := &sidecarSshControl{ctx: ctx, stop: stop, local: refused.core}
+		review, err := control.preview("guest", "agent", 90, 35)
+		stop()
+		if review != nil || err != refused.want {
+			t.Errorf("a core that said %v: %+v, %v", refused.core.err, review, err)
+		}
+	}
+}

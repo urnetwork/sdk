@@ -580,6 +580,50 @@ func TestForwardingRevokedAlarmRepeatsAtDoublingWaits(t *testing.T) {
 	}
 }
 
+// Every run finds the revocation that waits again, and raises the alarm only when it is due.
+func TestForwardingRevokedAlarmIsNotRaisedAtEveryRun(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupForeignRevocation}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
+	local := testingSetupSidecar(t, core, channel)
+	forwarding := local.forwardingState()
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	forwarding.now = func() time.Time { return now }
+	received := make(chan *SidecarEvent, 16)
+	local.AddEventListener(&testSidecarListener{events: received})
+	alarmsOf := func(runs int) int {
+		t.Helper()
+		for range runs {
+			if err := local.runForwardingSetup(false); !errors.Is(err, sidecar.ErrForwardingSetupNeedsConfirm) {
+				t.Fatalf("a foreign revocation's setup answered %v", err)
+			}
+		}
+		// events are delivered in order, so the marker comes after every alarm of these runs
+		local.events.offerOwn(sidecar.SidecarEvent{Kind: "marker"})
+		timeout := time.After(testSidecarTimeout)
+		count := 0
+		for {
+			select {
+			case event := <-received:
+				switch {
+				case event.Kind == "marker":
+					return count
+				case event.BridgeAlarm == SidecarBridgeAlarmForwardingRevoked:
+					count++
+				}
+			case <-timeout:
+				t.Fatal("the marker did not arrive")
+			}
+		}
+	}
+	if count := alarmsOf(3); count != 1 {
+		t.Errorf("3 runs at one time raised %d alarms", count)
+	}
+	now = now.Add(forwarding.settings.RevokedAlarmInterval)
+	if count := alarmsOf(3); count != 1 {
+		t.Errorf("3 runs after the first wait raised %d alarms", count)
+	}
+}
+
 // The alarm's waits are of one network's one revocation: an app that follows another network tells of the one there at
 // once, and so it does of a revocation that comes after the person's answer, though no witness came between the two.
 func TestForwardingRevokedAlarmWaitsForNoOtherRevocation(t *testing.T) {

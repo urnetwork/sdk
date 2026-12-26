@@ -447,6 +447,14 @@ func TestSidecarStorageExportLeftSaysWhatIsNotThere(t *testing.T) {
 	}
 }
 
+// The store of this device's own core says it as a daemon's reply does.
+func TestSidecarStorageLeftOfTheCoreSaysWhatIsNotThere(t *testing.T) {
+	left := sidecarStorageLeftOf(&sidecar.StorageLeftExport{Dir: "/x/kept", UnwrittenCount: 2})
+	if left.dir != "/x/kept" || left.message() != "2 items could not be read and are not in the folder. Its index.jsonl says why." {
+		t.Errorf("the core's export of what is left: %+v, %q", left, left.message())
+	}
+}
+
 func TestSidecarStorageActsMapCountsAndRefusals(t *testing.T) {
 	backend := newTestStorageBackend()
 	storage := newTestStorage(t, backend, nil)

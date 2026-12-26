@@ -533,6 +533,36 @@ func TestPageSidecarIsBehindTheGate(t *testing.T) {
 	}
 }
 
+// Where no part configured a platform, the gate is around this leg's own, whose api goes by the browser's fetch too: a
+// large body is no copy in the Worker's heap there either.
+func TestPageWithNoConfiguredPlatformIsBehindTheGate(t *testing.T) {
+	settings := newPageSettings()
+	if err := applyPageServiceUrls(settings, testPageServiceUrls()); err != nil {
+		t.Fatal(err)
+	}
+	if settings.Connect.Platform != nil {
+		t.Fatalf("a page's settings name the platform %T before any part", settings.Connect.Platform)
+	}
+	instance, err := newBurnerInstance(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Close()
+	local, gate, err := newPageSidecar(t.Context(), &pageHost{instance: instance}, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	platform, ok := settings.Connect.Platform.(*pageTlsGroupPlatform)
+	if !ok || platform.gate != gate {
+		t.Fatalf("the network's platform is %T", settings.Connect.Platform)
+	}
+	transport := platform.platform.ApiTransport()
+	if _, ok := transport.(pageFetchTransport); !ok {
+		t.Errorf("the gate's platform sends by %T", transport)
+	}
+}
+
 // The compute broker is one of the network's hosts behind the gate (HARN-M13-04): the staged config's compute url, else
 // §18.9's table's, becomes the Sidecar's broker, which its compute service client reaches by the gate's transport, and
 // the gate reads the broker's answers as api's: one naming another group stops the network, its answer dropped, and
