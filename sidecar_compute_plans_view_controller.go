@@ -80,6 +80,7 @@ func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 		CheckoutPageAge:    time.Hour,
 		SavedSheetAge:      30 * time.Minute,
 		UnknownPaymentHold: 10 * time.Minute,
+		PaygoInApps:        true,
 	}
 }
 
