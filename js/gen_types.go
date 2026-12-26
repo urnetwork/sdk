@@ -401,6 +401,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProgramGraph{},
 		sdk.SidecarProgramNotice{},
 		sdk.SidecarProgramNoticesSnapshot{},
+		sdk.SidecarLeftOpenNotice{},
+		sdk.SidecarLeftOpenNoticeSnapshot{},
 		sdk.SidecarProgramProblem{},
 		sdk.SidecarProgramLink{},
 		sdk.SidecarProgramTimes{},
@@ -803,6 +805,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarBotRunSnapshot{},
 		sdk.SidecarNoModel{},
 		sdk.SidecarNoModelWay{},
+		sdk.SidecarTuningUnfinished{},
 	}
 
 	for _, t := range types {

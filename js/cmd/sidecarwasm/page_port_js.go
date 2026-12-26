@@ -1,7 +1,7 @@
 //go:build js && wasm && sidecar_page && !ios_extension && !sidecar_http
 
 // This Worker's end of a message channel to a program that runs outside it: a Go app's web engine (go_apps_js.go) or a
-// second program of ur.io's own (smtp_prover_js.go). worker.js makes the channel through a global function of its own,
+// second program of ur.io's own (smtp_prover_js.go, tuning_program_js.go). worker.js makes the channel through a global function of its own,
 // which the sidecar.ur.io frame serves.
 
 package main
@@ -79,7 +79,8 @@ func (self *pagePort) close() {
 }
 
 // Messages from this Worker's one thread to a goroutine that may take its time. Each far end bounds what it sends without
-// an answer (a Go app's engine in goapp/bridge.mjs and worker.mjs, the mail's proof by answering one request at a time),
+// an answer (a Go app's engine in goapp/bridge.mjs and worker.mjs, the mail's proof by answering one request at a time,
+// the tuning by the few runs it plays at once),
 // so this needs no bound of its own.
 type pageQueue struct {
 	changed chan struct{}
