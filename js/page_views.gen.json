@@ -2241,6 +2241,7 @@
       "device_rows.enclave_state_id",
       "device_rows.tier_id",
       "device_rows.tier_off",
+      "device_rows.publish_name_id",
       "endpoints_open",
       "endpoints_device_id",
       "filter_id",
@@ -2286,6 +2287,7 @@
       "endpoint_rows.can_copy",
       "endpoint_rows.can_open",
       "endpoint_rows.can_sign_in",
+      "endpoint_rows.can_publish_name",
       "device",
       "device.key",
       "device.version",
@@ -2312,6 +2314,7 @@
       "device.enclave_state_id",
       "device.tier_id",
       "device.tier_off",
+      "device.publish_name_id",
       "local",
       "local.device_id",
       "local.hidden",
@@ -2394,6 +2397,7 @@
       "entry.can_copy",
       "entry.can_open",
       "entry.can_sign_in",
+      "entry.can_publish_name",
       "rule",
       "rule.read",
       "rule.read.state",
@@ -13074,6 +13078,140 @@
       "provider_text",
       "removed_name",
       "removed_key_page_url"
+    ]
+  },
+  "publishName": {
+    "params": [
+      {
+        "name": "device_id",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "closeForm": {
+        "params": []
+      },
+      "forgetName": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openAgain": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openForm": {
+        "params": [
+          {
+            "name": "port",
+            "kind": "integer"
+          }
+        ]
+      },
+      "publish": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setChoice": {
+        "params": [
+          {
+            "name": "audience_id",
+            "kind": "text"
+          },
+          {
+            "name": "duration_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setName": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPort": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopName": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "unavailable_id",
+      "device_name",
+      "names",
+      "names.key",
+      "names.host",
+      "names.url",
+      "names.port",
+      "names.service",
+      "names.audience_id",
+      "names.strangers",
+      "names.until_millis",
+      "names.state_id",
+      "names.ended_id",
+      "names.approval_id",
+      "names.can_stop",
+      "names.can_again",
+      "names.can_forget",
+      "names.working",
+      "names.error_id",
+      "form",
+      "form.port_text",
+      "form.port_fixed",
+      "form.port_error_id",
+      "form.service",
+      "form.name",
+      "form.host",
+      "form.name_error_id",
+      "form.audience_ids",
+      "form.audience_id",
+      "form.durations_millis",
+      "form.duration_millis",
+      "form.strangers",
+      "form.shows_network",
+      "form.network_host",
+      "form.reading",
+      "form.can_publish",
+      "form.digest",
+      "form.step_id",
+      "form.error_id"
     ]
   },
   "reviewer": {

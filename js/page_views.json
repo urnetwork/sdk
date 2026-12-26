@@ -97,6 +97,9 @@
       "removeInvite", "revertEdits", "openSave", "closeSave", "confirmSave"
     ]
   },
+  "publishName": {
+    "unversioned": ["closeForm", "forgetName", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"]
+  },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]
   },
