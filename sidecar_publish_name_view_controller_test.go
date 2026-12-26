@@ -811,7 +811,48 @@ func newTestPublishNameThere(ctx context.Context, answer func(call *sidecar.Harn
 		return &sidecar.HarnessRemoteReply{Names: reply}, nil
 	}
 	caller := &sidecarHarnessCaller{ctx: ctx, clock: sidecar.RealClock{}, call: call, open: call}
-	return there, &sidecarPublishNameThere{held: newSidecarHarnessHeldLink(SidecarHarnessDevice+":"+testPublishNameDevice, func() (*sidecarHarnessCaller, error) { return caller, nil })}
+	return there, newSidecarPublishNameThere(testPublishNameDevice, func() (*sidecarHarnessCaller, error) { return caller, nil })
+}
+
+// A page can name any device. No link is opened, and nobody is asked, for one that
+// the person's own list doesn't hold, nor for the Sidecar in an enclave of theirs.
+func TestSidecarPublishNameOpensOnlyTheirOwnComputers(t *testing.T) {
+	inEnclave := sidecar.Id{7}.String()
+	made := []string{}
+	var listErr error
+	call := func(ctx context.Context, view *sidecarManagedHarness, operation string, body any) (*sidecar.HarnessRemoteReply, error) {
+		made = append(made, operation)
+		if operation != "list" {
+			return nil, errors.New("a link was opened")
+		}
+		return &sidecar.HarnessRemoteReply{List: &sidecar.RemoteHarnessList{Harnesses: []*sidecar.RemoteHarnessListEntry{
+			{RemoteHarnessView: sidecar.RemoteHarnessView{Id: SidecarHarnessDevice + ":" + testPublishNameDevice}},
+			{RemoteHarnessView: sidecar.RemoteHarnessView{Id: SidecarHarnessEnclave + ":an-id", SidecarId: inEnclave}},
+		}}}, listErr
+	}
+	caller := &sidecarHarnessCaller{ctx: t.Context(), clock: sidecar.RealClock{}, call: call, open: call}
+	ask := func(deviceId string) (string, []string) {
+		made = []string{}
+		source := newSidecarPublishNameThere(deviceId, func() (*sidecarHarnessCaller, error) { return caller, nil })
+		err := source.ask(t.Context(), sidecar.TlsMethodNames, func(network string) any { return &sidecar.TlsNamesParams{Network: network} }, &sidecar.TlsNames{})
+		var readError *sidecarReadError
+		if !errors.As(err, &readError) {
+			t.Fatalf("%q: %v", deviceId, err)
+		}
+		return readError.id, slices.DeleteFunc(made, func(operation string) bool { return operation == "list" })
+	}
+	for _, deviceId := range []string{sidecar.Id{9}.String(), inEnclave, "", "an-id", testPublishNameDevice + " "} {
+		if id, made := ask(deviceId); id != SidecarPublishNameUnavailableNone || len(made) != 0 {
+			t.Errorf("%q: %s, asked %q", deviceId, id, made)
+		}
+	}
+	if _, made := ask(testPublishNameDevice); !slices.Equal(made, []string{"manage"}) {
+		t.Errorf("their own computer: asked %q", made)
+	}
+	listErr = errors.New("the list isn't read")
+	if _, made := ask(testPublishNameDevice); len(made) != 0 {
+		t.Errorf("without the list: asked %q", made)
+	}
 }
 
 func TestSidecarPublishNameThere(t *testing.T) {

@@ -81,6 +81,25 @@ type sidecarPublishNameThere struct {
 	held *sidecarHarnessHeldLink
 }
 
+// The computer deviceId, for which nobody is asked and no link is opened before
+// the person's own list, by which their Bridge page offers this one, holds it: a
+// page of the browser can name any.
+func newSidecarPublishNameThere(deviceId string, callerOf func() (*sidecarHarnessCaller, error)) *sidecarPublishNameThere {
+	held := newSidecarHarnessHeldLink(SidecarHarnessDevice+":"+deviceId, callerOf)
+	held.admits = func(ctx context.Context, caller *sidecarHarnessCaller) error {
+		row, err := caller.rosterRow(ctx, held.device)
+		switch {
+		case err != nil && !sidecarHarnessErrorIs(err, sidecar.ErrRemoteHarnessUnavailable):
+			return err
+		case err != nil || row.Id != held.device:
+			// none of theirs, or the Sidecar in an enclave
+			return sidecarPublishNameUnavailable(SidecarPublishNameUnavailableNone, err)
+		}
+		return nil
+	}
+	return &sidecarPublishNameThere{held: held}
+}
+
 func (self *sidecarPublishNameThere) ask(ctx context.Context, method string, paramsOf func(network string) any, answer any) error {
 	content, err := json.Marshal(paramsOf(""))
 	if err != nil {
