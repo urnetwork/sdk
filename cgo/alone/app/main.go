@@ -38,6 +38,8 @@ type Config struct {
 	HostName    string `json:"host_name"`
 	ApiUrl      string `json:"api_url"`
 	PlatformUrl string `json:"platform_url"`
+	// the app's beta build (beta.go)
+	Testing bool `json:"testing"`
 }
 
 type Request struct {
@@ -85,6 +87,8 @@ type app struct {
 	host       *sdk.SidecarAppHost
 	views      map[int64]reflect.Value
 	lastViewId int64
+	// one look at the shell at a time
+	followLock sync.Mutex
 	asks       map[int64]chan bool
 	lastAskId  int64
 }
@@ -101,6 +105,14 @@ func main() {
 	if start == nil {
 		fmt.Fprintln(os.Stderr, "no start for the app", config.App)
 		os.Exit(2)
+	}
+	if config.Testing {
+		testing, err := start.testing()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "start:", err)
+			os.Exit(2)
+		}
+		start = testing
 	}
 	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan bool{}}
 	if err := app.open(); err != nil {
@@ -251,6 +263,8 @@ func (self *app) do(request *Request) (any, error) {
 		return self.isTaken(request.Args)
 	case "delete_account":
 		return self.deleteAccount()
+	case "beta":
+		return self.beta(request.Name)
 	case "leave":
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)
@@ -299,7 +313,9 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 		}
 	case "app":
 		if running != nil {
-			return reflect.ValueOf(running.handle()), nil
+			if handle := running.handle(); handle != nil {
+				return reflect.ValueOf(handle), nil
+			}
 		}
 	case "sidecar", "calendar":
 		if running != nil {
@@ -348,7 +364,7 @@ func (self *app) openView(request *Request) (any, error) {
 		}
 		if plan, ok := out[0].Interface().(*sdk.SidecarTeamPlanViewController); ok {
 			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp
-			plan.SetBuild(self.start.distribution, false)
+			plan.SetBuild(self.start.distribution, self.start.testChannel)
 			plan.SetGuest(sdk.SidecarComputeGuestNo)
 		}
 		if begin := out[0].MethodByName("Start"); begin.IsValid() && begin.Type().NumIn() == 0 {
@@ -358,6 +374,8 @@ func (self *app) openView(request *Request) (any, error) {
 		defer self.stateLock.Unlock()
 		self.lastViewId += 1
 		self.views[self.lastViewId] = out[0]
+		// one that shows with the shell alone is told of it now
+		self.ShellChanged()
 		return self.lastViewId, nil
 	}
 	return nil, fmt.Errorf("this app can't open %s (%s)", request.Name, strings.Join(missing, "; "))

@@ -139,6 +139,23 @@ func (self *bot) Script(turns ...turn) {
 	self.app.world.script(self.app.t, self.talk, turns...)
 }
 
+// The app answers a call that needs the person's yes at once, and a question too: the agent goes on without them. What became
+// of it is a message that it gets later.
+const (
+	approvedAndRan = "it was approved and ran"
+	refusedByThem  = "did not run"
+)
+
+// What the model says while a call of its waits for the person's yes.
+func waitsForYes() turn {
+	return turn{After: "result", Has: `"parked"`, Text: "I wait for your yes."}
+}
+
+// What the model says while its question waits for the person.
+func waitsForAnswer() turn {
+	return turn{After: "result", Has: `"asked"`, Text: "I wait for your answer."}
+}
+
 func (self *bot) Heard() *modelHeard {
 	self.app.t.Helper()
 	return self.app.world.heard(self.app.t, self.talk)

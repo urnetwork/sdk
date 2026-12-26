@@ -66,6 +66,23 @@ func (self *balance) Await(what string, is func(now Snapshot) bool) Snapshot {
 	return nil
 }
 
+// The app shows no balance, also after the person pulls the page down. Answers what the network's apps have asked of compute in all.
+func (self *balance) requireNone() (asked int) {
+	self.app.t.Helper()
+	if self.page == nil {
+		if shown, err := self.app.ur.enter(self.app.t.Context(), nil, "compute", "status"); err == nil {
+			self.app.t.Errorf("ur shows a balance to an account outside the beta: %s", shown)
+		}
+	} else {
+		self.page.Act("Refresh")
+		time.Sleep(3 * time.Second)
+		if now := self.page.Await("the bar to go", func(page Snapshot) bool { return !page.Bool("shown") }); now.Number("available_nano_usd") != 0 {
+			self.app.t.Errorf("%s holds a balance that it doesn't show: %s", self.app.Name, now)
+		}
+	}
+	return len(self.app.world.computeAsked(self.app.t, self.app.NetworkId))
+}
+
 func (self *balance) Close() {
 	self.app.t.Helper()
 	if self.page != nil {
