@@ -15,15 +15,18 @@ import (
 )
 
 func TestJourneyReadsWhatADeletionLosesOnCommunity(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Community, "own_devices") })
 }
 
 func TestJourneyReadsWhatADeletionLosesOnPro(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Pro, "hosted") })
 }
 
 // The page, and the person leaves it without a yes: nothing is deleted.
 func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
+	t.Parallel()
 	app.SignUp()
 	if plan != Community {
 		app.Pay(plan)
@@ -49,7 +52,9 @@ func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
 }
 
 func TestJourneyDeletesTheAccount(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		site := "gone-" + app.NetworkId[:8] + ".example"
