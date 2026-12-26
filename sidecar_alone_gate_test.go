@@ -103,7 +103,7 @@ type testAlonePhone struct {
 	local *Sidecar
 }
 
-// A phone whose network stands, its approval key registered and past its first wait.
+// A phone whose network stands, its approval key registered.
 func newTestAlonePhone(t *testing.T) *testAlonePhone {
 	t.Helper()
 	phone := newTestAlonePhoneWithoutKey(t)
@@ -280,7 +280,7 @@ func (self *testAlonePhone) awaitStanding() {
 	})
 }
 
-// Settings > Privacy, this device's approval key: made, and past the wait of a member's first.
+// Settings > Privacy, this device's approval key: made, and good from that moment on.
 func (self *testAlonePhone) registerKey() {
 	self.t.Helper()
 	keys := self.local.OpenPresenceKeyViewController(self.deviceApi)
@@ -299,7 +299,6 @@ func (self *testAlonePhone) registerKey() {
 	if snapshot := keys.GetSnapshot(); snapshot.StateId != SidecarPresenceKeyOk {
 		self.t.Fatalf("the page right after the key was added: %+v", snapshot)
 	}
-	self.clock.pass(11 * time.Minute)
 }
 
 // Settings > Approvals: the request, and the person's answer to it on this phone.
