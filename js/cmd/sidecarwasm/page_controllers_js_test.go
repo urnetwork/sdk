@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -74,6 +73,7 @@ type testPageControllers struct {
 	isAdmitted, isEnrolled, isDeleted bool
 	opened                            []*testPageController
 	posted                            []string
+	framedOwners                      int
 }
 
 func newTestPageControllers(t *testing.T) *testPageControllers {
@@ -84,8 +84,8 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	}
 	counter := pageControllerOpener{
 		params:  pageControllerParams{{"name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{"add": {{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}},
-		frame:   map[string]pageControllerParams{"tell": {{"times", pageControllerArgInteger}}},
+		actions: pageControllerActions{{"add", pageControllerParams{{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}}},
+		frame:   pageControllerActions{{"tell", pageControllerParams{{"times", pageControllerArgInteger}}}},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			if args.text("name") == "" {
 				return nil
@@ -119,14 +119,20 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	early.beforeAdmission = true
 	last := counter
 	last.afterDeletion = true
-	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last}
+	sheet := counter
+	sheet.frameOnly, sheet.actions = true, nil
+	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last, "sheet": &sheet}
 	self.pageControllers = newPageControllers(t.Context(), openers, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isAdmitted
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isEnrolled
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isDeleted
-	}, func(ctx context.Context) *sdk.Sidecar {
+	}, func(ctx context.Context, framed bool) *sdk.Sidecar {
+		if framed {
+			self.framedOwners += 1
+			return sdk.NewSidecarOfPageFrame(ctx, nil)
+		}
 		return sdk.NewSidecarOfPage(ctx, nil)
 	}, func(change []byte) { self.posted = append(self.posted, string(change)) })
 	t.Cleanup(self.pageControllers.Close)
@@ -497,7 +503,8 @@ func TestPageControllersSessionThreadReadsTheWorkersCore(t *testing.T) {
 	}
 }
 
-// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
+// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses. The file
+// screen alone says no there: it is of the member whom the browser is enrolled as.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
 	for name, opener := range pageControllerOpeners {
 		for _, text := range []string{"", sidecar.NewId().String()} {
@@ -509,7 +516,21 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 				args[param.name] = values[param.kind]
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
+			if opener.frameOnly {
+				if opener.open(t.Context(), owner, args) != nil {
+					t.Fatalf("%s opens for ur.io's page", name)
+				}
+				owner.Close()
+				owner = sdk.NewSidecarOfPageFrame(t.Context(), nil)
+			}
 			calls := opener.open(t.Context(), owner, args)
+			if name == "fileEditor" {
+				if calls != nil {
+					t.Fatalf("%s opens for nobody", name)
+				}
+				owner.Close()
+				continue
+			}
 			if calls == nil && text == "" {
 				owner.Close()
 				continue
@@ -529,24 +550,52 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 }
 
 // What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
-// an export and the wait for an approver open before the admission, and only the erase after a deletion.
+// an export, which the person can stop and take off this browser again, asking to be let in with the wait for an
+// approver, and what a page that is too old says open before the admission, and only the erase after a deletion. After
+// the admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar
+// (B18) and a link to a file (decision 1433).
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
 		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
-		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+		"storageRestore": {{"goOn", "restore"}, {"cancel", "check", "giveUp", "refresh"}},
+		"teamAsk":        {nil, {"ask", "refresh", "setInvite"}},
+		"update":         {nil, {"refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
 	}
+	names := func(actions pageControllerActions) []string {
+		var names []string // nil for none
+		for _, action := range actions {
+			names = append(names, action.name)
+		}
+		slices.Sort(names)
+		return names
+	}
+	// what else the frame's sheets alone ask of a controller that the page has open
+	framed := map[string][]string{
+		"calendars": {"enter"},
+		"fileLinks": {"getMadeLink", "openLink"},
+		// what the person types for an agent
+		"humanInput": {"decline", "enter"},
+		// an invite's code (decision 1434)
+		"networkShares": {"inviteCode", "look"},
+		"publishName":   {"getNameLink"},
+	}
 	for name, opener := range pageControllerOpeners {
-		frame := slices.Sorted(maps.Keys(opener.frame))
+		frame := names(opener.frame)
 		want, opensEarly := early[name]
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
-			connect.AssertEqual(t, len(frame), 0)
+			if opener.frameOnly {
+				// the key origin's own, of which the page has nothing
+				connect.AssertEqual(t, len(opener.actions), 0)
+				continue
+			}
+			connect.AssertEqual(t, frame, slices.Sorted(slices.Values(framed[name])))
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])
-		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), want[1])
+		connect.AssertEqual(t, names(opener.actions), want[1])
 	}
 }
 
@@ -693,5 +742,54 @@ func TestPageControllersHarnessThread(t *testing.T) {
 			t.Fatalf("the harness was asked %q", harnesses.said())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A controller of the frame's own sheet opens by the frame's operation alone, from a Sidecar of its own, and has no
+// action of the page's. It ends with the admission, as every other.
+func TestPageControllersOfTheFramesOwnSheet(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	if _, code := controllers.ask(t, `"op":"view_open","controller":"sheet","args":{"name":"n"}`); code != "invalid" {
+		t.Fatalf("the page opened it: %q", code)
+	}
+	for _, name := range []string{"counter", "early", "last"} {
+		if _, code := controllers.ask(t, `"op":"view_frame_open","controller":"`+name+`","args":{"name":"n"}`); code != "invalid" {
+			t.Fatalf("the frame opened the page's %s: %q", name, code)
+		}
+	}
+	controllers.ask(t, `"op":"view_open","controller":"counter","args":{"name":"n"}`)
+	view, code := controllers.ask(t, `"op":"view_frame_open","controller":"sheet","args":{"name":"n"}`)
+	if code != "" || controllers.framedOwners != 1 {
+		t.Fatalf("the frame's open: %q, %d owners", code, controllers.framedOwners)
+	}
+	id := view["id"].(string)
+	if _, code := controllers.ask(t, `"op":"view_act","view":"`+id+`","controller":"sheet","action":"tell","args":{"times":2}`); code != "invalid" {
+		t.Errorf("the page's act: %q", code)
+	}
+	if view, code := controllers.ask(t, `"op":"view_frame","view":"`+id+`","controller":"sheet","action":"tell","args":{"times":2}`); code != "" || view["value"] == nil {
+		t.Errorf("the frame's act: %q %v", code, view)
+	}
+	controllers.isAdmitted = false
+	if _, code := controllers.ask(t, `"op":"view_read","view":"`+id+`"`); code != "unavailable" {
+		t.Errorf("read once the browser is let in no more: %q", code)
+	}
+	if calls := controllers.opened[len(controllers.opened)-1].calls; !slices.Contains(calls, "close") {
+		t.Errorf("it stayed open: %v", calls)
+	}
+}
+
+// Automatic approvals are turned on in the frame's own sheet alone: the page has no action for it, and can't open the
+// sheet's controller.
+func TestPageControllersTurnApprovalsOnInTheFrameAlone(t *testing.T) {
+	page, sheet := pageControllerOpeners["autoApprovals"], pageControllerOpeners["autoApprovalsSheet"]
+	if _, has := page.actions.params("turnOn"); has || page.frame != nil || page.frameOnly {
+		t.Fatalf("the page's own: %v, the frame's %v", page.actions, page.frame)
+	}
+	names := []string{}
+	for _, action := range sheet.frame {
+		names = append(names, action.name)
+	}
+	if slices.Sort(names); !sheet.frameOnly || len(sheet.actions) != 0 || !slices.Equal(names, []string{"refresh", "setMode", "turnOn"}) {
+		t.Fatalf("the sheet's: %v, the page's %v", names, sheet.actions)
 	}
 }

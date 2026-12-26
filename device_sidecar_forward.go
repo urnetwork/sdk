@@ -27,6 +27,8 @@
 //	           shares, before the role shows the lapse or the Forwarder raises forward_client_lapsed, so no status
 //	           reports a lapse while the posture still serves its state (markLapsed), and holds it pending until a new
 //	           hand-off
+//	names      nameZones hands the zones the private names answer under (§12.9), which F may not read at api
+//	           (device_sidecar_forward_names.go)
 //	witness    witness(networkId, pin, fork) hands the app's witnessed pin to the Forwarder, which follows to it and
 //	           raises head_alarm on a pin off its chain; a fork holds the posture pending until a later witness clears it
 //	alarms     the Forwarder's bridge_alarm stands in the role's status and its head_alarm, the newest, with its two
@@ -300,6 +302,7 @@ func (self *deviceLocalForwardingHost) postureStore(role *deviceLocalForwarding)
 	// the role's links sign by its Forwarder and read their targets' bindings through F (device_sidecar_host.go)
 	bridgeSettings.LinkSign = role.signWindowDelegation
 	bridgeSettings.LinkTargetKey = role.targetBinding
+	bridgeSettings.WaitingNameZones = role.waitingNameZones
 	if err := role.openStore(false); err != nil {
 		self.log.Infof("[forward]%s the forwarding store stays closed: %v\n", role.networkId, err)
 		return &failedPostureStore{err: err}, &bridgeSettings
@@ -718,6 +721,12 @@ type deviceLocalForwarding struct {
 	linkCtx     context.Context
 	cancelLinks context.CancelFunc
 
+	// one hand-over of the private names' zones or one start of a Forwarder at a time (device_sidecar_forward_names.go);
+	// taken before stateLock
+	nameZonesLock sync.Mutex
+	// the zones held, read from the store as it opens and then as each hand-over brings them, nil for none
+	heldNameZones atomic.Pointer[sidecar.BridgeNameZones]
+
 	stateLock sync.Mutex
 	// the sealed store and the Forwarder's view of it, nil until the root key reads Present
 	sealed         sidecardevice.PostureStore
@@ -778,6 +787,7 @@ func (self *deviceLocalForwarding) openStore(create bool) error {
 	}
 	self.sealed = sealed
 	self.forwarderStore = forwarderStore
+	self.heldNameZones.Store(self.keptNameZones(sealed))
 	return nil
 }
 
@@ -809,7 +819,20 @@ func (self *deviceLocalForwarding) readSetup() (*bridge.ForwardingHandOff, error
 	if sealed == nil {
 		return nil, errors.New("the forwarding store is closed")
 	}
-	reader, err := sealed.Open(deviceForwardSetupName)
+	data, err := deviceForwardReadRecord(sealed, deviceForwardSetupName)
+	if data == nil || err != nil {
+		return nil, err
+	}
+	setup := &bridge.ForwardingHandOff{}
+	if err := proto.Unmarshal(data, setup); err != nil {
+		return nil, err
+	}
+	return setup, nil
+}
+
+// The record the sealed store keeps under name, nil for none.
+func deviceForwardReadRecord(sealed sidecardevice.PostureStore, name string) ([]byte, error) {
+	reader, err := sealed.Open(name)
 	if errors.Is(err, sidecardevice.ErrPostureStoreAbsent) {
 		return nil, nil
 	}
@@ -817,15 +840,11 @@ func (self *deviceLocalForwarding) readSetup() (*bridge.ForwardingHandOff, error
 		return nil, err
 	}
 	defer reader.Close()
-	data := bytes.Buffer{}
+	data := bytes.NewBuffer([]byte{})
 	if _, err := data.ReadFrom(reader); err != nil {
 		return nil, err
 	}
-	setup := &bridge.ForwardingHandOff{}
-	if err := proto.Unmarshal(data.Bytes(), setup); err != nil {
-		return nil, err
-	}
-	return setup, nil
+	return data.Bytes(), nil
 }
 
 // Stops the running Forwarder and its loops, then runs a new one on the kept hand-off and token over deps: what a
@@ -924,6 +943,9 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	if err != nil {
 		return err
 	}
+	// held until the Forwarder is the role's, so no hand-over falls between the read of what is kept and it
+	self.nameZonesLock.Lock()
+	defer self.nameZonesLock.Unlock()
 	forwarder, err := sidecar.NewForwarder(deps.ctx, &sidecar.ForwarderArgs{
 		NetworkId:     sidecar.Id(self.networkId),
 		SidecarId:     sidecarId,
@@ -939,6 +961,7 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		Store:         self.forwarderStore,
 		Keys:          self.keys,
 		Sink:          self.sink,
+		NameZones:     self.heldNameZones.Load(),
 		Emit: func(event sidecar.SidecarEvent) {
 			self.forwarderEvent(event, deps.statusChanged)
 		},

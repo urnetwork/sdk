@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 type testAutoApprovalsSource struct {
@@ -234,6 +235,30 @@ func TestSidecarAutoApprovalsViewAnUncertainSave(t *testing.T) {
 		connect.AssertEqual(t, snapshot.ModeId, SidecarAutoApprovalAuto)
 		connect.AssertEqual(t, snapshot.CanChange, true)
 	})
+}
+
+// The notice that a source gives as its error is the one shown. Any other error of a save stays uncertain, the apps' own
+// unlock's too.
+func TestSidecarAutoApprovalsViewSaysWhatItsSourceSays(t *testing.T) {
+	for _, test := range []struct {
+		err      error
+		noticeId string
+	}{
+		{err: sidecarAutoApprovalsNotice("not_confirmed"), noticeId: "not_confirmed"},
+		{err: fmt.Errorf("a save: %w", sidecarAutoApprovalsNotice("not_confirmed")), noticeId: "not_confirmed"},
+		{err: sidecar.ErrSidecarActPresence, noticeId: SidecarAutoApprovalsNoticeCheck},
+	} {
+		source := testAutoSource(SidecarAutoApprovalAsk, true)
+		source.saveErr = test.err
+		testAutoApprovalsShown(t, source, nil, func(t *testing.T, vc *SidecarAutoApprovalsViewController, settled func() *SidecarAutoApprovalsSnapshot) {
+			vc.SetMode(SidecarAutoApprovalAuto)
+			vc.Save(settled().Review.Version)
+			snapshot := settled()
+			connect.AssertEqual(t, snapshot.NoticeId, test.noticeId)
+			connect.AssertEqual(t, snapshot.ModeId, SidecarAutoApprovalAsk)
+			connect.AssertEqual(t, snapshot.Review == nil, true)
+		})
+	}
 }
 
 func TestSidecarAutoApprovalsViewDropsEverythingOnceThePersonLeft(t *testing.T) {

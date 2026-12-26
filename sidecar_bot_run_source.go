@@ -131,9 +131,9 @@ func (self *sidecarBotRunHarnessSource) follow(ctx context.Context, watch *sidec
 	}
 	if agents := self.owner.Agents(); agents != nil {
 		// one that isn't enrolled tells nothing, and the harness' own events still come
-		if sub, err := agents.AddListener(&sidecarBotRunAgentsListener{changed: watch.activity}); err == nil {
-			subs = append(subs, sub)
-		}
+		subs = append(subs, sidecarListenStarted(ctx, func() (Sub, error) {
+			return agents.AddListener(&sidecarBotRunAgentsListener{changed: watch.activity})
+		}, watch.activity))
 	}
 	if compute := self.owner.Compute(); compute != nil {
 		subs = append(subs, compute.AddListener(&sidecarBotRunComputeListener{changed: watch.balance}))

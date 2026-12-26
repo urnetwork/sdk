@@ -91,6 +91,7 @@ const (
 	SidecarApprovalNoteSupportReaders       = "support_readers"
 	SidecarApprovalNoteSupportReadersPerson = "support_readers_person"
 	SidecarApprovalNoteSupportReadersTriage = "support_readers_triage"
+	SidecarApprovalNoteSupportReadersOwn    = "support_readers_own"
 	// an import's network, and what it can read
 	SidecarApprovalNoteImportOffline    = "import_offline"
 	SidecarApprovalNoteImportOnline     = "import_online"

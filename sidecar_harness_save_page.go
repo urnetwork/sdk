@@ -12,12 +12,31 @@ import (
 	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
-// Asks on the screen that saved: closing it ends the question, and nothing is saved.
+type sidecarFramePresenceKey struct{}
+
+// nil inside for a sheet that has no key: it asks nobody, and not the page in its place
+type sidecarFramePresence struct{ presence SidecarPagePresence }
+
+// ctx for an act of the key origin's own sheet: the core has one way to ask, which is the page's, and what such an act
+// saves is asked through presence, beside the sheet's words.
+func withSidecarFramePresence(ctx context.Context, presence SidecarPagePresence) context.Context {
+	return context.WithValue(ctx, sidecarFramePresenceKey{}, &sidecarFramePresence{presence: presence})
+}
+
+// Asks on the screen that saved: closing it ends the question, and nothing is saved. What turns automatic approvals on is
+// asked for by the key origin's own sheet alone, whose words the page can't change.
 func (self *Sidecar) pageSavePresence(ctx context.Context, step *sidecar.HarnessSaveStep) sidecar.SidecarPresenceCheck {
 	if asked, _ := ctx.Value(sidecarSaveAskedKey{}).(*bool); asked != nil {
 		*asked = true
 	}
+	framed, _ := ctx.Value(sidecarFramePresenceKey{}).(*sidecarFramePresence)
+	if step.Save == sidecar.HarnessSaveApprovals && framed == nil {
+		return nil
+	}
 	presence := self.pagePresence()
+	if framed != nil {
+		presence = framed.presence
+	}
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
 		if presence == nil || !presence.Held() {
 			return nil, errSidecarPresenceNoSigner

@@ -95,14 +95,16 @@ func TestSidecarSocketsListenRoutesTlsNamesToTheFront(t *testing.T) {
 	}
 }
 
-// certs' audience follows the space as the services do, an env's prefix and port kept, as an origin with no path.
-func TestSidecarCertsResourceFollowsTheSpace(t *testing.T) {
+// certs' audience and the compute broker follow the space as the services do, an env's prefix and port kept, as origins
+// with no path.
+func TestSidecarServiceOriginsFollowTheSpace(t *testing.T) {
 	for _, c := range []struct {
-		apiUrl string
-		want   string
+		apiUrl  string
+		want    string
+		compute string
 	}{
-		{apiUrl: "https://api.sdktest.example", want: "https://certs.sdktest.example"},
-		{apiUrl: "https://test-api.sdktest.example:8443/v1", want: "https://test-certs.sdktest.example:8443"},
+		{apiUrl: "https://api.sdktest.example", want: "https://certs.sdktest.example", compute: "https://compute.sdktest.example"},
+		{apiUrl: "https://test-api.sdktest.example:8443/v1", want: "https://test-certs.sdktest.example:8443", compute: "https://test-compute.sdktest.example:8443"},
 	} {
 		settings := sidecar.DefaultSidecarSettings()
 		if err := applySidecarServiceUrls(newTestSidecarSpace(c.apiUrl, "wss://connect.sdktest.example"), settings); err != nil {
@@ -111,8 +113,11 @@ func TestSidecarCertsResourceFollowsTheSpace(t *testing.T) {
 		if settings.Tls.CertsResource != c.want {
 			t.Errorf("%s gave %q", c.apiUrl, settings.Tls.CertsResource)
 		}
+		if settings.Infer.ComputeServiceUrl != c.compute {
+			t.Errorf("%s gave the broker's url %q", c.apiUrl, settings.Infer.ComputeServiceUrl)
+		}
 	}
-	if _, err := sidecarCertsResourceOf("https://sdktest.example", "api"); err == nil {
+	if _, err := sidecarServiceOriginOf("https://sdktest.example", "api", sidecarCertsLabel); err == nil {
 		t.Error("an api url with no api label")
 	}
 }

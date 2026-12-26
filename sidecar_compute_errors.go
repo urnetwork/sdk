@@ -63,6 +63,19 @@ const (
 	// after a charge: the store's proof was not accepted. Support can look it up
 	SidecarComputeErrorPaidNotAccepted = "paid_not_accepted"
 
+	// nothing of the credit goes back to a card: it was spent, or its days to ask
+	// are over
+	SidecarComputeErrorNotRefundable = "not_refundable"
+	// only an Owner or a Billing admin gives a credit back
+	SidecarComputeErrorMayNotRefund = "may_not_refund"
+
+	// pay as you go is not turned on while an invoice of it is unpaid
+	SidecarComputeErrorInvoiceUnpaid = "invoice_unpaid"
+	// the service takes this from a recent sign-in alone: signing in again helps
+	SidecarComputeErrorSignInAgain = "sign_in_again"
+	// no card paid for anything yet, so the card company has no page for it
+	SidecarComputeErrorNoCustomer = "no_customer"
+
 	// T67: the enclave's terms are not the ones chosen
 	SidecarComputeErrorTermsChanged = "terms_changed"
 	// the enclave's privacy tier is off, by the person or their network
@@ -81,7 +94,8 @@ func sidecarComputeErrorIdOf(code string) string {
 	case "may_not_buy", "role_required", "credential_refused":
 		return SidecarComputeErrorMayNotBuy
 	case SidecarComputeErrorSalesClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
-		SidecarComputeErrorBusy, SidecarComputeErrorGuest:
+		SidecarComputeErrorBusy, SidecarComputeErrorGuest, SidecarComputeErrorInvoiceUnpaid,
+		SidecarComputeErrorSignInAgain:
 		return code
 	}
 	return SidecarComputeErrorFailed

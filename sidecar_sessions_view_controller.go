@@ -996,7 +996,7 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 		*sidecarSessionsRead
 		listed *sidecarSessionRuns
 	}
-	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (answer, error) {
+	sidecarViewAskShown(self.sidecarView, &self.reads, func(ctx context.Context) (answer, error) {
 		read, err := self.source.read(ctx)
 		if err != nil {
 			return answer{}, err
@@ -1041,7 +1041,7 @@ func (self *SidecarSessionsViewController) readSessions(asked bool) {
 // Asks the member's other harnesses for the sessions open there. The rows are shown before they answer, and stay as the
 // record has them where they do not.
 func (self *SidecarSessionsViewController) readElsewhere() {
-	sidecarViewAsk(self.sidecarView, &self.elsewhereReads, self.source.elsewhere, func(elsewhere []sidecarSessionElsewhere, err error) {
+	sidecarViewAskShown(self.sidecarView, &self.elsewhereReads, self.source.elsewhere, func(elsewhere []sidecarSessionElsewhere, err error) {
 		if err != nil {
 			elsewhere = nil
 		}

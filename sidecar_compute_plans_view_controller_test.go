@@ -46,10 +46,19 @@ type testComputePlansSource struct {
 	disclosed   bool
 	launchErr   error
 	launchRuns  bool
+	// what the started one is then, "" for running
+	launchState string
 	launched    any
 	cloudRows   []sidecarComputeCloudOffer
 	// a daemon's source, which compares clouds only when the person asks
 	cloudsAskOnly bool
+
+	// pay as you go's (sidecar_compute_paygo_test.go)
+	paygoMeter   sidecarComputePaygoMeter
+	paygoErr     error
+	paygoSetErr  error
+	paygoDelay   time.Duration
+	paygoChanges []string
 
 	// when set, each read of the plans waits for one value
 	tiersGate chan struct{}
@@ -1433,6 +1442,60 @@ func TestSidecarComputeProofIsReportedAgainAfterARestart(t *testing.T) {
 	})
 }
 
+// A purchase of another network is told at once and stays open in the store, reported
+// again in this run and at the next start, until the server holds it for that network.
+// Only then does the app finish it: finished before, the credit would hang on the
+// store's own notice alone.
+func TestSidecarComputeAnotherNetworksPurchaseStaysOpenUntilHeld(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog())
+		held := false
+		source.reportAnswer = func(report int) (status string, finalize string, err error) {
+			if held {
+				return PurchaseReportStatusWrongNetwork, SidecarComputeFinalizeFinish, nil
+			}
+			return PurchaseReportStatusWrongNetwork, SidecarComputeFinalizeKeep, nil
+		}
+		told := func(holder *testComputePlansHolder) *SidecarComputePlansSnapshot {
+			t.Helper()
+			snapshot := holder.purchase(SidecarComputePurchaseFailed)
+			connect.AssertEqual(t, []string{snapshot.Purchase.MoneyMoved, snapshot.Purchase.ErrorId}, []string{SidecarComputeMoneyYes, SidecarComputeErrorPaidOtherNetwork})
+			return snapshot
+		}
+		first := openTestComputePlans(ownerCtx, t, ClientDistributionAppStore, source)
+		first.vc.ReportPurchase(nil, "app_store", "proof-1", "compute.pro.monthly", "{}")
+		connect.AssertEqual(t, told(first).Handoffs.Len(), 0)
+		purchaseId := first.vc.GetSnapshot().Purchase.PurchaseId
+		// at once, then after 1 s, 5 s, 30 s, 5, 10, 20 and 40 min, and from there each hour
+		for _, step := range []struct {
+			wait     time.Duration
+			reported int
+		}{{wait: 37 * time.Second, reported: 4}, {wait: 36 * time.Minute, reported: 7}, {wait: 40 * time.Minute, reported: 8}, {wait: 10 * time.Hour, reported: 18}} {
+			time.Sleep(step.wait)
+			synctest.Wait()
+			if reported := len(source.reported); reported != step.reported {
+				t.Fatalf("%s later: reported %d times, want %d", step.wait, reported, step.reported)
+			}
+		}
+		// told once, and still open
+		snapshot := told(first)
+		connect.AssertEqual(t, []any{snapshot.Handoffs.Len(), snapshot.Purchase.PurchaseId}, []any{0, purchaseId})
+		first.vc.Close()
+
+		second := openTestComputePlans(ownerCtx, t, ClientDistributionAppStore, source)
+		second.vc.ReportPurchase(nil, "app_store", "proof-1", "compute.pro.monthly", "{}")
+		connect.AssertEqual(t, told(second).Handoffs.Len(), 0)
+		source.set(func(source *testComputePlansSource) { held = true })
+		time.Sleep(time.Minute)
+		connect.AssertEqual(t, second.take(SidecarComputeHandoffFinish).ProofId, "proof-1")
+		told(second)
+		reported := len(source.reported)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		connect.AssertEqual(t, len(source.reported), reported)
+	})
+}
+
 // The store's own sheet can stop the screen. A proof that comes meanwhile, and one
 // whose report was on its way, are reported at the next start without the app
 // handing them over once more.
@@ -1597,6 +1660,24 @@ func TestSidecarComputeManageRenewal(t *testing.T) {
 		holder.settle()
 		connect.AssertEqual(t, holder.vc.GetSnapshot().ManageState, SidecarComputeActionFailed)
 		connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseNone)
+	})
+}
+
+// A store's build never opens the card company's page: what a card pays for is
+// managed on ur.io, as Account does it.
+func TestSidecarComputeManageRenewalOfACardByBuild(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for distribution, direct := range testComputeBuilds {
+			source := newTestComputePlansSource(testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe))
+			holder := openTestComputePlans(ownerCtx, t, distribution, source)
+			holder.vc.ManageRenewal(sidecarComputeMarketStripe)
+			sidecarViewSettle()
+			url, asked := SidecarComputeWebSubscriptionUrl, 0
+			if direct {
+				url, asked = "https://billing.example/subscriptions", 1
+			}
+			connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")}, []any{distribution, url, asked})
+		}
 	})
 }
 

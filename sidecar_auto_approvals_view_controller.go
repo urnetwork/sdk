@@ -15,6 +15,7 @@ package sdk
 import (
 	"cmp"
 	"context"
+	"errors"
 	"time"
 )
 
@@ -104,7 +105,8 @@ type SidecarAutoApprovalsSnapshot struct {
 	ModeId string `json:"mode_id"`
 	// the network's policy has the disclosure Automatic needs
 	AutoOffered bool `json:"auto_offered"`
-	// Automatic is turned on in an app: this device shows the setting, and can set it to ask
+	// SetMode doesn't turn Automatic on here: ur.io's key origin does, in a sheet of its own, where AutoOffered says that it
+	// can. This page shows the setting, and can set it to ask
 	AutoElsewhere bool `json:"auto_elsewhere"`
 	// the person acknowledged that disclosure at its version now
 	Acknowledged bool `json:"acknowledged"`
@@ -119,7 +121,8 @@ type SidecarAutoApprovalsSnapshot struct {
 	// a change is being prepared or saved: the mode it is to
 	ChangingToId string `json:"changing_to_id"`
 	Saving       bool   `json:"saving"`
-	// a SidecarAutoApprovalsNotice* value
+	// a SidecarAutoApprovalsNotice* value; in ur.io's own sheet also SidecarSaveNoKey, and SidecarSaveNotConfirmed, after
+	// which nothing was saved
 	NoticeId string `json:"notice_id"`
 
 	// what was approved automatically
@@ -313,10 +316,12 @@ func (self *SidecarAutoApprovalsViewController) SetMode(modeId string) {
 			return self.source.prepare(ctx, modeId)
 		}, func(proposal *sidecarAutoApprovalProposal, err error) {
 			switch {
-			case err != nil || proposal.priorId != priorId || proposal.targetId != modeId:
+			case err != nil:
+				self.readAfter(sidecarAutoApprovalsNoticeOf(err, SidecarAutoApprovalsNoticeChanged))
+			case proposal.priorId != priorId || proposal.targetId != modeId:
 				self.readAfter(SidecarAutoApprovalsNoticeChanged)
 			case modeId == SidecarAutoApprovalAsk:
-				self.save(proposal)
+				self.save(proposal, nil)
 			default:
 				self.change(func(state *sidecarAutoApprovalsViewState) {
 					state.changingToId = ""
@@ -348,11 +353,12 @@ func (self *SidecarAutoApprovalsViewController) Save(reviewVersion int64) {
 		if state.review == nil || state.reviewVersion != reviewVersion || state.saving || !state.review.canSave() {
 			return
 		}
-		self.save(state.review)
+		self.save(state.review, nil)
 	})
 }
 
-func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprovalProposal) {
+// Saves proposal, and tells told, nil for nobody, how it went.
+func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprovalProposal, told func(err error)) {
 	self.change(func(state *sidecarAutoApprovalsViewState) {
 		state.review = nil
 		state.changingToId = proposal.targetId
@@ -361,8 +367,11 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 	sidecarViewSend(self.sidecarView, &self.saves, func(ctx context.Context) (bool, error) {
 		return true, self.source.save(ctx, proposal)
 	}, func(saved bool, err error) {
+		if told != nil {
+			told(err)
+		}
 		if err != nil {
-			self.readAfter(SidecarAutoApprovalsNoticeCheck)
+			self.readAfter(sidecarAutoApprovalsNoticeOf(err, SidecarAutoApprovalsNoticeCheck))
 			return
 		}
 		self.change(func(state *sidecarAutoApprovalsViewState) {
@@ -372,6 +381,22 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 		})
 		self.mode.ask(false)
 	})
+}
+
+// A NoticeId that a source gives as the error of a change that failed.
+type sidecarAutoApprovalsNotice string
+
+func (self sidecarAutoApprovalsNotice) Error() string {
+	return "the change to automatic approvals ended with " + string(self)
+}
+
+// The source's own notice for err, or else noticeId.
+func sidecarAutoApprovalsNoticeOf(err error, noticeId string) string {
+	var own sidecarAutoApprovalsNotice
+	if errors.As(err, &own) {
+		return string(own)
+	}
+	return noticeId
 }
 
 // Reads the mode again after a change that did not go as asked. What was shown

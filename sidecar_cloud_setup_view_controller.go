@@ -314,12 +314,14 @@ func (self *sidecarCloudSetupViewState) refused(err error) {
 }
 
 // What a machine of the choices does for the network. One that holds the store
-// receives its mail; where another holds it, mail stays there.
+// receives its mail; where another holds it, mail stays there. An enclave gets no
+// mail while the core refuses it (sidecar.ErrIndexerEnclaveMail): the network's
+// mail stays where it is.
 func (self *sidecarCloudSetupViewState) services() []string {
 	switch {
 	case self.choice.KindId == SidecarCloudKindAgentsEnclave:
 		return nil
-	case self.unhosted && !self.choice.StoreOn:
+	case self.unhosted && !self.choice.StoreOn || self.choice.KindId == SidecarCloudKindIndexerEnclave:
 		return []string{"mirror", "search"}
 	}
 	return []string{"mail", "mirror", "search"}
@@ -519,7 +521,7 @@ func (self *SidecarCloudSetupViewController) askPrice(settle bool) {
 // A refusal as a read's error, with the app's words for it.
 func sidecarCloudReadErr(err error) error {
 	if refusal, ok := err.(*sidecarCloudRefusal); ok {
-		if refusal.id == SidecarCloudErrorNotOffered {
+		if refusal.id == SidecarCloudErrorNotOffered || refusal.id == SidecarCloudErrorNotReleased {
 			return &sidecarReadError{state: SidecarReadUnavailable, id: refusal.id}
 		}
 		return &sidecarReadError{id: refusal.id}

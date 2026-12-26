@@ -37,10 +37,15 @@ func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnections
 	return newSidecarConnectionsViewController(
 		self.Support().ctx(),
 		member,
-		&sidecarConnectionsCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
+		self.connectionsSourceOf(member),
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
+}
+
+// The connected services of member.
+func (self *Sidecar) connectionsSourceOf(member sidecarViewMember) sidecarConnectionsViewSource {
+	return &sidecarConnectionsCoreSource{owner: self, memberId: sidecarViewMemberId(member)}
 }
 
 // One connection method of the daemon: its answer, or its refusal as the error.
@@ -99,6 +104,62 @@ func (self *sidecarConnectionsCoreSource) services(ctx context.Context) ([]*Side
 		return nil, sidecarConnectionsReadErr(err)
 	}
 	return sidecarConnectServicesOf(listed), nil
+}
+
+// What removed devices could still sign in to. A daemon from before it lists
+// nothing, which is not known and so not empty.
+func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	var views []*sidecar.ConnectionReplaceView
+	var err error
+	switch core, remote := self.viewBackends(); {
+	case core != nil:
+		views, err = core.ConnectionReplaceViews(ctx)
+	case remote != nil:
+		views, err = sidecarConnectionsCall[[]*sidecar.ConnectionReplaceView](ctx, remote, sidecar.DaemonMethodConnectionsReplaceLs, false, func(network string) any {
+			return &sidecar.DaemonConnectionsParams{Network: network}
+		})
+		if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
+			err = errSidecarViewUnavailable
+		}
+	default:
+		err = errSidecarViewUnavailable
+	}
+	if err != nil {
+		return nil, sidecarConnectionsReadErr(err)
+	}
+	return sidecarConnectionReplacesOf(views), nil
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsCoreSource) replaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return self.owner.connectionReplaces(ctx)
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsCoreSource) followReplaces(ctx context.Context, changed func()) {
+	context.AfterFunc(ctx, self.owner.AddEventListener(sidecarReplacesHears(changed)).Close)
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsCoreSource) dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error) {
+	repoId, err := sidecar.ParseId(key)
+	if err != nil {
+		return nil, err
+	}
+	switch core, remote := self.owner.viewBackends(); {
+	case core != nil:
+		err = core.DismissConnectionReplace(ctx, sidecar.SidecarActConfirmed, repoId)
+	case remote != nil:
+		_, err = sidecarConnectionsCall[struct{}](ctx, remote, sidecar.DaemonMethodConnectionsReplaceDismiss, true, func(network string) any {
+			return &sidecar.DaemonConnectionReplaceDismissParams{Network: network, RepoId: repoId}
+		})
+	default:
+		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeUnavailable}, nil
+	}
+	if err != nil {
+		return sidecarConnectionRefused(err)
+	}
+	return &sidecarConnectionEnd{}, nil
 }
 
 // The services with their disclosures' words, over a daemon; from one that has no
@@ -176,6 +237,8 @@ func (self *sidecarConnectionsCoreSource) signInRemote(ctx context.Context, remo
 		if method != sidecar.DaemonNotifyConnectionsConnectBrowser {
 			return
 		}
+		// a page to sign in again on comes once the old sign-ins have ended
+		ask.oldEnded.Store(ask.endsOld())
 		page := &sidecar.DaemonConnectionBrowser{}
 		if json.Unmarshal(params, page) != nil || !sidecarPageAddress(page.Url) || paged.Load() {
 			// not a page to send anybody to: the sign-in ends here
@@ -225,6 +288,9 @@ func (self *sidecarConnectionsCoreSource) signInWith(ctx context.Context, core *
 	} else if args.RepoId, err = sidecar.ParseId(ask.key); err != nil {
 		return nil, err
 	}
+	if args.Purpose == sidecar.ConnectPurposeReplace {
+		return self.replaceWith(ctx, core, host, ask, args)
+	}
 	flow, err := connector.Begin(ctx, args)
 	if err != nil {
 		if errors.Is(err, sidecar.ErrConnectRefused) {
@@ -235,6 +301,35 @@ func (self *sidecarConnectionsCoreSource) signInWith(ctx context.Context, core *
 		return nil, err
 	}
 	connected, err := sidecarConnectRun(ctx, flow, host, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarConnectionEnd{featuresOff: len(connected.FeaturesOff) != 0}, nil
+}
+
+// Ends the old sign-ins of ask's connection on core and signs in again, on an
+// Android phone's Google connection by its account picker.
+func (self *sidecarConnectionsCoreSource) replaceWith(ctx context.Context, core *sidecar.Sidecar, host SidecarConnectHost, ask *sidecarSignInAsk, args *sidecar.ConnectArgs) (*sidecarConnectionEnd, error) {
+	replace, err := core.ConnectionReplace()
+	if err != nil {
+		return nil, err
+	}
+	replaceArgs := &sidecar.ConnectionReplaceArgs{Origin: args.Origin, RepoId: args.RepoId, AndroidScheme: args.AndroidScheme}
+	if self.memberId != (sidecar.Id{}) {
+		replaceArgs.MemberId = &self.memberId
+	}
+	replacing, err := replace.Begin(ctx, replaceArgs)
+	if err != nil {
+		return nil, err
+	}
+	ask.oldEnded.Store(ask.endsOld())
+	if replacing.Flow == nil {
+		if !replacing.Usable {
+			return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
+		}
+		return &sidecarConnectionEnd{}, nil
+	}
+	connected, err := sidecarConnectRun(ctx, replacing.Flow, host, nil)
 	if err != nil {
 		return nil, err
 	}

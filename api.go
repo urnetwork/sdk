@@ -23,6 +23,8 @@ type Api struct {
 	credentialPersistenceError error
 	networkSessionsListeners   *connect.CallbackList[NetworkSessionsChangeListener]
 	clientInfo                 connect.ClientInfo
+	// when the compute balance is worth another read (api_balance_news.go)
+	balanceNews *apiBalanceNews
 	// the device's zone and languages the api sends with sign-up, sign-in
 	// and auth-client (api_mail_locale.go); guarded by mutex
 	mailTimeZone                   string
@@ -32,6 +34,9 @@ type Api struct {
 	cancel                         context.CancelFunc
 
 	clientStrategy *connect.ClientStrategy
+
+	// what the last refused sign-in gave (api_team_sign_in.go); guarded by mutex
+	teamRepair *TeamRepair
 
 	apiUrl string
 	// the host of the links that open the apps, "" for an Api of no network
@@ -248,6 +253,7 @@ func newApi(
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
+		balanceNews:                     newApiBalanceNews(),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
@@ -732,7 +738,8 @@ type AuthLoginResult struct {
 type AuthLoginResultError struct {
 	SuggestedUserAuth string `json:"suggested_user_auth,omitempty"`
 	// WalletAuthErrorCodeSignatureMismatch (with `ResultErrors`),
-	// SessionErrorCodeLimitReached (api_session_limit.go), else ""
+	// SessionErrorCodeLimitReached (api_session_limit.go),
+	// TeamSsoRequiredErrorCode (api_team_sign_in.go), else ""
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
 }
@@ -764,7 +771,7 @@ func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback)
 			self.ctx,
 			// the key sits under the refusal reader, so it sees the
 			// transport's own outcome
-			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login", self.apiUrl),
 			authLogin,
 			self.GetByJwt(),
@@ -885,7 +892,7 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 	runAsyncApiRequest[*AuthLoginWithPasswordResult](callback, func(callback connect.ApiCallback[*AuthLoginWithPasswordResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 			authLoginWithPassword,
 			self.GetByJwt(),
@@ -903,7 +910,7 @@ func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args 
 	args = self.authLoginWithPasswordArgsWithMailLocale(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+		self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 		fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -940,7 +947,7 @@ func (self *Api) AuthVerify(authVerify *AuthVerifyArgs, callback AuthVerifyCallb
 	runAsyncApiRequest[*AuthVerifyResult](callback, func(callback connect.ApiCallback[*AuthVerifyResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+			self.ownSignInHttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/verify", self.apiUrl),
 			authVerify,
 			self.GetByJwt(),
@@ -2430,6 +2437,10 @@ type SubscriptionBalanceResult struct {
 	// PaidWithoutSignIn - the network has no login method and holds something
 	// it paid for, so it is asked to add one.
 	PaidWithoutSignIn bool `json:"paid_without_sign_in,omitempty"`
+	// Team - the network is a Team, whose own plan takes the place of Pro:
+	// nothing offers it Pro (SubscriptionStateTracker.CanBuyPro). False from an
+	// older server.
+	Team bool `json:"team,omitempty"`
 
 	// ----- the onboarding plan fields (onboarding_api.go) -----
 	// PriceTier is the caller's regional price tier (an estimate unless the
@@ -4801,6 +4812,11 @@ type VerifyStorePurchaseResult struct {
 	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
 	// other answer, from the other verify endpoints, and from an older server.
 	InvoiceId string `json:"invoice_id,omitempty"`
+	// Beside wrong_network, for a compute or a Team purchase: the network it
+	// belongs to was credited for it, so the app can finish with the store.
+	// False while only the store knows of the payment, on every other answer,
+	// and from an older server.
+	Held bool `json:"held,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0

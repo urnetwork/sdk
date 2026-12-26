@@ -47,16 +47,19 @@ import (
 // once the Sidecar has closed, it does nothing.
 func (self *Sidecar) CheckClock() {
 	trace(func() {
-		local := func() *sidecar.Sidecar {
+		local, fileShares := func() (*sidecar.Sidecar, *sidecar.SidecarFileShares) {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
 			if self.closed {
-				return nil
+				return nil, nil
 			}
-			return self.local
+			return self.local, self.fileShares
 		}()
 		if local != nil {
 			local.CheckClock()
+		}
+		if fileShares != nil {
+			fileShares.CheckClock()
 		}
 	})
 }

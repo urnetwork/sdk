@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 package sdk
 
@@ -146,6 +146,17 @@ func (self *sidecarComputeEnclave) restartable() bool {
 
 func (self *sidecarComputeEnclave) running() bool {
 	return self.known() && self.state == sidecarComputeEnclaveRunning
+}
+
+// Whether it runs or is on its way there, by the core's own names of the states.
+// One that failed, was refused, stops or can't be read isn't.
+func (self *sidecarComputeEnclave) starting() bool {
+	switch self.state {
+	case "requested", "creating", "attesting", "provisioned", "joining", sidecarComputeEnclaveRunning:
+		return true
+	default:
+		return false
+	}
 }
 
 // An enclave's month that is set aside.

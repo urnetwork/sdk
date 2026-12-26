@@ -8,8 +8,10 @@ package sdk
 // server's word, which says what is offered; the server decides what is done.
 //
 // What a member device signs or keeps is not here. A removal, an invite and the
-// approval of a waiting device are refused before anything is sent, as is the
-// deletion of the Team, which the role that the config signs is asked for. The
+// approval of a waiting device are refused before anything is sent: a browser
+// that is a device of the Team does the first two in the key origin's own sheet
+// (sidecar_team_sheet_view_controller_page.go). So is the deletion of the Team,
+// which the role that the config signs is asked for. The
 // roles and the access rules are read from the log that a member device
 // verified, so their rows are left out.
 
@@ -314,6 +316,10 @@ func (self *sidecarTeamCoreSource) oneOwner(ctx context.Context) (bool, error) {
 
 func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error) {
 	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
 }
 
 func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {

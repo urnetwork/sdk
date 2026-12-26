@@ -56,6 +56,8 @@
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
 //	                          Owner's; the state names the IdP from here on in this session, never its secret
+//	SetIdpSecret(json), RemoveIdp(json), SetSsoRequired(json), ReadmitMembers(json)
+//	                          the changes of a connected IdP (sidecar_team_idp_changes.go)
 //	SetScimToken(json)        {"remove"}: POST /network/scim-token (TM8), a new SCIM bearer shown once with the URL the
 //	                          IdP calls, or SCIM turned off; the Owner's
 //	ScimChanges(json)         {"after"}: a page of the team's queued SCIM changes after that change_id
@@ -85,21 +87,8 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The server's refusal of a member-remove for a member it does not hold, as server's model.ErrNetworkMemberNotFound
-// and ur admin members remove name it: denied already, by an earlier removal or SCIM, so the signature is what is owed.
-const sidecarTeamNoSuchMemberMessage = "No such member of the team."
-
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
-
-// The error object a route's answer may carry: a code where the route names one, and its message.
-type sidecarTeamRouteError struct {
-	Code    string `json:"code,omitempty"`
-	Message string `json:"message"`
-	// member-remove's alone, of a removal that waits
-	CanSuspend        bool  `json:"can_suspend,omitempty"`
-	UnsignedMemberIds []*Id `json:"unsigned_member_ids,omitempty"`
-}
 
 // What every answer gives the action runner.
 type sidecarTeamAnswer interface {

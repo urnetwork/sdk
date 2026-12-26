@@ -185,6 +185,43 @@ func (self *sidecarPageFiles) take(name string) ([]byte, error) {
 	return file.data, nil
 }
 
+// Opens a picked file for whoever copies it on. It is theirs alone from then on, and
+// goes as they close it.
+func (self *sidecarPageFiles) open(name string) (io.ReadCloser, error) {
+	view := self.ofView()
+	input, err := view.read(name)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarPageFileInput{Reader: input, view: view}, nil
+}
+
+type sidecarPageFileInput struct {
+	io.Reader
+	view *sidecarPageViewFiles
+}
+
+func (self *sidecarPageFileInput) Close() error {
+	self.view.close()
+	return nil
+}
+
+// Holds a picked file for what is about to open it: no other takes its room.
+func (self *sidecarPageFiles) claim(name string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.openedWithLock(name)
+}
+
+// Drops a picked file that nothing opened, and that nothing will.
+func (self *sidecarPageFiles) drop(name string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if file := self.files[name]; file != nil && !file.written && file.view == nil {
+		self.dropWithLock(name)
+	}
+}
+
 // Drops every file, and holds no more.
 func (self *sidecarPageFiles) close() {
 	self.stateLock.Lock()
@@ -218,6 +255,42 @@ func (self *sidecarPageViewFiles) read(name string) (io.Reader, error) {
 	file.view = self
 	self.files.openedWithLock(name)
 	return bytes.NewReader(file.data), nil
+}
+
+// The bytes of the picked file of name, which never change, for what outlives this view. release lets go of the file
+// here once they are held there.
+func (self *sidecarPageViewFiles) content(name string) (data []byte, release func(), err error) {
+	if _, err := self.read(name); err != nil {
+		return nil, nil, err
+	}
+	self.files.stateLock.Lock()
+	defer self.files.stateLock.Unlock()
+	file := self.files.files[name]
+	if file == nil {
+		return nil, nil, errSidecarPageFile
+	}
+	return file.data, func() {
+		self.files.stateLock.Lock()
+		defer self.files.stateLock.Unlock()
+		if self.files.files[name] == file {
+			self.files.dropWithLock(name)
+		}
+	}, nil
+}
+
+// Holds data as a file that this view wrote, and answers its name.
+func (self *sidecarPageViewFiles) hold(data []byte) (string, error) {
+	name, err := self.files.reserve(&sidecarPageFile{data: data, byteCount: int64(len(data)), whole: true, written: true, view: self})
+	if err != nil {
+		return "", err
+	}
+	self.files.stateLock.Lock()
+	defer self.files.stateLock.Unlock()
+	if self.closed {
+		self.files.dropWithLock(name)
+		return "", errSidecarPageFile
+	}
+	return name, nil
 }
 
 // Has write fill a new file, and answers its name. Nothing of one that failed is

@@ -1511,6 +1511,13 @@ export interface FeedbackViewController {
    * never free text); a sent feedback clears it, a failed one keeps it.
    */
   setEmailReason(why: string): void;
+  /**
+   * The page's own log for the next feedback: it answers the masked text, which
+   * is what goes, for the person to read first. "" takes it back.
+   */
+  setLog(text: string): string;
+  /** "uploading", then "uploaded", "rate_limited", "failed" or "unconfirmed". */
+  addLogListener(cb: (state: string) => void): Unsubscribe;
   addIsSendingFeedbackListener(cb: (sending: boolean) => void): Unsubscribe;
   /** One result per send, delivered before the sending state returns to false. */
   addFeedbackSendErrorListener(cb: (message: string) => void): Unsubscribe;
