@@ -101,6 +101,8 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 	others := map[string]string{
 		"sidecarComputeApiActError":    server,
 		"sidecarComputeApiReadError":   server,
+		"sidecarComputeBarReadError":   server,
+		"sidecarComputeCreditsError":   server,
 		"sidecarComputePlansActError":  server,
 		"sidecarComputePlansReadError": server,
 		"sidecarComputeReadJson":       server,

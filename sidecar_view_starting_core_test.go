@@ -145,25 +145,26 @@ func TestSidecarViewLoadsWhileItsDaemonStarts(t *testing.T) {
 				return false
 			},
 		}
-		require := func(step string, want string) {
+		require := func(step string, want string, stale string) {
 			t.Helper()
 			time.Sleep(sidecarViewStartInterval + time.Millisecond)
 			synctest.Wait()
-			if state := view.current().read.snapshot().State; state != want {
-				t.Fatalf("%s: it is %s after %d calls", step, state, daemon.calls)
+			if read := view.current().read.snapshot(); read.State != want || read.Stale != stale || read.Refreshing {
+				t.Fatalf("%s: it is %+v after %d calls", step, read, daemon.calls)
 			}
 		}
 		view.Start()
-		require("the daemon starts", SidecarReadLoading)
-		require("the daemon still starts", SidecarReadLoading)
+		require("the daemon starts", SidecarReadLoading, SidecarStaleNone)
+		require("the daemon still starts", SidecarReadLoading, SidecarStaleNone)
 		set(&sidecar.DaemonRpcErrorData{Start: sidecar.DaemonStartWaits})
-		require("its start is held up", SidecarReadFailed)
+		require("its start is held up", SidecarReadFailed, SidecarStaleNone)
 		set(nil)
 		time.Sleep(sidecarViewStartWaitsInterval)
-		require("it stands", SidecarReadContent)
+		require("it stands", SidecarReadContent, SidecarStaleNone)
 		set(&sidecar.DaemonRpcErrorData{Reason: sidecar.RecordVaultWaitingNotReady})
 		view.do(func() { reader.ask(true) })
-		require("an older daemon, or one that stands", SidecarReadFailed)
+		// what is shown stays through a failure
+		require("an older daemon, or one that stands", SidecarReadContent, SidecarStaleRefreshFailed)
 	})
 }
 
