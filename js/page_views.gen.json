@@ -5891,6 +5891,18 @@
   "mailCompose": {
     "params": [],
     "actions": {
+      "attachExpected": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelSend": {
         "params": []
       },
@@ -5918,6 +5930,15 @@
             "kind": "text"
           }
         ]
+      },
+      "expectCopy": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ],
+        "answers": true
       },
       "forward": {
         "params": [
@@ -6935,6 +6956,18 @@
       "refresh": {
         "params": []
       },
+      "saveFile": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "number",
+            "kind": "integer"
+          }
+        ]
+      },
       "searchFiles": {
         "params": [
           {
@@ -7099,6 +7132,13 @@
       "file_byte_count",
       "files_by_kind",
       "file_query",
+      "saved_file",
+      "saved_file.number",
+      "saved_file.name",
+      "saved_file.path",
+      "saved_file.unmarked",
+      "saved_file.error_id",
+      "saved_file.receiver",
       "can_search_files",
       "bar",
       "bar.act",
@@ -16521,7 +16561,28 @@
           }
         ]
       },
+      "addFile": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
+      "attach": {
+        "params": []
+      },
       "clearReply": {
+        "params": []
+      },
+      "closeAttach": {
+        "params": []
+      },
+      "closeBundle": {
         "params": []
       },
       "closeErasure": {
@@ -16575,6 +16636,9 @@
           }
         ]
       },
+      "openAttach": {
+        "params": []
+      },
       "openedNotice": {
         "params": [
           {
@@ -16591,8 +16655,22 @@
           }
         ]
       },
+      "readBundle": {
+        "params": []
+      },
       "refresh": {
         "params": []
+      },
+      "removeBundle": {
+        "params": []
+      },
+      "removeFile": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "replyTo": {
         "params": [
@@ -16656,11 +16734,27 @@
           }
         ]
       },
+      "setBundleChecked": {
+        "params": [
+          {
+            "name": "checked",
+            "kind": "bool"
+          }
+        ]
+      },
       "setDraft": {
         "params": [
           {
             "name": "text",
             "kind": "text"
+          }
+        ]
+      },
+      "setFilesChecked": {
+        "params": [
+          {
+            "name": "checked",
+            "kind": "bool"
           }
         ]
       },

@@ -1750,12 +1750,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailCompose": {
 		params: nil,
 		actions: map[string]pageControllerParams{
+			"attachExpected":   {{"id", pageControllerArgText}, {"path", pageControllerArgText}},
 			"cancelSend":       nil,
 			"checkAgain":       nil,
 			"continue":         {{"key", pageControllerArgText}},
 			"discard":          nil,
 			"edit":             nil,
 			"enterRecipients":  {{"field", pageControllerArgText}},
+			"expectCopy":       {{"name", pageControllerArgText}},
 			"forward":          {{"message_id", pageControllerArgText}},
 			"refresh":          nil,
 			"removeFile":       {{"id", pageControllerArgText}},
@@ -1784,6 +1786,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "attachExpected":
+						controller.AttachExpected(args.text("id"), args.text("path"))
 					case "cancelSend":
 						controller.CancelSend()
 					case "checkAgain":
@@ -1796,6 +1800,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Edit()
 					case "enterRecipients":
 						controller.EnterRecipients(args.text("field"))
+					case "expectCopy":
+						return controller.ExpectCopy(args.text("name")), nil
 					case "forward":
 						controller.Forward(args.text("message_id"))
 					case "refresh":
@@ -2066,6 +2072,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"loadMoreFiles":   nil,
 			"loadPictures":    nil,
 			"refresh":         nil,
+			"saveFile":        {{"id", pageControllerArgText}, {"number", pageControllerArgInteger}},
 			"searchFiles":     {{"query", pageControllerArgText}},
 			"showAsText":      {{"on", pageControllerArgBool}},
 			"showMessage":     {{"id", pageControllerArgText}},
@@ -2094,6 +2101,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadPictures()
 					case "refresh":
 						controller.Refresh()
+					case "saveFile":
+						controller.SaveFile(args.text("id"), int(args.integer("number")))
 					case "searchFiles":
 						controller.SearchFiles(args.text("query"))
 					case "showAsText":
@@ -4506,7 +4515,11 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		params: nil,
 		actions: map[string]pageControllerParams{
 			"acknowledgeNotice": {{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
+			"addFile":           {{"name", pageControllerArgText}, {"path", pageControllerArgText}},
+			"attach":            nil,
 			"clearReply":        nil,
+			"closeAttach":       nil,
+			"closeBundle":       nil,
 			"closeErasure":      nil,
 			"closeNotice":       nil,
 			"delete":            {{"entry", pageControllerArgText}},
@@ -4517,8 +4530,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"loadNewer":         nil,
 			"loadOlder":         nil,
 			"markSeen":          {{"key", pageControllerArgText}},
+			"openAttach":        nil,
 			"openedNotice":      {{"text_version", pageControllerArgInteger}, {"text_revision", pageControllerArgInteger}, {"locale", pageControllerArgText}},
+			"readBundle":        nil,
 			"refresh":           nil,
+			"removeBundle":      nil,
+			"removeFile":        {{"key", pageControllerArgText}},
 			"replyTo":           {{"entry", pageControllerArgText}},
 			"resend":            {{"client_ref", pageControllerArgText}},
 			"restore":           {{"saved_json", pageControllerArgText}},
@@ -4528,7 +4545,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"sendAnyway":        nil,
 			"setAgents":         {{"may_write", pageControllerArgBool}, {"may_attach", pageControllerArgBool}},
 			"setAtNewest":       {{"at_newest", pageControllerArgBool}},
+			"setBundleChecked":  {{"checked", pageControllerArgBool}},
 			"setDraft":          {{"text", pageControllerArgText}},
+			"setFilesChecked":   {{"checked", pageControllerArgBool}},
 			"setFilter":         {{"status_id", pageControllerArgText}},
 			"setVisible":        {{"first_key", pageControllerArgText}, {"last_key", pageControllerArgText}},
 			"showNewest":        nil,
@@ -4548,8 +4567,16 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "acknowledgeNotice":
 						controller.AcknowledgeNotice(args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "addFile":
+						controller.AddFile(args.text("name"), args.text("path"))
+					case "attach":
+						controller.Attach()
 					case "clearReply":
 						controller.ClearReply()
+					case "closeAttach":
+						controller.CloseAttach()
+					case "closeBundle":
+						controller.CloseBundle()
 					case "closeErasure":
 						controller.CloseErasure()
 					case "closeNotice":
@@ -4570,10 +4597,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadOlder()
 					case "markSeen":
 						controller.MarkSeen(args.text("key"))
+					case "openAttach":
+						controller.OpenAttach()
 					case "openedNotice":
 						controller.OpenedNotice(args.integer("text_version"), args.integer("text_revision"), args.text("locale"))
+					case "readBundle":
+						controller.ReadBundle()
 					case "refresh":
 						controller.Refresh()
+					case "removeBundle":
+						controller.RemoveBundle()
+					case "removeFile":
+						controller.RemoveFile(args.text("key"))
 					case "replyTo":
 						controller.ReplyTo(args.text("entry"))
 					case "resend":
@@ -4592,8 +4627,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetAgents(args.bool("may_write"), args.bool("may_attach"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
+					case "setBundleChecked":
+						controller.SetBundleChecked(args.bool("checked"))
 					case "setDraft":
 						controller.SetDraft(args.text("text"))
+					case "setFilesChecked":
+						controller.SetFilesChecked(args.bool("checked"))
 					case "setFilter":
 						controller.SetFilter(args.text("status_id"))
 					case "setVisible":

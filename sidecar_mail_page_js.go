@@ -8,8 +8,11 @@ package sdk
 
 import (
 	"context"
+	"io"
 	"sync"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // How often the page asks again for a mail that has not started: 1 s, a pause that
@@ -104,6 +107,48 @@ func (self *Sidecar) mailOutboxOf(api *Api, source sidecarMailOutboxSource) *sid
 	}
 	outbox.attach(source)
 	return outbox
+}
+
+// See sidecarMailAttachSource. path is the name of a file that the page picked: it is
+// the message's alone from here on, and goes once it is copied.
+func (self *sidecarMailOwnerSource) openChosen(path string) (io.ReadCloser, error) {
+	return self.owner.pageFiles.open(path)
+}
+
+// See sidecarPageCopySource.
+func (self *sidecarMailOwnerSource) claimCopy(path string) {
+	self.owner.pageFiles.claim(path)
+}
+
+// See sidecarPageCopySource.
+func (self *sidecarMailOwnerSource) removeCopy(path string) {
+	self.owner.pageFiles.drop(path)
+}
+
+// See sidecarMailDropSource. The page keeps no draft, and its core has the files of
+// this one.
+func (self *sidecarMailOwnerSource) dropDraft(ctx context.Context, key string) error {
+	id, err := sidecar.ParseId(key)
+	if err != nil {
+		return err
+	}
+	mail, err := self.mail(ctx)
+	if err != nil {
+		return err
+	}
+	backend, ok := mail.backend.(*sidecarMailCoreBackend)
+	if !ok || backend.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	return backend.client.DropDraft(ctx, id)
+}
+
+// Reads one of the shown message's files for the page, by the message's id and the
+// file's Number: the snapshot's SavedFile says when file_take has it.
+func (self *SidecarMailMessageViewController) SaveFile(id string, number int) {
+	if source, ok := self.source.(*sidecarMailOwnerSource); ok {
+		self.savePageFile(id, number, source.owner.pageFiles)
+	}
 }
 
 // Nothing in the page's Worker finishes a send or an address once it is approved:

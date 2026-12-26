@@ -185,6 +185,43 @@ func (self *sidecarPageFiles) take(name string) ([]byte, error) {
 	return file.data, nil
 }
 
+// Opens a picked file for whoever copies it on. It is theirs alone from then on, and
+// goes as they close it.
+func (self *sidecarPageFiles) open(name string) (io.ReadCloser, error) {
+	view := self.ofView()
+	input, err := view.read(name)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarPageFileInput{Reader: input, view: view}, nil
+}
+
+type sidecarPageFileInput struct {
+	io.Reader
+	view *sidecarPageViewFiles
+}
+
+func (self *sidecarPageFileInput) Close() error {
+	self.view.close()
+	return nil
+}
+
+// Holds a picked file for what is about to open it: no other takes its room.
+func (self *sidecarPageFiles) claim(name string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.openedWithLock(name)
+}
+
+// Drops a picked file that nothing opened, and that nothing will.
+func (self *sidecarPageFiles) drop(name string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if file := self.files[name]; file != nil && !file.written && file.view == nil {
+		self.dropWithLock(name)
+	}
+}
+
 // Drops every file, and holds no more.
 func (self *sidecarPageFiles) close() {
 	self.stateLock.Lock()

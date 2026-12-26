@@ -22,8 +22,7 @@ type sidecarPageCore struct {
 	// (sidecar_harness_page_testhooks.go)
 	harness     *sidecar.Harness
 	disclosures *sidecarDisclosureMemory
-	// none: a page only writes its log, and no screen reads it (DESIGN-COMPUTE.md
-	// 28.7)
+	// none: the core has the page's log (sidecar_support_page_js.go)
 	supportLog *sidecarSupportLog
 	localWork  sync.WaitGroup
 	// each made at its first call (sidecarComputeWrapperOf)
