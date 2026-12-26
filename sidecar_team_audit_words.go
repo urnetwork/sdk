@@ -44,6 +44,9 @@ const (
 	SidecarTeamAuditPersonRemoved  = "person_removed"
 	// the person left by themselves
 	SidecarTeamAuditPersonLeft = "person_left"
+	// the person's access was ended while they stay in the Team, and given back
+	SidecarTeamAuditPersonSuspended = "person_suspended"
+	SidecarTeamAuditPersonRestored  = "person_restored"
 	// the directory asks for a person, and for one no more
 	SidecarTeamAuditPersonAsked     = "person_asked"
 	SidecarTeamAuditPersonWithdrawn = "person_withdrawn"
@@ -155,6 +158,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"member.add":           SidecarTeamAuditPersonAdded,
 	"member.remove":        SidecarTeamAuditPersonRemoved,
 	"member.leave":         SidecarTeamAuditPersonLeft,
+	"member.suspend":       SidecarTeamAuditPersonSuspended,
+	"member.restore":       SidecarTeamAuditPersonRestored,
 	"scim.deactivate":      SidecarTeamAuditPersonRemoved,
 	"scim.user_create":     SidecarTeamAuditPersonAsked,
 	"scim.user_withdraw":   SidecarTeamAuditPersonWithdrawn,

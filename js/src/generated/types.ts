@@ -3500,6 +3500,17 @@ export interface SidecarProgramNoticesSnapshot {
   notices: SidecarProgramNotice[] | null;
 }
 
+export interface SidecarLeftOpenNotice {
+  key: string;
+  new_count: number;
+  waiting_count: number;
+}
+
+export interface SidecarLeftOpenNoticeSnapshot {
+  version: number;
+  notice: SidecarLeftOpenNotice | null;
+}
+
 export interface SidecarProgramProblem {
   key: string;
   title: string;
@@ -6333,6 +6344,24 @@ export interface SidecarApprovalDetail {
   can_approve: boolean;
   can_deny: boolean;
   can_revoke: boolean;
+  access: SidecarApprovalAccess | null;
+}
+
+export interface SidecarApprovalAccess {
+  person_name: string;
+  device_name: string;
+  target_kind_id: string;
+  project_name: string;
+  access_id: string;
+  one_device: boolean;
+  asked_until_millis: number;
+  reason: string;
+  hour_choices: number[] | null;
+  hours: number;
+  replaces: boolean;
+  replaces_access_id: string;
+  replaces_until_millis: number;
+  replaces_more: boolean;
 }
 
 export interface SidecarApprovalField {
