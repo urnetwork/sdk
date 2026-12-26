@@ -139,9 +139,10 @@ func TestEveryStartIsTheAppsOwn(t *testing.T) {
 // Every name of the sdk's that app/ uses. One more is a decision: does the app itself use it so?
 var sdkNames = []string{
 	// the space, the sign-up and the device
-	"Api", "AuthNetworkClientArgs", "AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
+	"Api", "AuthLoginArgs", "AuthLoginResult", "AuthLoginWithPasswordArgs", "AuthLoginWithPasswordResult", "AuthNetworkClientArgs",
+	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
-	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "Sub",
+	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult", "Sub",
 	// the Sidecar, as the app opens it
 	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
 	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
@@ -151,7 +152,8 @@ var sdkNames = []string{
 	// the platform's key store and prompt
 	"NewSidecarPresenceKeyAnswer", "NewSidecarPresenceKeySigners", "SidecarKeyStoreFailed", "SidecarKeyStoreOk", "SidecarPersonUnlockAnswer",
 	"SidecarPersonUnlockPrompt", "SidecarPresenceKeyAnswer", "SidecarPresenceKeyFailed", "SidecarPresenceKeyLost", "SidecarPresenceKeyOk",
-	"SidecarPresenceKeyRefused", "SidecarSecret", "SidecarSecretAbsent", "SidecarSecretFailed", "SidecarSecretPresent",
+	"NewStringList", "SidecarPresenceKeyRefused", "SidecarSecret", "SidecarSecretAbsent", "SidecarSecretFailed", "SidecarSecretPresent",
+	"StringList",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.
@@ -177,8 +179,12 @@ func TestJourneysInstallNothing(t *testing.T) {
 		file := parseFile(t, path)
 		for _, name := range importsOf(t, file) {
 			allowed := []string{"github.com/urnetwork/sdk", "github.com/urnetwork/connect"}
-			if filepath.Base(path) == "in_app.go" {
+			switch filepath.Base(path) {
+			case "in_app.go":
 				allowed = []string{"github.com/urnetwork/sidecar/cli"}
+			case "passed_days.go":
+				// the machine's clock, for the server and every app alike
+				allowed = []string{"github.com/urnetwork/sidecar/sidecartest/passeddays"}
 			}
 			if strings.Contains(name, ".") && !slices.Contains(allowed, name) {
 				t.Errorf("%s imports %s", path, name)

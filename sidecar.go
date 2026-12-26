@@ -226,6 +226,8 @@ type Sidecar struct {
 	connectedApps *SidecarConnectedApps
 	// the storage view controller (sidecar_storage.go), made at the first Storage and closed with the Sidecar
 	storage *SidecarStorage
+	// SetStorageFolders', nil for a host whose folders are paths
+	storageFolders SidecarStorageFolders
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn

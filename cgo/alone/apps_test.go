@@ -66,6 +66,7 @@ type App struct {
 	// The account, once SignUp made it.
 	NetworkId string
 	Address   string
+	password  string
 
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
@@ -119,7 +120,7 @@ type process struct {
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
 	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
-		"XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+		"URNETWORK_ALONE_PASSED_SECONDS=" + strconv.Itoa(self.world.pass(self.t, 0)*24*60*60), "XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
 	if self.world.TrustFile != "" {
 		names = append(names, "SSL_CERT_FILE="+self.world.TrustFile)
 	}
@@ -304,12 +305,12 @@ func (self *App) SignUp() {
 	self.t.Helper()
 	name := "dana" + strings.ToLower(rand.Text()[:12])
 	self.Address = name + "@signup.example"
-	password := "Da3!" + rand.Text()
+	self.password = "Da3!" + rand.Text()
 	if self.ur != nil {
-		self.signUpForUr(name, password)
+		self.signUpForUr(name)
 		return
 	}
-	made := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": password}}})
+	made := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": self.password}}})
 	if err := json.Unmarshal(made, &self.NetworkId); err != nil {
 		self.t.Fatal(err)
 	}
