@@ -536,12 +536,19 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 }
 
 // What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
-// an export and the wait for an approver open before the admission, and only the erase after a deletion.
+// an export and the wait for an approver open before the admission, and only the erase after a deletion. After the
+// admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar (B18)
+// and a link to a file (decision 1433).
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
 		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
 		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
+	}
+	late := map[string][]string{
+		"calendars":  {"enter"},
+		"fileLinks":  {"getMadeLink", "openLink"},
+		"humanInput": {"decline", "enter"},
 	}
 	for name, opener := range pageControllerOpeners {
 		frame := slices.Sorted(maps.Keys(opener.frame))
@@ -549,7 +556,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
-			connect.AssertEqual(t, len(frame), 0)
+			connect.AssertEqual(t, frame, late[name])
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])

@@ -32,17 +32,13 @@ func (self *SidecarFiles) call(method string, args *sidecar.FileEditorCall) (*si
 }
 
 // The file screen (T43 to T46) of the member this browser is enrolled as. It ends with
-// Close, or with the Sidecar.
+// Close, or with the Sidecar. With nobody enrolled it has ended already, and says so.
 func (self *Sidecar) OpenFileEditorViewController(api *Api) *FileEditorViewController {
 	core, _ := self.backends()
 	member := newSidecarViewMember(self, api)
-	if core == nil || !member.current() {
-		return nil
-	}
 	view := newFileEditorViewController(self.ctx)
-	if !view.bindPage(&SidecarFiles{owner: self}, member, self.pageFiles.ofView()) {
-		view.Close()
-		return nil
+	if core == nil || !member.current() || !view.bindPage(&SidecarFiles{owner: self}, member, self.pageFiles.ofView()) {
+		view.revoke()
 	}
 	return view
 }
