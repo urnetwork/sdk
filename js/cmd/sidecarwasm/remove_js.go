@@ -107,7 +107,10 @@ type pageSignsOut interface {
 	LogoutWith(ctx context.Context, args *sidecar.SidecarLogoutArgs) error
 }
 
-func pageLogoutStorage(ctx context.Context, signsOut pageSignsOut) (*sidecar.SidecarLogoutStorage, error) {
+// Whose the storage in this browser is. One that isn't in a network has none.
+func pageLogoutStorage(ctx context.Context, signsOut interface {
+	LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error)
+}) (*sidecar.SidecarLogoutStorage, error) {
 	held, err := signsOut.LogoutStorage(ctx)
 	if errors.Is(err, sidecar.ErrSidecarNoIdentity) {
 		return &sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageNone}, nil

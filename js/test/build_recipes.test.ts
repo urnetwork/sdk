@@ -122,6 +122,7 @@ test("a build_sidecar_page_wasm that fails leaves no earlier program", () => {
 // init functions only some stay.
 const otherPrograms = [
   ["build_sidecar_store_wasm", "sidecar-store", "-tags sidecar_page", "./cmd/sidecarstorewasm", "github.com/urnetwork/sidecar="],
+  ["build_sidecar_whole_wasm", "sidecar-whole", "-tags sidecar_page,sidecar_page_whole", "./cmd/sidecarwasm", ""],
   ["build_sidecar_proof_wasm", "sidecar-proof", "-tags smtpproof_part", "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker", ""],
 ];
 
