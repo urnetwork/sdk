@@ -82,7 +82,7 @@ func (self *App) AfterDays(days int) {
 	if self.ur != nil {
 		self.ur.quit(self.t)
 	} else {
-		self.quit()
+		self.Quit()
 	}
 	self.world.pass(self.t, days)
 	self.start()
@@ -210,7 +210,10 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			page.Act("SetCompared", detail.Number("detail.version"), true)
 			decision, more = "approve", map[string]any{"safetyNumber": detail.Text("detail.safety_number")}
 		}
-		self.must(&request{Op: "decide", Args: []any{detail.Text("detail.approval_id"), decision, more}})
+		answered := ""
+		if err := json.Unmarshal(self.must(&request{Op: "decide", Args: []any{detail.Text("detail.approval_id"), decision, more}}), &answered); err != nil || answered != "" {
+			self.t.Fatalf("the page's %s of the device ended with %q (%v)", decision, answered, err)
+		}
 	default:
 		list := self.Open("WaitingDevices")
 		defer list.Close()

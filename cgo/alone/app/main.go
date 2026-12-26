@@ -41,7 +41,7 @@ type Config struct {
 type Request struct {
 	Id int64  `json:"id"`
 	Op string `json:"op"`
-	// what the call is on: sidecar, api, app (the app host or the daemon), shell, or a view's number
+	// what the call is on: sidecar, calendar, api, app (the app host or the daemon), shell, or a view's number
 	On   string            `json:"on"`
 	View int64             `json:"view"`
 	Name string            `json:"name"`
@@ -271,9 +271,12 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 		if running != nil {
 			return reflect.ValueOf(running.handle()), nil
 		}
-	case "sidecar":
+	case "sidecar", "calendar":
 		if running != nil {
 			if owner := running.sidecar(); owner != nil {
+				if request.On == "calendar" {
+					return reflect.ValueOf(owner.Calendar()), nil
+				}
 				return reflect.ValueOf(owner), nil
 			}
 		}
@@ -350,6 +353,15 @@ func (self resultCallback) Result(result *sdk.SidecarResult, err error) {
 	self <- result
 }
 
+type fileCallback chan *sdk.SidecarMailFileCopy
+
+func (self fileCallback) Result(file *sdk.SidecarMailFileCopy, err error) {
+	if err != nil {
+		file = &sdk.SidecarMailFileCopy{ErrorId: err.Error()}
+	}
+	self <- file
+}
+
 // Calls method with args, in order. The app's own Api and device, which no screen's person chooses, are given where asked for.
 func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect.Value, error) {
 	self.stateLock.Lock()
@@ -358,6 +370,7 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 	methodType := method.Type()
 	in := []reflect.Value{}
 	var answered resultCallback
+	var saved fileCallback
 	for i := range methodType.NumIn() {
 		switch wants := methodType.In(i); {
 		case wants == reflect.TypeFor[*sdk.Api]():
@@ -365,6 +378,9 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 		case wants == reflect.TypeFor[sdk.SidecarResultCallback]():
 			answered = make(resultCallback, 1)
 			in = append(in, reflect.ValueOf(answered))
+		case wants == reflect.TypeFor[sdk.SidecarMailFileCallback]():
+			saved = make(fileCallback, 1)
+			in = append(in, reflect.ValueOf(saved))
 		case device != nil && wants.Kind() != reflect.String && reflect.TypeOf(device).AssignableTo(wants):
 			in = append(in, reflect.ValueOf(device))
 		default:
@@ -388,10 +404,12 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 		}
 		out = out[:n-1]
 	}
-	if answered != nil {
+	if answered != nil || saved != nil {
 		select {
 		case result := <-answered:
 			return []reflect.Value{reflect.ValueOf(result)}, nil
+		case file := <-saved:
+			return []reflect.Value{reflect.ValueOf(file)}, nil
 		case <-time.After(callTimeout):
 			return nil, errors.New("the call has not answered")
 		}

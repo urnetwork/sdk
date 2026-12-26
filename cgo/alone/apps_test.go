@@ -68,6 +68,9 @@ type App struct {
 	Address   string
 	password  string
 
+	// when the person made this device's approval key (approve_test.go)
+	approvalKey time.Time
+
 	world     *World
 	directory string
 	program   string
@@ -264,16 +267,17 @@ func logEnd(path string) string {
 // The person quits the app and starts it again.
 func (self *App) Restart() {
 	self.t.Helper()
-	if self.ur != nil {
-		self.ur.quit(self.t)
-	} else {
-		self.quit()
-	}
+	self.Quit()
 	self.start()
 }
 
-func (self *App) quit() {
+// The person quits the app. Nothing of theirs runs until it starts again.
+func (self *App) Quit() {
 	self.t.Helper()
+	if self.ur != nil {
+		self.ur.quit(self.t)
+		return
+	}
 	self.must(&request{Op: "quit"})
 	<-self.process.ended
 	if self.process.err != nil {

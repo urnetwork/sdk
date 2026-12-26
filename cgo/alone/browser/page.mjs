@@ -117,18 +117,33 @@ async function open() {
   try {
     const opened = await page.evaluate(async (keyOrigin) => {
       const client = window.member = new window.MemberSidecarClient({document, window, keyOrigin, signIn: () => localStorage.getItem("by_jwt")});
-      // the button that confirms an act with the passkey (kit/PresenceButtons.jsx)
-      client.watchPresence(async (step) => {
-        if (step.done) return;
+      // One ceremony of the passkey: the person's yes, and the press that it takes (kit/PresenceButtons.jsx).
+      window.confirmStep = async (step) => {
         const yes = await window.askPerson("presence", step.save ?? step.ceremony?.operation ?? "", step.subject ?? "");
-        if (!yes) return client.cancelPresence(step.session_id);
-        const button = document.createElement("button");
-        button.id = "confirm";
-        button.textContent = "Confirm";
-        button.addEventListener("click", (event) => { button.remove(); client.answerPresence(step, event).catch(() => {}); });
-        document.body.append(button);
-        window.pressConfirm();
-      });
+        if (!yes) {
+          client.cancelPresence(step.session_id);
+          return {ok: false, code: "cancelled"};
+        }
+        return new Promise((resolve) => {
+          const button = document.createElement("button");
+          button.id = "confirm-" + step.session_id;
+          button.textContent = "Confirm";
+          button.addEventListener("click", (event) => {
+            button.remove();
+            client.answerPresence(step, event).then(resolve, () => resolve({ok: false, code: "failed"}));
+          });
+          document.body.append(button);
+          window.pressConfirm(button.id);
+        });
+      };
+      client.watchPresence((step) => { if (!step.done) window.confirmStep(step); });
+      // pageApprovals.js: what waits for this browser's decision, and the ceremonies that a decision or a first key takes
+      window.approvals = [];
+      client.addApprovalsListener(({approvals}) => { window.approvals = approvals?.items ?? []; });
+      window.confirmed = async (reply) => {
+        while (reply.ok && reply.presence_step?.ceremony) reply = await window.confirmStep(reply.presence_step);
+        return reply.ok ? "" : reply.code;
+      };
       return client.open();
     }, keyOrigin);
     failure = opened.ok === false ? opened.code : "";
@@ -137,7 +152,7 @@ async function open() {
   }
 }
 await page.exposeFunction("askPerson", ask);
-await page.exposeFunction("pressConfirm", () => { page.click("#confirm").catch(() => {}); });
+await page.exposeFunction("pressConfirm", (id) => { page.click(`[id="${id}"]`).catch(() => {}); });
 
 const request = async (op, fields) => {
   const reply = await page.evaluate(([op, fields]) => window.member.request(op, fields), [op, fields]);
@@ -223,33 +238,6 @@ async function enterWords(view, purpose, words) {
   return true;
 }
 
-// connection/pageApprovals.js, useDecision: the card of the page's own channel, and the passkey where the decision needs it.
-async function decide(approvalId, decision, more) {
-  const reply = await page.evaluate(async ([approvalId, decision, more]) => {
-    const {approvals} = await window.member.approvalsPending();
-    const item = approvals?.items?.find(({approval_id: id}) => id === approvalId);
-    if (!item) return {ok: false, code: "not_found"};
-    return window.member.decideApproval({approvalId, decision, confirmation: item.confirmation, ...more});
-  }, [approvalId, decision, more ?? {}]);
-  if (!reply.ok) throw new Error("the decision: " + reply.code);
-  const step = reply.presence_step;
-  if (!step?.ceremony) return "recorded";
-  if (!await ask("presence", decision, step.ceremony.operation ?? "")) {
-    await page.evaluate((id) => window.member.cancelPresence(id), step.session_id);
-    return "cancelled";
-  }
-  await page.evaluate((step) => {
-    const button = document.createElement("button");
-    button.id = "decide";
-    button.addEventListener("click", (event) => { window.decided = window.member.answerPresence(step, event); button.remove(); });
-    document.body.append(button);
-  }, step);
-  await page.click("#decide");
-  const answered = await page.evaluate(() => window.decided);
-  if (!answered.ok) throw new Error("the passkey: " + answered.code);
-  return "recorded";
-}
-
 // The site's own sign-in with a credential, and what stood under the one before is gone.
 async function enter(credential) {
   await page.evaluate((credential) => { window.member?.close(); localStorage.setItem("by_jwt", credential); }, credential);
@@ -296,7 +284,6 @@ const operations = {
     return "";
   },
   // settings/approvals/Item.jsx: the decision on an approval that is open
-  decide: ({args: [approvalId, decision, more]}) => decide(approvalId, decision, more),
   // connection.js's snapshot, by the names that the other apps' have
   standing: async () => {
     if (failure) return {state: "unavailable", reason: failure};
@@ -380,6 +367,22 @@ const operations = {
     }
     return true;
   },
+  approvals: async () => ({items: await page.evaluate(() => window.approvals)}),
+  // more is what a decision has beside the yes or no, as the number that the person compared for a device
+  decide: ({args: [approvalId, decision, more = {}]}) => page.evaluate(async ([approvalId, decision, more]) => {
+    const item = window.approvals.find((item) => item.approval_id === approvalId);
+    if (!item) return "gone";
+    return window.confirmed(await window.member.decideApproval({approvalId, decision, confirmation: item.confirmation, ...more}));
+  }, [approvalId, decision, more]),
+  add_key: async () => {
+    const code = await page.evaluate(async () => {
+      const {ok, code, presence} = await window.member.presenceStatus();
+      if (!ok || presence?.state !== "enroll") return code ?? presence?.state ?? "unavailable";
+      return window.confirmed(await window.member.enrollPresence(presence));
+    });
+    if (code) throw new Error("the browser makes no key: " + code);
+    return true;
+  },
   close: async ({view}) => {
     views.delete(view);
     await request("view_close", {view});
@@ -400,7 +403,7 @@ async function run(request) {
   const after = JSON.stringify(request.after);
   for (;;) {
     const value = await operation(request);
-    if (!["read", "standing"].includes(request.op) || JSON.stringify(value) !== after || end <= Date.now()) return value;
+    if (!["read", "standing", "approvals"].includes(request.op) || JSON.stringify(value) !== after || end <= Date.now()) return value;
     await page.waitForTimeout(100);
   }
 }
