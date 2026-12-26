@@ -132,6 +132,83 @@ func TestSidecarComputeStorageWarningRoleChanged(t *testing.T) {
 	}
 }
 
+// Two screens read the balance at the same moment. The read sent later
+// takes the warning back by what it answers, never because it was sent.
+func TestSidecarComputeStorageWarningBesideALaterRead(t *testing.T) {
+	clock := &testComputeListenerClock{}
+	deadline := clock.Now().Add(time.Hour)
+	due := testComputeBalance(true, true)
+	due.State = sidecar.ComputeAccountStateSuspended
+	due.StorageDeleteTime = &deadline
+	charged, paid, roleTaken, older := *due, *due, *due, *due
+	charged.Version++
+	paid.Version++
+	paid.State, paid.StorageDeleteTime = sidecar.ComputeAccountStateActive, nil
+	roleTaken.StorageDeleteTime = nil
+	older.Version--
+	older.StorageDeleteTime = nil
+	refusal := &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "RATE_LIMITED"}}
+	for _, test := range []struct {
+		name string
+		// The later read's answer; nil where the daemon gives none.
+		later any
+		// Whether the later read still waits for it once the first has its own.
+		waits bool
+		want  bool
+	}{
+		{name: "still waiting", later: &paid, waits: true, want: true},
+		{name: "no answer", want: true},
+		{name: "refused", later: refusal, want: true},
+		{name: "an hour charged since", later: &charged, want: true},
+		{name: "an answer from before", later: &older, want: true},
+		{name: "paid since", later: &paid},
+		{name: "role taken since", later: &roleTaken},
+	} {
+		replies := map[string]any{sidecarControlMethodComputeBalance: due}
+		daemon := &testStorageWarningDaemon{testComputeDaemon: newTestComputeDaemon(replies)}
+		compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+		compute.clock = clock
+		waiting, release, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		daemon.afterRead = func() {
+			delete(replies, sidecarControlMethodComputeBalance)
+			if test.later != nil {
+				replies[sidecarControlMethodComputeBalance] = test.later
+			}
+			if test.waits {
+				daemon.afterRead = func() {
+					close(waiting)
+					<-release
+				}
+			}
+			go func() {
+				defer close(ended)
+				compute.Balance()
+			}()
+			if test.waits {
+				<-waiting
+			} else {
+				<-ended
+			}
+		}
+		answer, err := compute.Balance()
+		close(release)
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		<-ended
+		if len(daemon.taken()) != 2 {
+			t.Fatalf("%s: the two reads did not overlap", test.name)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(answer), &fields); err != nil {
+			t.Fatal(err)
+		}
+		if (fields["storage_warning"] != nil) != test.want || (fields["storage_delete_time"] != nil) != test.want {
+			t.Errorf("%s: the first read showed %s, want the warning %t", test.name, answer, test.want)
+		}
+	}
+}
+
 // A replacement and the intervening offline state cannot show another
 // device's warning. A late older daemon-style reply cannot inject one.
 func TestSidecarComputeStorageWarningIdentityChanged(t *testing.T) {

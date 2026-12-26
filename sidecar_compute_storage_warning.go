@@ -21,6 +21,50 @@ type sidecarComputeStorageWarning struct {
 	MoveToIslands bool  `json:"move_to_islands"`
 }
 
+// Whose account a balance read is of: the network with the revisions that move the device's identity in it, and the
+// daemon's connection, or on the local core the enrollment's generation.
+type sidecarComputeStorageScope struct {
+	sidecarComputeSelection
+	generation int64
+}
+
+// What one answer says of a suspended network's hosted files, and which answer it is.
+type sidecarComputeStorageNotice struct {
+	scope   sidecarComputeStorageScope
+	version uint64
+	// Which read it answers; 0 before any.
+	read uint64
+	// Whether it gives this person the day the files are deleted.
+	due bool
+}
+
+// Keeps what answer, to a read of scope, says of the hosted files, unless a newer answer is kept: one at a higher
+// version, or at the same version to a read sent later, since billing permissions change without a version. A refusal
+// says nothing of them.
+func (self *SidecarCompute) observeStorage(scope sidecarComputeStorageScope, read uint64, answer string) {
+	reply := &struct {
+		sidecar.ComputeBalance
+		Refusal *sidecarComputeRefusal `json:"refusal"`
+	}{}
+	if json.Unmarshal([]byte(answer), reply) != nil || reply.Refusal != nil {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	kept := self.storageNotice
+	if read < kept.read && (scope != kept.scope || reply.Version <= kept.version) || scope == kept.scope && reply.Version < kept.version {
+		return
+	}
+	self.storageNotice = sidecarComputeStorageNotice{scope: scope, version: reply.Version, read: read, due: reply.StorageDeleteTime != nil}
+}
+
+// Whether the newest answer gives this person the day the hosted files are deleted: an answer from before a payment or
+// a change of role must not offer it again. A read that still waits for its answer, or that got none, takes nothing
+// back, so of two screens that read at the same moment both say the day.
+func (self *SidecarCompute) storageDueWithLock(scope sidecarComputeStorageScope) bool {
+	return self.storageNotice.scope == scope && self.storageNotice.due
+}
+
 // Preserve the daemon's other fields and refusals. Only the authenticated
 // deadline forwarded by the core may produce a warning, never a cached view.
 func sidecarComputeStorageWarningJson(answer string, now time.Time, current bool) (string, error) {
