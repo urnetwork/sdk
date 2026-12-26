@@ -53,7 +53,6 @@ func TestJourneyShowsAPort(t *testing.T) {
 			app.AwaitOnline()
 			app.Ur("bridge", "close", id[1])
 			app.Until("closed", func() bool { return !strings.Contains(app.Ur("bridge"), "192.168.77.0/24") })
-			return
 		}
 		computer, watcher := app, app.Beside(app.next())
 		if !app.hasPorts() {
