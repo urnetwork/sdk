@@ -126,6 +126,19 @@ func (self *testMailDomains) turnOffMailHere(ctx context.Context) error {
 	return err
 }
 
+func (self *testMailDomains) receiveMailHere(ctx context.Context) error {
+	err := self.write(ctx, "receive here")
+	if err == nil {
+		self.do(func() {
+			self.status.receiving, self.status.offHere = true, false
+			book := *self.book
+			book.place = &sidecarDeskPlace{mode: SidecarMailPlaceStore}
+			self.book = &book
+		})
+	}
+	return err
+}
+
 func (self *testMailDomains) readOtherReceivers(ctx context.Context) (string, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
@@ -671,6 +684,64 @@ func TestMailOnThisDeviceHasNoSwitchWhereItDoesNotReceive(t *testing.T) {
 			domains.checkWrites(t)
 		})
 	}
+}
+
+// On Community the mail is on a device that is gone. This one receives in its place on the person's word alone, and offers
+// it only while nobody else receives and that device is away; a device that is only turned off here isn't told to turn on
+// what it can't.
+func TestMailIsReceivedHereInThePlaceOfADeviceThatIsGone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		gone := func() *testMailDomains {
+			domains := newTestMailDomains()
+			domains.status, domains.others = sidecarDeskStatus{enabled: true}, SidecarMailOthersNone
+			domains.book.place = &sidecarDeskPlace{mode: SidecarMailPlaceElsewhere, receiver: "a laptop"}
+			return domains
+		}
+		for what, change := range map[string]func(domains *testMailDomains){
+			"another receives":          func(domains *testMailDomains) { domains.others = SidecarMailOthersReceive },
+			"it isn't known who does":   func(domains *testMailDomains) { domains.others = SidecarMailOthersUnknown },
+			"its device is there":       func(domains *testMailDomains) { domains.book.place.receiverOnline = true },
+			"the store has the mail":    func(domains *testMailDomains) { domains.book.place.mode = SidecarMailPlaceStore },
+			"mail is off":               func(domains *testMailDomains) { domains.mail = SidecarNetworkMailOff },
+			"it receives":               func(domains *testMailDomains) { domains.status.receiving = true },
+			"something else stands":     func(domains *testMailDomains) { domains.unfinished = &sidecarDeskMailUnfinished{id: "r1"} },
+			"where the mail is unknown": func(domains *testMailDomains) { domains.book.place = nil },
+		} {
+			domains := gone()
+			change(domains)
+			records := openTestMailRecords(ctx, domains, "")
+			records.ReceiveHere()
+			sidecarViewSettle()
+			if records.GetSnapshot().CanReceiveHere {
+				t.Errorf("%s: it is offered", what)
+			}
+			domains.checkWrites(t)
+		}
+
+		for what, offHere := range map[string]bool{"never on here": false, "turned off here": true} {
+			domains := gone()
+			domains.status.offHere = offHere
+			records := openTestMailRecords(ctx, domains, "")
+			if now := records.GetSnapshot(); !now.CanReceiveHere || now.CanTurnOnHere || now.Receiver == nil || now.Receiver.Name != "a laptop" {
+				t.Fatalf("%s: %+v, %+v", what, now, now.Receiver)
+			}
+			domains.do(func() { domains.writeErr = &sidecarMailRefusal{code: SidecarMailErrorReceiveHere} })
+			records.ReceiveHere()
+			sidecarViewSettle()
+			if now := records.GetSnapshot(); now.Act != SidecarMailRecordsActReceiveHere || now.Task.State != SidecarMailTaskRefused ||
+				now.Task.ErrorId != SidecarMailErrorReceiveHere || !now.CanReceiveHere {
+				t.Errorf("%s: refused it is %+v, %+v", what, now, now.Task)
+			}
+			domains.do(func() { domains.writeErr = nil })
+			records.ReceiveHere()
+			records.ReceiveHere()
+			sidecarViewSettle()
+			domains.checkWrites(t, "receive here", "receive here")
+			if now := records.GetSnapshot(); now.HereState != SidecarMailHereOn || now.CanReceiveHere || now.Task.State != SidecarMailTaskDone {
+				t.Errorf("%s: after it, it is %+v, %+v", what, now, now.Task)
+			}
+		}
+	})
 }
 
 // Mail is off: the network's own names have no records yet and none is said to be

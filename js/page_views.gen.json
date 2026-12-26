@@ -2500,6 +2500,7 @@
       "enclave.version",
       "enclave.name",
       "enclave.state_id",
+      "enclave.stop_cause",
       "enclave.machine",
       "enclave.seller_name",
       "enclave.provider_id",
@@ -7259,6 +7260,14 @@
       "sendAgain": {
         "params": []
       },
+      "sendToAllowed": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
       "setFrom": {
         "params": [
           {
@@ -7478,6 +7487,7 @@
       "sent.domains.retry_at_millis",
       "sent.domains.reply_code",
       "sent.domains.readable",
+      "sent.domains.can_allow",
       "sent.inside",
       "sent.inside_delivered",
       "sent.keep_open",
@@ -8614,6 +8624,9 @@
           }
         ]
       },
+      "receiveHere": {
+        "params": []
+      },
       "refresh": {
         "params": []
       },
@@ -8725,6 +8738,7 @@
       "here_state",
       "can_turn_off_here",
       "can_turn_on_here",
+      "can_receive_here",
       "others",
       "starts_at_millis",
       "indexer",
@@ -21469,6 +21483,8 @@
       "waiting.tags",
       "waiting.compromised",
       "waiting.replaces",
+      "waiting.enclave_ends_millis",
+      "waiting.enclave_key_sha256",
       "waiting.roles",
       "waiting.roles.person",
       "waiting.roles.person.member_id",

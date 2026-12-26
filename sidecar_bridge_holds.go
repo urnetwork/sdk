@@ -129,7 +129,10 @@ type SidecarBridgeEnclave struct {
 	Version int64  `json:"version"`
 	Name    string `json:"name"`
 	// a SidecarBridgeEnclave* value
-	StateId    string `json:"state_id"`
+	StateId string `json:"state_id"`
+	// why it is stopped or stopping, "" where nothing says it: a SidecarBridgeStop*
+	// value. After a hold ended nothing starts it by itself
+	StopCause  string `json:"stop_cause"`
 	Machine    string `json:"machine"`
 	SellerName string `json:"seller_name"`
 	ProviderId string `json:"provider_id"`
@@ -154,6 +157,18 @@ type SidecarBridgeEnclave struct {
 	// why the stop or the deletion failed: a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
 }
+
+// Why an enclave stopped (SidecarBridgeEnclave.StopCause). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarBridgeStopPerson  = "person"
+	SidecarBridgeStopRun     = "run"
+	SidecarBridgeStopBalance = "balance"
+	SidecarBridgeStopLoss    = "loss"
+	// URnetwork holds the network's compute now: Start is refused, and the page
+	// offers support in its place. What was synced is still there
+	SidecarBridgeStopHold = "hold"
+)
 
 // New enclave, under the list. What a tap spends stands beside it.
 type SidecarBridgeNewEnclave struct {
@@ -261,6 +276,7 @@ type sidecarBridgeCard struct {
 	name        string
 	// a SidecarBridgeEnclave* value
 	stateId     string
+	stopCause   string
 	machine     string
 	providerId  string
 	tierId      string

@@ -2445,6 +2445,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Send()
 					case "sendAgain":
 						controller.SendAgain()
+					case "sendToAllowed":
+						controller.SendToAllowed(args.text("domain"))
 					case "setFrom":
 						controller.SetFrom(args.text("address"))
 					case "setQuoteLine":
@@ -2925,6 +2927,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.OpenedProvider()
 					case "protectDomain":
 						controller.ProtectDomain(args.text("domain"))
+					case "receiveHere":
+						controller.ReceiveHere()
 					case "refresh":
 						controller.Refresh()
 					case "replaceKey":

@@ -576,7 +576,7 @@ func (self *sidecarBridgeState) enclaveSnapshot() *SidecarBridgeEnclave {
 	enclave := &SidecarBridgeEnclave{
 		Id: card.id, Version: self.cardVersion(card), Name: sidecarViewLine(card.name), StateId: card.stateId,
 		Machine: sidecarViewLine(card.machine), SellerName: sidecarViewLine(sidecarModelProviderName(card.providerId)), ProviderId: card.providerId,
-		TierId: card.tierId, TierOff: card.tierOff, HolderId: sidecarBridgeHolderOf(card.providerId), HourNanoUsd: card.hourNanoUsd,
+		StopCause: card.stopCause, TierId: card.tierId, TierOff: card.tierOff, HolderId: sidecarBridgeHolderOf(card.providerId), HourNanoUsd: card.hourNanoUsd,
 		CanStop:   card.canStop && self.end.step != SidecarBridgeStepWorking,
 		CanDelete: card.canDelete && self.end.step != SidecarBridgeStepWorking, DeleteLosesWork: card.hasMachine(),
 	}

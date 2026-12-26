@@ -1777,6 +1777,23 @@ export interface SidecarMailUnfinished {
   can_start_again: boolean;
 }
 
+export interface SidecarMailAllowedDomain {
+  domain: string;
+  allowed: boolean;
+  end_millis: number;
+  can_allow: boolean;
+  can_end: boolean;
+  act: string;
+  task: SidecarMailTask | null;
+}
+
+export interface SidecarMailAllowedSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  domains: SidecarMailAllowedDomain[] | null;
+  shown: SidecarMailAllowedDomain | null;
+}
+
 export interface SidecarMailTrash {
   state: string;
   since_millis: number;
@@ -2035,6 +2052,7 @@ export interface SidecarMailSentDomain {
   retry_at_millis: number;
   reply_code: number;
   readable: boolean;
+  can_allow: boolean;
 }
 
 export interface SidecarMailSent {
@@ -2619,6 +2637,7 @@ export interface SidecarMailRecordsSnapshot {
   here_state: string;
   can_turn_off_here: boolean;
   can_turn_on_here: boolean;
+  can_receive_here: boolean;
   others: string;
   starts_at_millis: number;
   indexer: string;

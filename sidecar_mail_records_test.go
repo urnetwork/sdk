@@ -276,7 +276,12 @@ func TestMailRecordsUnfinishedOverTheDaemon(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !slices.Equal(asked, []string{`mail.enable{"network":"a-network"}`, `mail.enable{"network":"a-network","over":"r1"}`}) {
+	if err := backend.receiveMailHere(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(asked, []string{
+		`mail.enable{"network":"a-network"}`, `mail.enable{"network":"a-network","over":"r1"}`, `mail.enable{"network":"a-network","receive_here":true}`,
+	}) {
 		t.Errorf("it asked %q", asked)
 	}
 }
