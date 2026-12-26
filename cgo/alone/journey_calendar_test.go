@@ -65,11 +65,16 @@ func (self *App) LinkCalendar(label string, outside *outsideCalendar) {
 	page.Await("the kinds of calendar", func(page Snapshot) bool { return page.Text("add.step_id") == "form" })
 	page.Act("ChooseForm", "caldav")
 	page.Await("the form", func(page Snapshot) bool { return page.Text("add.step_id") == "details" })
-	page.Act("SetAddress", outside.Url)
-	page.Act("SetUsername", outside.name)
-	page.Act("SetSecret", []byte(outside.password))
-	page.Await("a form that can be checked", func(page Snapshot) bool { return page.Bool("add.can_check") })
-	page.Act("Check")
+	if self.Name == "browser" {
+		// in the key origin's own sheet, which the page learns nothing of
+		page.Act("EnterCalendar", outside.Url, outside.name, outside.password)
+	} else {
+		page.Act("SetAddress", outside.Url)
+		page.Act("SetUsername", outside.name)
+		page.Act("SetSecret", []byte(outside.password))
+		page.Await("a form that can be checked", func(page Snapshot) bool { return page.Bool("add.can_check") })
+		page.Act("Check")
+	}
 	found := page.Await("what the server has", func(page Snapshot) bool {
 		return !page.Bool("add.checking") && page.Text("add.step_id") != "details" || page.Text("add.error_id") != ""
 	})

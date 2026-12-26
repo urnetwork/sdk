@@ -118,6 +118,17 @@ func (self *App) UrAnswering(answers []typed, args ...string) string {
 	return shown
 }
 
+// The question at the end of what a command shows, "" for none.
+func unanswered(shown []byte) string {
+	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): "} {
+		if bytes.HasSuffix(shown, []byte(prompt)) {
+			line := shown[bytes.LastIndexByte(shown, '\n')+1:]
+			return string(line)
+		}
+	}
+	return ""
+}
+
 func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, waitTimeout)
 	defer cancel()
@@ -150,6 +161,14 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 			from += at + len(answers[0].prompt)
 			io.WriteString(screen, answers[0].answer+"\n")
 			answers = answers[1:]
+		}
+		if asked := unanswered(shown.Bytes()[from:]); err == nil && len(answers) == 0 && asked != "" {
+			// the journey has no answer to it, so the command would only stand there until its time is over
+			command.Process.Kill()
+			command.Wait()
+			text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+			self.shown += text
+			return text, fmt.Errorf("it asks %q, and the journey has no answer to that", asked)
 		}
 		if err != nil {
 			break
