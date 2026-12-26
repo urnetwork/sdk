@@ -92,6 +92,9 @@ type LocalState struct {
 	// made in this process, and of a sign-out (advanced_provider_settings.go),
 	// with no lock held. Never nil once built.
 	advancedProviderSettingsListeners *connect.CallbackList[AdvancedProviderSettingsChangeListener]
+	// Told when SetPerformanceProfile saved another profile, with no lock held.
+	// Never nil once built.
+	performanceProfileListeners *connect.CallbackList[func()]
 	// Test-only storage barriers, installed before concurrent work. They run
 	// under authStateLock; production never installs callbacks here.
 	testingAfterAuthSnapshotRead  func()
@@ -271,6 +274,7 @@ func newLocalState(ctx context.Context, localStorageHome string) *LocalState {
 		alwaysUseExtendersListeners:       connect.NewCallbackList[func(bool)](),
 		appearanceListeners:               connect.NewCallbackList[AppearanceChangeListener](),
 		advancedProviderSettingsListeners: connect.NewCallbackList[AdvancedProviderSettingsChangeListener](),
+		performanceProfileListeners:       connect.NewCallbackList[func()](),
 	}
 	// Best-effort eager migration. Reads remain compatible with legacy state if
 	// the first write cannot complete (for example, a temporarily read-only
@@ -1697,35 +1701,48 @@ func (self *LocalState) GetProvideControlMode() ProvideControlMode {
 // the post-quantum default version (performanceProfileRecord), so the choice
 // saved here is kept.
 func (self *LocalState) SetPerformanceProfile(profile *PerformanceProfile) error {
-	path := filepath.Join(self.localStorageDir, ".performance_profile")
-	if profile == nil {
-		return self.writeSignedIn(func() error {
-			os.Remove(path)
-			return nil
-		})
-	} else {
+	path := filepath.Join(self.localStorageDir, performanceProfileFileName)
+	var profileBytes []byte
+	if profile != nil {
 		// a profile the device would refuse is not saved; the saved profile
 		// stays as it was
 		if err := validatePerformanceProfile(profile); err != nil {
 			return localStorageStageError("invalid performance-profile", err)
 		}
-		profileBytes, err := encodePerformanceProfileRecord(profile)
+		var err error
+		profileBytes, err = encodePerformanceProfileRecord(profile)
 		if err != nil {
 			return err
 		}
-		return self.writeSignedIn(func() error {
-			// App view models reconstruct equivalent value objects while
-			// resuming. Avoid an identical filesystem write independently of
-			// the live-device no-op guards; exact JSON equality preserves the
-			// caller's persisted representation while removing needless flash
-			// I/O.
-			if currentBytes, readErr := os.ReadFile(path); readErr == nil &&
-				bytes.Equal(currentBytes, profileBytes) {
-				return nil
-			}
-			return writeLocalStateFile(path, profileBytes)
-		})
 	}
+	changed := false
+	err := self.writeSignedIn(func() error {
+		currentBytes, readErr := os.ReadFile(path)
+		if profile == nil {
+			changed = readErr == nil
+			os.Remove(path)
+			return nil
+		}
+		// App view models reconstruct equivalent value objects while
+		// resuming. Avoid an identical filesystem write independently of
+		// the live-device no-op guards; exact JSON equality preserves the
+		// caller's persisted representation while removing needless flash
+		// I/O.
+		if readErr == nil && bytes.Equal(currentBytes, profileBytes) {
+			return nil
+		}
+		if err := writeLocalStateFile(path, profileBytes); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	if changed && self.performanceProfileListeners != nil {
+		for _, listener := range self.performanceProfileListeners.Get() {
+			connect.HandleError(listener)
+		}
+	}
+	return err
 }
 
 // The saved profile, an older sdk's with the post-quantum default applied
@@ -1733,7 +1750,7 @@ func (self *LocalState) SetPerformanceProfile(profile *PerformanceProfile) error
 // after sign-out, or an unreadable one, the default profile
 // (DefaultPerformanceProfile). Never nil.
 func (self *LocalState) GetPerformanceProfile() *PerformanceProfile {
-	path := filepath.Join(self.localStorageDir, ".performance_profile")
+	path := filepath.Join(self.localStorageDir, performanceProfileFileName)
 	if performanceProfileBytes, err := os.ReadFile(path); err == nil {
 		if performanceProfile, err := decodePerformanceProfileRecord(performanceProfileBytes); err == nil {
 			return performanceProfile

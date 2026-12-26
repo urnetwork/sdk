@@ -29,6 +29,10 @@ package sdk
 //     the sdk ignores the backup and the carrier while it is on. A greyed row
 //     carries its reason (AdvancedRowReason*), Unique IP's first, for the note
 //     the apps show under it.
+//   - Post-quantum encryption, the last row: the saved performance profile's
+//     value (LocalState.GetPostQuantumEncryption), the switch that changes it,
+//     and whether the row shows. A hosted device always runs without it
+//     (hostedSafePerformanceProfile), so its panel has no row and no chip.
 //   - The exit filter status (Device.GetExitFilterStatus).
 //   - The speed check (provider_speed_check.go), which the controller holds:
 //     its state, its button, and its rows as they draw.
@@ -195,6 +199,11 @@ type AdvancedSettingsSnapshot struct {
 	FixedIpBackupEnabled bool
 	FixedIpBackupReason  string
 
+	// post-quantum encryption, and whether its row shows. No row, the value is
+	// false and says nothing
+	PostQuantumEncryption          bool
+	PostQuantumEncryptionAvailable bool
+
 	// what the server said about the exit filter, an ExitFilterStatus* value
 	ExitFilterStatus string
 
@@ -224,6 +233,7 @@ type advancedSettingsDevice interface {
 	GetExitFilterStatus() string
 	AddExitFilterStatusChangeListener(listener ExitFilterStatusChangeListener) Sub
 	AddPerformanceProfileChangeListener(listener PerformanceProfileChangeListener) Sub
+	postQuantumEncryptionAvailable() bool
 }
 
 // compile check that both devices are what the panel reads
@@ -279,6 +289,9 @@ type advancedSettingsValues struct {
 	carrierId              string
 	carrierName            string
 	fixedIpBackup          *ConnectLocation
+
+	postQuantumEncryption          bool
+	postQuantumEncryptionAvailable bool
 }
 
 type advancedSpeedState struct {
@@ -326,6 +339,15 @@ type AdvancedSettingsViewController struct {
 	carriersGeneration uint64
 	// how many reads of the sources have been applied, each with what it asked
 	refreshes *connect.MonitorValue[uint64]
+}
+
+// OpenAdvancedSettingsViewController opens the Advanced panel over a space's
+// saved settings alone, for an app that has no device yet: a desktop app with
+// no session. The settings it saves apply to the device the space gets next.
+// There is no exit filter status, and nothing to test the speed of. The caller
+// closes it; it ends with the api.
+func (self *Api) OpenAdvancedSettingsViewController(localState *LocalState) *AdvancedSettingsViewController {
+	return newAdvancedSettingsViewControllerWith(self.ctx, nil, localState, self.FindProviderCarriers, defaultProviderSpeedCheckSettings())
 }
 
 func newAdvancedSettingsViewController(ctx context.Context, device Device) *AdvancedSettingsViewController {
@@ -501,7 +523,15 @@ func (self *AdvancedSettingsViewController) SetFixedIpBackup(location *ConnectLo
 	})
 }
 
-// Puts every advanced provider setting back to its default.
+// Turns post-quantum encryption on or off (LocalState.SetPostQuantumEncryption).
+func (self *AdvancedSettingsViewController) SetPostQuantumEncryption(postQuantumEncryption bool) {
+	self.withLocalState(func(localState *LocalState) {
+		localState.SetPostQuantumEncryption(postQuantumEncryption)
+	})
+}
+
+// Puts every advanced provider setting back to its default, post-quantum
+// encryption on.
 func (self *AdvancedSettingsViewController) ResetToDefaults() {
 	self.withLocalState(func(localState *LocalState) {
 		localState.ResetAdvancedToDefaults()
@@ -671,6 +701,10 @@ func (self *AdvancedSettingsViewController) run() {
 func (self *AdvancedSettingsViewController) subscribe() {
 	if self.localState != nil {
 		self.keep(self.localState.AddAdvancedProviderSettingsChangeListener(advancedSettingsLocalStateListener{self}))
+		callbackId := self.localState.performanceProfileListeners.Add(self.localStateChanged)
+		self.keep(newSub(func() {
+			self.localState.performanceProfileListeners.Remove(callbackId)
+		}))
 	}
 	if self.device == nil {
 		return
@@ -717,10 +751,13 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 	var fixedIpBackupAvailable *bool
 	var fixedIp *bool
 	if dirty.fixedIp {
-		// no profile is the default one, as the apps read it
+		// no profile is the default one, as the apps read it. The saved one is
+		// the next device's
 		var profile *PerformanceProfile
 		if self.device != nil {
 			profile = self.device.GetPerformanceProfile()
+		} else if self.localState != nil {
+			profile = self.localState.GetPerformanceProfile()
 		}
 		if profile == nil {
 			profile = DefaultPerformanceProfile()
@@ -741,6 +778,8 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 	var location *ConnectLocation
 	if askCarriers && self.device != nil {
 		location = self.device.GetConnectLocation()
+	} else if askCarriers && self.localState != nil {
+		location = self.localState.GetConnectLocation()
 	}
 	askCarriers = askCarriers && self.findCarriers != nil
 
@@ -786,6 +825,7 @@ func (self *AdvancedSettingsViewController) refresh(dirty advancedSettingsDirty,
 // The settings of the local state, the defaults with none.
 func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValues {
 	localState := self.localState
+	postQuantumEncryptionAvailable := self.device == nil || self.device.postQuantumEncryptionAvailable()
 	if localState == nil {
 		settings := defaultAdvancedProviderSettingsSettings()
 		var none advancedProviderSettings
@@ -796,13 +836,17 @@ func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValu
 			maxProviders:           none.maxProviders(settings),
 			maxProvidersLowerBound: advancedMaxProvidersLowerBound,
 			maxProvidersUpperBound: settings.MaxProvidersUpperBound,
+
+			postQuantumEncryption:          postQuantumEncryptionAvailable && DefaultPostQuantumEncryption,
+			postQuantumEncryptionAvailable: postQuantumEncryptionAvailable,
 		}
 	}
 	chips := []AdvancedSummaryItem{}
 	for _, item := range localState.GetAdvancedSummary().getAll() {
-		if item != nil {
-			chips = append(chips, *item)
+		if item == nil || item.Kind == AdvancedSummaryKindPostQuantumOff && !postQuantumEncryptionAvailable {
+			continue
 		}
+		chips = append(chips, *item)
 	}
 	return &advancedSettingsValues{
 		minProviders:           localState.GetMinProviders(),
@@ -817,6 +861,9 @@ func (self *AdvancedSettingsViewController) readSettings() *advancedSettingsValu
 		carrierId:              localState.GetCarrierId(),
 		carrierName:            localState.GetCarrierName(),
 		fixedIpBackup:          localState.GetFixedIpBackup(),
+
+		postQuantumEncryption:          postQuantumEncryptionAvailable && localState.GetPostQuantumEncryption(),
+		postQuantumEncryptionAvailable: postQuantumEncryptionAvailable,
 	}
 }
 
@@ -985,6 +1032,9 @@ func advancedSettingsSnapshotOf(state *advancedSettingsState, version uint64) *A
 		SpeedHasSlowProviders:  state.speed.hasSlowProviders,
 		SpeedButton:            state.speed.button,
 		SpeedRows:              NewAdvancedSpeedRowList(),
+
+		PostQuantumEncryption:          settings.postQuantumEncryption,
+		PostQuantumEncryptionAvailable: settings.postQuantumEncryptionAvailable,
 	}
 	snapshot.FixedIpBackupEnabled, snapshot.FixedIpBackupReason, snapshot.CarrierEnabled, snapshot.CarrierReason =
 		advancedRowsEnabled(state.fixedIp, settings.uniqueIp)
@@ -1039,8 +1089,17 @@ type advancedSettingsLocalStateListener struct {
 }
 
 func (self advancedSettingsLocalStateListener) AdvancedProviderSettingsChanged() {
-	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
+	self.vc.localStateChanged()
+}
+
+// The saved settings or the saved profile changed. With no device the panel
+// reads Fixed IP from the saved profile too.
+func (self *AdvancedSettingsViewController) localStateChanged() {
+	self.markDirty(func(dirty *advancedSettingsDirty) {
 		dirty.settings = true
+		if self.device == nil {
+			dirty.fixedIp = true
+		}
 	})
 }
 
@@ -1068,9 +1127,12 @@ type advancedSettingsPerformanceProfileListener struct {
 	vc *AdvancedSettingsViewController
 }
 
+// The settings with it: a device that saves its own profile writes the record
+// their post-quantum value is read from.
 func (self advancedSettingsPerformanceProfileListener) PerformanceProfileChanged(performanceProfile *PerformanceProfile) {
 	self.vc.markDirty(func(dirty *advancedSettingsDirty) {
 		dirty.fixedIp = true
+		dirty.settings = true
 	})
 }
 
