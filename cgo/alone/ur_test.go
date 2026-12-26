@@ -34,6 +34,8 @@ type urApp struct {
 	environment []string
 	daemon      *exec.Cmd
 	ended       chan struct{}
+	// the person's sign-in on our site, until ur has a key from there
+	credential string
 }
 
 // The first run is ur's own: its daemon, as its service starts it.
@@ -166,6 +168,10 @@ type urStatus struct {
 		Config    string `json:"config"`
 		ConfigPin uint64 `json:"config_pin"`
 		SidecarId string `json:"sidecar_id"`
+		Standing  struct {
+			NoCode    bool `json:"no_code"`
+			CodeWaits bool `json:"code_waits"`
+		} `json:"standing"`
 	} `json:"networks"`
 }
 
@@ -219,7 +225,8 @@ func (self *urApp) setUp(t *testing.T) (words []string) {
 	return words
 }
 
-// The person of ur signs up on our site, in any browser, and gives ur a key from there. ur login's own page is not here.
+// The person of ur signs up on our site, in any browser. ur starts their network as it connects, by the plan they have then,
+// so it gets its key from there at the set-up.
 func (self *App) signUpForUr(name string) {
 	self.t.Helper()
 	made := struct {
@@ -232,7 +239,16 @@ func (self *App) signUpForUr(name string) {
 	self.NetworkId = made.Network.NetworkId
 	verified := siteSignIn{}
 	self.site("/auth/verify", "", map[string]any{"user_auth": self.Address, "verify_code": self.world.code(self.t, self.Address)}, &verified)
-	self.connectUr(verified.Network.ByJwt)
+	self.ur.credential = verified.Network.ByJwt
+}
+
+func (self *App) setUpUr() (words []string) {
+	self.t.Helper()
+	if credential := self.ur.credential; credential != "" {
+		self.ur.credential = ""
+		self.connectUr(credential)
+	}
+	return self.ur.setUp(self.t)
 }
 
 type siteSignIn struct {

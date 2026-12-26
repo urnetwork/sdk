@@ -99,3 +99,9 @@ func (self *World) age(t *testing.T, networkId string, days int) {
 	t.Helper()
 	self.ask(t, "/age", url.Values{"network_id": {networkId}, "days": {fmt.Sprint(days)}})
 }
+
+// The payment for the Team arrives, on the page that somebody opened for it. Nobody else's does.
+func (self *World) payTeam(t *testing.T, networkId string) {
+	t.Helper()
+	self.ask(t, "/pay-team", url.Values{"network_id": {networkId}})
+}

@@ -7,8 +7,6 @@ package alone
 // does); DESIGN-UI.md A3, TM6 (the number) and Your devices.
 
 import (
-	"slices"
-	"strings"
 	"testing"
 )
 
@@ -81,59 +79,5 @@ func TestJourneyRemovesADevice(t *testing.T) {
 				app.AwaitOnline()
 			})
 		})
-	}
-}
-
-// Takes the person's one other device away, on the page of their other devices.
-func (self *App) RemoveOther(other *App, stolen bool) {
-	self.t.Helper()
-	if self.ur != nil {
-		status, err := other.sidecarId()
-		if err != nil {
-			self.t.Fatal(err)
-		}
-		args := []string{"devices", "revoke", status, "--still-have"}
-		if stolen {
-			args = []string{"devices", "revoke", status, "--compromise"}
-		}
-		if shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, args...); !strings.Contains(strings.ToLower(shown), "revoked") {
-			self.t.Fatalf("ur doesn't remove the device: %s", shown)
-		}
-		return
-	}
-	page := self.Open("OtherDevices")
-	defer page.Close()
-	shown := page.Await("the other device", func(page Snapshot) bool {
-		return slices.ContainsFunc(page.List("rows"), func(row Snapshot) bool { return row.Bool("can_revoke") })
-	})
-	at := slices.IndexFunc(shown.List("rows"), func(row Snapshot) bool { return row.Bool("can_revoke") })
-	page.Act("Choose", shown.List("rows")[at].Text("key"))
-	asks := page.Await("whether the person still has it", func(page Snapshot) bool { return page.Text("revocation.step_id") == "reason" })
-	if asks.Text("revocation.reason_id") != "" || asks.Bool("revocation.can_revoke") {
-		self.t.Errorf("%s has an answer of its own to whether the device is still there: %s", self.Name, asks)
-	}
-	reason := "lost"
-	if stolen {
-		reason = "compromise"
-	}
-	page.Act("Answer", reason)
-	if stolen {
-		asks = page.Await("since when it is gone", func(page Snapshot) bool { return page.Text("revocation.reason_id") == reason })
-		page.Act("SetHeldAt", int64(asks.Number("revocation.since_at_millis")))
-	}
-	page.Await("that it can say what goes", func(page Snapshot) bool { return page.Bool("revocation.can_preview") })
-	page.Act("Preview", 0)
-	plan := page.Await("what goes with it", func(page Snapshot) bool {
-		return page.Bool("revocation.can_revoke") || page.Text("revocation.refusal_id") != ""
-	})
-	if !plan.Bool("revocation.can_revoke") {
-		self.t.Fatalf("%s can't take the device away: %s", self.Name, plan)
-	}
-	page.Act("Revoke", plan.Number("revocation.version"))
-	end := page.Await("that it is gone", func(page Snapshot) bool {
-		return page.Text("outcome_id") != "" || page.Text("revocation.refusal_id") != ""
-	})
-	if end.Text("outcome_id") != "done" {
-		self.t.Fatalf("%s doesn't take the device away: %s", self.Name, end)
 	}
 }

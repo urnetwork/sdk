@@ -9,11 +9,12 @@
 //   URNETWORK_ALONE_APP      the app's config, as ../app has it
 //   URNETWORK_ALONE_BROWSER  {playwright, chromium, arguments, key_origin, client, views}: playwright's module, the browser's
 //                            program and what it needs here, the staged sidecar.ur.io, the folder of its client, and the sdk's
-//                            js/page_views.gen.json
+//                            js/page_views.gen.json. account has the site's own sdk.wasm and what goes with it (account.mjs)
 
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
+import {accountPages} from "./account.mjs";
 
 const config = JSON.parse(process.env.URNETWORK_ALONE_APP);
 const parts = JSON.parse(process.env.URNETWORK_ALONE_BROWSER);
@@ -43,7 +44,7 @@ const file = (route, path, headers = {}) => route.fulfill({body: readFileSync(pa
 await context.route(pageOrigin + "/**", (route) => {
   const {pathname} = new URL(route.request().url());
   if (pathname === "/member.html") {
-    return route.fulfill({contentType: "text/html", headers: {"Content-Security-Policy": `default-src 'none'; script-src 'self'; frame-src ${keyOrigin}`},
+    return route.fulfill({contentType: "text/html", headers: {"Content-Security-Policy": `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://*.${domain} wss://*.${domain}; frame-src ${keyOrigin}`},
       body: '<!doctype html><meta charset="utf-8"><title>ur.io</title><script type="module" src="/member.js"></script>'});
   }
   if (pathname === "/member.js") {
@@ -60,7 +61,8 @@ await context.route(keyOrigin + "/**", (route) => {
 for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]) {
   await context.route(`https://${service}.${domain}/**`, async (route) => {
     const request = route.request();
-    const cors = {"Access-Control-Allow-Origin": keyOrigin, "Access-Control-Expose-Headers": "Date, DPoP-Nonce, Retry-After, Sidecar-Tls-Group"};
+    const from = request.headers().origin;
+    const cors = {"Access-Control-Allow-Origin": from === pageOrigin ? pageOrigin : keyOrigin, "Access-Control-Expose-Headers": "Date, DPoP-Nonce, Retry-After, Sidecar-Tls-Group"};
     const headers = await request.allHeaders();
     if (request.method() === "OPTIONS") {
       return route.fulfill({status: 204, headers: {...cors, "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE",
@@ -107,6 +109,10 @@ async function api(path, args, credential) {
   return result;
 }
 const signIn = () => page.evaluate(() => localStorage.getItem("by_jwt"));
+
+// The screens whose controllers run in the site's own sdk, by their view.
+const accountViews = new Map();
+let account;
 
 let failure = "";
 // connection.js, open: the frame over the page's own sign-in.
@@ -283,7 +289,6 @@ const operations = {
     views.clear();
     return "";
   },
-  // settings/approvals/Item.jsx: the decision on an approval that is open
   // connection.js's snapshot, by the names that the other apps' have
   standing: async () => {
     if (failure) return {state: "unavailable", reason: failure};
@@ -293,6 +298,12 @@ const operations = {
   },
   open: async ({name, args = []}) => {
     const controller = camel(name);
+    const site = controllers[controller] ? "" : account.controllerOf?.(name);
+    if (site) {
+      const view = await account.open(site, args);
+      accountViews.set(view, site);
+      return view;
+    }
     if (!controllers[controller]) throw new Error("the page has no screen " + name);
     // connection.js says whether the browser may start the network, not the journey
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
@@ -300,7 +311,7 @@ const operations = {
     views.set(view.id, controller);
     return view.id;
   },
-  read: async ({view}) => (await request("view_read", {view})).view.snapshot,
+  read: async ({view}) => accountViews.has(view) ? account.read(view) : (await request("view_read", {view})).view.snapshot,
   act: async ({on, view, name, args = []}) => {
     if (on === "app" && name === "Pair") {
       const {auth_code: code} = await api("/auth/code-create", {uses: 1, duration_minutes: 1}, await signIn());
@@ -309,6 +320,7 @@ const operations = {
       return null;
     }
     if (on) throw new Error("the page has no " + on);
+    if (accountViews.has(view)) return account.act(view, accountViews.get(view), camel(name), args);
     const controller = views.get(view);
     if (controller === "setUp" && inSheet[name]) return inSheet[name](view);
     // a []byte is base64 in a request
@@ -355,6 +367,18 @@ const operations = {
     if (!reply.ok) throw new Error("file_put: " + reply.code);
     return reply.file;
   },
+  // screens/Profile.jsx
+  network_name: async () => {
+    const response = await fetch(config.api_url + "/network/user", {headers: {Authorization: "Bearer " + await signIn()}});
+    if (!response.ok) throw new Error("/network/user: " + response.status);
+    return (await response.json()).network_user.network_name;
+  },
+  rename_network: async ({args: [name]}) => {
+    const response = await fetch(config.api_url + "/network/user/update", {method: "POST", body: JSON.stringify({network_name: name}),
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + await signIn()}});
+    if (!response.ok) throw new Error("/network/user/update: " + response.status);
+    return (await response.json()).error?.message ?? "";
+  },
   // the person goes to another tab, and back
   leave: async ({yes = false}) => {
     if (yes) {
@@ -384,6 +408,7 @@ const operations = {
     return true;
   },
   close: async ({view}) => {
+    if (accountViews.delete(view)) return account.close(view);
     views.delete(view);
     await request("view_close", {view});
     return true;
@@ -408,6 +433,7 @@ async function run(request) {
   }
 }
 
+account = await accountPages({context, page, parts, config, pageOrigin, signIn, named});
 await open();
 for await (const line of createInterface({input: process.stdin})) {
   const request = JSON.parse(line);
