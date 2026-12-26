@@ -92,21 +92,10 @@
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
   "bridgeSignIn": {
-    "unversioned": ["refresh"],
-    "left_out": {
-      "setSignInOn": "the sign-in is changed on the device that publishes the name",
-      "setAudience": "the sign-in is changed on the device that publishes the name",
-      "setVisitorsPay": "the sign-in is changed on the device that publishes the name",
-      "addRoute": "the sign-in is changed on the device that publishes the name",
-      "setRouteMode": "the sign-in is changed on the device that publishes the name",
-      "removeRoute": "the sign-in is changed on the device that publishes the name",
-      "addInvites": "the sign-in is changed on the device that publishes the name",
-      "removeInvite": "the sign-in is changed on the device that publishes the name",
-      "revertEdits": "the sign-in is changed on the device that publishes the name",
-      "openSave": "the sign-in is changed on the device that publishes the name",
-      "closeSave": "the sign-in is changed on the device that publishes the name",
-      "confirmSave": "the sign-in is changed on the device that publishes the name"
-    }
+    "unversioned": [
+      "refresh", "setSignInOn", "setAudience", "setVisitorsPay", "addRoute", "setRouteMode", "removeRoute", "addInvites",
+      "removeInvite", "revertEdits", "openSave", "closeSave", "confirmSave"
+    ]
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]

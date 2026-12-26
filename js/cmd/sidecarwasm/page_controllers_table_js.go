@@ -849,7 +849,19 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"bridgeSignIn": {
 		params: pageControllerParams{{"host", pageControllerArgText}, {"port", pageControllerArgInteger}},
 		actions: map[string]pageControllerParams{
-			"refresh": nil,
+			"addInvites":     {{"text", pageControllerArgText}},
+			"addRoute":       {{"prefix", pageControllerArgText}},
+			"closeSave":      {{"id", pageControllerArgInteger}},
+			"confirmSave":    {{"id", pageControllerArgInteger}},
+			"openSave":       nil,
+			"refresh":        nil,
+			"removeInvite":   {{"email", pageControllerArgText}},
+			"removeRoute":    {{"prefix", pageControllerArgText}},
+			"revertEdits":    nil,
+			"setAudience":    {{"audience_id", pageControllerArgText}},
+			"setRouteMode":   {{"prefix", pageControllerArgText}, {"mode_id", pageControllerArgText}},
+			"setSignInOn":    {{"on", pageControllerArgBool}},
+			"setVisitorsPay": {{"pay_id", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeSignInViewController(nil, args.text("host"), args.integer("port"))
@@ -865,8 +877,32 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addInvites":
+						controller.AddInvites(args.text("text"))
+					case "addRoute":
+						controller.AddRoute(args.text("prefix"))
+					case "closeSave":
+						controller.CloseSave(args.integer("id"))
+					case "confirmSave":
+						controller.ConfirmSave(args.integer("id"))
+					case "openSave":
+						controller.OpenSave()
 					case "refresh":
 						controller.Refresh()
+					case "removeInvite":
+						controller.RemoveInvite(args.text("email"))
+					case "removeRoute":
+						controller.RemoveRoute(args.text("prefix"))
+					case "revertEdits":
+						controller.RevertEdits()
+					case "setAudience":
+						controller.SetAudience(args.text("audience_id"))
+					case "setRouteMode":
+						controller.SetRouteMode(args.text("prefix"), args.text("mode_id"))
+					case "setSignInOn":
+						controller.SetSignInOn(args.bool("on"))
+					case "setVisitorsPay":
+						controller.SetVisitorsPay(args.text("pay_id"))
 					}
 					return nil, nil
 				},

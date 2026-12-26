@@ -48,6 +48,8 @@ type sidecarPageCore struct {
 	fileUi sidecarFileUi
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
+	// the public names' sign-in, made at its first call
+	tlsSignIn *SidecarTlsSignIn
 	sidecarPageMail
 	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
 	teamNames sidecarTeamPageNames
