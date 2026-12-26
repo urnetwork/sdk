@@ -28,9 +28,10 @@ func TestAgentsControlWireMatchesTheDaemon(t *testing.T) {
 	served := map[string]bool{}
 	for _, method := range sidecar.DaemonAgentsMethods(nil) {
 		served[method.Name] = true
-		if method.Confirm {
-			// agents.send reads Confirmed itself: a harness run's message is no person's act to confirm
-			t.Errorf("%s is a Confirm method", method.Name)
+		// agents.send reads Confirmed itself: a harness run's message is no person's act to confirm. agents.revoke, which
+		// the sdk does not call, is one, and the only one (owner decision 285)
+		if method.Confirm != (method.Name == sidecar.DaemonMethodAgentsRevoke) {
+			t.Errorf("%s has Confirm %t", method.Name, method.Confirm)
 		}
 	}
 	for _, name := range []string{sidecarControlMethodAgentsList, sidecarControlMethodAgentsSend, sidecarControlMethodAgentsInbox,
