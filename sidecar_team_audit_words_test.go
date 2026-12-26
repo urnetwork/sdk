@@ -27,8 +27,9 @@ var testTeamAuditServerActions = strings.Fields(`
 	dns.alias_claim dns.alias_release dns.alias_tombstone dns.custom_host_add dns.custom_host_caa
 	dns.custom_host_remove dns.dkim_key dns.dkim_key_delete dns.key_record dns.label_reclaim
 	dns.quota_withhold dns.records dns.restore tls.custom
-	domain.add domain.drop domain.remove domain.verify idp.add
-	member.add member.remove member_invite.create network.rename team.create
+	domain.add domain.drop domain.remove domain.verify
+	idp.add idp.secret idp.remove idp.repair_sign_in sso_required.on sso_required.off member.readmit
+	member.add member.leave member.remove member.restore member.suspend member_invite.create network.rename team.create
 	scim.deactivate scim.group scim.user_create scim.user_withdraw scim_token.issue scim_token.remove
 	restore.repo_not_reseeded restore.repo_under_reseed abuse.action abuse.lift
 	config.tick config.sidecar_revoke config.member_revoke config.admin_set config.member_admit
@@ -52,6 +53,9 @@ func TestTeamAuditWords(t *testing.T) {
 	}{
 		{"auth_key.create", "ok", SidecarTeamAuditAuthKeyCreated, true},
 		{"member.remove", "", SidecarTeamAuditPersonRemoved, true},
+		{"member.leave", "", SidecarTeamAuditPersonLeft, true},
+		{"member.suspend", "", SidecarTeamAuditPersonSuspended, true},
+		{"member.restore", "", SidecarTeamAuditPersonRestored, true},
 		// the result makes it another thing, which the word says
 		{"dns.quota_withhold", "withheld", SidecarTeamAuditRecordsPaused, true},
 		{"dns.quota_withhold", "released", SidecarTeamAuditRecordsResumed, true},

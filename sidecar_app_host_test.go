@@ -102,6 +102,11 @@ type testAppRole struct {
 	sendingMail   bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
+	// each hold of what wakes the phone, which the test answers
+	holds []func(whole bool)
+	// each read of what waits, which the test answers, and what hears of it in the open app, nil once nothing does
+	reads []func(waiting *sidecarAppWaiting)
+	seen  func(waiting *sidecarAppWaiting)
 }
 
 func (self *testAppRole) call(call string) {
@@ -224,6 +229,31 @@ func (self *testAppRole) stopsMail() (sending bool) {
 
 func (self *testAppRole) setMetered(metered bool) {
 	self.call(fmt.Sprintf("metered:%t", metered))
+}
+
+func (self *testAppRole) holdWakes(wanted sidecarAppNotifications, answer func(whole bool)) {
+	self.call(map[sidecarAppNotifications]string{
+		{approvals: true, mail: true}: "hold-wakes", {approvals: true}: "hold-approvals", {mail: true}: "hold-mail", {}: "end-wakes",
+	}[wanted])
+	self.platform.set(func() { self.holds = append(self.holds, answer) })
+}
+
+func (self *testAppRole) waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting)) {
+	self.call("read")
+	self.platform.set(func() { self.reads = append(self.reads, answer) })
+}
+
+func (self *testAppRole) followWaiting(seen func(waiting *sidecarAppWaiting)) func() {
+	self.platform.set(func() { self.seen = seen })
+	return func() { self.platform.set(func() { self.seen = nil }) }
+}
+
+// Answers the last hold.
+func (self *testAppRole) held(whole bool) {
+	var answer func(whole bool)
+	self.platform.settledSet(func() { answer = self.holds[len(self.holds)-1] })
+	answer(whole)
+	synctest.Wait()
 }
 
 func (self *testAppRole) setForeground(on bool) {
@@ -442,6 +472,14 @@ func (self *testAppPlatform) finishSignOut(record sidecarAppSignOutRecord) (ende
 		ended, err = self.signOutEnded, self.finishErr
 	})
 	return
+}
+
+func (self *testAppPlatform) told(instance string) *sidecarAppToldRecord {
+	return self.phone.told(instance)
+}
+
+func (self *testAppPlatform) keepTold(instance string, record *sidecarAppToldRecord) error {
+	return self.phone.keepTold(instance, record)
 }
 
 func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateStorage, bool, error) {
@@ -2521,11 +2559,10 @@ func TestSidecarAppHostOpensAWindowsOwnSidecar(t *testing.T) {
 				connect.AssertEqual(t, host.window(kindId) == nil, true)
 				role := host.opened("offline", "")
 				connect.AssertEqual(t, host.window(kindId) == role.owner, true)
-				if kindId == SidecarAppWindowFill {
-					connect.AssertEqual(t, role.called(), "fill:25s")
-				} else {
-					connect.AssertEqual(t, role.called(), "")
-				}
+				// a search's alone opens running
+				connect.AssertEqual(t, role.called(), map[string]string{
+					SidecarAppWindowFill: "fill:25s", SidecarAppWindowWake: "wake:25s", SidecarAppWindowSearch: "",
+				}[kindId])
 				// no screen sees it
 				connect.AssertEqual(t, host.state(), "paused")
 				connect.AssertEqual(t, host.app() == nil, true)
@@ -2877,7 +2914,7 @@ func TestSidecarAppHostSettingsOfEachKind(t *testing.T) {
 		sidecarAppSessionApp:   {components: []string{"evs", "mail", "sockets", "tls"}, paused: true},
 		SidecarAppWindowFill:   {components: []string{"mail"}, paused: true},
 		SidecarAppWindowSearch: {components: []string{"evs", "mail"}},
-		SidecarAppWindowWake:   {},
+		SidecarAppWindowWake:   {components: []string{"evs", "mail", "sockets", "tls"}, paused: true},
 	} {
 		settings := phone.sidecarSettings(testAppInstance, kindId)
 		connect.AssertEqual(t, settings.StateDir, "/state/"+testAppInstance)

@@ -575,54 +575,139 @@ func (self *sidecarSharedView[S]) asking(quiet bool, ask func()) {
 // its answer: done is not run for it, nor for one that was read before or after
 // the member changed. A read must end when its ctx does. While the view is
 // stopped, as when a write ends then, nothing is read: start asks for all that
-// the screen shows. Called on the view's goroutine.
+// the screen shows. While the device still starts, a read that fails is made again
+// and done is not run for it (sidecar_view_starting.go). Called on the view's
+// goroutine.
 func sidecarViewAsk[S any, T any](
 	view *sidecarSharedView[S],
 	asks *sidecarViewAsks,
 	read func(ctx context.Context) (T, error),
 	done func(answer T, err error),
 ) {
+	sidecarViewAskFor(view, asks, sidecarViewAskHeld, read, done)
+}
+
+// sidecarViewAsk, for what a screen shows as long as it is open: where the device's start
+// is held up, done is run with the failure, and once more when the read, made again by
+// itself, has answered.
+func sidecarViewAskShown[S any, T any](
+	view *sidecarSharedView[S],
+	asks *sidecarViewAsks,
+	read func(ctx context.Context) (T, error),
+	done func(answer T, err error),
+) {
+	sidecarViewAskFor(view, asks, sidecarViewAskAgain, read, done)
+}
+
+// sidecarViewAsk, for what the person asked to see at that moment alone, as a password, or
+// may be asked to confirm: it is read once, however far the device is.
+func sidecarViewAskOnce[S any, T any](
+	view *sidecarSharedView[S],
+	asks *sidecarViewAsks,
+	read func(ctx context.Context) (T, error),
+	done func(answer T, err error),
+) {
+	sidecarViewAskFor(view, asks, sidecarViewAskSingle, read, done)
+}
+
+// What becomes of a read that failed since the device still starts.
+type sidecarViewAskKind int
+
+const (
+	sidecarViewAskHeld sidecarViewAskKind = iota
+	sidecarViewAskAgain
+	sidecarViewAskSingle
+)
+
+func sidecarViewAskFor[S any, T any](
+	view *sidecarSharedView[S],
+	asks *sidecarViewAsks,
+	kind sidecarViewAskKind,
+	read func(ctx context.Context) (T, error),
+	done func(answer T, err error),
+) {
+	var answer T
+	view.askSource(asks, kind, func(ctx context.Context) (err error) {
+		answer, err = read(ctx)
+		return
+	}, func(err error) { done(answer, err) })
+}
+
+// sidecarViewAskFor without the answer's type, once for all of them: Go compiles a generic
+// function again for each type. done is run after read, or without it.
+func (self *sidecarSharedView[S]) askSource(asks *sidecarViewAsks, kind sidecarViewAskKind, read func(ctx context.Context) error, done func(err error)) {
 	asks.drop()
-	if view.stopped || !view.checkMember() {
+	if self.stopped || !self.checkMember() {
 		return
 	}
 	generation := asks.generation
-	ctx, cancel := context.WithCancel(view.ctx)
+	ctx, cancel := context.WithCancel(self.ctx)
 	asks.cancel = cancel
-	view.asks[asks] = true
-	quiet := view.quiet
+	self.asks[asks] = true
+	quiet := self.quiet
 	go func() {
 		defer cancel()
-		answer, err := sidecarViewCall(ctx, func(ctx context.Context) (answer T, err error) {
-			switch {
-			case view.user == nil:
-			case quiet:
-				view.user.awaitUse(ctx)
-				if ctx.Err() != nil {
-					// the person asked meanwhile, or closed the page
-					return answer, ctx.Err()
+		var err error
+		var start *sidecarViewStart
+		for again := true; again; again = kind != sidecarViewAskSingle && start.again(ctx) {
+			start = newSidecarViewStart(ctx)
+			err = sidecarViewRun(start.in(ctx), func(ctx context.Context) error {
+				switch {
+				case self.user == nil:
+				case quiet:
+					self.user.awaitUse(ctx)
+					if ctx.Err() != nil {
+						// the person asked meanwhile, or closed the page
+						return ctx.Err()
+					}
+					ctx = sidecarQuiet(ctx)
+				default:
+					self.user.use(ctx, false)
 				}
-				ctx = sidecarQuiet(ctx)
-			default:
-				view.user.use(ctx, false)
-			}
-			return read(ctx)
-		})
-		view.do(func() {
+				return read(ctx)
+			})
+			// what the person asked for opened the keychain once
+			quiet = true
+		}
+		self.do(func() {
 			if generation != asks.generation {
 				// a later ask replaced it, or the view stopped
 				if !asks.asking() {
-					delete(view.asks, asks)
+					delete(self.asks, asks)
 				}
 				return
 			}
 			asks.cancel = nil
-			delete(view.asks, asks)
-			if view.checkMember() {
-				done(answer, err)
+			delete(self.asks, asks)
+			if self.checkMember() {
+				done(err)
+			}
+			if kind == sidecarViewAskAgain && start.waits() && generation == asks.generation {
+				go self.askStarted(asks, generation, start, read, done)
 			}
 		})
 	}()
+}
+
+// Makes a read again that failed since the device's start didn't get on: once that may
+// have ended, quietly, and unless another was asked for or the view stopped meanwhile.
+func (self *sidecarSharedView[S]) askStarted(
+	asks *sidecarViewAsks,
+	generation uint64,
+	start *sidecarViewStart,
+	read func(ctx context.Context) error,
+	done func(err error),
+) {
+	if !start.wait(self.ctx, sidecarViewStartWaitsInterval) {
+		return
+	}
+	self.do(func() {
+		if generation == asks.generation {
+			self.asking(true, func() {
+				self.askSource(asks, sidecarViewAskAgain, read, done)
+			})
+		}
+	})
 }
 
 // In the ctx of an owner that can tell more of a failure than the call that met
@@ -635,8 +720,16 @@ type sidecarViewFailureKey struct{}
 // Every read and write of a controller runs through here, so what the owner's ctx
 // tells of a failure reaches each of them (sidecarViewFailureKey).
 func sidecarViewCall[T any](ctx context.Context, call func(ctx context.Context) (T, error)) (answer T, err error) {
-	connect.HandleError(func() {
+	err = sidecarViewRun(ctx, func(ctx context.Context) (err error) {
 		answer, err = call(ctx)
+		return
+	})
+	return
+}
+
+func sidecarViewRun(ctx context.Context, call func(ctx context.Context) error) (err error) {
+	connect.HandleError(func() {
+		err = call(ctx)
 	}, func(panicErr error) {
 		err = panicErr
 	})
@@ -654,6 +747,7 @@ func sidecarViewFailureOf(ctx context.Context, failure error) (err error) {
 			err = tell(failure)
 		})
 	}
+	sidecarViewStartOf(ctx).note(err)
 	return
 }
 
@@ -738,20 +832,26 @@ func sidecarViewSend[S any, T any](
 	write func(ctx context.Context) (T, error),
 	done func(answer T, err error),
 ) {
+	var answer T
+	view.sendSource(sends, func(ctx context.Context) (err error) {
+		answer, err = write(ctx)
+		return
+	}, func(err error) { done(answer, err) })
+}
+
+// sidecarViewSend without the answer's type, as askSource.
+func (self *sidecarSharedView[S]) sendSource(sends *sidecarViewSends, write func(ctx context.Context) error, done func(err error)) {
 	sends.add(func() {
-		sendCtx := context.WithValue(view.ownerCtx, sidecarViewOpenKey{}, view.ctx)
-		answer, err := sidecarViewCall(sendCtx, func(ctx context.Context) (answer T, err error) {
-			if view.user != nil && view.checkMember() {
-				view.user.use(ctx, true)
+		sendCtx := context.WithValue(self.ownerCtx, sidecarViewOpenKey{}, self.ctx)
+		err := sidecarViewRun(sendCtx, func(ctx context.Context) error {
+			if self.user != nil && self.checkMember() {
+				self.user.use(ctx, true)
 			}
-			if !view.checkMember() {
-				err = errSidecarViewLeft
-				return
+			if !self.checkMember() {
+				return errSidecarViewLeft
 			}
 			return write(ctx)
 		})
-		view.do(func() {
-			done(answer, err)
-		})
+		self.do(func() { done(err) })
 	})
 }

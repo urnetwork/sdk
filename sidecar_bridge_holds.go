@@ -297,6 +297,8 @@ type sidecarBridgeHoldings struct {
 	attached []sidecarBridgeHarness
 	goApps   []sidecarBridgeGoApp
 	cards    []sidecarBridgeCard
+	// ur runs on this device
+	publishesHere bool
 }
 
 // Gives each harness and enclave its version: the one it has in held where it is the
@@ -363,7 +365,7 @@ func (self *sidecarBridgeHoldings) moves() bool {
 // devices, by name, each once: at its device's row, or as one of its own while the
 // network does not list it. The answer itself where there is nothing.
 func (self *sidecarBridgeAnswer) with(holdings *sidecarBridgeHoldings) *sidecarBridgeAnswer {
-	if len(holdings.harnesses)+len(holdings.attached)+len(holdings.goApps)+len(holdings.cards) == 0 {
+	if len(holdings.harnesses)+len(holdings.attached)+len(holdings.goApps)+len(holdings.cards) == 0 && !holdings.publishesHere {
 		return self
 	}
 	joined := *self
@@ -381,6 +383,13 @@ func (self *sidecarBridgeAnswer) with(holdings *sidecarBridgeHoldings) *sidecarB
 			}
 		}
 		return device
+	}
+	if holdings.publishesHere {
+		for _, device := range self.Devices {
+			if device.Whose == sidecarBridgeThisDevice {
+				of(device.Sidecar).publishes = true
+			}
+		}
 	}
 	enclaves := make([]*sidecarBridgeDevice, 0, len(holdings.cards))
 	byKey := map[string]*sidecarBridgeDevice{}
@@ -475,6 +484,22 @@ func (self *sidecarBridgeDevice) holds() (*SidecarBridgeHoldList, int) {
 		}
 	}
 	return list, more
+}
+
+// Whether the device's ports can get public names, a SidecarBridgePublishName*
+// value: those of this computer where ur runs on it, and of another of the person's
+// that has a harness, which is there with ur.
+func (self *sidecarBridgeDevice) publishNameId() string {
+	switch {
+	case !sidecarTlsSignInReachesOthers:
+	case self.enclave != nil:
+		return SidecarBridgePublishNameEnclave
+	case self.publishes, self.Whose == sidecarBridgeOwn && slices.ContainsFunc(self.harnesses, func(harness sidecarBridgeHarness) bool {
+		return harness.key == sidecarBridgeOwnHarness
+	}):
+		return SidecarBridgePublishNameCan
+	}
+	return ""
 }
 
 // Sets what the row says of what is on the device.

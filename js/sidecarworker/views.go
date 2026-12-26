@@ -59,6 +59,9 @@ const (
 	CodeCancelled = "cancelled"
 	// The network has no team directory: a personal network, or a team's before its directory exists (§16.11).
 	CodeNoDirectory = "no_directory"
+	// An alarm's removal that would leave files unreadable: nothing was signed. The page opens the alarm's plan, which shows
+	// them.
+	CodeLosesFiles = "loses_files"
 	// More than one writer's run or worker item uses the announcement id (id_reuse): ask again naming the writer.
 	CodeAmbiguous = "ambiguous"
 	// The search a search_more names is no longer held here (it ended, went idle, or its Worker's tab closed), or the
@@ -107,6 +110,8 @@ type AdmissionView struct {
 	VaultId       string `json:"vault_id,omitempty"`
 	RequestedMode string `json:"requested_mode,omitempty"`
 	Mode          string `json:"mode,omitempty"`
+	// Beside the state "unenrolled": this browser's sign-in expired while it was away, and its data are still here.
+	Expired bool `json:"expired,omitempty"`
 	// Where this browser stands with the network's first record, "" for a network that has one (sidecar.SidecarNetworkStart).
 	NetworkStart string `json:"network_start,omitempty"`
 }

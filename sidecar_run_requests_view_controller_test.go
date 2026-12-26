@@ -22,6 +22,7 @@ type testRunRequestsSource struct {
 	textErr   error
 	text      *SidecarDisclosureText
 	waits     map[string]bool
+	devices   map[string]string
 	readDelay time.Duration
 	sendDelay time.Duration
 	watching  *sidecarRunRequestsWatch
@@ -89,6 +90,9 @@ func (self *testRunRequestsSource) answer(ctx context.Context, id string, answer
 	if answer.canceled {
 		said = append(said, "canceled")
 	}
+	for _, setting := range answer.settings {
+		said = append(said, setting.Name+" "+string(setting.Value))
+	}
 	return self.sent(ctx, id+" "+strings.Join(said, " and "))
 }
 
@@ -115,6 +119,13 @@ func (self *testRunRequestsSource) alwaysWaits(ctx context.Context) (map[string]
 
 func (self *testRunRequestsSource) setAlwaysWait(ctx context.Context, plan string, wait bool) error {
 	return self.sent(ctx, fmt.Sprint("always wait ", plan, " ", wait))
+}
+
+func (self *testRunRequestsSource) deviceNames(ctx context.Context) map[string]string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, "devices")
+	return self.devices
 }
 
 func (self *testRunRequestsSource) watch(agentId string, watch *sidecarRunRequestsWatch) Sub {

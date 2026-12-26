@@ -36,6 +36,40 @@ func (self *pageApprovalsForTest) PresenceCheck(ctx context.Context, ask func(st
 	}
 }
 
+func (self *pageApprovalsForTest) Unlock(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) error {
+	if !self.held {
+		return sidecar.ErrPresenceNoKey
+	}
+	ask(&sidecar.PagePresenceStep{SessionId: "unlock", Ceremony: &sidecar.PagePresenceCeremony{Operation: "decide"}})
+	return self.err
+}
+
+// The unlock before a sheet of the key origin's shows a secret: the frame alone asks for it, and hears that it is over
+// whatever came of it. A page's own screen has none.
+func TestPageControllerPresenceUnlocksForTheFrameAlone(t *testing.T) {
+	refused := errors.New("refused")
+	for _, err := range []error{nil, refused} {
+		posted := []string{}
+		presence := &pageControllerPresence{
+			approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true, err: err}, nil },
+			post:      func(change []byte) { posted = append(posted, string(change)) },
+			framed:    true,
+		}
+		if unlockErr := presence.Unlock(t.Context()); unlockErr != err {
+			t.Errorf("the unlock: %v, wanted %v", unlockErr, err)
+		}
+		if len(posted) != 2 || !strings.Contains(posted[0], `"frame":true`) || strings.Contains(posted[0], `"save"`) ||
+			posted[1] != `{"presence_step":{"session_id":"unlock","done":true,"frame":true}}` {
+			t.Errorf("posted %q", posted)
+		}
+		posted = posted[:0]
+		presence.framed = false
+		if unlockErr := presence.Unlock(t.Context()); !errors.Is(unlockErr, errPagePresenceFrame) || len(posted) != 0 {
+			t.Errorf("a page's own screen: %v, %q", unlockErr, posted)
+		}
+	}
+}
+
 // An act on a controller's screen: the page is told of the ceremony before it is answered, and that it is over
 // whatever came of it.
 func TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd(t *testing.T) {
@@ -123,10 +157,10 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 	connect.AssertEqual(t, presence.Check(t.Context(), "a_later_save", "") == nil, true)
 	for _, save := range []sidecar.HarnessSave{
 		sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn, sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline,
-		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure,
+		sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer, sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure,
 		sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveApprovals,
 	} {
 		connect.AssertEqual(t, presence.Check(t.Context(), string(save), "") != nil, true)
 	}

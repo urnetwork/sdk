@@ -4,13 +4,15 @@ package sdk
 
 // sidecar_bridge_view_source_js.go -- Account › Bridge on ur.io, over the core of
 // the page's Worker: the network's lists to read (sidecar_bridge_page.go). The page
-// publishes nothing of itself, so listeners:publish is never asked for. All that is
-// changed here is the network's policy, by a rule that the person's passkey confirms.
+// publishes nothing of itself, so listeners:publish is never asked for. What is changed
+// here is the network's policy, by a rule, and the person's enclaves, each confirmed by
+// the person's passkey.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -18,13 +20,33 @@ import (
 // See sidecarBridgeSource.
 type sidecarBridgePageSource struct {
 	*sidecarBridgeHoldReads
+	*sidecarBridgeEnclaveActs
 	owner *Sidecar
 }
 
 func newSidecarBridgeViewSource(owner *Sidecar, api *Api) *sidecarBridgePageSource {
 	self := &sidecarBridgePageSource{owner: owner}
-	self.sidecarBridgeHoldReads = newSidecarBridgeHoldReads(owner, api, self.deviceId, false)
+	self.sidecarBridgeHoldReads = newSidecarBridgeHoldReads(owner, api, self.deviceId, true)
+	self.sidecarBridgeEnclaveActs = newSidecarBridgePageEnclaveActs(owner)
 	return self
+}
+
+// The page's core makes the enclave and stops it, as an app's does. The request is this
+// browser's own, so the passkey of the person's that it holds for the device approves it,
+// and a browser that holds none leaves it to their other devices.
+func newSidecarBridgePageEnclaveActs(owner *Sidecar) *sidecarBridgeEnclaveActs {
+	return &sidecarBridgeEnclaveActs{
+		launcher: func(ctx context.Context) (sidecarBridgeLauncher, error) {
+			core, _ := owner.viewBackends()
+			if core == nil {
+				return nil, errSidecarViewUnavailable
+			}
+			return core.EnclaveLauncher()
+		},
+		approve:        owner.approvePageRequest,
+		approveTimeout: func() time.Duration { return sidecarPageApproveTimeout },
+		enclaves:       owner.pageEnclaves,
+	}
 }
 
 // The core's lists, judged for this viewer with no host bound. That lasts until the
@@ -152,33 +174,4 @@ func (self *sidecarBridgePageSource) labelPort(ctx context.Context, proto string
 
 func (self *sidecarBridgePageSource) confirmDevice(ctx context.Context) error {
 	return errSidecarViewNotBuilt()
-}
-
-// The page makes no enclave and stops none, so nothing of these is ever called.
-func (self *sidecarBridgePageSource) makesEnclaves(ctx context.Context) (bool, error) {
-	return false, nil
-}
-
-func (self *sidecarBridgePageSource) enclaveOffer(ctx context.Context) (*sidecarBridgeOffer, error) {
-	return nil, errSidecarViewNotBuilt()
-}
-
-func (self *sidecarBridgePageSource) makeEnclave(ctx context.Context, offer *sidecarBridgeOffer, filed func(enclaveId string)) (*sidecarBridgeMade, error) {
-	return nil, errSidecarViewNotBuilt()
-}
-
-func (self *sidecarBridgePageSource) waitEnclave(ctx context.Context, enclaveId string) (*sidecarBridgeMade, error) {
-	return nil, errSidecarViewNotBuilt()
-}
-
-func (self *sidecarBridgePageSource) takeBackEnclave(ctx context.Context, enclaveId string) error {
-	return errSidecarViewNotBuilt()
-}
-
-func (self *sidecarBridgePageSource) stopEnclave(ctx context.Context, enclaveId string, incarnation int64) error {
-	return errSidecarViewNotBuilt()
-}
-
-func (self *sidecarBridgePageSource) deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error) {
-	return false, errSidecarViewNotBuilt()
 }

@@ -643,6 +643,10 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	server.set("POST /network/oauth-clients", 0, `{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-test","client_secret":"ur_sk_testsecret","scopes":["auth_keys"]}`)
 	server.set("POST /network/oauth-client-revoke", 0, `{"oauth_client_id":"`+teamTestOauthId+`"}`)
 	server.set("POST /network/scim-token", 0, `{"scim_bearer":"ur-scim-testbearer","scim_url":"https://api.example/scim/v2/test/","scim_on":true}`)
+	server.set("POST /network/idp-secret", 0, `{"idp":{"connected":true}}`)
+	server.set("POST /network/idp-remove", 0, `{"idp":{"connected":false},"late_members":[{"member_id":"`+teamTestOtherMemberId+`"}]}`)
+	server.set("POST /network/sso-required", 0, `{"error":{"code":"own_sign_in_first","message":"Sign in through your team's IdP yourself first."}}`)
+	server.set("POST /network/member-readmit", 0, `{"member_ids":["`+teamTestOtherMemberId+`"]}`)
 	server.set("GET /network/scim-changes", 0, `{"changes":[{"change_id":"`+teamTestChangeId+`","network_id":"`+credentialTestNetworkId+`","member_id":"`+teamTestOtherMemberId+`","kind":"member_revoke","detail":{"email":"priya@team-test.example","role":"member"},"create_time":"2026-11-30T11:00:00Z"}],"more":true}`)
 	server.set("GET /network/admin-events", 0, `{"events":[{"seq":7,"event_time":"2026-11-30T11:30:00Z","actor_kind":"user","actor_id":"`+credentialTestUserId+`","action":"member.invite_create","target_kind":"member_invite","target_id":"`+teamTestInviteId+`","result":"ok","prev_sha256":"`+strings.Repeat("0", 64)+`","chain_sha256":"`+strings.Repeat("1", 64)+`"}],"more":false}`)
 	server.set("POST /network/audit-webhook", 0, `{"webhook_id":"`+teamTestWebhookId+`","signing_key":"test-signing-key","webhooks":[{"webhook_id":"`+teamTestWebhookId+`","url":"https://siem.example/hook","delivered_seq":7}]}`)
@@ -721,6 +725,22 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 				connect.AssertEqual(t, answer["scim_bearer"], "ur-scim-testbearer")
 				connect.AssertEqual(t, answer["scim_on"], true)
 			}},
+		{route: "POST /network/idp-secret", body: `{"idp_id":"` + teamTestIdpId + `","client_secret":"idp-new-secret"}`,
+			run: func() (string, error) {
+				return team.SetIdpSecret(`{"idp_id":"` + teamTestIdpId + `","client_secret":"idp-new-secret"}`)
+			},
+			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
+		{route: "POST /network/idp-remove", body: `{"idp_id":"` + teamTestIdpId + `"}`,
+			run:   func() (string, error) { return team.RemoveIdp(`{"idp_id":"` + teamTestIdpId + `"}`) },
+			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
+		{route: "POST /network/member-readmit", body: `{"member_ids":["` + teamTestOtherMemberId + `"]}`,
+			run: func() (string, error) {
+				return team.ReadmitMembers(`{"member_ids":["` + teamTestOtherMemberId + `"]}`)
+			},
+			check: func(answer map[string]any) {
+				memberIds, _ := answer["member_ids"].([]any)
+				connect.AssertEqual(t, len(memberIds), 1)
+			}},
 		{route: "GET /network/scim-changes", rawQuery: "after=" + teamTestChangeId,
 			run: func() (string, error) { return team.ScimChanges(`{"after":"` + teamTestChangeId + `"}`) },
 			check: func(answer map[string]any) {
@@ -770,6 +790,23 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 		}
 		if request.byJwt != networkJwt {
 			t.Errorf("%s did not carry the person's sign-in", a.route)
+		}
+	}
+
+	// a refusal keeps the code that an app words
+	answer := teamTestAnswerOf(t)(team.SetSsoRequired(`{"required":true}`))
+	if answer["ok"] == true || answer["code"] != SidecarTeamErrorOwnSignInFirst || server.take()[0].body != `{"required":true}` {
+		t.Errorf("a refused requirement answered %+v", answer)
+	}
+	// and nothing is sent that names nothing
+	for _, run := range []func() (string, error){
+		func() (string, error) { return team.SetIdpSecret(`{"idp_id":"` + teamTestIdpId + `"}`) },
+		func() (string, error) { return team.RemoveIdp(`{}`) },
+		func() (string, error) { return team.SetSsoRequired(`{}`) },
+		func() (string, error) { return team.ReadmitMembers(`{"member_ids":[]}`) },
+	} {
+		if answer := teamTestAnswerOf(t)(run()); answer["code"] != sidecarTeamCodeRequest || len(server.take()) != 0 {
+			t.Errorf("an empty request answered %+v", answer)
 		}
 	}
 }
@@ -1074,6 +1111,48 @@ func TestSidecarTeamRemoveMemberRefusedSignsNothing(t *testing.T) {
 	answer = teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRole)
 	connect.AssertEqual(t, len(core.taken()), 0)
+}
+
+// A removal that waits says so with the way to end the access at once, and signs nothing; that end and its return are
+// one request each, and need no core.
+func TestSidecarTeamRemovalThatWaitsOffersTheEndOfTheAccess(t *testing.T) {
+	server := newTeamTestServer()
+	server.set("POST /network/member-remove", 0, `{"error":{"code":"admins_unsigned","message":"sign first","can_suspend":true,"unsigned_member_ids":["`+teamTestOwedMemberId+`"]}}`)
+	server.set("POST /network/member-suspend", 0, `{"member_id":"`+teamTestOtherMemberId+`","suspended":true}`)
+	server.set("POST /network/member-restore", 0, `{"suspended":false,"error":{"message":"Only the team's Owners."}}`)
+	core := &testTeamCore{revocation: &sidecarTeamRevocation{EntryVersion: 1}}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	server.take()
+
+	answer := teamTestAnswerOf(t)(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, answer["code"], SidecarTeamErrorAdminsUnsigned)
+	connect.AssertEqual(t, answer["can_suspend"], true)
+	connect.AssertEqual(t, answer["unsigned_member_ids"], []any{teamTestOwedMemberId})
+	connect.AssertEqual(t, answer["denied"], nil)
+
+	answer = teamTestAnswerOf(t)(team.SuspendMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["suspended"], true)
+	answer = teamTestAnswerOf(t)(team.RestoreMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRefused)
+	connect.AssertEqual(t, teamTestRoutes(server.take()), []string{"POST /network/member-remove", "POST /network/member-suspend", "POST /network/member-restore"})
+	connect.AssertEqual(t, len(core.taken()), 0)
+	answer = teamTestAnswerOf(t)(team.SuspendMember(`{}`))
+	connect.AssertEqual(t, answer["ok"], false)
+	connect.AssertEqual(t, len(server.take()), 0)
+}
+
+// A suspended person is not one who waits for an admin, and the first page's standing is the state's.
+func TestSidecarTeamStateTellsASuspendedMember(t *testing.T) {
+	member := &sidecarTeamServerMember{}
+	if err := json.Unmarshal([]byte(`{"member_id":"`+teamTestOtherMemberId+`","email":"a@example.invalid","role":"admin","pending":true,"suspended":true,"removal_waits":true}`), member); err != nil {
+		t.Fatal(err)
+	}
+	row := sidecarTeamMemberOf(member, nil, func(sidecar.Id) (string, bool) { return "", false })
+	if row == nil || row.Pending || !row.Suspended || !row.RemovalWaits {
+		t.Fatalf("the row: %+v", row)
+	}
 }
 
 // A member that the config holds is removed only by a plan that the person was shown: without one the server isn't

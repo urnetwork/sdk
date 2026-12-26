@@ -1311,12 +1311,9 @@ func (self *SidecarCalendarsViewController) GetSnapshot() *SidecarCalendarsSnaps
 	return self.GetSnapshotSince(0)
 }
 
-// The page now. version is the one the app holds: nil where nothing changed since.
+// The whole page now, whatever version the app holds.
 func (self *SidecarCalendarsViewController) GetSnapshotSince(version int64) *SidecarCalendarsSnapshot {
 	now, nowVersion, _ := self.since(version)
-	if version == nowVersion {
-		return nil
-	}
 	snapshot := &SidecarCalendarsSnapshot{
 		Version:       nowVersion,
 		Read:          now.read.snapshot(),

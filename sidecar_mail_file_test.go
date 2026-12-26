@@ -262,3 +262,62 @@ func TestMailFileStaysInItsFolder(t *testing.T) {
 		t.Errorf("a start leaves %d folders: %v", testMailFolders(t, directory), err)
 	}
 }
+
+// ur.io's page has no folder: a file it saves is one that its Worker holds, which it takes once.
+func TestMailMessageSavesAFileForThePage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		box.sentOf = func(id string) (*sidecar.MailSentMessage, error) { return testMailFileMessage(), nil }
+		message := newTestMailMessage(t, ownerCtx, box)
+		defer message.Close()
+		pageFiles := newSidecarPageFiles(defaultSidecarPageFilesSettings())
+		held := func() int {
+			pageFiles.stateLock.Lock()
+			defer pageFiles.stateLock.Unlock()
+			return len(pageFiles.files)
+		}
+		now := message.act(message.show(2), message.Start)
+		if now.SavedFile != nil {
+			t.Fatalf("before it is asked for one it has %+v", now.SavedFile)
+		}
+		save := func(id string, number int) *SidecarMailFileCopy {
+			t.Helper()
+			now := message.act(func() { message.savePageFile(id, number, pageFiles) })
+			if now.SavedFile == nil {
+				t.Fatalf("it says nothing of file %d", number)
+			}
+			return now.SavedFile
+		}
+		lease := save(testMailId(2), 1)
+		if lease.ErrorId != "" || lease.Number != 1 || lease.Name != "lease.pdf" || !sidecarPageFileNameFits(lease.Path) {
+			t.Fatalf("it is %+v", lease)
+		}
+		if data, err := pageFiles.take(lease.Path); err != nil || string(data) != testMailId(2)+" 1" {
+			t.Fatalf("the page took %q: %v", data, err)
+		}
+		// one at a time, and none that nobody takes stays
+		save(testMailId(2), 1)
+		if save(testMailId(2), 2); held() != 1 {
+			t.Errorf("two saved ones leave %d", held())
+		}
+		if file := save(testMailId(2), 5); file.ErrorId != SidecarMailFileCopyFailed || file.Path != "" || held() != 0 {
+			t.Errorf("a file it has not is %+v beside %d", file, held())
+		}
+		box.do(func() { box.fileDelay = 10 * time.Minute })
+		message.savePageFile(testMailId(2), 1, pageFiles)
+		time.Sleep(time.Second)
+		if file := message.GetSnapshot().SavedFile; file == nil || file.Number != 1 || file.Path != "" || file.ErrorId != "" {
+			t.Errorf("while it is read it is %+v", file)
+		}
+		if now := message.act(message.show(1)); now.SavedFile != nil || held() != 0 {
+			t.Errorf("another message has %+v, %d files", now.SavedFile, held())
+		}
+		box.do(func() { box.fileDelay = 0 })
+		message.act(message.show(2))
+		save(testMailId(2), 1)
+		message.Close()
+		if sidecarViewSettle(); held() != 0 {
+			t.Errorf("a closed screen leaves %d files", held())
+		}
+	})
+}

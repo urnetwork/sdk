@@ -13,11 +13,28 @@
       "clearNotices": {
         "params": []
       },
+      "closeRefund": {
+        "params": []
+      },
       "loadNewer": {
+        "params": []
+      },
+      "loadNewerCredits": {
         "params": []
       },
       "loadOlder": {
         "params": []
+      },
+      "loadOlderCredits": {
+        "params": []
+      },
+      "openRefund": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "redeem": {
         "params": [
@@ -29,6 +46,14 @@
       },
       "refresh": {
         "params": []
+      },
+      "sendRefund": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
       },
       "setActivityShown": {
         "params": [
@@ -54,6 +79,22 @@
           },
           {
             "name": "beta",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCreditsAtNewest": {
+        "params": [
+          {
+            "name": "at_newest",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setCreditsShown": {
+        "params": [
+          {
+            "name": "shown",
             "kind": "bool"
           }
         ]
@@ -224,6 +265,53 @@
       "charge_rows.overrun_nano_usd",
       "charge_rows.budget",
       "charge_rows.asked_model",
+      "credit_read",
+      "credit_read.state",
+      "credit_read.stale",
+      "credit_read.can_retry",
+      "credit_read.refreshing",
+      "credit_read.updated_at_millis",
+      "credit_read.error_id",
+      "credit_read.error_device_name",
+      "credit_list",
+      "credit_list.count",
+      "credit_list.total_count",
+      "credit_list.has_older",
+      "credit_list.has_newer",
+      "credit_list.older",
+      "credit_list.newer",
+      "credit_list.reset",
+      "credit_list.edits",
+      "credit_list.edits.start",
+      "credit_list.edits.removed",
+      "credit_list.edits.added",
+      "credit_rows",
+      "credit_rows.key",
+      "credit_rows.version",
+      "credit_rows.day",
+      "credit_rows.added_millis",
+      "credit_rows.kind",
+      "credit_rows.state",
+      "credit_rows.amount_nano_usd",
+      "credit_rows.left_nano_usd",
+      "credit_rows.expire_millis",
+      "credit_rows.ended_millis",
+      "credit_rows.expired_nano_usd",
+      "credit_rows.refunded_nano_usd",
+      "credit_rows.refund_by",
+      "credit_rows.refundable_nano_usd",
+      "credit_rows.refund_until_millis",
+      "refund",
+      "refund.open",
+      "refund.key",
+      "refund.revision",
+      "refund.amount_nano_usd",
+      "refund.stays_nano_usd",
+      "refund.until_millis",
+      "refund.after_nano_usd",
+      "refund.after_known",
+      "refund.state",
+      "refund.error_id",
       "terms_read",
       "terms_read.state",
       "terms_read.stale",
@@ -247,6 +335,50 @@
       "redeemed_expire_millis"
     ]
   },
+  "computeBar": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      },
+      "setOn": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "shown",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "state",
+      "period",
+      "period_start_day",
+      "used_nano_usd",
+      "set_aside_nano_usd",
+      "available_nano_usd",
+      "total_nano_usd",
+      "storage_shown",
+      "storage_used_byte_count",
+      "storage_included_byte_count",
+      "storage_used_points",
+      "storage_left_points",
+      "used_points",
+      "set_aside_points",
+      "available_points",
+      "update_millis"
+    ]
+  },
   "computePlans": {
     "params": [],
     "actions": {
@@ -259,6 +391,14 @@
           {
             "name": "used",
             "kind": "bool"
+          }
+        ]
+      },
+      "askPaygo": {
+        "params": [
+          {
+            "name": "kind",
+            "kind": "text"
           }
         ]
       },
@@ -277,6 +417,9 @@
             "kind": "integer"
           }
         ]
+      },
+      "closePaygo": {
+        "params": []
       },
       "dismiss": {
         "params": []
@@ -316,6 +459,15 @@
             "kind": "text"
           }
         ]
+      },
+      "openBilling": {
+        "params": []
+      },
+      "openPaygo": {
+        "params": []
+      },
+      "openPaygoWeb": {
+        "params": []
       },
       "openPlan": {
         "params": [
@@ -364,6 +516,14 @@
         "params": [],
         "answers": true
       },
+      "sendPaygo": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
       "setBuild": {
         "params": [
           {
@@ -396,6 +556,18 @@
         "params": [
           {
             "name": "method",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPaygoLimit": {
+        "params": [
+          {
+            "name": "limit_id",
+            "kind": "text"
+          },
+          {
+            "name": "text",
             "kind": "text"
           }
         ]
@@ -632,6 +804,44 @@
       "storage_byte_count",
       "storage_retention_nano_usd",
       "storage_month_nano_usd",
+      "paygo",
+      "paygo.shows_off",
+      "paygo.open",
+      "paygo.read",
+      "paygo.read.state",
+      "paygo.read.stale",
+      "paygo.read.can_retry",
+      "paygo.read.refreshing",
+      "paygo.read.updated_at_millis",
+      "paygo.read.error_id",
+      "paygo.read.error_device_name",
+      "paygo.state",
+      "paygo.block_nano_usd",
+      "paygo.added_nano_usd",
+      "paygo.threshold_nano_usd",
+      "paygo.bill_at_nano_usd",
+      "paygo.cap_nano_usd",
+      "paygo.can_turn_on",
+      "paygo.can_turn_off",
+      "paygo.web_id",
+      "paygo.reason_id",
+      "paygo.can_open_billing",
+      "paygo.page_state",
+      "paygo.page_error_id",
+      "paygo.ask",
+      "paygo.ask.kind",
+      "paygo.ask.revision",
+      "paygo.ask.threshold_text",
+      "paygo.ask.bill_at_text",
+      "paygo.ask.cap_text",
+      "paygo.ask.threshold_nano_usd",
+      "paygo.ask.bill_at_nano_usd",
+      "paygo.ask.cap_nano_usd",
+      "paygo.ask.limit_id",
+      "paygo.ask.limit_reason_id",
+      "paygo.ask.limit_nano_usd",
+      "paygo.ask.state",
+      "paygo.ask.error_id",
       "suggestion",
       "handoffs",
       "handoffs.handoff_id",
@@ -1100,6 +1310,7 @@
       "attention",
       "attention.id",
       "attention.count",
+      "admins_standing_id",
       "sections",
       "sections.id",
       "sections.rows",
@@ -1131,6 +1342,8 @@
       "add_reason_id",
       "show_join",
       "show_services",
+      "show_leave",
+      "leave_reason_id",
       "show_delete",
       "delete_reason_id",
       "deletion",
@@ -1819,6 +2032,35 @@
       "opening.error_message"
     ]
   },
+  "teamLeave": {
+    "params": [],
+    "actions": {
+      "confirmLeave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "id",
+      "state_id",
+      "network_id",
+      "network_name",
+      "role_id",
+      "signs_for_admins",
+      "waiting_count",
+      "can_confirm",
+      "error_id",
+      "error_message"
+    ]
+  },
   "teamPeople": {
     "params": [],
     "actions": {
@@ -1889,11 +2131,14 @@
       "rows.role_signed",
       "rows.pending",
       "rows.waiting_for_seat",
+      "rows.suspended",
+      "rows.removal_waits",
       "rows.me",
       "rows.reauth_deadline_millis",
       "show_search",
       "query",
       "owed_member_ids",
+      "admins_standing_id",
       "person",
       "person.row",
       "person.row.key",
@@ -1903,10 +2148,13 @@
       "person.row.role_signed",
       "person.row.pending",
       "person.row.waiting_for_seat",
+      "person.row.suspended",
+      "person.row.removal_waits",
       "person.row.me",
       "person.row.reauth_deadline_millis",
       "person.remove_reason_id",
       "person.role_reason_id",
+      "person.can_restore",
       "removal",
       "removal.id",
       "removal.member_id",
@@ -1924,6 +2172,8 @@
       "removal.key_still_admits",
       "removal.error_id",
       "removal.error_message",
+      "removal.can_suspend",
+      "removal.unsigned_member_ids",
       "role_change",
       "role_change.id",
       "role_change.member_id",
@@ -1951,6 +2201,12 @@
       "role_change.error_id",
       "role_change.error_message",
       "role_change.presence_id",
+      "suspension",
+      "suspension.member_id",
+      "suspension.suspends",
+      "suspension.state_id",
+      "suspension.error_id",
+      "suspension.error_message",
       "one_owner"
     ]
   },
@@ -2167,6 +2423,26 @@
   "teamSignIn": {
     "params": [],
     "actions": {
+      "chooseLate": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          }
+        ]
+      },
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
       "closeConnect": {
         "params": [
           {
@@ -2176,6 +2452,14 @@
         ]
       },
       "closeSync": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmChange": {
         "params": [
           {
             "name": "id",
@@ -2212,6 +2496,36 @@
       },
       "openNewToken": {
         "params": []
+      },
+      "openReadmitAll": {
+        "params": []
+      },
+      "openReadmitChosen": {
+        "params": []
+      },
+      "openRemove": {
+        "params": [
+          {
+            "name": "provider_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRenew": {
+        "params": [
+          {
+            "name": "provider_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRequire": {
+        "params": [
+          {
+            "name": "required",
+            "kind": "bool"
+          }
+        ]
       },
       "openTurnOff": {
         "params": []
@@ -2266,6 +2580,18 @@
             "kind": "text"
           }
         ]
+      },
+      "setNewSecret": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "client_secret",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -2283,9 +2609,22 @@
       "providers.issuer",
       "providers.client_id",
       "providers.auth_id",
+      "providers.used",
+      "providers.can_renew",
       "has_more",
       "required_known",
       "required",
+      "access_days",
+      "tells_days",
+      "late",
+      "late.member_id",
+      "late.email",
+      "late.role_id",
+      "late.end_millis",
+      "late.chosen",
+      "late.reason_id",
+      "has_more_late",
+      "late_reason_id",
       "sync_known",
       "sync_on",
       "sync_url",
@@ -2313,7 +2652,27 @@
       "sync.secret",
       "sync.url",
       "sync.error_id",
-      "sync.error_message"
+      "sync.error_message",
+      "change",
+      "change.id",
+      "change.act_id",
+      "change.state_id",
+      "change.provider_id",
+      "change.issuer",
+      "change.needs_secret",
+      "change.has_secret",
+      "change.ends_required",
+      "change.people",
+      "change.people.member_id",
+      "change.people.email",
+      "change.people.role_id",
+      "change.people.end_millis",
+      "change.people.chosen",
+      "change.people.reason_id",
+      "change.let_in_count",
+      "change.can_send",
+      "change.error_id",
+      "change.error_message"
     ]
   }
 }

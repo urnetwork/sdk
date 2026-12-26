@@ -240,6 +240,9 @@ public final class RawImpl implements Raw {
     long urnet_api_open_pro_features_view_controller(long a0);
     long urnet_api_open_referral_code_view_controller(long a0);
     long urnet_api_open_sidecar_account_rows_view_controller(long a0, String a1);
+    long urnet_api_open_sidecar_compute_bar_view_controller(long a0);
+    long urnet_api_open_sidecar_compute_plans_view_controller(long a0);
+    long urnet_api_open_sidecar_compute_view_controller(long a0);
     long urnet_api_open_sidecar_daemon(long a0, long a1, Raw.urnet_sidecar_presence_signer_get_attestation_cb a2, Raw.urnet_sidecar_presence_signer_sign_with_presence_cb a3, Pointer a4, String a5);
     long urnet_api_open_sidecar_shell_view_controller(long a0);
     long urnet_api_open_sidecar_support_form_view_controller(long a0, String a1);
@@ -307,11 +310,11 @@ public final class RawImpl implements Raw {
     void urnet_api_subscription_balance_for_storefront(long a0, String a1, Raw.urnet_subscription_balance_cb a2, Pointer a3);
     void urnet_api_subscription_create_payment_id(long a0, String a1, Raw.urnet_subscription_create_payment_id_cb a2, Pointer a3);
     void urnet_api_subscription_details(long a0, Raw.urnet_subscription_details_cb a1, Pointer a2);
+  }
+  public interface Part1 extends Library {
     void urnet_api_subscription_plan_change(long a0, String a1, Raw.urnet_subscription_plan_change_cb a2, Pointer a3);
     void urnet_api_subscription_plan_change_preview(long a0, String a1, Raw.urnet_subscription_plan_change_preview_cb a2, Pointer a3);
     void urnet_api_team_delete(long a0, String a1, String a2, String a3, Raw.urnet_network_delete_cb a4, Pointer a5);
-  }
-  public interface Part1 extends Library {
     void urnet_api_unlink_referral_network(long a0, Raw.urnet_unlink_referral_network_cb a1, Pointer a2);
     void urnet_api_upgrade_guest(long a0, String a1, Raw.urnet_upgrade_guest_cb a2, Pointer a3);
     void urnet_api_upgrade_guest_existing(long a0, String a1, Raw.urnet_upgrade_guest_existing_cb a2, Pointer a3);
@@ -609,11 +612,11 @@ public final class RawImpl implements Raw {
     byte urnet_data_leaderboard_view_controller_is_refreshing(long a0);
     void urnet_data_leaderboard_view_controller_refresh(long a0);
     void urnet_data_leaderboard_view_controller_start(long a0);
+  }
+  public interface Part2 extends Library {
     void urnet_data_leaderboard_view_controller_stop(long a0);
     long urnet_device_add_allow_foreground_change_listener(long a0, Raw.urnet_allow_foreground_change_cb a1, Pointer a2);
     long urnet_device_add_auth_logout_listener(long a0, Raw.urnet_auth_logout_cb a1, Pointer a2);
-  }
-  public interface Part2 extends Library {
     void urnet_device_add_block_action_override(long a0, String a1);
     long urnet_device_add_block_action_overrides_change_listener(long a0, Raw.urnet_block_action_overrides_change_cb a1, Pointer a2);
     long urnet_device_add_block_action_window_change_listener(long a0, Raw.urnet_block_action_window_change_cb a1, Pointer a2);
@@ -911,11 +914,11 @@ public final class RawImpl implements Raw {
     long urnet_device_local_open_wallet_view_controller(long a0);
     long urnet_device_local_probe_all_exits(long a0);
     byte urnet_device_local_probe_suite_running(long a0);
+  }
+  public interface Part3 extends Library {
     void urnet_device_local_query_subprotocols(long a0, String a1, long a2, Raw.urnet_subprotocols_query_cb a3, Pointer a4);
     byte urnet_device_local_reconnect_checked(long a0, String a1, PointerByReference a2);
     void urnet_device_local_reset_limited_window_size_fraction(long a0);
-  }
-  public interface Part3 extends Library {
     void urnet_device_local_reset_reliability_metrics(long a0);
     void urnet_device_local_reset_reliability_settings(long a0);
     byte urnet_device_local_save_key_material(long a0, PointerByReference a1);
@@ -1213,11 +1216,11 @@ public final class RawImpl implements Raw {
     long urnet_local_state_add_appearance_change_listener(long a0, Raw.urnet_appearance_change_cb a1, Pointer a2);
     byte urnet_local_state_add_excluded_exit_location(long a0, String a1, PointerByReference a2);
     byte urnet_local_state_add_favorite_location(long a0, String a1, PointerByReference a2);
+  }
+  public interface Part4 extends Library {
     Pointer urnet_local_state_build_performance_profile(long a0, String a1, byte a2, byte a3, byte a4);
     void urnet_local_state_close(long a0);
     Pointer urnet_local_state_get_advanced_summary(long a0);
-  }
-  public interface Part4 extends Library {
     byte urnet_local_state_get_allow_foreground(long a0);
     byte urnet_local_state_get_always_use_extenders(long a0);
     Pointer urnet_local_state_get_appearance(long a0);
@@ -1515,11 +1518,11 @@ public final class RawImpl implements Raw {
     long urnet_points_leaderboard_view_controller_get_row_count(long a0);
     Pointer urnet_points_leaderboard_view_controller_get_rows(long a0);
     Pointer urnet_points_leaderboard_view_controller_get_scroll_label(long a0, long a1);
+  }
+  public interface Part5 extends Library {
     long urnet_points_leaderboard_view_controller_get_snapshot_time(long a0);
     Pointer urnet_points_leaderboard_view_controller_get_sort(long a0);
     long urnet_points_leaderboard_view_controller_get_total_ranked(long a0);
-  }
-  public interface Part5 extends Library {
     byte urnet_points_leaderboard_view_controller_has_more_after(long a0);
     byte urnet_points_leaderboard_view_controller_has_more_before(long a0);
     byte urnet_points_leaderboard_view_controller_is_end_reached(long a0);
@@ -1782,6 +1785,7 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_bridge_sign_in_view_controller(long a0, long a1, String a2, long a3);
     long urnet_sidecar_open_bridge_view_controller(long a0, long a1);
     long urnet_sidecar_open_burner_home_view_controller(long a0, long a1);
+    long urnet_sidecar_open_calendars_view_controller(long a0, long a1);
     long urnet_sidecar_open_cloud_machines_view_controller(long a0, long a1);
     long urnet_sidecar_open_cloud_setup_view_controller(long a0, long a1, String a2, String a3);
     long urnet_sidecar_open_cloud_unfinished_view_controller(long a0, long a1);
@@ -1796,6 +1800,7 @@ public final class RawImpl implements Raw {
     byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
     long urnet_sidecar_open_disclosures_view_controller(long a0, long a1);
     long urnet_sidecar_open_file_editor_view_controller(long a0, long a1);
+    long urnet_sidecar_open_file_links_view_controller(long a0, long a1);
     long urnet_sidecar_open_git_view_controller(long a0, long a1);
     long urnet_sidecar_open_go_app_log_view_controller(long a0, long a1, String a2);
     long urnet_sidecar_open_go_app_view_controller(long a0, long a1, String a2);
@@ -1806,6 +1811,7 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_human_input_view_controller(long a0);
     long urnet_sidecar_open_kept_storage_view_controller(long a0);
     long urnet_sidecar_open_kept_view_controller(long a0, long a1);
+    long urnet_sidecar_open_left_open_notice_view_controller(long a0, long a1);
     long urnet_sidecar_open_left_open_view_controller(long a0, long a1);
     long urnet_sidecar_open_lost_keys_view_controller(long a0, long a1, byte a2);
     long urnet_sidecar_open_mail_blocked_view_controller(long a0, long a1);
@@ -1814,14 +1820,14 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_mail_compose_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_group_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_inbox_edit_view_controller(long a0, long a1);
+  }
+  public interface Part6 extends Library {
     long urnet_sidecar_open_mail_indexer_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_list_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_message_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_outbox_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_records_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_rules_view_controller(long a0, long a1);
-  }
-  public interface Part6 extends Library {
     long urnet_sidecar_open_mail_search_view_controller(long a0, long a1);
     long urnet_sidecar_open_mail_tools_view_controller(long a0, long a1);
     long urnet_sidecar_open_memory_view_controller(long a0, long a1);
@@ -1833,6 +1839,7 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_model_tuning_view_controller(long a0, long a1, String a2);
     long urnet_sidecar_open_model_tuning_view_controller_on(long a0, long a1, String a2, String a3);
     long urnet_sidecar_open_network_disclosure_review(long a0, long a1, String a2, String a3, long a4, String a5, PointerByReference a6);
+    long urnet_sidecar_open_network_shares_view_controller(long a0, long a1);
     long urnet_sidecar_open_new_category_view_controller(long a0, long a1);
     long urnet_sidecar_open_new_group_view_controller(long a0, long a1);
     long urnet_sidecar_open_other_device_reader(long a0, long a1, String a2, String a3, String a4, PointerByReference a5);
@@ -1851,6 +1858,7 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_program_view_controller(long a0, long a1, String a2);
     long urnet_sidecar_open_programs_view_controller(long a0, long a1);
     long urnet_sidecar_open_provider_keys_view_controller(long a0, long a1);
+    long urnet_sidecar_open_publish_name_view_controller(long a0, long a1, String a2);
     long urnet_sidecar_open_reviewer_view_controller(long a0, long a1);
     long urnet_sidecar_open_run_deadline_view_controller(long a0, long a1);
     long urnet_sidecar_open_run_plan_view_controller(long a0, long a1, String a2, String a3);
@@ -1880,7 +1888,9 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_open_team_billing_view_controller(long a0, long a1);
     long urnet_sidecar_open_team_domains_view_controller(long a0, long a1);
     long urnet_sidecar_open_team_group_view_controller(long a0, long a1, String a2);
+    long urnet_sidecar_open_team_leave_view_controller(long a0, long a1);
     long urnet_sidecar_open_team_people_view_controller(long a0, long a1);
+    long urnet_sidecar_open_team_projects_view_controller(long a0, long a1);
     long urnet_sidecar_open_team_role_edit_view_controller(long a0, long a1);
     long urnet_sidecar_open_team_roles_view_controller(long a0, long a1);
     long urnet_sidecar_open_team_rules_view_controller(long a0, long a1);
@@ -2044,6 +2054,7 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_approvals_view_controller_load_older(long a0);
     void urnet_sidecar_approvals_view_controller_open(long a0, String a1);
     void urnet_sidecar_approvals_view_controller_refresh(long a0);
+    void urnet_sidecar_approvals_view_controller_set_access_hours(long a0, long a1, long a2);
     void urnet_sidecar_approvals_view_controller_set_at_newest(long a0, byte a1);
     void urnet_sidecar_approvals_view_controller_set_compared(long a0, long a1, byte a2);
     void urnet_sidecar_approvals_view_controller_set_event_on(long a0, long a1, byte a2);
@@ -2111,6 +2122,8 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_bot_run_view_controller_set_fallback(long a0, String a1);
     void urnet_sidecar_bot_run_view_controller_set_foreground(long a0, byte a1);
     void urnet_sidecar_bot_run_view_controller_set_single_attempt(long a0, byte a1);
+  }
+  public interface Part7 extends Library {
     void urnet_sidecar_bot_run_view_controller_set_task(long a0, String a1);
     void urnet_sidecar_bot_run_view_controller_start(long a0);
     void urnet_sidecar_bot_run_view_controller_stop(long a0);
@@ -2122,8 +2135,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_bridge_sign_in_view_controller_close_save(long a0, long a1);
     void urnet_sidecar_bridge_sign_in_view_controller_confirm_save(long a0, long a1);
     Pointer urnet_sidecar_bridge_sign_in_view_controller_get_snapshot(long a0);
-  }
-  public interface Part7 extends Library {
     void urnet_sidecar_bridge_sign_in_view_controller_open_save(long a0);
     void urnet_sidecar_bridge_sign_in_view_controller_refresh(long a0);
     void urnet_sidecar_bridge_sign_in_view_controller_remove_invite(long a0, String a1);
@@ -2207,6 +2218,33 @@ public final class RawImpl implements Raw {
     byte urnet_sidecar_calendar_remove_link(long a0, String a1, PointerByReference a2);
     byte urnet_sidecar_calendar_set_default(long a0, String a1, PointerByReference a2);
     byte urnet_sidecar_calendar_set_link(long a0, String a1, PointerByReference a2);
+    long urnet_sidecar_calendars_view_controller_add_listener(long a0, Raw.urnet_sidecar_calendars_view_cb a1, Pointer a2);
+    void urnet_sidecar_calendars_view_controller_back(long a0);
+    void urnet_sidecar_calendars_view_controller_check(long a0);
+    void urnet_sidecar_calendars_view_controller_choose_account(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_choose_form(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_choose_found(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_close(long a0);
+    void urnet_sidecar_calendars_view_controller_close_add(long a0);
+    void urnet_sidecar_calendars_view_controller_confirm_key(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_dismiss_notice(long a0);
+    Pointer urnet_sidecar_calendars_view_controller_get_snapshot(long a0);
+    Pointer urnet_sidecar_calendars_view_controller_get_snapshot_since(long a0, long a1);
+    void urnet_sidecar_calendars_view_controller_open_add(long a0);
+    void urnet_sidecar_calendars_view_controller_refresh(long a0);
+    void urnet_sidecar_calendars_view_controller_remove(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_save(long a0);
+    void urnet_sidecar_calendars_view_controller_set_add_default(long a0, byte a1);
+    void urnet_sidecar_calendars_view_controller_set_address(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_set_again(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_set_default(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_set_name(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_set_secret(long a0, Pointer a1, int a2);
+    void urnet_sidecar_calendars_view_controller_set_time_zone(long a0, String a1, long a2);
+    void urnet_sidecar_calendars_view_controller_set_username(long a0, String a1);
+    void urnet_sidecar_calendars_view_controller_show_later(long a0);
+    void urnet_sidecar_calendars_view_controller_start(long a0);
+    void urnet_sidecar_calendars_view_controller_stop(long a0);
     long urnet_sidecar_cloud_machines_view_controller_add_listener(long a0, Raw.urnet_sidecar_cloud_machines_view_cb a1, Pointer a2);
     void urnet_sidecar_cloud_machines_view_controller_cancel_sign_in(long a0);
     void urnet_sidecar_cloud_machines_view_controller_cancel_start(long a0);
@@ -2299,6 +2337,15 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1);
     Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1);
     Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2);
+    long urnet_sidecar_compute_bar_view_controller_add_listener(long a0, Raw.urnet_sidecar_compute_bar_view_cb a1, Pointer a2);
+    void urnet_sidecar_compute_bar_view_controller_attach_sidecar(long a0, long a1);
+    void urnet_sidecar_compute_bar_view_controller_close(long a0);
+    Pointer urnet_sidecar_compute_bar_view_controller_get_snapshot(long a0);
+    byte urnet_sidecar_compute_bar_view_controller_reads_api(long a0, long a1);
+    void urnet_sidecar_compute_bar_view_controller_refresh(long a0);
+    void urnet_sidecar_compute_bar_view_controller_set_on(long a0, byte a1);
+    void urnet_sidecar_compute_bar_view_controller_start(long a0);
+    void urnet_sidecar_compute_bar_view_controller_stop(long a0);
     long urnet_sidecar_compute_plans_view_controller_add_listener(long a0, Raw.urnet_sidecar_compute_plans_cb a1, Pointer a2);
     void urnet_sidecar_compute_plans_view_controller_advance_suggestion(long a0, String a1, byte a2);
     void urnet_sidecar_compute_plans_view_controller_cancel_start(long a0);
@@ -2343,15 +2390,22 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_compute_view_controller_add_listener(long a0, Raw.urnet_sidecar_compute_view_cb a1, Pointer a2);
     void urnet_sidecar_compute_view_controller_clear_notices(long a0);
     void urnet_sidecar_compute_view_controller_close(long a0);
+    void urnet_sidecar_compute_view_controller_close_refund(long a0);
     Pointer urnet_sidecar_compute_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_compute_view_controller_get_snapshot_since(long a0, long a1);
     void urnet_sidecar_compute_view_controller_load_newer(long a0);
+    void urnet_sidecar_compute_view_controller_load_newer_credits(long a0);
     void urnet_sidecar_compute_view_controller_load_older(long a0);
+    void urnet_sidecar_compute_view_controller_load_older_credits(long a0);
+    void urnet_sidecar_compute_view_controller_open_refund(long a0, String a1);
     void urnet_sidecar_compute_view_controller_redeem(long a0, String a1);
     void urnet_sidecar_compute_view_controller_refresh(long a0);
+    void urnet_sidecar_compute_view_controller_send_refund(long a0, String a1);
     void urnet_sidecar_compute_view_controller_set_activity_shown(long a0, byte a1);
     void urnet_sidecar_compute_view_controller_set_at_newest(long a0, byte a1);
     void urnet_sidecar_compute_view_controller_set_build(long a0, String a1, byte a2);
+    void urnet_sidecar_compute_view_controller_set_credits_at_newest(long a0, byte a1);
+    void urnet_sidecar_compute_view_controller_set_credits_shown(long a0, byte a1);
     void urnet_sidecar_compute_view_controller_set_reserve(long a0, String a1, String a2, byte a3);
     void urnet_sidecar_compute_view_controller_set_window(long a0, String a1);
     void urnet_sidecar_compute_view_controller_start(long a0);
@@ -2370,6 +2424,8 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_connected_apps_view_controller_close_change(long a0, long a1);
     void urnet_sidecar_connected_apps_view_controller_close_site(long a0);
     void urnet_sidecar_connected_apps_view_controller_confirm_change(long a0, long a1);
+  }
+  public interface Part8 extends Library {
     Pointer urnet_sidecar_connected_apps_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_connected_apps_view_controller_get_snapshot_since(long a0, long a1);
     void urnet_sidecar_connected_apps_view_controller_load_earlier(long a0);
@@ -2424,8 +2480,6 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_daemon_open_sign_out_view_controller(long a0);
     long urnet_sidecar_daemon_open_take_back_view_controller(long a0);
     void urnet_sidecar_daemon_pair(long a0);
-  }
-  public interface Part8 extends Library {
     void urnet_sidecar_daemon_restart(long a0);
     void urnet_sidecar_daemon_retry(long a0);
     void urnet_sidecar_daemon_set_background(long a0, byte a1);
@@ -2507,6 +2561,19 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_evs_read_head(long a0, String a1, String a2, Raw.urnet_sidecar_bytes_cb a3, Pointer a4);
     void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, Raw.urnet_sidecar_bytes_cb a4, Pointer a5);
     void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, Raw.urnet_sidecar_result_cb a6, Pointer a7);
+    long urnet_sidecar_file_links_view_controller_add_listener(long a0, Raw.urnet_sidecar_file_links_view_cb a1, Pointer a2);
+    void urnet_sidecar_file_links_view_controller_close(long a0);
+    void urnet_sidecar_file_links_view_controller_close_made(long a0);
+    void urnet_sidecar_file_links_view_controller_close_opened(long a0);
+    void urnet_sidecar_file_links_view_controller_end_link(long a0, String a1);
+    Pointer urnet_sidecar_file_links_view_controller_get_made_link(long a0);
+    Pointer urnet_sidecar_file_links_view_controller_get_snapshot(long a0);
+    Pointer urnet_sidecar_file_links_view_controller_get_snapshot_since(long a0, long a1);
+    void urnet_sidecar_file_links_view_controller_make_link(long a0, String a1, String a2, long a3, long a4);
+    void urnet_sidecar_file_links_view_controller_open_link(long a0, String a1, String a2);
+    void urnet_sidecar_file_links_view_controller_refresh(long a0);
+    void urnet_sidecar_file_links_view_controller_start(long a0);
+    void urnet_sidecar_file_links_view_controller_stop(long a0);
     long urnet_sidecar_files_add_listener(long a0, Raw.urnet_sidecar_files_cb a1, Pointer a2);
     byte urnet_sidecar_files_attach_editor(long a0, long a1, Raw.urnet_file_editor_guard_cb a2, Pointer a3);
     Pointer urnet_sidecar_files_card(long a0, String a1, PointerByReference a2);
@@ -2659,6 +2726,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_harness_preferences_memory(long a0, PointerByReference a1);
     Pointer urnet_sidecar_harness_preferences_mentors(long a0, PointerByReference a1);
     byte urnet_sidecar_harness_preferences_set_deadline_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5);
+  }
+  public interface Part9 extends Library {
     byte urnet_sidecar_harness_preferences_set_instructions(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5);
     byte urnet_sidecar_harness_preferences_set_mentor(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5);
     byte urnet_sidecar_harness_preferences_set_parallel_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5);
@@ -2712,6 +2781,12 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_kept_view_controller_send_push(long a0, String a1);
     void urnet_sidecar_kept_view_controller_start(long a0);
     void urnet_sidecar_kept_view_controller_stop(long a0);
+    long urnet_sidecar_left_open_notice_view_controller_add_listener(long a0, Raw.urnet_sidecar_left_open_notice_cb a1, Pointer a2);
+    void urnet_sidecar_left_open_notice_view_controller_close(long a0);
+    Pointer urnet_sidecar_left_open_notice_view_controller_get_snapshot(long a0);
+    void urnet_sidecar_left_open_notice_view_controller_start(long a0);
+    void urnet_sidecar_left_open_notice_view_controller_stop(long a0);
+    void urnet_sidecar_left_open_notice_view_controller_told(long a0, String a1);
     long urnet_sidecar_left_open_view_controller_add_listener(long a0, Raw.urnet_sidecar_left_open_cb a1, Pointer a2);
     void urnet_sidecar_left_open_view_controller_back(long a0);
     void urnet_sidecar_left_open_view_controller_choose(long a0, long a1, long a2, byte a3);
@@ -2726,8 +2801,6 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_left_open_view_controller_get_snapshot_since(long a0, long a1);
     void urnet_sidecar_left_open_view_controller_load_newer(long a0);
     void urnet_sidecar_left_open_view_controller_load_newer_of_review(long a0);
-  }
-  public interface Part9 extends Library {
     void urnet_sidecar_left_open_view_controller_load_older(long a0);
     void urnet_sidecar_left_open_view_controller_load_older_of_review(long a0);
     void urnet_sidecar_left_open_view_controller_open_item(long a0, String a1);
@@ -2955,6 +3028,8 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_mail_inbox_add_listener(long a0, Raw.urnet_sidecar_mail_inbox_cb a1, Pointer a2);
     Pointer urnet_sidecar_mail_inbox_flag(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_mail_inbox_list(long a0, String a1, PointerByReference a2);
+  }
+  public interface Part10 extends Library {
     Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_mail_inbox_state(long a0, PointerByReference a1);
     Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1);
@@ -3028,8 +3103,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_mail_message_view_controller_start(long a0);
     void urnet_sidecar_mail_message_view_controller_stop(long a0);
     void urnet_sidecar_mail_message_view_controller_undo(long a0, long a1);
-  }
-  public interface Part10 extends Library {
     void urnet_sidecar_mail_message_view_controller_unsubscribe(long a0);
     void urnet_sidecar_mail_message_view_controller_unsubscribe_from(long a0, String a1);
     long urnet_sidecar_mail_outbox_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_outbox_cb a1, Pointer a2);
@@ -3257,6 +3330,8 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_model_tuning_view_controller_use(long a0, String a1);
     long urnet_sidecar_models_add_listener(long a0, Raw.urnet_sidecar_models_cb a1, Pointer a2);
     Pointer urnet_sidecar_models_catalog(long a0, PointerByReference a1);
+  }
+  public interface Part11 extends Library {
     Pointer urnet_sidecar_models_picker(long a0, String a1, byte a2, PointerByReference a3);
     byte urnet_sidecar_models_pull(long a0, String a1, Raw.urnet_sidecar_models_pull_cb a2, Pointer a3, PointerByReference a4);
     Pointer urnet_sidecar_models_pulls(long a0);
@@ -3268,6 +3343,30 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_models_settings(long a0, PointerByReference a1);
     byte urnet_sidecar_network_disclosure_review_ack_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
     Pointer urnet_sidecar_network_disclosure_review_disclosures(long a0, PointerByReference a1);
+    void urnet_sidecar_network_shares_view_controller_accept(long a0, long a1);
+    long urnet_sidecar_network_shares_view_controller_add_listener(long a0, Raw.urnet_sidecar_network_shares_cb a1, Pointer a2);
+    void urnet_sidecar_network_shares_view_controller_ask(long a0, String a1, String a2);
+    void urnet_sidecar_network_shares_view_controller_cancel_look(long a0);
+    void urnet_sidecar_network_shares_view_controller_cancel_review(long a0);
+    void urnet_sidecar_network_shares_view_controller_cancel_share(long a0);
+    void urnet_sidecar_network_shares_view_controller_close(long a0);
+    void urnet_sidecar_network_shares_view_controller_close_invite(long a0);
+    void urnet_sidecar_network_shares_view_controller_confirm(long a0, long a1);
+    void urnet_sidecar_network_shares_view_controller_dismiss_notice(long a0);
+    Pointer urnet_sidecar_network_shares_view_controller_get_snapshot(long a0);
+    Pointer urnet_sidecar_network_shares_view_controller_get_snapshot_since(long a0, long a1);
+    Pointer urnet_sidecar_network_shares_view_controller_invite_code(long a0);
+    void urnet_sidecar_network_shares_view_controller_look(long a0, String a1);
+    void urnet_sidecar_network_shares_view_controller_make_invite(long a0, long a1);
+    void urnet_sidecar_network_shares_view_controller_refresh(long a0);
+    void urnet_sidecar_network_shares_view_controller_select(long a0, String a1);
+    void urnet_sidecar_network_shares_view_controller_set_lifetime(long a0, String a1);
+    void urnet_sidecar_network_shares_view_controller_set_target(long a0, String a1, byte a2);
+    void urnet_sidecar_network_shares_view_controller_set_target_query(long a0, String a1);
+    void urnet_sidecar_network_shares_view_controller_start(long a0);
+    void urnet_sidecar_network_shares_view_controller_start_share(long a0);
+    void urnet_sidecar_network_shares_view_controller_start_share_of(long a0, String a1);
+    void urnet_sidecar_network_shares_view_controller_stop(long a0);
     long urnet_sidecar_new_category_view_controller_add_listener(long a0, Raw.urnet_sidecar_new_category_cb a1, Pointer a2);
     void urnet_sidecar_new_category_view_controller_add_password(long a0);
     void urnet_sidecar_new_category_view_controller_close(long a0);
@@ -3330,8 +3429,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_pairings_start(long a0, String a1, Raw.urnet_sidecar_pairing_cb a2, Pointer a3);
     void urnet_sidecar_pairings_unpair(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     Pointer urnet_sidecar_pending_approvals_review_json(long a0, PointerByReference a1);
-  }
-  public interface Part11 extends Library {
     byte urnet_sidecar_personal_disclosure_review_ack_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
     Pointer urnet_sidecar_personal_disclosure_review_disclosures(long a0, PointerByReference a1);
     byte urnet_sidecar_personal_disclosure_review_open_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5);
@@ -3535,6 +3632,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_programs_review_editor(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_programs_review_export(long a0, String a1, String a2, PointerByReference a3);
     Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2);
+  }
+  public interface Part12 extends Library {
     Pointer urnet_sidecar_programs_review_pack_removal(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_programs_review_pack_update(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_programs_review_schedule(long a0, String a1, String a2, PointerByReference a3);
@@ -3606,6 +3705,21 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_provider_keys_view_controller_submit_address(long a0, String a1, String a2);
     void urnet_sidecar_provider_keys_view_controller_submit_key(long a0, Pointer a1, int a2, String a3);
     void urnet_sidecar_provider_keys_view_controller_try_again(long a0);
+    long urnet_sidecar_publish_name_view_controller_add_listener(long a0, Raw.urnet_sidecar_publish_name_view_cb a1, Pointer a2);
+    void urnet_sidecar_publish_name_view_controller_close(long a0);
+    void urnet_sidecar_publish_name_view_controller_close_form(long a0);
+    void urnet_sidecar_publish_name_view_controller_forget_name(long a0, String a1);
+    Pointer urnet_sidecar_publish_name_view_controller_get_snapshot(long a0);
+    void urnet_sidecar_publish_name_view_controller_open_again(long a0, String a1);
+    void urnet_sidecar_publish_name_view_controller_open_form(long a0, long a1);
+    void urnet_sidecar_publish_name_view_controller_publish(long a0, String a1);
+    void urnet_sidecar_publish_name_view_controller_refresh(long a0);
+    void urnet_sidecar_publish_name_view_controller_set_choice(long a0, String a1, long a2);
+    void urnet_sidecar_publish_name_view_controller_set_name(long a0, String a1);
+    void urnet_sidecar_publish_name_view_controller_set_port(long a0, String a1);
+    void urnet_sidecar_publish_name_view_controller_start(long a0);
+    void urnet_sidecar_publish_name_view_controller_stop(long a0);
+    void urnet_sidecar_publish_name_view_controller_stop_name(long a0, String a1);
     Pointer urnet_sidecar_redactions_decide(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_redactions_drop(long a0, String a1, PointerByReference a2);
     byte urnet_sidecar_redactions_erase_saved_secret(long a0, String a1, PointerByReference a2);
@@ -3632,8 +3746,6 @@ public final class RawImpl implements Raw {
     long urnet_sidecar_run_deadline_view_controller_add_listener(long a0, Raw.urnet_sidecar_run_deadline_cb a1, Pointer a2);
     void urnet_sidecar_run_deadline_view_controller_close(long a0);
     void urnet_sidecar_run_deadline_view_controller_extend(long a0, String a1, long a2, long a3);
-  }
-  public interface Part12 extends Library {
     Pointer urnet_sidecar_run_deadline_view_controller_get_snapshot(long a0);
     void urnet_sidecar_run_deadline_view_controller_move_back(long a0, String a1, long a2, String a3);
     void urnet_sidecar_run_deadline_view_controller_move_step(long a0, String a1, long a2, String a3, String a4);
@@ -3822,6 +3934,8 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_standing_approvals_view_controller_ask_take_back(long a0, String a1);
     void urnet_sidecar_standing_approvals_view_controller_cancel_review(long a0);
     void urnet_sidecar_standing_approvals_view_controller_close(long a0);
+  }
+  public interface Part13 extends Library {
     void urnet_sidecar_standing_approvals_view_controller_confirm(long a0, String a1);
     void urnet_sidecar_standing_approvals_view_controller_dismiss_notice(long a0);
     Pointer urnet_sidecar_standing_approvals_view_controller_get_snapshot(long a0);
@@ -3934,8 +4048,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_support_wake(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2);
     long urnet_sidecar_support_form_view_controller_add_listener(long a0, Raw.urnet_sidecar_support_form_view_cb a1, Pointer a2);
     void urnet_sidecar_support_form_view_controller_close(long a0);
-  }
-  public interface Part13 extends Library {
     Pointer urnet_sidecar_support_form_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_support_form_view_controller_get_snapshot_since(long a0, long a1);
     void urnet_sidecar_support_form_view_controller_restore(long a0, String a1);
@@ -4035,12 +4147,14 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_remove_domain(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_remove_member(long a0, String a1, PointerByReference a2);
+    Pointer urnet_sidecar_team_restore_member(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2);
     void urnet_sidecar_team_set_api(long a0, long a1);
     Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_state(long a0, PointerByReference a1);
+    Pointer urnet_sidecar_team_suspend_member(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2);
     Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2);
     long urnet_sidecar_team_add_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_add_view_cb a1, Pointer a2);
@@ -4122,6 +4236,8 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_group_view_controller_drop_departed(long a0, long a1);
     Pointer urnet_sidecar_team_group_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_team_group_view_controller_get_snapshot_since(long a0, long a1);
+  }
+  public interface Part14 extends Library {
     void urnet_sidecar_team_group_view_controller_load_older(long a0);
     void urnet_sidecar_team_group_view_controller_refresh(long a0);
     void urnet_sidecar_team_group_view_controller_remove_check(long a0, long a1, String a2);
@@ -4143,12 +4259,21 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_join_view_controller_start(long a0);
     void urnet_sidecar_team_join_view_controller_stay_here(long a0);
     void urnet_sidecar_team_join_view_controller_stop(long a0);
+    long urnet_sidecar_team_leave_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_leave_view_cb a1, Pointer a2);
+    void urnet_sidecar_team_leave_view_controller_close(long a0);
+    void urnet_sidecar_team_leave_view_controller_confirm(long a0, long a1, Raw.urnet_sidecar_team_left_cb a2, Pointer a3);
+    Pointer urnet_sidecar_team_leave_view_controller_get_snapshot(long a0);
+    Pointer urnet_sidecar_team_leave_view_controller_get_snapshot_since(long a0, long a1);
+    void urnet_sidecar_team_leave_view_controller_retry(long a0);
+    void urnet_sidecar_team_leave_view_controller_start(long a0);
+    void urnet_sidecar_team_leave_view_controller_stop(long a0);
     long urnet_sidecar_team_people_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_people_view_cb a1, Pointer a2);
     void urnet_sidecar_team_people_view_controller_cancel_removal(long a0, long a1);
     void urnet_sidecar_team_people_view_controller_cancel_role_change(long a0, long a1);
     void urnet_sidecar_team_people_view_controller_choose_role(long a0, long a1, String a2);
     void urnet_sidecar_team_people_view_controller_close(long a0);
     void urnet_sidecar_team_people_view_controller_close_person(long a0);
+    void urnet_sidecar_team_people_view_controller_close_suspension(long a0);
     void urnet_sidecar_team_people_view_controller_confirm_removal(long a0, long a1);
     void urnet_sidecar_team_people_view_controller_confirm_role_change(long a0, long a1);
     Pointer urnet_sidecar_team_people_view_controller_get_snapshot(long a0);
@@ -4159,10 +4284,12 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_people_view_controller_open_removal(long a0, String a1);
     void urnet_sidecar_team_people_view_controller_open_role_change(long a0, String a1);
     void urnet_sidecar_team_people_view_controller_refresh(long a0);
+    void urnet_sidecar_team_people_view_controller_restore_person(long a0, String a1);
     void urnet_sidecar_team_people_view_controller_set_at_newest(long a0, byte a1);
     void urnet_sidecar_team_people_view_controller_set_query(long a0, String a1);
     void urnet_sidecar_team_people_view_controller_start(long a0);
     void urnet_sidecar_team_people_view_controller_stop(long a0);
+    void urnet_sidecar_team_people_view_controller_suspend_person(long a0, String a1);
     long urnet_sidecar_team_plan_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_plan_view_cb a1, Pointer a2);
     void urnet_sidecar_team_plan_view_controller_ask_seats(long a0, long a1);
     void urnet_sidecar_team_plan_view_controller_cancel_purchase(long a0);
@@ -4184,6 +4311,28 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_plan_view_controller_stop(long a0);
     void urnet_sidecar_team_plan_view_controller_store_product(long a0, long a1, String a2, String a3);
     byte urnet_sidecar_team_plan_view_controller_take_handoff(long a0, long a1);
+    long urnet_sidecar_team_projects_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_projects_cb a1, Pointer a2);
+    void urnet_sidecar_team_projects_view_controller_ask_end(long a0, String a1);
+    void urnet_sidecar_team_projects_view_controller_cancel_end(long a0);
+    void urnet_sidecar_team_projects_view_controller_close(long a0);
+    void urnet_sidecar_team_projects_view_controller_close_ask(long a0);
+    void urnet_sidecar_team_projects_view_controller_confirm_end(long a0, long a1);
+    void urnet_sidecar_team_projects_view_controller_dismiss_notice(long a0);
+    Pointer urnet_sidecar_team_projects_view_controller_get_snapshot(long a0);
+    void urnet_sidecar_team_projects_view_controller_load_more(long a0);
+    void urnet_sidecar_team_projects_view_controller_open_page(long a0, String a1, String a2);
+    void urnet_sidecar_team_projects_view_controller_refresh(long a0);
+    void urnet_sidecar_team_projects_view_controller_send_ask(long a0, long a1);
+    void urnet_sidecar_team_projects_view_controller_set_ask_access(long a0, long a1, String a2);
+    void urnet_sidecar_team_projects_view_controller_set_ask_hours(long a0, long a1, long a2);
+    void urnet_sidecar_team_projects_view_controller_set_ask_reason(long a0, long a1, String a2);
+    void urnet_sidecar_team_projects_view_controller_set_member(long a0, String a1);
+    void urnet_sidecar_team_projects_view_controller_set_query(long a0, String a1);
+    void urnet_sidecar_team_projects_view_controller_set_shown(long a0, byte a1);
+    void urnet_sidecar_team_projects_view_controller_start(long a0);
+    void urnet_sidecar_team_projects_view_controller_start_ask(long a0, String a1);
+    void urnet_sidecar_team_projects_view_controller_stop(long a0);
+    void urnet_sidecar_team_projects_view_controller_take_back(long a0, String a1);
     long urnet_sidecar_team_role_edit_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_role_edit_view_cb a1, Pointer a2);
     void urnet_sidecar_team_role_edit_view_controller_cancel_rights_change(long a0, long a1);
     void urnet_sidecar_team_role_edit_view_controller_cancel_turn_on(long a0, long a1);
@@ -4236,8 +4385,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_team_roles_view_controller_stop(long a0);
     long urnet_sidecar_team_rules_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_rules_view_cb a1, Pointer a2);
     void urnet_sidecar_team_rules_view_controller_add_rule(long a0, String a1);
-  }
-  public interface Part14 extends Library {
     void urnet_sidecar_team_rules_view_controller_add_rule_part(long a0, String a1, String a2);
     void urnet_sidecar_team_rules_view_controller_cancel_sign(long a0, long a1);
     void urnet_sidecar_team_rules_view_controller_check(long a0);
@@ -4391,6 +4538,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_sidecar_tls_sign_in_set_sign_in(long a0, String a1, String a2, String a3, PointerByReference a4);
     Pointer urnet_sidecar_tls_sign_in_state(long a0, PointerByReference a1);
     long urnet_sidecar_tuning_view_controller_add_listener(long a0, Raw.urnet_sidecar_tuning_view_cb a1, Pointer a2);
+  }
+  public interface Part15 extends Library {
     void urnet_sidecar_tuning_view_controller_close(long a0);
     Pointer urnet_sidecar_tuning_view_controller_get_snapshot(long a0);
     Pointer urnet_sidecar_tuning_view_controller_get_snapshot_since(long a0, long a1);
@@ -4538,8 +4687,6 @@ public final class RawImpl implements Raw {
     long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, Raw.urnet_subscription_state_cb a1, Pointer a2);
     byte urnet_subscription_state_tracker_asks_before_sign_out(long a0);
     void urnet_subscription_state_tracker_close(long a0);
-  }
-  public interface Part15 extends Library {
     void urnet_subscription_state_tracker_close_other_plan_notice(long a0);
     Pointer urnet_subscription_state_tracker_get_buy_pro_offer(long a0, String a1);
     Pointer urnet_subscription_state_tracker_get_guest_sign_in(long a0);
@@ -4693,6 +4840,8 @@ public final class RawImpl implements Raw {
     Pointer urnet_default_sn_chain_settings();
     long urnet_default_transport_mode_priority(String a0);
     Pointer urnet_default_transport_settings();
+  }
+  public interface Part16 extends Library {
     Pointer urnet_default_tunnel_dns_setting();
     Pointer urnet_default_tunnel_start_backoff_settings();
     Pointer urnet_default_verify_resend_settings();
@@ -4840,8 +4989,6 @@ public final class RawImpl implements Raw {
     Pointer urnet_new_early_access_card_shown_event(String a0, String a1);
     Pointer urnet_new_early_access_left_event(String a0, String a1);
     Pointer urnet_new_early_access_link_tapped_event(String a0, String a1);
-  }
-  public interface Part16 extends Library {
     Pointer urnet_new_early_access_requested_event(String a0, String a1);
     Pointer urnet_new_early_access_snapshot(String a0, String a1, byte a2);
     Pointer urnet_new_earnings_email_view(String a0, byte a1);
@@ -4995,8 +5142,11 @@ public final class RawImpl implements Raw {
     void urnet_set_sidecar_in_app_prompt_window(long a0);
     byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0);
     Pointer urnet_short_client_id(String a0);
+  }
+  public interface Part17 extends Library {
     Pointer urnet_short_ss58(String a0);
     Pointer urnet_sidecar_instance_for_member(String a0, String a1);
+    byte urnet_sidecar_is_file_link(String a0);
     Pointer urnet_sidecar_mail_name_of(String a0);
     Pointer urnet_sidecar_shell_section_for_address(String a0);
     Pointer urnet_sidecar_team_store_product_ids();
@@ -5097,7 +5247,8 @@ public final class RawImpl implements Raw {
   private final Part14 part14;
   private final Part15 part15;
   private final Part16 part16;
-  private RawImpl(Part0 part0, Part1 part1, Part2 part2, Part3 part3, Part4 part4, Part5 part5, Part6 part6, Part7 part7, Part8 part8, Part9 part9, Part10 part10, Part11 part11, Part12 part12, Part13 part13, Part14 part14, Part15 part15, Part16 part16) {
+  private final Part17 part17;
+  private RawImpl(Part0 part0, Part1 part1, Part2 part2, Part3 part3, Part4 part4, Part5 part5, Part6 part6, Part7 part7, Part8 part8, Part9 part9, Part10 part10, Part11 part11, Part12 part12, Part13 part13, Part14 part14, Part15 part15, Part16 part16, Part17 part17) {
     this.part0 = part0;
     this.part1 = part1;
     this.part2 = part2;
@@ -5115,10 +5266,11 @@ public final class RawImpl implements Raw {
     this.part14 = part14;
     this.part15 = part15;
     this.part16 = part16;
+    this.part17 = part17;
   }
   /** Loads every part of Raw from the library at path. */
   public static Raw load(String path, Map<String, ?> options) {
-    return new RawImpl(Native.load(path, Part0.class, options), Native.load(path, Part1.class, options), Native.load(path, Part2.class, options), Native.load(path, Part3.class, options), Native.load(path, Part4.class, options), Native.load(path, Part5.class, options), Native.load(path, Part6.class, options), Native.load(path, Part7.class, options), Native.load(path, Part8.class, options), Native.load(path, Part9.class, options), Native.load(path, Part10.class, options), Native.load(path, Part11.class, options), Native.load(path, Part12.class, options), Native.load(path, Part13.class, options), Native.load(path, Part14.class, options), Native.load(path, Part15.class, options), Native.load(path, Part16.class, options));
+    return new RawImpl(Native.load(path, Part0.class, options), Native.load(path, Part1.class, options), Native.load(path, Part2.class, options), Native.load(path, Part3.class, options), Native.load(path, Part4.class, options), Native.load(path, Part5.class, options), Native.load(path, Part6.class, options), Native.load(path, Part7.class, options), Native.load(path, Part8.class, options), Native.load(path, Part9.class, options), Native.load(path, Part10.class, options), Native.load(path, Part11.class, options), Native.load(path, Part12.class, options), Native.load(path, Part13.class, options), Native.load(path, Part14.class, options), Native.load(path, Part15.class, options), Native.load(path, Part16.class, options), Native.load(path, Part17.class, options));
   }
   public Pointer urnet_version() { return part0.urnet_version(); }
   public int urnet_abi_version() { return part0.urnet_abi_version(); }
@@ -5350,6 +5502,9 @@ public final class RawImpl implements Raw {
   public long urnet_api_open_pro_features_view_controller(long a0) { return part0.urnet_api_open_pro_features_view_controller(a0); }
   public long urnet_api_open_referral_code_view_controller(long a0) { return part0.urnet_api_open_referral_code_view_controller(a0); }
   public long urnet_api_open_sidecar_account_rows_view_controller(long a0, String a1) { return part0.urnet_api_open_sidecar_account_rows_view_controller(a0, a1); }
+  public long urnet_api_open_sidecar_compute_bar_view_controller(long a0) { return part0.urnet_api_open_sidecar_compute_bar_view_controller(a0); }
+  public long urnet_api_open_sidecar_compute_plans_view_controller(long a0) { return part0.urnet_api_open_sidecar_compute_plans_view_controller(a0); }
+  public long urnet_api_open_sidecar_compute_view_controller(long a0) { return part0.urnet_api_open_sidecar_compute_view_controller(a0); }
   public long urnet_api_open_sidecar_daemon(long a0, long a1, Raw.urnet_sidecar_presence_signer_get_attestation_cb a2, Raw.urnet_sidecar_presence_signer_sign_with_presence_cb a3, Pointer a4, String a5) { return part0.urnet_api_open_sidecar_daemon(a0, a1, a2, a3, a4, a5); }
   public long urnet_api_open_sidecar_shell_view_controller(long a0) { return part0.urnet_api_open_sidecar_shell_view_controller(a0); }
   public long urnet_api_open_sidecar_support_form_view_controller(long a0, String a1) { return part0.urnet_api_open_sidecar_support_form_view_controller(a0, a1); }
@@ -5417,9 +5572,9 @@ public final class RawImpl implements Raw {
   public void urnet_api_subscription_balance_for_storefront(long a0, String a1, Raw.urnet_subscription_balance_cb a2, Pointer a3) { part0.urnet_api_subscription_balance_for_storefront(a0, a1, a2, a3); }
   public void urnet_api_subscription_create_payment_id(long a0, String a1, Raw.urnet_subscription_create_payment_id_cb a2, Pointer a3) { part0.urnet_api_subscription_create_payment_id(a0, a1, a2, a3); }
   public void urnet_api_subscription_details(long a0, Raw.urnet_subscription_details_cb a1, Pointer a2) { part0.urnet_api_subscription_details(a0, a1, a2); }
-  public void urnet_api_subscription_plan_change(long a0, String a1, Raw.urnet_subscription_plan_change_cb a2, Pointer a3) { part0.urnet_api_subscription_plan_change(a0, a1, a2, a3); }
-  public void urnet_api_subscription_plan_change_preview(long a0, String a1, Raw.urnet_subscription_plan_change_preview_cb a2, Pointer a3) { part0.urnet_api_subscription_plan_change_preview(a0, a1, a2, a3); }
-  public void urnet_api_team_delete(long a0, String a1, String a2, String a3, Raw.urnet_network_delete_cb a4, Pointer a5) { part0.urnet_api_team_delete(a0, a1, a2, a3, a4, a5); }
+  public void urnet_api_subscription_plan_change(long a0, String a1, Raw.urnet_subscription_plan_change_cb a2, Pointer a3) { part1.urnet_api_subscription_plan_change(a0, a1, a2, a3); }
+  public void urnet_api_subscription_plan_change_preview(long a0, String a1, Raw.urnet_subscription_plan_change_preview_cb a2, Pointer a3) { part1.urnet_api_subscription_plan_change_preview(a0, a1, a2, a3); }
+  public void urnet_api_team_delete(long a0, String a1, String a2, String a3, Raw.urnet_network_delete_cb a4, Pointer a5) { part1.urnet_api_team_delete(a0, a1, a2, a3, a4, a5); }
   public void urnet_api_unlink_referral_network(long a0, Raw.urnet_unlink_referral_network_cb a1, Pointer a2) { part1.urnet_api_unlink_referral_network(a0, a1, a2); }
   public void urnet_api_upgrade_guest(long a0, String a1, Raw.urnet_upgrade_guest_cb a2, Pointer a3) { part1.urnet_api_upgrade_guest(a0, a1, a2, a3); }
   public void urnet_api_upgrade_guest_existing(long a0, String a1, Raw.urnet_upgrade_guest_existing_cb a2, Pointer a3) { part1.urnet_api_upgrade_guest_existing(a0, a1, a2, a3); }
@@ -5717,9 +5872,9 @@ public final class RawImpl implements Raw {
   public byte urnet_data_leaderboard_view_controller_is_refreshing(long a0) { return part1.urnet_data_leaderboard_view_controller_is_refreshing(a0); }
   public void urnet_data_leaderboard_view_controller_refresh(long a0) { part1.urnet_data_leaderboard_view_controller_refresh(a0); }
   public void urnet_data_leaderboard_view_controller_start(long a0) { part1.urnet_data_leaderboard_view_controller_start(a0); }
-  public void urnet_data_leaderboard_view_controller_stop(long a0) { part1.urnet_data_leaderboard_view_controller_stop(a0); }
-  public long urnet_device_add_allow_foreground_change_listener(long a0, Raw.urnet_allow_foreground_change_cb a1, Pointer a2) { return part1.urnet_device_add_allow_foreground_change_listener(a0, a1, a2); }
-  public long urnet_device_add_auth_logout_listener(long a0, Raw.urnet_auth_logout_cb a1, Pointer a2) { return part1.urnet_device_add_auth_logout_listener(a0, a1, a2); }
+  public void urnet_data_leaderboard_view_controller_stop(long a0) { part2.urnet_data_leaderboard_view_controller_stop(a0); }
+  public long urnet_device_add_allow_foreground_change_listener(long a0, Raw.urnet_allow_foreground_change_cb a1, Pointer a2) { return part2.urnet_device_add_allow_foreground_change_listener(a0, a1, a2); }
+  public long urnet_device_add_auth_logout_listener(long a0, Raw.urnet_auth_logout_cb a1, Pointer a2) { return part2.urnet_device_add_auth_logout_listener(a0, a1, a2); }
   public void urnet_device_add_block_action_override(long a0, String a1) { part2.urnet_device_add_block_action_override(a0, a1); }
   public long urnet_device_add_block_action_overrides_change_listener(long a0, Raw.urnet_block_action_overrides_change_cb a1, Pointer a2) { return part2.urnet_device_add_block_action_overrides_change_listener(a0, a1, a2); }
   public long urnet_device_add_block_action_window_change_listener(long a0, Raw.urnet_block_action_window_change_cb a1, Pointer a2) { return part2.urnet_device_add_block_action_window_change_listener(a0, a1, a2); }
@@ -6017,9 +6172,9 @@ public final class RawImpl implements Raw {
   public long urnet_device_local_open_wallet_view_controller(long a0) { return part2.urnet_device_local_open_wallet_view_controller(a0); }
   public long urnet_device_local_probe_all_exits(long a0) { return part2.urnet_device_local_probe_all_exits(a0); }
   public byte urnet_device_local_probe_suite_running(long a0) { return part2.urnet_device_local_probe_suite_running(a0); }
-  public void urnet_device_local_query_subprotocols(long a0, String a1, long a2, Raw.urnet_subprotocols_query_cb a3, Pointer a4) { part2.urnet_device_local_query_subprotocols(a0, a1, a2, a3, a4); }
-  public byte urnet_device_local_reconnect_checked(long a0, String a1, PointerByReference a2) { return part2.urnet_device_local_reconnect_checked(a0, a1, a2); }
-  public void urnet_device_local_reset_limited_window_size_fraction(long a0) { part2.urnet_device_local_reset_limited_window_size_fraction(a0); }
+  public void urnet_device_local_query_subprotocols(long a0, String a1, long a2, Raw.urnet_subprotocols_query_cb a3, Pointer a4) { part3.urnet_device_local_query_subprotocols(a0, a1, a2, a3, a4); }
+  public byte urnet_device_local_reconnect_checked(long a0, String a1, PointerByReference a2) { return part3.urnet_device_local_reconnect_checked(a0, a1, a2); }
+  public void urnet_device_local_reset_limited_window_size_fraction(long a0) { part3.urnet_device_local_reset_limited_window_size_fraction(a0); }
   public void urnet_device_local_reset_reliability_metrics(long a0) { part3.urnet_device_local_reset_reliability_metrics(a0); }
   public void urnet_device_local_reset_reliability_settings(long a0) { part3.urnet_device_local_reset_reliability_settings(a0); }
   public byte urnet_device_local_save_key_material(long a0, PointerByReference a1) { return part3.urnet_device_local_save_key_material(a0, a1); }
@@ -6317,9 +6472,9 @@ public final class RawImpl implements Raw {
   public long urnet_local_state_add_appearance_change_listener(long a0, Raw.urnet_appearance_change_cb a1, Pointer a2) { return part3.urnet_local_state_add_appearance_change_listener(a0, a1, a2); }
   public byte urnet_local_state_add_excluded_exit_location(long a0, String a1, PointerByReference a2) { return part3.urnet_local_state_add_excluded_exit_location(a0, a1, a2); }
   public byte urnet_local_state_add_favorite_location(long a0, String a1, PointerByReference a2) { return part3.urnet_local_state_add_favorite_location(a0, a1, a2); }
-  public Pointer urnet_local_state_build_performance_profile(long a0, String a1, byte a2, byte a3, byte a4) { return part3.urnet_local_state_build_performance_profile(a0, a1, a2, a3, a4); }
-  public void urnet_local_state_close(long a0) { part3.urnet_local_state_close(a0); }
-  public Pointer urnet_local_state_get_advanced_summary(long a0) { return part3.urnet_local_state_get_advanced_summary(a0); }
+  public Pointer urnet_local_state_build_performance_profile(long a0, String a1, byte a2, byte a3, byte a4) { return part4.urnet_local_state_build_performance_profile(a0, a1, a2, a3, a4); }
+  public void urnet_local_state_close(long a0) { part4.urnet_local_state_close(a0); }
+  public Pointer urnet_local_state_get_advanced_summary(long a0) { return part4.urnet_local_state_get_advanced_summary(a0); }
   public byte urnet_local_state_get_allow_foreground(long a0) { return part4.urnet_local_state_get_allow_foreground(a0); }
   public byte urnet_local_state_get_always_use_extenders(long a0) { return part4.urnet_local_state_get_always_use_extenders(a0); }
   public Pointer urnet_local_state_get_appearance(long a0) { return part4.urnet_local_state_get_appearance(a0); }
@@ -6617,9 +6772,9 @@ public final class RawImpl implements Raw {
   public long urnet_points_leaderboard_view_controller_get_row_count(long a0) { return part4.urnet_points_leaderboard_view_controller_get_row_count(a0); }
   public Pointer urnet_points_leaderboard_view_controller_get_rows(long a0) { return part4.urnet_points_leaderboard_view_controller_get_rows(a0); }
   public Pointer urnet_points_leaderboard_view_controller_get_scroll_label(long a0, long a1) { return part4.urnet_points_leaderboard_view_controller_get_scroll_label(a0, a1); }
-  public long urnet_points_leaderboard_view_controller_get_snapshot_time(long a0) { return part4.urnet_points_leaderboard_view_controller_get_snapshot_time(a0); }
-  public Pointer urnet_points_leaderboard_view_controller_get_sort(long a0) { return part4.urnet_points_leaderboard_view_controller_get_sort(a0); }
-  public long urnet_points_leaderboard_view_controller_get_total_ranked(long a0) { return part4.urnet_points_leaderboard_view_controller_get_total_ranked(a0); }
+  public long urnet_points_leaderboard_view_controller_get_snapshot_time(long a0) { return part5.urnet_points_leaderboard_view_controller_get_snapshot_time(a0); }
+  public Pointer urnet_points_leaderboard_view_controller_get_sort(long a0) { return part5.urnet_points_leaderboard_view_controller_get_sort(a0); }
+  public long urnet_points_leaderboard_view_controller_get_total_ranked(long a0) { return part5.urnet_points_leaderboard_view_controller_get_total_ranked(a0); }
   public byte urnet_points_leaderboard_view_controller_has_more_after(long a0) { return part5.urnet_points_leaderboard_view_controller_has_more_after(a0); }
   public byte urnet_points_leaderboard_view_controller_has_more_before(long a0) { return part5.urnet_points_leaderboard_view_controller_has_more_before(a0); }
   public byte urnet_points_leaderboard_view_controller_is_end_reached(long a0) { return part5.urnet_points_leaderboard_view_controller_is_end_reached(a0); }
@@ -6882,6 +7037,7 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_bridge_sign_in_view_controller(long a0, long a1, String a2, long a3) { return part5.urnet_sidecar_open_bridge_sign_in_view_controller(a0, a1, a2, a3); }
   public long urnet_sidecar_open_bridge_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_bridge_view_controller(a0, a1); }
   public long urnet_sidecar_open_burner_home_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_burner_home_view_controller(a0, a1); }
+  public long urnet_sidecar_open_calendars_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_calendars_view_controller(a0, a1); }
   public long urnet_sidecar_open_cloud_machines_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_cloud_machines_view_controller(a0, a1); }
   public long urnet_sidecar_open_cloud_setup_view_controller(long a0, long a1, String a2, String a3) { return part5.urnet_sidecar_open_cloud_setup_view_controller(a0, a1, a2, a3); }
   public long urnet_sidecar_open_cloud_unfinished_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_cloud_unfinished_view_controller(a0, a1); }
@@ -6896,6 +7052,7 @@ public final class RawImpl implements Raw {
   public byte urnet_sidecar_open_disclosure_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5) { return part5.urnet_sidecar_open_disclosure_shown(a0, a1, a2, a3, a4, a5); }
   public long urnet_sidecar_open_disclosures_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_disclosures_view_controller(a0, a1); }
   public long urnet_sidecar_open_file_editor_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_file_editor_view_controller(a0, a1); }
+  public long urnet_sidecar_open_file_links_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_file_links_view_controller(a0, a1); }
   public long urnet_sidecar_open_git_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_git_view_controller(a0, a1); }
   public long urnet_sidecar_open_go_app_log_view_controller(long a0, long a1, String a2) { return part5.urnet_sidecar_open_go_app_log_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_go_app_view_controller(long a0, long a1, String a2) { return part5.urnet_sidecar_open_go_app_view_controller(a0, a1, a2); }
@@ -6906,6 +7063,7 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_human_input_view_controller(long a0) { return part5.urnet_sidecar_open_human_input_view_controller(a0); }
   public long urnet_sidecar_open_kept_storage_view_controller(long a0) { return part5.urnet_sidecar_open_kept_storage_view_controller(a0); }
   public long urnet_sidecar_open_kept_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_kept_view_controller(a0, a1); }
+  public long urnet_sidecar_open_left_open_notice_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_left_open_notice_view_controller(a0, a1); }
   public long urnet_sidecar_open_left_open_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_left_open_view_controller(a0, a1); }
   public long urnet_sidecar_open_lost_keys_view_controller(long a0, long a1, byte a2) { return part5.urnet_sidecar_open_lost_keys_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_mail_blocked_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_blocked_view_controller(a0, a1); }
@@ -6914,12 +7072,12 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_mail_compose_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_compose_view_controller(a0, a1); }
   public long urnet_sidecar_open_mail_group_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_group_view_controller(a0, a1); }
   public long urnet_sidecar_open_mail_inbox_edit_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_inbox_edit_view_controller(a0, a1); }
-  public long urnet_sidecar_open_mail_indexer_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_indexer_view_controller(a0, a1); }
-  public long urnet_sidecar_open_mail_list_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_list_view_controller(a0, a1); }
-  public long urnet_sidecar_open_mail_message_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_message_view_controller(a0, a1); }
-  public long urnet_sidecar_open_mail_outbox_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_outbox_view_controller(a0, a1); }
-  public long urnet_sidecar_open_mail_records_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_records_view_controller(a0, a1); }
-  public long urnet_sidecar_open_mail_rules_view_controller(long a0, long a1) { return part5.urnet_sidecar_open_mail_rules_view_controller(a0, a1); }
+  public long urnet_sidecar_open_mail_indexer_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_indexer_view_controller(a0, a1); }
+  public long urnet_sidecar_open_mail_list_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_list_view_controller(a0, a1); }
+  public long urnet_sidecar_open_mail_message_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_message_view_controller(a0, a1); }
+  public long urnet_sidecar_open_mail_outbox_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_outbox_view_controller(a0, a1); }
+  public long urnet_sidecar_open_mail_records_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_records_view_controller(a0, a1); }
+  public long urnet_sidecar_open_mail_rules_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_rules_view_controller(a0, a1); }
   public long urnet_sidecar_open_mail_search_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_search_view_controller(a0, a1); }
   public long urnet_sidecar_open_mail_tools_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_mail_tools_view_controller(a0, a1); }
   public long urnet_sidecar_open_memory_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_memory_view_controller(a0, a1); }
@@ -6931,6 +7089,7 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_model_tuning_view_controller(long a0, long a1, String a2) { return part6.urnet_sidecar_open_model_tuning_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_model_tuning_view_controller_on(long a0, long a1, String a2, String a3) { return part6.urnet_sidecar_open_model_tuning_view_controller_on(a0, a1, a2, a3); }
   public long urnet_sidecar_open_network_disclosure_review(long a0, long a1, String a2, String a3, long a4, String a5, PointerByReference a6) { return part6.urnet_sidecar_open_network_disclosure_review(a0, a1, a2, a3, a4, a5, a6); }
+  public long urnet_sidecar_open_network_shares_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_network_shares_view_controller(a0, a1); }
   public long urnet_sidecar_open_new_category_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_new_category_view_controller(a0, a1); }
   public long urnet_sidecar_open_new_group_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_new_group_view_controller(a0, a1); }
   public long urnet_sidecar_open_other_device_reader(long a0, long a1, String a2, String a3, String a4, PointerByReference a5) { return part6.urnet_sidecar_open_other_device_reader(a0, a1, a2, a3, a4, a5); }
@@ -6949,6 +7108,7 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_program_view_controller(long a0, long a1, String a2) { return part6.urnet_sidecar_open_program_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_programs_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_programs_view_controller(a0, a1); }
   public long urnet_sidecar_open_provider_keys_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_provider_keys_view_controller(a0, a1); }
+  public long urnet_sidecar_open_publish_name_view_controller(long a0, long a1, String a2) { return part6.urnet_sidecar_open_publish_name_view_controller(a0, a1, a2); }
   public long urnet_sidecar_open_reviewer_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_reviewer_view_controller(a0, a1); }
   public long urnet_sidecar_open_run_deadline_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_run_deadline_view_controller(a0, a1); }
   public long urnet_sidecar_open_run_plan_view_controller(long a0, long a1, String a2, String a3) { return part6.urnet_sidecar_open_run_plan_view_controller(a0, a1, a2, a3); }
@@ -6978,7 +7138,9 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_open_team_billing_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_billing_view_controller(a0, a1); }
   public long urnet_sidecar_open_team_domains_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_domains_view_controller(a0, a1); }
   public long urnet_sidecar_open_team_group_view_controller(long a0, long a1, String a2) { return part6.urnet_sidecar_open_team_group_view_controller(a0, a1, a2); }
+  public long urnet_sidecar_open_team_leave_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_leave_view_controller(a0, a1); }
   public long urnet_sidecar_open_team_people_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_people_view_controller(a0, a1); }
+  public long urnet_sidecar_open_team_projects_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_projects_view_controller(a0, a1); }
   public long urnet_sidecar_open_team_role_edit_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_role_edit_view_controller(a0, a1); }
   public long urnet_sidecar_open_team_roles_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_roles_view_controller(a0, a1); }
   public long urnet_sidecar_open_team_rules_view_controller(long a0, long a1) { return part6.urnet_sidecar_open_team_rules_view_controller(a0, a1); }
@@ -7142,6 +7304,7 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_approvals_view_controller_load_older(long a0) { part6.urnet_sidecar_approvals_view_controller_load_older(a0); }
   public void urnet_sidecar_approvals_view_controller_open(long a0, String a1) { part6.urnet_sidecar_approvals_view_controller_open(a0, a1); }
   public void urnet_sidecar_approvals_view_controller_refresh(long a0) { part6.urnet_sidecar_approvals_view_controller_refresh(a0); }
+  public void urnet_sidecar_approvals_view_controller_set_access_hours(long a0, long a1, long a2) { part6.urnet_sidecar_approvals_view_controller_set_access_hours(a0, a1, a2); }
   public void urnet_sidecar_approvals_view_controller_set_at_newest(long a0, byte a1) { part6.urnet_sidecar_approvals_view_controller_set_at_newest(a0, a1); }
   public void urnet_sidecar_approvals_view_controller_set_compared(long a0, long a1, byte a2) { part6.urnet_sidecar_approvals_view_controller_set_compared(a0, a1, a2); }
   public void urnet_sidecar_approvals_view_controller_set_event_on(long a0, long a1, byte a2) { part6.urnet_sidecar_approvals_view_controller_set_event_on(a0, a1, a2); }
@@ -7209,17 +7372,17 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_bot_run_view_controller_set_fallback(long a0, String a1) { part6.urnet_sidecar_bot_run_view_controller_set_fallback(a0, a1); }
   public void urnet_sidecar_bot_run_view_controller_set_foreground(long a0, byte a1) { part6.urnet_sidecar_bot_run_view_controller_set_foreground(a0, a1); }
   public void urnet_sidecar_bot_run_view_controller_set_single_attempt(long a0, byte a1) { part6.urnet_sidecar_bot_run_view_controller_set_single_attempt(a0, a1); }
-  public void urnet_sidecar_bot_run_view_controller_set_task(long a0, String a1) { part6.urnet_sidecar_bot_run_view_controller_set_task(a0, a1); }
-  public void urnet_sidecar_bot_run_view_controller_start(long a0) { part6.urnet_sidecar_bot_run_view_controller_start(a0); }
-  public void urnet_sidecar_bot_run_view_controller_stop(long a0) { part6.urnet_sidecar_bot_run_view_controller_stop(a0); }
-  public void urnet_sidecar_bot_run_view_controller_stop_turn(long a0) { part6.urnet_sidecar_bot_run_view_controller_stop_turn(a0); }
-  public void urnet_sidecar_bridge_sign_in_view_controller_add_invites(long a0, String a1) { part6.urnet_sidecar_bridge_sign_in_view_controller_add_invites(a0, a1); }
-  public long urnet_sidecar_bridge_sign_in_view_controller_add_listener(long a0, Raw.urnet_sidecar_bridge_sign_in_view_cb a1, Pointer a2) { return part6.urnet_sidecar_bridge_sign_in_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_bridge_sign_in_view_controller_add_route(long a0, String a1) { part6.urnet_sidecar_bridge_sign_in_view_controller_add_route(a0, a1); }
-  public void urnet_sidecar_bridge_sign_in_view_controller_close(long a0) { part6.urnet_sidecar_bridge_sign_in_view_controller_close(a0); }
-  public void urnet_sidecar_bridge_sign_in_view_controller_close_save(long a0, long a1) { part6.urnet_sidecar_bridge_sign_in_view_controller_close_save(a0, a1); }
-  public void urnet_sidecar_bridge_sign_in_view_controller_confirm_save(long a0, long a1) { part6.urnet_sidecar_bridge_sign_in_view_controller_confirm_save(a0, a1); }
-  public Pointer urnet_sidecar_bridge_sign_in_view_controller_get_snapshot(long a0) { return part6.urnet_sidecar_bridge_sign_in_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_bot_run_view_controller_set_task(long a0, String a1) { part7.urnet_sidecar_bot_run_view_controller_set_task(a0, a1); }
+  public void urnet_sidecar_bot_run_view_controller_start(long a0) { part7.urnet_sidecar_bot_run_view_controller_start(a0); }
+  public void urnet_sidecar_bot_run_view_controller_stop(long a0) { part7.urnet_sidecar_bot_run_view_controller_stop(a0); }
+  public void urnet_sidecar_bot_run_view_controller_stop_turn(long a0) { part7.urnet_sidecar_bot_run_view_controller_stop_turn(a0); }
+  public void urnet_sidecar_bridge_sign_in_view_controller_add_invites(long a0, String a1) { part7.urnet_sidecar_bridge_sign_in_view_controller_add_invites(a0, a1); }
+  public long urnet_sidecar_bridge_sign_in_view_controller_add_listener(long a0, Raw.urnet_sidecar_bridge_sign_in_view_cb a1, Pointer a2) { return part7.urnet_sidecar_bridge_sign_in_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_bridge_sign_in_view_controller_add_route(long a0, String a1) { part7.urnet_sidecar_bridge_sign_in_view_controller_add_route(a0, a1); }
+  public void urnet_sidecar_bridge_sign_in_view_controller_close(long a0) { part7.urnet_sidecar_bridge_sign_in_view_controller_close(a0); }
+  public void urnet_sidecar_bridge_sign_in_view_controller_close_save(long a0, long a1) { part7.urnet_sidecar_bridge_sign_in_view_controller_close_save(a0, a1); }
+  public void urnet_sidecar_bridge_sign_in_view_controller_confirm_save(long a0, long a1) { part7.urnet_sidecar_bridge_sign_in_view_controller_confirm_save(a0, a1); }
+  public Pointer urnet_sidecar_bridge_sign_in_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_bridge_sign_in_view_controller_get_snapshot(a0); }
   public void urnet_sidecar_bridge_sign_in_view_controller_open_save(long a0) { part7.urnet_sidecar_bridge_sign_in_view_controller_open_save(a0); }
   public void urnet_sidecar_bridge_sign_in_view_controller_refresh(long a0) { part7.urnet_sidecar_bridge_sign_in_view_controller_refresh(a0); }
   public void urnet_sidecar_bridge_sign_in_view_controller_remove_invite(long a0, String a1) { part7.urnet_sidecar_bridge_sign_in_view_controller_remove_invite(a0, a1); }
@@ -7303,6 +7466,33 @@ public final class RawImpl implements Raw {
   public byte urnet_sidecar_calendar_remove_link(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_calendar_remove_link(a0, a1, a2); }
   public byte urnet_sidecar_calendar_set_default(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_calendar_set_default(a0, a1, a2); }
   public byte urnet_sidecar_calendar_set_link(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_calendar_set_link(a0, a1, a2); }
+  public long urnet_sidecar_calendars_view_controller_add_listener(long a0, Raw.urnet_sidecar_calendars_view_cb a1, Pointer a2) { return part7.urnet_sidecar_calendars_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_calendars_view_controller_back(long a0) { part7.urnet_sidecar_calendars_view_controller_back(a0); }
+  public void urnet_sidecar_calendars_view_controller_check(long a0) { part7.urnet_sidecar_calendars_view_controller_check(a0); }
+  public void urnet_sidecar_calendars_view_controller_choose_account(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_choose_account(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_choose_form(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_choose_form(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_choose_found(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_choose_found(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_close(long a0) { part7.urnet_sidecar_calendars_view_controller_close(a0); }
+  public void urnet_sidecar_calendars_view_controller_close_add(long a0) { part7.urnet_sidecar_calendars_view_controller_close_add(a0); }
+  public void urnet_sidecar_calendars_view_controller_confirm_key(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_confirm_key(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_dismiss_notice(long a0) { part7.urnet_sidecar_calendars_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_calendars_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_calendars_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_calendars_view_controller_get_snapshot_since(long a0, long a1) { return part7.urnet_sidecar_calendars_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_open_add(long a0) { part7.urnet_sidecar_calendars_view_controller_open_add(a0); }
+  public void urnet_sidecar_calendars_view_controller_refresh(long a0) { part7.urnet_sidecar_calendars_view_controller_refresh(a0); }
+  public void urnet_sidecar_calendars_view_controller_remove(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_remove(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_save(long a0) { part7.urnet_sidecar_calendars_view_controller_save(a0); }
+  public void urnet_sidecar_calendars_view_controller_set_add_default(long a0, byte a1) { part7.urnet_sidecar_calendars_view_controller_set_add_default(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_set_address(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_set_address(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_set_again(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_set_again(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_set_default(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_set_default(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_set_name(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_set_name(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_set_secret(long a0, Pointer a1, int a2) { part7.urnet_sidecar_calendars_view_controller_set_secret(a0, a1, a2); }
+  public void urnet_sidecar_calendars_view_controller_set_time_zone(long a0, String a1, long a2) { part7.urnet_sidecar_calendars_view_controller_set_time_zone(a0, a1, a2); }
+  public void urnet_sidecar_calendars_view_controller_set_username(long a0, String a1) { part7.urnet_sidecar_calendars_view_controller_set_username(a0, a1); }
+  public void urnet_sidecar_calendars_view_controller_show_later(long a0) { part7.urnet_sidecar_calendars_view_controller_show_later(a0); }
+  public void urnet_sidecar_calendars_view_controller_start(long a0) { part7.urnet_sidecar_calendars_view_controller_start(a0); }
+  public void urnet_sidecar_calendars_view_controller_stop(long a0) { part7.urnet_sidecar_calendars_view_controller_stop(a0); }
   public long urnet_sidecar_cloud_machines_view_controller_add_listener(long a0, Raw.urnet_sidecar_cloud_machines_view_cb a1, Pointer a2) { return part7.urnet_sidecar_cloud_machines_view_controller_add_listener(a0, a1, a2); }
   public void urnet_sidecar_cloud_machines_view_controller_cancel_sign_in(long a0) { part7.urnet_sidecar_cloud_machines_view_controller_cancel_sign_in(a0); }
   public void urnet_sidecar_cloud_machines_view_controller_cancel_start(long a0) { part7.urnet_sidecar_cloud_machines_view_controller_cancel_start(a0); }
@@ -7395,6 +7585,15 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_compute_terms(long a0, PointerByReference a1) { return part7.urnet_sidecar_compute_terms(a0, a1); }
   public Pointer urnet_sidecar_compute_tiers(long a0, PointerByReference a1) { return part7.urnet_sidecar_compute_tiers(a0, a1); }
   public Pointer urnet_sidecar_compute_upsell(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_compute_upsell(a0, a1, a2); }
+  public long urnet_sidecar_compute_bar_view_controller_add_listener(long a0, Raw.urnet_sidecar_compute_bar_view_cb a1, Pointer a2) { return part7.urnet_sidecar_compute_bar_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_compute_bar_view_controller_attach_sidecar(long a0, long a1) { part7.urnet_sidecar_compute_bar_view_controller_attach_sidecar(a0, a1); }
+  public void urnet_sidecar_compute_bar_view_controller_close(long a0) { part7.urnet_sidecar_compute_bar_view_controller_close(a0); }
+  public Pointer urnet_sidecar_compute_bar_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_compute_bar_view_controller_get_snapshot(a0); }
+  public byte urnet_sidecar_compute_bar_view_controller_reads_api(long a0, long a1) { return part7.urnet_sidecar_compute_bar_view_controller_reads_api(a0, a1); }
+  public void urnet_sidecar_compute_bar_view_controller_refresh(long a0) { part7.urnet_sidecar_compute_bar_view_controller_refresh(a0); }
+  public void urnet_sidecar_compute_bar_view_controller_set_on(long a0, byte a1) { part7.urnet_sidecar_compute_bar_view_controller_set_on(a0, a1); }
+  public void urnet_sidecar_compute_bar_view_controller_start(long a0) { part7.urnet_sidecar_compute_bar_view_controller_start(a0); }
+  public void urnet_sidecar_compute_bar_view_controller_stop(long a0) { part7.urnet_sidecar_compute_bar_view_controller_stop(a0); }
   public long urnet_sidecar_compute_plans_view_controller_add_listener(long a0, Raw.urnet_sidecar_compute_plans_cb a1, Pointer a2) { return part7.urnet_sidecar_compute_plans_view_controller_add_listener(a0, a1, a2); }
   public void urnet_sidecar_compute_plans_view_controller_advance_suggestion(long a0, String a1, byte a2) { part7.urnet_sidecar_compute_plans_view_controller_advance_suggestion(a0, a1, a2); }
   public void urnet_sidecar_compute_plans_view_controller_cancel_start(long a0) { part7.urnet_sidecar_compute_plans_view_controller_cancel_start(a0); }
@@ -7439,15 +7638,22 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_compute_view_controller_add_listener(long a0, Raw.urnet_sidecar_compute_view_cb a1, Pointer a2) { return part7.urnet_sidecar_compute_view_controller_add_listener(a0, a1, a2); }
   public void urnet_sidecar_compute_view_controller_clear_notices(long a0) { part7.urnet_sidecar_compute_view_controller_clear_notices(a0); }
   public void urnet_sidecar_compute_view_controller_close(long a0) { part7.urnet_sidecar_compute_view_controller_close(a0); }
+  public void urnet_sidecar_compute_view_controller_close_refund(long a0) { part7.urnet_sidecar_compute_view_controller_close_refund(a0); }
   public Pointer urnet_sidecar_compute_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_compute_view_controller_get_snapshot(a0); }
   public Pointer urnet_sidecar_compute_view_controller_get_snapshot_since(long a0, long a1) { return part7.urnet_sidecar_compute_view_controller_get_snapshot_since(a0, a1); }
   public void urnet_sidecar_compute_view_controller_load_newer(long a0) { part7.urnet_sidecar_compute_view_controller_load_newer(a0); }
+  public void urnet_sidecar_compute_view_controller_load_newer_credits(long a0) { part7.urnet_sidecar_compute_view_controller_load_newer_credits(a0); }
   public void urnet_sidecar_compute_view_controller_load_older(long a0) { part7.urnet_sidecar_compute_view_controller_load_older(a0); }
+  public void urnet_sidecar_compute_view_controller_load_older_credits(long a0) { part7.urnet_sidecar_compute_view_controller_load_older_credits(a0); }
+  public void urnet_sidecar_compute_view_controller_open_refund(long a0, String a1) { part7.urnet_sidecar_compute_view_controller_open_refund(a0, a1); }
   public void urnet_sidecar_compute_view_controller_redeem(long a0, String a1) { part7.urnet_sidecar_compute_view_controller_redeem(a0, a1); }
   public void urnet_sidecar_compute_view_controller_refresh(long a0) { part7.urnet_sidecar_compute_view_controller_refresh(a0); }
+  public void urnet_sidecar_compute_view_controller_send_refund(long a0, String a1) { part7.urnet_sidecar_compute_view_controller_send_refund(a0, a1); }
   public void urnet_sidecar_compute_view_controller_set_activity_shown(long a0, byte a1) { part7.urnet_sidecar_compute_view_controller_set_activity_shown(a0, a1); }
   public void urnet_sidecar_compute_view_controller_set_at_newest(long a0, byte a1) { part7.urnet_sidecar_compute_view_controller_set_at_newest(a0, a1); }
   public void urnet_sidecar_compute_view_controller_set_build(long a0, String a1, byte a2) { part7.urnet_sidecar_compute_view_controller_set_build(a0, a1, a2); }
+  public void urnet_sidecar_compute_view_controller_set_credits_at_newest(long a0, byte a1) { part7.urnet_sidecar_compute_view_controller_set_credits_at_newest(a0, a1); }
+  public void urnet_sidecar_compute_view_controller_set_credits_shown(long a0, byte a1) { part7.urnet_sidecar_compute_view_controller_set_credits_shown(a0, a1); }
   public void urnet_sidecar_compute_view_controller_set_reserve(long a0, String a1, String a2, byte a3) { part7.urnet_sidecar_compute_view_controller_set_reserve(a0, a1, a2, a3); }
   public void urnet_sidecar_compute_view_controller_set_window(long a0, String a1) { part7.urnet_sidecar_compute_view_controller_set_window(a0, a1); }
   public void urnet_sidecar_compute_view_controller_start(long a0) { part7.urnet_sidecar_compute_view_controller_start(a0); }
@@ -7466,60 +7672,60 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_connected_apps_view_controller_close_change(long a0, long a1) { part7.urnet_sidecar_connected_apps_view_controller_close_change(a0, a1); }
   public void urnet_sidecar_connected_apps_view_controller_close_site(long a0) { part7.urnet_sidecar_connected_apps_view_controller_close_site(a0); }
   public void urnet_sidecar_connected_apps_view_controller_confirm_change(long a0, long a1) { part7.urnet_sidecar_connected_apps_view_controller_confirm_change(a0, a1); }
-  public Pointer urnet_sidecar_connected_apps_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_connected_apps_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_connected_apps_view_controller_get_snapshot_since(long a0, long a1) { return part7.urnet_sidecar_connected_apps_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_connected_apps_view_controller_load_earlier(long a0) { part7.urnet_sidecar_connected_apps_view_controller_load_earlier(a0); }
-  public void urnet_sidecar_connected_apps_view_controller_load_more(long a0) { part7.urnet_sidecar_connected_apps_view_controller_load_more(a0); }
-  public void urnet_sidecar_connected_apps_view_controller_open_change(long a0, String a1) { part7.urnet_sidecar_connected_apps_view_controller_open_change(a0, a1); }
-  public void urnet_sidecar_connected_apps_view_controller_open_site(long a0, String a1) { part7.urnet_sidecar_connected_apps_view_controller_open_site(a0, a1); }
-  public void urnet_sidecar_connected_apps_view_controller_refresh(long a0) { part7.urnet_sidecar_connected_apps_view_controller_refresh(a0); }
-  public void urnet_sidecar_connected_apps_view_controller_set_at_start(long a0, byte a1) { part7.urnet_sidecar_connected_apps_view_controller_set_at_start(a0, a1); }
-  public void urnet_sidecar_connected_apps_view_controller_set_query(long a0, String a1) { part7.urnet_sidecar_connected_apps_view_controller_set_query(a0, a1); }
-  public void urnet_sidecar_connected_apps_view_controller_start(long a0) { part7.urnet_sidecar_connected_apps_view_controller_start(a0); }
-  public void urnet_sidecar_connected_apps_view_controller_stop(long a0) { part7.urnet_sidecar_connected_apps_view_controller_stop(a0); }
-  public byte urnet_sidecar_connections_add_feature(long a0, String a1, String a2, Raw.urnet_sidecar_connect_cb a3, Pointer a4, PointerByReference a5) { return part7.urnet_sidecar_connections_add_feature(a0, a1, a2, a3, a4, a5); }
-  public byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3) { return part7.urnet_sidecar_connections_answer(a0, a1, a2, a3); }
-  public byte urnet_sidecar_connections_connect(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part7.urnet_sidecar_connections_connect(a0, a1, a2, a3, a4); }
-  public byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_connections_disconnect(a0, a1, a2); }
-  public Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1) { return part7.urnet_sidecar_connections_list(a0, a1); }
-  public Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1) { return part7.urnet_sidecar_connections_services(a0, a1); }
-  public Pointer urnet_sidecar_connections_services_with_disclosures(long a0, String a1, PointerByReference a2) { return part7.urnet_sidecar_connections_services_with_disclosures(a0, a1, a2); }
-  public byte urnet_sidecar_connections_use_here(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part7.urnet_sidecar_connections_use_here(a0, a1, a2, a3, a4); }
-  public void urnet_sidecar_connections_view_controller_add_feature(long a0, String a1, String a2) { part7.urnet_sidecar_connections_view_controller_add_feature(a0, a1, a2); }
-  public long urnet_sidecar_connections_view_controller_add_listener(long a0, Raw.urnet_sidecar_connections_view_cb a1, Pointer a2) { return part7.urnet_sidecar_connections_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_connections_view_controller_ask_disconnect(long a0, String a1) { part7.urnet_sidecar_connections_view_controller_ask_disconnect(a0, a1); }
-  public void urnet_sidecar_connections_view_controller_cancel_sign_in(long a0) { part7.urnet_sidecar_connections_view_controller_cancel_sign_in(a0); }
-  public void urnet_sidecar_connections_view_controller_choose_service(long a0, String a1) { part7.urnet_sidecar_connections_view_controller_choose_service(a0, a1); }
-  public void urnet_sidecar_connections_view_controller_close(long a0) { part7.urnet_sidecar_connections_view_controller_close(a0); }
-  public void urnet_sidecar_connections_view_controller_close_service(long a0) { part7.urnet_sidecar_connections_view_controller_close_service(a0); }
-  public void urnet_sidecar_connections_view_controller_connect(long a0, String a1) { part7.urnet_sidecar_connections_view_controller_connect(a0, a1); }
-  public void urnet_sidecar_connections_view_controller_continue_sign_in(long a0) { part7.urnet_sidecar_connections_view_controller_continue_sign_in(a0); }
-  public void urnet_sidecar_connections_view_controller_disconnect(long a0, long a1, byte a2) { part7.urnet_sidecar_connections_view_controller_disconnect(a0, a1, a2); }
-  public void urnet_sidecar_connections_view_controller_dismiss_notice(long a0) { part7.urnet_sidecar_connections_view_controller_dismiss_notice(a0); }
-  public Pointer urnet_sidecar_connections_view_controller_get_snapshot(long a0) { return part7.urnet_sidecar_connections_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_connections_view_controller_get_snapshot_since(long a0, long a1) { return part7.urnet_sidecar_connections_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_connections_view_controller_keep_connection(long a0) { part7.urnet_sidecar_connections_view_controller_keep_connection(a0); }
-  public void urnet_sidecar_connections_view_controller_load_newer(long a0) { part7.urnet_sidecar_connections_view_controller_load_newer(a0); }
-  public void urnet_sidecar_connections_view_controller_load_older(long a0) { part7.urnet_sidecar_connections_view_controller_load_older(a0); }
-  public void urnet_sidecar_connections_view_controller_open_sign_in_page_again(long a0) { part7.urnet_sidecar_connections_view_controller_open_sign_in_page_again(a0); }
-  public void urnet_sidecar_connections_view_controller_reconnect(long a0, String a1) { part7.urnet_sidecar_connections_view_controller_reconnect(a0, a1); }
-  public void urnet_sidecar_connections_view_controller_refresh(long a0) { part7.urnet_sidecar_connections_view_controller_refresh(a0); }
-  public void urnet_sidecar_connections_view_controller_set_app_link_held(long a0, byte a1) { part7.urnet_sidecar_connections_view_controller_set_app_link_held(a0, a1); }
-  public void urnet_sidecar_connections_view_controller_set_feature_on(long a0, String a1, byte a2) { part7.urnet_sidecar_connections_view_controller_set_feature_on(a0, a1, a2); }
-  public void urnet_sidecar_connections_view_controller_start(long a0) { part7.urnet_sidecar_connections_view_controller_start(a0); }
-  public void urnet_sidecar_connections_view_controller_stop(long a0) { part7.urnet_sidecar_connections_view_controller_stop(a0); }
-  public void urnet_sidecar_connections_view_controller_use_here(long a0, String a1) { part7.urnet_sidecar_connections_view_controller_use_here(a0, a1); }
-  public long urnet_sidecar_daemon_add_listener(long a0, Raw.urnet_sidecar_daemon_cb a1, Pointer a2) { return part7.urnet_sidecar_daemon_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_daemon_close(long a0) { part7.urnet_sidecar_daemon_close(a0); }
-  public long urnet_sidecar_daemon_get_sidecar(long a0) { return part7.urnet_sidecar_daemon_get_sidecar(a0); }
-  public Pointer urnet_sidecar_daemon_get_snapshot(long a0) { return part7.urnet_sidecar_daemon_get_snapshot(a0); }
-  public byte urnet_sidecar_daemon_may_sign_out(long a0) { return part7.urnet_sidecar_daemon_may_sign_out(a0); }
-  public long urnet_sidecar_daemon_open_deleted_network_view_controller(long a0, String a1, String a2, String a3) { return part7.urnet_sidecar_daemon_open_deleted_network_view_controller(a0, a1, a2, a3); }
-  public long urnet_sidecar_daemon_open_kept_storage_view_controller(long a0) { return part7.urnet_sidecar_daemon_open_kept_storage_view_controller(a0); }
-  public long urnet_sidecar_daemon_open_lost_keys_view_controller(long a0, byte a1) { return part7.urnet_sidecar_daemon_open_lost_keys_view_controller(a0, a1); }
-  public long urnet_sidecar_daemon_open_sign_out_view_controller(long a0) { return part7.urnet_sidecar_daemon_open_sign_out_view_controller(a0); }
-  public long urnet_sidecar_daemon_open_take_back_view_controller(long a0) { return part7.urnet_sidecar_daemon_open_take_back_view_controller(a0); }
-  public void urnet_sidecar_daemon_pair(long a0) { part7.urnet_sidecar_daemon_pair(a0); }
+  public Pointer urnet_sidecar_connected_apps_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_connected_apps_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_connected_apps_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_connected_apps_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_connected_apps_view_controller_load_earlier(long a0) { part8.urnet_sidecar_connected_apps_view_controller_load_earlier(a0); }
+  public void urnet_sidecar_connected_apps_view_controller_load_more(long a0) { part8.urnet_sidecar_connected_apps_view_controller_load_more(a0); }
+  public void urnet_sidecar_connected_apps_view_controller_open_change(long a0, String a1) { part8.urnet_sidecar_connected_apps_view_controller_open_change(a0, a1); }
+  public void urnet_sidecar_connected_apps_view_controller_open_site(long a0, String a1) { part8.urnet_sidecar_connected_apps_view_controller_open_site(a0, a1); }
+  public void urnet_sidecar_connected_apps_view_controller_refresh(long a0) { part8.urnet_sidecar_connected_apps_view_controller_refresh(a0); }
+  public void urnet_sidecar_connected_apps_view_controller_set_at_start(long a0, byte a1) { part8.urnet_sidecar_connected_apps_view_controller_set_at_start(a0, a1); }
+  public void urnet_sidecar_connected_apps_view_controller_set_query(long a0, String a1) { part8.urnet_sidecar_connected_apps_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_connected_apps_view_controller_start(long a0) { part8.urnet_sidecar_connected_apps_view_controller_start(a0); }
+  public void urnet_sidecar_connected_apps_view_controller_stop(long a0) { part8.urnet_sidecar_connected_apps_view_controller_stop(a0); }
+  public byte urnet_sidecar_connections_add_feature(long a0, String a1, String a2, Raw.urnet_sidecar_connect_cb a3, Pointer a4, PointerByReference a5) { return part8.urnet_sidecar_connections_add_feature(a0, a1, a2, a3, a4, a5); }
+  public byte urnet_sidecar_connections_answer(long a0, String a1, String a2, PointerByReference a3) { return part8.urnet_sidecar_connections_answer(a0, a1, a2, a3); }
+  public byte urnet_sidecar_connections_connect(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part8.urnet_sidecar_connections_connect(a0, a1, a2, a3, a4); }
+  public byte urnet_sidecar_connections_disconnect(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_connections_disconnect(a0, a1, a2); }
+  public Pointer urnet_sidecar_connections_list(long a0, PointerByReference a1) { return part8.urnet_sidecar_connections_list(a0, a1); }
+  public Pointer urnet_sidecar_connections_services(long a0, PointerByReference a1) { return part8.urnet_sidecar_connections_services(a0, a1); }
+  public Pointer urnet_sidecar_connections_services_with_disclosures(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_connections_services_with_disclosures(a0, a1, a2); }
+  public byte urnet_sidecar_connections_use_here(long a0, String a1, Raw.urnet_sidecar_connect_cb a2, Pointer a3, PointerByReference a4) { return part8.urnet_sidecar_connections_use_here(a0, a1, a2, a3, a4); }
+  public void urnet_sidecar_connections_view_controller_add_feature(long a0, String a1, String a2) { part8.urnet_sidecar_connections_view_controller_add_feature(a0, a1, a2); }
+  public long urnet_sidecar_connections_view_controller_add_listener(long a0, Raw.urnet_sidecar_connections_view_cb a1, Pointer a2) { return part8.urnet_sidecar_connections_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_connections_view_controller_ask_disconnect(long a0, String a1) { part8.urnet_sidecar_connections_view_controller_ask_disconnect(a0, a1); }
+  public void urnet_sidecar_connections_view_controller_cancel_sign_in(long a0) { part8.urnet_sidecar_connections_view_controller_cancel_sign_in(a0); }
+  public void urnet_sidecar_connections_view_controller_choose_service(long a0, String a1) { part8.urnet_sidecar_connections_view_controller_choose_service(a0, a1); }
+  public void urnet_sidecar_connections_view_controller_close(long a0) { part8.urnet_sidecar_connections_view_controller_close(a0); }
+  public void urnet_sidecar_connections_view_controller_close_service(long a0) { part8.urnet_sidecar_connections_view_controller_close_service(a0); }
+  public void urnet_sidecar_connections_view_controller_connect(long a0, String a1) { part8.urnet_sidecar_connections_view_controller_connect(a0, a1); }
+  public void urnet_sidecar_connections_view_controller_continue_sign_in(long a0) { part8.urnet_sidecar_connections_view_controller_continue_sign_in(a0); }
+  public void urnet_sidecar_connections_view_controller_disconnect(long a0, long a1, byte a2) { part8.urnet_sidecar_connections_view_controller_disconnect(a0, a1, a2); }
+  public void urnet_sidecar_connections_view_controller_dismiss_notice(long a0) { part8.urnet_sidecar_connections_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_connections_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_connections_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_connections_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_connections_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_connections_view_controller_keep_connection(long a0) { part8.urnet_sidecar_connections_view_controller_keep_connection(a0); }
+  public void urnet_sidecar_connections_view_controller_load_newer(long a0) { part8.urnet_sidecar_connections_view_controller_load_newer(a0); }
+  public void urnet_sidecar_connections_view_controller_load_older(long a0) { part8.urnet_sidecar_connections_view_controller_load_older(a0); }
+  public void urnet_sidecar_connections_view_controller_open_sign_in_page_again(long a0) { part8.urnet_sidecar_connections_view_controller_open_sign_in_page_again(a0); }
+  public void urnet_sidecar_connections_view_controller_reconnect(long a0, String a1) { part8.urnet_sidecar_connections_view_controller_reconnect(a0, a1); }
+  public void urnet_sidecar_connections_view_controller_refresh(long a0) { part8.urnet_sidecar_connections_view_controller_refresh(a0); }
+  public void urnet_sidecar_connections_view_controller_set_app_link_held(long a0, byte a1) { part8.urnet_sidecar_connections_view_controller_set_app_link_held(a0, a1); }
+  public void urnet_sidecar_connections_view_controller_set_feature_on(long a0, String a1, byte a2) { part8.urnet_sidecar_connections_view_controller_set_feature_on(a0, a1, a2); }
+  public void urnet_sidecar_connections_view_controller_start(long a0) { part8.urnet_sidecar_connections_view_controller_start(a0); }
+  public void urnet_sidecar_connections_view_controller_stop(long a0) { part8.urnet_sidecar_connections_view_controller_stop(a0); }
+  public void urnet_sidecar_connections_view_controller_use_here(long a0, String a1) { part8.urnet_sidecar_connections_view_controller_use_here(a0, a1); }
+  public long urnet_sidecar_daemon_add_listener(long a0, Raw.urnet_sidecar_daemon_cb a1, Pointer a2) { return part8.urnet_sidecar_daemon_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_daemon_close(long a0) { part8.urnet_sidecar_daemon_close(a0); }
+  public long urnet_sidecar_daemon_get_sidecar(long a0) { return part8.urnet_sidecar_daemon_get_sidecar(a0); }
+  public Pointer urnet_sidecar_daemon_get_snapshot(long a0) { return part8.urnet_sidecar_daemon_get_snapshot(a0); }
+  public byte urnet_sidecar_daemon_may_sign_out(long a0) { return part8.urnet_sidecar_daemon_may_sign_out(a0); }
+  public long urnet_sidecar_daemon_open_deleted_network_view_controller(long a0, String a1, String a2, String a3) { return part8.urnet_sidecar_daemon_open_deleted_network_view_controller(a0, a1, a2, a3); }
+  public long urnet_sidecar_daemon_open_kept_storage_view_controller(long a0) { return part8.urnet_sidecar_daemon_open_kept_storage_view_controller(a0); }
+  public long urnet_sidecar_daemon_open_lost_keys_view_controller(long a0, byte a1) { return part8.urnet_sidecar_daemon_open_lost_keys_view_controller(a0, a1); }
+  public long urnet_sidecar_daemon_open_sign_out_view_controller(long a0) { return part8.urnet_sidecar_daemon_open_sign_out_view_controller(a0); }
+  public long urnet_sidecar_daemon_open_take_back_view_controller(long a0) { return part8.urnet_sidecar_daemon_open_take_back_view_controller(a0); }
+  public void urnet_sidecar_daemon_pair(long a0) { part8.urnet_sidecar_daemon_pair(a0); }
   public void urnet_sidecar_daemon_restart(long a0) { part8.urnet_sidecar_daemon_restart(a0); }
   public void urnet_sidecar_daemon_retry(long a0) { part8.urnet_sidecar_daemon_retry(a0); }
   public void urnet_sidecar_daemon_set_background(long a0, byte a1) { part8.urnet_sidecar_daemon_set_background(a0, a1); }
@@ -7601,6 +7807,19 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_evs_read_head(long a0, String a1, String a2, Raw.urnet_sidecar_bytes_cb a3, Pointer a4) { part8.urnet_sidecar_evs_read_head(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_evs_read_version(long a0, String a1, String a2, long a3, Raw.urnet_sidecar_bytes_cb a4, Pointer a5) { part8.urnet_sidecar_evs_read_version(a0, a1, a2, a3, a4, a5); }
   public void urnet_sidecar_evs_write(long a0, String a1, String a2, Pointer a3, int a4, String a5, Raw.urnet_sidecar_result_cb a6, Pointer a7) { part8.urnet_sidecar_evs_write(a0, a1, a2, a3, a4, a5, a6, a7); }
+  public long urnet_sidecar_file_links_view_controller_add_listener(long a0, Raw.urnet_sidecar_file_links_view_cb a1, Pointer a2) { return part8.urnet_sidecar_file_links_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_file_links_view_controller_close(long a0) { part8.urnet_sidecar_file_links_view_controller_close(a0); }
+  public void urnet_sidecar_file_links_view_controller_close_made(long a0) { part8.urnet_sidecar_file_links_view_controller_close_made(a0); }
+  public void urnet_sidecar_file_links_view_controller_close_opened(long a0) { part8.urnet_sidecar_file_links_view_controller_close_opened(a0); }
+  public void urnet_sidecar_file_links_view_controller_end_link(long a0, String a1) { part8.urnet_sidecar_file_links_view_controller_end_link(a0, a1); }
+  public Pointer urnet_sidecar_file_links_view_controller_get_made_link(long a0) { return part8.urnet_sidecar_file_links_view_controller_get_made_link(a0); }
+  public Pointer urnet_sidecar_file_links_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_file_links_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_file_links_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_file_links_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_file_links_view_controller_make_link(long a0, String a1, String a2, long a3, long a4) { part8.urnet_sidecar_file_links_view_controller_make_link(a0, a1, a2, a3, a4); }
+  public void urnet_sidecar_file_links_view_controller_open_link(long a0, String a1, String a2) { part8.urnet_sidecar_file_links_view_controller_open_link(a0, a1, a2); }
+  public void urnet_sidecar_file_links_view_controller_refresh(long a0) { part8.urnet_sidecar_file_links_view_controller_refresh(a0); }
+  public void urnet_sidecar_file_links_view_controller_start(long a0) { part8.urnet_sidecar_file_links_view_controller_start(a0); }
+  public void urnet_sidecar_file_links_view_controller_stop(long a0) { part8.urnet_sidecar_file_links_view_controller_stop(a0); }
   public long urnet_sidecar_files_add_listener(long a0, Raw.urnet_sidecar_files_cb a1, Pointer a2) { return part8.urnet_sidecar_files_add_listener(a0, a1, a2); }
   public byte urnet_sidecar_files_attach_editor(long a0, long a1, Raw.urnet_file_editor_guard_cb a2, Pointer a3) { return part8.urnet_sidecar_files_attach_editor(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_files_card(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_files_card(a0, a1, a2); }
@@ -7753,73 +7972,79 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_harness_preferences_memory(long a0, PointerByReference a1) { return part8.urnet_sidecar_harness_preferences_memory(a0, a1); }
   public Pointer urnet_sidecar_harness_preferences_mentors(long a0, PointerByReference a1) { return part8.urnet_sidecar_harness_preferences_mentors(a0, a1); }
   public byte urnet_sidecar_harness_preferences_set_deadline_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5) { return part8.urnet_sidecar_harness_preferences_set_deadline_defaults(a0, a1, a2, a3, a4, a5); }
-  public byte urnet_sidecar_harness_preferences_set_instructions(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5) { return part8.urnet_sidecar_harness_preferences_set_instructions(a0, a1, a2, a3, a4, a5); }
-  public byte urnet_sidecar_harness_preferences_set_mentor(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5) { return part8.urnet_sidecar_harness_preferences_set_mentor(a0, a1, a2, a3, a4, a5); }
-  public byte urnet_sidecar_harness_preferences_set_parallel_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5) { return part8.urnet_sidecar_harness_preferences_set_parallel_defaults(a0, a1, a2, a3, a4, a5); }
-  public long urnet_sidecar_harness_runs_add_listener(long a0, Raw.urnet_sidecar_harness_runs_cb a1, Pointer a2) { return part8.urnet_sidecar_harness_runs_add_listener(a0, a1, a2); }
-  public byte urnet_sidecar_harness_runs_answer(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_harness_runs_answer(a0, a1, a2); }
-  public Pointer urnet_sidecar_harness_runs_list(long a0, PointerByReference a1) { return part8.urnet_sidecar_harness_runs_list(a0, a1); }
-  public Pointer urnet_sidecar_harness_runs_offers(long a0, PointerByReference a1) { return part8.urnet_sidecar_harness_runs_offers(a0, a1); }
-  public Pointer urnet_sidecar_harness_runs_start(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_harness_runs_start(a0, a1, a2); }
-  public byte urnet_sidecar_harness_runs_steer(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_harness_runs_steer(a0, a1, a2); }
-  public byte urnet_sidecar_harness_runs_stop(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_harness_runs_stop(a0, a1, a2); }
-  public Pointer urnet_sidecar_harness_work_earlier_goals(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_harness_work_earlier_goals(a0, a1, a2); }
-  public Pointer urnet_sidecar_harness_work_items(long a0, String a1, PointerByReference a2) { return part8.urnet_sidecar_harness_work_items(a0, a1, a2); }
-  public Pointer urnet_sidecar_harness_work_state(long a0, PointerByReference a1) { return part8.urnet_sidecar_harness_work_state(a0, a1); }
-  public long urnet_sidecar_harness_work_subscribe(long a0, Raw.urnet_sidecar_harness_work_cb a1, Pointer a2, Raw.urnet_sidecar_harness_work_release_cb a3, PointerByReference a4) { return part8.urnet_sidecar_harness_work_subscribe(a0, a1, a2, a3, a4); }
-  public long urnet_sidecar_harnesses_view_controller_add_listener(long a0, Raw.urnet_sidecar_harnesses_cb a1, Pointer a2) { return part8.urnet_sidecar_harnesses_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_harnesses_view_controller_close(long a0) { part8.urnet_sidecar_harnesses_view_controller_close(a0); }
-  public void urnet_sidecar_harnesses_view_controller_decide_key(long a0, long a1, byte a2) { part8.urnet_sidecar_harnesses_view_controller_decide_key(a0, a1, a2); }
-  public Pointer urnet_sidecar_harnesses_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_harnesses_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_harnesses_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_harnesses_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_harnesses_view_controller_load_newer(long a0) { part8.urnet_sidecar_harnesses_view_controller_load_newer(a0); }
-  public void urnet_sidecar_harnesses_view_controller_load_older(long a0) { part8.urnet_sidecar_harnesses_view_controller_load_older(a0); }
-  public void urnet_sidecar_harnesses_view_controller_retry(long a0) { part8.urnet_sidecar_harnesses_view_controller_retry(a0); }
-  public void urnet_sidecar_harnesses_view_controller_review_key(long a0) { part8.urnet_sidecar_harnesses_view_controller_review_key(a0); }
-  public void urnet_sidecar_harnesses_view_controller_search(long a0, String a1, String a2) { part8.urnet_sidecar_harnesses_view_controller_search(a0, a1, a2); }
-  public void urnet_sidecar_harnesses_view_controller_set_at_newest(long a0, byte a1) { part8.urnet_sidecar_harnesses_view_controller_set_at_newest(a0, a1); }
-  public void urnet_sidecar_harnesses_view_controller_start(long a0) { part8.urnet_sidecar_harnesses_view_controller_start(a0); }
-  public void urnet_sidecar_harnesses_view_controller_stop(long a0) { part8.urnet_sidecar_harnesses_view_controller_stop(a0); }
-  public long urnet_sidecar_human_input_view_controller_add_listener(long a0, Raw.urnet_sidecar_human_input_cb a1, Pointer a2) { return part8.urnet_sidecar_human_input_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_human_input_view_controller_close(long a0) { part8.urnet_sidecar_human_input_view_controller_close(a0); }
-  public byte urnet_sidecar_human_input_view_controller_decline(long a0, long a1, PointerByReference a2) { return part8.urnet_sidecar_human_input_view_controller_decline(a0, a1, a2); }
-  public void urnet_sidecar_human_input_view_controller_dismiss_ended(long a0) { part8.urnet_sidecar_human_input_view_controller_dismiss_ended(a0); }
-  public Pointer urnet_sidecar_human_input_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_human_input_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_human_input_view_controller_start(long a0) { part8.urnet_sidecar_human_input_view_controller_start(a0); }
-  public void urnet_sidecar_human_input_view_controller_stop(long a0) { part8.urnet_sidecar_human_input_view_controller_stop(a0); }
-  public byte urnet_sidecar_human_input_view_controller_submit(long a0, long a1, long a2, PointerByReference a3) { return part8.urnet_sidecar_human_input_view_controller_submit(a0, a1, a2, a3); }
-  public long urnet_sidecar_kept_storage_view_controller_add_listener(long a0, Raw.urnet_sidecar_kept_storage_cb a1, Pointer a2) { return part8.urnet_sidecar_kept_storage_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_kept_storage_view_controller_close(long a0) { part8.urnet_sidecar_kept_storage_view_controller_close(a0); }
-  public void urnet_sidecar_kept_storage_view_controller_delete(long a0, String a1) { part8.urnet_sidecar_kept_storage_view_controller_delete(a0, a1); }
-  public Pointer urnet_sidecar_kept_storage_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_kept_storage_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_kept_storage_view_controller_start(long a0) { part8.urnet_sidecar_kept_storage_view_controller_start(a0); }
-  public void urnet_sidecar_kept_storage_view_controller_stop(long a0) { part8.urnet_sidecar_kept_storage_view_controller_stop(a0); }
-  public long urnet_sidecar_kept_view_controller_add_listener(long a0, Raw.urnet_sidecar_kept_view_cb a1, Pointer a2) { return part8.urnet_sidecar_kept_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_kept_view_controller_close(long a0) { part8.urnet_sidecar_kept_view_controller_close(a0); }
-  public void urnet_sidecar_kept_view_controller_close_push(long a0) { part8.urnet_sidecar_kept_view_controller_close_push(a0); }
-  public void urnet_sidecar_kept_view_controller_delete_folder(long a0, String a1) { part8.urnet_sidecar_kept_view_controller_delete_folder(a0, a1); }
-  public void urnet_sidecar_kept_view_controller_dismiss_notice(long a0) { part8.urnet_sidecar_kept_view_controller_dismiss_notice(a0); }
-  public Pointer urnet_sidecar_kept_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_kept_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_kept_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_kept_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_kept_view_controller_refresh(long a0) { part8.urnet_sidecar_kept_view_controller_refresh(a0); }
-  public void urnet_sidecar_kept_view_controller_review_push(long a0, String a1, String a2) { part8.urnet_sidecar_kept_view_controller_review_push(a0, a1, a2); }
-  public void urnet_sidecar_kept_view_controller_send_push(long a0, String a1) { part8.urnet_sidecar_kept_view_controller_send_push(a0, a1); }
-  public void urnet_sidecar_kept_view_controller_start(long a0) { part8.urnet_sidecar_kept_view_controller_start(a0); }
-  public void urnet_sidecar_kept_view_controller_stop(long a0) { part8.urnet_sidecar_kept_view_controller_stop(a0); }
-  public long urnet_sidecar_left_open_view_controller_add_listener(long a0, Raw.urnet_sidecar_left_open_cb a1, Pointer a2) { return part8.urnet_sidecar_left_open_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_left_open_view_controller_back(long a0) { part8.urnet_sidecar_left_open_view_controller_back(a0); }
-  public void urnet_sidecar_left_open_view_controller_choose(long a0, long a1, long a2, byte a3) { part8.urnet_sidecar_left_open_view_controller_choose(a0, a1, a2, a3); }
-  public void urnet_sidecar_left_open_view_controller_close(long a0) { part8.urnet_sidecar_left_open_view_controller_close(a0); }
-  public void urnet_sidecar_left_open_view_controller_confirm(long a0, long a1) { part8.urnet_sidecar_left_open_view_controller_confirm(a0, a1); }
-  public void urnet_sidecar_left_open_view_controller_drop(long a0, String a1, String a2) { part8.urnet_sidecar_left_open_view_controller_drop(a0, a1, a2); }
-  public void urnet_sidecar_left_open_view_controller_drop_all(long a0, String a1) { part8.urnet_sidecar_left_open_view_controller_drop_all(a0, a1); }
-  public void urnet_sidecar_left_open_view_controller_finish(long a0, String a1, String a2) { part8.urnet_sidecar_left_open_view_controller_finish(a0, a1, a2); }
-  public void urnet_sidecar_left_open_view_controller_finish_all(long a0, String a1) { part8.urnet_sidecar_left_open_view_controller_finish_all(a0, a1); }
-  public void urnet_sidecar_left_open_view_controller_finish_recommended(long a0, String a1, String a2) { part8.urnet_sidecar_left_open_view_controller_finish_recommended(a0, a1, a2); }
-  public Pointer urnet_sidecar_left_open_view_controller_get_snapshot(long a0) { return part8.urnet_sidecar_left_open_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_left_open_view_controller_get_snapshot_since(long a0, long a1) { return part8.urnet_sidecar_left_open_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_left_open_view_controller_load_newer(long a0) { part8.urnet_sidecar_left_open_view_controller_load_newer(a0); }
-  public void urnet_sidecar_left_open_view_controller_load_newer_of_review(long a0) { part8.urnet_sidecar_left_open_view_controller_load_newer_of_review(a0); }
+  public byte urnet_sidecar_harness_preferences_set_instructions(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5) { return part9.urnet_sidecar_harness_preferences_set_instructions(a0, a1, a2, a3, a4, a5); }
+  public byte urnet_sidecar_harness_preferences_set_mentor(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5) { return part9.urnet_sidecar_harness_preferences_set_mentor(a0, a1, a2, a3, a4, a5); }
+  public byte urnet_sidecar_harness_preferences_set_parallel_defaults(long a0, String a1, String a2, String a3, byte a4, PointerByReference a5) { return part9.urnet_sidecar_harness_preferences_set_parallel_defaults(a0, a1, a2, a3, a4, a5); }
+  public long urnet_sidecar_harness_runs_add_listener(long a0, Raw.urnet_sidecar_harness_runs_cb a1, Pointer a2) { return part9.urnet_sidecar_harness_runs_add_listener(a0, a1, a2); }
+  public byte urnet_sidecar_harness_runs_answer(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_runs_answer(a0, a1, a2); }
+  public Pointer urnet_sidecar_harness_runs_list(long a0, PointerByReference a1) { return part9.urnet_sidecar_harness_runs_list(a0, a1); }
+  public Pointer urnet_sidecar_harness_runs_offers(long a0, PointerByReference a1) { return part9.urnet_sidecar_harness_runs_offers(a0, a1); }
+  public Pointer urnet_sidecar_harness_runs_start(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_runs_start(a0, a1, a2); }
+  public byte urnet_sidecar_harness_runs_steer(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_runs_steer(a0, a1, a2); }
+  public byte urnet_sidecar_harness_runs_stop(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_runs_stop(a0, a1, a2); }
+  public Pointer urnet_sidecar_harness_work_earlier_goals(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_work_earlier_goals(a0, a1, a2); }
+  public Pointer urnet_sidecar_harness_work_items(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_harness_work_items(a0, a1, a2); }
+  public Pointer urnet_sidecar_harness_work_state(long a0, PointerByReference a1) { return part9.urnet_sidecar_harness_work_state(a0, a1); }
+  public long urnet_sidecar_harness_work_subscribe(long a0, Raw.urnet_sidecar_harness_work_cb a1, Pointer a2, Raw.urnet_sidecar_harness_work_release_cb a3, PointerByReference a4) { return part9.urnet_sidecar_harness_work_subscribe(a0, a1, a2, a3, a4); }
+  public long urnet_sidecar_harnesses_view_controller_add_listener(long a0, Raw.urnet_sidecar_harnesses_cb a1, Pointer a2) { return part9.urnet_sidecar_harnesses_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_harnesses_view_controller_close(long a0) { part9.urnet_sidecar_harnesses_view_controller_close(a0); }
+  public void urnet_sidecar_harnesses_view_controller_decide_key(long a0, long a1, byte a2) { part9.urnet_sidecar_harnesses_view_controller_decide_key(a0, a1, a2); }
+  public Pointer urnet_sidecar_harnesses_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_harnesses_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_harnesses_view_controller_get_snapshot_since(long a0, long a1) { return part9.urnet_sidecar_harnesses_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_harnesses_view_controller_load_newer(long a0) { part9.urnet_sidecar_harnesses_view_controller_load_newer(a0); }
+  public void urnet_sidecar_harnesses_view_controller_load_older(long a0) { part9.urnet_sidecar_harnesses_view_controller_load_older(a0); }
+  public void urnet_sidecar_harnesses_view_controller_retry(long a0) { part9.urnet_sidecar_harnesses_view_controller_retry(a0); }
+  public void urnet_sidecar_harnesses_view_controller_review_key(long a0) { part9.urnet_sidecar_harnesses_view_controller_review_key(a0); }
+  public void urnet_sidecar_harnesses_view_controller_search(long a0, String a1, String a2) { part9.urnet_sidecar_harnesses_view_controller_search(a0, a1, a2); }
+  public void urnet_sidecar_harnesses_view_controller_set_at_newest(long a0, byte a1) { part9.urnet_sidecar_harnesses_view_controller_set_at_newest(a0, a1); }
+  public void urnet_sidecar_harnesses_view_controller_start(long a0) { part9.urnet_sidecar_harnesses_view_controller_start(a0); }
+  public void urnet_sidecar_harnesses_view_controller_stop(long a0) { part9.urnet_sidecar_harnesses_view_controller_stop(a0); }
+  public long urnet_sidecar_human_input_view_controller_add_listener(long a0, Raw.urnet_sidecar_human_input_cb a1, Pointer a2) { return part9.urnet_sidecar_human_input_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_human_input_view_controller_close(long a0) { part9.urnet_sidecar_human_input_view_controller_close(a0); }
+  public byte urnet_sidecar_human_input_view_controller_decline(long a0, long a1, PointerByReference a2) { return part9.urnet_sidecar_human_input_view_controller_decline(a0, a1, a2); }
+  public void urnet_sidecar_human_input_view_controller_dismiss_ended(long a0) { part9.urnet_sidecar_human_input_view_controller_dismiss_ended(a0); }
+  public Pointer urnet_sidecar_human_input_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_human_input_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_human_input_view_controller_start(long a0) { part9.urnet_sidecar_human_input_view_controller_start(a0); }
+  public void urnet_sidecar_human_input_view_controller_stop(long a0) { part9.urnet_sidecar_human_input_view_controller_stop(a0); }
+  public byte urnet_sidecar_human_input_view_controller_submit(long a0, long a1, long a2, PointerByReference a3) { return part9.urnet_sidecar_human_input_view_controller_submit(a0, a1, a2, a3); }
+  public long urnet_sidecar_kept_storage_view_controller_add_listener(long a0, Raw.urnet_sidecar_kept_storage_cb a1, Pointer a2) { return part9.urnet_sidecar_kept_storage_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_kept_storage_view_controller_close(long a0) { part9.urnet_sidecar_kept_storage_view_controller_close(a0); }
+  public void urnet_sidecar_kept_storage_view_controller_delete(long a0, String a1) { part9.urnet_sidecar_kept_storage_view_controller_delete(a0, a1); }
+  public Pointer urnet_sidecar_kept_storage_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_kept_storage_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_kept_storage_view_controller_start(long a0) { part9.urnet_sidecar_kept_storage_view_controller_start(a0); }
+  public void urnet_sidecar_kept_storage_view_controller_stop(long a0) { part9.urnet_sidecar_kept_storage_view_controller_stop(a0); }
+  public long urnet_sidecar_kept_view_controller_add_listener(long a0, Raw.urnet_sidecar_kept_view_cb a1, Pointer a2) { return part9.urnet_sidecar_kept_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_kept_view_controller_close(long a0) { part9.urnet_sidecar_kept_view_controller_close(a0); }
+  public void urnet_sidecar_kept_view_controller_close_push(long a0) { part9.urnet_sidecar_kept_view_controller_close_push(a0); }
+  public void urnet_sidecar_kept_view_controller_delete_folder(long a0, String a1) { part9.urnet_sidecar_kept_view_controller_delete_folder(a0, a1); }
+  public void urnet_sidecar_kept_view_controller_dismiss_notice(long a0) { part9.urnet_sidecar_kept_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_kept_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_kept_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_kept_view_controller_get_snapshot_since(long a0, long a1) { return part9.urnet_sidecar_kept_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_kept_view_controller_refresh(long a0) { part9.urnet_sidecar_kept_view_controller_refresh(a0); }
+  public void urnet_sidecar_kept_view_controller_review_push(long a0, String a1, String a2) { part9.urnet_sidecar_kept_view_controller_review_push(a0, a1, a2); }
+  public void urnet_sidecar_kept_view_controller_send_push(long a0, String a1) { part9.urnet_sidecar_kept_view_controller_send_push(a0, a1); }
+  public void urnet_sidecar_kept_view_controller_start(long a0) { part9.urnet_sidecar_kept_view_controller_start(a0); }
+  public void urnet_sidecar_kept_view_controller_stop(long a0) { part9.urnet_sidecar_kept_view_controller_stop(a0); }
+  public long urnet_sidecar_left_open_notice_view_controller_add_listener(long a0, Raw.urnet_sidecar_left_open_notice_cb a1, Pointer a2) { return part9.urnet_sidecar_left_open_notice_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_left_open_notice_view_controller_close(long a0) { part9.urnet_sidecar_left_open_notice_view_controller_close(a0); }
+  public Pointer urnet_sidecar_left_open_notice_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_left_open_notice_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_left_open_notice_view_controller_start(long a0) { part9.urnet_sidecar_left_open_notice_view_controller_start(a0); }
+  public void urnet_sidecar_left_open_notice_view_controller_stop(long a0) { part9.urnet_sidecar_left_open_notice_view_controller_stop(a0); }
+  public void urnet_sidecar_left_open_notice_view_controller_told(long a0, String a1) { part9.urnet_sidecar_left_open_notice_view_controller_told(a0, a1); }
+  public long urnet_sidecar_left_open_view_controller_add_listener(long a0, Raw.urnet_sidecar_left_open_cb a1, Pointer a2) { return part9.urnet_sidecar_left_open_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_left_open_view_controller_back(long a0) { part9.urnet_sidecar_left_open_view_controller_back(a0); }
+  public void urnet_sidecar_left_open_view_controller_choose(long a0, long a1, long a2, byte a3) { part9.urnet_sidecar_left_open_view_controller_choose(a0, a1, a2, a3); }
+  public void urnet_sidecar_left_open_view_controller_close(long a0) { part9.urnet_sidecar_left_open_view_controller_close(a0); }
+  public void urnet_sidecar_left_open_view_controller_confirm(long a0, long a1) { part9.urnet_sidecar_left_open_view_controller_confirm(a0, a1); }
+  public void urnet_sidecar_left_open_view_controller_drop(long a0, String a1, String a2) { part9.urnet_sidecar_left_open_view_controller_drop(a0, a1, a2); }
+  public void urnet_sidecar_left_open_view_controller_drop_all(long a0, String a1) { part9.urnet_sidecar_left_open_view_controller_drop_all(a0, a1); }
+  public void urnet_sidecar_left_open_view_controller_finish(long a0, String a1, String a2) { part9.urnet_sidecar_left_open_view_controller_finish(a0, a1, a2); }
+  public void urnet_sidecar_left_open_view_controller_finish_all(long a0, String a1) { part9.urnet_sidecar_left_open_view_controller_finish_all(a0, a1); }
+  public void urnet_sidecar_left_open_view_controller_finish_recommended(long a0, String a1, String a2) { part9.urnet_sidecar_left_open_view_controller_finish_recommended(a0, a1, a2); }
+  public Pointer urnet_sidecar_left_open_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_left_open_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_left_open_view_controller_get_snapshot_since(long a0, long a1) { return part9.urnet_sidecar_left_open_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_left_open_view_controller_load_newer(long a0) { part9.urnet_sidecar_left_open_view_controller_load_newer(a0); }
+  public void urnet_sidecar_left_open_view_controller_load_newer_of_review(long a0) { part9.urnet_sidecar_left_open_view_controller_load_newer_of_review(a0); }
   public void urnet_sidecar_left_open_view_controller_load_older(long a0) { part9.urnet_sidecar_left_open_view_controller_load_older(a0); }
   public void urnet_sidecar_left_open_view_controller_load_older_of_review(long a0) { part9.urnet_sidecar_left_open_view_controller_load_older_of_review(a0); }
   public void urnet_sidecar_left_open_view_controller_open_item(long a0, String a1) { part9.urnet_sidecar_left_open_view_controller_open_item(a0, a1); }
@@ -8047,79 +8272,79 @@ public final class RawImpl implements Raw {
   public long urnet_sidecar_mail_inbox_add_listener(long a0, Raw.urnet_sidecar_mail_inbox_cb a1, Pointer a2) { return part9.urnet_sidecar_mail_inbox_add_listener(a0, a1, a2); }
   public Pointer urnet_sidecar_mail_inbox_flag(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_mail_inbox_flag(a0, a1, a2); }
   public Pointer urnet_sidecar_mail_inbox_list(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_mail_inbox_list(a0, a1, a2); }
-  public Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_mail_inbox_read(a0, a1, a2); }
-  public Pointer urnet_sidecar_mail_inbox_state(long a0, PointerByReference a1) { return part9.urnet_sidecar_mail_inbox_state(a0, a1); }
-  public Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1) { return part9.urnet_sidecar_mail_inbox_status(a0, a1); }
-  public Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2) { return part9.urnet_sidecar_mail_inbox_unsubscribe(a0, a1, a2); }
-  public void urnet_sidecar_mail_inbox_wake(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part9.urnet_sidecar_mail_inbox_wake(a0, a1, a2); }
-  public long urnet_sidecar_mail_inbox_edit_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_inbox_edit_cb a1, Pointer a2) { return part9.urnet_sidecar_mail_inbox_edit_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_close(long a0) { part9.urnet_sidecar_mail_inbox_edit_view_controller_close(a0); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_delete(long a0, String a1) { part9.urnet_sidecar_mail_inbox_edit_view_controller_delete(a0, a1); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(long a0) { part9.urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(a0); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_edit_name(long a0, String a1) { part9.urnet_sidecar_mail_inbox_edit_view_controller_edit_name(a0, a1); }
-  public Pointer urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_refresh(long a0) { part9.urnet_sidecar_mail_inbox_edit_view_controller_refresh(a0); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_save(long a0) { part9.urnet_sidecar_mail_inbox_edit_view_controller_save(a0); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(long a0, byte a1) { part9.urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(a0, a1); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(long a0, String a1) { part9.urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(a0, a1); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_start(long a0) { part9.urnet_sidecar_mail_inbox_edit_view_controller_start(a0); }
-  public void urnet_sidecar_mail_inbox_edit_view_controller_stop(long a0) { part9.urnet_sidecar_mail_inbox_edit_view_controller_stop(a0); }
-  public long urnet_sidecar_mail_indexer_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_indexer_cb a1, Pointer a2) { return part9.urnet_sidecar_mail_indexer_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_mail_indexer_view_controller_allow_search(long a0, String a1, byte a2) { part9.urnet_sidecar_mail_indexer_view_controller_allow_search(a0, a1, a2); }
-  public void urnet_sidecar_mail_indexer_view_controller_close(long a0) { part9.urnet_sidecar_mail_indexer_view_controller_close(a0); }
-  public void urnet_sidecar_mail_indexer_view_controller_close_review(long a0) { part9.urnet_sidecar_mail_indexer_view_controller_close_review(a0); }
-  public void urnet_sidecar_mail_indexer_view_controller_confirm(long a0, long a1) { part9.urnet_sidecar_mail_indexer_view_controller_confirm(a0, a1); }
-  public Pointer urnet_sidecar_mail_indexer_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_mail_indexer_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_mail_indexer_view_controller_refresh(long a0) { part9.urnet_sidecar_mail_indexer_view_controller_refresh(a0); }
-  public void urnet_sidecar_mail_indexer_view_controller_review_delete(long a0, String a1) { part9.urnet_sidecar_mail_indexer_view_controller_review_delete(a0, a1); }
-  public void urnet_sidecar_mail_indexer_view_controller_review_keeper(long a0, String a1, String a2) { part9.urnet_sidecar_mail_indexer_view_controller_review_keeper(a0, a1, a2); }
-  public void urnet_sidecar_mail_indexer_view_controller_review_mailbox(long a0, byte a1) { part9.urnet_sidecar_mail_indexer_view_controller_review_mailbox(a0, a1); }
-  public void urnet_sidecar_mail_indexer_view_controller_review_stop(long a0, String a1) { part9.urnet_sidecar_mail_indexer_view_controller_review_stop(a0, a1); }
-  public void urnet_sidecar_mail_indexer_view_controller_set_reserve(long a0, String a1, byte a2) { part9.urnet_sidecar_mail_indexer_view_controller_set_reserve(a0, a1, a2); }
-  public void urnet_sidecar_mail_indexer_view_controller_set_up_store(long a0, String a1) { part9.urnet_sidecar_mail_indexer_view_controller_set_up_store(a0, a1); }
-  public void urnet_sidecar_mail_indexer_view_controller_start(long a0) { part9.urnet_sidecar_mail_indexer_view_controller_start(a0); }
-  public void urnet_sidecar_mail_indexer_view_controller_stop(long a0) { part9.urnet_sidecar_mail_indexer_view_controller_stop(a0); }
-  public long urnet_sidecar_mail_list_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_list_cb a1, Pointer a2) { return part9.urnet_sidecar_mail_list_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_mail_list_view_controller_change(long a0, String a1, String a2) { part9.urnet_sidecar_mail_list_view_controller_change(a0, a1, a2); }
-  public void urnet_sidecar_mail_list_view_controller_close(long a0) { part9.urnet_sidecar_mail_list_view_controller_close(a0); }
-  public void urnet_sidecar_mail_list_view_controller_dismiss_notice(long a0, long a1) { part9.urnet_sidecar_mail_list_view_controller_dismiss_notice(a0, a1); }
-  public Pointer urnet_sidecar_mail_list_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_mail_list_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_mail_list_view_controller_get_snapshot_since(long a0, long a1) { return part9.urnet_sidecar_mail_list_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_mail_list_view_controller_go_to_newest(long a0) { part9.urnet_sidecar_mail_list_view_controller_go_to_newest(a0); }
-  public void urnet_sidecar_mail_list_view_controller_load_newer(long a0) { part9.urnet_sidecar_mail_list_view_controller_load_newer(a0); }
-  public void urnet_sidecar_mail_list_view_controller_load_older(long a0) { part9.urnet_sidecar_mail_list_view_controller_load_older(a0); }
-  public void urnet_sidecar_mail_list_view_controller_look_further(long a0) { part9.urnet_sidecar_mail_list_view_controller_look_further(a0); }
-  public void urnet_sidecar_mail_list_view_controller_narrow(long a0, String a1) { part9.urnet_sidecar_mail_list_view_controller_narrow(a0, a1); }
-  public Pointer urnet_sidecar_mail_list_view_controller_neighbor_key(long a0, String a1, byte a2) { return part9.urnet_sidecar_mail_list_view_controller_neighbor_key(a0, a1, a2); }
-  public void urnet_sidecar_mail_list_view_controller_refresh(long a0) { part9.urnet_sidecar_mail_list_view_controller_refresh(a0); }
-  public void urnet_sidecar_mail_list_view_controller_set_at_newest(long a0, byte a1) { part9.urnet_sidecar_mail_list_view_controller_set_at_newest(a0, a1); }
-  public void urnet_sidecar_mail_list_view_controller_set_time_zone(long a0, String a1, long a2) { part9.urnet_sidecar_mail_list_view_controller_set_time_zone(a0, a1, a2); }
-  public void urnet_sidecar_mail_list_view_controller_show_all_inboxes(long a0) { part9.urnet_sidecar_mail_list_view_controller_show_all_inboxes(a0); }
-  public void urnet_sidecar_mail_list_view_controller_show_category(long a0, String a1) { part9.urnet_sidecar_mail_list_view_controller_show_category(a0, a1); }
-  public void urnet_sidecar_mail_list_view_controller_show_folder(long a0, String a1) { part9.urnet_sidecar_mail_list_view_controller_show_folder(a0, a1); }
-  public void urnet_sidecar_mail_list_view_controller_show_group(long a0, String a1, String a2) { part9.urnet_sidecar_mail_list_view_controller_show_group(a0, a1, a2); }
-  public void urnet_sidecar_mail_list_view_controller_show_inbox(long a0, String a1) { part9.urnet_sidecar_mail_list_view_controller_show_inbox(a0, a1); }
-  public void urnet_sidecar_mail_list_view_controller_start(long a0) { part9.urnet_sidecar_mail_list_view_controller_start(a0); }
-  public void urnet_sidecar_mail_list_view_controller_stop(long a0) { part9.urnet_sidecar_mail_list_view_controller_stop(a0); }
-  public void urnet_sidecar_mail_list_view_controller_undo(long a0, long a1) { part9.urnet_sidecar_mail_list_view_controller_undo(a0, a1); }
-  public long urnet_sidecar_mail_message_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_message_cb a1, Pointer a2) { return part9.urnet_sidecar_mail_message_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_mail_message_view_controller_change(long a0, String a1) { part9.urnet_sidecar_mail_message_view_controller_change(a0, a1); }
-  public void urnet_sidecar_mail_message_view_controller_close(long a0) { part9.urnet_sidecar_mail_message_view_controller_close(a0); }
-  public void urnet_sidecar_mail_message_view_controller_dismiss_notice(long a0, long a1) { part9.urnet_sidecar_mail_message_view_controller_dismiss_notice(a0, a1); }
-  public void urnet_sidecar_mail_message_view_controller_drop_file(long a0) { part9.urnet_sidecar_mail_message_view_controller_drop_file(a0); }
-  public Pointer urnet_sidecar_mail_message_view_controller_get_snapshot(long a0) { return part9.urnet_sidecar_mail_message_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_mail_message_view_controller_get_snapshot_since(long a0, long a1) { return part9.urnet_sidecar_mail_message_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_mail_message_view_controller_load_more_files(long a0) { part9.urnet_sidecar_mail_message_view_controller_load_more_files(a0); }
-  public void urnet_sidecar_mail_message_view_controller_load_pictures(long a0) { part9.urnet_sidecar_mail_message_view_controller_load_pictures(a0); }
-  public void urnet_sidecar_mail_message_view_controller_read_file(long a0, String a1, long a2, String a3, Raw.urnet_sidecar_mail_file_cb a4, Pointer a5) { part9.urnet_sidecar_mail_message_view_controller_read_file(a0, a1, a2, a3, a4, a5); }
-  public void urnet_sidecar_mail_message_view_controller_read_picture(long a0, String a1, long a2, Raw.urnet_sidecar_mail_picture_cb a3, Pointer a4) { part9.urnet_sidecar_mail_message_view_controller_read_picture(a0, a1, a2, a3, a4); }
-  public void urnet_sidecar_mail_message_view_controller_refresh(long a0) { part9.urnet_sidecar_mail_message_view_controller_refresh(a0); }
-  public void urnet_sidecar_mail_message_view_controller_search_files(long a0, String a1) { part9.urnet_sidecar_mail_message_view_controller_search_files(a0, a1); }
-  public void urnet_sidecar_mail_message_view_controller_show_as_text(long a0, byte a1) { part9.urnet_sidecar_mail_message_view_controller_show_as_text(a0, a1); }
-  public void urnet_sidecar_mail_message_view_controller_show_message(long a0, String a1) { part9.urnet_sidecar_mail_message_view_controller_show_message(a0, a1); }
-  public void urnet_sidecar_mail_message_view_controller_start(long a0) { part9.urnet_sidecar_mail_message_view_controller_start(a0); }
-  public void urnet_sidecar_mail_message_view_controller_stop(long a0) { part9.urnet_sidecar_mail_message_view_controller_stop(a0); }
-  public void urnet_sidecar_mail_message_view_controller_undo(long a0, long a1) { part9.urnet_sidecar_mail_message_view_controller_undo(a0, a1); }
+  public Pointer urnet_sidecar_mail_inbox_read(long a0, String a1, PointerByReference a2) { return part10.urnet_sidecar_mail_inbox_read(a0, a1, a2); }
+  public Pointer urnet_sidecar_mail_inbox_state(long a0, PointerByReference a1) { return part10.urnet_sidecar_mail_inbox_state(a0, a1); }
+  public Pointer urnet_sidecar_mail_inbox_status(long a0, PointerByReference a1) { return part10.urnet_sidecar_mail_inbox_status(a0, a1); }
+  public Pointer urnet_sidecar_mail_inbox_unsubscribe(long a0, String a1, PointerByReference a2) { return part10.urnet_sidecar_mail_inbox_unsubscribe(a0, a1, a2); }
+  public void urnet_sidecar_mail_inbox_wake(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part10.urnet_sidecar_mail_inbox_wake(a0, a1, a2); }
+  public long urnet_sidecar_mail_inbox_edit_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_inbox_edit_cb a1, Pointer a2) { return part10.urnet_sidecar_mail_inbox_edit_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_close(long a0) { part10.urnet_sidecar_mail_inbox_edit_view_controller_close(a0); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_delete(long a0, String a1) { part10.urnet_sidecar_mail_inbox_edit_view_controller_delete(a0, a1); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(long a0) { part10.urnet_sidecar_mail_inbox_edit_view_controller_dismiss_task(a0); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_edit_name(long a0, String a1) { part10.urnet_sidecar_mail_inbox_edit_view_controller_edit_name(a0, a1); }
+  public Pointer urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_mail_inbox_edit_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_refresh(long a0) { part10.urnet_sidecar_mail_inbox_edit_view_controller_refresh(a0); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_save(long a0) { part10.urnet_sidecar_mail_inbox_edit_view_controller_save(a0); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(long a0, byte a1) { part10.urnet_sidecar_mail_inbox_edit_view_controller_set_in_all_inboxes(a0, a1); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(long a0, String a1) { part10.urnet_sidecar_mail_inbox_edit_view_controller_show_inbox(a0, a1); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_start(long a0) { part10.urnet_sidecar_mail_inbox_edit_view_controller_start(a0); }
+  public void urnet_sidecar_mail_inbox_edit_view_controller_stop(long a0) { part10.urnet_sidecar_mail_inbox_edit_view_controller_stop(a0); }
+  public long urnet_sidecar_mail_indexer_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_indexer_cb a1, Pointer a2) { return part10.urnet_sidecar_mail_indexer_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_mail_indexer_view_controller_allow_search(long a0, String a1, byte a2) { part10.urnet_sidecar_mail_indexer_view_controller_allow_search(a0, a1, a2); }
+  public void urnet_sidecar_mail_indexer_view_controller_close(long a0) { part10.urnet_sidecar_mail_indexer_view_controller_close(a0); }
+  public void urnet_sidecar_mail_indexer_view_controller_close_review(long a0) { part10.urnet_sidecar_mail_indexer_view_controller_close_review(a0); }
+  public void urnet_sidecar_mail_indexer_view_controller_confirm(long a0, long a1) { part10.urnet_sidecar_mail_indexer_view_controller_confirm(a0, a1); }
+  public Pointer urnet_sidecar_mail_indexer_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_mail_indexer_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_mail_indexer_view_controller_refresh(long a0) { part10.urnet_sidecar_mail_indexer_view_controller_refresh(a0); }
+  public void urnet_sidecar_mail_indexer_view_controller_review_delete(long a0, String a1) { part10.urnet_sidecar_mail_indexer_view_controller_review_delete(a0, a1); }
+  public void urnet_sidecar_mail_indexer_view_controller_review_keeper(long a0, String a1, String a2) { part10.urnet_sidecar_mail_indexer_view_controller_review_keeper(a0, a1, a2); }
+  public void urnet_sidecar_mail_indexer_view_controller_review_mailbox(long a0, byte a1) { part10.urnet_sidecar_mail_indexer_view_controller_review_mailbox(a0, a1); }
+  public void urnet_sidecar_mail_indexer_view_controller_review_stop(long a0, String a1) { part10.urnet_sidecar_mail_indexer_view_controller_review_stop(a0, a1); }
+  public void urnet_sidecar_mail_indexer_view_controller_set_reserve(long a0, String a1, byte a2) { part10.urnet_sidecar_mail_indexer_view_controller_set_reserve(a0, a1, a2); }
+  public void urnet_sidecar_mail_indexer_view_controller_set_up_store(long a0, String a1) { part10.urnet_sidecar_mail_indexer_view_controller_set_up_store(a0, a1); }
+  public void urnet_sidecar_mail_indexer_view_controller_start(long a0) { part10.urnet_sidecar_mail_indexer_view_controller_start(a0); }
+  public void urnet_sidecar_mail_indexer_view_controller_stop(long a0) { part10.urnet_sidecar_mail_indexer_view_controller_stop(a0); }
+  public long urnet_sidecar_mail_list_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_list_cb a1, Pointer a2) { return part10.urnet_sidecar_mail_list_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_mail_list_view_controller_change(long a0, String a1, String a2) { part10.urnet_sidecar_mail_list_view_controller_change(a0, a1, a2); }
+  public void urnet_sidecar_mail_list_view_controller_close(long a0) { part10.urnet_sidecar_mail_list_view_controller_close(a0); }
+  public void urnet_sidecar_mail_list_view_controller_dismiss_notice(long a0, long a1) { part10.urnet_sidecar_mail_list_view_controller_dismiss_notice(a0, a1); }
+  public Pointer urnet_sidecar_mail_list_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_mail_list_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_mail_list_view_controller_get_snapshot_since(long a0, long a1) { return part10.urnet_sidecar_mail_list_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_mail_list_view_controller_go_to_newest(long a0) { part10.urnet_sidecar_mail_list_view_controller_go_to_newest(a0); }
+  public void urnet_sidecar_mail_list_view_controller_load_newer(long a0) { part10.urnet_sidecar_mail_list_view_controller_load_newer(a0); }
+  public void urnet_sidecar_mail_list_view_controller_load_older(long a0) { part10.urnet_sidecar_mail_list_view_controller_load_older(a0); }
+  public void urnet_sidecar_mail_list_view_controller_look_further(long a0) { part10.urnet_sidecar_mail_list_view_controller_look_further(a0); }
+  public void urnet_sidecar_mail_list_view_controller_narrow(long a0, String a1) { part10.urnet_sidecar_mail_list_view_controller_narrow(a0, a1); }
+  public Pointer urnet_sidecar_mail_list_view_controller_neighbor_key(long a0, String a1, byte a2) { return part10.urnet_sidecar_mail_list_view_controller_neighbor_key(a0, a1, a2); }
+  public void urnet_sidecar_mail_list_view_controller_refresh(long a0) { part10.urnet_sidecar_mail_list_view_controller_refresh(a0); }
+  public void urnet_sidecar_mail_list_view_controller_set_at_newest(long a0, byte a1) { part10.urnet_sidecar_mail_list_view_controller_set_at_newest(a0, a1); }
+  public void urnet_sidecar_mail_list_view_controller_set_time_zone(long a0, String a1, long a2) { part10.urnet_sidecar_mail_list_view_controller_set_time_zone(a0, a1, a2); }
+  public void urnet_sidecar_mail_list_view_controller_show_all_inboxes(long a0) { part10.urnet_sidecar_mail_list_view_controller_show_all_inboxes(a0); }
+  public void urnet_sidecar_mail_list_view_controller_show_category(long a0, String a1) { part10.urnet_sidecar_mail_list_view_controller_show_category(a0, a1); }
+  public void urnet_sidecar_mail_list_view_controller_show_folder(long a0, String a1) { part10.urnet_sidecar_mail_list_view_controller_show_folder(a0, a1); }
+  public void urnet_sidecar_mail_list_view_controller_show_group(long a0, String a1, String a2) { part10.urnet_sidecar_mail_list_view_controller_show_group(a0, a1, a2); }
+  public void urnet_sidecar_mail_list_view_controller_show_inbox(long a0, String a1) { part10.urnet_sidecar_mail_list_view_controller_show_inbox(a0, a1); }
+  public void urnet_sidecar_mail_list_view_controller_start(long a0) { part10.urnet_sidecar_mail_list_view_controller_start(a0); }
+  public void urnet_sidecar_mail_list_view_controller_stop(long a0) { part10.urnet_sidecar_mail_list_view_controller_stop(a0); }
+  public void urnet_sidecar_mail_list_view_controller_undo(long a0, long a1) { part10.urnet_sidecar_mail_list_view_controller_undo(a0, a1); }
+  public long urnet_sidecar_mail_message_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_message_cb a1, Pointer a2) { return part10.urnet_sidecar_mail_message_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_mail_message_view_controller_change(long a0, String a1) { part10.urnet_sidecar_mail_message_view_controller_change(a0, a1); }
+  public void urnet_sidecar_mail_message_view_controller_close(long a0) { part10.urnet_sidecar_mail_message_view_controller_close(a0); }
+  public void urnet_sidecar_mail_message_view_controller_dismiss_notice(long a0, long a1) { part10.urnet_sidecar_mail_message_view_controller_dismiss_notice(a0, a1); }
+  public void urnet_sidecar_mail_message_view_controller_drop_file(long a0) { part10.urnet_sidecar_mail_message_view_controller_drop_file(a0); }
+  public Pointer urnet_sidecar_mail_message_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_mail_message_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_mail_message_view_controller_get_snapshot_since(long a0, long a1) { return part10.urnet_sidecar_mail_message_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_mail_message_view_controller_load_more_files(long a0) { part10.urnet_sidecar_mail_message_view_controller_load_more_files(a0); }
+  public void urnet_sidecar_mail_message_view_controller_load_pictures(long a0) { part10.urnet_sidecar_mail_message_view_controller_load_pictures(a0); }
+  public void urnet_sidecar_mail_message_view_controller_read_file(long a0, String a1, long a2, String a3, Raw.urnet_sidecar_mail_file_cb a4, Pointer a5) { part10.urnet_sidecar_mail_message_view_controller_read_file(a0, a1, a2, a3, a4, a5); }
+  public void urnet_sidecar_mail_message_view_controller_read_picture(long a0, String a1, long a2, Raw.urnet_sidecar_mail_picture_cb a3, Pointer a4) { part10.urnet_sidecar_mail_message_view_controller_read_picture(a0, a1, a2, a3, a4); }
+  public void urnet_sidecar_mail_message_view_controller_refresh(long a0) { part10.urnet_sidecar_mail_message_view_controller_refresh(a0); }
+  public void urnet_sidecar_mail_message_view_controller_search_files(long a0, String a1) { part10.urnet_sidecar_mail_message_view_controller_search_files(a0, a1); }
+  public void urnet_sidecar_mail_message_view_controller_show_as_text(long a0, byte a1) { part10.urnet_sidecar_mail_message_view_controller_show_as_text(a0, a1); }
+  public void urnet_sidecar_mail_message_view_controller_show_message(long a0, String a1) { part10.urnet_sidecar_mail_message_view_controller_show_message(a0, a1); }
+  public void urnet_sidecar_mail_message_view_controller_start(long a0) { part10.urnet_sidecar_mail_message_view_controller_start(a0); }
+  public void urnet_sidecar_mail_message_view_controller_stop(long a0) { part10.urnet_sidecar_mail_message_view_controller_stop(a0); }
+  public void urnet_sidecar_mail_message_view_controller_undo(long a0, long a1) { part10.urnet_sidecar_mail_message_view_controller_undo(a0, a1); }
   public void urnet_sidecar_mail_message_view_controller_unsubscribe(long a0) { part10.urnet_sidecar_mail_message_view_controller_unsubscribe(a0); }
   public void urnet_sidecar_mail_message_view_controller_unsubscribe_from(long a0, String a1) { part10.urnet_sidecar_mail_message_view_controller_unsubscribe_from(a0, a1); }
   public long urnet_sidecar_mail_outbox_view_controller_add_listener(long a0, Raw.urnet_sidecar_mail_outbox_cb a1, Pointer a2) { return part10.urnet_sidecar_mail_outbox_view_controller_add_listener(a0, a1, a2); }
@@ -8347,79 +8572,103 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_model_tuning_view_controller_use(long a0, String a1) { part10.urnet_sidecar_model_tuning_view_controller_use(a0, a1); }
   public long urnet_sidecar_models_add_listener(long a0, Raw.urnet_sidecar_models_cb a1, Pointer a2) { return part10.urnet_sidecar_models_add_listener(a0, a1, a2); }
   public Pointer urnet_sidecar_models_catalog(long a0, PointerByReference a1) { return part10.urnet_sidecar_models_catalog(a0, a1); }
-  public Pointer urnet_sidecar_models_picker(long a0, String a1, byte a2, PointerByReference a3) { return part10.urnet_sidecar_models_picker(a0, a1, a2, a3); }
-  public byte urnet_sidecar_models_pull(long a0, String a1, Raw.urnet_sidecar_models_pull_cb a2, Pointer a3, PointerByReference a4) { return part10.urnet_sidecar_models_pull(a0, a1, a2, a3, a4); }
-  public Pointer urnet_sidecar_models_pulls(long a0) { return part10.urnet_sidecar_models_pulls(a0); }
-  public Pointer urnet_sidecar_models_recommended(long a0, PointerByReference a1) { return part10.urnet_sidecar_models_recommended(a0, a1); }
-  public byte urnet_sidecar_models_remove(long a0, String a1, PointerByReference a2) { return part10.urnet_sidecar_models_remove(a0, a1, a2); }
-  public byte urnet_sidecar_models_reset_picks(long a0, String a1, byte a2, PointerByReference a3) { return part10.urnet_sidecar_models_reset_picks(a0, a1, a2, a3); }
-  public byte urnet_sidecar_models_set_pick(long a0, String a1, String a2, byte a3, PointerByReference a4) { return part10.urnet_sidecar_models_set_pick(a0, a1, a2, a3, a4); }
-  public byte urnet_sidecar_models_set_settings(long a0, String a1, PointerByReference a2) { return part10.urnet_sidecar_models_set_settings(a0, a1, a2); }
-  public Pointer urnet_sidecar_models_settings(long a0, PointerByReference a1) { return part10.urnet_sidecar_models_settings(a0, a1); }
-  public byte urnet_sidecar_network_disclosure_review_ack_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5) { return part10.urnet_sidecar_network_disclosure_review_ack_shown(a0, a1, a2, a3, a4, a5); }
-  public Pointer urnet_sidecar_network_disclosure_review_disclosures(long a0, PointerByReference a1) { return part10.urnet_sidecar_network_disclosure_review_disclosures(a0, a1); }
-  public long urnet_sidecar_new_category_view_controller_add_listener(long a0, Raw.urnet_sidecar_new_category_cb a1, Pointer a2) { return part10.urnet_sidecar_new_category_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_new_category_view_controller_add_password(long a0) { part10.urnet_sidecar_new_category_view_controller_add_password(a0); }
-  public void urnet_sidecar_new_category_view_controller_close(long a0) { part10.urnet_sidecar_new_category_view_controller_close(a0); }
-  public void urnet_sidecar_new_category_view_controller_create(long a0) { part10.urnet_sidecar_new_category_view_controller_create(a0); }
-  public void urnet_sidecar_new_category_view_controller_edit_site(long a0, String a1) { part10.urnet_sidecar_new_category_view_controller_edit_site(a0, a1); }
-  public Pointer urnet_sidecar_new_category_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_new_category_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_new_category_view_controller_get_snapshot_since(long a0, long a1) { return part10.urnet_sidecar_new_category_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_new_category_view_controller_load_more(long a0) { part10.urnet_sidecar_new_category_view_controller_load_more(a0); }
-  public Pointer urnet_sidecar_new_category_view_controller_new_password(long a0) { return part10.urnet_sidecar_new_category_view_controller_new_password(a0); }
-  public void urnet_sidecar_new_category_view_controller_refresh(long a0) { part10.urnet_sidecar_new_category_view_controller_refresh(a0); }
-  public void urnet_sidecar_new_category_view_controller_search(long a0, String a1) { part10.urnet_sidecar_new_category_view_controller_search(a0, a1); }
-  public void urnet_sidecar_new_category_view_controller_start(long a0) { part10.urnet_sidecar_new_category_view_controller_start(a0); }
-  public void urnet_sidecar_new_category_view_controller_stop(long a0) { part10.urnet_sidecar_new_category_view_controller_stop(a0); }
-  public long urnet_sidecar_new_group_view_controller_add_listener(long a0, Raw.urnet_sidecar_new_group_cb a1, Pointer a2) { return part10.urnet_sidecar_new_group_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_new_group_view_controller_choose_person(long a0, String a1, byte a2) { part10.urnet_sidecar_new_group_view_controller_choose_person(a0, a1, a2); }
-  public void urnet_sidecar_new_group_view_controller_close(long a0) { part10.urnet_sidecar_new_group_view_controller_close(a0); }
-  public void urnet_sidecar_new_group_view_controller_create(long a0) { part10.urnet_sidecar_new_group_view_controller_create(a0); }
-  public void urnet_sidecar_new_group_view_controller_edit_address(long a0, String a1) { part10.urnet_sidecar_new_group_view_controller_edit_address(a0, a1); }
-  public void urnet_sidecar_new_group_view_controller_edit_name(long a0, String a1) { part10.urnet_sidecar_new_group_view_controller_edit_name(a0, a1); }
-  public Pointer urnet_sidecar_new_group_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_new_group_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_new_group_view_controller_get_snapshot_since(long a0, long a1) { return part10.urnet_sidecar_new_group_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_new_group_view_controller_load_more_people(long a0) { part10.urnet_sidecar_new_group_view_controller_load_more_people(a0); }
-  public void urnet_sidecar_new_group_view_controller_refresh(long a0) { part10.urnet_sidecar_new_group_view_controller_refresh(a0); }
-  public void urnet_sidecar_new_group_view_controller_search_people(long a0, String a1) { part10.urnet_sidecar_new_group_view_controller_search_people(a0, a1); }
-  public void urnet_sidecar_new_group_view_controller_set_private(long a0, byte a1) { part10.urnet_sidecar_new_group_view_controller_set_private(a0, a1); }
-  public void urnet_sidecar_new_group_view_controller_start(long a0) { part10.urnet_sidecar_new_group_view_controller_start(a0); }
-  public void urnet_sidecar_new_group_view_controller_stop(long a0) { part10.urnet_sidecar_new_group_view_controller_stop(a0); }
-  public Pointer urnet_sidecar_other_device_inventory_get_devices(long a0, PointerByReference a1) { return part10.urnet_sidecar_other_device_inventory_get_devices(a0, a1); }
-  public long urnet_sidecar_other_device_reader_add_invalidation_listener(long a0, Raw.urnet_sidecar_other_device_invalidation_cb a1, Pointer a2) { return part10.urnet_sidecar_other_device_reader_add_invalidation_listener(a0, a1, a2); }
-  public void urnet_sidecar_other_device_reader_close(long a0) { part10.urnet_sidecar_other_device_reader_close(a0); }
-  public Pointer urnet_sidecar_other_device_reader_get_acting_sidecar_id(long a0) { return part10.urnet_sidecar_other_device_reader_get_acting_sidecar_id(a0); }
-  public long urnet_sidecar_other_device_reader_get_devices(long a0, PointerByReference a1) { return part10.urnet_sidecar_other_device_reader_get_devices(a0, a1); }
-  public byte urnet_sidecar_other_device_reader_is_active(long a0) { return part10.urnet_sidecar_other_device_reader_is_active(a0); }
-  public long urnet_sidecar_other_device_reader_preview_revoke_device(long a0, long a1, String a2, String a3, long a4, long a5, PointerByReference a6) { return part10.urnet_sidecar_other_device_reader_preview_revoke_device(a0, a1, a2, a3, a4, a5, a6); }
-  public Pointer urnet_sidecar_other_device_review_get_plan(long a0, PointerByReference a1) { return part10.urnet_sidecar_other_device_review_get_plan(a0, a1); }
-  public long urnet_sidecar_other_devices_view_controller_add_listener(long a0, Raw.urnet_sidecar_other_devices_view_cb a1, Pointer a2) { return part10.urnet_sidecar_other_devices_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_other_devices_view_controller_answer(long a0, String a1) { part10.urnet_sidecar_other_devices_view_controller_answer(a0, a1); }
-  public void urnet_sidecar_other_devices_view_controller_back(long a0) { part10.urnet_sidecar_other_devices_view_controller_back(a0); }
-  public void urnet_sidecar_other_devices_view_controller_choose(long a0, String a1) { part10.urnet_sidecar_other_devices_view_controller_choose(a0, a1); }
-  public void urnet_sidecar_other_devices_view_controller_close(long a0) { part10.urnet_sidecar_other_devices_view_controller_close(a0); }
-  public void urnet_sidecar_other_devices_view_controller_dismiss_outcome(long a0) { part10.urnet_sidecar_other_devices_view_controller_dismiss_outcome(a0); }
-  public Pointer urnet_sidecar_other_devices_view_controller_get_snapshot(long a0) { return part10.urnet_sidecar_other_devices_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_other_devices_view_controller_get_snapshot_since(long a0, long a1) { return part10.urnet_sidecar_other_devices_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_other_devices_view_controller_load_more_plan(long a0) { part10.urnet_sidecar_other_devices_view_controller_load_more_plan(a0); }
-  public void urnet_sidecar_other_devices_view_controller_load_newer(long a0) { part10.urnet_sidecar_other_devices_view_controller_load_newer(a0); }
-  public void urnet_sidecar_other_devices_view_controller_load_older(long a0) { part10.urnet_sidecar_other_devices_view_controller_load_older(a0); }
-  public void urnet_sidecar_other_devices_view_controller_load_plan_before(long a0) { part10.urnet_sidecar_other_devices_view_controller_load_plan_before(a0); }
-  public void urnet_sidecar_other_devices_view_controller_preview(long a0, long a1) { part10.urnet_sidecar_other_devices_view_controller_preview(a0, a1); }
-  public void urnet_sidecar_other_devices_view_controller_preview_again(long a0) { part10.urnet_sidecar_other_devices_view_controller_preview_again(a0); }
-  public void urnet_sidecar_other_devices_view_controller_refresh(long a0) { part10.urnet_sidecar_other_devices_view_controller_refresh(a0); }
-  public void urnet_sidecar_other_devices_view_controller_revoke(long a0, long a1) { part10.urnet_sidecar_other_devices_view_controller_revoke(a0, a1); }
-  public void urnet_sidecar_other_devices_view_controller_set_held_at(long a0, long a1) { part10.urnet_sidecar_other_devices_view_controller_set_held_at(a0, a1); }
-  public void urnet_sidecar_other_devices_view_controller_set_key_on(long a0, String a1, byte a2) { part10.urnet_sidecar_other_devices_view_controller_set_key_on(a0, a1, a2); }
-  public void urnet_sidecar_other_devices_view_controller_start(long a0) { part10.urnet_sidecar_other_devices_view_controller_start(a0); }
-  public void urnet_sidecar_other_devices_view_controller_stop(long a0) { part10.urnet_sidecar_other_devices_view_controller_stop(a0); }
-  public void urnet_sidecar_pairings_candidates(long a0, Raw.urnet_sidecar_device_list_cb a1, Pointer a2) { part10.urnet_sidecar_pairings_candidates(a0, a1, a2); }
-  public void urnet_sidecar_pairings_confirm(long a0, String a1, byte a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part10.urnet_sidecar_pairings_confirm(a0, a1, a2, a3, a4); }
-  public void urnet_sidecar_pairings_list(long a0, Raw.urnet_sidecar_pairing_list_cb a1, Pointer a2) { part10.urnet_sidecar_pairings_list(a0, a1, a2); }
-  public void urnet_sidecar_pairings_open(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part10.urnet_sidecar_pairings_open(a0, a1, a2); }
-  public void urnet_sidecar_pairings_start(long a0, String a1, Raw.urnet_sidecar_pairing_cb a2, Pointer a3) { part10.urnet_sidecar_pairings_start(a0, a1, a2, a3); }
-  public void urnet_sidecar_pairings_unpair(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part10.urnet_sidecar_pairings_unpair(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_pending_approvals_review_json(long a0, PointerByReference a1) { return part10.urnet_sidecar_pending_approvals_review_json(a0, a1); }
+  public Pointer urnet_sidecar_models_picker(long a0, String a1, byte a2, PointerByReference a3) { return part11.urnet_sidecar_models_picker(a0, a1, a2, a3); }
+  public byte urnet_sidecar_models_pull(long a0, String a1, Raw.urnet_sidecar_models_pull_cb a2, Pointer a3, PointerByReference a4) { return part11.urnet_sidecar_models_pull(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sidecar_models_pulls(long a0) { return part11.urnet_sidecar_models_pulls(a0); }
+  public Pointer urnet_sidecar_models_recommended(long a0, PointerByReference a1) { return part11.urnet_sidecar_models_recommended(a0, a1); }
+  public byte urnet_sidecar_models_remove(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_models_remove(a0, a1, a2); }
+  public byte urnet_sidecar_models_reset_picks(long a0, String a1, byte a2, PointerByReference a3) { return part11.urnet_sidecar_models_reset_picks(a0, a1, a2, a3); }
+  public byte urnet_sidecar_models_set_pick(long a0, String a1, String a2, byte a3, PointerByReference a4) { return part11.urnet_sidecar_models_set_pick(a0, a1, a2, a3, a4); }
+  public byte urnet_sidecar_models_set_settings(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_models_set_settings(a0, a1, a2); }
+  public Pointer urnet_sidecar_models_settings(long a0, PointerByReference a1) { return part11.urnet_sidecar_models_settings(a0, a1); }
+  public byte urnet_sidecar_network_disclosure_review_ack_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5) { return part11.urnet_sidecar_network_disclosure_review_ack_shown(a0, a1, a2, a3, a4, a5); }
+  public Pointer urnet_sidecar_network_disclosure_review_disclosures(long a0, PointerByReference a1) { return part11.urnet_sidecar_network_disclosure_review_disclosures(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_accept(long a0, long a1) { part11.urnet_sidecar_network_shares_view_controller_accept(a0, a1); }
+  public long urnet_sidecar_network_shares_view_controller_add_listener(long a0, Raw.urnet_sidecar_network_shares_cb a1, Pointer a2) { return part11.urnet_sidecar_network_shares_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_network_shares_view_controller_ask(long a0, String a1, String a2) { part11.urnet_sidecar_network_shares_view_controller_ask(a0, a1, a2); }
+  public void urnet_sidecar_network_shares_view_controller_cancel_look(long a0) { part11.urnet_sidecar_network_shares_view_controller_cancel_look(a0); }
+  public void urnet_sidecar_network_shares_view_controller_cancel_review(long a0) { part11.urnet_sidecar_network_shares_view_controller_cancel_review(a0); }
+  public void urnet_sidecar_network_shares_view_controller_cancel_share(long a0) { part11.urnet_sidecar_network_shares_view_controller_cancel_share(a0); }
+  public void urnet_sidecar_network_shares_view_controller_close(long a0) { part11.urnet_sidecar_network_shares_view_controller_close(a0); }
+  public void urnet_sidecar_network_shares_view_controller_close_invite(long a0) { part11.urnet_sidecar_network_shares_view_controller_close_invite(a0); }
+  public void urnet_sidecar_network_shares_view_controller_confirm(long a0, long a1) { part11.urnet_sidecar_network_shares_view_controller_confirm(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_dismiss_notice(long a0) { part11.urnet_sidecar_network_shares_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_network_shares_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_network_shares_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_network_shares_view_controller_get_snapshot_since(long a0, long a1) { return part11.urnet_sidecar_network_shares_view_controller_get_snapshot_since(a0, a1); }
+  public Pointer urnet_sidecar_network_shares_view_controller_invite_code(long a0) { return part11.urnet_sidecar_network_shares_view_controller_invite_code(a0); }
+  public void urnet_sidecar_network_shares_view_controller_look(long a0, String a1) { part11.urnet_sidecar_network_shares_view_controller_look(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_make_invite(long a0, long a1) { part11.urnet_sidecar_network_shares_view_controller_make_invite(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_refresh(long a0) { part11.urnet_sidecar_network_shares_view_controller_refresh(a0); }
+  public void urnet_sidecar_network_shares_view_controller_select(long a0, String a1) { part11.urnet_sidecar_network_shares_view_controller_select(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_set_lifetime(long a0, String a1) { part11.urnet_sidecar_network_shares_view_controller_set_lifetime(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_set_target(long a0, String a1, byte a2) { part11.urnet_sidecar_network_shares_view_controller_set_target(a0, a1, a2); }
+  public void urnet_sidecar_network_shares_view_controller_set_target_query(long a0, String a1) { part11.urnet_sidecar_network_shares_view_controller_set_target_query(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_start(long a0) { part11.urnet_sidecar_network_shares_view_controller_start(a0); }
+  public void urnet_sidecar_network_shares_view_controller_start_share(long a0) { part11.urnet_sidecar_network_shares_view_controller_start_share(a0); }
+  public void urnet_sidecar_network_shares_view_controller_start_share_of(long a0, String a1) { part11.urnet_sidecar_network_shares_view_controller_start_share_of(a0, a1); }
+  public void urnet_sidecar_network_shares_view_controller_stop(long a0) { part11.urnet_sidecar_network_shares_view_controller_stop(a0); }
+  public long urnet_sidecar_new_category_view_controller_add_listener(long a0, Raw.urnet_sidecar_new_category_cb a1, Pointer a2) { return part11.urnet_sidecar_new_category_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_new_category_view_controller_add_password(long a0) { part11.urnet_sidecar_new_category_view_controller_add_password(a0); }
+  public void urnet_sidecar_new_category_view_controller_close(long a0) { part11.urnet_sidecar_new_category_view_controller_close(a0); }
+  public void urnet_sidecar_new_category_view_controller_create(long a0) { part11.urnet_sidecar_new_category_view_controller_create(a0); }
+  public void urnet_sidecar_new_category_view_controller_edit_site(long a0, String a1) { part11.urnet_sidecar_new_category_view_controller_edit_site(a0, a1); }
+  public Pointer urnet_sidecar_new_category_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_new_category_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_new_category_view_controller_get_snapshot_since(long a0, long a1) { return part11.urnet_sidecar_new_category_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_new_category_view_controller_load_more(long a0) { part11.urnet_sidecar_new_category_view_controller_load_more(a0); }
+  public Pointer urnet_sidecar_new_category_view_controller_new_password(long a0) { return part11.urnet_sidecar_new_category_view_controller_new_password(a0); }
+  public void urnet_sidecar_new_category_view_controller_refresh(long a0) { part11.urnet_sidecar_new_category_view_controller_refresh(a0); }
+  public void urnet_sidecar_new_category_view_controller_search(long a0, String a1) { part11.urnet_sidecar_new_category_view_controller_search(a0, a1); }
+  public void urnet_sidecar_new_category_view_controller_start(long a0) { part11.urnet_sidecar_new_category_view_controller_start(a0); }
+  public void urnet_sidecar_new_category_view_controller_stop(long a0) { part11.urnet_sidecar_new_category_view_controller_stop(a0); }
+  public long urnet_sidecar_new_group_view_controller_add_listener(long a0, Raw.urnet_sidecar_new_group_cb a1, Pointer a2) { return part11.urnet_sidecar_new_group_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_new_group_view_controller_choose_person(long a0, String a1, byte a2) { part11.urnet_sidecar_new_group_view_controller_choose_person(a0, a1, a2); }
+  public void urnet_sidecar_new_group_view_controller_close(long a0) { part11.urnet_sidecar_new_group_view_controller_close(a0); }
+  public void urnet_sidecar_new_group_view_controller_create(long a0) { part11.urnet_sidecar_new_group_view_controller_create(a0); }
+  public void urnet_sidecar_new_group_view_controller_edit_address(long a0, String a1) { part11.urnet_sidecar_new_group_view_controller_edit_address(a0, a1); }
+  public void urnet_sidecar_new_group_view_controller_edit_name(long a0, String a1) { part11.urnet_sidecar_new_group_view_controller_edit_name(a0, a1); }
+  public Pointer urnet_sidecar_new_group_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_new_group_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_new_group_view_controller_get_snapshot_since(long a0, long a1) { return part11.urnet_sidecar_new_group_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_new_group_view_controller_load_more_people(long a0) { part11.urnet_sidecar_new_group_view_controller_load_more_people(a0); }
+  public void urnet_sidecar_new_group_view_controller_refresh(long a0) { part11.urnet_sidecar_new_group_view_controller_refresh(a0); }
+  public void urnet_sidecar_new_group_view_controller_search_people(long a0, String a1) { part11.urnet_sidecar_new_group_view_controller_search_people(a0, a1); }
+  public void urnet_sidecar_new_group_view_controller_set_private(long a0, byte a1) { part11.urnet_sidecar_new_group_view_controller_set_private(a0, a1); }
+  public void urnet_sidecar_new_group_view_controller_start(long a0) { part11.urnet_sidecar_new_group_view_controller_start(a0); }
+  public void urnet_sidecar_new_group_view_controller_stop(long a0) { part11.urnet_sidecar_new_group_view_controller_stop(a0); }
+  public Pointer urnet_sidecar_other_device_inventory_get_devices(long a0, PointerByReference a1) { return part11.urnet_sidecar_other_device_inventory_get_devices(a0, a1); }
+  public long urnet_sidecar_other_device_reader_add_invalidation_listener(long a0, Raw.urnet_sidecar_other_device_invalidation_cb a1, Pointer a2) { return part11.urnet_sidecar_other_device_reader_add_invalidation_listener(a0, a1, a2); }
+  public void urnet_sidecar_other_device_reader_close(long a0) { part11.urnet_sidecar_other_device_reader_close(a0); }
+  public Pointer urnet_sidecar_other_device_reader_get_acting_sidecar_id(long a0) { return part11.urnet_sidecar_other_device_reader_get_acting_sidecar_id(a0); }
+  public long urnet_sidecar_other_device_reader_get_devices(long a0, PointerByReference a1) { return part11.urnet_sidecar_other_device_reader_get_devices(a0, a1); }
+  public byte urnet_sidecar_other_device_reader_is_active(long a0) { return part11.urnet_sidecar_other_device_reader_is_active(a0); }
+  public long urnet_sidecar_other_device_reader_preview_revoke_device(long a0, long a1, String a2, String a3, long a4, long a5, PointerByReference a6) { return part11.urnet_sidecar_other_device_reader_preview_revoke_device(a0, a1, a2, a3, a4, a5, a6); }
+  public Pointer urnet_sidecar_other_device_review_get_plan(long a0, PointerByReference a1) { return part11.urnet_sidecar_other_device_review_get_plan(a0, a1); }
+  public long urnet_sidecar_other_devices_view_controller_add_listener(long a0, Raw.urnet_sidecar_other_devices_view_cb a1, Pointer a2) { return part11.urnet_sidecar_other_devices_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_other_devices_view_controller_answer(long a0, String a1) { part11.urnet_sidecar_other_devices_view_controller_answer(a0, a1); }
+  public void urnet_sidecar_other_devices_view_controller_back(long a0) { part11.urnet_sidecar_other_devices_view_controller_back(a0); }
+  public void urnet_sidecar_other_devices_view_controller_choose(long a0, String a1) { part11.urnet_sidecar_other_devices_view_controller_choose(a0, a1); }
+  public void urnet_sidecar_other_devices_view_controller_close(long a0) { part11.urnet_sidecar_other_devices_view_controller_close(a0); }
+  public void urnet_sidecar_other_devices_view_controller_dismiss_outcome(long a0) { part11.urnet_sidecar_other_devices_view_controller_dismiss_outcome(a0); }
+  public Pointer urnet_sidecar_other_devices_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_other_devices_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_other_devices_view_controller_get_snapshot_since(long a0, long a1) { return part11.urnet_sidecar_other_devices_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_other_devices_view_controller_load_more_plan(long a0) { part11.urnet_sidecar_other_devices_view_controller_load_more_plan(a0); }
+  public void urnet_sidecar_other_devices_view_controller_load_newer(long a0) { part11.urnet_sidecar_other_devices_view_controller_load_newer(a0); }
+  public void urnet_sidecar_other_devices_view_controller_load_older(long a0) { part11.urnet_sidecar_other_devices_view_controller_load_older(a0); }
+  public void urnet_sidecar_other_devices_view_controller_load_plan_before(long a0) { part11.urnet_sidecar_other_devices_view_controller_load_plan_before(a0); }
+  public void urnet_sidecar_other_devices_view_controller_preview(long a0, long a1) { part11.urnet_sidecar_other_devices_view_controller_preview(a0, a1); }
+  public void urnet_sidecar_other_devices_view_controller_preview_again(long a0) { part11.urnet_sidecar_other_devices_view_controller_preview_again(a0); }
+  public void urnet_sidecar_other_devices_view_controller_refresh(long a0) { part11.urnet_sidecar_other_devices_view_controller_refresh(a0); }
+  public void urnet_sidecar_other_devices_view_controller_revoke(long a0, long a1) { part11.urnet_sidecar_other_devices_view_controller_revoke(a0, a1); }
+  public void urnet_sidecar_other_devices_view_controller_set_held_at(long a0, long a1) { part11.urnet_sidecar_other_devices_view_controller_set_held_at(a0, a1); }
+  public void urnet_sidecar_other_devices_view_controller_set_key_on(long a0, String a1, byte a2) { part11.urnet_sidecar_other_devices_view_controller_set_key_on(a0, a1, a2); }
+  public void urnet_sidecar_other_devices_view_controller_start(long a0) { part11.urnet_sidecar_other_devices_view_controller_start(a0); }
+  public void urnet_sidecar_other_devices_view_controller_stop(long a0) { part11.urnet_sidecar_other_devices_view_controller_stop(a0); }
+  public void urnet_sidecar_pairings_candidates(long a0, Raw.urnet_sidecar_device_list_cb a1, Pointer a2) { part11.urnet_sidecar_pairings_candidates(a0, a1, a2); }
+  public void urnet_sidecar_pairings_confirm(long a0, String a1, byte a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part11.urnet_sidecar_pairings_confirm(a0, a1, a2, a3, a4); }
+  public void urnet_sidecar_pairings_list(long a0, Raw.urnet_sidecar_pairing_list_cb a1, Pointer a2) { part11.urnet_sidecar_pairings_list(a0, a1, a2); }
+  public void urnet_sidecar_pairings_open(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part11.urnet_sidecar_pairings_open(a0, a1, a2); }
+  public void urnet_sidecar_pairings_start(long a0, String a1, Raw.urnet_sidecar_pairing_cb a2, Pointer a3) { part11.urnet_sidecar_pairings_start(a0, a1, a2, a3); }
+  public void urnet_sidecar_pairings_unpair(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part11.urnet_sidecar_pairings_unpair(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_pending_approvals_review_json(long a0, PointerByReference a1) { return part11.urnet_sidecar_pending_approvals_review_json(a0, a1); }
   public byte urnet_sidecar_personal_disclosure_review_ack_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5) { return part11.urnet_sidecar_personal_disclosure_review_ack_shown(a0, a1, a2, a3, a4, a5); }
   public Pointer urnet_sidecar_personal_disclosure_review_disclosures(long a0, PointerByReference a1) { return part11.urnet_sidecar_personal_disclosure_review_disclosures(a0, a1); }
   public byte urnet_sidecar_personal_disclosure_review_open_shown(long a0, String a1, long a2, long a3, String a4, PointerByReference a5) { return part11.urnet_sidecar_personal_disclosure_review_open_shown(a0, a1, a2, a3, a4, a5); }
@@ -8623,103 +8872,118 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_programs_review_editor(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_programs_review_editor(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_programs_review_export(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_programs_review_export(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_programs_review_import(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_review_import(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_review_pack_removal(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_review_pack_removal(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_review_pack_update(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_review_pack_update(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_review_schedule(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_programs_review_schedule(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_programs_review_share(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_programs_review_share(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_programs_review_trust(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_review_trust(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_programs_run(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4) { return part11.urnet_sidecar_programs_run_by(a0, a1, a2, a3, a4); }
-  public Pointer urnet_sidecar_programs_schedule(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_schedule(a0, a1, a2); }
-  public byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part11.urnet_sidecar_programs_set_pick(a0, a1, a2, a3, a4, a5, a6); }
-  public byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5) { return part11.urnet_sidecar_programs_set_single_attempt(a0, a1, a2, a3, a4, a5); }
-  public Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_share(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_show(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_status(a0, a1, a2); }
-  public byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_stop(a0, a1, a2); }
-  public long urnet_sidecar_programs_subscribe(long a0, String a1, Raw.urnet_sidecar_program_status_cb a2, Pointer a3, PointerByReference a4) { return part11.urnet_sidecar_programs_subscribe(a0, a1, a2, a3, a4); }
-  public Pointer urnet_sidecar_programs_template_checks(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_template_checks(a0, a1, a2); }
-  public byte urnet_sidecar_programs_template_finding(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_template_finding(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_template_report(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_template_report(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_templates(long a0, PointerByReference a1) { return part11.urnet_sidecar_programs_templates(a0, a1); }
-  public byte urnet_sidecar_programs_trust(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_trust(a0, a1, a2); }
-  public byte urnet_sidecar_programs_trust_version(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_programs_trust_version(a0, a1, a2, a3); }
-  public byte urnet_sidecar_programs_unschedule(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_unschedule(a0, a1, a2); }
-  public byte urnet_sidecar_programs_unshare(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_unshare(a0, a1, a2); }
-  public byte urnet_sidecar_programs_unshare_all(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_unshare_all(a0, a1, a2); }
-  public Pointer urnet_sidecar_programs_update(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_programs_update(a0, a1, a2); }
-  public long urnet_sidecar_programs_view_controller_add_listener(long a0, Raw.urnet_sidecar_programs_change_cb a1, Pointer a2) { return part11.urnet_sidecar_programs_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_programs_view_controller_close(long a0) { part11.urnet_sidecar_programs_view_controller_close(a0); }
-  public Pointer urnet_sidecar_programs_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_programs_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_programs_view_controller_get_snapshot_since(long a0, long a1) { return part11.urnet_sidecar_programs_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_programs_view_controller_load_newer(long a0) { part11.urnet_sidecar_programs_view_controller_load_newer(a0); }
-  public void urnet_sidecar_programs_view_controller_load_older(long a0) { part11.urnet_sidecar_programs_view_controller_load_older(a0); }
-  public void urnet_sidecar_programs_view_controller_refresh(long a0) { part11.urnet_sidecar_programs_view_controller_refresh(a0); }
-  public void urnet_sidecar_programs_view_controller_set_at_newest(long a0, byte a1) { part11.urnet_sidecar_programs_view_controller_set_at_newest(a0, a1); }
-  public void urnet_sidecar_programs_view_controller_set_favorite(long a0, String a1, byte a2) { part11.urnet_sidecar_programs_view_controller_set_favorite(a0, a1, a2); }
-  public void urnet_sidecar_programs_view_controller_set_filter(long a0, String a1, String a2, String a3) { part11.urnet_sidecar_programs_view_controller_set_filter(a0, a1, a2, a3); }
-  public void urnet_sidecar_programs_view_controller_set_search(long a0, String a1) { part11.urnet_sidecar_programs_view_controller_set_search(a0, a1); }
-  public void urnet_sidecar_programs_view_controller_start(long a0) { part11.urnet_sidecar_programs_view_controller_start(a0); }
-  public void urnet_sidecar_programs_view_controller_stop(long a0) { part11.urnet_sidecar_programs_view_controller_stop(a0); }
-  public void urnet_sidecar_programs_view_controller_stop_program(long a0, String a1) { part11.urnet_sidecar_programs_view_controller_stop_program(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_add_address(long a0) { part11.urnet_sidecar_provider_keys_view_controller_add_address(a0); }
-  public long urnet_sidecar_provider_keys_view_controller_add_listener(long a0, Raw.urnet_sidecar_provider_keys_view_cb a1, Pointer a2) { return part11.urnet_sidecar_provider_keys_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_provider_keys_view_controller_add_model(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_add_model(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_answer_choices(long a0, String a1, String a2, byte a3) { part11.urnet_sidecar_provider_keys_view_controller_answer_choices(a0, a1, a2, a3); }
-  public void urnet_sidecar_provider_keys_view_controller_cancel(long a0) { part11.urnet_sidecar_provider_keys_view_controller_cancel(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_check_again(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_check_again(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_choose(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_choose(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_clear_error(long a0) { part11.urnet_sidecar_provider_keys_view_controller_clear_error(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_close(long a0) { part11.urnet_sidecar_provider_keys_view_controller_close(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_connect(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_connect(a0, a1); }
-  public Pointer urnet_sidecar_provider_keys_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_provider_keys_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_provider_keys_view_controller_get_snapshot_since(long a0, long a1) { return part11.urnet_sidecar_provider_keys_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_keep_key(long a0, String a1, String a2) { part11.urnet_sidecar_provider_keys_view_controller_keep_key(a0, a1, a2); }
-  public void urnet_sidecar_provider_keys_view_controller_more_models(long a0) { part11.urnet_sidecar_provider_keys_view_controller_more_models(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_open_key(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_open_key(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_proceed(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_proceed(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_read_terms(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_read_terms(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_refresh(long a0) { part11.urnet_sidecar_provider_keys_view_controller_refresh(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_remove(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_remove(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_replace(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_replace(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_set_allowed(long a0, String a1, String a2, byte a3) { part11.urnet_sidecar_provider_keys_view_controller_set_allowed(a0, a1, a2, a3); }
-  public void urnet_sidecar_provider_keys_view_controller_set_limit(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_set_limit(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_set_model(long a0, String a1, byte a2) { part11.urnet_sidecar_provider_keys_view_controller_set_model(a0, a1, a2); }
-  public void urnet_sidecar_provider_keys_view_controller_set_model_price(long a0, String a1, String a2, String a3) { part11.urnet_sidecar_provider_keys_view_controller_set_model_price(a0, a1, a2, a3); }
-  public void urnet_sidecar_provider_keys_view_controller_set_model_query(long a0, String a1) { part11.urnet_sidecar_provider_keys_view_controller_set_model_query(a0, a1); }
-  public void urnet_sidecar_provider_keys_view_controller_set_model_window(long a0, String a1, long a2) { part11.urnet_sidecar_provider_keys_view_controller_set_model_window(a0, a1, a2); }
-  public void urnet_sidecar_provider_keys_view_controller_set_no_limit(long a0) { part11.urnet_sidecar_provider_keys_view_controller_set_no_limit(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_start(long a0) { part11.urnet_sidecar_provider_keys_view_controller_start(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_stop(long a0) { part11.urnet_sidecar_provider_keys_view_controller_stop(a0); }
-  public void urnet_sidecar_provider_keys_view_controller_submit_address(long a0, String a1, String a2) { part11.urnet_sidecar_provider_keys_view_controller_submit_address(a0, a1, a2); }
-  public void urnet_sidecar_provider_keys_view_controller_submit_key(long a0, Pointer a1, int a2, String a3) { part11.urnet_sidecar_provider_keys_view_controller_submit_key(a0, a1, a2, a3); }
-  public void urnet_sidecar_provider_keys_view_controller_try_again(long a0) { part11.urnet_sidecar_provider_keys_view_controller_try_again(a0); }
-  public Pointer urnet_sidecar_redactions_decide(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_redactions_decide(a0, a1, a2); }
-  public Pointer urnet_sidecar_redactions_drop(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_redactions_drop(a0, a1, a2); }
-  public byte urnet_sidecar_redactions_erase_saved_secret(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_redactions_erase_saved_secret(a0, a1, a2); }
-  public Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1) { return part11.urnet_sidecar_redactions_list(a0, a1); }
-  public Pointer urnet_sidecar_redactions_preview(long a0, Pointer a1, int a2, PointerByReference a3) { return part11.urnet_sidecar_redactions_preview(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_redactions_redact(long a0, Pointer a1, int a2, PointerByReference a3) { return part11.urnet_sidecar_redactions_redact(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_redactions_saved_secrets(long a0, PointerByReference a1) { return part11.urnet_sidecar_redactions_saved_secrets(a0, a1); }
-  public long urnet_sidecar_remote_harnesses_add_listener(long a0, Raw.urnet_sidecar_remote_harnesses_cb a1, Pointer a2) { return part11.urnet_sidecar_remote_harnesses_add_listener(a0, a1, a2); }
-  public long urnet_sidecar_remote_harnesses_add_listener_for_member(long a0, String a1, Raw.urnet_sidecar_remote_harnesses_cb a2, Pointer a3) { return part11.urnet_sidecar_remote_harnesses_add_listener_for_member(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3) { return part11.urnet_sidecar_remote_harnesses_attach(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_remote_harnesses_list(long a0, PointerByReference a1) { return part11.urnet_sidecar_remote_harnesses_list(a0, a1); }
-  public Pointer urnet_sidecar_remote_harnesses_list_for_member(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_remote_harnesses_list_for_member(a0, a1, a2); }
-  public byte urnet_sidecar_remote_harnesses_manage(long a0, String a1, PointerByReference a2) { return part11.urnet_sidecar_remote_harnesses_manage(a0, a1, a2); }
-  public void urnet_sidecar_reviewer_view_controller_accept(long a0, long a1, String a2, byte a3) { part11.urnet_sidecar_reviewer_view_controller_accept(a0, a1, a2, a3); }
-  public long urnet_sidecar_reviewer_view_controller_add_listener(long a0, Raw.urnet_sidecar_reviewer_cb a1, Pointer a2) { return part11.urnet_sidecar_reviewer_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_reviewer_view_controller_back(long a0) { part11.urnet_sidecar_reviewer_view_controller_back(a0); }
-  public void urnet_sidecar_reviewer_view_controller_choose(long a0, String a1) { part11.urnet_sidecar_reviewer_view_controller_choose(a0, a1); }
-  public void urnet_sidecar_reviewer_view_controller_close(long a0) { part11.urnet_sidecar_reviewer_view_controller_close(a0); }
-  public Pointer urnet_sidecar_reviewer_view_controller_get_snapshot(long a0) { return part11.urnet_sidecar_reviewer_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_reviewer_view_controller_refresh(long a0) { part11.urnet_sidecar_reviewer_view_controller_refresh(a0); }
-  public void urnet_sidecar_reviewer_view_controller_save(long a0, long a1) { part11.urnet_sidecar_reviewer_view_controller_save(a0, a1); }
-  public void urnet_sidecar_reviewer_view_controller_start(long a0) { part11.urnet_sidecar_reviewer_view_controller_start(a0); }
-  public void urnet_sidecar_reviewer_view_controller_stop(long a0) { part11.urnet_sidecar_reviewer_view_controller_stop(a0); }
-  public long urnet_sidecar_run_deadline_view_controller_add_listener(long a0, Raw.urnet_sidecar_run_deadline_cb a1, Pointer a2) { return part11.urnet_sidecar_run_deadline_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_run_deadline_view_controller_close(long a0) { part11.urnet_sidecar_run_deadline_view_controller_close(a0); }
-  public void urnet_sidecar_run_deadline_view_controller_extend(long a0, String a1, long a2, long a3) { part11.urnet_sidecar_run_deadline_view_controller_extend(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_programs_review_pack_removal(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_review_pack_removal(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_review_pack_update(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_review_pack_update(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_review_schedule(long a0, String a1, String a2, PointerByReference a3) { return part12.urnet_sidecar_programs_review_schedule(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_programs_review_share(long a0, String a1, String a2, PointerByReference a3) { return part12.urnet_sidecar_programs_review_share(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_programs_review_trust(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_review_trust(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_run(long a0, String a1, String a2, PointerByReference a3) { return part12.urnet_sidecar_programs_run(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_programs_run_by(long a0, String a1, String a2, String a3, PointerByReference a4) { return part12.urnet_sidecar_programs_run_by(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sidecar_programs_schedule(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_schedule(a0, a1, a2); }
+  public byte urnet_sidecar_programs_set_pick(long a0, String a1, String a2, String a3, String a4, byte a5, PointerByReference a6) { return part12.urnet_sidecar_programs_set_pick(a0, a1, a2, a3, a4, a5, a6); }
+  public byte urnet_sidecar_programs_set_single_attempt(long a0, String a1, String a2, byte a3, byte a4, PointerByReference a5) { return part12.urnet_sidecar_programs_set_single_attempt(a0, a1, a2, a3, a4, a5); }
+  public Pointer urnet_sidecar_programs_share(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_share(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_show(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_show(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_status(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_status(a0, a1, a2); }
+  public byte urnet_sidecar_programs_stop(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_stop(a0, a1, a2); }
+  public long urnet_sidecar_programs_subscribe(long a0, String a1, Raw.urnet_sidecar_program_status_cb a2, Pointer a3, PointerByReference a4) { return part12.urnet_sidecar_programs_subscribe(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sidecar_programs_template_checks(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_template_checks(a0, a1, a2); }
+  public byte urnet_sidecar_programs_template_finding(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_template_finding(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_template_report(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_template_report(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_templates(long a0, PointerByReference a1) { return part12.urnet_sidecar_programs_templates(a0, a1); }
+  public byte urnet_sidecar_programs_trust(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_trust(a0, a1, a2); }
+  public byte urnet_sidecar_programs_trust_version(long a0, String a1, String a2, PointerByReference a3) { return part12.urnet_sidecar_programs_trust_version(a0, a1, a2, a3); }
+  public byte urnet_sidecar_programs_unschedule(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_unschedule(a0, a1, a2); }
+  public byte urnet_sidecar_programs_unshare(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_unshare(a0, a1, a2); }
+  public byte urnet_sidecar_programs_unshare_all(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_unshare_all(a0, a1, a2); }
+  public Pointer urnet_sidecar_programs_update(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_programs_update(a0, a1, a2); }
+  public long urnet_sidecar_programs_view_controller_add_listener(long a0, Raw.urnet_sidecar_programs_change_cb a1, Pointer a2) { return part12.urnet_sidecar_programs_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_programs_view_controller_close(long a0) { part12.urnet_sidecar_programs_view_controller_close(a0); }
+  public Pointer urnet_sidecar_programs_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_programs_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_programs_view_controller_get_snapshot_since(long a0, long a1) { return part12.urnet_sidecar_programs_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_programs_view_controller_load_newer(long a0) { part12.urnet_sidecar_programs_view_controller_load_newer(a0); }
+  public void urnet_sidecar_programs_view_controller_load_older(long a0) { part12.urnet_sidecar_programs_view_controller_load_older(a0); }
+  public void urnet_sidecar_programs_view_controller_refresh(long a0) { part12.urnet_sidecar_programs_view_controller_refresh(a0); }
+  public void urnet_sidecar_programs_view_controller_set_at_newest(long a0, byte a1) { part12.urnet_sidecar_programs_view_controller_set_at_newest(a0, a1); }
+  public void urnet_sidecar_programs_view_controller_set_favorite(long a0, String a1, byte a2) { part12.urnet_sidecar_programs_view_controller_set_favorite(a0, a1, a2); }
+  public void urnet_sidecar_programs_view_controller_set_filter(long a0, String a1, String a2, String a3) { part12.urnet_sidecar_programs_view_controller_set_filter(a0, a1, a2, a3); }
+  public void urnet_sidecar_programs_view_controller_set_search(long a0, String a1) { part12.urnet_sidecar_programs_view_controller_set_search(a0, a1); }
+  public void urnet_sidecar_programs_view_controller_start(long a0) { part12.urnet_sidecar_programs_view_controller_start(a0); }
+  public void urnet_sidecar_programs_view_controller_stop(long a0) { part12.urnet_sidecar_programs_view_controller_stop(a0); }
+  public void urnet_sidecar_programs_view_controller_stop_program(long a0, String a1) { part12.urnet_sidecar_programs_view_controller_stop_program(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_add_address(long a0) { part12.urnet_sidecar_provider_keys_view_controller_add_address(a0); }
+  public long urnet_sidecar_provider_keys_view_controller_add_listener(long a0, Raw.urnet_sidecar_provider_keys_view_cb a1, Pointer a2) { return part12.urnet_sidecar_provider_keys_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_provider_keys_view_controller_add_model(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_add_model(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_answer_choices(long a0, String a1, String a2, byte a3) { part12.urnet_sidecar_provider_keys_view_controller_answer_choices(a0, a1, a2, a3); }
+  public void urnet_sidecar_provider_keys_view_controller_cancel(long a0) { part12.urnet_sidecar_provider_keys_view_controller_cancel(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_check_again(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_check_again(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_choose(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_choose(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_clear_error(long a0) { part12.urnet_sidecar_provider_keys_view_controller_clear_error(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_close(long a0) { part12.urnet_sidecar_provider_keys_view_controller_close(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_connect(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_connect(a0, a1); }
+  public Pointer urnet_sidecar_provider_keys_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_provider_keys_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_provider_keys_view_controller_get_snapshot_since(long a0, long a1) { return part12.urnet_sidecar_provider_keys_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_keep_key(long a0, String a1, String a2) { part12.urnet_sidecar_provider_keys_view_controller_keep_key(a0, a1, a2); }
+  public void urnet_sidecar_provider_keys_view_controller_more_models(long a0) { part12.urnet_sidecar_provider_keys_view_controller_more_models(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_open_key(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_open_key(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_proceed(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_proceed(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_read_terms(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_read_terms(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_refresh(long a0) { part12.urnet_sidecar_provider_keys_view_controller_refresh(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_remove(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_remove(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_replace(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_replace(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_set_allowed(long a0, String a1, String a2, byte a3) { part12.urnet_sidecar_provider_keys_view_controller_set_allowed(a0, a1, a2, a3); }
+  public void urnet_sidecar_provider_keys_view_controller_set_limit(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_set_limit(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_set_model(long a0, String a1, byte a2) { part12.urnet_sidecar_provider_keys_view_controller_set_model(a0, a1, a2); }
+  public void urnet_sidecar_provider_keys_view_controller_set_model_price(long a0, String a1, String a2, String a3) { part12.urnet_sidecar_provider_keys_view_controller_set_model_price(a0, a1, a2, a3); }
+  public void urnet_sidecar_provider_keys_view_controller_set_model_query(long a0, String a1) { part12.urnet_sidecar_provider_keys_view_controller_set_model_query(a0, a1); }
+  public void urnet_sidecar_provider_keys_view_controller_set_model_window(long a0, String a1, long a2) { part12.urnet_sidecar_provider_keys_view_controller_set_model_window(a0, a1, a2); }
+  public void urnet_sidecar_provider_keys_view_controller_set_no_limit(long a0) { part12.urnet_sidecar_provider_keys_view_controller_set_no_limit(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_start(long a0) { part12.urnet_sidecar_provider_keys_view_controller_start(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_stop(long a0) { part12.urnet_sidecar_provider_keys_view_controller_stop(a0); }
+  public void urnet_sidecar_provider_keys_view_controller_submit_address(long a0, String a1, String a2) { part12.urnet_sidecar_provider_keys_view_controller_submit_address(a0, a1, a2); }
+  public void urnet_sidecar_provider_keys_view_controller_submit_key(long a0, Pointer a1, int a2, String a3) { part12.urnet_sidecar_provider_keys_view_controller_submit_key(a0, a1, a2, a3); }
+  public void urnet_sidecar_provider_keys_view_controller_try_again(long a0) { part12.urnet_sidecar_provider_keys_view_controller_try_again(a0); }
+  public long urnet_sidecar_publish_name_view_controller_add_listener(long a0, Raw.urnet_sidecar_publish_name_view_cb a1, Pointer a2) { return part12.urnet_sidecar_publish_name_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_publish_name_view_controller_close(long a0) { part12.urnet_sidecar_publish_name_view_controller_close(a0); }
+  public void urnet_sidecar_publish_name_view_controller_close_form(long a0) { part12.urnet_sidecar_publish_name_view_controller_close_form(a0); }
+  public void urnet_sidecar_publish_name_view_controller_forget_name(long a0, String a1) { part12.urnet_sidecar_publish_name_view_controller_forget_name(a0, a1); }
+  public Pointer urnet_sidecar_publish_name_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_publish_name_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_publish_name_view_controller_open_again(long a0, String a1) { part12.urnet_sidecar_publish_name_view_controller_open_again(a0, a1); }
+  public void urnet_sidecar_publish_name_view_controller_open_form(long a0, long a1) { part12.urnet_sidecar_publish_name_view_controller_open_form(a0, a1); }
+  public void urnet_sidecar_publish_name_view_controller_publish(long a0, String a1) { part12.urnet_sidecar_publish_name_view_controller_publish(a0, a1); }
+  public void urnet_sidecar_publish_name_view_controller_refresh(long a0) { part12.urnet_sidecar_publish_name_view_controller_refresh(a0); }
+  public void urnet_sidecar_publish_name_view_controller_set_choice(long a0, String a1, long a2) { part12.urnet_sidecar_publish_name_view_controller_set_choice(a0, a1, a2); }
+  public void urnet_sidecar_publish_name_view_controller_set_name(long a0, String a1) { part12.urnet_sidecar_publish_name_view_controller_set_name(a0, a1); }
+  public void urnet_sidecar_publish_name_view_controller_set_port(long a0, String a1) { part12.urnet_sidecar_publish_name_view_controller_set_port(a0, a1); }
+  public void urnet_sidecar_publish_name_view_controller_start(long a0) { part12.urnet_sidecar_publish_name_view_controller_start(a0); }
+  public void urnet_sidecar_publish_name_view_controller_stop(long a0) { part12.urnet_sidecar_publish_name_view_controller_stop(a0); }
+  public void urnet_sidecar_publish_name_view_controller_stop_name(long a0, String a1) { part12.urnet_sidecar_publish_name_view_controller_stop_name(a0, a1); }
+  public Pointer urnet_sidecar_redactions_decide(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_redactions_decide(a0, a1, a2); }
+  public Pointer urnet_sidecar_redactions_drop(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_redactions_drop(a0, a1, a2); }
+  public byte urnet_sidecar_redactions_erase_saved_secret(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_redactions_erase_saved_secret(a0, a1, a2); }
+  public Pointer urnet_sidecar_redactions_list(long a0, PointerByReference a1) { return part12.urnet_sidecar_redactions_list(a0, a1); }
+  public Pointer urnet_sidecar_redactions_preview(long a0, Pointer a1, int a2, PointerByReference a3) { return part12.urnet_sidecar_redactions_preview(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_redactions_redact(long a0, Pointer a1, int a2, PointerByReference a3) { return part12.urnet_sidecar_redactions_redact(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_redactions_saved_secrets(long a0, PointerByReference a1) { return part12.urnet_sidecar_redactions_saved_secrets(a0, a1); }
+  public long urnet_sidecar_remote_harnesses_add_listener(long a0, Raw.urnet_sidecar_remote_harnesses_cb a1, Pointer a2) { return part12.urnet_sidecar_remote_harnesses_add_listener(a0, a1, a2); }
+  public long urnet_sidecar_remote_harnesses_add_listener_for_member(long a0, String a1, Raw.urnet_sidecar_remote_harnesses_cb a2, Pointer a3) { return part12.urnet_sidecar_remote_harnesses_add_listener_for_member(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_remote_harnesses_attach(long a0, String a1, String a2, PointerByReference a3) { return part12.urnet_sidecar_remote_harnesses_attach(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_remote_harnesses_list(long a0, PointerByReference a1) { return part12.urnet_sidecar_remote_harnesses_list(a0, a1); }
+  public Pointer urnet_sidecar_remote_harnesses_list_for_member(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_remote_harnesses_list_for_member(a0, a1, a2); }
+  public byte urnet_sidecar_remote_harnesses_manage(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_remote_harnesses_manage(a0, a1, a2); }
+  public void urnet_sidecar_reviewer_view_controller_accept(long a0, long a1, String a2, byte a3) { part12.urnet_sidecar_reviewer_view_controller_accept(a0, a1, a2, a3); }
+  public long urnet_sidecar_reviewer_view_controller_add_listener(long a0, Raw.urnet_sidecar_reviewer_cb a1, Pointer a2) { return part12.urnet_sidecar_reviewer_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_reviewer_view_controller_back(long a0) { part12.urnet_sidecar_reviewer_view_controller_back(a0); }
+  public void urnet_sidecar_reviewer_view_controller_choose(long a0, String a1) { part12.urnet_sidecar_reviewer_view_controller_choose(a0, a1); }
+  public void urnet_sidecar_reviewer_view_controller_close(long a0) { part12.urnet_sidecar_reviewer_view_controller_close(a0); }
+  public Pointer urnet_sidecar_reviewer_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_reviewer_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_reviewer_view_controller_refresh(long a0) { part12.urnet_sidecar_reviewer_view_controller_refresh(a0); }
+  public void urnet_sidecar_reviewer_view_controller_save(long a0, long a1) { part12.urnet_sidecar_reviewer_view_controller_save(a0, a1); }
+  public void urnet_sidecar_reviewer_view_controller_start(long a0) { part12.urnet_sidecar_reviewer_view_controller_start(a0); }
+  public void urnet_sidecar_reviewer_view_controller_stop(long a0) { part12.urnet_sidecar_reviewer_view_controller_stop(a0); }
+  public long urnet_sidecar_run_deadline_view_controller_add_listener(long a0, Raw.urnet_sidecar_run_deadline_cb a1, Pointer a2) { return part12.urnet_sidecar_run_deadline_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_run_deadline_view_controller_close(long a0) { part12.urnet_sidecar_run_deadline_view_controller_close(a0); }
+  public void urnet_sidecar_run_deadline_view_controller_extend(long a0, String a1, long a2, long a3) { part12.urnet_sidecar_run_deadline_view_controller_extend(a0, a1, a2, a3); }
   public Pointer urnet_sidecar_run_deadline_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_run_deadline_view_controller_get_snapshot(a0); }
   public void urnet_sidecar_run_deadline_view_controller_move_back(long a0, String a1, long a2, String a3) { part12.urnet_sidecar_run_deadline_view_controller_move_back(a0, a1, a2, a3); }
   public void urnet_sidecar_run_deadline_view_controller_move_step(long a0, String a1, long a2, String a3, String a4) { part12.urnet_sidecar_run_deadline_view_controller_move_step(a0, a1, a2, a3, a4); }
@@ -8908,118 +9172,118 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_standing_approvals_view_controller_ask_take_back(long a0, String a1) { part12.urnet_sidecar_standing_approvals_view_controller_ask_take_back(a0, a1); }
   public void urnet_sidecar_standing_approvals_view_controller_cancel_review(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_cancel_review(a0); }
   public void urnet_sidecar_standing_approvals_view_controller_close(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_close(a0); }
-  public void urnet_sidecar_standing_approvals_view_controller_confirm(long a0, String a1) { part12.urnet_sidecar_standing_approvals_view_controller_confirm(a0, a1); }
-  public void urnet_sidecar_standing_approvals_view_controller_dismiss_notice(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_dismiss_notice(a0); }
-  public Pointer urnet_sidecar_standing_approvals_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_standing_approvals_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_standing_approvals_view_controller_load_more(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_load_more(a0); }
-  public void urnet_sidecar_standing_approvals_view_controller_load_more_ended(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_load_more_ended(a0); }
-  public void urnet_sidecar_standing_approvals_view_controller_refresh(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_refresh(a0); }
-  public void urnet_sidecar_standing_approvals_view_controller_select(long a0, String a1) { part12.urnet_sidecar_standing_approvals_view_controller_select(a0, a1); }
-  public void urnet_sidecar_standing_approvals_view_controller_set_filter(long a0, String a1) { part12.urnet_sidecar_standing_approvals_view_controller_set_filter(a0, a1); }
-  public void urnet_sidecar_standing_approvals_view_controller_set_query(long a0, String a1) { part12.urnet_sidecar_standing_approvals_view_controller_set_query(a0, a1); }
-  public void urnet_sidecar_standing_approvals_view_controller_start(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_start(a0); }
-  public void urnet_sidecar_standing_approvals_view_controller_stop(long a0) { part12.urnet_sidecar_standing_approvals_view_controller_stop(a0); }
-  public long urnet_sidecar_storage_add_bar_listener(long a0, Raw.urnet_sidecar_storage_bar_cb a1, Pointer a2) { return part12.urnet_sidecar_storage_add_bar_listener(a0, a1, a2); }
-  public long urnet_sidecar_storage_add_listener(long a0, Raw.urnet_sidecar_storage_cb a1, Pointer a2) { return part12.urnet_sidecar_storage_add_listener(a0, a1, a2); }
-  public Pointer urnet_sidecar_storage_bar(long a0) { return part12.urnet_sidecar_storage_bar(a0); }
-  public void urnet_sidecar_storage_can_set_up_mail_store(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part12.urnet_sidecar_storage_can_set_up_mail_store(a0, a1, a2); }
-  public void urnet_sidecar_storage_export(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part12.urnet_sidecar_storage_export(a0, a1, a2, a3); }
-  public void urnet_sidecar_storage_get_mail_store_receiver(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part12.urnet_sidecar_storage_get_mail_store_receiver(a0, a1, a2); }
-  public void urnet_sidecar_storage_import(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part12.urnet_sidecar_storage_import(a0, a1, a2, a3); }
-  public long urnet_sidecar_storage_migrations(long a0) { return part12.urnet_sidecar_storage_migrations(a0); }
-  public long urnet_sidecar_storage_pairings(long a0) { return part12.urnet_sidecar_storage_pairings(a0); }
-  public void urnet_sidecar_storage_refresh(long a0) { part12.urnet_sidecar_storage_refresh(a0); }
-  public void urnet_sidecar_storage_set_backup(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part12.urnet_sidecar_storage_set_backup(a0, a1, a2, a3); }
-  public void urnet_sidecar_storage_set_cache_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part12.urnet_sidecar_storage_set_cache_cap(a0, a1, a2, a3); }
-  public void urnet_sidecar_storage_set_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part12.urnet_sidecar_storage_set_cap(a0, a1, a2, a3); }
-  public void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part12.urnet_sidecar_storage_set_mail_store_receiver(a0, a1, a2, a3); }
-  public void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part12.urnet_sidecar_storage_set_store_indexer(a0, a1, a2, a3, a4); }
-  public Pointer urnet_sidecar_storage_state(long a0) { return part12.urnet_sidecar_storage_state(a0); }
-  public void urnet_sidecar_storage_status(long a0, Raw.urnet_sidecar_storage_status_cb a1, Pointer a2) { part12.urnet_sidecar_storage_status(a0, a1, a2); }
-  public long urnet_sidecar_storage_move_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_move_view_cb a1, Pointer a2) { return part12.urnet_sidecar_storage_move_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_storage_move_view_controller_answer(long a0, long a1, String a2) { part12.urnet_sidecar_storage_move_view_controller_answer(a0, a1, a2); }
-  public void urnet_sidecar_storage_move_view_controller_answer_removed_device(long a0, String a1, byte a2) { part12.urnet_sidecar_storage_move_view_controller_answer_removed_device(a0, a1, a2); }
-  public void urnet_sidecar_storage_move_view_controller_choose(long a0, String a1) { part12.urnet_sidecar_storage_move_view_controller_choose(a0, a1); }
-  public void urnet_sidecar_storage_move_view_controller_close(long a0) { part12.urnet_sidecar_storage_move_view_controller_close(a0); }
-  public void urnet_sidecar_storage_move_view_controller_dismiss_notice(long a0) { part12.urnet_sidecar_storage_move_view_controller_dismiss_notice(a0); }
-  public Pointer urnet_sidecar_storage_move_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_storage_move_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_storage_move_view_controller_get_snapshot_since(long a0, long a1) { return part12.urnet_sidecar_storage_move_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_storage_move_view_controller_go_on_without(long a0, long a1) { part12.urnet_sidecar_storage_move_view_controller_go_on_without(a0, a1); }
-  public void urnet_sidecar_storage_move_view_controller_load_newer(long a0) { part12.urnet_sidecar_storage_move_view_controller_load_newer(a0); }
-  public void urnet_sidecar_storage_move_view_controller_load_older(long a0) { part12.urnet_sidecar_storage_move_view_controller_load_older(a0); }
-  public void urnet_sidecar_storage_move_view_controller_look_for_pro(long a0) { part12.urnet_sidecar_storage_move_view_controller_look_for_pro(a0); }
-  public void urnet_sidecar_storage_move_view_controller_look_for_team(long a0) { part12.urnet_sidecar_storage_move_view_controller_look_for_team(a0); }
-  public void urnet_sidecar_storage_move_view_controller_pause(long a0, String a1) { part12.urnet_sidecar_storage_move_view_controller_pause(a0, a1); }
-  public void urnet_sidecar_storage_move_view_controller_pause_session(long a0, String a1) { part12.urnet_sidecar_storage_move_view_controller_pause_session(a0, a1); }
-  public void urnet_sidecar_storage_move_view_controller_refresh(long a0) { part12.urnet_sidecar_storage_move_view_controller_refresh(a0); }
-  public void urnet_sidecar_storage_move_view_controller_resume(long a0, String a1) { part12.urnet_sidecar_storage_move_view_controller_resume(a0, a1); }
-  public void urnet_sidecar_storage_move_view_controller_start(long a0) { part12.urnet_sidecar_storage_move_view_controller_start(a0); }
-  public void urnet_sidecar_storage_move_view_controller_start_move(long a0, long a1, String a2) { part12.urnet_sidecar_storage_move_view_controller_start_move(a0, a1, a2); }
-  public void urnet_sidecar_storage_move_view_controller_stop(long a0) { part12.urnet_sidecar_storage_move_view_controller_stop(a0); }
-  public void urnet_sidecar_storage_move_view_controller_use_mobile_data(long a0, String a1) { part12.urnet_sidecar_storage_move_view_controller_use_mobile_data(a0, a1); }
-  public long urnet_sidecar_storage_pairing_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_pairing_view_cb a1, Pointer a2) { return part12.urnet_sidecar_storage_pairing_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_storage_pairing_view_controller_close(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_close(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_close_number(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_close_number(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_compare(long a0, String a1) { part12.urnet_sidecar_storage_pairing_view_controller_compare(a0, a1); }
-  public void urnet_sidecar_storage_pairing_view_controller_confirm(long a0, long a1, byte a2) { part12.urnet_sidecar_storage_pairing_view_controller_confirm(a0, a1, a2); }
-  public void urnet_sidecar_storage_pairing_view_controller_dismiss_notice(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_dismiss_notice(a0); }
-  public Pointer urnet_sidecar_storage_pairing_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_storage_pairing_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_storage_pairing_view_controller_get_snapshot_since(long a0, long a1) { return part12.urnet_sidecar_storage_pairing_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_storage_pairing_view_controller_load_newer(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_load_newer(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_load_older(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_load_older(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_offer(long a0, String a1) { part12.urnet_sidecar_storage_pairing_view_controller_offer(a0, a1); }
-  public void urnet_sidecar_storage_pairing_view_controller_open_pairing(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_open_pairing(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_refresh(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_refresh(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_start(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_start(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_stop(long a0) { part12.urnet_sidecar_storage_pairing_view_controller_stop(a0); }
-  public void urnet_sidecar_storage_pairing_view_controller_unpair(long a0, String a1) { part12.urnet_sidecar_storage_pairing_view_controller_unpair(a0, a1); }
-  public long urnet_sidecar_storage_restore_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_restore_view_cb a1, Pointer a2) { return part12.urnet_sidecar_storage_restore_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_storage_restore_view_controller_cancel(long a0) { part12.urnet_sidecar_storage_restore_view_controller_cancel(a0); }
-  public void urnet_sidecar_storage_restore_view_controller_check(long a0, String a1) { part12.urnet_sidecar_storage_restore_view_controller_check(a0, a1); }
-  public void urnet_sidecar_storage_restore_view_controller_close(long a0) { part12.urnet_sidecar_storage_restore_view_controller_close(a0); }
-  public Pointer urnet_sidecar_storage_restore_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_storage_restore_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_storage_restore_view_controller_get_snapshot_since(long a0, long a1) { return part12.urnet_sidecar_storage_restore_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_storage_restore_view_controller_give_up(long a0) { part12.urnet_sidecar_storage_restore_view_controller_give_up(a0); }
-  public byte urnet_sidecar_storage_restore_view_controller_go_on(long a0, String a1) { return part12.urnet_sidecar_storage_restore_view_controller_go_on(a0, a1); }
-  public void urnet_sidecar_storage_restore_view_controller_refresh(long a0) { part12.urnet_sidecar_storage_restore_view_controller_refresh(a0); }
-  public byte urnet_sidecar_storage_restore_view_controller_restore(long a0, String a1) { return part12.urnet_sidecar_storage_restore_view_controller_restore(a0, a1); }
-  public void urnet_sidecar_storage_restore_view_controller_start(long a0) { part12.urnet_sidecar_storage_restore_view_controller_start(a0); }
-  public void urnet_sidecar_storage_restore_view_controller_stop(long a0) { part12.urnet_sidecar_storage_restore_view_controller_stop(a0); }
-  public long urnet_sidecar_storage_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_view_cb a1, Pointer a2) { return part12.urnet_sidecar_storage_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_storage_view_controller_close(long a0) { part12.urnet_sidecar_storage_view_controller_close(a0); }
-  public void urnet_sidecar_storage_view_controller_dismiss_notice(long a0) { part12.urnet_sidecar_storage_view_controller_dismiss_notice(a0); }
-  public void urnet_sidecar_storage_view_controller_dismiss_repository_answer(long a0) { part12.urnet_sidecar_storage_view_controller_dismiss_repository_answer(a0); }
-  public Pointer urnet_sidecar_storage_view_controller_get_cap_effect(long a0, long a1) { return part12.urnet_sidecar_storage_view_controller_get_cap_effect(a0, a1); }
-  public Pointer urnet_sidecar_storage_view_controller_get_snapshot(long a0) { return part12.urnet_sidecar_storage_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_storage_view_controller_get_snapshot_since(long a0, long a1) { return part12.urnet_sidecar_storage_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_storage_view_controller_make_repository(long a0, String a1, byte a2) { part12.urnet_sidecar_storage_view_controller_make_repository(a0, a1, a2); }
-  public void urnet_sidecar_storage_view_controller_refresh(long a0) { part12.urnet_sidecar_storage_view_controller_refresh(a0); }
-  public void urnet_sidecar_storage_view_controller_resume_export(long a0) { part12.urnet_sidecar_storage_view_controller_resume_export(a0); }
-  public void urnet_sidecar_storage_view_controller_save_cap(long a0, String a1, long a2) { part12.urnet_sidecar_storage_view_controller_save_cap(a0, a1, a2); }
-  public void urnet_sidecar_storage_view_controller_set_backup_on(long a0, byte a1) { part12.urnet_sidecar_storage_view_controller_set_backup_on(a0, a1); }
-  public void urnet_sidecar_storage_view_controller_start(long a0) { part12.urnet_sidecar_storage_view_controller_start(a0); }
-  public void urnet_sidecar_storage_view_controller_start_export(long a0, String a1) { part12.urnet_sidecar_storage_view_controller_start_export(a0, a1); }
-  public void urnet_sidecar_storage_view_controller_stop(long a0) { part12.urnet_sidecar_storage_view_controller_stop(a0); }
-  public long urnet_sidecar_support_add_listener(long a0, Raw.urnet_sidecar_support_cb a1, Pointer a2, PointerByReference a3) { return part12.urnet_sidecar_support_add_listener(a0, a1, a2, a3); }
-  public long urnet_sidecar_support_add_notification_listener(long a0, Raw.urnet_sidecar_support_notification_cb a1, Pointer a2, PointerByReference a3) { return part12.urnet_sidecar_support_add_notification_listener(a0, a1, a2, a3); }
-  public long urnet_sidecar_support_add_state_listener(long a0, Raw.urnet_sidecar_support_state_cb a1, Pointer a2, PointerByReference a3) { return part12.urnet_sidecar_support_add_state_listener(a0, a1, a2, a3); }
-  public Pointer urnet_sidecar_support_conversation(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_conversation(a0, a1, a2); }
-  public byte urnet_sidecar_support_delete(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_delete(a0, a1, a2); }
-  public byte urnet_sidecar_support_discard(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_discard(a0, a1, a2); }
-  public Pointer urnet_sidecar_support_erase_record(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_erase_record(a0, a1, a2); }
-  public Pointer urnet_sidecar_support_erase_record_progress(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_erase_record_progress(a0, a1, a2); }
-  public Pointer urnet_sidecar_support_logs(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_logs(a0, a1, a2); }
-  public byte urnet_sidecar_support_mark_read(long a0, String a1, long a2, PointerByReference a3) { return part12.urnet_sidecar_support_mark_read(a0, a1, a2, a3); }
-  public long urnet_sidecar_support_new_message(long a0) { return part12.urnet_sidecar_support_new_message(a0); }
-  public Pointer urnet_sidecar_support_resend(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_resend(a0, a1, a2); }
-  public Pointer urnet_sidecar_support_send(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_send(a0, a1, a2); }
-  public byte urnet_sidecar_support_set_settings(long a0, String a1, PointerByReference a2) { return part12.urnet_sidecar_support_set_settings(a0, a1, a2); }
-  public Pointer urnet_sidecar_support_settings(long a0, PointerByReference a1) { return part12.urnet_sidecar_support_settings(a0, a1); }
-  public Pointer urnet_sidecar_support_state(long a0, PointerByReference a1) { return part12.urnet_sidecar_support_state(a0, a1); }
-  public long urnet_sidecar_support_unread(long a0, PointerByReference a1) { return part12.urnet_sidecar_support_unread(a0, a1); }
-  public void urnet_sidecar_support_wake(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part12.urnet_sidecar_support_wake(a0, a1, a2); }
-  public long urnet_sidecar_support_form_view_controller_add_listener(long a0, Raw.urnet_sidecar_support_form_view_cb a1, Pointer a2) { return part12.urnet_sidecar_support_form_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_support_form_view_controller_close(long a0) { part12.urnet_sidecar_support_form_view_controller_close(a0); }
+  public void urnet_sidecar_standing_approvals_view_controller_confirm(long a0, String a1) { part13.urnet_sidecar_standing_approvals_view_controller_confirm(a0, a1); }
+  public void urnet_sidecar_standing_approvals_view_controller_dismiss_notice(long a0) { part13.urnet_sidecar_standing_approvals_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_standing_approvals_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_standing_approvals_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_standing_approvals_view_controller_load_more(long a0) { part13.urnet_sidecar_standing_approvals_view_controller_load_more(a0); }
+  public void urnet_sidecar_standing_approvals_view_controller_load_more_ended(long a0) { part13.urnet_sidecar_standing_approvals_view_controller_load_more_ended(a0); }
+  public void urnet_sidecar_standing_approvals_view_controller_refresh(long a0) { part13.urnet_sidecar_standing_approvals_view_controller_refresh(a0); }
+  public void urnet_sidecar_standing_approvals_view_controller_select(long a0, String a1) { part13.urnet_sidecar_standing_approvals_view_controller_select(a0, a1); }
+  public void urnet_sidecar_standing_approvals_view_controller_set_filter(long a0, String a1) { part13.urnet_sidecar_standing_approvals_view_controller_set_filter(a0, a1); }
+  public void urnet_sidecar_standing_approvals_view_controller_set_query(long a0, String a1) { part13.urnet_sidecar_standing_approvals_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_standing_approvals_view_controller_start(long a0) { part13.urnet_sidecar_standing_approvals_view_controller_start(a0); }
+  public void urnet_sidecar_standing_approvals_view_controller_stop(long a0) { part13.urnet_sidecar_standing_approvals_view_controller_stop(a0); }
+  public long urnet_sidecar_storage_add_bar_listener(long a0, Raw.urnet_sidecar_storage_bar_cb a1, Pointer a2) { return part13.urnet_sidecar_storage_add_bar_listener(a0, a1, a2); }
+  public long urnet_sidecar_storage_add_listener(long a0, Raw.urnet_sidecar_storage_cb a1, Pointer a2) { return part13.urnet_sidecar_storage_add_listener(a0, a1, a2); }
+  public Pointer urnet_sidecar_storage_bar(long a0) { return part13.urnet_sidecar_storage_bar(a0); }
+  public void urnet_sidecar_storage_can_set_up_mail_store(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part13.urnet_sidecar_storage_can_set_up_mail_store(a0, a1, a2); }
+  public void urnet_sidecar_storage_export(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part13.urnet_sidecar_storage_export(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_get_mail_store_receiver(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part13.urnet_sidecar_storage_get_mail_store_receiver(a0, a1, a2); }
+  public void urnet_sidecar_storage_import(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part13.urnet_sidecar_storage_import(a0, a1, a2, a3); }
+  public long urnet_sidecar_storage_migrations(long a0) { return part13.urnet_sidecar_storage_migrations(a0); }
+  public long urnet_sidecar_storage_pairings(long a0) { return part13.urnet_sidecar_storage_pairings(a0); }
+  public void urnet_sidecar_storage_refresh(long a0) { part13.urnet_sidecar_storage_refresh(a0); }
+  public void urnet_sidecar_storage_set_backup(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part13.urnet_sidecar_storage_set_backup(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_set_cache_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part13.urnet_sidecar_storage_set_cache_cap(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_set_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part13.urnet_sidecar_storage_set_cap(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part13.urnet_sidecar_storage_set_mail_store_receiver(a0, a1, a2, a3); }
+  public void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part13.urnet_sidecar_storage_set_store_indexer(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sidecar_storage_state(long a0) { return part13.urnet_sidecar_storage_state(a0); }
+  public void urnet_sidecar_storage_status(long a0, Raw.urnet_sidecar_storage_status_cb a1, Pointer a2) { part13.urnet_sidecar_storage_status(a0, a1, a2); }
+  public long urnet_sidecar_storage_move_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_move_view_cb a1, Pointer a2) { return part13.urnet_sidecar_storage_move_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_storage_move_view_controller_answer(long a0, long a1, String a2) { part13.urnet_sidecar_storage_move_view_controller_answer(a0, a1, a2); }
+  public void urnet_sidecar_storage_move_view_controller_answer_removed_device(long a0, String a1, byte a2) { part13.urnet_sidecar_storage_move_view_controller_answer_removed_device(a0, a1, a2); }
+  public void urnet_sidecar_storage_move_view_controller_choose(long a0, String a1) { part13.urnet_sidecar_storage_move_view_controller_choose(a0, a1); }
+  public void urnet_sidecar_storage_move_view_controller_close(long a0) { part13.urnet_sidecar_storage_move_view_controller_close(a0); }
+  public void urnet_sidecar_storage_move_view_controller_dismiss_notice(long a0) { part13.urnet_sidecar_storage_move_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_storage_move_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_storage_move_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_storage_move_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_storage_move_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_storage_move_view_controller_go_on_without(long a0, long a1) { part13.urnet_sidecar_storage_move_view_controller_go_on_without(a0, a1); }
+  public void urnet_sidecar_storage_move_view_controller_load_newer(long a0) { part13.urnet_sidecar_storage_move_view_controller_load_newer(a0); }
+  public void urnet_sidecar_storage_move_view_controller_load_older(long a0) { part13.urnet_sidecar_storage_move_view_controller_load_older(a0); }
+  public void urnet_sidecar_storage_move_view_controller_look_for_pro(long a0) { part13.urnet_sidecar_storage_move_view_controller_look_for_pro(a0); }
+  public void urnet_sidecar_storage_move_view_controller_look_for_team(long a0) { part13.urnet_sidecar_storage_move_view_controller_look_for_team(a0); }
+  public void urnet_sidecar_storage_move_view_controller_pause(long a0, String a1) { part13.urnet_sidecar_storage_move_view_controller_pause(a0, a1); }
+  public void urnet_sidecar_storage_move_view_controller_pause_session(long a0, String a1) { part13.urnet_sidecar_storage_move_view_controller_pause_session(a0, a1); }
+  public void urnet_sidecar_storage_move_view_controller_refresh(long a0) { part13.urnet_sidecar_storage_move_view_controller_refresh(a0); }
+  public void urnet_sidecar_storage_move_view_controller_resume(long a0, String a1) { part13.urnet_sidecar_storage_move_view_controller_resume(a0, a1); }
+  public void urnet_sidecar_storage_move_view_controller_start(long a0) { part13.urnet_sidecar_storage_move_view_controller_start(a0); }
+  public void urnet_sidecar_storage_move_view_controller_start_move(long a0, long a1, String a2) { part13.urnet_sidecar_storage_move_view_controller_start_move(a0, a1, a2); }
+  public void urnet_sidecar_storage_move_view_controller_stop(long a0) { part13.urnet_sidecar_storage_move_view_controller_stop(a0); }
+  public void urnet_sidecar_storage_move_view_controller_use_mobile_data(long a0, String a1) { part13.urnet_sidecar_storage_move_view_controller_use_mobile_data(a0, a1); }
+  public long urnet_sidecar_storage_pairing_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_pairing_view_cb a1, Pointer a2) { return part13.urnet_sidecar_storage_pairing_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_storage_pairing_view_controller_close(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_close(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_close_number(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_close_number(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_compare(long a0, String a1) { part13.urnet_sidecar_storage_pairing_view_controller_compare(a0, a1); }
+  public void urnet_sidecar_storage_pairing_view_controller_confirm(long a0, long a1, byte a2) { part13.urnet_sidecar_storage_pairing_view_controller_confirm(a0, a1, a2); }
+  public void urnet_sidecar_storage_pairing_view_controller_dismiss_notice(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_storage_pairing_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_storage_pairing_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_storage_pairing_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_storage_pairing_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_storage_pairing_view_controller_load_newer(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_load_newer(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_load_older(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_load_older(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_offer(long a0, String a1) { part13.urnet_sidecar_storage_pairing_view_controller_offer(a0, a1); }
+  public void urnet_sidecar_storage_pairing_view_controller_open_pairing(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_open_pairing(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_refresh(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_refresh(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_start(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_start(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_stop(long a0) { part13.urnet_sidecar_storage_pairing_view_controller_stop(a0); }
+  public void urnet_sidecar_storage_pairing_view_controller_unpair(long a0, String a1) { part13.urnet_sidecar_storage_pairing_view_controller_unpair(a0, a1); }
+  public long urnet_sidecar_storage_restore_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_restore_view_cb a1, Pointer a2) { return part13.urnet_sidecar_storage_restore_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_storage_restore_view_controller_cancel(long a0) { part13.urnet_sidecar_storage_restore_view_controller_cancel(a0); }
+  public void urnet_sidecar_storage_restore_view_controller_check(long a0, String a1) { part13.urnet_sidecar_storage_restore_view_controller_check(a0, a1); }
+  public void urnet_sidecar_storage_restore_view_controller_close(long a0) { part13.urnet_sidecar_storage_restore_view_controller_close(a0); }
+  public Pointer urnet_sidecar_storage_restore_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_storage_restore_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_storage_restore_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_storage_restore_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_storage_restore_view_controller_give_up(long a0) { part13.urnet_sidecar_storage_restore_view_controller_give_up(a0); }
+  public byte urnet_sidecar_storage_restore_view_controller_go_on(long a0, String a1) { return part13.urnet_sidecar_storage_restore_view_controller_go_on(a0, a1); }
+  public void urnet_sidecar_storage_restore_view_controller_refresh(long a0) { part13.urnet_sidecar_storage_restore_view_controller_refresh(a0); }
+  public byte urnet_sidecar_storage_restore_view_controller_restore(long a0, String a1) { return part13.urnet_sidecar_storage_restore_view_controller_restore(a0, a1); }
+  public void urnet_sidecar_storage_restore_view_controller_start(long a0) { part13.urnet_sidecar_storage_restore_view_controller_start(a0); }
+  public void urnet_sidecar_storage_restore_view_controller_stop(long a0) { part13.urnet_sidecar_storage_restore_view_controller_stop(a0); }
+  public long urnet_sidecar_storage_view_controller_add_listener(long a0, Raw.urnet_sidecar_storage_view_cb a1, Pointer a2) { return part13.urnet_sidecar_storage_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_storage_view_controller_close(long a0) { part13.urnet_sidecar_storage_view_controller_close(a0); }
+  public void urnet_sidecar_storage_view_controller_dismiss_notice(long a0) { part13.urnet_sidecar_storage_view_controller_dismiss_notice(a0); }
+  public void urnet_sidecar_storage_view_controller_dismiss_repository_answer(long a0) { part13.urnet_sidecar_storage_view_controller_dismiss_repository_answer(a0); }
+  public Pointer urnet_sidecar_storage_view_controller_get_cap_effect(long a0, long a1) { return part13.urnet_sidecar_storage_view_controller_get_cap_effect(a0, a1); }
+  public Pointer urnet_sidecar_storage_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_storage_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_storage_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_storage_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_storage_view_controller_make_repository(long a0, String a1, byte a2) { part13.urnet_sidecar_storage_view_controller_make_repository(a0, a1, a2); }
+  public void urnet_sidecar_storage_view_controller_refresh(long a0) { part13.urnet_sidecar_storage_view_controller_refresh(a0); }
+  public void urnet_sidecar_storage_view_controller_resume_export(long a0) { part13.urnet_sidecar_storage_view_controller_resume_export(a0); }
+  public void urnet_sidecar_storage_view_controller_save_cap(long a0, String a1, long a2) { part13.urnet_sidecar_storage_view_controller_save_cap(a0, a1, a2); }
+  public void urnet_sidecar_storage_view_controller_set_backup_on(long a0, byte a1) { part13.urnet_sidecar_storage_view_controller_set_backup_on(a0, a1); }
+  public void urnet_sidecar_storage_view_controller_start(long a0) { part13.urnet_sidecar_storage_view_controller_start(a0); }
+  public void urnet_sidecar_storage_view_controller_start_export(long a0, String a1) { part13.urnet_sidecar_storage_view_controller_start_export(a0, a1); }
+  public void urnet_sidecar_storage_view_controller_stop(long a0) { part13.urnet_sidecar_storage_view_controller_stop(a0); }
+  public long urnet_sidecar_support_add_listener(long a0, Raw.urnet_sidecar_support_cb a1, Pointer a2, PointerByReference a3) { return part13.urnet_sidecar_support_add_listener(a0, a1, a2, a3); }
+  public long urnet_sidecar_support_add_notification_listener(long a0, Raw.urnet_sidecar_support_notification_cb a1, Pointer a2, PointerByReference a3) { return part13.urnet_sidecar_support_add_notification_listener(a0, a1, a2, a3); }
+  public long urnet_sidecar_support_add_state_listener(long a0, Raw.urnet_sidecar_support_state_cb a1, Pointer a2, PointerByReference a3) { return part13.urnet_sidecar_support_add_state_listener(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_support_conversation(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_conversation(a0, a1, a2); }
+  public byte urnet_sidecar_support_delete(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_delete(a0, a1, a2); }
+  public byte urnet_sidecar_support_discard(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_discard(a0, a1, a2); }
+  public Pointer urnet_sidecar_support_erase_record(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_erase_record(a0, a1, a2); }
+  public Pointer urnet_sidecar_support_erase_record_progress(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_erase_record_progress(a0, a1, a2); }
+  public Pointer urnet_sidecar_support_logs(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_logs(a0, a1, a2); }
+  public byte urnet_sidecar_support_mark_read(long a0, String a1, long a2, PointerByReference a3) { return part13.urnet_sidecar_support_mark_read(a0, a1, a2, a3); }
+  public long urnet_sidecar_support_new_message(long a0) { return part13.urnet_sidecar_support_new_message(a0); }
+  public Pointer urnet_sidecar_support_resend(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_resend(a0, a1, a2); }
+  public Pointer urnet_sidecar_support_send(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_send(a0, a1, a2); }
+  public byte urnet_sidecar_support_set_settings(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_support_set_settings(a0, a1, a2); }
+  public Pointer urnet_sidecar_support_settings(long a0, PointerByReference a1) { return part13.urnet_sidecar_support_settings(a0, a1); }
+  public Pointer urnet_sidecar_support_state(long a0, PointerByReference a1) { return part13.urnet_sidecar_support_state(a0, a1); }
+  public long urnet_sidecar_support_unread(long a0, PointerByReference a1) { return part13.urnet_sidecar_support_unread(a0, a1); }
+  public void urnet_sidecar_support_wake(long a0, Raw.urnet_sidecar_result_cb a1, Pointer a2) { part13.urnet_sidecar_support_wake(a0, a1, a2); }
+  public long urnet_sidecar_support_form_view_controller_add_listener(long a0, Raw.urnet_sidecar_support_form_view_cb a1, Pointer a2) { return part13.urnet_sidecar_support_form_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_support_form_view_controller_close(long a0) { part13.urnet_sidecar_support_form_view_controller_close(a0); }
   public Pointer urnet_sidecar_support_form_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_support_form_view_controller_get_snapshot(a0); }
   public Pointer urnet_sidecar_support_form_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_support_form_view_controller_get_snapshot_since(a0, a1); }
   public void urnet_sidecar_support_form_view_controller_restore(long a0, String a1) { part13.urnet_sidecar_support_form_view_controller_restore(a0, a1); }
@@ -9119,12 +9383,14 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_team_remove_audit_webhook(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_remove_audit_webhook(a0, a1, a2); }
   public Pointer urnet_sidecar_team_remove_domain(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_remove_domain(a0, a1, a2); }
   public Pointer urnet_sidecar_team_remove_member(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_remove_member(a0, a1, a2); }
+  public Pointer urnet_sidecar_team_restore_member(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_restore_member(a0, a1, a2); }
   public Pointer urnet_sidecar_team_revoke_auth_key(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_revoke_auth_key(a0, a1, a2); }
   public Pointer urnet_sidecar_team_revoke_oauth_client(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_revoke_oauth_client(a0, a1, a2); }
   public Pointer urnet_sidecar_team_scim_changes(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_scim_changes(a0, a1, a2); }
   public void urnet_sidecar_team_set_api(long a0, long a1) { part13.urnet_sidecar_team_set_api(a0, a1); }
   public Pointer urnet_sidecar_team_set_scim_token(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_set_scim_token(a0, a1, a2); }
   public Pointer urnet_sidecar_team_state(long a0, PointerByReference a1) { return part13.urnet_sidecar_team_state(a0, a1); }
+  public Pointer urnet_sidecar_team_suspend_member(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_suspend_member(a0, a1, a2); }
   public Pointer urnet_sidecar_team_switch_network(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_switch_network(a0, a1, a2); }
   public Pointer urnet_sidecar_team_verify_domain(long a0, String a1, PointerByReference a2) { return part13.urnet_sidecar_team_verify_domain(a0, a1, a2); }
   public long urnet_sidecar_team_add_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_add_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_add_view_controller_add_listener(a0, a1, a2); }
@@ -9206,120 +9472,153 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_team_group_view_controller_drop_departed(long a0, long a1) { part13.urnet_sidecar_team_group_view_controller_drop_departed(a0, a1); }
   public Pointer urnet_sidecar_team_group_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_team_group_view_controller_get_snapshot(a0); }
   public Pointer urnet_sidecar_team_group_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_team_group_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_team_group_view_controller_load_older(long a0) { part13.urnet_sidecar_team_group_view_controller_load_older(a0); }
-  public void urnet_sidecar_team_group_view_controller_refresh(long a0) { part13.urnet_sidecar_team_group_view_controller_refresh(a0); }
-  public void urnet_sidecar_team_group_view_controller_remove_check(long a0, long a1, String a2) { part13.urnet_sidecar_team_group_view_controller_remove_check(a0, a1, a2); }
-  public void urnet_sidecar_team_group_view_controller_remove_person(long a0, String a1) { part13.urnet_sidecar_team_group_view_controller_remove_person(a0, a1); }
-  public void urnet_sidecar_team_group_view_controller_review(long a0) { part13.urnet_sidecar_team_group_view_controller_review(a0); }
-  public void urnet_sidecar_team_group_view_controller_set_change_understood(long a0, long a1, byte a2) { part13.urnet_sidecar_team_group_view_controller_set_change_understood(a0, a1, a2); }
-  public void urnet_sidecar_team_group_view_controller_set_choices(long a0, String a1) { part13.urnet_sidecar_team_group_view_controller_set_choices(a0, a1); }
-  public void urnet_sidecar_team_group_view_controller_set_query(long a0, String a1) { part13.urnet_sidecar_team_group_view_controller_set_query(a0, a1); }
-  public void urnet_sidecar_team_group_view_controller_start(long a0) { part13.urnet_sidecar_team_group_view_controller_start(a0); }
-  public void urnet_sidecar_team_group_view_controller_stop(long a0) { part13.urnet_sidecar_team_group_view_controller_stop(a0); }
-  public void urnet_sidecar_team_group_view_controller_undo_person(long a0, String a1) { part13.urnet_sidecar_team_group_view_controller_undo_person(a0, a1); }
-  public long urnet_sidecar_team_join_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_join_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_join_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_team_join_view_controller_close(long a0) { part13.urnet_sidecar_team_join_view_controller_close(a0); }
-  public Pointer urnet_sidecar_team_join_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_team_join_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_team_join_view_controller_join(long a0, String a1) { part13.urnet_sidecar_team_join_view_controller_join(a0, a1); }
-  public void urnet_sidecar_team_join_view_controller_open_team(long a0) { part13.urnet_sidecar_team_join_view_controller_open_team(a0); }
-  public void urnet_sidecar_team_join_view_controller_refresh(long a0) { part13.urnet_sidecar_team_join_view_controller_refresh(a0); }
-  public void urnet_sidecar_team_join_view_controller_set_invite(long a0, String a1) { part13.urnet_sidecar_team_join_view_controller_set_invite(a0, a1); }
-  public void urnet_sidecar_team_join_view_controller_start(long a0) { part13.urnet_sidecar_team_join_view_controller_start(a0); }
-  public void urnet_sidecar_team_join_view_controller_stay_here(long a0) { part13.urnet_sidecar_team_join_view_controller_stay_here(a0); }
-  public void urnet_sidecar_team_join_view_controller_stop(long a0) { part13.urnet_sidecar_team_join_view_controller_stop(a0); }
-  public long urnet_sidecar_team_people_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_people_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_people_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_team_people_view_controller_cancel_removal(long a0, long a1) { part13.urnet_sidecar_team_people_view_controller_cancel_removal(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_cancel_role_change(long a0, long a1) { part13.urnet_sidecar_team_people_view_controller_cancel_role_change(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_choose_role(long a0, long a1, String a2) { part13.urnet_sidecar_team_people_view_controller_choose_role(a0, a1, a2); }
-  public void urnet_sidecar_team_people_view_controller_close(long a0) { part13.urnet_sidecar_team_people_view_controller_close(a0); }
-  public void urnet_sidecar_team_people_view_controller_close_person(long a0) { part13.urnet_sidecar_team_people_view_controller_close_person(a0); }
-  public void urnet_sidecar_team_people_view_controller_confirm_removal(long a0, long a1) { part13.urnet_sidecar_team_people_view_controller_confirm_removal(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_confirm_role_change(long a0, long a1) { part13.urnet_sidecar_team_people_view_controller_confirm_role_change(a0, a1); }
-  public Pointer urnet_sidecar_team_people_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_team_people_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_team_people_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_team_people_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_load_newer(long a0) { part13.urnet_sidecar_team_people_view_controller_load_newer(a0); }
-  public void urnet_sidecar_team_people_view_controller_load_older(long a0) { part13.urnet_sidecar_team_people_view_controller_load_older(a0); }
-  public void urnet_sidecar_team_people_view_controller_open_person(long a0, String a1) { part13.urnet_sidecar_team_people_view_controller_open_person(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_open_removal(long a0, String a1) { part13.urnet_sidecar_team_people_view_controller_open_removal(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_open_role_change(long a0, String a1) { part13.urnet_sidecar_team_people_view_controller_open_role_change(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_refresh(long a0) { part13.urnet_sidecar_team_people_view_controller_refresh(a0); }
-  public void urnet_sidecar_team_people_view_controller_set_at_newest(long a0, byte a1) { part13.urnet_sidecar_team_people_view_controller_set_at_newest(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_set_query(long a0, String a1) { part13.urnet_sidecar_team_people_view_controller_set_query(a0, a1); }
-  public void urnet_sidecar_team_people_view_controller_start(long a0) { part13.urnet_sidecar_team_people_view_controller_start(a0); }
-  public void urnet_sidecar_team_people_view_controller_stop(long a0) { part13.urnet_sidecar_team_people_view_controller_stop(a0); }
-  public long urnet_sidecar_team_plan_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_plan_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_plan_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_team_plan_view_controller_ask_seats(long a0, long a1) { part13.urnet_sidecar_team_plan_view_controller_ask_seats(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_cancel_purchase(long a0) { part13.urnet_sidecar_team_plan_view_controller_cancel_purchase(a0); }
-  public void urnet_sidecar_team_plan_view_controller_cancel_seats(long a0) { part13.urnet_sidecar_team_plan_view_controller_cancel_seats(a0); }
-  public void urnet_sidecar_team_plan_view_controller_choose_term(long a0, String a1) { part13.urnet_sidecar_team_plan_view_controller_choose_term(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_close(long a0) { part13.urnet_sidecar_team_plan_view_controller_close(a0); }
-  public void urnet_sidecar_team_plan_view_controller_confirm_seats(long a0, String a1) { part13.urnet_sidecar_team_plan_view_controller_confirm_seats(a0, a1); }
-  public Pointer urnet_sidecar_team_plan_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_team_plan_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_team_plan_view_controller_handoff_done(long a0, long a1, String a2, String a3) { part13.urnet_sidecar_team_plan_view_controller_handoff_done(a0, a1, a2, a3); }
-  public void urnet_sidecar_team_plan_view_controller_manage_renewal(long a0, String a1) { part13.urnet_sidecar_team_plan_view_controller_manage_renewal(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_pay_again(long a0, long a1) { part13.urnet_sidecar_team_plan_view_controller_pay_again(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_proceed(long a0, String a1) { part13.urnet_sidecar_team_plan_view_controller_proceed(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_refresh(long a0) { part13.urnet_sidecar_team_plan_view_controller_refresh(a0); }
-  public void urnet_sidecar_team_plan_view_controller_report_purchase(long a0, long a1, String a2, String a3, String a4, String a5) { part13.urnet_sidecar_team_plan_view_controller_report_purchase(a0, a1, a2, a3, a4, a5); }
-  public void urnet_sidecar_team_plan_view_controller_set_build(long a0, String a1, byte a2) { part13.urnet_sidecar_team_plan_view_controller_set_build(a0, a1, a2); }
-  public void urnet_sidecar_team_plan_view_controller_set_guest(long a0, String a1) { part13.urnet_sidecar_team_plan_view_controller_set_guest(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_set_seats(long a0, long a1) { part13.urnet_sidecar_team_plan_view_controller_set_seats(a0, a1); }
-  public void urnet_sidecar_team_plan_view_controller_start(long a0) { part13.urnet_sidecar_team_plan_view_controller_start(a0); }
-  public void urnet_sidecar_team_plan_view_controller_stop(long a0) { part13.urnet_sidecar_team_plan_view_controller_stop(a0); }
-  public void urnet_sidecar_team_plan_view_controller_store_product(long a0, long a1, String a2, String a3) { part13.urnet_sidecar_team_plan_view_controller_store_product(a0, a1, a2, a3); }
-  public byte urnet_sidecar_team_plan_view_controller_take_handoff(long a0, long a1) { return part13.urnet_sidecar_team_plan_view_controller_take_handoff(a0, a1); }
-  public long urnet_sidecar_team_role_edit_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_role_edit_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_role_edit_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_team_role_edit_view_controller_cancel_rights_change(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_cancel_rights_change(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_cancel_turn_on(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_cancel_turn_on(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_close(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_close(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_close_change(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_close_change(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_confirm_change(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_confirm_change(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_confirm_rights_change(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_confirm_rights_change(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_confirm_turn_on(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_confirm_turn_on(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_discard_draft(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_discard_draft(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_drop_departed(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_drop_departed(a0, a1); }
-  public Pointer urnet_sidecar_team_role_edit_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_team_role_edit_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_leave_role(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_leave_role(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_new_role(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_new_role(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_open_rights_change(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_open_rights_change(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_open_role(long a0, String a1) { part13.urnet_sidecar_team_role_edit_view_controller_open_role(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_open_turn_on(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_open_turn_on(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_refresh(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_refresh(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_remove_check(long a0, long a1, String a2) { part13.urnet_sidecar_team_role_edit_view_controller_remove_check(a0, a1, a2); }
-  public void urnet_sidecar_team_role_edit_view_controller_remove_role(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_remove_role(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_restore_role(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_restore_role(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_review(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_review(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_change_understood(long a0, long a1, byte a2) { part13.urnet_sidecar_team_role_edit_view_controller_set_change_understood(a0, a1, a2); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_for_devices(long a0, byte a1) { part13.urnet_sidecar_team_role_edit_view_controller_set_for_devices(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_for_people(long a0, byte a1) { part13.urnet_sidecar_team_role_edit_view_controller_set_for_people(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_name(long a0, String a1) { part13.urnet_sidecar_team_role_edit_view_controller_set_name(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_range_size(long a0, long a1) { part13.urnet_sidecar_team_role_edit_view_controller_set_range_size(a0, a1); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_right(long a0, String a1, byte a2) { part13.urnet_sidecar_team_role_edit_view_controller_set_right(a0, a1, a2); }
-  public void urnet_sidecar_team_role_edit_view_controller_set_right_holder(long a0, String a1, byte a2) { part13.urnet_sidecar_team_role_edit_view_controller_set_right_holder(a0, a1, a2); }
-  public void urnet_sidecar_team_role_edit_view_controller_start(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_start(a0); }
-  public void urnet_sidecar_team_role_edit_view_controller_stop(long a0) { part13.urnet_sidecar_team_role_edit_view_controller_stop(a0); }
-  public long urnet_sidecar_team_roles_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_roles_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_roles_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_team_roles_view_controller_close(long a0) { part13.urnet_sidecar_team_roles_view_controller_close(a0); }
-  public void urnet_sidecar_team_roles_view_controller_close_change(long a0, long a1) { part13.urnet_sidecar_team_roles_view_controller_close_change(a0, a1); }
-  public void urnet_sidecar_team_roles_view_controller_close_role(long a0) { part13.urnet_sidecar_team_roles_view_controller_close_role(a0); }
-  public void urnet_sidecar_team_roles_view_controller_confirm_change(long a0, long a1) { part13.urnet_sidecar_team_roles_view_controller_confirm_change(a0, a1); }
-  public void urnet_sidecar_team_roles_view_controller_discard_draft(long a0) { part13.urnet_sidecar_team_roles_view_controller_discard_draft(a0); }
-  public void urnet_sidecar_team_roles_view_controller_drop_departed(long a0, long a1) { part13.urnet_sidecar_team_roles_view_controller_drop_departed(a0, a1); }
-  public Pointer urnet_sidecar_team_roles_view_controller_get_snapshot(long a0) { return part13.urnet_sidecar_team_roles_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_team_roles_view_controller_get_snapshot_since(long a0, long a1) { return part13.urnet_sidecar_team_roles_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_team_roles_view_controller_load_older(long a0) { part13.urnet_sidecar_team_roles_view_controller_load_older(a0); }
-  public void urnet_sidecar_team_roles_view_controller_load_older_holders(long a0) { part13.urnet_sidecar_team_roles_view_controller_load_older_holders(a0); }
-  public void urnet_sidecar_team_roles_view_controller_open_role(long a0, String a1) { part13.urnet_sidecar_team_roles_view_controller_open_role(a0, a1); }
-  public void urnet_sidecar_team_roles_view_controller_refresh(long a0) { part13.urnet_sidecar_team_roles_view_controller_refresh(a0); }
-  public void urnet_sidecar_team_roles_view_controller_remove_check(long a0, long a1, String a2) { part13.urnet_sidecar_team_roles_view_controller_remove_check(a0, a1, a2); }
-  public void urnet_sidecar_team_roles_view_controller_review(long a0) { part13.urnet_sidecar_team_roles_view_controller_review(a0); }
-  public void urnet_sidecar_team_roles_view_controller_set_change_understood(long a0, long a1, byte a2) { part13.urnet_sidecar_team_roles_view_controller_set_change_understood(a0, a1, a2); }
-  public void urnet_sidecar_team_roles_view_controller_set_holder_query(long a0, String a1) { part13.urnet_sidecar_team_roles_view_controller_set_holder_query(a0, a1); }
-  public void urnet_sidecar_team_roles_view_controller_set_query(long a0, String a1) { part13.urnet_sidecar_team_roles_view_controller_set_query(a0, a1); }
-  public void urnet_sidecar_team_roles_view_controller_start(long a0) { part13.urnet_sidecar_team_roles_view_controller_start(a0); }
-  public void urnet_sidecar_team_roles_view_controller_stop(long a0) { part13.urnet_sidecar_team_roles_view_controller_stop(a0); }
-  public long urnet_sidecar_team_rules_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_rules_view_cb a1, Pointer a2) { return part13.urnet_sidecar_team_rules_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_team_rules_view_controller_add_rule(long a0, String a1) { part13.urnet_sidecar_team_rules_view_controller_add_rule(a0, a1); }
+  public void urnet_sidecar_team_group_view_controller_load_older(long a0) { part14.urnet_sidecar_team_group_view_controller_load_older(a0); }
+  public void urnet_sidecar_team_group_view_controller_refresh(long a0) { part14.urnet_sidecar_team_group_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_group_view_controller_remove_check(long a0, long a1, String a2) { part14.urnet_sidecar_team_group_view_controller_remove_check(a0, a1, a2); }
+  public void urnet_sidecar_team_group_view_controller_remove_person(long a0, String a1) { part14.urnet_sidecar_team_group_view_controller_remove_person(a0, a1); }
+  public void urnet_sidecar_team_group_view_controller_review(long a0) { part14.urnet_sidecar_team_group_view_controller_review(a0); }
+  public void urnet_sidecar_team_group_view_controller_set_change_understood(long a0, long a1, byte a2) { part14.urnet_sidecar_team_group_view_controller_set_change_understood(a0, a1, a2); }
+  public void urnet_sidecar_team_group_view_controller_set_choices(long a0, String a1) { part14.urnet_sidecar_team_group_view_controller_set_choices(a0, a1); }
+  public void urnet_sidecar_team_group_view_controller_set_query(long a0, String a1) { part14.urnet_sidecar_team_group_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_team_group_view_controller_start(long a0) { part14.urnet_sidecar_team_group_view_controller_start(a0); }
+  public void urnet_sidecar_team_group_view_controller_stop(long a0) { part14.urnet_sidecar_team_group_view_controller_stop(a0); }
+  public void urnet_sidecar_team_group_view_controller_undo_person(long a0, String a1) { part14.urnet_sidecar_team_group_view_controller_undo_person(a0, a1); }
+  public long urnet_sidecar_team_join_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_join_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_join_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_join_view_controller_close(long a0) { part14.urnet_sidecar_team_join_view_controller_close(a0); }
+  public Pointer urnet_sidecar_team_join_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_join_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_team_join_view_controller_join(long a0, String a1) { part14.urnet_sidecar_team_join_view_controller_join(a0, a1); }
+  public void urnet_sidecar_team_join_view_controller_open_team(long a0) { part14.urnet_sidecar_team_join_view_controller_open_team(a0); }
+  public void urnet_sidecar_team_join_view_controller_refresh(long a0) { part14.urnet_sidecar_team_join_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_join_view_controller_set_invite(long a0, String a1) { part14.urnet_sidecar_team_join_view_controller_set_invite(a0, a1); }
+  public void urnet_sidecar_team_join_view_controller_start(long a0) { part14.urnet_sidecar_team_join_view_controller_start(a0); }
+  public void urnet_sidecar_team_join_view_controller_stay_here(long a0) { part14.urnet_sidecar_team_join_view_controller_stay_here(a0); }
+  public void urnet_sidecar_team_join_view_controller_stop(long a0) { part14.urnet_sidecar_team_join_view_controller_stop(a0); }
+  public long urnet_sidecar_team_leave_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_leave_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_leave_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_leave_view_controller_close(long a0) { part14.urnet_sidecar_team_leave_view_controller_close(a0); }
+  public void urnet_sidecar_team_leave_view_controller_confirm(long a0, long a1, Raw.urnet_sidecar_team_left_cb a2, Pointer a3) { part14.urnet_sidecar_team_leave_view_controller_confirm(a0, a1, a2, a3); }
+  public Pointer urnet_sidecar_team_leave_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_leave_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_team_leave_view_controller_get_snapshot_since(long a0, long a1) { return part14.urnet_sidecar_team_leave_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_team_leave_view_controller_retry(long a0) { part14.urnet_sidecar_team_leave_view_controller_retry(a0); }
+  public void urnet_sidecar_team_leave_view_controller_start(long a0) { part14.urnet_sidecar_team_leave_view_controller_start(a0); }
+  public void urnet_sidecar_team_leave_view_controller_stop(long a0) { part14.urnet_sidecar_team_leave_view_controller_stop(a0); }
+  public long urnet_sidecar_team_people_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_people_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_people_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_people_view_controller_cancel_removal(long a0, long a1) { part14.urnet_sidecar_team_people_view_controller_cancel_removal(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_cancel_role_change(long a0, long a1) { part14.urnet_sidecar_team_people_view_controller_cancel_role_change(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_choose_role(long a0, long a1, String a2) { part14.urnet_sidecar_team_people_view_controller_choose_role(a0, a1, a2); }
+  public void urnet_sidecar_team_people_view_controller_close(long a0) { part14.urnet_sidecar_team_people_view_controller_close(a0); }
+  public void urnet_sidecar_team_people_view_controller_close_person(long a0) { part14.urnet_sidecar_team_people_view_controller_close_person(a0); }
+  public void urnet_sidecar_team_people_view_controller_close_suspension(long a0) { part14.urnet_sidecar_team_people_view_controller_close_suspension(a0); }
+  public void urnet_sidecar_team_people_view_controller_confirm_removal(long a0, long a1) { part14.urnet_sidecar_team_people_view_controller_confirm_removal(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_confirm_role_change(long a0, long a1) { part14.urnet_sidecar_team_people_view_controller_confirm_role_change(a0, a1); }
+  public Pointer urnet_sidecar_team_people_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_people_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_team_people_view_controller_get_snapshot_since(long a0, long a1) { return part14.urnet_sidecar_team_people_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_load_newer(long a0) { part14.urnet_sidecar_team_people_view_controller_load_newer(a0); }
+  public void urnet_sidecar_team_people_view_controller_load_older(long a0) { part14.urnet_sidecar_team_people_view_controller_load_older(a0); }
+  public void urnet_sidecar_team_people_view_controller_open_person(long a0, String a1) { part14.urnet_sidecar_team_people_view_controller_open_person(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_open_removal(long a0, String a1) { part14.urnet_sidecar_team_people_view_controller_open_removal(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_open_role_change(long a0, String a1) { part14.urnet_sidecar_team_people_view_controller_open_role_change(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_refresh(long a0) { part14.urnet_sidecar_team_people_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_people_view_controller_restore_person(long a0, String a1) { part14.urnet_sidecar_team_people_view_controller_restore_person(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_set_at_newest(long a0, byte a1) { part14.urnet_sidecar_team_people_view_controller_set_at_newest(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_set_query(long a0, String a1) { part14.urnet_sidecar_team_people_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_team_people_view_controller_start(long a0) { part14.urnet_sidecar_team_people_view_controller_start(a0); }
+  public void urnet_sidecar_team_people_view_controller_stop(long a0) { part14.urnet_sidecar_team_people_view_controller_stop(a0); }
+  public void urnet_sidecar_team_people_view_controller_suspend_person(long a0, String a1) { part14.urnet_sidecar_team_people_view_controller_suspend_person(a0, a1); }
+  public long urnet_sidecar_team_plan_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_plan_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_plan_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_plan_view_controller_ask_seats(long a0, long a1) { part14.urnet_sidecar_team_plan_view_controller_ask_seats(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_cancel_purchase(long a0) { part14.urnet_sidecar_team_plan_view_controller_cancel_purchase(a0); }
+  public void urnet_sidecar_team_plan_view_controller_cancel_seats(long a0) { part14.urnet_sidecar_team_plan_view_controller_cancel_seats(a0); }
+  public void urnet_sidecar_team_plan_view_controller_choose_term(long a0, String a1) { part14.urnet_sidecar_team_plan_view_controller_choose_term(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_close(long a0) { part14.urnet_sidecar_team_plan_view_controller_close(a0); }
+  public void urnet_sidecar_team_plan_view_controller_confirm_seats(long a0, String a1) { part14.urnet_sidecar_team_plan_view_controller_confirm_seats(a0, a1); }
+  public Pointer urnet_sidecar_team_plan_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_plan_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_team_plan_view_controller_handoff_done(long a0, long a1, String a2, String a3) { part14.urnet_sidecar_team_plan_view_controller_handoff_done(a0, a1, a2, a3); }
+  public void urnet_sidecar_team_plan_view_controller_manage_renewal(long a0, String a1) { part14.urnet_sidecar_team_plan_view_controller_manage_renewal(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_pay_again(long a0, long a1) { part14.urnet_sidecar_team_plan_view_controller_pay_again(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_proceed(long a0, String a1) { part14.urnet_sidecar_team_plan_view_controller_proceed(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_refresh(long a0) { part14.urnet_sidecar_team_plan_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_plan_view_controller_report_purchase(long a0, long a1, String a2, String a3, String a4, String a5) { part14.urnet_sidecar_team_plan_view_controller_report_purchase(a0, a1, a2, a3, a4, a5); }
+  public void urnet_sidecar_team_plan_view_controller_set_build(long a0, String a1, byte a2) { part14.urnet_sidecar_team_plan_view_controller_set_build(a0, a1, a2); }
+  public void urnet_sidecar_team_plan_view_controller_set_guest(long a0, String a1) { part14.urnet_sidecar_team_plan_view_controller_set_guest(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_set_seats(long a0, long a1) { part14.urnet_sidecar_team_plan_view_controller_set_seats(a0, a1); }
+  public void urnet_sidecar_team_plan_view_controller_start(long a0) { part14.urnet_sidecar_team_plan_view_controller_start(a0); }
+  public void urnet_sidecar_team_plan_view_controller_stop(long a0) { part14.urnet_sidecar_team_plan_view_controller_stop(a0); }
+  public void urnet_sidecar_team_plan_view_controller_store_product(long a0, long a1, String a2, String a3) { part14.urnet_sidecar_team_plan_view_controller_store_product(a0, a1, a2, a3); }
+  public byte urnet_sidecar_team_plan_view_controller_take_handoff(long a0, long a1) { return part14.urnet_sidecar_team_plan_view_controller_take_handoff(a0, a1); }
+  public long urnet_sidecar_team_projects_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_projects_cb a1, Pointer a2) { return part14.urnet_sidecar_team_projects_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_projects_view_controller_ask_end(long a0, String a1) { part14.urnet_sidecar_team_projects_view_controller_ask_end(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_cancel_end(long a0) { part14.urnet_sidecar_team_projects_view_controller_cancel_end(a0); }
+  public void urnet_sidecar_team_projects_view_controller_close(long a0) { part14.urnet_sidecar_team_projects_view_controller_close(a0); }
+  public void urnet_sidecar_team_projects_view_controller_close_ask(long a0) { part14.urnet_sidecar_team_projects_view_controller_close_ask(a0); }
+  public void urnet_sidecar_team_projects_view_controller_confirm_end(long a0, long a1) { part14.urnet_sidecar_team_projects_view_controller_confirm_end(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_dismiss_notice(long a0) { part14.urnet_sidecar_team_projects_view_controller_dismiss_notice(a0); }
+  public Pointer urnet_sidecar_team_projects_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_projects_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_team_projects_view_controller_load_more(long a0) { part14.urnet_sidecar_team_projects_view_controller_load_more(a0); }
+  public void urnet_sidecar_team_projects_view_controller_open_page(long a0, String a1, String a2) { part14.urnet_sidecar_team_projects_view_controller_open_page(a0, a1, a2); }
+  public void urnet_sidecar_team_projects_view_controller_refresh(long a0) { part14.urnet_sidecar_team_projects_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_projects_view_controller_send_ask(long a0, long a1) { part14.urnet_sidecar_team_projects_view_controller_send_ask(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_set_ask_access(long a0, long a1, String a2) { part14.urnet_sidecar_team_projects_view_controller_set_ask_access(a0, a1, a2); }
+  public void urnet_sidecar_team_projects_view_controller_set_ask_hours(long a0, long a1, long a2) { part14.urnet_sidecar_team_projects_view_controller_set_ask_hours(a0, a1, a2); }
+  public void urnet_sidecar_team_projects_view_controller_set_ask_reason(long a0, long a1, String a2) { part14.urnet_sidecar_team_projects_view_controller_set_ask_reason(a0, a1, a2); }
+  public void urnet_sidecar_team_projects_view_controller_set_member(long a0, String a1) { part14.urnet_sidecar_team_projects_view_controller_set_member(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_set_query(long a0, String a1) { part14.urnet_sidecar_team_projects_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_set_shown(long a0, byte a1) { part14.urnet_sidecar_team_projects_view_controller_set_shown(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_start(long a0) { part14.urnet_sidecar_team_projects_view_controller_start(a0); }
+  public void urnet_sidecar_team_projects_view_controller_start_ask(long a0, String a1) { part14.urnet_sidecar_team_projects_view_controller_start_ask(a0, a1); }
+  public void urnet_sidecar_team_projects_view_controller_stop(long a0) { part14.urnet_sidecar_team_projects_view_controller_stop(a0); }
+  public void urnet_sidecar_team_projects_view_controller_take_back(long a0, String a1) { part14.urnet_sidecar_team_projects_view_controller_take_back(a0, a1); }
+  public long urnet_sidecar_team_role_edit_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_role_edit_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_role_edit_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_role_edit_view_controller_cancel_rights_change(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_cancel_rights_change(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_cancel_turn_on(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_cancel_turn_on(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_close(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_close(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_close_change(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_close_change(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_confirm_change(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_confirm_change(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_confirm_rights_change(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_confirm_rights_change(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_confirm_turn_on(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_confirm_turn_on(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_discard_draft(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_discard_draft(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_drop_departed(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_drop_departed(a0, a1); }
+  public Pointer urnet_sidecar_team_role_edit_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_role_edit_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_leave_role(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_leave_role(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_new_role(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_new_role(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_open_rights_change(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_open_rights_change(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_open_role(long a0, String a1) { part14.urnet_sidecar_team_role_edit_view_controller_open_role(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_open_turn_on(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_open_turn_on(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_refresh(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_remove_check(long a0, long a1, String a2) { part14.urnet_sidecar_team_role_edit_view_controller_remove_check(a0, a1, a2); }
+  public void urnet_sidecar_team_role_edit_view_controller_remove_role(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_remove_role(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_restore_role(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_restore_role(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_review(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_review(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_change_understood(long a0, long a1, byte a2) { part14.urnet_sidecar_team_role_edit_view_controller_set_change_understood(a0, a1, a2); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_for_devices(long a0, byte a1) { part14.urnet_sidecar_team_role_edit_view_controller_set_for_devices(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_for_people(long a0, byte a1) { part14.urnet_sidecar_team_role_edit_view_controller_set_for_people(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_name(long a0, String a1) { part14.urnet_sidecar_team_role_edit_view_controller_set_name(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_range_size(long a0, long a1) { part14.urnet_sidecar_team_role_edit_view_controller_set_range_size(a0, a1); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_right(long a0, String a1, byte a2) { part14.urnet_sidecar_team_role_edit_view_controller_set_right(a0, a1, a2); }
+  public void urnet_sidecar_team_role_edit_view_controller_set_right_holder(long a0, String a1, byte a2) { part14.urnet_sidecar_team_role_edit_view_controller_set_right_holder(a0, a1, a2); }
+  public void urnet_sidecar_team_role_edit_view_controller_start(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_start(a0); }
+  public void urnet_sidecar_team_role_edit_view_controller_stop(long a0) { part14.urnet_sidecar_team_role_edit_view_controller_stop(a0); }
+  public long urnet_sidecar_team_roles_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_roles_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_roles_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_roles_view_controller_close(long a0) { part14.urnet_sidecar_team_roles_view_controller_close(a0); }
+  public void urnet_sidecar_team_roles_view_controller_close_change(long a0, long a1) { part14.urnet_sidecar_team_roles_view_controller_close_change(a0, a1); }
+  public void urnet_sidecar_team_roles_view_controller_close_role(long a0) { part14.urnet_sidecar_team_roles_view_controller_close_role(a0); }
+  public void urnet_sidecar_team_roles_view_controller_confirm_change(long a0, long a1) { part14.urnet_sidecar_team_roles_view_controller_confirm_change(a0, a1); }
+  public void urnet_sidecar_team_roles_view_controller_discard_draft(long a0) { part14.urnet_sidecar_team_roles_view_controller_discard_draft(a0); }
+  public void urnet_sidecar_team_roles_view_controller_drop_departed(long a0, long a1) { part14.urnet_sidecar_team_roles_view_controller_drop_departed(a0, a1); }
+  public Pointer urnet_sidecar_team_roles_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_team_roles_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_team_roles_view_controller_get_snapshot_since(long a0, long a1) { return part14.urnet_sidecar_team_roles_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_team_roles_view_controller_load_older(long a0) { part14.urnet_sidecar_team_roles_view_controller_load_older(a0); }
+  public void urnet_sidecar_team_roles_view_controller_load_older_holders(long a0) { part14.urnet_sidecar_team_roles_view_controller_load_older_holders(a0); }
+  public void urnet_sidecar_team_roles_view_controller_open_role(long a0, String a1) { part14.urnet_sidecar_team_roles_view_controller_open_role(a0, a1); }
+  public void urnet_sidecar_team_roles_view_controller_refresh(long a0) { part14.urnet_sidecar_team_roles_view_controller_refresh(a0); }
+  public void urnet_sidecar_team_roles_view_controller_remove_check(long a0, long a1, String a2) { part14.urnet_sidecar_team_roles_view_controller_remove_check(a0, a1, a2); }
+  public void urnet_sidecar_team_roles_view_controller_review(long a0) { part14.urnet_sidecar_team_roles_view_controller_review(a0); }
+  public void urnet_sidecar_team_roles_view_controller_set_change_understood(long a0, long a1, byte a2) { part14.urnet_sidecar_team_roles_view_controller_set_change_understood(a0, a1, a2); }
+  public void urnet_sidecar_team_roles_view_controller_set_holder_query(long a0, String a1) { part14.urnet_sidecar_team_roles_view_controller_set_holder_query(a0, a1); }
+  public void urnet_sidecar_team_roles_view_controller_set_query(long a0, String a1) { part14.urnet_sidecar_team_roles_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_team_roles_view_controller_start(long a0) { part14.urnet_sidecar_team_roles_view_controller_start(a0); }
+  public void urnet_sidecar_team_roles_view_controller_stop(long a0) { part14.urnet_sidecar_team_roles_view_controller_stop(a0); }
+  public long urnet_sidecar_team_rules_view_controller_add_listener(long a0, Raw.urnet_sidecar_team_rules_view_cb a1, Pointer a2) { return part14.urnet_sidecar_team_rules_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_team_rules_view_controller_add_rule(long a0, String a1) { part14.urnet_sidecar_team_rules_view_controller_add_rule(a0, a1); }
   public void urnet_sidecar_team_rules_view_controller_add_rule_part(long a0, String a1, String a2) { part14.urnet_sidecar_team_rules_view_controller_add_rule_part(a0, a1, a2); }
   public void urnet_sidecar_team_rules_view_controller_cancel_sign(long a0, long a1) { part14.urnet_sidecar_team_rules_view_controller_cancel_sign(a0, a1); }
   public void urnet_sidecar_team_rules_view_controller_check(long a0) { part14.urnet_sidecar_team_rules_view_controller_check(a0); }
@@ -9473,153 +9772,153 @@ public final class RawImpl implements Raw {
   public Pointer urnet_sidecar_tls_sign_in_set_sign_in(long a0, String a1, String a2, String a3, PointerByReference a4) { return part14.urnet_sidecar_tls_sign_in_set_sign_in(a0, a1, a2, a3, a4); }
   public Pointer urnet_sidecar_tls_sign_in_state(long a0, PointerByReference a1) { return part14.urnet_sidecar_tls_sign_in_state(a0, a1); }
   public long urnet_sidecar_tuning_view_controller_add_listener(long a0, Raw.urnet_sidecar_tuning_view_cb a1, Pointer a2) { return part14.urnet_sidecar_tuning_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_tuning_view_controller_close(long a0) { part14.urnet_sidecar_tuning_view_controller_close(a0); }
-  public Pointer urnet_sidecar_tuning_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_tuning_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_tuning_view_controller_get_snapshot_since(long a0, long a1) { return part14.urnet_sidecar_tuning_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_tuning_view_controller_load_older(long a0) { part14.urnet_sidecar_tuning_view_controller_load_older(a0); }
-  public void urnet_sidecar_tuning_view_controller_refresh(long a0) { part14.urnet_sidecar_tuning_view_controller_refresh(a0); }
-  public void urnet_sidecar_tuning_view_controller_set_device(long a0, String a1) { part14.urnet_sidecar_tuning_view_controller_set_device(a0, a1); }
-  public void urnet_sidecar_tuning_view_controller_set_query(long a0, String a1) { part14.urnet_sidecar_tuning_view_controller_set_query(a0, a1); }
-  public void urnet_sidecar_tuning_view_controller_start(long a0) { part14.urnet_sidecar_tuning_view_controller_start(a0); }
-  public void urnet_sidecar_tuning_view_controller_stop(long a0) { part14.urnet_sidecar_tuning_view_controller_stop(a0); }
-  public long urnet_sidecar_update_view_controller_add_listener(long a0, Raw.urnet_sidecar_update_change_cb a1, Pointer a2) { return part14.urnet_sidecar_update_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_update_view_controller_close(long a0) { part14.urnet_sidecar_update_view_controller_close(a0); }
-  public Pointer urnet_sidecar_update_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_update_view_controller_get_snapshot(a0); }
-  public Pointer urnet_sidecar_update_view_controller_get_snapshot_since(long a0, long a1) { return part14.urnet_sidecar_update_view_controller_get_snapshot_since(a0, a1); }
-  public void urnet_sidecar_update_view_controller_refresh(long a0) { part14.urnet_sidecar_update_view_controller_refresh(a0); }
-  public void urnet_sidecar_update_view_controller_start(long a0) { part14.urnet_sidecar_update_view_controller_start(a0); }
-  public void urnet_sidecar_update_view_controller_stop(long a0) { part14.urnet_sidecar_update_view_controller_stop(a0); }
-  public long urnet_sidecar_waiting_devices_view_controller_add_listener(long a0, Raw.urnet_sidecar_waiting_devices_view_cb a1, Pointer a2) { return part14.urnet_sidecar_waiting_devices_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_waiting_devices_view_controller_close(long a0) { part14.urnet_sidecar_waiting_devices_view_controller_close(a0); }
-  public Pointer urnet_sidecar_waiting_devices_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_waiting_devices_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_waiting_devices_view_controller_open(long a0, String a1) { part14.urnet_sidecar_waiting_devices_view_controller_open(a0, a1); }
-  public void urnet_sidecar_waiting_devices_view_controller_refresh(long a0) { part14.urnet_sidecar_waiting_devices_view_controller_refresh(a0); }
-  public void urnet_sidecar_waiting_devices_view_controller_shown(long a0) { part14.urnet_sidecar_waiting_devices_view_controller_shown(a0); }
-  public void urnet_sidecar_waiting_devices_view_controller_start(long a0) { part14.urnet_sidecar_waiting_devices_view_controller_start(a0); }
-  public void urnet_sidecar_waiting_devices_view_controller_stop(long a0) { part14.urnet_sidecar_waiting_devices_view_controller_stop(a0); }
-  public long urnet_sidecar_waiting_view_controller_add_listener(long a0, Raw.urnet_sidecar_waiting_view_cb a1, Pointer a2) { return part14.urnet_sidecar_waiting_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sidecar_waiting_view_controller_close(long a0) { part14.urnet_sidecar_waiting_view_controller_close(a0); }
-  public void urnet_sidecar_waiting_view_controller_enter_code(long a0, Pointer a1, int a2) { part14.urnet_sidecar_waiting_view_controller_enter_code(a0, a1, a2); }
-  public Pointer urnet_sidecar_waiting_view_controller_get_snapshot(long a0) { return part14.urnet_sidecar_waiting_view_controller_get_snapshot(a0); }
-  public void urnet_sidecar_waiting_view_controller_look_again(long a0) { part14.urnet_sidecar_waiting_view_controller_look_again(a0); }
-  public void urnet_sidecar_waiting_view_controller_set_offline(long a0, byte a1) { part14.urnet_sidecar_waiting_view_controller_set_offline(a0, a1); }
-  public void urnet_sidecar_waiting_view_controller_start(long a0) { part14.urnet_sidecar_waiting_view_controller_start(a0); }
-  public void urnet_sidecar_waiting_view_controller_stop(long a0) { part14.urnet_sidecar_waiting_view_controller_stop(a0); }
-  public void urnet_sn_fleet_claim_advance(long a0, Raw.urnet_sn_fleet_claim_cb a1, Pointer a2) { part14.urnet_sn_fleet_claim_advance(a0, a1, a2); }
-  public void urnet_sn_fleet_claim_leave(long a0, long a1, Raw.urnet_sn_fleet_device_leave_cb a2, Pointer a3) { part14.urnet_sn_fleet_claim_leave(a0, a1, a2, a3); }
-  public void urnet_sn_fleet_claim_refresh(long a0, Raw.urnet_sn_fleet_claim_cb a1, Pointer a2) { part14.urnet_sn_fleet_claim_refresh(a0, a1, a2); }
-  public void urnet_sn_fleet_claim_submit_wallet_authorization(long a0, String a1, Raw.urnet_sn_fleet_claim_cb a2, Pointer a3) { part14.urnet_sn_fleet_claim_submit_wallet_authorization(a0, a1, a2, a3); }
-  public void urnet_sn_fleet_claim_tap(long a0, Raw.urnet_sn_fleet_claim_cb a1, Pointer a2) { part14.urnet_sn_fleet_claim_tap(a0, a1, a2); }
-  public long urnet_sn_fleet_claim_view_controller_add_listener(long a0, Raw.urnet_sn_fleet_claim_listener_cb a1, Pointer a2) { return part14.urnet_sn_fleet_claim_view_controller_add_listener(a0, a1, a2); }
-  public void urnet_sn_fleet_claim_view_controller_check_now(long a0) { part14.urnet_sn_fleet_claim_view_controller_check_now(a0); }
-  public void urnet_sn_fleet_claim_view_controller_clear_device(long a0) { part14.urnet_sn_fleet_claim_view_controller_clear_device(a0); }
-  public void urnet_sn_fleet_claim_view_controller_close(long a0) { part14.urnet_sn_fleet_claim_view_controller_close(a0); }
-  public Pointer urnet_sn_fleet_claim_view_controller_get_snapshot(long a0) { return part14.urnet_sn_fleet_claim_view_controller_get_snapshot(a0); }
-  public void urnet_sn_fleet_claim_view_controller_leave(long a0) { part14.urnet_sn_fleet_claim_view_controller_leave(a0); }
-  public void urnet_sn_fleet_claim_view_controller_rejoin(long a0) { part14.urnet_sn_fleet_claim_view_controller_rejoin(a0); }
-  public void urnet_sn_fleet_claim_view_controller_set_device(long a0, long a1) { part14.urnet_sn_fleet_claim_view_controller_set_device(a0, a1); }
-  public void urnet_sn_fleet_claim_view_controller_set_screen_visible(long a0, byte a1) { part14.urnet_sn_fleet_claim_view_controller_set_screen_visible(a0, a1); }
-  public void urnet_sn_fleet_claim_view_controller_start(long a0) { part14.urnet_sn_fleet_claim_view_controller_start(a0); }
-  public void urnet_sn_fleet_claim_view_controller_stop(long a0) { part14.urnet_sn_fleet_claim_view_controller_stop(a0); }
-  public void urnet_sn_fleet_claim_view_controller_submit_wallet_signature(long a0, String a1) { part14.urnet_sn_fleet_claim_view_controller_submit_wallet_signature(a0, a1); }
-  public void urnet_sn_fleet_claim_view_controller_tap(long a0) { part14.urnet_sn_fleet_claim_view_controller_tap(a0); }
-  public void urnet_sn_fleet_device_check(long a0, Raw.urnet_sn_fleet_device_check_cb a1, Pointer a2) { part14.urnet_sn_fleet_device_check(a0, a1, a2); }
-  public void urnet_sn_fleet_device_close(long a0) { part14.urnet_sn_fleet_device_close(a0); }
-  public void urnet_sn_fleet_device_leave(long a0, Raw.urnet_sn_fleet_device_leave_cb a1, Pointer a2) { part14.urnet_sn_fleet_device_leave(a0, a1, a2); }
-  public byte urnet_sn_fleet_device_reset(long a0, PointerByReference a1) { return part14.urnet_sn_fleet_device_reset(a0, a1); }
-  public void urnet_sn_fleet_device_start(long a0, Raw.urnet_sn_fleet_device_cb a1, Pointer a2) { part14.urnet_sn_fleet_device_start(a0, a1, a2); }
-  public long urnet_sn_top_standing_view_controller_add_standing_listener(long a0, Raw.urnet_sn_top_standing_cb a1, Pointer a2, Raw.urnet_sn_top_standing_cb a3) { return part14.urnet_sn_top_standing_view_controller_add_standing_listener(a0, a1, a2, a3); }
-  public void urnet_sn_top_standing_view_controller_close(long a0) { part14.urnet_sn_top_standing_view_controller_close(a0); }
-  public Pointer urnet_sn_top_standing_view_controller_get_standing(long a0) { return part14.urnet_sn_top_standing_view_controller_get_standing(a0); }
-  public void urnet_sn_top_standing_view_controller_refresh(long a0) { part14.urnet_sn_top_standing_view_controller_refresh(a0); }
-  public void urnet_sn_top_standing_view_controller_start(long a0) { part14.urnet_sn_top_standing_view_controller_start(a0); }
-  public void urnet_sn_top_standing_view_controller_stop(long a0) { part14.urnet_sn_top_standing_view_controller_stop(a0); }
-  public byte urnet_socket_close(long a0, PointerByReference a1) { return part14.urnet_socket_close(a0, a1); }
-  public byte urnet_socket_close_read(long a0, PointerByReference a1) { return part14.urnet_socket_close_read(a0, a1); }
-  public byte urnet_socket_close_write(long a0, PointerByReference a1) { return part14.urnet_socket_close_write(a0, a1); }
-  public Pointer urnet_socket_get_local_addr(long a0) { return part14.urnet_socket_get_local_addr(a0); }
-  public Pointer urnet_socket_get_remote_addr(long a0) { return part14.urnet_socket_get_remote_addr(a0); }
-  public Pointer urnet_socket_read(long a0, long a1, PointerByReference a2) { return part14.urnet_socket_read(a0, a1, a2); }
-  public byte urnet_socket_set_deadline_millis(long a0, long a1, PointerByReference a2) { return part14.urnet_socket_set_deadline_millis(a0, a1, a2); }
-  public byte urnet_socket_set_read_deadline_millis(long a0, long a1, PointerByReference a2) { return part14.urnet_socket_set_read_deadline_millis(a0, a1, a2); }
-  public byte urnet_socket_set_write_deadline_millis(long a0, long a1, PointerByReference a2) { return part14.urnet_socket_set_write_deadline_millis(a0, a1, a2); }
-  public long urnet_socket_write(long a0, Pointer a1, int a2, PointerByReference a3) { return part14.urnet_socket_write(a0, a1, a2, a3); }
-  public long urnet_split_rules_view_controller_add_listener(long a0, Raw.urnet_split_rules_cb a1, Pointer a2) { return part14.urnet_split_rules_view_controller_add_listener(a0, a1, a2); }
-  public Pointer urnet_split_rules_view_controller_apply_preset(long a0, String a1) { return part14.urnet_split_rules_view_controller_apply_preset(a0, a1); }
-  public void urnet_split_rules_view_controller_block_action_overrides_changed(long a0, String a1) { part14.urnet_split_rules_view_controller_block_action_overrides_changed(a0, a1); }
-  public Pointer urnet_split_rules_view_controller_check_host(long a0, String a1) { return part14.urnet_split_rules_view_controller_check_host(a0, a1); }
-  public void urnet_split_rules_view_controller_close(long a0) { part14.urnet_split_rules_view_controller_close(a0); }
-  public Pointer urnet_split_rules_view_controller_create_host_rule(long a0, String a1, String a2) { return part14.urnet_split_rules_view_controller_create_host_rule(a0, a1, a2); }
-  public Pointer urnet_split_rules_view_controller_editor_choices_for(long a0, String a1) { return part14.urnet_split_rules_view_controller_editor_choices_for(a0, a1); }
-  public Pointer urnet_split_rules_view_controller_get_snapshot(long a0) { return part14.urnet_split_rules_view_controller_get_snapshot(a0); }
-  public Pointer urnet_split_rules_view_controller_quick_actions_for(long a0, String a1) { return part14.urnet_split_rules_view_controller_quick_actions_for(a0, a1); }
-  public void urnet_split_rules_view_controller_remove_rule(long a0, String a1) { part14.urnet_split_rules_view_controller_remove_rule(a0, a1); }
-  public Pointer urnet_split_rules_view_controller_route_locally(long a0, String a1) { return part14.urnet_split_rules_view_controller_route_locally(a0, a1); }
-  public Pointer urnet_split_rules_view_controller_run_quick_action(long a0, String a1, String a2) { return part14.urnet_split_rules_view_controller_run_quick_action(a0, a1, a2); }
-  public void urnet_split_rules_view_controller_set_capabilities(long a0, String a1) { part14.urnet_split_rules_view_controller_set_capabilities(a0, a1); }
-  public void urnet_split_rules_view_controller_start(long a0) { part14.urnet_split_rules_view_controller_start(a0); }
-  public void urnet_split_rules_view_controller_stop(long a0) { part14.urnet_split_rules_view_controller_stop(a0); }
-  public byte urnet_split_rules_view_controller_update_host_rule(long a0, String a1, String a2, String a3) { return part14.urnet_split_rules_view_controller_update_host_rule(a0, a1, a2, a3); }
-  public Pointer urnet_split_rules_view_controller_validate_host(long a0, String a1, String a2) { return part14.urnet_split_rules_view_controller_validate_host(a0, a1, a2); }
-  public void urnet_split_tunnel_enforcement_block_action_overrides_changed(long a0, String a1) { part14.urnet_split_tunnel_enforcement_block_action_overrides_changed(a0, a1); }
-  public void urnet_split_tunnel_enforcement_close(long a0) { part14.urnet_split_tunnel_enforcement_close(a0); }
-  public Pointer urnet_split_tunnel_enforcement_get_plan(long a0) { return part14.urnet_split_tunnel_enforcement_get_plan(a0); }
-  public void urnet_split_tunnel_enforcement_set_adapter(long a0, Raw.urnet_split_tunnel_adapter_cb a1, Pointer a2) { part14.urnet_split_tunnel_enforcement_set_adapter(a0, a1, a2); }
-  public void urnet_split_tunnel_enforcement_set_capabilities(long a0, String a1) { part14.urnet_split_tunnel_enforcement_set_capabilities(a0, a1); }
-  public void urnet_split_tunnel_enforcement_start(long a0) { part14.urnet_split_tunnel_enforcement_start(a0); }
-  public void urnet_split_tunnel_enforcement_stop(long a0) { part14.urnet_split_tunnel_enforcement_stop(a0); }
-  public void urnet_sub_close(long a0) { part14.urnet_sub_close(a0); }
-  public long urnet_subscription_balance_view_controller_add_purchase_confirmation_listener(long a0, Raw.urnet_purchase_confirmation_cb a1, Pointer a2) { return part14.urnet_subscription_balance_view_controller_add_purchase_confirmation_listener(a0, a1, a2); }
-  public long urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(long a0, Raw.urnet_subscription_balance_change_cb a1, Pointer a2) { return part14.urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(a0, a1, a2); }
-  public long urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(long a0, Raw.urnet_subscription_balance_fetch_error_cb a1, Pointer a2) { return part14.urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(a0, a1, a2); }
-  public long urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(long a0, Raw.urnet_subscription_jwt_out_of_sync_cb a1, Pointer a2) { return part14.urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(a0, a1, a2); }
-  public void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(long a0) { part14.urnet_subscription_balance_view_controller_cancel_purchase_confirmation(a0); }
-  public void urnet_subscription_balance_view_controller_clear_purchase_confirmation(long a0) { part14.urnet_subscription_balance_view_controller_clear_purchase_confirmation(a0); }
-  public void urnet_subscription_balance_view_controller_close(long a0) { part14.urnet_subscription_balance_view_controller_close(a0); }
-  public long urnet_subscription_balance_view_controller_get_available_byte_count(long a0) { return part14.urnet_subscription_balance_view_controller_get_available_byte_count(a0); }
-  public long urnet_subscription_balance_view_controller_get_background_poll_interval_millis(long a0) { return part14.urnet_subscription_balance_view_controller_get_background_poll_interval_millis(a0); }
-  public long urnet_subscription_balance_view_controller_get_confirmation_budget_millis(long a0) { return part14.urnet_subscription_balance_view_controller_get_confirmation_budget_millis(a0); }
-  public long urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(long a0) { return part14.urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(a0); }
-  public long urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(long a0) { return part14.urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_current_store(long a0) { return part14.urnet_subscription_balance_view_controller_get_current_store(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_current_subscription(long a0) { return part14.urnet_subscription_balance_view_controller_get_current_subscription(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_early_access(long a0, String a1) { return part14.urnet_subscription_balance_view_controller_get_early_access(a0, a1); }
-  public byte urnet_subscription_balance_view_controller_get_is_guest(long a0) { return part14.urnet_subscription_balance_view_controller_get_is_guest(a0); }
-  public byte urnet_subscription_balance_view_controller_get_is_loaded(long a0) { return part14.urnet_subscription_balance_view_controller_get_is_loaded(a0); }
-  public byte urnet_subscription_balance_view_controller_get_is_pro(long a0) { return part14.urnet_subscription_balance_view_controller_get_is_pro(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_last_fetch_error(long a0) { return part14.urnet_subscription_balance_view_controller_get_last_fetch_error(a0); }
-  public long urnet_subscription_balance_view_controller_get_pending_byte_count(long a0) { return part14.urnet_subscription_balance_view_controller_get_pending_byte_count(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason(long a0) { return part14.urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_purchase_confirmation_state(long a0) { return part14.urnet_subscription_balance_view_controller_get_purchase_confirmation_state(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_shown_plan(long a0) { return part14.urnet_subscription_balance_view_controller_get_shown_plan(a0); }
-  public long urnet_subscription_balance_view_controller_get_start_balance_byte_count(long a0) { return part14.urnet_subscription_balance_view_controller_get_start_balance_byte_count(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_subscription_balance_result(long a0) { return part14.urnet_subscription_balance_view_controller_get_subscription_balance_result(a0); }
-  public Pointer urnet_subscription_balance_view_controller_get_subscriptions(long a0) { return part14.urnet_subscription_balance_view_controller_get_subscriptions(a0); }
-  public long urnet_subscription_balance_view_controller_get_used_balance_byte_count(long a0) { return part14.urnet_subscription_balance_view_controller_get_used_balance_byte_count(a0); }
-  public void urnet_subscription_balance_view_controller_jwt_refreshed(long a0) { part14.urnet_subscription_balance_view_controller_jwt_refreshed(a0); }
-  public void urnet_subscription_balance_view_controller_leave_early_access(long a0, String a1, Raw.urnet_early_access_cb a2, Pointer a3) { part14.urnet_subscription_balance_view_controller_leave_early_access(a0, a1, a2, a3); }
-  public void urnet_subscription_balance_view_controller_refresh(long a0) { part14.urnet_subscription_balance_view_controller_refresh(a0); }
-  public void urnet_subscription_balance_view_controller_refresh_then(long a0, Raw.urnet_subscription_balance_refresh_cb a1, Pointer a2) { part14.urnet_subscription_balance_view_controller_refresh_then(a0, a1, a2); }
-  public void urnet_subscription_balance_view_controller_request_early_access(long a0, String a1, Raw.urnet_early_access_cb a2, Pointer a3) { part14.urnet_subscription_balance_view_controller_request_early_access(a0, a1, a2, a3); }
-  public void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1) { part14.urnet_subscription_balance_view_controller_set_background_poll_interval_millis(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1) { part14.urnet_subscription_balance_view_controller_set_confirmation_budget_millis(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1) { part14.urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1) { part14.urnet_subscription_balance_view_controller_set_foreground(a0, a1); }
-  public void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1) { part14.urnet_subscription_balance_view_controller_set_storefront_country(a0, a1); }
-  public void urnet_subscription_balance_view_controller_start(long a0) { part14.urnet_subscription_balance_view_controller_start(a0); }
-  public void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(long a0) { part14.urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(a0); }
-  public void urnet_subscription_balance_view_controller_start_purchase_confirmation(long a0) { part14.urnet_subscription_balance_view_controller_start_purchase_confirmation(a0); }
-  public void urnet_subscription_balance_view_controller_stop(long a0) { part14.urnet_subscription_balance_view_controller_stop(a0); }
-  public byte urnet_subscription_pro_tracker_balance_failed(long a0) { return part14.urnet_subscription_pro_tracker_balance_failed(a0); }
-  public byte urnet_subscription_pro_tracker_balance_loaded(long a0, byte a1) { return part14.urnet_subscription_pro_tracker_balance_loaded(a0, a1); }
-  public byte urnet_subscription_pro_tracker_get_is_pro(long a0) { return part14.urnet_subscription_pro_tracker_get_is_pro(a0); }
-  public byte urnet_subscription_pro_tracker_get_last_read_failed(long a0) { return part14.urnet_subscription_pro_tracker_get_last_read_failed(a0); }
-  public Pointer urnet_subscription_pro_tracker_get_shown_plan(long a0) { return part14.urnet_subscription_pro_tracker_get_shown_plan(a0); }
-  public void urnet_subscription_pro_tracker_reset(long a0) { part14.urnet_subscription_pro_tracker_reset(a0); }
-  public byte urnet_subscription_pro_tracker_set_jwt(long a0, String a1) { return part14.urnet_subscription_pro_tracker_set_jwt(a0, a1); }
-  public long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, Raw.urnet_subscription_state_cb a1, Pointer a2) { return part14.urnet_subscription_state_tracker_add_subscription_state_listener(a0, a1, a2); }
-  public byte urnet_subscription_state_tracker_asks_before_sign_out(long a0) { return part14.urnet_subscription_state_tracker_asks_before_sign_out(a0); }
-  public void urnet_subscription_state_tracker_close(long a0) { part14.urnet_subscription_state_tracker_close(a0); }
+  public void urnet_sidecar_tuning_view_controller_close(long a0) { part15.urnet_sidecar_tuning_view_controller_close(a0); }
+  public Pointer urnet_sidecar_tuning_view_controller_get_snapshot(long a0) { return part15.urnet_sidecar_tuning_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_tuning_view_controller_get_snapshot_since(long a0, long a1) { return part15.urnet_sidecar_tuning_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_tuning_view_controller_load_older(long a0) { part15.urnet_sidecar_tuning_view_controller_load_older(a0); }
+  public void urnet_sidecar_tuning_view_controller_refresh(long a0) { part15.urnet_sidecar_tuning_view_controller_refresh(a0); }
+  public void urnet_sidecar_tuning_view_controller_set_device(long a0, String a1) { part15.urnet_sidecar_tuning_view_controller_set_device(a0, a1); }
+  public void urnet_sidecar_tuning_view_controller_set_query(long a0, String a1) { part15.urnet_sidecar_tuning_view_controller_set_query(a0, a1); }
+  public void urnet_sidecar_tuning_view_controller_start(long a0) { part15.urnet_sidecar_tuning_view_controller_start(a0); }
+  public void urnet_sidecar_tuning_view_controller_stop(long a0) { part15.urnet_sidecar_tuning_view_controller_stop(a0); }
+  public long urnet_sidecar_update_view_controller_add_listener(long a0, Raw.urnet_sidecar_update_change_cb a1, Pointer a2) { return part15.urnet_sidecar_update_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_update_view_controller_close(long a0) { part15.urnet_sidecar_update_view_controller_close(a0); }
+  public Pointer urnet_sidecar_update_view_controller_get_snapshot(long a0) { return part15.urnet_sidecar_update_view_controller_get_snapshot(a0); }
+  public Pointer urnet_sidecar_update_view_controller_get_snapshot_since(long a0, long a1) { return part15.urnet_sidecar_update_view_controller_get_snapshot_since(a0, a1); }
+  public void urnet_sidecar_update_view_controller_refresh(long a0) { part15.urnet_sidecar_update_view_controller_refresh(a0); }
+  public void urnet_sidecar_update_view_controller_start(long a0) { part15.urnet_sidecar_update_view_controller_start(a0); }
+  public void urnet_sidecar_update_view_controller_stop(long a0) { part15.urnet_sidecar_update_view_controller_stop(a0); }
+  public long urnet_sidecar_waiting_devices_view_controller_add_listener(long a0, Raw.urnet_sidecar_waiting_devices_view_cb a1, Pointer a2) { return part15.urnet_sidecar_waiting_devices_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_waiting_devices_view_controller_close(long a0) { part15.urnet_sidecar_waiting_devices_view_controller_close(a0); }
+  public Pointer urnet_sidecar_waiting_devices_view_controller_get_snapshot(long a0) { return part15.urnet_sidecar_waiting_devices_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_waiting_devices_view_controller_open(long a0, String a1) { part15.urnet_sidecar_waiting_devices_view_controller_open(a0, a1); }
+  public void urnet_sidecar_waiting_devices_view_controller_refresh(long a0) { part15.urnet_sidecar_waiting_devices_view_controller_refresh(a0); }
+  public void urnet_sidecar_waiting_devices_view_controller_shown(long a0) { part15.urnet_sidecar_waiting_devices_view_controller_shown(a0); }
+  public void urnet_sidecar_waiting_devices_view_controller_start(long a0) { part15.urnet_sidecar_waiting_devices_view_controller_start(a0); }
+  public void urnet_sidecar_waiting_devices_view_controller_stop(long a0) { part15.urnet_sidecar_waiting_devices_view_controller_stop(a0); }
+  public long urnet_sidecar_waiting_view_controller_add_listener(long a0, Raw.urnet_sidecar_waiting_view_cb a1, Pointer a2) { return part15.urnet_sidecar_waiting_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sidecar_waiting_view_controller_close(long a0) { part15.urnet_sidecar_waiting_view_controller_close(a0); }
+  public void urnet_sidecar_waiting_view_controller_enter_code(long a0, Pointer a1, int a2) { part15.urnet_sidecar_waiting_view_controller_enter_code(a0, a1, a2); }
+  public Pointer urnet_sidecar_waiting_view_controller_get_snapshot(long a0) { return part15.urnet_sidecar_waiting_view_controller_get_snapshot(a0); }
+  public void urnet_sidecar_waiting_view_controller_look_again(long a0) { part15.urnet_sidecar_waiting_view_controller_look_again(a0); }
+  public void urnet_sidecar_waiting_view_controller_set_offline(long a0, byte a1) { part15.urnet_sidecar_waiting_view_controller_set_offline(a0, a1); }
+  public void urnet_sidecar_waiting_view_controller_start(long a0) { part15.urnet_sidecar_waiting_view_controller_start(a0); }
+  public void urnet_sidecar_waiting_view_controller_stop(long a0) { part15.urnet_sidecar_waiting_view_controller_stop(a0); }
+  public void urnet_sn_fleet_claim_advance(long a0, Raw.urnet_sn_fleet_claim_cb a1, Pointer a2) { part15.urnet_sn_fleet_claim_advance(a0, a1, a2); }
+  public void urnet_sn_fleet_claim_leave(long a0, long a1, Raw.urnet_sn_fleet_device_leave_cb a2, Pointer a3) { part15.urnet_sn_fleet_claim_leave(a0, a1, a2, a3); }
+  public void urnet_sn_fleet_claim_refresh(long a0, Raw.urnet_sn_fleet_claim_cb a1, Pointer a2) { part15.urnet_sn_fleet_claim_refresh(a0, a1, a2); }
+  public void urnet_sn_fleet_claim_submit_wallet_authorization(long a0, String a1, Raw.urnet_sn_fleet_claim_cb a2, Pointer a3) { part15.urnet_sn_fleet_claim_submit_wallet_authorization(a0, a1, a2, a3); }
+  public void urnet_sn_fleet_claim_tap(long a0, Raw.urnet_sn_fleet_claim_cb a1, Pointer a2) { part15.urnet_sn_fleet_claim_tap(a0, a1, a2); }
+  public long urnet_sn_fleet_claim_view_controller_add_listener(long a0, Raw.urnet_sn_fleet_claim_listener_cb a1, Pointer a2) { return part15.urnet_sn_fleet_claim_view_controller_add_listener(a0, a1, a2); }
+  public void urnet_sn_fleet_claim_view_controller_check_now(long a0) { part15.urnet_sn_fleet_claim_view_controller_check_now(a0); }
+  public void urnet_sn_fleet_claim_view_controller_clear_device(long a0) { part15.urnet_sn_fleet_claim_view_controller_clear_device(a0); }
+  public void urnet_sn_fleet_claim_view_controller_close(long a0) { part15.urnet_sn_fleet_claim_view_controller_close(a0); }
+  public Pointer urnet_sn_fleet_claim_view_controller_get_snapshot(long a0) { return part15.urnet_sn_fleet_claim_view_controller_get_snapshot(a0); }
+  public void urnet_sn_fleet_claim_view_controller_leave(long a0) { part15.urnet_sn_fleet_claim_view_controller_leave(a0); }
+  public void urnet_sn_fleet_claim_view_controller_rejoin(long a0) { part15.urnet_sn_fleet_claim_view_controller_rejoin(a0); }
+  public void urnet_sn_fleet_claim_view_controller_set_device(long a0, long a1) { part15.urnet_sn_fleet_claim_view_controller_set_device(a0, a1); }
+  public void urnet_sn_fleet_claim_view_controller_set_screen_visible(long a0, byte a1) { part15.urnet_sn_fleet_claim_view_controller_set_screen_visible(a0, a1); }
+  public void urnet_sn_fleet_claim_view_controller_start(long a0) { part15.urnet_sn_fleet_claim_view_controller_start(a0); }
+  public void urnet_sn_fleet_claim_view_controller_stop(long a0) { part15.urnet_sn_fleet_claim_view_controller_stop(a0); }
+  public void urnet_sn_fleet_claim_view_controller_submit_wallet_signature(long a0, String a1) { part15.urnet_sn_fleet_claim_view_controller_submit_wallet_signature(a0, a1); }
+  public void urnet_sn_fleet_claim_view_controller_tap(long a0) { part15.urnet_sn_fleet_claim_view_controller_tap(a0); }
+  public void urnet_sn_fleet_device_check(long a0, Raw.urnet_sn_fleet_device_check_cb a1, Pointer a2) { part15.urnet_sn_fleet_device_check(a0, a1, a2); }
+  public void urnet_sn_fleet_device_close(long a0) { part15.urnet_sn_fleet_device_close(a0); }
+  public void urnet_sn_fleet_device_leave(long a0, Raw.urnet_sn_fleet_device_leave_cb a1, Pointer a2) { part15.urnet_sn_fleet_device_leave(a0, a1, a2); }
+  public byte urnet_sn_fleet_device_reset(long a0, PointerByReference a1) { return part15.urnet_sn_fleet_device_reset(a0, a1); }
+  public void urnet_sn_fleet_device_start(long a0, Raw.urnet_sn_fleet_device_cb a1, Pointer a2) { part15.urnet_sn_fleet_device_start(a0, a1, a2); }
+  public long urnet_sn_top_standing_view_controller_add_standing_listener(long a0, Raw.urnet_sn_top_standing_cb a1, Pointer a2, Raw.urnet_sn_top_standing_cb a3) { return part15.urnet_sn_top_standing_view_controller_add_standing_listener(a0, a1, a2, a3); }
+  public void urnet_sn_top_standing_view_controller_close(long a0) { part15.urnet_sn_top_standing_view_controller_close(a0); }
+  public Pointer urnet_sn_top_standing_view_controller_get_standing(long a0) { return part15.urnet_sn_top_standing_view_controller_get_standing(a0); }
+  public void urnet_sn_top_standing_view_controller_refresh(long a0) { part15.urnet_sn_top_standing_view_controller_refresh(a0); }
+  public void urnet_sn_top_standing_view_controller_start(long a0) { part15.urnet_sn_top_standing_view_controller_start(a0); }
+  public void urnet_sn_top_standing_view_controller_stop(long a0) { part15.urnet_sn_top_standing_view_controller_stop(a0); }
+  public byte urnet_socket_close(long a0, PointerByReference a1) { return part15.urnet_socket_close(a0, a1); }
+  public byte urnet_socket_close_read(long a0, PointerByReference a1) { return part15.urnet_socket_close_read(a0, a1); }
+  public byte urnet_socket_close_write(long a0, PointerByReference a1) { return part15.urnet_socket_close_write(a0, a1); }
+  public Pointer urnet_socket_get_local_addr(long a0) { return part15.urnet_socket_get_local_addr(a0); }
+  public Pointer urnet_socket_get_remote_addr(long a0) { return part15.urnet_socket_get_remote_addr(a0); }
+  public Pointer urnet_socket_read(long a0, long a1, PointerByReference a2) { return part15.urnet_socket_read(a0, a1, a2); }
+  public byte urnet_socket_set_deadline_millis(long a0, long a1, PointerByReference a2) { return part15.urnet_socket_set_deadline_millis(a0, a1, a2); }
+  public byte urnet_socket_set_read_deadline_millis(long a0, long a1, PointerByReference a2) { return part15.urnet_socket_set_read_deadline_millis(a0, a1, a2); }
+  public byte urnet_socket_set_write_deadline_millis(long a0, long a1, PointerByReference a2) { return part15.urnet_socket_set_write_deadline_millis(a0, a1, a2); }
+  public long urnet_socket_write(long a0, Pointer a1, int a2, PointerByReference a3) { return part15.urnet_socket_write(a0, a1, a2, a3); }
+  public long urnet_split_rules_view_controller_add_listener(long a0, Raw.urnet_split_rules_cb a1, Pointer a2) { return part15.urnet_split_rules_view_controller_add_listener(a0, a1, a2); }
+  public Pointer urnet_split_rules_view_controller_apply_preset(long a0, String a1) { return part15.urnet_split_rules_view_controller_apply_preset(a0, a1); }
+  public void urnet_split_rules_view_controller_block_action_overrides_changed(long a0, String a1) { part15.urnet_split_rules_view_controller_block_action_overrides_changed(a0, a1); }
+  public Pointer urnet_split_rules_view_controller_check_host(long a0, String a1) { return part15.urnet_split_rules_view_controller_check_host(a0, a1); }
+  public void urnet_split_rules_view_controller_close(long a0) { part15.urnet_split_rules_view_controller_close(a0); }
+  public Pointer urnet_split_rules_view_controller_create_host_rule(long a0, String a1, String a2) { return part15.urnet_split_rules_view_controller_create_host_rule(a0, a1, a2); }
+  public Pointer urnet_split_rules_view_controller_editor_choices_for(long a0, String a1) { return part15.urnet_split_rules_view_controller_editor_choices_for(a0, a1); }
+  public Pointer urnet_split_rules_view_controller_get_snapshot(long a0) { return part15.urnet_split_rules_view_controller_get_snapshot(a0); }
+  public Pointer urnet_split_rules_view_controller_quick_actions_for(long a0, String a1) { return part15.urnet_split_rules_view_controller_quick_actions_for(a0, a1); }
+  public void urnet_split_rules_view_controller_remove_rule(long a0, String a1) { part15.urnet_split_rules_view_controller_remove_rule(a0, a1); }
+  public Pointer urnet_split_rules_view_controller_route_locally(long a0, String a1) { return part15.urnet_split_rules_view_controller_route_locally(a0, a1); }
+  public Pointer urnet_split_rules_view_controller_run_quick_action(long a0, String a1, String a2) { return part15.urnet_split_rules_view_controller_run_quick_action(a0, a1, a2); }
+  public void urnet_split_rules_view_controller_set_capabilities(long a0, String a1) { part15.urnet_split_rules_view_controller_set_capabilities(a0, a1); }
+  public void urnet_split_rules_view_controller_start(long a0) { part15.urnet_split_rules_view_controller_start(a0); }
+  public void urnet_split_rules_view_controller_stop(long a0) { part15.urnet_split_rules_view_controller_stop(a0); }
+  public byte urnet_split_rules_view_controller_update_host_rule(long a0, String a1, String a2, String a3) { return part15.urnet_split_rules_view_controller_update_host_rule(a0, a1, a2, a3); }
+  public Pointer urnet_split_rules_view_controller_validate_host(long a0, String a1, String a2) { return part15.urnet_split_rules_view_controller_validate_host(a0, a1, a2); }
+  public void urnet_split_tunnel_enforcement_block_action_overrides_changed(long a0, String a1) { part15.urnet_split_tunnel_enforcement_block_action_overrides_changed(a0, a1); }
+  public void urnet_split_tunnel_enforcement_close(long a0) { part15.urnet_split_tunnel_enforcement_close(a0); }
+  public Pointer urnet_split_tunnel_enforcement_get_plan(long a0) { return part15.urnet_split_tunnel_enforcement_get_plan(a0); }
+  public void urnet_split_tunnel_enforcement_set_adapter(long a0, Raw.urnet_split_tunnel_adapter_cb a1, Pointer a2) { part15.urnet_split_tunnel_enforcement_set_adapter(a0, a1, a2); }
+  public void urnet_split_tunnel_enforcement_set_capabilities(long a0, String a1) { part15.urnet_split_tunnel_enforcement_set_capabilities(a0, a1); }
+  public void urnet_split_tunnel_enforcement_start(long a0) { part15.urnet_split_tunnel_enforcement_start(a0); }
+  public void urnet_split_tunnel_enforcement_stop(long a0) { part15.urnet_split_tunnel_enforcement_stop(a0); }
+  public void urnet_sub_close(long a0) { part15.urnet_sub_close(a0); }
+  public long urnet_subscription_balance_view_controller_add_purchase_confirmation_listener(long a0, Raw.urnet_purchase_confirmation_cb a1, Pointer a2) { return part15.urnet_subscription_balance_view_controller_add_purchase_confirmation_listener(a0, a1, a2); }
+  public long urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(long a0, Raw.urnet_subscription_balance_change_cb a1, Pointer a2) { return part15.urnet_subscription_balance_view_controller_add_subscription_balance_change_listener(a0, a1, a2); }
+  public long urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(long a0, Raw.urnet_subscription_balance_fetch_error_cb a1, Pointer a2) { return part15.urnet_subscription_balance_view_controller_add_subscription_balance_fetch_error_listener(a0, a1, a2); }
+  public long urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(long a0, Raw.urnet_subscription_jwt_out_of_sync_cb a1, Pointer a2) { return part15.urnet_subscription_balance_view_controller_add_subscription_jwt_out_of_sync_listener(a0, a1, a2); }
+  public void urnet_subscription_balance_view_controller_cancel_purchase_confirmation(long a0) { part15.urnet_subscription_balance_view_controller_cancel_purchase_confirmation(a0); }
+  public void urnet_subscription_balance_view_controller_clear_purchase_confirmation(long a0) { part15.urnet_subscription_balance_view_controller_clear_purchase_confirmation(a0); }
+  public void urnet_subscription_balance_view_controller_close(long a0) { part15.urnet_subscription_balance_view_controller_close(a0); }
+  public long urnet_subscription_balance_view_controller_get_available_byte_count(long a0) { return part15.urnet_subscription_balance_view_controller_get_available_byte_count(a0); }
+  public long urnet_subscription_balance_view_controller_get_background_poll_interval_millis(long a0) { return part15.urnet_subscription_balance_view_controller_get_background_poll_interval_millis(a0); }
+  public long urnet_subscription_balance_view_controller_get_confirmation_budget_millis(long a0) { return part15.urnet_subscription_balance_view_controller_get_confirmation_budget_millis(a0); }
+  public long urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(long a0) { return part15.urnet_subscription_balance_view_controller_get_confirmation_budget_remaining_millis(a0); }
+  public long urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(long a0) { return part15.urnet_subscription_balance_view_controller_get_confirmation_poll_interval_millis(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_current_store(long a0) { return part15.urnet_subscription_balance_view_controller_get_current_store(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_current_subscription(long a0) { return part15.urnet_subscription_balance_view_controller_get_current_subscription(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_early_access(long a0, String a1) { return part15.urnet_subscription_balance_view_controller_get_early_access(a0, a1); }
+  public byte urnet_subscription_balance_view_controller_get_is_guest(long a0) { return part15.urnet_subscription_balance_view_controller_get_is_guest(a0); }
+  public byte urnet_subscription_balance_view_controller_get_is_loaded(long a0) { return part15.urnet_subscription_balance_view_controller_get_is_loaded(a0); }
+  public byte urnet_subscription_balance_view_controller_get_is_pro(long a0) { return part15.urnet_subscription_balance_view_controller_get_is_pro(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_last_fetch_error(long a0) { return part15.urnet_subscription_balance_view_controller_get_last_fetch_error(a0); }
+  public long urnet_subscription_balance_view_controller_get_pending_byte_count(long a0) { return part15.urnet_subscription_balance_view_controller_get_pending_byte_count(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason(long a0) { return part15.urnet_subscription_balance_view_controller_get_purchase_confirmation_give_up_reason(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_purchase_confirmation_state(long a0) { return part15.urnet_subscription_balance_view_controller_get_purchase_confirmation_state(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_shown_plan(long a0) { return part15.urnet_subscription_balance_view_controller_get_shown_plan(a0); }
+  public long urnet_subscription_balance_view_controller_get_start_balance_byte_count(long a0) { return part15.urnet_subscription_balance_view_controller_get_start_balance_byte_count(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_subscription_balance_result(long a0) { return part15.urnet_subscription_balance_view_controller_get_subscription_balance_result(a0); }
+  public Pointer urnet_subscription_balance_view_controller_get_subscriptions(long a0) { return part15.urnet_subscription_balance_view_controller_get_subscriptions(a0); }
+  public long urnet_subscription_balance_view_controller_get_used_balance_byte_count(long a0) { return part15.urnet_subscription_balance_view_controller_get_used_balance_byte_count(a0); }
+  public void urnet_subscription_balance_view_controller_jwt_refreshed(long a0) { part15.urnet_subscription_balance_view_controller_jwt_refreshed(a0); }
+  public void urnet_subscription_balance_view_controller_leave_early_access(long a0, String a1, Raw.urnet_early_access_cb a2, Pointer a3) { part15.urnet_subscription_balance_view_controller_leave_early_access(a0, a1, a2, a3); }
+  public void urnet_subscription_balance_view_controller_refresh(long a0) { part15.urnet_subscription_balance_view_controller_refresh(a0); }
+  public void urnet_subscription_balance_view_controller_refresh_then(long a0, Raw.urnet_subscription_balance_refresh_cb a1, Pointer a2) { part15.urnet_subscription_balance_view_controller_refresh_then(a0, a1, a2); }
+  public void urnet_subscription_balance_view_controller_request_early_access(long a0, String a1, Raw.urnet_early_access_cb a2, Pointer a3) { part15.urnet_subscription_balance_view_controller_request_early_access(a0, a1, a2, a3); }
+  public void urnet_subscription_balance_view_controller_set_background_poll_interval_millis(long a0, long a1) { part15.urnet_subscription_balance_view_controller_set_background_poll_interval_millis(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_confirmation_budget_millis(long a0, long a1) { part15.urnet_subscription_balance_view_controller_set_confirmation_budget_millis(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(long a0, long a1) { part15.urnet_subscription_balance_view_controller_set_confirmation_poll_interval_millis(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_foreground(long a0, byte a1) { part15.urnet_subscription_balance_view_controller_set_foreground(a0, a1); }
+  public void urnet_subscription_balance_view_controller_set_storefront_country(long a0, String a1) { part15.urnet_subscription_balance_view_controller_set_storefront_country(a0, a1); }
+  public void urnet_subscription_balance_view_controller_start(long a0) { part15.urnet_subscription_balance_view_controller_start(a0); }
+  public void urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(long a0) { part15.urnet_subscription_balance_view_controller_start_plan_purchase_confirmation(a0); }
+  public void urnet_subscription_balance_view_controller_start_purchase_confirmation(long a0) { part15.urnet_subscription_balance_view_controller_start_purchase_confirmation(a0); }
+  public void urnet_subscription_balance_view_controller_stop(long a0) { part15.urnet_subscription_balance_view_controller_stop(a0); }
+  public byte urnet_subscription_pro_tracker_balance_failed(long a0) { return part15.urnet_subscription_pro_tracker_balance_failed(a0); }
+  public byte urnet_subscription_pro_tracker_balance_loaded(long a0, byte a1) { return part15.urnet_subscription_pro_tracker_balance_loaded(a0, a1); }
+  public byte urnet_subscription_pro_tracker_get_is_pro(long a0) { return part15.urnet_subscription_pro_tracker_get_is_pro(a0); }
+  public byte urnet_subscription_pro_tracker_get_last_read_failed(long a0) { return part15.urnet_subscription_pro_tracker_get_last_read_failed(a0); }
+  public Pointer urnet_subscription_pro_tracker_get_shown_plan(long a0) { return part15.urnet_subscription_pro_tracker_get_shown_plan(a0); }
+  public void urnet_subscription_pro_tracker_reset(long a0) { part15.urnet_subscription_pro_tracker_reset(a0); }
+  public byte urnet_subscription_pro_tracker_set_jwt(long a0, String a1) { return part15.urnet_subscription_pro_tracker_set_jwt(a0, a1); }
+  public long urnet_subscription_state_tracker_add_subscription_state_listener(long a0, Raw.urnet_subscription_state_cb a1, Pointer a2) { return part15.urnet_subscription_state_tracker_add_subscription_state_listener(a0, a1, a2); }
+  public byte urnet_subscription_state_tracker_asks_before_sign_out(long a0) { return part15.urnet_subscription_state_tracker_asks_before_sign_out(a0); }
+  public void urnet_subscription_state_tracker_close(long a0) { part15.urnet_subscription_state_tracker_close(a0); }
   public void urnet_subscription_state_tracker_close_other_plan_notice(long a0) { part15.urnet_subscription_state_tracker_close_other_plan_notice(a0); }
   public Pointer urnet_subscription_state_tracker_get_buy_pro_offer(long a0, String a1) { return part15.urnet_subscription_state_tracker_get_buy_pro_offer(a0, a1); }
   public Pointer urnet_subscription_state_tracker_get_guest_sign_in(long a0) { return part15.urnet_subscription_state_tracker_get_guest_sign_in(a0); }
@@ -9773,153 +10072,153 @@ public final class RawImpl implements Raw {
   public Pointer urnet_default_sn_chain_settings() { return part15.urnet_default_sn_chain_settings(); }
   public long urnet_default_transport_mode_priority(String a0) { return part15.urnet_default_transport_mode_priority(a0); }
   public Pointer urnet_default_transport_settings() { return part15.urnet_default_transport_settings(); }
-  public Pointer urnet_default_tunnel_dns_setting() { return part15.urnet_default_tunnel_dns_setting(); }
-  public Pointer urnet_default_tunnel_start_backoff_settings() { return part15.urnet_default_tunnel_start_backoff_settings(); }
-  public Pointer urnet_default_verify_resend_settings() { return part15.urnet_default_verify_resend_settings(); }
-  public Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2) { return part15.urnet_delete_account_error_kind_for(a0, a1, a2); }
-  public Pointer urnet_describe_dns_lookup(String a0) { return part15.urnet_describe_dns_lookup(a0); }
-  public Pointer urnet_describe_dns_resolver_settings(String a0, String a1) { return part15.urnet_describe_dns_resolver_settings(a0, a1); }
-  public Pointer urnet_describe_dns_resolver_status(String a0, String a1) { return part15.urnet_describe_dns_resolver_status(a0, a1); }
-  public byte urnet_device_clock_wrong_on_stall(String a0, String a1) { return part15.urnet_device_clock_wrong_on_stall(a0, a1); }
-  public Pointer urnet_dns_resolver_settings_as_custom(String a0) { return part15.urnet_dns_resolver_settings_as_custom(a0); }
-  public byte urnet_dns_resolver_settings_has_resolver(String a0) { return part15.urnet_dns_resolver_settings_has_resolver(a0); }
-  public Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1) { return part15.urnet_dns_resolver_settings_with_fallback(a0, a1); }
-  public Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2) { return part15.urnet_dns_resolver_settings_with_preset(a0, a1, a2); }
-  public void urnet_drain_sidecar_in_app() { part15.urnet_drain_sidecar_in_app(); }
-  public Pointer urnet_earnings_email_set_result_error(String a0) { return part15.urnet_earnings_email_set_result_error(a0); }
-  public Pointer urnet_encode_base58(Pointer a0, int a1) { return part15.urnet_encode_base58(a0, a1); }
-  public Pointer urnet_encrypt_data(Pointer a0, int a1, String a2, String a3, PointerByReference a4) { return part15.urnet_encrypt_data(a0, a1, a2, a3, a4); }
-  public Pointer urnet_evm_mirror_ss58(String a0) { return part15.urnet_evm_mirror_ss58(a0); }
-  public Pointer urnet_export_diagnostic_bundle(String a0, String a1, PointerByReference a2) { return part15.urnet_export_diagnostic_bundle(a0, a1, a2); }
-  public Pointer urnet_export_upload_logs(String a0, PointerByReference a1) { return part15.urnet_export_upload_logs(a0, a1); }
-  public Pointer urnet_extender_dns_name(String a0, String a1) { return part15.urnet_extender_dns_name(a0, a1); }
-  public Pointer urnet_extender_hosts(String a0) { return part15.urnet_extender_hosts(a0); }
-  public Pointer urnet_extender_root_public_keys(String a0, String a1) { return part15.urnet_extender_root_public_keys(a0, a1); }
-  public Pointer urnet_feedback_email_reason_after_send(String a0, String a1) { return part15.urnet_feedback_email_reason_after_send(a0, a1); }
-  public Pointer urnet_feedback_log_upload_outcome_for(String a0, String a1) { return part15.urnet_feedback_log_upload_outcome_for(a0, a1); }
-  public Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2) { return part15.urnet_feedback_send_args_for_form(a0, a1, a2); }
-  public byte urnet_feedback_send_enabled(String a0, long a1) { return part15.urnet_feedback_send_enabled(a0, a1); }
-  public Pointer urnet_feedback_send_error_kind_for(String a0, String a1) { return part15.urnet_feedback_send_error_kind_for(a0, a1); }
-  public Pointer urnet_file_mentions(String a0, long a1) { return part15.urnet_file_mentions(a0, a1); }
-  public Pointer urnet_find_provider_carriers_args_for_location(String a0) { return part15.urnet_find_provider_carriers_args_for_location(a0); }
-  public void urnet_flush_glog() { part15.urnet_flush_glog(); }
-  public Pointer urnet_format_alpha(long a0) { return part15.urnet_format_alpha(a0); }
-  public Pointer urnet_format_alpha_amount(long a0) { return part15.urnet_format_alpha_amount(a0); }
-  public Pointer urnet_format_epoch_share(long a0, long a1) { return part15.urnet_format_epoch_share(a0, a1); }
-  public Pointer urnet_format_points(double a0) { return part15.urnet_format_points(a0); }
-  public Pointer urnet_format_rank(long a0) { return part15.urnet_format_rank(a0); }
-  public Pointer urnet_format_share_bps(long a0) { return part15.urnet_format_share_bps(a0); }
-  public Pointer urnet_format_tao(long a0) { return part15.urnet_format_tao(a0); }
-  public Pointer urnet_format_tao_amount(long a0) { return part15.urnet_format_tao_amount(a0); }
-  public void urnet_free_memory() { part15.urnet_free_memory(); }
-  public long urnet_generate_device_rpc_key_material(PointerByReference a0) { return part15.urnet_generate_device_rpc_key_material(a0); }
-  public Pointer urnet_generate_nonce() { return part15.urnet_generate_nonce(); }
-  public Pointer urnet_generate_wallet_key_pair(PointerByReference a0) { return part15.urnet_generate_wallet_key_pair(a0); }
-  public Pointer urnet_get_color_hex(String a0) { return part15.urnet_get_color_hex(a0); }
-  public long urnet_get_control_ip_family_policy() { return part15.urnet_get_control_ip_family_policy(); }
-  public Pointer urnet_get_control_ip_family_status() { return part15.urnet_get_control_ip_family_status(); }
-  public Pointer urnet_get_default_dns_resolver_settings() { return part15.urnet_get_default_dns_resolver_settings(); }
-  public Pointer urnet_get_default_probe_suite_config() { return part15.urnet_get_default_probe_suite_config(); }
-  public Pointer urnet_get_default_tunnel_dns_address_ipv4() { return part15.urnet_get_default_tunnel_dns_address_ipv4(); }
-  public Pointer urnet_get_default_tunnel_dns_address_ipv6() { return part15.urnet_get_default_tunnel_dns_address_ipv6(); }
-  public long urnet_get_default_tunnel_mtu() { return part15.urnet_get_default_tunnel_mtu(); }
-  public Pointer urnet_get_dns_picks(String a0) { return part15.urnet_get_dns_picks(a0); }
-  public Pointer urnet_get_dns_preset(String a0) { return part15.urnet_get_dns_preset(a0); }
-  public Pointer urnet_get_dns_preset_personal_id_for_edit(String a0, String a1) { return part15.urnet_get_dns_preset_personal_id_for_edit(a0, a1); }
-  public Pointer urnet_get_dns_preset_providers() { return part15.urnet_get_dns_preset_providers(); }
-  public Pointer urnet_get_dns_resolver_post_quantum_key(String a0) { return part15.urnet_get_dns_resolver_post_quantum_key(a0); }
-  public Pointer urnet_get_extender_color_hex(String a0) { return part15.urnet_get_extender_color_hex(a0); }
-  public byte urnet_get_extender_store_read_only() { return part15.urnet_get_extender_store_read_only(); }
-  public Pointer urnet_get_filtered_locations_from_result(String a0, String a1) { return part15.urnet_get_filtered_locations_from_result(a0, a1); }
-  public byte urnet_get_fips140_enabled() { return part15.urnet_get_fips140_enabled(); }
-  public Pointer urnet_get_licenses(String a0) { return part15.urnet_get_licenses(a0); }
-  public Pointer urnet_get_log_dir() { return part15.urnet_get_log_dir(); }
-  public Pointer urnet_get_log_root() { return part15.urnet_get_log_root(); }
-  public long urnet_get_log_verbosity() { return part15.urnet_get_log_verbosity(); }
-  public Pointer urnet_get_memory_stats() { return part15.urnet_get_memory_stats(); }
-  public Pointer urnet_get_recommended_dns_resolver_settings(String a0) { return part15.urnet_get_recommended_dns_resolver_settings(a0); }
-  public Pointer urnet_get_regional_dns_servers() { return part15.urnet_get_regional_dns_servers(); }
-  public Pointer urnet_get_runtime_memory_stats() { return part15.urnet_get_runtime_memory_stats(); }
-  public long urnet_get_total_runtime_byte_count() { return part15.urnet_get_total_runtime_byte_count(); }
-  public Pointer urnet_get_tunnel_capture_routes_ipv4() { return part15.urnet_get_tunnel_capture_routes_ipv4(); }
-  public Pointer urnet_get_tunnel_capture_routes_ipv6() { return part15.urnet_get_tunnel_capture_routes_ipv6(); }
-  public Pointer urnet_get_tunnel_excluded_routes_ipv4() { return part15.urnet_get_tunnel_excluded_routes_ipv4(); }
-  public Pointer urnet_get_tunnel_excluded_routes_ipv6() { return part15.urnet_get_tunnel_excluded_routes_ipv6(); }
-  public long urnet_get_tunnel_local_prefix_length_ipv6() { return part15.urnet_get_tunnel_local_prefix_length_ipv6(); }
-  public Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3) { return part15.urnet_google_sign_in_failure_message(a0, a1, a2, a3); }
-  public Pointer urnet_gossip_url(String a0, String a1) { return part15.urnet_gossip_url(a0, a1); }
-  public Pointer urnet_guest_sign_in_code_user_auth(String a0, String a1) { return part15.urnet_guest_sign_in_code_user_auth(a0, a1); }
-  public Pointer urnet_guest_sign_in_for(String a0) { return part15.urnet_guest_sign_in_for(a0); }
-  public byte urnet_has_regional_dns_recommendation(String a0) { return part15.urnet_has_regional_dns_recommendation(a0); }
-  public Pointer urnet_host_base_name(String a0) { return part15.urnet_host_base_name(a0); }
-  public Pointer urnet_host_wildcard_choices(String a0) { return part15.urnet_host_wildcard_choices(a0); }
-  public Pointer urnet_host_wildcard_choices_list(String a0) { return part15.urnet_host_wildcard_choices_list(a0); }
-  public Pointer urnet_hosted_proxies_status_for(String a0) { return part15.urnet_hosted_proxies_status_for(a0); }
-  public Pointer urnet_hosted_proxies_status_for_refusal(String a0) { return part15.urnet_hosted_proxies_status_for_refusal(a0); }
-  public Pointer urnet_hotspot_proxy_device_link(String a0) { return part15.urnet_hotspot_proxy_device_link(a0); }
-  public Pointer urnet_hotspot_proxy_device_notification_tag(String a0) { return part15.urnet_hotspot_proxy_device_notification_tag(a0); }
-  public Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2) { return part15.urnet_id_from_bytes(a0, a1, a2); }
-  public Pointer urnet_ingress_country_codes() { return part15.urnet_ingress_country_codes(); }
-  public Pointer urnet_ingress_doh_urls(String a0) { return part15.urnet_ingress_doh_urls(a0); }
-  public Pointer urnet_ingress_plain_dns_servers(String a0) { return part15.urnet_ingress_plain_dns_servers(a0); }
-  public byte urnet_is_balance_code_format_valid(String a0) { return part15.urnet_is_balance_code_format_valid(a0); }
-  public byte urnet_is_cant_reach_error(String a0) { return part15.urnet_is_cant_reach_error(a0); }
-  public byte urnet_is_checkout_redirect(String a0) { return part15.urnet_is_checkout_redirect(a0); }
-  public byte urnet_is_favorite_exit(String a0) { return part15.urnet_is_favorite_exit(a0); }
-  public byte urnet_is_fixed_ip_performance_profile(String a0) { return part15.urnet_is_fixed_ip_performance_profile(a0); }
-  public byte urnet_is_invalid_user_auth_phone(String a0) { return part15.urnet_is_invalid_user_auth_phone(a0); }
-  public byte urnet_is_microsoft_sign_in_return_url(String a0) { return part15.urnet_is_microsoft_sign_in_return_url(a0); }
-  public byte urnet_is_pay_web_view_message_source(String a0) { return part15.urnet_is_pay_web_view_message_source(a0); }
-  public byte urnet_is_pay_web_view_system_browser_uri(String a0) { return part15.urnet_is_pay_web_view_system_browser_uri(a0); }
-  public byte urnet_is_points_leaderboard_sort(String a0) { return part15.urnet_is_points_leaderboard_sort(a0); }
-  public byte urnet_is_purchase_report_terminal(String a0) { return part15.urnet_is_purchase_report_terminal(a0); }
-  public byte urnet_is_sandbox_purchase_refusal(String a0) { return part15.urnet_is_sandbox_purchase_refusal(a0); }
-  public byte urnet_is_sidecar_in_app() { return part15.urnet_is_sidecar_in_app(); }
-  public byte urnet_is_sidecar_in_app_busy() { return part15.urnet_is_sidecar_in_app_busy(); }
-  public byte urnet_is_valid_payment_reference(String a0) { return part15.urnet_is_valid_payment_reference(a0); }
-  public byte urnet_is_valid_user_auth_phone(String a0) { return part15.urnet_is_valid_user_auth_phone(a0); }
-  public byte urnet_is_x_sign_in_return_url(String a0) { return part15.urnet_is_x_sign_in_return_url(a0); }
-  public byte urnet_kill_switch_notice_visible(byte a0, String a1) { return part15.urnet_kill_switch_notice_visible(a0, a1); }
-  public void urnet_log_app_info(String a0, String a1) { part15.urnet_log_app_info(a0, a1); }
-  public void urnet_log_google_sign_in_failure(String a0, String a1, long a2) { part15.urnet_log_google_sign_in_failure(a0, a1, a2); }
-  public Pointer urnet_log_inventory() { return part15.urnet_log_inventory(); }
-  public Pointer urnet_log_tails() { return part15.urnet_log_tails(); }
-  public byte urnet_low_data_warning_ended_for_balance(long a0, String a1) { return part15.urnet_low_data_warning_ended_for_balance(a0, a1); }
-  public Pointer urnet_low_data_warning_for_balance(long a0, String a1) { return part15.urnet_low_data_warning_for_balance(a0, a1); }
-  public byte urnet_mark_saved_sidecar_mail_file(String a0) { return part15.urnet_mark_saved_sidecar_mail_file(a0); }
-  public Pointer urnet_memory_classes_json_for_diag() { return part15.urnet_memory_classes_json_for_diag(); }
-  public Pointer urnet_microsoft_sign_in_error_code_of(String a0) { return part15.urnet_microsoft_sign_in_error_code_of(a0); }
-  public double urnet_monthly_equivalent_amount(double a0, long a1) { return part15.urnet_monthly_equivalent_amount(a0, a1); }
-  public double urnet_nano_cents_to_usd(long a0) { return part15.urnet_nano_cents_to_usd(a0); }
-  public double urnet_nano_points_to_points(long a0) { return part15.urnet_nano_points_to_points(a0); }
-  public void urnet_network_changed() { part15.urnet_network_changed(); }
-  public Pointer urnet_network_user_email_sign_in(String a0) { return part15.urnet_network_user_email_sign_in(a0); }
-  public Pointer urnet_new_alert_data_low_shown_event() { return part15.urnet_new_alert_data_low_shown_event(); }
-  public Pointer urnet_new_alert_pro_ending_shown_event() { return part15.urnet_new_alert_pro_ending_shown_event(); }
-  public long urnet_new_async_local_state(String a0) { return part15.urnet_new_async_local_state(a0); }
-  public long urnet_new_bittensor_convert_view_controller(long a0, Raw.urnet_bittensor_local_key_store_add_key_cb a1, Raw.urnet_bittensor_local_key_store_delete_key_cb a2, Raw.urnet_bittensor_local_key_store_key_address_cb a3, Raw.urnet_bittensor_local_key_store_key_phrase_cb a4, Raw.urnet_bittensor_local_key_store_read_note_cb a5, Raw.urnet_bittensor_local_key_store_write_note_cb a6, Pointer a7) { return part15.urnet_new_bittensor_convert_view_controller(a0, a1, a2, a3, a4, a5, a6, a7); }
-  public long urnet_new_bittensor_convert_view_controller_for_network_space(long a0, Raw.urnet_bittensor_local_key_store_add_key_cb a1, Raw.urnet_bittensor_local_key_store_delete_key_cb a2, Raw.urnet_bittensor_local_key_store_key_address_cb a3, Raw.urnet_bittensor_local_key_store_key_phrase_cb a4, Raw.urnet_bittensor_local_key_store_read_note_cb a5, Raw.urnet_bittensor_local_key_store_write_note_cb a6, Pointer a7) { return part15.urnet_new_bittensor_convert_view_controller_for_network_space(a0, a1, a2, a3, a4, a5, a6, a7); }
-  public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part15.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
-  public long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4) { return part15.urnet_new_bittensor_wallet_session(a0, a1, a2, a3, a4); }
-  public long urnet_new_client_event_queue(long a0, String a1, String a2, String a3) { return part15.urnet_new_client_event_queue(a0, a1, a2, a3); }
-  public Pointer urnet_new_client_info(String a0, String a1) { return part15.urnet_new_client_info(a0, a1); }
-  public Pointer urnet_new_client_info_with_distribution(String a0, String a1, String a2) { return part15.urnet_new_client_info_with_distribution(a0, a1, a2); }
-  public long urnet_new_client_limit_notice_tracker() { return part15.urnet_new_client_limit_notice_tracker(); }
-  public Pointer urnet_new_connect_first_event() { return part15.urnet_new_connect_first_event(); }
-  public Pointer urnet_new_connect_pill_stack_state() { return part15.urnet_new_connect_pill_stack_state(); }
-  public long urnet_new_crash_report_store(String a0, String a1) { return part15.urnet_new_crash_report_store(a0, a1); }
-  public long urnet_new_crypto_invoice_view_controller(long a0, String a1) { return part15.urnet_new_crypto_invoice_view_controller(a0, a1); }
-  public long urnet_new_device_local(long a0, String a1, String a2, String a3, String a4, String a5, String a6, PointerByReference a7) { return part15.urnet_new_device_local(a0, a1, a2, a3, a4, a5, a6, a7); }
-  public long urnet_new_device_local_key_material(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5) { return part15.urnet_new_device_local_key_material(a0, a1, a2, a3, a4, a5); }
-  public long urnet_new_device_local_with_defaults(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, PointerByReference a7) { return part15.urnet_new_device_local_with_defaults(a0, a1, a2, a3, a4, a5, a6, a7); }
-  public long urnet_new_device_local_with_forward_key_store(long a0, String a1, String a2, String a3, String a4, String a5, String a6, Raw.urnet_sidecar_forward_key_store_delete_secret_cb a7, Raw.urnet_sidecar_forward_key_store_get_secret_cb a8, Raw.urnet_sidecar_forward_key_store_put_secret_cb a9, Pointer a10, PointerByReference a11) { return part15.urnet_new_device_local_with_forward_key_store(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11); }
-  public long urnet_new_device_local_with_key_material(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, PointerByReference a8) { return part15.urnet_new_device_local_with_key_material(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
-  public long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9) { return part15.urnet_new_device_local_with_memory_target(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9); }
-  public long urnet_new_device_local_with_provide_extender(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, byte a8, byte a9, PointerByReference a10) { return part15.urnet_new_device_local_with_provide_extender(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10); }
-  public long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3) { return part15.urnet_new_device_remote_with_defaults(a0, a1, a2, a3); }
-  public Pointer urnet_new_early_access_card_shown_event(String a0, String a1) { return part15.urnet_new_early_access_card_shown_event(a0, a1); }
-  public Pointer urnet_new_early_access_left_event(String a0, String a1) { return part15.urnet_new_early_access_left_event(a0, a1); }
-  public Pointer urnet_new_early_access_link_tapped_event(String a0, String a1) { return part15.urnet_new_early_access_link_tapped_event(a0, a1); }
+  public Pointer urnet_default_tunnel_dns_setting() { return part16.urnet_default_tunnel_dns_setting(); }
+  public Pointer urnet_default_tunnel_start_backoff_settings() { return part16.urnet_default_tunnel_start_backoff_settings(); }
+  public Pointer urnet_default_verify_resend_settings() { return part16.urnet_default_verify_resend_settings(); }
+  public Pointer urnet_delete_account_error_kind_for(String a0, byte a1, byte a2) { return part16.urnet_delete_account_error_kind_for(a0, a1, a2); }
+  public Pointer urnet_describe_dns_lookup(String a0) { return part16.urnet_describe_dns_lookup(a0); }
+  public Pointer urnet_describe_dns_resolver_settings(String a0, String a1) { return part16.urnet_describe_dns_resolver_settings(a0, a1); }
+  public Pointer urnet_describe_dns_resolver_status(String a0, String a1) { return part16.urnet_describe_dns_resolver_status(a0, a1); }
+  public byte urnet_device_clock_wrong_on_stall(String a0, String a1) { return part16.urnet_device_clock_wrong_on_stall(a0, a1); }
+  public Pointer urnet_dns_resolver_settings_as_custom(String a0) { return part16.urnet_dns_resolver_settings_as_custom(a0); }
+  public byte urnet_dns_resolver_settings_has_resolver(String a0) { return part16.urnet_dns_resolver_settings_has_resolver(a0); }
+  public Pointer urnet_dns_resolver_settings_with_fallback(String a0, byte a1) { return part16.urnet_dns_resolver_settings_with_fallback(a0, a1); }
+  public Pointer urnet_dns_resolver_settings_with_preset(String a0, String a1, String a2) { return part16.urnet_dns_resolver_settings_with_preset(a0, a1, a2); }
+  public void urnet_drain_sidecar_in_app() { part16.urnet_drain_sidecar_in_app(); }
+  public Pointer urnet_earnings_email_set_result_error(String a0) { return part16.urnet_earnings_email_set_result_error(a0); }
+  public Pointer urnet_encode_base58(Pointer a0, int a1) { return part16.urnet_encode_base58(a0, a1); }
+  public Pointer urnet_encrypt_data(Pointer a0, int a1, String a2, String a3, PointerByReference a4) { return part16.urnet_encrypt_data(a0, a1, a2, a3, a4); }
+  public Pointer urnet_evm_mirror_ss58(String a0) { return part16.urnet_evm_mirror_ss58(a0); }
+  public Pointer urnet_export_diagnostic_bundle(String a0, String a1, PointerByReference a2) { return part16.urnet_export_diagnostic_bundle(a0, a1, a2); }
+  public Pointer urnet_export_upload_logs(String a0, PointerByReference a1) { return part16.urnet_export_upload_logs(a0, a1); }
+  public Pointer urnet_extender_dns_name(String a0, String a1) { return part16.urnet_extender_dns_name(a0, a1); }
+  public Pointer urnet_extender_hosts(String a0) { return part16.urnet_extender_hosts(a0); }
+  public Pointer urnet_extender_root_public_keys(String a0, String a1) { return part16.urnet_extender_root_public_keys(a0, a1); }
+  public Pointer urnet_feedback_email_reason_after_send(String a0, String a1) { return part16.urnet_feedback_email_reason_after_send(a0, a1); }
+  public Pointer urnet_feedback_log_upload_outcome_for(String a0, String a1) { return part16.urnet_feedback_log_upload_outcome_for(a0, a1); }
+  public Pointer urnet_feedback_send_args_for_form(String a0, long a1, String a2) { return part16.urnet_feedback_send_args_for_form(a0, a1, a2); }
+  public byte urnet_feedback_send_enabled(String a0, long a1) { return part16.urnet_feedback_send_enabled(a0, a1); }
+  public Pointer urnet_feedback_send_error_kind_for(String a0, String a1) { return part16.urnet_feedback_send_error_kind_for(a0, a1); }
+  public Pointer urnet_file_mentions(String a0, long a1) { return part16.urnet_file_mentions(a0, a1); }
+  public Pointer urnet_find_provider_carriers_args_for_location(String a0) { return part16.urnet_find_provider_carriers_args_for_location(a0); }
+  public void urnet_flush_glog() { part16.urnet_flush_glog(); }
+  public Pointer urnet_format_alpha(long a0) { return part16.urnet_format_alpha(a0); }
+  public Pointer urnet_format_alpha_amount(long a0) { return part16.urnet_format_alpha_amount(a0); }
+  public Pointer urnet_format_epoch_share(long a0, long a1) { return part16.urnet_format_epoch_share(a0, a1); }
+  public Pointer urnet_format_points(double a0) { return part16.urnet_format_points(a0); }
+  public Pointer urnet_format_rank(long a0) { return part16.urnet_format_rank(a0); }
+  public Pointer urnet_format_share_bps(long a0) { return part16.urnet_format_share_bps(a0); }
+  public Pointer urnet_format_tao(long a0) { return part16.urnet_format_tao(a0); }
+  public Pointer urnet_format_tao_amount(long a0) { return part16.urnet_format_tao_amount(a0); }
+  public void urnet_free_memory() { part16.urnet_free_memory(); }
+  public long urnet_generate_device_rpc_key_material(PointerByReference a0) { return part16.urnet_generate_device_rpc_key_material(a0); }
+  public Pointer urnet_generate_nonce() { return part16.urnet_generate_nonce(); }
+  public Pointer urnet_generate_wallet_key_pair(PointerByReference a0) { return part16.urnet_generate_wallet_key_pair(a0); }
+  public Pointer urnet_get_color_hex(String a0) { return part16.urnet_get_color_hex(a0); }
+  public long urnet_get_control_ip_family_policy() { return part16.urnet_get_control_ip_family_policy(); }
+  public Pointer urnet_get_control_ip_family_status() { return part16.urnet_get_control_ip_family_status(); }
+  public Pointer urnet_get_default_dns_resolver_settings() { return part16.urnet_get_default_dns_resolver_settings(); }
+  public Pointer urnet_get_default_probe_suite_config() { return part16.urnet_get_default_probe_suite_config(); }
+  public Pointer urnet_get_default_tunnel_dns_address_ipv4() { return part16.urnet_get_default_tunnel_dns_address_ipv4(); }
+  public Pointer urnet_get_default_tunnel_dns_address_ipv6() { return part16.urnet_get_default_tunnel_dns_address_ipv6(); }
+  public long urnet_get_default_tunnel_mtu() { return part16.urnet_get_default_tunnel_mtu(); }
+  public Pointer urnet_get_dns_picks(String a0) { return part16.urnet_get_dns_picks(a0); }
+  public Pointer urnet_get_dns_preset(String a0) { return part16.urnet_get_dns_preset(a0); }
+  public Pointer urnet_get_dns_preset_personal_id_for_edit(String a0, String a1) { return part16.urnet_get_dns_preset_personal_id_for_edit(a0, a1); }
+  public Pointer urnet_get_dns_preset_providers() { return part16.urnet_get_dns_preset_providers(); }
+  public Pointer urnet_get_dns_resolver_post_quantum_key(String a0) { return part16.urnet_get_dns_resolver_post_quantum_key(a0); }
+  public Pointer urnet_get_extender_color_hex(String a0) { return part16.urnet_get_extender_color_hex(a0); }
+  public byte urnet_get_extender_store_read_only() { return part16.urnet_get_extender_store_read_only(); }
+  public Pointer urnet_get_filtered_locations_from_result(String a0, String a1) { return part16.urnet_get_filtered_locations_from_result(a0, a1); }
+  public byte urnet_get_fips140_enabled() { return part16.urnet_get_fips140_enabled(); }
+  public Pointer urnet_get_licenses(String a0) { return part16.urnet_get_licenses(a0); }
+  public Pointer urnet_get_log_dir() { return part16.urnet_get_log_dir(); }
+  public Pointer urnet_get_log_root() { return part16.urnet_get_log_root(); }
+  public long urnet_get_log_verbosity() { return part16.urnet_get_log_verbosity(); }
+  public Pointer urnet_get_memory_stats() { return part16.urnet_get_memory_stats(); }
+  public Pointer urnet_get_recommended_dns_resolver_settings(String a0) { return part16.urnet_get_recommended_dns_resolver_settings(a0); }
+  public Pointer urnet_get_regional_dns_servers() { return part16.urnet_get_regional_dns_servers(); }
+  public Pointer urnet_get_runtime_memory_stats() { return part16.urnet_get_runtime_memory_stats(); }
+  public long urnet_get_total_runtime_byte_count() { return part16.urnet_get_total_runtime_byte_count(); }
+  public Pointer urnet_get_tunnel_capture_routes_ipv4() { return part16.urnet_get_tunnel_capture_routes_ipv4(); }
+  public Pointer urnet_get_tunnel_capture_routes_ipv6() { return part16.urnet_get_tunnel_capture_routes_ipv6(); }
+  public Pointer urnet_get_tunnel_excluded_routes_ipv4() { return part16.urnet_get_tunnel_excluded_routes_ipv4(); }
+  public Pointer urnet_get_tunnel_excluded_routes_ipv6() { return part16.urnet_get_tunnel_excluded_routes_ipv6(); }
+  public long urnet_get_tunnel_local_prefix_length_ipv6() { return part16.urnet_get_tunnel_local_prefix_length_ipv6(); }
+  public Pointer urnet_google_sign_in_failure_message(String a0, String a1, long a2, String a3) { return part16.urnet_google_sign_in_failure_message(a0, a1, a2, a3); }
+  public Pointer urnet_gossip_url(String a0, String a1) { return part16.urnet_gossip_url(a0, a1); }
+  public Pointer urnet_guest_sign_in_code_user_auth(String a0, String a1) { return part16.urnet_guest_sign_in_code_user_auth(a0, a1); }
+  public Pointer urnet_guest_sign_in_for(String a0) { return part16.urnet_guest_sign_in_for(a0); }
+  public byte urnet_has_regional_dns_recommendation(String a0) { return part16.urnet_has_regional_dns_recommendation(a0); }
+  public Pointer urnet_host_base_name(String a0) { return part16.urnet_host_base_name(a0); }
+  public Pointer urnet_host_wildcard_choices(String a0) { return part16.urnet_host_wildcard_choices(a0); }
+  public Pointer urnet_host_wildcard_choices_list(String a0) { return part16.urnet_host_wildcard_choices_list(a0); }
+  public Pointer urnet_hosted_proxies_status_for(String a0) { return part16.urnet_hosted_proxies_status_for(a0); }
+  public Pointer urnet_hosted_proxies_status_for_refusal(String a0) { return part16.urnet_hosted_proxies_status_for_refusal(a0); }
+  public Pointer urnet_hotspot_proxy_device_link(String a0) { return part16.urnet_hotspot_proxy_device_link(a0); }
+  public Pointer urnet_hotspot_proxy_device_notification_tag(String a0) { return part16.urnet_hotspot_proxy_device_notification_tag(a0); }
+  public Pointer urnet_id_from_bytes(Pointer a0, int a1, PointerByReference a2) { return part16.urnet_id_from_bytes(a0, a1, a2); }
+  public Pointer urnet_ingress_country_codes() { return part16.urnet_ingress_country_codes(); }
+  public Pointer urnet_ingress_doh_urls(String a0) { return part16.urnet_ingress_doh_urls(a0); }
+  public Pointer urnet_ingress_plain_dns_servers(String a0) { return part16.urnet_ingress_plain_dns_servers(a0); }
+  public byte urnet_is_balance_code_format_valid(String a0) { return part16.urnet_is_balance_code_format_valid(a0); }
+  public byte urnet_is_cant_reach_error(String a0) { return part16.urnet_is_cant_reach_error(a0); }
+  public byte urnet_is_checkout_redirect(String a0) { return part16.urnet_is_checkout_redirect(a0); }
+  public byte urnet_is_favorite_exit(String a0) { return part16.urnet_is_favorite_exit(a0); }
+  public byte urnet_is_fixed_ip_performance_profile(String a0) { return part16.urnet_is_fixed_ip_performance_profile(a0); }
+  public byte urnet_is_invalid_user_auth_phone(String a0) { return part16.urnet_is_invalid_user_auth_phone(a0); }
+  public byte urnet_is_microsoft_sign_in_return_url(String a0) { return part16.urnet_is_microsoft_sign_in_return_url(a0); }
+  public byte urnet_is_pay_web_view_message_source(String a0) { return part16.urnet_is_pay_web_view_message_source(a0); }
+  public byte urnet_is_pay_web_view_system_browser_uri(String a0) { return part16.urnet_is_pay_web_view_system_browser_uri(a0); }
+  public byte urnet_is_points_leaderboard_sort(String a0) { return part16.urnet_is_points_leaderboard_sort(a0); }
+  public byte urnet_is_purchase_report_terminal(String a0) { return part16.urnet_is_purchase_report_terminal(a0); }
+  public byte urnet_is_sandbox_purchase_refusal(String a0) { return part16.urnet_is_sandbox_purchase_refusal(a0); }
+  public byte urnet_is_sidecar_in_app() { return part16.urnet_is_sidecar_in_app(); }
+  public byte urnet_is_sidecar_in_app_busy() { return part16.urnet_is_sidecar_in_app_busy(); }
+  public byte urnet_is_valid_payment_reference(String a0) { return part16.urnet_is_valid_payment_reference(a0); }
+  public byte urnet_is_valid_user_auth_phone(String a0) { return part16.urnet_is_valid_user_auth_phone(a0); }
+  public byte urnet_is_x_sign_in_return_url(String a0) { return part16.urnet_is_x_sign_in_return_url(a0); }
+  public byte urnet_kill_switch_notice_visible(byte a0, String a1) { return part16.urnet_kill_switch_notice_visible(a0, a1); }
+  public void urnet_log_app_info(String a0, String a1) { part16.urnet_log_app_info(a0, a1); }
+  public void urnet_log_google_sign_in_failure(String a0, String a1, long a2) { part16.urnet_log_google_sign_in_failure(a0, a1, a2); }
+  public Pointer urnet_log_inventory() { return part16.urnet_log_inventory(); }
+  public Pointer urnet_log_tails() { return part16.urnet_log_tails(); }
+  public byte urnet_low_data_warning_ended_for_balance(long a0, String a1) { return part16.urnet_low_data_warning_ended_for_balance(a0, a1); }
+  public Pointer urnet_low_data_warning_for_balance(long a0, String a1) { return part16.urnet_low_data_warning_for_balance(a0, a1); }
+  public byte urnet_mark_saved_sidecar_mail_file(String a0) { return part16.urnet_mark_saved_sidecar_mail_file(a0); }
+  public Pointer urnet_memory_classes_json_for_diag() { return part16.urnet_memory_classes_json_for_diag(); }
+  public Pointer urnet_microsoft_sign_in_error_code_of(String a0) { return part16.urnet_microsoft_sign_in_error_code_of(a0); }
+  public double urnet_monthly_equivalent_amount(double a0, long a1) { return part16.urnet_monthly_equivalent_amount(a0, a1); }
+  public double urnet_nano_cents_to_usd(long a0) { return part16.urnet_nano_cents_to_usd(a0); }
+  public double urnet_nano_points_to_points(long a0) { return part16.urnet_nano_points_to_points(a0); }
+  public void urnet_network_changed() { part16.urnet_network_changed(); }
+  public Pointer urnet_network_user_email_sign_in(String a0) { return part16.urnet_network_user_email_sign_in(a0); }
+  public Pointer urnet_new_alert_data_low_shown_event() { return part16.urnet_new_alert_data_low_shown_event(); }
+  public Pointer urnet_new_alert_pro_ending_shown_event() { return part16.urnet_new_alert_pro_ending_shown_event(); }
+  public long urnet_new_async_local_state(String a0) { return part16.urnet_new_async_local_state(a0); }
+  public long urnet_new_bittensor_convert_view_controller(long a0, Raw.urnet_bittensor_local_key_store_add_key_cb a1, Raw.urnet_bittensor_local_key_store_delete_key_cb a2, Raw.urnet_bittensor_local_key_store_key_address_cb a3, Raw.urnet_bittensor_local_key_store_key_phrase_cb a4, Raw.urnet_bittensor_local_key_store_read_note_cb a5, Raw.urnet_bittensor_local_key_store_write_note_cb a6, Pointer a7) { return part16.urnet_new_bittensor_convert_view_controller(a0, a1, a2, a3, a4, a5, a6, a7); }
+  public long urnet_new_bittensor_convert_view_controller_for_network_space(long a0, Raw.urnet_bittensor_local_key_store_add_key_cb a1, Raw.urnet_bittensor_local_key_store_delete_key_cb a2, Raw.urnet_bittensor_local_key_store_key_address_cb a3, Raw.urnet_bittensor_local_key_store_key_phrase_cb a4, Raw.urnet_bittensor_local_key_store_read_note_cb a5, Raw.urnet_bittensor_local_key_store_write_note_cb a6, Pointer a7) { return part16.urnet_new_bittensor_convert_view_controller_for_network_space(a0, a1, a2, a3, a4, a5, a6, a7); }
+  public long urnet_new_bittensor_local_key_flow(long a0, String a1, Raw.urnet_bittensor_local_key_store_add_key_cb a2, Raw.urnet_bittensor_local_key_store_delete_key_cb a3, Raw.urnet_bittensor_local_key_store_key_address_cb a4, Raw.urnet_bittensor_local_key_store_key_phrase_cb a5, Raw.urnet_bittensor_local_key_store_read_note_cb a6, Raw.urnet_bittensor_local_key_store_write_note_cb a7, Pointer a8) { return part16.urnet_new_bittensor_local_key_flow(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
+  public long urnet_new_bittensor_wallet_session(String a0, String a1, String a2, String a3, PointerByReference a4) { return part16.urnet_new_bittensor_wallet_session(a0, a1, a2, a3, a4); }
+  public long urnet_new_client_event_queue(long a0, String a1, String a2, String a3) { return part16.urnet_new_client_event_queue(a0, a1, a2, a3); }
+  public Pointer urnet_new_client_info(String a0, String a1) { return part16.urnet_new_client_info(a0, a1); }
+  public Pointer urnet_new_client_info_with_distribution(String a0, String a1, String a2) { return part16.urnet_new_client_info_with_distribution(a0, a1, a2); }
+  public long urnet_new_client_limit_notice_tracker() { return part16.urnet_new_client_limit_notice_tracker(); }
+  public Pointer urnet_new_connect_first_event() { return part16.urnet_new_connect_first_event(); }
+  public Pointer urnet_new_connect_pill_stack_state() { return part16.urnet_new_connect_pill_stack_state(); }
+  public long urnet_new_crash_report_store(String a0, String a1) { return part16.urnet_new_crash_report_store(a0, a1); }
+  public long urnet_new_crypto_invoice_view_controller(long a0, String a1) { return part16.urnet_new_crypto_invoice_view_controller(a0, a1); }
+  public long urnet_new_device_local(long a0, String a1, String a2, String a3, String a4, String a5, String a6, PointerByReference a7) { return part16.urnet_new_device_local(a0, a1, a2, a3, a4, a5, a6, a7); }
+  public long urnet_new_device_local_key_material(Pointer a0, int a1, Pointer a2, int a3, Pointer a4, int a5) { return part16.urnet_new_device_local_key_material(a0, a1, a2, a3, a4, a5); }
+  public long urnet_new_device_local_with_defaults(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, PointerByReference a7) { return part16.urnet_new_device_local_with_defaults(a0, a1, a2, a3, a4, a5, a6, a7); }
+  public long urnet_new_device_local_with_forward_key_store(long a0, String a1, String a2, String a3, String a4, String a5, String a6, Raw.urnet_sidecar_forward_key_store_delete_secret_cb a7, Raw.urnet_sidecar_forward_key_store_get_secret_cb a8, Raw.urnet_sidecar_forward_key_store_put_secret_cb a9, Pointer a10, PointerByReference a11) { return part16.urnet_new_device_local_with_forward_key_store(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11); }
+  public long urnet_new_device_local_with_key_material(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, PointerByReference a8) { return part16.urnet_new_device_local_with_key_material(a0, a1, a2, a3, a4, a5, a6, a7, a8); }
+  public long urnet_new_device_local_with_memory_target(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, long a8, PointerByReference a9) { return part16.urnet_new_device_local_with_memory_target(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9); }
+  public long urnet_new_device_local_with_provide_extender(long a0, String a1, String a2, String a3, String a4, String a5, byte a6, long a7, byte a8, byte a9, PointerByReference a10) { return part16.urnet_new_device_local_with_provide_extender(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10); }
+  public long urnet_new_device_remote_with_defaults(long a0, String a1, String a2, PointerByReference a3) { return part16.urnet_new_device_remote_with_defaults(a0, a1, a2, a3); }
+  public Pointer urnet_new_early_access_card_shown_event(String a0, String a1) { return part16.urnet_new_early_access_card_shown_event(a0, a1); }
+  public Pointer urnet_new_early_access_left_event(String a0, String a1) { return part16.urnet_new_early_access_left_event(a0, a1); }
+  public Pointer urnet_new_early_access_link_tapped_event(String a0, String a1) { return part16.urnet_new_early_access_link_tapped_event(a0, a1); }
   public Pointer urnet_new_early_access_requested_event(String a0, String a1) { return part16.urnet_new_early_access_requested_event(a0, a1); }
   public Pointer urnet_new_early_access_snapshot(String a0, String a1, byte a2) { return part16.urnet_new_early_access_snapshot(a0, a1, a2); }
   public Pointer urnet_new_earnings_email_view(String a0, byte a1) { return part16.urnet_new_earnings_email_view(a0, a1); }
@@ -10073,88 +10372,89 @@ public final class RawImpl implements Raw {
   public void urnet_set_sidecar_in_app_prompt_window(long a0) { part16.urnet_set_sidecar_in_app_prompt_window(a0); }
   public byte urnet_set_transfer_diagnostic_snapshots_enabled(byte a0) { return part16.urnet_set_transfer_diagnostic_snapshots_enabled(a0); }
   public Pointer urnet_short_client_id(String a0) { return part16.urnet_short_client_id(a0); }
-  public Pointer urnet_short_ss58(String a0) { return part16.urnet_short_ss58(a0); }
-  public Pointer urnet_sidecar_instance_for_member(String a0, String a1) { return part16.urnet_sidecar_instance_for_member(a0, a1); }
-  public Pointer urnet_sidecar_mail_name_of(String a0) { return part16.urnet_sidecar_mail_name_of(a0); }
-  public Pointer urnet_sidecar_shell_section_for_address(String a0) { return part16.urnet_sidecar_shell_section_for_address(a0); }
-  public Pointer urnet_sidecar_team_store_product_ids() { return part16.urnet_sidecar_team_store_product_ids(); }
-  public Pointer urnet_sidecar_unlock_kind_of(String a0) { return part16.urnet_sidecar_unlock_kind_of(a0); }
-  public Pointer urnet_sign_in_error_text(String a0, String a1) { return part16.urnet_sign_in_error_text(a0, a1); }
-  public Pointer urnet_sign_in_failure_kind_for_error(String a0) { return part16.urnet_sign_in_failure_kind_for_error(a0); }
-  public Pointer urnet_sign_in_link_prompt_for(String a0, String a1, byte a2) { return part16.urnet_sign_in_link_prompt_for(a0, a1, a2); }
-  public Pointer urnet_sign_in_refusal_text(String a0) { return part16.urnet_sign_in_refusal_text(a0); }
-  public Pointer urnet_sign_in_stack(String a0, String a1) { return part16.urnet_sign_in_stack(a0, a1); }
-  public double urnet_sn_claim_gas_top_up_tao(long a0) { return part16.urnet_sn_claim_gas_top_up_tao(a0); }
-  public byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2) { return part16.urnet_sn_claim_needs_gas(a0, a1, a2); }
-  public Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3) { return part16.urnet_sn_claim_transactions_for(a0, a1, a2, a3); }
-  public void urnet_sn_claims_for(String a0, String a1, long a2, Raw.urnet_sn_claims_cb a3, Pointer a4) { part16.urnet_sn_claims_for(a0, a1, a2, a3, a4); }
-  public Pointer urnet_sn_claims_read_error_kind(String a0, String a1) { return part16.urnet_sn_claims_read_error_kind(a0, a1); }
-  public Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2) { return part16.urnet_sn_claims_total_after_read(a0, a1, a2); }
-  public Pointer urnet_sn_claims_total_read_started(String a0) { return part16.urnet_sn_claims_total_read_started(a0); }
-  public Pointer urnet_sn_ctf_client_of(String a0) { return part16.urnet_sn_ctf_client_of(a0); }
-  public Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2) { return part16.urnet_sn_ctf_client_of_response(a0, a1, a2); }
-  public Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1) { return part16.urnet_sn_fleet_binding_digest(a0, a1); }
-  public void urnet_sn_gas_balance_for(String a0, String a1, Raw.urnet_sn_gas_balance_cb a2, Pointer a3) { part16.urnet_sn_gas_balance_for(a0, a1, a2, a3); }
-  public void urnet_sn_ledger_accounts_for(String a0, String a1, Raw.urnet_sn_ledger_accounts_cb a2, Pointer a3) { part16.urnet_sn_ledger_accounts_for(a0, a1, a2, a3); }
-  public Pointer urnet_sn_ledger_claim_outcomes_for(String a0, String a1, String a2, String a3, PointerByReference a4) { return part16.urnet_sn_ledger_claim_outcomes_for(a0, a1, a2, a3, a4); }
-  public Pointer urnet_sn_ledger_claim_outcomes_of(String a0, String a1, PointerByReference a2) { return part16.urnet_sn_ledger_claim_outcomes_of(a0, a1, a2); }
-  public Pointer urnet_sn_ledger_claim_transactions_for(String a0, String a1, PointerByReference a2) { return part16.urnet_sn_ledger_claim_transactions_for(a0, a1, a2); }
-  public Pointer urnet_sn_ledger_claim_transactions_for_payer(String a0, String a1, String a2, PointerByReference a3) { return part16.urnet_sn_ledger_claim_transactions_for_payer(a0, a1, a2, a3); }
-  public Pointer urnet_sn_payout_leaf_hex(String a0, long a1) { return part16.urnet_sn_payout_leaf_hex(a0, a1); }
-  public Pointer urnet_sn_testnet_chain_settings() { return part16.urnet_sn_testnet_chain_settings(); }
-  public byte urnet_sn_top_close_to_line(String a0, double a1) { return part16.urnet_sn_top_close_to_line(a0, a1); }
-  public byte urnet_sn_wallet_disconnectable(String a0) { return part16.urnet_sn_wallet_disconnectable(a0); }
-  public byte urnet_sn_wallet_has_wallet(String a0) { return part16.urnet_sn_wallet_has_wallet(a0); }
-  public Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2) { return part16.urnet_solana_wallet_failure_for(a0, a1, a2); }
-  public byte urnet_split_app_id_matches(String a0, String a1, String a2) { return part16.urnet_split_app_id_matches(a0, a1, a2); }
-  public Pointer urnet_split_host_decision(String a0, String a1) { return part16.urnet_split_host_decision(a0, a1); }
-  public byte urnet_split_host_resolves_natively(String a0, String a1) { return part16.urnet_split_host_resolves_natively(a0, a1); }
-  public Pointer urnet_split_presets() { return part16.urnet_split_presets(); }
-  public Pointer urnet_split_rule_kind_of(String a0) { return part16.urnet_split_rule_kind_of(a0); }
-  public Pointer urnet_split_rule_mode_of(String a0) { return part16.urnet_split_rule_mode_of(a0); }
-  public Pointer urnet_split_rule_origin_preset(String a0) { return part16.urnet_split_rule_origin_preset(a0); }
-  public byte urnet_split_tunnel_app_held_by_kill_switch(String a0, String a1, byte a2, byte a3) { return part16.urnet_split_tunnel_app_held_by_kill_switch(a0, a1, a2, a3); }
-  public byte urnet_split_tunnel_app_outside(String a0, String a1) { return part16.urnet_split_tunnel_app_outside(a0, a1); }
-  public byte urnet_split_tunnel_app_resolves_natively(String a0, String a1) { return part16.urnet_split_tunnel_app_resolves_natively(a0, a1); }
-  public Pointer urnet_split_tunnel_default_bypass_apps(String a0) { return part16.urnet_split_tunnel_default_bypass_apps(a0); }
-  public Pointer urnet_store_paywall_for(byte a0, byte a1, String a2) { return part16.urnet_store_paywall_for(a0, a1, a2); }
-  public long urnet_stripe_yearly_trial_days(String a0) { return part16.urnet_stripe_yearly_trial_days(a0); }
-  public Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3) { return part16.urnet_subscription_state_for(a0, a1, a2, a3); }
-  public Pointer urnet_suggest_emoji_tag(long a0) { return part16.urnet_suggest_emoji_tag(a0); }
-  public byte urnet_system_stop_notice_visible(byte a0, String a1) { return part16.urnet_system_stop_notice_visible(a0, a1); }
-  public Pointer urnet_transport_settings_auto_modes(String a0) { return part16.urnet_transport_settings_auto_modes(a0); }
-  public Pointer urnet_transport_settings_enabled_transport_types(String a0) { return part16.urnet_transport_settings_enabled_transport_types(a0); }
-  public byte urnet_transport_settings_equal(String a0, String a1) { return part16.urnet_transport_settings_equal(a0, a1); }
-  public Pointer urnet_transport_settings_with_auto_mode_enabled(String a0, String a1, byte a2) { return part16.urnet_transport_settings_with_auto_mode_enabled(a0, a1, a2); }
-  public Pointer urnet_transport_settings_with_mode(String a0, String a1) { return part16.urnet_transport_settings_with_mode(a0, a1); }
-  public Pointer urnet_trial_reminder_keys() { return part16.urnet_trial_reminder_keys(); }
-  public Pointer urnet_trial_reminder_notification_plan(String a0) { return part16.urnet_trial_reminder_notification_plan(a0); }
-  public Pointer urnet_trial_reminder_plan_for(String a0, byte a1, String a2, long a3) { return part16.urnet_trial_reminder_plan_for(a0, a1, a2, a3); }
-  public void urnet_trim_memory() { part16.urnet_trim_memory(); }
-  public Pointer urnet_upload_logs_inventory() { return part16.urnet_upload_logs_inventory(); }
-  public long urnet_usd_to_nano_cents(double a0) { return part16.urnet_usd_to_nano_cents(a0); }
-  public long urnet_used_balance_byte_count(String a0) { return part16.urnet_used_balance_byte_count(a0); }
-  public Pointer urnet_validate_control_doh_url(String a0) { return part16.urnet_validate_control_doh_url(a0); }
-  public Pointer urnet_validate_dns_preset_personal_id(String a0, String a1) { return part16.urnet_validate_dns_preset_personal_id(a0, a1); }
-  public Pointer urnet_validate_email_change_address(String a0) { return part16.urnet_validate_email_change_address(a0); }
-  public Pointer urnet_validate_emoji_tag(String a0) { return part16.urnet_validate_emoji_tag(a0); }
-  public Pointer urnet_validate_split_rule_host(String a0, String a1) { return part16.urnet_validate_split_rule_host(a0, a1); }
-  public byte urnet_validate_ss58(String a0) { return part16.urnet_validate_ss58(a0); }
-  public Pointer urnet_validate_vless_settings(String a0) { return part16.urnet_validate_vless_settings(a0); }
-  public byte urnet_verify_payout_proof_hex(String a0, String a1, String a2) { return part16.urnet_verify_payout_proof_hex(a0, a1, a2); }
-  public Pointer urnet_verify_refusal_kind_for(String a0, byte a1, String a2, String a3) { return part16.urnet_verify_refusal_kind_for(a0, a1, a2, a3); }
-  public Pointer urnet_verify_refusal_kind_for_error(String a0, byte a1, String a2, String a3) { return part16.urnet_verify_refusal_kind_for_error(a0, a1, a2, a3); }
-  public Pointer urnet_vless_fingerprints() { return part16.urnet_vless_fingerprints(); }
-  public Pointer urnet_vless_flows() { return part16.urnet_vless_flows(); }
-  public Pointer urnet_vless_networks() { return part16.urnet_vless_networks(); }
-  public Pointer urnet_vless_securities() { return part16.urnet_vless_securities(); }
-  public Pointer urnet_vless_settings_link(String a0) { return part16.urnet_vless_settings_link(a0); }
-  public byte urnet_vpn_service_required(byte a0, byte a1, byte a2, byte a3) { return part16.urnet_vpn_service_required(a0, a1, a2, a3); }
-  public Pointer urnet_welcome_offer_apple_redeem_code(String a0, long a1, long a2) { return part16.urnet_welcome_offer_apple_redeem_code(a0, a1, a2); }
-  public byte urnet_welcome_offer_shows(String a0, byte a1) { return part16.urnet_welcome_offer_shows(a0, a1); }
-  public Pointer urnet_widget_unpaid_data_provided_for_provider_status(String a0) { return part16.urnet_widget_unpaid_data_provided_for_provider_status(a0); }
-  public byte urnet_write_heap_profile(String a0, PointerByReference a1) { return part16.urnet_write_heap_profile(a0, a1); }
-  public Pointer urnet_write_heap_profile_for_diag(String a0, PointerByReference a1) { return part16.urnet_write_heap_profile_for_diag(a0, a1); }
-  public void urnet_io_loop_close(long a0) { part16.urnet_io_loop_close(a0); }
-  public long urnet_new_io_loop(long a0, long a1, Raw.urnet_io_loop_done_cb a2, Pointer a3) { return part16.urnet_new_io_loop(a0, a1, a2, a3); }
+  public Pointer urnet_short_ss58(String a0) { return part17.urnet_short_ss58(a0); }
+  public Pointer urnet_sidecar_instance_for_member(String a0, String a1) { return part17.urnet_sidecar_instance_for_member(a0, a1); }
+  public byte urnet_sidecar_is_file_link(String a0) { return part17.urnet_sidecar_is_file_link(a0); }
+  public Pointer urnet_sidecar_mail_name_of(String a0) { return part17.urnet_sidecar_mail_name_of(a0); }
+  public Pointer urnet_sidecar_shell_section_for_address(String a0) { return part17.urnet_sidecar_shell_section_for_address(a0); }
+  public Pointer urnet_sidecar_team_store_product_ids() { return part17.urnet_sidecar_team_store_product_ids(); }
+  public Pointer urnet_sidecar_unlock_kind_of(String a0) { return part17.urnet_sidecar_unlock_kind_of(a0); }
+  public Pointer urnet_sign_in_error_text(String a0, String a1) { return part17.urnet_sign_in_error_text(a0, a1); }
+  public Pointer urnet_sign_in_failure_kind_for_error(String a0) { return part17.urnet_sign_in_failure_kind_for_error(a0); }
+  public Pointer urnet_sign_in_link_prompt_for(String a0, String a1, byte a2) { return part17.urnet_sign_in_link_prompt_for(a0, a1, a2); }
+  public Pointer urnet_sign_in_refusal_text(String a0) { return part17.urnet_sign_in_refusal_text(a0); }
+  public Pointer urnet_sign_in_stack(String a0, String a1) { return part17.urnet_sign_in_stack(a0, a1); }
+  public double urnet_sn_claim_gas_top_up_tao(long a0) { return part17.urnet_sn_claim_gas_top_up_tao(a0); }
+  public byte urnet_sn_claim_needs_gas(byte a0, byte a1, double a2) { return part17.urnet_sn_claim_needs_gas(a0, a1, a2); }
+  public Pointer urnet_sn_claim_transactions_for(String a0, String a1, String a2, PointerByReference a3) { return part17.urnet_sn_claim_transactions_for(a0, a1, a2, a3); }
+  public void urnet_sn_claims_for(String a0, String a1, long a2, Raw.urnet_sn_claims_cb a3, Pointer a4) { part17.urnet_sn_claims_for(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sn_claims_read_error_kind(String a0, String a1) { return part17.urnet_sn_claims_read_error_kind(a0, a1); }
+  public Pointer urnet_sn_claims_total_after_read(String a0, byte a1, long a2) { return part17.urnet_sn_claims_total_after_read(a0, a1, a2); }
+  public Pointer urnet_sn_claims_total_read_started(String a0) { return part17.urnet_sn_claims_total_read_started(a0); }
+  public Pointer urnet_sn_ctf_client_of(String a0) { return part17.urnet_sn_ctf_client_of(a0); }
+  public Pointer urnet_sn_ctf_client_of_response(long a0, String a1, byte a2) { return part17.urnet_sn_ctf_client_of_response(a0, a1, a2); }
+  public Pointer urnet_sn_fleet_binding_digest(String a0, PointerByReference a1) { return part17.urnet_sn_fleet_binding_digest(a0, a1); }
+  public void urnet_sn_gas_balance_for(String a0, String a1, Raw.urnet_sn_gas_balance_cb a2, Pointer a3) { part17.urnet_sn_gas_balance_for(a0, a1, a2, a3); }
+  public void urnet_sn_ledger_accounts_for(String a0, String a1, Raw.urnet_sn_ledger_accounts_cb a2, Pointer a3) { part17.urnet_sn_ledger_accounts_for(a0, a1, a2, a3); }
+  public Pointer urnet_sn_ledger_claim_outcomes_for(String a0, String a1, String a2, String a3, PointerByReference a4) { return part17.urnet_sn_ledger_claim_outcomes_for(a0, a1, a2, a3, a4); }
+  public Pointer urnet_sn_ledger_claim_outcomes_of(String a0, String a1, PointerByReference a2) { return part17.urnet_sn_ledger_claim_outcomes_of(a0, a1, a2); }
+  public Pointer urnet_sn_ledger_claim_transactions_for(String a0, String a1, PointerByReference a2) { return part17.urnet_sn_ledger_claim_transactions_for(a0, a1, a2); }
+  public Pointer urnet_sn_ledger_claim_transactions_for_payer(String a0, String a1, String a2, PointerByReference a3) { return part17.urnet_sn_ledger_claim_transactions_for_payer(a0, a1, a2, a3); }
+  public Pointer urnet_sn_payout_leaf_hex(String a0, long a1) { return part17.urnet_sn_payout_leaf_hex(a0, a1); }
+  public Pointer urnet_sn_testnet_chain_settings() { return part17.urnet_sn_testnet_chain_settings(); }
+  public byte urnet_sn_top_close_to_line(String a0, double a1) { return part17.urnet_sn_top_close_to_line(a0, a1); }
+  public byte urnet_sn_wallet_disconnectable(String a0) { return part17.urnet_sn_wallet_disconnectable(a0); }
+  public byte urnet_sn_wallet_has_wallet(String a0) { return part17.urnet_sn_wallet_has_wallet(a0); }
+  public Pointer urnet_solana_wallet_failure_for(String a0, String a1, String a2) { return part17.urnet_solana_wallet_failure_for(a0, a1, a2); }
+  public byte urnet_split_app_id_matches(String a0, String a1, String a2) { return part17.urnet_split_app_id_matches(a0, a1, a2); }
+  public Pointer urnet_split_host_decision(String a0, String a1) { return part17.urnet_split_host_decision(a0, a1); }
+  public byte urnet_split_host_resolves_natively(String a0, String a1) { return part17.urnet_split_host_resolves_natively(a0, a1); }
+  public Pointer urnet_split_presets() { return part17.urnet_split_presets(); }
+  public Pointer urnet_split_rule_kind_of(String a0) { return part17.urnet_split_rule_kind_of(a0); }
+  public Pointer urnet_split_rule_mode_of(String a0) { return part17.urnet_split_rule_mode_of(a0); }
+  public Pointer urnet_split_rule_origin_preset(String a0) { return part17.urnet_split_rule_origin_preset(a0); }
+  public byte urnet_split_tunnel_app_held_by_kill_switch(String a0, String a1, byte a2, byte a3) { return part17.urnet_split_tunnel_app_held_by_kill_switch(a0, a1, a2, a3); }
+  public byte urnet_split_tunnel_app_outside(String a0, String a1) { return part17.urnet_split_tunnel_app_outside(a0, a1); }
+  public byte urnet_split_tunnel_app_resolves_natively(String a0, String a1) { return part17.urnet_split_tunnel_app_resolves_natively(a0, a1); }
+  public Pointer urnet_split_tunnel_default_bypass_apps(String a0) { return part17.urnet_split_tunnel_default_bypass_apps(a0); }
+  public Pointer urnet_store_paywall_for(byte a0, byte a1, String a2) { return part17.urnet_store_paywall_for(a0, a1, a2); }
+  public long urnet_stripe_yearly_trial_days(String a0) { return part17.urnet_stripe_yearly_trial_days(a0); }
+  public Pointer urnet_subscription_state_for(String a0, String a1, byte a2, long a3) { return part17.urnet_subscription_state_for(a0, a1, a2, a3); }
+  public Pointer urnet_suggest_emoji_tag(long a0) { return part17.urnet_suggest_emoji_tag(a0); }
+  public byte urnet_system_stop_notice_visible(byte a0, String a1) { return part17.urnet_system_stop_notice_visible(a0, a1); }
+  public Pointer urnet_transport_settings_auto_modes(String a0) { return part17.urnet_transport_settings_auto_modes(a0); }
+  public Pointer urnet_transport_settings_enabled_transport_types(String a0) { return part17.urnet_transport_settings_enabled_transport_types(a0); }
+  public byte urnet_transport_settings_equal(String a0, String a1) { return part17.urnet_transport_settings_equal(a0, a1); }
+  public Pointer urnet_transport_settings_with_auto_mode_enabled(String a0, String a1, byte a2) { return part17.urnet_transport_settings_with_auto_mode_enabled(a0, a1, a2); }
+  public Pointer urnet_transport_settings_with_mode(String a0, String a1) { return part17.urnet_transport_settings_with_mode(a0, a1); }
+  public Pointer urnet_trial_reminder_keys() { return part17.urnet_trial_reminder_keys(); }
+  public Pointer urnet_trial_reminder_notification_plan(String a0) { return part17.urnet_trial_reminder_notification_plan(a0); }
+  public Pointer urnet_trial_reminder_plan_for(String a0, byte a1, String a2, long a3) { return part17.urnet_trial_reminder_plan_for(a0, a1, a2, a3); }
+  public void urnet_trim_memory() { part17.urnet_trim_memory(); }
+  public Pointer urnet_upload_logs_inventory() { return part17.urnet_upload_logs_inventory(); }
+  public long urnet_usd_to_nano_cents(double a0) { return part17.urnet_usd_to_nano_cents(a0); }
+  public long urnet_used_balance_byte_count(String a0) { return part17.urnet_used_balance_byte_count(a0); }
+  public Pointer urnet_validate_control_doh_url(String a0) { return part17.urnet_validate_control_doh_url(a0); }
+  public Pointer urnet_validate_dns_preset_personal_id(String a0, String a1) { return part17.urnet_validate_dns_preset_personal_id(a0, a1); }
+  public Pointer urnet_validate_email_change_address(String a0) { return part17.urnet_validate_email_change_address(a0); }
+  public Pointer urnet_validate_emoji_tag(String a0) { return part17.urnet_validate_emoji_tag(a0); }
+  public Pointer urnet_validate_split_rule_host(String a0, String a1) { return part17.urnet_validate_split_rule_host(a0, a1); }
+  public byte urnet_validate_ss58(String a0) { return part17.urnet_validate_ss58(a0); }
+  public Pointer urnet_validate_vless_settings(String a0) { return part17.urnet_validate_vless_settings(a0); }
+  public byte urnet_verify_payout_proof_hex(String a0, String a1, String a2) { return part17.urnet_verify_payout_proof_hex(a0, a1, a2); }
+  public Pointer urnet_verify_refusal_kind_for(String a0, byte a1, String a2, String a3) { return part17.urnet_verify_refusal_kind_for(a0, a1, a2, a3); }
+  public Pointer urnet_verify_refusal_kind_for_error(String a0, byte a1, String a2, String a3) { return part17.urnet_verify_refusal_kind_for_error(a0, a1, a2, a3); }
+  public Pointer urnet_vless_fingerprints() { return part17.urnet_vless_fingerprints(); }
+  public Pointer urnet_vless_flows() { return part17.urnet_vless_flows(); }
+  public Pointer urnet_vless_networks() { return part17.urnet_vless_networks(); }
+  public Pointer urnet_vless_securities() { return part17.urnet_vless_securities(); }
+  public Pointer urnet_vless_settings_link(String a0) { return part17.urnet_vless_settings_link(a0); }
+  public byte urnet_vpn_service_required(byte a0, byte a1, byte a2, byte a3) { return part17.urnet_vpn_service_required(a0, a1, a2, a3); }
+  public Pointer urnet_welcome_offer_apple_redeem_code(String a0, long a1, long a2) { return part17.urnet_welcome_offer_apple_redeem_code(a0, a1, a2); }
+  public byte urnet_welcome_offer_shows(String a0, byte a1) { return part17.urnet_welcome_offer_shows(a0, a1); }
+  public Pointer urnet_widget_unpaid_data_provided_for_provider_status(String a0) { return part17.urnet_widget_unpaid_data_provided_for_provider_status(a0); }
+  public byte urnet_write_heap_profile(String a0, PointerByReference a1) { return part17.urnet_write_heap_profile(a0, a1); }
+  public Pointer urnet_write_heap_profile_for_diag(String a0, PointerByReference a1) { return part17.urnet_write_heap_profile_for_diag(a0, a1); }
+  public void urnet_io_loop_close(long a0) { part17.urnet_io_loop_close(a0); }
+  public long urnet_new_io_loop(long a0, long a1, Raw.urnet_io_loop_done_cb a2, Pointer a3) { return part17.urnet_new_io_loop(a0, a1, a2, a3); }
 }

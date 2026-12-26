@@ -265,6 +265,21 @@ func (self *testWebAuthnPresenceSigner) asked() [][]byte {
 	return slices.Clone(self.messages)
 }
 
+// The device that asked says that it no longer waits for the request of id.
+func (self *testRequestLog) retire(id sidecar.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	pending := slices.Clone(self.pending)
+	for i, waiting := range pending {
+		if waiting.Request.ApprovalId() == id {
+			retired := *waiting
+			retired.Retired = true
+			pending[i] = &retired
+		}
+	}
+	self.pending = pending
+}
+
 // The request that waits under id is replaced by one of the same id with another action, as a writer of the log could
 // file it while the person reads.
 func (self *testRequestLog) replace(t *testing.T, id sidecar.Id, requester sidecar.Id, memberId sidecar.Id, value string) *sidecar.StoredApprovalRequest {
@@ -465,6 +480,38 @@ func TestThreadNeverStandsForTheRequest(t *testing.T) {
 	}
 	if decisions := log.decisions(t); len(decisions) != 1 || !decisions[0].Binds(changed) {
 		t.Errorf("%d decisions, or one that binds another request", len(decisions))
+	}
+}
+
+// A request that nobody waits for any more is listed and says so. An approval of it, also one made on what was shown
+// before, signs nothing and is told as the run's end; a denial is signed.
+func TestRequestRetiredIsNotApproved(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	request := log.file(t, sidecar.NewId(), authority.memberId, "198.51.100.7", false)
+	id := newId([16]byte(request.ApprovalId()))
+	approvals := local.GetApprovals()
+	before := testApprovalItem(approvals.GetPending(), id)
+	log.retire(request.ApprovalId())
+	now := testApprovalItem(approvals.GetPending(), id)
+	if before == nil || before.Retired || now == nil || !now.Retired || !now.Decisions.Contains(SidecarDecisionDeny) {
+		t.Fatalf("the item, before %+v and after %+v", before, now)
+	}
+	for name, item := range map[string]*SidecarApprovalItem{"shown before": before, "shown now": now} {
+		result := approvals.decideShown(t.Context(), item, SidecarDecisionApprove, nil)
+		if result.Ok || result.Code != SidecarCodeApprovalRetired || sidecarApprovalAnswerOf(result).outcomeId != SidecarApprovalsOutcomeEnded {
+			t.Errorf("%s, approved: %+v", name, result)
+		}
+	}
+	if decisions := log.decisions(t); len(decisions) != 0 {
+		t.Fatalf("%d decisions signed", len(decisions))
+	}
+	if result := approvals.decideShown(t.Context(), now, SidecarDecisionDeny, nil); !result.Ok || len(log.decisions(t)) != 1 {
+		t.Errorf("denied: %+v", result)
+	}
+	// ur's own refusal reads the same
+	refusal := &sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrApprovalRetired.Error()}
+	if code := sidecarApprovalsCodeOf(refusal); code != SidecarCodeApprovalRetired {
+		t.Errorf("ur's refusal: %s", code)
 	}
 }
 

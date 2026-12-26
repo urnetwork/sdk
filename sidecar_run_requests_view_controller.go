@@ -64,6 +64,8 @@ const (
 	// the plan of a run that shows it first, and how it is to change
 	SidecarRunPurposePlanReview = "plan_review"
 	SidecarRunPurposePlanSteer  = "plan_steer"
+	// the models wait until the person confirms Settings, since a removed device wrote them last
+	SidecarRunPurposeSettings = "settings_to_confirm"
 	// what the run made did not pass its review, which Review holds (T70)
 	SidecarRunPurposeDeliveryReview = "delivery_review"
 )
@@ -95,6 +97,8 @@ const (
 	SidecarRunChoiceGo              = "go"
 	SidecarRunChoiceSteer           = "steer"
 	SidecarRunChoiceStop            = "stop"
+	// keeps Settings as they are shown, and the run goes on
+	SidecarRunChoiceConfirmSettings = "confirm_settings"
 	// delivers what did not pass its review
 	SidecarRunChoiceSendAnyway = "send_anyway"
 )
@@ -185,6 +189,9 @@ type SidecarRunRequest struct {
 	// nil where it can only be told as Message, which then has the whole of it
 	Review *SidecarDeliveryReview `json:"review"`
 
+	// what SidecarRunChoiceConfirmSettings keeps, each as it holds until then
+	Settings *SidecarSettingToConfirmList `json:"settings"`
+
 	// nil until it is read, which DisclosureRead tells of. Whole, never cut
 	Disclosure     *SidecarDisclosureText `json:"disclosure"`
 	DisclosureRead *SidecarReadState      `json:"disclosure_read"`
@@ -255,6 +262,9 @@ type sidecarRunRequestAsked struct {
 	resetMillis  int64
 	planRevision int64
 	review       *SidecarDeliveryReview
+	// the settings to confirm, and the removed device
+	settings       []*sidecar.MemberHarnessConfigUnconfirmed
+	settingsDevice *sidecar.Id
 	// exported, since a printed value hides a provider's words in no other field
 	ProviderText sidecar.ProviderWords
 
@@ -288,6 +298,8 @@ type sidecarRunRequestAnswer struct {
 	confirmed *bool
 	text      *string
 	canceled  bool
+	// what option says is confirmed, and is saved before the run is told so
+	settings []*sidecar.MemberHarnessConfigUnconfirmed
 }
 
 // What the agent's run waits for now. waiting is nil where the source knows only what it was told since, and then what
@@ -319,6 +331,8 @@ type sidecarRunRequestsSource interface {
 	// the plans that can always be waited for, by their ids, with whether they are
 	alwaysWaits(ctx context.Context) (map[string]bool, error)
 	setAlwaysWait(ctx context.Context, plan string, wait bool) error
+	// the names of the member's devices by their ids, none where they can't be read
+	deviceNames(ctx context.Context) map[string]string
 }
 
 // A request and where its answer stands. Immutable: a change is another value.
@@ -346,6 +360,8 @@ type sidecarRunRequestsState struct {
 
 	// the disclosures asked for by their ids, nil for one that is not read
 	named map[string]*SidecarDisclosureText
+	// the names of the member's devices, nil until a request needs one
+	deviceNames map[string]string
 }
 
 func (self *sidecarRunRequestsState) entry(id string) *sidecarRunRequestEntry {
@@ -370,6 +386,7 @@ type SidecarRunRequestsViewController struct {
 	reads           sidecarReader[sidecarRunRequestsState, *sidecarRunRequestsRead]
 	disclosures     sidecarViewAsks
 	names           sidecarViewAsks
+	devices         sidecarViewAsks
 	waits           sidecarViewAsks
 	sends           sidecarViewSends
 	// those answered or closed, which an older read may still hold
@@ -496,6 +513,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		ResetMillis:  request.resetMillis,
 		PlanRevision: request.planRevision,
 		Review:       request.review,
+		Settings:     NewSidecarSettingToConfirmList(),
 		// a review has Stop
 		CanCancel:    !entry.sending && request.kind != SidecarRunRequestConnect && request.purpose != SidecarRunPurposeDeliveryReview,
 		Sending:      entry.sending,
@@ -504,6 +522,11 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 	shown.ProviderKey, shown.ProviderKeyName, shown.ProviderKeyStop = request.providerKey, sidecarShownText(request.providerKeyName()), request.providerKeyStop()
 
 	shown.Options.addAll(request.options...)
+	for _, setting := range request.settings {
+		if setting != nil {
+			shown.Settings.Add(newSidecarSettingToConfirm(setting, request.settingsDevice, self.deviceNames))
+		}
+	}
 	switch request.kind {
 	case SidecarRunRequestConnect, SidecarRunRequestModelTiers:
 	case SidecarRunRequestDisclosure:
@@ -537,7 +560,7 @@ func (self *SidecarRunRequestsViewController) SetAgent(agentId string) {
 		self.reads.answeredAt = time.Time{}
 		clear(self.closed)
 		self.change(func(state *sidecarRunRequestsState) {
-			*state = sidecarRunRequestsState{agentId: agentId, alwaysWaits: state.alwaysWaits, named: state.named}
+			*state = sidecarRunRequestsState{agentId: agentId, alwaysWaits: state.alwaysWaits, named: state.named, deviceNames: state.deviceNames}
 			if agentId == "" {
 				state.read.answer(true)
 			}
@@ -565,7 +588,11 @@ func (self *SidecarRunRequestsViewController) Choose(key string, option string) 
 		if !isOffered {
 			return nil
 		}
-		return &sidecarRunRequestAnswer{option: &option}
+		answer := &sidecarRunRequestAnswer{option: &option}
+		if entry.request.purpose == SidecarRunPurposeSettings && option == sidecar.HarnessSettingsConfirmed {
+			answer.settings = entry.request.settings
+		}
+		return answer
 	})
 }
 
@@ -806,18 +833,29 @@ func (self *SidecarRunRequestsViewController) merged(state *sidecarRunRequestsSt
 // whether one that could not be read is tried again.
 func (self *SidecarRunRequestsViewController) readFacts(again bool) {
 	disclosureIds := map[string]bool{}
-	isLimit := false
+	isLimit, isSettings := false, false
 	for _, entry := range self.current().entries {
 		if entry.request.kind == SidecarRunRequestDisclosure && entry.disclosure == nil && (again || !entry.disclosureRead.failed) {
 			disclosureIds[entry.request.disclosureId] = true
 		}
 		isLimit = isLimit || entry.request.purpose == SidecarRunPurposePlanLimit
+		isSettings = isSettings || entry.request.purpose == SidecarRunPurposeSettings
 	}
 	if 0 < len(disclosureIds) {
 		self.readDisclosures(disclosureIds)
 	}
 	if again {
 		self.readNames()
+	}
+	if isSettings && self.current().deviceNames == nil && !self.devices.asking() {
+		sidecarViewAsk(self.sidecarView, &self.devices, func(ctx context.Context) (map[string]string, error) {
+			return self.source.deviceNames(ctx), nil
+		}, func(names map[string]string, err error) {
+			// one with no name is told of as a removed device
+			if len(names) != 0 {
+				self.change(func(state *sidecarRunRequestsState) { state.deviceNames = names })
+			}
+		})
 	}
 	if isLimit && self.current().waitPlan == "" && !self.waits.asking() {
 		sidecarViewAsk(self.sidecarView, &self.waits, self.source.alwaysWaits, func(waits map[string]bool, err error) {

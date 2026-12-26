@@ -346,6 +346,21 @@ type sidecarDeskPasswordRules struct {
 	symbols bool
 }
 
+// The core's names of what a password is drawn from, small letters always.
+func (self *sidecarDeskPasswordRules) classes() []string {
+	classes := []string{"lowercase"}
+	if self.capital {
+		classes = append(classes, "uppercase")
+	}
+	if self.digits {
+		classes = append(classes, "digits")
+	}
+	if self.symbols {
+		classes = append(classes, "symbols")
+	}
+	return classes
+}
+
 // What a category reads and changes.
 type sidecarMailCategorySource interface {
 	readMail(ctx context.Context, request *sidecarDeskMailRequest) (*sidecarDeskMailPage, error)
@@ -1181,7 +1196,7 @@ func (self *SidecarMailCategoryViewController) readReveal(wait time.Duration) {
 		return
 	}
 	reveal := *shown
-	sidecarViewAsk(self.sidecarView, &self.revealAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
+	sidecarViewAskOnce(self.sidecarView, &self.revealAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
 		if err := sidecarViewWait(ctx, wait); err != nil {
 			return nil, err
 		}

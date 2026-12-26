@@ -705,15 +705,19 @@ func TestEveryPendingKindMaps(t *testing.T) {
 
 	// the core's access request
 	accessId, repoId := sidecar.NewId(), sidecar.NewId()
-	access := sidecarAccessItemOf(&sidecar.DirectoryRequestStub{
+	accessItems := sidecarAccessItemsOf([]*sidecarDirectoryAsked{nil, {}, {Stub: &sidecar.DirectoryRequestStub{
 		RequestId: accessId.String(), TargetKind: SidecarAccessTargetRepo, Target: repoId.String(), Access: SidecarAccessReader,
 		State: "pending", Decidable: true,
-	})
-	if access == nil || access.Kind != SidecarApprovalKindAccessRequest || sidecar.Id(access.ApprovalId.id) != accessId ||
+	}}})
+	if len(accessItems) != 1 {
+		t.Fatalf("%d access requests", len(accessItems))
+	}
+	access := accessItems[0]
+	if access.Kind != SidecarApprovalKindAccessRequest || sidecar.Id(access.ApprovalId.id) != accessId ||
 		access.AccessRequest == nil || sidecar.Id(access.AccessRequest.RepoId.id) != repoId || access.Decisions.Len() != 2 {
 		t.Errorf("an access request: %+v", access)
 	}
-	if sidecarAccessItemOf(&sidecar.DirectoryRequestStub{RequestId: accessId.String(), Decidable: false}) != nil {
+	if len(sidecarAccessItemsOf([]*sidecarDirectoryAsked{{Stub: &sidecar.DirectoryRequestStub{RequestId: accessId.String(), Decidable: false}}})) != 0 {
 		t.Error("an access request this device does not decide is listed")
 	}
 
@@ -903,6 +907,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	for own, name := range map[string]string{
 		sidecarControlMethodDevicesList:           "DaemonMethodDevicesList",
 		sidecarControlMethodDevicesPreview:        "DaemonMethodDevicesPreview",
+		sidecarControlMethodDevicesKeep:           "DaemonMethodDevicesKeep",
 		sidecarControlMethodDevicesRevoke:         "DaemonMethodDevicesRevoke",
 		sidecarControlMethodApprovalsAppRequests:  "DaemonMethodApprovalsAppRequests",
 		sidecarControlMethodApprovalsAppRequest:   "DaemonMethodApprovalsAppRequest",
@@ -915,18 +920,22 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"DaemonDeviceRefusal":        {`json:"code"`, `json:"position,omitempty"`},
-		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`},
+		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`, `json:"keeps_files_from_ms,omitempty"`},
 		"DaemonDevicesListParams":    {`json:"network,omitempty"`},
-		"DaemonDevicesListReply":     {`json:"devices"`},
+		"DaemonDevicesListReply":     {`json:"devices"`, `json:"saving,omitempty"`, `json:"not_kept,omitempty"`},
+		"DaemonDevicesKeepParams":    {`json:"network,omitempty"`, `json:"plan_id"`},
+		"DaemonDevicesKeepReply":     {`json:"memory_ms,omitempty"`, `json:"config_ms,omitempty"`},
+		"DaemonDeviceRevokeKept":     {`json:"memory,omitempty"`, `json:"config,omitempty"`, `json:"saving,omitempty"`, `json:"set_again,omitempty"`},
 		"DaemonDeviceRevokeItem":     {`json:"effect"`, `json:"kind"`, `json:"id"`, `json:"name,omitempty"`, `json:"position,omitempty"`},
-		"DaemonDevicesPreviewParams": {`json:"network,omitempty"`, `json:"device"`, `json:"reason"`, `json:"lost_at_ms,omitempty"`, `json:"since_n,omitempty"`},
-		"DaemonDeviceRevokePlan":     {`json:"plan_id"`, `json:"sidecar_id"`, `json:"name,omitempty"`, `json:"reason"`, `json:"since_n,omitempty"`, `json:"since_time_ms,omitempty"`, `json:"items"`, `json:"signatures"`, `json:"presence,omitempty"`},
+		"DaemonDevicesPreviewParams": {`json:"network,omitempty"`, `json:"device"`, `json:"reason"`, `json:"lost_at_ms,omitempty"`, `json:"since_n,omitempty"`, `json:"approval_id,omitempty"`},
+		"DaemonDeviceRevokePlan":     {`json:"plan_id"`, `json:"sidecar_id"`, `json:"name,omitempty"`, `json:"reason"`, `json:"since_n,omitempty"`, `json:"since_time_ms,omitempty"`, `json:"items"`, `json:"signatures"`, `json:"presence,omitempty"`, `json:"loses,omitempty"`},
+		"DaemonDeviceRevokeLoses":    {`json:"projects,omitempty"`, `json:"vaults,omitempty"`, `json:"others,omitempty"`, `json:"keeps_from_n"`, `json:"keeps_from_ms,omitempty"`, `json:"digest"`},
 		"DaemonDevicesPreviewReply":  {`json:"plan,omitempty"`, `json:"refusal,omitempty"`},
-		"DaemonDevicesRevokeParams":  {`json:"network,omitempty"`, `json:"plan_id"`, `json:"revoke_key_ids,omitempty"`},
-		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"refusal,omitempty"`},
+		"DaemonDevicesRevokeParams":  {`json:"network,omitempty"`, `json:"plan_id"`, `json:"revoke_key_ids,omitempty"`, `json:"keep,omitempty"`, `json:"loses,omitempty"`},
+		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"kept,omitempty"`, `json:"refusal,omitempty"`},
 		"DaemonApprovalsAppParams":   {`json:"network,omitempty"`},
 		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"request_sha256,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
-			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`},
+			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`, `json:"retired,omitempty"`},
 		"DaemonApprovalsAppReply":        {`json:"items"`},
 		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"request_sha256"`, `json:"decision"`, `json:"selected,omitempty"`},
 		"DaemonApprovalsDecideParams":    {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},

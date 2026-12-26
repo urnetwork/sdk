@@ -39,6 +39,17 @@ type testComputeViewSource struct {
 	reserveErr  error
 	// how many charges there are, a hundred a page
 	chargeCount int
+	// how many credits there are, twenty a page
+	creditCount int
+	creditErr   error
+	// changes a credit's row as it is read, nil for none
+	creditOf func(row *SidecarComputeCreditRow)
+	// what a refund answers, and what was asked
+	refundedNanoUsd int64
+	refundErr       error
+	// not nil: the answer waits for its close
+	refundHeld chan struct{}
+	refunds    []string
 
 	changed func()
 }
@@ -121,6 +132,57 @@ func testComputeCharge(i int) *SidecarComputeChargeRow {
 		Key: fmt.Sprintf("charge-%06d", i), Day: start.Format(time.DateOnly), StartMillis: start.UnixMilli(),
 		Service: SidecarComputeServiceInference, AmountNanoUsd: int64(i) + 1,
 	}
+}
+
+// The i-th month's one credit, 0 the oldest.
+func testComputeCredit(i int) *SidecarComputeCreditRow {
+	added := time.Date(2024, time.January, 3, 9, 0, 0, 0, time.UTC).AddDate(0, i, 0)
+	return &SidecarComputeCreditRow{
+		Key: fmt.Sprintf("credit-%06d", i), Day: added.Format(time.DateOnly), AddedMillis: added.UnixMilli(),
+		Kind: SidecarComputeCreditPlan, State: SidecarComputeCreditOpen, AmountNanoUsd: 15_000_000_000, LeftNanoUsd: int64(i) + 1,
+	}
+}
+
+func (self *testComputeViewSource) credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {
+	if err := self.called(ctx, "credits"); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.creditErr != nil {
+		return nil, self.creditErr
+	}
+	// a cursor is the place of its page's last row
+	end := self.creditCount
+	if cursor != "" {
+		end, _ = strconv.Atoi(cursor)
+	}
+	answer := &sidecarComputeAnswer[SidecarComputeCreditRow]{}
+	start := max(0, end-20)
+	for i := end - 1; start <= i; i -= 1 {
+		row := testComputeCredit(i)
+		if self.creditOf != nil {
+			self.creditOf(row)
+		}
+		answer.rows = append(answer.rows, row)
+	}
+	if 0 < start {
+		answer.nextCursor = strconv.Itoa(start)
+	}
+	return answer, nil
+}
+
+func (self *testComputeViewSource) refund(ctx context.Context, key string, amountNanoUsd int64) (int64, error) {
+	self.called(ctx, "refund")
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refunds = append(self.refunds, fmt.Sprintf("%s:%d", key, amountNanoUsd))
+	if held := self.refundHeld; held != nil {
+		self.stateLock.Unlock()
+		<-held
+		self.stateLock.Lock()
+	}
+	return self.refundedNanoUsd, self.refundErr
 }
 
 func (self *testComputeViewSource) charges(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeChargeRow], error) {
