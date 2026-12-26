@@ -86,6 +86,8 @@ type sidecarFeedAgent struct {
 	retired         bool
 	// every text of it is of a writer this device trusts
 	trusted bool
+	// it works on the device whose core answers, so its person can end it there
+	here bool
 }
 
 // Whether it counts as active: not retired, with a state that is not old.

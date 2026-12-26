@@ -55,6 +55,16 @@ func newTeamReadFixture(t *testing.T, owner *Sidecar, api *Api) *SidecarTeam {
 // Its status fixture reports the actual hosted enrollment and generation.
 func newTeamReadDaemon(t *testing.T, local *Sidecar) *Sidecar {
 	t.Helper()
+	method := sidecar.DaemonTeamReadScopeMethod()
+	if method.Confirm || !method.Network || method.Name != "team.read.scope" {
+		t.Fatal("incorrect read gate")
+	}
+	return newTestEnrolledDaemon(t, local, method)
+}
+
+// An app over a daemon that has local's core and these methods beside its status.
+func newTestEnrolledDaemon(t *testing.T, local *Sidecar, methods ...*sidecar.DaemonMethod) *Sidecar {
+	t.Helper()
 	core := local.Core()
 	identity := core.Identity()
 	socket := testRemoteSocketPath(t)
@@ -80,12 +90,10 @@ func newTeamReadDaemon(t *testing.T, local *Sidecar) *Sidecar {
 		}}); err != nil {
 		t.Fatal(err)
 	}
-	method := sidecar.DaemonTeamReadScopeMethod()
-	if method.Confirm || !method.Network || method.Name != "team.read.scope" {
-		t.Fatal("incorrect read gate")
-	}
-	if err := daemon.RegisterMethod(method); err != nil {
-		t.Fatal(err)
+	for _, method := range methods {
+		if err := daemon.RegisterMethod(method); err != nil {
+			t.Fatal(err)
+		}
 	}
 	done := make(chan struct{})
 	go func() { defer close(done); _ = daemon.Run() }()

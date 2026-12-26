@@ -249,7 +249,7 @@
     }
   },
   "agent": {
-    "unversioned": ["retry", "openThread", "closeThread"]
+    "unversioned": ["retry", "openThread", "closeThread", "end"]
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]

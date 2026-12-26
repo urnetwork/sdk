@@ -42,6 +42,37 @@ func TestSidecarFeedAgentsOfRefusesWhatItCannotPlace(t *testing.T) {
 	}
 }
 
+// End agent is offered on the agents that the core says work here, and never on the person's own or on one that ended, whatever
+// the list says of them.
+func TestSidecarFeedAgentsOfferTheEndOfThisDevicesAlone(t *testing.T) {
+	entries := []*sidecar.AgentListEntry{
+		{Name: "me", Person: true, Here: true}, {Name: "gone", Retired: "2026-12-22T00:00:00Z", Here: true}, {Name: "fix", Here: true}, {Name: "docs", Host: "build1"},
+	}
+	agents, err := sidecarFeedAgentsOf(entries, 0, time.UnixMilli(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered := []string{}
+	for _, agent := range agents.agents {
+		if row := sidecarFeedAgentOf(&agent); row.CanEnd {
+			offered = append(offered, row.Key)
+		}
+	}
+	if len(offered) != 1 || offered[0] != "fix" {
+		t.Errorf("the end of %q is offered", offered)
+	}
+	graph := &sidecar.AgentsGraph{}
+	for _, entry := range entries {
+		graph.Nodes = append(graph.Nodes, &sidecar.AgentsGraphNode{AgentListEntry: entry})
+	}
+	for name, here := range map[string]bool{"fix": true, "docs": false, "gone": false} {
+		graph.Agent = &sidecar.AgentsGraphAgent{Name: name}
+		if card, err := sidecarAgentCardOf(graph, name, time.UnixMilli(0)); err != nil || card.here != here {
+			t.Errorf("%s's page: %+v, %v", name, card, err)
+		}
+	}
+}
+
 func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 	inbox := &sidecar.AgentPersonInbox{Threads: []*sidecar.AgentPersonThread{{Thread: "t", Latest: "1970-01-01T00:00:09Z", Messages: []*sidecar.AgentInboxMessage{
 		{Id: "1", Seq: 1, Kind: "message", From: "person", Trust: "person", FromVerified: true, To: "*", Subject: "pay\u200cpal", Body: "hello\u200b\n\tyou"},
