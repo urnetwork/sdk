@@ -92,14 +92,15 @@ func (self *App) setUpDomainsMail(domain string) []dnsRecord {
 	self.t.Helper()
 	records := []dnsRecord{}
 	if self.ur != nil {
-		// a line for each record: its name, type and value
-		for _, line := range strings.Split(self.Ur("mail", "records", "--check"), "\n") {
+		// a line for each record: its name, type, how it stands, and value
+		shown := self.UrAnswering(append(self.personSigningIn(), typed{prompt: "[y/N] ", answer: "y"}), "admin", "domain-mail", domain)
+		for _, line := range strings.Split(shown, "\n") {
 			if fields := strings.Fields(line); 3 < len(fields) && strings.HasSuffix(strings.TrimSuffix(fields[0], "."), domain) {
 				records = append(records, dnsRecord{Name: fields[0], Type: fields[1], Value: strings.Join(fields[3:], " ")})
 			}
 		}
 		if len(records) == 0 {
-			self.t.Fatalf("ur never says which records bring the mail of %s here", domain)
+			self.t.Fatalf("ur doesn't say which records bring the mail of %s here: %s", domain, shown)
 		}
 		return records
 	}

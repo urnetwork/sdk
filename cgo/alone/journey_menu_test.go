@@ -3,8 +3,8 @@
 package alone
 
 import (
+	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,15 +39,15 @@ func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 		defer func() { menu.Close() }()
 		menu.Act("MenuOpened")
 		shown := menu.Await("both computers and what they serve", func(page Snapshot) bool {
-			return page.Bool("Loaded") && menuRow(page, "device", "") != nil && menuRow(page, "listener", strconv.Itoa(here)) != nil &&
-				menuRow(page, "listener", strconv.Itoa(there)) != nil && menuRow(page, "programs_empty", "") != nil
+			return page.Bool("Loaded") && menuRow(page, "device", "") != nil && menuRow(page, "listener", fmt.Sprint(here)) != nil &&
+				menuRow(page, "listener", fmt.Sprint(there)) != nil && menuRow(page, "programs_empty", "") != nil
 		})
 		for _, port := range []int{here, there} {
-			row, clicked := menuRow(shown, "listener", strconv.Itoa(port)), Snapshot{}
+			row, clicked := menuRow(shown, "listener", fmt.Sprint(port)), Snapshot{}
 			if row.Text("KindId") != "copy" {
 				t.Fatalf("%s's menu copies nothing of a port: %s", app.Name, row)
 			}
-			if menu.Read("GetRow", &clicked, row.Text("Key")); !strings.HasSuffix(clicked.Text("CopyText"), ":"+strconv.Itoa(port)) {
+			if menu.Read("GetRow", &clicked, row.Text("Key")); !strings.HasSuffix(clicked.Text("CopyText"), ":"+fmt.Sprint(port)) {
 				t.Fatalf("a click on port %d copies %s", port, clicked)
 			}
 		}
@@ -57,7 +57,7 @@ func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 
 		app.HidePort(here, true)
 		menu.Await("the menu without the hidden port", func(page Snapshot) bool {
-			return menuRow(page, "listener", strconv.Itoa(there)) != nil && menuRow(page, "listener", strconv.Itoa(here)) == nil
+			return menuRow(page, "listener", fmt.Sprint(there)) != nil && menuRow(page, "listener", fmt.Sprint(here)) == nil
 		})
 		menu.Act("MenuClosed")
 	})

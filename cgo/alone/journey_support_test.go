@@ -242,7 +242,18 @@ func TestJourneyDeletesAMessageToSupport(t *testing.T) {
 		}
 		app.world.awaitSupport(t, words, func(entries []supportEntry) bool { return len(entries) == 0 })
 		if app.Name == "ur" {
-			t.Fatal("ur says that its record of the message stays until it is erased, and has no command for that")
+			if shown := app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "support", "erase", entry.Id); !strings.Contains(shown, "nothing changed") {
+				t.Fatalf("ur erased its record on a no: %s", shown)
+			}
+			if shown := app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "support", "erase", entry.Id); !strings.Contains(shown, "is erased") {
+				t.Fatalf("ur doesn't erase its record: %s", shown)
+			}
+			app.Restart()
+			app.AwaitOnline()
+			if shown, _ := app.ur.enter(t.Context(), nil, "support", "show", entry.Id); strings.Contains(shown, words) {
+				t.Fatalf("ur still has the message: %s", shown)
+			}
+			return
 		}
 		page.Act("EraseRecord", entry.Id)
 		page.Await("the record to be gone", func(page Snapshot) bool { return page.Text("erasure.state_id") == "done" })

@@ -138,12 +138,31 @@ func (self *App) hasAcknowledged(id string) bool {
 	return 0 < detail.Number("detail.acknowledged_at_millis")
 }
 
+// What ur harness settings says of a setting.
+func (self *App) urSetting(name string) string {
+	self.t.Helper()
+	shown := self.Ur("harness", "settings")
+	_, after, found := strings.Cut(shown, name)
+	if !found {
+		self.t.Fatalf("ur harness settings lacks %q: %s", name, shown)
+	}
+	value, _, _ := strings.Cut(after, "\n")
+	return strings.TrimSpace(value)
+}
+
 // Agents: what an agent does while another is at work, and the instructions that all of them read.
 func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 	t.Parallel()
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			t.Fatal("ur has no command for Agents: what to do while busy, the minutes, the first pass and the digest")
+			settings := func(answer string, args ...string) string {
+				return app.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, append([]string{"harness", "settings"}, args...)...)
+			}
+			if shown := settings("n", "--when-busy=queue"); !strings.Contains(shown, "Nothing changed") || app.urSetting("When a harness session is busy") == "queue" {
+				t.Fatalf("ur changed the agents' settings on a no: %s", shown)
+			}
+			settings("y", "--when-busy=queue", "--deadline-minutes=45", "--digest=wednesday-07:30")
+			return
 		}
 		page := app.openToRead("AgentSettings")
 		defer page.Close()
@@ -162,6 +181,15 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 		page.Act("SetDigest", true, 3, 7, 30)
 		saved("the digest", func(page Snapshot) bool { return page.Bool("digest_on") })
 	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			for name, want := range map[string]string{"When a harness session is busy": "queue", "A run's deadline where it has none": "45 minutes",
+				"Weekly digest of what's left open": "Wednesday 07:30"} {
+				if shown := app.urSetting(name); shown != want {
+					t.Errorf("ur has %q for %q, and its person chose %q", shown, name, want)
+				}
+			}
+			return
+		}
 		page := app.openToRead("AgentSettings")
 		defer page.Close()
 		page.Await("the settings that the person made", func(page Snapshot) bool {

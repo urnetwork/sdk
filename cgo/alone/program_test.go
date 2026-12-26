@@ -200,21 +200,24 @@ func (self *program) Trust(words string) {
 func (self *program) Run(answer string) {
 	self.app.t.Helper()
 	if self.app.ur != nil {
-		shown := self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "program", "run", self.id)
-		_, name, found := strings.Cut(shown, "Follow it with ur harness --agent=")
-		if !found {
-			self.app.t.Fatalf("ur starts nothing: %s", shown)
-		}
-		view := self.app.Terminal("harness", "--plain", "--agent="+strings.Fields(name)[0])
+		view := self.app.Terminal("harness", "--plain", "--agent="+self.begin())
 		view.Await(answer)
 		return
 	}
 	self.app.awaitRun(self.begin(), answer)
 }
 
-// Run on the program's page: the run that it starts.
+// Run on the program's page: the run that it starts, or in ur its agent.
 func (self *program) begin() (runId string) {
 	self.app.t.Helper()
+	if self.app.ur != nil {
+		shown := self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "program", "run", self.id)
+		_, name, found := strings.Cut(shown, "Follow it with ur harness --agent=")
+		if !found {
+			self.app.t.Fatalf("ur starts nothing: %s", shown)
+		}
+		return strings.Fields(name)[0]
+	}
 	page := self.app.Open("Program", self.id)
 	defer page.Close()
 	page.Await("a program to run", func(page Snapshot) bool { return page.Bool("page.can_run") })

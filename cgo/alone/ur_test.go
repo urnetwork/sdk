@@ -36,6 +36,8 @@ type urApp struct {
 	ended       chan struct{}
 	// the person's sign-in on our site, until ur has a key from there
 	credential string
+	// all that its commands showed
+	shown string
 }
 
 // The first run is ur's own: its daemon, as its service starts it.
@@ -158,7 +160,9 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 	if err == nil && len(answers) != 0 && !answers[0].optional {
 		err = fmt.Errorf("it never asked %q", answers[0].prompt)
 	}
-	return strings.ReplaceAll(shown.String(), "\r\n", "\n"), err
+	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+	self.shown += text
+	return text, err
 }
 
 type urStatus struct {
@@ -266,6 +270,11 @@ func (self *App) siteSignIn() (credential string) {
 		self.t.Fatal("the password signs nobody in")
 	}
 	return signedIn.Network.ByJwt
+}
+
+// The person signs in on the terminal, for the one command that asks.
+func (self *App) personSigningIn() []typed {
+	return []typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
 }
 
 // Gives ur a key that the person made on our site.

@@ -87,25 +87,24 @@ func (self *App) refusing(page *View, action string, shows string, begin func(),
 	}
 }
 
-// ur's command that asks nobody itself but ends with "approval pending": the person approves with ur approve, and does it again.
-func (self *App) urApproving(action string, shows string, answers []typed, args ...string) string {
+// ur's command that needs an approval asks for it where it is typed, after answers: the person's yes is this computer's unlock.
+func (self *App) urApproving(shows string, answers []typed, args ...string) string {
 	self.t.Helper()
-	if shown, err := self.ur.enter(self.t.Context(), answers, args...); err == nil {
-		self.t.Fatalf("ur %s does %s and never asks: %s", strings.Join(args, " "), action, shown)
+	shown := self.UrAnswering(append(slices.Clone(answers), self.unlocking(true)), args...)
+	if !strings.Contains(shown, shows) {
+		self.t.Errorf("ur %s asks and doesn't show %q: %s", strings.Join(args, " "), shows, shown)
 	}
-	self.Approve(action, shows)
-	return self.UrAnswering(answers, args...)
+	return shown
 }
 
-// As urApproving, with the person's no: the command ends refused then, and each time after.
-func (self *App) urRefusing(action string, shows string, answers []typed, args ...string) {
+// As urApproving, with the person's no: the command does nothing. The request that is left takes a no too, and nothing asks again.
+func (self *App) urRefusing(action string, answers []typed, args ...string) {
 	self.t.Helper()
-	if shown, err := self.ur.enter(self.t.Context(), answers, args...); err == nil {
-		self.t.Fatalf("ur %s does %s and never asks: %s", strings.Join(args, " "), action, shown)
-	}
-	self.Refuse(action, shows)
-	if shown, err := self.ur.enter(self.t.Context(), answers, args...); err == nil {
+	if shown, err := self.ur.enter(self.t.Context(), append(slices.Clone(answers), self.unlocking(false)), args...); err == nil {
 		self.t.Fatalf("ur %s does %s after its person's no: %s", strings.Join(args, " "), action, shown)
+	}
+	if strings.Contains(self.Ur("approve"), "request "+action) {
+		self.Refuse(action)
 	}
 	self.requireNoRequest(action)
 }
@@ -173,7 +172,7 @@ func (self *App) AllowReceiving() {
 func (self *App) MakeCategory(site string) (label string, address string) {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.urApproving("alias_create", "", nil, "burner", "create", site)
+		shown := self.urApproving(site, nil, "burner", "create", site)
 		for _, word := range strings.Fields(shown) {
 			if _, domain, found := strings.Cut(word, "@"); found {
 				label, _, _ = strings.Cut(domain, ".")

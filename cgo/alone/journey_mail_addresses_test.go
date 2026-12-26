@@ -157,7 +157,7 @@ func (self *App) RefuseCategory(site string) {
 	self.t.Helper()
 	before := self.addresses()
 	if self.ur != nil {
-		self.urRefusing("alias_create", "", nil, "burner", "create", site)
+		self.urRefusing("alias_create", nil, "burner", "create", site)
 	} else {
 		page := self.Open("NewCategory")
 		defer page.Close()
@@ -179,7 +179,7 @@ func (self *App) RefuseCategory(site string) {
 func (self *App) MakeGroup(name string) string {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.urApproving("alias_create", name, []typed{{prompt: "[y/N] ", answer: "y"}}, "id", "group-create", name)
+		shown := self.urApproving(name, []typed{{prompt: "[y/N] ", answer: "y"}}, "id", "group-create", name)
 		for _, word := range strings.Fields(self.Ur("mail", "address", "ls")) {
 			if strings.HasPrefix(word, name+"@") {
 				return word

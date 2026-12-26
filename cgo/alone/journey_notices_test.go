@@ -3,6 +3,7 @@
 package alone
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,30 @@ func TestJourneyIsToldWhenAProgramEnds(t *testing.T) {
 		program.Run("Nobody hears of this.")
 		program.Stop()
 
+		if app.ur != nil {
+			// under the person's next command, whichever it is, and in ur status
+			if told := app.urTold(); len(told) != 0 {
+				t.Fatalf("ur tells of what nobody asked for: %q", told)
+			}
+			for i, end := range []string{"stopped", "failed"} {
+				program.TellMe(true)
+				if end == "stopped" {
+					bot.Script(turn{After: "say", Text: "Letter by letter. ", Hold: true})
+					program.Run("Letter by letter.")
+					program.Stop()
+				} else {
+					bot.Script(turn{After: "say", Status: 400})
+					program.begin()
+				}
+				app.awaitUr("the program's end", func() bool { return i < len(app.urTold()) })
+				app.Restart()
+				app.AwaitOnline()
+				if told := app.urTold(); len(told) != i+1 || !strings.HasSuffix(told[i], " "+end) {
+					t.Fatalf("ur tells of the program's ends with %q", told)
+				}
+			}
+			return
+		}
 		program.TellMe(true)
 		bot.Script(turn{After: "say", Text: "Letter by letter. ", Hold: true})
 		program.Run("Letter by letter.")
@@ -52,6 +77,12 @@ func TestJourneyIsToldWhenAProgramEnds(t *testing.T) {
 // Stop on the program's page: what runs of it on this device ends.
 func (self *program) Stop() {
 	self.app.t.Helper()
+	if self.app.ur != nil {
+		if shown := self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "program", "stop", self.id); !strings.Contains(shown, "Stopped 1 agents") {
+			self.app.t.Fatalf("ur program stop: %s", shown)
+		}
+		return
+	}
 	page := self.app.Open("Program", self.id)
 	defer page.Close()
 	page.Await("a program to stop", func(page Snapshot) bool { return page.Bool("page.can_stop") })
@@ -67,13 +98,26 @@ func (self *program) TellMe(on bool) {
 		if !on {
 			args = append(args, "--off")
 		}
-		self.app.t.Fatalf("ur takes the wish and tells nobody when a program ends: %s", self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, args...))
+		self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, args...)
+		return
 	}
 	page := self.app.Open("Program", self.id)
 	defer page.Close()
 	page.Await("the switch", func(page Snapshot) bool { return page.Bool("can_notify") && page.Bool("notifies") != on })
 	page.Act("SetNotifies", on)
 	page.Await("the switch as the person set it", func(page Snapshot) bool { return page.Bool("notifies") == on && page.Text("making") == "" })
+}
+
+// Every end of a program's that ur told its person of, after one more look with ur status.
+func (self *App) urTold() (told []string) {
+	self.t.Helper()
+	self.Ur("status")
+	for _, line := range strings.Split(self.ur.shown, "\n") {
+		if strings.HasPrefix(line, "ur: program ") || strings.HasPrefix(line, "programs:   program ") {
+			told = append(told, strings.TrimSpace(line))
+		}
+	}
+	return told
 }
 
 // The one end of the program's that the app would have the system show now.
