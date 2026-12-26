@@ -1,0 +1,419 @@
+//go:build sidecar_alone
+
+package alone
+
+// apps_test.go -- the apps of a journey, and what a person does in each of them alike: sign up, pay, set up, quit and come back.
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// How long a journey waits for one thing.
+const waitTimeout = 3 * time.Minute
+
+// An app, and the program that stands for it. No app is left out of a journey: one without its program fails.
+type appKind struct {
+	name    string
+	program string
+}
+
+var appKinds = []appKind{
+	{name: "ios", program: "app-ios"},
+	{name: "android", program: "app-android"},
+	{name: "mac", program: "app-mac"},
+	{name: "windows", program: "app-desktop"},
+	{name: "linux", program: "app-desktop"},
+	// the page's Worker in a real Chromium (browser/page.mjs)
+	{name: "browser", program: "app-browser"},
+	{name: "ur", program: "ur"},
+}
+
+// Runs journey in every app, each with an empty device and no account yet.
+func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
+	for _, kind := range appKinds {
+		t.Run(kind.name, func(t *testing.T) {
+			app := &App{t: t, Name: kind.name, world: openWorld(t), directory: t.TempDir(),
+				program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+			app.start()
+			t.Cleanup(app.end)
+			journey(t, app)
+		})
+	}
+}
+
+// One person's app on their only device.
+type App struct {
+	t *testing.T
+	// ios, android, mac, windows, linux, browser or ur
+	Name string
+	// Answers a prompt of the platform's: yes, unless a journey sets another person.
+	Person func(ask Ask) bool
+	// The account, once SignUp made it.
+	NetworkId string
+	Address   string
+	password  string
+
+	// when the person made this device's approval key (approve_test.go)
+	approvalKey time.Time
+
+	world     *World
+	directory string
+	program   string
+	process   *process
+	ur        *urApp
+}
+
+// A prompt of the platform's.
+type Ask struct {
+	Id      int64  `json:"id"`
+	Kind    string `json:"kind"`
+	Act     string `json:"act"`
+	Subject string `json:"subject"`
+}
+
+type request struct {
+	Id         int64           `json:"id"`
+	Op         string          `json:"op"`
+	On         string          `json:"on,omitempty"`
+	View       int64           `json:"view,omitempty"`
+	Name       string          `json:"name,omitempty"`
+	Args       []any           `json:"args,omitempty"`
+	After      json.RawMessage `json:"after,omitempty"`
+	WaitMillis int64           `json:"wait_millis,omitempty"`
+	Yes        bool            `json:"yes,omitempty"`
+}
+
+type answer struct {
+	Id    int64           `json:"id"`
+	Value json.RawMessage `json:"value"`
+	Error string          `json:"error"`
+	Ask   *Ask            `json:"ask"`
+}
+
+// The app while it runs.
+type process struct {
+	command *exec.Cmd
+	stdin   io.WriteCloser
+	ended   chan struct{}
+	err     error
+
+	stateLock sync.Mutex
+	lastId    int64
+	waiting   map[int64]chan *answer
+}
+
+// The device's own surroundings. Nothing of the machine that runs the test is in them.
+func (self *App) environment() []string {
+	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
+		"URNETWORK_ALONE_PASSED_SECONDS=" + strconv.Itoa(self.world.pass(self.t, 0)*24*60*60), "XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+	if self.world.TrustFile != "" {
+		names = append(names, "SSL_CERT_FILE="+self.world.TrustFile)
+	}
+	return names
+}
+
+func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
+
+func (self *App) start() {
+	self.t.Helper()
+	if self.Name == "ur" {
+		self.startUr()
+		return
+	}
+	config, err := json.Marshal(map[string]string{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
+		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	log, err := os.OpenFile(self.logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	defer log.Close()
+	command := exec.Command(self.program, strings.Fields(os.Getenv(appFlagsEnv))...)
+	command.Env = append(self.environment(), "URNETWORK_ALONE_APP="+string(config))
+	command.Dir, command.Stderr = self.directory, log
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		self.t.Fatal(err)
+	}
+	running := &process{command: command, stdin: stdin, ended: make(chan struct{}), waiting: map[int64]chan *answer{}}
+	self.process = running
+	go func() {
+		lines := bufio.NewReader(stdout)
+		for {
+			line, err := lines.ReadBytes('\n')
+			if err != nil {
+				break
+			}
+			answer := &answer{}
+			if json.Unmarshal(line, answer) != nil {
+				continue
+			}
+			if answer.Ask != nil {
+				go running.send(&request{Op: "answer", View: answer.Ask.Id, Yes: self.Person(*answer.Ask)})
+				continue
+			}
+			running.stateLock.Lock()
+			waiting := running.waiting[answer.Id]
+			delete(running.waiting, answer.Id)
+			running.stateLock.Unlock()
+			if waiting != nil {
+				waiting <- answer
+			}
+		}
+		running.err = command.Wait()
+		close(running.ended)
+	}()
+}
+
+func (self *process) send(request *request) (json.RawMessage, error) {
+	waiting := make(chan *answer, 1)
+	self.stateLock.Lock()
+	self.lastId += 1
+	request.Id = self.lastId
+	self.waiting[request.Id] = waiting
+	line, err := json.Marshal(request)
+	if err == nil {
+		_, err = self.stdin.Write(append(line, '\n'))
+	}
+	self.stateLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	answered := func(answer *answer) (json.RawMessage, error) {
+		if answer.Error != "" {
+			return nil, errors.New(answer.Error)
+		}
+		return answer.Value, nil
+	}
+	select {
+	case answer := <-waiting:
+		return answered(answer)
+	case <-self.ended:
+		select {
+		case answer := <-waiting:
+			return answered(answer)
+		default:
+			return nil, fmt.Errorf("the app has ended: %v", self.err)
+		}
+	case <-time.After(waitTimeout + time.Minute):
+		return nil, fmt.Errorf("the app has not answered %s %s", request.Op, request.Name)
+	}
+}
+
+func (self *App) must(request *request) json.RawMessage {
+	self.t.Helper()
+	value, err := self.process.send(request)
+	if err != nil {
+		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
+	}
+	return value
+}
+
+func (self *App) end() {
+	if self.t.Failed() {
+		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
+	}
+	if self.ur != nil {
+		self.ur.kill()
+		return
+	}
+	self.kill()
+}
+
+// Ends the app at once, with the processes a browser started.
+func (self *App) kill() {
+	self.process.command.Process.Kill()
+	commands, _ := filepath.Glob("/proc/[0-9]*/cmdline")
+	for _, path := range commands {
+		line, err := os.ReadFile(path)
+		if err != nil || !bytes.Contains(line, []byte("--user-data-dir="+self.directory+"/")) {
+			continue
+		}
+		if id, err := strconv.Atoi(filepath.Base(filepath.Dir(path))); err == nil {
+			syscall.Kill(id, syscall.SIGKILL)
+		}
+	}
+	<-self.process.ended
+}
+
+func logEnd(path string) string {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	return string(text[max(0, len(text)-16<<10):])
+}
+
+// The person quits the app and starts it again.
+func (self *App) Restart() {
+	self.t.Helper()
+	self.away(func() {})
+}
+
+// The person quits the app. Nothing of theirs runs until it starts again.
+func (self *App) Quit() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.ur.quit(self.t)
+		return
+	}
+	self.must(&request{Op: "quit"})
+	<-self.process.ended
+	if self.process.err != nil {
+		self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
+	}
+}
+
+// The app ends with no word, as with an empty battery, and is started again.
+func (self *App) Crash() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.ur.kill()
+	} else {
+		self.kill()
+	}
+	self.start()
+}
+
+// A new account, made in the app: the form, the mailed code, and the person is signed in.
+func (self *App) SignUp() {
+	self.t.Helper()
+	name := "dana" + strings.ToLower(rand.Text()[:12])
+	self.Address = name + "@signup.example"
+	self.password = "Da3!" + rand.Text()
+	if self.ur != nil {
+		self.signUpForUr(name)
+		return
+	}
+	made := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": self.password}}})
+	if err := json.Unmarshal(made, &self.NetworkId); err != nil {
+		self.t.Fatal(err)
+	}
+	self.must(&request{Op: "verify", Args: []any{map[string]string{"address": self.Address, "code": self.world.code(self.t, self.Address)}}})
+}
+
+// The person's payment for plan has arrived.
+func (self *App) Pay(plan Plan) {
+	self.t.Helper()
+	self.world.pay(self.t, self.NetworkId, plan)
+}
+
+// How the app itself stands: SidecarAppHostSnapshot or SidecarDaemonSnapshot.
+func (self *App) awaitStanding(what string, is func(standing Snapshot) bool) Snapshot {
+	self.t.Helper()
+	return self.await(what, &request{Op: "standing"}, is)
+}
+
+func isSetUpDue(standing Snapshot) bool {
+	return standing.Text("state_id") == "set_up" || standing.Text("network_start") == "absent"
+}
+
+func isOnline(standing Snapshot) bool {
+	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" ||
+		standing.Text("state") == "ready" && standing.Text("network_start") == "started" && !standing.Bool("waiting")
+}
+
+// Waits until the app is in the person's network and works.
+func (self *App) AwaitOnline() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.ur.awaitOnline(self.t)
+		return
+	}
+	self.awaitStanding("to be online", isOnline)
+}
+
+// Waits until the app offers to set the device up. Windows' and Linux's ask first whether to be set up at all.
+func (self *App) awaitSetUpDue() {
+	self.t.Helper()
+	standing := self.awaitStanding("to offer the set-up", func(standing Snapshot) bool {
+		return isSetUpDue(standing) || standing.Text("reason") == "not_paired" && standing.Text("busy") == ""
+	})
+	if standing.Text("reason") == "not_paired" {
+		self.must(&request{Op: "act", On: "app", Name: "Pair"})
+		self.awaitStanding("to offer the set-up", isSetUpDue)
+	}
+}
+
+// The set-up up to its 12 words, which are on the screen and not yet written down.
+func (self *App) OpenWords() (page *View, words []string) {
+	self.t.Helper()
+	self.awaitSetUpDue()
+	page = self.Open("SetUp")
+	page.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" })
+	page.Act("SetUp")
+	page.Await("the words", func(page Snapshot) bool { return page.Text("state_id") == "words" })
+	page.Read("Words", &words)
+	if len(words) != 12 {
+		self.t.Fatalf("%s shows %d words", self.Name, len(words))
+	}
+	return page, words
+}
+
+// The whole set-up, as its person does it once: the words come, and are written down. A device that will hold the network's
+// storage itself has none to show before it is set up.
+func (self *App) SetUp() (words []string) {
+	self.t.Helper()
+	if self.ur != nil {
+		return self.setUpUr()
+	}
+	self.awaitSetUpDue()
+	first := self.Open("SetUp")
+	ownStore := first.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" }).Bool("own_store")
+	first.Close()
+	if ownStore {
+		return self.SetUpWithCode()
+	}
+	page, words := self.OpenWords()
+	page.Act("WroteDown")
+	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" })
+	if end.Text("code_id") != "on" || end.Text("error_id") != "" {
+		self.t.Fatalf("%s ended the set-up with %s", self.Name, end)
+	}
+	page.Close()
+	self.AwaitOnline()
+	return words
+}
+
+// The device's files hold none of these words in a row, once they were written down.
+func (self *App) requireNowhere(words []string) {
+	self.t.Helper()
+	needle := []byte(strings.Join(words[:4], " "))
+	err := filepath.WalkDir(self.directory, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err == nil && bytes.Contains(content, needle) {
+			self.t.Errorf("%s keeps the words in %s", self.Name, strings.TrimPrefix(path, self.directory))
+		}
+		return nil
+	})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+}
