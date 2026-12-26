@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/hex"
 	"slices"
 
 	"github.com/urnetwork/sidecar"
@@ -58,13 +59,25 @@ func sidecarCoreRevokeKeep(ctx context.Context, core *sidecar.Sidecar, planId si
 	return newSidecarRevokeKeep(keep.MemoryMillis, keep.ConfigMillis), nil
 }
 
-// Removes the plan's device as the person confirmed it, under the app's presence check, with what it wrote where isKept.
-func sidecarCoreRevoke(ctx context.Context, core *sidecar.Sidecar, planId sidecar.Id, keyIds [][]byte, isKept bool, check sidecar.SidecarPresenceCheck) (*sidecarRevokeOutcome, error) {
-	if !isKept {
-		revocation, err := core.RevokeDevicePlan(ctx, planId, keyIds, sidecar.SidecarActConfirmed, check)
-		return sidecarRevokeOutcomeOf(revocation), err
+// What the person chose of a plan.
+type sidecarRevokeChoice struct {
+	// the ids of the keys to remove with the device
+	keyIds [][]byte
+	// what revokeKeep last answered is kept: only an ordinary removal asks that
+	isKept bool
+	// the plan's, where the person confirmed what it loses: only a lost or stolen device's names any
+	lossId string
+}
+
+// Removes the plan's device as the person confirmed it, under the app's presence check.
+func sidecarCoreRevoke(ctx context.Context, core *sidecar.Sidecar, planId sidecar.Id, choice *sidecarRevokeChoice, check sidecar.SidecarPresenceCheck) (*sidecarRevokeOutcome, error) {
+	loses, err := hex.DecodeString(choice.lossId)
+	if err != nil {
+		return nil, errSidecarApprovalsArgument
 	}
-	revocation, err := core.RevokeDeviceKeeping(ctx, planId, keyIds, sidecar.SidecarActConfirmed, check)
+	revocation, err := core.RevokeDeviceChosen(ctx, planId, &sidecar.DeviceRevokeChoice{
+		RevokeKeyIds: choice.keyIds, Keep: choice.isKept, Loses: loses,
+	}, sidecar.SidecarActConfirmed, check)
 	outcome := sidecarRevokeOutcomeOf(revocation)
 	if outcome != nil && revocation.Kept != nil {
 		kept := revocation.Kept

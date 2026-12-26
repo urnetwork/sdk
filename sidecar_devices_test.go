@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -444,6 +445,42 @@ func TestRemoteTwoCallsSignOnSecond(t *testing.T) {
 	}
 }
 
+// A plan after which files no longer open comes over the daemon with its counts, and only the loss id it named signs it.
+func TestRevokeThatLosesFilesOverTheDaemon(t *testing.T) {
+	planId, targetId, digest := sidecar.NewId(), sidecar.NewId(), strings.Repeat("5e", 32)
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodDevicesPreview:
+			return map[string]any{"plan": map[string]any{
+				"plan_id": planId, "sidecar_id": targetId, "reason": "compromise", "since_n": 17, "items": []any{}, "signatures": 1,
+				"loses": &sidecar.DaemonDeviceRevokeLoses{Projects: 3, Vaults: 1, Others: 2, KeepsFromN: 18, KeepsFromMs: 9000, Digest: digest},
+			}}, nil, true
+		case sidecarControlMethodDevicesRevokeBegin:
+			params := &sidecarControlDevicesRevokeParams{}
+			if err := json.Unmarshal(request.Params, params); err != nil || params.Loses != digest {
+				return map[string]any{"refusal": map[string]any{"code": sidecar.DeviceRevokeCodeLosesFiles, "position": 18}}, nil, true
+			}
+			return map[string]any{"act_id": sidecar.NewId()}, nil, true
+		case sidecarControlMethodDevicesRevokeFinish:
+			return map[string]any{"position": 42}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	approvals := openTestRemoteApprovals(t, daemon.socketPath, nil)
+	plan := awaitTestRevokePlan(t, approvals, newId([16]byte(targetId)), SidecarRevokeCompromise, 1000, 0)
+	if plan.LostProjectCount != 3 || plan.LostVaultCount != 1 || plan.LostOtherCount != 2 || plan.LossId != digest || plan.KeepsFromN != 18 || plan.KeepsFromMillis != 9000 {
+		t.Fatalf("the plan: %+v", plan)
+	}
+	if refused, _ := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{}); refused.Ok || refused.Code != SidecarCodeRevokeLosesFiles {
+		t.Fatalf("without the loss: %+v", refused)
+	}
+	if signed, _ := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{lossId: plan.LossId}); !signed.Ok || signed.Value != "42" {
+		t.Fatalf("with it: %+v", signed)
+	}
+}
+
 // The daemon says what there is to keep, the first of the two calls carries the person's answer, and the second what
 // came of it, which is told only to a person who kept it. A daemon from before that asks nothing.
 func TestRemoteRevokeKeeps(t *testing.T) {
@@ -456,7 +493,7 @@ func TestRemoteRevokeKeeps(t *testing.T) {
 		if err != nil || left == nil || left.notesAtMillis != 30 || left.settingsAtMillis != 0 {
 			t.Fatalf("what there is to keep: %+v, %v", left, err)
 		}
-		result, kept := approvals.revokeKeeping(t.Context(), planId, nil, isKept)
+		result, kept := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{isKept: isKept})
 		if !result.Ok || (kept != nil) != isKept {
 			t.Fatalf("kept %v: %+v, %+v", isKept, result, kept)
 		}
@@ -496,6 +533,7 @@ func TestRevokeCodesSurface(t *testing.T) {
 		SidecarCodeRevokeParksSelf:  sidecar.DeviceRevokeCodeParksSelf,
 		SidecarCodeRevokeStale:      sidecar.DeviceRevokeCodeStale,
 		SidecarCodeRevokeMoving:     sidecar.DeviceRevokeCodeMoving,
+		SidecarCodeRevokeLosesFiles: sidecar.DeviceRevokeCodeLosesFiles,
 		SidecarCodeRevokeRefused:    sidecar.DeviceRevokeCodeRefused,
 		SidecarRevokeLost:           sidecar.DeviceRevokeLost,
 		SidecarRevokeCompromise:     sidecar.DeviceRevokeCompromise,

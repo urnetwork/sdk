@@ -80,16 +80,19 @@ func (self *testOtherDevicesSource) canKeep() (can bool) {
 	return
 }
 
-func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte, isKept bool) (result *SidecarResult, kept *sidecarRevokeKept) {
+func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (result *SidecarResult, kept *sidecarRevokeKept) {
 	if sidecarViewWait(ctx, time.Second) != nil {
 		return nil, nil
 	}
 	self.set(func() {
 		texts := []string{plan.PlanId.String()}
-		for _, keyId := range keyIds {
+		for _, keyId := range choice.keyIds {
 			texts = append(texts, hex.EncodeToString(keyId))
 		}
-		if isKept {
+		if choice.lossId != "" {
+			texts = append(texts, "loses "+choice.lossId)
+		}
+		if choice.isKept {
 			texts = append(texts, "keep")
 			kept = self.kept
 		}
@@ -478,6 +481,140 @@ func TestSidecarOtherDevicesCompromise(t *testing.T) {
 	})
 }
 
+// A plan after which files no longer open says how many and from when on it
+// keeps them, and is signed only with its own loss id.
+func TestSidecarOtherDevicesPlanThatLosesFiles(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() {
+			for _, device := range page.source.list {
+				if !device.This {
+					device.KeepsFilesFromMillis = 5000
+				}
+			}
+		})
+		page.Refresh()
+		page.settled()
+		page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+			plan := testRevokePlan(device, ask)
+			if ask.heldAtMillis < 6000 {
+				plan.LostProjectCount, plan.LostVaultCount, plan.LostOtherCount = 3, 1, 2
+				plan.LossId, plan.KeepsFromN, plan.KeepsFromMillis = "ab12", plan.SinceN+1, 6000
+			}
+			return plan
+		}
+		planned := page.planned(SidecarRevokeCompromise, 1000)
+		connect.AssertEqual(t, []int64{planned.LostProjectCount, planned.LostVaultCount, planned.LostOtherCount, planned.KeepsFromMillis}, []int64{3, 1, 2, 6000})
+		connect.AssertEqual(t, planned.LossId, "ab12")
+		connect.AssertEqual(t, planned.LossHintId, SidecarRevokeLossHintLater)
+		connect.AssertEqual(t, planned.CanRevoke, true)
+
+		// an app that knows nothing of it: the core refuses, and the page says why
+		page.source.set(func() {
+			page.source.result = &SidecarResult{Code: SidecarCodeRevokeLosesFiles, Message: SidecarCodeRevokeLosesFiles}
+		})
+		page.Revoke(planned.Version)
+		refused := page.settled().Revocation
+		connect.AssertEqual(t, refused.StepId, SidecarRevokeStepRefused)
+		connect.AssertEqual(t, refused.RefusalId, SidecarCodeRevokeLosesFiles)
+		connect.AssertEqual(t, refused.LossId, "")
+		connect.AssertEqual(t, strings.Contains(page.source.revoked[0], "loses"), false)
+
+		page.Back()
+		connect.AssertEqual(t, page.settled().Revocation.KeepsFromMillis, int64(6000))
+		page.PreviewAgain()
+		planned = page.settled().Revocation
+		page.source.set(func() { page.source.result = &SidecarResult{Ok: true, Value: "9"} })
+		page.RevokeLosing(planned.Version, planned.LossId)
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarRevokeOutcomeDone)
+		connect.AssertEqual(t, strings.HasSuffix(page.source.revoked[1], "loses ab12"), true)
+
+		// a later time keeps them, and the question says from when
+		planned = page.planned(SidecarRevokeCompromise, 6000)
+		connect.AssertEqual(t, planned.LossId, "")
+		connect.AssertEqual(t, planned.LossHintId, SidecarRevokeLossHintNone)
+		page.Back()
+		page.Back()
+		page.Choose(page.key)
+		connect.AssertEqual(t, page.settled().Revocation.KeepsFromMillis, int64(5000))
+	})
+}
+
+// An alarm's answer opens at its plan with nothing asked: it names no later
+// time, says whose files these are, and back from it are the devices.
+func TestSidecarOtherDevicesAnswersAnAlarm(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		alarmId := NewId()
+		page.source.set(func() {
+			page.source.list[1].KeepsFilesFromMillis = 6000
+			page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+				if ask.alarmId == nil || ask.alarmId.String() != alarmId.String() {
+					return &SidecarRevokePlan{Code: SidecarCodeInvalidArgument}
+				}
+				plan := testRevokePlan(device, ask, testRevokeKey(1))
+				plan.LostVaultCount, plan.LossId, plan.KeepsFromN, plan.KeepsFromMillis = 1, "ab12", plan.SinceN+1, 6000
+				return plan
+			}
+		})
+		page.ChooseAlarm("no id", page.key)
+		connect.AssertEqual(t, page.settled().Revocation == nil, true)
+		page.ChooseAlarm(alarmId.String(), page.key)
+		planned := page.settled().Revocation
+		connect.AssertEqual(t, planned.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, planned.DeviceName, "Old phone")
+		connect.AssertEqual(t, planned.LossHintId, SidecarRevokeLossHintForeign)
+		connect.AssertEqual(t, planned.KeepsFromMillis, int64(0))
+		page.Back()
+		connect.AssertEqual(t, page.settled().Revocation == nil, true)
+
+		page.ChooseAlarm(alarmId.String(), page.key)
+		planned = page.settled().Revocation
+		page.RevokeLosing(planned.Version, planned.LossId)
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarRevokeOutcomeDone)
+		connect.AssertEqual(t, len(page.source.revoked), 1)
+		connect.AssertEqual(t, strings.HasSuffix(page.source.revoked[0], "loses ab12"), true)
+
+		page.ChooseAlarm(alarmId.String(), NewId().String())
+		connect.AssertEqual(t, page.settled().Revocation.StepId, SidecarRevokeStepRefused)
+	})
+}
+
+// Whether to keep the notes and settings is asked of an ordinary removal alone,
+// and what is lost is named for a lost or stolen device alone: never both.
+func TestSidecarOtherDevicesNeverAsksToKeepWhatItLoses(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() {
+			page.source.left = newSidecarRevokeKeep(30, 40)
+			page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+				plan := testRevokePlan(device, ask)
+				plan.LostProjectCount, plan.LossId, plan.KeepsFromN = 1, "ab12", plan.SinceN+1
+				return plan
+			}
+		})
+		stolen := page.planned(SidecarRevokeCompromise, 1000)
+		connect.AssertEqual(t, stolen.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, stolen.LossId, "ab12")
+		connect.AssertEqual(t, stolen.AsksKeep, false)
+		connect.AssertEqual(t, page.source.leftReads, 0)
+		page.SetKeep(SidecarRevokeKeepAll)
+		page.RevokeLosing(page.settled().Revocation.Version, "ab12")
+		page.settled()
+		connect.AssertEqual(t, strings.Contains(page.source.revoked[0], "keep"), false)
+
+		// a plan of an ordinary removal that names a loss is not one of the core's
+		connect.AssertEqual(t, page.planned(SidecarRevokeLost, 0).StepId, SidecarRevokeStepRefused)
+		page.Back()
+		page.Back()
+		page.source.set(func() {
+			page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+				return testRevokePlan(device, ask)
+			}
+		})
+		ordinary := page.planned(SidecarRevokeLost, 0)
+		connect.AssertEqual(t, ordinary.AsksKeep, true)
+		connect.AssertEqual(t, ordinary.LossId, "")
+	})
+}
+
 // A plan that is not the one asked for never enters the review.
 func TestSidecarRevokePlanFits(t *testing.T) {
 	this := NewId()
@@ -503,6 +640,10 @@ func TestSidecarRevokePlanFits(t *testing.T) {
 		"lost ends more":    {lost, func(plan *SidecarRevokePlan) { plan.Items.Add(void) }},
 		"lost with a start": {lost, func(plan *SidecarRevokePlan) { plan.SinceN = 4 }},
 		"no start":          {compromise, func(plan *SidecarRevokePlan) { plan.SinceN = 0 }},
+		"a loss of nothing": {compromise, func(plan *SidecarRevokePlan) { plan.LossId, plan.KeepsFromN = "ab", 9 }},
+		"a loss without its id": {compromise, func(plan *SidecarRevokePlan) {
+			plan.LostVaultCount, plan.KeepsFromN = 1, 9
+		}},
 		"an effect no one knows": {compromise, func(plan *SidecarRevokePlan) {
 			plan.Items.Add(&SidecarRevokeItem{Effect: "erase", Kind: "grant", Id: []byte{1}})
 		}},
