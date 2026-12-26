@@ -552,6 +552,15 @@ export function buyProPlanNoteFor(balance: Loose, yearly: boolean, card: boolean
 }
 
 /**
+ * False for a Team, whose own plan takes the place of Pro: a page asks before it
+ * offers or opens a payment for Pro. True while the balance is not yet read, and
+ * the server refuses a Team then. Go's SubscriptionStateTracker.CanBuyPro.
+ */
+export function canBuyPro(balance: Loose): boolean {
+  return field(balance, "team") !== true;
+}
+
+/**
  * The button for the shown plan ("pro" | "free" | "unknown") with the balance
  * and the details at nowMillis, either of them null while not yet read; null for
  * no button. Go's BuyProOfferFor.
@@ -562,6 +571,7 @@ export function buyProOfferFor(
   details: Loose,
   nowMillis: number,
 ): BuyProOffer | null {
+  if (!canBuyPro(balance)) return null;
   if (shownPlan !== "pro") {
     return { kind: BuyProKindGetPro, labelKey: BuyProLabelGetPro, noteKey: "", cryptoOnly: false };
   }

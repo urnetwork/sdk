@@ -109,3 +109,13 @@ func (self *sidecarOpenedRunHarness) alwaysWaits(ctx context.Context) (map[strin
 func (self *sidecarOpenedRunHarness) setAlwaysWait(ctx context.Context, plan string, wait bool) error {
 	return self.owner.Plans().SetLimitWait(plan, wait)
 }
+
+// See sidecarRunHarness.
+func (self *sidecarOpenedRunHarness) confirmSettings(ctx context.Context, shown []*sidecar.MemberHarnessConfigUnconfirmed) error {
+	return self.owner.confirmRunSettings(ctx, shown)
+}
+
+// See sidecarRunHarness.
+func (self *sidecarOpenedRunHarness) deviceNames(ctx context.Context) map[string]string {
+	return sidecarDeviceNames(ctx, self.owner)
+}

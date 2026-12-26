@@ -157,6 +157,9 @@ type SidecarApprovalItem struct {
 	AgentId *Id `json:"agent_id,omitempty"`
 	// request: filed in a run that read content from outside, whose words may be another's (TS1).
 	Tainted bool `json:"tainted,omitempty"`
+	// request: the device that asked no longer waits for it, as after its run ended. Approving it does nothing, and is
+	// answered APPROVAL_RETIRED; false from an older daemon, which doesn't say.
+	Retired bool `json:"retired,omitempty"`
 	// recovery_window and revocation_proposal: §7.9's 32-byte proposal_id.
 	ProposalId []byte `json:"proposal_id,omitempty"`
 	// The entry that opened it: where an alarm's revoke answer revokes from, which PreviewRevokeDevice previews as a
@@ -237,6 +240,8 @@ type SidecarApprovalItem struct {
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+	// an access request that is decided: when the access ends, 0 for as it was asked
+	accessUntilMillis int64
 	// with AsksUnlock, what was shown, which the approval names; never crosses
 	review string
 }
@@ -352,7 +357,12 @@ type sidecarApprovalsBackend interface {
 	devices(ctx context.Context) ([]*SidecarDevice, error)
 	// The plan, or a refusal in it.
 	previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error)
-	revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error)
+	// The plan of an alarm's revoke answer, or a refusal in it.
+	previewAlarm(ctx context.Context, approvalId sidecar.Id) (*SidecarRevokePlan, error)
+	// When the device of the plan last changed the notes and the settings that count now, nil where the person has
+	// nothing to keep.
+	revokeKeep(ctx context.Context, planId sidecar.Id) (*sidecarRevokeKeep, error)
+	revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error)
 	// The id of the admission item of a device that waits, which pending lists from then on.
 	openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error)
 }
@@ -824,11 +834,25 @@ func (self *SidecarApprovals) previewRevoke(ctx context.Context, id sidecar.Id, 
 	return plan
 }
 
+// The plan of an alarm's revoke answer (PreviewApprovalRevoke), a refusal in it.
+func (self *SidecarApprovals) previewAlarm(ctx context.Context, approvalId sidecar.Id) *SidecarRevokePlan {
+	if err := self.callErr(); err != nil {
+		return sidecarRevokeRefusalOf(err)
+	}
+	plan, err := self.backend.previewAlarm(ctx, approvalId)
+	if err != nil {
+		return sidecarRevokeRefusalOf(err)
+	}
+	return plan
+}
+
 // Signs the plan planId names, which PreviewRevokeDevice answered and the person confirmed after the plan's copy
 // (D-SDK-30): SignWithPresence over the act's bytes where the plan's Presence is set, then §5.6's statements, each with
 // its countersignature. revokeKeys are the plan's key items the person left selected. The result names the
 // SidecarRevoke's entry, its position in decimal, or authority_pending:<proposal_id> while other AdminSet devices'
-// cosigns are due; Ok with no Value is a revocation signed whose post goes again. Refusals carry §5.6's REVOKE_ codes.
+// cosigns are due; Ok with no Value is a revocation signed whose post goes again. Refusals carry §5.6's REVOKE_ codes:
+// REVOKE_LOSES_FILES for a plan with a LossId, which only the page of the other devices signs
+// (SidecarOtherDevicesViewController.RevokeLosing).
 func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevokeItemList, callback SidecarResultCallback) {
 	trace(func() {
 		var id sidecar.Id
@@ -848,19 +872,32 @@ func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevoke
 			if !named {
 				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
 			}
-			return self.revoke(ctx, id, keyIds)
+			result, _ := self.revoke(ctx, id, &sidecarRevokeChoice{keyIds: keyIds})
+			return result
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
 
-// See RevokeDevice.
-func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, keyIds [][]byte) *SidecarResult {
+// See RevokeDevice. What came of the notes and settings that the person kept comes with the result, nil for nothing.
+func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept) {
 	if err := self.callErr(); err != nil {
-		return sidecarApprovalsResultOf("", err)
+		return sidecarApprovalsResultOf("", err), nil
 	}
-	outcome, err := self.backend.revoke(ctx, planId, keyIds, self.signer)
+	outcome, err := self.backend.revoke(ctx, planId, choice, self.signer)
 	self.wakeListeners()
-	return sidecarRevokeResultOf(ctx, outcome, err)
+	var kept *sidecarRevokeKept
+	if outcome != nil {
+		kept = outcome.kept
+	}
+	return sidecarRevokeResultOf(ctx, outcome, err), kept
+}
+
+// What the person is asked to keep of the plan's device, nil for nothing.
+func (self *SidecarApprovals) revokeKeep(ctx context.Context, planId sidecar.Id) (*sidecarRevokeKeep, error) {
+	if err := self.callErr(); err != nil {
+		return nil, err
+	}
+	return self.backend.revokeKeep(ctx, planId)
 }
 
 // The error of a daemon's refusal, nil for none.
@@ -974,35 +1011,34 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	}
 	directory := &sidecarDirectoryCoreBackend{local: self.local}
 	if directory.standing() {
-		if stubs, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true}); err == nil {
-			for _, stub := range stubs {
-				if item := sidecarAccessItemOf(stub); item != nil {
-					items = append(items, item)
-				}
-			}
+		if asked, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true}); err == nil {
+			items = append(items, sidecarAccessItemsOf(asked)...)
 		}
 	}
 	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
-// The item of one of §16.11's access requests this device decides now, approve or deny; nil for one it does not
-// decide.
-func sidecarAccessItemOf(stub *sidecar.DirectoryRequestStub) *SidecarApprovalItem {
-	if stub == nil || !stub.Decidable {
-		return nil
+// The items of §16.11's access requests this device decides now, approve or deny; none for one it does not decide.
+func sidecarAccessItemsOf(requests []*sidecarDirectoryAsked) []*SidecarApprovalItem {
+	items := []*SidecarApprovalItem{}
+	for _, asked := range requests {
+		if asked == nil || asked.Stub == nil || !asked.Stub.Decidable {
+			continue
+		}
+		requestId, err := sidecar.ParseId(asked.Stub.RequestId)
+		if err != nil {
+			continue
+		}
+		items = append(items, &SidecarApprovalItem{
+			ApprovalId:    newId([16]byte(requestId)),
+			Kind:          SidecarApprovalKindAccessRequest,
+			SidecarId:     sidecarDirectoryIdOfText(asked.Stub.RequesterSidecarId),
+			AccessRequest: sidecarAccessRequestOf(asked),
+			Decisions:     newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}),
+			source:        sidecarApprovalSourceAccess,
+		})
 	}
-	requestId, err := sidecar.ParseId(stub.RequestId)
-	if err != nil {
-		return nil
-	}
-	return &SidecarApprovalItem{
-		ApprovalId:    newId([16]byte(requestId)),
-		Kind:          SidecarApprovalKindAccessRequest,
-		SidecarId:     sidecarDirectoryIdOfText(stub.RequesterSidecarId),
-		AccessRequest: sidecarAccessRequestOf(stub),
-		Decisions:     newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}),
-		source:        sidecarApprovalSourceAccess,
-	}
+	return items
 }
 
 // The item of one of §16.8's requests: an approval id, its render's text and the uses it names, the channel this device
@@ -1030,6 +1066,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.RunId = sidecarIdOfValue(request.Render.RunId)
 		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
 		item.Tainted = request.Render.Tainted
+		item.Retired = request.Retired
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 		if item.Action == sidecarDeliveryReview {
 			card, _ := json.Marshal(request.Delivery)
@@ -1101,7 +1138,9 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 		if client == nil {
 			return "", errSidecarApprovalUnknown
 		}
-		_, err := client.Decide(ctx, &sidecar.DirectoryDecideArgs{RequestId: id, Approve: decision == SidecarDecisionApprove})
+		_, err := client.Decide(ctx, &sidecar.DirectoryDecideArgs{
+			RequestId: id, Approve: decision == SidecarDecisionApprove, GrantExpiresMillis: item.accessUntilMillis, Check: check,
+		})
 		return "", err
 	}
 	return "", errSidecarApprovalUnknown
@@ -1117,7 +1156,7 @@ func (self *sidecarApprovalsCoreBackend) memberDevices() ([]*SidecarDevice, erro
 	if err != nil {
 		return nil, err
 	}
-	return sidecarDevicesOf(memberDevices), nil
+	return sidecarDevicesWithRevokes(self.local, sidecarDevicesOf(memberDevices)), nil
 }
 
 // See sidecarApprovalsBackend.
@@ -1129,11 +1168,23 @@ func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, side
 	return sidecarRevokePlanOf(plan), nil
 }
 
+// See sidecarApprovalsBackend.
+func (self *sidecarApprovalsCoreBackend) previewAlarm(ctx context.Context, approvalId sidecar.Id) (*SidecarRevokePlan, error) {
+	plan, err := self.local.PreviewApprovalRevoke(approvalId)
+	if err != nil {
+		return nil, err
+	}
+	return sidecarRevokePlanOf(plan), nil
+}
+
 // See sidecarApprovalsBackend: the core signs, as the person's confirmation, under the app's presence check.
-func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
-	revocation, err := self.local.RevokeDevicePlan(ctx, planId, revokeKeyIds, sidecar.SidecarActConfirmed,
-		sidecarActCheckOf(signer, SidecarPresenceActRevokeDevice, ""))
-	return sidecarRevokeOutcomeOf(revocation), err
+func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+	return sidecarCoreRevoke(ctx, self.local, planId, choice, sidecarActCheckOf(signer, SidecarPresenceActRevokeDevice, ""))
+}
+
+// See sidecarApprovalsBackend.
+func (self *sidecarApprovalsCoreBackend) revokeKeep(ctx context.Context, planId sidecar.Id) (*sidecarRevokeKeep, error) {
+	return sidecarCoreRevokeKeep(ctx, self.local, planId)
 }
 
 // See sidecarApprovalsBackend.
@@ -1156,6 +1207,7 @@ const (
 	sidecarControlMethodApprovalsAppRequest   = "approvals.app.request"
 	sidecarControlMethodDevicesList           = "devices.list"
 	sidecarControlMethodDevicesPreview        = "devices.preview"
+	sidecarControlMethodDevicesKeep           = "devices.keep"
 	sidecarControlMethodDevicesRevoke         = "devices.revoke"
 	sidecarControlMethodDevicesRevokeBegin    = "devices.revoke.begin"
 	sidecarControlMethodDevicesRevokeFinish   = "devices.revoke.finish"
@@ -1280,6 +1332,7 @@ type sidecarControlRequestItem struct {
 	RunId     *Id    `json:"run_id,omitempty"`
 	AgentId   *Id    `json:"agent_id,omitempty"`
 	Tainted   bool   `json:"tainted,omitempty"`
+	Retired   bool   `json:"retired,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
@@ -1339,11 +1392,16 @@ type sidecarControlDevice struct {
 	RevokeReason string `json:"revoke_reason,omitempty"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
+
+	KeepsFilesFromMs int64 `json:"keeps_files_from_ms,omitempty"`
 }
 
 // devices.list's reply.
 type sidecarControlDevicesListReply struct {
 	Devices []*sidecarControlDevice `json:"devices"`
+	// the removed ones whose notes and settings are still being saved, and those whose weren't kept
+	Saving  []*Id `json:"saving,omitempty"`
+	NotKept []*Id `json:"not_kept,omitempty"`
 }
 
 // devices.preview's params.
@@ -1353,6 +1411,8 @@ type sidecarControlDevicesPreviewParams struct {
 	Reason   string `json:"reason"`
 	LostAtMs int64  `json:"lost_at_ms,omitempty"`
 	SinceN   uint64 `json:"since_n,omitempty"`
+	// in place of the four before it: an alarm, whose revoke answer the plan is
+	ApprovalId *Id `json:"approval_id,omitempty"`
 }
 
 // One row of a plan as a reply carries it, its id in hex.
@@ -1375,6 +1435,17 @@ type sidecarControlDeviceRevokePlan struct {
 	Items       []*sidecarControlDeviceRevokeItem `json:"items"`
 	Signatures  int                               `json:"signatures"`
 	Presence    bool                              `json:"presence,omitempty"`
+	Loses       *sidecarControlDeviceRevokeLoses  `json:"loses,omitempty"`
+}
+
+// What no device could open any more after a plan, its digest in hex.
+type sidecarControlDeviceRevokeLoses struct {
+	Projects    int    `json:"projects,omitempty"`
+	Vaults      int    `json:"vaults,omitempty"`
+	Others      int    `json:"others,omitempty"`
+	KeepsFromN  uint64 `json:"keeps_from_n"`
+	KeepsFromMs int64  `json:"keeps_from_ms,omitempty"`
+	Digest      string `json:"digest"`
 }
 
 // devices.preview's reply.
@@ -1388,6 +1459,27 @@ type sidecarControlDevicesRevokeParams struct {
 	Network      string   `json:"network,omitempty"`
 	PlanId       *Id      `json:"plan_id"`
 	RevokeKeyIds []string `json:"revoke_key_ids,omitempty"`
+	Loses        string   `json:"loses,omitempty"`
+	Keep         bool     `json:"keep,omitempty"`
+}
+
+// devices.keep's params and reply.
+type sidecarControlDevicesKeepParams struct {
+	Network string `json:"network,omitempty"`
+	PlanId  *Id    `json:"plan_id"`
+}
+
+type sidecarControlDevicesKeepReply struct {
+	MemoryMs int64 `json:"memory_ms,omitempty"`
+	ConfigMs int64 `json:"config_ms,omitempty"`
+}
+
+// What was kept of a removed device's notes and settings, as devices.revoke's reply says it.
+type sidecarControlDeviceRevokeKept struct {
+	Memory   bool     `json:"memory,omitempty"`
+	Config   bool     `json:"config,omitempty"`
+	Saving   bool     `json:"saving,omitempty"`
+	SetAgain []string `json:"set_again,omitempty"`
 }
 
 // devices.revoke's reply, and devices.revoke.finish's.
@@ -1397,6 +1489,7 @@ type sidecarControlDevicesRevokeReply struct {
 	Joined        []*sidecarControlDeviceRevokeItem `json:"joined,omitempty"`
 	RevokedKeyIds []string                          `json:"revoked_key_ids,omitempty"`
 	Pending       bool                              `json:"pending,omitempty"`
+	Kept          *sidecarControlDeviceRevokeKept   `json:"kept,omitempty"`
 	Refusal       *sidecarControlDeviceRefusal      `json:"refusal,omitempty"`
 }
 
@@ -1499,6 +1592,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			RunId:     sidecarControlIdOf(request.RunId),
 			AgentId:   sidecarControlIdOf(request.AgentId),
 			Tainted:   request.Tainted,
+			Retired:   request.Retired,
 			Action:    request.Kind,
 			Template:  request.Template,
 			Uses:      int64(request.Uses),
@@ -1521,6 +1615,10 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			item.deliveryReview(request.Delivery)
 		}
 		items = append(items, item)
+	}
+	directory := &sidecarDirectoryRemoteBackend{remote: self.remote}
+	if asked, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true}); err == nil {
+		items = append(items, sidecarAccessItemsOf(asked)...)
 	}
 	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
@@ -1596,6 +1694,14 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 			params.Selected = &selected
 		}
 		return "", self.remote.call(ctx, sidecarControlMethodApprovalsAppRequest, params, true, nil)
+	case sidecarApprovalSourceAccess:
+		method := sidecarControlMethodDirectoryDeny
+		if decision == SidecarDecisionApprove {
+			method = sidecarControlMethodDirectoryApprove
+		}
+		return "", self.remote.call(ctx, method, &sidecarControlDirectoryDecideParams{
+			Network: self.network(), RequestId: sidecar.Id(item.ApprovalId.id), GrantExpiresMillis: item.accessUntilMillis,
+		}, true, nil)
 	}
 	return "", errSidecarApprovalUnknown
 }
@@ -1607,7 +1713,7 @@ func (self *sidecarApprovalsRemoteBackend) devices(ctx context.Context) ([]*Side
 		if err := self.remote.call(ctx, sidecarControlMethodDevicesList, &sidecarControlDevicesParams{Network: self.network()}, false, reply); err != nil {
 			return nil, err
 		}
-		return sidecarDevicesOfControl(reply.Devices), nil
+		return sidecarDevicesMarked(sidecarDevicesOfControl(reply.Devices), sidecarControlIdsOf(reply.Saving), sidecarControlIdsOf(reply.NotKept)), nil
 	})
 }
 
@@ -1629,6 +1735,8 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			RevokeReason:     device.RevokeReason,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
+
+			KeepsFilesFromMillis: device.KeepsFilesFromMs,
 		})
 	}
 	return devices
@@ -1643,6 +1751,15 @@ func (self *sidecarApprovalsRemoteBackend) previewRevoke(ctx context.Context, si
 		LostAtMs: sidecarMillisOf(lostAt),
 		SinceN:   sinceN,
 	}
+	return self.previewWith(ctx, params)
+}
+
+// See sidecarApprovalsBackend.
+func (self *sidecarApprovalsRemoteBackend) previewAlarm(ctx context.Context, approvalId sidecar.Id) (*SidecarRevokePlan, error) {
+	return self.previewWith(ctx, &sidecarControlDevicesPreviewParams{Network: self.network(), ApprovalId: newId([16]byte(approvalId))})
+}
+
+func (self *sidecarApprovalsRemoteBackend) previewWith(ctx context.Context, params *sidecarControlDevicesPreviewParams) (*SidecarRevokePlan, error) {
 	reply := &sidecarControlDevicesPreviewReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodDevicesPreview, params, false, reply); err != nil {
 		return nil, err
@@ -1670,6 +1787,10 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 		Signatures:  int32(plan.Signatures),
 		Presence:    plan.Presence,
 	}
+	if loses := plan.Loses; loses != nil {
+		bound.LostProjectCount, bound.LostVaultCount, bound.LostOtherCount = int64(loses.Projects), int64(loses.Vaults), int64(loses.Others)
+		bound.LossId, bound.KeepsFromN, bound.KeepsFromMillis = loses.Digest, int64(loses.KeepsFromN), loses.KeepsFromMs
+	}
 	for _, item := range plan.Items {
 		if item == nil {
 			continue
@@ -1683,12 +1804,27 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 	return bound, nil
 }
 
+// See sidecarApprovalsBackend. A daemon from before the method asks nothing and keeps nothing.
+func (self *sidecarApprovalsRemoteBackend) revokeKeep(ctx context.Context, planId sidecar.Id) (*sidecarRevokeKeep, error) {
+	params := &sidecarControlDevicesKeepParams{Network: self.network(), PlanId: newId([16]byte(planId))}
+	reply := &sidecarControlDevicesKeepReply{}
+	err := self.remote.call(ctx, sidecarControlMethodDevicesKeep, params, false, reply)
+	var unknown *sidecarControlError
+	if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return newSidecarRevokeKeep(reply.MemoryMs, reply.ConfigMs), nil
+}
+
 // See sidecarApprovalsBackend: §5.8's two calls, devices.revoke.begin and devices.revoke.finish, the app signing the
 // act's countersigned bytes between them (sidecar_presence.go); a daemon from before them, which does not know the
 // first, takes the one confirmed devices.revoke, under its own presence prompt.
-func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
-	params := &sidecarControlDevicesRevokeParams{Network: self.network(), PlanId: newId([16]byte(planId))}
-	for _, keyId := range revokeKeyIds {
+func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+	params := &sidecarControlDevicesRevokeParams{Network: self.network(), PlanId: newId([16]byte(planId)), Keep: choice.isKept, Loses: choice.lossId}
+	for _, keyId := range choice.keyIds {
 		params.RevokeKeyIds = append(params.RevokeKeyIds, hex.EncodeToString(keyId))
 	}
 	reply := &sidecarControlDevicesRevokeReply{}
@@ -1707,6 +1843,9 @@ func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId si
 		refusal = reply.Refusal
 	}
 	outcome := &sidecarRevokeOutcome{position: reply.Position, pending: reply.Pending}
+	if kept := reply.Kept; kept != nil && choice.isKept {
+		outcome.kept = &sidecarRevokeKept{hasNotes: kept.Memory, hasSettings: kept.Config, isSaving: kept.Saving, setAgain: kept.SetAgain}
+	}
 	if reply.ProposalId != "" {
 		proposalId, err := hex.DecodeString(reply.ProposalId)
 		if err != nil {

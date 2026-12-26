@@ -568,7 +568,8 @@ type sidecarHarnessUiAnswer struct {
 }
 
 // The person's answer to the ui request requestId: a select's value, a confirm's, an input's, or a cancel, which for a
-// disclosure declines it ("Not now"); never an acknowledgment, which is AckDisclosure's alone (§2.8).
+// disclosure declines it ("Not now"); never an acknowledgment, which is AckDisclosure's alone (§2.8). It saves nothing,
+// so the settings that a run waits for are answered with SidecarRunRequestsViewController, which keeps them first.
 func (self *SidecarHarness) RespondUi(requestId string, responseJson string) error {
 	return traceWithError(func() error {
 		answer := &sidecarHarnessUiAnswer{}

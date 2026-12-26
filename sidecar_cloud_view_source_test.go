@@ -147,6 +147,51 @@ func TestSidecarCloudSourceMachines(t *testing.T) {
 	connect.AssertEqual(t, remove.Removed, true)
 }
 
+// A machine that only a removed device wrote down has no record of its own: it is
+// shown from the list as that device wrote it, never as deleted, and leaves it by
+// one confirmed call.
+func TestSidecarCloudSourceUnchecked(t *testing.T) {
+	written := testCloudStack(sidecar.CloudKindIndexer)
+	claimed := &sidecar.CloudStackStatus{
+		StackId: written.StackId, Code: sidecar.CloudCodeUnchecked, Message: "nobody has checked it",
+		Claim: &sidecar.CloudStackClaim{Record: written.Record, SidecarId: sidecar.NewId(), TimeMillis: 70, ConsoleUrl: "https://console.invalid/stack"},
+	}
+	source, daemon := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+		switch method {
+		case sidecarControlMethodCloudStacks:
+			return []*sidecar.CloudStackStatus{claimed}, nil
+		case sidecarControlMethodCloudStatus:
+			return nil, errors.New(sidecar.CloudCodeUnchecked + ": nobody has checked it")
+		case sidecarControlMethodCloudForget:
+			return map[string]any{}, nil
+		}
+		return nil, errors.New("unexpected " + method)
+	})
+	ctx := context.Background()
+	key := written.StackId.String()
+	machine, err := source.machine(ctx, key)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, machine.Key, key)
+	connect.AssertEqual(t, machine.IsUnchecked, true)
+	connect.AssertEqual(t, machine.StateId, SidecarCloudMachineFailed)
+	connect.AssertEqual(t, machine.ErrorId, sidecar.CloudCodeUnchecked)
+	connect.AssertEqual(t, machine.CloudId, SidecarCloudGoogle)
+	connect.AssertEqual(t, machine.AccountName, "synthetic-project")
+	connect.AssertEqual(t, machine.ByDeviceId, claimed.Claim.SidecarId.String())
+	connect.AssertEqual(t, machine.ByTimeMillis, int64(70))
+	connect.AssertEqual(t, machine.ConsoleUrl, "https://console.invalid/stack")
+
+	before := len(daemon.taken())
+	connect.AssertEqual(t, source.forget(ctx, key), nil)
+	calls := daemon.taken()[before:]
+	connect.AssertEqual(t, len(calls), 1)
+	connect.AssertEqual(t, calls[0].method, sidecarControlMethodCloudForget)
+	connect.AssertEqual(t, calls[0].confirmed, true)
+	params := &sidecarControlCloudStackParams{}
+	connect.AssertEqual(t, json.Unmarshal(calls[0].params, params), nil)
+	connect.AssertEqual(t, *params.StackId, written.StackId)
+}
+
 // The enclaves left unfinished are asked for alone, which reads no cloud, and an
 // older daemon's answer of every machine is no reason to show the others. Among
 // all the machines such a one says that it failed, whatever its cloud says.
@@ -154,6 +199,8 @@ func TestSidecarCloudSourceUnfinished(t *testing.T) {
 	whole, cut := testCloudStack(sidecar.CloudKindAgentsEnclave), testCloudStack(sidecar.CloudKindAgentsEnclave)
 	cut.Unfinished, cut.Record.Step = true, sidecar.CloudStepEvidence
 	cut.Vm = &sidecar.CloudVmStatus{State: "running"}
+	// where it was going is all that is known of one that was cut off while it was being made
+	cut.Record.Resources, cut.Record.Planned = nil, cut.Record.Resources
 	source, daemon := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
 		return []*sidecar.CloudStackStatus{whole, cut}, nil
 	})
@@ -162,6 +209,7 @@ func TestSidecarCloudSourceUnfinished(t *testing.T) {
 	connect.AssertEqual(t, len(unfinished), 1)
 	connect.AssertEqual(t, unfinished[0].Key, cut.StackId.String())
 	connect.AssertEqual(t, unfinished[0].IsUnfinished, true)
+	connect.AssertEqual(t, unfinished[0].AccountName, "synthetic-project")
 	asked := &sidecar.DaemonCloudStacksParams{}
 	calls := daemon.taken()
 	connect.AssertEqual(t, len(calls), 1)

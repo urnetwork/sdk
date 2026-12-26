@@ -22,8 +22,8 @@
 //	                        refusal's reason; remote: the Confirm method compute.redeem, sent confirmed
 //	Upsell, Request, Reserve the sheet, Ask your admin and a month for an enclave
 //	RaiseBudget(requestJson)
-//	                        kind 21 filed for the person to approve (§16.3): done, or approval_pending with the
-//	                        approval's id; remote: compute.budget.raise
+//	                        kind 21 filed for the person to approve (§16.3): done, approval_pending with the
+//	                        approval's id, or uncertain; remote: compute.budget.raise
 //	Spend(requestJson)      §9.13's spend view, its ids named on this device; remote: compute.spend
 //	AddListener(listener)   invalidates balance and spend after a change and at each refresh interval while held.
 //	                        Reads compute.balance to see booked charges and Stripe settlements.
@@ -36,7 +36,8 @@
 // The store purchase's contract (sdk/purchase_report.go): the app persists the proof before it reports, reports it
 // again after the answer's retry_after_ms while the status is not terminal, and only then finalizes: finish() on the
 // App Store's transaction, an acknowledgment of a Play subscription, and nothing for a Play consumable, which the server
-// consumes (§9.5). The app sets the purchase's appAccountToken (Play: its obfuscated account id) to the network's id
+// consumes (§9.5). A purchase of another network is finalized only once the server says that network was credited for it:
+// until then the store's transaction is all there is of the payment, so it stays open and is reported again. The app sets the purchase's appAccountToken (Play: its obfuscated account id) to the network's id
 // beforehand, so the credit lands in that network (§15.3). The Api is the app's own, holding the network's credential,
 // which never enters the Sidecar (I-6), so it is passed on each call.
 //
@@ -444,18 +445,6 @@ const (
 	sidecarComputeMarketGooglePlay = "google_play"
 )
 
-// What a store purchase's answer tells the app to do with the store once it is terminal.
-const (
-	// Keep the proof and report again after retry_after_ms: the status is not terminal.
-	SidecarComputeFinalizeKeep = "keep"
-	// Call finish() on the App Store's transaction.
-	SidecarComputeFinalizeFinish = "finish"
-	// Acknowledge the Play subscription.
-	SidecarComputeFinalizeAcknowledge = "acknowledge"
-	// Nothing: the server consumed the Play consumable (§9.5), or the purchase never verified.
-	SidecarComputeFinalizeNone = "none"
-)
-
 // The params the daemon's methods take, as compute_daemon.go names them; the daemon reads params strictly.
 type sidecarControlComputeParams struct {
 	Network string `json:"network,omitempty"`
@@ -715,8 +704,8 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 }
 
 // A raise of an agent's or a gateway grant's budget for a day, a month or a run, filed as kind 21 for the person to
-// approve on an approval-capable device (§16.3): JSON, done once the approved raise reached the broker, or
-// approval_pending with the approval's id. Refused before anything is filed while kind 21's effect is not in this
+// approve on an approval-capable device (§16.3): JSON, done once the broker kept the approved raise, approval_pending with
+// the approval's id, or uncertain while it isn't known yet whether the limit was raised. Refused before anything is filed while kind 21's effect is not in this
 // build (BAL-M12-16).
 func (self *SidecarCompute) RaiseBudget(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -810,7 +799,8 @@ type sidecarComputeStorePurchaseAnswer struct {
 	Market string `json:"market"`
 	// One of PurchaseReportStatus*.
 	Status string `json:"status"`
-	// IsPurchaseReportTerminal's: the report loop ends.
+	// IsPurchaseReportTerminal's: the report loop ends. false too for wrong_network while the server does not hold the
+	// purchase for the network it belongs to.
 	Terminal bool `json:"terminal"`
 	// What to do with the store now: keep, finish, acknowledge or none.
 	Finalize string `json:"finalize"`
@@ -871,7 +861,7 @@ func sidecarComputeStorePurchaseReport(ctx context.Context, api sidecarComputeSt
 		return nil, fmt.Errorf("%w: the report's answer names no status", errSidecarComputeRequest)
 	}
 	answer.Status = result.Status
-	answer.Terminal = IsPurchaseReportTerminal(result.Status)
+	answer.Terminal = IsPurchaseReportTerminal(result.Status) && (result.Status != PurchaseReportStatusWrongNetwork || result.Held)
 	switch {
 	case !answer.Terminal:
 		answer.Finalize = SidecarComputeFinalizeKeep

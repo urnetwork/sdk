@@ -120,6 +120,7 @@ func sidecarDeskOutcomesOf(result *sidecar.SmtpSendResult) []*sidecarDeskOutcome
 			domain: strings.ToLower(domain.Domain), outcome: domain.Outcome, byteCount: domain.ByteCount, capByteCount: domain.CapByteCount,
 			retryAtMillis: domain.RetryAtMillis, replyCode: int(domain.ReplyCode), readable: domain.TlsLabel != "",
 			uploadByteCount: domain.UploadByteCount,
+			allowable:       domain.Outcome == SidecarMailOutcomeTlsRefused && domain.TlsLevel == int32(sidecar.SmtpTlsLevelUnauthenticated),
 		})
 	}
 	return outcomes

@@ -67,16 +67,18 @@ const (
 	SidecarMailRecordsActStartAgain = "start_again"
 	SidecarMailRecordsActHereOff    = "turn_off_here"
 	SidecarMailRecordsActHereOn     = "turn_on_here"
-	SidecarMailRecordsActCheck      = "check"
-	SidecarMailRecordsActFix        = "fix"
-	SidecarMailRecordsActReplace    = "replace"
-	SidecarMailRecordsActHost       = "host"
-	SidecarMailRecordsActSetUp      = "set_up"
-	SidecarMailRecordsActMx         = "delivery"
-	SidecarMailRecordsActProtect    = "protect"
-	SidecarMailRecordsActManage     = "manage"
-	SidecarMailRecordsActStop       = "stop_managing"
-	SidecarMailRecordsActStep       = "step"
+	// in the place of a device that is gone (ReceiveHere)
+	SidecarMailRecordsActReceiveHere = "receive_here"
+	SidecarMailRecordsActCheck       = "check"
+	SidecarMailRecordsActFix         = "fix"
+	SidecarMailRecordsActReplace     = "replace"
+	SidecarMailRecordsActHost        = "host"
+	SidecarMailRecordsActSetUp       = "set_up"
+	SidecarMailRecordsActMx          = "delivery"
+	SidecarMailRecordsActProtect     = "protect"
+	SidecarMailRecordsActManage      = "manage"
+	SidecarMailRecordsActStop        = "stop_managing"
+	SidecarMailRecordsActStep        = "step"
 )
 
 // Whether the domain's mail host may point at URnetwork (SidecarMailHost.State).
@@ -106,6 +108,10 @@ const SidecarMailErrorRecordsChanged = "records_changed"
 
 // The person may not change it.
 const SidecarMailErrorRecordsRole = "records_role"
+
+// This device can't receive the network's mail now, and nothing was changed:
+// another one still does, or this one doesn't hold the network's storage.
+const SidecarMailErrorReceiveHere = "receive_here"
 
 // Called when the records changed. Read GetSnapshotSince; the call says nothing
 // more, and comes on a Go thread.
@@ -292,6 +298,10 @@ type SidecarMailRecordsSnapshot struct {
 	HereState      string `json:"here_state"`
 	CanTurnOffHere bool   `json:"can_turn_off_here"`
 	CanTurnOnHere  bool   `json:"can_turn_on_here"`
+	// On Community another device has the mail, Receiver, and it doesn't receive now.
+	// Where it is gone for good this one can receive from then on: ReceiveHere, once
+	// the person confirmed that the mail and the addresses it held don't come along
+	CanReceiveHere bool   `json:"can_receive_here"`
 	Others         string `json:"others"`
 	// mail was just allowed here, and comes in from then on, in unix milliseconds:
 	// until then senders try again. 0 for nothing to wait for
@@ -359,6 +369,9 @@ type sidecarMailRecordsSource interface {
 	switchNetworkMail(ctx context.Context, on bool) error
 	// Turns mail off on this device alone.
 	turnOffMailHere(ctx context.Context) error
+	// Receives the network's mail here from now on, where the device that had it is
+	// gone.
+	receiveMailHere(ctx context.Context) error
 	// A SidecarMailOthers* value
 	readOtherReceivers(ctx context.Context) (string, error)
 	// The records as the last check found them. A check is asked for first, where
@@ -394,6 +407,9 @@ type sidecarMailRecordsSettings struct {
 	// at most 10 minutes.
 	CheckInterval time.Duration
 	CheckCount    int
+	// While the page shows, whether the network's mail is on is read each 60 s: an
+	// Owner or Admin may turn it off or on elsewhere.
+	MailInterval time.Duration
 	// The last 30 days are listed (B21), and at most 32 checks of one record.
 	EventWait        time.Duration
 	RecordEventCount int
@@ -408,6 +424,7 @@ func defaultSidecarMailRecordsSettings() *sidecarMailRecordsSettings {
 		LargeCount:       101,
 		CheckInterval:    30 * time.Second,
 		CheckCount:       20,
+		MailInterval:     60 * time.Second,
 		EventWait:        30 * 24 * time.Hour,
 		RecordEventCount: 32,
 		StepWait:         5 * time.Minute,
@@ -480,6 +497,7 @@ type SidecarMailRecordsViewController struct {
 
 	// the view's goroutine's own
 	mailAsks    sidecarViewAsks
+	mailWaits   sidecarViewAsks
 	statusAsks  sidecarViewAsks
 	otherAsks   sidecarViewAsks
 	recordAsks  sidecarViewAsks
@@ -581,6 +599,7 @@ func (self *SidecarMailRecordsViewController) GetSnapshotSince(version int64) *S
 	}
 	snapshot.CanTurnOffHere = now.here == SidecarMailHereOn && !now.task.running()
 	snapshot.CanTurnOnHere = now.canTurnOnHere()
+	snapshot.CanReceiveHere = now.canReceiveHere()
 	if now.book != nil {
 		snapshot.Receiver = now.book.place.receiverOf(snapshot.Read)
 	}
@@ -643,7 +662,20 @@ func (self *sidecarMailRecordsState) canTurnOff() bool {
 // Over what another device left the core turns nothing on: StartAgain does that,
 // and has this device receive again too.
 func (self *sidecarMailRecordsState) canTurnOnHere() bool {
-	return self.here == SidecarMailHereOff && self.unfinished == nil && !self.task.running()
+	return self.here == SidecarMailHereOff && self.unfinished == nil && !self.task.running() && !self.canReceiveHere()
+}
+
+// The mail is on a device that no longer receives it, and nobody else does. The core
+// asks again before it does anything.
+func (self *sidecarMailRecordsState) canReceiveHere() bool {
+	if self.mail != SidecarNetworkMailOn || self.others != SidecarMailOthersNone || self.unfinished != nil || self.task.running() {
+		return false
+	}
+	if self.here != SidecarMailHereNot && self.here != SidecarMailHereOff || self.book == nil {
+		return false
+	}
+	place := self.book.place
+	return place != nil && (place.mode == sidecarDeskPlacePaired || place.mode == sidecarDeskPlaceElsewhere) && !place.receiverOnline
 }
 
 func (self *sidecarDeskBook) changesMail() bool {
@@ -897,6 +929,29 @@ func (self *SidecarMailRecordsViewController) start() {
 		self.readRecords(true)
 	}
 	self.readMail()
+	self.followMail()
+}
+
+// Follows whether the network's mail is on, which another device may change while
+// the page shows. A read that fails leaves what shows.
+func (self *SidecarMailRecordsViewController) followMail() {
+	if !self.showing {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.mailWaits, func(ctx context.Context) (*sidecarNetworkMail, error) {
+		if err := sidecarViewWait(ctx, self.settings.MailInterval); err != nil {
+			return nil, err
+		}
+		return self.source.readNetworkMail(ctx)
+	}, func(mail *sidecarNetworkMail, err error) {
+		now := self.current()
+		if err == nil && !now.task.running() && mail.state != SidecarNetworkMailUnknown && (mail.state != now.mail || mail.turnedOff != now.turnedOff) {
+			// which domains there are, and mail on this device, change with it
+			self.readMail()
+			self.readRecords(false)
+		}
+		self.followMail()
+	})
 }
 
 func (self *SidecarMailRecordsViewController) followDesk() {
@@ -1395,6 +1450,19 @@ func (self *SidecarMailRecordsViewController) TurnOnHere() {
 		self.actHere(SidecarMailRecordsActHereOn, SidecarMailHereOn, func(ctx context.Context) error {
 			return self.source.turnOnNetworkMail(ctx, "")
 		})
+	})
+}
+
+// Has this device receive the network's mail from now on in the place of the one
+// that had it: the person confirmed that it is gone for good, and that its mail and
+// its addresses don't come along. The core refuses it where another device still
+// receives (SidecarMailErrorReceiveHere).
+func (self *SidecarMailRecordsViewController) ReceiveHere() {
+	self.do(func() {
+		if !self.current().canReceiveHere() {
+			return
+		}
+		self.actHere(SidecarMailRecordsActReceiveHere, SidecarMailHereOn, self.source.receiveMailHere)
 	})
 }
 

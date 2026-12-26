@@ -1064,10 +1064,10 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 		status   string
 		finalize string
 	}
-	attempt := proof.attempt
+	attempt, delay := proof.attempt, proof.delay()
 	sidecarViewAsk(self.sidecarView, &proof.asks, func(ctx context.Context) (answer, error) {
 		if 0 < attempt {
-			if err := sidecarViewWait(ctx, time.Duration(PurchaseReportBackoffMillis(int32(attempt-1)))*time.Millisecond); err != nil {
+			if err := sidecarViewWait(ctx, delay); err != nil {
 				return answer{}, err
 			}
 		}
@@ -1076,6 +1076,19 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 	}, func(reported answer, err error) {
 		if err != nil || !IsPurchaseReportTerminal(reported.status) {
 			// the store charged, so this is never a failure: it is paid and being added
+			proof.attempt += 1
+			self.report(proofId, proof)
+			return
+		}
+		if reported.finalize == SidecarComputeFinalizeKeep && proof.purchaseId != 0 {
+			// another network's, which the server was not told of yet: said once,
+			// and the store's transaction stays open and is reported again until
+			// the server holds it, as a compute plan's is
+			if !proof.told {
+				proof.told = true
+				self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: SidecarComputeErrorPaidOtherNetwork})
+				self.reader.ask(false)
+			}
 			proof.attempt += 1
 			self.report(proofId, proof)
 			return
@@ -1094,7 +1107,9 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 			if reported.status == PurchaseReportStatusWrongNetwork {
 				code = SidecarComputeErrorPaidOtherNetwork
 			}
-			self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: code})
+			if !proof.told || code != SidecarComputeErrorPaidOtherNetwork {
+				self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: code})
+			}
 		}
 		kind := SidecarComputeHandoffForget
 		switch reported.finalize {

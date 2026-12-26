@@ -19,8 +19,12 @@ package sdk
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
+//	GET  /network/member-invites         teamOpenInvites(after, session)
+//	POST /network/member-invite-revoke   teamInviteRevoke(body, session)
 //	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
+//	POST /network/member-suspend         teamMemberSuspend
+//	POST /network/member-restore         teamMemberRestore
 //	GET  /network/auth-keys              teamAuthKeys
 //	POST /network/auth-keys              teamAuthKeyCreate
 //	POST /network/auth-key-revoke        teamAuthKeyRevoke
@@ -28,6 +32,10 @@ package sdk
 //	POST /network/oauth-clients          teamOauthClientCreate
 //	POST /network/oauth-client-revoke    teamOauthClientRevoke
 //	POST /network/idp                    teamIdpCreate
+//	POST /network/idp-secret             teamIdpSecret
+//	POST /network/idp-remove             teamIdpRemove
+//	POST /network/sso-required           teamSsoRequired
+//	POST /network/member-readmit         teamMemberReadmit
 //	POST /network/scim-token             teamScimToken
 //	GET  /network/scim-changes           teamScimChanges(after)
 //	POST /network/domain-add             teamDomainAdd
@@ -247,6 +255,16 @@ func (self *Api) teamMemberRemove(ctx context.Context, requestBody []byte) ([]by
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-remove", self.apiUrl), requestBody)
 }
 
+// POST /network/member-suspend {member_id}: the member's access ends at once and the membership stays.
+func (self *Api) teamMemberSuspend(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-suspend", self.apiUrl), requestBody)
+}
+
+// POST /network/member-restore {member_id}: a suspended member's access back.
+func (self *Api) teamMemberRestore(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-restore", self.apiUrl), requestBody)
+}
+
 // GET /network/auth-keys: the network's unexpired auth keys the caller may list, without their secrets.
 func (self *Api) teamAuthKeys(ctx context.Context) ([]byte, error) {
 	return self.teamGet(ctx, fmt.Sprintf("%s/network/auth-keys", self.apiUrl))
@@ -280,6 +298,26 @@ func (self *Api) teamOauthClientRevoke(ctx context.Context, requestBody []byte) 
 // POST /network/idp {issuer, client_id, client_auth, client_secret}: the team's OIDC IdP, the Owner's.
 func (self *Api) teamIdpCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp", self.apiUrl), requestBody)
+}
+
+// POST /network/idp-secret {idp_id, client_secret}: a new client secret for the team's IdP, the Owner's.
+func (self *Api) teamIdpSecret(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-secret", self.apiUrl), requestBody)
+}
+
+// POST /network/idp-remove {idp_id}: the team's IdP removed, the Owner's.
+func (self *Api) teamIdpRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-remove", self.apiUrl), requestBody)
+}
+
+// POST /network/sso-required {required}: whether the team takes its IdP's sign-ins alone, the Owner's.
+func (self *Api) teamSsoRequired(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/sso-required", self.apiUrl), requestBody)
+}
+
+// POST /network/member-readmit {member_ids}: members let in again whose IdP the team removed.
+func (self *Api) teamMemberReadmit(ctx context.Context, requestBody []byte) ([]byte, error) {
+	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-readmit", self.apiUrl), requestBody)
 }
 
 // POST /network/scim-token {remove}: a new SCIM bearer, or SCIM turned off; the Owner's.

@@ -401,7 +401,7 @@ func (self *SidecarProgramsViewController) ask(asked bool) {
 	self.change(func(state *sidecarProgramsState) {
 		state.read.begin(asked)
 	})
-	sidecarViewAsk(self.sidecarView, &self.asks, func(ctx context.Context) (*sidecarProgramList, error) {
+	sidecarViewAskShown(self.sidecarView, &self.asks, func(ctx context.Context) (*sidecarProgramList, error) {
 		encoded, err := self.source.list(ctx)
 		if err != nil {
 			return nil, err

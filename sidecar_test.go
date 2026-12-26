@@ -68,11 +68,12 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 // What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
 var testSidecarProcesses sidecar.ProcessTable
 
-// newSidecarLocal with the test's own processes, unless the test gives it others.
+// newSidecarLocal with the test's own processes and no address of the signed list, unless the test gives it others.
 func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
 	own := *options
 	own.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
 		settings.Ingest.Processes = testSidecarProcesses
+		settings.Attest.FetchBaseUrls = nil
 		if options.adjustCoreSettings != nil {
 			options.adjustCoreSettings(settings)
 		}
@@ -450,8 +451,19 @@ func TestSidecarResultCarriesTheGate(t *testing.T) {
 	if refused.Ok || refused.Code != "REVOKE_NOT_CAPABLE" {
 		t.Errorf("refused %+v", refused)
 	}
+	for err, code := range map[error]string{
+		sidecar.ErrApprovalDenied:      SidecarErrorActionDenied,
+		sidecar.ErrApprovalExpired:     SidecarErrorActionExpired,
+		sidecar.ErrSidecarActionPolicy: SidecarErrorActionPolicy,
+		sidecar.ErrApprovalNoState:     SidecarErrorActionNotReady,
+		sidecar.ErrSidecarGateDenied:   SidecarErrorActionRefused,
+	} {
+		if refused := sidecarResultOf("", errors.Join(errors.New("context"), err)); refused.Ok || refused.Code != code || refused.Value != "" {
+			t.Errorf("%v: %+v", err, refused)
+		}
+	}
 	failed := sidecarResultOf("", errors.New("synthetic failure"))
-	if failed.Ok || failed.Message != "synthetic failure" || failed.Value != "" {
+	if failed.Ok || failed.Message != "synthetic failure" || failed.Value != "" || failed.Code != "" {
 		t.Errorf("failed %+v", failed)
 	}
 	if ok := sidecarResultOf("repo-id", nil); !ok.Ok || ok.Value != "repo-id" {

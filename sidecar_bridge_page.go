@@ -63,16 +63,3 @@ func sidecarBridgePagePlan(plan *sidecar.ListenersRulePlan, presenceHeld bool) *
 	}
 	return &page
 }
-
-// A public name's sign-in, to read: the device that publishes it changes it.
-func sidecarBridgePageNames(state *sidecar.TlsSignInState) *sidecar.TlsSignInState {
-	page := &sidecar.TlsSignInState{Endpoints: make([]*sidecar.TlsSignInEndpoint, 0, len(state.Endpoints))}
-	for _, endpoint := range state.Endpoints {
-		if endpoint != nil {
-			each := *endpoint
-			each.Published, each.Url = false, ""
-			page.Endpoints = append(page.Endpoints, &each)
-		}
-	}
-	return page
-}

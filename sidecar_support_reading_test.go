@@ -231,13 +231,21 @@ func newTestSupportPagingOwner(t *testing.T) (*testTeamEnrolledOwner, *testSuppo
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	t.Cleanup(cancel)
 	var probe *testSupportPagingStore
-	owner := newTestTeamEnrolledOwner(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
+	owner := newTestTeamEnrolledOwnerWith(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
 		backend, err := sidecar.NewSidecarOsBackend(stateDir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		probe = &testSupportPagingStore{SidecarStoreBackend: backend}
 		return probe
+	}, func(settings *sidecar.SidecarSettings) {
+		// the reopened core's first steps hold the scope's locks longer on a loaded machine than a person's call waits
+		if settings.Support == nil {
+			settings.Support = sidecar.DefaultSupportSettings()
+		}
+		// with the release's switch off the client's own passes read no state, so the store counts the pages' reads
+		settings.Support.ServiceEnabled = false
+		settings.Support.ScopeAttemptCount = int(testSupportSendingScopeWait / max(settings.Support.ScopeRetryInterval, time.Millisecond))
 	})
 	return owner, probe
 }
@@ -368,7 +376,7 @@ func checkTestSupportPagingScreen(t *testing.T, running *sidecar.Sidecar, probe 
 		reads := probe.pageReads.Load()
 		answer, err := support.Conversation(string(request))
 		if err != nil {
-			t.Fatal("the enrolled Support handle could not open a page")
+			t.Fatalf("the enrolled Support handle could not open a page: %v", err)
 		}
 		if probe.pageReads.Load()-reads != 1 {
 			t.Fatal("one page did not take exactly one sealed state read")
@@ -545,8 +553,9 @@ func TestSidecarSupportReadingEnrolledRemoteClient(t *testing.T) {
 	}
 	scope := ""
 	for i, call := range calls {
-		if call.method != want[i] || call.confirmed != (call.method == sidecarControlMethodSupportMarkRead) {
-			t.Fatal("unexpected remote Support method order or confirmation")
+		// a pairing goes confirmed too (owner decision 1171)
+		if call.method != want[i] || call.confirmed != (call.method == sidecarControlMethodSupportMarkRead || call.method == sidecarControlMethodPair) {
+			t.Fatalf("remote Support call %d is %s, confirmed %t, want %s", i, call.method, call.confirmed, want[i])
 		}
 		if call.method == sidecarControlMethodSupportPage || call.method == sidecarControlMethodSupportMarkRead {
 			params := testSupportParamsOf(t, call)

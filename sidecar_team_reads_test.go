@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -313,6 +314,27 @@ func TestSidecarTeamReadsValidateSettings(t *testing.T) {
 		if json.Unmarshal([]byte(test.input), &result) != nil || result.project(state) != test.valid || (state.Seats != nil) != test.valid {
 			t.Fatal("malformed settings became facts or disabled settings were lost")
 		}
+	}
+}
+
+// The settings say which provider is used, for how many days its sign-ins last,
+// and whom a removed one left outside.
+func TestSidecarTeamReadsSignInSettings(t *testing.T) {
+	body := `{"idp":{"connected":true,"sso_required":true,"access_days":7,"providers":[{"idp_id":"` + teamTestIdpId + `","issuer":"https://idp.example","client_id":"a","client_auth":"client_secret","used":true}]},
+		"late_members":[{"member_id":"` + teamTestOtherMemberId + `","email":"kim@team-test.example","role":"member","reauth_deadline":"2026-12-01T10:00:00Z"}],"more_late_members":true,
+		"scim":{"enabled":false},"domains":[],"seats":{"paid":0,"used":0}}`
+	result, state := teamReadSettings{}, &sidecarTeamState{}
+	if err := json.Unmarshal([]byte(body), &result); err != nil || !result.project(state) {
+		t.Fatalf("the settings were not read: %v", err)
+	}
+	facts := sidecarTeamSignInFactsOf(state)
+	want := []SidecarTeamLatePerson{{MemberId: teamTestOtherMemberId, Email: "kim@team-test.example", RoleId: SidecarTeamRoleMember, EndMillis: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).UnixMilli()}}
+	if facts.accessDays != 7 || !facts.moreLate || !reflect.DeepEqual(facts.late, want) || len(facts.providers) != 1 || !facts.providers[0].Used || !facts.providers[0].CanRenew {
+		t.Fatalf("the facts are %+v", facts)
+	}
+	malformed := teamReadSettings{}
+	if json.Unmarshal([]byte(strings.Replace(body, `"reauth_deadline":"2026-12-01T10:00:00Z"`, `"reauth_deadline":null`, 1)), &malformed) != nil || malformed.project(&sidecarTeamState{}) {
+		t.Fatal("somebody outside with no date was read")
 	}
 }
 

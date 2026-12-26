@@ -3,8 +3,8 @@
 package sdk
 
 // CloudSetup().Clouds's answers the apps decode (testdata/app/cloud; AN-131): the offers of the local wizard over the
-// root's own GCP and AWS adapters on an enrolled Sidecar at the default cloud settings, and the empty list a wizard
-// with no adapters answers. Android's CloudSetupScreenModel is tested against these
+// root's own GCP and AWS adapters on an enrolled Sidecar whose build names what a plain machine needs in both clouds,
+// and the empty list a build that names nothing answers, as one with no adapters does. Android's CloudSetupScreenModel is tested against these
 // bytes. Regenerate with -update-app-goldens.
 
 import (
@@ -28,8 +28,16 @@ func testAppCloudOffers(t *testing.T, setup *SidecarCloudSetup) string {
 	return string(offers.Data)
 }
 
+// The settings of a build that names what a plain machine needs in both clouds, its values synthetic. An enclave needs
+// the release's own check besides, which no setting stands for.
+func testCloudBuildSettings(settings *sidecar.SidecarSettings) {
+	settings.Cloud.Gcp.OauthClientId = "synthetic.apps.example"
+	settings.Cloud.Gcp.KindImages = map[string]string{sidecar.CloudKindIndexer: "projects/synthetic/global/images/family/ur-indexer"}
+	settings.Cloud.Aws.TemplateUrl = "https://templates.example/ur-cloud/v1/cloud_aws_stack.json"
+}
+
 func TestAppCloudCloudsGolden(t *testing.T) {
-	local := newTestEnrolledSidecar(t)
+	local := newTestSidecarWorld(t).enrolled(t, testCloudBuildSettings)
 	setup := local.CloudSetup()
 	if setup == nil {
 		t.Fatal("no CloudSetup on a local Sidecar")
@@ -37,6 +45,10 @@ func TestAppCloudCloudsGolden(t *testing.T) {
 
 	// The default local wizard uses this device's adapters.
 	checkAppGolden(t, "CloudSetup Clouds over GCP and AWS", "testdata/app/cloud/clouds.json", testAppCloudOffers(t, setup))
+
+	// A build that names nothing yet offers nothing.
+	unnamed := newTestEnrolledSidecar(t).CloudSetup()
+	checkAppGolden(t, "CloudSetup Clouds of a build that names nothing", "testdata/app/cloud/clouds-none.json", testAppCloudOffers(t, unnamed))
 
 	// An empty adapter set still gives an empty list, never null.
 	setup.stateLock.Lock()

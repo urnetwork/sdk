@@ -371,7 +371,7 @@ func (self *sidecarSharedList[S, R]) start(load sidecarListLoad, asked bool) {
 	}
 	oldestDrops := self.oldestDrops
 	newestDrops := self.newestDrops
-	sidecarViewAsk(self.view, &self.asks, func(ctx context.Context) (*sidecarSharedPage[R], error) {
+	sidecarViewAskShown(self.view, &self.asks, func(ctx context.Context) (*sidecarSharedPage[R], error) {
 		if 0 < wait {
 			if err := sidecarViewWait(ctx, wait); err != nil {
 				return nil, err

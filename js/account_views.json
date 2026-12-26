@@ -44,13 +44,13 @@
   "storageMove": {
     "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
     "left_out": {
-      "answer": "a browser moves nothing: it's done on the device that does the moving",
+      "answer": "only one of the network's devices holds storage to move, and this browser is none",
       "answerRemovedDevice": "it's done on the device that does the moving",
       "goOnWithout": "a removal is signed by a device the network approved",
       "pause": "it's done on the device that does the moving",
       "pauseSession": "it's done on the device that does the moving",
       "resume": "it's done on the device that does the moving",
-      "startMove": "a browser moves nothing: it's done on the device that does the moving",
+      "startMove": "only one of the network's devices holds storage to move, and this browser is none",
       "useMobileData": "it's done on the device that does the moving"
     }
   },
@@ -94,8 +94,17 @@
       "add", "cancelRemoval", "checkNow", "closeAdd", "confirmRemoval", "leaveDomain", "openAdd", "openRemoval", "refresh", "setDomain"
     ]
   },
+  "teamInvites": {
+    "unversioned": ["cancelTakeBack", "confirmTakeBack", "openTakeBack", "refresh"]
+  },
   "teamJoin": {
     "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
+  },
+  "teamLeave": {
+    "unversioned": ["confirmLeave", "retry"],
+    "left_out": {
+      "confirm": "a page reads in the snapshot that the person left (confirmLeave)"
+    }
   },
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
@@ -107,16 +116,20 @@
       "cancelRemoval": "a removal is signed by a device the network approved",
       "cancelRoleChange": "a change of a role is signed by a device the network approved",
       "chooseRole": "a change of a role is signed by a device the network approved",
+      "closeSuspension": "the end of a person's access is offered by a removal, which a device the network approved signs",
       "confirmRemoval": "a removal is signed by a device the network approved",
       "confirmRoleChange": "a change of a role is signed by a device the network approved",
       "openRemoval": "a removal is signed by a device the network approved",
-      "openRoleChange": "a change of a role is signed by a device the network approved"
+      "openRoleChange": "a change of a role is signed by a device the network approved",
+      "restorePerson": "a person's access is given back where it can be ended",
+      "suspendPerson": "the end of a person's access is offered by a removal, which a device the network approved signs"
     }
   },
   "teamSignIn": {
     "unversioned": [
-      "closeConnect", "closeSync", "confirmSync", "connect", "leaveIssuer", "openConnect", "openNewToken", "openTurnOff", "refresh",
-      "setAuth", "setClientId", "setClientSecret", "setIssuer"
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
+      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },
   "teamPlan": {

@@ -273,6 +273,9 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	}
 	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId), memberDevice)
+	if memberDevice {
+		applyPageCloud(settings, database)
+	}
 	supportLog := newPageSupportLog(settings, memberDevice)
 	host := &pageHost{instance: instance, networkId: hostNetworkId, keyStore: keyStore}
 	local, tlsGroup, err := newPageSidecar(self.ctx, host, settings)
@@ -325,6 +328,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		return nil, err
 	}
 	network.worker = worker
+	network.followConnection()
 	// A refused probe leaves the shell available to report the reason or retry.
 	network.Ready(self.ctx)
 	network.components = startPageComponents(pageComponentRegistrations, network)
@@ -368,6 +372,7 @@ func (self *pageWorker) conditions(conditions *sidecarworker.WorkerConditions) {
 		return
 	}
 	network.worker.SetConditions(conditions)
+	setPageMetered(network.local, conditions.Metered)
 }
 
 // Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended, then its database. A

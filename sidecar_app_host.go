@@ -368,6 +368,13 @@ type sidecarAppRole interface {
 	// frees the memory of the AI models on this device that no run uses now
 	freeModels()
 	setMetered(metered bool)
+	// holds what wakes this phone while its app is closed for each that is wanted, ends the rest, and answers whether all of
+	// it was done
+	holdWakes(wanted sidecarAppNotifications, answer func(whole bool))
+	// reads what waits for the person once, nil where it couldn't be read
+	waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting))
+	// calls seen with what waits as it changes, each time with the approvals or the mail alone, until the answer ends it
+	followWaiting(seen func(waiting *sidecarAppWaiting)) (stop func())
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -408,6 +415,9 @@ type sidecarAppPlatform interface {
 	// goes on with one the core has marked, with nothing else in the state, and says whether the state is out of that
 	// network. May take as long as it needs
 	finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error)
+	// what is on file of what the person of instance was told, never nil
+	told(instance string) *sidecarAppToldRecord
+	keepTold(instance string, record *sidecarAppToldRecord) error
 	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
 	// May take as long as it needs
 	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
@@ -497,6 +507,10 @@ type sidecarAppSession struct {
 	using  bool
 	useId  int
 	usedAt time.Time
+
+	wakes sidecarAppWakes
+	// ends the follow of what the person sees waiting, nil while none runs
+	stopSeen func()
 }
 
 // Whether the core may be told to run. An unenrolled one runs nothing, and is enrolled for its own person alone.
@@ -541,7 +555,8 @@ type sidecarAppSignInAsk struct {
 
 // A paused Sidecar's leave to run for one window: end once the core gave it.
 type sidecarAppGrant struct {
-	end func()
+	end   func()
+	until time.Time
 }
 
 // Safe for concurrent use. What each report changes is decided at once under stateLock, and what the Sidecar and the
@@ -582,8 +597,12 @@ type SidecarAppHost struct {
 	returnCount int
 	// whether the connection costs by the byte, nil until the app says so
 	metered *bool
+	// what the app may show notifications for, nil until the app says so
+	notificationsAllowed *sidecarAppNotifications
 	// each window's end, by its kind
-	windows  map[string]time.Time
+	windows map[string]time.Time
+	// the wakes without an answer, the first to come first (sidecar_app_host_wake.go)
+	wakeAsks []*sidecarAppWakeAsk
 	services sidecarAppServices
 	closed   bool
 
@@ -623,6 +642,13 @@ type SidecarAppHost struct {
 	signOuts map[string]*sidecarAppSignOut
 	// the sign-in that the app may leave without a question, nil for none (sidecar_app_host_leave.go)
 	leavingAccount *sidecarAppAccount
+
+	// what the person was told, by the instance of the state, once its file was read, and what each notice that a wake offered
+	// in this process is about, by its key
+	told    map[string]*sidecarAppToldRecord
+	offered map[string]sidecarAppOffer
+	// held while told is written down, so an older one never lands on a newer one
+	toldLock sync.Mutex
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -653,6 +679,9 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 		deletions:         map[string]*sidecarAppDeletion{},
 		deletionListeners: connect.NewCallbackList[func()](),
 		signOuts:          map[string]*sidecarAppSignOut{},
+
+		told:    map[string]*sidecarAppToldRecord{},
+		offered: map[string]sidecarAppOffer{},
 	}
 	self.snapshot = self.snapshotWithLock()
 	setSidecarSignOutAsker(self, true)
@@ -1154,7 +1183,13 @@ func (self *SidecarAppHost) update(change func()) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	change()
+	self.endWakesWithLock()
 	self.reconcileWithLock()
+	if self.followWakeAsksWithLock() {
+		// what it ran for has ended
+		self.reconcileWithLock()
+	}
+	self.answerWakesWithLock()
 	self.eraseWithLock()
 	self.followSignOutsWithLock()
 	self.askSignInWithLock()
@@ -1278,7 +1313,7 @@ func (self *SidecarAppHost) pausesWithLock() bool {
 }
 
 func (self *SidecarAppHost) hasWindowWithLock(kindId string) bool {
-	_, ok := self.windows[kindId]
+	_, ok := self.windowWithLock(kindId)
 	return ok
 }
 
@@ -1293,12 +1328,12 @@ func (self *SidecarAppHost) servesWithLock(kindId string) bool {
 	if session == nil || !session.shown || !self.hasWindowWithLock(kindId) {
 		return false
 	}
-	if session.kindId == sidecarAppSessionApp || kindId == SidecarAppWindowFill {
-		grant := session.grants[kindId]
-		return grant != nil && grant.end != nil
+	if session.kindId == SidecarAppWindowSearch {
+		// it runs the core, which is all a wake asks for
+		return kindId == SidecarAppWindowSearch || kindId == SidecarAppWindowWake
 	}
-	// a search's Sidecar runs the core, which is all a wake asks for
-	return session.kindId == kindId || kindId == SidecarAppWindowWake && session.kindId == SidecarAppWindowSearch
+	grant := session.grants[kindId]
+	return grant != nil && grant.end != nil
 }
 
 // Opens what is wanted once nothing else has its state directory.
@@ -1371,8 +1406,8 @@ func (self *SidecarAppHost) showWithLock(session *sidecarAppSession) {
 		self.step(func() { role.setMetered(*metered) })
 	}
 	if session.kindId != sidecarAppSessionApp {
-		if until, ok := self.windows[session.kindId]; ok && session.kindId == SidecarAppWindowFill {
-			// it opened paused, and runs for the fill alone
+		if until, ok := self.windowWithLock(session.kindId); ok && session.kindId != SidecarAppWindowSearch {
+			// it opened paused, and runs for the fill or the wake alone
 			self.grantWithLock(session, session.kindId, until)
 		}
 		return
@@ -1467,6 +1502,7 @@ func (self *SidecarAppHost) setEnrolledWithLock(instance string, clientId string
 // paused one is asked nothing.
 func (self *SidecarAppHost) followWithLock() {
 	session := self.session
+	self.followWakeGrantWithLock(session)
 	if session.kindId != sidecarAppSessionApp {
 		return
 	}
@@ -1506,12 +1542,16 @@ func (self *SidecarAppHost) followWithLock() {
 		session.endLogWait()
 		self.step(func() { role.setForeground(on) })
 		if on {
+			// the member's switches may have moved on another device
+			session.wakes.held = nil
 			self.step(role.checkClock)
 			self.step(func() { self.read(session, nil) })
+		} else {
+			self.endSeenWithLock(session)
 		}
 	}
 	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake, SidecarAppWindowSend} {
-		until, open := self.windows[kindId]
+		until, open := self.windowWithLock(kindId)
 		held := session.grants[kindId]
 		switch {
 		case held == nil && open && !self.foreground && self.enrolledHereWithLock():
@@ -1528,6 +1568,8 @@ func (self *SidecarAppHost) followWithLock() {
 		return
 	}
 	self.waitForLogWithLock(session)
+	self.followWakesWithLock(session)
+	self.followSeenWithLock(session)
 	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
 		session.enrollUnanswered && !self.offline && session.enrollReturnCount != self.returnCount) {
 		// the refusal was the network's, which is back. A core that was never set up doesn't say so
@@ -1681,7 +1723,7 @@ func (self *SidecarAppHost) grantWithLock(session *sidecarAppSession, kindId str
 	if budget <= 0 {
 		return
 	}
-	role, grant := session.role, &sidecarAppGrant{}
+	role, grant := session.role, &sidecarAppGrant{until: until}
 	session.grants[kindId] = grant
 	self.step(func() {
 		end := role.grant(kindId, budget)
@@ -1704,6 +1746,8 @@ func (self *SidecarAppHost) closeSessionWithLock() {
 	}
 	self.session = nil
 	session.endEnrollWait()
+	session.wakes.endWait()
+	self.endSeenWithLock(session)
 	if session.role == nil {
 		return
 	}

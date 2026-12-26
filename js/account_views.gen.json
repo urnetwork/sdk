@@ -1310,6 +1310,7 @@
       "attention",
       "attention.id",
       "attention.count",
+      "admins_standing_id",
       "sections",
       "sections.id",
       "sections.rows",
@@ -1341,6 +1342,8 @@
       "add_reason_id",
       "show_join",
       "show_services",
+      "show_leave",
+      "leave_reason_id",
       "show_delete",
       "delete_reason_id",
       "deletion",
@@ -1971,6 +1974,65 @@
       "removal.error_message"
     ]
   },
+  "teamInvites": {
+    "params": [],
+    "actions": {
+      "cancelTakeBack": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmTakeBack": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openTakeBack": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "rows",
+      "rows.key",
+      "rows.email",
+      "rows.role_id",
+      "rows.mine",
+      "rows.inviter_email",
+      "rows.expire_millis",
+      "has_more",
+      "change_reason_id",
+      "take_back",
+      "take_back.id",
+      "take_back.key",
+      "take_back.email",
+      "take_back.state_id",
+      "take_back.error_id",
+      "take_back.error_message"
+    ]
+  },
   "teamJoin": {
     "params": [],
     "actions": {
@@ -2027,6 +2089,35 @@
       "opening.by_jwt",
       "opening.error_id",
       "opening.error_message"
+    ]
+  },
+  "teamLeave": {
+    "params": [],
+    "actions": {
+      "confirmLeave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "id",
+      "state_id",
+      "network_id",
+      "network_name",
+      "role_id",
+      "signs_for_admins",
+      "waiting_count",
+      "can_confirm",
+      "error_id",
+      "error_message"
     ]
   },
   "teamPeople": {
@@ -2099,11 +2190,14 @@
       "rows.role_signed",
       "rows.pending",
       "rows.waiting_for_seat",
+      "rows.suspended",
+      "rows.removal_waits",
       "rows.me",
       "rows.reauth_deadline_millis",
       "show_search",
       "query",
       "owed_member_ids",
+      "admins_standing_id",
       "person",
       "person.row",
       "person.row.key",
@@ -2113,10 +2207,13 @@
       "person.row.role_signed",
       "person.row.pending",
       "person.row.waiting_for_seat",
+      "person.row.suspended",
+      "person.row.removal_waits",
       "person.row.me",
       "person.row.reauth_deadline_millis",
       "person.remove_reason_id",
       "person.role_reason_id",
+      "person.can_restore",
       "removal",
       "removal.id",
       "removal.member_id",
@@ -2134,6 +2231,8 @@
       "removal.key_still_admits",
       "removal.error_id",
       "removal.error_message",
+      "removal.can_suspend",
+      "removal.unsigned_member_ids",
       "role_change",
       "role_change.id",
       "role_change.member_id",
@@ -2161,6 +2260,12 @@
       "role_change.error_id",
       "role_change.error_message",
       "role_change.presence_id",
+      "suspension",
+      "suspension.member_id",
+      "suspension.suspends",
+      "suspension.state_id",
+      "suspension.error_id",
+      "suspension.error_message",
       "one_owner"
     ]
   },
@@ -2377,6 +2482,26 @@
   "teamSignIn": {
     "params": [],
     "actions": {
+      "chooseLate": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          }
+        ]
+      },
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
       "closeConnect": {
         "params": [
           {
@@ -2386,6 +2511,14 @@
         ]
       },
       "closeSync": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmChange": {
         "params": [
           {
             "name": "id",
@@ -2422,6 +2555,36 @@
       },
       "openNewToken": {
         "params": []
+      },
+      "openReadmitAll": {
+        "params": []
+      },
+      "openReadmitChosen": {
+        "params": []
+      },
+      "openRemove": {
+        "params": [
+          {
+            "name": "provider_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRenew": {
+        "params": [
+          {
+            "name": "provider_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRequire": {
+        "params": [
+          {
+            "name": "required",
+            "kind": "bool"
+          }
+        ]
       },
       "openTurnOff": {
         "params": []
@@ -2476,6 +2639,18 @@
             "kind": "text"
           }
         ]
+      },
+      "setNewSecret": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "client_secret",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -2493,9 +2668,22 @@
       "providers.issuer",
       "providers.client_id",
       "providers.auth_id",
+      "providers.used",
+      "providers.can_renew",
       "has_more",
       "required_known",
       "required",
+      "access_days",
+      "tells_days",
+      "late",
+      "late.member_id",
+      "late.email",
+      "late.role_id",
+      "late.end_millis",
+      "late.chosen",
+      "late.reason_id",
+      "has_more_late",
+      "late_reason_id",
       "sync_known",
       "sync_on",
       "sync_url",
@@ -2523,7 +2711,27 @@
       "sync.secret",
       "sync.url",
       "sync.error_id",
-      "sync.error_message"
+      "sync.error_message",
+      "change",
+      "change.id",
+      "change.act_id",
+      "change.state_id",
+      "change.provider_id",
+      "change.issuer",
+      "change.needs_secret",
+      "change.has_secret",
+      "change.ends_required",
+      "change.people",
+      "change.people.member_id",
+      "change.people.email",
+      "change.people.role_id",
+      "change.people.end_millis",
+      "change.people.chosen",
+      "change.people.reason_id",
+      "change.let_in_count",
+      "change.can_send",
+      "change.error_id",
+      "change.error_message"
     ]
   }
 }

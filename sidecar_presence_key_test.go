@@ -154,8 +154,14 @@ type testPresenceKeyWorld struct {
 
 func newTestPresenceKeyWorld(t *testing.T) *testPresenceKeyWorld {
 	t.Helper()
+	return newTestPresenceKeyWorldWith(t, nil)
+}
+
+// The same in an app that makes passkeys too, nil for one that makes none.
+func newTestPresenceKeyWorldWith(t *testing.T, passkeys SidecarPresenceSignerSource) *testPresenceKeyWorld {
+	t.Helper()
 	host := newTestPresenceKeyHost()
-	signer, ok := NewSidecarPresenceKeySigners(host).PresenceSigner(testPresenceInstance).(*sidecarPresenceKeySigner)
+	signer, ok := NewSidecarPresenceKeySignersWithPasskeys(host, passkeys).PresenceSigner(testPresenceInstance).(*sidecarPresenceKeySigner)
 	if !ok {
 		t.Fatal("no signer over a chip that is ready")
 	}
@@ -448,6 +454,129 @@ func TestSidecarPresenceKeyOfOtherDevice(t *testing.T) {
 	}
 	if len(world.host.names()) != 1 {
 		t.Error("this device's own key went with it")
+	}
+}
+
+// The passkeys of an app: one signer, or none.
+type testPasskeys struct {
+	signer SidecarPresenceSigner
+}
+
+func (self *testPasskeys) PresenceSigner(instance string) SidecarPresenceSigner {
+	return self.signer
+}
+
+// Refuses, as a person who cancels the platform's own page.
+type testRefusingPasskey struct{}
+
+func (testRefusingPasskey) GetAttestation() string { return "" }
+
+func (testRefusingPasskey) SignWithPresence(messageBase64 string) string { return "" }
+
+// A phone that can have either key gets a signer for whichever is there, and one that can have neither gets none.
+func TestSidecarPresenceKeySignersWithPasskeys(t *testing.T) {
+	passkey := newTestWebAuthnPresenceSigner(t)
+	passkeys := &testPasskeys{signer: passkey}
+	host := newTestPresenceKeyHost()
+	if signer, ok := NewSidecarPresenceKeySignersWithPasskeys(host, passkeys).PresenceSigner(testPresenceInstance).(*sidecarPresenceKeySigner); !ok || signer.passkey != passkey {
+		t.Error("no signer of both keys")
+	}
+	if NewSidecarPresenceKeySignersWithPasskeys(host, passkeys).PresenceSigner("a/b") != nil {
+		t.Error("a signer for an instance that is no name")
+	}
+	if NewSidecarPresenceKeySignersWithPasskeys(nil, passkeys).PresenceSigner(testPresenceInstance) != passkey {
+		t.Error("without a chip the passkey signs alone")
+	}
+	host.readyId = SidecarPresenceKeyUnsupported
+	if signer, ok := NewSidecarPresenceKeySignersWithPasskeys(host, passkeys).PresenceSigner(testPresenceInstance).(*sidecarPresenceKeySigner); !ok || signer.passkey != passkey {
+		t.Error("a chip that can keep no key took the passkey away")
+	}
+	for _, none := range []SidecarPresenceSignerSource{nil, &testPasskeys{}} {
+		if NewSidecarPresenceKeySignersWithPasskeys(host, none).PresenceSigner(testPresenceInstance) != nil {
+			t.Error("a signer where neither key can be had")
+		}
+	}
+}
+
+// A phone that can make no passkey makes the chip's key, and that one signs from then on. The passkey is never asked.
+func TestSidecarPresenceKeyInPlaceOfAPasskey(t *testing.T) {
+	passkey := newTestWebAuthnPresenceSigner(t)
+	world := newTestPresenceKeyWorldWith(t, &testPasskeys{signer: passkey})
+	world.standsAt(t, SidecarPresenceKeyNone)
+	if world.local.ownPresenceId() != SidecarPresenceKeyNone {
+		t.Error("a phone without any key says that it can approve")
+	}
+	register := world.add(t)
+	if register.GetAlg() != bridge.KeyAlg_KEY_ALG_ECDSA_P256_SHA256 {
+		t.Fatalf("the key is %s", register.GetAlg())
+	}
+	world.standsAt(t, SidecarPresenceKeyOk)
+	evidence, err := sidecarActCheckOf(world.signer, SidecarPresenceActApprove, "mail_send")([]byte("act"))
+	if err != nil || !bytes.Equal(evidence.GetKeyId(), register.GetKeyId()) || len(evidence.GetClientDataJson()) != 0 {
+		t.Errorf("the evidence: %+v, %v", evidence, err)
+	}
+	if asks := world.host.asked(); !slices.Equal(asks, []string{"add_key", "approve mail_send"}) || len(passkey.asked()) != 0 {
+		t.Errorf("the chip was asked for %q, the passkey %d times", asks, len(passkey.asked()))
+	}
+}
+
+// A passkey that this device registered is its approval key: nothing else is offered, it signs, and it goes with its
+// own countersignature. The chip is asked for nothing.
+func TestSidecarPresenceKeyIsAPasskey(t *testing.T) {
+	passkey := newTestWebAuthnPresenceSigner(t)
+	passkeys := &testPasskeys{signer: passkey}
+	world := newTestPresenceKeyWorldWith(t, passkeys)
+	row := passkey.keyRow(t)
+	row.Signer, row.At, row.NotAfter = world.authority.ownId.Bytes(), 9, time.Now().Add(time.Hour).UnixMilli()
+	world.authority.addMemberKey(row)
+
+	standing := world.standsAt(t, SidecarPresenceKeyOk)
+	if standing.key != hex.EncodeToString(row.KeyId) || standing.expiresAtMillis != row.NotAfter || len(standing.others) != 0 {
+		t.Fatalf("the page: %+v", standing)
+	}
+	if state := (&sidecarPresenceKeyViewState{standing: standing}); state.canAdd() {
+		t.Error("a phone with a passkey is offered another key")
+	}
+	if world.local.ownPresenceId() != SidecarPresenceKeyOk {
+		t.Error("a phone with a passkey says that another device approves")
+	}
+	message := []byte("the bytes of one act")
+	evidence, err := sidecarActCheckOf(world.signer, SidecarPresenceActApprove, "")(message)
+	if err != nil || !bytes.Equal(evidence.GetKeyId(), row.KeyId) || len(evidence.GetClientDataJson()) == 0 {
+		t.Fatalf("the evidence: %+v, %v", evidence, err)
+	}
+	if asked := passkey.asked(); len(asked) != 1 || !bytes.Equal(asked[0], message) {
+		t.Errorf("the passkey signed %q", asked)
+	}
+
+	// a person who cancels signed nothing, and no other key signs in its place
+	world.signer.passkey = testRefusingPasskey{}
+	if evidence, err := sidecarActCheckOf(world.signer, SidecarPresenceActApprove, "")(message); evidence != nil || !errors.Is(err, errSidecarPresenceRefused) {
+		t.Errorf("a cancelled passkey: %+v, %v", evidence, err)
+	}
+	world.signer.passkey = passkey
+
+	if err := world.source.remove(t.Context(), standing.key); err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
+		t.Fatal(err)
+	}
+	posts := world.api.postedStatements(t)
+	last := posts[len(posts)-1]
+	revoke := &protocol.KeyRevoke{}
+	if last.GetType() != uint32(bridge.SignedType_SIGNED_KEY_REVOKE) || proto.Unmarshal(last.GetBody(), revoke) != nil ||
+		!bytes.Equal(revoke.GetKeyId(), row.KeyId) || !bytes.Equal(last.GetWebauthn().GetKeyId(), row.KeyId) {
+		t.Fatalf("the removal: %+v", last)
+	}
+	if asks := world.host.asked(); len(asks) != 0 || len(world.host.names()) != 0 {
+		t.Errorf("the chip was asked for %q", asks)
+	}
+	// nor is the chip needed: a phone that can keep no key in one approves with its passkey all the same
+	world.host.set(func() { world.host.readyId = SidecarPresenceKeyUnsupported })
+	world.standsAt(t, SidecarPresenceKeyOk)
+
+	// an app that makes no passkeys can't sign with one: the key is lost to it, as before
+	world.signer.passkey = nil
+	if statusId, _ := world.signer.standing(); statusId != SidecarPresenceKeyLost {
+		t.Errorf("a passkey without its platform stands at %q", statusId)
 	}
 }
 

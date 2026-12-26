@@ -216,6 +216,8 @@ func TestSidecarApprovalAnswers(t *testing.T) {
 		{sidecarApprovalsResultOf("", errSidecarPresenceRefused), SidecarApprovalsOutcomePresence},
 		{sidecarApprovalsResultOf("", errSidecarApprovalDecision), SidecarApprovalsOutcomeNotHere},
 		{sidecarApprovalsResultOf("", sidecar.ErrSidecarActRefused), SidecarApprovalsOutcomeRefused},
+		{sidecarApprovalsResultOf("", &sidecar.DeviceRevokeError{Code: sidecar.DeviceRevokeCodeLosesFiles, Position: 18}), SidecarApprovalsOutcomeLosesFiles},
+		{sidecarApprovalsResultOf("", &sidecarDeviceRefusalError{code: SidecarCodeRevokeLosesFiles}), SidecarApprovalsOutcomeLosesFiles},
 	} {
 		connect.AssertEqual(t, sidecarApprovalAnswerOf(test.result).outcomeId, test.outcomeId)
 	}

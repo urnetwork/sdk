@@ -8,8 +8,10 @@ package sdk
 // server's word, which says what is offered; the server decides what is done.
 //
 // What a member device signs or keeps is not here. A removal, an invite and the
-// approval of a waiting device are refused before anything is sent, as is the
-// deletion of the Team, which the role that the config signs is asked for. The
+// approval of a waiting device are refused before anything is sent: a browser
+// that is a device of the Team does the first two in the key origin's own sheet
+// (sidecar_team_sheet_view_controller_page.go). So is the deletion of the Team,
+// which the role that the config signs is asked for. The
 // roles and the access rules are read from the log that a member device
 // verified, so their rows are left out.
 
@@ -25,6 +27,17 @@ func (self *Api) OpenSidecarTeamViewController() *SidecarTeamViewController {
 	return newSidecarTeamViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
 }
 
+// Opens "Leave the Team", which the person's own sign-in sends.
+func (self *Api) OpenSidecarTeamLeaveViewController() *SidecarTeamLeaveViewController {
+	return newSidecarTeamLeaveViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
+}
+
+// Confirm for the page, which reads in the snapshot that the person left and
+// ends the sign-in then.
+func (self *SidecarTeamLeaveViewController) ConfirmLeave(id int64) {
+	self.Confirm(id, nil)
+}
+
 // Opens Team > People.
 func (self *Api) OpenSidecarTeamPeopleViewController() *SidecarTeamPeopleViewController {
 	return newSidecarTeamPeopleViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
@@ -33,6 +46,11 @@ func (self *Api) OpenSidecarTeamPeopleViewController() *SidecarTeamPeopleViewCon
 // Opens Team > Add.
 func (self *Api) OpenSidecarTeamAddViewController() *SidecarTeamAddViewController {
 	return newSidecarTeamAddViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self), defaultSidecarTeamAddSettings())
+}
+
+// Opens the Team's open invites.
+func (self *Api) OpenSidecarTeamInvitesViewController() *SidecarTeamInvitesViewController {
+	return newSidecarTeamInvitesViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
 }
 
 // Opens Team > Sign-in.
@@ -305,6 +323,10 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 	return nil, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
+}
+
 func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
 	return 0, errSidecarTeamNotBuilt()
 }
@@ -347,6 +369,10 @@ func (self *sidecarTeamCoreSource) setOwnKeys(ctx context.Context, allowed bool)
 	return errSidecarTeamNotBuilt()
 }
 
+// The browser that made the invite keeps what it has of it in the key origin, where it opens nothing without the server's
+// word.
+func (self *sidecarTeamCoreSource) forgetInvite(ctx context.Context, inviteId *Id) {}
+
 func (self *sidecarTeamCoreSource) listenOwnKeys(changed func()) Sub {
 	return newSub(func() {})
 }
@@ -363,6 +389,11 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 
 // See sidecarTeamWaitingSource.
 func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamWaitingSource.
+func (self *sidecarTeamCoreSource) refuse(ctx context.Context, sidecarId string) error {
 	return errSidecarTeamNotBuilt()
 }
 

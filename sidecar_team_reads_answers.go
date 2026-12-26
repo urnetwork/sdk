@@ -93,8 +93,16 @@ type teamReadSettings struct {
 		SsoRequired *bool                  `json:"sso_required"`
 		Providers   []*sidecarTeamProvider `json:"providers"`
 		More        bool                   `json:"more"`
+		AccessDays  int64                  `json:"access_days"`
 	} `json:"idp"`
-	Scim *struct {
+	LateMembers []*struct {
+		MemberId       *Id       `json:"member_id"`
+		Email          string    `json:"email"`
+		Role           string    `json:"role"`
+		ReauthDeadline time.Time `json:"reauth_deadline"`
+	} `json:"late_members"`
+	MoreLateMembers bool `json:"more_late_members"`
+	Scim            *struct {
 		Enabled *bool `json:"enabled"`
 	} `json:"scim"`
 	Domains []*struct {
@@ -125,7 +133,7 @@ func (self *teamReadSettings) project(state *sidecarTeamState) bool {
 		self.Seats.Used == nil || *self.Seats.Used < 0 {
 		return false
 	}
-	idp := &sidecarTeamIdp{Connected: source.Connected, SsoRequired: source.SsoRequired, Providers: &source.Providers, More: source.More}
+	idp := &sidecarTeamIdp{Connected: source.Connected, SsoRequired: source.SsoRequired, Providers: &source.Providers, More: source.More, AccessDays: max(source.AccessDays, 0)}
 	seen := map[[16]byte]bool{}
 	for _, provider := range source.Providers {
 		if provider == nil || !teamReadId(provider.IdpId) || seen[provider.IdpId.id] ||
@@ -137,6 +145,13 @@ func (self *teamReadSettings) project(state *sidecarTeamState) bool {
 		if idp.IdpId == nil || state.Idp != nil && state.Idp.IdpId != nil && state.Idp.IdpId.Cmp(provider.IdpId) == 0 {
 			idp.IdpId, idp.Issuer, idp.ClientId, idp.ClientAuth = provider.IdpId, provider.Issuer, provider.ClientId, provider.ClientAuth
 		}
+	}
+	lateMembers := []*sidecarTeamLateMember{}
+	for _, late := range self.LateMembers {
+		if late == nil || !teamReadId(late.MemberId) || late.ReauthDeadline.IsZero() {
+			return false
+		}
+		lateMembers = append(lateMembers, &sidecarTeamLateMember{MemberId: late.MemberId, Email: late.Email, Role: late.Role, EndMillis: late.ReauthDeadline.UnixMilli()})
 	}
 	scim := &sidecarTeamScim{On: *self.Scim.Enabled, Enabled: self.Scim.Enabled}
 	byName := map[string]*sidecarTeamDomain{}
@@ -160,6 +175,7 @@ func (self *teamReadSettings) project(state *sidecarTeamState) bool {
 		}
 	}
 	state.Idp, state.Scim = idp, scim
+	state.LateMembers, state.LateMembersMore = lateMembers, self.MoreLateMembers
 	state.MoreDomains, state.Domains = self.MoreDomains, sidecarTeamDomainsOf(nil, byName)
 	state.Seats = &sidecarTeamSeats{Paid: *self.Seats.Paid, Used: *self.Seats.Used}
 	return true
