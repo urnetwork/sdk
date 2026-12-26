@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -36,6 +37,10 @@ type testForwardingCommunityDaemon struct {
 	old bool
 	// past its pages the hand is gone, as after another began, and tells no end
 	breaks bool
+	// what the first wait for changes is answered with, after which, as where it is zero, the daemon knows no such method
+	change uint64
+	// the networks the waits for changes named
+	changeNetworks []string
 }
 
 func (self *testForwardingCommunityDaemon) answer(pin []byte) func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
@@ -65,6 +70,16 @@ func (self *testForwardingCommunityDaemon) answer(pin []byte) func(request testR
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrDaemonForwardingCommunityRun.Error()}, true
 			}
 			return self.end, nil, true
+		case sidecar.DaemonMethodForwardingChanges:
+			params := &sidecar.DaemonForwardingChangesParams{}
+			if err := json.Unmarshal(request.Params, params); err != nil {
+				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "params"}, true
+			}
+			self.changeNetworks = append(self.changeNetworks, params.Network)
+			if self.change == 0 || 1 < len(self.changeNetworks) {
+				return nil, &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}, true
+			}
+			return &sidecar.DaemonForwardingChangesReply{Change: self.change}, nil, true
 		}
 		return nil, nil, false
 	}
@@ -236,5 +251,46 @@ func TestRemoteForwardingCommunityTellsWhatDidNotGo(t *testing.T) {
 	app.sendForwardingWitness(t.Context())
 	if forwarding.undone() {
 		t.Error("the app keeps asking a daemon that does not know the method")
+	}
+}
+
+// Once a hand's component follows a Community network, the app waits in the daemon for its next change, which wakes the
+// witness loop: without the wait a name given on another device reached the component at the next witness only. A
+// component that follows none starts no wait.
+func TestDesktopWaitsForTheDaemonsChangesOnceItsComponentFollows(t *testing.T) {
+	for _, community := range []bool{false, true} {
+		daemon := &testForwardingCommunityDaemon{
+			pages:  []*sidecar.DaemonForwardingCommunityPage{{}},
+			end:    &sidecar.DaemonForwardingCommunityReply{Run: "run-1"},
+			change: 3,
+		}
+		app, networkId := openTestForwardingCommunityApp(t, daemon, &testingCommunityChannel{
+			testingForwardingChannel: &testingForwardingChannel{},
+			standing:                 &DeviceRemoteForwardingCommunityStanding{Community: community, PageByteCount: 1 << 20},
+		})
+		forwarding := app.forwardingState()
+		if !app.sendForwardingWitness(t.Context()) || len(forwarding.wake) != 0 && !community {
+			t.Fatalf("a component that follows a Community network %t: no witness went, or the loop was woken for nothing", community)
+		}
+		if !community {
+			forwarding.stateLock.Lock()
+			followed := forwarding.communityFollowed
+			forwarding.stateLock.Unlock()
+			if followed {
+				t.Fatal("the app waits for the changes of a network its component does not follow")
+			}
+			continue
+		}
+		select {
+		case <-forwarding.wake:
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the daemon's change woke no witness")
+		}
+		daemon.stateLock.Lock()
+		networks := slices.Clone(daemon.changeNetworks)
+		daemon.stateLock.Unlock()
+		if len(networks) == 0 || networks[0] != networkId.String() {
+			t.Fatalf("the waits named %v, want %s", networks, networkId)
+		}
 	}
 }
