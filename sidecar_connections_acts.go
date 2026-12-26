@@ -662,8 +662,8 @@ func (self *SidecarConnections) Leave(planJson string, anyway bool) (string, err
 		var refusal *sidecar.DaemonConnectionRefusalReply
 		if remote := self.remote(); remote != nil {
 			var err error
-			if refusal, err = sidecarConnectionsCall(self.ctx(), remote, sidecar.DaemonMethodConnectionsLeave, &sidecar.DaemonConnectionLeaveParams{
-				Network: sidecarSupportNetwork(remote), RepoIds: plan.RepoIds(), LinkRepoIds: plan.LinkRepoIds(), Anyway: anyway}, true, left); err != nil {
+			if refusal, err = sidecarConnectionsCallApart(self.ctx(), remote, sidecar.DaemonMethodConnectionsLeave, &sidecar.DaemonConnectionLeaveParams{
+				Network: sidecarSupportNetwork(remote), RepoIds: plan.RepoIds(), LinkRepoIds: plan.LinkRepoIds(), Anyway: anyway}, left); err != nil {
 				return "", err
 			}
 		} else {

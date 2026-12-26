@@ -46,11 +46,17 @@ func sidecarRemoteConnectionView(ctx context.Context, remote sidecarBackend, lab
 	return view, nil
 }
 
-// One act the daemon does at once, the person's confirmed one, on a session of its own: it may ask a provider first.
-func actRemoteSidecarConnections(ctx context.Context, remote sidecarBackend, method string, params any, result any) error {
-	refusal, err := sidecarConnectionsCallBy(ctx, func(ctx context.Context, method string, params any, confirmed bool, result any) error {
+// sidecarConnectionsCall for an act the daemon does at once, the person's confirmed one, on a session of its own: it may
+// ask a provider first.
+func sidecarConnectionsCallApart(ctx context.Context, remote sidecarBackend, method string, params any, result any) (*sidecar.DaemonConnectionRefusalReply, error) {
+	return sidecarConnectionsCallBy(ctx, func(ctx context.Context, method string, params any, confirmed bool, result any) error {
 		return sidecarCallApart(ctx, remote, method, params, confirmed, result)
 	}, method, params, true, result)
+}
+
+// sidecarConnectionsCallApart, a refusal the error.
+func actRemoteSidecarConnections(ctx context.Context, remote sidecarBackend, method string, params any, result any) error {
+	refusal, err := sidecarConnectionsCallApart(ctx, remote, method, params, result)
 	if err != nil {
 		return err
 	}

@@ -272,3 +272,25 @@ func TestSidecarConnectionsActThroughTheDaemon(t *testing.T) {
 		t.Fatalf("the disconnect sent %+v", calls)
 	}
 }
+
+// The daemon ends the person's logins at one provider after another, so the Leave goes on a session of its own: on the
+// shared one a slow provider would run past a call's bound, and the app would report a failure of a Leave that goes on.
+func TestSidecarConnectionsLeaveTakesItsOwnSession(t *testing.T) {
+	daemon := &testConnectionsRemote{testModelsDaemon: newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodConnectionsLeavePlan: {&sidecar.ConnectionLeavePlan{Connections: []*sidecar.ConnectionDisconnectPlan{{RepoId: sidecar.NewId(), Label: "personal"}}}},
+		sidecar.DaemonMethodConnectionsLeave:     {&sidecar.ConnectionLeaving{}},
+	})}
+	owner := &Sidecar{remote: daemon}
+	t.Cleanup(owner.Plans().close)
+	connections := owner.Connections()
+	shown, err := connections.LeavePlan()
+	if err != nil || daemon.closed != 0 {
+		t.Fatalf("what leaving ends: %s, %v, %d sessions of its own", shown, err, daemon.closed)
+	}
+	if _, err := connections.Leave(shown, false); err != nil {
+		t.Fatal(err)
+	}
+	if calls := daemon.taken(sidecar.DaemonMethodConnectionsLeave); len(calls) != 1 || !calls[0].confirmed || daemon.closed != 1 {
+		t.Fatalf("the leave sent %+v, %d sessions of its own opened and closed", calls, daemon.closed)
+	}
+}
