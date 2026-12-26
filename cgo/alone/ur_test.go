@@ -351,12 +351,13 @@ func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err
 			self.t.Errorf("the page shows another code than ur's %s: %+v", codes[2], consent.AdminCommand)
 			return true
 		}
-		asks["consent_receipt"], asks["approve"] = consent.AdminCommand.Receipt, true
+		yes := self.Person(Ask{Kind: "consent", Act: args[0]})
+		asks["consent_receipt"], asks["approve"] = consent.AdminCommand.Receipt, yes
 		decided := struct {
 			Approved bool `json:"approved"`
 		}{}
-		if self.site("/oauth/device_approve", credential, asks, &decided); !decided.Approved {
-			self.t.Error("the page didn't take the yes")
+		if self.site("/oauth/device_approve", credential, asks, &decided); decided.Approved != yes {
+			self.t.Errorf("the page took another answer than %t", yes)
 		}
 		return true
 	}

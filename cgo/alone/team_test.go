@@ -6,9 +6,13 @@ package alone
 // sign what waits. Each person has one app and no other device.
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
+	"testing"
 )
 
 // The person makes their network a Team on the app's own page and pays on the page that it opens. The network is new: one whose
@@ -136,6 +140,31 @@ func (self *App) Invite(address string, role string) (invitation string) {
 	return invitation
 }
 
+func (self *App) join(invitation string) (page *View, joined Snapshot) {
+	self.t.Helper()
+	page = self.Open("SidecarTeamJoin")
+	page.Act("SetInvite", invitation)
+	page.Await("that the person can join", func(page Snapshot) bool { return page.Bool("can_join") })
+	page.Act("Join", invitation)
+	return page, page.Await("that they joined", func(page Snapshot) bool { return slices.Contains([]string{"done", "failed"}, page.Text("state_id")) })
+}
+
+// An invitation that is somebody else's lets this person in nowhere.
+func (self *App) JoinInVain(invitation string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown, err := self.UrTrySigningIn(nil, "login", "--invite="+invitation); err == nil {
+			self.t.Fatalf("ur joins with an invitation for another address: %s", shown)
+		}
+		return
+	}
+	page, joined := self.join(invitation)
+	defer page.Close()
+	if joined.Text("state_id") != "failed" {
+		self.t.Fatalf("%s joins with an invitation for another address: %s", self.Name, joined)
+	}
+}
+
 // The invited person joins with their own account, and their device asks to be let in.
 func (self *App) Join(invitation string, team *App) {
 	self.t.Helper()
@@ -145,11 +174,7 @@ func (self *App) Join(invitation string, team *App) {
 		self.NetworkId = team.NetworkId
 		return
 	}
-	page := self.Open("SidecarTeamJoin")
-	page.Act("SetInvite", invitation)
-	page.Await("that the person can join", func(page Snapshot) bool { return page.Bool("can_join") })
-	page.Act("Join", invitation)
-	joined := page.Await("that they joined", func(page Snapshot) bool { return slices.Contains([]string{"done", "failed"}, page.Text("state_id")) })
+	page, joined := self.join(invitation)
 	if joined.Text("state_id") != "done" {
 		self.t.Fatalf("%s doesn't join: %s", self.Name, joined)
 	}
@@ -301,6 +326,29 @@ func (self *App) openPerson(page *View, key string, member *App) {
 		return
 	}
 	page.Act("OpenPerson", key)
+}
+
+// The person reads what removing member does, and says no.
+func (self *App) KeepPerson(member *App) {
+	self.t.Helper()
+	key := self.awaitPerson(member.Address, member.Address, func(row Snapshot) bool { return row.Text("key") != "" }).Text("key")
+	if self.ur != nil {
+		person := self.Person
+		self.Person = func(ask Ask) bool { return ask.Kind != "consent" }
+		defer func() { self.Person = person }()
+		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "members", "remove", key); err == nil {
+			self.t.Fatalf("ur removes a person without the yes: %s", shown)
+		}
+		return
+	}
+	page := self.Open("TeamPeople")
+	defer page.Close()
+	self.openPerson(page, key, member)
+	page.Await("the person's page", func(page Snapshot) bool { return page.Text("person.row.key") == key })
+	page.Act("OpenRemoval", key)
+	plan := page.Await("what it does", func(page Snapshot) bool { return page.Text("removal.state_id") == "confirm" })
+	page.Act("CancelRemoval", plan.Number("removal.id"))
+	page.Await("that the question is gone", func(page Snapshot) bool { return page.Text("removal.state_id") != "confirm" })
 }
 
 // The person removes member from the Team, and answers what ended it, "" where it was done.
@@ -548,4 +596,75 @@ func (self *App) SignInTo(team *App, member *App) {
 	page.Close()
 	self.EnterNetwork(opened.Text("switching.by_jwt"))
 	self.NetworkId = team.NetworkId
+}
+
+// Leaves the Team, or answers why it can't be left. With a no the person only reads the question.
+func (self *App) LeaveTeam(team string, answer bool) (refused string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if !answer {
+			shown, _ := self.ur.enter(self.t.Context(), []typed{{prompt: "[y/N] ", answer: "n"}}, "team", "leave", team)
+			if !strings.Contains(shown, "nothing changed") {
+				self.t.Fatalf("ur doesn't take a no to leaving the Team: %s", shown)
+			}
+			return ""
+		}
+		if shown, err := self.UrTrySigningIn(self.signs(), "team", "leave", team); err != nil {
+			return shown
+		}
+		return ""
+	}
+	page := self.Open("TeamLeave")
+	defer page.Close()
+	asks := page.Await("the question", func(page Snapshot) bool { return slices.Contains([]string{"confirm", "failed"}, page.Text("state_id")) })
+	if !asks.Bool("can_confirm") {
+		return asks.Text("error_id")
+	}
+	if asks.Text("network_name") != team {
+		self.t.Errorf("%s asks about another Team than %s: %s", self.Name, team, asks)
+	}
+	if !answer {
+		return ""
+	}
+	page.Act("Confirm", asks.at("id"))
+	end := page.Await("that the person left", func(page Snapshot) bool {
+		return slices.Contains([]string{"done", "failed", "unknown"}, page.Text("state_id"))
+	})
+	if end.Text("state_id") != "done" {
+		return end.Text("state_id") + ": " + end.Text("error_id")
+	}
+	self.awaitLeft("team_left")
+	return ""
+}
+
+// The person whose Team, the network left, is over for them signs in again, and is in a network of their own.
+func (self *App) ComeHome(left string) {
+	self.t.Helper()
+	credential := self.siteSignIn()
+	if self.NetworkId = networkOf(self.t, credential); self.NetworkId == "" || self.NetworkId == left {
+		self.t.Fatalf("%s is still in the Team that is over for them", self.Address)
+	}
+	if self.ur != nil {
+		self.ur.credential = credential
+		return
+	}
+	self.must(&request{Op: "signed_out"})
+	self.must(&request{Op: "sign_in", Args: []any{map[string]string{"address": self.Address, "password": self.password}}})
+}
+
+// The network that a sign-in is for, by its own claim.
+func networkOf(t *testing.T, credential string) string {
+	t.Helper()
+	parts := strings.Split(credential, ".")
+	if len(parts) != 3 {
+		t.Fatal("the sign-in is no signed claim")
+	}
+	claim := struct {
+		NetworkId string `json:"network_id"`
+	}{}
+	claims, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err := errors.Join(err, json.Unmarshal(claims, &claim)); err != nil {
+		t.Fatal(err)
+	}
+	return claim.NetworkId
 }

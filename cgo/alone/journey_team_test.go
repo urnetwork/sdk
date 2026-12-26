@@ -47,6 +47,33 @@ func TestJourneyJoinsATeam(t *testing.T) {
 	})
 }
 
+// TM2, §7.5 and §7.9: each app invites a person and removes them, ur.io's page too. An invitation is for one address, and a no
+// to the removal leaves the person where they are.
+func TestJourneyInvitesAndRemovesAPerson(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.StartTeam()
+		member, stranger := app.Beside(app.colleague()), app.Beside(app.colleague())
+		member.SignUp()
+		stranger.SignUp()
+		invitation := app.Invite(member.Address, "member")
+		stranger.JoinInVain(invitation)
+		member.Join(invitation, app)
+		app.LetIn(member, member.AwaitWaiting())
+		member.AwaitOnline()
+
+		app.KeepPerson(member)
+		member.Restart()
+		member.AwaitOnline()
+		app.AwaitRole(member, "member")
+
+		if said := app.RemovePerson(member); said != "" {
+			t.Fatalf("%s doesn't remove a colleague: %s", app.Name, said)
+		}
+		member.AwaitRemoved()
+		app.AwaitGone(member)
+	})
+}
+
 // TM1, TM6: the Owner gives a colleague a role and takes it back, and the colleague's own app says what they are. The one
 // Owner can't stop being it, and can be removed by nobody.
 func TestJourneyChangesARole(t *testing.T) {
