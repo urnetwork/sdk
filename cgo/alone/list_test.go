@@ -42,7 +42,8 @@ type everyApp struct {
 	// what is named so that nothing is unnamed: design rows, kinds, pages and settings that are no person's row
 	noRow map[string][]string
 	calls []string
-	// why an app can't: row and app
+	// the app has no button for it, by the design's or the platform's word: row and app. The journey still passes there, and
+	// shows what the person has instead
 	cannot map[string]bool
 }
 
@@ -103,6 +104,9 @@ func readEveryApp(t *testing.T) *everyApp {
 				if !strings.HasPrefix(cells[3], "https://") &&
 					!strings.Contains(quoted.ReplaceAllString(readSource(t, "sidecar", cells[3]), " "), quoted.ReplaceAllString(cells[2], " ")) {
 					t.Errorf("%s doesn't say %q", cells[3], cells[2])
+				}
+				if _, ok := listRepos[cells[1]]; !ok {
+					t.Errorf("%s: %q is no app", cells[0], cells[1])
 				}
 				list.cannot[cells[0]+" "+cells[1]] = true
 			case "The apps' own tests":
@@ -310,13 +314,15 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 		}
 		for _, app := range appKinds {
 			for _, journey := range row.journeys {
-				if 0 < len(results) && !passed[journey+"/"+app.name] && !list.cannot[row.name+" "+app.name] {
+				if 0 < len(results) && !passed[journey+"/"+app.name] {
 					t.Errorf("%s: %s hasn't passed in %s", row.name, journey, app.name)
 				}
 			}
 		}
 		for i, app := range listApps {
-			if len(row.own) != len(listApps) || list.cannot[row.name+" "+app.repo] {
+			if len(row.own) != len(listApps) || !slices.ContainsFunc(appKinds, func(kind appKind) bool {
+				return listRepos[kind.name] == app.repo && !list.cannot[row.name+" "+kind.name]
+			}) {
 				continue
 			}
 			file, name, _ := strings.Cut(row.own[i], ": ")
