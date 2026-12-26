@@ -562,23 +562,39 @@ func TestSidecarComputeBarPeriod(t *testing.T) {
 func TestSidecarComputeBarAsksSeldom(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputeBarSource()
-		bar := openTestComputeBar(ownerCtx, t, source)
+		bar := newSidecarComputeBarViewController(ownerCtx, source, defaultSidecarComputeBarSettings())
+		t.Cleanup(bar.Close)
+		// all listen before anything changes, so that each hears all of it
 		apps := []*testComputeBarApp{{}, {}, {}}
 		for _, app := range apps {
 			sub := bar.AddListener(app)
 			defer sub.Close()
+		}
+		bar.SetOn(true)
+		for range apps {
 			bar.Start()
 		}
 		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 1)
+		// that it is on and the first answer, told together or one after the other
+		time.Sleep(time.Second)
+		testComputeBarSettle()
+		told := []int64{}
+		for i, app := range apps {
+			told = append(told, app.changes.Load())
+			if told[i] < 1 || 2 < told[i] {
+				t.Errorf("app %d heard %d changes as the bar opened", i, told[i])
+			}
+		}
 		for range 20 {
 			time.Sleep(30 * time.Second)
 			source.poll()
 		}
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 11)
 		// an answer that is the same wakes no bar
-		for _, app := range apps {
-			connect.AssertEqual(t, app.changes.Load() <= 1, true)
+		for i, app := range apps {
+			connect.AssertEqual(t, app.changes.Load(), told[i])
 		}
 
 		source.set(func(source *testComputeBarSource) {

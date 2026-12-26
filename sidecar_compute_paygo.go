@@ -114,8 +114,10 @@ type SidecarComputePaygoAsk struct {
 	// SendPaygo's, "" while there is nothing to send: a limit isn't taken, or
 	// nothing would change
 	Revision string `json:"revision"`
-	// the limits in dollars, as an app fills its fields when it asks. They stay
-	// while the person types
+	// the limits in dollars as the person typed them last (SetPaygoLimit), at first
+	// as they are. An app fills its fields from them once, whenever it makes them
+	// anew, and not while the person types: so what a form shows is always what
+	// SendPaygo sends
 	ThresholdText string `json:"threshold_text"`
 	BillAtText    string `json:"bill_at_text"`
 	CapText       string `json:"cap_text"`
@@ -157,6 +159,21 @@ type sidecarComputePaygoLimits struct {
 	thresholdNanoUsd int64
 	billAtNanoUsd    int64
 	capNanoUsd       int64
+}
+
+func (self sidecarComputePaygoLimits) texts() sidecarComputePaygoTexts {
+	return sidecarComputePaygoTexts{
+		threshold: sidecarComputeDollarText(self.thresholdNanoUsd),
+		billAt:    sidecarComputeDollarText(self.billAtNanoUsd),
+		cap:       sidecarComputeDollarText(self.capNanoUsd),
+	}
+}
+
+// The limits as a form has them.
+type sidecarComputePaygoTexts struct {
+	threshold string
+	billAt    string
+	cap       string
 }
 
 // GET /compute/paygo's answer to a person. Immutable.
@@ -213,7 +230,9 @@ type sidecarComputePaygoState struct {
 	kind   string
 	begun  sidecarComputePaygoLimits
 	limits sidecarComputePaygoLimits
-	state  string
+	// limits as they were typed
+	texts sidecarComputePaygoTexts
+	state string
 	// the question as it was sent, while its answer is awaited
 	sent    SidecarComputePaygoAsk
 	errorId string
@@ -223,6 +242,7 @@ func (self *sidecarComputePaygoState) clearAsk() {
 	self.askId += 1
 	self.kind, self.state, self.errorId = "", SidecarComputeActionNone, ""
 	self.begun, self.limits, self.sent = sidecarComputePaygoLimits{}, sidecarComputePaygoLimits{}, SidecarComputePaygoAsk{}
+	self.texts = sidecarComputePaygoTexts{}
 }
 
 // As an app shows it, never nil.
@@ -276,9 +296,7 @@ func (self *sidecarComputePaygoState) ask(meter *sidecarComputePaygoMeter) *Side
 		}
 		return ask
 	}
-	ask.ThresholdText = sidecarComputeDollarText(self.begun.thresholdNanoUsd)
-	ask.BillAtText = sidecarComputeDollarText(self.begun.billAtNanoUsd)
-	ask.CapText = sidecarComputeDollarText(self.begun.capNanoUsd)
+	ask.ThresholdText, ask.BillAtText, ask.CapText = self.texts.threshold, self.texts.billAt, self.texts.cap
 	ask.ThresholdNanoUsd, ask.BillAtNanoUsd, ask.CapNanoUsd = self.limits.thresholdNanoUsd, self.limits.billAtNanoUsd, self.limits.capNanoUsd
 	if self.state == SidecarComputeActionDone {
 		return ask
@@ -333,6 +351,7 @@ func (self *SidecarComputePlansViewController) AskPaygo(kind string) {
 			if kind == SidecarComputePaygoOn {
 				state.paygo.begun = state.paygo.meter.limits
 				state.paygo.limits = state.paygo.begun
+				state.paygo.texts = state.paygo.begun.texts()
 			}
 		})
 	})
@@ -350,16 +369,18 @@ func (self *SidecarComputePlansViewController) SetPaygoLimit(limitId string, tex
 			paygo := &state.paygo
 			var begun int64
 			var limit *int64
+			var typed *string
 			switch limitId {
 			case SidecarComputePaygoThreshold:
-				begun, limit = paygo.begun.thresholdNanoUsd, &paygo.limits.thresholdNanoUsd
+				begun, limit, typed = paygo.begun.thresholdNanoUsd, &paygo.limits.thresholdNanoUsd, &paygo.texts.threshold
 			case SidecarComputePaygoBillAt:
-				begun, limit = paygo.begun.billAtNanoUsd, &paygo.limits.billAtNanoUsd
+				begun, limit, typed = paygo.begun.billAtNanoUsd, &paygo.limits.billAtNanoUsd, &paygo.texts.billAt
 			case SidecarComputePaygoCap:
-				begun, limit = paygo.begun.capNanoUsd, &paygo.limits.capNanoUsd
+				begun, limit, typed = paygo.begun.capNanoUsd, &paygo.limits.capNanoUsd, &paygo.texts.cap
 			default:
 				return
 			}
+			*typed = text
 			nanoUsd := sidecarComputeDollarsOf(text)
 			if text == sidecarComputeDollarText(begun) {
 				// with all the digits it had
