@@ -17,9 +17,9 @@ import (
 // The removal of memberId as the log has it now. address is what the page has of them, "" for nothing: of one that was
 // begun here and not signed it is what stood in the question then.
 func sidecarTeamPageRemovalOf(core *sidecar.Sidecar, memberId string, address string) (*sidecar.MemberRemoval, error) {
-	id, err := connect.ParseId(memberId)
+	id, err := sidecarTeamPageMemberId(memberId)
 	if err != nil {
-		return nil, &sidecarTeamError{code: sidecarTeamViewRequest}
+		return nil, err
 	}
 	if address == "" {
 		owed, err := core.MemberRemovalsOwed()
@@ -27,12 +27,43 @@ func sidecarTeamPageRemovalOf(core *sidecar.Sidecar, memberId string, address st
 			return nil, err
 		}
 		for _, each := range owed {
-			if each.MemberId == sidecar.Id(id) {
+			if each.MemberId == id {
 				address = each.Address
 			}
 		}
 	}
-	return core.PlanMemberRemoval(sidecar.Id(id), address)
+	return core.PlanMemberRemoval(id, address)
+}
+
+func sidecarTeamPageMemberId(memberId string) (sidecar.Id, error) {
+	id, err := connect.ParseId(memberId)
+	if err != nil {
+		return sidecar.Id{}, &sidecarTeamError{code: sidecarTeamViewRequest}
+	}
+	return sidecar.Id(id), nil
+}
+
+// The end of memberId's access as the log has them now, or its return. address is what the page has of them.
+func sidecarTeamPageSuspensionOf(core *sidecar.Sidecar, memberId string, address string, suspends bool) (*sidecar.MemberSuspension, error) {
+	id, err := sidecarTeamPageMemberId(memberId)
+	if err != nil {
+		return nil, err
+	}
+	return core.PlanMemberSuspension(id, address, suspends)
+}
+
+// Ends memberId's access, or gives it back, as digest names it, which the person said yes to.
+func (self *sidecarTeamAccessPageSource) suspendDecided(ctx context.Context, core *sidecar.Sidecar, memberId string, address string, suspends bool, digest string) error {
+	suspension, err := sidecarTeamPageSuspensionOf(core, memberId, address, suspends)
+	if err != nil {
+		return err
+	}
+	if suspension.Digest() != digest {
+		return sidecar.ErrMemberPlanChanged
+	}
+	return core.SuspendMember(ctx, suspension, func(ctx context.Context) error {
+		return self.setPersonSuspended(ctx, memberId, suspends)
+	})
 }
 
 // Removes memberId as digest names it, which the person said yes to. The outcome says what the server did, also beside an

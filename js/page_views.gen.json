@@ -17671,6 +17671,8 @@
       "error_id",
       "error_message",
       "presence_id",
+      "can_suspend",
+      "unsigned_member_ids",
       "link_ready",
       "link_email",
       "unfinished_email",
