@@ -114,6 +114,9 @@ func (self *sidecarAutoApprovalsPageSource) prepare(ctx context.Context, modeId 
 	if modeId != SidecarAutoApprovalAsk && !self.inSheet() {
 		return nil, errSidecarViewUnavailable
 	}
+	if self.inSheet() && !self.owner.pagePresenceHeld() {
+		return nil, errSidecarPresenceNoSigner
+	}
 	identity := core.Identity()
 	memberId, ok := core.OwnMemberId()
 	if identity == nil || !ok {

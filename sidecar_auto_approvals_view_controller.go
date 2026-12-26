@@ -120,7 +120,8 @@ type SidecarAutoApprovalsSnapshot struct {
 	// a change is being prepared or saved: the mode it is to
 	ChangingToId string `json:"changing_to_id"`
 	Saving       bool   `json:"saving"`
-	// a SidecarAutoApprovalsNotice* value
+	// a SidecarAutoApprovalsNotice* value; in ur.io's own sheet also SidecarSaveNoKey, and SidecarSaveNotConfirmed, after
+	// which nothing was saved
 	NoticeId string `json:"notice_id"`
 
 	// what was approved automatically
@@ -314,7 +315,9 @@ func (self *SidecarAutoApprovalsViewController) SetMode(modeId string) {
 			return self.source.prepare(ctx, modeId)
 		}, func(proposal *sidecarAutoApprovalProposal, err error) {
 			switch {
-			case err != nil || proposal.priorId != priorId || proposal.targetId != modeId:
+			case err != nil:
+				self.readAfter(sidecarAutoApprovalsNoticeOf(err, SidecarAutoApprovalsNoticeChanged))
+			case proposal.priorId != priorId || proposal.targetId != modeId:
 				self.readAfter(SidecarAutoApprovalsNoticeChanged)
 			case modeId == SidecarAutoApprovalAsk:
 				self.save(proposal, nil)
@@ -367,7 +370,7 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 			told(err)
 		}
 		if err != nil {
-			self.readAfter(SidecarAutoApprovalsNoticeCheck)
+			self.readAfter(sidecarAutoApprovalsNoticeOf(err, SidecarAutoApprovalsNoticeCheck))
 			return
 		}
 		self.change(func(state *sidecarAutoApprovalsViewState) {
@@ -377,6 +380,11 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 		})
 		self.mode.ask(false)
 	})
+}
+
+// What the browser's key was to a change that failed, or else notice.
+func sidecarAutoApprovalsNoticeOf(err error, noticeId string) string {
+	return cmp.Or(sidecarSaveKeyReason(err), noticeId)
 }
 
 // Reads the mode again after a change that did not go as asked. What was shown
