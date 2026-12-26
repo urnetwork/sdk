@@ -116,11 +116,27 @@ const accountViews = new Map();
 let account;
 
 let failure = "";
-// connection.js, open: the frame over the page's own sign-in.
+// the member client is there: only while the shell is open, as sidecar/section.jsx draws its pages
+let isMember = false;
 async function open() {
   await page.goto(pageOrigin + "/member.html");
   await page.waitForFunction(() => !!window.MemberSidecarClient);
-  if (!await signIn()) return;
+  isMember = false;
+  await followShell(true);
+}
+let following = Promise.resolve();
+const followShell = (ask = false) => (following = following.catch(() => {}).then(async () => {
+  const isOpen = !!await signIn() && await account.shellIsOpen(ask);
+  if (isOpen === isMember) return;
+  isMember = isOpen;
+  await account.shellIs(isOpen, accountViews);
+  if (isOpen) return openMember();
+  await page.evaluate(() => { window.member?.close(); window.member = undefined; });
+  views.clear();
+  sheet = null;
+}));
+// connection.js, open: the frame over the page's own sign-in.
+async function openMember() {
   try {
     const opened = await page.evaluate(async (keyOrigin) => {
       const client = window.member = new window.MemberSidecarClient({document, window, keyOrigin, signIn: () => localStorage.getItem("by_jwt")});
@@ -292,6 +308,8 @@ const operations = {
   },
   // connection.js's snapshot, by the names that the other apps' have
   standing: async () => {
+    await followShell();
+    if (!isMember) return {state: "closed"};
     if (failure) return {state: "unavailable", reason: failure};
     const {admission} = await page.evaluate(() => window.member.admissionStatus());
     if (admission?.state === "admitted") return {state: "ready", network_start: "started", admission};
@@ -387,11 +405,18 @@ const operations = {
       await page.bringToFront();
       await away?.close();
       away = null;
+      await followShell(true);
     } else {
       away = await context.newPage();
       await away.bringToFront();
     }
     return true;
+  },
+  beta: ({name}) => account.beta(name),
+  // the site's shell, by the names that the other apps' has
+  shell: async () => {
+    await followShell();
+    return {open: isMember};
   },
   approvals: async () => ({items: await page.evaluate(() => window.approvals)}),
   // more is what a decision has beside the yes or no, as the number that the person compared for a device
@@ -432,7 +457,7 @@ async function run(request) {
   const after = JSON.stringify(request.after);
   for (;;) {
     const value = await operation(request);
-    if (!["read", "standing", "approvals"].includes(request.op) || JSON.stringify(value) !== after || end <= Date.now()) return value;
+    if (!["read", "standing", "shell", "approvals"].includes(request.op) || JSON.stringify(value) !== after || end <= Date.now()) return value;
     await page.waitForTimeout(100);
   }
 }

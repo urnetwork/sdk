@@ -114,6 +114,7 @@ func calendarDay(self *App, day string) time.Time {
 // The person's calendar elsewhere, linked in the app and still linked after a restart; removed, nothing of it can be read here,
 // and everything is still there (B18, 15-MAIL.md §23.6).
 func TestJourneyLinksACalendar(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()

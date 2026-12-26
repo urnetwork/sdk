@@ -68,6 +68,9 @@ type App struct {
 	Address   string
 	password  string
 
+	// the app's beta build (beta_test.go)
+	testing bool
+
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
 
@@ -135,8 +138,8 @@ func (self *App) start() {
 		self.startUr()
 		return
 	}
-	config, err := json.Marshal(map[string]string{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
-		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl})
+	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
+		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing})
 	if err != nil {
 		self.t.Fatal(err)
 	}
@@ -299,8 +302,15 @@ func (self *App) Crash() {
 	self.start()
 }
 
-// A new account, made in the app: the form, the mailed code, and the person is signed in.
+// A new account that is in the beta (beta_test.go), so that its person has Sidecar.
 func (self *App) SignUp() {
+	self.t.Helper()
+	self.SignUpOutside()
+	self.GetIn()
+}
+
+// A new account, made in the app: the form, the mailed code, and the person is signed in.
+func (self *App) SignUpOutside() {
 	self.t.Helper()
 	name := "dana" + strings.ToLower(rand.Text()[:12])
 	self.Address = name + "@signup.example"

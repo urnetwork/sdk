@@ -11,6 +11,7 @@ import (
 // A category's list is left with one tap, its address changes, and at the end it is burned: mail to what is gone is refused, and
 // mail to what is there comes (DESIGN-UI.md B13, B19, B5; gate.txt rows 8, 9 and 30).
 func TestJourneyLeavesAListRotatesAndBurns(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.startMail()
@@ -47,6 +48,7 @@ func TestJourneyLeavesAListRotatesAndBurns(t *testing.T) {
 // A rule leaves lists that the person never opens, with the model of this device. An app with no model says so, sends nothing, and
 // still says so after a restart (B29, MAIL-RULE-1's last lines).
 func TestJourneyARuleWithNoModelLeavesNoList(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.startMail()
