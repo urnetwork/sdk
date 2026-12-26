@@ -30,7 +30,7 @@ func (self *App) Beside(name string) *App {
 	if at < 0 {
 		self.t.Fatalf("no app is called %q", name)
 	}
-	other := &App{t: self.t, Name: name, world: self.world, directory: self.t.TempDir(),
+	other := &App{t: self.t, Name: name, world: self.world, home: self.home, directory: self.t.TempDir(),
 		program: filepath.Join(os.Getenv(programsEnv), appKinds[at].program), Person: func(ask Ask) bool { return true }}
 	other.start()
 	self.t.Cleanup(other.end)
@@ -445,13 +445,7 @@ func (self *App) createCode(ends string) (words []string) {
 	}
 	page := self.Open("SetUp")
 	defer page.Close()
-	page.Await("that a code can be made", func(page Snapshot) bool { return page.Bool("can_create_code") })
-	page.Act("CreateCode")
-	page.Await("the words", func(page Snapshot) bool { return page.Text("state_id") == "words" && page.Bool("code_only") })
-	page.Read("Words", &words)
-	if len(words) != 12 {
-		self.t.Fatalf("%s shows %d words", self.Name, len(words))
-	}
+	words = self.showWords(page)
 	page.Act("WroteDown")
 	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Text("code_id") != "unknown" })
 	if end.Text("code_id") != ends || end.Text("error_id") != "" {
