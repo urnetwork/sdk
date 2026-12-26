@@ -113,6 +113,8 @@ func (self *SidecarComputeViewController) SendRefund(revision string) {
 		}
 		self.change(func(state *sidecarComputeViewState) {
 			state.refundState, state.refundErrorId = SidecarComputeActionSending, ""
+			state.refundSent = *refund
+			state.refundSent.State, state.refundSent.ErrorId = SidecarComputeActionSending, ""
 		})
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (int64, error) {
 			return self.source.refund(ctx, key, amountNanoUsd)
@@ -148,6 +150,7 @@ func (self *SidecarComputeViewController) refunded(key string, refundState strin
 
 func (self *sidecarComputeViewState) clearRefund() {
 	self.refundCredit, self.refundState, self.refundErrorId, self.refundedNanoUsd = nil, SidecarComputeActionNone, "", 0
+	self.refundSent = SidecarComputeRefund{}
 }
 
 // The question as an app shows it, never nil.
@@ -155,6 +158,12 @@ func (self *sidecarComputeViewState) refund() *SidecarComputeRefund {
 	credit := self.refundCredit
 	if credit == nil {
 		return &SidecarComputeRefund{}
+	}
+	if self.refundState == SidecarComputeActionSending {
+		// what is read meanwhile may have the refund in it already, and only the
+		// answer says what came of it
+		sent := self.refundSent
+		return &sent
 	}
 	// as it was read last, where the list still holds it
 	if index := slices.IndexFunc(self.credits.rows, func(row *SidecarComputeCreditRow) bool { return row.Key == credit.Key }); 0 <= index {
@@ -164,7 +173,7 @@ func (self *sidecarComputeViewState) refund() *SidecarComputeRefund {
 	switch {
 	case self.refundState == SidecarComputeActionDone:
 		refund.AmountNanoUsd = self.refundedNanoUsd
-	case 0 < credit.RefundedNanoUsd && self.refundState != SidecarComputeActionSending:
+	case 0 < credit.RefundedNanoUsd:
 		// read after an answer that was lost, or somebody else gave it back
 		refund.AmountNanoUsd, refund.State, refund.ErrorId = credit.RefundedNanoUsd, SidecarComputeActionDone, ""
 	case credit.RefundableNanoUsd == 0:
