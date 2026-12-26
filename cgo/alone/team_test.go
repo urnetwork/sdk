@@ -139,6 +139,12 @@ func (self *App) buyInStore(page *View) {
 func (self *App) StartTeam() (words []string) {
 	self.t.Helper()
 	self.SignUp()
+	return self.makeTeam()
+}
+
+// The rest of StartTeam, for a person who is signed in.
+func (self *App) makeTeam() (words []string) {
+	self.t.Helper()
 	self.BuyTeam()
 	words = self.SetUp()
 	self.AddApprovalKey()
