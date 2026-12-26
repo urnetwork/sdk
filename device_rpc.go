@@ -4789,10 +4789,6 @@ func (self *DeviceRemote) Shuffle() {
 // monitor), so it is a plain rpc call, made in the background after the
 // writes before it (device_remote_write_queue.go). It is dropped when the rpc
 // is down — the exclusion only lives as long as the connection anyway.
-// Browser websocket calls must be asynchronous so the JavaScript event loop can
-// deliver their response. Snapshotting the generation also keeps external I/O
-// outside the state lock and prevents a failed old call from closing a newer
-// service.
 func (self *DeviceRemote) RemoveConnectedProvider(clientId *Id) {
 	if clientId == nil {
 		return
@@ -4829,27 +4825,29 @@ func (self *DeviceRemote) RemoveConnectedProvider(clientId *Id) {
 		return
 	}
 
+	self.browserAction(func(rpcService *rpcClient, rpcCleanup func()) {
+		rpcCallVoid(rpcService, "DeviceLocalRpc.RemoveConnectedProvider", clientId.toConnectId(), rpcCleanup)
+	})
+}
+
+// Asks the device process for an action from a browser remote
+// (BrowserStateOnly), whose service is for these alone. Nothing while the rpc
+// is down.
+// Browser websocket calls must be asynchronous so the JavaScript event loop can
+// deliver their response. Snapshotting the generation also keeps external I/O
+// outside the state lock and prevents a failed old call from closing a newer
+// service.
+func (self *DeviceRemote) browserAction(call func(rpcService *rpcClient, rpcCleanup func())) {
 	self.stateLock.Lock()
-	if self.closed {
-		self.stateLock.Unlock()
-		return
-	}
+	defer self.stateLock.Unlock()
 	service := self.browserService
-	if service == nil {
-		self.stateLock.Unlock()
+	if self.closed || service == nil {
 		return
 	}
 	self.backgroundWorkers.Add(1)
-	self.stateLock.Unlock()
-
 	go func() {
 		defer self.backgroundWorkers.Done()
-		rpcCallVoid(
-			service,
-			"DeviceLocalRpc.RemoveConnectedProvider",
-			clientId.toConnectId(),
-			func() { self.closeServiceInstance(service) },
-		)
+		call(service, func() { self.closeServiceInstance(service) })
 	}()
 }
 
@@ -8125,14 +8123,21 @@ func (self *DeviceRemote) GetAutomaticOptimize() bool {
 // Optimize asks the device process for a run (DeviceLocal.Optimize). Nothing
 // while disconnected from the device process, or from one that predates it.
 func (self *DeviceRemote) Optimize() {
+	optimize := func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.Optimize", rpcCleanup)
+	}
+	if self.settings.BrowserStateOnly {
+		self.browserAction(func(rpcService *rpcClient, rpcCleanup func()) {
+			_, _ = optimize(rpcService, rpcCleanup)
+		})
+		return
+	}
 	defer self.lockCommandAfterWrites()()
 
 	if self.service == nil {
 		return
 	}
-	_, _ = deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
-		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.Optimize", rpcCleanup)
-	})
+	_, _ = deviceRemoteRpc(self, optimize)
 }
 
 // RotateUniqueIp asks the device process to move its unique exit

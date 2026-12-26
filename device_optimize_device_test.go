@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"slices"
@@ -270,7 +271,7 @@ func TestOptimizeWithoutAViewController(t *testing.T) {
 }
 
 // A remote of the device over in-memory streams.
-func testingOptimizeRemote(t *testing.T, window *testingOptimizeWindow, hosted bool) *DeviceRemote {
+func testingOptimizeRemote(t *testing.T, window *testingOptimizeWindow, hosted bool, browser bool) *DeviceRemote {
 	t.Helper()
 	device := window.device
 	dialer := newTestingPipeDeviceRpcDialer(t, func(serverConn net.Conn, serverReverseConn net.Conn) func() {
@@ -288,6 +289,7 @@ func testingOptimizeRemote(t *testing.T, window *testingOptimizeWindow, hosted b
 	settings := defaultDeviceRpcSettings()
 	settings.DisableLogging = true
 	settings.DisableHostedIncompatible = hosted
+	settings.BrowserStateOnly = browser
 	app := testingAuthClientShapeSpace(t)
 	deviceRemote, err := newDeviceRemoteWithOverrides(app.networkSpace, window.auth.initialJwt, window.auth.instanceId, settings, connect.NewId(), dialer)
 	if err != nil {
@@ -303,20 +305,23 @@ func testingOptimizeRemote(t *testing.T, window *testingOptimizeWindow, hosted b
 	return deviceRemote
 }
 
-// The same over the device rpc, to a device process of the app's own and to a
-// hosted device. The remote's switch reaches the device with its first sync.
+// The same over the device rpc, to a device process of the app's own, to a
+// hosted device, and to one from a browser, whose calls have a way of their
+// own. The remote's switch reaches the device with its first sync.
 func TestOptimizeWithoutAViewControllerOverTheDeviceRpc(t *testing.T) {
-	for _, hosted := range []bool{false, true} {
+	for _, c := range []struct{ hosted, browser bool }{
+		{}, {hosted: true}, {hosted: true, browser: true},
+	} {
 		testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
-			window := newTestingOptimizeWindow(t, network, hosted, true)
-			deviceRemote := testingOptimizeRemote(t, window, hosted)
+			window := newTestingOptimizeWindow(t, network, c.hosted, true)
+			deviceRemote := testingOptimizeRemote(t, window, c.hosted, c.browser)
 			deviceRemote.SetAutomaticOptimize(false)
 			if !deviceRemote.waitForSync(time.Minute) {
 				t.Fatal("the remote did not sync")
 			}
 			synctest.Wait()
 			if window.device.GetAutomaticOptimize() {
-				t.Fatalf("hosted %t: the switch did not reach the device", hosted)
+				t.Fatalf("%+v: the switch did not reach the device", c)
 			}
 			window.optimize(t, deviceRemote)
 
@@ -327,10 +332,61 @@ func TestOptimizeWithoutAViewControllerOverTheDeviceRpc(t *testing.T) {
 			deviceRemote.CloseAndWait(context.Background())
 			listener.follow(t, OptimizeStateHidden)
 			if status := deviceRemote.GetOptimizeStatus(); status.State != OptimizeStateHidden || status.CanTap {
-				t.Fatalf("hosted %t: without a device %+v", hosted, status)
+				t.Fatalf("%+v: without a device %+v", c, status)
 			}
 		})
 	}
+}
+
+// A browser's tap returns before the device process answers, and one that is
+// never answered ends with its remote.
+func TestOptimizeTapFromABrowserEndsWithItsRemote(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, true, false)
+		deviceRemote := testingOptimizeRemote(t, window, true, true)
+		if !deviceRemote.waitForSync(time.Minute) {
+			t.Fatal("the remote did not sync")
+		}
+		clientConn, serverConn := net.Pipe()
+		defer serverConn.Close()
+		tapped := make(chan struct{})
+		go func() {
+			if _, err := serverConn.Read(make([]byte, 1)); err == nil {
+				close(tapped)
+			}
+			_, _ = io.Copy(io.Discard, serverConn)
+		}()
+		func() {
+			deviceRemote.stateLock.Lock()
+			defer deviceRemote.stateLock.Unlock()
+			// the remote's own service, to a process that never answers
+			service := *deviceRemote.browserService
+			service.client = newDeviceRpcClient(clientConn)
+			service.closeClient = clientConn.Close
+			deviceRemote.browserService = &service
+		}()
+
+		start := time.Now()
+		deviceRemote.Optimize()
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Fatalf("the tap waited %s", elapsed)
+		}
+		select {
+		case <-tapped:
+		case <-time.After(time.Minute):
+			t.Fatal("the tap was not sent")
+		}
+		// at once, not when the call times out
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := deviceRemote.CloseAndWait(ctx); err != nil {
+			t.Fatalf("the tap outlives its remote: %v", err)
+		}
+
+		// a closed remote starts none
+		deviceRemote.Optimize()
+		deviceRemote.backgroundWorkers.Wait()
+	})
 }
 
 // Listeners come and go and taps arrive all at once on a hosted device, where
