@@ -16,11 +16,12 @@ func TestSidecarFeedAgentsOfRefusesWhatItCannotPlace(t *testing.T) {
 		{Name: "me", Person: true}, {Name: "gone", Retired: "2026-12-22T00:00:00Z"},
 		{Name: "fix", Host: "build1\nx", State: "working", Updated: "1970-01-01T00:01:00Z", Activity: "a\u202eb", Task: "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", Summary: "one\ntwo", SummaryAge: 40, Parent: "lead", Trusted: true},
 		{Name: "odd", State: "dancing"},
+		{Name: "halted", State: "idle", Stopped: true},
 	}, 3, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(agents.agents) != 2 || agents.personName != "me" || agents.unlistedCount != 3 {
+	if len(agents.agents) != 3 || agents.personName != "me" || agents.unlistedCount != 3 {
 		t.Fatalf("the agents: %+v", agents)
 	}
 	fix := agents.agents[0]
@@ -29,6 +30,10 @@ func TestSidecarFeedAgentsOfRefusesWhatItCannotPlace(t *testing.T) {
 	}
 	if agents.agents[1].state != SidecarAgentStateUnknown {
 		t.Errorf("a state this build does not know is %q", agents.agents[1].state)
+	}
+	// one that was stopped is shown as such, since a message starts no turn of it
+	if halted := sidecarFeedAgentOf(&agents.agents[2]); !halted.Stopped || halted.State != SidecarAgentStateIdle || sidecarFeedAgentOf(&fix).Stopped {
+		t.Errorf("a stopped agent: %+v", halted)
 	}
 	for what, entries := range map[string][]*sidecar.AgentListEntry{
 		"no list": nil, "a blank name": {{}}, "a name twice": {{Name: "a"}, {Name: "a"}}, "two persons": {{Name: "a", Person: true}, {Name: "b", Person: true}}, "nothing": {nil},

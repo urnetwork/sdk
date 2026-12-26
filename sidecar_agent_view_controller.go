@@ -66,6 +66,9 @@ type SidecarAgentFacts struct {
 	// the agent that started it, "" for the person
 	ParentName string `json:"parent_name"`
 	Retired    bool   `json:"retired"`
+	// it was stopped: a message starts no turn of it, and it reads what waits at its next prompt. Shown in place of its
+	// state
+	Stopped bool `json:"stopped"`
 	// its words are of a writer this device trusts
 	Trusted         bool  `json:"trusted"`
 	StartedAtMillis int64 `json:"started_at_millis"`

@@ -105,6 +105,7 @@ func sidecarFeedAgentEntryOf(entry *sidecar.AgentListEntry, now time.Time) sidec
 		startedMillis: sidecarFeedMillisOf(entry.Started),
 		updatedMillis: sidecarFeedMillisOf(entry.Updated),
 		retired:       entry.Retired != "",
+		stopped:       entry.Stopped && entry.Retired == "",
 		trusted:       entry.Trusted,
 		here:          entry.Here && !entry.Person && entry.Retired == "",
 	}

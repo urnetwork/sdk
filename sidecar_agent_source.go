@@ -88,6 +88,7 @@ func sidecarAgentCardOf(graph *sidecar.AgentsGraph, name string, now time.Time) 
 			RunId:           agent.runId,
 			ParentName:      agent.parentName,
 			Retired:         agent.retired,
+			Stopped:         agent.stopped,
 			Trusted:         agent.trusted,
 			StartedAtMillis: agent.startedMillis,
 			UpdatedAtMillis: agent.updatedMillis,

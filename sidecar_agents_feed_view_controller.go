@@ -95,6 +95,9 @@ type SidecarFeedAgent struct {
 	RunId   string `json:"run_id"`
 	Active  bool   `json:"active"`
 	Retired bool   `json:"retired"`
+	// it was stopped: a message starts no turn of it, and it reads what waits at its next prompt. Shown in place of its
+	// state
+	Stopped bool `json:"stopped"`
 	// End agent may be offered: it works on this device. Never on the person's own, a retired one or another device's
 	CanEnd bool `json:"can_end"`
 	// its words are of a writer this device trusts
@@ -378,6 +381,7 @@ func sidecarFeedAgentOf(agent *sidecarFeedAgent) *SidecarFeedAgent {
 		RunId:           agent.runId,
 		Active:          agent.active(),
 		Retired:         agent.retired,
+		Stopped:         agent.stopped,
 		CanEnd:          agent.here,
 		Trusted:         agent.trusted,
 		UpdatedAtMillis: agent.updatedMillis,
