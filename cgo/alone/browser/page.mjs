@@ -370,6 +370,20 @@ const operations = {
     });
     return link;
   },
+  // bridge/PublishNames.jsx: the secret address of a public name, which the page never has and the person copies there
+  name_link: async ({view, args: [key]}) => {
+    for (const origin of [keyOrigin, new URL(page.url()).origin]) await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin});
+    let link = "";
+    await overPage("copyNameLink", {view, key}, async (dialog, ended) => {
+      const copy = dialog.getByRole("button", {name: "Copy link", exact: true});
+      await copy.and(dialog.locator("button:enabled")).waitFor();
+      await copy.click();
+      await dialog.getByRole("status").filter({hasText: "Copied"}).waitFor();
+      link = await page.evaluate(() => navigator.clipboard.readText());
+      await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
+    });
+    return link;
+  },
   // PORTING-SHARE-NET.md: the code of the invite that a view just made, and another network's code for it
   share_code: async ({view}) => {
     let code = "";

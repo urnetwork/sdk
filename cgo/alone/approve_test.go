@@ -78,7 +78,7 @@ func (self *App) AddApprovalKey() {
 }
 
 // The person looks at the one request to do action, by its name in the record (mail_send), sees each of shows in it, and
-// approves it.
+// approves it. What a teammate asks for has no such name: its action is its kind (access_request).
 func (self *App) Approve(action string, shows ...string) {
 	self.t.Helper()
 	self.decide(action, yes, shows)
@@ -128,7 +128,7 @@ func (self *App) decide(action string, decision string, shows []string) {
 		var item Snapshot
 		self.await("a request to "+action, &request{Op: "approvals"}, func(channel Snapshot) bool {
 			for _, each := range channel.List("items") {
-				if each.Text("action") == action && each.has("decisions", decision) {
+				if (each.Text("action") == action || each.Text("kind") == action) && each.has("decisions", decision) {
 					item = each
 					return true
 				}
@@ -148,7 +148,7 @@ func (self *App) decide(action string, decision string, shows []string) {
 	key := ""
 	page.Await("a request to "+action, func(page Snapshot) bool {
 		for _, row := range page.List("rows") {
-			if row.Text("action_id") == action && row.Bool("can_decide") {
+			if (row.Text("action_id") == action || row.Text("kind_id") == action) && row.Bool("can_decide") {
 				key = row.Text("key")
 				return true
 			}
@@ -181,7 +181,7 @@ func (self *App) requireNoRequest(action string) {
 	case "browser":
 		self.await("no request to "+action, &request{Op: "approvals"}, func(channel Snapshot) bool {
 			for _, item := range channel.List("items") {
-				if item.Text("action") == action {
+				if item.Text("action") == action || item.Text("kind") == action {
 					return false
 				}
 			}
@@ -192,7 +192,7 @@ func (self *App) requireNoRequest(action string) {
 		defer page.Close()
 		page.Await("no request to "+action, func(page Snapshot) bool {
 			for _, row := range page.List("rows") {
-				if row.Text("action_id") == action {
+				if row.Text("action_id") == action || row.Text("kind_id") == action {
 					return false
 				}
 			}

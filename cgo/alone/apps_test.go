@@ -356,8 +356,14 @@ func (self *App) SignUp() {
 // A new account, made in the app: the form, the mailed code, and the person is signed in.
 func (self *App) SignUpOutside() {
 	self.t.Helper()
+	self.signUpAt("signup.example")
+}
+
+// The same with an address of domain's.
+func (self *App) signUpAt(domain string) {
+	self.t.Helper()
 	name := "dana" + strings.ToLower(rand.Text()[:12])
-	self.Address = name + "@signup.example"
+	self.Address = name + "@" + domain
 	self.password = "Da3!" + rand.Text()
 	if self.ur != nil {
 		self.signUpForUr(name)
