@@ -1585,11 +1585,16 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 			t.Errorf("%s on a remote sidecar: %+v", name, result)
 		}
 	}
-	if directory.GetRequests(SidecarAccessRequestsMine) != nil {
-		t.Error("a remote sidecar answered requests")
-	}
 	if after := len(daemon.seen()); after != before {
 		t.Errorf("%d calls reached the daemon for calls the sdk does not forward", after-before)
+	}
+
+	// the requests are read from the daemon, with nothing confirmed; one that answers none has no list
+	if directory.GetRequests(SidecarAccessRequestsMine) != nil {
+		t.Error("a daemon without requests answered some")
+	}
+	if seen := daemon.seen()[before:]; len(seen) != 1 || seen[0].Method != sidecarControlMethodDirectoryRequests || seen[0].UrConfirmed {
+		t.Errorf("the requests' read: %+v", seen)
 	}
 }
 
