@@ -17,6 +17,7 @@ import {createInterface} from "node:readline";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
 import {keyOriginSheets} from "./sheets.mjs";
+import {serveFiles} from "./served.mjs";
 
 const config = JSON.parse(process.env.URNETWORK_ALONE_APP);
 const parts = JSON.parse(process.env.URNETWORK_ALONE_BROWSER);
@@ -41,8 +42,11 @@ const ask = (kind, act, subject) => new Promise((resolve) => {
 
 mkdirSync(join(config.directory, "profile"), {recursive: true});
 // Chromium has a socket in its folder for passing files, whose path the system takes only up to 108 bytes: a journey's name fills them
+const passing = mkdtempSync("/tmp/page-");
+const browserArguments = await serveFiles({directory: passing, origins: [pageOrigin, keyOrigin], given: parts.arguments ?? [],
+  pathOf: (origin, path) => origin === keyOrigin ? join(parts.key_origin, path) : path === "/sdk.wasm" ? parts.account?.sdk : undefined});
 const context = await chromium.launchPersistentContext(join(config.directory, "profile"), {acceptDownloads: true, executablePath: parts.chromium,
-  env: {...process.env, TMPDIR: mkdtempSync("/tmp/page-")}, ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...(parts.arguments ?? [])]});
+  env: {...process.env, TMPDIR: passing}, ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...browserArguments]});
 
 const file = (route, path, headers = {}) => route.fulfill({body: readFileSync(path), contentType: types[extname(path)] ?? "text/plain", headers});
 await context.route(/^https?:\/\/([^/]+\.)?ur\.io[:/]/, (route) => route.abort());
@@ -61,6 +65,7 @@ await context.route(pageOrigin + "/**", (route) => {
 });
 await context.route(keyOrigin + "/**", (route) => {
   const path = join(parts.key_origin, new URL(route.request().url()).pathname.replace(/\/$/, "/index.html"));
+  if (extname(path) === ".wasm") return route.continue();
   return existsSync(path) ? file(route, path) : route.fulfill({status: 404});
 });
 for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]) {
