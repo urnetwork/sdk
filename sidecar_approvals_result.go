@@ -93,6 +93,8 @@ type sidecarRevokeOutcome struct {
 	proposalId []byte
 	// The statements are signed and kept, and a post's answer was lost: they go again with the same bytes.
 	pending bool
+	// what was kept of the device's notes and settings, nil where nothing was to be
+	kept *sidecarRevokeKept
 }
 
 // The code a refusal carries (the SidecarCode values), "" for none.
@@ -198,6 +200,7 @@ var sidecarRevokeCodes = []string{
 	SidecarCodeRevokeParksSelf,
 	SidecarCodeRevokeStale,
 	SidecarCodeRevokeMoving,
+	SidecarCodeRevokeLosesFiles,
 	SidecarCodeRevokeRefused,
 }
 
@@ -270,6 +273,9 @@ func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 		Signatures:  int32(plan.Signatures),
 		Presence:    plan.Presence,
 	}
+	if plan.Loses != nil {
+		bound.setLoses(plan.Loses)
+	}
 	for _, item := range plan.Items {
 		bound.Items.Add(&SidecarRevokeItem{
 			Effect:   item.Effect,
@@ -280,6 +286,16 @@ func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 		})
 	}
 	return bound
+}
+
+// Names in the plan what no device opens any more after it.
+func (self *SidecarRevokePlan) setLoses(loses *sidecar.DeviceRevokeLoses) {
+	self.LostProjectCount = int64(loses.Projects)
+	self.LostVaultCount = int64(loses.Vaults)
+	self.LostOtherCount = int64(loses.Others)
+	self.LossId = hex.EncodeToString(loses.Digest[:])
+	self.KeepsFromN = int64(loses.KeepsFromN)
+	self.KeepsFromMillis = sidecarMillisOf(loses.KeepsFrom)
 }
 
 // What the core's revocation did, nil for none.

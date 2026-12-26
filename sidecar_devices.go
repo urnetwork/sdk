@@ -31,8 +31,11 @@ const (
 	SidecarCodeRevokeStale      = "REVOKE_STALE"
 	// the network's storage still moves from the device: go on without it (the storage page), or remove it as lost or
 	// stolen (SidecarRevokeCompromise)
-	SidecarCodeRevokeMoving  = "REVOKE_MOVING"
-	SidecarCodeRevokeRefused = "REVOKE_REFUSED"
+	SidecarCodeRevokeMoving = "REVOKE_MOVING"
+	// files that the device brought in would no longer open, and the call didn't say that the person was shown that
+	// (SidecarRevokePlan.LossId)
+	SidecarCodeRevokeLosesFiles = "REVOKE_LOSES_FILES"
+	SidecarCodeRevokeRefused    = "REVOKE_REFUSED"
 	// §5.4's, as elsewhere: the sidecar is locked or unenrolled.
 	SidecarCodeFailedPrecondition = "FAILED_PRECONDITION"
 	// Nothing was signed: URnetwork or the daemon could not be reached, the Sidecar closed, or the device holds no
@@ -129,6 +132,13 @@ type SidecarDevice struct {
 	AdmittedMillis int64 `json:"admitted_millis,omitempty"`
 	// Its newest leaf change this device shows, in unix milliseconds; 0: none seen.
 	LastChangeMillis int64 `json:"last_change_millis,omitempty"`
+	// A removal as SidecarRevokeCompromise for a loss before this time, in unix milliseconds, makes files unreadable that
+	// the device brought in; 0 where it brought in none.
+	KeepsFilesFromMillis int64 `json:"keeps_files_from_millis,omitempty"`
+	// Of a removed one whose notes and settings the person kept: they are still being saved, or they weren't kept,
+	// because another removal of it came first. The second is told for 30 days.
+	KeepSaving bool `json:"keep_saving,omitempty"`
+	NotKept    bool `json:"not_kept,omitempty"`
 }
 
 // This member's devices, this one first.
@@ -187,6 +197,16 @@ type SidecarRevokePlan struct {
 	Signatures int32 `json:"signatures,omitempty"`
 	// RevokeDevice runs SignWithPresence.
 	Presence bool `json:"presence,omitempty"`
+	// compromise: what the device brought in when its storage moved, and no device opens any more once this is signed, for
+	// good. LossId names exactly that, for the call that signs it; empty for a plan that loses nothing.
+	LostProjectCount int64  `json:"lost_project_count,omitempty"`
+	LostVaultCount   int64  `json:"lost_vault_count,omitempty"`
+	LostOtherCount   int64  `json:"lost_other_count,omitempty"`
+	LossId           string `json:"loss_id,omitempty"`
+	// Where a plan that loses nothing may start: its first position, and the first time of a loss, in unix milliseconds, 0
+	// for none known.
+	KeepsFromN      int64 `json:"keeps_from_n,omitempty"`
+	KeepsFromMillis int64 `json:"keeps_from_millis,omitempty"`
 	// A refusal: one of the REVOKE_ codes, FAILED_PRECONDITION, UNAVAILABLE or INVALID_ARGUMENT; empty on a plan.
 	Code string `json:"code,omitempty"`
 	// REVOKE_PARKS_SELF: the entry that puts this device in P.

@@ -49,6 +49,9 @@ const (
 	SidecarApprovalsOutcomeUnlock = "unlock"
 	// another device or person decides it
 	SidecarApprovalsOutcomeNotHere = "not_here"
+	// nothing was signed: the device brought in files that would open on no device any more. The app opens the removal of
+	// OutcomeDeviceKey at once (SidecarOtherDevicesViewController.ChooseAlarm), which shows them and asks again
+	SidecarApprovalsOutcomeLosesFiles = "loses_files"
 	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
 	// no answer came: it may have been decided, and the list says
@@ -352,6 +355,9 @@ type SidecarApprovalsSnapshot struct {
 	// why the computer was not unlocked, for SidecarApprovalsOutcomeUnlock: a SidecarUnlock* value. One the person closed is
 	// SidecarUnlockKindQuiet (SidecarUnlockKindOf) and says nothing
 	OutcomeUnlockId string `json:"outcome_unlock_id"`
+	// for SidecarApprovalsOutcomeLosesFiles: what ChooseAlarm takes, the alarm and its device
+	OutcomeAlarmId   string `json:"outcome_alarm_id"`
+	OutcomeDeviceKey string `json:"outcome_device_key"`
 }
 
 // One item as the source gives it. Immutable.
@@ -393,6 +399,9 @@ type sidecarApprovalAnswer struct {
 	presenceId string
 	// a SidecarUnlock* value, "" for none
 	unlockId string
+	// the alarm and its device, for SidecarApprovalsOutcomeLosesFiles, else ""
+	alarmId   string
+	deviceKey string
 }
 
 // Where the controller reads and decides. Safe for concurrent use.
@@ -466,6 +475,8 @@ type sidecarApprovalsViewState struct {
 	outcomeReasonId   string
 	outcomePresenceId string
 	outcomeUnlockId   string
+	outcomeAlarmId    string
+	outcomeDeviceKey  string
 }
 
 // Without what the request says of its device, which no decision is about.
@@ -603,6 +614,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.outcomeUnlockId = ""
+			state.outcomeAlarmId, state.outcomeDeviceKey = "", ""
 			card := state.cards[key]
 			if card == nil {
 				// it left as the person touched it
@@ -692,6 +704,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.outcomeUnlockId = ""
+			state.outcomeAlarmId, state.outcomeDeviceKey = "", ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
 			return self.source.decide(ctx, card, decision, eventIndexes)
@@ -706,6 +719,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
 				state.outcomeUnlockId = answer.unlockId
+				state.outcomeAlarmId, state.outcomeDeviceKey = answer.alarmId, answer.deviceKey
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
 					// there is nothing left to decide here, or it must be read again first
@@ -729,6 +743,7 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.outcomeUnlockId = ""
+			state.outcomeAlarmId, state.outcomeDeviceKey = "", ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
 	})
@@ -816,6 +831,8 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeReasonId:    state.outcomeReasonId,
 		OutcomePresenceId:  state.outcomePresenceId,
 		OutcomeUnlockId:    state.outcomeUnlockId,
+		OutcomeAlarmId:     state.outcomeAlarmId,
+		OutcomeDeviceKey:   state.outcomeDeviceKey,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

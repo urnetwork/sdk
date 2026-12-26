@@ -312,6 +312,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarRunDeadlineViewController":       true,
 	"SidecarRunQuestionsViewController":      true,
 	"SidecarRunRequestsViewController":       true,
+	"SidecarSettingsToConfirmViewController": true,
 	"SidecarAgentsFeedViewController":        true,
 	"SidecarAgentViewController":             true,
 	"SidecarLeftOpenViewController":          true,

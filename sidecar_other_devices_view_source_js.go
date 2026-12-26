@@ -60,7 +60,7 @@ func (self *sidecarOtherDevicesPageSource) devices(ctx context.Context) ([]*Side
 	if err != nil {
 		return nil, err
 	}
-	return sidecarDevicesOf(memberDevices), nil
+	return sidecarDevicesWithRevokes(core, sidecarDevicesOf(memberDevices)), nil
 }
 
 // See sidecarOtherDevicesViewSource.
@@ -71,6 +71,13 @@ func (self *sidecarOtherDevicesPageSource) preview(ctx context.Context, device *
 	}
 	ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
 	defer cancel()
+	if ask.alarmId != nil {
+		plan, err := core.PreviewApprovalRevoke(sidecar.Id(ask.alarmId.id))
+		if err != nil {
+			return sidecarRevokeRefusalOf(err)
+		}
+		return sidecarRevokePlanOf(plan)
+	}
 	heldAt := time.Time{}
 	if ask.heldAtMillis != 0 {
 		heldAt = time.UnixMilli(ask.heldAtMillis)
@@ -82,17 +89,36 @@ func (self *sidecarOtherDevicesPageSource) preview(ctx context.Context, device *
 	return sidecarRevokePlanOf(plan)
 }
 
-// See sidecarOtherDevicesViewSource. The controller asks only once the person
-// has confirmed the plan on the page.
-func (self *sidecarOtherDevicesPageSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult {
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesPageSource) keep(ctx context.Context, plan *SidecarRevokePlan) (*sidecarRevokeKeep, error) {
 	core, _ := self.owner.viewBackends()
 	if core == nil {
-		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable)
+		return nil, errSidecarApprovalsUnavailable
+	}
+	return sidecarCoreRevokeKeep(ctx, core, sidecar.Id(plan.PlanId.id))
+}
+
+// See sidecarOtherDevicesViewSource. The core of a browser keeps nothing: what is
+// kept is saved once the removal counts, when nobody is there to use the passkey.
+func (self *sidecarOtherDevicesPageSource) canKeep() bool {
+	return false
+}
+
+// See sidecarOtherDevicesViewSource. The controller asks only once the person
+// has confirmed the plan on the page.
+func (self *sidecarOtherDevicesPageSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept) {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, self.settings.RevokeTimeout)
 	defer cancel()
-	revocation, err := core.RevokeDevicePlan(ctx, sidecar.Id(plan.PlanId.id), keyIds, sidecar.SidecarActConfirmed, self.check)
-	return sidecarRevokeResultOf(ctx, sidecarRevokeOutcomeOf(revocation), err)
+	outcome, err := sidecarCoreRevoke(ctx, core, sidecar.Id(plan.PlanId.id), choice, self.check)
+	result := sidecarRevokeResultOf(ctx, outcome, err)
+	if outcome == nil {
+		return result, nil
+	}
+	return result, outcome.kept
 }
 
 // See sidecarOtherDevicesViewSource.

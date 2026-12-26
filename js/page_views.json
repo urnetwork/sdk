@@ -190,6 +190,9 @@
       "retry", "setAgent", "choose", "confirm", "setText", "sendText", "cancel", "setAlwaysWait", "readDisclosure"
     ]
   },
+  "settingsToConfirm": {
+    "unversioned": ["retry", "choose"]
+  },
   "attachedRuns": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
@@ -395,7 +398,7 @@
     "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
   },
   "otherDevices": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {

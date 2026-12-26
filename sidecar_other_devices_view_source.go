@@ -51,18 +51,37 @@ func (self *sidecarOtherDevicesCoreSource) preview(ctx context.Context, device *
 	}
 	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
 	defer cancel()
+	if ask.alarmId != nil {
+		return approvals.previewAlarm(ctx, sidecar.Id(ask.alarmId.id))
+	}
 	return approvals.previewRevoke(ctx, sidecar.Id(device.SidecarId.id), ask.reason, ask.heldAtMillis, ask.sinceN)
 }
 
 // See sidecarOtherDevicesViewSource.
-func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult {
+func (self *sidecarOtherDevicesCoreSource) keep(ctx context.Context, plan *SidecarRevokePlan) (*sidecarRevokeKeep, error) {
 	approvals := self.owner.GetApprovals()
 	if approvals == nil {
-		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable)
+		return nil, errSidecarApprovalsUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
 	defer cancel()
-	return approvals.revoke(ctx, sidecar.Id(plan.PlanId.id), keyIds)
+	return approvals.revokeKeep(ctx, sidecar.Id(plan.PlanId.id))
+}
+
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesCoreSource) canKeep() bool {
+	return true
+}
+
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept) {
+	approvals := self.owner.GetApprovals()
+	if approvals == nil {
+		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
+	defer cancel()
+	return approvals.revoke(ctx, sidecar.Id(plan.PlanId.id), choice)
 }
 
 // See sidecarOtherDevicesViewSource.

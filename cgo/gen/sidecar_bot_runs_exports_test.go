@@ -34,6 +34,9 @@ func TestSidecarBotRunsBindings(t *testing.T) {
 			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "SetAgent", "Retry", "Choose", "Confirm",
 			"SetText", "SendText", "Cancel", "ReadDisclosure", "Acknowledge", "SetAlwaysWait",
 		},
+		"SidecarSettingsToConfirmViewController": {
+			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "Retry", "Choose", "Confirm",
+		},
 		"SidecarAgentsFeedViewController": {
 			"Start", "Stop", "Close", "AddListener", "GetSnapshot", "GetSnapshotSince", "Retry", "LoadOlder",
 			"LoadNewer", "SetAtNewest", "LoadMoreAgents", "LoadPreviousAgents", "SetAgentsAtStart", "SetShowAll",

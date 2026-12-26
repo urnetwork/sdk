@@ -176,7 +176,11 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 		given.accessUntilMillis = sidecarAccessUntil(card.accessHours, time.Now())
 		item = &given
 	}
-	return sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected)), nil
+	answer := sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected))
+	if answer.outcomeId == SidecarApprovalsOutcomeLosesFiles && item.ApprovalId != nil && item.SidecarId != nil {
+		answer.alarmId, answer.deviceKey = item.ApprovalId.String(), item.SidecarId.String()
+	}
+	return answer, nil
 }
 
 func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
@@ -192,6 +196,8 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 			outcomeId = SidecarApprovalsOutcomeChanged
 		case SidecarCodeRevokeCancelled:
 			outcomeId = SidecarApprovalsOutcomePresence
+		case SidecarCodeRevokeLosesFiles:
+			outcomeId = SidecarApprovalsOutcomeLosesFiles
 		case SidecarCodeApprovalNotEligible, SidecarCodeApprovalAuthority:
 			outcomeId = SidecarApprovalsOutcomeNotHere
 		case SidecarCodeUnavailable:

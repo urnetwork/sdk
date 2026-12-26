@@ -74,6 +74,12 @@ func (self *sidecarRunRequestsHarnessSource) answer(ctx context.Context, id stri
 	if err != nil {
 		return err
 	}
+	if len(answer.settings) != 0 {
+		// the run only asks again whether they are confirmed, so it isn't told so before they are
+		if err := harness.confirmSettings(ctx, answer.settings); err != nil {
+			return err
+		}
+	}
 	response := &sidecar.HarnessUiResponse{Id: id, Value: answer.option, Confirmed: answer.confirmed, Cancelled: answer.canceled}
 	if answer.text != nil {
 		response.Value = answer.text
@@ -121,6 +127,15 @@ func (self *sidecarRunRequestsHarnessSource) setAlwaysWait(ctx context.Context, 
 	return harness.setAlwaysWait(ctx, plan, wait)
 }
 
+// See sidecarRunRequestsSource.
+func (self *sidecarRunRequestsHarnessSource) deviceNames(ctx context.Context) map[string]string {
+	harness, err := self.harness()
+	if err != nil {
+		return nil
+	}
+	return harness.deviceNames(ctx)
+}
+
 // What each of the harness's own options does, by what the question is about.
 var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 	sidecar.HarnessUiPurposeModelFailure: {
@@ -154,6 +169,10 @@ var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 		sidecar.HarnessPlanStop:  SidecarRunChoiceStop,
 	},
 	sidecar.HarnessUiPurposePlanSteer: {},
+	sidecar.HarnessUiPurposeSettings: {
+		sidecar.HarnessSettingsConfirmed: SidecarRunChoiceConfirmSettings,
+		sidecar.HarnessSettingsStop:      SidecarRunChoiceStop,
+	},
 }
 
 var sidecarRunReviewChoices = map[string]string{
@@ -230,6 +249,10 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
 	asked.planRevision = int64(facts.PlanRevision)
+	if request.Purpose == sidecar.HarnessUiPurposeSettings {
+		asked.settings = facts.Settings
+		asked.settingsDevice = facts.SettingsDevice
+	}
 	if request.Purpose == sidecar.HarnessUiPurposeProviderKey {
 		if slug, modelId, isCut := strings.Cut(facts.Model, "-"); isCut && modelId != "" && sidecar.ProviderKeySlug(slug) {
 			asked.providerKey = slug
