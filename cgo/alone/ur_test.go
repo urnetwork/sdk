@@ -355,11 +355,11 @@ func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 // UrSigningIn, for a command that may refuse what the person asks after it.
 func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn()}, more...), append(args, "--device")...)
+	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn(args[0])}, more...), append(args, "--device")...)
 }
 
 // The code that a command shows for our site, and what the person does with it there.
-func (self *App) signingIn() typed {
+func (self *App) signingIn(act string) typed {
 	self.t.Helper()
 	return typed{prompt: "a code for our site", does: func(shown string) bool {
 		codes := urSignInPrompt.FindStringSubmatch(shown)
@@ -378,7 +378,7 @@ func (self *App) signingIn() typed {
 			self.t.Errorf("the page shows another code than ur's %s: %+v", codes[2], consent.AdminCommand)
 			return true
 		}
-		yes := self.Person(Ask{Kind: "consent", Act: args[0]})
+		yes := self.Person(Ask{Kind: "consent", Act: act})
 		asks["consent_receipt"], asks["approve"] = consent.AdminCommand.Receipt, yes
 		decided := struct {
 			Approved bool `json:"approved"`
