@@ -39,6 +39,8 @@ type World struct {
 	PlatformUrl string `json:"platform_url"`
 	CaFile      string `json:"ca_file"`
 	ControlUrl  string `json:"control_url"`
+	// the authorities that a device's platform trusts, "" where nothing of the internet is there (world_model_test.go)
+	TrustFile string `json:"trust_file"`
 }
 
 func openWorld(t *testing.T) *World {
@@ -101,4 +103,10 @@ func (self *World) pay(t *testing.T, networkId string, plan Plan) {
 func (self *World) age(t *testing.T, networkId string, days int) {
 	t.Helper()
 	self.ask(t, "/age", url.Values{"network_id": {networkId}, "days": {fmt.Sprint(days)}})
+}
+
+// The payment for the Team arrives, on the page that somebody opened for it. Nobody else's does.
+func (self *World) payTeam(t *testing.T, networkId string) {
+	t.Helper()
+	self.ask(t, "/pay-team", url.Values{"network_id": {networkId}})
 }

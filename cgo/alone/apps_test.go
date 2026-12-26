@@ -119,8 +119,12 @@ type process struct {
 
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
-	return []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
-		"XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
+		"URNETWORK_ALONE_PASSED_SECONDS=" + strconv.Itoa(self.world.pass(self.t, 0)*24*60*60), "XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+	if self.world.TrustFile != "" {
+		names = append(names, "SSL_CERT_FILE="+self.world.TrustFile)
+	}
+	return names
 }
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
@@ -286,13 +290,12 @@ func (self *App) SignUp() {
 	self.t.Helper()
 	name := "dana" + strings.ToLower(rand.Text()[:12])
 	self.Address = name + "@signup.example"
-	password := "Da3!" + rand.Text()
-	self.password = password
+	self.password = "Da3!" + rand.Text()
 	if self.ur != nil {
-		self.signUpForUr(name, password)
+		self.signUpForUr(name)
 		return
 	}
-	made := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": password}}})
+	made := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": self.password}}})
 	if err := json.Unmarshal(made, &self.NetworkId); err != nil {
 		self.t.Fatal(err)
 	}
@@ -357,11 +360,19 @@ func (self *App) OpenWords() (page *View, words []string) {
 	return page, words
 }
 
-// The whole set-up, as its person does it once: the words come, and are written down.
+// The whole set-up, as its person does it once: the words come, and are written down. A device that will hold the network's
+// storage itself has none to show before it is set up.
 func (self *App) SetUp() (words []string) {
 	self.t.Helper()
 	if self.ur != nil {
-		return self.ur.setUp(self.t)
+		return self.setUpUr()
+	}
+	self.awaitSetUpDue()
+	first := self.Open("SetUp")
+	ownStore := first.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" }).Bool("own_store")
+	first.Close()
+	if ownStore {
+		return self.SetUpWithCode()
 	}
 	page, words := self.OpenWords()
 	page.Act("WroteDown")

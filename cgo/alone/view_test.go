@@ -112,6 +112,16 @@ func (self Snapshot) List(path string) []Snapshot {
 	return list
 }
 
+func (self Snapshot) Texts(path string) []string {
+	rows, _ := self.at(path).([]any)
+	texts := []string{}
+	for _, row := range rows {
+		text, _ := row.(string)
+		texts = append(texts, text)
+	}
+	return texts
+}
+
 func (self Snapshot) String() string {
 	encoded, err := json.Marshal(self)
 	if err != nil {
