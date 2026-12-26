@@ -144,7 +144,14 @@ type SidecarBridgeEnclave struct {
 	// "", SidecarBridgeStepConfirm, SidecarBridgeStepWorking or
 	// SidecarBridgeStepFailed
 	StopStepId string `json:"stop_step_id"`
-	// a SidecarComputeError* value, "" for none
+	// It can be deleted, one that failed or was stopped too, and what is asked first:
+	// the same values. One of the two questions is open at most
+	CanDelete    bool   `json:"can_delete"`
+	DeleteStepId string `json:"delete_step_id"`
+	// Its machine is still there, so what its agents haven't sent elsewhere is lost
+	// with it. Otherwise only its name and settings are
+	DeleteLosesWork bool `json:"delete_loses_work"`
+	// why the stop or the deletion failed: a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
 }
 
@@ -262,6 +269,13 @@ type sidecarBridgeCard struct {
 	address     string
 	privateName string
 	canStop     bool
+	canDelete   bool
+}
+
+// Whether a machine stands behind it, or may: nobody can say that one that doesn't
+// answer is gone.
+func (self *sidecarBridgeCard) hasMachine() bool {
+	return self.sidecarId != "" && self.stateId != SidecarBridgeEnclaveStopped && self.stateId != SidecarBridgeEnclaveFailed
 }
 
 // The key of an enclave's row, which is the same one from the tap that makes it on.

@@ -104,7 +104,10 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself"
+      "closeChange": "a browser tells the network nothing of itself",
+      "deleteEnclave": "an enclave is deleted on a device of the person's",
+      "confirmDeleteEnclave": "an enclave is deleted on a device of the person's",
+      "cancelDeleteEnclave": "an enclave is deleted on a device of the person's"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
