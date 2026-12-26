@@ -94,8 +94,14 @@ func (self *sidecarTeamCoreSource) leaveTeam(ctx context.Context, target sidecar
 }
 
 // See sidecarTeamLeaveSource. A membership that ended takes its sign-in with it,
-// so one the server refuses is of a person who left.
+// so when the server refuses the one that left, the person left. No sign-in, and
+// one of another network or person, can't say: a sign-out is no leaving.
 func (self *sidecarTeamCoreSource) stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error) {
+	leaver := &teamDeletionConfirmation{NetworkId: target.networkId, NetworkName: target.networkName, MemberId: target.memberId}
+	unknown := &sidecarTeamError{code: SidecarTeamErrorUnknown}
+	if !leaver.matches(self.api.captureNetworkTarget().byJwt) {
+		return false, unknown
+	}
 	memberships, more, err := self.networks(ctx)
 	if err != nil {
 		if sidecarTeamErrorOf(err).code == SidecarTeamErrorSignedOut {
@@ -108,9 +114,10 @@ func (self *sidecarTeamCoreSource) stillIn(ctx context.Context, target sidecarTe
 			return true, nil
 		}
 	}
-	if more {
-		// the Team may be among those that were not listed
-		return false, &sidecarTeamError{code: SidecarTeamErrorUnknown}
+	if more || !leaver.matches(self.api.captureNetworkTarget().byJwt) {
+		// the Team may be among those that were not listed, or the list is
+		// somebody else's
+		return false, unknown
 	}
 	return false, nil
 }
