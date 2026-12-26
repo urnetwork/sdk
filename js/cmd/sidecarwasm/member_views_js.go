@@ -429,5 +429,5 @@ func pageSearch(ctx context.Context, mail pageViewMail, text string) (any, error
 			rows = append(rows, map[string]any{"id": ref.String(), "snippet": hit.Snippet})
 		}
 	}
-	return map[string]any{"messages": rows, "incomplete": !done || progress.Uncovered > 0}, nil
+	return map[string]any{"messages": rows, "incomplete": !done || progress.Uncovered > 0 || progress.LeftOut != nil}, nil
 }

@@ -507,6 +507,20 @@ func TestSidecarSearchMapsTheCoresTypes(t *testing.T) {
 		progress.RemoteBy == nil || progress.RemoteBy.Name != "nas" || progress.RemoteBy.ServedRepoIds.Len() != 1 || progress.RemoteBy.MemberId.Cmp(newId(memberId)) != 0 {
 		t.Errorf("the progress: %+v", progress)
 	}
+	// what was left out reaches the app, and its page then never claims that there are no matches
+	for _, left := range []*sidecar.SearchLeftOut{nil, {Text: true}, {BeforeMillis: at.UnixMilli()}, {Unread: true}} {
+		progress := sidecarSearchProgressOf(&sidecar.SearchProgress{LeftOut: left}, nil)
+		want := sidecar.SearchLeftOut{}
+		if left != nil {
+			want = *left
+		}
+		if got := (sidecar.SearchLeftOut{Text: progress.LeftOutText, BeforeMillis: progress.LeftOutBeforeMillis, Unread: progress.LeftOutUnread}); got != want {
+			t.Errorf("left out %+v, and the app is told %+v", want, got)
+		}
+		if page := sidecarDeskSearchPageOf(nil, progress, true); page.limited != (left != nil) {
+			t.Errorf("left out %+v: the page is limited %t", want, page.limited)
+		}
+	}
 	status := sidecarSearchStatusOf(&sidecar.SearchStatus{IndexOn: true, FormatSupported: true, Policy: "wifi_charging", Remote: "own", LatestFrom: at, Uncovered: 3})
 	if !status.IndexOn || status.Policy != "wifi_charging" || status.Remote != "own" || status.LatestFromMillis != at.UnixMilli() || status.AllCachedThroughMillis != 0 || status.Uncovered != 3 {
 		t.Errorf("the status: %+v", status)
