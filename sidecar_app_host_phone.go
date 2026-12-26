@@ -141,10 +141,12 @@ func (self *sidecarAppPhone) open(account *sidecarAppAccount, instance string, k
 	return &sidecarAppLocal{owner: owner}, nil
 }
 
+const sidecarAppEnrolledUnderSuffix = ".enrolled_under"
+
 // Beside the state directory, whose files are the core's: the device client the sidecar was enrolled under, which is no
 // secret. The core's own record, where it has one, comes before it.
 func (self *sidecarAppPhone) enrolledUnderPath(instance string) string {
-	return filepath.Join(self.settings.StateRoot, instance+".enrolled_under")
+	return self.pathBeside(instance, sidecarAppEnrolledUnderSuffix)
 }
 
 func (self *sidecarAppPhone) enrolledUnder(instance string) string {

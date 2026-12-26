@@ -411,6 +411,11 @@ type sidecarAppPlatform interface {
 	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
 	// May take as long as it needs
 	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
+	// the places of every state here; what the one in instance keeps of every network, by its files alone; and the erase of
+	// all of that, with nothing else in the state, which may take as long as it needs
+	states() ([]string, error)
+	left(instance string) (sidecar.SidecarStateLeft, error)
+	eraseLeft(instance string) error
 	// asks the server whether the device's account is a guest's, with no way to sign in
 	readGuest(device Device, answer func(guest bool, err error))
 	now() time.Time
