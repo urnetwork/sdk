@@ -165,6 +165,8 @@ func (self pageControllerListener) TeamDeletionChanged() { self() }
 
 func (self pageControllerListener) TeamGroupChanged() { self() }
 
+func (self pageControllerListener) TeamMembershipChanged() { self() }
+
 func (self pageControllerListener) TeamPeopleChanged() { self() }
 
 func (self pageControllerListener) TeamRoleEditChanged() { self() }
@@ -172,6 +174,8 @@ func (self pageControllerListener) TeamRoleEditChanged() { self() }
 func (self pageControllerListener) TeamRolesChanged() { self() }
 
 func (self pageControllerListener) TeamRulesChanged() { self() }
+
+func (self pageControllerListener) TeamSheetChanged() { self() }
 
 func (self pageControllerListener) TemplateResultsChanged() { self() }
 
@@ -4740,6 +4744,34 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"teamMembership": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"dismiss":       nil,
+			"endUnfinished": nil,
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamMembershipViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismiss":
+						controller.Dismiss()
+					case "endUnfinished":
+						controller.EndUnfinished()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"teamPeople": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -5095,6 +5127,38 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.StartPolicy()
 					case "undoRule":
 						controller.UndoRule(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamSheet": {
+		params:  pageControllerParams{{"kind_id", pageControllerArgText}, {"member_id", pageControllerArgText}, {"email", pageControllerArgText}, {"role_id", pageControllerArgText}, {"expire_days", pageControllerArgInteger}},
+		actions: map[string]pageControllerParams{},
+		frame: map[string]pageControllerParams{
+			"confirm":    {{"digest", pageControllerArgText}},
+			"handedOver": nil,
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamSheetViewController(nil, args.text("kind_id"), args.text("member_id"), args.text("email"), args.text("role_id"), args.integer("expire_days"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "confirm":
+						return nil, controller.Confirm(args.text("digest"))
+					case "handedOver":
+						return nil, controller.HandedOver()
 					}
 					return nil, nil
 				},
