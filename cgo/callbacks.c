@@ -1891,6 +1891,13 @@ void urnet_invoke_sidecar_components(urnet_sidecar_components_cb cb, void* user_
 	cb(user_data);
 }
 
+void urnet_invoke_sidecar_compute_bar_view(urnet_sidecar_compute_bar_view_cb cb, void* user_data) {
+	if (cb == 0) {
+		return;
+	}
+	cb(user_data);
+}
+
 void urnet_invoke_sidecar_compute(urnet_sidecar_compute_cb cb, void* user_data) {
 	if (cb == 0) {
 		return;

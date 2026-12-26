@@ -2199,12 +2199,24 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_COMPUTE_ACT_REVIEW "review"
 #define URNET_SIDECAR_COMPUTE_ACT_SIGN_IN "add_sign_in"
 #define URNET_SIDECAR_COMPUTE_ACT_START "start"
+#define URNET_SIDECAR_COMPUTE_BAR_PERIOD_PLAN "plan"
+#define URNET_SIDECAR_COMPUTE_BAR_PERIOD_RECENT "recent"
 #define URNET_SIDECAR_COMPUTE_BUTTON_BUSY "busy"
 #define URNET_SIDECAR_COMPUTE_BUTTON_OFF "off"
 #define URNET_SIDECAR_COMPUTE_BUTTON_READY "ready"
 #define URNET_SIDECAR_COMPUTE_CLOUD_CHECKED "checked"
 #define URNET_SIDECAR_COMPUTE_CLOUD_HOLDER_COULD_CHANGE "holder_could_change"
 #define URNET_SIDECAR_COMPUTE_CLOUD_PARTLY_CHECKED "partly_checked"
+#define URNET_SIDECAR_COMPUTE_CREDIT_ADJUSTMENT "adjustment"
+#define URNET_SIDECAR_COMPUTE_CREDIT_BOUGHT "bought"
+#define URNET_SIDECAR_COMPUTE_CREDIT_EXPIRED "expired"
+#define URNET_SIDECAR_COMPUTE_CREDIT_OPEN "open"
+#define URNET_SIDECAR_COMPUTE_CREDIT_PAYGO "paygo"
+#define URNET_SIDECAR_COMPUTE_CREDIT_PLAN "plan"
+#define URNET_SIDECAR_COMPUTE_CREDIT_PROMOTION "promotion"
+#define URNET_SIDECAR_COMPUTE_CREDIT_REFUNDED "refunded"
+#define URNET_SIDECAR_COMPUTE_CREDIT_REVERSED "reversed"
+#define URNET_SIDECAR_COMPUTE_CREDIT_USED "used"
 #define URNET_SIDECAR_COMPUTE_ERROR_BALANCE_CAP "balance_cap"
 #define URNET_SIDECAR_COMPUTE_ERROR_BUSY "rate_limited"
 #define URNET_SIDECAR_COMPUTE_ERROR_CURRENT_PLAN "current_plan"
@@ -2489,6 +2501,12 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_DISCOVERY_PROXY "proxy"
 #define URNET_SIDECAR_DISCOVERY_UNHIDE "unhide"
 #define URNET_SIDECAR_ERROR_ACCOUNT_STANDS "account_stands"
+#define URNET_SIDECAR_ERROR_ACTION_DENIED "action_denied"
+#define URNET_SIDECAR_ERROR_ACTION_EXPIRED "action_expired"
+#define URNET_SIDECAR_ERROR_ACTION_NOT_READY "action_not_ready"
+#define URNET_SIDECAR_ERROR_ACTION_POLICY "action_policy"
+#define URNET_SIDECAR_ERROR_ACTION_PREFIX "action_"
+#define URNET_SIDECAR_ERROR_ACTION_REFUSED "action_refused"
 #define URNET_SIDECAR_ERROR_DELETION_NO_SIGN_IN "deletion_no_sign_in"
 #define URNET_SIDECAR_ERROR_DELETION_UNHEARD "deletion_unheard"
 #define URNET_SIDECAR_ERROR_HOST_STORE "host_credential_store"
@@ -5774,6 +5792,8 @@ typedef void (*urnet_sidecar_cloud_setup_view_cb)(void* user_data);
 typedef void (*urnet_sidecar_cloud_unfinished_view_cb)(void* user_data);
 /* SidecarComponentsListener */
 typedef void (*urnet_sidecar_components_cb)(void* user_data);
+/* SidecarComputeBarViewListener */
+typedef void (*urnet_sidecar_compute_bar_view_cb)(void* user_data);
 /* SidecarComputeListener */
 typedef void (*urnet_sidecar_compute_cb)(void* user_data);
 /* SidecarComputePlansListener */
@@ -6476,6 +6496,9 @@ uint64_t urnet_api_open_points_leaderboard_view_controller(uint64_t self);
 uint64_t urnet_api_open_pro_features_view_controller(uint64_t self);
 uint64_t urnet_api_open_referral_code_view_controller(uint64_t self);
 uint64_t urnet_api_open_sidecar_account_rows_view_controller(uint64_t self, const char* app_id);
+uint64_t urnet_api_open_sidecar_compute_bar_view_controller(uint64_t self);
+uint64_t urnet_api_open_sidecar_compute_plans_view_controller(uint64_t self);
+uint64_t urnet_api_open_sidecar_compute_view_controller(uint64_t self);
 uint64_t urnet_api_open_sidecar_daemon(uint64_t self, uint64_t local_state, urnet_sidecar_presence_signer_get_attestation_cb presence_signer_get_attestation, urnet_sidecar_presence_signer_sign_with_presence_cb presence_signer_sign_with_presence, void* presence_signer_user_data, const char* settings_json);
 uint64_t urnet_api_open_sidecar_shell_view_controller(uint64_t self);
 uint64_t urnet_api_open_sidecar_support_form_view_controller(uint64_t self, const char* app_version);
@@ -8836,6 +8859,18 @@ char* urnet_sidecar_compute_terms(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_tiers(uint64_t self, char** out_error);
 char* urnet_sidecar_compute_upsell(uint64_t self, const char* action, char** out_error);
 
+/* ----- SidecarComputeBarViewController ----- */
+
+uint64_t urnet_sidecar_compute_bar_view_controller_add_listener(uint64_t self, urnet_sidecar_compute_bar_view_cb listener_compute_bar_changed, void* listener_user_data);
+void urnet_sidecar_compute_bar_view_controller_attach_sidecar(uint64_t self, uint64_t owner);
+void urnet_sidecar_compute_bar_view_controller_close(uint64_t self);
+char* urnet_sidecar_compute_bar_view_controller_get_snapshot(uint64_t self);
+bool urnet_sidecar_compute_bar_view_controller_reads_api(uint64_t self, uint64_t api);
+void urnet_sidecar_compute_bar_view_controller_refresh(uint64_t self);
+void urnet_sidecar_compute_bar_view_controller_set_on(uint64_t self, bool on);
+void urnet_sidecar_compute_bar_view_controller_start(uint64_t self);
+void urnet_sidecar_compute_bar_view_controller_stop(uint64_t self);
+
 /* ----- SidecarComputePlansViewController ----- */
 
 uint64_t urnet_sidecar_compute_plans_view_controller_add_listener(uint64_t self, urnet_sidecar_compute_plans_cb listener_compute_plans_changed, void* listener_user_data);
@@ -8888,12 +8923,16 @@ void urnet_sidecar_compute_view_controller_close(uint64_t self);
 char* urnet_sidecar_compute_view_controller_get_snapshot(uint64_t self);
 char* urnet_sidecar_compute_view_controller_get_snapshot_since(uint64_t self, int64_t version);
 void urnet_sidecar_compute_view_controller_load_newer(uint64_t self);
+void urnet_sidecar_compute_view_controller_load_newer_credits(uint64_t self);
 void urnet_sidecar_compute_view_controller_load_older(uint64_t self);
+void urnet_sidecar_compute_view_controller_load_older_credits(uint64_t self);
 void urnet_sidecar_compute_view_controller_redeem(uint64_t self, const char* code);
 void urnet_sidecar_compute_view_controller_refresh(uint64_t self);
 void urnet_sidecar_compute_view_controller_set_activity_shown(uint64_t self, bool shown);
 void urnet_sidecar_compute_view_controller_set_at_newest(uint64_t self, bool at_newest);
 void urnet_sidecar_compute_view_controller_set_build(uint64_t self, const char* distribution, bool beta);
+void urnet_sidecar_compute_view_controller_set_credits_at_newest(uint64_t self, bool at_newest);
+void urnet_sidecar_compute_view_controller_set_credits_shown(uint64_t self, bool shown);
 void urnet_sidecar_compute_view_controller_set_reserve(uint64_t self, const char* enclave_id, const char* revision, bool on);
 void urnet_sidecar_compute_view_controller_set_window(uint64_t self, const char* window);
 void urnet_sidecar_compute_view_controller_start(uint64_t self);
@@ -18137,6 +18176,28 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   unfinished_count: number
  */
 
+/* SidecarComputeBarSnapshot (json):
+ *   version: number
+ *   shown: boolean
+ *   read: SidecarReadState | null
+ *   state: string
+ *   period: string
+ *   period_start_day: string
+ *   used_nano_usd: number
+ *   set_aside_nano_usd: number
+ *   available_nano_usd: number
+ *   total_nano_usd: number
+ *   storage_shown: boolean
+ *   storage_used_byte_count: number
+ *   storage_included_byte_count: number
+ *   storage_used_points: number
+ *   storage_left_points: number
+ *   used_points: number
+ *   set_aside_points: number
+ *   available_points: number
+ *   update_millis: number
+ */
+
 /* SidecarComputeButton (json):
  *   act: string
  *   state: string
@@ -18168,6 +18229,25 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
 
 /* SidecarComputeChargeRowList (json):
  *   = SidecarComputeChargeRow | null[]
+ */
+
+/* SidecarComputeCreditRow (json):
+ *   key: string
+ *   version: number
+ *   day: string
+ *   added_millis: number
+ *   kind: string
+ *   state: string
+ *   amount_nano_usd: number
+ *   left_nano_usd: number
+ *   expire_millis: number
+ *   ended_millis: number
+ *   expired_nano_usd: number
+ *   refunded_nano_usd: number
+ */
+
+/* SidecarComputeCreditRowList (json):
+ *   = SidecarComputeCreditRow | null[]
  */
 
 /* SidecarComputeEnclaveRow (json):
@@ -18496,6 +18576,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   activity_read: SidecarReadState | null
  *   charge_list: SidecarListWindow | null
  *   charge_rows: SidecarComputeChargeRowList | null
+ *   credit_read: SidecarReadState | null
+ *   credit_list: SidecarListWindow | null
+ *   credit_rows: SidecarComputeCreditRowList | null
  *   terms_read: SidecarReadState | null
  *   terms_version: string
  *   terms_text: string
@@ -24988,6 +25071,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   cache_cap_byte_count?: number
  *   queued_count?: number
  *   holder_reachable?: boolean
+ *   holder_restored?: boolean
  *   migration_pending?: boolean
  *   migration_byte_count?: number
  *   migration_count?: number
