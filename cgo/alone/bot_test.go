@@ -7,11 +7,13 @@ package alone
 // the app, its agent and its tools make of it is real.
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type bot struct {
@@ -89,6 +91,7 @@ func (self *App) NewBot(model string) *bot {
 	}
 	talk := newTalk()
 	made := &bot{app: self, talk: talk, model: model, name: "a" + strings.ToLower(talk[4:14])}
+	self.bots = append(self.bots, made)
 	if self.ur != nil {
 		if model == privateModel {
 			made.model = privateModelWhole
@@ -221,6 +224,34 @@ func (self *bot) follow(agentId string) {
 		self.thread.Close()
 	}
 	self.agentId, self.thread = agentId, self.app.Open("SessionThread", agentId, "")
+}
+
+// What the agent asks of its person, for a journey that has failed: an app that has ended says so, and nothing fails here.
+func (self *bot) requests() string {
+	if self.terminal != nil || self.agentId == "" {
+		return "it hasn't started, or its terminal has it"
+	}
+	said := []string{}
+	ask := func(request *request) json.RawMessage {
+		value, err := self.app.process.send(request)
+		if err != nil {
+			said = append(said, err.Error())
+		}
+		return value
+	}
+	id := int64(0)
+	if json.Unmarshal(ask(&request{Op: "open", Name: "RunRequests"}), &id) == nil {
+		ask(&request{Op: "act", View: id, Name: "SetAgent", Args: []any{self.agentId}})
+		for range 5 {
+			page := Snapshot{}
+			json.Unmarshal(ask(&request{Op: "read", View: id}), &page)
+			if requests := page.List("requests"); len(requests) != 0 {
+				return fmt.Sprint(requests)
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	return strings.Join(append(said, "nothing"), "; ")
 }
 
 // What the chat shows at key, "" for nothing.

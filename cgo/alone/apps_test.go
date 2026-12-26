@@ -72,6 +72,8 @@ type App struct {
 
 	// where they live, which gives them an internet address of their own (newHome)
 	home string
+	// each agent that the person began, for what it still asks where a journey failed
+	bots []*bot
 	// the app's beta build (beta_test.go)
 	testing bool
 
@@ -282,6 +284,9 @@ func (self *App) end() {
 	self.t.Logf("calls of %s: %s", self.Name, strings.Join(self.calls, " "))
 	self.callsLock.Unlock()
 	if self.t.Failed() {
+		for _, bot := range self.bots {
+			self.t.Logf("what %s's agent waits for: %s", self.Name, bot.requests())
+		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 	}
 	if self.ur != nil {
