@@ -105,7 +105,9 @@ func (self *App) openSupport() *View {
 
 // S1 and S3: the no first, then a message, its answer, and an answer that comes while the app is closed.
 func TestJourneyWritesToSupport(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		page := app.openSupport()
@@ -135,7 +137,9 @@ func TestJourneyWritesToSupport(t *testing.T) {
 
 // S2: a file of the person's goes with the message, and once they took it off again it doesn't.
 func TestJourneySendsSupportAFile(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		page := app.openSupport()
@@ -187,7 +191,9 @@ func TestJourneySendsSupportAFile(t *testing.T) {
 
 // S2: the log goes with the message only once the person ticked it, and they can read it whole before.
 func TestJourneySendsSupportTheLog(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		page := app.openSupport()
@@ -213,7 +219,9 @@ func TestJourneySendsSupportTheLog(t *testing.T) {
 
 // S1's Delete: the message goes at support, and the person's own record of it only once they ask for that too.
 func TestJourneyDeletesAMessageToSupport(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		page := app.openSupport()

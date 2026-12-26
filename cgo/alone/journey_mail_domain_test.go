@@ -10,6 +10,7 @@ import (
 // A domain that the person bought elsewhere takes mail like the network's own: the app says which records to set, and the person
 // sets those and no others at their provider (DESIGN-UI.md TM's own domain and B17; owner decision UI-60: on every plan).
 func TestJourneyMailToTheirOwnDomain(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.startMail()
