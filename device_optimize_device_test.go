@@ -318,6 +318,89 @@ func TestOptimizeWithoutAViewControllerOverTheDeviceRpc(t *testing.T) {
 	}
 }
 
+// Whether Optimize has a goroutine and a listener on the device.
+func (self *testingOptimizeWindow) optimizeRuns() bool {
+	synctest.Wait()
+	optimize := self.device.optimize
+	optimize.runLock.Lock()
+	defer optimize.runLock.Unlock()
+	return optimize.running || slices.ContainsFunc(self.device.windowStatusChangeListeners.Get(), func(listener WindowStatusChangeListener) bool {
+		return listener == WindowStatusChangeListener(optimize)
+	})
+}
+
+// A process holds many hosted devices. On one that nobody follows nothing of
+// Optimize runs. Its status is right all the same, and a tap starts a run.
+func TestOptimizeRestsOnAHostedDevice(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, true, true)
+		device := window.device
+		requireRest := func(what string) {
+			t.Helper()
+			if window.optimizeRuns() {
+				t.Fatalf("%s it does not rest", what)
+			}
+			if status := device.GetOptimizeStatus(); !status.Supported || status.State != OptimizeStateReady || !status.CanTap {
+				t.Fatalf("%s the status is %+v", what, status)
+			}
+			if window.optimizeRuns() {
+				t.Fatalf("%s reading the status started it", what)
+			}
+		}
+		requireRest("with nobody there")
+		time.Sleep(2 * time.Minute)
+		if !device.GetWindowStatus().Filled {
+			t.Fatal("the window is not full")
+		}
+		requireRest("later")
+
+		// who comes this late gets no run by itself
+		listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+		sub := device.AddOptimizeStatusChangeListener(listener)
+		if !window.optimizeRuns() {
+			t.Fatal("nothing follows the window for the listener")
+		}
+		time.Sleep(time.Minute)
+		sub.Close()
+		for 0 < len(listener.statuses) {
+			if status := <-listener.statuses; status.State != OptimizeStateReady {
+				t.Fatalf("a run by itself: %+v", status)
+			}
+		}
+		time.Sleep(time.Second)
+		requireRest("after the listener")
+
+		device.Optimize()
+		status := device.GetOptimizeStatus()
+		for range 4 * 180 {
+			if status = device.GetOptimizeStatus(); status.State == OptimizeStateDone {
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if status.Result != OptimizeResultRemoved || status.RemovedCount != 1 || status.Automatic {
+			t.Fatalf("a tap with no listener ended as %+v", status)
+		}
+		time.Sleep(10 * time.Second)
+		requireRest("after the run")
+	})
+}
+
+// Somebody follows a hosted device whose window has just formed: it gets its
+// run by itself.
+func TestOptimizeRunsByItselfOnAFollowedHostedDevice(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, true, true)
+		listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+		sub := window.device.AddOptimizeStatusChangeListener(listener)
+		defer sub.Close()
+		statuses := listener.follow(t, OptimizeStateDone)
+		if done := statuses[len(statuses)-1]; done.Result != OptimizeResultRemoved || done.RemovedCount != 1 || !done.Automatic {
+			t.Fatalf("ended with %+v of %+v", done, statuses)
+		}
+	})
+}
+
 // The person opens a call or a download over the slowest provider. The run
 // that starts by itself leaves it alone: the provider counts as removed and
 // takes nothing new, and stays while the connection carries data.

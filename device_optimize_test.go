@@ -859,21 +859,23 @@ func TestOptimizeRemovesNothingUnproven(t *testing.T) {
 func TestOptimizeRunsAHostedDeviceOnlyForSomebody(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 3)
 	world.facts.hosted = true
+	world.facts.filledTime = world.now
 	world.advance(40 * time.Second)
 	world.requireRuns(0)
-	world.facts.attended = true
+	world.facts.followTime = world.now
 	world.advance(2 * time.Second)
 	world.requireRuns(1)
 	// a run goes on when the page goes away
-	world.facts.attended = false
+	world.facts.followTime = time.Time{}
 	if result := world.finishRun(); result != OptimizeResultNone {
 		t.Fatalf("ended with %q", result)
 	}
 
 	world = newTestingOptimizeWorld(t, 3)
 	world.facts.hosted = true
+	world.facts.filledTime = world.now
 	world.advance(2 * time.Minute)
-	world.facts.attended = true
+	world.facts.followTime = world.now
 	world.advance(1 * time.Hour)
 	world.requireRuns(0)
 	if world.status.State != OptimizeStateReady || !world.status.CanTap {
@@ -883,6 +885,19 @@ func TestOptimizeRunsAHostedDeviceOnlyForSomebody(t *testing.T) {
 	world.requireRuns(1)
 }
 
+// With nobody there no run is on its way, so the first tap on a hosted device
+// starts one, though its window is not full.
+func TestOptimizeTakesTheFirstTapOnAHostedDevice(t *testing.T) {
+	world := newTestingOptimizeWorld(t, 3)
+	world.facts.hosted = true
+	world.facts.filled = false
+	world.tap()
+	world.requireRuns(1)
+	if world.status.State != OptimizeStateRunning || world.status.Automatic {
+		t.Fatalf("a tap shows %+v", world.status)
+	}
+}
+
 // A hosted device held to one exit for hours gets its run over the whole
 // window once somebody comes and the window fills.
 func TestOptimizeRunsAHeldHostedWindowWhole(t *testing.T) {
@@ -890,12 +905,13 @@ func TestOptimizeRunsAHeldHostedWindowWhole(t *testing.T) {
 	world.facts.hosted = true
 	world.facts.filled = false
 	world.advance(10 * time.Minute)
-	world.facts.attended = true
+	world.facts.followTime = world.now
 	world.facts.providerClientIds = testingOptimizeIds(2)
 	world.advance(3 * time.Second)
 	world.requireRuns(0)
 	world.facts.providerClientIds = testingOptimizeIds(3)
 	world.facts.filled = true
+	world.facts.filledTime = world.now
 	world.advance(5 * time.Second)
 	world.requireRuns(1)
 	if len(world.passes[0].providerClientIds) != 3 {

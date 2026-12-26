@@ -119,8 +119,8 @@ type optimizeSettings struct {
 	QuietTimeout   time.Duration
 	// How long a full window waits for the device's memory to allow a run.
 	MemoryTimeout time.Duration
-	// How long after it was full a hosted device's window still gets its run
-	// when somebody comes to follow it.
+	// How long after it was full somebody may come to follow a hosted device
+	// and its window still gets its run.
 	UnattendedTimeout time.Duration
 	// A run the host refuses is asked for again after HostBusyInterval and up
 	// to HostBusySpread more, so that the windows that wait do not ask in step,
@@ -220,6 +220,8 @@ type optimizeFacts struct {
 	replaceable bool
 	window      optimizeWindow
 	filled      bool
+	// when the window was first full, zero for not yet
+	filledTime time.Time
 	// the providers of the exits that take new connections, each once
 	providerClientIds []connect.Id
 	// the providers that a run by itself took out of new connections and that
@@ -239,9 +241,10 @@ type optimizeFacts struct {
 	// whether memory allows a run to start, and one to go on
 	memoryReady bool
 	memoryOver  bool
-	// a hosted device, and whether somebody follows its status
-	hosted   bool
-	attended bool
+	// a hosted device, and since when somebody follows its status, zero for
+	// nobody
+	hosted     bool
+	followTime time.Time
 	// no run starts by itself, and none goes on (Device.SetAutomaticOptimize)
 	automaticOff bool
 	// the speed check's latest pass, nil for none
@@ -457,8 +460,16 @@ func (self *optimizeCore) step(facts *optimizeFacts, tapped bool) (OptimizeStatu
 		if tapped && self.canTap(facts) {
 			self.start(facts, false)
 		}
+	} else {
+		self.otherRunning = false
 	}
 	return self.status(facts), self.nextStep(facts)
+}
+
+// Whether nothing goes on that needs further steps: no run and no result that
+// shows. What a hosted device then waits for is somebody to follow it.
+func (self *optimizeCore) atRest() bool {
+	return self.run == nil && !self.otherRunning && self.phase != optimizeDone
 }
 
 // Whether there is anything to optimize.
@@ -585,6 +596,21 @@ func (self *optimizeCore) pending(facts *optimizeFacts) {
 		self.choiceTime = time.Time{}
 		return
 	}
+	if facts.hosted {
+		followTime := facts.followTime
+		if followTime.IsZero() {
+			followTime = now
+		}
+		if !facts.filledTime.IsZero() && settings.UnattendedTimeout <= followTime.Sub(facts.filledTime) {
+			self.skip("unattended")
+			return
+		}
+		if facts.followTime.IsZero() {
+			// nobody waits for a run by itself, so a tap needs not wait either
+			self.waiting = false
+			return
+		}
+	}
 	if self.choiceTime.IsZero() {
 		self.choiceTime = now
 	}
@@ -599,12 +625,6 @@ func (self *optimizeCore) pending(facts *optimizeFacts) {
 		return
 	}
 	sinceFull := now.Sub(self.fullTime)
-	if facts.hosted && !facts.attended {
-		if settings.UnattendedTimeout <= sinceFull {
-			self.skip("unattended")
-		}
-		return
-	}
 	if self.allTested(facts) {
 		self.skip("tested")
 		return
@@ -1087,8 +1107,6 @@ func (self *optimizeCore) nextStep(facts *optimizeFacts) time.Duration {
 		return atLeast(settings.FillTimeout - facts.now.Sub(self.choiceTime))
 	case facts.automaticOff:
 		return 0
-	case facts.hosted && !facts.attended:
-		return atLeast(settings.UnattendedTimeout - facts.now.Sub(self.fullTime))
 	case facts.now.Before(self.hostAskTime):
 		return atLeast(self.hostAskTime.Sub(facts.now))
 	default:
