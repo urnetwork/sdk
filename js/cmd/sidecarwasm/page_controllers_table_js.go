@@ -45,6 +45,8 @@ func (self pageControllerListener) DeletedNetworkChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
+func (self pageControllerListener) EnclaveLaunchChanged() { self() }
+
 func (self pageControllerListener) GitViewChanged() { self() }
 
 func (self pageControllerListener) GoAppChanged() { self() }
@@ -1091,6 +1093,64 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenDisclosure(args.text("disclosure_id"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"enclaveLaunch": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelStart":     nil,
+			"chooseEnclave":   {{"enclave_id", pageControllerArgText}},
+			"chooseSeller":    {{"provider", pageControllerArgText}},
+			"dismiss":         nil,
+			"moreSellers":     nil,
+			"open":            {{"sheet", pageControllerArgText}},
+			"proceed":         {{"offer_id", pageControllerArgText}},
+			"refresh":         nil,
+			"searchSellers":   {{"text", pageControllerArgText}},
+			"setEnclaveName":  {{"name", pageControllerArgText}},
+			"setEnclaveShape": {{"shape", pageControllerArgText}},
+			"setReserve":      {{"reserve", pageControllerArgBool}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenEnclaveLaunchViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelStart":
+						controller.CancelStart()
+					case "chooseEnclave":
+						controller.ChooseEnclave(args.text("enclave_id"))
+					case "chooseSeller":
+						controller.ChooseSeller(args.text("provider"))
+					case "dismiss":
+						controller.Dismiss()
+					case "moreSellers":
+						controller.MoreSellers()
+					case "open":
+						controller.Open(args.text("sheet"))
+					case "proceed":
+						controller.Proceed(args.text("offer_id"))
+					case "refresh":
+						controller.Refresh()
+					case "searchSellers":
+						controller.SearchSellers(args.text("text"))
+					case "setEnclaveName":
+						controller.SetEnclaveName(args.text("name"))
+					case "setEnclaveShape":
+						controller.SetEnclaveShape(args.text("shape"))
+					case "setReserve":
+						controller.SetReserve(args.bool("reserve"))
 					}
 					return nil, nil
 				},

@@ -782,6 +782,12 @@
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
   },
+  "enclaveLaunch": {
+    "unversioned": [
+      "cancelStart", "chooseEnclave", "chooseSeller", "dismiss", "moreSellers", "open", "proceed", "refresh", "searchSellers", "setEnclaveName",
+      "setEnclaveShape", "setReserve"
+    ]
+  },
   "personalPlans": {
     "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],
     "left_out": {
