@@ -679,6 +679,67 @@ func TestSidecarPublishNameIsTheMembersAlone(t *testing.T) {
 	})
 }
 
+// Where a page's script would read it, the address that opens a name for whoever has it is in no snapshot, and is
+// answered for an open name of this member's alone.
+func TestSidecarPublishNameKeepsALinkApart(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		computer := newTestPublishNameComputer()
+		nameOf := func(key string, audience string, state string) *sidecar.TlsName {
+			host := key + ".home.ur.network"
+			return &sidecar.TlsName{Key: key, Name: key, Host: host, Url: "https://" + host, Port: 5173, Audience: audience, State: state}
+		}
+		link := nameOf("link", SidecarBridgeAudienceLink, sidecar.TlsNameOpen)
+		link.Link = link.Url + "/.well-known/ur/link?t=1"
+		computer.names = []*sidecar.TlsName{
+			link,
+			nameOf("unmade", SidecarBridgeAudienceLink, sidecar.TlsNameOpen),
+			nameOf("newer", "of a newer ur", sidecar.TlsNameOpen),
+			nameOf("members", SidecarBridgeAudienceMembers, sidecar.TlsNameOpen),
+			nameOf("opening", SidecarBridgeAudienceLink, sidecar.TlsNameOpening),
+		}
+		settings := defaultSidecarPublishNameSettings()
+		settings.LinkApart = true
+		member := &sidecarTestMember{}
+		view := newSidecarPublishNameViewController(ownerCtx, computer, "", member, settings)
+		view.Start()
+		sidecarViewSettle()
+		names := view.GetSnapshot().Names
+		// whether the snapshot has the address, whether it says that there is a secret one, and what is answered for it
+		wants := []struct {
+			key      string
+			isShown  bool
+			isSecret bool
+			answered string
+			canRenew bool
+		}{
+			{"link", false, true, "https://link.home.ur.network/.well-known/ur/link?t=1", true},
+			{"unmade", false, false, "", true},
+			{"newer", false, true, "https://newer.home.ur.network", false},
+			{"members", true, false, "https://members.home.ur.network", false},
+			{"opening", false, false, "", false},
+		}
+		if names.Len() != len(wants) {
+			t.Fatalf("%d names", names.Len())
+		}
+		for i, want := range wants {
+			name := names.Get(i)
+			if name.Key != want.key || (name.Url != "") != want.isShown || name.UrlSecret != want.isSecret || name.CanNewLink != want.canRenew {
+				t.Fatalf("%s: %+v", want.key, name)
+			}
+			if link := view.nameLink(name.Key); link != want.answered {
+				t.Fatalf("%s: %q answered", name.Key, link)
+			}
+		}
+		if link := view.nameLink("other"); link != "" {
+			t.Fatalf("%q for no name", link)
+		}
+		member.gone.Store(true)
+		if link := view.nameLink("link"); link != "" {
+			t.Fatalf("%q for who signed out", link)
+		}
+	})
+}
+
 // A computer that can give none, and one that can again once it is updated.
 func TestSidecarPublishNameWhereNothingCanBePublished(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

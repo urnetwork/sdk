@@ -4583,6 +4583,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseForm()
 					case "forgetName":
 						controller.ForgetName(args.text("key"))
+					case "getNameLink":
+						return controller.GetNameLink(args.text("key")), nil
 					case "newLink":
 						controller.NewLink(args.text("key"))
 					case "openAgain":

@@ -120,7 +120,10 @@
     ]
   },
   "publishName": {
-    "unversioned": ["closeForm", "forgetName", "newLink", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"]
+    "unversioned": ["closeForm", "forgetName", "newLink", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"],
+    "frame": {
+      "getNameLink": "who has the link of a name for whoever has it opens that name, so the page never has it: the frame copies it at the person's tap"
+    }
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]

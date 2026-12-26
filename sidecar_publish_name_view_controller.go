@@ -108,6 +108,8 @@ type sidecarPublishNameSettings struct {
 	Durations []time.Duration
 	// what the sheet has chosen as it opens
 	Duration time.Duration
+	// the address of a name for whoever has it is left out of the snapshot (sidecar_publish_name_page.go)
+	LinkApart bool
 }
 
 func defaultSidecarPublishNameSettings() *sidecarPublishNameSettings {
@@ -119,6 +121,7 @@ func defaultSidecarPublishNameSettings() *sidecarPublishNameSettings {
 		TypeWait:         300 * time.Millisecond,
 		Durations:        []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour},
 		Duration:         24 * time.Hour,
+		LinkApart:        sidecarPublishNameLinkApart,
 	}
 }
 
@@ -135,7 +138,8 @@ type SidecarPublishedName struct {
 	// what opens it, for Open and Copy alone; "" unless it can be opened. Show Host
 	Url string `json:"url"`
 	// Url is the link for whoever has it, a secret: it is copied as one, and stands
-	// in no text, no log and no label
+	// in no text, no log and no label. A page's script never has it: Url is "" there,
+	// and the key origin's frame copies it (sidecar_publish_name_page.go)
 	UrlSecret bool `json:"url_secret"`
 	// NewLink makes another one, also where there is none
 	CanNewLink bool  `json:"can_new_link"`
@@ -471,6 +475,26 @@ func sidecarPublishNameUrl(host string, address string) string {
 	return address
 }
 
+// Whether whoever has the address of name may open it, which makes that a secret.
+// An audience that this version doesn't know counts as such.
+func sidecarPublishNameIsLink(name *sidecar.TlsName) bool {
+	return name.Audience == SidecarBridgeAudienceLink || !slices.Contains(sidecarPublishNameAudiences, name.Audience)
+}
+
+// The address of the open name key, "" for none.
+func (self *SidecarPublishNameViewController) nameLink(key string) string {
+	if !self.checkMember() {
+		return ""
+	}
+	state := self.current()
+	for _, name := range state.names {
+		if name.Key == key {
+			return state.nameOf(name).Url
+		}
+	}
+	return ""
+}
+
 type sidecarPublishNameAnswer struct {
 	names      []*sidecar.TlsName
 	deviceName string
@@ -575,7 +599,11 @@ func (self *SidecarPublishNameViewController) GetSnapshot() *SidecarPublishNameS
 		Names: &SidecarPublishedNameList{}, Form: self.settings.formOf(state.sheet),
 	}
 	for _, name := range state.names {
-		snapshot.Names.Add(state.nameOf(name))
+		shown := state.nameOf(name)
+		if self.settings.LinkApart && shown.Url != "" && sidecarPublishNameIsLink(name) {
+			shown.Url, shown.UrlSecret = "", true
+		}
+		snapshot.Names.Add(shown)
 	}
 	return snapshot
 }
