@@ -1861,6 +1861,8 @@ func (self *LocalState) logoutWithLock() error {
 // every build and the mobile builds carry no connect/extender.
 const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 
+const sidecarLeftFileName = ".sidecar_left"
+
 // What a sign-out keeps of a space's local state: all of the extender state
 // (owner, 2026-10-05: a sign-out leaves extender state alone, including what
 // was entered under the old account; local accounts on a device are trusted to

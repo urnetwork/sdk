@@ -26,8 +26,6 @@ const (
 	sidecarControlMethodLeftErase = "daemon.left.erase"
 )
 
-const sidecarLeftFileName = ".sidecar_left"
-
 // daemon.left's reply.
 type sidecarControlLeft struct {
 	AppStarted       bool  `json:"app_started"`
