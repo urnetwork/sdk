@@ -648,14 +648,27 @@ func (self *DeviceLocal) SetReliabilitySettings(reliabilitySettings *Reliability
 // behavior. This is the "put it back" the menu needs so an experiment can
 // always be undone. Clears the device-held copy too, so the override is not
 // re-applied to the next multi client.
+//
+// The routing tier is a setting, not part of the experiment, and one set since
+// the window was built lives only in the override (SetRoutingTier). It is put
+// back alone.
 func (self *DeviceLocal) ResetReliabilitySettings() {
+	var routingTier int
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.reliabilitySettings = nil
+		routingTier = self.routingTier
 	}()
 	if multi, ok := self.multiClient(); ok {
 		multi.SetReliabilitySettings(nil)
+	}
+	if effective := self.GetReliabilitySettings(); effective != nil {
+		withTier := *effective
+		applyRoutingTierToReliabilitySettings(&withTier, routingTier)
+		if withTier != *effective {
+			self.SetReliabilitySettings(&withTier)
+		}
 	}
 }
 

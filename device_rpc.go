@@ -1004,6 +1004,13 @@ func newDeviceRemoteWithOverrides(
 	// device's own copy of the space, and handed to it again whenever the app
 	// changes them (device_remote_ingress_dns.go)
 	deviceRemote.queueIngressDns()
+	// a reset of the reliability override: a device process that outlives the
+	// app keeps the one an earlier app set, and this app neither set it nor
+	// shows it. An override set from here on replaces the reset. Not queued
+	// for a hosted device, whose host sets its own.
+	if !settings.DisableHostedIncompatible {
+		deviceRemote.state.ReliabilitySettings.Set(nil)
+	}
 
 	deviceRemote.viewControllerManager = *newViewControllerManager(ctx, deviceRemote)
 
@@ -7745,7 +7752,8 @@ func (self *DeviceRemote) GetReliabilitySettings() *ReliabilitySettings {
 // nothing persists it across an extension restart -- so unlike the other
 // setters it stays queued in the sync state even after a successful call and
 // is re-applied by every sync (rpc reconnect or extension restart), until
-// `ResetReliabilitySettings` clears it.
+// `ResetReliabilitySettings` clears it. It lasts as long as this remote: the
+// next one starts by clearing it.
 func (self *DeviceRemote) SetReliabilitySettings(reliabilitySettings *ReliabilitySettings) {
 	if self.hostedIncompatibleGuarded("SetReliabilitySettings") {
 		return
