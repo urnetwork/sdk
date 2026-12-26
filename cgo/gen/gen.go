@@ -400,6 +400,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetupViewController":      true,
 	"SidecarCloudUnfinishedViewController": true,
 	"SidecarConnectionsViewController":     true,
+	"SidecarCalendarsViewController":       true,
 	"SidecarDisclosuresViewController":     true,
 	"SidecarGitViewController":             true,
 	"SidecarKeptViewController":            true,
