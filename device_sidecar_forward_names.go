@@ -2,8 +2,9 @@
 
 // The VPN component's side of the private names' hand-over (device_sidecar_channel_names.go; §12.9): a forwarding role
 // keeps the zones in its sealed store beside its setup, so its Forwarder starts with them after a restart while no app
-// runs, and gives a change to the Forwarder running, which compiles once for it. The role holds nothing of it in memory
-// but what the Forwarder does. Safe for concurrent use.
+// runs, and gives a change to the Forwarder running, which compiles once for it. The role's bridge reads the same zones
+// while it has no state in force, so a private name then waits on the device (BridgeSettings.WaitingNameZones). The role
+// and its Forwarder share one copy. Safe for concurrent use.
 
 package sdk
 
@@ -14,6 +15,7 @@ import (
 	"io"
 
 	"github.com/urnetwork/sidecar"
+	sidecardevice "github.com/urnetwork/sidecar/device"
 )
 
 // What the sealed store keeps of a hand-over.
@@ -80,21 +82,24 @@ func (self *deviceLocalForwarding) takeNameZones(names *DeviceRemoteForwardingNa
 		})
 	}
 	// a store that failed holds back no name: the error has the app hand them again
+	held := taken.bridgeNameZones()
+	self.heldNameZones.Store(held)
 	if forwarder := self.currentForwarder(); forwarder != nil {
-		forwarder.SetNameZones(taken.bridgeNameZones())
+		forwarder.SetNameZones(held)
 	}
 	return err
 }
 
-// The zones kept, for a Forwarder that starts: nil for none, and for a record that does not read, which the app's next
-// start replaces.
-func (self *deviceLocalForwarding) keptNameZones() *sidecar.BridgeNameZones {
-	self.stateLock.Lock()
-	sealed := self.sealed
-	self.stateLock.Unlock()
-	if sealed == nil {
-		return nil
+// The zones a private name waits under while the role's bridge has no state in force (BridgeSettings.WaitingNameZones).
+func (self *deviceLocalForwarding) waitingNameZones() []string {
+	if held := self.heldNameZones.Load(); held != nil {
+		return held.Zones
 	}
+	return nil
+}
+
+// The zones sealed keeps: nil for none, and for a record that does not read, which the app's next start replaces.
+func (self *deviceLocalForwarding) keptNameZones(sealed sidecardevice.PostureStore) *sidecar.BridgeNameZones {
 	keptBytes, err := deviceForwardReadRecord(sealed, deviceForwardNameZonesName)
 	kept := &deviceForwardNameZones{}
 	if err == nil && keptBytes != nil {

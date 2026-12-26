@@ -7,12 +7,15 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/urnetwork/connect"
 
@@ -114,6 +117,117 @@ func TestForwardNameZonesReachTheForwarderAndOutliveARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("once the zone publishes nothing", both, nil)
+}
+
+// On a phone whose component has the zones and no state yet, a private name is told to ask again through the mux the phone
+// builds; so it is after a restart with no app, before anything was handed over again. Before the first hand-over nothing
+// waits, and a name outside the zones never does.
+func TestForwardPrivateNameWaitsForTheStateOnTheDevice(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	device := forward.device(t, nil)
+	networkId := forward.role.vectors.networkId()
+	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, device, networkId)
+	const name = "laptop." + testingNameZone
+	waits := func(device *DeviceLocal, name string) bool {
+		t.Helper()
+		device.stateLock.Lock()
+		zone := device.bridgeZone
+		device.stateLock.Unlock()
+		waitingZone, ok := zone.(connect.WaitingLocalZone)
+		if !ok {
+			t.Fatal("the pending component holds no zone that can wait")
+		}
+		_, _, owned, waits := waitingZone.AnswerOrWait(name, 1)
+		if owned {
+			t.Fatal("a name is owned with no state")
+		}
+		return waits
+	}
+	if waits(device, name) {
+		t.Error("a name waits before the zones were handed over")
+	}
+	if err := device.forwardingNameZones(&DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: []string{testingNameZone}}); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(device *DeviceLocal, id uint16) {
+		t.Helper()
+		device.SetUpgradeMuxSettings(testingDnsOwnerSettings())
+		device.SetConnectLocation(testingStoredLocation("private-names"))
+		capture := newTestingTunCapture(t, device)
+		addresses := device.TunnelDnsAddressesIpv4()
+		if addresses == nil || addresses.Len() == 0 {
+			t.Fatal("CONTROL FAILED: the mux advertises no DNS address")
+		}
+		query := testingDeviceRoleDnsQuery(t, netip.MustParseAddr(addresses.Get(0)), id, name)
+		if !device.SendPacket(query, int32(len(query))) {
+			t.Fatal("the mux did not claim the query")
+		}
+		if reply := capture.dnsReply(t, id); reply.rcode != dnsmessage.RCodeServerFailure || len(reply.answers) != 0 {
+			t.Errorf("the name was answered %v, %v", reply.rcode, reply.answers)
+		}
+		if waits(device, "laptop.elsewhere.example") {
+			t.Error("a name outside the zones waits")
+		}
+	}
+	ask(device, 4301)
+	testingJoinDeviceRole(t, device)
+	ask(forward.device(t, nil), 4302)
+}
+
+// A role's bridge as the router's zone reads it.
+type testingZoneBridge struct {
+	deviceBridgeOwned
+	zone connect.LocalZone
+}
+
+func (self *testingZoneBridge) LocalZone() connect.LocalZone {
+	return self.zone
+}
+
+// A zone with one answer to every name.
+type testingWaitingZone struct {
+	addresses []netip.Addr
+	waits     bool
+}
+
+func (self *testingWaitingZone) Answer(host string, qtype uint16) ([]netip.Addr, uint32, bool) {
+	return self.addresses, 60, self.addresses != nil
+}
+
+func (self *testingWaitingZone) AnswerOrWait(host string, qtype uint16) ([]netip.Addr, uint32, bool, bool) {
+	return self.addresses, 60, self.addresses != nil, self.waits
+}
+
+// Over several networks a name waits where it does for any of them, and one that a network owns is answered whatever
+// another's waits for, in either order.
+func TestDeviceBridgeRouterZoneWaitsForAnyRole(t *testing.T) {
+	address := netip.MustParseAddr("100.80.1.4")
+	none := &testingZoneBridge{}
+	passing := &testingZoneBridge{zone: &testingWaitingZone{}}
+	waiting := &testingZoneBridge{zone: &testingWaitingZone{waits: true}}
+	owning := &testingZoneBridge{zone: &testingWaitingZone{addresses: []netip.Addr{address}}}
+	for name, test := range map[string]struct {
+		bridges      []*testingZoneBridge
+		owned, waits bool
+	}{
+		"nothing":            {bridges: []*testingZoneBridge{none, passing}},
+		"one waits":          {bridges: []*testingZoneBridge{waiting, passing, none}, waits: true},
+		"owned after a wait": {bridges: []*testingZoneBridge{waiting, owning}, owned: true},
+		"owned first":        {bridges: []*testingZoneBridge{owning, waiting}, owned: true},
+	} {
+		roles := []deviceBridgeRouterRole{}
+		for _, bridge := range test.bridges {
+			roles = append(roles, deviceBridgeRouterRole{networkId: connect.NewId(), bridge: bridge})
+		}
+		zone := &deviceBridgeZone{bridge: newDeviceBridgeRouter(roles)}
+		addresses, _, owned, waits := zone.AnswerOrWait("laptop."+testingNameZone, 1)
+		if owned != test.owned || waits != test.waits || owned && !slices.Equal(addresses, []netip.Addr{address}) {
+			t.Errorf("%s: answered %v, owned %v, waits %v", name, addresses, owned, waits)
+		}
+	}
 }
 
 // An extension's side of the call, recording it.

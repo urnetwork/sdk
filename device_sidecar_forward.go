@@ -302,6 +302,7 @@ func (self *deviceLocalForwardingHost) postureStore(role *deviceLocalForwarding)
 	// the role's links sign by its Forwarder and read their targets' bindings through F (device_sidecar_host.go)
 	bridgeSettings.LinkSign = role.signWindowDelegation
 	bridgeSettings.LinkTargetKey = role.targetBinding
+	bridgeSettings.WaitingNameZones = role.waitingNameZones
 	if err := role.openStore(false); err != nil {
 		self.log.Infof("[forward]%s the forwarding store stays closed: %v\n", role.networkId, err)
 		return &failedPostureStore{err: err}, &bridgeSettings
@@ -723,6 +724,8 @@ type deviceLocalForwarding struct {
 	// one hand-over of the private names' zones or one start of a Forwarder at a time (device_sidecar_forward_names.go);
 	// taken before stateLock
 	nameZonesLock sync.Mutex
+	// the zones held, read from the store as it opens and then as each hand-over brings them, nil for none
+	heldNameZones atomic.Pointer[sidecar.BridgeNameZones]
 
 	stateLock sync.Mutex
 	// the sealed store and the Forwarder's view of it, nil until the root key reads Present
@@ -784,6 +787,7 @@ func (self *deviceLocalForwarding) openStore(create bool) error {
 	}
 	self.sealed = sealed
 	self.forwarderStore = forwarderStore
+	self.heldNameZones.Store(self.keptNameZones(sealed))
 	return nil
 }
 
@@ -957,7 +961,7 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 		Store:         self.forwarderStore,
 		Keys:          self.keys,
 		Sink:          self.sink,
-		NameZones:     self.keptNameZones(),
+		NameZones:     self.heldNameZones.Load(),
 		Emit: func(event sidecar.SidecarEvent) {
 			self.forwarderEvent(event, deps.statusChanged)
 		},
