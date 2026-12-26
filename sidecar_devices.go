@@ -135,6 +135,10 @@ type SidecarDevice struct {
 	// A removal as SidecarRevokeCompromise for a loss before this time, in unix milliseconds, makes files unreadable that
 	// the device brought in; 0 where it brought in none.
 	KeepsFilesFromMillis int64 `json:"keeps_files_from_millis,omitempty"`
+	// Of a removed one whose notes and settings the person kept: they are still being saved, or they weren't kept,
+	// because another removal of it came first. The second is told for 30 days.
+	KeepSaving bool `json:"keep_saving,omitempty"`
+	NotKept    bool `json:"not_kept,omitempty"`
 }
 
 // This member's devices, this one first.

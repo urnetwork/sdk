@@ -279,6 +279,7 @@ type testTwoCallDaemon struct {
 	actId         sidecar.Id
 	// whether begin is served at all, and what it answers in place of the act
 	noBegin      bool
+	noKeep       bool
 	beginRefusal string
 	// set once finish signed
 	signed bool
@@ -298,6 +299,11 @@ func newTestTwoCallDaemon(t *testing.T, signer *testPresenceSigner, presence boo
 			return map[string]any{"plan": map[string]any{
 				"plan_id": planId, "sidecar_id": targetId, "name": "laptop", "reason": "lost", "items": []any{}, "signatures": 1, "presence": presence,
 			}}, nil, true
+		case sidecarControlMethodDevicesKeep:
+			if self.noKeep {
+				return nil, &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}, true
+			}
+			return map[string]any{"memory_ms": 30}, nil, true
 		case sidecarControlMethodDevicesRevokeBegin:
 			if self.noBegin {
 				return nil, &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}, true
@@ -322,7 +328,7 @@ func newTestTwoCallDaemon(t *testing.T, signer *testPresenceSigner, presence boo
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeCancelled}}, nil, true
 			}
 			self.signed = true
-			return map[string]any{"position": 42}, nil, true
+			return map[string]any{"position": 42, "kept": map[string]any{"memory": true, "config": true, "set_again": []string{"models.tiers"}}}, nil, true
 		case sidecarControlMethodDevicesRevoke:
 			if !request.UrConfirmed {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "confirmation required"}, true
@@ -467,11 +473,49 @@ func TestRevokeThatLosesFilesOverTheDaemon(t *testing.T) {
 	if plan.LostProjectCount != 3 || plan.LostVaultCount != 1 || plan.LostOtherCount != 2 || plan.LossId != digest || plan.KeepsFromN != 18 || plan.KeepsFromMillis != 9000 {
 		t.Fatalf("the plan: %+v", plan)
 	}
-	if refused := approvals.revoke(t.Context(), planId, nil, ""); refused.Ok || refused.Code != SidecarCodeRevokeLosesFiles {
+	if refused, _ := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{}); refused.Ok || refused.Code != SidecarCodeRevokeLosesFiles {
 		t.Fatalf("without the loss: %+v", refused)
 	}
-	if signed := approvals.revoke(t.Context(), planId, nil, plan.LossId); !signed.Ok || signed.Value != "42" {
+	if signed, _ := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{lossId: plan.LossId}); !signed.Ok || signed.Value != "42" {
 		t.Fatalf("with it: %+v", signed)
+	}
+}
+
+// The daemon says what there is to keep, the first of the two calls carries the person's answer, and the second what
+// came of it, which is told only to a person who kept it. A daemon from before that asks nothing.
+func TestRemoteRevokeKeeps(t *testing.T) {
+	for _, isKept := range []bool{true, false} {
+		daemon := newTestTwoCallDaemon(t, nil, false)
+		approvals := openTestRemoteApprovals(t, daemon.daemon.socketPath, nil)
+		plan := awaitTestRevokePlan(t, approvals, NewId(), SidecarRevokeLost, 0, 0)
+		planId := sidecar.Id(plan.PlanId.id)
+		left, err := approvals.revokeKeep(t.Context(), planId)
+		if err != nil || left == nil || left.notesAtMillis != 30 || left.settingsAtMillis != 0 {
+			t.Fatalf("what there is to keep: %+v, %v", left, err)
+		}
+		result, kept := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{isKept: isKept})
+		if !result.Ok || (kept != nil) != isKept {
+			t.Fatalf("kept %v: %+v, %+v", isKept, result, kept)
+		}
+		if isKept && (kept.id() != SidecarRevokeKeptAll || len(kept.setAgain) != 1 || kept.setAgain[0] != SidecarSettingModelsTiers) {
+			t.Errorf("what came of it: %+v", kept)
+		}
+		for _, request := range daemon.daemon.seen() {
+			if request.Method == sidecarControlMethodDevicesRevokeBegin {
+				params := &sidecarControlDevicesRevokeParams{}
+				if err := json.Unmarshal(request.Params, params); err != nil || params.Keep != isKept {
+					t.Errorf("the first call: %s, %v", request.Params, err)
+				}
+			}
+		}
+	}
+	old := newTestTwoCallDaemon(t, nil, false)
+	old.daemon.stateLock.Lock()
+	old.noKeep = true
+	old.daemon.stateLock.Unlock()
+	approvals := openTestRemoteApprovals(t, old.daemon.socketPath, nil)
+	if left, err := approvals.revokeKeep(t.Context(), sidecar.NewId()); left != nil || err != nil {
+		t.Errorf("an old daemon: %+v, %v", left, err)
 	}
 }
 

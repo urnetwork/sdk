@@ -604,7 +604,10 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 }
 
 func pageApprovalRefusal(id string, err error) *Reply {
+	var revokeError *sidecar.DeviceRevokeError
 	switch {
+	case errors.As(err, &revokeError) && revokeError.Code == sidecar.DeviceRevokeCodeLosesFiles:
+		return refusalReply(id, CodeLosesFiles)
 	case errors.Is(err, sidecar.ErrSidecarApprovalUnknown), errors.Is(err, sidecar.ErrPagePresenceSession):
 		return refusalReply(id, CodeNotFound)
 	case errors.Is(err, sidecar.ErrPagePresenceBusy), errors.Is(err, sidecar.ErrPagePresenceAnswer),

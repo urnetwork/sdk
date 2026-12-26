@@ -92,6 +92,8 @@ type sidecarRevokeOutcome struct {
 	proposalId []byte
 	// The statements are signed and kept, and a post's answer was lost: they go again with the same bytes.
 	pending bool
+	// what was kept of the device's notes and settings, nil where nothing was to be
+	kept *sidecarRevokeKept
 }
 
 // The code a refusal carries (the SidecarCode values), "" for none.
@@ -293,15 +295,6 @@ func (self *SidecarRevokePlan) setLoses(loses *sidecar.DeviceRevokeLoses) {
 	self.LossId = hex.EncodeToString(loses.Digest[:])
 	self.KeepsFromN = int64(loses.KeepsFromN)
 	self.KeepsFromMillis = sidecarMillisOf(loses.KeepsFrom)
-}
-
-// The core's choice of an app's: lossId in its bytes.
-func sidecarRevokeChoiceOf(revokeKeyIds [][]byte, lossId string) (*sidecar.DeviceRevokeChoice, error) {
-	loses, err := hex.DecodeString(lossId)
-	if err != nil {
-		return nil, errSidecarApprovalsArgument
-	}
-	return &sidecar.DeviceRevokeChoice{RevokeKeyIds: revokeKeyIds, Loses: loses}, nil
 }
 
 // What the core's revocation did, nil for none.
