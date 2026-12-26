@@ -40,6 +40,11 @@
 //	                          cosigns, and never one that does something else than the plan. A member the server denied
 //	                          already goes straight to the signature; a signature that fails answers signature_owed,
 //	                          since members still encrypt to the member's devices until one lands
+//	                          Of an Owner or Admin whose signature the team still needs it answers admins_unsigned,
+//	                          with unsigned_member_ids, too_few_admins or log_unread, and can_suspend
+//	SuspendMember(json)       {"member_id"}: POST /network/member-suspend, the member's access ended at once while they
+//	                          stay a member, with no signature
+//	RestoreMember(json)       {"member_id"}: POST /network/member-restore, the access back
 //	CreateAuthKey(json)       {"duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
 //	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
 //	                          or an MDM profile carries. pre_approved answers not_built: its bundle carries a
@@ -91,6 +96,9 @@ const sidecarTeamCodeSignatureOwed = "signature_owed"
 type sidecarTeamRouteError struct {
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// member-remove's alone, of a removal that waits
+	CanSuspend        bool  `json:"can_suspend,omitempty"`
+	UnsignedMemberIds []*Id `json:"unsigned_member_ids,omitempty"`
 }
 
 // What every answer gives the action runner.
@@ -658,6 +666,9 @@ type sidecarTeamRemoveAnswer struct {
 	Note              string `json:"note,omitempty"`
 	// What signing the MemberRevoke did; nil while it is owed.
 	Revocation *sidecarTeamRevocation `json:"revocation,omitempty"`
+	// The removal waits, nothing was done, and SuspendMember ends the access now; and whose removals come first.
+	CanSuspend        bool  `json:"can_suspend,omitempty"`
+	UnsignedMemberIds []*Id `json:"unsigned_member_ids,omitempty"`
 }
 
 // The member's removal, the person having confirmed its plan (sidecar_team_actions.go's comment).
@@ -706,6 +717,7 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 		case result.Error != nil && strings.TrimSpace(result.Error.Message) == sidecarTeamNoSuchMemberMessage:
 			answer.DeniedAlready = true
 		case result.Error != nil:
+			answer.CanSuspend, answer.UnsignedMemberIds = result.Error.CanSuspend, result.Error.UnsignedMemberIds
 			return self.answer(answer, self.routeRefusal(result.Error))
 		default:
 			answer.Denied = true
@@ -733,6 +745,61 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			return sidecarTeamJson(answer)
 		}
 		answer.Revocation = revocation
+		return self.answer(answer, nil)
+	})
+}
+
+// SuspendMember's and RestoreMember's answer.
+type sidecarTeamSuspendAnswer struct {
+	sidecarTeamRefusal
+	MemberId *Id `json:"member_id,omitempty"`
+	// The member's access is ended now.
+	Suspended bool `json:"suspended"`
+}
+
+// Ends the member's access at once, the person having confirmed it (sidecar_team_actions.go's comment). Asked again it
+// answers the same.
+func (self *SidecarTeam) SuspendMember(requestJson string) (string, error) {
+	return self.setMemberSuspended(requestJson, (*Api).teamMemberSuspend)
+}
+
+// Gives a suspended member their access back.
+func (self *SidecarTeam) RestoreMember(requestJson string) (string, error) {
+	return self.setMemberSuspended(requestJson, (*Api).teamMemberRestore)
+}
+
+func (self *SidecarTeam) setMemberSuspended(requestJson string, route func(api *Api, ctx context.Context, body []byte) ([]byte, error)) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			MemberId *Id `json:"member_id"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		answer := &sidecarTeamSuspendAnswer{}
+		if request.MemberId == nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("the request names a member_id"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		result := &struct {
+			MemberId  *Id                    `json:"member_id,omitempty"`
+			Suspended bool                   `json:"suspended"`
+			Error     *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return route(api, ctx, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		answer.MemberId, answer.Suspended = result.MemberId, result.Suspended
 		return self.answer(answer, nil)
 	})
 }

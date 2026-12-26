@@ -95,6 +95,8 @@ type Api struct {
 	selfRevokedSessionIds []connect.Id
 	// the network whose deletion this API asked for and saw confirmed
 	selfDeletedNetworkId *connect.Id
+	// has its own lock (api_sign_in_hold.go)
+	signInHold apiSignInHold
 
 	httpPostRaw            connect.HttpPostRawFunction
 	httpPostRawGeneration  uint64 // POST binding epoch, guarded by mutex
@@ -410,8 +412,13 @@ func (self *Api) setRefreshedByJwt(previousByJwt string, byJwt string, expectedG
 // persistence/UI/process policy and run after every auth lock is released.
 // The rejected session signs out, so its network credential goes with it.
 // The cause (confirmedRejectionCause, or "" for a refusal in a result) is
-// recorded only for the current credential, before the listeners run.
+// recorded only for the current credential, before the listeners run. While the
+// sign-in's rejection is held back (api_sign_in_hold.go) it answers true, and the
+// end of the hold does it.
 func (self *Api) rejectByJwt(rejectedByJwt string, cause string, expectedGeneration ...uint64) bool {
+	if self.signInHold.keeps(&self.signInHold.client, func() { self.rejectByJwt(rejectedByJwt, cause, expectedGeneration...) }) {
+		return true
+	}
 	self.authMutationLock.Lock()
 	self.mutex.Lock()
 	if self.byJwt != rejectedByJwt ||

@@ -217,6 +217,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/member-invite":       apiRouteAccessNetwork,
 	"POST /network/member-remove":       apiRouteAccessNetwork,
 	"POST /network/member-leave":        apiRouteAccessNetwork,
+	"POST /network/member-suspend":      apiRouteAccessNetwork,
+	"POST /network/member-restore":      apiRouteAccessNetwork,
 	"POST /network/idp":                 apiRouteAccessNetwork,
 	"POST /network/domain-add":          apiRouteAccessNetwork,
 	"POST /network/domain-verify":       apiRouteAccessNetwork,
@@ -239,6 +241,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// either
 	"GET /network/team-settings": apiRouteAccessNetwork,
 	"GET /account/networks":      apiRouteAccessNetwork,
+	"GET /account/removal-teams": apiRouteAccessNetwork,
 	// a person's own sign-in, which every role may send (§7.5): the invitee's,
 	// which joins it to a team from an invite, and the caller's, which buys it
 	// a credential of another network it signs in to. The server takes no
