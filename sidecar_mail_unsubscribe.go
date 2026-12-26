@@ -170,11 +170,12 @@ type sidecarControlMailUnsubscribeReply struct {
 }
 
 // See sidecarMailUnsubscribeBackend: the daemon's mail.unsubscribe, a Confirm method sent confirmed, the bound call
-// being the person's tap in the app's UI. A reply naming an approval is pending; one naming neither is none.
+// being the person's tap in the app's UI. A reply naming an approval is pending; one naming neither is none. On a session
+// of its own, as a send is, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) unsubscribe(ctx context.Context, ref sidecar.MailMessageRef) (*sidecar.MailUnsubscribeResult, error) {
 	var reply *sidecarControlMailUnsubscribeReply
 	params := &sidecarControlMailUnsubscribeParams{Network: self.network(), Id: ref.String()}
-	if err := self.remote.call(ctx, sidecarControlMethodMailUnsubscribe, params, true, &reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailUnsubscribe, params, true, &reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "unsubscribe through its daemon")
 	}
 	switch {
