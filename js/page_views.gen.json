@@ -3292,6 +3292,493 @@
       "notice_error_id"
     ]
   },
+  "cloudMachines": {
+    "params": [],
+    "actions": {
+      "cancelSignIn": {
+        "params": []
+      },
+      "cancelStart": {
+        "params": []
+      },
+      "closeMachine": {
+        "params": []
+      },
+      "delete": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "with_store",
+            "kind": "bool"
+          }
+        ]
+      },
+      "deleteRemoved": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "with_store",
+            "kind": "bool"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "forget": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "open": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openSignInPageAgain": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "resize": {
+        "params": [
+          {
+            "name": "price_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setSize": {
+        "params": [
+          {
+            "name": "size_id",
+            "kind": "text"
+          },
+          {
+            "name": "disk_gib",
+            "kind": "integer"
+          }
+        ]
+      },
+      "signInHere": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "startMachine": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "stopMachine": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "machines",
+      "machines.key",
+      "machines.cloud_id",
+      "machines.account_name",
+      "machines.region_id",
+      "machines.kind_id",
+      "machines.size_id",
+      "machines.disk_byte_count",
+      "machines.confidential_id",
+      "machines.tier_id",
+      "machines.tier_off",
+      "machines.state_id",
+      "machines.step_id",
+      "machines.reason_text",
+      "machines.sidecar_id",
+      "machines.holds_store",
+      "machines.monthly_micros",
+      "machines.error_id",
+      "machines.error_text",
+      "machines.is_unfinished",
+      "machines.is_unchecked",
+      "machines.by_device_id",
+      "machines.by_device_name",
+      "machines.by_time_millis",
+      "machines.by_device_removed",
+      "machines.console_url",
+      "unfinished_count",
+      "unchecked_count",
+      "machine",
+      "machine.key",
+      "machine.cloud_id",
+      "machine.account_name",
+      "machine.region_id",
+      "machine.kind_id",
+      "machine.size_id",
+      "machine.disk_byte_count",
+      "machine.confidential_id",
+      "machine.tier_id",
+      "machine.tier_off",
+      "machine.state_id",
+      "machine.step_id",
+      "machine.reason_text",
+      "machine.sidecar_id",
+      "machine.holds_store",
+      "machine.monthly_micros",
+      "machine.error_id",
+      "machine.error_text",
+      "machine.is_unfinished",
+      "machine.is_unchecked",
+      "machine.by_device_id",
+      "machine.by_device_name",
+      "machine.by_time_millis",
+      "machine.by_device_removed",
+      "machine.console_url",
+      "machine_key",
+      "machine_read",
+      "machine_read.state",
+      "machine_read.stale",
+      "machine_read.can_retry",
+      "machine_read.refreshing",
+      "machine_read.updated_at_millis",
+      "machine_read.error_id",
+      "machine_read.error_device_name",
+      "needs_sign_in",
+      "can_sign_in",
+      "sign_in_page_id",
+      "size_ids",
+      "size_id",
+      "disk_gib",
+      "price",
+      "price.version",
+      "price.monthly_micros",
+      "price.machine_micros",
+      "price.disk_micros",
+      "price.machine_name",
+      "price.confidential_id",
+      "price.priced_at_millis",
+      "price_read",
+      "price_read.state",
+      "price_read.stale",
+      "price_read.can_retry",
+      "price_read.refreshing",
+      "price_read.updated_at_millis",
+      "price_read.error_id",
+      "price_read.error_device_name",
+      "can_resize",
+      "can_delete_removed",
+      "needs_tiers",
+      "act_id",
+      "notice_id",
+      "notice_error_id",
+      "notice_text"
+    ]
+  },
+  "cloudSetup": {
+    "params": [
+      {
+        "name": "purpose_id",
+        "kind": "text"
+      },
+      {
+        "name": "resource_key",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "cancelCreate": {
+        "params": []
+      },
+      "cancelSignIn": {
+        "params": []
+      },
+      "chooseCloud": {
+        "params": [
+          {
+            "name": "cloud_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseKind": {
+        "params": [
+          {
+            "name": "kind_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseProject": {
+        "params": [
+          {
+            "name": "project_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseRegion": {
+        "params": [
+          {
+            "name": "region_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseSize": {
+        "params": [
+          {
+            "name": "size_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "create": {
+        "params": [
+          {
+            "name": "price_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "deleteMade": {
+        "params": []
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "next": {
+        "params": []
+      },
+      "openSignInPageAgain": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "refreshPrice": {
+        "params": []
+      },
+      "searchProjects": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDiskGib": {
+        "params": [
+          {
+            "name": "disk_gib",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setStoreOn": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "signIn": {
+        "params": []
+      },
+      "tryAgain": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "step_id",
+      "can_go_back",
+      "offers",
+      "offers.cloud_id",
+      "offers.kinds",
+      "offers.kinds.id",
+      "offers.kinds.region_ids",
+      "offers.size_ids",
+      "choice",
+      "choice.cloud_id",
+      "choice.kind_id",
+      "choice.store_on",
+      "choice.region_id",
+      "choice.size_id",
+      "choice.disk_gib",
+      "can_hold_store",
+      "can_sign_in",
+      "sign_in_page_id",
+      "account_name",
+      "projects",
+      "projects.id",
+      "projects.name",
+      "projects.billing_off",
+      "project_count",
+      "projects_in",
+      "project_search",
+      "regions",
+      "regions.id",
+      "regions.hour_nano_usd",
+      "regions.round_trip_micros",
+      "regions.preferred",
+      "regions_read",
+      "regions_read.state",
+      "regions_read.stale",
+      "regions_read.can_retry",
+      "regions_read.refreshing",
+      "regions_read.updated_at_millis",
+      "regions_read.error_id",
+      "regions_read.error_device_name",
+      "can_compare",
+      "comparing",
+      "price",
+      "price.version",
+      "price.monthly_micros",
+      "price.machine_micros",
+      "price.disk_micros",
+      "price.machine_name",
+      "price.confidential_id",
+      "price.priced_at_millis",
+      "price_read",
+      "price_read.state",
+      "price_read.stale",
+      "price_read.can_retry",
+      "price_read.refreshing",
+      "price_read.updated_at_millis",
+      "price_read.error_id",
+      "price_read.error_device_name",
+      "act_id",
+      "needs_tiers",
+      "machine",
+      "machine.key",
+      "machine.cloud_id",
+      "machine.account_name",
+      "machine.region_id",
+      "machine.kind_id",
+      "machine.size_id",
+      "machine.disk_byte_count",
+      "machine.confidential_id",
+      "machine.tier_id",
+      "machine.tier_off",
+      "machine.state_id",
+      "machine.step_id",
+      "machine.reason_text",
+      "machine.sidecar_id",
+      "machine.holds_store",
+      "machine.monthly_micros",
+      "machine.error_id",
+      "machine.error_text",
+      "machine.is_unfinished",
+      "machine.is_unchecked",
+      "machine.by_device_id",
+      "machine.by_device_name",
+      "machine.by_time_millis",
+      "machine.by_device_removed",
+      "machine.console_url",
+      "makes",
+      "makes.id",
+      "makes.state_id",
+      "waits_for_console",
+      "waits_for_approval",
+      "can_try_again",
+      "signs_in_first",
+      "notice_id",
+      "notice_error_id",
+      "notice_text"
+    ]
+  },
+  "cloudSignIn": {
+    "params": [],
+    "actions": {
+      "leave": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "cloud_id",
+      "address",
+      "expires_at_millis"
+    ]
+  },
+  "cloudUnfinished": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "machines",
+      "machines.key",
+      "machines.cloud_id",
+      "machines.account_name",
+      "machines.region_id",
+      "machines.kind_id",
+      "machines.size_id",
+      "machines.disk_byte_count",
+      "machines.confidential_id",
+      "machines.tier_id",
+      "machines.tier_off",
+      "machines.state_id",
+      "machines.step_id",
+      "machines.reason_text",
+      "machines.sidecar_id",
+      "machines.holds_store",
+      "machines.monthly_micros",
+      "machines.error_id",
+      "machines.error_text",
+      "machines.is_unfinished",
+      "machines.is_unchecked",
+      "machines.by_device_id",
+      "machines.by_device_name",
+      "machines.by_time_millis",
+      "machines.by_device_removed",
+      "machines.console_url",
+      "unfinished_count"
+    ]
+  },
   "computeBar": {
     "params": [],
     "actions": {
