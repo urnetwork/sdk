@@ -104,7 +104,8 @@ type SidecarAutoApprovalsSnapshot struct {
 	ModeId string `json:"mode_id"`
 	// the network's policy has the disclosure Automatic needs
 	AutoOffered bool `json:"auto_offered"`
-	// Automatic is turned on in an app: this device shows the setting, and can set it to ask
+	// SetMode doesn't turn Automatic on here: ur.io's key origin does, in a sheet of its own, where AutoOffered says that it
+	// can. This page shows the setting, and can set it to ask
 	AutoElsewhere bool `json:"auto_elsewhere"`
 	// the person acknowledged that disclosure at its version now
 	Acknowledged bool `json:"acknowledged"`
@@ -316,7 +317,7 @@ func (self *SidecarAutoApprovalsViewController) SetMode(modeId string) {
 			case err != nil || proposal.priorId != priorId || proposal.targetId != modeId:
 				self.readAfter(SidecarAutoApprovalsNoticeChanged)
 			case modeId == SidecarAutoApprovalAsk:
-				self.save(proposal)
+				self.save(proposal, nil)
 			default:
 				self.change(func(state *sidecarAutoApprovalsViewState) {
 					state.changingToId = ""
@@ -348,11 +349,12 @@ func (self *SidecarAutoApprovalsViewController) Save(reviewVersion int64) {
 		if state.review == nil || state.reviewVersion != reviewVersion || state.saving || !state.review.canSave() {
 			return
 		}
-		self.save(state.review)
+		self.save(state.review, nil)
 	})
 }
 
-func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprovalProposal) {
+// Saves proposal, and tells told, nil for nobody, how it went.
+func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprovalProposal, told func(err error)) {
 	self.change(func(state *sidecarAutoApprovalsViewState) {
 		state.review = nil
 		state.changingToId = proposal.targetId
@@ -361,6 +363,9 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 	sidecarViewSend(self.sidecarView, &self.saves, func(ctx context.Context) (bool, error) {
 		return true, self.source.save(ctx, proposal)
 	}, func(saved bool, err error) {
+		if told != nil {
+			told(err)
+		}
 		if err != nil {
 			self.readAfter(SidecarAutoApprovalsNoticeCheck)
 			return
