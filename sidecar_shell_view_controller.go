@@ -150,7 +150,7 @@ type SidecarShellLanding struct {
 	ScreenIds *StringList `json:"screen_ids"`
 	// where the last screen already shows, with the same ItemId, keep it rather than put a second on it
 	Once bool `json:"once"`
-	// what the last screen shows, "" for a screen that is one: the program's id
+	// what the last screen shows, "" for a screen that is one: the program's id, the approval's, or the message's
 	ItemId string `json:"item_id"`
 }
 

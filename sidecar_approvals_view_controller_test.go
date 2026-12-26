@@ -211,6 +211,68 @@ func TestSidecarApprovalsViewDecides(t *testing.T) {
 	})
 }
 
+// A notice's tap opens its approval as soon as it is read, over whatever was open, and decides nothing. One that waits no
+// more leaves the list.
+func TestSidecarApprovalsViewOpensTheApprovalOfANotice(t *testing.T) {
+	a, b := testApprovalCard("a", 1, 2, 0), testApprovalCard("b", 1, 1, 0)
+	a.detail.ApprovalId, b.detail.ApprovalId = "id-a", "id-b"
+	testApprovalsShown(t, []*sidecarApprovalCard{a}, func(t *testing.T, page *testApprovals) {
+		page.OpenApproval("id-a")
+		detail := page.settled().Detail
+		connect.AssertEqual(t, detail.Key, "a")
+		// the same notice again changes nothing of what the person reads
+		page.OpenApproval("id-a")
+		connect.AssertEqual(t, page.settled().Detail.Version, detail.Version)
+
+		// not read yet: nothing else stands open meanwhile
+		page.OpenApproval("id-b")
+		connect.AssertEqual(t, page.settled().Detail == nil, true)
+		page.source.say(func() { page.source.cards = []*sidecarApprovalCard{a, b} })
+		connect.AssertEqual(t, page.settled().Detail.Key, "b")
+		page.CloseDetail()
+		connect.AssertEqual(t, page.settled().Detail == nil, true)
+
+		// the person went on by hand before it came
+		for _, leave := range []func(){func() { page.Open("a") }, page.CloseDetail} {
+			page.source.say(func() { page.source.cards = []*sidecarApprovalCard{a} })
+			page.settled()
+			page.OpenApproval("id-b")
+			leave()
+			want := page.settled().Detail
+			page.source.say(func() { page.source.cards = []*sidecarApprovalCard{a, b} })
+			got := page.settled().Detail
+			connect.AssertEqual(t, got == nil, want == nil)
+			connect.AssertEqual(t, got == nil || got.Key == "a", true)
+		}
+		connect.AssertEqual(t, len(page.source.decided), 0)
+	})
+}
+
+// The hours chosen for one request's access are never another's, whether a touch or a notice opens the next.
+func TestSidecarApprovalsViewTheNextRequestStartsWithNoHoursChosen(t *testing.T) {
+	for _, open := range []func(page *testApprovals){
+		func(page *testApprovals) { page.Open("b") },
+		func(page *testApprovals) { page.OpenApproval("id-b") },
+	} {
+		cards := []*sidecarApprovalCard{}
+		for _, key := range []string{"a", "b"} {
+			card := testApprovalCard(key, 1, 1, 0)
+			card.detail.ApprovalId = "id-" + key
+			card.detail.Access = &SidecarApprovalAccess{}
+			cards = append(cards, card)
+		}
+		testApprovalsShown(t, cards, func(t *testing.T, page *testApprovals) {
+			page.Open("a")
+			page.SetAccessHours(page.settled().Detail.Version, 1)
+			connect.AssertEqual(t, page.settled().Detail.Access.Hours, int64(1))
+			open(page)
+			detail := page.settled().Detail
+			connect.AssertEqual(t, detail.Key, "b")
+			connect.AssertEqual(t, detail.Access.Hours, int64(0))
+		})
+	}
+}
+
 // An item that changed or left while it was read closes, and is not decided.
 func TestSidecarApprovalsViewAnItemThatChangedCloses(t *testing.T) {
 	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {

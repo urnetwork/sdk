@@ -227,7 +227,7 @@ func (self *testAlonePhone) open() {
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 				// where the app's host names a service, the test's own server stands there instead, and nowhere else
 				for service, at := range map[*string]string{
-					&settings.ApiUrl:                  self.coreUrl,
+					&settings.ApiUrl: self.coreUrl,
 					// what the broker and the zone service take a token of
 					&settings.AuthUrl:                 self.coreUrl,
 					&settings.PlatformUrl:             "wss://127.0.0.1:1",

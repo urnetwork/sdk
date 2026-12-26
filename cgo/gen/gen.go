@@ -480,6 +480,10 @@ var skipTypes = map[string]string{
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeCallback":         "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeResult":           "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeNotice":           "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeNoticeList":       "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarLeftStorage":          "what other people left on a phone (gomobile only)",
 	"SidecarLeftStorageList":      "what other people left on a phone (gomobile only)",
 	"SidecarLeftStorageCallback":  "what other people left on a phone (gomobile only)",
@@ -545,6 +549,7 @@ var skipFuncs = map[string]string{
 	// the phone apps' host of their own Sidecar, see skipTypes
 	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
 	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarWakeNoticeList":      "a phone app's host of its Sidecar (gomobile only)",
 	// a phone's own presence key, see skipTypes
 	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
 	"NewSidecarPresenceKeySigners":             "a phone's own presence key (gomobile only)",
