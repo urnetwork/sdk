@@ -20,6 +20,8 @@ const (
 	SidecarGitActRemoveHost       = "remove_host"
 	SidecarGitActAddRepository    = "add_repository"
 	SidecarGitActRemoveRepository = "remove_repository"
+	// the person's cloud computers may use a repository, or may not any more
+	SidecarGitActSetRepositoryCloud = "set_repository_cloud"
 )
 
 // What adding a host or a repository waits for (SidecarGitAsk.Id), with the
@@ -223,6 +225,8 @@ type SidecarGitRepository struct {
 	KeyKey          string `json:"key_key"`
 	KeyName         string `json:"key_name"`
 	AllowedAtMillis int64  `json:"allowed_at_millis"`
+	// agents on the person's cloud computers may use it too (SetRepositoryCloudComputers)
+	CloudComputers bool `json:"cloud_computers"`
 	// why this device can't open it as things stand here, a SidecarGitRefused*
 	// value; "" for nothing known against it. The host may still refuse the key
 	BlockedId string `json:"blocked_id"`
