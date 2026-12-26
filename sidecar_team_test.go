@@ -1793,6 +1793,14 @@ func TestSidecarTeamPlanRemoveMemberReadsTheVerifiedLog(t *testing.T) {
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeError)
 }
 
+// A core that gives no plan and no refusal is answered as it is, with no plan to put the note on.
+func TestSidecarTeamPlanRemoveMemberAnswersNoPlan(t *testing.T) {
+	team, _, _ := newTestTeamWithApi(t, newTeamTestServer(), &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	answer := teamTestAnswerOf(t)(team.PlanRemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
+	connect.AssertEqual(t, answer["ok"], true)
+	connect.AssertEqual(t, answer["plan"], nil)
+}
+
 // A switch hands on only a sign-in token of the network asked for.
 func TestSidecarTeamSwitchNetworkRefusesAnotherCredential(t *testing.T) {
 	server := newTeamTestServer()
