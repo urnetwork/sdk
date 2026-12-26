@@ -231,15 +231,15 @@ func TestMailIndexerWays(t *testing.T) {
 		{"an admin", "admin", sidecarDeskPlaceStore, false, false, false, SidecarBurnerAskSetUp, []string{SidecarMailIndexerCloud}},
 		{"an admin, once sellers have one", "admin", sidecarDeskPlaceStore, false, false, true, SidecarBurnerAskSetUp,
 			[]string{SidecarMailIndexerCloud, SidecarMailIndexerSellers}},
-		{"an admin of a network with its own storage, once sellers have one", "admin", sidecarDeskPlaceStore, false, true, true,
-			SidecarBurnerAskSetUp, []string{SidecarMailIndexerCloud}},
+		// a computer in a cloud would receive none of these networks' mail
+		{"an admin of a network with its own storage", "admin", sidecarDeskPlaceStore, false, true, true, SidecarBurnerAskSetUp, []string{}},
 		{"an owner whose files can't move yet", "owner", sidecarDeskPlaceStore, false, true, true, SidecarBurnerAskSetUp,
-			[]string{SidecarMailIndexerCloud, SidecarMailIndexerMove}},
+			[]string{SidecarMailIndexerMove}},
 		{"a member", "member", sidecarDeskPlaceStore, false, false, true, SidecarBurnerAskAdmin, []string{}},
 		{"an owner with a computer", "owner", sidecarDeskPlacePaired, true, true, true, SidecarBurnerAskSetUp,
 			[]string{SidecarMailIndexerComputer, SidecarMailIndexerCloud, SidecarMailIndexerMove}},
 		{"an owner not paired", "owner", sidecarDeskPlaceElsewhere, false, true, true, SidecarBurnerAskSetUp,
-			[]string{SidecarMailIndexerCloud, SidecarMailIndexerPair, SidecarMailIndexerMove}},
+			[]string{SidecarMailIndexerPair, SidecarMailIndexerMove}},
 		{"a member not paired", "member", sidecarDeskPlaceElsewhere, false, true, false, SidecarBurnerAskAdmin, []string{SidecarMailIndexerPair}},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {

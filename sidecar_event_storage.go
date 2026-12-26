@@ -104,7 +104,6 @@ type sidecarControlEventStorage struct {
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
 	Apart           string `json:"apart,omitempty"`
-	Conflicts       int64  `json:"conflicts,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -152,6 +151,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
-		ConflictCount:      self.Conflicts,
+		// the same count as UnsentCount, by the name that the other page's controller reads
+		ConflictCount: int64(self.Conflicts),
 	}
 }

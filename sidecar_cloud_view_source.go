@@ -130,6 +130,7 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 		return nil, err
 	}
 	reading := &sidecarCloudSetupReading{unhosted: true}
+	takesStore := false
 	for _, offer := range offers {
 		if offer == nil {
 			return nil, errSidecarCloudListed
@@ -137,15 +138,17 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 		reading.listed = append(reading.listed, sidecarCloudListed{
 			cloudId: offer.Cloud, kindIds: offer.Kinds, kindRegionIds: offer.KindRegions, sizeIds: offer.Shapes, signsIn: offer.SignIn,
 		})
+		takesStore = takesStore || offer.Store
 	}
-	// a store that does not say who holds it is given no other holder
+	// a store that does not say who holds it is given no other holder, nor is one whose files can't move there: the core says
+	// so with the clouds (sidecar.CloudOffer.Store), and one that doesn't know the question says no
 	status := self.owner.cloudStoreStatus(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if status != nil {
 		reading.unhosted = status.Mode != SidecarStorageStoreHosted
-		reading.canHoldStore = status.Mode == SidecarStorageStoreIsland
+		reading.canHoldStore = takesStore && status.Mode == SidecarStorageStoreIsland
 		reading.storeByteCount = status.StoreByteCount
 	}
 	return reading, nil

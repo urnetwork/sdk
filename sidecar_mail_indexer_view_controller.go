@@ -916,7 +916,11 @@ func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) 
 		if self.storeAllowed {
 			ids = append(ids, SidecarMailIndexerComputer)
 		}
-		ids = append(ids, SidecarMailIndexerCloud)
+		if !community || self.storeAllowed {
+			// where the devices keep the storage, only the computer that holds it receives mail, and none in a cloud can
+			// before files can move there (owner decision 1481)
+			ids = append(ids, SidecarMailIndexerCloud)
+		}
 		if !community && self.sellersOffered {
 			// no seller has a disk that outlives the enclave, which a store needs
 			ids = append(ids, SidecarMailIndexerSellers)
