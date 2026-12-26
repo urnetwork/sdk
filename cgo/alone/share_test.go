@@ -177,7 +177,7 @@ func (self *App) ActOnShare(side string, act string, answer bool) {
 		return key != ""
 	})
 	page.Act("Ask", key, act)
-	asks := page.Await("the question", func(page Snapshot) bool { return page.Text("review.act_id") == act })
+	asks := page.Await("the question", func(page Snapshot) bool { return page.Text("review.act_id") == act && !page.Bool("review.is_reading") })
 	if act == "turn_on" && (asks.Text("review.lifetime_id") != "week" || len(asks.List("review.share.targets")) == 0 || asks.Text("review.share.check_number") == "") {
 		self.t.Errorf("%s doesn't say for how long, what and with which number: %s", self.Name, asks)
 	}

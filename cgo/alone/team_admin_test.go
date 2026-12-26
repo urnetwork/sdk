@@ -196,16 +196,16 @@ func (self *App) CloseTeam(team string) {
 		self.t.Fatalf("%s doesn't close the Team: %s", self.Name, end)
 	}
 	if self.Name != "browser" {
-		self.awaitLeft("team_deleted")
+		self.awaitTeamEnd()
 	}
 }
 
-// The sdk tells the app which Team is over for this person, and the app ends its sign-in there.
-func (self *App) awaitLeft(told string) {
+// The sdk tells the app that the Team is over for this person, and the app ends its sign-in there.
+func (self *App) awaitTeamEnd() {
 	self.t.Helper()
-	left := ""
-	if err := json.Unmarshal(self.must(&request{Op: told}), &left); err != nil || left != self.NetworkId {
-		self.t.Fatalf("%s hears of the end of %q, not of %s (%v)", self.Name, left, self.NetworkId, err)
+	ended := ""
+	if err := json.Unmarshal(self.must(&request{Op: "team_ended"}), &ended); err != nil || ended != self.NetworkId {
+		self.t.Fatalf("%s hears of the end of %q, not of %s (%v)", self.Name, ended, self.NetworkId, err)
 	}
 }
 

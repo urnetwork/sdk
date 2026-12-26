@@ -210,6 +210,9 @@ var sdkNames = []string{
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
 	"SidecarComputeGuestNo", "SidecarTeamPlanViewController", "StringList",
+	// the end of a Team, and the API keys (account.go names each app's file)
+	"CreateApiKeyArgs", "CreateApiKeyResult", "DeleteApiKeyArgs", "DeleteApiKeyResult", "Id", "ListApiKeysResult",
+	"SidecarTeamDeletedListener", "SidecarTeamLeftListener",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.

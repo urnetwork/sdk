@@ -6,6 +6,8 @@ package alone
 // open elsewhere is ended.
 
 import (
+	"encoding/json"
+	"net/http"
 	"slices"
 	"strings"
 )
@@ -130,4 +132,67 @@ func (self *App) AwaitSignedOut() {
 	self.awaitStanding("to be signed out", func(standing Snapshot) bool {
 		return standing.Bool("signed_out") || standing.Text("reason") == "signed_out" || standing.Text("sign_in_act_id") == "sign_in_again"
 	})
+}
+
+// Makes an API key: the key, which is shown this once, and what it is known by from then on.
+func (self *App) MakeApiKey(name string) (key string, id string) {
+	self.t.Helper()
+	self.requireKeysPage()
+	made := struct {
+		Id     string    `json:"id"`
+		ApiKey string    `json:"api_key"`
+		Error  *struct{} `json:"error"`
+	}{}
+	if err := json.Unmarshal(self.must(&request{Op: "create_api_key", Args: []any{name}}), &made); err != nil || made.ApiKey == "" || made.Error != nil {
+		self.t.Fatalf("%s makes no API key (%v)", self.Name, err)
+	}
+	return made.ApiKey, made.Id
+}
+
+func (self *App) requireKeysPage() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.t.Fatal("ur names ur.io's page for API keys and does nothing itself (ur account)")
+	}
+}
+
+// The API keys as the app lists them, by their names, and all that it holds of them.
+func (self *App) apiKeys() (names []string, whole string) {
+	self.t.Helper()
+	listed := struct {
+		ApiKeys []struct {
+			Name string `json:"name"`
+		} `json:"api_keys"`
+	}{}
+	read := self.must(&request{Op: "api_keys"})
+	if err := json.Unmarshal(read, &listed); err != nil {
+		self.t.Fatal(err)
+	}
+	for _, key := range listed.ApiKeys {
+		names = append(names, key.Name)
+	}
+	return names, string(read)
+}
+
+func (self *App) EndApiKey(id string) {
+	self.t.Helper()
+	self.must(&request{Op: "delete_api_key", Args: []any{id}})
+}
+
+// Whether a program of the person's gets in with key.
+func (self *App) keyWorks(key string) bool {
+	self.t.Helper()
+	site := self.siteClient()
+	defer site.CloseIdleConnections()
+	request, err := http.NewRequestWithContext(self.t.Context(), http.MethodGet, self.world.ApiUrl+"/network/clients", nil)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+key)
+	response, err := site.Do(request)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	return response.StatusCode == http.StatusOK
 }

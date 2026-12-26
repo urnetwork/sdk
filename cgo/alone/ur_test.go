@@ -282,8 +282,8 @@ func (self *App) connectUr(credential string) {
 	self.Ur("connect", "--token-file="+path)
 }
 
-// One call of our site's own, with the person's sign-in there.
-func (self *App) site(path string, credential string, args any, result any) {
+// Reaches our server as a browser or a program of the person's does.
+func (self *App) siteClient() *http.Client {
 	self.t.Helper()
 	pem, err := os.ReadFile(self.world.CaFile)
 	if err != nil {
@@ -293,7 +293,13 @@ func (self *App) site(path string, credential string, args any, result any) {
 	if !roots.AppendCertsFromPEM(pem) {
 		self.t.Fatal("the server's certificate can't be read")
 	}
-	site := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+}
+
+// One call of our site's own, with the person's sign-in there.
+func (self *App) site(path string, credential string, args any, result any) {
+	self.t.Helper()
+	site := self.siteClient()
 	defer site.CloseIdleConnections()
 	body, err := json.Marshal(args)
 	if err != nil {

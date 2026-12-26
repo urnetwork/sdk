@@ -698,7 +698,7 @@ func (self *App) LeaveTeam(team string, answer bool) (refused string) {
 	if end.Text("state_id") != "done" {
 		return end.Text("state_id") + ": " + end.Text("error_id")
 	}
-	self.awaitLeft("team_left")
+	self.awaitTeamEnd()
 	return ""
 }
 
