@@ -41,6 +41,18 @@ func (self *App) file(name string, content []byte) string {
 	return path
 }
 
+// What the app names a file by that the person picked: its path, and in the browser what the page's Worker calls it.
+func (self *App) handOver(path string) (name string) {
+	self.t.Helper()
+	if self.Name != "browser" {
+		return path
+	}
+	if err := json.Unmarshal(self.must(&request{Op: "put_file", Args: []any{path}}), &name); err != nil {
+		self.t.Fatal(err)
+	}
+	return name
+}
+
 func contentIs(page Snapshot) bool { return page.Text("read.state") == "content" }
 
 // Mail finds what it works on some time after the app's start, half a minute at most. Until then a button does nothing and the page
@@ -319,6 +331,16 @@ func (self *App) SaveFile(id string, name string) []byte {
 		page.Act("ShowMessage", id)
 		shown := page.Await("its file", func(page Snapshot) bool { return len(page.List("files")) == 1 })
 		file := shown.List("files")[0]
+		if self.Name == "browser" {
+			page.Act("SaveFile", id, int(file.Number("number")))
+			saved := page.Await("the file to save", func(page Snapshot) bool { return page.Text("saved_file.path") != "" })
+			self.must(&request{Op: "take_file", Args: []any{saved.Text("saved_file.path"), path}})
+			content, err := os.ReadFile(path)
+			if err != nil {
+				self.t.Fatal(err)
+			}
+			return content
+		}
 		copied := struct {
 			Name    string `json:"name"`
 			Path    string `json:"path"`
@@ -399,13 +421,16 @@ func (self *App) writeMail(draft *draft, sendWhenApproved bool) *View {
 func (self *App) attach(page *View, path string) {
 	self.t.Helper()
 	name := filepath.Base(path)
+	row := ""
 	switch self.Name {
+	case "browser":
+		page.Read("ExpectCopy", &row, name)
+		page.Act("AttachExpected", row, self.handOver(path))
 	case "ios", "mac", "android":
 		content, err := os.ReadFile(path)
 		if err != nil {
 			self.t.Fatal(err)
 		}
-		row := ""
 		page.Read("ExpectCopy", &row, name)
 		page.Act("AttachExpected", row, self.file("copy-"+name, content))
 	default:
