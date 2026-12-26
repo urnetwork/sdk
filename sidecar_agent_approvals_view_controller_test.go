@@ -203,6 +203,30 @@ func TestSidecarAgentApprovalsAChangedRequestIsAnother(t *testing.T) {
 	})
 }
 
+// The run that asked ends: the request stays, says that nobody waits for it, and isn't called another one. A tap on what
+// was shown before decides nothing.
+func TestSidecarAgentApprovalsARequestNobodyWaitsForStays(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestAgentApprovals(t, ownerCtx, testAgentApprovalCard("a", "one", 1000, "to one person"))
+		shown := screen.shows("read", "a").Approvals.Get(0)
+		screen.source.set(func(source *testAgentApprovalsSource) {
+			card := testAgentApprovalCard("a", "one", 1000, "to one person")
+			card.detail.Retired = true
+			source.cards = []*sidecarAgentApprovalCard{card}
+			source.answer = sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeEnded}
+		})
+		screen.source.tell()
+		now := screen.shows("read", "a").Approvals.Get(0)
+		if !now.Detail.Retired || now.Version == shown.Version || !now.Detail.CanDeny {
+			t.Fatalf("it is %+v", *now.Detail)
+		}
+		screen.Decide("a", shown.Version, "approve")
+		screen.shows("", "a")
+		screen.Decide("a", now.Version, "approve")
+		screen.shows(`approve a "to one person", read`, "a ended")
+	})
+}
+
 // A lost answer may be a decision: nothing more is sent until a read made after it says that the request still waits.
 func TestSidecarAgentApprovalsALostAnswerWaitsForARead(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

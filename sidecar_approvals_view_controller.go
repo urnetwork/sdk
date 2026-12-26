@@ -49,6 +49,8 @@ const (
 	SidecarApprovalsOutcomeUnlock = "unlock"
 	// another device or person decides it
 	SidecarApprovalsOutcomeNotHere = "not_here"
+	// the run that asked had already ended, so an approval would do nothing: nothing was done
+	SidecarApprovalsOutcomeEnded = "ended"
 	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
 	// no answer came: it may have been decided, and the list says
@@ -205,6 +207,8 @@ type SidecarApprovalRow struct {
 	EventCount int64 `json:"event_count"`
 	// this device shows it refused, and takes no approval of it
 	Refused bool `json:"refused"`
+	// a request that nobody waits for any more; see SidecarApprovalDetail
+	Retired bool `json:"retired"`
 	// this device decides it
 	CanDecide bool `json:"can_decide"`
 	// why another of the person's devices decides it; see SidecarApprovalDetail
@@ -278,6 +282,9 @@ type SidecarApprovalDetail struct {
 	Template bool  `json:"template"`
 	// why this device takes no approval of it, "" for none
 	RefusedText string `json:"refused_text"`
+	// a request that the device which asked no longer waits for, as after its run ended: said over the decisions. An
+	// approval of it does nothing, and comes back as SidecarApprovalsOutcomeEnded; a denial takes it off the list
+	Retired bool `json:"retired"`
 	// its answer needs this device's presence key, and why that can't sign: a SidecarPresenceKey* value. Another of the
 	// person's devices decides it, so this one offers nothing. "" where this one decides
 	ElsewhereId string `json:"elsewhere_id"`
@@ -462,9 +469,11 @@ type sidecarApprovalsViewState struct {
 	outcomeUnlockId   string
 }
 
-// Without what the request says of its device, which no decision is about.
+// Without what the request says of its device, which no decision is about, and whether anybody still waits for it: it
+// stays the same request.
 func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	self.ClaimedDeviceName, self.ClaimedMemberEmail, self.ClaimedMemberMine = "", "", false
+	self.Retired = false
 	if self.Meanings != nil {
 		// a recovery's sentence on whose code it was follows whose device it is said to be
 		meanings := NewSidecarApprovalNoteList()
@@ -488,6 +497,9 @@ func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprova
 	}
 	now := cards[self.open.row.Key]
 	if now != nil && reflect.DeepEqual(now.detail.unclaimed(), self.open.detail.unclaimed()) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
+		if now.detail.Retired != self.open.detail.Retired {
+			self.openVersion += 1
+		}
 		self.open = now
 		return
 	}
