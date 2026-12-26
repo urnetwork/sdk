@@ -3,8 +3,8 @@
 package sdk
 
 // A person's acts outside mail that the paired daemon goes on with after the app gave them up (DESIGN.md §5.8): a message
-// to agents and a program's run. Given up while the daemon only waits for a repo's key to reach its log, each would be asked
-// for again, and there would be two (sidecar_mail_act_wait_test.go has mail's).
+// to agents, a program's run, its import and its schedule's request. Given up while the daemon only waits for a repo's key
+// to reach its log, each would be asked for again, and there would be two (sidecar_mail_act_wait_test.go has mail's).
 
 import (
 	"errors"
@@ -36,6 +36,12 @@ func testPersonActs() []*testPersonAct {
 		}},
 		{"RunBy", sidecarControlMethodProgramRun, func(args *sidecarComputeArgs) (string, error) {
 			return newSidecarPrograms(args).RunBy(programId, "", "2126-12-26T12:00:00Z")
+		}},
+		{"Import", sidecarControlMethodProgramImport, func(args *sidecarComputeArgs) (string, error) {
+			return newSidecarPrograms(args).Import("synthetic", "{}")
+		}},
+		{"Schedule", sidecar.DaemonMethodProgramSchedule, func(args *sidecarComputeArgs) (string, error) {
+			return newSidecarPrograms(args).Schedule("synthetic")
 		}},
 	}
 }
