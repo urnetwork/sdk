@@ -15,6 +15,7 @@ import (
 // change sets the setting, after a no where the app asks about it, and holds fails while it isn't so.
 func journeySetting(t *testing.T, change func(t *testing.T, app *App), holds func(t *testing.T, app *App)) {
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		change(t, app)
@@ -56,6 +57,7 @@ func (self *App) acknowledge(id string) {
 
 // Approvals: Automatic approvals.
 func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
+	t.Parallel()
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
 			app.acknowledge("approvals:auto")
@@ -94,6 +96,7 @@ func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 
 // Privacy: a disclosure of the group "For you", which is the network's policy and not of any company.
 func TestJourneyKeepsADisclosure(t *testing.T) {
+	t.Parallel()
 	const id = "approvals:auto"
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
@@ -137,6 +140,7 @@ func (self *App) hasAcknowledged(id string) bool {
 
 // Agents: what an agent does while another is at work, and the instructions that all of them read.
 func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
+	t.Parallel()
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
 			t.Fatal("ur has no command for Agents: what to do while busy, the minutes, the first pass and the digest")
@@ -170,6 +174,7 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 const instructions = "Answer in short sentences and name the file that you changed."
 
 func TestJourneyKeepsTheAgentsInstructions(t *testing.T) {
+	t.Parallel()
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
 			// the person's editor writes the line that they typed
@@ -212,6 +217,7 @@ func TestJourneyKeepsTheAgentsInstructions(t *testing.T) {
 
 // Agents: Memory, turned off.
 func TestJourneyKeepsMemoryOff(t *testing.T) {
+	t.Parallel()
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "memory", "on")
@@ -244,7 +250,9 @@ func TestJourneyKeepsMemoryOff(t *testing.T) {
 // Devices and services: Recovery code. The one change of the group that a single device can make: a new code, which the old
 // one gives way to, and a no before it that leaves the code as it is.
 func TestJourneyMakesANewRecoveryCode(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		first := app.SetUp()
 		var second []string
@@ -288,7 +296,9 @@ var accountPages = map[string]string{"compute_balance": "ComputeSpend", "team": 
 	"storage": "Storage"}
 
 func TestJourneyOpensEverySetting(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
@@ -326,7 +336,9 @@ func TestJourneyOpensEverySetting(t *testing.T) {
 
 // A1's own list, above Settings.
 func TestJourneyOpensEveryAccountRow(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
