@@ -294,3 +294,29 @@ func TestSidecarConnectionsLeaveTakesItsOwnSession(t *testing.T) {
 		t.Fatalf("the leave sent %+v, %d sessions of its own opened and closed", calls, daemon.closed)
 	}
 }
+
+// What leaving would end, and a Leave refused with nothing done, are refused in the daemon's own words, or as the core's
+// error where the code alone names it.
+func TestSidecarConnectionsLeaveKeepsTheDaemonsWords(t *testing.T) {
+	worded := testSidecarConnectionRefusal(string(sidecar.ServiceCodeRefused))
+	worded.Refusal.Message = "the service does not answer for this account"
+	owner := &Sidecar{remote: newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodConnectionsLeavePlan: {worded, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotEnrolled)},
+		sidecar.DaemonMethodConnectionsLeave:     {worded, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeChanged)},
+	})}
+	connections := owner.Connections()
+	inProcess := &sidecar.ServiceError{Code: sidecar.ServiceCodeRefused, Message: worded.Refusal.Message}
+	if shown, err := connections.LeavePlan(); shown != "" || !errors.Is(err, inProcess) || err.Error() != inProcess.Error() {
+		t.Errorf("what leaving ends, refused: %s, %v, want %v", shown, err, inProcess)
+	}
+	if shown, err := connections.LeavePlan(); shown != "" || !errors.Is(err, sidecar.ErrSidecarNoIdentity) {
+		t.Errorf("what leaving ends on a device that is not enrolled: %s, %v", shown, err)
+	}
+	const plan = `{"connections":[]}`
+	if answer, err := connections.Leave(plan, false); answer != "" || !errors.Is(err, inProcess) || err.Error() != inProcess.Error() {
+		t.Errorf("a leave the service refuses: %s, %v, want %v", answer, err, inProcess)
+	}
+	if answer, err := connections.Leave(plan, false); answer != "" || !errors.Is(err, sidecar.ErrConnectionDisconnectChanged) {
+		t.Errorf("a leave of what changed since: %s, %v", answer, err)
+	}
+}

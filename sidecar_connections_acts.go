@@ -631,7 +631,7 @@ func (self *SidecarConnections) LeavePlan() (string, error) {
 				&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)}, false, plan); err != nil {
 				return "", err
 			} else if refusal != nil {
-				return "", &sidecarConnectionsRefusalError{code: refusal.Refusal.Code}
+				return "", sidecarConnectionsRefused(refusal)
 			}
 		} else {
 			local, err := self.local()
@@ -687,7 +687,7 @@ func (self *SidecarConnections) Leave(planJson string, anyway bool) (string, err
 		var reply any = left
 		if refusal != nil {
 			if refusal.Left == nil {
-				return "", &sidecarConnectionsRefusalError{code: refusal.Refusal.Code}
+				return "", sidecarConnectionsRefused(refusal)
 			}
 			reply = refusal
 		}
