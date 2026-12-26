@@ -197,6 +197,7 @@ func TestSidecarBridgeDeletesWhatWasShown(t *testing.T) {
 		err         error
 		deleted     bool
 		failed      bool
+		errorId     string
 		changes     int
 	}{
 		{name: "shown", incarnation: 2, deleted: true, changes: 1},
@@ -206,6 +207,10 @@ func TestSidecarBridgeDeletesWhatWasShown(t *testing.T) {
 		{name: "denied", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrSidecarGateDenied.Error()}, changes: 1},
 		{name: "denied in this process", incarnation: 2, err: sidecar.ErrSidecarGateDenied, changes: 1},
 		{name: "the passkey's prompt was closed", incarnation: 2, err: errors.Join(errSidecarPresenceRefused, nil), changes: 1},
+		{name: "the key's prompt for one that was never let in was closed", incarnation: 2, changes: 1,
+			err: fmt.Errorf("%w: %w: closed", sidecar.ErrSidecarGateDenied, sidecar.ErrSidecarActPresence)},
+		{name: "a browser without a key", incarnation: 2, failed: true, errorId: SidecarSaveNoKey, changes: 1,
+			err: fmt.Errorf("%w: %w: %w", sidecar.ErrSidecarGateDenied, sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner)},
 		{name: "still there", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrEnclaveRemovalPending.Error()}, failed: true, changes: 1},
 	} {
 		enclaves, backend := testEnclaveController(t)
@@ -214,6 +219,9 @@ func TestSidecarBridgeDeletesWhatWasShown(t *testing.T) {
 		deleted, err := acts.deleteEnclave(t.Context(), backend.id.String(), test.incarnation)
 		if deleted != test.deleted || (err != nil) != test.failed || backend.changes != test.changes {
 			t.Errorf("%s: deleted %t, %v, after %d changes", test.name, deleted, err, backend.changes)
+		}
+		if errorId, _ := sidecarComputeActErrorOf(err); test.errorId != "" && errorId != test.errorId {
+			t.Errorf("%s: the page hears %q", test.name, errorId)
 		}
 	}
 	enclaves, backend := testEnclaveController(t)

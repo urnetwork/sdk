@@ -2178,6 +2178,14 @@
           }
         ]
       },
+      "cancelDeleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelEnclave": {
         "params": []
       },
@@ -2203,11 +2211,31 @@
           }
         ]
       },
+      "confirmDeleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "confirmStopEnclave": {
         "params": [
           {
             "name": "id",
             "kind": "text"
+          }
+        ]
+      },
+      "deleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
           }
         ]
       },

@@ -884,12 +884,15 @@ var pageControllerTable = []pageControllerOpener{
 		params: nil,
 		actions: pageControllerActions{
 			{"addRule", pageControllerParams{{"id", pageControllerArgText}}},
+			{"cancelDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"cancelEnclave", nil},
 			{"cancelStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"closeEndpoints", nil},
 			{"closeEntry", nil},
 			{"closeUse", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"confirmStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"deleteEnclave", pageControllerParams{{"id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
 			{"loadEarlierDevices", nil},
 			{"loadEarlierEndpoints", nil},
 			{"loadMoreDevices", nil},
@@ -925,6 +928,8 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "addRule":
 						controller.AddRule(args.text("id"))
+					case "cancelDeleteEnclave":
+						controller.CancelDeleteEnclave(args.text("id"))
 					case "cancelEnclave":
 						controller.CancelEnclave()
 					case "cancelStopEnclave":
@@ -935,8 +940,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseEntry()
 					case "closeUse":
 						controller.CloseUse(args.integer("id"))
+					case "confirmDeleteEnclave":
+						controller.ConfirmDeleteEnclave(args.text("id"))
 					case "confirmStopEnclave":
 						controller.ConfirmStopEnclave(args.text("id"))
+					case "deleteEnclave":
+						controller.DeleteEnclave(args.text("id"), args.integer("version"))
 					case "loadEarlierDevices":
 						controller.LoadEarlierDevices()
 					case "loadEarlierEndpoints":
