@@ -8,6 +8,7 @@ package sidecarworker
 // enrollment's confirmation a digest, and an answer names its credential and client data.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -74,5 +75,22 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 	plain := newTestWorkerWorld(t, nil)
 	if reply := testReplyOf(t, plain.worker, &Request{Id: "plain", Operation: OperationPresenceStatus}); reply.Code != CodeUnknownOperation {
 		t.Fatalf("presence_status off the member page: %+v", reply)
+	}
+}
+
+// A passkey that is asked for something else already is no missing right: the page says to finish that first.
+func TestABusyPasskeyIsNoRefusal(t *testing.T) {
+	for _, one := range []struct {
+		err  error
+		code string
+	}{
+		{sidecar.ErrPagePresenceBusy, CodePresenceBusy},
+		{sidecar.ErrPagePresenceAnswer, CodeRefused},
+		{sidecar.ErrSidecarApprovalNotEligible, CodeRefused},
+		{sidecar.ErrSidecarApprovalUnknown, CodeNotFound},
+	} {
+		if reply := pageApprovalRefusal("a", fmt.Errorf("deciding: %w", one.err)); reply.Ok || reply.Code != one.code {
+			t.Errorf("%v answers %+v", one.err, reply)
+		}
 	}
 }
