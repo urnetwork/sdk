@@ -19,7 +19,8 @@ import (
 // it.
 type sidecarComputeViewCoreSource struct {
 	*sidecarComputePlansCoreSource
-	// the credits, which the person's own sign-in reads and no device is needed for
+	// the credits, which the person's own sign-in reads and gives back, and no
+	// device is needed for
 	added *sidecarComputePlansApiSource
 }
 
@@ -36,6 +37,13 @@ func (self *sidecarComputeViewCoreSource) credits(ctx context.Context, cursor st
 		return nil, errSidecarComputeNoDevice
 	}
 	return self.added.credits(ctx, cursor)
+}
+
+func (self *sidecarComputeViewCoreSource) refund(ctx context.Context, key string, amountNanoUsd int64) (int64, error) {
+	if self.added == nil {
+		return 0, &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
+	}
+	return self.added.refund(ctx, key, amountNanoUsd)
 }
 
 func (self *sidecarComputeViewCoreSource) account(ctx context.Context) (*sidecarComputeAccount, error) {

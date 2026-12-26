@@ -9,7 +9,9 @@ package sdk
 // is the month to go on with (sidecar_compute_pages.go).
 //
 // A row says how it was added and never with what: the service keeps the card,
-// the order and the store's id to itself.
+// the order and the store's id to itself. It says who would give the rest back:
+// the card it was paid with, which the page asks (sidecar_compute_refund.go), or
+// the store, which the person asks there.
 
 import (
 	"context"
@@ -63,6 +65,13 @@ type SidecarComputeCreditRow struct {
 	EndedMillis     int64 `json:"ended_millis"`
 	ExpiredNanoUsd  int64 `json:"expired_nano_usd"`
 	RefundedNanoUsd int64 `json:"refunded_nano_usd"`
+	// who gives the rest of it back (SidecarComputeRefundBy*), "" for nobody
+	RefundBy string `json:"refund_by"`
+	// what the card would get back now, for one who may ask for it, and until when
+	// that can be asked for. Less than what is left where some of it is in use or
+	// set aside. 0 where RefundBy is not the card
+	RefundableNanoUsd int64 `json:"refundable_nano_usd"`
+	RefundUntilMillis int64 `json:"refund_until_millis"`
 }
 
 func (self *SidecarComputeCreditRow) rowKey() string {
@@ -94,6 +103,7 @@ type sidecarComputeCreditsAnswer struct {
 type sidecarComputeLotAnswer struct {
 	LotId            string `json:"lot_id"`
 	Kind             int    `json:"kind"`
+	Market           int    `json:"market"`
 	AmountNanoUsd    *int64 `json:"amount_nano_usd"`
 	RemainingNanoUsd int64  `json:"remaining_nano_usd"`
 	CreateTimeMs     int64  `json:"create_time_ms"`
@@ -101,6 +111,10 @@ type sidecarComputeLotAnswer struct {
 	ReversedTimeMs   int64  `json:"reversed_time_ms"`
 	LapsedNanoUsd    int64  `json:"lapsed_nano_usd"`
 	RefundedNanoUsd  int64  `json:"refunded_nano_usd"`
+	// absent where nothing can go back to a card, for one who may not ask for it,
+	// and from a service of before
+	RefundableNanoUsd int64 `json:"refundable_nano_usd"`
+	RefundUntilMs     int64 `json:"refund_until_ms"`
 }
 
 // The service's numbers for how a credit was added.
@@ -116,7 +130,7 @@ var sidecarComputeCreditKinds = map[int]string{
 func (self *sidecarComputeLotAnswer) row(now time.Time) *SidecarComputeCreditRow {
 	kind, known := sidecarComputeCreditKinds[self.Kind]
 	if !known || self.LotId == "" || self.AmountNanoUsd == nil || *self.AmountNanoUsd < 0 || self.CreateTimeMs <= 0 ||
-		self.RemainingNanoUsd < 0 || self.LapsedNanoUsd < 0 || self.RefundedNanoUsd < 0 {
+		self.RemainingNanoUsd < 0 || self.LapsedNanoUsd < 0 || self.RefundedNanoUsd < 0 || self.RefundableNanoUsd < 0 {
 		return nil
 	}
 	row := &SidecarComputeCreditRow{
@@ -140,6 +154,13 @@ func (self *sidecarComputeLotAnswer) row(now time.Time) *SidecarComputeCreditRow
 		row.State = SidecarComputeCreditRefunded
 	case self.RemainingNanoUsd == 0:
 		row.State = SidecarComputeCreditUsed
+	}
+	switch {
+	case row.LeftNanoUsd == 0:
+	case 0 < self.RefundableNanoUsd && now.UnixMilli() < self.RefundUntilMs:
+		row.RefundBy, row.RefundableNanoUsd, row.RefundUntilMillis = SidecarComputeRefundByCard, self.RefundableNanoUsd, self.RefundUntilMs
+	case now.Before(time.UnixMilli(self.CreateTimeMs).Add(sidecarComputeStoreRefundWindow)):
+		row.RefundBy = sidecarComputeRefundStores[self.Market]
 	}
 	return row
 }

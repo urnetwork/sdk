@@ -77,7 +77,7 @@ func TestSidecarComputeCreditsOverTheApi(t *testing.T) {
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, answer.nextCursor, "2026-01")
 	connect.AssertEqual(t, []string{answer.rows[0].Key, answer.rows[1].Key}, []string{"b", "a"})
-	if text := string(mustJson(t, answer.rows[0])); strings.Contains(text, "synthetic") || strings.Contains(text, "market") {
+	if text := string(mustJson(t, answer.rows[0])); strings.Contains(text, "synthetic") || strings.Contains(text, "market") || strings.Contains(text, "stripe") {
 		t.Errorf("a credit says with what it was paid: %s", text)
 	}
 	func() {

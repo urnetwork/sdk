@@ -42,6 +42,12 @@ type testComputeViewSource struct {
 	// how many credits there are, twenty a page
 	creditCount int
 	creditErr   error
+	// changes a credit's row as it is read, nil for none
+	creditOf func(row *SidecarComputeCreditRow)
+	// what a refund answers, and what was asked
+	refundedNanoUsd int64
+	refundErr       error
+	refunds         []string
 
 	changed func()
 }
@@ -152,12 +158,24 @@ func (self *testComputeViewSource) credits(ctx context.Context, cursor string) (
 	answer := &sidecarComputeAnswer[SidecarComputeCreditRow]{}
 	start := max(0, end-20)
 	for i := end - 1; start <= i; i -= 1 {
-		answer.rows = append(answer.rows, testComputeCredit(i))
+		row := testComputeCredit(i)
+		if self.creditOf != nil {
+			self.creditOf(row)
+		}
+		answer.rows = append(answer.rows, row)
 	}
 	if 0 < start {
 		answer.nextCursor = strconv.Itoa(start)
 	}
 	return answer, nil
+}
+
+func (self *testComputeViewSource) refund(ctx context.Context, key string, amountNanoUsd int64) (int64, error) {
+	self.called(ctx, "refund")
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refunds = append(self.refunds, fmt.Sprintf("%s:%d", key, amountNanoUsd))
+	return self.refundedNanoUsd, self.refundErr
 }
 
 func (self *testComputeViewSource) charges(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeChargeRow], error) {

@@ -4,8 +4,8 @@ package sdk
 
 // sidecar_compute_view_controller.go -- the compute balance's page and pill
 // (DESIGN-UI T7): the balance, what is set aside, the plan, where the credits
-// went, the activity, the credits that were added, web search terms and Redeem
-// code. Buying is the plan sheets' (sidecar_compute_plans_view_controller.go):
+// went, the activity, the credits that were added and giving one back
+// (sidecar_compute_refund.go), web search terms and Redeem code. Buying is the plan sheets' (sidecar_compute_plans_view_controller.go):
 // this says only which of them to open, and always says one, whatever could not
 // be read.
 //
@@ -61,6 +61,8 @@ type sidecarComputeViewSource interface {
 	charges(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeChargeRow], error)
 	// cursor is a month, "" for this one.
 	credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error)
+	// Gives a credit back to its card, the amount or nothing: what went back.
+	refund(ctx context.Context, key string, amountNanoUsd int64) (int64, error)
 	terms(ctx context.Context) (*sidecarComputeTerms, error)
 	acceptTerms(ctx context.Context, version int64) error
 	redeem(ctx context.Context, code string) (*sidecarComputeRedemption, error)
@@ -202,6 +204,12 @@ type sidecarComputeViewState struct {
 	creditRead   sidecarRead
 	credits      sidecarWindow[SidecarComputeCreditRow]
 
+	// the credit that the question to give one back is about, nil for no question
+	refundCredit    *SidecarComputeCreditRow
+	refundState     string
+	refundErrorId   string
+	refundedNanoUsd int64
+
 	termsRead     sidecarRead
 	terms         *sidecarComputeTerms
 	acceptState   string
@@ -260,6 +268,7 @@ func newSidecarComputeViewController(ctx context.Context, source sidecarComputeV
 		member: source,
 		left: func(state *sidecarComputeViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.clearRefund()
 		},
 		start: self.start,
 		stop:  self.stop,
