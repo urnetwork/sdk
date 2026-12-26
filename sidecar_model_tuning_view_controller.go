@@ -29,10 +29,13 @@ import (
 )
 
 // Read.ErrorId for a computer whose ur is from before the tuning, and for another
-// computer of the person that is from before tuning from here.
+// computer of the person that is from before tuning from here. The last is also a
+// FailedReason: ur.io's page is from before the site's last release and has to be
+// loaded again.
 const (
 	SidecarTuningOldUr     = "old_ur"
 	SidecarTuningOldDevice = "old_device"
+	SidecarTuningOldPage   = "old_page"
 )
 
 // What the person can do (SidecarModelTuningSnapshot.Act and FailedAct).
@@ -539,6 +542,8 @@ func sidecarTuningFailure(err error) (reason string, detail string) {
 		return SidecarTuningNotAllowed, ""
 	case readError != nil && (readError.id == SidecarThreadLinkNotAnswering || readError.id == SidecarThreadLinkStopped):
 		return SidecarTuningUnreachable, ""
+	case readError != nil && readError.id == SidecarTuningOldPage:
+		return SidecarTuningOldPage, ""
 	case sidecarIsOffline(err):
 		return SidecarTuningOffline, ""
 	case errors.As(err, &refusal):
@@ -566,10 +571,22 @@ func (self *SidecarModelTuningViewController) ClearFailed() {
 	})
 }
 
-// Opens the page that sends the result of a tuning, with all that goes.
+// Whether a tuning has no result and what it measured can still be sent: a change
+// ended it, or it waits for the person after an update (the core's
+// DESIGN-COMPUTE.md, 55.9).
+func sidecarTuningIsUnfinished(shown *tuning.View) bool {
+	return 0 < shown.Runs && (shown.State == tuning.StateEnded || shown.State == tuning.StatePaused && shown.Updated)
+}
+
+// Opens the page that sends the result of a tuning, or what one without a result
+// measured (Unfinished), with all that goes.
 func (self *SidecarModelTuningViewController) OpenSend(tuningId string) {
 	self.do(func() {
-		if self.current().deviceKey != "" || !self.beginOn(SidecarTuningActSend, tuningId, tuning.StateDone) {
+		states := []tuning.State{tuning.StateDone}
+		if shown := self.current().shown; shown != nil && sidecarTuningIsUnfinished(shown) {
+			states = append(states, shown.State)
+		}
+		if self.current().deviceKey != "" || !self.beginOn(SidecarTuningActSend, tuningId, states...) {
 			return
 		}
 		self.change(func(state *sidecarModelTuningState) {
