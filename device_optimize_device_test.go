@@ -572,6 +572,72 @@ func TestOptimizeIsMadeForTheFirstWhoNeedsIt(t *testing.T) {
 	})
 }
 
+// Status reads, listeners and taps are all the first at the same moment. They
+// get the same Optimize, with one goroutine and one run.
+func TestOptimizeIsMadeOnceForAllWhoComeFirst(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, true, false)
+		device := window.device
+		const count = 4
+		listeners := [count]*testingOptimizeStatusListener{}
+		subs := [count]Sub{}
+		made := [3 * count]*deviceOptimize{}
+		start := make(chan struct{})
+		var wait sync.WaitGroup
+		for i := range made {
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				<-start
+				switch i % 3 {
+				case 0:
+					device.GetOptimizeStatus()
+				case 1:
+					listeners[i/3] = &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+					subs[i/3] = device.AddOptimizeStatusChangeListener(listeners[i/3])
+				case 2:
+					device.Optimize()
+				}
+				made[i] = device.optimize.made()
+			}()
+		}
+		synctest.Wait()
+		if device.optimize.made() != nil {
+			t.Fatal("somebody came before the first")
+		}
+		close(start)
+		wait.Wait()
+		for i, optimize := range made {
+			if optimize == nil || optimize != made[0] {
+				t.Fatalf("caller %d has %p, the first %p", i, optimize, made[0])
+			}
+		}
+		synctest.Wait()
+		// each goroutine listens to the window
+		loopCount := 0
+		for _, listener := range device.windowStatusChangeListeners.Get() {
+			if _, ok := listener.(*deviceOptimize); ok {
+				loopCount += 1
+			}
+		}
+		if loopCount != 1 {
+			t.Fatalf("%d goroutines", loopCount)
+		}
+
+		for i, listener := range listeners {
+			statuses := listener.follow(t, OptimizeStateDone)
+			if done := statuses[len(statuses)-1]; done.Result != OptimizeResultRemoved || done.RemovedCount != 1 {
+				t.Fatalf("listener %d heard %+v", i, statuses)
+			}
+			subs[i].Close()
+		}
+		time.Sleep(10 * time.Second)
+		if window.optimizeRuns() {
+			t.Fatal("it does not rest")
+		}
+	})
+}
+
 // On a hosted device that nobody follows nothing of Optimize runs. Its status
 // is right all the same, and a tap starts a run.
 func TestOptimizeRestsOnAHostedDevice(t *testing.T) {
