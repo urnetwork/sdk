@@ -205,6 +205,7 @@ func TestSidecarBridgeDeletesWhatWasShown(t *testing.T) {
 		{name: "no such one", incarnation: -1, failed: true},
 		{name: "denied", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrSidecarGateDenied.Error()}, changes: 1},
 		{name: "denied in this process", incarnation: 2, err: sidecar.ErrSidecarGateDenied, changes: 1},
+		{name: "the passkey's prompt was closed", incarnation: 2, err: errors.Join(errSidecarPresenceRefused, nil), changes: 1},
 		{name: "still there", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrEnclaveRemovalPending.Error()}, failed: true, changes: 1},
 	} {
 		enclaves, backend := testEnclaveController(t)
