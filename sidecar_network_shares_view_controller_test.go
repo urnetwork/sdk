@@ -515,7 +515,8 @@ func TestSidecarNetworkSharesSelect(t *testing.T) {
 		if snapshot.Selected == nil || snapshot.SelectedGone {
 			t.Fatalf("it is %+v", snapshot)
 		}
-		snapshot.Selected.Targets.Get(0).Name = "changed"
+		// a snapshot of its own to write to: the app here watches that none it was given changes
+		screen.GetSnapshot().Selected.Targets.Get(0).Name = "changed"
 		if name := screen.GetSnapshot().Selected.Targets.Get(0).Name; name != "Laptop" {
 			t.Fatalf("the name is %q", name)
 		}
