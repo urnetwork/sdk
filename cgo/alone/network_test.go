@@ -44,7 +44,7 @@ func (self *App) RenameNetwork(name string) (refusal string) {
 
 // Whether the person's computer lists its own ports in Bridge: a phone and a browser have none.
 func (self *App) hasPorts() bool {
-	return self.Name == "windows" || self.Name == "linux" || self.Name == "mac"
+	return self.Name == "windows" || self.Name == "linux" || self.Name == "mac" || self.ur != nil
 }
 
 // A server of the person's own on this computer, for as long as the test. Answers its port.
@@ -78,13 +78,30 @@ func (self *App) openBridge() *View {
 	return page
 }
 
+// port as ur lists it on the person's device that is whose, "this_device" or "own", nil where it doesn't. The first list asks the
+// person what a page does in Bridge.
+func (self *App) urListener(whose string, port int) (entry Snapshot) {
+	self.t.Helper()
+	self.UrAnswering([]typed{{prompt: "Not now: ", answer: "I understand", optional: true}, {prompt: "[y/N] ", answer: "y", optional: true}}, "listeners")
+	shown, list := self.Ur("listeners", "--json", "--all"), Snapshot{}
+	if err := json.Unmarshal([]byte(shown), &list); err != nil {
+		self.t.Fatalf("ur lists no ports: %v: %s", err, shown)
+	}
+	for _, device := range list.List("devices") {
+		for _, listed := range device.List("entries") {
+			if device.Text("whose") == whose && int(listed.Number("port")) == port && listed.Text("badge") != "hidden" {
+				entry = listed
+			}
+		}
+	}
+	return entry
+}
+
 // Waits until this app's Bridge lists port on the person's one other device, or doesn't.
 func (self *App) AwaitPort(port int, listed bool) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.Until("listing port "+strconv.Itoa(port), func() bool {
-			return strings.Contains(self.Ur("bridge", "devices"), strconv.Itoa(port)) == listed
-		})
+		self.Until("listing port "+strconv.Itoa(port), func() bool { return (self.urListener("own", port) != nil) == listed })
 		return
 	}
 	page := self.openBridge()
@@ -126,6 +143,12 @@ func (self *App) changePort(port int, act func(page *View, key string)) {
 
 func (self *App) LabelPort(port int, label string) {
 	self.t.Helper()
+	if self.ur != nil {
+		self.Until("listing its own port", func() bool { return self.urListener("this_device", port) != nil })
+		self.UrAnswering([]typed{urYes}, "listeners", "label", strconv.Itoa(port), label)
+		self.Until("showing the label", func() bool { return strings.Contains(self.urListener("this_device", port).Text("desc"), label) })
+		return
+	}
 	self.changePort(port, func(page *View, key string) {
 		page.Act("SetPortLabel", key, label, "")
 		page.Await("the label", func(page Snapshot) bool {
@@ -137,6 +160,17 @@ func (self *App) LabelPort(port int, label string) {
 
 func (self *App) HidePort(port int, hide bool) {
 	self.t.Helper()
+	if self.ur != nil {
+		if hide {
+			self.Ur("listeners", "hide", strconv.Itoa(port))
+			return
+		}
+		if shown, err := self.ur.enter(self.t.Context(), []typed{urNo}, "listeners", "unhide", strconv.Itoa(port)); err == nil {
+			self.t.Fatalf("ur shows a port again after a no: %s", shown)
+		}
+		self.UrAnswering([]typed{urYes}, "listeners", "unhide", strconv.Itoa(port))
+		return
+	}
 	self.changePort(port, func(page *View, key string) {
 		page.Act("SetPortHidden", key, hide)
 		page.Await("whether it is hidden", func(now Snapshot) bool {
