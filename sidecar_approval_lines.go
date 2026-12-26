@@ -391,6 +391,7 @@ const (
 	SidecarApprovalWordOtherTopic   = "other_topic"
 	SidecarApprovalWordReadByPerson = "read_by_person"
 	SidecarApprovalWordReadByTriage = "read_by_triage"
+	SidecarApprovalWordReadByOwn    = "read_by_own"
 	SidecarApprovalWordTextFile     = "text_file"
 	SidecarApprovalWordPicture      = "picture"
 	// What an enclave is for, an import's internet access beside SidecarApprovalWordInternetExits and SidecarApprovalWordInternetNone,
