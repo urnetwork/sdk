@@ -535,9 +535,9 @@ func newSidecarPublishNameSource(owner *Sidecar, member *sidecarNetworkMember, d
 	case strings.HasPrefix(deviceId, sidecarBridgeEnclaveKey("")):
 		return nil, SidecarPublishNameUnavailableEnclave
 	case here == nil || here.String() != deviceId:
-		return &sidecarPublishNameThere{held: newSidecarHarnessHeldLink(SidecarHarnessDevice+":"+deviceId, func() (*sidecarHarnessCaller, error) {
+		return newSidecarPublishNameThere(deviceId, func() (*sidecarHarnessCaller, error) {
 			return owner.harnessCaller(member.signedIn)
-		})}, ""
+		}), ""
 	case member.remote == nil:
 		return nil, SidecarPublishNameUnavailableNone
 	}
