@@ -70,6 +70,57 @@ func TestWithBuildTag(t *testing.T) {
 	}
 }
 
+// Go inlines nothing in the packages that are named, which are the page's, and goes on inlining in every other.
+func TestBuildInlinesNothingInThePagesOwnPackages(t *testing.T) {
+	list := exec.Command(goCommand(), slices.Concat([]string{"list", "-deps", "-tags=sidecar_page"}, uninlinedFlags(),
+		[]string{"-f", "{{.ImportPath}} {{.Module}}", "./cmd/sidecarwasm"})...)
+	list.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
+	list.Dir = filepath.Join("..", "..")
+	list.Stderr = os.Stderr
+	output, err := list.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range uninlinedPackages {
+		if !strings.Contains("\n"+string(output), "\n"+path+" ") {
+			t.Errorf("the page's program has no package %s", path)
+		}
+	}
+
+	directory := t.TempDir()
+	for path, content := range map[string]string{
+		"go.mod":    "module github.com/urnetwork/sdk\n\ngo 1.27\n",
+		"sdk.go":    "package sdk\n\nfunc Add(a int, b int) int { return a + b }\n\nfunc Three(a int) int { return Add(a, 3) }\n",
+		"u/main.go": "package main\n\nimport \"github.com/urnetwork/sdk\"\n\nfunc add(a int, b int) int { return a + b }\n\nfunc main() { println(add(1, 2), sdk.Three(4)) }\n",
+	} {
+		path = filepath.Join(directory, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// what the compiler says of its decisions in main
+	decisions := func(flags []string) string {
+		build := exec.Command(goCommand(), slices.Concat([]string{"build", "-gcflags=-m"}, flags, []string{"-o", os.DevNull, "./u"})...)
+		build.Dir = directory
+		build.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
+		output, err := build.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		return string(output)
+	}
+	const own, other = "inlining call to add", "inlining call to sdk.Three"
+	if text := decisions(nil); !strings.Contains(text, own) || !strings.Contains(text, other) {
+		t.Fatalf("Go inlines too little here for a test:\n%s", text)
+	}
+	if text := decisions(uninlinedFlags()); !strings.Contains(text, own) || strings.Contains(text, other) {
+		t.Errorf("the compiler inlined otherwise:\n%s", text)
+	}
+}
+
 // The tag means secp256k1's table and nothing else in what a page loads.
 func TestPointTableTagChangesNoOtherPackage(t *testing.T) {
 	files := func(tags string, main string) []string {

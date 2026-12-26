@@ -22,7 +22,8 @@ var functionsProgram = sync.OnceValues(func() ([]byte, error) {
 		return nil, err
 	}
 	modulePath := filepath.Join(filepath.Dir(overlay.path), "functions.wasm")
-	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", "-tags="+pointTableTag, "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
+	args := append(uninlinedFlags(), "-tags="+pointTableTag, "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
+	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", args...)
 	if output, err := build.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w\n%s", err, output)
 	}
@@ -345,7 +346,7 @@ func TestStackNamesABrowsersFunctions(t *testing.T) {
 func TestPackedProgramKeepsThePanicOfAWrapper(t *testing.T) {
 	for names, wanted := range map[packedNameKind]*regexp.Regexp{
 		shortNames:    regexp.MustCompile(`\nvalue method named\.Value\.Get called using nil \*Value pointer\n`),
-		numberedNames: regexp.MustCompile(`\nvalue method f\.f\.[0-9a-f]+ called using nil \*f pointer\n`),
+		numberedNames: regexp.MustCompile(`\nvalue method f\.f\.[0-9A-Za-z]+ called using nil \*f pointer\n`),
 	} {
 		if output := runTestProgram(t, packTestProgram(t, names), "wrapper", 0); !wanted.MatchString(output) {
 			t.Errorf("it printed %q", output)
@@ -564,6 +565,21 @@ func TestShortNames(t *testing.T) {
 	} {
 		if packed := packedNames(names, shortNames)[name]; packed != wanted {
 			t.Errorf("%q became %q, not %q", name, packed, wanted)
+		}
+	}
+	names["runtime.main"] = &functionName{offset: 0x18}
+	names["github.com/a/b.(*T).Get"] = &functionName{offset: 0x28, wrapper: true}
+	for name, wanted := range map[string]string{
+		"errors.New": "f.0", "runtime.main": "runtime.main", "github.com/a/errors.New": "f.2", "github.com/a/b.(*T).Get": "f.(*f).3",
+		"github.com/a/b.Run": "f.4", "github.com/a/b.Get[int]": "f.5", "github.com/a/b.Get[string]": "f.6",
+	} {
+		if packed := packedNames(names, numberedNames)[name]; packed != wanted {
+			t.Errorf("%q became %q, not %q", name, packed, wanted)
+		}
+	}
+	for number, wanted := range map[int]string{0: "0", 61: "z", 62: "10", 62*62 - 1: "zz", 62 * 62: "100", 107909: "S4T"} {
+		if digits := nameNumber(number); digits != wanted {
+			t.Errorf("%d became %q, not %q", number, digits, wanted)
 		}
 	}
 }
