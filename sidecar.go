@@ -420,6 +420,11 @@ func newSidecarLocal(
 	if _, err := local.AddComponent(local.NewDnsComponent()); err != nil {
 		return nil, fmt.Errorf("the dns component: %w", err)
 	}
+	// api's own answer of the network's names beside it, as ur daemon and ur.io's page add it: a new network knows its
+	// label before any zone was read, which a program's link and a mail address need
+	if _, err := local.AddComponent(local.NewNetworkLabelRefreshComponent(nil)); err != nil {
+		return nil, fmt.Errorf("the label refresh: %w", err)
+	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
 	// class runs the CT watch (sidecar_dns_watch.go; QD-1384); a foreground-only class leaves it to the network's daemons
 	if watch := newSidecarDnsWatchComponent(local, hostClass, options.dnsWatchSettings); watch != nil {
