@@ -287,6 +287,7 @@ func (self *sidecarComputePlansApiSource) readBalance(ctx context.Context) (*sid
 		// an answer with no amount is not a balance of nothing
 		return nil, nil, errSidecarComputeAnswer
 	}
+	self.api.tellComputeVersion(balance.Version)
 	var refusal *ComputeApiError
 	if err := self.get(ctx, "/compute/reserve", reserves); err != nil && !errors.As(err, &refusal) {
 		return nil, nil, sidecarComputeApiReadError(err)

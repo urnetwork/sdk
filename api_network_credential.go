@@ -600,6 +600,9 @@ func (self *Api) getHttpPostRawWithAdmission(admit func(context.Context) error, 
 			result, requestErr = httpPostRaw(ctx, requestUrl, requestBodyBytes, byJwt)
 		}
 		noteCantReachApiResult(requestErr)
+		if requestErr == nil {
+			self.noteBalanceNews(http.MethodPost, requestUrl)
+		}
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
 			if self.rejectNetworkCredential(target, confirmedRejectionCause(requestErr)) {
 				requestErr = errors.Join(requestErr, self.GetCredentialPersistenceError())
@@ -645,6 +648,9 @@ func (self *Api) getHttpGetRawWithAdmission(admit func(context.Context) error, e
 			result, requestErr = httpGetRaw(ctx, requestUrl, byJwt)
 		}
 		noteCantReachApiResult(requestErr)
+		if requestErr == nil {
+			self.noteBalanceNews(http.MethodGet, requestUrl)
+		}
 		if tracked && ConfirmedClientRefreshRejection(requestErr) {
 			if self.rejectNetworkCredential(target, confirmedRejectionCause(requestErr)) {
 				requestErr = errors.Join(requestErr, self.GetCredentialPersistenceError())

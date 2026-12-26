@@ -8,3 +8,8 @@ package sdk
 func newSidecarComputeViewSource(owner *Sidecar, api *Api) sidecarComputeViewSource {
 	return newSidecarComputeViewApiSource(owner.ctx, api)
 }
+
+// A page's own acts are over its Api, which tells of them by itself.
+func sidecarComputeListenMoved(owner *Sidecar, moved func()) Sub {
+	return newSub(func() {})
+}

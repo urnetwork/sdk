@@ -44,6 +44,9 @@ func (self *sidecarComputeViewCoreSource) account(ctx context.Context) (*sidecar
 	if err != nil {
 		return nil, err
 	}
+	if self.api != nil {
+		self.api.tellComputeVersion(account.version)
+	}
 	if 0 < len(account.reserves) {
 		// only for their names: without it the amounts still show
 		if enclaves, err := self.enclaves(ctx); err == nil {
@@ -247,4 +250,13 @@ type sidecarComputeViewListening struct {
 
 func (self *sidecarComputeViewListening) OnComputeChanged() {
 	self.changed()
+}
+
+// Hears of what this Sidecar's own acts did to the balance, and starts no reads.
+func sidecarComputeListenMoved(owner *Sidecar, moved func()) Sub {
+	compute := owner.Compute()
+	if compute == nil {
+		return newSub(func() {})
+	}
+	return compute.listenMoved(moved)
 }
