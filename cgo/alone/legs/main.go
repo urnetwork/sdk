@@ -31,7 +31,7 @@ type leg struct {
 }
 
 const phoneOn = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine)_other\.go$|` +
-	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_storage_engines_phone\.go$`
+	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_storage_engines_app\.go$`
 
 const phoneOff = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter|pressure)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine|settings_leg)_(linux|other)\.go$|` +
 	`^sidecar/(daemon_(client|hello|socket_unix)|evs_store_log_custody|evs_local_object_linux)\.go$|^sidecar/(goapp/tool_process\.go|goappbuilder/|goappengine/)|` +
@@ -46,7 +46,7 @@ var legs = map[string]*leg{
 		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$`,
 		off: phoneOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/sidecar_approvals_unlock_mac\.go$`,
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_storage_engines_app)\.go$`,
 		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_approvals_unlock_other\.go$|^sdk/cgo/in_app_daemon\.go$`},
 }
 

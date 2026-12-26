@@ -44,14 +44,16 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		types      bool
 		// the web app's page, where the screens' controllers read the Worker
 		page bool
-		// a phone, which holds what a desktop's daemon does otherwise
-		phone bool
+		// an app with a core of its own, which holds what ur's daemon does otherwise
+		app bool
 	}{
-		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, phone: true},
-		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true, phone: true},
-		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos"}, controller: true, types: true},
+		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, app: true},
+		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true, app: true},
+		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos"}, controller: true, types: true, app: true},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios", "ios_extension"}},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos", "ios_extension"}},
+		{os: "darwin", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, app: true},
+		{os: "darwin", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios_extension"}},
 		{os: "darwin", arch: "arm64", controller: true, types: true},
 		{os: "linux", arch: "amd64", controller: true, types: true},
 		{os: "windows", arch: "amd64", controller: true, types: true},
@@ -84,8 +86,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			case name == "sidecar_storage_repositories_source_none.go":
 				// a core without git, which none of these builds is
 				want = false
-			case name == "sidecar_storage_engines_phone.go":
-				want = leg.phone
+			case name == "sidecar_storage_engines_app.go":
+				want = leg.app
 			case strings.HasSuffix(name, "_js.go"):
 				want = leg.page
 			case slices.Contains([]string{
