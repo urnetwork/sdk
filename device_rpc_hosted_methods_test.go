@@ -213,17 +213,16 @@ func TestHostedDeviceRemoteStateFieldsAreSorted(t *testing.T) {
 
 	for _, direction := range []struct {
 		name              string
-		fieldNames        map[string]bool
+		fieldNames        []string
 		omittedFieldNames []string
 	}{
 		{name: "applied", fieldNames: hostedDeviceRemoteStateFieldNames, omittedFieldNames: testingHostedDroppedStateFieldNames},
 		{name: "told", fieldNames: hostedDeviceToldStateFieldNames, omittedFieldNames: testingHostedUntoldStateFieldNames},
 	} {
-		listedFieldNames := slices.Collect(maps.Keys(direction.fieldNames))
-		for _, fieldName := range testingNotInOneList(fieldNames, listedFieldNames, direction.omittedFieldNames) {
+		for _, fieldName := range testingNotInOneList(fieldNames, direction.fieldNames, direction.omittedFieldNames) {
 			t.Errorf("DeviceRemoteState.%s must be in one list: is it %s on a hosted device?", fieldName, direction.name)
 		}
-		for _, fieldName := range slices.Concat(listedFieldNames, direction.omittedFieldNames) {
+		for _, fieldName := range slices.Concat(direction.fieldNames, direction.omittedFieldNames) {
 			if !slices.Contains(fieldNames, fieldName) {
 				t.Errorf("%s is listed but isn't a field of DeviceRemoteState", fieldName)
 			}
