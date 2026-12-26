@@ -32,6 +32,8 @@ type SidecarStorageStatus struct {
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
 	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	// this device's store came back from an export and is still locked, so no network is started in it
+	HolderRestored     bool   `json:"holder_restored,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
 	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
 	MigrationCount     int32  `json:"migration_count,omitempty"`
@@ -80,6 +82,7 @@ type sidecarControlEventStorage struct {
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
+	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
 	Migration       string `json:"migration,omitempty"`
@@ -123,6 +126,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
 		HolderReachable:    self.HolderReachable,
+		HolderRestored:     self.HolderRestored,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,
 		MigrationCount:     int32(min(max(self.Migrations, 0), math.MaxInt32)),
