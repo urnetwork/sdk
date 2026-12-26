@@ -35,7 +35,7 @@ const (
 )
 
 // What keeps the stores of the person whose disk is instance's: the store's program.
-func applyPageStoreKeeper(connectSettings *sidecar.SidecarConnectSettings, instance string) {
+func applyPageStoreKeeper(connectSettings *sidecar.SidecarConnectSettings, _ *sidecar.SidecarStorageSettings, instance string) {
 	connectSettings.StorageKeeper = pageStoreProgram().Keeper(instance)
 }
 

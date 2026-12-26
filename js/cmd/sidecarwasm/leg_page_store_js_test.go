@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_page
+//go:build js && wasm && sidecar_page && !sidecar_page_whole
 
 // The way between the page's program and the store's (leg_page_store_js.go, js/pageworker/stream.go), over a real message
 // channel. Both ends are in this one program: a test plays worker.js and the store's program.

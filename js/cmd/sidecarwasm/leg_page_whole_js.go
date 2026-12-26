@@ -17,8 +17,8 @@ import (
 )
 
 // What keeps the stores of the person whose disk is instance's: this program, on the disk that applyPageStore gave.
-func applyPageStoreKeeper(connectSettings *sidecar.SidecarConnectSettings, _ string) {
-	connectSettings.StorageEngines = storageengines.New
+func applyPageStoreKeeper(connectSettings *sidecar.SidecarConnectSettings, storageSettings *sidecar.SidecarStorageSettings, _ string) {
+	connectSettings.StorageEngines = storageengines.New(storageSettings)
 }
 
 // Has the next start run the smaller program, once nothing of the storage or its move is left in this browser.

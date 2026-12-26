@@ -32,7 +32,7 @@ func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDe
 	}
 	storageSettings.ReserveByteCount = pageStoreReserveByteCount
 	settings.Storage = storageSettings
-	applyPageStoreKeeper(&connectSettings, instance)
+	applyPageStoreKeeper(&connectSettings, storageSettings, instance)
 }
 
 // Tells the core whether the connection costs by the byte, which a move of the storage waits for.
