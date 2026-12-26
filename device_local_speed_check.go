@@ -165,6 +165,11 @@ type deviceSpeedCheckProvider struct {
 	legacy bool
 	// failed once, waiting for its second try
 	suspect bool
+	// failed its first try, whatever the second said
+	failed bool
+	// that was a connection not answered or refused, though every ping before
+	// it came back. No longer once the second try showed anything else
+	unsupported bool
 	// its first try delivered, with a pause in it
 	paused bool
 	// its second try proved nothing: neither working nor failed
@@ -378,8 +383,7 @@ func (self *deviceSpeedCheckPass) latencyMeasured(measurement *connect.ExitMeasu
 	switch {
 	case measurement.SampleCount == 0 && self.secondTry:
 		// asked once more before it counts as no answer
-		provider.suspect = true
-		provider.state = ProviderSpeedStateWaiting
+		self.suspectWithLock(provider)
 	case measurement.SampleCount == 0:
 		provider.state = ProviderSpeedStateNoAnswer
 	case self.downloadSettings == nil:
@@ -497,6 +501,8 @@ func (self *deviceSpeedCheckPass) downloadLegacy(providerClientId connect.Id) {
 	}
 	if self.secondTry && !provider.suspect {
 		self.suspectWithLock(provider)
+		measurement := provider.measurement
+		provider.unsupported = measurement != nil && 0 < measurement.SampleCount && measurement.LostCount == 0
 		return
 	}
 	provider.state = ProviderSpeedStateDone
@@ -1005,7 +1011,7 @@ func (self *DeviceLocal) startSpeedCheckPass(options speedCheckPassOptions, done
 		measureSettings := settings.ExitMeasureSettings
 		low, ok := pass.gate.wait(ctx)
 		if !ok {
-			pass.endInconclusive(speedInconclusiveMemory)
+			pass.endInconclusive(speedInconclusiveMemory, self.log)
 			pass.finish(time.Now())
 			return
 		}
