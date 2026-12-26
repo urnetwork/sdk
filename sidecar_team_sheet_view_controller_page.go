@@ -103,8 +103,12 @@ type SidecarTeamSheetViewController struct {
 }
 
 // Opens the sheet of kindId: remove takes the person's memberId and the address that the page has of them, "" for none;
-// invite takes email, roleId and expireDays; link takes nothing. Close it with the sheet.
+// invite takes email, roleId and expireDays; link takes nothing. Close it with the sheet. nil for ur.io's page, which
+// reads no invite's link and answers no question of the sheet's.
 func (self *Sidecar) OpenTeamSheetViewController(api *Api, kindId string, memberId string, email string, roleId string, expireDays int64) *SidecarTeamSheetViewController {
+	if !self.framed {
+		return nil
+	}
 	view := &SidecarTeamSheetViewController{
 		source: newSidecarTeamViewSource(self, api), kindId: kindId, memberId: memberId, email: email,
 		ask: &sidecar.MemberInviteAsk{Email: email, Role: sidecar.TeamAccessRoleOf(roleId), ExpireDays: int(min(max(expireDays, 0), 1000))},
