@@ -36,6 +36,8 @@ type World struct {
 	PlatformUrl string `json:"platform_url"`
 	CaFile      string `json:"ca_file"`
 	ControlUrl  string `json:"control_url"`
+	// the authorities that a device's platform trusts, "" where nothing of the internet is there (world_model_test.go)
+	TrustFile string `json:"trust_file"`
 }
 
 func openWorld(t *testing.T) *World {

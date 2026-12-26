@@ -115,8 +115,12 @@ type process struct {
 
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
-	return []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
+	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
 		"XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+	if self.world.TrustFile != "" {
+		names = append(names, "SSL_CERT_FILE="+self.world.TrustFile)
+	}
+	return names
 }
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
@@ -260,18 +264,24 @@ func logEnd(path string) string {
 	return string(text[max(0, len(text)-16<<10):])
 }
 
-// The person quits the app and starts it again.
-func (self *App) Restart() {
+// The person quits the app.
+func (self *App) Quit() {
 	self.t.Helper()
 	if self.ur != nil {
 		self.ur.quit(self.t)
-	} else {
-		self.must(&request{Op: "quit"})
-		<-self.process.ended
-		if self.process.err != nil {
-			self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
-		}
+		return
 	}
+	self.must(&request{Op: "quit"})
+	<-self.process.ended
+	if self.process.err != nil {
+		self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
+	}
+}
+
+// The person quits the app and starts it again.
+func (self *App) Restart() {
+	self.t.Helper()
+	self.Quit()
 	self.start()
 }
 
