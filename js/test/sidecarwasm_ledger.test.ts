@@ -9,7 +9,7 @@ test("a tab killed between a hold and its payment leaves the hold to the next on
   const {status, output, passed} = runSidecarWasmGoTests([
     "TestKilledTabKeepsItsHold",
     "TestHoldThatDiedWithItsTabIsNotPaid",
-  ], [], "sidecar_page");
+  ], ["sidecar_testhooks"], "sidecar_page");
   for (const [name, ok] of passed) {
     assert.ok(ok, `${name} did not pass:\n${output}`);
   }

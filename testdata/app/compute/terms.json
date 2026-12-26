@@ -14,5 +14,6 @@
   ],
   "may_accept": true,
   "search_accepted": true,
-  "search_current": false
+  "search_current": false,
+  "search_open": false
 }
