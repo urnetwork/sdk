@@ -531,18 +531,40 @@
       "list": "matches"
     }
   },
+  "loginSheet": {
+    "opener": "OpenLoginSheetViewController",
+    "frame_only": "a password, a key for codes and a login's notes are shown and changed in the key origin's own sheet alone, after the passkey",
+    "left_out": {
+      "burn": "the category's own screen has it",
+      "closeAddressRotation": "the category's own screen has it",
+      "dismissTask": "the category's own screen has it",
+      "hideUses": "the category's own screen has it",
+      "loadMoreLogins": "the category's own screen has it",
+      "openAddressRotation": "the category's own screen has it",
+      "putBack": "the category's own screen has it",
+      "rotateAddress": "the category's own screen has it",
+      "searchLogins": "the category's own screen has it",
+      "setPaused": "the category's own screen has it",
+      "setStopNow": "the category's own screen has it",
+      "showUses": "the category's own screen has it",
+      "moveLogin": "the category's own screen has it",
+      "unlocked": "the passkey says so (askUnlock)"
+    },
+    "lists": {
+      "login_list": "logins",
+      "mail_list": "mail"
+    }
+  },
   "mailCategory": {
     "unversioned": [
       "burn",
       "closeAddressRotation",
-      "closeEnd",
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
       "openAddressRotation",
       "putBack",
       "refresh",
-      "reviewEnd",
       "rotateAddress",
       "searchLogins",
       "setPaused",
@@ -571,7 +593,13 @@
       "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
-      "moveLogin": "a login is changed in the app, which can show what it holds"
+      "moveLogin": "a login is changed in the app, which can show what it holds",
+      "reviewEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "endLogin": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "closeEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "canUnlock": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "askUnlock": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "drawLoginPassword": "the key origin's own sheet does it, with the passkey (loginSheet)"
     },
     "lists": {
       "login_list": "logins",
