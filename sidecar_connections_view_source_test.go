@@ -203,13 +203,29 @@ func TestSidecarConnectionReplacesOverADaemon(t *testing.T) {
 	connect.AssertEqual(t, err, errSidecarViewUnavailable)
 }
 
-// A phone's own core lists them and takes the person's word in process, with no
-// daemon.
+// A phone's own core is asked in process, with no daemon, and takes the person's word.
+// Before it has read its network's verified state it can't know what removed devices
+// held: the page says that it couldn't check, and never that there is nothing. With that
+// state it lists them (TestSidecarConnectionsListReadsAVerifiedEnrolledOwner).
 func TestSidecarConnectionReplacesInProcess(t *testing.T) {
 	source := &sidecarConnectionsCoreSource{owner: newTestEnrolledSidecar(t)}
-	replaces, err := source.replaces(t.Context())
-	connect.AssertEqual(t, err, nil)
-	connect.AssertEqual(t, len(replaces), 0)
+	if replaces, err := source.replaces(t.Context()); err == nil {
+		t.Fatalf("a core without a verified state listed %d", len(replaces))
+	}
+	view := newSidecarConnectionsViewController(t.Context(), &testShownMember{}, source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+	defer view.Close()
+	view.Start()
+	snapshot := view.GetSnapshot()
+	for ends := time.Now().Add(testSidecarTimeout); snapshot.ReplacesRead.State == SidecarReadLoading; snapshot = view.GetSnapshot() {
+		if time.Now().After(ends) {
+			t.Fatal("the page never said that it couldn't check")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if snapshot.ReplacesRead.State != SidecarReadFailed || !snapshot.ReplacesRead.CanRetry || snapshot.Replaces.Len() != 0 {
+		t.Fatalf("the page says %+v of %d", snapshot.ReplacesRead, snapshot.Replaces.Len())
+	}
+
 	ended, err := source.dismissReplace(t.Context(), sidecar.NewId().String())
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, *ended, sidecarConnectionEnd{})
