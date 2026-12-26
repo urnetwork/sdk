@@ -84,6 +84,9 @@ type deviceRpcMethod struct {
 	function  reflect.Value
 	argType   reflect.Type
 	replyType reflect.Type
+	// Answers success without calling the function, which must have no reply
+	// (RpcVoid): see hostedDeviceRpcNoEffectMethodNames.
+	noEffect bool
 }
 
 // Each function must be a method expression, func(receiver, arg, *reply) error.
@@ -144,10 +147,12 @@ func (self *deviceRpcServer) sendResponse(sendLock *sync.Mutex, request *deviceR
 }
 
 func (self *deviceRpcServer) call(sendLock *sync.Mutex, method *deviceRpcMethod, request *deviceRpcRequest, argValue reflect.Value, replyValue reflect.Value, codec *gobServerCodec) {
-	returnValues := method.function.Call([]reflect.Value{self.receiver, argValue, replyValue})
 	errorMessage := ""
-	if err := returnValues[0].Interface(); err != nil {
-		errorMessage = err.(error).Error()
+	if !method.noEffect {
+		returnValues := method.function.Call([]reflect.Value{self.receiver, argValue, replyValue})
+		if err := returnValues[0].Interface(); err != nil {
+			errorMessage = err.(error).Error()
+		}
 	}
 	self.sendResponse(sendLock, request, replyValue.Interface(), codec, errorMessage)
 	self.putRequest(request)
