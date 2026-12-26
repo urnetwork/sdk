@@ -17,21 +17,21 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"runtime"
 
 	"github.com/urnetwork/glog"
 
 	"github.com/urnetwork/sidecar"
 )
 
-// Whether an app of goos with a Sidecar of hostClass in it does what is in this file.
-func sidecarOpensToOthers(goos string, hostClass *sidecarHostClass) bool {
-	return goos == "darwin" && hostClass != nil && !hostClass.foregroundOnly
+// Whether an app with a Sidecar of hostClass in it does what is in this file. here is the build's own answer
+// (sidecarOpensToOthersHere): a Mac's app does, and no other.
+func sidecarOpensToOthers(here bool, hostClass *sidecarHostClass) bool {
+	return here && hostClass != nil && !hostClass.foregroundOnly
 }
 
 // Lets args' component publish names of this computer's ports.
 func publishSidecarNames(ctx context.Context, local *sidecar.Sidecar, hostClass *sidecarHostClass, args *sidecar.TlsComponentArgs) {
-	if sidecarOpensToOthers(runtime.GOOS, hostClass) {
+	if sidecarOpensToOthers(sidecarOpensToOthersHere, hostClass) {
 		giveSidecarNames(ctx, local, args)
 	}
 }
@@ -46,7 +46,7 @@ func giveSidecarNames(ctx context.Context, local *sidecar.Sidecar, args *sidecar
 
 // Once the core follows the network's config, which says what may be shared. Only the first of several calls starts it.
 func serveSidecarShares(ctx context.Context, local *sidecar.Sidecar, hostClass *sidecarHostClass) {
-	if sidecarOpensToOthers(runtime.GOOS, hostClass) && !local.ServesProgramShares() {
+	if sidecarOpensToOthers(sidecarOpensToOthersHere, hostClass) && !local.ServesProgramShares() {
 		if _, err := local.ServeProgramShares(ctx); err != nil && !local.ServesProgramShares() {
 			glog.Infof("[sidecar]this computer doesn't answer for shared programs: %s", err)
 		}
@@ -55,7 +55,7 @@ func serveSidecarShares(ctx context.Context, local *sidecar.Sidecar, hostClass *
 
 // Whether core gives names to ports of this computer, without ur.
 func sidecarNamesOwnPorts(owner *Sidecar, core *sidecar.Sidecar) bool {
-	return core != nil && sidecarOpensToOthers(runtime.GOOS, owner.hostClass)
+	return core != nil && sidecarOpensToOthers(sidecarOpensToOthersHere, owner.hostClass)
 }
 
 func newSidecarPublishNameOwn(core *sidecar.Sidecar) sidecarPublishNameSource {

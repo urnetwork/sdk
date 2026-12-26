@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"go/build"
 	"net/http"
 	"testing"
 
@@ -12,24 +13,46 @@ import (
 )
 
 // Only an app of a Mac with a class that stays up opens its computer's names and links. A phone doesn't, nor does an app
-// beside a daemon, and nobody does before the class is known.
+// beside a daemon, and nobody does before the class is known. The build says whether it is a Mac's, and only a Mac's
+// build says yes.
 func TestOnlyAMacsAppOpensToOthers(t *testing.T) {
 	classes := defaultSidecarHostClassSettings()
 	for _, over := range []struct {
-		goos      string
+		here      bool
 		hostClass *sidecarHostClass
 		want      bool
 	}{
-		{"darwin", classes.Desktop, true},
-		{"darwin", classes.Ios, false},
-		{"darwin", nil, false},
-		{"ios", classes.Ios, false},
-		{"android", classes.Android, false},
-		{"windows", classes.Desktop, false},
-		{"linux", classes.Desktop, false},
+		{true, classes.Desktop, true},
+		{true, classes.Ios, false},
+		{true, classes.Android, false},
+		{true, nil, false},
+		{false, classes.Desktop, false},
+		{false, classes.Ios, false},
+		{false, nil, false},
 	} {
-		if got := sidecarOpensToOthers(over.goos, over.hostClass); got != over.want {
-			t.Errorf("%s: %v", over.goos, got)
+		if got := sidecarOpensToOthers(over.here, over.hostClass); got != over.want {
+			t.Errorf("%+v: %v", over, got)
+		}
+	}
+	for _, leg := range []struct {
+		goos string
+		tags []string
+		mac  bool
+	}{
+		{"darwin", []string{"sdk_mobile_bind"}, true},
+		{"darwin", nil, true},
+		{"ios", []string{"sdk_mobile_bind", "macos"}, true},
+		{"ios", []string{"sdk_mobile_bind"}, false},
+		{"android", []string{"sdk_mobile_bind"}, false},
+		{"windows", nil, false},
+		{"linux", nil, false},
+	} {
+		context := build.Default
+		context.GOOS, context.BuildTags = leg.goos, leg.tags
+		for file, want := range map[string]bool{"sidecar_names_here_mac.go": leg.mac, "sidecar_names_here_other.go": !leg.mac} {
+			if in, err := context.MatchFile(".", file); err != nil || in != want {
+				t.Errorf("%s %v: %s in the build %v, %v", leg.goos, leg.tags, file, in, err)
+			}
 		}
 	}
 }
