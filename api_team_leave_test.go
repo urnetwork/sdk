@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"testing"
 
+	gojwt "github.com/golang-jwt/jwt/v5"
+
 	"github.com/urnetwork/connect"
 )
 
@@ -84,7 +86,20 @@ func TestTeamLeaveIsLookedUpByItsOwnSignIn(t *testing.T) {
 func TestTeamLeaveIsToldBeforeTheSignInEnds(t *testing.T) {
 	refused := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "Unauthorized"}
 	open := func(t *testing.T) (*sidecarTeamCoreSource, *teamTestServer, sidecarTeamTarget, *[]string) {
-		source, server, _ := newTestTeamChargesSource(t)
+		// both of the app's credentials are of one sign-in, as the server gives them: the end of one is the other's
+		claims := func(of string) gojwt.MapClaims {
+			return gojwt.MapClaims{"network_id": credentialTestNetworkId, "network_name": "team-test", "user_id": credentialTestUserId,
+				"member_id": teamTestMemberId, "session_id": "leaving", "marker": of}
+		}
+		client := claims("client")
+		client["client_id"], client["device_id"] = credentialTestClientId, credentialTestDeviceId
+		server := newTeamTestServer()
+		_, api := newTestApi(t, server)
+		api.SetByJwt(credentialTestJwt(t, claims("network")))
+		installTestDeviceByJwt(t, api, nil, credentialTestJwt(t, client), nil)
+		team := newTestTeam(t, &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true})
+		team.SetApi(api)
+		source := &sidecarTeamCoreSource{api: api, team: team, settings: &sidecarTeamSourceSettings{}}
 		heard := &[]string{}
 		t.Cleanup(source.api.AddAuthLogoutListener(testTeamLeaveLogout(func() { *heard = append(*heard, "signed out") })).Close)
 		return source, server, sidecarTeamTarget{networkId: credentialTestNetworkId, networkName: "team-test", memberId: teamTestMemberId}, heard
@@ -123,6 +138,33 @@ func TestTeamLeaveIsToldBeforeTheSignInEnds(t *testing.T) {
 		}
 		release()
 		connect.AssertEqual(t, *heard, []string{"signed out"})
+	})
+
+	t.Run("a look that says they are still in, or nothing", func(t *testing.T) {
+		source, server, target, heard := open(t)
+		release := source.holdSignIn()
+		defer release()
+		network := `{"network_id":"` + credentialTestNetworkId + `","network_name":"team-test","role":"member","tier":"team"}`
+		for _, test := range []struct {
+			status int
+			body   string
+			in     bool
+			code   string
+		}{
+			{http.StatusOK, `{"networks":[` + network + `]}`, true, ""},
+			{http.StatusOK, `{"networks":[]}`, false, ""},
+			{http.StatusOK, `{"networks":[],"more":true}`, false, SidecarTeamErrorUnknown},
+			{http.StatusOK, `{}`, false, SidecarTeamErrorUnknown},
+			{http.StatusForbidden, "", false, SidecarTeamErrorUnknown},
+			{http.StatusInternalServerError, "", false, SidecarTeamErrorUnknown},
+		} {
+			server.set("GET /account/networks", test.status, test.body)
+			in, err := source.stillIn(context.Background(), target)
+			if code := sidecarTeamErrorCodeOf(err); in != test.in || code != test.code {
+				t.Errorf("%d %s: %t, %q", test.status, test.body, in, code)
+			}
+		}
+		connect.AssertEqual(t, len(*heard), 0)
 	})
 
 	t.Run("somebody else's sign-in", func(t *testing.T) {
