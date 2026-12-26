@@ -1124,6 +1124,7 @@ public interface Raw extends Library {
   byte urnet_device_local_get_tunnel_dns_claimed(long a0);
   byte urnet_device_local_get_tunnel_dns_interceptor_active(long a0);
   long urnet_device_local_load(long a0, PointerByReference a1);
+  byte urnet_device_local_load_performance_profile(long a0, PointerByReference a1);
   Pointer urnet_device_local_memory_used(long a0);
   long urnet_device_local_migrate_exit(long a0, String a1);
   void urnet_device_local_network_changed(long a0);
@@ -1426,7 +1427,6 @@ public interface Raw extends Library {
   long urnet_local_state_add_appearance_change_listener(long a0, urnet_appearance_change_cb a1, Pointer a2);
   byte urnet_local_state_add_excluded_exit_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_add_favorite_location(long a0, String a1, PointerByReference a2);
-  Pointer urnet_local_state_build_connect_options_performance_profile(long a0, String a1, byte a2, byte a3);
   Pointer urnet_local_state_build_performance_profile(long a0, String a1, byte a2, byte a3, byte a4);
   void urnet_local_state_close(long a0);
   Pointer urnet_local_state_get_advanced_summary(long a0);
@@ -1497,6 +1497,7 @@ public interface Raw extends Library {
   byte urnet_local_state_remove_excluded_exit_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_remove_favorite_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_reset_advanced_to_defaults(long a0, PointerByReference a1);
+  Pointer urnet_local_state_save_connect_options_performance_profile(long a0, String a1, byte a2, byte a3, PointerByReference a4);
   Pointer urnet_local_state_select_client_jwt_for_instance(long a0, String a1, String a2, PointerByReference a3);
   byte urnet_local_state_set_allow_foreground(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_always_use_extenders(long a0, byte a1, PointerByReference a2);

@@ -34217,6 +34217,7 @@ public:
 	bool getTunnelDnsClaimed() const;
 	bool getTunnelDnsInterceptorActive() const;
 	DeviceLocalLoadResult load() const;
+	void loadPerformanceProfile() const;
 	std::optional<DeviceLocalMemoryUsage> memoryUsed() const;
 	int64_t migrateExit(const std::string& client_id) const;
 	void networkChanged() const;
@@ -34622,7 +34623,6 @@ public:
 	Sub addAppearanceChangeListener(AppearanceChangeListener listener) const;
 	void addExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	void addFavoriteLocation(const std::optional<ConnectLocation>& location) const;
-	std::optional<PerformanceProfile> buildConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const;
 	std::optional<PerformanceProfile> buildPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct, bool post_quantum_encryption) const;
 	void close() const;
 	std::optional<AdvancedSummaryItemList> getAdvancedSummary() const;
@@ -34693,6 +34693,7 @@ public:
 	void removeExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	void removeFavoriteLocation(const std::optional<ConnectLocation>& location) const;
 	void resetAdvancedToDefaults() const;
+	std::optional<PerformanceProfile> saveConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const;
 	std::string selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
@@ -49321,6 +49322,16 @@ inline DeviceLocalLoadResult DeviceLocal::load() const {
 	}
 	return r;
 }
+inline void DeviceLocal::loadPerformanceProfile() const {
+	char* err_c = nullptr;
+	bool ok = urnet_device_local_load_performance_profile(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_device_local_load_performance_profile failed");
+	}
+}
 inline std::optional<DeviceLocalMemoryUsage> DeviceLocal::memoryUsed() const {
 	char* r_c = urnet_device_local_memory_used(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -51027,14 +51038,6 @@ inline void LocalState::addFavoriteLocation(const std::optional<ConnectLocation>
 		throw Error("urnet: urnet_local_state_add_favorite_location failed");
 	}
 }
-inline std::optional<PerformanceProfile> LocalState::buildConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const {
-	char* r_c = urnet_local_state_build_connect_options_performance_profile(handle(), window_type.c_str(), fixed_ip, allow_direct);
-	auto r_s = detail::takeStringOpt(r_c);
-	if (!r_s) {
-		return std::nullopt;
-	}
-	return detail::parseJson<PerformanceProfile>(r_s->c_str());
-}
 inline std::optional<PerformanceProfile> LocalState::buildPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct, bool post_quantum_encryption) const {
 	char* r_c = urnet_local_state_build_performance_profile(handle(), window_type.c_str(), fixed_ip, allow_direct, post_quantum_encryption);
 	auto r_s = detail::takeStringOpt(r_c);
@@ -51499,6 +51502,18 @@ inline void LocalState::resetAdvancedToDefaults() const {
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_reset_advanced_to_defaults failed");
 	}
+}
+inline std::optional<PerformanceProfile> LocalState::saveConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_local_state_save_connect_options_performance_profile(handle(), window_type.c_str(), fixed_ip, allow_direct, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PerformanceProfile>(r_s->c_str());
 }
 inline std::string LocalState::selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const {
 	char* err_c = nullptr;

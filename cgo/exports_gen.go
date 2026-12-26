@@ -16987,6 +16987,21 @@ func urnet_device_local_load(self C.uint64_t, outError **C.char) C.uint64_t {
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_local_load_performance_profile
+func urnet_device_local_load_performance_profile(self C.uint64_t, outError **C.char) C.bool {
+	defer cgoGuard("urnet_device_local_load_performance_profile")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_load_performance_profile")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.LoadPerformanceProfile()
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
 //export urnet_device_local_memory_used
 func urnet_device_local_memory_used(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_local_memory_used")
@@ -22126,20 +22141,6 @@ func urnet_local_state_add_favorite_location(self C.uint64_t, location *C.char, 
 	return C.bool(true)
 }
 
-//export urnet_local_state_build_connect_options_performance_profile
-func urnet_local_state_build_connect_options_performance_profile(self C.uint64_t, windowType *C.char, fixedIp C.bool, allowDirect C.bool) *C.char {
-	defer cgoGuard("urnet_local_state_build_connect_options_performance_profile")
-	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_build_connect_options_performance_profile")
-	if !ok {
-		return nil
-	}
-	r0 := self_.BuildConnectOptionsPerformanceProfile(goString(windowType), bool(fixedIp), bool(allowDirect))
-	if r0 == nil {
-		return nil
-	}
-	return cJson(r0, "urnet_local_state_build_connect_options_performance_profile")
-}
-
 //export urnet_local_state_build_performance_profile
 func urnet_local_state_build_performance_profile(self C.uint64_t, windowType *C.char, fixedIp C.bool, allowDirect C.bool, postQuantumEncryption C.bool) *C.char {
 	defer cgoGuard("urnet_local_state_build_performance_profile")
@@ -23092,6 +23093,24 @@ func urnet_local_state_reset_advanced_to_defaults(self C.uint64_t, outError **C.
 		return C.bool(false)
 	}
 	return C.bool(true)
+}
+
+//export urnet_local_state_save_connect_options_performance_profile
+func urnet_local_state_save_connect_options_performance_profile(self C.uint64_t, windowType *C.char, fixedIp C.bool, allowDirect C.bool, outError **C.char) *C.char {
+	defer cgoGuard("urnet_local_state_save_connect_options_performance_profile")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_save_connect_options_performance_profile")
+	if !ok {
+		return nil
+	}
+	r0, err := self_.SaveConnectOptionsPerformanceProfile(goString(windowType), bool(fixedIp), bool(allowDirect))
+	if err != nil {
+		setErrorOut(outError, err)
+		return nil
+	}
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_local_state_save_connect_options_performance_profile")
 }
 
 //export urnet_local_state_select_client_jwt_for_instance

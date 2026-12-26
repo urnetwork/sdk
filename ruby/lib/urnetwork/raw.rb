@@ -1123,6 +1123,7 @@ module URnetwork
       attach_function :urnet_device_local_get_tunnel_dns_claimed, [:uint64], :bool, blocking: true
       attach_function :urnet_device_local_get_tunnel_dns_interceptor_active, [:uint64], :bool, blocking: true
       attach_function :urnet_device_local_load, [:uint64, :pointer], :uint64, blocking: true
+      attach_function :urnet_device_local_load_performance_profile, [:uint64, :pointer], :bool, blocking: true
       attach_function :urnet_device_local_memory_used, [:uint64], :pointer, blocking: true
       attach_function :urnet_device_local_migrate_exit, [:uint64, :string], :int64, blocking: true
       attach_function :urnet_device_local_network_changed, [:uint64], :void, blocking: true
@@ -1425,7 +1426,6 @@ module URnetwork
       attach_function :urnet_local_state_add_appearance_change_listener, [:uint64, :urnet_appearance_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_local_state_add_excluded_exit_location, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_add_favorite_location, [:uint64, :string, :pointer], :bool, blocking: true
-      attach_function :urnet_local_state_build_connect_options_performance_profile, [:uint64, :string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_local_state_build_performance_profile, [:uint64, :string, :bool, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_local_state_close, [:uint64], :void, blocking: true
       attach_function :urnet_local_state_get_advanced_summary, [:uint64], :pointer, blocking: true
@@ -1496,6 +1496,7 @@ module URnetwork
       attach_function :urnet_local_state_remove_excluded_exit_location, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_remove_favorite_location, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_reset_advanced_to_defaults, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_save_connect_options_performance_profile, [:uint64, :string, :bool, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_select_client_jwt_for_instance, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_local_state_set_allow_foreground, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_always_use_extenders, [:uint64, :bool, :pointer], :bool, blocking: true

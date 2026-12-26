@@ -2923,6 +2923,7 @@ char* urnet_device_local_get_sn_wallet(uint64_t self);
 bool urnet_device_local_get_tunnel_dns_claimed(uint64_t self);
 bool urnet_device_local_get_tunnel_dns_interceptor_active(uint64_t self);
 uint64_t urnet_device_local_load(uint64_t self, char** out_error);
+bool urnet_device_local_load_performance_profile(uint64_t self, char** out_error);
 char* urnet_device_local_memory_used(uint64_t self);
 int64_t urnet_device_local_migrate_exit(uint64_t self, const char* client_id);
 void urnet_device_local_network_changed(uint64_t self);
@@ -3264,7 +3265,6 @@ uint64_t urnet_local_state_add_advanced_provider_settings_change_listener(uint64
 uint64_t urnet_local_state_add_appearance_change_listener(uint64_t self, urnet_appearance_change_cb listener_appearance_changed, void* listener_user_data);
 bool urnet_local_state_add_excluded_exit_location(uint64_t self, const char* location_json, char** out_error);
 bool urnet_local_state_add_favorite_location(uint64_t self, const char* location_json, char** out_error);
-char* urnet_local_state_build_connect_options_performance_profile(uint64_t self, const char* window_type, bool fixed_ip, bool allow_direct);
 char* urnet_local_state_build_performance_profile(uint64_t self, const char* window_type, bool fixed_ip, bool allow_direct, bool post_quantum_encryption);
 void urnet_local_state_close(uint64_t self);
 char* urnet_local_state_get_advanced_summary(uint64_t self);
@@ -3335,6 +3335,7 @@ uint64_t urnet_local_state_read_device_local_key_material(uint64_t self, char** 
 bool urnet_local_state_remove_excluded_exit_location(uint64_t self, const char* location_json, char** out_error);
 bool urnet_local_state_remove_favorite_location(uint64_t self, const char* location_json, char** out_error);
 bool urnet_local_state_reset_advanced_to_defaults(uint64_t self, char** out_error);
+char* urnet_local_state_save_connect_options_performance_profile(uint64_t self, const char* window_type, bool fixed_ip, bool allow_direct, char** out_error);
 char* urnet_local_state_select_client_jwt_for_instance(uint64_t self, const char* by_client_jwt, const char* instance_id, char** out_error);
 bool urnet_local_state_set_allow_foreground(uint64_t self, bool allow_foreground, char** out_error);
 bool urnet_local_state_set_always_use_extenders(uint64_t self, bool always_use_extenders, char** out_error);

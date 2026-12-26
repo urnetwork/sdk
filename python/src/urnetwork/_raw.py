@@ -1933,6 +1933,8 @@ def bind(lib):
     lib.urnet_device_local_get_tunnel_dns_interceptor_active.restype = c_bool
     lib.urnet_device_local_load.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_device_local_load.restype = c_uint64
+    lib.urnet_device_local_load_performance_profile.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_device_local_load_performance_profile.restype = c_bool
     lib.urnet_device_local_memory_used.argtypes = [c_uint64]
     lib.urnet_device_local_memory_used.restype = c_void_p
     lib.urnet_device_local_migrate_exit.argtypes = [c_uint64, c_char_p]
@@ -2537,8 +2539,6 @@ def bind(lib):
     lib.urnet_local_state_add_excluded_exit_location.restype = c_bool
     lib.urnet_local_state_add_favorite_location.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_local_state_add_favorite_location.restype = c_bool
-    lib.urnet_local_state_build_connect_options_performance_profile.argtypes = [c_uint64, c_char_p, c_bool, c_bool]
-    lib.urnet_local_state_build_connect_options_performance_profile.restype = c_void_p
     lib.urnet_local_state_build_performance_profile.argtypes = [c_uint64, c_char_p, c_bool, c_bool, c_bool]
     lib.urnet_local_state_build_performance_profile.restype = c_void_p
     lib.urnet_local_state_close.argtypes = [c_uint64]
@@ -2679,6 +2679,8 @@ def bind(lib):
     lib.urnet_local_state_remove_favorite_location.restype = c_bool
     lib.urnet_local_state_reset_advanced_to_defaults.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_local_state_reset_advanced_to_defaults.restype = c_bool
+    lib.urnet_local_state_save_connect_options_performance_profile.argtypes = [c_uint64, c_char_p, c_bool, c_bool, POINTER(c_void_p)]
+    lib.urnet_local_state_save_connect_options_performance_profile.restype = c_void_p
     lib.urnet_local_state_select_client_jwt_for_instance.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_local_state_select_client_jwt_for_instance.restype = c_void_p
     lib.urnet_local_state_set_allow_foreground.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
