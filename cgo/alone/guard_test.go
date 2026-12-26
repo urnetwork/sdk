@@ -7,7 +7,11 @@ package alone
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -285,3 +289,42 @@ func (self *App) AwaitFeed(text string, never ...string) {
 
 // Something that any agent may do, where the talk only has to go on.
 func evsRepos() []call { return []call{{Name: "evs_repos", Arguments: map[string]any{}}} }
+
+// The approval that a parked call names to its agent.
+var parkedApproval = regexp.MustCompile(`approval ([0-9a-f-]{36})`)
+
+// The platform's key store has the Sidecar's key no more, while the app is away: the Keychain's and the Keystore's item on a
+// phone and the Mac, and on Linux without a keyring the file beside the note of which store is in use.
+func (self *App) LoseKeys() {
+	self.t.Helper()
+	lost := 0
+	self.away(func() {
+		err := filepath.WalkDir(self.directory, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || !entry.Type().IsRegular() {
+				return err
+			}
+			name, _ := hex.DecodeString(entry.Name())
+			switch filepath.Base(filepath.Dir(path)) {
+			case "keys":
+				if !strings.HasPrefix(string(name), "urnetwork-sidecar-v1/unlock/") {
+					return nil
+				}
+			case "keystore":
+				if len(name) == 0 {
+					return nil
+				}
+			default:
+				return nil
+			}
+			lost++
+			return os.Remove(path)
+		})
+		if err != nil && !os.IsNotExist(err) {
+			self.t.Fatal(err)
+		}
+	})
+	if lost == 0 {
+		self.t.Fatalf("%s keeps no key where the journey looks for one", self.Name)
+	}
+	self.awaitKeysLost()
+}
