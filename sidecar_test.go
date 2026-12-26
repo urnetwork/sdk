@@ -450,8 +450,19 @@ func TestSidecarResultCarriesTheGate(t *testing.T) {
 	if refused.Ok || refused.Code != "REVOKE_NOT_CAPABLE" {
 		t.Errorf("refused %+v", refused)
 	}
+	for err, code := range map[error]string{
+		sidecar.ErrApprovalDenied:      SidecarErrorActionDenied,
+		sidecar.ErrApprovalExpired:     SidecarErrorActionExpired,
+		sidecar.ErrSidecarActionPolicy: SidecarErrorActionPolicy,
+		sidecar.ErrApprovalNoState:     SidecarErrorActionNotReady,
+		sidecar.ErrSidecarGateDenied:   SidecarErrorActionRefused,
+	} {
+		if refused := sidecarResultOf("", errors.Join(errors.New("context"), err)); refused.Ok || refused.Code != code || refused.Value != "" {
+			t.Errorf("%v: %+v", err, refused)
+		}
+	}
 	failed := sidecarResultOf("", errors.New("synthetic failure"))
-	if failed.Ok || failed.Message != "synthetic failure" || failed.Value != "" {
+	if failed.Ok || failed.Message != "synthetic failure" || failed.Value != "" || failed.Code != "" {
 		t.Errorf("failed %+v", failed)
 	}
 	if ok := sidecarResultOf("repo-id", nil); !ok.Ok || ok.Value != "repo-id" {
