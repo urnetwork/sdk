@@ -421,6 +421,25 @@ func TestSidecarTeamProjectsPage(t *testing.T) {
 			t.Fatalf("it ended: %+v", notice)
 		}
 
+		// no answer came: the access stands there until a reading says that it ended
+		screen.source.set(func(source *testProjectsSource) {
+			source.actErr = &sidecarTeamProjectError{id: SidecarTeamProjectErrorUnsure}
+		})
+		screen.AskEnd("ana")
+		screen.ConfirmEnd(screen.shows("", "").Page.End.Id)
+		if unsure := screen.shows("end r ana", ""); unsure.Page.Access.Len() != 1 || unsure.Page.Access.Get(0).IsEnding || unsure.Notice.ErrorId != SidecarTeamProjectErrorUnsure {
+			t.Fatalf("nobody answered: %+v, %+v", unsure.Page, unsure.Notice)
+		}
+		screen.source.set(func(source *testProjectsSource) {
+			none := *page
+			none.access = nil
+			source.page, source.actErr = &none, nil
+		})
+		screen.source.tell()
+		if ended := screen.shows("", ""); ended.Page.Access.Len() != 0 || ended.Notice.ErrorId != "" || ended.Notice.PersonName != "Ana" {
+			t.Fatalf("it had ended: %+v, %+v", ended.Page, ended.Notice)
+		}
+
 		elsewhere := testProject("s", "Me")
 		screen.source.set(func(source *testProjectsSource) { source.page = elsewhere })
 		screen.OpenPage("s", "Other")

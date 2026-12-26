@@ -186,6 +186,8 @@ type SidecarTeamProjectNotice struct {
 	PersonName string `json:"person_name"`
 	// where a question is answered
 	AnsweredOnName string `json:"answered_on_name"`
+	// the access that it ended, by its key
+	accessKey string
 }
 
 type SidecarTeamProjectList struct {
@@ -440,6 +442,11 @@ func (self *SidecarTeamProjectsViewController) set(state *sidecarTeamProjectsSta
 	}
 	if state.endKey != "" && state.accessOf(state.endKey) == nil {
 		state.endId, state.endKey = 0, ""
+	}
+	if notice := state.notice; notice != nil && notice.ErrorId == SidecarTeamProjectErrorUnsure && notice.accessKey != "" &&
+		state.page != nil && state.page.admin && state.accessOf(notice.accessKey) == nil {
+		// no answer came, and it did end
+		state.notice = notice.with("")
 	}
 	if ask := state.ask; ask != nil && !ask.sending {
 		if project := state.projectOf(ask.asking.repoId); project == nil {
@@ -791,7 +798,7 @@ func (self *SidecarTeamProjectsViewController) ConfirmEnd(endId int64) {
 			return
 		}
 		key, accessKey := state.pageId, access.Key
-		notice := &SidecarTeamProjectNotice{ActId: SidecarTeamProjectActEnd, Name: state.pageName, PersonName: access.PersonName}
+		notice := &SidecarTeamProjectNotice{ActId: SidecarTeamProjectActEnd, Name: state.pageName, PersonName: access.PersonName, accessKey: accessKey}
 		self.change(func(state *sidecarTeamProjectsState) {
 			state.endId, state.endKey = 0, ""
 			state.ending = sidecarTeamProjectsWith(state.ending, accessKey, true)
