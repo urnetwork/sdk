@@ -20,6 +20,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 )
@@ -44,6 +45,7 @@ const (
 	SidecarTeamRowPeople           = "people"
 	SidecarTeamRowDevices          = "devices"
 	SidecarTeamRowWaiting          = "waiting"
+	SidecarTeamRowProjects         = "projects"
 	SidecarTeamRowAuthKeys         = "auth_keys"
 	SidecarTeamRowOauthClients     = "oauth_clients"
 	SidecarTeamRowRoles            = "roles"
@@ -266,6 +268,9 @@ type sidecarTeamViewState struct {
 	ownKeys      sidecarTeamOwnKeysState
 	changesRead  sidecarRead
 	changesCount int64
+	// the projects that the Team's people show each other, -1 where a Team has none of it here
+	projectsRead  sidecarRead
+	projectsCount int64
 }
 
 // The controller. Safe for concurrent use.
@@ -279,6 +284,8 @@ type SidecarTeamViewController struct {
 	chargesReader  *sidecarReader[sidecarTeamViewState, sidecarTeamChargesNow]
 	ownKeysReader  *sidecarReader[sidecarTeamViewState, sidecarTeamOwnKeysNow]
 	changesReader  *sidecarReader[sidecarTeamViewState, int64]
+	projectsReader *sidecarReader[sidecarTeamViewState, int64]
+	projectsPace   sidecarViewPace
 	changesPace    sidecarViewPace
 	ownerAsks      sidecarViewAsks
 	switches       sidecarViewSends
@@ -335,6 +342,26 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 	self.chargesReader = self.newChargesReader()
 	self.ownKeysReader = self.newOwnKeysReader()
 	self.changesReader = self.newChangesReader()
+	self.projectsReader = &sidecarReader[sidecarTeamViewState, int64]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTeamViewState) *sidecarRead { return &state.projectsRead },
+		read: func(ctx context.Context) (int64, error) {
+			count, err := self.source.projectCount(ctx)
+			var refused *sidecarReadError
+			switch {
+			case errors.As(err, &refused) && refused.state != "":
+				return -1, nil
+			case err != nil:
+				// the row stays as it was: the page of the projects says why they can't be read
+				return 0, &sidecarReadError{offline: self.offline()}
+			}
+			return count, nil
+		},
+		set: func(state *sidecarTeamViewState, count int64) bool {
+			state.projectsCount = count
+			return count <= 0
+		},
+	}
 	return self
 }
 
@@ -348,6 +375,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 		state.checking = nil
 		state.ownKeys = sidecarTeamOwnKeysState{}
 		state.changesRead, state.changesCount = sidecarRead{}, 0
+		state.projectsRead, state.projectsCount = sidecarRead{}, 0
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -594,6 +622,10 @@ func (self *SidecarTeamViewController) ConfirmDeletion(id int64, listener Sideca
 // A deletion ends when what it was opened for is not so any more.
 func (self *SidecarTeamViewController) factsMoved(facts *sidecarTeamFacts) {
 	self.readChanges()
+	if facts.refused == nil && facts.team && facts.memberId != "" {
+		// a project can be shown at any time, and the Team moves with it
+		sidecarViewPaced(self.sidecarView, &self.projectsPace, func() { self.projectsReader.ask(false) })
+	}
 	if memberId := self.current().chargesMemberId(); memberId != self.chargesOf {
 		self.chargesOf = memberId
 		self.readCharges(false)
@@ -737,10 +769,16 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 	if !waits {
 		waitingRow = sidecarTeamRowOf(SidecarTeamRowWaiting, sidecarTeamCount{known: self.waitingKnown, count: self.waitingCount}, nil)
 	}
+	// for every member: whoever works in the Team can ask for access to what is shown
+	var projectsRow *SidecarTeamRow
+	if self.projectsRead.answered && 0 <= self.projectsCount {
+		projectsRow = sidecarTeamRowOf(SidecarTeamRowProjects, sidecarTeamCount{known: true, count: self.projectsCount}, nil)
+	}
 	section(SidecarTeamSectionPeople,
 		row(sidecarTeamActReadPeople, SidecarTeamRowPeople, facts.people, sidecarTeamViewMembers),
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
 		waitingRow,
+		projectsRow,
 	)
 	var ownKeysRow *SidecarTeamRow
 	if snapshot.OwnKeys = self.ownKeysSnapshot(); snapshot.OwnKeys != nil {

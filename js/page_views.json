@@ -915,6 +915,12 @@
   "teamSheet": {
     "frame_only": "it says whose access ends or who is invited in the key origin's own words, does it, and holds the invite's link"
   },
+  "teamProjects": {
+    "unversioned": [
+      "askEnd", "cancelEnd", "closeAsk", "confirmEnd", "dismissNotice", "loadMore", "openPage", "refresh", "sendAsk", "setAskAccess", "setAskHours",
+      "setAskReason", "setMember", "setQuery", "setShown", "startAsk", "takeBack"
+    ]
+  },
   "teamAsk": {
     "unversioned": ["ask", "refresh", "setInvite"],
     "before_admission": "it asks for this browser to be let in"

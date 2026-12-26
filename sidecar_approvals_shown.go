@@ -29,12 +29,14 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 	a.delivery, b.delivery = nil, nil
 	for _, item := range []*SidecarApprovalItem{&a, &b} {
 		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = "", "", false
+		// the person's choice, which is no part of what was asked
+		item.accessUntilMillis = 0
 	}
 	return reflect.DeepEqual(&a, &b)
 }
 
 // Decides shown as Decide does: selected are the indexes of a calendar write's
-// events that go, nil for the whole.
+// events that go, nil for the whole. Its accessUntilMillis goes with it.
 func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApprovalItem, decision string, selected []uint32) *SidecarResult {
 	if shown == nil || shown.ApprovalId == nil {
 		return sidecarApprovalsResultOf("", errSidecarApprovalsArgument)
@@ -53,6 +55,8 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 			// what was shown waits no more
 			return errSidecarApprovalUnknown
 		}
+		// the end that the person chose goes with what they were shown
+		item.accessUntilMillis = shown.accessUntilMillis
 		return nil
 	})
 	return sidecarApprovalsResultIn(ctx, value, err)

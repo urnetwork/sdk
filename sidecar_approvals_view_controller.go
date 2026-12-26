@@ -318,6 +318,8 @@ type SidecarApprovalDetail struct {
 	CanApprove    bool `json:"can_approve"`
 	CanDeny       bool `json:"can_deny"`
 	CanRevoke     bool `json:"can_revoke"`
+	// a request for access: what is asked, and for how long it is given; nil for any other item
+	Access *SidecarApprovalAccess `json:"access"`
 }
 
 // The page as it is now.
@@ -360,6 +362,9 @@ type sidecarApprovalCard struct {
 	eventIndexes []int64
 	// what the source decides it by
 	proof any
+	// for how many hours the access goes, 0 for as long as was asked. In the card
+	// of a decision alone
+	accessHours int64
 	// an agent's request: the names of the devices that can answer it (sidecarAnswerDevicesOf)
 	answerDevices sidecarAnswerDevices
 }
@@ -453,6 +458,7 @@ type sidecarApprovalsViewState struct {
 	openVersion       int64
 	compared          bool
 	onIndexes         []int64
+	accessHours       int64
 	closedId          string
 	decidingId        string
 	outcomeId         string
@@ -499,6 +505,7 @@ func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprova
 func (self *sidecarApprovalsViewState) close(closedId string) {
 	self.open = nil
 	self.onIndexes = nil
+	self.accessHours = 0
 	self.closedId = closedId
 }
 
@@ -607,6 +614,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 			state.openVersion += 1
 			state.compared = false
 			state.onIndexes = card.eventIndexes
+			state.accessHours = 0
 		})
 	})
 }
@@ -671,6 +679,11 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 		var eventIndexes []int64
 		if decision == sidecarApprovalApprove && len(state.onIndexes) < len(card.eventIndexes) {
 			eventIndexes = state.onIndexes
+		}
+		if state.accessHours != 0 && decision == sidecarApprovalApprove {
+			given := *card
+			given.accessHours = state.accessHours
+			card = &given
 		}
 		self.change(func(state *sidecarApprovalsViewState) {
 			state.decidingId = decision
@@ -762,6 +775,7 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 		shown.On = slices.Contains(self.onIndexes, event.Index)
 		detail.Events.Add(&shown)
 	}
+	detail.Access = self.open.detail.Access.copied(self.accessHours, time.Now())
 	detail.OnCount = int64(len(self.onIndexes))
 	detail.OffersApprove = detail.CanApprove
 	detail.Instead = nil

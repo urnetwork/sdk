@@ -449,6 +449,9 @@ type sidecarTeamOverviewSource interface {
 	listenOwnKeys(changed func()) Sub
 	// How many changes of the admins wait for the person's signature on this device.
 	waitingChanges(ctx context.Context) (int64, error)
+	// How many projects the Team's people show each other. errSidecarViewUnavailable
+	// where a Team has none of it here.
+	projectCount(ctx context.Context) (int64, error)
 	// Deletes target. The server checks the role, the name and the membership
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error
