@@ -248,6 +248,31 @@ func TestSidecarApprovalsViewOpensTheApprovalOfANotice(t *testing.T) {
 	})
 }
 
+// The hours chosen for one request's access are never another's, whether a touch or a notice opens the next.
+func TestSidecarApprovalsViewTheNextRequestStartsWithNoHoursChosen(t *testing.T) {
+	for _, open := range []func(page *testApprovals){
+		func(page *testApprovals) { page.Open("b") },
+		func(page *testApprovals) { page.OpenApproval("id-b") },
+	} {
+		cards := []*sidecarApprovalCard{}
+		for _, key := range []string{"a", "b"} {
+			card := testApprovalCard(key, 1, 1, 0)
+			card.detail.ApprovalId = "id-" + key
+			card.detail.Access = &SidecarApprovalAccess{}
+			cards = append(cards, card)
+		}
+		testApprovalsShown(t, cards, func(t *testing.T, page *testApprovals) {
+			page.Open("a")
+			page.SetAccessHours(page.settled().Detail.Version, 1)
+			connect.AssertEqual(t, page.settled().Detail.Access.Hours, int64(1))
+			open(page)
+			detail := page.settled().Detail
+			connect.AssertEqual(t, detail.Key, "b")
+			connect.AssertEqual(t, detail.Access.Hours, int64(0))
+		})
+	}
+}
+
 // An item that changed or left while it was read closes, and is not decided.
 func TestSidecarApprovalsViewAnItemThatChangedCloses(t *testing.T) {
 	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
