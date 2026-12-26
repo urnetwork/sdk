@@ -137,6 +137,52 @@ func TestPagePartsOutliveAPanic(t *testing.T) {
 	}
 }
 
+// A part whose own work panics after its start ends that work alone: the program goes on, and the part still closes. Each
+// part's work runs at the first yield, so what it reads is taken away before it reads it.
+func TestPagePartsOutliveAPanicInTheirWork(t *testing.T) {
+	testFakeOpfs(t)
+	worker := testPageWorker(t)
+	testOpenNetwork(t, worker, sidecar.NewId())
+	for _, part := range []struct {
+		name  string
+		start func(network *pageNetwork) (pageComponent, error)
+		done  func(component pageComponent) <-chan struct{}
+	}{
+		{name: "approvals", start: startPageApprovals, done: func(component pageComponent) <-chan struct{} { return component.(*pageApprovals).done }},
+		{name: "stores", start: startPageStores, done: func(component pageComponent) <-chan struct{} { return component.(*pageStores).done }},
+	} {
+		network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: worker.current().local, memberDevice: true}
+		component, err := part.start(network)
+		if err != nil {
+			t.Fatalf("%s: %v", part.name, err)
+		}
+		network.local = nil
+		// before the close, whose cancel ends work that never began
+		<-part.done(component)
+		component.Close()
+	}
+
+	network := &pageNetwork{networkId: sidecar.NewId(), ctx: t.Context(), local: worker.current().local, memberDevice: true}
+	component, err := startPageStorageActs(network)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged := false
+	component.(*pageStorageActs).staging = func() (*opfsRoot, error) {
+		staged = true
+		panic(errors.New("a synthetic panic"))
+	}
+	for step := 0; !staged; step += 1 {
+		if step == 1000 {
+			t.Fatal("the storage acts never looked for what a killed export staged")
+		}
+		if err := yieldToEventLoop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	component.Close()
+}
+
 // A part that panics as it closes.
 type testPanickingPagePart struct{}
 

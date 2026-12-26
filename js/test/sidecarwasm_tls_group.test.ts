@@ -16,6 +16,7 @@ const names = [
   "TestPageWorkerStopsAtALaterOlderGroup",
   "TestPageCarrierAndGenerationWaitForTheGroup",
   "TestPageSidecarIsBehindTheGate",
+  "TestPageWithNoConfiguredPlatformIsBehindTheGate",
   "TestPageConnectStrategyChecksTheTlsGroup",
   "TestPageFetchesThePolicyFromItsOwnOrigin",
 ];
