@@ -5828,6 +5828,7 @@ DeviceRemoteForwardingCommunityStanding: data: crosses as json
 DeviceRemoteForwardingHandOff: data: crosses as json
 DeviceRemoteForwardingKeys: data: crosses as json
 DeviceRemoteForwardingKeysArgs: data: crosses as json
+DeviceRemoteForwardingNameZones: data: crosses as json
 DeviceRemoteForwardingWitness: data: crosses as json
 DeviceRemoteHttpRequest: data: crosses as json
 DeviceRemoteHttpRequestChunk: data: crosses as json

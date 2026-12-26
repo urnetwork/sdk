@@ -65,6 +65,10 @@ func (self *deviceLocalForwardingHost) community(page *DeviceRemoteForwardingCom
 	return nil, errDeviceBridgeBrowser
 }
 
+func (self *deviceLocalForwardingHost) nameZones(names *DeviceRemoteForwardingNameZones) error {
+	return errDeviceBridgeBrowser
+}
+
 func (self *deviceLocalForwardingHost) status() []deviceForwardingStatus {
 	return nil
 }
