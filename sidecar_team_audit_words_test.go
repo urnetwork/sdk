@@ -27,7 +27,8 @@ var testTeamAuditServerActions = strings.Fields(`
 	dns.alias_claim dns.alias_release dns.alias_tombstone dns.custom_host_add dns.custom_host_caa
 	dns.custom_host_remove dns.dkim_key dns.dkim_key_delete dns.key_record dns.label_reclaim
 	dns.quota_withhold dns.records dns.restore tls.custom
-	domain.add domain.drop domain.remove domain.verify idp.add
+	domain.add domain.drop domain.remove domain.verify
+	idp.add idp.secret idp.remove idp.repair_sign_in sso_required.on sso_required.off member.readmit
 	member.add member.remove member_invite.create network.rename team.create
 	scim.deactivate scim.group scim.user_create scim.user_withdraw scim_token.issue scim_token.remove
 	restore.repo_not_reseeded restore.repo_under_reseed abuse.action abuse.lift
