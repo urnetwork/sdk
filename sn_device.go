@@ -11,6 +11,9 @@ import (
 // fleet-binding signature needs the client key held by the DeviceLocal;
 // DeviceRemote forwards that over rpc.
 
+// The signing answer on a hosted device, which has no miner's client key.
+var errSignSnFleetHosted = errors.New("fleet signing is not available on a hosted device")
+
 func (self *DeviceLocal) snDevice() *snDevice {
 	return &snDevice{
 		ctx:           self.ctx,
@@ -139,6 +142,9 @@ func (self *DeviceRemote) SyncSnChainSettings(callback SnEpochCallback) {
 // GetSnClientKey asks the DeviceLocal for the client public key; "" when
 // the extension service is not connected.
 func (self *DeviceRemote) GetSnClientKey() string {
+	if self.settings.DisableHostedIncompatible {
+		return ""
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 
@@ -149,6 +155,9 @@ func (self *DeviceRemote) GetSnClientKey() string {
 // SignSnFleetBinding forwards to the DeviceLocal, which holds the client
 // key. Fails when the extension service is not connected.
 func (self *DeviceRemote) SignSnFleetBinding(bindingJson string) (string, error) {
+	if self.hostedIncompatibleGuarded("SignSnFleetBinding") {
+		return "", errSignSnFleetHosted
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.service == nil {
@@ -169,6 +178,9 @@ func (self *DeviceRemote) SignSnFleetBinding(bindingJson string) (string, error)
 // SignSnFleetRevoke forwards to the DeviceLocal, which holds the client key.
 // Fails when the extension service is not connected.
 func (self *DeviceRemote) SignSnFleetRevoke(revokeJson string) (string, error) {
+	if self.hostedIncompatibleGuarded("SignSnFleetRevoke") {
+		return "", errSignSnFleetHosted
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.service == nil {
