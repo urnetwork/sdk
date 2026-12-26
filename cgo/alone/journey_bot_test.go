@@ -47,10 +47,12 @@ func TestJourneyAnswersItsBot(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
 		bot.Script(
-			turn{After: "say", Calls: []call{askHowMany("The room depends on it.")}},
-			turn{After: "result", Has: "Twelve", Text: "Then it is the large room."},
+			turn{After: "say", Has: "Plan the dinner", Calls: []call{askHowMany("The room depends on it.")}},
+			waitsForAnswer(),
+			turn{After: "say", Has: "Twelve", Text: "Then it is the large room."},
 			turn{After: "say", Has: "Ask me again", Calls: []call{askHowMany("The food depends on it.")}},
-			turn{After: "result", Has: "nine and a dog", Text: "Then I count nine plates."},
+			waitsForAnswer(),
+			turn{After: "say", Has: "nine and a dog", Text: "Then I count nine plates."},
 		)
 		bot.Say("Plan the dinner.")
 		bot.Answer("Twelve", "")
@@ -67,7 +69,7 @@ func TestJourneyAnswersItsBot(t *testing.T) {
 func TestJourneyAnswersItsBotAfterARestart(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
-		bot.Script(turn{After: "say", Calls: []call{askHowMany("The room depends on it.")}})
+		bot.Script(turn{After: "say", Calls: []call{askHowMany("The room depends on it.")}}, waitsForAnswer())
 		bot.Say("Plan the dinner.")
 		bot.AwaitScriptEnd()
 		bot.awaitQuestion()

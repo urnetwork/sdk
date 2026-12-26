@@ -90,10 +90,12 @@ func TestJourneyRaisesASpendingLimit(t *testing.T) {
 		app.AddApprovalKey()
 		raise := []call{{Name: "compute_budget_raise", Arguments: map[string]any{"period": "day", "amount_usd": json.Number("7.50"), "reason": "The index is long."}}}
 		bot.Script(
-			turn{After: "say", Calls: raise},
-			turn{After: "result", Text: "Then I go slowly."},
+			turn{After: "say", Has: "the whole index", Calls: raise},
+			waitsForYes(),
+			turn{After: "say", Has: refusedByThem, Text: "Then I go slowly."},
 			turn{After: "say", Has: "after all", Calls: raise},
-			turn{After: "result", Has: "$7.50", Calls: []call{{Name: "compute_balance"}}},
+			waitsForYes(),
+			turn{After: "say", Has: approvedAndRan, Calls: []call{{Name: "compute_balance"}}},
 			turn{After: "result", Has: "$7.50", Text: "Then I read it today."},
 		)
 		bot.Say("Read the whole index.")
@@ -101,7 +103,7 @@ func TestJourneyRaisesASpendingLimit(t *testing.T) {
 		bot.AwaitReply("Then I go slowly.")
 		bot.AwaitIdle()
 		for _, ask := range bot.Heard().Asks {
-			if ask.Role == "tool" && strings.Contains(ask.Text, "now $7.50") {
+			if strings.Contains(ask.Text, "now $7.50") {
 				t.Fatalf("%s raised the limit that the person refused: %+v", app.Name, ask)
 			}
 		}
