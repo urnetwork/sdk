@@ -140,6 +140,8 @@ type sidecarGitSource interface {
 	// key "" keeps the repository's key, else takes the one of its host's others,
 	// else the only one
 	allowRepository(ctx context.Context, text string, key string) (*sidecarGitEnd, error)
+	// address is of one on the list; its key stays
+	setRepositoryCloud(ctx context.Context, address string, allowed bool) (*sidecarGitEnd, error)
 	removeRepository(ctx context.Context, name string) (*sidecarGitEnd, error)
 }
 
@@ -214,7 +216,12 @@ type SidecarGitViewController struct {
 // Git outside URnetwork, for the member signed in to api. It ends with Close, or
 // with the Sidecar.
 func (self *Sidecar) OpenGitViewController(api *Api) *SidecarGitViewController {
-	return newSidecarGitViewController(self.ctx, newSidecarViewMember(self, api), &sidecarGitHostsSource{owner: self}, defaultSidecarViewSettings())
+	return self.openGit(self.ctx, api)
+}
+
+// ctx is the one that its acts reach the core with.
+func (self *Sidecar) openGit(ctx context.Context, api *Api) *SidecarGitViewController {
+	return newSidecarGitViewController(ctx, newSidecarViewMember(self, api), &sidecarGitHostsSource{owner: self}, defaultSidecarViewSettings())
 }
 
 func newSidecarGitViewController(ownerCtx context.Context, member sidecarViewMember, source sidecarGitSource, settings *sidecarViewSettings) *SidecarGitViewController {
@@ -394,6 +401,10 @@ func (self *SidecarGitViewController) MakeKey(replacesKey string, name string) {
 func (self *SidecarGitViewController) BringKey(replacesKey string, name string, privateKey []byte, passphrase []byte) {
 	// gomobile lends the bytes for the call alone
 	privateCopy, passphraseCopy := bytes.Clone(privateKey), bytes.Clone(passphrase)
+	if len(passphraseCopy) == 0 {
+		// none, which a key that has one is refused for by its own name
+		passphraseCopy = nil
+	}
 	clear(privateKey)
 	clear(passphrase)
 	forget := func() {
@@ -694,6 +705,21 @@ func (self *SidecarGitViewController) RemoveHost(name string) {
 		self.act(SidecarGitActRemoveHost, name, name, func(ctx context.Context) (*sidecarGitEnd, error) {
 			return self.source.removeHost(ctx, name)
 		}, self.finishAs(sidecarGitNotice{id: SidecarGitNoticeHostRemoved, name: name}))
+	})
+}
+
+// Lets the person's agents on their cloud computers use a repository on the list
+// too, or not any more. A push still asks. The row says how it stands.
+func (self *SidecarGitViewController) SetRepositoryCloudComputers(name string, allowed bool) {
+	self.do(func() {
+		state := self.current()
+		repository := state.reading.repository(name)
+		if repository == nil || repository.CloudComputers == allowed || !state.canAct() {
+			return
+		}
+		self.act(SidecarGitActSetRepositoryCloud, name, name, func(ctx context.Context) (*sidecarGitEnd, error) {
+			return self.source.setRepositoryCloud(ctx, repository.Address, allowed)
+		}, self.finishAs(sidecarGitNotice{}))
 	})
 }
 

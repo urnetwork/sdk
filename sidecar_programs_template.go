@@ -54,7 +54,7 @@ func (self *SidecarPrograms) templateRequest(ctx context.Context, requestJson st
 			return "", err
 		}
 		if install {
-			return sidecarProgramsJson(standing.InstallTemplate(ctx, request, true))
+			return sidecarProgramsJson(standing.InstallTemplate(sidecar.WithPersonStart(ctx, sidecar.SidecarActionProgramSchedule), request, true))
 		}
 		return sidecarProgramsJson(standing.PreviewTemplate(ctx, request))
 	}

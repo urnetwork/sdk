@@ -75,6 +75,7 @@ func sidecarAgentCardOf(graph *sidecar.AgentsGraph, name string, now time.Time) 
 			return nil, errSidecarAgentsAnswer
 		}
 		found = true
+		card.here = agent.here
 		card.facts = SidecarAgentFacts{
 			Name:            agent.name,
 			HostName:        agent.hostName,
@@ -87,6 +88,7 @@ func sidecarAgentCardOf(graph *sidecar.AgentsGraph, name string, now time.Time) 
 			RunId:           agent.runId,
 			ParentName:      agent.parentName,
 			Retired:         agent.retired,
+			Stopped:         agent.stopped,
 			Trusted:         agent.trusted,
 			StartedAtMillis: agent.startedMillis,
 			UpdatedAtMillis: agent.updatedMillis,
@@ -134,6 +136,11 @@ func sidecarAgentCardOf(graph *sidecar.AgentsGraph, name string, now time.Time) 
 		card.threads = append(card.threads, shown)
 	}
 	return card, nil
+}
+
+// See sidecarAgentSource.
+func (self *sidecarAgentCoreSource) end(ctx context.Context, name string) (*sidecar.AgentEnd, error) {
+	return self.calls.end(ctx, name)
 }
 
 // See sidecarAgentSource.

@@ -2005,6 +2005,33 @@ export interface SidecarMailCleanupSnapshot {
   task: SidecarMailTask | null;
 }
 
+export interface SidecarRemovedDeletionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  rows: SidecarRemovedDeletion[] | null;
+  act_id: string;
+  act_key: string;
+  unlock_number: number;
+  notice_id: string;
+  notice_name: string;
+  notice_error_id: string;
+  login_count: number;
+  message_count: number;
+  login_left_count: number;
+  message_left_count: number;
+}
+
+export interface SidecarRemovedDeletion {
+  key: string;
+  device_name: string;
+  short_id: string;
+  login_count: number;
+  message_count: number;
+  login_names: string[] | null;
+  login_more_count: number;
+  review: string;
+}
+
 export interface SidecarMailSize {
   tenths: number;
   fraction_digit_count: number;
@@ -2335,6 +2362,8 @@ export interface SidecarMailListSnapshot {
   unreadable: boolean;
   notice: SidecarMailNotice | null;
   trash: SidecarMailTrash | null;
+  waiting: SidecarMailRow[] | null;
+  waiting_more: boolean;
 }
 
 export interface SidecarMailTextPart {
@@ -2868,6 +2897,9 @@ export interface SidecarSearchProgress {
   fetch_byte_count?: number;
   fetched_byte_count?: number;
   uncovered?: number;
+  left_out_text?: boolean;
+  left_out_before_millis?: number;
+  left_out_unread?: boolean;
   waiting?: string;
   covered_from_millis?: number;
   remote?: string;
@@ -6710,6 +6742,7 @@ export interface SidecarConnectionReplace {
   renewed: boolean;
   gone: boolean;
   can_replace: boolean;
+  keeps_old: boolean;
   page_url: string;
 }
 
@@ -7282,6 +7315,7 @@ export interface SidecarThreadToolView {
   diff: SidecarThreadDiff | null;
   search: SidecarThreadSearch | null;
   mail: SidecarThreadMail | null;
+  calendar_not_added: SidecarThreadCalendarNotAdded | null;
   job_id: string;
   job_reason: string;
   job_error: string;
@@ -7310,6 +7344,11 @@ export interface SidecarThreadMail {
   address: string;
   sender: string;
   subject: string;
+}
+
+export interface SidecarThreadCalendarNotAdded {
+  count: number;
+  titles: string[] | null;
 }
 
 export interface SidecarThreadSearch {

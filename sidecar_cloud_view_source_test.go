@@ -60,6 +60,47 @@ func TestSidecarCloudSourceReads(t *testing.T) {
 	connect.AssertEqual(t, len(source.signInCloudIds()), 0)
 }
 
+// A machine may hold the network's storage only where this device holds it and
+// the core says that its files can move there. One that doesn't know the question
+// says no (owner decision 1481).
+func TestSidecarCloudSourceHoldsNoStoreWithoutTheCoresWord(t *testing.T) {
+	for _, one := range []struct {
+		name   string
+		mode   string
+		stores []bool
+		holds  bool
+	}{
+		{name: "this device's, and files can't move", mode: SidecarStorageStoreIsland, stores: []bool{false, false}},
+		{name: "this device's, and files can move", mode: SidecarStorageStoreIsland, stores: []bool{false, true}, holds: true},
+		{name: "another device's", mode: SidecarStorageStoreNetwork, stores: []bool{true, true}},
+		{name: "ours", mode: SidecarStorageStoreHosted, stores: []bool{true, true}},
+	} {
+		source, _ := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
+			offers := []*sidecar.CloudOffer{}
+			for i, cloud := range []string{sidecar.CloudAws, sidecar.CloudGcp} {
+				offers = append(offers, &sidecar.CloudOffer{Cloud: cloud, Kinds: []string{sidecar.CloudKindIndexer}, Shapes: []string{"cpu-2"}, SignIn: true, Store: one.stores[i]})
+			}
+			return offers, nil
+		})
+		backend := newTestStorageBackend()
+		backend.statusValue = &SidecarStorageStatus{Mode: one.mode, HolderThis: one.mode == SidecarStorageStoreIsland, StoreByteCount: 12 << 30}
+		storage := newTestStorage(t, backend, nil)
+		func() {
+			source.owner.stateLock.Lock()
+			defer source.owner.stateLock.Unlock()
+			source.owner.storage = storage
+		}()
+		reading, err := source.reading(t.Context())
+		if err != nil {
+			t.Fatalf("%s: %v", one.name, err)
+		}
+		// the machine itself stays on offer
+		if reading.canHoldStore != one.holds || len(reading.listed) != 2 || reading.storeByteCount != 12<<30 {
+			t.Errorf("%s: %+v", one.name, reading)
+		}
+	}
+}
+
 // A cloud this build offers none of is not there, and a refusal keeps its id
 // and its own words.
 func TestSidecarCloudSourceRefusals(t *testing.T) {

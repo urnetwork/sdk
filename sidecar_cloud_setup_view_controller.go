@@ -127,7 +127,7 @@ type SidecarCloudSetupSnapshot struct {
 	CanGoBack bool                   `json:"can_go_back"`
 	Offers    *SidecarCloudOfferList `json:"offers"`
 	Choice    *SidecarCloudChoice    `json:"choice"`
-	// the network has no store indexer: this machine can hold its storage
+	// the network has no store indexer, and what its devices hold can move to one: this machine can hold its storage
 	CanHoldStore bool `json:"can_hold_store"`
 	// this app has a browser to sign in to Google with
 	CanSignIn bool `json:"can_sign_in"`
@@ -168,6 +168,8 @@ type SidecarCloudSetupSnapshot struct {
 	WaitsForApproval bool `json:"waits_for_approval"`
 	// TryAgain goes on with the machine that failed
 	CanTryAgain bool `json:"can_try_again"`
+	// TryAgain and DeleteMade open Google's sign-in first
+	SignsInFirst bool `json:"signs_in_first"`
 
 	NoticeId      string `json:"notice_id"`
 	NoticeErrorId string `json:"notice_error_id"`
@@ -177,7 +179,7 @@ type SidecarCloudSetupSnapshot struct {
 // What the clouds' read answers.
 type sidecarCloudSetupReading struct {
 	listed []sidecarCloudListed
-	// the network has no store indexer, and what this device holds of its store
+	// the network has no store indexer and its files can move to one, and what this device holds of its store
 	canHoldStore   bool
 	storeByteCount int64
 	// the network's data is not hosted: its mail goes to the store indexer alone
@@ -231,6 +233,8 @@ type sidecarCloudSetupViewSource interface {
 	create(ctx context.Context, planId string, tell func(machine *SidecarCloudMachine)) error
 	// goes on with one that was begun, as create
 	resume(ctx context.Context, key string, tell func(machine *SidecarCloudMachine)) error
+	// signs in to the cloud of one that was begun, as signIn
+	signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error
 	remove(ctx context.Context, key string) error
 }
 
@@ -267,6 +271,8 @@ type sidecarCloudSetupViewState struct {
 	// the machine whose going on waits for it, "" for none
 	tiersResumeKey string
 	machine        *SidecarCloudMachine
+	// what is done next with the machine needs a new sign-in
+	signsInFirst bool
 
 	noticeId      string
 	noticeErrorId string
@@ -311,6 +317,12 @@ func (self *sidecarCloudSetupViewState) refused(err error) {
 	if refusal, ok := err.(*sidecarCloudRefusal); ok {
 		self.noticeId, self.noticeErrorId, self.noticeText = SidecarCloudSetupNoticeRefused, refusal.id, sidecarShownText(refusal.text)
 	}
+}
+
+// Whether errorId, which something about the machine was refused with, goes away with
+// another sign-in in Google's page. AWS's own page is a part of the making.
+func (self *sidecarCloudSetupViewState) asksSignIn(errorId string) bool {
+	return self.machine != nil && self.machine.CloudId == SidecarCloudGoogle && sidecarCloudAsksSignIn(errorId)
 }
 
 // What a machine of the choices does for the network. One that holds the store
@@ -924,17 +936,75 @@ func (self *SidecarCloudSetupViewController) TryAgain() {
 func (self *SidecarCloudSetupViewController) resume(key string) {
 	machine := self.current().machine
 	enclave := machine != nil && machine.Key == key && sidecarCloudIsEnclave(machine.KindId)
+	signIn, ok := self.signInFirst(key)
+	if !ok {
+		return
+	}
 	self.make(func(ctx context.Context, tell func(machine *SidecarCloudMachine)) error {
 		if enclave {
 			if err := self.source.askModelTiers(ctx); err != nil {
 				return err
 			}
 		}
+		if err := signIn(ctx, SidecarCloudSetupActCreate); err != nil {
+			return err
+		}
 		return self.source.resume(ctx, key, tell)
 	}, func() {
 		self.change(func(state *sidecarCloudSetupViewState) { state.tiersResumeKey = key })
 		self.waitTiers()
 	})
+}
+
+// Gives what signs in to Google for the machine of key before an act, where the act
+// needs it, and then goes on as actId. It is false, and the page says why, where this
+// app has no browser for it.
+func (self *SidecarCloudSetupViewController) signInFirst(key string) (signIn func(ctx context.Context, actId string) error, ok bool) {
+	if !self.current().signsInFirst {
+		return func(ctx context.Context, actId string) error { return nil }, true
+	}
+	if !slices.Contains(self.source.signInCloudIds(), SidecarCloudGoogle) {
+		self.change(func(state *sidecarCloudSetupViewState) {
+			state.dropNotice()
+			state.refused(&sidecarCloudRefusal{id: SidecarCloudErrorNoBrowser})
+		})
+		return nil, false
+	}
+	// ends when the page closes, not when it is hidden: the browser hides it
+	left, cancel := context.WithCancel(self.ctx)
+	self.cancelSignIn = cancel
+	paged := func(open func() bool, opened bool) {
+		self.do(func() {
+			if left.Err() != nil {
+				return
+			}
+			self.openSignInPage = open
+			self.change(func(state *sidecarCloudSetupViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
+		})
+	}
+	return func(ctx context.Context, actId string) error {
+		self.do(func() {
+			self.change(func(state *sidecarCloudSetupViewState) { state.actId = SidecarCloudSetupActSignIn })
+		})
+		ctx, end := context.WithCancel(ctx)
+		defer end()
+		defer context.AfterFunc(left, end)()
+		err := self.source.signInTo(ctx, key, paged)
+		if err != nil && left.Err() != nil {
+			err = errSidecarCloudLeft
+		}
+		cancel()
+		self.do(func() {
+			self.cancelSignIn, self.openSignInPage = nil, nil
+			self.change(func(state *sidecarCloudSetupViewState) {
+				state.signInPageId = SidecarSignInPageNone
+				if err == nil {
+					state.signsInFirst, state.actId = false, actId
+				}
+			})
+		})
+		return err
+	}, true
 }
 
 // Follows one making to its end. needsTiers is called for one that was refused
@@ -953,7 +1023,7 @@ func (self *SidecarCloudSetupViewController) make(run func(ctx context.Context, 
 	}, func(_ bool, err error) {
 		self.change(func(state *sidecarCloudSetupViewState) {
 			state.actId = ""
-			if err != nil && !errors.Is(err, errSidecarModelTiersNeeded) {
+			if err != nil && err != errSidecarCloudLeft && !errors.Is(err, errSidecarModelTiersNeeded) {
 				state.refused(err)
 			}
 		})
@@ -970,6 +1040,10 @@ func (self *sidecarCloudSetupViewState) told(machine *SidecarCloudMachine) {
 	if machine.Key == "" {
 		if machine.StateId == SidecarCloudMachineFailed {
 			self.refused(&sidecarCloudRefusal{id: machine.ErrorId, text: machine.ErrorText})
+			if self.stepId == SidecarCloudSetupMaking {
+				// it was shown while the person was asked for it
+				self.machine, self.signsInFirst, self.stepId = nil, false, SidecarCloudSetupPlace
+			}
 		}
 		return
 	}
@@ -986,6 +1060,9 @@ func (self *sidecarCloudSetupViewState) told(machine *SidecarCloudMachine) {
 		shown.AccountName = self.accountName
 	}
 	self.machine = &shown
+	self.signsInFirst = shown.StateId == SidecarCloudMachineFailed && (self.asksSignIn(shown.ErrorId) ||
+		// from the next step on, this device has a key of its own for the machine
+		sidecarCloudSignInEndsWithMaking && shown.CloudId == SidecarCloudGoogle && slices.Contains([]string{"", SidecarCloudMakeInvite, SidecarCloudMakeCreate}, shown.StepId))
 	self.stepId = SidecarCloudSetupMaking
 	if shown.StateId != SidecarCloudMachineCreating && shown.StateId != SidecarCloudMachineFailed {
 		self.stepId = SidecarCloudSetupDone
@@ -1000,20 +1077,31 @@ func (self *SidecarCloudSetupViewController) DeleteMade() {
 		if machine == nil || machine.StateId != SidecarCloudMachineFailed || self.current().actId != "" {
 			return
 		}
+		signIn, ok := self.signInFirst(machine.Key)
+		if !ok {
+			return
+		}
 		self.change(func(state *sidecarCloudSetupViewState) {
 			state.dropNotice()
 			state.actId = SidecarCloudSetupActDelete
 		})
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
+			if err := signIn(ctx, SidecarCloudSetupActDelete); err != nil {
+				return true, err
+			}
 			return true, self.source.remove(ctx, machine.Key)
 		}, func(_ bool, err error) {
 			self.change(func(state *sidecarCloudSetupViewState) {
 				state.actId = ""
-				if err != nil {
-					state.refused(err)
+				if err == errSidecarCloudLeft {
 					return
 				}
-				state.machine = nil
+				if err != nil {
+					state.refused(err)
+					state.signsInFirst = state.signsInFirst || state.asksSignIn(state.noticeErrorId)
+					return
+				}
+				state.machine, state.signsInFirst = nil, false
 				state.noticeId = SidecarCloudSetupNoticeDeleted
 				state.stepId = SidecarCloudSetupPlace
 				if state.kind() == nil {
@@ -1093,6 +1181,7 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 		snapshot.WaitsForApproval = making && machine.StepId == SidecarCloudMakeAdmit
 		snapshot.CanTryAgain = machine.StateId == SidecarCloudMachineFailed && state.actId == "" &&
 			machine.ErrorId != SidecarCloudErrorDenied && machine.ErrorId != SidecarCloudErrorEvidence
+		snapshot.SignsInFirst = state.signsInFirst && machine.StateId == SidecarCloudMachineFailed
 	}
 	return snapshot
 }

@@ -36,6 +36,7 @@ func sidecarConnectionReplacesOf(views []*sidecar.ConnectionReplaceView) []*Side
 				Renewed:     view.Renewed,
 				Gone:        view.Gone,
 				CanReplace:  view.Here && view.Kind == sidecar.ReplaceKindConnection,
+				KeepsOld:    view.KeepsOld,
 				PageUrl:     view.Page,
 			}
 			if view.Form == sidecar.CalendarLinkFormCaldav {

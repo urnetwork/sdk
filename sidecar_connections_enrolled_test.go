@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,16 @@ func TestSidecarConnectionsListReadsAVerifiedEnrolledOwner(t *testing.T) {
 	}
 	requireTestSidecarConnectionsNoCredential(t, owner, data)
 	t.Logf("the enrolled Owner's list answered %s after %d reads", data, reads)
+
+	// No device was removed, so nothing is left that one could sign in to: read, and empty.
+	source := &sidecarConnectionsCoreSource{owner: owner.local}
+	count, reads, err := readTestSidecarConnectionsEnrolled(ctx, func() (string, error) {
+		replaces, err := source.replaces(ctx)
+		return strconv.Itoa(len(replaces)), err
+	})
+	if err != nil || count != "0" {
+		t.Fatalf("what removed devices held was %s, %v after %d reads", count, err, reads)
+	}
 
 	// The policy is unread, or its verified catalogue is empty: never a service, never a default.
 	services, reads, err := readTestSidecarConnectionsEnrolled(ctx, connections.Services)

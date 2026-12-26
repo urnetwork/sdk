@@ -279,6 +279,10 @@ type SearchProgressView struct {
 	FetchByteCount   int64 `json:"fetch_byte_count,omitempty"`
 	FetchedByteCount int64 `json:"fetched_byte_count,omitempty"`
 	Uncovered        int   `json:"uncovered,omitempty"`
+	// What the search left out of the mail (SidecarSearchProgress's three): none found isn't "no matches" while one is set.
+	LeftOutText         bool  `json:"left_out_text,omitempty"`
+	LeftOutBeforeMillis int64 `json:"left_out_before_millis,omitempty"`
+	LeftOutUnread       bool  `json:"left_out_unread,omitempty"`
 	// "", metered, offline or update: metered waits for a search with allow_metered.
 	Waiting           string `json:"waiting,omitempty"`
 	CoveredFromMillis int64  `json:"covered_from_millis,omitempty"`
@@ -382,6 +386,9 @@ func searchProgressViewOf(progress *sidecar.SearchProgress) *SearchProgressView 
 	}
 	if !progress.CoveredFrom.IsZero() {
 		view.CoveredFromMillis = progress.CoveredFrom.UnixMilli()
+	}
+	if left := progress.LeftOut; left != nil {
+		view.LeftOutText, view.LeftOutBeforeMillis, view.LeftOutUnread = left.Text, left.BeforeMillis, left.Unread
 	}
 	return view
 }

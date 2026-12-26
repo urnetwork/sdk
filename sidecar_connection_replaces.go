@@ -76,9 +76,11 @@ type SidecarConnectionReplace struct {
 	// Replace can sign in again from this device. Without it, another device of the
 	// person that is signed in to it can
 	CanReplace bool `json:"can_replace"`
-	// the service ends no single sign-in: the person removes URnetwork there first,
-	// at this address, and then signs in again. "" where Replace ends the old one
-	PageUrl string `json:"page_url"`
+	// the service ends no single sign-in: the person removes URnetwork in their
+	// account there first, at PageUrl, "" where that is not known, and then signs in
+	// again. Without it, Replace ends the old sign-ins itself
+	KeepsOld bool   `json:"keeps_old"`
+	PageUrl  string `json:"page_url"`
 }
 
 type SidecarConnectionReplaceList struct {

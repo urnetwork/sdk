@@ -33,6 +33,10 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 	for ctx.Err() == nil {
 		status, signIn, err := self.createProgress(ctx, stackId, request)
 		if err != nil {
+			if request != nil && request.NewStackId != nil && sidecarCloudKeyReason(err) != "" {
+				// the person said no before there was a record: there is no machine to go on with
+				resource.ResourceId = nil
+			}
 			tell(sidecarCloudFailed(resource, err))
 			return
 		}

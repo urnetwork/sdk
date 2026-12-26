@@ -132,7 +132,7 @@ func openTestOldVersions(t *testing.T, ownerCtx context.Context) *testOldVersion
 		}},
 		checked: &sidecar.OldVersionsCheck{
 			CheckId: "c1", Confirm: "a", Files: []*sidecar.OldVersionsCheckedFile{{Path: "a/one.md", VersionCount: 1}, {Path: "a/b/two.md", VersionCount: 3}},
-			VersionCount: 4, FreedByteCount: 700, SmallByteCount: 20, PackedByteCount: 3,
+			VersionCount: 4, FreedByteCount: 700, SmallByteCount: 20, PackedByteCount: 3, UnsentCount: 2,
 			Stays: []string{sidecar.OldVersionsStaysSmallFiles, sidecar.OldVersionsStaysOffline},
 		},
 		deleted: &sidecar.OldVersionsDeleted{DropIds: []string{self.dropId.String()}, RunsAtMs: 9, SmallFilesStay: true},
@@ -223,7 +223,7 @@ func TestSidecarOldVersionsDeleteNeedsEachYes(t *testing.T) {
 		screen.Choose("a", true)
 		choice := screen.shows("check a [a/one.md a/b/two.md] false").Choice
 		if choice == nil || choice.CheckKey != "c1" || choice.WhenId != SidecarOldVersionsWhenNone || choice.FileCount != 2 || choice.VersionCount != 4 ||
-			choice.FreedByteCount != 700 || choice.KeptByteCount != 23 || choice.StayIds.Len() != 2 || choice.ConfirmName != "a" || choice.ConfirmWord != "" {
+			choice.FreedByteCount != 700 || choice.KeptByteCount != 23 || choice.UnsentCount != 2 || choice.StayIds.Len() != 2 || choice.ConfirmName != "a" || choice.ConfirmWord != "" {
 			t.Fatalf("the choice is %+v", choice)
 		}
 		no := func(what string, checkKey string, name string, word string) {

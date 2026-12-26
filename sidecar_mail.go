@@ -670,6 +670,8 @@ func sidecarMailAliasKind(kind protocol.MailAddressKind) string {
 // as before the mail component attached, answers ErrMailUnbound.
 type sidecarMailCoreBackend struct {
 	client *sidecar.MailClient
+	// whether this device may make another one the network's storage; nil: it never may, as a page
+	canSetUpStore func() bool
 }
 
 // The native core's preferences for the member's own mailbox.

@@ -39,6 +39,14 @@ func (self pageControllerListener) BurnerHomeChanged() { self() }
 
 func (self pageControllerListener) CalendarsViewChanged() { self() }
 
+func (self pageControllerListener) CloudMachinesViewChanged() { self() }
+
+func (self pageControllerListener) CloudSetupViewChanged() { self() }
+
+func (self pageControllerListener) CloudSignInChanged() { self() }
+
+func (self pageControllerListener) CloudUnfinishedViewChanged() { self() }
+
 func (self pageControllerListener) ComputeBarChanged() { self() }
 
 func (self pageControllerListener) ComputeSpendChanged() { self() }
@@ -149,6 +157,8 @@ func (self pageControllerListener) ProviderKeysViewChanged() { self() }
 
 func (self pageControllerListener) PublishNameViewChanged() { self() }
 
+func (self pageControllerListener) RemovedDeletionsViewChanged() { self() }
+
 func (self pageControllerListener) ReviewerChanged() { self() }
 
 func (self pageControllerListener) RunDeadlineChanged() { self() }
@@ -170,6 +180,8 @@ func (self pageControllerListener) SkillImportChanged() { self() }
 func (self pageControllerListener) SkillsChanged() { self() }
 
 func (self pageControllerListener) StandingApprovalsChanged() { self() }
+
+func (self pageControllerListener) StorageConflictsChanged() { self() }
 
 func (self pageControllerListener) StorageMoveViewChanged() { self() }
 
@@ -876,12 +888,15 @@ var pageControllerTable = []pageControllerOpener{
 		params: nil,
 		actions: pageControllerActions{
 			{"addRule", pageControllerParams{{"id", pageControllerArgText}}},
+			{"cancelDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"cancelEnclave", nil},
 			{"cancelStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"closeEndpoints", nil},
 			{"closeEntry", nil},
 			{"closeUse", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"confirmStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"deleteEnclave", pageControllerParams{{"id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
 			{"loadEarlierDevices", nil},
 			{"loadEarlierEndpoints", nil},
 			{"loadMoreDevices", nil},
@@ -917,6 +932,8 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "addRule":
 						controller.AddRule(args.text("id"))
+					case "cancelDeleteEnclave":
+						controller.CancelDeleteEnclave(args.text("id"))
 					case "cancelEnclave":
 						controller.CancelEnclave()
 					case "cancelStopEnclave":
@@ -927,8 +944,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseEntry()
 					case "closeUse":
 						controller.CloseUse(args.integer("id"))
+					case "confirmDeleteEnclave":
+						controller.ConfirmDeleteEnclave(args.text("id"))
 					case "confirmStopEnclave":
 						controller.ConfirmStopEnclave(args.text("id"))
+					case "deleteEnclave":
+						controller.DeleteEnclave(args.text("id"), args.integer("version"))
 					case "loadEarlierDevices":
 						controller.LoadEarlierDevices()
 					case "loadEarlierEndpoints":
@@ -1195,6 +1216,223 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
 					case "showLater":
 						controller.ShowLater()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "cloudMachines",
+		params: nil,
+		actions: pageControllerActions{
+			{"cancelSignIn", nil},
+			{"cancelStart", nil},
+			{"closeMachine", nil},
+			{"delete", pageControllerParams{{"key", pageControllerArgText}, {"with_store", pageControllerArgBool}}},
+			{"deleteRemoved", pageControllerParams{{"key", pageControllerArgText}, {"with_store", pageControllerArgBool}}},
+			{"dismissNotice", nil},
+			{"forget", pageControllerParams{{"key", pageControllerArgText}}},
+			{"open", pageControllerParams{{"key", pageControllerArgText}}},
+			{"openSignInPageAgain", nil},
+			{"refresh", nil},
+			{"resize", pageControllerParams{{"price_version", pageControllerArgInteger}}},
+			{"setSize", pageControllerParams{{"size_id", pageControllerArgText}, {"disk_gib", pageControllerArgInteger}}},
+			{"signInHere", pageControllerParams{{"key", pageControllerArgText}}},
+			{"startMachine", pageControllerParams{{"key", pageControllerArgText}}},
+			{"stopMachine", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenCloudMachinesViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelSignIn":
+						controller.CancelSignIn()
+					case "cancelStart":
+						controller.CancelStart()
+					case "closeMachine":
+						controller.CloseMachine()
+					case "delete":
+						controller.Delete(args.text("key"), args.bool("with_store"))
+					case "deleteRemoved":
+						controller.DeleteRemoved(args.text("key"), args.bool("with_store"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "forget":
+						controller.Forget(args.text("key"))
+					case "open":
+						controller.Open(args.text("key"))
+					case "openSignInPageAgain":
+						controller.OpenSignInPageAgain()
+					case "refresh":
+						controller.Refresh()
+					case "resize":
+						controller.Resize(args.integer("price_version"))
+					case "setSize":
+						controller.SetSize(args.text("size_id"), args.integer("disk_gib"))
+					case "signInHere":
+						controller.SignInHere(args.text("key"))
+					case "startMachine":
+						controller.StartMachine(args.text("key"))
+					case "stopMachine":
+						controller.StopMachine(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "cloudSetup",
+		params: pageControllerParams{{"purpose_id", pageControllerArgText}, {"resource_key", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"back", nil},
+			{"cancelCreate", nil},
+			{"cancelSignIn", nil},
+			{"chooseCloud", pageControllerParams{{"cloud_id", pageControllerArgText}}},
+			{"chooseKind", pageControllerParams{{"kind_id", pageControllerArgText}}},
+			{"chooseProject", pageControllerParams{{"project_id", pageControllerArgText}}},
+			{"chooseRegion", pageControllerParams{{"region_id", pageControllerArgText}}},
+			{"chooseSize", pageControllerParams{{"size_id", pageControllerArgText}}},
+			{"create", pageControllerParams{{"price_version", pageControllerArgInteger}}},
+			{"deleteMade", nil},
+			{"dismissNotice", nil},
+			{"next", nil},
+			{"openSignInPageAgain", nil},
+			{"refresh", nil},
+			{"refreshPrice", nil},
+			{"searchProjects", pageControllerParams{{"text", pageControllerArgText}}},
+			{"setDiskGib", pageControllerParams{{"disk_gib", pageControllerArgInteger}}},
+			{"setStoreOn", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"signIn", nil},
+			{"tryAgain", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenCloudSetupViewController(nil, args.text("purpose_id"), args.text("resource_key"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back()
+					case "cancelCreate":
+						controller.CancelCreate()
+					case "cancelSignIn":
+						controller.CancelSignIn()
+					case "chooseCloud":
+						controller.ChooseCloud(args.text("cloud_id"))
+					case "chooseKind":
+						controller.ChooseKind(args.text("kind_id"))
+					case "chooseProject":
+						controller.ChooseProject(args.text("project_id"))
+					case "chooseRegion":
+						controller.ChooseRegion(args.text("region_id"))
+					case "chooseSize":
+						controller.ChooseSize(args.text("size_id"))
+					case "create":
+						controller.Create(args.integer("price_version"))
+					case "deleteMade":
+						controller.DeleteMade()
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "next":
+						controller.Next()
+					case "openSignInPageAgain":
+						controller.OpenSignInPageAgain()
+					case "refresh":
+						controller.Refresh()
+					case "refreshPrice":
+						controller.RefreshPrice()
+					case "searchProjects":
+						controller.SearchProjects(args.text("text"))
+					case "setDiskGib":
+						controller.SetDiskGib(args.integer("disk_gib"))
+					case "setStoreOn":
+						controller.SetStoreOn(args.bool("on"))
+					case "signIn":
+						controller.SignIn()
+					case "tryAgain":
+						controller.TryAgain()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "cloudSignIn",
+		params: nil,
+		actions: pageControllerActions{
+			{"leave", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenCloudSignInViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "leave":
+						controller.Leave()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "cloudUnfinished",
+		params: nil,
+		actions: pageControllerActions{
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenCloudUnfinishedViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
@@ -1582,9 +1820,18 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "git",
 		params: nil,
 		actions: pageControllerActions{
+			{"addHost", pageControllerParams{{"host", pageControllerArgText}}},
+			{"addRepository", pageControllerParams{{"address", pageControllerArgText}, {"key", pageControllerArgText}}},
 			{"cancelAsk", nil},
+			{"chooseKey", pageControllerParams{{"key", pageControllerArgText}}},
+			{"confirmHost", pageControllerParams{{"fingerprint", pageControllerArgText}}},
 			{"dismissNotice", nil},
 			{"refresh", nil},
+			{"removeHost", pageControllerParams{{"name", pageControllerArgText}}},
+			{"removeKey", pageControllerParams{{"key", pageControllerArgText}}},
+			{"removeRepository", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setPerson", pageControllerParams{{"name", pageControllerArgText}, {"email", pageControllerArgText}, {"makes_address", pageControllerArgBool}}},
+			{"setRepositoryKey", pageControllerParams{{"name", pageControllerArgText}, {"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGitViewController(nil)
@@ -1603,12 +1850,69 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addHost":
+						controller.AddHost(args.text("host"))
+					case "addRepository":
+						controller.AddRepository(args.text("address"), args.text("key"))
 					case "cancelAsk":
 						controller.CancelAsk()
+					case "chooseKey":
+						controller.ChooseKey(args.text("key"))
+					case "confirmHost":
+						controller.ConfirmHost(args.text("fingerprint"))
 					case "dismissNotice":
 						controller.DismissNotice()
 					case "refresh":
 						controller.Refresh()
+					case "removeHost":
+						controller.RemoveHost(args.text("name"))
+					case "removeKey":
+						controller.RemoveKey(args.text("key"))
+					case "removeRepository":
+						controller.RemoveRepository(args.text("name"))
+					case "setPerson":
+						controller.SetPerson(args.text("name"), args.text("email"), args.bool("makes_address"))
+					case "setRepositoryKey":
+						controller.SetRepositoryKey(args.text("name"), args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:    "gitKeySheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"bringKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}, {"private_key", pageControllerArgBytes}, {"passphrase", pageControllerArgBytes}}},
+			{"canConfirm", nil},
+			{"makeKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGitKeySheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "bringKey":
+						controller.BringKey(args.text("replaces_key"), args.text("name"), args.bytes("private_key"), args.bytes("passphrase"))
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "makeKey":
+						controller.MakeKey(args.text("replaces_key"), args.text("name"))
 					}
 					return nil, nil
 				},
@@ -4586,6 +4890,87 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:    "providerKeySheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"addAddress", nil},
+			{"addModel", pageControllerParams{{"id", pageControllerArgText}}},
+			{"canConfirm", nil},
+			{"cancel", nil},
+			{"connect", pageControllerParams{{"provider", pageControllerArgText}}},
+			{"moreModels", nil},
+			{"proceed", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"replace", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"setLimit", pageControllerParams{{"amount", pageControllerArgText}}},
+			{"setModel", pageControllerParams{{"id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setModelPrice", pageControllerParams{{"id", pageControllerArgText}, {"input", pageControllerArgText}, {"output", pageControllerArgText}}},
+			{"setModelQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setModelWindow", pageControllerParams{{"id", pageControllerArgText}, {"token_count", pageControllerArgInteger}}},
+			{"setNoLimit", nil},
+			{"submitAddress", pageControllerParams{{"label", pageControllerArgText}, {"address", pageControllerArgText}}},
+			{"submitKey", pageControllerParams{{"key", pageControllerArgBytes}, {"workspace", pageControllerArgText}}},
+			{"tryAgain", nil},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProviderKeySheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addAddress":
+						controller.AddAddress()
+					case "addModel":
+						controller.AddModel(args.text("id"))
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "cancel":
+						controller.Cancel()
+					case "connect":
+						controller.Connect(args.text("provider"))
+					case "moreModels":
+						controller.MoreModels()
+					case "proceed":
+						controller.Proceed(args.text("revision"))
+					case "replace":
+						controller.Replace(args.text("slug"))
+					case "setLimit":
+						controller.SetLimit(args.text("amount"))
+					case "setModel":
+						controller.SetModel(args.text("id"), args.bool("on"))
+					case "setModelPrice":
+						controller.SetModelPrice(args.text("id"), args.text("input"), args.text("output"))
+					case "setModelQuery":
+						controller.SetModelQuery(args.text("query"))
+					case "setModelWindow":
+						controller.SetModelWindow(args.text("id"), args.integer("token_count"))
+					case "setNoLimit":
+						controller.SetNoLimit()
+					case "submitAddress":
+						controller.SubmitAddress(args.text("label"), args.text("address"))
+					case "submitKey":
+						controller.SubmitKey(args.bytes("key"), args.text("workspace"))
+					case "tryAgain":
+						controller.TryAgain()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "providerKeys",
 		params: nil,
 		actions: pageControllerActions{
@@ -4730,6 +5115,37 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetPort(args.text("text"))
 					case "stopName":
 						controller.StopName(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "removedDeletions",
+		params: nil,
+		actions: pageControllerActions{
+			{"dismissNotice", nil},
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRemovedDeletionsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
@@ -5544,6 +5960,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"makeRepository", pageControllerParams{{"name", pageControllerArgText}, {"for_team", pageControllerArgBool}}},
 			{"refresh", nil},
 			{"saveCap", pageControllerParams{{"part_id", pageControllerArgText}, {"byte_count", pageControllerArgInteger}}},
+			{"setRepositoryKeptOffline", pageControllerParams{{"key", pageControllerArgText}, {"keep", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
@@ -5572,6 +5989,45 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "saveCap":
 						controller.SaveCap(args.text("part_id"), args.integer("byte_count"))
+					case "setRepositoryKeptOffline":
+						controller.SetRepositoryKeptOffline(args.text("key"), args.bool("keep"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "storageConflicts",
+		params: nil,
+		actions: pageControllerActions{
+			{"clearConflictDone", nil},
+			{"compareConflict", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"settleConflict", pageControllerParams{{"key", pageControllerArgText}, {"version_key", pageControllerArgText}, {"take_id", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageConflictsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "clearConflictDone":
+						controller.ClearConflictDone()
+					case "compareConflict":
+						controller.CompareConflict(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "settleConflict":
+						controller.SettleConflict(args.text("key"), args.text("version_key"), args.text("take_id"))
 					}
 					return nil, nil
 				},

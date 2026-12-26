@@ -289,9 +289,11 @@ type sidecarBridgeCard struct {
 }
 
 // Whether a machine stands behind it, or may: nobody can say that one that doesn't
-// answer is gone.
+// answer is gone. Nor that one that failed is: its seller may have stopped it while its
+// agents worked, and keep it until our server has it deleted. One that was never let
+// into the network has no sidecar, and held no work.
 func (self *sidecarBridgeCard) hasMachine() bool {
-	return self.sidecarId != "" && self.stateId != SidecarBridgeEnclaveStopped && self.stateId != SidecarBridgeEnclaveFailed
+	return self.sidecarId != "" && self.stateId != SidecarBridgeEnclaveStopped
 }
 
 // The key of an enclave's row, which is the same one from the tap that makes it on.

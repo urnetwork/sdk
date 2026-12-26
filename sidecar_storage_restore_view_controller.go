@@ -116,7 +116,8 @@ func NewSidecarStorageRestoreDeviceList() *SidecarStorageRestoreDeviceList {
 
 // What the picked export says of itself.
 type SidecarStorageRestoreExport struct {
-	// when it was made: everything newer is not in it
+	// when it was made. The page says both before the person confirms: "This export was made on 3 May 2026. Everything
+	// newer will be gone. What was erased since then comes back."
 	TimeMillis int64                            `json:"time_millis"`
 	Devices    *SidecarStorageRestoreDeviceList `json:"devices"`
 	// how many members its network had. Above 1 it is not restored this way

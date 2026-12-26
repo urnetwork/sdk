@@ -252,6 +252,13 @@ type SidecarMailListSnapshot struct {
 	Notice     *SidecarMailNotice `json:"notice"`
 	// in the Trash folder alone, nil where it is emptied as promised
 	Trash *SidecarMailTrash `json:"trash"`
+	// the mail that has arrived and is not let in yet, newest first: while a plan
+	// that ended is in its grace the mailbox takes nothing in. Shown above the
+	// rows. It opens nothing and takes no change, and has no text and no code; it
+	// is among Rows once it was let in. None at most other times
+	Waiting *SidecarMailRowList `json:"waiting"`
+	// more waits than Waiting names
+	WaitingMore bool `json:"waiting_more"`
 }
 
 type sidecarMailListSettings struct {
@@ -862,6 +869,15 @@ func sidecarMailRowOf(mail *sidecarDeskMail, scope sidecarMailScope, book *sidec
 	return row
 }
 
+// A message that waits to be let in: who sent it, its subject and its time, with
+// no text and no code, whatever a page said of it.
+func sidecarMailWaitingRowOf(mail *sidecarDeskMail, scope sidecarMailScope, book *sidecarDeskBook) *SidecarMailRow {
+	row := sidecarMailRowOf(mail, scope, book)
+	row.Snippet, row.Code, row.CodeText = "", "", ""
+	row.CanNotSpam = false
+	return row
+}
+
 // A receiver's label as an app knows it, "" for none and for one it does not.
 func sidecarMailLabelOf(tlsLabel string) string {
 	switch tlsLabel {
@@ -940,6 +956,15 @@ func (self *sidecarMailListState) snapshot() *SidecarMailListSnapshot {
 		Paused:     self.note.paused,
 		Unreadable: self.note.unreadable,
 		Notice:     self.notice,
+
+		Waiting:     NewSidecarMailRowList(),
+		WaitingMore: self.note.waitingMore,
+	}
+	for _, mail := range self.note.waiting {
+		// one that was let in since is a row already
+		if sidecarRowIndex(self.rows.rows, mail.id) < 0 {
+			snapshot.Waiting.Add(sidecarMailWaitingRowOf(mail, self.scope, self.book))
+		}
 	}
 	for _, chip := range self.chips() {
 		snapshot.Chips.Add(chip)
