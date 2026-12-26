@@ -346,6 +346,21 @@ type sidecarDeskPasswordRules struct {
 	symbols bool
 }
 
+// The core's names of what a password is drawn from, small letters always.
+func (self *sidecarDeskPasswordRules) classes() []string {
+	classes := []string{"lowercase"}
+	if self.capital {
+		classes = append(classes, "uppercase")
+	}
+	if self.digits {
+		classes = append(classes, "digits")
+	}
+	if self.symbols {
+		classes = append(classes, "symbols")
+	}
+	return classes
+}
+
 // What a category reads and changes.
 type sidecarMailCategorySource interface {
 	readMail(ctx context.Context, request *sidecarDeskMailRequest) (*sidecarDeskMailPage, error)

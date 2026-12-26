@@ -287,7 +287,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		if framed {
 			owner := sdk.NewSidecarOfPageFrame(ctx, network.local)
 			owner.SetPagePresence(&pageControllerPresence{approvals: approvals, post: postPageController, framed: true})
-			owner.SetPageNetwork(controllers.networkAsks)
+			owner.SetPageNetwork(&pageFrameNetworkAsks{asks: controllers.networkAsks})
 			return owner
 		}
 		owner := sdk.NewSidecarOfPage(ctx, network.local)

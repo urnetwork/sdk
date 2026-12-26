@@ -251,8 +251,14 @@ func (self *sidecarMailOwnerSource) readTeam(ctx context.Context, memberIds []st
 }
 
 // What a login holds, its codes among them, stays in the key origin: ur.io's own
-// script, which whoever serves the page can change, never has it (§18.8).
-const sidecarMailSecretsBlocked = SidecarMailSecretsInApp
+// script, which whoever serves the page can change, never has it (§18.8). The key
+// origin's own sheets show it.
+func (self *Sidecar) mailSecretsBlocked() string {
+	if self.framed {
+		return ""
+	}
+	return SidecarMailSecretsInApp
+}
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) unlocksItself() bool {
@@ -273,14 +279,49 @@ func (self *sidecarMailOwnerSource) loginEnds(mail *SidecarMail) (sidecarMailLog
 	return nil, errSidecarMailUnavailable
 }
 
-// See sidecarMailCategorySource.
+// See sidecarMailCategorySource. The key origin's own sheets alone change one.
 func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
-	return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))
+	if !self.owner.framed {
+		return sidecarMailRefusalOf(errSidecarMailNotLanded("change a login's password"))
+	}
+	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (bool, error) {
+		id, err := sidecar.ParseId(entryId)
+		if err != nil {
+			return false, err
+		}
+		client := sidecarPageMailClientOf(mail)
+		if client == nil {
+			return false, errSidecarMailUnavailable
+		}
+		err = client.RotatePassword(ctx, id, password, note)
+		if sidecarMailLoginGone(err) {
+			return false, &sidecarReadError{id: SidecarMailErrorLogin}
+		}
+		return err == nil, err
+	})
+	return err
 }
 
 // See sidecarMailCategorySource.
 func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
-	return "", sidecarMailRefusalOf(errSidecarMailNotLanded("make a password"))
+	if !self.owner.framed {
+		return "", sidecarMailRefusalOf(errSidecarMailNotLanded("make a password"))
+	}
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
+		client := sidecarPageMailClientOf(mail)
+		if client == nil {
+			return "", &sidecarReadError{state: SidecarReadUnavailable, id: sidecarMailCodeUnavailable}
+		}
+		return client.GenerateBookPassword(ctx, rules.length, rules.classes())
+	})
+}
+
+// The core behind mail, nil for another.
+func sidecarPageMailClientOf(mail *SidecarMail) *sidecar.MailClient {
+	if backend, ok := mail.backend.(*sidecarMailCoreBackend); ok && backend != nil {
+		return backend.client
+	}
+	return nil
 }
 
 // See sidecarBurnerHomeSource: the page knows no profile here.

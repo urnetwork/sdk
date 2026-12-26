@@ -67,6 +67,10 @@ type sidecarPageCore struct {
 // Worker reaches through ur.io's page. Safe for concurrent use.
 type SidecarPagePresence interface {
 	Held() bool
+	// Asks the person for the key, in the key origin's own sheet, before that sheet
+	// shows a secret or does what the apps ask the device's unlock for: nil once they
+	// gave it. It signs nothing. Refused for the page's own screens.
+	Unlock(ctx context.Context) error
 	// a check for the acts of one call: it asks the person until ctx ends
 	// save names what the act saves for the person's agents (sidecar.HarnessSave), and
 	// is empty for any other. accepts names the provider whose disclosure is accepted

@@ -45,8 +45,6 @@ func (self pageControllerListener) DeletedNetworkChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
-func (self pageControllerListener) FileLinksViewChanged() { self() }
-
 func (self pageControllerListener) GitViewChanged() { self() }
 
 func (self pageControllerListener) GoAppChanged() { self() }
@@ -60,8 +58,6 @@ func (self pageControllerListener) HarnessesChanged() { self() }
 func (self pageControllerListener) HumanInputChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
-
-func (self pageControllerListener) LeftOpenNoticeChanged() { self() }
 
 func (self pageControllerListener) MailBlockedChanged() { self() }
 
@@ -106,8 +102,6 @@ func (self pageControllerListener) ModelSettingsViewChanged() { self() }
 func (self pageControllerListener) ModelTiersViewChanged() { self() }
 
 func (self pageControllerListener) ModelTuningChanged() { self() }
-
-func (self pageControllerListener) NetworkSharesChanged() { self() }
 
 func (self pageControllerListener) NewCategoryChanged() { self() }
 
@@ -235,7 +229,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentApprovalsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -268,15 +264,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentInstructionsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -397,15 +392,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentSettingsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -471,15 +465,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAgentsFeedViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -539,15 +532,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenApprovalsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -598,15 +590,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAttachedRunsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -662,15 +653,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenAutoApprovalsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -722,7 +712,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBotRunViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -803,15 +795,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -859,19 +850,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"bridgeSignIn": {
 		params: pageControllerParams{{"host", pageControllerArgText}, {"port", pageControllerArgInteger}},
 		actions: map[string]pageControllerParams{
-			"addInvites":     {{"text", pageControllerArgText}},
-			"addRoute":       {{"prefix", pageControllerArgText}},
-			"closeSave":      {{"id", pageControllerArgInteger}},
-			"confirmSave":    {{"id", pageControllerArgInteger}},
-			"openSave":       nil,
-			"refresh":        nil,
-			"removeInvite":   {{"email", pageControllerArgText}},
-			"removeRoute":    {{"prefix", pageControllerArgText}},
-			"revertEdits":    nil,
-			"setAudience":    {{"audience_id", pageControllerArgText}},
-			"setRouteMode":   {{"prefix", pageControllerArgText}, {"mode_id", pageControllerArgText}},
-			"setSignInOn":    {{"on", pageControllerArgBool}},
-			"setVisitorsPay": {{"pay_id", pageControllerArgText}},
+			"refresh": nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBridgeSignInViewController(nil, args.text("host"), args.integer("port"))
@@ -887,32 +866,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "addInvites":
-						controller.AddInvites(args.text("text"))
-					case "addRoute":
-						controller.AddRoute(args.text("prefix"))
-					case "closeSave":
-						controller.CloseSave(args.integer("id"))
-					case "confirmSave":
-						controller.ConfirmSave(args.integer("id"))
-					case "openSave":
-						controller.OpenSave()
 					case "refresh":
 						controller.Refresh()
-					case "removeInvite":
-						controller.RemoveInvite(args.text("email"))
-					case "removeRoute":
-						controller.RemoveRoute(args.text("prefix"))
-					case "revertEdits":
-						controller.RevertEdits()
-					case "setAudience":
-						controller.SetAudience(args.text("audience_id"))
-					case "setRouteMode":
-						controller.SetRouteMode(args.text("prefix"), args.text("mode_id"))
-					case "setSignInOn":
-						controller.SetSignInOn(args.bool("on"))
-					case "setVisitorsPay":
-						controller.SetVisitorsPay(args.text("pay_id"))
 					}
 					return nil, nil
 				},
@@ -943,15 +898,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1006,7 +960,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenComputeSpendViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -1039,15 +995,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenConnectionsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1125,9 +1080,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1173,15 +1125,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1218,51 +1169,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"fileLinks": {
-		params: nil,
-		actions: map[string]pageControllerParams{
-			"closeMade":   nil,
-			"closeOpened": nil,
-			"endLink":     {{"id", pageControllerArgText}},
-			"makeLink":    {{"path", pageControllerArgText}, {"name", pageControllerArgText}, {"use_count", pageControllerArgInteger}, {"expires_millis", pageControllerArgInteger}},
-			"refresh":     nil,
-		},
-		frame: map[string]pageControllerParams{
-			"getMadeLink": nil,
-			"openLink":    {{"text", pageControllerArgText}, {"path", pageControllerArgText}},
-		},
-		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenFileLinksViewController(nil)
-
-			return &pageControllerCalls{
-				lifecycle: controller,
-				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
-				since: func(version int64) (any, int64) {
-					snapshot := controller.GetSnapshotSince(version)
-					return snapshot, snapshot.Version
-				},
-				act: func(action string, args pageControllerArgs) (any, error) {
-					switch action {
-					case "closeMade":
-						controller.CloseMade()
-					case "closeOpened":
-						controller.CloseOpened()
-					case "endLink":
-						controller.EndLink(args.text("id"))
-					case "getMadeLink":
-						return controller.GetMadeLink(), nil
-					case "makeLink":
-						controller.MakeLink(args.text("path"), args.text("name"), args.integer("use_count"), args.integer("expires_millis"))
-					case "openLink":
-						controller.OpenLink(args.text("text"), args.text("path"))
-					case "refresh":
-						controller.Refresh()
-					}
-					return nil, nil
-				},
-			}
-		},
-	},
 	"git": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -1272,15 +1178,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGitViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1332,9 +1237,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1408,9 +1310,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1446,15 +1345,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGoAppsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1499,9 +1397,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1543,15 +1438,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHarnessesViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1583,15 +1477,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenHumanInputViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1643,15 +1536,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenLeftOpenViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1720,25 +1612,107 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"leftOpenNotice": {
-		params: nil,
-		actions: map[string]pageControllerParams{
-			"told": {{"key", pageControllerArgText}},
+	"loginSheet": {
+		params:  nil,
+		actions: map[string]pageControllerParams{},
+		frame: map[string]pageControllerParams{
+			"askUnlock":             {{"number", pageControllerArgInteger}},
+			"canUnlock":             nil,
+			"closeEnd":              nil,
+			"closeLoginForm":        nil,
+			"closePasswordRotation": nil,
+			"drawLoginPassword":     nil,
+			"editLoginName":         {{"text", pageControllerArgText}},
+			"editLoginNotes":        {{"text", pageControllerArgText}},
+			"editLoginPassword":     {{"text", pageControllerArgText}},
+			"editLoginUsername":     {{"text", pageControllerArgText}},
+			"endLogin":              {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
+			"hideReveal":            nil,
+			"loginNotes":            nil,
+			"newPassword":           nil,
+			"openLoginForm":         {{"entry_id", pageControllerArgText}},
+			"openPasswordRotation":  {{"entry_id", pageControllerArgText}},
+			"redrawPassword":        nil,
+			"refresh":               nil,
+			"reveal":                {{"entry_id", pageControllerArgText}, {"secret", pageControllerArgText}},
+			"revealedText":          {{"number", pageControllerArgInteger}},
+			"reviewEnd":             {{"entry_id", pageControllerArgText}},
+			"rotatePassword":        {{"old_password_note", pageControllerArgText}},
+			"saveLogin":             nil,
+			"setPasswordRules":      {{"length", pageControllerArgInteger}, {"capital", pageControllerArgBool}, {"digits", pageControllerArgBool}, {"symbols", pageControllerArgBool}},
+			"setTimeZone":           {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
+			"showCategory":          {{"label", pageControllerArgText}},
+			"showLoginNotes":        nil,
 		},
+		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenLeftOpenNoticeViewController(nil)
-
+			controller := owner.OpenLoginSheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
-					snapshot := controller.GetSnapshot()
+					snapshot := controller.GetSnapshotSince(version)
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "told":
-						controller.Told(args.text("key"))
+					case "askUnlock":
+						controller.AskUnlock(args.integer("number"))
+					case "canUnlock":
+						return controller.CanUnlock(), nil
+					case "closeEnd":
+						controller.CloseEnd()
+					case "closeLoginForm":
+						controller.CloseLoginForm()
+					case "closePasswordRotation":
+						controller.ClosePasswordRotation()
+					case "drawLoginPassword":
+						controller.DrawLoginPassword()
+					case "editLoginName":
+						controller.EditLoginName(args.text("text"))
+					case "editLoginNotes":
+						controller.EditLoginNotes(args.text("text"))
+					case "editLoginPassword":
+						controller.EditLoginPassword(args.text("text"))
+					case "editLoginUsername":
+						controller.EditLoginUsername(args.text("text"))
+					case "endLogin":
+						controller.EndLogin(args.text("entry_id"), args.integer("version"))
+					case "hideReveal":
+						controller.HideReveal()
+					case "loginNotes":
+						return controller.LoginNotes(), nil
+					case "newPassword":
+						return controller.NewPassword(), nil
+					case "openLoginForm":
+						controller.OpenLoginForm(args.text("entry_id"))
+					case "openPasswordRotation":
+						controller.OpenPasswordRotation(args.text("entry_id"))
+					case "redrawPassword":
+						controller.RedrawPassword()
+					case "refresh":
+						controller.Refresh()
+					case "reveal":
+						controller.Reveal(args.text("entry_id"), args.text("secret"))
+					case "revealedText":
+						return controller.RevealedText(args.integer("number")), nil
+					case "reviewEnd":
+						controller.ReviewEnd(args.text("entry_id"))
+					case "rotatePassword":
+						controller.RotatePassword(args.text("old_password_note"))
+					case "saveLogin":
+						controller.SaveLogin()
+					case "setPasswordRules":
+						controller.SetPasswordRules(int(args.integer("length")), args.bool("capital"), args.bool("digits"), args.bool("symbols"))
+					case "setTimeZone":
+						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
+					case "showCategory":
+						controller.ShowCategory(args.text("label"))
+					case "showLoginNotes":
+						controller.ShowLoginNotes()
 					}
 					return nil, nil
 				},
@@ -1758,15 +1732,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailBlockedViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1796,15 +1769,12 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"burn":                 {{"label", pageControllerArgText}},
 			"closeAddressRotation": nil,
-			"closeEnd":             nil,
 			"dismissTask":          nil,
-			"endLogin":             {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"hideUses":             nil,
 			"loadMoreLogins":       nil,
 			"openAddressRotation":  nil,
 			"putBack":              {{"entry_id", pageControllerArgText}},
 			"refresh":              nil,
-			"reviewEnd":            {{"entry_id", pageControllerArgText}},
 			"rotateAddress":        {{"label", pageControllerArgText}},
 			"searchLogins":         {{"query", pageControllerArgText}},
 			"setPaused":            {{"paused", pageControllerArgBool}},
@@ -1815,15 +1785,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailCategoryViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -1832,12 +1801,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Burn(args.text("label"))
 					case "closeAddressRotation":
 						controller.CloseAddressRotation()
-					case "closeEnd":
-						controller.CloseEnd()
 					case "dismissTask":
 						controller.DismissTask()
-					case "endLogin":
-						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideUses":
 						controller.HideUses()
 					case "loadMoreLogins":
@@ -1848,8 +1813,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.PutBack(args.text("entry_id"))
 					case "refresh":
 						controller.Refresh()
-					case "reviewEnd":
-						controller.ReviewEnd(args.text("entry_id"))
 					case "rotateAddress":
 						controller.RotateAddress(args.text("label"))
 					case "searchLogins":
@@ -1886,7 +1849,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailCleanupViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -1949,15 +1914,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailComposeViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2029,15 +1993,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailGroupViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2087,7 +2050,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailInboxEditViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -2132,7 +2097,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailIndexerViewController(nil, owner.PagePresenceCheck(ctx))
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -2189,15 +2156,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailListViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2258,15 +2224,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailMessageViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2305,15 +2270,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailOutboxViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2337,15 +2301,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailReceivingViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2396,15 +2359,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailRecordsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2485,15 +2447,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailRulesViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2535,15 +2496,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailSearchViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2584,15 +2544,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailToolsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2630,15 +2589,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMemoryViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2678,7 +2636,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMentorViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -2731,9 +2691,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2786,15 +2743,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelProvidersViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2852,15 +2808,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelSettingsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2933,9 +2888,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -2981,9 +2933,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3012,87 +2961,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
-	"networkShares": {
-		params: nil,
-		actions: map[string]pageControllerParams{
-			"accept":         {{"revision", pageControllerArgInteger}},
-			"ask":            {{"key", pageControllerArgText}, {"act_id", pageControllerArgText}},
-			"cancelLook":     nil,
-			"cancelReview":   nil,
-			"cancelShare":    nil,
-			"closeInvite":    nil,
-			"confirm":        {{"revision", pageControllerArgInteger}},
-			"dismissNotice":  nil,
-			"makeInvite":     {{"revision", pageControllerArgInteger}},
-			"refresh":        nil,
-			"select":         {{"key", pageControllerArgText}},
-			"setLifetime":    {{"lifetime_id", pageControllerArgText}},
-			"setTarget":      {{"key", pageControllerArgText}, {"on", pageControllerArgBool}},
-			"setTargetQuery": {{"query", pageControllerArgText}},
-			"startShare":     nil,
-			"startShareOf":   {{"key", pageControllerArgText}},
-		},
-		frame: map[string]pageControllerParams{
-			"inviteCode": nil,
-			"look":       {{"code", pageControllerArgText}},
-		},
-		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenNetworkSharesViewController(nil)
-
-			return &pageControllerCalls{
-				lifecycle: controller,
-				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
-				since: func(version int64) (any, int64) {
-					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
-					return snapshot, snapshot.Version
-				},
-				act: func(action string, args pageControllerArgs) (any, error) {
-					switch action {
-					case "accept":
-						controller.Accept(args.integer("revision"))
-					case "ask":
-						controller.Ask(args.text("key"), args.text("act_id"))
-					case "cancelLook":
-						controller.CancelLook()
-					case "cancelReview":
-						controller.CancelReview()
-					case "cancelShare":
-						controller.CancelShare()
-					case "closeInvite":
-						controller.CloseInvite()
-					case "confirm":
-						controller.Confirm(args.integer("revision"))
-					case "dismissNotice":
-						controller.DismissNotice()
-					case "inviteCode":
-						return controller.InviteCode(), nil
-					case "look":
-						controller.Look(args.text("code"))
-					case "makeInvite":
-						controller.MakeInvite(args.integer("revision"))
-					case "refresh":
-						controller.Refresh()
-					case "select":
-						controller.Select(args.text("key"))
-					case "setLifetime":
-						controller.SetLifetime(args.text("lifetime_id"))
-					case "setTarget":
-						controller.SetTarget(args.text("key"), args.bool("on"))
-					case "setTargetQuery":
-						controller.SetTargetQuery(args.text("query"))
-					case "startShare":
-						controller.StartShare()
-					case "startShareOf":
-						controller.StartShareOf(args.text("key"))
-					}
-					return nil, nil
-				},
-			}
-		},
-	},
 	"newCategory": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -3104,15 +2972,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenNewCategoryViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3147,15 +3014,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenNewGroupViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3202,15 +3068,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenOtherDevicesViewController(owner.PagePresenceCheck(ctx))
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3269,15 +3134,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPersonalPlansViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3327,15 +3191,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPrivacyViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3390,9 +3253,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3558,7 +3418,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramNoticesViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -3602,9 +3464,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3869,15 +3728,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProgramsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -3930,15 +3788,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenProviderKeysViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4000,7 +3857,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenReviewerViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -4041,7 +3900,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunDeadlineViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -4101,9 +3962,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4158,9 +4016,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4195,7 +4050,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunQuestionsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -4239,7 +4096,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenRunRequestsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -4297,9 +4156,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4347,15 +4203,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSessionsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4419,9 +4274,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4653,7 +4505,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSkillsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -4689,7 +4543,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStandingApprovalsViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -4735,15 +4591,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4765,41 +4620,29 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"storageMove": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"answer":              {{"clash_version", pageControllerArgInteger}, {"choice_id", pageControllerArgText}},
-			"answerRemovedDevice": {{"key", pageControllerArgText}, {"remove", pageControllerArgBool}},
-			"choose":              {{"key", pageControllerArgText}},
-			"dismissNotice":       nil,
-			"goOnWithout":         {{"plan_version", pageControllerArgInteger}},
-			"loadNewer":           nil,
-			"loadOlder":           nil,
-			"lookForPro":          nil,
-			"lookForTeam":         nil,
-			"pause":               {{"key", pageControllerArgText}},
-			"pauseSession":        {{"key", pageControllerArgText}},
-			"refresh":             nil,
-			"resume":              {{"key", pageControllerArgText}},
-			"startMove":           {{"plan_version", pageControllerArgInteger}, {"place_key", pageControllerArgText}},
-			"useMobileData":       {{"key", pageControllerArgText}},
+			"choose":        {{"key", pageControllerArgText}},
+			"dismissNotice": nil,
+			"goOnWithout":   {{"plan_version", pageControllerArgInteger}},
+			"loadNewer":     nil,
+			"loadOlder":     nil,
+			"lookForPro":    nil,
+			"lookForTeam":   nil,
+			"refresh":       nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageMoveViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
-					case "answer":
-						controller.Answer(args.integer("clash_version"), args.text("choice_id"))
-					case "answerRemovedDevice":
-						controller.AnswerRemovedDevice(args.text("key"), args.bool("remove"))
 					case "choose":
 						controller.Choose(args.text("key"))
 					case "dismissNotice":
@@ -4814,18 +4657,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LookForPro()
 					case "lookForTeam":
 						controller.LookForTeam()
-					case "pause":
-						controller.Pause(args.text("key"))
-					case "pauseSession":
-						controller.PauseSession(args.text("key"))
 					case "refresh":
 						controller.Refresh()
-					case "resume":
-						controller.Resume(args.text("key"))
-					case "startMove":
-						controller.StartMove(args.integer("plan_version"), args.text("place_key"))
-					case "useMobileData":
-						controller.UseMobileData(args.text("key"))
 					}
 					return nil, nil
 				},
@@ -4847,15 +4680,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageRestoreViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4912,15 +4744,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenSupportViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -4997,7 +4828,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamAskViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -5029,7 +4862,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamDeletionViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -5081,9 +4916,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5135,15 +4967,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamPeopleViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5199,7 +5030,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamRoleEditViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -5286,15 +5119,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamRolesViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5385,15 +5217,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamRulesViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5771,7 +5602,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTemplatesViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -5833,15 +5666,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTuningViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5868,15 +5700,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenUpdateViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
@@ -5901,15 +5732,14 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		beforeAdmission: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenWaitingViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
