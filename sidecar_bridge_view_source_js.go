@@ -178,3 +178,7 @@ func (self *sidecarBridgePageSource) takeBackEnclave(ctx context.Context, enclav
 func (self *sidecarBridgePageSource) stopEnclave(ctx context.Context, enclaveId string, incarnation int64) error {
 	return errSidecarViewNotBuilt()
 }
+
+func (self *sidecarBridgePageSource) deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error) {
+	return false, errSidecarViewNotBuilt()
+}

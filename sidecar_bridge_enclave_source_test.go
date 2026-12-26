@@ -187,3 +187,37 @@ func TestSidecarBridgeTakesBackAsThePageCloses(t *testing.T) {
 		t.Fatalf("%+v, %v after %q", made, err, launcher.acts)
 	}
 }
+
+// What is deleted is what was shown, or an earlier one where a start since then never
+// came to be. A person who denies the request changed their mind, which is no failure.
+func TestSidecarBridgeDeletesWhatWasShown(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		incarnation int64
+		err         error
+		deleted     bool
+		failed      bool
+		changes     int
+	}{
+		{name: "shown", incarnation: 2, deleted: true, changes: 1},
+		{name: "its last start failed", incarnation: 3, deleted: true, changes: 1},
+		{name: "started again since", incarnation: 1, failed: true},
+		{name: "no such one", incarnation: -1, failed: true},
+		{name: "denied", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrSidecarGateDenied.Error()}, changes: 1},
+		{name: "denied in this process", incarnation: 2, err: sidecar.ErrSidecarGateDenied, changes: 1},
+		{name: "still there", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrEnclaveRemovalPending.Error()}, failed: true, changes: 1},
+	} {
+		enclaves, backend := testEnclaveController(t)
+		backend.changeErr = test.err
+		acts := &sidecarBridgeEnclaveActs{enclaves: func() *SidecarEnclaves { return enclaves }}
+		deleted, err := acts.deleteEnclave(t.Context(), backend.id.String(), test.incarnation)
+		if deleted != test.deleted || (err != nil) != test.failed || backend.changes != test.changes {
+			t.Errorf("%s: deleted %t, %v, after %d changes", test.name, deleted, err, backend.changes)
+		}
+	}
+	enclaves, backend := testEnclaveController(t)
+	acts := &sidecarBridgeEnclaveActs{enclaves: func() *SidecarEnclaves { return enclaves }}
+	if err := acts.stopEnclave(t.Context(), backend.id.String(), 3); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) || backend.changes != 0 {
+		t.Errorf("another incarnation was stopped: %v", err)
+	}
+}

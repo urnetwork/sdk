@@ -92,7 +92,10 @@
       "cancelEnclave": "an enclave is made on a device that can check its chip",
       "stopEnclave": "an enclave is stopped on a device of the person's",
       "confirmStopEnclave": "an enclave is stopped on a device of the person's",
-      "cancelStopEnclave": "an enclave is stopped on a device of the person's"
+      "cancelStopEnclave": "an enclave is stopped on a device of the person's",
+      "deleteEnclave": "an enclave is deleted on a device of the person's",
+      "confirmDeleteEnclave": "an enclave is deleted on a device of the person's",
+      "cancelDeleteEnclave": "an enclave is deleted on a device of the person's"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
