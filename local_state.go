@@ -92,8 +92,8 @@ type LocalState struct {
 	// made in this process, and of a sign-out (advanced_provider_settings.go),
 	// with no lock held. Never nil once built.
 	advancedProviderSettingsListeners *connect.CallbackList[AdvancedProviderSettingsChangeListener]
-	// Told when SetPerformanceProfile saved another profile, with no lock held.
-	// Never nil once built.
+	// Told when another profile was saved (savePerformanceProfile), with no lock
+	// held. Never nil once built.
 	performanceProfileListeners *connect.CallbackList[func()]
 	// Test-only storage barriers, installed before concurrent work. They run
 	// under authStateLock; production never installs callbacks here.
@@ -105,6 +105,8 @@ type LocalState struct {
 	testingBeforeLocationCommit func(string) error
 	// The same atomic boundary for the closed non-location preference catalog.
 	testingBeforePreferenceCommit func(string) error
+	// between the build and the save of SaveConnectOptionsPerformanceProfile
+	testingAfterConnectOptionsBuild func()
 
 	// providerPriorsRetention is stamped into every saved provider-priors
 	// envelope (see persistedProviderPriors.Retention) and defaults to
@@ -1701,48 +1703,66 @@ func (self *LocalState) GetProvideControlMode() ProvideControlMode {
 // the post-quantum default version (performanceProfileRecord), so the choice
 // saved here is kept.
 func (self *LocalState) SetPerformanceProfile(profile *PerformanceProfile) error {
+	_, err := self.savePerformanceProfile(func() *PerformanceProfile {
+		return profile
+	})
+	return err
+}
+
+// Saves the profile buildWithLock returns, called with authStateLock held, and
+// returns it. The listeners hear of an actual change, with no lock held.
+func (self *LocalState) savePerformanceProfile(buildWithLock func() *PerformanceProfile) (*PerformanceProfile, error) {
+	profile, changed, err := func() (*PerformanceProfile, bool, error) {
+		self.authStateLock.Lock()
+		defer self.authStateLock.Unlock()
+		profile := buildWithLock()
+		changed, err := self.savePerformanceProfileWithLock(profile)
+		return profile, changed, err
+	}()
+	if changed && self.performanceProfileListeners != nil {
+		for _, listener := range self.performanceProfileListeners.Get() {
+			connect.HandleError(listener)
+		}
+	}
+	return profile, err
+}
+
+// Whether the saved profile changed. The caller holds authStateLock.
+func (self *LocalState) savePerformanceProfileWithLock(profile *PerformanceProfile) (bool, error) {
 	path := filepath.Join(self.localStorageDir, performanceProfileFileName)
 	var profileBytes []byte
 	if profile != nil {
 		// a profile the device would refuse is not saved; the saved profile
 		// stays as it was
 		if err := validatePerformanceProfile(profile); err != nil {
-			return localStorageStageError("invalid performance-profile", err)
+			return false, localStorageStageError("invalid performance-profile", err)
 		}
 		var err error
 		profileBytes, err = encodePerformanceProfileRecord(profile)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
-	changed := false
-	err := self.writeSignedIn(func() error {
-		currentBytes, readErr := os.ReadFile(path)
-		if profile == nil {
-			changed = readErr == nil
-			os.Remove(path)
-			return nil
-		}
-		// App view models reconstruct equivalent value objects while
-		// resuming. Avoid an identical filesystem write independently of
-		// the live-device no-op guards; exact JSON equality preserves the
-		// caller's persisted representation while removing needless flash
-		// I/O.
-		if readErr == nil && bytes.Equal(currentBytes, profileBytes) {
-			return nil
-		}
-		if err := writeLocalStateFile(path, profileBytes); err != nil {
-			return err
-		}
-		changed = true
-		return nil
-	})
-	if changed && self.performanceProfileListeners != nil {
-		for _, listener := range self.performanceProfileListeners.Get() {
-			connect.HandleError(listener)
-		}
+	if self.signedOut {
+		return false, nil
 	}
-	return err
+	currentBytes, readErr := os.ReadFile(path)
+	if profile == nil {
+		os.Remove(path)
+		return readErr == nil, nil
+	}
+	// App view models reconstruct equivalent value objects while
+	// resuming. Avoid an identical filesystem write independently of
+	// the live-device no-op guards; exact JSON equality preserves the
+	// caller's persisted representation while removing needless flash
+	// I/O.
+	if readErr == nil && bytes.Equal(currentBytes, profileBytes) {
+		return false, nil
+	}
+	if err := writeLocalStateFile(path, profileBytes); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // The saved profile, an older sdk's with the post-quantum default applied

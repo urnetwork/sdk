@@ -216,7 +216,10 @@ func TestAdvancedPostQuantumChangesOneFieldOfTheSavedProfile(t *testing.T) {
 		if localState.GetPostQuantumEncryption() != postQuantumEncryption {
 			t.Fatalf("%s: reads %t", description, localState.GetPostQuantumEncryption())
 		}
-		built := localState.BuildConnectOptionsPerformanceProfile(WindowTypeQuality, false, true)
+		built, err := testingAdvancedLocalStateCopy(t, localState).SaveConnectOptionsPerformanceProfile(WindowTypeQuality, false, true)
+		if err != nil {
+			t.Fatalf("%s: %v", description, err)
+		}
 		assertPostQuantumEncryption(t, built, postQuantumEncryption, description)
 		if want := localState.BuildPerformanceProfile(WindowTypeQuality, false, true, postQuantumEncryption); !performanceProfileValuesEqual(built, want) {
 			t.Fatalf("%s: built %+v, want %+v", description, built, want)
@@ -243,6 +246,89 @@ func TestAdvancedPostQuantumChangesOneFieldOfTheSavedProfile(t *testing.T) {
 		t.Fatalf("the older record's options: %+v", saved)
 	}
 	set(true, 1, "on again")
+}
+
+// A local state over a copy of the saved settings, to save to without a change
+// of the original.
+func testingAdvancedLocalStateCopy(t *testing.T, localState *LocalState) *LocalState {
+	t.Helper()
+	copied := testingAdvancedLocalState(t)
+	for _, name := range []string{performanceProfileFileName, advancedProviderSettingsFileName} {
+		data, err := os.ReadFile(filepath.Join(localState.localStorageDir, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(copied.localStorageDir, name), data, LocalStorageFilePermissions); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return copied
+}
+
+// The profile of the connect drawer's options is built from the saved settings
+// and saved in one step: post-quantum encryption changed between the two is
+// not undone by the save, off or on, and the options are saved.
+func TestSaveConnectOptionsKeepsAChangeMadeMeanwhile(t *testing.T) {
+	for _, postQuantumEncryption := range []bool{false, true} {
+		localState := testingAdvancedLocalState(t)
+		if err := localState.SetPostQuantumEncryption(!postQuantumEncryption); err != nil {
+			t.Fatal(err)
+		}
+		if err := localState.SetResidentialOnly(true); err != nil {
+			t.Fatal(err)
+		}
+		changed := make(chan error, 1)
+		localState.testingAfterConnectOptionsBuild = func() {
+			change := func() {
+				changed <- localState.SetPostQuantumEncryption(postQuantumEncryption)
+			}
+			if localState.authStateLock.TryLock() {
+				// nothing holds the change back until the save
+				localState.authStateLock.Unlock()
+				change()
+			} else {
+				go change()
+			}
+		}
+		built, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeSpeed, true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := <-changed; err != nil {
+			t.Fatal(err)
+		}
+		if built.PostQuantumEncryption == postQuantumEncryption || !built.ResidentialOnly {
+			t.Fatalf("the profile built before the change: %+v", built)
+		}
+		saved := localState.GetPerformanceProfile()
+		if saved.PostQuantumEncryption != postQuantumEncryption {
+			t.Fatalf("the save undid post-quantum %t", postQuantumEncryption)
+		}
+		if saved.WindowType != WindowTypeSpeed || !saved.AllowDirect || !IsFixedIpPerformanceProfile(saved) || !saved.ResidentialOnly {
+			t.Fatalf("the saved options: %+v", saved)
+		}
+	}
+}
+
+// Signed out, the profile is built and nothing is saved.
+func TestSaveConnectOptionsWhileSignedOut(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	built, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeQuality, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if built == nil || built.WindowType != WindowTypeQuality || !built.PostQuantumEncryption {
+		t.Fatalf("the built profile: %+v", built)
+	}
+	if _, err := os.Stat(filepath.Join(localState.localStorageDir, performanceProfileFileName)); !os.IsNotExist(err) {
+		t.Fatalf("a profile was saved while signed out: %v", err)
+	}
 }
 
 // "Reset to defaults" turns post-quantum encryption on with the other settings

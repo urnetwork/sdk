@@ -157,7 +157,7 @@ func TestConnectViewControllerTurningPostQuantumOffConnectsClassicallyAndPersist
 	assertPostQuantumEncryption(t, restored.GetPerformanceProfile(), false, "the device after turning post-quantum off from the notice")
 }
 
-// Builds the profile again and sets it on the device when the advanced settings
+// Saves the profile again and sets it on the device when the advanced settings
 // change, as every app does.
 type testingConnectOptionsApp struct {
 	localState *LocalState
@@ -165,7 +165,9 @@ type testingConnectOptionsApp struct {
 }
 
 func (self *testingConnectOptionsApp) AdvancedProviderSettingsChanged() {
-	self.device.SetPerformanceProfile(self.localState.BuildConnectOptionsPerformanceProfile(WindowTypeAuto, false, false))
+	if performanceProfile, err := self.localState.SaveConnectOptionsPerformanceProfile(WindowTypeAuto, false, false); err == nil {
+		self.device.SetPerformanceProfile(performanceProfile)
+	}
 }
 
 // The notice's second action changes the value the Advanced editor's switch

@@ -1253,7 +1253,7 @@ func TestAdvancedSettingsWithNoDevice(t *testing.T) {
 	}
 
 	// the drawer's Fixed IP, saved with no device either
-	if err := localState.SetPerformanceProfile(localState.BuildConnectOptionsPerformanceProfile(WindowTypeAuto, true, false)); err != nil {
+	if _, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeAuto, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if drawn := panel.listener.next(t, "Fixed IP saved"); !drawn.FixedIpBackupEnabled || drawn.PostQuantumEncryption {

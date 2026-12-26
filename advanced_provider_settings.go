@@ -31,11 +31,11 @@ package sdk
 // the summary only counts them.
 //
 // The settings reach the connection through the performance profile: every app
-// builds the profile it sets on its device and saves with
-// BuildConnectOptionsPerformanceProfile from the connect drawer's options, and
-// builds it again when the listener fires. A sign-out removes the record with
-// the account's other settings, and a write while signed out is dropped, as
-// the profile's is (writeSignedIn).
+// builds and saves the profile it sets on its device with
+// SaveConnectOptionsPerformanceProfile from the connect drawer's options, and
+// again when the listener fires. A sign-out removes the record with the
+// account's other settings, and a write while signed out is dropped, as the
+// profile's is (writeSignedIn).
 
 import (
 	"bytes"
@@ -490,12 +490,25 @@ func (self *LocalState) BuildPerformanceProfile(windowType string, fixedIp bool,
 	)
 }
 
-// BuildPerformanceProfile with the saved post-quantum encryption
-// (GetPostQuantumEncryption): the profile of the options the connect drawer
-// itself has. Every app builds its profile with this one, so the Advanced
-// editor's switch has one stored value and no copy in an app.
-func (self *LocalState) BuildConnectOptionsPerformanceProfile(windowType string, fixedIp bool, allowDirect bool) *PerformanceProfile {
-	return self.BuildPerformanceProfile(windowType, fixedIp, allowDirect, self.GetPostQuantumEncryption())
+// Builds the profile of the options the connect drawer itself has, with the
+// saved post-quantum encryption (GetPostQuantumEncryption) and the other
+// Advanced settings, saves it, and returns it for the device. Every app writes
+// its options with this one. The build reads and the save writes under one hold
+// of the lock, so a change of the Advanced settings is in the profile or comes
+// after it, never undone by it. An app that shares the device's local state
+// applies it with DeviceLocal.LoadPerformanceProfile. The save is dropped while
+// signed out, as SetPerformanceProfile's.
+func (self *LocalState) SaveConnectOptionsPerformanceProfile(windowType string, fixedIp bool, allowDirect bool) (*PerformanceProfile, error) {
+	return self.savePerformanceProfile(func() *PerformanceProfile {
+		performanceProfile := buildPerformanceProfile(
+			windowType, fixedIp, allowDirect, self.GetPerformanceProfile().PostQuantumEncryption,
+			self.loadAdvancedProviderSettingsWithLock(), defaultAdvancedProviderSettingsSettings(),
+		)
+		if self.testingAfterConnectOptionsBuild != nil {
+			self.testingAfterConnectOptionsBuild()
+		}
+		return performanceProfile
+	})
 }
 
 func buildPerformanceProfile(
