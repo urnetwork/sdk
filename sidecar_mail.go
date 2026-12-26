@@ -914,14 +914,15 @@ func (self *sidecarMailRemoteBackend) inboxSettings(ctx context.Context) (map[st
 	return preferences, nil
 }
 
-// The daemon's confirmed change to one inbox, with explicit false values preserved.
+// The daemon's confirmed change to one inbox, with explicit false values preserved. On a session of its own, as a send is,
+// since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error {
 	selection, err := self.inboxSettingsSelection(ctx)
 	if err != nil {
 		return err
 	}
 	params := &sidecarControlInboxSettingsParams{Network: selection.network, MailInboxPreferenceUpdate: *update}
-	err = self.remote.call(ctx, sidecarControlMethodInboxSettingsSet, params, true, nil)
+	err = sidecarCallApart(ctx, self.remote, sidecarControlMethodInboxSettingsSet, params, true, nil)
 	if selection != self.networkSelection() {
 		return errSidecarMailUnavailable
 	}

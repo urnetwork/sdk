@@ -187,11 +187,12 @@ type sidecarControlMailReportSettingsSetParams struct {
 	sidecar.MailSpamReportPreferenceUpdate
 }
 
-// See sidecarMailSpamReportBackend: the daemon's Confirm method sent confirmed, the bound call being the person's tap.
+// See sidecarMailSpamReportBackend: the daemon's Confirm method sent confirmed, the bound call being the person's tap. On a
+// session of its own, as a send is and as the settings' change below, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) reportSpam(ctx context.Context, ref sidecar.MailMessageRef, noticeSeen bool) (*sidecar.MailSpamReportResult, error) {
 	var result *sidecar.MailSpamReportResult
 	params := &sidecarControlMailReportSpamParams{Network: self.network(), Id: ref.String(), NoticeSeen: noticeSeen}
-	if err := self.remote.call(ctx, sidecarControlMethodMailReportSpam, params, true, &result); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailReportSpam, params, true, &result); err != nil {
 		return nil, sidecarMailRemoteErr(err, "report spam through its daemon")
 	}
 	return result, nil
@@ -222,7 +223,7 @@ func (self *sidecarMailRemoteBackend) setSpamReportPreference(ctx context.Contex
 		return err
 	}
 	params := &sidecarControlMailReportSettingsSetParams{Network: selection.network, MailSpamReportPreferenceUpdate: *update}
-	err = self.remote.call(ctx, sidecarControlMethodMailReportSettingsSet, params, true, nil)
+	err = sidecarCallApart(ctx, self.remote, sidecarControlMethodMailReportSettingsSet, params, true, nil)
 	if selection != self.networkSelection() {
 		return errSidecarMailUnavailable
 	}

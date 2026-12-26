@@ -508,14 +508,14 @@ func (self *sidecarMailRemoteBackend) searchMessages(ctx context.Context, reques
 }
 
 // See sidecarMailReadBackend: the daemon's mail.flags, a Confirm method sent confirmed, the bound call being the
-// person's act in the app's UI.
+// person's act in the app's UI. On a session of its own, as a send is, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
 	params := &sidecarControlMailFlagsParams{Network: self.network(), Ids: []string{}, MailInboxFlags: *flags}
 	for _, ref := range refs {
 		params.Ids = append(params.Ids, ref.String())
 	}
 	reply := &sidecar.MailInboxFlagsResult{}
-	if err := self.remote.call(ctx, sidecarControlMethodMailFlags, params, true, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailFlags, params, true, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "flag mail through its daemon")
 	}
 	return reply, nil
