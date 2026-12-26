@@ -1,11 +1,13 @@
-//go:build !ios_extension && !sidecar_http && !sidecar_page
+//go:build !ios_extension && !sidecar_http && !js
 
 package sdk
 
 // The answers to a leaving, as the screens tell them apart: what was refused
-// before anything was done, and what nobody can say.
+// before anything was done, and what nobody can say. And what tells afterwards
+// whether the person is still in the Team.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -47,6 +49,31 @@ func TestTeamLeaveAnswers(t *testing.T) {
 		}
 		if code != test.code {
 			t.Errorf("%s: %q, want %q", test.name, code, test.code)
+		}
+	}
+}
+
+// Only the sign-in that left can say that its person is not in the Team any
+// more. After a sign-out, or with another sign-in, nobody can.
+func TestTeamLeaveIsLookedUpByItsOwnSignIn(t *testing.T) {
+	target := sidecarTeamTarget{networkId: credentialTestNetworkId, networkName: "credential-test", memberId: teamTestMemberId}
+	for _, test := range []struct {
+		name  string
+		byJwt string
+	}{
+		{"signed out", ""},
+		{"another network", teamTestNetworkJwt(t, NewId().IdStr, teamTestMemberId)},
+		{"another member", teamTestNetworkJwt(t, credentialTestNetworkId, teamTestOtherMemberId)},
+	} {
+		source, server, _ := newTestTeamChargesSource(t)
+		server.set("GET /account/networks", http.StatusOK, `{"networks":[]}`)
+		source.api.SetByJwt(test.byJwt)
+		in, err := source.stillIn(context.Background(), target)
+		if code := sidecarTeamErrorCodeOf(err); in || code != SidecarTeamErrorUnknown {
+			t.Errorf("%s: %t, %q", test.name, in, code)
+		}
+		if requests := server.take(); len(requests) != 0 {
+			t.Errorf("%s: it asked %+v", test.name, requests)
 		}
 	}
 }
