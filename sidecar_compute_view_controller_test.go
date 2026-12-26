@@ -47,7 +47,9 @@ type testComputeViewSource struct {
 	// what a refund answers, and what was asked
 	refundedNanoUsd int64
 	refundErr       error
-	refunds         []string
+	// not nil: the answer waits for its close
+	refundHeld chan struct{}
+	refunds    []string
 
 	changed func()
 }
@@ -175,6 +177,11 @@ func (self *testComputeViewSource) refund(ctx context.Context, key string, amoun
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.refunds = append(self.refunds, fmt.Sprintf("%s:%d", key, amountNanoUsd))
+	if held := self.refundHeld; held != nil {
+		self.stateLock.Unlock()
+		<-held
+		self.stateLock.Lock()
+	}
 	return self.refundedNanoUsd, self.refundErr
 }
 

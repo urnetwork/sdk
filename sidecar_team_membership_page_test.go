@@ -166,9 +166,13 @@ func TestSidecarTeamPageActsAreOneCores(t *testing.T) {
 }
 
 // A browser that nobody has set up asks nothing and sends nothing, and the sheet decides on nothing that it didn't show.
+// ur.io's page opens no such sheet.
 func TestSidecarTeamSheetOfNobody(t *testing.T) {
 	network := &testTeamPageNetwork{status: 200, reply: `{}`}
-	owner := NewSidecarOfPage(t.Context(), nil)
+	if sheet := NewSidecarOfPage(t.Context(), nil).OpenTeamSheetViewController(nil, SidecarTeamSheetLink, "", "", "", 0); sheet != nil {
+		t.Error("ur.io's page opens the key origin's sheet")
+	}
+	owner := NewSidecarOfPageFrame(t.Context(), nil)
 	owner.SetPageNetwork(network)
 	for _, kindId := range []string{SidecarTeamSheetRemove, SidecarTeamSheetInvite, SidecarTeamSheetLink} {
 		sheet := owner.OpenTeamSheetViewController(nil, kindId, connect.NewId().String(), "kim@team.example", SidecarTeamRoleMember, 7)

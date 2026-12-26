@@ -73,6 +73,8 @@ var sidecarPendingPageEvents = []sidecar.SidecarEventKind{
 	sidecar.SidecarEventRecoveryWindow,
 	sidecar.SidecarEventRecoveryUnseen,
 	sidecar.SidecarEventAdmissionsNearCap,
+	sidecar.SidecarEventAccessRequest,
+	sidecar.SidecarEventAccessDecided,
 }
 
 // See sidecarApprovalsViewSource. A browser that was let in to read alone is asked nothing by an agent.
@@ -120,6 +122,9 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 			add(sidecarPendingPageRequestCard(request, names))
 		}
 	}
+	for _, request := range core.PendingAccessRequests(ctx) {
+		add(sidecarPendingPageAccessCard(request))
+	}
 	return cards, nil
 }
 
@@ -144,8 +149,8 @@ func sidecarPendingPageIdText(id *sidecar.Id) string {
 	return id.String()
 }
 
-// What the network asks of an admin. The page decides an admission and the alarm of one, and lets a device in only by a
-// number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
+// What the network asks of an admin. The page decides an admission, the alarm of one and a recovery's, by its channel's
+// own card (sidecar's PageApprovalChannel), and lets a device in only by a number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
 func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims) *sidecarApprovalCard {
 	detail := newSidecarPendingPageDetail(item.Kind)
 	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
@@ -171,7 +176,8 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	if item.Kind == SidecarApprovalKindAdmission {
 		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())
 	}
-	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
+	offers := func(decision string) bool { return slices.Contains(item.Decisions, decision) }
+	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
 	meanings = append(meanings, recovery.Meanings()...)
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
@@ -179,9 +185,16 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 
 	switch item.Kind {
 	case SidecarApprovalKindAdmission, SidecarApprovalKindAdmissionAlarm:
-		detail.CanApprove = detail.SafetyNumber != "" && slices.Contains(item.Decisions, sidecarApprovalApprove)
-		detail.CanDeny = slices.Contains(item.Decisions, sidecarApprovalDeny)
-		detail.CanRevoke = slices.Contains(item.Decisions, sidecarApprovalRevoke)
+		detail.CanApprove = detail.SafetyNumber != "" && offers(sidecarApprovalApprove)
+		detail.CanDeny = offers(sidecarApprovalDeny)
+		detail.CanRevoke = offers(sidecarApprovalRevoke)
+	case SidecarApprovalKindRecoveryWindow:
+		// a person who may not stop it decides nothing of it
+		detail.CanDeny = offers(sidecarApprovalDeny)
+		detail.CanApprove = detail.CanDeny && offers(sidecarApprovalApprove)
+	case SidecarApprovalKindRecoveryRebind, SidecarApprovalKindRecoveryUnseen:
+		detail.CanDeny = offers(sidecarApprovalDeny)
+		detail.CanRevoke = offers(sidecarApprovalRevoke)
 	}
 	return &sidecarApprovalCard{detail: detail}
 }
@@ -194,6 +207,7 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	detail.Key = cmp.Or(detail.ApprovalId, sidecarPendingPageIdText(&request.EntryId))
 	detail.Key = detail.KindId + ":" + detail.Key
 	detail.RefusedText = sidecarShownText(request.Refused)
+	detail.Retired = request.Retired
 	card := &sidecarApprovalCard{}
 	if render := request.Render; render != nil {
 		detail.ActionId = render.KindName
@@ -223,6 +237,27 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	}
 	card.detail = detail
 	return card
+}
+
+// A teammate's request for a repository, which approval_decide takes with the hours that the person chose (Access.Hours).
+func sidecarPendingPageAccessCard(request *sidecar.PendingAccessRequest) *sidecarApprovalCard {
+	asked := request.Access
+	detail := newSidecarPendingPageDetail(SidecarApprovalKindAccessRequest)
+	detail.ApprovalId = request.RequestId.String()
+	detail.Key = detail.KindId + ":" + detail.ApprovalId
+	detail.DeviceId = request.RequesterSidecarId.String()
+	detail.MemberId = asked.MemberId
+	detail.CanApprove, detail.CanDeny = true, true
+	detail.showAccess(&SidecarApprovalAccess{
+		PersonName: sidecarViewLine(asked.PersonName), DeviceName: sidecarViewLine(asked.DeviceName),
+		TargetKindId: sidecarAccessTargetRepo, ProjectName: sidecarViewLine(asked.ProjectName),
+		AccessId: asked.Access, OneDevice: asked.OneDevice, AskedUntilMillis: asked.AskedUntilMillis,
+		Replaces: asked.StandsAccess != "", ReplacesAccessId: asked.StandsAccess, ReplacesUntilMillis: asked.StandsUntilMillis,
+	}, &sidecarApprovalAccessFacts{
+		targetText: sidecarAccessTargetRepo + " " + asked.RepoId, subjectText: asked.Subject, filedById: asked.FiledBy, tainted: asked.Tainted,
+		reasons: []string{asked.Reason},
+	})
+	return &sidecarApprovalCard{detail: detail}
 }
 
 // What the core says of a request in words that the app has too; nil for one that this device shows refused.

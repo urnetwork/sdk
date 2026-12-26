@@ -28,6 +28,20 @@ func (self sidecarConnectionsNoSource) services(ctx context.Context) ([]*Sidecar
 	return nil, errSidecarViewUnavailable
 }
 
+func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarConnectionsNoSource) replaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarConnectionsNoSource) followReplaces(ctx context.Context, changed func()) {}
+
+func (self sidecarConnectionsNoSource) dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error) {
+	return nil, errSidecarViewUnavailable
+}
+
 func (self sidecarConnectionsNoSource) connects() bool {
 	return false
 }

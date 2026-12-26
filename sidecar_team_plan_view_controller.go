@@ -1064,10 +1064,10 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 		status   string
 		finalize string
 	}
-	attempt := proof.attempt
+	attempt, delay := proof.attempt, proof.delay()
 	sidecarViewAsk(self.sidecarView, &proof.asks, func(ctx context.Context) (answer, error) {
 		if 0 < attempt {
-			if err := sidecarViewWait(ctx, time.Duration(PurchaseReportBackoffMillis(int32(attempt-1)))*time.Millisecond); err != nil {
+			if err := sidecarViewWait(ctx, delay); err != nil {
 				return answer{}, err
 			}
 		}
@@ -1107,7 +1107,7 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 			if reported.status == PurchaseReportStatusWrongNetwork {
 				code = SidecarComputeErrorPaidOtherNetwork
 			}
-			if !proof.told {
+			if !proof.told || code != SidecarComputeErrorPaidOtherNetwork {
 				self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: code})
 			}
 		}
@@ -1211,7 +1211,8 @@ func (self *SidecarTeamPlanViewController) HandoffDone(handoffId int64, kind str
 }
 
 // Opens the page where a subscription is ended, by who bills it: stripe, apple or
-// google. It ends nothing by itself.
+// google. It ends nothing by itself. A store's build opens ur.io's page for
+// stripe's (SidecarComputeWebSubscriptionUrl).
 func (self *SidecarTeamPlanViewController) ManageRenewal(market string) {
 	setState := func(manageState string) {
 		self.change(func(state *sidecarTeamPlanState) {
@@ -1229,6 +1230,10 @@ func (self *SidecarTeamPlanViewController) ManageRenewal(market string) {
 		case "google":
 			open(accountDeletionGooglePlaySubscriptionsUrl)
 		case "stripe":
+			if !self.current().build.opensCardPage() {
+				open(SidecarComputeWebSubscriptionUrl)
+				return
+			}
 			if self.current().manageState == SidecarComputeActionSending {
 				return
 			}

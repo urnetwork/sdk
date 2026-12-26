@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 // The person's password on this computer, which its unlock asks for (run.sh).
@@ -247,7 +248,7 @@ func (self *App) showUnlocks(running *process) {
 				if !self.Person(Ask{Kind: "unlock", Act: string(words)}) {
 					answer = "not " + password
 				}
-				io.WriteString(screen, answer+"\n")
+				typeHidden(screen, answer)
 				shown = nil
 			}
 			if err != nil {
@@ -260,6 +261,30 @@ func (self *App) showUnlocks(running *process) {
 	if _, err := io.ReadAll(registered); err != nil {
 		self.t.Fatalf("no system prompt stands beside %s: %v", self.Name, err)
 	}
+}
+
+// Types line where screen asks for a password. The question is written before the terminal stops showing what is typed, and the
+// system's prompt drops whatever came before that (tcsetattr with TCSAFLUSH), so line waits for it, as a person's typing does by
+// itself. A question that never hides anything gets it after two seconds.
+func typeHidden(screen *os.File, line string) {
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end) && echoes(screen); time.Sleep(5 * time.Millisecond) {
+	}
+	io.WriteString(screen, line+"\n")
+}
+
+// Whether the terminal behind screen shows what is typed.
+func echoes(screen *os.File) bool {
+	shows := false
+	connection, err := screen.SyscallConn()
+	if err != nil {
+		return false
+	}
+	connection.Control(func(descriptor uintptr) {
+		if state, err := unix.IoctlGetTermios(int(descriptor), unix.TCGETS); err == nil {
+			shows = state.Lflag&unix.ECHO != 0
+		}
+	})
+	return shows
 }
 
 // Whether the list at path has text.

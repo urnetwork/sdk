@@ -205,7 +205,9 @@ type sidecarComputeViewState struct {
 	credits      sidecarWindow[SidecarComputeCreditRow]
 
 	// the credit that the question to give one back is about, nil for no question
-	refundCredit    *SidecarComputeCreditRow
+	refundCredit *SidecarComputeCreditRow
+	// the question as it was sent, while its answer is awaited
+	refundSent      SidecarComputeRefund
 	refundState     string
 	refundErrorId   string
 	refundedNanoUsd int64

@@ -326,12 +326,14 @@ func (self *sidecarCloudSetupViewState) asksSignIn(errorId string) bool {
 }
 
 // What a machine of the choices does for the network. One that holds the store
-// receives its mail; where another holds it, mail stays there.
+// receives its mail; where another holds it, mail stays there. An enclave gets no
+// mail while the core refuses it (sidecar.ErrIndexerEnclaveMail): the network's
+// mail stays where it is.
 func (self *sidecarCloudSetupViewState) services() []string {
 	switch {
 	case self.choice.KindId == SidecarCloudKindAgentsEnclave:
 		return nil
-	case self.unhosted && !self.choice.StoreOn:
+	case self.unhosted && !self.choice.StoreOn || self.choice.KindId == SidecarCloudKindIndexerEnclave:
 		return []string{"mirror", "search"}
 	}
 	return []string{"mail", "mirror", "search"}

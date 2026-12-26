@@ -238,6 +238,22 @@ func (self *sidecarTeamNoSource) connectProvider(ctx context.Context, asked *sid
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) renewSecret(ctx context.Context, providerId string, secret *sidecarTeamSecret) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) removeProvider(ctx context.Context, providerId string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setRequired(ctx context.Context, required bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) readmit(ctx context.Context, memberIds []string) (int, error) {
+	return 0, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) newSyncToken(ctx context.Context) (*sidecarTeamSecret, string, error) {
 	return nil, "", errSidecarTeamNotBuilt()
 }

@@ -8,8 +8,8 @@
 //	                      with burner_unread_complete false where the core's scan stopped at its bound, so the count is
 //	                      of the newest mail it read; and the person's unread support replies, the count Support's Unread
 //	                      answers. A count is absent while its component is not there or the count does not read, never
-//	                      a zero in its place. bot_waiting is left out: the core keeps no count of the agents waiting on
-//	                      the person (Q-UI-12's dot) yet
+//	                      a zero in its place. Whether an agent waits on the person (Q-UI-12's dot) is no count, and
+//	                      the shell's tab says it (SidecarShellTab.NeedsYou)
 //	AddBadgesListener(l)  OnBadgesChanged(badgesJson) once for each change of Badges' answer after it is added: mail
 //	                      this device's core took in, support's conversation moving, the mail component attaching, and
 //	                      every BadgesRefreshInterval for what no hint tells, as mail marked read on another device

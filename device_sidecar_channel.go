@@ -6,6 +6,7 @@
 //
 //	keys       ForwardingKeys(networkId): the component's public halves (C0), nothing else
 //	hand-off   ForwardingHandOff(bytes): the sidecar role's hand-off (S6 to C7), which the component checks itself
+//	names      ForwardingNameZones: the zones of the network's private names (device_sidecar_channel_names.go)
 //	witness    ForwardingWitness(networkId, pin, fork): the app's witnessed pin, a hint the component's Forwarder
 //	           follows to and judges itself
 //	status     GetBridgeStatus and AddBridgeStatusChangeListener: the device role's state with each forwarding role's

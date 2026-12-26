@@ -165,6 +165,8 @@ type Sidecar struct {
 	directory         *SidecarDirectory
 	directorySettings *sidecarDirectorySettings
 	directoryBackend  sidecarDirectoryBackend
+	// the app reported a connection that doesn't cost by the byte (setMetered), for a directory made after it
+	linkUnmetered bool
 	// the bounds SignEdgeLogin holds its arguments to (sidecar_edge_login.go), nil for the defaults
 	edgeLoginSettings *sidecarEdgeLoginSettings
 	// the mail wrapper (sidecar_mail.go), made at the first GetMail; its tunables, nil for the defaults; and a test's

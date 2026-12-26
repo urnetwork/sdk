@@ -3422,6 +3422,14 @@
       "dismissNotice": {
         "params": []
       },
+      "dismissReplace": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "keepConnection": {
         "params": []
       },
@@ -3515,6 +3523,31 @@
       "ending.calendar_names",
       "ending.failed",
       "ending.not_revoked",
+      "replaces_read",
+      "replaces_read.state",
+      "replaces_read.stale",
+      "replaces_read.can_retry",
+      "replaces_read.refreshing",
+      "replaces_read.updated_at_millis",
+      "replaces_read.error_id",
+      "replaces_read.error_device_name",
+      "replaces",
+      "replaces.key",
+      "replaces.kind_id",
+      "replaces.label",
+      "replaces.service_id",
+      "replaces.service_name",
+      "replaces.account_name",
+      "replaces.form_id",
+      "replaces.host",
+      "replaces.reach_id",
+      "replaces.device_names",
+      "replaces.lost_or_stolen",
+      "replaces.held",
+      "replaces.renewed",
+      "replaces.gone",
+      "replaces.can_replace",
+      "replaces.page_url",
       "notice_id",
       "notice_name",
       "notice_error_id",
@@ -6188,6 +6221,9 @@
         ]
       },
       "hideReveal": {
+        "params": []
+      },
+      "loadMoreLogins": {
         "params": []
       },
       "loginNotes": {
@@ -11356,6 +11392,188 @@
       "created.failed_count"
     ]
   },
+  "oldVersions": {
+    "params": [],
+    "actions": {
+      "canDelete": {
+        "params": [
+          {
+            "name": "check_key",
+            "kind": "text"
+          },
+          {
+            "name": "typed_name",
+            "kind": "text"
+          },
+          {
+            "name": "typed_word",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "chosen_path",
+            "kind": "text"
+          },
+          {
+            "name": "is_folder",
+            "kind": "bool"
+          }
+        ]
+      },
+      "clearChoice": {
+        "params": []
+      },
+      "clearDone": {
+        "params": []
+      },
+      "closePlace": {
+        "params": []
+      },
+      "delete": {
+        "params": [
+          {
+            "name": "check_key",
+            "kind": "text"
+          },
+          {
+            "name": "typed_name",
+            "kind": "text"
+          },
+          {
+            "name": "typed_word",
+            "kind": "text"
+          }
+        ]
+      },
+      "openFolder": {
+        "params": [
+          {
+            "name": "folder",
+            "kind": "text"
+          }
+        ]
+      },
+      "openPlace": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "setWhen": {
+        "params": [
+          {
+            "name": "when_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "showMore": {
+        "params": []
+      },
+      "stopDeletion": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "places",
+      "places.key",
+      "places.name",
+      "places.short_id",
+      "places.locked",
+      "places_unread",
+      "has_git",
+      "folder",
+      "folder.place",
+      "folder.place.key",
+      "folder.place.name",
+      "folder.place.short_id",
+      "folder.place.locked",
+      "folder.read",
+      "folder.read.state",
+      "folder.read.stale",
+      "folder.read.can_retry",
+      "folder.read.refreshing",
+      "folder.read.updated_at_millis",
+      "folder.read.error_id",
+      "folder.read.error_device_name",
+      "folder.counted",
+      "folder.path",
+      "folder.parent_path",
+      "folder.byte_count",
+      "folder.rows",
+      "folder.rows.path",
+      "folder.rows.name",
+      "folder.rows.is_folder",
+      "folder.rows.file_count",
+      "folder.rows.version_count",
+      "folder.rows.byte_count",
+      "folder.rows.removed",
+      "folder.rows.dropping",
+      "folder.has_more",
+      "choice",
+      "choice.path",
+      "choice.is_folder",
+      "choice.checking",
+      "choice.error_id",
+      "choice.partly",
+      "choice.check_key",
+      "choice.files",
+      "choice.files.path",
+      "choice.files.version_count",
+      "choice.files.removed",
+      "choice.file_count",
+      "choice.version_count",
+      "choice.oldest_at_millis",
+      "choice.newest_at_millis",
+      "choice.freed_byte_count",
+      "choice.shared_byte_count",
+      "choice.kept_byte_count",
+      "choice.stay_ids",
+      "choice.when_id",
+      "choice.confirm_name",
+      "choice.confirm_word",
+      "choice.deleting",
+      "done",
+      "done.path",
+      "done.now",
+      "done.runs_at_millis",
+      "done.small_files_stay",
+      "deletions",
+      "deletions.key",
+      "deletions.state_id",
+      "deletions.runs_at_millis",
+      "deletions.can_stop",
+      "deletions.freed_byte_count",
+      "deletions.paths",
+      "deletions.more_path_count",
+      "deletions.stopping",
+      "deletions.error_id",
+      "deletions_unread"
+    ]
+  },
   "otherDevices": {
     "params": [],
     "actions": {
@@ -11513,7 +11731,32 @@
       "revocation.refusal_text",
       "revocation.another_can_revoke",
       "outcome_id",
-      "outcome_name"
+      "outcome_name",
+      "replaces_read",
+      "replaces_read.state",
+      "replaces_read.stale",
+      "replaces_read.can_retry",
+      "replaces_read.refreshing",
+      "replaces_read.updated_at_millis",
+      "replaces_read.error_id",
+      "replaces_read.error_device_name",
+      "replaces",
+      "replaces.key",
+      "replaces.kind_id",
+      "replaces.label",
+      "replaces.service_id",
+      "replaces.service_name",
+      "replaces.account_name",
+      "replaces.form_id",
+      "replaces.host",
+      "replaces.reach_id",
+      "replaces.device_names",
+      "replaces.lost_or_stolen",
+      "replaces.held",
+      "replaces.renewed",
+      "replaces.gone",
+      "replaces.can_replace",
+      "replaces.page_url"
     ],
     "lists": {
       "revocation.list": "revocation.rows"
@@ -14477,6 +14720,14 @@
           }
         ]
       },
+      "newLink": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "openAgain": {
         "params": [
           {
@@ -14541,6 +14792,17 @@
         ]
       }
     },
+    "frame": {
+      "getNameLink": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
     "fields": [
       "version",
       "read",
@@ -14557,6 +14819,8 @@
       "names.key",
       "names.host",
       "names.url",
+      "names.url_secret",
+      "names.can_new_link",
       "names.port",
       "names.service",
       "names.audience_id",

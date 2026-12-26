@@ -234,6 +234,7 @@ const (
 	sidecarControlMethodCloudStop        = "cloud.stop"
 	sidecarControlMethodCloudResize      = "cloud.resize"
 	sidecarControlMethodCloudDelete      = "cloud.delete"
+	sidecarControlMethodCloudForget      = "cloud.forget"
 )
 
 // The engine's pending values while a card awaits the person's signature (CloudCreateResult.Pending).
@@ -1021,6 +1022,16 @@ func (self *SidecarCloudSetup) DeleteRemoved(resourceId *Id, withStore bool, cal
 		return wizard.DeleteRemoved(ctx, stackId, withStore)
 	}, func(network string, stackId sidecar.Id) (string, any) {
 		return sidecarControlMethodCloudDelete, &sidecarControlCloudDeleteParams{Network: network, StackId: stackId, DeleteStore: withStore, Removed: true}
+	})
+}
+
+// Takes a stack off the list that only a removed device wrote down (CLOUD_UNCHECKED). It touches no cloud: a server that
+// still runs goes on costing money there. One with a record that counts is refused.
+func (self *SidecarCloudSetup) Forget(resourceId *Id, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		return wizard.Forget(ctx, stackId)
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudForget, &sidecarControlCloudStackParams{Network: network, StackId: &stackId}
 	})
 }
 

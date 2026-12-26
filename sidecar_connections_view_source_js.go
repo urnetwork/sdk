@@ -65,6 +65,45 @@ func (self *sidecarConnectionsPageSource) services(ctx context.Context) ([]*Side
 	return sidecarConnectServicesOf(named), nil
 }
 
+// What removed devices could still sign in to.
+func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	core, _ := self.viewBackends()
+	if core == nil {
+		return nil, errSidecarViewUnavailable
+	}
+	views, err := core.ConnectionReplaceViews(ctx)
+	if err != nil {
+		return nil, sidecarConnectionsReadErr(err)
+	}
+	return sidecarConnectionReplacesOf(views), nil
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) replaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return self.owner.connectionReplaces(ctx)
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) followReplaces(ctx context.Context, changed func()) {
+	context.AfterFunc(ctx, self.owner.AddEventListener(sidecarReplacesHears(changed)).Close)
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error) {
+	repoId, err := sidecar.ParseId(key)
+	if err != nil {
+		return nil, err
+	}
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeUnavailable}, nil
+	}
+	if err := core.DismissConnectionReplace(ctx, sidecar.SidecarActConfirmed, repoId); err != nil {
+		return sidecarConnectionRefused(err)
+	}
+	return &sidecarConnectionEnd{}, nil
+}
+
 // See sidecarConnectionsViewSource.
 func (self *sidecarConnectionsPageSource) connects() bool {
 	return false

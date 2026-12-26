@@ -110,6 +110,10 @@ func (self sidecarCloudNoSource) deleteRemoved(ctx context.Context, key string, 
 	return errSidecarViewUnavailable
 }
 
+func (self sidecarCloudNoSource) forget(ctx context.Context, key string) error {
+	return errSidecarViewUnavailable
+}
+
 func (self sidecarCloudNoSource) unfinished(ctx context.Context) ([]*SidecarCloudMachine, error) {
 	return nil, errSidecarViewUnavailable
 }

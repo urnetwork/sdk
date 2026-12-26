@@ -73,7 +73,7 @@
     "unversioned": ["refresh", "loadOlder", "loadNewer", "open", "openDisclosure", "closeDetail", "dismissNotice"]
   },
   "connections": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice", "dismissReplace"],
     "left_out": {
       "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
@@ -84,6 +84,7 @@
       "addFeature": "a page runs no sign-in to a service",
       "useHere": "a page runs no sign-in to a service",
       "reconnect": "a page runs no sign-in to a service",
+      "replace": "a page runs no sign-in to a service",
       "continueSignIn": "a page runs no sign-in to a service",
       "cancelSignIn": "a page runs no sign-in to a service"
     }
@@ -120,7 +121,10 @@
     ]
   },
   "publishName": {
-    "unversioned": ["closeForm", "forgetName", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"]
+    "unversioned": ["closeForm", "forgetName", "newLink", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"],
+    "frame": {
+      "getNameLink": "who has the link of a name for whoever has it opens that name, so the page never has it: the frame copies it at the person's tap"
+    }
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]
@@ -189,6 +193,9 @@
     "unversioned": [
       "retry", "setAgent", "choose", "confirm", "setText", "sendText", "cancel", "setAlwaysWait", "readDisclosure"
     ]
+  },
+  "settingsToConfirm": {
+    "unversioned": ["retry", "choose"]
   },
   "attachedRuns": {
     "unversioned": [
@@ -373,6 +380,12 @@
       "resumeExport": "an export of a browser's starts again"
     }
   },
+  "oldVersions": {
+    "unversioned": [
+      "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
+      "stopDeletion", "delete"
+    ]
+  },
   "storageMove": {
     "unversioned": [
       "answerRemovedDevice", "choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "pause", "pauseSession",
@@ -395,7 +408,7 @@
     "before_admission": "it restores the network's storage on a browser that nobody is left to let in"
   },
   "otherDevices": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -559,7 +572,6 @@
       "closeAddressRotation": "the category's own screen has it",
       "dismissTask": "the category's own screen has it",
       "hideUses": "the category's own screen has it",
-      "loadMoreLogins": "the category's own screen has it",
       "openAddressRotation": "the category's own screen has it",
       "putBack": "the category's own screen has it",
       "rotateAddress": "the category's own screen has it",
@@ -905,16 +917,16 @@
     "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
     "left_out": {
       "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
-      "closeSuspension": "the server alone ends a person's access and gives it back, and the page's Worker has no sign-in to ask it with",
+      "closeSuspension": "the key origin's own sheet asks for it (teamSheet)",
       "confirmRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
       "loadNewer": "the page lists the people by its own sign-in",
       "loadOlder": "the page lists the people by its own sign-in",
       "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
       "openRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
-      "restorePerson": "the server alone ends a person's access and gives it back, and the page's Worker has no sign-in to ask it with",
+      "restorePerson": "the key origin's own sheet asks for it (teamSheet)",
       "setAtNewest": "the page lists the people by its own sign-in",
       "setQuery": "the page lists the people by its own sign-in",
-      "suspendPerson": "the server alone ends a person's access and gives it back, and the page's Worker has no sign-in to ask it with"
+      "suspendPerson": "the key origin's own sheet asks for it (teamSheet)"
     }
   },
   "teamMembership": {

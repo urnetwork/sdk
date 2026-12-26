@@ -119,6 +119,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
 
+func (self pageControllerListener) OldVersionsChanged() { self() }
+
 func (self pageControllerListener) OnFileEditorChanged() { self() }
 
 func (self pageControllerListener) OtherDevicesViewChanged() { self() }
@@ -1264,6 +1266,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"askDisconnect", pageControllerParams{{"key", pageControllerArgText}}},
 			{"disconnect", pageControllerParams{{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}}},
 			{"dismissNotice", nil},
+			{"dismissReplace", pageControllerParams{{"key", pageControllerArgText}}},
 			{"keepConnection", nil},
 			{"loadNewer", nil},
 			{"loadOlder", nil},
@@ -1292,6 +1295,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Disconnect(args.integer("ending_version"), args.bool("anyway"))
 					case "dismissNotice":
 						controller.DismissNotice()
+					case "dismissReplace":
+						controller.DismissReplace(args.text("key"))
 					case "keepConnection":
 						controller.KeepConnection()
 					case "loadNewer":
@@ -2147,6 +2152,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideReveal":
 						controller.HideReveal()
+					case "loadMoreLogins":
+						controller.LoadMoreLogins()
 					case "loginNotes":
 						return controller.LoginNotes(), nil
 					case "newPassword":
@@ -4551,6 +4558,7 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"closeForm", nil},
 			{"forgetName", pageControllerParams{{"key", pageControllerArgText}}},
+			{"newLink", pageControllerParams{{"key", pageControllerArgText}}},
 			{"openAgain", pageControllerParams{{"key", pageControllerArgText}}},
 			{"openForm", pageControllerParams{{"port", pageControllerArgInteger}}},
 			{"publish", pageControllerParams{{"digest", pageControllerArgText}}},
@@ -4578,6 +4586,10 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseForm()
 					case "forgetName":
 						controller.ForgetName(args.text("key"))
+					case "getNameLink":
+						return controller.GetNameLink(args.text("key")), nil
+					case "newLink":
+						controller.NewLink(args.text("key"))
 					case "openAgain":
 						controller.OpenAgain(args.text("key"))
 					case "openForm":
