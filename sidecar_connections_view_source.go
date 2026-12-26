@@ -37,10 +37,15 @@ func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnections
 	return newSidecarConnectionsViewController(
 		self.Support().ctx(),
 		member,
-		&sidecarConnectionsCoreSource{owner: self, memberId: sidecarViewMemberId(member)},
+		self.connectionsSourceOf(member),
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
+}
+
+// The connected services of member.
+func (self *Sidecar) connectionsSourceOf(member sidecarViewMember) sidecarConnectionsViewSource {
+	return &sidecarConnectionsCoreSource{owner: self, memberId: sidecarViewMemberId(member)}
 }
 
 // One connection method of the daemon: its answer, or its refusal as the error.

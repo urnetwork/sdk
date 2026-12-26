@@ -823,6 +823,11 @@ func apiCredentialCases() []apiCredentialCase {
 				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, cb)
 			})
 		}},
+		{"teamLeave", "POST /network/member-leave", "/network/member-leave", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*apiTeamLeaveResult]) {
+				api.teamLeave(&teamDeletionConfirmation{NetworkId: credentialTestNetworkId, NetworkName: "credential-test", MemberId: credentialTestUserId}, cb)
+			})
+		}},
 		{"AuthCodeCreate", "POST /auth/code-create", "/auth/code-create", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthCodeCreateResult]) { api.AuthCodeCreate(&AuthCodeCreateArgs{}, cb) })
 		}},
