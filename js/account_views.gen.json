@@ -2312,6 +2312,26 @@
   "teamSignIn": {
     "params": [],
     "actions": {
+      "chooseLate": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          },
+          {
+            "name": "chosen",
+            "kind": "bool"
+          }
+        ]
+      },
+      "closeChange": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
       "closeConnect": {
         "params": [
           {
@@ -2321,6 +2341,14 @@
         ]
       },
       "closeSync": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmChange": {
         "params": [
           {
             "name": "id",
@@ -2357,6 +2385,36 @@
       },
       "openNewToken": {
         "params": []
+      },
+      "openReadmitAll": {
+        "params": []
+      },
+      "openReadmitChosen": {
+        "params": []
+      },
+      "openRemove": {
+        "params": [
+          {
+            "name": "provider_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRenew": {
+        "params": [
+          {
+            "name": "provider_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openRequire": {
+        "params": [
+          {
+            "name": "required",
+            "kind": "bool"
+          }
+        ]
       },
       "openTurnOff": {
         "params": []
@@ -2411,6 +2469,18 @@
             "kind": "text"
           }
         ]
+      },
+      "setNewSecret": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "client_secret",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -2428,9 +2498,22 @@
       "providers.issuer",
       "providers.client_id",
       "providers.auth_id",
+      "providers.used",
+      "providers.can_renew",
       "has_more",
       "required_known",
       "required",
+      "access_days",
+      "tells_days",
+      "late",
+      "late.member_id",
+      "late.email",
+      "late.role_id",
+      "late.end_millis",
+      "late.chosen",
+      "late.reason_id",
+      "has_more_late",
+      "late_reason_id",
       "sync_known",
       "sync_on",
       "sync_url",
@@ -2458,7 +2541,27 @@
       "sync.secret",
       "sync.url",
       "sync.error_id",
-      "sync.error_message"
+      "sync.error_message",
+      "change",
+      "change.id",
+      "change.act_id",
+      "change.state_id",
+      "change.provider_id",
+      "change.issuer",
+      "change.needs_secret",
+      "change.has_secret",
+      "change.ends_required",
+      "change.people",
+      "change.people.member_id",
+      "change.people.email",
+      "change.people.role_id",
+      "change.people.end_millis",
+      "change.people.chosen",
+      "change.people.reason_id",
+      "change.let_in_count",
+      "change.can_send",
+      "change.error_id",
+      "change.error_message"
     ]
   }
 }

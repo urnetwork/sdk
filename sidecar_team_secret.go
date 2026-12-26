@@ -62,3 +62,16 @@ func (self *sidecarTeamSecret) clear() {
 	clear(self.value)
 	self.value = nil
 }
+
+// The secret, which is cleared: "" from then on.
+func (self *sidecarTeamSecret) take() string {
+	if self == nil {
+		return ""
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	text := string(self.value)
+	clear(self.value)
+	self.value = nil
+	return text
+}

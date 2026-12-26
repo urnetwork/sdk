@@ -237,30 +237,40 @@ func isBrowserSignInReturnUrl(provider *browserSignInProvider, returnUrl string)
 		strings.EqualFold(strings.TrimRight(parsed.Path, "/"), "/"+provider.returnName)
 }
 
-// The identity token of a usable return. Otherwise the error's message starts
-// with one of the BrowserSignInErrorCode* codes.
-func (self *browserSignInAttempt) finish(returnUrl string) (string, error) {
+// The values of this attempt's own return, in time. Otherwise the error's
+// message starts with one of the BrowserSignInErrorCode* codes.
+func (self *browserSignInAttempt) returned(returnUrl string) (url.Values, error) {
 	if !isBrowserSignInReturnUrl(self.provider, returnUrl) {
-		return "", browserSignInError(BrowserSignInErrorCodeNotThisAttempt, fmt.Sprintf("not a %s sign-in return", self.provider.displayName))
+		return nil, browserSignInError(BrowserSignInErrorCodeNotThisAttempt, fmt.Sprintf("not a %s sign-in return", self.provider.displayName))
 	}
 	parsed, err := url.Parse(strings.TrimSpace(returnUrl))
 	if err != nil {
-		return "", browserSignInError(BrowserSignInErrorCodeNotThisAttempt, fmt.Sprintf("not a %s sign-in return", self.provider.displayName))
+		return nil, browserSignInError(BrowserSignInErrorCodeNotThisAttempt, fmt.Sprintf("not a %s sign-in return", self.provider.displayName))
 	}
 	if !strings.EqualFold(parsed.Scheme, self.returnScheme()) {
-		return "", browserSignInError(BrowserSignInErrorCodeNotThisAttempt, "the return is for another app")
+		return nil, browserSignInError(BrowserSignInErrorCodeNotThisAttempt, "the return is for another app")
 	}
 	// the server builds the query with Go's url.Values.Encode, which writes a
 	// space as "+"; ParseQuery reads it back
 	params, err := url.ParseQuery(parsed.RawQuery)
 	if err != nil {
-		return "", browserSignInError(BrowserSignInErrorCodeNotThisAttempt, "the return query is malformed")
+		return nil, browserSignInError(BrowserSignInErrorCodeNotThisAttempt, "the return query is malformed")
 	}
 	if subtle.ConstantTimeCompare([]byte(params.Get("state")), []byte(self.state)) != 1 {
-		return "", browserSignInError(BrowserSignInErrorCodeNotThisAttempt, "the return is for another attempt")
+		return nil, browserSignInError(BrowserSignInErrorCodeNotThisAttempt, "the return is for another attempt")
 	}
 	if self.settings != nil && 0 < self.settings.AttemptTimeout && self.settings.AttemptTimeout < self.now().Sub(self.createTime) {
-		return "", browserSignInError(BrowserSignInErrorCodeExpired, "the sign-in took too long; try again")
+		return nil, browserSignInError(BrowserSignInErrorCodeExpired, "the sign-in took too long; try again")
+	}
+	return params, nil
+}
+
+// The identity token of a usable return. Otherwise the error's message starts
+// with one of the BrowserSignInErrorCode* codes.
+func (self *browserSignInAttempt) finish(returnUrl string) (string, error) {
+	params, err := self.returned(returnUrl)
+	if err != nil {
+		return "", err
 	}
 	if providerError := strings.TrimSpace(params.Get("error")); providerError != "" {
 		switch providerError {
