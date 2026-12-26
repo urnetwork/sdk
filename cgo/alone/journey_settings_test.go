@@ -179,7 +179,7 @@ func TestJourneyKeepsTheAgentsInstructions(t *testing.T) {
 			}
 			app.ur.environment = append(app.ur.environment, "EDITOR="+editor)
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "harness", "instructions", "edit")
-			if shown := app.Ur("harness", "instructions", "show"); strings.Contains(shown, instructions) {
+			if shown := app.UrAnswering(nil, "harness", "instructions", "show"); strings.Contains(shown, instructions) {
 				t.Fatalf("ur kept the instructions on a no: %s", shown)
 			}
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "harness", "instructions", "edit")
@@ -199,7 +199,7 @@ func TestJourneyKeepsTheAgentsInstructions(t *testing.T) {
 		})
 	}, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			if shown := app.Ur("harness", "instructions", "show"); !strings.Contains(shown, instructions) {
+			if shown := app.UrAnswering(nil, "harness", "instructions", "show"); !strings.Contains(shown, instructions) {
 				t.Fatalf("ur lost the instructions: %s", shown)
 			}
 			return
@@ -278,10 +278,11 @@ var settingsPages = map[string]string{"pending_approvals": "Approvals", "automat
 	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
 	"connected_services": "Connections", "calendars": "calendar", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
 
+// Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
 var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
-	"model_providers": {"models"}, "privacy": {"redactions"}, "disclosures": {"disclosures"}, "other_devices": {"devices"}, "recovery_code": {"keychain", "recovery-bind"},
-	"connected_services": {"connections", "ls"}, "calendars": {"calendar"}, "agents": {"harness", "instructions", "show"}, "models": {"models"}, "memory": {"memory", "ls"},
-	"default_mentor": {"models"}}
+	"model_providers": {"models"}, "privacy": {"redactions"}, "disclosures": {"disclosures"}, "other_devices": {"devices"},
+	"connected_services": {"connections", "ls"}, "calendars": {"calendar", "link", "ls"}, "agents": {"harness", "instructions", "show"}, "models": {"models"}, "memory": {"memory", "ls"},
+	"default_mentor": {"models", "settings"}}
 
 var accountPages = map[string]string{"compute_balance": "ComputeSpend", "team": "Team", "bridge": "Bridge", "connected_apps": "ConnectedApps", "plans": "PersonalPlans",
 	"storage": "Storage"}
