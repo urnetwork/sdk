@@ -72,10 +72,14 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			case slices.Contains([]string{
 				"sidecar_storage_types.go", "sidecar_storage_left.go", "sidecar_storage_notice.go",
 				"sidecar_storage_move_served.go", "sidecar_storage_move_view_controller.go",
+				// the account pages' answer, held to the core's by a test that needs both
+				"sidecar_storage_move_account.go",
 			}, name):
 				want = leg.types
-			case name == "sidecar_storage_left_none.go" || name == "sidecar_storage_move_page_js.go":
-				// the web app's own thread, which asks the Worker
+			case slices.Contains([]string{
+				"sidecar_storage_left_none.go", "sidecar_storage_move_page_js.go", "sidecar_storage_move_account_js.go",
+			}, name):
+				// the web app's own thread, which asks the Worker, and the account pages, which load no core
 				want = leg.types && !leg.controller && !leg.page
 			case name == "sidecar_storage_repositories_source_none.go":
 				// a core without git, which none of these builds is
@@ -86,7 +90,7 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				want = leg.page
 			case slices.Contains([]string{
 				"sidecar_storage_rules.go", "sidecar_storage_left_core.go", "sidecar_storage_repositories.go",
-				"sidecar_storage_repositories_source.go", "sidecar_storage_restore_view_source.go",
+				"sidecar_storage_repositories_source.go", "sidecar_storage_restore_view_source.go", "sidecar_storage_move_core.go",
 			}, name) || strings.HasSuffix(name, "_view_controller.go"):
 				want = leg.controller || leg.page
 			}

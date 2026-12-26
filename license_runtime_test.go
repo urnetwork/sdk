@@ -114,6 +114,7 @@ func licenseSidecarReaders(pkg *licenseRuntimePackage) error {
 		"program_eval_draft_ask.go":   "skillFrontMatter",
 		"program_import_detect.go":    "importDeclaredSkill",
 		"program_template_preview.go": "templateMergeConfig",
+		"program_template_teach.go":   "templateOwnTasks",
 	}
 	for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles) {
 		data, err := os.ReadFile(filepath.Join(pkg.Dir, name))
