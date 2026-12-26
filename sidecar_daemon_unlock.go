@@ -5,6 +5,11 @@
 // the person, and takes a pass only where one is set. It refuses a caller that runs under a harness, and slows wrong
 // passes down as it does in a terminal.
 //
+// The ten idle minutes (§5.9's auto-lock) show nothing by themselves: the next thing the person asks for opens the
+// keychain without a question. Where that didn't open it, since its key store was closed meanwhile or only a pass opens
+// it, the attached Sidecar stays, with all that its pages hold, and the snapshot says locked and unlock beside State
+// ready until it is open. Nothing that runs by itself brings that about, so an app may ask its person there.
+//
 // A pass goes to the daemon's own socket and into nothing else: no log, error, snapshot or saved state.
 
 package sdk
@@ -100,6 +105,7 @@ func (self *SidecarDaemon) unlock(ctx context.Context, person sidecarPerson, pas
 		})
 	})
 	if err == nil {
+		self.forgetShut(person)
 		return ""
 	}
 	errorId := self.host.unlockErrorOf(err)
@@ -143,4 +149,65 @@ func sidecarDaemonLockOf(status *sidecarControlStatus) sidecarDaemonLock {
 func (self sidecarDaemonLock) show(snapshot *SidecarDaemonSnapshot) {
 	snapshot.KeyStore, snapshot.KeyStoreWait = self.keyStore, self.keyStoreWait
 	snapshot.PassNeeded, snapshot.RetryAfterSeconds = self.passNeeded, self.retryAfterSeconds
+}
+
+// Has snapshot say that the idle lock stayed shut for what the person asked for. State keeps its value, and one that
+// reconnects says why itself.
+func (self *sidecarDaemonAttached) showShut(snapshot *SidecarDaemonSnapshot) {
+	if snapshot.State == SidecarDaemonStateReady && self.backend.idleShutNow() != nil {
+		snapshot.Reason, snapshot.Action = SidecarDaemonReasonLocked, SidecarDaemonActionUnlock
+	}
+}
+
+// Whether the attached Sidecar's idle lock stayed shut for what the person asked for.
+func (self *SidecarDaemon) attachedShut() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.attached != nil && self.attached.backend.idleShutNow() != nil
+}
+
+// Tells of attached's idle lock until its Sidecar closes: that it stayed shut, and that it is open again.
+func (self *SidecarDaemon) followShut(attached *sidecarDaemonAttached) {
+	for {
+		changed := attached.backend.idleMonitor.NotifyChannel()
+		self.tellShut(attached)
+		select {
+		case <-attached.backend.ctx.Done():
+			return
+		case <-changed:
+		}
+	}
+}
+
+func (self *SidecarDaemon) tellShut(attached *sidecarDaemonAttached) {
+	self.change(func(snapshot *SidecarDaemonSnapshot) bool {
+		if self.attached != attached || snapshot.State != SidecarDaemonStateReady {
+			return false
+		}
+		status, told := attached.backend.idleShutNow(), snapshot.Reason == SidecarDaemonReasonLocked
+		switch {
+		case status != nil && !told:
+			attached.showShut(snapshot)
+			sidecarDaemonLockOf(status).show(snapshot)
+		case status == nil && told:
+			snapshot.Reason, snapshot.Action = "", ""
+			sidecarDaemonLock{}.show(snapshot)
+		default:
+			return false
+		}
+		return true
+	})
+}
+
+// The keychain that person opened is told of before Unlock's end is.
+func (self *SidecarDaemon) forgetShut(person sidecarPerson) {
+	attached := func() *sidecarDaemonAttached {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.attached
+	}()
+	if attached != nil && attached.identity.sidecarPerson == person {
+		attached.backend.forgetIdleShut()
+		self.tellShut(attached)
+	}
 }

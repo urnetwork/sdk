@@ -156,7 +156,8 @@ type SidecarDaemonSnapshot struct {
 	Version int64 `json:"version"`
 	// starting, ready, reconnecting or unavailable.
 	State string `json:"state"`
-	// Why it is unavailable, or why a lost daemon is not back.
+	// Why it is unavailable, or why a lost daemon is not back. Beside ready only locked: the idle lock stayed shut for what
+	// the person asked for, and the Sidecar stays (sidecar_daemon_unlock.go).
 	Reason string `json:"reason"`
 	Action string `json:"action"`
 	// The action under way, "" for none.
@@ -822,7 +823,12 @@ func (self *SidecarDaemon) run() {
 				wait = 0
 			case tells:
 				wait = 0
-				self.rest(self.followNetworkStart(look))
+				limit := self.followNetworkStart(look)
+				if retryAfter := time.Duration(look.lock.retryAfterSeconds) * time.Second; 0 < retryAfter && (limit <= 0 || retryAfter < limit) {
+					// as below, for keys that the idle time locked
+					limit = retryAfter
+				}
+				self.rest(limit)
 				continue
 			default:
 				// nothing would tell of the daemon's end yet
@@ -1073,6 +1079,9 @@ func (self *SidecarDaemon) lookOver(ctx context.Context, owner *Sidecar, backend
 		look.logUnread = row.LogUnread
 	}
 	look.attached = &sidecarDaemonAttached{owner: owner, backend: backend, identity: identity, sidecarId: backend.sidecarId()}
+	if row, _ := backend.statusOf(status, newId(identity.networkId)); row.idleLocked && (backend.idleShutNow() != nil || self.attachedShut()) {
+		look.lock = sidecarDaemonLockOf(status)
+	}
 	return look
 }
 
@@ -1416,6 +1425,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 			if snapshot.State == SidecarDaemonStateReconnecting {
 				snapshot.Reason, snapshot.Action = look.reason, look.action
 			}
+			self.attached.showShut(snapshot)
 		case look.attached != nil:
 			self.attached = look.attached
 			taken = true
@@ -1425,6 +1435,7 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 					owner.ctx, newSidecarStorageRestoreDaemonSource(owner, look.attached.backend, self.host.isInApp), self.lookNow)
 			}
 			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateReady, "", ""
+			self.attached.showShut(snapshot)
 			snapshot.Generation++
 		case look.pending, look.again:
 			snapshot.State, snapshot.Reason, snapshot.Action = SidecarDaemonStateStarting, "", ""
@@ -1482,6 +1493,7 @@ func (self *SidecarDaemon) follow(attached *sidecarDaemonAttached) {
 				return false
 			}
 			snapshot.State, snapshot.Reason, snapshot.Action = attached.state(), "", ""
+			attached.showShut(snapshot)
 			return true
 		})
 		// gone: look for it. back: the loop stops its timed looks
@@ -1489,6 +1501,7 @@ func (self *SidecarDaemon) follow(attached *sidecarDaemonAttached) {
 	}
 	attached.owner.AddEventListener(&sidecarDaemonWatch{state: self.stateTold, networkStart: self.lookNow})
 	attached.owner.followRemote(attached.backend)
+	go connect.HandleError(func() { self.followShut(attached) })
 	if attached.restore != nil {
 		// it ends with the owner
 		attached.restore.start()
