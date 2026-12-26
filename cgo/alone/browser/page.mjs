@@ -332,6 +332,7 @@ const operations = {
     if (!network?.by_jwt) throw new Error("the password signs nobody in");
     return enter(network.by_jwt);
   },
+  send_feedback: ({args: [form]}) => account.sendFeedback(form),
   // another of the person's networks, with the sign-in that its page gave
   enter: ({args: [credential]}) => enter(credential),
   // shell/SignOut.jsx with "Remove this browser from my devices" on: what the network's storage here is, or "" once signed out
