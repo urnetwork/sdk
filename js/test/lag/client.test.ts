@@ -781,14 +781,11 @@ test("upload streams start together even when their sockets open one at a time",
   });
 });
 
-// Windows of a few seconds, as the extender's are, so the first interval's
-// ramp and, at 128 KiB/s a stream (half a second a message), the message
-// each stream can still hold when the window ends stay a small part of it.
 for (const [perStream, uploadMs] of [
   [1 << 20, 3000],
   [1 << 17, 4000],
 ]) {
-  test(`the upload sends little more than the extender verifies, at ${perStream / 1024} KiB/s a stream: its backlog follows the verified rate`, { timeout: 30_000 }, async () => {
+  test(`the upload's streams close at the window's end and send nothing after, at ${perStream / 1024} KiB/s a stream`, { timeout: 30_000 }, async (t) => {
     // each of the four streams read only this fast, so the kernel's buffers
     // between them could hold far more than the window takes
     await withMock({ uploadBytesPerSecond: perStream, hello: { uploadMs } }, async (mock) => {
@@ -818,13 +815,15 @@ for (const [perStream, uploadMs] of [
       const result = await session.startLoad();
       const record = mock.sessions[0];
       assert.equal(result.uploadVerified, true);
+      // How full the window was, and how much went past what the extender
+      // verified, follow when its reports came, which holds this machine's
+      // pauses too, so they are only printed; that the window is full and
+      // the backlog follows the verified rate is checked on a clock of the
+      // test's own (counting.test.ts).
       const verified = record.uploadVerifiedBytes;
-      // the window was full: the four streams' rate for its length, give or
-      // take the first interval and a message a stream
       const capacity = (4 * perStream * uploadMs) / 1000;
-      assert.ok(capacity * 0.8 <= verified, `${verified} bytes verified of the ${capacity} the window could take`);
-      const overshoot = (sent - verified) / verified;
-      assert.ok(overshoot < 0.2, `sent ${sent} bytes for ${verified} verified (${(overshoot * 100).toFixed(0)}% more)`);
+      assert.ok(0 < verified && verified <= sent, `sent ${sent} bytes, verified ${verified}`);
+      t.diagnostic(`${verified} bytes verified of the ${capacity} the window could take, ${sent} sent (${((100 * (sent - verified)) / verified).toFixed(0)}% more)`);
       // the streams closed at the window's end, and nothing went after
       assert.ok(closedAt !== undefined, "the upload's sockets never closed");
       assert.equal(sentAfter, 0);
