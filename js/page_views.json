@@ -47,8 +47,8 @@
   "approvals": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "setAtNewest", "open", "closeDetail", "setEventOn", "dismissOutcome"],
     "left_out": {
-      "decide": "the page decides through the Worker's approval_decide, with the card's confirmation and the person's passkey",
-      "openApproval": "a notice's tap in an app opens it; the page opens an approval from its list"
+      "openApproval": "only an app's notice names an approval to open; the page has none",
+      "decide": "the page decides through the Worker's approval_decide, with the card's confirmation and the person's passkey"
     }
   },
   "autoApprovals": {
@@ -969,10 +969,11 @@
   "goApp": {
     "unversioned": [
       "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
-      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
+      "keepPermission", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
       "withdraw"
     ],
     "left_out": {
+      "keepRunning": "a page keeps nothing running on another device (T77)",
       "openPlaces": "a page keeps nothing running on another device (T77)",
       "pickPlace": "a page keeps nothing running on another device (T77)",
       "runOn": "a page keeps nothing running on another device (T77)"
