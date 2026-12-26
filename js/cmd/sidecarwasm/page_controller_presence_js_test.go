@@ -17,6 +17,13 @@ import (
 type pageApprovalsForTest struct {
 	held bool
 	err  error
+	// what its ceremony says of the act, as the core has it
+	facts []*sidecar.ApprovalLine
+}
+
+// A line of the core's, whatever it says.
+func pageFactsForTest() []*sidecar.ApprovalLine {
+	return []*sidecar.ApprovalLine{{Id: "act", Name: "act", Values: []*sidecar.ApprovalNoteValue{{Kind: "word", Text: "a change"}}}}
 }
 
 func (self *pageApprovalsForTest) PresenceHeld() bool {
@@ -28,7 +35,11 @@ func (self *pageApprovalsForTest) PresenceCheck(ctx context.Context, ask func(st
 		return nil
 	}
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
-		ask(&sidecar.PagePresenceStep{SessionId: string(message), Ceremony: &sidecar.PagePresenceCeremony{Operation: "decide"}})
+		ask(&sidecar.PagePresenceStep{SessionId: string(message), Ceremony: &sidecar.PagePresenceCeremony{Operation: "decide", Facts: self.facts}})
+		if ctx.Err() != nil {
+			// as the browser's, whose session ends with its context
+			return nil, ctx.Err()
+		}
 		if self.err != nil {
 			return nil, self.err
 		}
@@ -138,8 +149,10 @@ func TestPageControllerPresenceAsksNothingOnceItsViewEnded(t *testing.T) {
 func TestPageControllerPresenceNamesTheSaveItAsksFor(t *testing.T) {
 	posted := []string{}
 	presence := &pageControllerPresence{
-		approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
-		post:      func(change []byte) { posted = append(posted, string(change)) },
+		approvals: func() (pageControllerApprovals, error) {
+			return &pageApprovalsForTest{held: true, facts: pageFactsForTest()}, nil
+		},
+		post: func(change []byte) { posted = append(posted, string(change)) },
 	}
 	_, err := presence.Check(t.Context(), string(sidecar.HarnessSaveInstructions), "")([]byte("one"))
 	connect.AssertEqual(t, err, nil)
@@ -166,14 +179,35 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 	}
 }
 
+// A save whose ceremony doesn't say who, what and how much asks nobody: the key origin's sheet couldn't say it, and the
+// page's word doesn't count. What the person typed in that sheet itself, and an act that is no save, need none.
+func TestPageControllerPresenceAsksForNoSaveThatSaysNothing(t *testing.T) {
+	for save, asked := range map[string]bool{
+		string(sidecar.HarnessSaveInstructions): false, string(sidecar.HarnessSaveTeamChange): false, string(sidecar.HarnessSaveApprovals): false,
+		pagePresencePrivateInput: true, "": true,
+	} {
+		posted := []string{}
+		presence := &pageControllerPresence{
+			approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
+			post:      func(change []byte) { posted = append(posted, string(change)) },
+		}
+		evidence, err := presence.Check(t.Context(), save, "")([]byte("one"))
+		if (len(posted) != 0) != asked || (evidence != nil) != asked || errors.Is(err, errPagePresenceFacts) == asked {
+			t.Errorf("%q: %d steps, %v", save, len(posted), err)
+		}
+	}
+}
+
 // A provider that is accepted with a save is named to the page, no longer than the frame takes it, and only while asked.
 func TestPageControllerPresenceNamesTheProviderAccepted(t *testing.T) {
 	long := strings.Repeat("\u00e9", pagePresenceSubjectMaxLength+1)
 	for accepts, want := range map[string]string{"example": "example", long: strings.Repeat("\u00e9", pagePresenceSubjectMaxLength), "": ""} {
 		posted := []string{}
 		presence := &pageControllerPresence{
-			approvals: func() (pageControllerApprovals, error) { return &pageApprovalsForTest{held: true}, nil },
-			post:      func(change []byte) { posted = append(posted, string(change)) },
+			approvals: func() (pageControllerApprovals, error) {
+				return &pageApprovalsForTest{held: true, facts: pageFactsForTest()}, nil
+			},
+			post: func(change []byte) { posted = append(posted, string(change)) },
 		}
 		_, err := presence.Check(t.Context(), string(sidecar.HarnessSaveDisclosure), accepts)([]byte("one"))
 		connect.AssertEqual(t, err, nil)

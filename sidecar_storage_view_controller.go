@@ -31,6 +31,8 @@ const (
 	SidecarStorageActNone   = ""
 	SidecarStorageActCap    = "cap"
 	SidecarStorageActBackup = "backup"
+	// a repository that is kept offline, or not any more
+	SidecarStorageActOffline = "offline"
 )
 
 // How an export goes (SidecarStorageExport.StateId).
@@ -82,6 +84,13 @@ type SidecarStorageSnapshot struct {
 	Sync *SidecarStorageSync `json:"sync"`
 	// nil while this device's storage doesn't move
 	Moving *SidecarStorageMoving `json:"moving"`
+	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
+	ApartId string `json:"apart_id"`
+	// the changes made here that aren't in the storage, whose row opens the list of them (OpenStorageConflictsViewController)
+	ConflictCount int64 `json:"conflict_count"`
+	// why the storage that this device is to hold isn't open, a SidecarStorageNotOpen* value, "" while it is and where it
+	// holds none
+	NotOpenId string `json:"not_open_id"`
 	// what is stored with our servers, and what the plan includes of it without credit,
 	// 0 for not known: "3.2 GB of 10 GB included"
 	HostedByteCount   int64 `json:"hosted_byte_count"`
@@ -150,6 +159,7 @@ type sidecarStorageViewSource interface {
 	// begins an export into dir, which goes on after the page
 	export(dir string)
 	sidecarStorageRepositorySource
+	sidecarStorageKeptSource
 }
 
 type sidecarStorageViewState struct {
@@ -163,6 +173,7 @@ type sidecarStorageViewState struct {
 	noticeText  string
 
 	repositories sidecarStorageRepositoriesState
+	kept         sidecarStorageKept
 }
 
 type SidecarStorageViewController struct {
@@ -178,6 +189,9 @@ type SidecarStorageViewController struct {
 
 	repositories *sidecarReader[sidecarStorageViewState, *sidecarStorageRepositoriesReading]
 	makes        sidecarViewSends
+
+	keeps      sidecarViewAsks
+	keepsAgain bool
 }
 
 func newSidecarStorageViewController(
@@ -198,6 +212,7 @@ func newSidecarStorageViewController(
 			if state.read.hidden != "" {
 				state.reading = sidecarStorageReading{}
 				state.owns = false
+				state.kept = sidecarStorageKept{}
 			}
 			if state.read.hidden != "" || state.repositories.read.hidden != "" {
 				state.repositories.reading = sidecarStorageRepositoriesReading{}
@@ -253,6 +268,8 @@ func (self *SidecarStorageViewController) take() {
 	})
 	if hidden {
 		self.forgetState()
+	} else {
+		self.askKept()
 	}
 	if reading != nil && self.current().repositories.read.hidden != "" {
 		// this device was not set up yet when they were asked for
@@ -306,7 +323,7 @@ func (self *SidecarStorageViewController) SaveCap(partId string, byteCount int64
 		}
 		self.act(SidecarStorageActCap, func(ctx context.Context) (*SidecarResult, error) {
 			return self.source.setCap(ctx, partId, byteCount)
-		})
+		}, nil)
 	})
 }
 
@@ -319,12 +336,13 @@ func (self *SidecarStorageViewController) SetBackupOn(on bool) {
 		}
 		self.act(SidecarStorageActBackup, func(ctx context.Context) (*SidecarResult, error) {
 			return self.source.setBackup(ctx, on)
-		})
+		}, nil)
 	})
 }
 
-// Makes one change of the storage, while its status is as it was last read.
-func (self *SidecarStorageViewController) act(actId string, act func(ctx context.Context) (*SidecarResult, error)) {
+// Makes one change of the storage, while its status is as it was last read. made, nil for none, is what the page shows of
+// it at once.
+func (self *SidecarStorageViewController) act(actId string, act func(ctx context.Context) (*SidecarResult, error), made func(state *sidecarStorageViewState)) {
 	if state := self.current(); state.actId != "" || state.read.failed {
 		return
 	}
@@ -338,6 +356,9 @@ func (self *SidecarStorageViewController) act(actId string, act func(ctx context
 			state.noticeId, state.noticeText = sidecarStorageNoticeOf(result, err)
 			if state.noticeId != "" {
 				state.noticeActId = actId
+			}
+			if made != nil && err == nil && result.Ok {
+				made(state)
 			}
 		})
 		if self.stopped {
@@ -415,6 +436,9 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		Part:               sidecarStoragePartOf(reading.status),
 		Sync:               sidecarStorageSyncOf(reading.status),
 		Moving:             sidecarStorageMovingOf(reading.status),
+		ApartId:            sidecarStorageApartOf(reading.status),
+		ConflictCount:      sidecarStorageConflictCountOf(reading.status),
+		NotOpenId:          state.kept.notOpenId,
 		FullHolderName:     sidecarStorageFullHolder(reading.status),
 		Backup:             reading.backup,
 		CanPair:            reading.canPair,
@@ -426,7 +450,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		NoticeId:           state.noticeId,
 		NoticeActId:        state.noticeActId,
 		NoticeText:         state.noticeText,
-		Repositories:       state.repositories.snapshot(),
+		Repositories:       state.repositories.snapshot(&state.kept, sidecarStorageCanKeepOffline(reading.status)),
 	}
 	snapshot.UnreadPartIds.addAll(reading.unreadPartIds...)
 	if snapshot.Moving != nil {
