@@ -25,6 +25,8 @@ type Api struct {
 	clientInfo                 connect.ClientInfo
 	// when the compute balance is worth another read (api_balance_news.go)
 	balanceNews *apiBalanceNews
+	// called once mailLocales changed (followMailLocale); guarded by mutex, replaced and never written
+	mailLocaleFollowers []*func()
 	// the device's zone and languages the api sends with sign-up, sign-in
 	// and auth-client (api_mail_locale.go); guarded by mutex
 	mailTimeZone                   string

@@ -411,6 +411,7 @@ func newSidecarLocal(
 	}()
 	self.removeEventCallback = local.AddEventCallback(self.events.offer)
 	self.serveTunings(local)
+	followSidecarFetchLanguage(cancelCtx, networkSpace, local)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
