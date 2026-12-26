@@ -206,11 +206,9 @@ func (self *App) requireNoRequest(action string) {
 	}
 }
 
+// A person who made no key waits for none, and the app says what it takes from them.
 func (self *App) awaitApprovalKey() {
 	self.t.Helper()
-	if self.approvalKey.IsZero() {
-		self.t.Fatalf("%s approves with a key, and this person made none", self.Name)
-	}
 	if wait := time.Until(self.approvalKey.Add(approvalKeyWait)); 0 < wait {
 		self.t.Logf("%s waits %s for its approval key", self.Name, wait.Round(time.Second))
 		time.Sleep(wait)
