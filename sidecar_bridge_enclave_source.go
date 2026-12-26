@@ -1,12 +1,13 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_bridge_enclave_source.go -- New enclave and Stop on Account › Bridge, over
-// the core of this process or ur daemon's. The core checks every condition: what a tap
-// sends is what stood beside the button, whole, and what comes back is what was made of
-// it. The person's approval is the one that every request on this device has
-// (sidecar_approvals.go).
+// the core of this process, of ur.io's page or of ur daemon. The core checks every
+// condition: what a tap sends is what stood beside the button, whole, and what comes
+// back is what was made of it. The person's approval is the one that every request on
+// this device has (sidecar_approvals.go; a browser's is its passkey's,
+// sidecar_bridge_view_source_js.go).
 
 import (
 	"context"
@@ -18,74 +19,13 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The daemon's methods for it (the root's cli/cmd_enclave_again.go).
-const (
-	sidecarControlMethodEnclaveAgainOffer  = "enclave.again_offer"
-	sidecarControlMethodEnclaveAgain       = "enclave.again"
-	sidecarControlMethodEnclaveAgainWait   = "enclave.again_wait"
-	sidecarControlMethodEnclaveAgainCancel = "enclave.again_cancel"
-)
-
-// How long a wait on a daemon that doesn't answer rests before it asks again.
-const sidecarBridgeWaitInterval = 2 * time.Second
-
-type sidecarControlEnclaveAgainParams struct {
-	Network   string                     `json:"network,omitempty"`
-	Offer     *sidecar.EnclaveAgainOffer `json:"offer,omitempty"`
-	EnclaveId *sidecar.Id                `json:"enclave_id,omitempty"`
-}
-
 // The core's acts for one more enclave: sidecar.EnclaveLauncher in this process, or the
-// daemon's.
+// daemon's (sidecar_bridge_enclave_daemon.go).
 type sidecarBridgeLauncher interface {
 	AgainOffer(ctx context.Context) (*sidecar.EnclaveAgainOffer, error)
 	AgainAnswer(ctx context.Context, shown sidecar.EnclaveAgainOffer, origin sidecar.SidecarActOrigin) (*sidecar.EnclaveAgainAnswer, error)
 	AgainWait(ctx context.Context, id sidecar.Id) (*sidecar.EnclaveAgainState, error)
 	AgainCancel(id sidecar.Id, origin sidecar.SidecarActOrigin) error
-}
-
-type sidecarBridgeRemoteLauncher struct {
-	ctx    context.Context
-	remote sidecarBackend
-}
-
-func (self *sidecarBridgeRemoteLauncher) AgainOffer(ctx context.Context) (*sidecar.EnclaveAgainOffer, error) {
-	return sidecarDaemonCall[sidecar.EnclaveAgainOffer](ctx, self.remote, sidecarControlMethodEnclaveAgainOffer, false, func(network string) any {
-		return &sidecarControlEnclaveAgainParams{Network: network}
-	})
-}
-
-func (self *sidecarBridgeRemoteLauncher) AgainAnswer(ctx context.Context, shown sidecar.EnclaveAgainOffer, origin sidecar.SidecarActOrigin) (*sidecar.EnclaveAgainAnswer, error) {
-	return sidecarDaemonCall[sidecar.EnclaveAgainAnswer](ctx, self.remote, sidecarControlMethodEnclaveAgain, origin == sidecar.SidecarActConfirmed, func(network string) any {
-		return &sidecarControlEnclaveAgainParams{Network: network, Offer: &shown}
-	})
-}
-
-// It lasts as long as the person takes, so it has a session of its own: the app's other
-// calls go on meanwhile. One that was cut off asks again.
-func (self *sidecarBridgeRemoteLauncher) AgainWait(ctx context.Context, id sidecar.Id) (*sidecar.EnclaveAgainState, error) {
-	for {
-		params := &sidecarControlEnclaveAgainParams{Network: sidecarSupportNetwork(self.remote), EnclaveId: &id}
-		state := &sidecar.EnclaveAgainState{}
-		var err error
-		if remote, ok := self.remote.(*sidecarRemoteBackend); ok {
-			err = remote.callOnOwnSession(ctx, sidecarControlMethodEnclaveAgainWait, params, state)
-		} else {
-			err = self.remote.call(ctx, sidecarControlMethodEnclaveAgainWait, params, false, state)
-		}
-		var refusal *sidecarControlError
-		if err == nil || errors.As(err, &refusal) || errors.Is(err, errSidecarRemoteClosed) {
-			return state, err
-		}
-		if err := sidecarViewWait(ctx, sidecarBridgeWaitInterval); err != nil {
-			return nil, err
-		}
-	}
-}
-
-func (self *sidecarBridgeRemoteLauncher) AgainCancel(id sidecar.Id, origin sidecar.SidecarActOrigin) error {
-	params := &sidecarControlEnclaveAgainParams{Network: sidecarSupportNetwork(self.remote), EnclaveId: &id}
-	return self.remote.call(self.ctx, sidecarControlMethodEnclaveAgainCancel, params, origin == sidecar.SidecarActConfirmed, &sidecarEnclaveLaunchResult{})
 }
 
 // See sidecarBridgeHoldsSource.
@@ -96,37 +36,8 @@ type sidecarBridgeEnclaveActs struct {
 	approve func(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error
 	// how long that may take
 	approveTimeout func() time.Duration
-	enclaves       func() *SidecarEnclaves
-}
-
-func newSidecarBridgeEnclaveActs(owner *Sidecar) *sidecarBridgeEnclaveActs {
-	return &sidecarBridgeEnclaveActs{
-		launcher: func(ctx context.Context) (sidecarBridgeLauncher, error) {
-			core, remote := owner.viewBackends()
-			switch {
-			case core != nil:
-				return core.EnclaveLauncher()
-			case remote != nil:
-				return &sidecarBridgeRemoteLauncher{ctx: ctx, remote: remote}, nil
-			}
-			return nil, errSidecarViewUnavailable
-		},
-		approve: func(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error {
-			approvals := owner.GetApprovals()
-			if approvals == nil {
-				return errSidecarViewUnavailable
-			}
-			_, err := approvals.decideRequestWithCtx(ctx, newId(approvalId), requestSha256, SidecarDecisionApprove, nil)
-			return err
-		},
-		approveTimeout: func() time.Duration {
-			if approvals := owner.GetApprovals(); approvals != nil {
-				return approvals.approveTimeout()
-			}
-			return 0
-		},
-		enclaves: owner.Enclaves,
-	}
+	// for the calls of one act, which ends with ctx
+	enclaves func(ctx context.Context) *SidecarEnclaves
 }
 
 // See sidecarBridgeHoldsSource.
@@ -313,7 +224,7 @@ func (self *sidecarBridgeEnclaveActs) takeBackEnclave(ctx context.Context, encla
 // See sidecarBridgeHoldsSource. An enclave that was started again since it was shown is
 // another machine, with other work on it.
 func (self *sidecarBridgeEnclaveActs) stopEnclave(ctx context.Context, enclaveId string, incarnation int64) error {
-	enclaves := self.enclaves()
+	enclaves := self.enclaves(ctx)
 	reviewJson, err := enclaves.ChangePlan(enclaveId, false)
 	if err != nil {
 		return err
