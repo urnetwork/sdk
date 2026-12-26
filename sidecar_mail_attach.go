@@ -11,7 +11,8 @@ package sdk
 //     chosen, and it goes with the draft: sent, discarded or taken off. A system
 //     that gives no path has the app make a copy, which AttachCopy removes. A copy
 //     that takes the app a while, of a file in a cloud, is named before it is made
-//     (ExpectCopy), so the message knows of it from the start.
+//     (ExpectCopy), so the message knows of it from the start. So does ur.io's page,
+//     whose copy is the picked file on its way to the Worker (sidecar_page_files.go).
 //   - How much one message takes is on the screen before a file is chosen
 //     (FilesMaxByteCount, FileMaxCount). A file past it is not attached, and the
 //     snapshot says which one. What a recipient's mail server takes is the check's
@@ -122,7 +123,7 @@ func (self *SidecarMailComposeViewController) AttachFile(name string, path strin
 // once it is attached, or was not. An app copies no more than one byte past
 // FilesMaxByteCount of a file that is longer: that one is refused as it is.
 func (self *SidecarMailComposeViewController) AttachCopy(name string, path string) {
-	remove := func() { os.Remove(path) }
+	remove := func() { self.removeCopy(path) }
 	// also where the screen is closed already
 	context.AfterFunc(self.ctx, remove)
 	self.attach(name, path, remove)
@@ -146,9 +147,12 @@ func (self *SidecarMailComposeViewController) ExpectCopy(name string) string {
 // Attaches the copy at path for the row of ExpectCopy, as AttachCopy does; "" where
 // the app could not make it. The copy is removed also where the row is gone.
 func (self *SidecarMailComposeViewController) AttachExpected(id string, path string) {
+	if source, ok := self.source.(sidecarPageCopySource); ok {
+		source.claimCopy(path)
+	}
 	remove := func() {
 		if path != "" {
-			os.Remove(path)
+			self.removeCopy(path)
 		}
 	}
 	// also where the screen is closed already
@@ -167,6 +171,23 @@ func (self *SidecarMailComposeViewController) AttachExpected(id string, path str
 		}
 		self.readAttaching(attaching, path, remove)
 	})
+}
+
+// For a source whose copies are not on a disk: ur.io's page hands over what the person
+// picked by a name that file_put answered. One that something opened already is not
+// its to remove.
+type sidecarPageCopySource interface {
+	// path is asked for from here on, and no other pick takes its room
+	claimCopy(path string)
+	removeCopy(path string)
+}
+
+func (self *SidecarMailComposeViewController) removeCopy(path string) {
+	if source, ok := self.source.(sidecarPageCopySource); ok {
+		source.removeCopy(path)
+		return
+	}
+	os.Remove(path)
 }
 
 var errSidecarMailCopyFailed = errors.New("the app could not copy the file")

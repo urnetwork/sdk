@@ -234,6 +234,10 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 	for _, memberId := range state.RemovalsOwed {
 		facts.owedMemberIds = append(facts.owedMemberIds, memberId.String())
 	}
+	switch state.AdminsStanding {
+	case SidecarTeamAdminsOneLeft, SidecarTeamAdminsShort:
+		facts.adminsStanding = state.AdminsStanding
+	}
 	return facts
 }
 
@@ -248,16 +252,23 @@ func sidecarTeamSignInFactsOf(state *sidecarTeamState) sidecarTeamSignInFacts {
 		if idp.SsoRequired != nil {
 			facts.requiredKnown, facts.required = true, *idp.SsoRequired
 		}
-		facts.more = idp.More
+		facts.more, facts.accessDays = idp.More, idp.AccessDays
 		if idp.Providers != nil {
 			for _, provider := range *idp.Providers {
 				if provider != nil && provider.IdpId != nil {
 					facts.providers = append(facts.providers, SidecarTeamProviderRow{
 						Id: provider.IdpId.String(), Issuer: provider.Issuer, ClientId: provider.ClientId, AuthId: provider.ClientAuth,
+						Used: provider.Used, CanRenew: provider.ClientAuth == SidecarTeamAuthClientSecret,
 					})
 				}
 			}
 		}
+	}
+	facts.moreLate = state.LateMembersMore
+	for _, late := range state.LateMembers {
+		facts.late = append(facts.late, SidecarTeamLatePerson{
+			MemberId: late.MemberId.String(), Email: late.Email, RoleId: late.Role, EndMillis: late.EndMillis,
+		})
 	}
 	if scim := state.Scim; scim != nil && scim.Enabled != nil {
 		facts.syncKnown, facts.syncOn, facts.syncUrl = true, *scim.Enabled, scim.Url
@@ -463,6 +474,8 @@ func sidecarTeamPersonOf(member *sidecarTeamMember) sidecarTeamPerson {
 		roleSigned:           member.RoleSigned,
 		pending:              member.Pending,
 		waitingForSeat:       member.WaitingForSeat,
+		suspended:            member.Suspended,
+		removalWaits:         member.RemovalWaits,
 		reauthDeadlineMillis: member.ReauthDeadlineMillis,
 		me:                   member.Me,
 	}
@@ -539,9 +552,39 @@ func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId st
 		PlanId   string `json:"plan_id,omitempty"`
 	}{MemberId: memberId, PlanId: planId}, answer)
 	if !answer.Denied && !answer.DeniedAlready {
-		return nil, sidecarTeamWriteError(err)
+		return nil, sidecarTeamWaitsError(answer, sidecarTeamWriteError(err))
 	}
 	return sidecarTeamRemovalOutcomeOf(answer), err
+}
+
+// The refusal err with what the server offers of a removal that waits.
+func sidecarTeamWaitsError(answer *sidecarTeamRemoveAnswer, err error) error {
+	refusal := sidecarTeamErrorOf(err)
+	if refusal == nil || !answer.CanSuspend && len(answer.UnsignedMemberIds) == 0 {
+		return err
+	}
+	waits := *refusal
+	waits.canSuspend = answer.CanSuspend
+	for _, memberId := range answer.UnsignedMemberIds {
+		if memberId != nil {
+			waits.unsignedMemberIds = append(waits.unsignedMemberIds, memberId.String())
+		}
+	}
+	return &waits
+}
+
+// See sidecarTeamSuspensionSource. The server's alone, so any device may.
+func (self *sidecarTeamCoreSource) setSuspended(ctx context.Context, memberId string, suspended bool) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	act := self.team.RestoreMember
+	if suspended {
+		act = self.team.SuspendMember
+	}
+	return sidecarTeamWriteError(self.call(act, &struct {
+		MemberId string `json:"member_id"`
+	}{MemberId: memberId}, &sidecarTeamSuspendAnswer{}))
 }
 
 // What a removal that the server denied did.
@@ -683,6 +726,51 @@ func (self *sidecarTeamCoreSource) connectProvider(ctx context.Context, asked *s
 		ClientAuth   string `json:"client_auth"`
 		ClientSecret string `json:"client_secret,omitempty"`
 	}{Issuer: asked.issuer, ClientId: asked.clientId, ClientAuth: asked.auth, ClientSecret: asked.secret.text()}, &sidecarTeamIdpAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) renewSecret(ctx context.Context, providerId string, secret *sidecarTeamSecret) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	return sidecarTeamWriteError(self.call(self.team.SetIdpSecret, &struct {
+		IdpId        string `json:"idp_id"`
+		ClientSecret string `json:"client_secret"`
+	}{IdpId: providerId, ClientSecret: secret.text()}, &sidecarTeamIdpChangeAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	return sidecarTeamWriteError(self.call(self.team.RemoveIdp, &struct {
+		IdpId string `json:"idp_id"`
+	}{IdpId: providerId}, &sidecarTeamIdpChangeAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) setRequired(ctx context.Context, required bool) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	return sidecarTeamWriteError(self.call(self.team.SetSsoRequired, &struct {
+		Required bool `json:"required"`
+	}{Required: required}, &sidecarTeamIdpChangeAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) readmit(ctx context.Context, memberIds []string) (int, error) {
+	if err := self.bound(); err != nil {
+		return 0, err
+	}
+	answer := &sidecarTeamIdpChangeAnswer{}
+	if err := self.call(self.team.ReadmitMembers, &struct {
+		MemberIds []string `json:"member_ids"`
+	}{MemberIds: memberIds}, answer); err != nil {
+		return 0, sidecarTeamWriteError(err)
+	}
+	return len(answer.MemberIds), nil
 }
 
 // A new bearer of the sync, or none.

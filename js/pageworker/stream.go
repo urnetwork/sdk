@@ -25,10 +25,13 @@ const (
 	streamWindowByteCount = 1024 * 1024
 )
 
-// The global functions that the page's program and the store's take each other's streams by.
+// The global functions that the page's program and another one take each other's streams by: the store's, and the one of
+// the person's own cloud.
 const (
-	PageFunctionName  = "urnetworkSidecarPageConnect"
-	StoreFunctionName = "urnetworkSidecarStoreConnect"
+	PageFunctionName      = "urnetworkSidecarPageConnect"
+	StoreFunctionName     = "urnetworkSidecarStoreConnect"
+	PageCloudFunctionName = "urnetworkSidecarPageCloudConnect"
+	CloudFunctionName     = "urnetworkSidecarCloudConnect"
 )
 
 // The other program isn't there.

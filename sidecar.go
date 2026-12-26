@@ -155,6 +155,8 @@ type Sidecar struct {
 	// the wrappers' tunables
 	evsSettings     *sidecarEvsSettings
 	socketsSettings *sidecarSocketsSettings
+	// the local backend's file links, served from when its sockets stand (sidecar_file_links.go); nil before
+	fileShares *sidecar.SidecarFileShares
 	// the wrappers, made at their first Get
 	evs     *SidecarEvs
 	sockets *SidecarSockets
@@ -163,6 +165,8 @@ type Sidecar struct {
 	directory         *SidecarDirectory
 	directorySettings *sidecarDirectorySettings
 	directoryBackend  sidecarDirectoryBackend
+	// the app reported a connection that doesn't cost by the byte (setMetered), for a directory made after it
+	linkUnmetered bool
 	// the bounds SignEdgeLogin holds its arguments to (sidecar_edge_login.go), nil for the defaults
 	edgeLoginSettings *sidecarEdgeLoginSettings
 	// the mail wrapper (sidecar_mail.go), made at the first GetMail; its tunables, nil for the defaults; and a test's
@@ -518,9 +522,14 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 		component.Close()
 		return err
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.components[name] = component
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.components[name] = component
+	}()
+	if name == SidecarComponentSockets {
+		self.serveFileLinks(local)
+	}
 	return nil
 }
 
@@ -537,6 +546,9 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
 		hostSidecarMacSchedules(local, self.hostClass)
+		if self.settings.Components.Contains(SidecarComponentTls) {
+			serveSidecarShares(self.ctx, local, self.hostClass)
+		}
 	}
 	names := func() []string {
 		self.stateLock.Lock()
@@ -712,6 +724,7 @@ func (self *Sidecar) Close() {
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		var tunings *sidecarTuningHere
+		var fileShares *sidecar.SidecarFileShares
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -731,6 +744,7 @@ func (self *Sidecar) Close() {
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			tunings = self.tunings
+			fileShares = self.fileShares
 			return false
 		}()
 		if alreadyClosed {
@@ -794,6 +808,10 @@ func (self *Sidecar) Close() {
 			self.cancel()
 			close(self.closeDone)
 			return
+		}
+		// no file link is served after it, and each stands for the next run
+		if fileShares != nil {
+			fileShares.Close()
 		}
 		// a tuning stops before what it runs on, so it says that the app ended it
 		tunings.cancel()

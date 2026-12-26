@@ -110,8 +110,7 @@ func (self *sidecarComputePages[R]) read(
 func (self *sidecarComputePages[R]) readPage(ctx context.Context, request *sidecarPageRequest[R]) (*sidecarPage[R], error) {
 	from := request.from
 	if from == nil && !request.older {
-		// the api starts at the newest, so the oldest are never asked for first
-		return &sidecarPage[R]{}, nil
+		return self.readOldest(ctx, request.rowCount)
 	}
 	var fromKey string
 	var fromMillis int64
@@ -161,5 +160,33 @@ func (self *sidecarComputePages[R]) readPage(ctx context.Context, request *sidec
 			return &sidecarPage[R]{rows: rows[start:], more: 0 < index || 0 < start}, nil
 		}
 		index -= 1
+	}
+}
+
+// The oldest rows there are, for a list that is read again while it holds them.
+// The api starts at the newest, so it goes back from the last place there is a
+// cursor for, a page at a time.
+func (self *sidecarComputePages[R]) readOldest(ctx context.Context, rowCount int) (*sidecarPage[R], error) {
+	rows := []*R{}
+	held := map[string]bool{}
+	var below *R
+	for index := len(self.marks) - 1; ; index -= 1 {
+		newer, _, err := self.read(ctx, index, func(row *R) bool {
+			return !held[sidecarRowKey(row)]
+		}, func(_ int, last *R) bool {
+			return below != nil && compareSidecarComputeRows(last, below) <= 0
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range newer {
+			held[sidecarRowKey(row)] = true
+		}
+		rows = append(newer, rows...)
+		if index == 0 || rowCount <= len(rows) {
+			start := max(0, len(rows)-rowCount)
+			return &sidecarPage[R]{rows: rows[start:], more: 0 < index || 0 < start}, nil
+		}
+		below = self.marks[index].after
 	}
 }

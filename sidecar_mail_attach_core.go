@@ -2,8 +2,8 @@
 
 package sdk
 
-// sidecar_mail_attach_core.go -- a file on its way into a draft
-// (sidecar_mail_attach.go): into the core's own store, or to ur daemon in parts.
+// sidecar_mail_attach_core.go -- a file on its way into a draft over ur daemon
+// (sidecar_mail_attach_source.go), in parts, and the disk it is chosen from.
 //
 // Nothing here is logged.
 
@@ -26,33 +26,7 @@ const (
 	sidecarControlMailAttachTooLarge = "too_large"
 )
 
-// Keeps a draft's files for SidecarMail, as sidecarMailDraftBackend keeps drafts.
-type sidecarMailAttachBackend interface {
-	attachFile(ctx context.Context, draftId sidecar.Id, name string, source io.Reader) (*sidecar.MailDraftFile, error)
-	detachFile(ctx context.Context, draftId sidecar.Id, fileId sidecar.Id) error
-}
-
-var (
-	_ sidecarMailAttachBackend = (*sidecarMailCoreBackend)(nil)
-	_ sidecarMailAttachBackend = (*sidecarMailRemoteBackend)(nil)
-	_ sidecarMailAttachSource  = (*sidecarMailOwnerSource)(nil)
-)
-
-// See sidecarMailAttachBackend.
-func (self *sidecarMailCoreBackend) attachFile(ctx context.Context, draftId sidecar.Id, name string, source io.Reader) (*sidecar.MailDraftFile, error) {
-	if self.client == nil {
-		return nil, sidecar.ErrMailUnbound
-	}
-	return self.client.AttachDraftFile(ctx, draftId, name, source)
-}
-
-// See sidecarMailAttachBackend.
-func (self *sidecarMailCoreBackend) detachFile(ctx context.Context, draftId sidecar.Id, fileId sidecar.Id) error {
-	if self.client == nil {
-		return sidecar.ErrMailUnbound
-	}
-	return self.client.DetachDraftFile(ctx, draftId, fileId)
-}
+var _ sidecarMailAttachBackend = (*sidecarMailRemoteBackend)(nil)
 
 type sidecarControlMailAttachParams struct {
 	Network string      `json:"network,omitempty"`
@@ -118,20 +92,8 @@ func (self *sidecarMailRemoteBackend) detachFile(ctx context.Context, draftId si
 	return nil
 }
 
-func (self *sidecarMailOwnerSource) attachBackend(ctx context.Context) (sidecarMailAttachBackend, error) {
-	mail, err := self.mail(ctx)
-	if err != nil {
-		return nil, err
-	}
-	backend, ok := mail.backend.(sidecarMailAttachBackend)
-	if !ok {
-		return nil, errSidecarMailNotLanded("attach files")
-	}
-	return backend, nil
-}
-
 // Opens a file the person chose: a plain one, since a pipe would hold the open.
-func sidecarMailOpenChosen(path string) (*os.File, error) {
+func (self *sidecarMailOwnerSource) openChosen(path string) (io.ReadCloser, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, err
@@ -140,39 +102,4 @@ func sidecarMailOpenChosen(path string) (*os.File, error) {
 		return nil, os.ErrInvalid
 	}
 	return os.Open(path)
-}
-
-// See sidecarMailAttachSource.
-func (self *sidecarMailOwnerSource) attachFile(ctx context.Context, key string, name string, path string) (*sidecar.MailDraftFile, error) {
-	draftId, err := sidecar.ParseId(key)
-	if err != nil {
-		return nil, err
-	}
-	backend, err := self.attachBackend(ctx)
-	if err != nil {
-		return nil, err
-	}
-	file, err := sidecarMailOpenChosen(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	attached, err := backend.attachFile(ctx, draftId, name, file)
-	if errors.Is(err, sidecar.ErrMailDraftFilesTooLarge) {
-		return nil, errSidecarMailFilesTooLarge
-	}
-	return attached, err
-}
-
-// See sidecarMailAttachSource.
-func (self *sidecarMailOwnerSource) detachFile(ctx context.Context, key string, id sidecar.Id) error {
-	draftId, err := sidecar.ParseId(key)
-	if err != nil {
-		return err
-	}
-	backend, err := self.attachBackend(ctx)
-	if err != nil {
-		return err
-	}
-	return backend.detachFile(ctx, draftId, id)
 }

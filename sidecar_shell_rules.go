@@ -48,6 +48,8 @@ const (
 	SidecarShellScreenContractStats     = "contract_stats"
 	SidecarShellScreenStorage           = "storage"
 	SidecarShellScreenStorageMove       = "storage_move"
+	SidecarShellScreenApproval          = "approval"
+	SidecarShellScreenMailMessage       = "mail_message"
 )
 
 // What a tap on a tab does.
@@ -165,6 +167,12 @@ const sidecarShellLinkOnboardingPrefix = "onboarding_"
 
 // The notice of a program that finished opens it: this and the program's id.
 const sidecarShellLinkProgramPrefix = "program:"
+
+// The notices of a wake (SidecarWakeNotice), by their kind: this and the TargetId.
+const (
+	sidecarShellLinkApprovalPrefix = "approval:"
+	sidecarShellLinkMailPrefix     = "mail:"
+)
 
 // A link to one of the four sections arrives as this and what SidecarShellSectionForAddress says it means.
 const sidecarShellLinkOpenPrefix = "open_"
@@ -356,6 +364,20 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenProgram}, itemId: programId.String(), once: true}
 	}
+	if id, ok := strings.CutPrefix(link, sidecarShellLinkApprovalPrefix); ok {
+		approvalId, err := ParseId(id)
+		if !open || err != nil {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenApproval}, itemId: approvalId.String(), once: true}
+	}
+	if id, ok := strings.CutPrefix(link, sidecarShellLinkMailPrefix); ok {
+		messageId := sidecarShellMailMessageId(id)
+		if !open || messageId == "" {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBurner, screenIds: []string{SidecarShellScreenMailMessage}, itemId: messageId, once: true}
+	}
 	switch link {
 	case "connect":
 		return connect
@@ -384,6 +406,16 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	default:
 		return sidecarShellLanding{tabId: SidecarShellTabConnect}
 	}
+}
+
+// A message's id as the core writes it, <yyyymm>/<id>, "" for any other text.
+func sidecarShellMailMessageId(text string) string {
+	month, idText, _ := strings.Cut(text, "/")
+	id, err := ParseId(idText)
+	if err != nil || len(month) != 6 || strings.Trim(month, "0123456789") != "" {
+		return ""
+	}
+	return month + "/" + id.String()
 }
 
 // Whether a link can mean this section: a tab's id, but for Connect's, which has a link of its own, and Leaderboard's.

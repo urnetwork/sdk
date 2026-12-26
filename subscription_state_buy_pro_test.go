@@ -13,6 +13,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	gojwt "github.com/golang-jwt/jwt/v5"
 )
 
 type buyProOfferVector struct {
@@ -164,6 +166,76 @@ func TestBuyProPlanNoteVectors(t *testing.T) {
 		}
 		if got := buyProPlanNoteFor(vector.Balance, vector.Yearly, vector.Card, vector.AppStore, now.UnixMilli()); got != vector.Want {
 			t.Errorf("%s: %q, want %q", vector.Name, got, vector.Want)
+		}
+	}
+}
+
+// A Team is offered no Pro in any build, whatever plan is shown, and the app is
+// told when the balance says so: a store's sheet takes the money before the
+// server hears of it. A personal network is offered what it was.
+func TestNoProForATeam(t *testing.T) {
+	now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	var balance *SubscriptionBalanceResult
+	if err := json.Unmarshal([]byte(`{"team":true,"store_overlap_added":true}`), &balance); err != nil {
+		t.Fatal(err)
+	}
+	personal := &SubscriptionBalanceResult{StoreOverlapAdded: true}
+	for _, shownPlan := range []string{ShownPlanFree, ShownPlanUnknown, ShownPlanPro} {
+		for _, appStore := range []string{"", "apple", "google"} {
+			if offer := buyProOfferFor(shownPlan, balance, nil, appStore == "", appStore, now.UnixMilli()); offer != nil {
+				t.Errorf("%q plan in the %q build offers a Team %+v", shownPlan, appStore, offer)
+			}
+			if offer := buyProOfferFor(shownPlan, personal, nil, appStore == "", appStore, now.UnixMilli()); offer == nil {
+				t.Errorf("%q plan in the %q build offers a personal network nothing", shownPlan, appStore)
+			}
+		}
+	}
+
+	tracker, _, listener := otherPlanTestTracker(nil)
+	defer tracker.Close()
+	says := func(name string, want bool) {
+		t.Helper()
+		if got := tracker.CanBuyPro(); got != want {
+			t.Fatalf("%s: Pro can be bought %t, want %t", name, got, want)
+		}
+		if offer := tracker.GetBuyProOffer(ShownPlanFree); (offer != nil) != want {
+			t.Fatalf("%s: the button is %+v", name, offer)
+		}
+	}
+	says("before the first balance", true)
+	tracker.signedInToTeam = func() bool { return true }
+	says("before the first balance, a Team's credential", false)
+	tracker.UpdateBalance(personal)
+	says("a balance that names no Team", true)
+	notified := listener.get()
+	tracker.UpdateBalance(balance)
+	says("a Team's balance", false)
+	if listener.get() != notified+1 {
+		t.Fatalf("notified %d times by the Team, want once", listener.get()-notified)
+	}
+}
+
+func TestCredentialNamesTeam(t *testing.T) {
+	sign := func(claims gojwt.MapClaims) string {
+		token, err := gojwt.NewWithClaims(gojwt.SigningMethodHS256, claims).SignedString([]byte("synthetic"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	networkId := "0191e0b0-0000-7000-8000-000000000001"
+	for _, entry := range []struct {
+		name  string
+		byJwt string
+		want  bool
+	}{
+		{"none", "", false},
+		{"an API key", apiKeyPrefix + "synthetic", false},
+		{"a personal network's", sign(gojwt.MapClaims{"network_id": networkId}), false},
+		{"a Team member's", sign(gojwt.MapClaims{"network_id": networkId, "member_id": networkId}), true},
+	} {
+		if got := credentialNamesTeam(entry.byJwt); got != entry.want {
+			t.Errorf("%s credential names a Team: %t, want %t", entry.name, got, entry.want)
 		}
 	}
 }

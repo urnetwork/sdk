@@ -123,9 +123,12 @@ func (self *sidecarAgentApprovalCard) key() string {
 
 // Whether both show a person the same.
 func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool {
+	detail := other.detail
+	// that nobody waits any more is said beside the same request
+	detail.Retired = self.detail.Retired
 	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
 		self.review.encoding() == other.review.encoding() && self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
-		reflect.DeepEqual(&self.detail, &other.detail)
+		reflect.DeepEqual(&self.detail, &detail)
 }
 
 // Where the requests are. Safe for concurrent use.
@@ -466,6 +469,9 @@ func (self *SidecarAgentApprovalsViewController) merged(held []*sidecarAgentAppr
 			entry = &next
 		default:
 			next := *entry
+			if next.card.detail.Retired != card.detail.Retired {
+				next.version = self.nextVersion()
+			}
 			next.card = card
 			entry = &next
 		}

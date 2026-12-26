@@ -8,7 +8,7 @@
 //	                            of {path, file}, an export of the network's storage, which stays the browser's
 //	                            and is read from there (storage_import_js.go)
 //	fileTake(requestJson)       {id, op: "file_take", file}: hands over a file that a controller wrote (its snapshot's
-//	                            written_file), once, as {reply, blob}
+//	                            written_file, or saved_file.path of a mail), once, as {reply, blob}
 //
 //   - A file too large is refused by its size, before a byte of it is read. How many are held, and how much together,
 //     is bounded by the holder (sdk's sidecar_page_files.go).
@@ -16,7 +16,7 @@
 //     that isn't one yet, and reaches the views alone that open before the admission. All of them end with the view that
 //     reads or wrote them, with the enrollment, at a lock, at sign-out and with the Worker.
 //   - worker.js takes these from its own frame alone, and never relays them. The page gives no path and no name, and
-//     the person's name of the file never comes here.
+//     the person's name of the file never comes here: one that goes with a message has it from the act that attaches it.
 
 package main
 
@@ -41,6 +41,8 @@ const (
 	// what the page may pick a file for
 	pageFilePurposeProgramImport = "program_import"
 	pageFilePurposeStoreImport   = "store_import"
+	// to go with a mail or with a message to support
+	pageFilePurposeMessageFile = "message_file"
 
 	pageFileRequestMaxByteCount = 1024
 )
@@ -144,7 +146,7 @@ func (self *pageControllers) putFile(raw []byte, file js.Value) []byte {
 		return reply.answer(self.putStoreImport(request, file))
 	}
 	return reply.answer(func() (string, error) {
-		if request.Purpose != pageFilePurposeProgramImport || request.File != "" ||
+		if request.Purpose != pageFilePurposeProgramImport && request.Purpose != pageFilePurposeMessageFile || request.File != "" ||
 			file.Type() != js.TypeObject || !file.InstanceOf(js.Global().Get("Blob")) {
 			return "", errPageControllerArgs
 		}

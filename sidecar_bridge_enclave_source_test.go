@@ -187,3 +187,79 @@ func TestSidecarBridgeTakesBackAsThePageCloses(t *testing.T) {
 		t.Fatalf("%+v, %v after %q", made, err, launcher.acts)
 	}
 }
+
+// What is deleted is what was shown, or an earlier one where a start since then never
+// came to be. A person who denies the request changed their mind, which is no failure.
+func TestSidecarBridgeDeletesWhatWasShown(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		incarnation int64
+		err         error
+		deleted     bool
+		failed      bool
+		changes     int
+	}{
+		{name: "shown", incarnation: 2, deleted: true, changes: 1},
+		{name: "its last start failed", incarnation: 3, deleted: true, changes: 1},
+		{name: "started again since", incarnation: 1, failed: true},
+		{name: "no such one", incarnation: -1, failed: true},
+		{name: "denied", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrSidecarGateDenied.Error()}, changes: 1},
+		{name: "denied in this process", incarnation: 2, err: sidecar.ErrSidecarGateDenied, changes: 1},
+		{name: "the passkey's prompt was closed", incarnation: 2, err: errors.Join(errSidecarPresenceRefused, nil), changes: 1},
+		{name: "still there", incarnation: 2, err: &sidecarControlError{Message: sidecar.ErrEnclaveRemovalPending.Error()}, failed: true, changes: 1},
+	} {
+		enclaves, backend := testEnclaveController(t)
+		backend.changeErr = test.err
+		acts := &sidecarBridgeEnclaveActs{enclaves: func(context.Context) *SidecarEnclaves { return enclaves }}
+		deleted, err := acts.deleteEnclave(t.Context(), backend.id.String(), test.incarnation)
+		if deleted != test.deleted || (err != nil) != test.failed || backend.changes != test.changes {
+			t.Errorf("%s: deleted %t, %v, after %d changes", test.name, deleted, err, backend.changes)
+		}
+	}
+	enclaves, backend := testEnclaveController(t)
+	acts := &sidecarBridgeEnclaveActs{enclaves: func(context.Context) *SidecarEnclaves { return enclaves }}
+	if err := acts.stopEnclave(t.Context(), backend.id.String(), 3); !errors.Is(err, sidecar.ErrEnclaveSettingsConflict) || backend.changes != 0 {
+		t.Errorf("another incarnation was stopped: %v", err)
+	}
+}
+
+// The start from the form waits in the core for the same confirmation: closed, unanswered or
+// left, it ends the start, and the core takes the request back. Any other answer leaves the
+// request to wait, for this device's yes or another's.
+func TestSidecarEnclaveAskEndsAStartNobodyConfirms(t *testing.T) {
+	pageCtx, closePage := context.WithCancel(t.Context())
+	defer closePage()
+	for _, test := range []struct {
+		name    string
+		timeout time.Duration
+		approve func(ctx context.Context) error
+		refused bool
+	}{
+		{name: "approved", timeout: time.Minute, approve: func(ctx context.Context) error { return nil }},
+		{name: "another device was faster", timeout: time.Minute, approve: func(ctx context.Context) error { return errSidecarApprovalUnknown }},
+		{name: "no key here", timeout: time.Minute, approve: func(ctx context.Context) error {
+			return fmt.Errorf("%w: %w", sidecar.ErrSidecarActPresence, errSidecarPresenceNoSigner)
+		}},
+		{name: "the key's prompt was closed", timeout: time.Minute, approve: func(ctx context.Context) error { return errSidecarPresenceRefused }, refused: true},
+		{name: "nobody answered", timeout: time.Millisecond, approve: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}, refused: true},
+		{name: "the page was left", timeout: time.Minute, approve: func(ctx context.Context) error {
+			closePage()
+			<-ctx.Done()
+			return ctx.Err()
+		}, refused: true},
+	} {
+		ask := sidecarEnclaveAsk(func(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error {
+			if approvalId != (sidecar.Id{15: 2}) || requestSha256 != "c0de" {
+				t.Errorf("%s: asked to approve %s, %s", test.name, approvalId, requestSha256)
+			}
+			return test.approve(ctx)
+		}, test.timeout)
+		err := ask(context.WithValue(t.Context(), sidecarViewOpenKey{}, pageCtx), sidecar.Id{15: 2}, "c0de")
+		if errors.Is(err, errSidecarPresenceRefused) != test.refused || (err != nil) != test.refused {
+			t.Errorf("%s: %v", test.name, err)
+		}
+	}
+}

@@ -35,6 +35,7 @@ func testTemplateGallery(key string) []any {
 	return []any{map[string]any{
 		"id": key, "name": "Guardrails", "summary": "Lint", "version": "1.0", "sha256": testTemplateArchive,
 		"languages": []string{"Go"}, "installs": []string{"lint"}, "trigger": "weekly mon 06:00", "task": "review",
+		"drafts": key == "evals",
 	}}
 }
 
@@ -112,6 +113,8 @@ type testTemplatesSource struct {
 	installsErr error
 	kind        string
 	key         string
+	// a core whose drafts don't run
+	noDrafts bool
 	// change what is answered next
 	changePage    func(page map[string]any)
 	changePlan    func(plan map[string]any)
@@ -156,7 +159,11 @@ func (self *testTemplatesSource) templates(ctx context.Context) ([]byte, error) 
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.templateCount += 1
-	return json.Marshal(testTemplateGallery(self.key))
+	gallery := testTemplateGallery(self.key)
+	if self.noDrafts {
+		delete(gallery[0].(map[string]any), "drafts")
+	}
+	return json.Marshal(gallery)
 }
 
 func (self *testTemplatesSource) page(ctx context.Context, programId string) ([]byte, error) {
@@ -459,6 +466,49 @@ func TestTemplateSaysWhetherItDrafts(t *testing.T) {
 			connect.AssertEqual(t, can, form.DraftModel == "selected-model")
 		})
 	}
+}
+
+// A core whose drafts don't run yet says so of no template, and then no form
+// offers a model that drafts or a library to teach.
+func TestTemplateOffersNoDraftsThatDoNotRun(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTemplatesSource(SidecarTemplateInstall)
+		source.key, source.noDrafts = "evals", true
+		app := newTestTemplatesApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		app.settle()
+		app.vc.Choose("evals")
+		app.vc.SetDraftModel(0, "selected-model")
+		app.vc.SetTeach(true)
+		form := app.settle().Form
+		connect.AssertEqual(t, false, form.Template.CanDraft)
+		connect.AssertEqual(t, false, form.Template.CanTeach)
+		connect.AssertEqual(t, "", form.DraftModel)
+		connect.AssertEqual(t, false, form.Teach)
+	})
+}
+
+// A program that has a model for drafts from before can lose it there, and take
+// no other.
+func TestTemplateTakesAwayDraftsThatDoNotRun(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTemplatesSource(SidecarTemplateDrafts)
+		source.noDrafts = true
+		source.changePage = func(page map[string]any) {
+			page["template_drafts"].(map[string]any)["draft_model"] = "old-model"
+		}
+		app := newTestTemplatesApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		snapshot := app.settle()
+		connect.AssertEqual(t, "old-model", snapshot.Form.DraftModel)
+		app.vc.SetDraftModel(snapshot.Review.Version, "selected-model")
+		snapshot = app.settle()
+		connect.AssertEqual(t, "old-model", snapshot.Form.DraftModel)
+		app.vc.SetDraftModel(snapshot.Review.Version, "")
+		connect.AssertEqual(t, "", app.settle().Form.DraftModel)
+	})
 }
 
 // Another reviewer, or a model that drafts, is another plan at another price, with

@@ -1,11 +1,22 @@
 {
   "compute": {
-    "unversioned": ["clearNotices", "loadNewer", "loadOlder", "redeem", "refresh", "setActivityShown", "setAtNewest", "setBuild", "setWindow"]
+    "unversioned": [
+      "clearNotices", "closeRefund", "loadNewer", "loadNewerCredits", "loadOlder", "loadOlderCredits", "openRefund", "redeem", "refresh", "setActivityShown",
+      "setAtNewest", "setBuild", "setCreditsAtNewest", "setCreditsShown", "setWindow"
+    ]
+  },
+  "computeBar": {
+    "unversioned": ["refresh", "setOn"],
+    "left_out": {
+      "attachSidecar": "a page's own acts are over its Api, which tells of them by itself",
+      "readsApi": "the page opens its controllers again with another sign-in"
+    }
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "choose", "chooseAnother", "dismiss", "handoffDone", "manageRenewal", "open", "openPlan", "openRequest", "payAgain", "proceed", "refresh",
-      "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+      "advanceSuggestion", "askPaygo", "choose", "chooseAnother", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openPaygo",
+      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod",
+      "setPaygoLimit", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],
     "left_out": {
       "cancelStart": "an enclave is started by a device the network approved",
@@ -33,13 +44,13 @@
   "storageMove": {
     "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
     "left_out": {
-      "answer": "a browser moves nothing: it's done on the device that does the moving",
+      "answer": "only one of the network's devices holds storage to move, and this browser is none",
       "answerRemovedDevice": "it's done on the device that does the moving",
       "goOnWithout": "a removal is signed by a device the network approved",
       "pause": "it's done on the device that does the moving",
       "pauseSession": "it's done on the device that does the moving",
       "resume": "it's done on the device that does the moving",
-      "startMove": "a browser moves nothing: it's done on the device that does the moving",
+      "startMove": "only one of the network's devices holds storage to move, and this browser is none",
       "useMobileData": "it's done on the device that does the moving"
     }
   },
@@ -83,6 +94,9 @@
       "add", "cancelRemoval", "checkNow", "closeAdd", "confirmRemoval", "leaveDomain", "openAdd", "openRemoval", "refresh", "setDomain"
     ]
   },
+  "teamInvites": {
+    "unversioned": ["cancelTakeBack", "confirmTakeBack", "openTakeBack", "refresh"]
+  },
   "teamJoin": {
     "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
   },
@@ -102,16 +116,20 @@
       "cancelRemoval": "a removal is signed by a device the network approved",
       "cancelRoleChange": "a change of a role is signed by a device the network approved",
       "chooseRole": "a change of a role is signed by a device the network approved",
+      "closeSuspension": "the end of a person's access is offered by a removal, which a device the network approved signs",
       "confirmRemoval": "a removal is signed by a device the network approved",
       "confirmRoleChange": "a change of a role is signed by a device the network approved",
       "openRemoval": "a removal is signed by a device the network approved",
-      "openRoleChange": "a change of a role is signed by a device the network approved"
+      "openRoleChange": "a change of a role is signed by a device the network approved",
+      "restorePerson": "a person's access is given back where it can be ended",
+      "suspendPerson": "the end of a person's access is offered by a removal, which a device the network approved signs"
     }
   },
   "teamSignIn": {
     "unversioned": [
-      "closeConnect", "closeSync", "confirmSync", "connect", "leaveIssuer", "openConnect", "openNewToken", "openTurnOff", "refresh",
-      "setAuth", "setClientId", "setClientSecret", "setIssuer"
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
+      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },
   "teamPlan": {

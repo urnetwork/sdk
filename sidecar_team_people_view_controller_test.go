@@ -36,6 +36,11 @@ type testTeamPeopleSource struct {
 	outcome   *sidecarTeamRemovalOutcome
 	removeErr error
 
+	// ends of an access and their returns, as "<member id> <suspended>"
+	suspensions []string
+	suspended   map[string]bool
+	suspendErr  error
+
 	// a change of a role (sidecar_team_role_change_test.go)
 	rolePlanOf  func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error)
 	roleSigned  []string
@@ -60,9 +65,10 @@ func newTestTeamPeopleSource(personCount int) *testTeamPeopleSource {
 				role: SidecarTeamRoleMember, roleSigned: true, me: i == 2,
 			}
 		},
-		gone:    map[int]bool{},
-		plan:    &sidecarTeamRemovalPlan{planId: "shown", role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
-		outcome: &sidecarTeamRemovalOutcome{signature: SidecarTeamSignatureDone, endedDeviceCount: 2, endedKeyCount: 1},
+		gone:      map[int]bool{},
+		suspended: map[string]bool{},
+		plan:      &sidecarTeamRemovalPlan{planId: "shown", role: SidecarTeamRoleMember, signatureCount: 1, deviceIds: []string{"a", "b"}, repoIds: []string{"c"}},
+		outcome:   &sidecarTeamRemovalOutcome{signature: SidecarTeamSignatureDone, endedDeviceCount: 2, endedKeyCount: 1},
 		rolePlanOf: func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
 			return &sidecarTeamRolePlan{digest: asked.memberId + " " + asked.address + " " + asked.role, from: SidecarTeamRoleMember, signaturesNeeded: 1}, nil
 		},
@@ -96,7 +102,9 @@ func (self *testTeamPeopleSource) people(ctx context.Context, after string) (*si
 			page.more = true
 			break
 		}
-		page.people = append(page.people, self.personAt(i))
+		person := self.personAt(i)
+		person.suspended = person.suspended || self.suspended[person.memberId]
+		page.people = append(page.people, person)
 	}
 	return page, page.check(testTeamMemberId, after)
 }
@@ -119,6 +127,19 @@ func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId str
 	}
 	self.removed = append(self.removed, memberId)
 	return self.outcome, self.removeErr
+}
+
+func (self *testTeamPeopleSource) setSuspended(ctx context.Context, memberId string, suspended bool) error {
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.suspensions = append(self.suspensions, fmt.Sprintf("%s %t", memberId, suspended))
+	if self.suspendErr == nil {
+		self.suspended[memberId] = suspended
+	}
+	return self.suspendErr
 }
 
 func (self *testTeamPeopleSource) setPeople(change func(source *testTeamPeopleSource)) {
@@ -589,6 +610,104 @@ func TestSidecarTeamPeopleRemovalIsOffered(t *testing.T) {
 		sidecarViewSettle()
 		if len(source.removed) != 0 {
 			t.Fatal("sent without a connection")
+		}
+	})
+}
+
+// A removal that waits says whose removals come first and offers to end the access
+// now, which leaves the person on the list; their page gives it back. A removal
+// refused for another reason, or whose answer was lost, offers nothing, and one
+// that this device couldn't plan does.
+func TestSidecarTeamPeopleSuspends(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPeopleSource(4)
+		source.outcome = nil
+		source.removeErr = &sidecarTeamError{code: SidecarTeamErrorAdminsUnsigned, canSuspend: true, unsignedMemberIds: []string{testTeamPersonId(9)}}
+		view := openTestTeamPeopleView(t, ownerCtx, source)
+		id := testTeamPersonId(3)
+		view.OpenPerson(id)
+		view.SuspendPerson(id)
+		view.RestorePerson(id)
+		sidecarViewSettle()
+		if len(source.suspensions) != 0 || view.GetSnapshot().Person.CanRestore {
+			t.Fatalf("sent %v with nothing offered", source.suspensions)
+		}
+
+		view.ConfirmRemoval(view.openRemoval(3).Id)
+		sidecarViewSettle()
+		waits := view.GetSnapshot().Removal
+		if waits.StateId != SidecarTeamStepFailed || waits.ErrorId != SidecarTeamErrorAdminsUnsigned || !waits.CanSuspend ||
+			!slices.Equal(waits.UnsignedMemberIds.getAll(), []string{testTeamPersonId(9)}) {
+			t.Fatalf("the removal that waits: %+v", waits)
+		}
+		view.SuspendPerson(testTeamPersonId(4))
+		hold := make(chan struct{})
+		source.set(func(source *testTeamSource) { source.hold = hold })
+		view.SuspendPerson(id)
+		view.SuspendPerson(id)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Removal != nil || snapshot.Suspension == nil || snapshot.Suspension.StateId != SidecarTeamStepSending ||
+			!snapshot.Suspension.Suspends || snapshot.Person.RemoveReasonId != SidecarTeamNotBusy {
+			t.Fatalf("while it is sent: %s", sidecarTestJson(t, snapshot))
+		}
+		source.set(func(source *testTeamSource) { source.hold = nil })
+		close(hold)
+		sidecarViewSettle()
+		snapshot := view.GetSnapshot()
+		if snapshot.Suspension.StateId != SidecarTeamStepDone || !snapshot.Person.Row.Suspended || !snapshot.Person.CanRestore ||
+			snapshot.Person.RoleReasonId != SidecarTeamRoleNotAdmitted || view.shown() != "1-4" {
+			t.Fatalf("suspended: %s", sidecarTestJson(t, snapshot))
+		}
+
+		source.setPeople(func(source *testTeamPeopleSource) {
+			source.suspendErr = &sidecarTeamError{code: "refused", message: "an Owner's"}
+		})
+		view.RestorePerson(id)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Suspension.StateId != SidecarTeamStepFailed || snapshot.Suspension.ErrorId != "refused" || snapshot.Suspension.Suspends || !snapshot.Person.CanRestore {
+			t.Fatalf("a refused return: %+v", snapshot.Suspension)
+		}
+		view.CloseSuspension()
+		source.setPeople(func(source *testTeamPeopleSource) { source.suspendErr = nil })
+		view.RestorePerson(id)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Suspension.StateId != SidecarTeamStepDone || snapshot.Person.CanRestore || snapshot.Person.Row.Suspended {
+			t.Fatalf("brought back: %s", sidecarTestJson(t, snapshot))
+		}
+		if want := []string{id + " true", id + " false", id + " false"}; !slices.Equal(source.suspensions, want) {
+			t.Fatalf("sent %v", source.suspensions)
+		}
+
+		for _, refusal := range []*sidecarTeamError{{code: SidecarTeamErrorLastOwner}, {code: SidecarTeamErrorUnknown}} {
+			source.setPeople(func(source *testTeamPeopleSource) { source.removeErr = refusal })
+			view.ConfirmRemoval(view.openRemoval(3).Id)
+			sidecarViewSettle()
+			if refused := view.GetSnapshot().Removal; refused.StateId != SidecarTeamStepFailed || refused.CanSuspend || refused.UnsignedMemberIds.Len() != 0 {
+				t.Fatalf("%s offers the end of the access: %+v", refusal.code, refused)
+			}
+		}
+		source.setPeople(func(source *testTeamPeopleSource) { source.planErr = &sidecarTeamError{code: SidecarTeamErrorFailed} })
+		view.OpenRemoval(id)
+		sidecarViewSettle()
+		if unplanned := view.GetSnapshot().Removal; unplanned.StateId != SidecarTeamStepFailed || !unplanned.CanSuspend {
+			t.Fatalf("a removal this device couldn't plan: %+v", unplanned)
+		}
+	})
+}
+
+// How the Team's admins stand is for whoever may remove people.
+func TestSidecarTeamPeopleSaysHowTheAdminsStand(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPeopleSource(2)
+		source.now.adminsStanding = SidecarTeamAdminsShort
+		view := openTestTeamPeopleView(t, ownerCtx, source)
+		if standing := view.GetSnapshot().AdminsStandingId; standing != SidecarTeamAdminsShort {
+			t.Fatalf("the admins stand %q", standing)
+		}
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleMember }, false)
+		sidecarViewSettle()
+		if standing := view.GetSnapshot().AdminsStandingId; standing != "" {
+			t.Fatalf("a Member is told %q", standing)
 		}
 	})
 }

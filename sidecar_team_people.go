@@ -26,6 +26,9 @@ type sidecarTeamPerson struct {
 	pending bool
 	// joined while every paid seat was taken, and waits for one
 	waitingForSeat bool
+	// their access was ended, by the identity provider with removalWaits
+	suspended    bool
+	removalWaits bool
 	// when the access ends unless the identity provider signs the person in
 	// again, 0 for never
 	reauthDeadlineMillis int64
@@ -95,6 +98,12 @@ type SidecarTeamPersonRow struct {
 	// joined while every paid seat was taken, and waits for one: no admin lets them
 	// in, a free or a new seat does. Never beside Pending
 	WaitingForSeat bool `json:"waiting_for_seat"`
+	// their access was ended and they are still in the Team, which can give it back
+	// (sidecar_team_suspension.go). Never beside Pending
+	Suspended bool `json:"suspended"`
+	// with Suspended: the identity provider removed them, and the removal waits
+	// for the Team's admins and goes on by itself
+	RemovalWaits bool `json:"removal_waits"`
 	// the person's own row
 	Me bool `json:"me"`
 	// when the access ends without a new sign-in at the identity provider, 0 for
@@ -123,6 +132,8 @@ func sidecarTeamPersonRowOf(person *sidecarTeamPerson) *SidecarTeamPersonRow {
 		RoleSigned:           person.roleSigned,
 		Pending:              person.pending,
 		WaitingForSeat:       person.waitingForSeat,
+		Suspended:            person.suspended,
+		RemovalWaits:         person.removalWaits,
 		Me:                   person.me,
 		ReauthDeadlineMillis: person.reauthDeadlineMillis,
 	}

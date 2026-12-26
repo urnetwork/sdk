@@ -82,6 +82,15 @@ const (
 	SidecarStorageMoveBlockedServer     = "server"
 	// our servers can't take this storage over, now or later
 	SidecarStorageMoveBlockedRefused = "refused"
+	// in a browser alone: its page starts anew before it can move its storage, which would
+	// end the answer of the session BlockedName
+	SidecarStorageMoveBlockedSession = "session"
+	// in a browser alone: ur.io has a newer release than this page, which the person loads
+	// again first
+	SidecarStorageMoveBlockedReload = "reload"
+	// ur.io alone: the page loads the program that moves the storage first, NeedByteCount of
+	// it, on the person's StartMove or Resume. ErrorId says where it didn't start before
+	SidecarStorageMoveBlockedProgram = "program"
 )
 
 // What a move that runs waits for (SidecarStorageMove.WaitsForId). It goes on by
@@ -850,7 +859,8 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	// a device that is away answers nothing
 	drives := migration.Driver && !move.Waits
 	move.CanStart = drives && (move.StepId == SidecarStorageMoveStepNew || move.StepId == SidecarStorageMoveStepReview && !move.NoRoom ||
-		move.StepId == SidecarStorageMoveStepOffer && move.BlockedId == SidecarStorageMoveBlockedNone || move.StepId == SidecarStorageMoveStepAsk)
+		move.StepId == SidecarStorageMoveStepOffer && (move.BlockedId == SidecarStorageMoveBlockedNone || move.BlockedId == SidecarStorageMoveBlockedProgram) ||
+		move.StepId == SidecarStorageMoveStepAsk)
 	// a change-over is not left halfway, and what is brought together after it neither
 	move.CanPause = drives && move.StepId == SidecarStorageMoveStepMoving &&
 		move.PhaseId != SidecarStorageMovePhaseSwitch && move.PhaseId != SidecarStorageMovePhaseTogether

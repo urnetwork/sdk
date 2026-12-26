@@ -393,6 +393,10 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
 		return sidecarMailCodeFiles
+	case errors.Is(err, sidecar.ErrMailReceiverChoice):
+		return SidecarMailErrorReceiveHere
+	case errors.Is(err, sidecar.ErrSmtpTlsAllowanceFull):
+		return SidecarMailErrorAllowedFull
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
@@ -425,7 +429,8 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailConfigAddressAbsent), errors.Is(err, sidecar.ErrMailLocalPartInvalid),
 		errors.Is(err, sidecar.ErrMailLocalPartReserved), errors.Is(err, sidecar.ErrMailReposInvalid),
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
-		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
+		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid),
+		errors.Is(err, sidecar.ErrSmtpTlsRequest), errors.Is(err, sidecar.ErrSmtpTlsAllowanceEnded):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
 		return SidecarMailErrorNotAllowed
@@ -464,6 +469,8 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrMailReceiverChoice, SidecarMailErrorReceiveHere},
+		{sidecar.ErrSmtpTlsAllowanceFull, SidecarMailErrorAllowedFull},
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
@@ -1005,4 +1012,16 @@ func sidecarMailFillAnswer[T any](mail *SidecarMail, call func(context.Context) 
 		return
 	}
 	sidecarMailAnswer(mail, call, callback)
+}
+
+// Whether the login was gone, burned or without a password when it was to be
+// changed, here or at the daemon.
+func sidecarMailLoginGone(err error) bool {
+	var refusal *sidecarControlError
+	for _, gone := range []error{sidecar.ErrMailSecretNoLogin, sidecar.ErrMailVaultEntryAbsent, sidecar.ErrMailVaultEntryDeleted} {
+		if errors.Is(err, gone) || errors.As(err, &refusal) && strings.Contains(refusal.Message, gone.Error()) {
+			return true
+		}
+	}
+	return false
 }

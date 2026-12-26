@@ -220,6 +220,10 @@ func (self *testCloudSource) deleteRemoved(ctx context.Context, key string, with
 	return self.call("deleteRemoved %s %t", key, withStore)
 }
 
+func (self *testCloudSource) forget(ctx context.Context, key string) error {
+	return self.call("forget %s", key)
+}
+
 // The calls that begin with one of names.
 func (self *testCloudSource) called(names ...string) (calls []string) {
 	calls = []string{}
@@ -260,6 +264,28 @@ func testCloudSetupPageShown(t *testing.T, purposeId string, resumeKey string, t
 		page.Start()
 		test(t, page)
 	})
+}
+
+// Only a standard machine that holds the store gets the network's mail: an
+// enclave does its search and its mirror, whoever holds the store.
+func TestCloudSetupGivesAnEnclaveNoMail(t *testing.T) {
+	for _, one := range []struct {
+		kindId   string
+		unhosted bool
+		storeOn  bool
+		services []string
+	}{
+		{SidecarCloudKindIndexer, false, false, []string{"mail", "mirror", "search"}},
+		{SidecarCloudKindIndexer, true, true, []string{"mail", "mirror", "search"}},
+		{SidecarCloudKindIndexer, true, false, []string{"mirror", "search"}},
+		{SidecarCloudKindIndexerEnclave, false, false, []string{"mirror", "search"}},
+		{SidecarCloudKindIndexerEnclave, true, true, []string{"mirror", "search"}},
+		{SidecarCloudKindAgentsEnclave, false, false, nil},
+	} {
+		state := &sidecarCloudSetupViewState{unhosted: one.unhosted}
+		state.choice.KindId, state.choice.StoreOn = one.kindId, one.storeOn
+		connect.AssertEqual(t, one.services, state.services())
+	}
 }
 
 // Google is signed in to first, and what follows is of the project picked.
@@ -799,6 +825,45 @@ func TestSidecarCloudMachineDelete(t *testing.T) {
 	})
 }
 
+// A machine that only a removed device wrote down is taken off the list and
+// nothing else: it isn't priced, started or deleted, and no other can be forgotten.
+func TestSidecarCloudMachineForgotten(t *testing.T) {
+	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
+		page.Open("m1")
+		page.settled()
+		page.Forget("m1")
+		connect.AssertEqual(t, page.settled().Machine.Key, "m1")
+		connect.AssertEqual(t, len(page.source.called("forget")), 0)
+		page.CloseMachine()
+
+		page.source.set(func() {
+			page.source.held = append(slices.Clone(page.source.held), &SidecarCloudMachine{
+				Key: "m3", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, RegionId: "us-east-2",
+				StateId: SidecarCloudMachineFailed, ErrorId: SidecarCloudErrorUnchecked, IsUnchecked: true, ByDeviceName: "Old phone",
+			})
+			page.source.calls = nil
+		})
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().UncheckedCount, 1)
+		page.Open("m3")
+		page.settled()
+		page.StartMachine("m3")
+		page.Delete("m3", true)
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorUnchecked)
+		connect.AssertEqual(t, len(page.source.called("start", "delete", "price")), 0)
+
+		page.source.set(func() { page.source.held = page.source.held[:2] })
+		page.Forget("m3")
+		snapshot = page.settled()
+		connect.AssertEqual(t, page.source.called("forget"), []string{"forget m3"})
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeForgotten)
+		connect.AssertEqual(t, snapshot.Machine == nil, true)
+		connect.AssertEqual(t, snapshot.Machines.Len(), 2)
+		connect.AssertEqual(t, snapshot.UncheckedCount, 0)
+	})
+}
+
 // Where the cloud lets this device in no more, the person can say that they
 // deleted the machine there: only after a delete was refused for that, and only
 // for that machine.
@@ -907,6 +972,14 @@ func TestSidecarCloudMachineUnfinished(t *testing.T) {
 		snapshot = page.settled()
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeRefused)
 		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorSignIn)
+		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
+		connect.AssertEqual(t, snapshot.CanDeleteRemoved, true)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		// a sign-in to another project tells nothing of this one
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorOtherAccount} })
+		page.SignInHere("m2")
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorOtherAccount)
 		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
 		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
 		page.source.set(func() {

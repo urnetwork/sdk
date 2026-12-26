@@ -327,9 +327,9 @@ func (self *testComputePlansSource) launch(ctx context.Context, plan *sidecarCom
 	defer self.stateLock.Unlock()
 	self.counts["launch"] += 1
 	self.launched = plan.origin
-	if self.launchRuns {
+	if self.launchState != "" {
 		self.enclaveRows = append(self.enclaveRows, sidecarComputeEnclave{
-			enclaveId: plan.terms.enclaveId, name: plan.terms.name, state: "running", incarnation: plan.terms.incarnation, role: plan.terms.role,
+			enclaveId: plan.terms.enclaveId, name: plan.terms.name, state: self.launchState, incarnation: plan.terms.incarnation, role: plan.terms.role,
 		})
 	}
 	return self.launchErr
@@ -426,27 +426,32 @@ func TestSidecarComputeChangedChoiceTakesTheReviewBack(t *testing.T) {
 	})
 }
 
-// After a lost answer the enclaves are read. One that is there is started; one
-// that is not stays unknown. Neither is started a second time.
+// After a lost answer the enclaves are read. One that is there or on its way is
+// started, one that failed says so, and any other stays unknown. None is started a
+// second time.
 func TestSidecarComputeLostStartIsNeverSentAgain(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		for _, runs := range []bool{true, false} {
+		for state, errorId := range map[string]string{
+			"requested": "", "creating": "", "attesting": "", "provisioned": "", "joining": "", "running": "",
+			"failed": SidecarComputeErrorFailed,
+			"":       SidecarComputeErrorUnanswered, "stopping": SidecarComputeErrorUnanswered, "stopped": SidecarComputeErrorUnanswered,
+			"deleting": SidecarComputeErrorUnanswered, "deleted": SidecarComputeErrorUnanswered, "unspecified": SidecarComputeErrorUnanswered,
+			"refused": SidecarComputeErrorUnanswered, "unavailable": SidecarComputeErrorUnanswered, "synthetic": SidecarComputeErrorUnanswered,
+		} {
 			source := testComputeEnclaveSource()
 			source.launchErr = errors.New("connection reset")
-			source.launchRuns = runs
+			source.launchState = state
 			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
 			holder.openTask()
 			holder.vc.ChooseSeller("tee-a")
 			holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
 			holder.vc.Proceed(holder.ready(SidecarComputeActStart).Button.OfferId)
-			if runs {
-				holder.await("started", func(snapshot *SidecarComputePlansSnapshot) bool {
-					return snapshot.Launch.State == SidecarComputeLaunchStarted
-				})
-			} else {
-				snapshot := holder.await("unanswered", func(snapshot *SidecarComputePlansSnapshot) bool {
-					return snapshot.Launch.ErrorId == SidecarComputeErrorUnanswered
-				})
+			snapshot := holder.await("the answer to "+state, func(snapshot *SidecarComputePlansSnapshot) bool {
+				return snapshot.Launch.State == SidecarComputeLaunchStarted || snapshot.Launch.ErrorId != SidecarComputeErrorNone
+			})
+			connect.AssertEqual(t, snapshot.Launch.ErrorId, errorId)
+			connect.AssertEqual(t, snapshot.Launch.State == SidecarComputeLaunchStarted, errorId == "")
+			if errorId != "" {
 				// the next press reads the terms anew first
 				connect.AssertEqual(t, snapshot.Button.Act, SidecarComputeActReview)
 				connect.AssertEqual(t, snapshot.Launch.Name, "studio")
