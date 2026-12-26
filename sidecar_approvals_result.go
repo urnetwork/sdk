@@ -92,6 +92,8 @@ type sidecarRevokeOutcome struct {
 	proposalId []byte
 	// The statements are signed and kept, and a post's answer was lost: they go again with the same bytes.
 	pending bool
+	// what was kept of the device's notes and settings, nil where nothing was to be
+	kept *sidecarRevokeKept
 }
 
 // The code a refusal carries (the SidecarCode values), "" for none.

@@ -129,6 +129,10 @@ type SidecarDevice struct {
 	AdmittedMillis int64 `json:"admitted_millis,omitempty"`
 	// Its newest leaf change this device shows, in unix milliseconds; 0: none seen.
 	LastChangeMillis int64 `json:"last_change_millis,omitempty"`
+	// Of a removed one whose notes and settings the person kept: they are still being saved, or they weren't kept,
+	// because another removal of it came first. The second is told for 30 days.
+	KeepSaving bool `json:"keep_saving,omitempty"`
+	NotKept    bool `json:"not_kept,omitempty"`
 }
 
 // This member's devices, this one first.

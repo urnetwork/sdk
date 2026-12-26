@@ -29,6 +29,13 @@ type testOtherDevicesSource struct {
 	result    *SidecarResult
 	revoked   []string
 	presence  bool
+	// what the device left, how often that was read, and what came of keeping it
+	left      *sidecarRevokeKeep
+	leftErr   error
+	leftReads int
+	elsewhere bool
+	kept      *sidecarRevokeKept
+	reads     int
 }
 
 func (self *testOtherDevicesSource) set(change func()) {
@@ -42,7 +49,10 @@ func (self *testOtherDevicesSource) follow(ctx context.Context, changed func()) 
 }
 
 func (self *testOtherDevicesSource) devices(ctx context.Context) (list []*SidecarDevice, err error) {
-	self.set(func() { list, err = self.list, self.err })
+	self.set(func() {
+		self.reads++
+		list, err = self.list, self.err
+	})
 	return
 }
 
@@ -57,14 +67,31 @@ func (self *testOtherDevicesSource) preview(ctx context.Context, device *Sidecar
 	return
 }
 
-func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) (result *SidecarResult) {
+func (self *testOtherDevicesSource) keep(ctx context.Context, plan *SidecarRevokePlan) (left *sidecarRevokeKeep, err error) {
+	self.set(func() {
+		self.leftReads++
+		left, err = self.left, self.leftErr
+	})
+	return
+}
+
+func (self *testOtherDevicesSource) canKeep() (can bool) {
+	self.set(func() { can = !self.elsewhere })
+	return
+}
+
+func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte, isKept bool) (result *SidecarResult, kept *sidecarRevokeKept) {
 	if sidecarViewWait(ctx, time.Second) != nil {
-		return nil
+		return nil, nil
 	}
 	self.set(func() {
 		texts := []string{plan.PlanId.String()}
 		for _, keyId := range keyIds {
 			texts = append(texts, hex.EncodeToString(keyId))
+		}
+		if isKept {
+			texts = append(texts, "keep")
+			kept = self.kept
 		}
 		self.revoked = append(self.revoked, strings.Join(texts, " "))
 		result = self.result
@@ -522,6 +549,149 @@ func TestSidecarOtherDevicesPresence(t *testing.T) {
 		connect.AssertEqual(t, plan.KeyOnCount, int64(0))
 		page.SetKeyOn("0", true)
 		connect.AssertEqual(t, page.settled().Revocation.KeyOnCount, int64(0))
+	})
+}
+
+// What the device wrote last is asked for with nothing chosen, and the removal
+// waits for the answer: kept only where the person said so.
+func TestSidecarOtherDevicesAsksWhatToKeep(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		keepId string
+		end    string
+		kept   *sidecarRevokeKept
+		keptId string
+		again  []string
+	}{
+		{"kept", SidecarRevokeKeepAll, " keep", &sidecarRevokeKept{hasNotes: true, hasSettings: true, setAgain: []string{SidecarSettingModelsTiers}}, SidecarRevokeKeptAll, []string{SidecarSettingModelsTiers}},
+		{"still being saved", SidecarRevokeKeepAll, " keep", &sidecarRevokeKept{hasNotes: true, isSaving: true}, SidecarRevokeKeptSaving, nil},
+		{"another removal was first", SidecarRevokeKeepAll, " keep", &sidecarRevokeKept{}, SidecarRevokeKeptNot, nil},
+		{"left", SidecarRevokeKeepLeave, "", &sidecarRevokeKept{hasNotes: true, hasSettings: true}, SidecarRevokeKeptNone, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+				page.source.set(func() {
+					page.source.left = &sidecarRevokeKeep{notesAtMillis: 30, settingsAtMillis: 40}
+					page.source.kept = test.kept
+				})
+				plan := page.planned(SidecarRevokeLost, 0)
+				connect.AssertEqual(t, plan.AsksKeep, true)
+				connect.AssertEqual(t, plan.KeepId, SidecarRevokeKeepNone)
+				connect.AssertEqual(t, plan.NotesAtMillis, int64(30))
+				connect.AssertEqual(t, plan.SettingsAtMillis, int64(40))
+				connect.AssertEqual(t, plan.KeepAtMillis, int64(40))
+				connect.AssertEqual(t, plan.CanRevoke, false)
+				page.Revoke(plan.Version)
+				page.SetKeep("yes")
+				plan = page.settled().Revocation
+				connect.AssertEqual(t, plan.KeepId, SidecarRevokeKeepNone)
+				connect.AssertEqual(t, len(page.source.revoked), 0)
+
+				page.SetKeep(test.keepId)
+				answered := page.settled().Revocation
+				connect.AssertEqual(t, answered.KeepId, test.keepId)
+				connect.AssertEqual(t, answered.CanRevoke, true)
+				// the plan as it was before the answer removes nothing
+				page.Revoke(plan.Version)
+				page.settled()
+				connect.AssertEqual(t, len(page.source.revoked), 0)
+
+				page.Revoke(answered.Version)
+				snapshot := page.settled()
+				connect.AssertEqual(t, len(page.source.revoked), 1)
+				connect.AssertEqual(t, strings.HasSuffix(page.source.revoked[0], " keep"), test.end != "")
+				connect.AssertEqual(t, snapshot.OutcomeId, SidecarRevokeOutcomeDone)
+				connect.AssertEqual(t, snapshot.OutcomeKeptId, test.keptId)
+				connect.AssertEqual(t, snapshot.OutcomeSetAgain.Len(), len(test.again))
+				for i, name := range test.again {
+					connect.AssertEqual(t, snapshot.OutcomeSetAgain.Get(i), name)
+				}
+				page.DismissOutcome()
+				connect.AssertEqual(t, page.settled().OutcomeKeptId, SidecarRevokeKeptNone)
+			})
+		})
+	}
+}
+
+// Nothing of a device that is lost or stolen is kept: nobody is asked, and it
+// isn't read. A browser, which can't keep it, says where that can be done.
+func TestSidecarOtherDevicesKeepsNothingOfAStolenOne(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() { page.source.left = &sidecarRevokeKeep{notesAtMillis: 30} })
+		plan := page.planned(SidecarRevokeCompromise, 1_000)
+		connect.AssertEqual(t, plan.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, plan.AsksKeep, false)
+		connect.AssertEqual(t, plan.KeepElsewhere, false)
+		connect.AssertEqual(t, plan.CanRevoke, true)
+		connect.AssertEqual(t, page.source.leftReads, 0)
+		page.SetKeep(SidecarRevokeKeepAll)
+		connect.AssertEqual(t, page.settled().Revocation.KeepId, SidecarRevokeKeepNone)
+		page.Revoke(plan.Version)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.revoked), 1)
+		connect.AssertEqual(t, strings.HasSuffix(page.source.revoked[0], " keep"), false)
+	})
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() { page.source.elsewhere = true })
+		plan := page.planned(SidecarRevokeLost, 0)
+		connect.AssertEqual(t, plan.AsksKeep, false)
+		connect.AssertEqual(t, plan.KeepElsewhere, true)
+		connect.AssertEqual(t, plan.CanRevoke, true)
+		connect.AssertEqual(t, page.source.leftReads, 0)
+	})
+}
+
+// Where what the device wrote can't be read it can't be kept, and the person says
+// that it is left, or reads again.
+func TestSidecarOtherDevicesKeepUnread(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() { page.source.leftErr = errors.New("no answer") })
+		plan := page.planned(SidecarRevokeLost, 0)
+		connect.AssertEqual(t, plan.AsksKeep, true)
+		connect.AssertEqual(t, plan.KeepUnread, true)
+		connect.AssertEqual(t, plan.CanRevoke, false)
+		page.SetKeep(SidecarRevokeKeepAll)
+		connect.AssertEqual(t, page.settled().Revocation.KeepId, SidecarRevokeKeepNone)
+		page.SetKeep(SidecarRevokeKeepLeave)
+		connect.AssertEqual(t, page.settled().Revocation.CanRevoke, true)
+	})
+}
+
+// The devices are read again while something is being saved, and no more after.
+func TestSidecarOtherDevicesFollowsASave(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		mark := func(isSaving bool, notKept bool) {
+			page.source.set(func() {
+				list := []*SidecarDevice{}
+				for _, device := range page.source.list {
+					next := *device
+					if !next.This {
+						next.State, next.KeepSaving, next.NotKept = SidecarDeviceRevoked, isSaving, notKept
+					}
+					list = append(list, &next)
+				}
+				page.source.list = list
+			})
+		}
+		reads := func() (count int) {
+			page.source.set(func() { count = page.source.reads })
+			return
+		}
+		mark(true, false)
+		page.Refresh()
+		page.settled()
+		connect.AssertEqual(t, page.devices.rows[0].KeepSaving, true)
+		before := reads()
+		time.Sleep(3 * sidecarRevokeSavingWait)
+		connect.AssertEqual(t, before < reads(), true)
+		mark(false, true)
+		time.Sleep(2 * sidecarRevokeSavingWait)
+		page.settled()
+		connect.AssertEqual(t, page.devices.rows[0].KeepSaving, false)
+		connect.AssertEqual(t, page.devices.rows[0].NotKept, true)
+		before = reads()
+		time.Sleep(3 * sidecarRevokeSavingWait)
+		connect.AssertEqual(t, reads(), before)
 	})
 }
 
