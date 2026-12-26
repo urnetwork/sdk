@@ -199,6 +199,7 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	detail.Key = cmp.Or(detail.ApprovalId, sidecarPendingPageIdText(&request.EntryId))
 	detail.Key = detail.KindId + ":" + detail.Key
 	detail.RefusedText = sidecarShownText(request.Refused)
+	detail.Retired = request.Retired
 	card := &sidecarApprovalCard{}
 	if render := request.Render; render != nil {
 		detail.ActionId = render.KindName

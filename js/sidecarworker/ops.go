@@ -621,7 +621,7 @@ func pageApprovalRefusal(id string, err error) *Reply {
 	case errors.Is(err, sidecar.ErrSidecarApprovalUnknown), errors.Is(err, sidecar.ErrPagePresenceSession):
 		return refusalReply(id, CodeNotFound)
 	case errors.Is(err, sidecar.ErrPagePresenceBusy), errors.Is(err, sidecar.ErrPagePresenceAnswer),
-		errors.Is(err, sidecar.ErrApprovalOwnRequest):
+		errors.Is(err, sidecar.ErrApprovalOwnRequest), errors.Is(err, sidecar.ErrApprovalRetired):
 		return refusalReply(id, CodeRefused)
 	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation),
 		errors.Is(err, sidecar.ErrApprovalSelected):

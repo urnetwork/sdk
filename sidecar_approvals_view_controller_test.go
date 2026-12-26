@@ -241,6 +241,34 @@ func TestSidecarApprovalsViewAnItemThatChangedCloses(t *testing.T) {
 	})
 }
 
+// The run that asked ends while the person reads: the item stays open and says so, its row too, and a tap on what was
+// shown before decides nothing.
+func TestSidecarApprovalsViewARequestNobodyWaitsForStaysOpen(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		shown := page.settled().Detail
+		connect.AssertEqual(t, shown.Retired, false)
+		page.source.say(func() {
+			retired := testApprovalCard("a", 1, 1, 0)
+			retired.detail.Retired, retired.row.Retired = true, true
+			page.source.cards = []*sidecarApprovalCard{retired}
+			page.source.answer = sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeEnded}
+		})
+		snapshot := page.settled()
+		if snapshot.Detail == nil {
+			t.Fatal("the item closed")
+		}
+		connect.AssertEqual(t, snapshot.Detail.Retired, true)
+		connect.AssertEqual(t, snapshot.Rows.Get(0).Retired, true)
+		page.Decide(shown.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+		page.Decide(snapshot.Detail.Version, "approve")
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarApprovalsOutcomeEnded)
+		connect.AssertEqual(t, page.keys(), []string{"a"})
+	})
+}
+
 func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 	for _, test := range []struct {
 		answer    sidecarApprovalAnswer
@@ -253,6 +281,8 @@ func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 		// the person can try again
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomePresence}, outcomeId: SidecarApprovalsOutcomePresence, stays: true},
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeNotHere}, outcomeId: SidecarApprovalsOutcomeNotHere, stays: true},
+		// nobody waits for it, and it can still be denied
+		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeEnded}, outcomeId: SidecarApprovalsOutcomeEnded, stays: true},
 		{answer: sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeRefused, support: "why"}, outcomeId: SidecarApprovalsOutcomeRefused, stays: true},
 		// a lost answer is not asked again
 		{err: errors.New("the answer was lost"), outcomeId: SidecarApprovalsOutcomeUnknown},

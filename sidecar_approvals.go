@@ -157,6 +157,9 @@ type SidecarApprovalItem struct {
 	AgentId *Id `json:"agent_id,omitempty"`
 	// request: filed in a run that read content from outside, whose words may be another's (TS1).
 	Tainted bool `json:"tainted,omitempty"`
+	// request: the device that asked no longer waits for it, as after its run ended. Approving it does nothing, and is
+	// answered APPROVAL_RETIRED; false from an older daemon, which doesn't say.
+	Retired bool `json:"retired,omitempty"`
 	// recovery_window and revocation_proposal: §7.9's 32-byte proposal_id.
 	ProposalId []byte `json:"proposal_id,omitempty"`
 	// The entry that opened it: where an alarm's revoke answer revokes from, which PreviewRevokeDevice previews as a
@@ -1063,6 +1066,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.RunId = sidecarIdOfValue(request.Render.RunId)
 		item.AgentId = sidecarIdOfValue(request.Render.AgentId)
 		item.Tainted = request.Render.Tainted
+		item.Retired = request.Retired
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
 		if item.Action == sidecarDeliveryReview {
 			card, _ := json.Marshal(request.Delivery)
@@ -1328,6 +1332,7 @@ type sidecarControlRequestItem struct {
 	RunId     *Id    `json:"run_id,omitempty"`
 	AgentId   *Id    `json:"agent_id,omitempty"`
 	Tainted   bool   `json:"tainted,omitempty"`
+	Retired   bool   `json:"retired,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty"`
 	// The uses the request names (QD-1010); 0, left out, for none.
@@ -1587,6 +1592,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			RunId:     sidecarControlIdOf(request.RunId),
 			AgentId:   sidecarControlIdOf(request.AgentId),
 			Tainted:   request.Tainted,
+			Retired:   request.Retired,
 			Action:    request.Kind,
 			Template:  request.Template,
 			Uses:      int64(request.Uses),

@@ -23,6 +23,7 @@ func (self *SidecarApprovalDetail) row() SidecarApprovalRow {
 		AtMillis:   self.AtMillis,
 		EventCount: int64(self.Events.Len()),
 		Refused:    self.Reasons.Len() != 0,
+		Retired:    self.Retired,
 		CanDecide:  self.CanApprove || self.CanDeny || self.CanRevoke,
 		rank:       sidecarApprovalRank(self.KindId),
 	}

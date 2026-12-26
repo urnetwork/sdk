@@ -935,7 +935,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		"DaemonDevicesRevokeReply":   {`json:"position,omitempty"`, `json:"proposal_id,omitempty"`, `json:"joined,omitempty"`, `json:"revoked_key_ids,omitempty"`, `json:"pending,omitempty"`, `json:"kept,omitempty"`, `json:"refusal,omitempty"`},
 		"DaemonApprovalsAppParams":   {`json:"network,omitempty"`},
 		"DaemonApprovalsAppItem": {`json:"approval_id,omitempty"`, `json:"request_sha256,omitempty"`, `json:"entry_id"`, `json:"sidecar_id,omitempty"`, `json:"kind,omitempty"`, `json:"template,omitempty"`,
-			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`},
+			`json:"text,omitempty"`, `json:"refused,omitempty"`, `json:"channel,omitempty"`, `json:"decisions"`, `json:"calendar,omitempty"`, `json:"retired,omitempty"`},
 		"DaemonApprovalsAppReply":        {`json:"items"`},
 		"DaemonApprovalsAppDecideParams": {`json:"network,omitempty"`, `json:"approval_id"`, `json:"request_sha256"`, `json:"decision"`, `json:"selected,omitempty"`},
 		"DaemonApprovalsDecideParams":    {`json:"network,omitempty"`, `json:"approval_id"`, `json:"decision"`},
