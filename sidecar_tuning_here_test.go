@@ -61,3 +61,17 @@ func TestSidecarTuningAnswersFromTheAppItself(t *testing.T) {
 		t.Error("a closed Sidecar runs tunings")
 	}
 }
+
+// Why a page's program isn't there is told apart: without a connection the person tries again, and a page from before the
+// site's last release has to be loaded again.
+func TestSidecarTuningFailureOfAPagesProgram(t *testing.T) {
+	for reason, err := range map[string]error{
+		SidecarTuningOffline: &sidecarReadError{offline: true, cause: tuning.ErrProgramOffline},
+		SidecarTuningOldPage: &sidecarReadError{state: SidecarReadUnavailable, id: SidecarTuningOldPage, cause: tuning.ErrProgramOutdated},
+		SidecarTuningFailed:  tuning.ErrProgramGone,
+	} {
+		if told, _ := sidecarTuningFailure(err); told != reason {
+			t.Errorf("%v is told as %q, not %q", err, told, reason)
+		}
+	}
+}

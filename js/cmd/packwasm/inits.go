@@ -30,7 +30,8 @@ import (
 type keptInits struct {
 	// the module, whose root package it is about. A release adds a version to its path
 	modulePath string
-	// patterns of the files' names (path.Match), with ! before one that is left out though another names it
+	// patterns of the files' names (path.Match), with ! before one that is left out though another names it. !* alone keeps
+	// none, for a program that needs nothing of what the package registers
 	patterns []string
 }
 
@@ -149,7 +150,7 @@ func (self *keptInits) leaveOut(sourceDirectory string, directory string) (map[s
 			by[callee] = name
 		}
 	}
-	if len(copies) == 0 || keptCount == 0 {
+	if len(copies) == 0 || (keptCount == 0) != slices.Equal(self.patterns, []string{"!*"}) {
 		return nil, fmt.Errorf("the patterns don't fit the package: %d files with inits go and %d stay", len(copies), keptCount)
 	}
 	for callee, name := range leftBy {
