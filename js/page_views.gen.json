@@ -9507,6 +9507,337 @@
       "failed_detail"
     ]
   },
+  "networkShares": {
+    "params": [],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      },
+      "ask": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "act_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelLook": {
+        "params": []
+      },
+      "cancelReview": {
+        "params": []
+      },
+      "cancelShare": {
+        "params": []
+      },
+      "closeInvite": {
+        "params": []
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "makeInvite": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "select": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setLifetime": {
+        "params": [
+          {
+            "name": "lifetime_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTarget": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setTargetQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "startShare": {
+        "params": []
+      },
+      "startShareOf": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "frame": {
+      "inviteCode": {
+        "params": [],
+        "answers": true
+      },
+      "look": {
+        "params": [
+          {
+            "name": "code",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "may_share",
+      "blocked_id",
+      "given",
+      "given.key",
+      "given.version",
+      "given.side_id",
+      "given.state_id",
+      "given.reason_id",
+      "given.network_name",
+      "given.network_id",
+      "given.targets",
+      "given.targets.key",
+      "given.targets.name",
+      "given.targets.device_name",
+      "given.targets.kind_id",
+      "given.targets.address",
+      "given.targets.protocol",
+      "given.targets.ports",
+      "given.targets.here_address",
+      "given.targets.is_gone",
+      "given.targets.is_on",
+      "given.ends_at_millis",
+      "given.invite_ends_at_millis",
+      "given.check_number",
+      "given.key_device_name",
+      "given.due_at_millis",
+      "given.act_ids",
+      "given.is_acting",
+      "taken",
+      "taken.key",
+      "taken.version",
+      "taken.side_id",
+      "taken.state_id",
+      "taken.reason_id",
+      "taken.network_name",
+      "taken.network_id",
+      "taken.targets",
+      "taken.targets.key",
+      "taken.targets.name",
+      "taken.targets.device_name",
+      "taken.targets.kind_id",
+      "taken.targets.address",
+      "taken.targets.protocol",
+      "taken.targets.ports",
+      "taken.targets.here_address",
+      "taken.targets.is_gone",
+      "taken.targets.is_on",
+      "taken.ends_at_millis",
+      "taken.invite_ends_at_millis",
+      "taken.check_number",
+      "taken.key_device_name",
+      "taken.due_at_millis",
+      "taken.act_ids",
+      "taken.is_acting",
+      "given_count",
+      "taken_count",
+      "is_cut",
+      "selected",
+      "selected.key",
+      "selected.version",
+      "selected.side_id",
+      "selected.state_id",
+      "selected.reason_id",
+      "selected.network_name",
+      "selected.network_id",
+      "selected.targets",
+      "selected.targets.key",
+      "selected.targets.name",
+      "selected.targets.device_name",
+      "selected.targets.kind_id",
+      "selected.targets.address",
+      "selected.targets.protocol",
+      "selected.targets.ports",
+      "selected.targets.here_address",
+      "selected.targets.is_gone",
+      "selected.targets.is_on",
+      "selected.ends_at_millis",
+      "selected.invite_ends_at_millis",
+      "selected.check_number",
+      "selected.key_device_name",
+      "selected.due_at_millis",
+      "selected.act_ids",
+      "selected.is_acting",
+      "selected_gone",
+      "draft",
+      "draft.revision",
+      "draft.candidates",
+      "draft.candidates.key",
+      "draft.candidates.name",
+      "draft.candidates.device_name",
+      "draft.candidates.kind_id",
+      "draft.candidates.address",
+      "draft.candidates.protocol",
+      "draft.candidates.ports",
+      "draft.candidates.here_address",
+      "draft.candidates.is_gone",
+      "draft.candidates.is_on",
+      "draft.size_id",
+      "draft.query",
+      "draft.picked_count",
+      "draft.can_make",
+      "draft.is_making",
+      "draft.is_reading",
+      "invite",
+      "invite.code",
+      "invite.ends_at_millis",
+      "invite.targets",
+      "invite.targets.key",
+      "invite.targets.name",
+      "invite.targets.device_name",
+      "invite.targets.kind_id",
+      "invite.targets.address",
+      "invite.targets.protocol",
+      "invite.targets.ports",
+      "invite.targets.here_address",
+      "invite.targets.is_gone",
+      "invite.targets.is_on",
+      "look",
+      "look.revision",
+      "look.state_id",
+      "look.network_name",
+      "look.network_id",
+      "look.targets",
+      "look.targets.key",
+      "look.targets.name",
+      "look.targets.device_name",
+      "look.targets.kind_id",
+      "look.targets.address",
+      "look.targets.protocol",
+      "look.targets.ports",
+      "look.targets.here_address",
+      "look.targets.is_gone",
+      "look.targets.is_on",
+      "look.ends_at_millis",
+      "look.is_accepting",
+      "review",
+      "review.revision",
+      "review.act_id",
+      "review.share",
+      "review.share.key",
+      "review.share.version",
+      "review.share.side_id",
+      "review.share.state_id",
+      "review.share.reason_id",
+      "review.share.network_name",
+      "review.share.network_id",
+      "review.share.targets",
+      "review.share.targets.key",
+      "review.share.targets.name",
+      "review.share.targets.device_name",
+      "review.share.targets.kind_id",
+      "review.share.targets.address",
+      "review.share.targets.protocol",
+      "review.share.targets.ports",
+      "review.share.targets.here_address",
+      "review.share.targets.is_gone",
+      "review.share.targets.is_on",
+      "review.share.ends_at_millis",
+      "review.share.invite_ends_at_millis",
+      "review.share.check_number",
+      "review.share.key_device_name",
+      "review.share.due_at_millis",
+      "review.share.act_ids",
+      "review.share.is_acting",
+      "review.lifetimes",
+      "review.lifetime_id",
+      "review.is_reading",
+      "waiting",
+      "waiting.approval_id",
+      "waiting.act_id",
+      "waiting.key",
+      "notice",
+      "notice.outcome_id",
+      "notice.act_id",
+      "notice.share",
+      "notice.share.key",
+      "notice.share.version",
+      "notice.share.side_id",
+      "notice.share.state_id",
+      "notice.share.reason_id",
+      "notice.share.network_name",
+      "notice.share.network_id",
+      "notice.share.targets",
+      "notice.share.targets.key",
+      "notice.share.targets.name",
+      "notice.share.targets.device_name",
+      "notice.share.targets.kind_id",
+      "notice.share.targets.address",
+      "notice.share.targets.protocol",
+      "notice.share.targets.ports",
+      "notice.share.targets.here_address",
+      "notice.share.targets.is_gone",
+      "notice.share.targets.is_on",
+      "notice.share.ends_at_millis",
+      "notice.share.invite_ends_at_millis",
+      "notice.share.check_number",
+      "notice.share.key_device_name",
+      "notice.share.due_at_millis",
+      "notice.share.act_ids",
+      "notice.share.is_acting"
+    ]
+  },
   "newCategory": {
     "params": [],
     "actions": {

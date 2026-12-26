@@ -236,11 +236,15 @@ func TestSidecarNetworkSharesInviteWhatWasPicked(t *testing.T) {
 		screen.MakeInvite(next.Revision)
 		screen.MakeInvite(next.Revision)
 		snapshot := screen.shows("invite laptop+laptop/socket/tcp/443/web, read", SidecarNetworkShareOutcomeInvited)
-		if snapshot.Draft != nil || snapshot.Invite == nil || snapshot.Invite.Code != "the-code" || snapshot.Invite.Targets.Len() != 2 || snapshot.Invite.EndsAtMillis != 9 {
+		code := ""
+		if sidecarNetworkShareCodeInSnapshot {
+			code = "the-code"
+		}
+		if snapshot.Draft != nil || snapshot.Invite == nil || snapshot.Invite.Code != code || screen.InviteCode() != "the-code" || snapshot.Invite.Targets.Len() != 2 || snapshot.Invite.EndsAtMillis != 9 {
 			t.Fatalf("it is %+v", snapshot)
 		}
 		screen.Stop()
-		if snapshot := screen.shows("", SidecarNetworkShareOutcomeInvited); snapshot.Invite != nil {
+		if snapshot := screen.shows("", SidecarNetworkShareOutcomeInvited); snapshot.Invite != nil || screen.InviteCode() != "" {
 			t.Fatal("the code outlived the screen")
 		}
 		// one that can't be shared leaves nothing picked

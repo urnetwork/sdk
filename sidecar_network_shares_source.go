@@ -32,6 +32,21 @@ func defaultSidecarNetworkSharesSourceSettings() *sidecarNetworkSharesSourceSett
 	return &sidecarNetworkSharesSourceSettings{RefreshInterval: 60 * time.Second, ReadTimeout: 30 * time.Second, ActTimeout: 180 * time.Second}
 }
 
+// The daemon that has the member's core, for an app that is attached to one (sidecar_network_shares_daemon.go). Its answers are
+// the core's own, and so are its errors but for what sidecarNetworkShareRefusal already says.
+type sidecarNetworkSharesDaemon interface {
+	list(ctx context.Context) (*sidecar.BridgeShareList, error)
+	candidates(ctx context.Context) ([]*sidecar.BridgeShareCandidate, error)
+	invite(ctx context.Context, named []*sidecarNetworkShareNamed) (*sidecarNetworkShareInvited, error)
+	look(ctx context.Context, code string) (*sidecar.BridgeShareOffer, error)
+	accept(ctx context.Context, code string, digest string) error
+	// nameOf has the names of the devices, which the daemon's preview leaves out
+	preview(ctx context.Context, shareId sidecar.Id, nameOf func(host sidecar.Id) string) (*sidecarNetworkSharePreview, error)
+	turnOn(ctx context.Context, shareId sidecar.Id, preview *sidecarNetworkSharePreview, lifetimeSeconds int64) error
+	use(ctx context.Context, shareId sidecar.Id) error
+	end(ctx context.Context, shareId sidecar.Id) error
+}
+
 // See sidecarNetworkSharesSource.
 type sidecarNetworkSharesCoreSource struct {
 	owner    *Sidecar
@@ -95,6 +110,15 @@ func (self *sidecarNetworkSharesCoreSource) actsOf(core *sidecar.Sidecar) *sidec
 	return self.acts
 }
 
+// Where the shares are now: the member's core here, or the daemon that has it, or neither.
+func (self *sidecarNetworkSharesCoreSource) backends() (*sidecar.Sidecar, sidecarNetworkSharesDaemon) {
+	core, remote := self.owner.viewBackends()
+	if core != nil || remote == nil {
+		return core, nil
+	}
+	return nil, sidecarNetworkSharesDaemonOf(remote)
+}
+
 func (self *sidecarNetworkSharesCoreSource) keepName(host sidecar.Id, name string) {
 	if name == "" {
 		return
@@ -116,17 +140,11 @@ func (self *sidecarNetworkSharesCoreSource) read(ctx context.Context) (*sidecarN
 	defer cancel()
 	var list *sidecar.BridgeShareList
 	var err error
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		list, err = self.actsOf(core).List(ctx)
-	case remote != nil:
-		var reply *sidecar.DaemonBridgeSharesReply
-		reply, err = sidecarDaemonCall[sidecar.DaemonBridgeSharesReply](ctx, remote, sidecar.DaemonMethodBridgeShares, false, func(network string) any {
-			return &sidecar.DaemonBridgeSharesParams{Network: network}
-		})
-		if err == nil {
-			list = reply.List
-		}
+	case daemon != nil:
+		list, err = daemon.list(ctx)
 	default:
 		return nil, errSidecarViewUnavailable
 	}
@@ -255,17 +273,11 @@ func (self *sidecarNetworkSharesCoreSource) candidates(ctx context.Context) ([]*
 	defer cancel()
 	var offered []*sidecar.BridgeShareCandidate
 	var err error
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		offered, err = self.actsOf(core).Candidates(ctx)
-	case remote != nil:
-		var reply *sidecar.DaemonBridgeSharesReply
-		reply, err = sidecarDaemonCall[sidecar.DaemonBridgeSharesReply](ctx, remote, sidecar.DaemonMethodBridgeShares, false, func(network string) any {
-			return &sidecar.DaemonBridgeSharesParams{Network: network, Candidates: true}
-		})
-		if err == nil {
-			offered = reply.Candidates
-		}
+	case daemon != nil:
+		offered, err = daemon.candidates(ctx)
 	default:
 		err = errSidecarViewUnavailable
 	}
@@ -348,7 +360,7 @@ func (self *sidecarNetworkSharesCoreSource) invite(ctx context.Context, picked [
 		}
 		named = append(named, target)
 	}
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		request := &sidecar.BridgeShareInviteRequest{}
 		for _, target := range named {
@@ -367,23 +379,9 @@ func (self *sidecarNetworkSharesCoreSource) invite(ctx context.Context, picked [
 			return nil, self.refused(err)
 		}
 		return &sidecarNetworkShareInvited{code: sidecar.FormatBridgeShareCode(invite.Code), endsAtMillis: sidecarNetworkShareMillis(&invite.ExpireTime)}, nil
-	case remote != nil:
-		targets := []*sidecar.DaemonBridgeShareTargetParams{}
-		for _, target := range named {
-			targets = append(targets, &sidecar.DaemonBridgeShareTargetParams{
-				Host: target.host.String(), Prefix: target.prefix.String(), Protocol: target.protocol, FirstPort: target.port, LastPort: target.port,
-			})
-		}
-		reply, err := sidecarDaemonCall[sidecar.DaemonBridgeInviteReply](ctx, remote, sidecar.DaemonMethodBridgeInvite, true, func(network string) any {
-			return &sidecar.DaemonBridgeInviteParams{Network: network, Targets: targets}
-		})
-		switch {
-		case err != nil:
-			return nil, self.refused(err)
-		case reply.Code == "":
-			return nil, errors.New("the daemon didn't say the invite's code")
-		}
-		return &sidecarNetworkShareInvited{code: reply.Code, endsAtMillis: sidecarNetworkShareMillis(reply.ExpireTime)}, nil
+	case daemon != nil:
+		invited, err := daemon.invite(ctx, named)
+		return invited, self.refused(err)
 	}
 	return nil, self.refused(errSidecarViewUnavailable)
 }
@@ -401,13 +399,12 @@ func (self *sidecarNetworkSharesCoreSource) look(ctx context.Context, code strin
 	defer cancel()
 	var offer *sidecar.BridgeShareOffer
 	var err error
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		offer, err = self.actsOf(core).Look(ctx, code)
-	case remote != nil:
-		offer, err = sidecarDaemonCall[sidecar.BridgeShareOffer](ctx, remote, sidecar.DaemonMethodBridgeLookInvite, true, func(network string) any {
-			return &sidecar.DaemonBridgeLookInviteParams{Network: network, Code: code}
-		})
+	case daemon != nil:
+		offer, err = daemon.look(ctx, code)
+
 	default:
 		err = errSidecarViewUnavailable
 	}
@@ -438,26 +435,12 @@ func (self *sidecarNetworkSharesCoreSource) look(ctx context.Context, code strin
 func (self *sidecarNetworkSharesCoreSource) accept(ctx context.Context, code string, digest string) error {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
 	defer cancel()
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		_, err := self.actsOf(core).Accept(ctx, code, digest, sidecarStandingCheckOf(ctx, self.owner))
 		return self.refused(err)
-	case remote != nil:
-		reply, err := sidecarDaemonCall[sidecar.DaemonBridgeAcceptInviteReply](ctx, remote, sidecar.DaemonMethodBridgeAcceptInvite, true, func(network string) any {
-			return &sidecar.DaemonBridgeAcceptInviteParams{Network: network, Code: code, Digest: digest}
-		})
-		if err != nil {
-			return self.refused(err)
-		}
-		switch sidecar.BridgeShareAcceptStatus(reply.Status) {
-		case sidecar.BridgeShareAcceptStatusActive:
-			return nil
-		case sidecar.BridgeShareAcceptStatusRefusedNoSpace:
-			return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeNoRoom}
-		case sidecar.BridgeShareAcceptStatusRefusedTooLarge:
-			return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeTooLarge}
-		}
-		return errors.New("the daemon didn't say what became of the invite")
+	case daemon != nil:
+		return self.refused(daemon.accept(ctx, code, digest))
 	}
 	return self.refused(errSidecarViewUnavailable)
 }
@@ -470,7 +453,7 @@ func (self *sidecarNetworkSharesCoreSource) preview(ctx context.Context, key str
 	if err != nil {
 		return nil, &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
 	}
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		shown, err := self.actsOf(core).Preview(ctx, shareId)
 		if err != nil {
@@ -483,70 +466,47 @@ func (self *sidecarNetworkSharesCoreSource) preview(ctx context.Context, key str
 			preview.targets = append(preview.targets, sidecarNetworkShareTargetOf(target, target.HostName))
 		}
 		return preview, nil
-	case remote != nil:
-		shown, err := sidecarDaemonCall[sidecar.DaemonBridgeSharePreview](ctx, remote, sidecar.DaemonMethodBridgeActivate, true, func(network string) any {
-			return &sidecar.DaemonBridgeActivateParams{Network: network, ShareId: shareId}
-		})
-		switch {
-		case err != nil:
-			return nil, self.refused(err)
-		case shown.PreviewDigest == "" || shown.ShareId != shareId:
-			return nil, errors.New("the daemon didn't show the share")
-		}
-		preview := &sidecarNetworkSharePreview{
-			checkNumber: shown.ShareKeyFingerprint, source: shown.PreviewDigest,
-			isReady: shown.Status == string(sidecar.BridgeShareAcceptStatusActive) && shown.ShareKeyFingerprint != "",
-		}
-		if shown.AcceptingNetworkId != nil {
-			preview.networkId = sidecarNetworkShareIdText(*shown.AcceptingNetworkId)
-		}
-		for _, target := range shown.Targets {
-			prefix, err := netip.ParsePrefix(target.Prefix)
-			if err != nil {
-				// never less than what the share holds
-				return nil, errors.New("the daemon showed a target that can't be read")
-			}
-			preview.targets = append(preview.targets, sidecarNetworkShareTargetOf(&sidecar.BridgeShareListTarget{
-				Index: target.Index, Host: target.HostSidecarId, Prefix: prefix, Protocol: target.Protocol, Ports: target.Ports,
-			}, self.nameOf(target.HostSidecarId)))
-		}
-		return preview, nil
+	case daemon != nil:
+		preview, err := daemon.preview(ctx, shareId, self.nameOf)
+		return preview, self.refused(err)
 	}
 	return nil, self.refused(errSidecarViewUnavailable)
 }
 
-var sidecarNetworkShareLifetimes = map[string]time.Duration{
-	SidecarNetworkShareLifetimeHour:  time.Hour,
-	SidecarNetworkShareLifetimeDay:   24 * time.Hour,
-	SidecarNetworkShareLifetimeWeek:  7 * 24 * time.Hour,
-	SidecarNetworkShareLifetimeMonth: 30 * 24 * time.Hour,
+// 0 for a time that nobody is offered.
+func sidecarNetworkShareLifetimeOf(lifetimeId string) time.Duration {
+	switch lifetimeId {
+	case SidecarNetworkShareLifetimeHour:
+		return time.Hour
+	case SidecarNetworkShareLifetimeDay:
+		return 24 * time.Hour
+	case SidecarNetworkShareLifetimeWeek:
+		return 7 * 24 * time.Hour
+	case SidecarNetworkShareLifetimeMonth:
+		return 30 * 24 * time.Hour
+	}
+	return 0
 }
 
 // See sidecarNetworkSharesSource. It sends back what was shown, and the core refuses a share that isn't that any more.
 func (self *sidecarNetworkSharesCoreSource) turnOn(ctx context.Context, key string, preview *sidecarNetworkSharePreview, lifetimeId string) error {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
 	defer cancel()
-	lifetime, isLifetime := sidecarNetworkShareLifetimes[lifetimeId]
+	lifetime := sidecarNetworkShareLifetimeOf(lifetimeId)
 	shareId, err := sidecar.ParseId(key)
-	if err != nil || !isLifetime || preview == nil {
+	if err != nil || lifetime == 0 || preview == nil {
 		return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
 	}
 	seconds := int64(lifetime / time.Second)
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		shown, ok := preview.source.(*sidecar.NetworkSharePreview)
 		if !ok || shown.ShareId != shareId {
 			return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
 		}
 		return self.refused(self.actsOf(core).TurnOn(ctx, shown, seconds, sidecarStandingCheckOf(ctx, self.owner)))
-	case remote != nil:
-		digest, ok := preview.source.(string)
-		if !ok || digest == "" {
-			return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
-		}
-		return self.filed(sidecarDaemonCall[sidecar.DaemonBridgeFilingReply](ctx, remote, sidecar.DaemonMethodBridgeActivate, true, func(network string) any {
-			return &sidecar.DaemonBridgeActivateParams{Network: network, ShareId: shareId, PreviewDigest: digest, LifetimeSeconds: seconds}
-		}))
+	case daemon != nil:
+		return self.refused(daemon.turnOn(ctx, shareId, preview, seconds))
 	}
 	return self.refused(errSidecarViewUnavailable)
 }
@@ -559,13 +519,11 @@ func (self *sidecarNetworkSharesCoreSource) use(ctx context.Context, key string)
 	if err != nil {
 		return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
 	}
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		return self.refused(self.actsOf(core).Use(ctx, shareId, sidecarStandingCheckOf(ctx, self.owner)))
-	case remote != nil:
-		return self.filed(sidecarDaemonCall[sidecar.DaemonBridgeFilingReply](ctx, remote, sidecar.DaemonMethodBridgeUseShare, true, func(network string) any {
-			return &sidecar.DaemonBridgeNetworkShareParams{Network: network, ShareId: shareId}
-		}))
+	case daemon != nil:
+		return self.refused(daemon.use(ctx, shareId))
 	}
 	return self.refused(errSidecarViewUnavailable)
 }
@@ -578,24 +536,13 @@ func (self *sidecarNetworkSharesCoreSource) end(ctx context.Context, key string)
 	if err != nil {
 		return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
 	}
-	switch core, remote := self.owner.viewBackends(); {
+	switch core, daemon := self.backends(); {
 	case core != nil:
 		return self.refused(self.actsOf(core).End(ctx, shareId, sidecarStandingCheckOf(ctx, self.owner)))
-	case remote != nil:
-		_, err := sidecarDaemonCall[sidecar.BridgeShareEnded](ctx, remote, sidecar.DaemonMethodBridgeEndShare, true, func(network string) any {
-			return &sidecar.DaemonBridgeNetworkShareParams{Network: network, ShareId: shareId}
-		})
-		return self.refused(err)
+	case daemon != nil:
+		return self.refused(daemon.end(ctx, shareId))
 	}
 	return self.refused(errSidecarViewUnavailable)
-}
-
-// The daemon's answer to an act that an approval may hold.
-func (self *sidecarNetworkSharesCoreSource) filed(reply *sidecar.DaemonBridgeFilingReply, err error) error {
-	if err == nil && reply.ApprovalPendingId != nil {
-		return &sidecarNetworkShareRefusal{approvalId: reply.ApprovalPendingId.String()}
-	}
-	return self.refused(err)
 }
 
 // Why nothing was done, as a sidecarNetworkShareRefusal; err itself where it leaves open what was. nil for nil.
