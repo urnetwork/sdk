@@ -1,6 +1,6 @@
 package main
 
-// Builds a page's program as a release serves it: with one sort for all types (overlay.go) and without a table of points
+// Builds a page's program as a release serves it: with the overlay's sort and runtime (overlay.go), without a table of points
 // (point_table.go), then packed. Everything that builds the page's program calls this, so that what is measured and tested
 // is what is served.
 
@@ -58,7 +58,7 @@ func buildPage(args *buildArgs) (returnErr error) {
 			return err
 		}
 	}
-	overlay, err := newSortOverlay(directory, overlayPath)
+	overlay, err := newGoOverlay(directory, overlayPath)
 	if err != nil {
 		return err
 	}

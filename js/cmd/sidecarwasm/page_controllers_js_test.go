@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -85,8 +84,8 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	}
 	counter := pageControllerOpener{
 		params:  pageControllerParams{{"name", pageControllerArgText}},
-		actions: map[string]pageControllerParams{"add": {{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}},
-		frame:   map[string]pageControllerParams{"tell": {{"times", pageControllerArgInteger}}},
+		actions: pageControllerActions{{"add", pageControllerParams{{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}}},
+		frame:   pageControllerActions{{"tell", pageControllerParams{{"times", pageControllerArgInteger}}}},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			if args.text("name") == "" {
 				return nil
@@ -543,8 +542,16 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
 	}
+	names := func(actions pageControllerActions) []string {
+		names := []string{}
+		for _, action := range actions {
+			names = append(names, action.name)
+		}
+		slices.Sort(names)
+		return names
+	}
 	for name, opener := range pageControllerOpeners {
-		frame := slices.Sorted(maps.Keys(opener.frame))
+		frame := names(opener.frame)
 		want, opensEarly := early[name]
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
@@ -553,7 +560,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])
-		connect.AssertEqual(t, slices.Sorted(maps.Keys(opener.actions)), want[1])
+		connect.AssertEqual(t, names(opener.actions), want[1])
 	}
 }
 
