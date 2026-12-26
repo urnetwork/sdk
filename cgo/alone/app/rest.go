@@ -73,6 +73,9 @@ func (self *app) sendFeedback(args []json.RawMessage) (any, error) {
 	return feedback, nil
 }
 
+// linux app/src/TunnelPolicy.hpp: kDeviceMemoryTargetByteCount. windows app/src/Common/Sdk.cpp: DeviceMemoryTargetByteCount
+const serviceMemoryByteCount = 128 * 1024 * 1024
+
 func (self *app) uploadLogs(feedbackId string) (*sdk.UploadLogsResult, error) {
 	upload := self.space.GetApi().UploadLogs
 	switch self.config.App {
@@ -83,8 +86,8 @@ func (self *app) uploadLogs(feedbackId string) (*sdk.UploadLogsResult, error) {
 		// the app's own service, which it asks first and which is no program of these tests, has no device yet and makes one
 		// as the app's: windows app/src/Service/TunnelController.cpp, linux app/src/daemon/TunnelHost.cpp, UploadLogsOnDevice
 		local := self.space.GetAsyncLocalState().GetLocalState()
-		service, err := sdk.NewDeviceLocalWithDefaults(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
-			"alone", local.GetInstanceId(), false)
+		service, err := sdk.NewDeviceLocalWithMemoryTarget(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
+			"alone", local.GetInstanceId(), false, nil, serviceMemoryByteCount)
 		if err != nil {
 			return nil, err
 		}
