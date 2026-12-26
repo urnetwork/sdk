@@ -165,6 +165,9 @@
       "retry", "setAgent", "choose", "confirm", "setText", "sendText", "cancel", "setAlwaysWait", "readDisclosure"
     ]
   },
+  "settingsToConfirm": {
+    "unversioned": ["retry", "choose"]
+  },
   "attachedRuns": {
     "unversioned": [
       "retry", "loadOlder", "loadNewer", "setAtNewest", "search", "openRun", "closeRun", "answer", "steer", "switchTo",
