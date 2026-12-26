@@ -26,7 +26,7 @@ import (
 // The file in which the running server says where it is, absolute.
 const worldEnv = "URNETWORK_ALONE_WORLD"
 
-// The folder with the built programs, absolute: app-mobile, app-desktop and ur.
+// The folder with the built programs, absolute: app-mobile, app-desktop, app-browser and ur.
 const programsEnv = "URNETWORK_ALONE_PROGRAMS"
 
 // Our server, and what reaches a person outside their device: their mail, a payment's arrival and the days that pass.

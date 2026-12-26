@@ -15,8 +15,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -24,7 +26,7 @@ import (
 // How long a journey waits for one thing.
 const waitTimeout = 3 * time.Minute
 
-// An app, and the program that stands for it. No app may be left out of a journey: one without a program fails.
+// An app, and the program that stands for it. No app is left out of a journey: one without its program fails.
 type appKind struct {
 	name    string
 	program string
@@ -36,7 +38,8 @@ var appKinds = []appKind{
 	{name: "mac", program: "app-mobile"},
 	{name: "windows", program: "app-desktop"},
 	{name: "linux", program: "app-desktop"},
-	{name: "browser"},
+	// the page's Worker in a real Chromium (browser/page.mjs)
+	{name: "browser", program: "app-browser"},
 	{name: "ur", program: "ur"},
 }
 
@@ -44,9 +47,6 @@ var appKinds = []appKind{
 func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
-			if kind.program == "" {
-				t.Fatalf("the %s app has no start here yet", kind.name)
-			}
 			app := &App{t: t, Name: kind.name, world: openWorld(t), directory: t.TempDir(),
 				program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
 			app.start()
@@ -116,7 +116,7 @@ type process struct {
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
 	return []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
-		"XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile}
+		"XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
 }
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
@@ -233,7 +233,22 @@ func (self *App) end() {
 		self.ur.kill()
 		return
 	}
+	self.kill()
+}
+
+// Ends the app at once, with the processes a browser started.
+func (self *App) kill() {
 	self.process.command.Process.Kill()
+	commands, _ := filepath.Glob("/proc/[0-9]*/cmdline")
+	for _, path := range commands {
+		line, err := os.ReadFile(path)
+		if err != nil || !bytes.Contains(line, []byte("--user-data-dir="+self.directory+"/")) {
+			continue
+		}
+		if id, err := strconv.Atoi(filepath.Base(filepath.Dir(path))); err == nil {
+			syscall.Kill(id, syscall.SIGKILL)
+		}
+	}
 	<-self.process.ended
 }
 
@@ -266,8 +281,7 @@ func (self *App) Crash() {
 	if self.ur != nil {
 		self.ur.kill()
 	} else {
-		self.process.command.Process.Kill()
-		<-self.process.ended
+		self.kill()
 	}
 	self.start()
 }
