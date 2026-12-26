@@ -627,14 +627,14 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 		t.Fatalf("the approval: %+v", result)
 	}
 	broker.set(false, true)
-	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err == nil {
-		t.Fatalf("a lost answer reads %q", outcome)
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseUncertain {
+		t.Fatalf("a lost answer reads %q, %v", outcome, err)
 	}
 	broker.set(true, false)
 	phone.restart()
 	// not this one, nor the like under the same approval
-	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err == nil {
-		t.Fatalf("an unseen end reads %q", outcome)
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseUncertain {
+		t.Fatalf("an unseen end reads %q, %v", outcome, err)
 	}
 	if other := phone.mustWait(2_500_000_000); other == first {
 		t.Fatal("another act took the approval")
