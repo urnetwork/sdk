@@ -2230,6 +2230,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					case "copyStep":
 						controller.CopyStep(args.text("step_id"))
 					case "dismissTask":
+			"receiveHere":     nil,
 						controller.DismissTask()
 					case "loadMoreDomains":
 						controller.LoadMoreDomains()
@@ -2287,6 +2288,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"turnOff":       {{"rule_id", pageControllerArgText}},
 			"turnOn":        {{"rule_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
+					case "receiveHere":
+						controller.ReceiveHere()
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailRulesViewController(nil)
 

@@ -698,6 +698,7 @@
       "replaceKey",
       "searchDomains",
       "searchRecords",
+      "receiveHere",
       "setUpDomain",
       "showDomain",
       "skipKey",

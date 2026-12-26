@@ -2636,6 +2636,7 @@ export interface SidecarMailRecordsSnapshot {
   act: string;
   act_key: string;
   task: SidecarMailTask | null;
+  can_receive_here: boolean;
 }
 
 export interface SidecarMailMatch {

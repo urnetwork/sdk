@@ -7382,6 +7382,9 @@
       "turnOnMail": {
         "params": []
       }
+      "receiveHere": {
+        "params": []
+      },
     },
     "fields": [
       "version",
@@ -7493,6 +7496,7 @@
       "page.host.owner",
       "page.host.disclosure_id",
       "page.policy",
+      "can_receive_here",
       "page.policy.managed",
       "page.policy.leaving",
       "page.policy.stage",

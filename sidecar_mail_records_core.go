@@ -45,6 +45,18 @@ func (self *sidecarMailOwnerSource) turnOnNetworkMail(ctx context.Context, over 
 	return err
 }
 
+// See sidecarMailRecordsSource.
+func (self *sidecarMailOwnerSource) receiveMailHere(ctx context.Context) error {
+	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (struct{}, error) {
+		backend, ok := mail.backend.(sidecarNetworkMailBackend)
+		if !ok {
+			return struct{}{}, errSidecarMailUnavailable
+		}
+		return struct{}{}, backend.receiveMailHere(ctx)
+	})
+	return err
+}
+
 func sidecarDeskRecordsOf(ctx context.Context, mail *SidecarMail, request *sidecar.MailRecordsRequest) (*sidecarDeskRecords, error) {
 	backend, ok := mail.backend.(sidecarMailRecordsBackend)
 	if !ok {

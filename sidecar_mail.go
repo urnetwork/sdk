@@ -393,6 +393,8 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
 		return sidecarMailCodeFiles
+	case errors.Is(err, sidecar.ErrMailReceiverChoice):
+		return SidecarMailErrorReceiveHere
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
@@ -464,6 +466,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrMailReceiverChoice, SidecarMailErrorReceiveHere},
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
