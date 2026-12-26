@@ -4043,6 +4043,7 @@
       "replaces.renewed",
       "replaces.gone",
       "replaces.can_replace",
+      "replaces.keeps_old",
       "replaces.page_url",
       "notice_id",
       "notice_name",
@@ -5526,6 +5527,9 @@
       "rows.tool.mail.address",
       "rows.tool.mail.sender",
       "rows.tool.mail.subject",
+      "rows.tool.calendar_not_added",
+      "rows.tool.calendar_not_added.count",
+      "rows.tool.calendar_not_added.titles",
       "rows.tool.job_id",
       "rows.tool.job_reason",
       "rows.tool.job_error",
@@ -5746,6 +5750,9 @@
       "waiting.tool.mail.address",
       "waiting.tool.mail.sender",
       "waiting.tool.mail.subject",
+      "waiting.tool.calendar_not_added",
+      "waiting.tool.calendar_not_added.count",
+      "waiting.tool.calendar_not_added.titles",
       "waiting.tool.job_id",
       "waiting.tool.job_reason",
       "waiting.tool.job_error",
@@ -12383,6 +12390,7 @@
       "replaces.renewed",
       "replaces.gone",
       "replaces.can_replace",
+      "replaces.keeps_old",
       "replaces.page_url",
       "outcome_kept_id",
       "outcome_set_again"
@@ -15485,6 +15493,47 @@
       "form.error_id"
     ]
   },
+  "removedDeletions": {
+    "params": [],
+    "actions": {
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "rows",
+      "rows.key",
+      "rows.device_name",
+      "rows.short_id",
+      "rows.login_count",
+      "rows.message_count",
+      "rows.login_names",
+      "rows.login_more_count",
+      "rows.review",
+      "act_id",
+      "act_key",
+      "unlock_number",
+      "notice_id",
+      "notice_name",
+      "notice_error_id",
+      "login_count",
+      "message_count",
+      "login_left_count",
+      "message_left_count"
+    ]
+  },
   "reviewer": {
     "params": [],
     "actions": {
@@ -16717,6 +16766,9 @@
       "rows.tool.mail.address",
       "rows.tool.mail.sender",
       "rows.tool.mail.subject",
+      "rows.tool.calendar_not_added",
+      "rows.tool.calendar_not_added.count",
+      "rows.tool.calendar_not_added.titles",
       "rows.tool.job_id",
       "rows.tool.job_reason",
       "rows.tool.job_error",
@@ -16937,6 +16989,9 @@
       "waiting.tool.mail.address",
       "waiting.tool.mail.sender",
       "waiting.tool.mail.subject",
+      "waiting.tool.calendar_not_added",
+      "waiting.tool.calendar_not_added.count",
+      "waiting.tool.calendar_not_added.titles",
       "waiting.tool.job_id",
       "waiting.tool.job_reason",
       "waiting.tool.job_error",
