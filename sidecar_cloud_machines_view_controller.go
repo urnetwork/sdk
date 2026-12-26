@@ -93,7 +93,8 @@ type SidecarCloudMachinesSnapshot struct {
 	CanResize bool `json:"can_resize"`
 
 	// the cloud refused this device when it was asked to delete the machine that is
-	// open: offer DeleteRemoved, as "I've already deleted it in the cloud's console"
+	// open, or that machine was never finished and this device can't look for it:
+	// offer DeleteRemoved, as "I've already deleted it in the cloud's console"
 	CanDeleteRemoved bool `json:"can_delete_removed"`
 
 	// the start of the enclave that is open waits for the page of the privacy tiers
@@ -299,7 +300,7 @@ func (self *SidecarCloudMachinesViewController) CloseMachine() {
 
 // Whether a refusal goes away once this device has a key of its own again.
 func sidecarCloudAsksSignIn(errorId string) bool {
-	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorAccessRemoved
+	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorAccessRemoved || errorId == SidecarCloudErrorOtherAccount
 }
 
 // How long a machine that is starting or stopping is left before it is read
@@ -481,7 +482,9 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
 				state.needsSignIn = state.needsSignIn || sidecarCloudAsksSignIn(refusal.id)
 				if actId == SidecarCloudMachineActDelete {
-					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved
+					// of one that was never finished nobody but the person may know whether anything is there
+					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved ||
+						refusal.id == SidecarCloudErrorSignIn && state.machine != nil && state.machine.IsUnfinished
 				}
 			default:
 				state.noticeId = SidecarCloudMachineNoticeCheck

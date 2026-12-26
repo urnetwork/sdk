@@ -199,6 +199,8 @@ func TestSidecarCloudSourceUnfinished(t *testing.T) {
 	whole, cut := testCloudStack(sidecar.CloudKindAgentsEnclave), testCloudStack(sidecar.CloudKindAgentsEnclave)
 	cut.Unfinished, cut.Record.Step = true, sidecar.CloudStepEvidence
 	cut.Vm = &sidecar.CloudVmStatus{State: "running"}
+	// where it was going is all that is known of one that was cut off while it was being made
+	cut.Record.Resources, cut.Record.Planned = nil, cut.Record.Resources
 	source, daemon := newTestCloudCoreSource(t, func(method string, params json.RawMessage) (any, error) {
 		return []*sidecar.CloudStackStatus{whole, cut}, nil
 	})
@@ -207,6 +209,7 @@ func TestSidecarCloudSourceUnfinished(t *testing.T) {
 	connect.AssertEqual(t, len(unfinished), 1)
 	connect.AssertEqual(t, unfinished[0].Key, cut.StackId.String())
 	connect.AssertEqual(t, unfinished[0].IsUnfinished, true)
+	connect.AssertEqual(t, unfinished[0].AccountName, "synthetic-project")
 	asked := &sidecar.DaemonCloudStacksParams{}
 	calls := daemon.taken()
 	connect.AssertEqual(t, len(calls), 1)
