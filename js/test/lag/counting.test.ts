@@ -201,11 +201,11 @@ const scriptedExtender = (script: Script) => {
   const received: Array<{ bytes: number; ms: number; when: number }> = [];
   // the upload's messages, the reports sent, all at performance.now()
   const uploadSends: Array<{ at: number; bytes: number; stream: number }> = [];
-  // when each upload socket opened
+  // when the page made each upload socket, and when it opened
+  const uploadSockets: number[] = [];
   const uploadOpens: number[] = [];
-  let uploadSockets = 0;
   const reports: Array<{ at: number; ms: number; bytes: number }> = [];
-  const times: { uploadFirst?: number; uploadClosed?: number; done?: number } = {};
+  const times: { uploadPhase?: number; uploadFirst?: number; uploadClosed?: number; done?: number } = {};
   let uploadBytes = 0;
   let reportsSent = 0;
   let control: FakeSocket | undefined;
@@ -225,7 +225,10 @@ const scriptedExtender = (script: Script) => {
       if (isControl) {
         control = this;
       }
-      const openMs = this.upload ? 1 + (script.uploadOpenSpacingMs ?? 0) * uploadSockets++ : 1;
+      const openMs = this.upload ? 1 + (script.uploadOpenSpacingMs ?? 0) * uploadSockets.length : 1;
+      if (this.upload) {
+        uploadSockets.push(performance.now());
+      }
       setTimeout(() => {
         if (this.readyState !== 0) {
           return;
@@ -271,6 +274,9 @@ const scriptedExtender = (script: Script) => {
       sent.push(message);
       if (message.type === "received") {
         received.push({ bytes: message.bytes as number, ms: message.ms as number, when: performance.now() });
+      }
+      if (message.type === "load" && message.phase === "upload") {
+        times.uploadPhase ??= performance.now();
       }
       if (message.type === "load" && message.phase === "done") {
         times.done ??= performance.now();
@@ -326,9 +332,10 @@ const scriptedExtender = (script: Script) => {
     received,
     /** the upload's messages as they were sent, and the reports the extender sent */
     uploadSends,
+    uploadSockets,
     uploadOpens,
     reports,
-    /** when the first upload message came, an upload socket was first closed, and done came */
+    /** when the upload phase and the first upload message came, an upload socket was first closed, and done came */
     times,
     /** the `uploaded` reports sent so far */
     reportsSent: () => reportsSent,
@@ -724,27 +731,31 @@ for (const stallChance of [0, 0.03]) {
   });
 }
 
-test("a download interval is reported once it has settled: with a slow stream, a stream that never opens, held first groups, and past the window's end until it is final", { timeout: 30_000 }, async () => {
+test("a download interval is reported once it has settled: with a slow stream, a stream that never opens, held first groups, and past the window's end until it is final", { timeout: 30_000 }, async (t) => {
   // Streams 0 and 1 deliver a 16 KiB record about every 20 ms, stream 2 one
   // every 600 ms, and stream 3 never opens: it ends 300 ms in with nothing.
   // Each stream delivers past the 2 s window, live, from 100 ms after the
   // load starts. No record falls on an interval's end, where the clock's
-  // rounding would decide its interval.
+  // rounding would decide its interval. On the test's own clock, so the times
+  // are the client's, not this machine's.
   const hello = { intervalMs: 250, downloadMs: 2000, uploadMs: 250, maxStreams: 4 };
-  const start = performance.now() + 100;
-  const chunks: Chunk[] = [];
-  for (let t = 0; t < 3000; t += 20.3) {
-    chunks.push({ stream: 0, at: start + t, bytes: 16384 }, { stream: 1, at: start + t + 7.1, bytes: 16384 });
-  }
-  for (let t = 450.7; t < 3000; t += 600) {
-    chunks.push({ stream: 2, at: start + t, bytes: 16384 });
-  }
-  chunks.sort((a, b) => a.at - b.at);
-  const schedule: Schedule = { chunks, ends: [{ stream: 3, at: start + 300 }] };
-  const { result, events, extender, worker } = await runLoad(
-    { hello, uploaded: [{ bytes: 0, ms: 250, at: 0 }], loadResult: { uploadVerified: true, endReason: "complete" } },
-    schedule,
-  );
+  const { result, events, extender, worker, schedule, start } = await onOwnClock(t, async () => {
+    const start = performance.now() + 100;
+    const chunks: Chunk[] = [];
+    for (let t = 0; t < 3000; t += 20.3) {
+      chunks.push({ stream: 0, at: start + t, bytes: 16384 }, { stream: 1, at: start + t + 7.1, bytes: 16384 });
+    }
+    for (let t = 450.7; t < 3000; t += 600) {
+      chunks.push({ stream: 2, at: start + t, bytes: 16384 });
+    }
+    chunks.sort((a, b) => a.at - b.at);
+    const schedule: Schedule = { chunks, ends: [{ stream: 3, at: start + 300 }] };
+    const run = await runLoad(
+      { hello, uploaded: [{ bytes: 0, ms: 250, at: 0 }], loadResult: { uploadVerified: true, endReason: "complete" } },
+      schedule,
+    );
+    return { ...run, schedule, start };
+  });
   const download = result.download;
   assert.equal(download.streams, 3);
   assert.equal(download.intervalBytes.length, 8);
@@ -1207,6 +1218,38 @@ test("with no report at all, the upload closes 2 s after its own start plus uplo
   // download ran at about 1 Mbps (S5, uploadStart.ts)
   assert.equal(uploadSends.reduce((sum, send) => sum + send.bytes, 0), 2 * 65536);
   assert.equal(result.endReason, "complete");
+});
+
+test("the upload's sockets start to open 250 ms and two round trips before the download's window ends, ahead of the upload message", { timeout: 60_000 }, async (t) => {
+  // four streams deliver a record each every 50 ms, until past the end of
+  // the 1 s window; the lowest round trip is 40 ms
+  const { result, extender, start } = await onOwnClock(t, async () => {
+    const start = performance.now() + 100;
+    const chunks: Chunk[] = [];
+    for (let at = 0; at < 1500; at += 50) {
+      for (let stream = 0; stream < 4; stream += 1) {
+        chunks.push({ stream, at: start + at, bytes: 16384 });
+      }
+    }
+    const run = await runLoad(
+      {
+        hello: { ...uploadHello, downloadMs: 1000, maxStreams: 4 },
+        rtts: [60, 40, 50],
+        countBytes: true,
+        uploadOpenSpacingMs: 20,
+        uploaded: [250, 500, 750, 1000].map((ms) => ({ ms, at: ms, afterMs: ms + 20 })),
+        loadResult: { uploadVerified: true, endReason: "complete" },
+      },
+      { chunks, ends: [] },
+    );
+    return { ...run, start };
+  });
+  const { uploadSockets, times } = extender;
+  const sinceFirstByte = (at: number) => at - start;
+  t.diagnostic(`ms after the first byte: sockets ${uploadSockets.map(sinceFirstByte).join(", ")}, upload message ${sinceFirstByte(times.uploadPhase!)}, first upload bytes ${sinceFirstByte(times.uploadFirst!)}; counted ${result.upload.bytes}, ${result.upload.mbps.map((mbps) => mbps.toFixed(3)).join(" ")} Mbps`);
+  assert.equal(result.upload.streams, 4);
+  assert.deepEqual(uploadSockets.map(sinceFirstByte), [670, 670, 670, 670]);
+  assert.ok(1000 <= sinceFirstByte(times.uploadPhase!), "the upload message went before the download's window was over");
 });
 
 test("upload streams begin together though their sockets open one at a time", { timeout: 60_000 }, async (t) => {
