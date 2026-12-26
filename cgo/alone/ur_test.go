@@ -47,8 +47,11 @@ func (self *App) startUr() {
 		self.ur = &urApp{program: self.program, directory: self.directory}
 	}
 	self.ur.environment = append(self.environment(), "UR_INSTANCE=alone",
-		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory,
-		"SSL_CERT_FILE="+self.world.CaFile)
+		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
+	// ur asks the platform's store alone, also for our server
+	if self.world.TrustFile == "" {
+		self.ur.environment = append(self.ur.environment, "SSL_CERT_FILE="+self.world.CaFile)
+	}
 	log, err := os.OpenFile(self.logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		self.t.Fatal(err)
