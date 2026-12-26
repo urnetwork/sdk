@@ -113,6 +113,11 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 		vc := sdk.NewPlanChangeViewController(api)
 		return jsPlanChangeViewController(vc, vc.Close)
 	})
+	// the question after a free trial that didn't start
+	m["openTrialQuestionViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc := sdk.NewTrialQuestionViewController(api)
+		return jsTrialQuestionViewController(vc, vc.Close)
+	})
 
 	// ── api methods (Promise<result json>) ───────────────────────────────────
 	m["getNetworkClients"] = promiseMethod(func(args []js.Value) js.Value {
@@ -345,13 +350,14 @@ func NewAccountHost(this js.Value, args []js.Value) any {
 	m["clientEventNames"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		return jsJson(sdk.ClientEventNames())
 	})
-	// stripePaymentSheet(plan, storefrontCountry?, stripeVersion?)
+	// stripePaymentSheet(plan, storefrontCountry?, stripeVersion?, skipTrial?)
 	m["stripePaymentSheet"] = promiseMethod(func(args []js.Value) js.Value {
 		plan := stringArg(args, 0)
 		storefrontCountry := stringArg(args, 1)
 		stripeVersion := stringArg(args, 2)
+		skipTrial := 3 < len(args) && args[3].Type() == js.TypeBoolean && args[3].Bool()
 		return apiPromise(func(cb connect.ApiCallback[*sdk.StripePaymentSheetResult]) {
-			api.StripePaymentSheet(&sdk.StripePaymentSheetArgs{Plan: plan, StorefrontCountry: storefrontCountry, StripeVersion: stripeVersion}, sdk.StripePaymentSheetCallback(cb))
+			api.StripePaymentSheet(&sdk.StripePaymentSheetArgs{Plan: plan, StorefrontCountry: storefrontCountry, StripeVersion: stripeVersion, SkipTrial: skipTrial}, sdk.StripePaymentSheetCallback(cb))
 		})
 	})
 	// stripePrices(storefrontCountry?): the caller's tier's Stripe price ids
