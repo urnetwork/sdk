@@ -98,7 +98,7 @@
     ]
   },
   "publishName": {
-    "unversioned": ["closeForm", "forgetName", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"]
+    "unversioned": ["closeForm", "forgetName", "newLink", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"]
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]

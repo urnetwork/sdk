@@ -24,6 +24,7 @@ type testPublishNameComputer struct {
 	// each ask that isn't a read of the names, its method and params
 	made      []string
 	readCount int
+	links     int
 	agains    int
 	follows   int
 	names     []*sidecar.TlsName
@@ -128,8 +129,19 @@ func (self *testPublishNameComputer) answerWithLock(method string, content []byt
 		}
 		self.names = slices.Insert(self.names, 0, name)
 		return &sidecar.TlsNamePublished{Name: name}
+	case sidecar.TlsMethodNameLink:
+		self.links += 1
+		linked := *self.names[at]
+		linked.Link = fmt.Sprintf("%s/.well-known/ur/link?t=%d", linked.Url, self.links)
+		self.names[at] = &linked
+		return &sidecar.TlsNamePublished{Name: &linked}
 	case sidecar.TlsMethodNameStop:
+		if strings.HasPrefix(key.Key, "tls/") {
+			self.names = slices.Delete(slices.Clone(self.names), at, at+1)
+			return &sidecar.TlsNamePublished{}
+		}
 		stopped := *self.names[at]
+		stopped.Link = ""
 		stopped.State, stopped.Ended, stopped.ApprovalId = sidecar.TlsNameEnded, sidecar.TlsNameEndStopped, nil
 		self.names[at] = &stopped
 		return &sidecar.TlsNamePublished{Name: &stopped}
@@ -475,18 +487,17 @@ func TestSidecarPublishNameTakesNoAnswerFromElsewhere(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	name := &sidecar.TlsName{Host: "demo.acme.ur.network"}
+	const host = "demo.acme.ur.network"
 	for _, address := range []string{
 		"http://demo.acme.ur.network", "https://other.example", "https://demo.acme.ur.network@other.example", "https://demo.acme.ur.network:8443",
 		"https://a@demo.acme.ur.network", "javascript:alert(1)", "https://demo.acme.ur.network/\n", "", "%",
 	} {
-		name.Url = address
-		if opened := sidecarPublishNameUrl(name); opened != "" {
+		if opened := sidecarPublishNameUrl(host, address); opened != "" {
 			t.Errorf("%q opens %q", address, opened)
 		}
 	}
 	for _, address := range []string{"https://demo.acme.ur.network", "https://demo.acme.ur.network:443/", "https://demo.acme.ur.network/.well-known/ur/link?t=abc"} {
-		if name.Url = address; sidecarPublishNameUrl(name) != address {
+		if sidecarPublishNameUrl(host, address) != address {
 			t.Errorf("%q doesn't open", address)
 		}
 	}
@@ -556,6 +567,73 @@ func TestSidecarPublishNameWhereTheAnswerIsLost(t *testing.T) {
 		if name := view.name(); name.StateId != SidecarPublishNameStateEnded || name.ErrorId != "" {
 			t.Fatalf("%+v", name)
 		}
+	})
+}
+
+// The address of a name for whoever has the link is its link, a secret. The person makes a new one, once for a tap, and
+// also where the computer could make none. Another audience's name has none.
+func TestSidecarPublishNameLink(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		computer := newTestPublishNameComputer()
+		const address = "https://demo.acme.ur.network"
+		name := &sidecar.TlsName{Key: "name-0", Name: "demo", Host: "demo.acme.ur.network", Url: address, Port: 5173, Audience: SidecarBridgeAudienceLink, State: sidecar.TlsNameOpen}
+		computer.names = []*sidecar.TlsName{name}
+		view := openTestPublishNameView(t, ownerCtx, computer)
+		if name := view.name(); name.Url != "" || name.UrlSecret || !name.CanNewLink || !name.CanStop {
+			t.Fatalf("no link yet: %+v", name)
+		}
+		hold := make(chan struct{})
+		computer.set(func(computer *testPublishNameComputer) { computer.holds[sidecar.TlsMethodNameLink] = hold })
+		view.NewLink("name-0")
+		view.NewLink("name-0")
+		if name := view.name(); !name.Working || name.CanNewLink || name.CanStop {
+			t.Fatalf("while it is made: %+v", name)
+		}
+		close(hold)
+		if name := view.name(); name.Url != address+"/.well-known/ur/link?t=1" || !name.UrlSecret || !name.CanNewLink || name.Working || name.ErrorId != "" {
+			t.Fatalf("%+v", name)
+		}
+		view.checkMade(`tls.name_link {"key":"name-0"}`)
+		computer.set(func(computer *testPublishNameComputer) {
+			computer.errs[sidecar.TlsMethodNameLink] = &sidecarReadError{id: SidecarThreadLinkNotAnswering}
+		})
+		view.NewLink("name-0")
+		if name := view.name(); name.Url != address+"/.well-known/ur/link?t=1" || name.ErrorId != SidecarPublishNameErrorNotReached || !name.CanNewLink {
+			t.Fatalf("one that is lost: %+v", name)
+		}
+		computer.take()
+		// a link to another host opens nothing, and a name of another audience has none, whatever the computer says
+		for audience, link := range map[string]string{
+			SidecarBridgeAudienceLink:   "https://demo.acme.ur.network.example/.well-known/ur/link?t=1",
+			SidecarBridgeAudiencePublic: address + "/.well-known/ur/link?t=1",
+		} {
+			computer.set(func(computer *testPublishNameComputer) {
+				other := *name
+				other.Audience, other.Link = audience, link
+				computer.names = []*sidecar.TlsName{&other}
+			})
+			view.Refresh()
+			shown := view.name()
+			if public := audience == SidecarBridgeAudiencePublic; shown.UrlSecret || shown.CanNewLink == public || (shown.Url == address) != public || !public && shown.Url != "" {
+				t.Fatalf("%s: %+v", audience, shown)
+			}
+		}
+	})
+}
+
+// A name that was opened at the terminal is stopped from here too, and leaves nothing on the list.
+func TestSidecarPublishNameStopsTheTerminals(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		computer := newTestPublishNameComputer()
+		computer.names = []*sidecar.TlsName{{Key: "tls/443/blog", Name: "blog", Host: "blog.acme.ur.network", Url: "https://blog.acme.ur.network", Port: 8080,
+			Audience: SidecarBridgeAudienceMembers, State: sidecar.TlsNameOpen}}
+		view := openTestPublishNameView(t, ownerCtx, computer)
+		view.StopName(view.name().Key)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.Names.Len() != 0 || snapshot.Read.State != SidecarReadEmpty {
+			t.Fatalf("%+v, %+v", snapshot, snapshot.Read)
+		}
+		view.checkMade(`tls.name_stop {"key":"tls/443/blog"}`)
 	})
 }
 
