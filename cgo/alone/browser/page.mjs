@@ -521,7 +521,8 @@ account = await accountPages({context, page, parts, config, pageOrigin, signIn, 
 await open();
 for await (const line of createInterface({input: process.stdin})) {
   const request = JSON.parse(line);
-  request.view = screens[request.view - 1] ?? request.view;
+  // an answer's number is that of what was asked, not of a screen
+  if (request.op !== "answer") request.view = screens[request.view - 1] ?? request.view;
   const done = run(request).then((value) => say({id: request.id, value: value ?? null}), (error) => say({id: request.id, error: error.message}));
   if (request.op === "quit") {
     await done;
