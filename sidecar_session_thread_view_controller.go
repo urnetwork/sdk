@@ -85,9 +85,11 @@ const (
 	SidecarThreadLinkOlder = "harness_older"
 	// it cannot be reached now
 	SidecarThreadLinkNotAnswering = "harness_not_answering"
-	// the enclave is stopped, and for want of credit where that is known
+	// the enclave is stopped, and for want of credit, or by a hold on the network's
+	// compute, where that is known
 	SidecarThreadLinkStopped       = "harness_stopped"
 	SidecarThreadLinkStoppedCredit = "harness_stopped_credit"
+	SidecarThreadLinkStoppedHold   = "harness_stopped_hold"
 	// this device may not attach to it
 	SidecarThreadLinkDenied = "harness_denied"
 	// it answers, and has the session no more: the record is all of it

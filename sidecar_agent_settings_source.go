@@ -249,12 +249,6 @@ func (self *sidecarAgentSettingsCoreSource) setFolder(ctx context.Context, befor
 	return sidecarAgentSettingsWriteError(err)
 }
 
-// Whether err is told, or a daemon's answer in its words.
-func sidecarControlErrorIs(err error, told error) bool {
-	var control *sidecarControlError
-	return errors.Is(err, told) || errors.As(err, &control) && control.Message == told.Error()
-}
-
 func sidecarAgentSettingsReadError(err error) error {
 	switch {
 	case errors.Is(err, errSidecarRemoteOffline):

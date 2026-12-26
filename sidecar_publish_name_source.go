@@ -4,7 +4,8 @@ package sdk
 
 // sidecar_publish_name_source.go -- the public names of one computer of the
 // person's (the core's DESIGN.md, 13.10): of the one the app runs on, by its ur
-// daemon, or of another, by the link to its harness. That computer checks each
+// daemon or on a Mac by the app's own Sidecar (sidecar_names_own.go), or of
+// another, by the link to its harness. That computer checks each
 // request itself, files it for a person's approval, and opens and ends the names.
 // Nothing here approves.
 

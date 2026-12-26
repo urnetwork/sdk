@@ -75,6 +75,10 @@ const (
 	SidecarTeamChangeMemberAdmit  = "member_admit"
 	SidecarTeamChangeMemberRemove = "member_remove"
 	SidecarTeamChangeDeviceAdmit  = "device_admit"
+	// an enclave of Subject's, a cloud computer that their agents work on, which becomes
+	// one of their devices where people may not let one in themselves. It reads and
+	// writes what those reach, and can't approve or let in anything
+	SidecarTeamChangeEnclaveAdmit = "enclave_admit"
 	SidecarTeamChangeDeviceRevoke = "device_revoke"
 	SidecarTeamChangeSuspend      = "suspend"
 	SidecarTeamChangeUnsuspend    = "unsuspend"
@@ -196,6 +200,10 @@ type SidecarTeamAccessChange struct {
 	Compromised bool `json:"compromised"`
 	// of a recovery code: the person has another that counts, which this one ends
 	Replaces bool `json:"replaces"`
+	// of an enclave: until when it is let in, and SHA-256 of its key in hex, which its
+	// owner's device can compare
+	EnclaveEndsMillis int64  `json:"enclave_ends_millis"`
+	EnclaveKeySha256  string `json:"enclave_key_sha256"`
 	// of the admins' roles, with how many of them a change takes before and
 	// after, 0 where that stays
 	Roles        *SidecarTeamAccessRoleChangeList `json:"roles"`
@@ -639,6 +647,7 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 	overtaken := owners && !proposal.alone
 	change := &SidecarTeamAccessChange{
 		Key: proposal.id, ChangeId: proposal.change, RoleId: proposal.role, Tags: sidecarTeamAccessTexts(proposal.tags), Compromised: proposal.compromised, Replaces: proposal.replaces,
+		EnclaveEndsMillis: proposal.enclaveEndsMillis, EnclaveKeySha256: proposal.enclaveKeySha256,
 		Roles: &SidecarTeamAccessRoleChangeList{}, Signers: &SidecarTeamAccessSubjectList{}, SignedCount: proposal.counted, NeededCount: proposal.needed,
 		EndsMillis: proposal.notAfterMillis, RecoveryWait: proposal.window && !overtaken, RecoveryOwner: owners && proposal.alone, ReasonId: proposal.notSignable(signs), Completes: proposal.completes && !overtaken, NeedsOwner: proposal.needsOwner,
 	}

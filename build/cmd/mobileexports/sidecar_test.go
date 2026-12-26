@@ -124,6 +124,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarDisclosuresViewController",
 	"SidecarHarnessesViewController",
 	"SidecarLeftOpenViewController",
+	"SidecarMailAllowedViewController",
 	"SidecarMailBlockedViewController",
 	"SidecarMailCategoryViewController",
 	"SidecarMailCleanupViewController",

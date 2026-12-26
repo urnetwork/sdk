@@ -414,6 +414,12 @@ func (self *sidecarControlError) Error() string {
 	return self.Message
 }
 
+// Whether err is told, or a daemon's answer in its words.
+func sidecarControlErrorIs(err error, told error) bool {
+	var control *sidecarControlError
+	return errors.Is(err, told) || errors.As(err, &control) && control.Message == told.Error()
+}
+
 var (
 	// No daemon answers: the backend is offline and starts none (R-SDK-9).
 	errSidecarRemoteOffline = errors.New("no ur daemon answers this instance's control socket")

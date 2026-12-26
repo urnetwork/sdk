@@ -90,7 +90,9 @@ func TestSidecarTeamPlanLeavesAnotherNetworksPurchaseOpenUntilHeld(t *testing.T)
 		source.stateLock.Lock()
 		source.finalize = SidecarComputeFinalizeFinish
 		source.stateLock.Unlock()
-		time.Sleep(time.Minute)
+		// it was reported at once and after 1 s, 5 s and 30 s, and the page above took a
+		// minute: the next report comes 5 min after the last
+		time.Sleep(5 * time.Minute)
 		connect.AssertEqual(t, view.take(SidecarComputeHandoffFinish).ProofId, "proof")
 		connect.AssertEqual(t, view.shown().Purchase.ErrorId, SidecarComputeErrorPaidOtherNetwork)
 	})

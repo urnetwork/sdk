@@ -813,6 +813,9 @@ func TestSidecarLinkThreadSaysWhyThereIsNoLink(t *testing.T) {
 		SidecarThreadLinkStoppedCredit: func(host *sidecarTestLinkHost) {
 			host.rosterState, host.stopCause = "unavailable", string(sidecar.EnclaveStopBalance)
 		},
+		SidecarThreadLinkStoppedHold: func(host *sidecarTestLinkHost) {
+			host.rosterState, host.stopCause = "unavailable", SidecarBridgeStopHold
+		},
 		SidecarThreadLinkSessionEnded: func(host *sidecarTestLinkHost) { host.hasNoSession = true },
 	} {
 		for _, hasRecord := range []bool{true, false} {

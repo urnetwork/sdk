@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 package sdk
 
@@ -138,20 +138,15 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 			cloudId: offer.Cloud, kindIds: offer.Kinds, kindRegionIds: offer.KindRegions, sizeIds: offer.Shapes, signsIn: offer.SignIn,
 		})
 	}
-	if storage := self.owner.Storage(); storage != nil {
-		view := storage.view()
-		if view.Status == nil {
-			if err := storage.refresh(ctx); err != nil && ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			view = storage.view()
-		}
-		// a store that does not say who holds it is given no other holder
-		if status := view.Status; status != nil {
-			reading.unhosted = status.Mode != sidecarStorageModeHosted
-			reading.canHoldStore = status.Mode == sidecarStorageModeIsland
-			reading.storeByteCount = status.StoreByteCount
-		}
+	// a store that does not say who holds it is given no other holder
+	status := self.owner.cloudStoreStatus(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if status != nil {
+		reading.unhosted = status.Mode != SidecarStorageStoreHosted
+		reading.canHoldStore = status.Mode == SidecarStorageStoreIsland
+		reading.storeByteCount = status.StoreByteCount
 	}
 	return reading, nil
 }
@@ -162,7 +157,7 @@ func (self *sidecarCloudCoreSource) signInCloudIds() []string {
 	if _, _, ok := self.signInRemote(); ok {
 		return []string{SidecarCloudGoogle}
 	}
-	if host, _, _ := self.owner.computeHosts(); host != nil {
+	if self.owner.cloudSignInHost() != nil {
 		return []string{SidecarCloudAmazon, SidecarCloudGoogle}
 	}
 	return nil
@@ -197,7 +192,7 @@ func (self *sidecarCloudCoreSource) projects(ctx context.Context, paged func(ope
 		return nil, err
 	}
 	return sidecarCloudUntil(ctx, func() (*sidecarCloudProjects, error) {
-		projects, err := setup.projects()
+		projects, err := setup.projects(ctx)
 		if err == errSidecarCloudSignInLeft {
 			err = errSidecarCloudLeft
 		}
@@ -249,10 +244,10 @@ func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCl
 }
 
 // See sidecarCloudSetupViewSource. The core or the app's daemon compares AWS's
-// enclaves, each from the device it runs on.
+// enclaves, each from the device it runs on, which a browser's page can't.
 func (self *sidecarCloudCoreSource) compares(choice SidecarCloudChoice) bool {
 	core, remote := self.owner.viewBackends()
-	return (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
+	return sidecarCloudCompares && (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
 }
 
 // See sidecarCloudSetupViewSource.
@@ -502,7 +497,22 @@ func (self *sidecarCloudCoreSource) signInTo(ctx context.Context, key string, pa
 		}
 		return self.signInToRemote(ctx, remote, opener, stackId, paged)
 	}
-	return self.actOn(ctx, key, (*SidecarCloudSetup).SignInTo)
+	stackId, err := sidecar.ParseId(key)
+	if err != nil {
+		return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
+	}
+	setup, err := self.setup()
+	if err != nil {
+		return err
+	}
+	_, err = sidecarCloudUntil(ctx, func() (string, error) {
+		account, err := setup.signIn(ctx, &sidecar.CloudSignInBeginArgs{StackId: stackId})
+		if err == errSidecarCloudSignInLeft {
+			err = errSidecarCloudLeft
+		}
+		return account, err
+	})
+	return err
 }
 
 // See sidecarCloudMachinesViewSource.

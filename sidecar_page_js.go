@@ -31,6 +31,9 @@ type sidecarPageCore struct {
 	redactions *SidecarRedactions
 	plans      *SidecarPlans
 	calendar   *SidecarCalendar
+	cloudSetup *SidecarCloudSetup
+	// the pages of the clouds' sign-ins (sidecar_cloud_host_page.go)
+	cloudSignIns sidecarCloudPageSignIns
 	// the browser's own key, nil for none, set before a controller opens
 	presence SidecarPagePresence
 	// the page's own way to the network's API, nil for none, set before a controller
