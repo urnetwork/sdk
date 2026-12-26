@@ -52,6 +52,7 @@ func (self *App) requireAddress(address string, there bool) {
 // Mail is turned on with the first address, and the person makes one more, a group and a category; what they refuse is never made
 // (DESIGN-UI.md B2, B4, B5, B9, B16; gate.txt rows 8 and 9). What they removed stays gone, and the rest is there, after a restart.
 func TestJourneyMakesMailAddresses(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
@@ -88,6 +89,7 @@ func TestJourneyMakesMailAddresses(t *testing.T) {
 
 // With "Send when approved" on, the yes makes the address by itself (B2, B9), and a no makes none.
 func TestJourneyMakesAnAddressWhenApproved(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
