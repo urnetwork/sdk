@@ -38,6 +38,8 @@ type urApp struct {
 	network string
 	// all that its commands showed
 	shown string
+	// its person let this computer receive the network's mail, which ur asks with the first address (MakeAddress)
+	receives bool
 }
 
 // The first run is ur's own: its daemon, as its service starts it.
