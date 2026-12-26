@@ -509,6 +509,28 @@ func TestCoreEventsReachListeners(t *testing.T) {
 	}
 }
 
+// The core starts its count again for the device that follows a start over: a listener that heard of a later generation
+// hears that core's events too.
+func TestACoreCountThatStartedAgainReachesListeners(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	world.keyStore.setMode(testKeyStoreLocked)
+	local := world.open(t)
+	awaitTestSidecarState(t, local, sidecar.SidecarStateLocked, "")
+	listener := newTestRecordingListener()
+	local.AddEventListener(listener)
+	local.events.offerCore(sidecar.SidecarEvent{Kind: "earlier", Generation: 7})
+	listener.awaitKind(t, "earlier")
+
+	world.keyStore.setMode(testKeyStoreWorking)
+	if err := local.Core().Unlock(nil); err != nil {
+		t.Fatal(err)
+	}
+	event := listener.awaitKind(t, string(sidecar.SidecarEventState))
+	if event.State != string(sidecar.SidecarStateUnenrolled) || event.Generation != 0 {
+		t.Errorf("the state event %+v", event)
+	}
+}
+
 // The core's rollback head_alarm as the push raises it (QD-928, owner decision 300): no peer, and as Evidence team's
 // TopicVersion held at 10, then the one offered at 6, as protobuf bytes.
 func testRollbackCoreEvent(t *testing.T) sidecar.SidecarEvent {
