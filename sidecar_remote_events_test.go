@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -858,5 +859,39 @@ func TestPairedRemoteRecoversTheSameIdentityAfterACoreOutage(t *testing.T) {
 	if online := events.next(t); online.State != "online" || online.Generation != 4 || remote.GetState() != "online" ||
 		!sidecarControlSameId(remote.GetSidecarId(), origin) {
 		t.Fatalf("the recovered core: %+v, sidecar_id %v", online, remote.GetSidecarId())
+	}
+}
+
+// The first status read once the long-poll answers brings the state, whichever other read answers while it is under way:
+// that one names the sidecar and leaves the state to it, and no event would bring it later.
+func TestRemoteStateIsReadThoughAnotherReadCrossesIt(t *testing.T) {
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	daemon.set("unenrolled", string(sidecar.SidecarReasonNetworkDeleted), 1)
+	var emitted []string
+	backend := newSidecarRemoteBackend(t.Context(), sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion), defaultSidecarRemoteSettings(),
+		func(generation int64, state string, reason string, fresh bool) {
+			emitted = append(emitted, state+" "+reason)
+		}, nil)
+	networkId := newId([16]byte(daemon.networkId))
+	backend.networkId = networkId
+	reads := 0
+	daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+		if request.Method != sidecarControlMethodStatus {
+			return
+		}
+		if reads++; reads == 1 {
+			backend.applyStatusAt(&sidecarControlStatus{Networks: []sidecarControlNetworkStatus{{
+				NetworkId: networkId, SidecarId: newId([16]byte(daemon.sidecarId)), State: sidecarRemoteStateUnenrolled,
+				Reason: string(sidecar.SidecarReasonNetworkDeleted), Generation: 1,
+			}}}, false, false, backend.revision())
+		}
+	}
+	daemon.start()
+	backend.setEventsCarry(true)
+	if err := backend.refreshFromEvents(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"unenrolled " + string(sidecar.SidecarReasonNetworkDeleted)}; !reflect.DeepEqual(emitted, want) || reads != 2 {
+		t.Fatalf("after %d reads the state was told as %q, want %q", reads, emitted, want)
 	}
 }

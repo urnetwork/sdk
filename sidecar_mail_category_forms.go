@@ -70,6 +70,11 @@ func (self *SidecarMailCategoryViewController) CloseLoginForm() {
 func (self *SidecarMailCategoryViewController) closeForm() {
 	self.draft = nil
 	self.notesAsks.drop()
+	if self.attempt == nil {
+		// one drawn for this form, where no rotation has another
+		self.drawAsks.drop()
+		self.holdPassword("")
+	}
 	if unlock := self.current().unlock; unlock != nil && unlock.form {
 		self.setUnlock(nil)
 	}
@@ -162,7 +167,7 @@ func (self *SidecarMailCategoryViewController) showLoginNotes() {
 		form.notesAsked = true
 		form.notes = sidecarRead{}
 	})
-	sidecarViewAsk(self.sidecarView, &self.notesAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
+	sidecarViewAskOnce(self.sidecarView, &self.notesAsks, func(ctx context.Context) (*sidecarDeskSecret, error) {
 		if entryId == "" {
 			return &sidecarDeskSecret{}, nil
 		}

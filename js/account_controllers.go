@@ -34,6 +34,21 @@ type accountControllerParam struct {
 
 type accountControllerParams []accountControllerParam
 
+// What an action takes, by the actions' names.
+type accountControllerActions []struct {
+	name   string
+	params accountControllerParams
+}
+
+func (self accountControllerActions) params(name string) (accountControllerParams, bool) {
+	for _, action := range self {
+		if action.name == name {
+			return action.params, true
+		}
+	}
+	return nil, false
+}
+
 // Whether args is an object of exactly these params, each of its kind.
 // Undefined is one of none.
 func (self accountControllerParams) match(args js.Value) bool {
@@ -72,27 +87,45 @@ type accountControllerArgs struct {
 	values js.Value
 }
 
+// The table reads each value through these, so none of the four is inlined there.
+//
+//go:noinline
 func (self accountControllerArgs) text(name string) string {
 	return self.values.Get(name).String()
 }
 
+//go:noinline
 func (self accountControllerArgs) bool(name string) bool {
 	return self.values.Get(name).Bool()
 }
 
+//go:noinline
 func (self accountControllerArgs) integer(name string) int64 {
 	return int64(self.values.Get(name).Float())
 }
 
+//go:noinline
 func (self accountControllerArgs) number(name string) float64 {
 	return self.values.Get(name).Float()
 }
 
 // One controller of the generated table.
 type accountControllerOpener struct {
+	name    string
 	params  accountControllerParams
-	actions map[string]accountControllerParams
+	actions accountControllerActions
 	open    func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls
+}
+
+// The generated table by the controllers' names.
+var accountControllerOpeners = accountControllersByName(accountControllerTable)
+
+func accountControllersByName(table []accountControllerOpener) map[string]*accountControllerOpener {
+	openers := map[string]*accountControllerOpener{}
+	for i := range table {
+		openers[table[i].name] = &table[i]
+	}
+	return openers
 }
 
 // An open controller's calls, each typed in the table. act takes only an action
@@ -122,6 +155,10 @@ func (self *accountControllerCalls) GetSnapshot() any {
 
 func (self *accountControllerCalls) GetSnapshotSince(version int64) any {
 	snapshot, _ := self.since(version)
+	if snapshot == nil {
+		// nothing changed since version
+		snapshot, _ = self.since(0)
+	}
 	return snapshot
 }
 
@@ -148,7 +185,7 @@ func openAccountController(api *sdk.Api, openers map[string]*accountControllerOp
 		if 1 < len(args) {
 			values = args[1]
 		}
-		params, ok := opener.actions[action]
+		params, ok := opener.actions.params(action)
 		if !ok || !params.match(values) {
 			return map[string]any{"ok": false, "code": "invalid"}
 		}

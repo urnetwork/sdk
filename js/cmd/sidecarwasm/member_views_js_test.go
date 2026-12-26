@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // One local mailbox whose admitted member can change during a read.
@@ -198,5 +199,33 @@ func TestPageMemberViewsNoGenericSessionSearch(t *testing.T) {
 		if value, err := core.SearchSessionsForMember(t.Context(), input.network, input.member, input.harness, "query"); err == nil || value != "" {
 			t.Fatal("search returned data without member binding")
 		}
+	}
+}
+
+// A browser's own mark leaves a full member device's page all that one without it does. A page that only reads, an
+// enclave and an unknown bit act as no member's device, marked as a browser or not.
+func TestAPageMarkedAsABrowserActsAsItsMember(t *testing.T) {
+	const browser = uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_BROWSER)
+	const readOnly = uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_READ_ONLY)
+	for _, test := range []struct {
+		capabilities    uint32
+		reads, isMember bool
+	}{
+		{capabilities: 0, isMember: true},
+		{capabilities: browser, isMember: true},
+		{capabilities: readOnly, reads: true},
+		{capabilities: readOnly | browser, reads: true},
+		{capabilities: uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_ENCLAVE)},
+		{capabilities: uint32(bridge.SidecarCapability_SIDECAR_CAPABILITY_ENCLAVE) | browser},
+		{capabilities: 1 << 20},
+		{capabilities: 1<<20 | browser},
+	} {
+		own := &sidecar.AclSidecar{Row: &bridge.SidecarRow{Capabilities: test.capabilities}}
+		if pageOnlyReads(own) != test.reads || pageActsAsMember(own) != test.isMember {
+			t.Errorf("capabilities %#x: reads %t, acts %t", test.capabilities, pageOnlyReads(own), pageActsAsMember(own))
+		}
+	}
+	if pageActsAsMember(nil) || pageActsAsMember(&sidecar.AclSidecar{}) {
+		t.Error("a browser without an admission acts for its member")
 	}
 }

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Calendar().List (DESIGN-COMPUTE §15.3, §23.8; MAILCAL-M13-10): the person's events for the apps' agenda, as
 // calendar_list reads them (the root's CalendarTools.PersonList), never a link's address, user name or secret, nor an

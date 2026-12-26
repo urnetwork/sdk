@@ -9,8 +9,9 @@ package sdk
 //   - The person edits all of it, and saves once. The save is shown whole before it
 //     is made: what changes, and that turning payment off ends what visitors
 //     agreed to.
-//   - The network's rules hold the paths and the invites, and this device's
-//     publication the rest. They are written in the order that opens nothing
+//   - The network's rules hold the paths and the invites, and the publication
+//     the rest, on this device or on the other of the person's own that has the
+//     name, such as a cloud computer. They are written in the order that opens nothing
 //     early: invites, then paths, then the sign-in, which is asked for only once
 //     the paths are read back. The first that is refused ends the save, and what
 //     was not written stays an edit.
@@ -64,7 +65,7 @@ const (
 // Why the sign-in itself cannot be changed here
 // (SidecarBridgeSignInSnapshot.FixedId). Empty where it can.
 const (
-	// another device publishes the name
+	// a device publishes the name that is none of the person's own, or several may
 	SidecarBridgeFixedNotPublisher = "not_publisher"
 	// no rule gives the name a grant, or the ones there are do not agree
 	SidecarBridgeFixedNotGranted = "not_granted"
@@ -244,11 +245,13 @@ type SidecarBridgeSignInSnapshot struct {
 
 // One name as the source has it. Two are the same when they are equal.
 type sidecarBridgeName struct {
-	Name        string                   `json:"name"`
-	Host        string                   `json:"host"`
-	Port        int64                    `json:"port"`
-	Url         string                   `json:"url"`
-	Published   bool                     `json:"published"`
+	Name      string `json:"name"`
+	Host      string `json:"host"`
+	Port      int64  `json:"port"`
+	Url       string `json:"url"`
+	Published bool   `json:"published"`
+	// the one other device of the person's own that publishes it, "" for none
+	Publisher   string                   `json:"publisher"`
 	Granted     bool                     `json:"granted"`
 	Agreed      bool                     `json:"agreed"`
 	Audience    string                   `json:"audience"`
@@ -336,10 +339,11 @@ func sidecarBridgeSignInError(code string) error {
 	return &sidecarReadError{id: code}
 }
 
-// Why the sign-in is not this device's to change, "" where it is.
+// Why the sign-in is not to change from here, "" where it is: on this device, or
+// from here on the other of the person's own that publishes the name.
 func (self *sidecarBridgeName) fixed(now time.Time) string {
 	switch {
-	case !self.Published:
+	case !self.Published && self.Publisher == "":
 		return SidecarBridgeFixedNotPublisher
 	case !self.Granted || !self.Agreed || self.Audience == "":
 		return SidecarBridgeFixedNotGranted
@@ -467,8 +471,8 @@ type SidecarBridgeSignInViewController struct {
 // The sign-in of a public name of the person signed in to api: its host and port,
 // as its row in the Bridge has them. Close it with the page.
 func (self *Sidecar) OpenBridgeSignInViewController(api *Api, host string, port int64) *SidecarBridgeSignInViewController {
-	return newSidecarBridgeSignInViewController(self.ctx, newSidecarBridgeSignInViewSource(self, api), newSidecarViewMember(self, api),
-		sidecarBridgeNameKey(host, port), defaultSidecarBridgeSignInSettings())
+	member, key := newSidecarViewMember(self, api), sidecarBridgeNameKey(host, port)
+	return newSidecarBridgeSignInViewController(self.ctx, newSidecarBridgeSignInViewSource(self, api, member, key), member, key, defaultSidecarBridgeSignInSettings())
 }
 
 func newSidecarBridgeSignInViewController(ctx context.Context, source sidecarBridgeSignInSource, member sidecarViewMember, key string, settings *sidecarBridgeSignInSettings) *SidecarBridgeSignInViewController {
@@ -580,7 +584,7 @@ func (self *sidecarBridgeSave) stands(name *sidecarBridgeName) bool {
 func (self *sidecarBridgeName) same(other *sidecarBridgeName) bool {
 	a, b := *self, *other
 	routes, invites := slices.Equal(a.Routes, b.Routes), slices.Equal(a.Invites, b.Invites)
-	return routes && invites && a.Host == b.Host && a.Port == b.Port && a.Published == b.Published && a.Granted == b.Granted && a.Agreed == b.Agreed &&
+	return routes && invites && a.Host == b.Host && a.Port == b.Port && a.Published == b.Published && a.Publisher == b.Publisher && a.Granted == b.Granted && a.Agreed == b.Agreed &&
 		a.Audience == b.Audience && a.AppMode == b.AppMode && a.VisitorPays == b.VisitorPays && a.writer == b.writer && a.roleRefused == b.roleRefused && a.ExpiresMs == b.ExpiresMs
 }
 

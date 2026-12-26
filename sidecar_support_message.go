@@ -65,6 +65,8 @@ type SidecarSupportMessage struct {
 	secretConfirmed bool
 	root            string
 	files           []*sidecar.SupportFileSource
+	// a page's, in place of files: it has no storage of its own to read one from
+	held []*sidecar.SupportFile
 }
 
 // A new, empty message of the person's.
@@ -173,6 +175,7 @@ type sidecarSupportMessageRequest struct {
 	secretConfirmed bool
 	root            string
 	files           []*sidecar.SupportFileSource
+	held            []*sidecar.SupportFile
 }
 
 // The message as it stands now.
@@ -181,7 +184,7 @@ func (self *SidecarSupportMessage) snapshot() *sidecarSupportMessageRequest {
 	defer self.stateLock.Unlock()
 	return &sidecarSupportMessageRequest{
 		text: self.text, entry: self.entry, kind: self.kind, logs: self.logs, secretConfirmed: self.secretConfirmed,
-		root: self.root, files: slices.Clone(self.files),
+		root: self.root, files: slices.Clone(self.files), held: slices.Clone(self.held),
 	}
 }
 
@@ -262,7 +265,7 @@ func (self *SidecarSupport) sendMessage(request *sidecarSupportMessageRequest) (
 	defer self.sidecar.localWork.Done()
 	args := &sidecar.SupportSendArgs{
 		Surface: sidecar.SupportSurfacePerson, Text: request.text, Entry: request.entry, Kind: request.kind,
-		Logs: request.logs, SecretConfirmed: request.secretConfirmed,
+		Logs: request.logs, SecretConfirmed: request.secretConfirmed, Files: request.held,
 	}
 	if 0 < len(request.files) {
 		args.FileRoot, args.FileSources = request.root, request.files

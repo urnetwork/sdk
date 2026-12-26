@@ -1,0 +1,299 @@
+//go:build sidecar_alone
+
+package alone
+
+// approve_test.go -- the person's yes or no to an act that asks for one, given in the same app: its Approvals screen, and the
+// device's own prompt after it. ur.io decides over its client's channel, as its page does (react's pageApprovals.js), and ur
+// with `ur approve` and the computer's unlock. Nothing here answers for the app.
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+)
+
+// The person's password on this computer, which its unlock asks for (run.sh).
+const passwordEnv = "URNETWORK_ALONE_PASSWORD"
+
+// A device's first approval key counts this long after it was made: the network's clocks may differ by ten minutes.
+const approvalKeyWait = 11 * time.Minute
+
+const (
+	yes = "approve"
+	no  = "deny"
+)
+
+func password(t testing.TB) string {
+	t.Helper()
+	password := os.Getenv(passwordEnv)
+	if password == "" {
+		t.Fatal("this computer has no unlock: set " + passwordEnv)
+	}
+	return password
+}
+
+// What the person types where ur asks for the computer's unlock: their password, or a wrong one for a no.
+func (self *App) unlocking(unlocks bool) typed {
+	self.t.Helper()
+	password := password(self.t)
+	if !unlocks {
+		password = "not " + password
+	}
+	return typed{prompt: "Password: ", answer: password}
+}
+
+// Settings > Approval key: the person makes this device's key and confirms it. It counts only later, so a journey that
+// approves something does it right after the set-up. Where the computer's unlock approves, there is none to make.
+func (self *App) AddApprovalKey() {
+	self.t.Helper()
+	switch self.Name {
+	case "ur":
+		return
+	case "browser":
+		self.must(&request{Op: "add_key"})
+	default:
+		page := self.Open("PresenceKey")
+		defer page.Close()
+		start := page.Await("where the key stands", func(page Snapshot) bool { return page.Text("state_id") != "" })
+		if !start.Bool("can_add") {
+			return
+		}
+		page.Act("Add")
+		end := page.Await("the key", func(page Snapshot) bool { return page.Text("outcome_id") != "" })
+		if id := end.Text("outcome_id"); id != "added" && id != "sending" {
+			self.t.Fatalf("%s makes no approval key: %s", self.Name, end)
+		}
+	}
+	self.approvalKey = time.Now()
+}
+
+// The person looks at the one request to do action, by its name in the record (mail_send), sees each of shows in it, and
+// approves it.
+func (self *App) Approve(action string, shows ...string) {
+	self.t.Helper()
+	self.decide(action, yes, shows)
+}
+
+// As Approve, with a no: the act is not done, and asks no more.
+func (self *App) Refuse(action string, shows ...string) {
+	self.t.Helper()
+	self.decide(action, no, shows)
+}
+
+func (self *App) decide(action string, decision string, shows []string) {
+	self.t.Helper()
+	require := func(shown func(text string) bool, all any) {
+		self.t.Helper()
+		for _, text := range shows {
+			if !shown(text) {
+				self.t.Errorf("%s asks for %s and doesn't show %q: %s", self.Name, action, text, all)
+			}
+		}
+	}
+	switch self.Name {
+	case "ur":
+		id := ""
+		for end := time.Now().Add(waitTimeout); id == ""; time.Sleep(time.Second) {
+			listed := self.Ur("approve")
+			for _, line := range strings.Split(listed, "\n") {
+				if fields := strings.Fields(line); 3 < len(fields) && fields[1] == "request" && strings.TrimSuffix(fields[2], ",") == action {
+					id = fields[0]
+				}
+			}
+			if id == "" && !time.Now().Before(end) {
+				self.t.Fatalf("ur lists no request for %s: %s", action, listed)
+			}
+		}
+		args, answer := []string{"approve", id}, self.unlocking(true)
+		if decision == no {
+			args, answer = append(args, "--deny"), typed{prompt: "[y/N] ", answer: "y"}
+		}
+		shown := self.UrAnswering([]typed{answer}, args...)
+		require(func(text string) bool { return strings.Contains(shown, text) }, shown)
+		if !strings.Contains(shown, id+": "+decision) {
+			self.t.Fatalf("ur approve %s: %s", id, shown)
+		}
+		return
+	case "browser":
+		var item Snapshot
+		self.await("a request to "+action, &request{Op: "approvals"}, func(channel Snapshot) bool {
+			for _, each := range channel.List("items") {
+				if each.Text("action") == action && each.has("decisions", decision) {
+					item = each
+					return true
+				}
+			}
+			return false
+		})
+		require(item.shows, item)
+		self.awaitApprovalKey()
+		answered := ""
+		if err := json.Unmarshal(self.must(&request{Op: "decide", Args: []any{item.Text("approval_id"), decision}}), &answered); err != nil || answered != "" {
+			self.t.Fatalf("the page's %s of %s ended with %q (%v)", decision, action, answered, err)
+		}
+		return
+	}
+
+	page := self.Open("Approvals")
+	defer page.Close()
+	key := ""
+	page.Await("a request to "+action, func(page Snapshot) bool {
+		for _, row := range page.List("rows") {
+			if row.Text("action_id") == action && row.Bool("can_decide") {
+				key = row.Text("key")
+				return true
+			}
+		}
+		return false
+	})
+	page.Act("Open", key)
+	open := func(page Snapshot) bool {
+		return page.Text("detail.key") == key && (decision == yes && page.Bool("detail.can_approve") || decision == no && page.Bool("detail.can_deny"))
+	}
+	detail := page.Await("what it asks", open)
+	require(detail.shows, detail)
+	// the system's own prompt stands beside the app (showUnlocks)
+	if !detail.Bool("detail.asks_unlock") {
+		self.awaitApprovalKey()
+	}
+	// the card may have been drawn again since
+	detail = page.Await("what it asks", open)
+	page.Act("Decide", int64(detail.Number("detail.version")), decision)
+	end := page.Await("the "+decision+" of "+action, func(page Snapshot) bool { return page.Text("outcome_id") != "" })
+	if end.Text("outcome_id") != "done" {
+		self.t.Fatalf("%s ends the %s of %s with %s", self.Name, decision, action, end)
+	}
+}
+
+// Nothing asks the person to do action.
+func (self *App) requireNoRequest(action string) {
+	self.t.Helper()
+	switch self.Name {
+	case "ur":
+		if listed := self.Ur("approve"); strings.Contains(listed, "request "+action) {
+			self.t.Fatalf("ur still asks for %s: %s", action, listed)
+		}
+	case "browser":
+		self.await("no request to "+action, &request{Op: "approvals"}, func(channel Snapshot) bool {
+			for _, item := range channel.List("items") {
+				if item.Text("action") == action {
+					return false
+				}
+			}
+			return true
+		})
+	default:
+		page := self.Open("Approvals")
+		defer page.Close()
+		page.Await("no request to "+action, func(page Snapshot) bool {
+			for _, row := range page.List("rows") {
+				if row.Text("action_id") == action {
+					return false
+				}
+			}
+			return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
+		})
+	}
+}
+
+// A person who made no key waits for none, and the app says what it takes from them.
+func (self *App) awaitApprovalKey() {
+	self.t.Helper()
+	if wait := time.Until(self.approvalKey.Add(approvalKeyWait)); 0 < wait {
+		self.t.Logf("%s waits %s for its approval key", self.Name, wait.Round(time.Second))
+		time.Sleep(wait)
+	}
+}
+
+// Shows the system's own prompt for the computer's unlock to an app that leaves it to the system, as a person's session does for
+// as long as running runs: polkit's agent on a terminal, for the app's process alone. The person answers it as they answer the
+// app's own.
+func (self *App) showUnlocks(running *process) {
+	self.t.Helper()
+	password := password(self.t)
+	registered, registers, err := os.Pipe()
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	defer registered.Close()
+	agent := exec.Command("/usr/bin/pkttyagent", "--notify-fd", "3", "--process", strconv.Itoa(running.command.Process.Pid))
+	agent.ExtraFiles = []*os.File{registers}
+	screen, err := pty.Start(agent)
+	registers.Close()
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	go func() {
+		<-running.ended
+		agent.Process.Kill()
+		screen.Close()
+		agent.Wait()
+	}()
+	go func() {
+		shown := []byte{}
+		for buffer := make([]byte, 4096); ; {
+			n, err := screen.Read(buffer)
+			shown = append(shown, buffer[:n]...)
+			if words, _, asked := bytes.Cut(shown, []byte("Password: ")); asked {
+				answer := password
+				if !self.Person(Ask{Kind: "unlock", Act: string(words)}) {
+					answer = "not " + password
+				}
+				io.WriteString(screen, answer+"\n")
+				shown = nil
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	// the agent closes its end once it is registered, or as it ends without
+	registered.SetReadDeadline(time.Now().Add(waitTimeout))
+	if _, err := io.ReadAll(registered); err != nil {
+		self.t.Fatalf("no system prompt stands beside %s: %v", self.Name, err)
+	}
+}
+
+// Whether the list at path has text.
+func (self Snapshot) has(path string, text string) bool {
+	list, _ := self.at(path).([]any)
+	for _, each := range list {
+		if each == text {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether text stands in any of the values.
+func (self Snapshot) shows(text string) bool {
+	return shownIn(map[string]any(self), text)
+}
+
+func shownIn(value any, text string) bool {
+	switch value := value.(type) {
+	case string:
+		return strings.Contains(value, text)
+	case []any:
+		for _, each := range value {
+			if shownIn(each, text) {
+				return true
+			}
+		}
+	case map[string]any:
+		for _, each := range value {
+			if shownIn(each, text) {
+				return true
+			}
+		}
+	}
+	return false
+}

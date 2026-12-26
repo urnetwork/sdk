@@ -1,0 +1,1046 @@
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_publish_name_view_controller.go -- the public names of one computer of
+// the person's (DESIGN-UI.md, BR6): the list, and the sheet that gives one of its
+// ports a name. Publish files a request on that computer, and nothing is open
+// before a person has approved it under Pending approvals: no action here approves.
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Why a computer's ports can have no public names (SidecarPublishNameSnapshot.UnavailableId).
+const (
+	// it runs a version from before this
+	SidecarPublishNameUnavailableOldDevice = "old_device"
+	// it runs no ur: a phone, a browser, or an app without the command
+	SidecarPublishNameUnavailableNone    = "none"
+	SidecarPublishNameUnavailableEnclave = "enclave"
+)
+
+// Where a name stands (SidecarPublishedName.StateId).
+const (
+	// its approval waits for the person
+	SidecarPublishNameStateAsking = "asking"
+	// approved, and its certificate is on the way
+	SidecarPublishNameStateOpening = "opening"
+	SidecarPublishNameStateOpen    = "open"
+	SidecarPublishNameStateEnded   = "ended"
+)
+
+// Why a name ended, or was never opened (SidecarPublishedName.EndedId).
+const (
+	SidecarPublishNameEndedRestarted   = "restarted"
+	SidecarPublishNameEndedTime        = "time"
+	SidecarPublishNameEndedStopped     = "stopped"
+	SidecarPublishNameEndedRefused     = "refused"
+	SidecarPublishNameEndedUnanswered  = "unanswered"
+	SidecarPublishNameEndedChanged     = "changed"
+	SidecarPublishNameEndedPortClosed  = "port_closed"
+	SidecarPublishNameEndedRules       = "rules"
+	SidecarPublishNameEndedTaken       = "taken"
+	SidecarPublishNameEndedCertificate = "certificate"
+	SidecarPublishNameEndedFailed      = "failed"
+)
+
+// Where the sheet's Publish is (SidecarPublishNameForm.StepId), "" before it.
+const (
+	SidecarPublishNameStepWorking = "working"
+	SidecarPublishNameStepFailed  = "failed"
+	// what the sheet showed is not what is true now: it shows what is
+	SidecarPublishNameStepChanged = "changed"
+)
+
+// What is wrong in the sheet (PortErrorId, NameErrorId and ErrorId of
+// SidecarPublishNameForm, and ErrorId of SidecarPublishedName).
+const (
+	// the text is no port, or no name
+	SidecarPublishNameErrorInvalid    = "invalid"
+	SidecarPublishNameErrorPortClosed = "port_closed"
+	SidecarPublishNameErrorPortOwn    = "port_own"
+	SidecarPublishNameErrorTaken      = "taken"
+	SidecarPublishNameErrorRules      = "rules"
+	SidecarPublishNameErrorLimit      = "limit"
+	// whether the computer did it isn't known
+	SidecarPublishNameErrorNotReached = "not_reached"
+	SidecarPublishNameErrorFailed     = "failed"
+)
+
+var (
+	sidecarPublishNameStates = []string{SidecarPublishNameStateAsking, SidecarPublishNameStateOpening, SidecarPublishNameStateOpen, SidecarPublishNameStateEnded}
+	sidecarPublishNameEnds   = []string{
+		SidecarPublishNameEndedRestarted, SidecarPublishNameEndedTime, SidecarPublishNameEndedStopped, SidecarPublishNameEndedRefused,
+		SidecarPublishNameEndedUnanswered, SidecarPublishNameEndedChanged, SidecarPublishNameEndedPortClosed, SidecarPublishNameEndedRules,
+		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedFailed,
+	}
+	// the nearest first
+	sidecarPublishNameAudiences = []string{
+		SidecarBridgeAudienceMembers, SidecarBridgeAudienceDevices, SidecarBridgeAudienceAccounts, SidecarBridgeAudienceInvited,
+		SidecarBridgeAudienceLink, SidecarBridgeAudiencePublic,
+	}
+)
+
+type sidecarPublishNameSettings struct {
+	// between two reads of the names while one waits or is being opened, and else
+	MoveInterval time.Duration
+	IdleInterval time.Duration
+	// after a read that failed: twice as long after each one more, up to the most
+	RetryMinInterval time.Duration
+	RetryMaxInterval time.Duration
+	// how long a check of what is typed waits for the next letter
+	TypeWait time.Duration
+	// how long a name may be published for, beside the longest there is
+	Durations []time.Duration
+	// what the sheet has chosen as it opens
+	Duration time.Duration
+	// the address of a name for whoever has it is left out of the snapshot (sidecar_publish_name_page.go)
+	LinkApart bool
+}
+
+func defaultSidecarPublishNameSettings() *sidecarPublishNameSettings {
+	return &sidecarPublishNameSettings{
+		MoveInterval:     2 * time.Second,
+		IdleInterval:     10 * time.Second,
+		RetryMinInterval: 2 * time.Second,
+		RetryMaxInterval: 30 * time.Second,
+		TypeWait:         300 * time.Millisecond,
+		Durations:        []time.Duration{time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour},
+		Duration:         24 * time.Hour,
+		LinkApart:        sidecarPublishNameLinkApart,
+	}
+}
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarPublishNameViewListener interface {
+	PublishNameViewChanged()
+}
+
+// One public name of the computer. Its texts are others' words.
+type SidecarPublishedName struct {
+	Key string `json:"key"`
+	// the whole name
+	Host string `json:"host"`
+	// what opens it, for Open and Copy alone; "" unless it can be opened. Show Host
+	Url string `json:"url"`
+	// Url is the link for whoever has it, a secret: it is copied as one, and stands
+	// in no text, no log and no label. A page's script never has it: Url is "" there,
+	// and the key origin's frame copies it (sidecar_publish_name_page.go)
+	UrlSecret bool `json:"url_secret"`
+	// NewLink makes another one, also where there is none
+	CanNewLink bool  `json:"can_new_link"`
+	Port       int64 `json:"port"`
+	// the program on the port, "" for one that can't be named
+	Service string `json:"service"`
+	// a SidecarBridgeAudience* value
+	AudienceId string `json:"audience_id"`
+	// people outside the network may open it
+	Strangers bool `json:"strangers"`
+	// when it ends, unix milliseconds, 0 for not known
+	UntilMillis int64 `json:"until_millis"`
+	// a SidecarPublishNameState* and, for an ended one, a SidecarPublishNameEnded* value
+	StateId string `json:"state_id"`
+	EndedId string `json:"ended_id"`
+	// the request to review under Pending approvals, "" for none
+	ApprovalId string `json:"approval_id"`
+	CanStop    bool   `json:"can_stop"`
+	CanAgain   bool   `json:"can_again"`
+	CanForget  bool   `json:"can_forget"`
+	// it is being stopped or taken off the list, or its link is being made
+	Working bool `json:"working"`
+	// SidecarPublishNameErrorNotReached where that, or a new link, didn't come through,
+	// "" for none
+	ErrorId string `json:"error_id"`
+}
+
+type SidecarPublishedNameList struct {
+	exportedList[*SidecarPublishedName]
+}
+
+// The sheet that gives a port a name.
+type SidecarPublishNameForm struct {
+	// as typed; a fact where PortFixed
+	PortText    string `json:"port_text"`
+	PortFixed   bool   `json:"port_fixed"`
+	PortErrorId string `json:"port_error_id"`
+	// the program on the port, untrusted; "" for one that can't be named
+	Service string `json:"service"`
+	// as typed, or as the computer proposes it
+	Name string `json:"name"`
+	// the whole name as it will be, "" until that is known
+	Host        string `json:"host"`
+	NameErrorId string `json:"name_error_id"`
+	// the SidecarBridgeAudience* values that the network's rules allow, the nearest first
+	AudienceIds     *StringList `json:"audience_ids"`
+	AudienceId      string      `json:"audience_id"`
+	DurationsMillis *Int64List  `json:"durations_millis"`
+	DurationMillis  int64       `json:"duration_millis"`
+	// people outside the network may open it with this choice
+	Strangers bool `json:"strangers"`
+	// its first certificate puts NetworkHost into the public lists of certificates for good
+	ShowsNetwork bool   `json:"shows_network"`
+	NetworkHost  string `json:"network_host"`
+	// the computer is asked about what was typed
+	Reading    bool `json:"reading"`
+	CanPublish bool `json:"can_publish"`
+	// names all that the sheet shows, for Publish
+	Digest string `json:"digest"`
+	// a SidecarPublishNameStep* value and, for a failed one, a SidecarPublishNameError* value
+	StepId  string `json:"step_id"`
+	ErrorId string `json:"error_id"`
+}
+
+// The page as it is now.
+type SidecarPublishNameSnapshot struct {
+	Version int64             `json:"version"`
+	Read    *SidecarReadState `json:"read"`
+	// a SidecarPublishNameUnavailable* value: nothing else is shown then
+	UnavailableId string `json:"unavailable_id"`
+	// untrusted; "" for this computer, and for a name not known
+	DeviceName string `json:"device_name"`
+	// the newest first
+	Names *SidecarPublishedNameList `json:"names"`
+	// nil for no sheet
+	Form *SidecarPublishNameForm `json:"form"`
+}
+
+// The sheet in the state. Immutable.
+type sidecarPublishNameSheet struct {
+	// tells one opening of the sheet from another
+	id        int64
+	portText  string
+	portFixed bool
+	name      string
+	// the name is the person's, and not the one proposed
+	nameTyped  bool
+	audienceId string
+	// as chosen: what is offered can be shorter
+	durationMillis int64
+	// the computer's last answer, nil for none
+	choices     *sidecar.TlsNameChoices
+	portErrorId string
+	nameErrorId string
+	reading     bool
+	stepId      string
+	errorId     string
+}
+
+// The port typed, 0 for none.
+func (self *sidecarPublishNameSheet) port() int {
+	port, err := strconv.Atoi(strings.TrimSpace(self.portText))
+	if err != nil || port < 1 || 65535 < port {
+		return 0
+	}
+	return port
+}
+
+func (self *sidecarPublishNameSheet) label() string {
+	return strings.ToLower(strings.TrimSpace(self.name))
+}
+
+// Says of a problem of the computer's where it lies.
+func (self *sidecarPublishNameSheet) refuse(problem string) {
+	switch problem {
+	case "":
+	case sidecar.TlsNameProblemPort:
+		self.portErrorId = SidecarPublishNameErrorInvalid
+	case sidecar.TlsNameProblemPortClosed:
+		self.portErrorId = SidecarPublishNameErrorPortClosed
+	case sidecar.TlsNameProblemPortOwn:
+		self.portErrorId = SidecarPublishNameErrorPortOwn
+	case sidecar.TlsNameProblemName:
+		self.nameErrorId = SidecarPublishNameErrorInvalid
+	case sidecar.TlsNameProblemTaken:
+		self.nameErrorId = SidecarPublishNameErrorTaken
+	case sidecar.TlsNameProblemChanged:
+		self.stepId = SidecarPublishNameStepChanged
+	case sidecar.TlsNameProblemRules:
+		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorRules
+	case sidecar.TlsNameProblemLimit:
+		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorLimit
+	default:
+		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorFailed
+	}
+}
+
+// What was said of it before the person changed something.
+func (self *sidecarPublishNameSheet) clearErrors() {
+	self.portErrorId, self.nameErrorId, self.stepId, self.errorId = "", "", "", ""
+}
+
+// The audiences offered: one that this version doesn't know can't be shown for
+// what it is.
+func (self *sidecarPublishNameSheet) audienceIds() []string {
+	audienceIds := []string{}
+	if self.choices != nil {
+		for _, audienceId := range sidecarPublishNameAudiences {
+			if slices.Contains(self.choices.Audiences, audienceId) {
+				audienceIds = append(audienceIds, audienceId)
+			}
+		}
+	}
+	return audienceIds
+}
+
+// The one chosen, and the nearest one where that isn't offered. The sheet shows
+// which, and Publish is for what it shows.
+func (self *sidecarPublishNameSheet) audience() string {
+	audienceIds := self.audienceIds()
+	switch {
+	case slices.Contains(audienceIds, self.audienceId):
+		return self.audienceId
+	case len(audienceIds) == 0:
+		return ""
+	}
+	return audienceIds[0]
+}
+
+// How long it may be published for, the shortest first.
+func (self *sidecarPublishNameSettings) durationsMillis(sheet *sidecarPublishNameSheet) []int64 {
+	durations := []int64{}
+	if sheet.choices == nil || sheet.choices.LongestMs <= 0 {
+		return durations
+	}
+	for _, duration := range self.Durations {
+		if duration.Milliseconds() < sheet.choices.LongestMs {
+			durations = append(durations, duration.Milliseconds())
+		}
+	}
+	return append(durations, sheet.choices.LongestMs)
+}
+
+// The one chosen, or the longest offered below it.
+func (self *sidecarPublishNameSettings) durationMillis(sheet *sidecarPublishNameSheet) int64 {
+	durations := self.durationsMillis(sheet)
+	if len(durations) == 0 {
+		return 0
+	}
+	shown := durations[0]
+	for _, duration := range durations {
+		if duration <= sheet.durationMillis {
+			shown = duration
+		}
+	}
+	return shown
+}
+
+func (self *sidecarPublishNameSettings) formOf(sheet *sidecarPublishNameSheet) *SidecarPublishNameForm {
+	if sheet == nil {
+		return nil
+	}
+	form := &SidecarPublishNameForm{
+		PortText: sheet.portText, PortFixed: sheet.portFixed, PortErrorId: sheet.portErrorId,
+		Name: sheet.name, NameErrorId: sheet.nameErrorId,
+		AudienceIds: NewStringList(), AudienceId: sheet.audience(), DurationsMillis: NewInt64List(), DurationMillis: self.durationMillis(sheet),
+		Reading: sheet.reading, StepId: sheet.stepId, ErrorId: sheet.errorId,
+	}
+	form.AudienceIds.addAll(sheet.audienceIds()...)
+	form.DurationsMillis.addAll(self.durationsMillis(sheet)...)
+	form.Strangers = form.AudienceId != "" && sidecarGoAppStrangers(form.AudienceId)
+	if sheet.choices == nil {
+		return form
+	}
+	form.Service = sidecarViewLine(sheet.choices.Service)
+	form.ShowsNetwork, form.NetworkHost = sheet.choices.ShowsNetwork, sidecarViewLine(sheet.choices.NetworkHost)
+	if label := sheet.label(); label != "" && sheet.nameErrorId != SidecarPublishNameErrorInvalid && sheet.choices.HostSuffix != "" {
+		form.Host = sidecarViewLine(label + sheet.choices.HostSuffix)
+	}
+	blocked := sheet.stepId == SidecarPublishNameStepWorking || sheet.choices.Problem != "" ||
+		sheet.errorId == SidecarPublishNameErrorRules || sheet.errorId == SidecarPublishNameErrorLimit
+	form.CanPublish = !sheet.reading && !blocked && sheet.portErrorId == "" && sheet.nameErrorId == "" &&
+		sheet.choices.Port == sheet.port() && form.Host != "" && form.AudienceId != "" && 0 < form.DurationMillis
+	if form.CanPublish {
+		form.Digest = form.digest()
+	}
+	return form
+}
+
+// Names what the person sees, so that Publish is for that and nothing else.
+func (self *SidecarPublishNameForm) digest() string {
+	shown, err := json.Marshal([]any{
+		self.PortText, self.Service, self.Name, self.Host, self.AudienceId, self.DurationMillis, self.Strangers, self.ShowsNetwork, self.NetworkHost,
+	})
+	if err != nil {
+		return ""
+	}
+	digest := sha256.Sum256(shown)
+	return hex.EncodeToString(digest[:])
+}
+
+type sidecarPublishNameState struct {
+	read          sidecarRead
+	unavailableId string
+	deviceName    string
+	names         []*sidecar.TlsName
+	// by the names' keys: an act of the person's is under way, and what became of
+	// the last one. Each change is another map
+	working  map[string]bool
+	errorIds map[string]string
+	sheet    *sidecarPublishNameSheet
+}
+
+func (self *sidecarPublishNameState) name(key string) *sidecar.TlsName {
+	for _, name := range self.names {
+		if name.Key == key {
+			return name
+		}
+	}
+	return nil
+}
+
+// Whether a name is on its way to another state.
+func (self *sidecarPublishNameState) moves() bool {
+	return slices.ContainsFunc(self.names, func(name *sidecar.TlsName) bool {
+		return name.State != SidecarPublishNameStateOpen && name.State != SidecarPublishNameStateEnded
+	})
+}
+
+// Sets that nothing can be published there.
+func (self *sidecarPublishNameState) close(unavailableId string) {
+	*self = sidecarPublishNameState{read: self.read, unavailableId: unavailableId, deviceName: self.deviceName}
+}
+
+// Changes a map of the state in a copy of it. The zero value takes key out.
+func sidecarPublishNameSet[V comparable](values map[string]V, key string, value V) map[string]V {
+	next := maps.Clone(values)
+	if next == nil {
+		next = map[string]V{}
+	}
+	var zero V
+	if value == zero {
+		delete(next, key)
+	} else {
+		next[key] = value
+	}
+	return next
+}
+
+func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPublishedName {
+	shown := &SidecarPublishedName{
+		Key: name.Key, Host: sidecarViewLine(name.Host), Port: int64(name.Port), Service: sidecarViewLine(name.Service),
+		AudienceId: name.Audience, Strangers: sidecarGoAppStrangers(name.Audience), UntilMillis: max(name.UntilMs, 0), StateId: name.State,
+		Working: self.working[name.Key], ErrorId: self.errorIds[name.Key],
+	}
+	if !slices.Contains(sidecarPublishNameStates, shown.StateId) {
+		// a state of a newer ur's: it can be stopped, and isn't said to be open
+		shown.StateId = SidecarPublishNameStateOpening
+	}
+	switch shown.StateId {
+	case SidecarPublishNameStateAsking:
+		if name.ApprovalId != nil {
+			shown.ApprovalId = name.ApprovalId.String()
+		}
+	case SidecarPublishNameStateOpen:
+		address := name.Url
+		if name.Audience == SidecarBridgeAudienceLink {
+			address = name.Link
+			shown.CanNewLink = !shown.Working
+		}
+		shown.Url = sidecarPublishNameUrl(name.Host, address)
+		shown.UrlSecret = shown.Url != "" && name.Audience == SidecarBridgeAudienceLink
+	case SidecarPublishNameStateEnded:
+		shown.EndedId = name.Ended
+		if !slices.Contains(sidecarPublishNameEnds, shown.EndedId) {
+			shown.EndedId = SidecarPublishNameEndedFailed
+		}
+	}
+	ended := shown.StateId == SidecarPublishNameStateEnded
+	shown.CanStop, shown.CanAgain, shown.CanForget = !ended && !shown.Working, ended && !shown.Working, ended && !shown.Working
+	return shown
+}
+
+// address where it opens host, "" for one that would open anything else.
+func sidecarPublishNameUrl(host string, address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil || host == "" || parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() != host || sidecarViewLine(address) != address {
+		return ""
+	}
+	if port := parsed.Port(); port != "" && port != "443" {
+		return ""
+	}
+	return address
+}
+
+// Whether whoever has the address of name may open it, which makes that a secret.
+// An audience that this version doesn't know counts as such.
+func sidecarPublishNameIsLink(name *sidecar.TlsName) bool {
+	return name.Audience == SidecarBridgeAudienceLink || !slices.Contains(sidecarPublishNameAudiences, name.Audience)
+}
+
+// The address of the open name key, "" for none.
+func (self *SidecarPublishNameViewController) nameLink(key string) string {
+	if !self.checkMember() {
+		return ""
+	}
+	state := self.current()
+	for _, name := range state.names {
+		if name.Key == key {
+			return state.nameOf(name).Url
+		}
+	}
+	return ""
+}
+
+type sidecarPublishNameAnswer struct {
+	names      []*sidecar.TlsName
+	deviceName string
+}
+
+// The public names of one computer. Safe for concurrent use.
+type SidecarPublishNameViewController struct {
+	*sidecarView[sidecarPublishNameState]
+	settings *sidecarPublishNameSettings
+	// nil where nothing can be published
+	source sidecarPublishNameSource
+	reader *sidecarReader[sidecarPublishNameState, *sidecarPublishNameAnswer]
+
+	// for the view's goroutine alone
+	waits       sidecarViewAsks
+	choiceAsks  sidecarViewAsks
+	retryWait   time.Duration
+	lastSheetId int64
+	// apart, so that a stop never waits for a request
+	publishes sidecarViewSends
+	stops     sidecarViewSends
+}
+
+// The public names of the computer deviceId (SidecarBridgeDeviceRow.Key, or
+// SidecarBridgeEntryRow.DeviceId) of the person signed in to api. For another
+// computer than this one it opens a link, for which that computer or this device
+// may ask the person: open it only when they go in. Close it with the page.
+func (self *Sidecar) OpenPublishNameViewController(api *Api, deviceId string) *SidecarPublishNameViewController {
+	member := newSidecarNetworkMember(self, api)
+	source, unavailableId := newSidecarPublishNameSource(self, member, deviceId)
+	return newSidecarPublishNameViewController(self.ctx, source, unavailableId, member, defaultSidecarPublishNameSettings())
+}
+
+// The source of a computer's names, or why it has none.
+func newSidecarPublishNameSource(owner *Sidecar, member *sidecarNetworkMember, deviceId string) (sidecarPublishNameSource, string) {
+	here := owner.GetSidecarId()
+	switch {
+	case strings.HasPrefix(deviceId, sidecarBridgeEnclaveKey("")):
+		return nil, SidecarPublishNameUnavailableEnclave
+	case here == nil || here.String() != deviceId:
+		return &sidecarPublishNameThere{held: newSidecarHarnessHeldLink(SidecarHarnessDevice+":"+deviceId, func() (*sidecarHarnessCaller, error) {
+			return owner.harnessCaller(member.signedIn)
+		})}, ""
+	case member.remote == nil:
+		return nil, SidecarPublishNameUnavailableNone
+	}
+	return &sidecarPublishNameHere{remote: member.remote}, ""
+}
+
+// source is nil where unavailableId says why there is none.
+func newSidecarPublishNameViewController(
+	ctx context.Context,
+	source sidecarPublishNameSource,
+	unavailableId string,
+	member sidecarViewMember,
+	settings *sidecarPublishNameSettings,
+) *SidecarPublishNameViewController {
+	self := &SidecarPublishNameViewController{settings: settings, source: source}
+	opening := sidecarPublishNameState{unavailableId: unavailableId}
+	if unavailableId != "" {
+		opening.read.hidden = SidecarReadUnavailable
+	}
+	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), opening, sidecarViewHooks[sidecarPublishNameState]{
+		member: member,
+		left: func(state *sidecarPublishNameState) {
+			state.read.hidden = SidecarReadNotAllowed
+		},
+		start: func() {
+			if self.source == nil {
+				return
+			}
+			self.keep(self.source.follow())
+			self.source.again()
+			self.reader.ask(true)
+			self.check(0)
+		},
+	})
+	self.reader = &sidecarReader[sidecarPublishNameState, *sidecarPublishNameAnswer]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarPublishNameState) *sidecarRead { return &state.read },
+		read: func(ctx context.Context) (*sidecarPublishNameAnswer, error) {
+			return self.readNames(ctx, self.current().deviceName)
+		},
+		set: func(state *sidecarPublishNameState, answer *sidecarPublishNameAnswer) bool {
+			state.unavailableId, state.deviceName = "", answer.deviceName
+			state.names = answer.names
+			return len(state.names) == 0
+		},
+		done: self.readAgain,
+	}
+	return self
+}
+
+func (self *SidecarPublishNameViewController) AddListener(listener SidecarPublishNameViewListener) Sub {
+	return self.listen(listener.PublishNameViewChanged)
+}
+
+func (self *SidecarPublishNameViewController) GetSnapshot() *SidecarPublishNameSnapshot {
+	state, version, _ := self.since(0)
+	snapshot := &SidecarPublishNameSnapshot{
+		Version: version, Read: state.read.snapshot(), UnavailableId: state.unavailableId, DeviceName: sidecarViewLine(state.deviceName),
+		Names: &SidecarPublishedNameList{}, Form: self.settings.formOf(state.sheet),
+	}
+	for _, name := range state.names {
+		shown := state.nameOf(name)
+		if self.settings.LinkApart && shown.Url != "" && sidecarPublishNameIsLink(name) {
+			shown.Url, shown.UrlSecret = "", true
+		}
+		snapshot.Names.Add(shown)
+	}
+	return snapshot
+}
+
+func (self *SidecarPublishNameViewController) readNames(ctx context.Context, deviceName string) (*sidecarPublishNameAnswer, error) {
+	answer := &sidecar.TlsNames{}
+	if err := self.source.ask(ctx, sidecar.TlsMethodNames, func(network string) any { return &sidecar.TlsNamesParams{Network: network} }, answer); err != nil {
+		return nil, err
+	}
+	if deviceName == "" {
+		deviceName = self.source.deviceName(ctx)
+	}
+	return &sidecarPublishNameAnswer{names: sidecarPublishNamesOf(answer), deviceName: deviceName}, nil
+}
+
+func sidecarPublishNamesOf(answer *sidecar.TlsNames) []*sidecar.TlsName {
+	return slices.DeleteFunc(answer.Names, func(name *sidecar.TlsName) bool { return name == nil || name.Key == "" })
+}
+
+// Reads the names once more after a while: soon while one waits or is opened.
+func (self *SidecarPublishNameViewController) readAgain(err error) {
+	if self.unavailable(err) {
+		// it stays so until the person asks again
+		self.waits.drop()
+		return
+	}
+	state := self.current()
+	wait := self.settings.IdleInterval
+	switch {
+	case err != nil:
+		self.retryWait = min(cmp.Or(2*self.retryWait, self.settings.RetryMinInterval), self.settings.RetryMaxInterval)
+		wait = self.retryWait
+	case state.moves():
+		wait = self.settings.MoveInterval
+	}
+	if err == nil {
+		self.retryWait = 0
+	}
+	self.asking(true, func() {
+		if sheet := state.sheet; err == nil && sheet != nil && sheet.choices == nil && sheet.errorId == SidecarPublishNameErrorNotReached {
+			// the computer answers again
+			self.check(0)
+		}
+		sidecarViewAsk(self.sidecarView, &self.waits, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, sidecarViewWait(ctx, wait)
+		}, func(_ struct{}, err error) {
+			if err == nil {
+				self.reader.ask(false)
+			}
+		})
+	})
+}
+
+// Shows that the computer can publish nothing, where err says so.
+func (self *SidecarPublishNameViewController) unavailable(err error) bool {
+	var readError *sidecarReadError
+	if !errors.As(err, &readError) || readError.state != SidecarReadUnavailable {
+		return false
+	}
+	unavailableId := SidecarPublishNameUnavailableNone
+	if readError.id == SidecarPublishNameUnavailableOldDevice {
+		unavailableId = readError.id
+	}
+	self.choiceAsks.drop()
+	self.change(func(state *sidecarPublishNameState) {
+		state.close(unavailableId)
+		state.read.fail(err, time.Time{})
+	})
+	return true
+}
+
+// Reads the names again, and what the sheet shows.
+func (self *SidecarPublishNameViewController) Refresh() {
+	self.do(func() {
+		if self.source == nil || self.stopped {
+			return
+		}
+		self.source.again()
+		self.reader.ask(true)
+		self.check(0)
+	})
+}
+
+// Changes the sheet in a copy of it, unless there is none or it works.
+func (self *SidecarPublishNameViewController) edit(change func(sheet *sidecarPublishNameSheet)) bool {
+	held := self.current().sheet
+	if held == nil || held.stepId == SidecarPublishNameStepWorking {
+		return false
+	}
+	self.changeSheet(held.id, change)
+	return true
+}
+
+// Changes the sheet of an opening, where it is still open.
+func (self *SidecarPublishNameViewController) changeSheet(id int64, change func(sheet *sidecarPublishNameSheet)) {
+	self.change(func(state *sidecarPublishNameState) {
+		if state.sheet == nil || state.sheet.id != id {
+			return
+		}
+		sheet := *state.sheet
+		change(&sheet)
+		state.sheet = &sheet
+	})
+}
+
+func (self *SidecarPublishNameViewController) open(sheet *sidecarPublishNameSheet) {
+	if self.source == nil || self.current().unavailableId != "" {
+		return
+	}
+	self.lastSheetId += 1
+	sheet.id = self.lastSheetId
+	self.change(func(state *sidecarPublishNameState) { state.sheet = sheet })
+	self.check(0)
+}
+
+// Opens the sheet for a port, which the person can't change in it, or for one that
+// they type: 0.
+func (self *SidecarPublishNameViewController) OpenForm(port int64) {
+	self.do(func() {
+		sheet := &sidecarPublishNameSheet{audienceId: SidecarBridgeAudienceMembers, durationMillis: self.settings.Duration.Milliseconds()}
+		if 1 <= port && port <= 65535 {
+			sheet.portText, sheet.portFixed = strconv.FormatInt(port, 10), true
+		}
+		self.open(sheet)
+	})
+}
+
+// Opens the sheet with what an ended name had.
+func (self *SidecarPublishNameViewController) OpenAgain(key string) {
+	self.do(func() {
+		name := self.current().name(key)
+		if name == nil || name.State != SidecarPublishNameStateEnded {
+			return
+		}
+		self.open(&sidecarPublishNameSheet{
+			portText: strconv.Itoa(name.Port), name: sidecarViewLine(name.Name), nameTyped: name.Name != "", audienceId: name.Audience,
+			durationMillis: cmp.Or(max(name.ExpiresMs, 0), self.settings.Duration.Milliseconds()),
+		})
+	})
+}
+
+// Closes the sheet. A request that was filed stands in the list.
+func (self *SidecarPublishNameViewController) CloseForm() {
+	self.do(func() {
+		self.choiceAsks.drop()
+		self.change(func(state *sidecarPublishNameState) { state.sheet = nil })
+	})
+}
+
+// The port's field as it is typed.
+func (self *SidecarPublishNameViewController) SetPort(text string) {
+	self.do(func() {
+		sheet := self.current().sheet
+		if sheet == nil || sheet.portFixed || sheet.portText == text {
+			return
+		}
+		if self.edit(func(sheet *sidecarPublishNameSheet) {
+			sheet.clearErrors()
+			// another port's program, and the name proposed for it
+			sheet.portText, sheet.choices = text, nil
+			if !sheet.nameTyped {
+				sheet.name = ""
+			}
+			if sheet.port() == 0 && strings.TrimSpace(text) != "" {
+				sheet.portErrorId = SidecarPublishNameErrorInvalid
+			}
+		}) {
+			self.check(self.settings.TypeWait)
+		}
+	})
+}
+
+// The name's field as it is typed.
+func (self *SidecarPublishNameViewController) SetName(text string) {
+	self.do(func() {
+		if sheet := self.current().sheet; sheet == nil || sheet.name == text {
+			return
+		}
+		if self.edit(func(sheet *sidecarPublishNameSheet) {
+			portErrorId := sheet.portErrorId
+			sheet.clearErrors()
+			sheet.portErrorId, sheet.name, sheet.nameTyped = portErrorId, text, true
+		}) {
+			self.check(self.settings.TypeWait)
+		}
+	})
+}
+
+// Who may open the name, and for how long, each one of those offered.
+func (self *SidecarPublishNameViewController) SetChoice(audienceId string, durationMillis int64) {
+	self.do(func() {
+		sheet := self.current().sheet
+		if sheet == nil || !slices.Contains(sheet.audienceIds(), audienceId) || !slices.Contains(self.settings.durationsMillis(sheet), durationMillis) {
+			return
+		}
+		self.edit(func(sheet *sidecarPublishNameSheet) {
+			sheet.audienceId, sheet.durationMillis = audienceId, durationMillis
+			if sheet.stepId == SidecarPublishNameStepChanged {
+				sheet.stepId = ""
+			}
+		})
+	})
+}
+
+// Asks the computer about the port and the name in the sheet, once the person has
+// stopped typing for wait. The answer to what they typed before is dropped.
+func (self *SidecarPublishNameViewController) check(wait time.Duration) {
+	self.choiceAsks.drop()
+	sheet := self.current().sheet
+	if sheet == nil || sheet.stepId == SidecarPublishNameStepWorking {
+		return
+	}
+	id, port, name := sheet.id, sheet.port(), ""
+	if sheet.nameTyped {
+		name = sheet.label()
+	}
+	asks := port != 0 && (name != "" || !sheet.nameTyped)
+	self.changeSheet(id, func(sheet *sidecarPublishNameSheet) { sheet.reading = asks })
+	if !asks {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.choiceAsks, func(ctx context.Context) (*sidecar.TlsNameChoices, error) {
+		if 0 < wait {
+			if err := sidecarViewWait(ctx, wait); err != nil {
+				return nil, err
+			}
+		}
+		choices := &sidecar.TlsNameChoices{}
+		err := self.source.ask(ctx, sidecar.TlsMethodNameChoices, func(network string) any {
+			return &sidecar.TlsNameChoicesParams{Network: network, Port: port, Name: name}
+		}, choices)
+		if err == nil && (choices.Port != port || name != "" && choices.Name != "" && choices.Name != name) {
+			err = errSidecarPublishNameAnswer
+		}
+		return choices, err
+	}, func(choices *sidecar.TlsNameChoices, err error) {
+		if self.unavailable(err) {
+			return
+		}
+		self.changeSheet(id, func(sheet *sidecarPublishNameSheet) {
+			sheet.reading = false
+			if err != nil {
+				sheet.choices = nil
+				sheet.stepId, sheet.errorId = SidecarPublishNameStepFailed, sidecarPublishNameActErrorId(err)
+				return
+			}
+			if sheet.stepId == SidecarPublishNameStepFailed {
+				sheet.stepId, sheet.errorId = "", ""
+			}
+			sheet.portErrorId, sheet.nameErrorId, sheet.choices = "", "", choices
+			if !sheet.nameTyped {
+				sheet.name = sidecarViewLine(choices.Name)
+			}
+			sheet.refuse(choices.Problem)
+		})
+	})
+}
+
+// What an act that failed says: the computer refused it, or isn't known to have
+// taken it.
+func sidecarPublishNameActErrorId(err error) string {
+	var refusal *sidecarControlError
+	if errors.Is(err, errSidecarPublishNameRefused) || errors.As(err, &refusal) {
+		return SidecarPublishNameErrorFailed
+	}
+	return SidecarPublishNameErrorNotReached
+}
+
+// Asks the computer for the name that the sheet shows, whose Digest is digest. It
+// files the request, which a person has to approve, and the sheet closes.
+func (self *SidecarPublishNameViewController) Publish(digest string) {
+	self.do(func() {
+		sheet := self.current().sheet
+		form := self.settings.formOf(sheet)
+		if form == nil || !form.CanPublish || form.Digest != digest {
+			return
+		}
+		id := sheet.id
+		params := &sidecar.TlsNamePublishParams{
+			Port: sheet.port(), Service: sheet.choices.Service, Name: sheet.label(), Audience: form.AudienceId, ExpiresMs: form.DurationMillis,
+		}
+		self.edit(func(sheet *sidecarPublishNameSheet) {
+			sheet.clearErrors()
+			sheet.stepId = SidecarPublishNameStepWorking
+		})
+		sidecarViewSend(self.sidecarView, &self.publishes, func(ctx context.Context) (*sidecar.TlsNamePublished, error) {
+			return self.act(ctx, sidecar.TlsMethodNamePublish, func(network string) any {
+				params.Network = network
+				return params
+			})
+		}, func(answer *sidecar.TlsNamePublished, err error) {
+			if errors.Is(err, errSidecarViewLeft) || self.unavailable(err) {
+				return
+			}
+			changed := false
+			self.changeSheet(id, func(sheet *sidecarPublishNameSheet) {
+				sheet.stepId = ""
+				if err != nil {
+					sheet.stepId, sheet.errorId = SidecarPublishNameStepFailed, sidecarPublishNameActErrorId(err)
+					return
+				}
+				sheet.refuse(answer.Problem)
+				changed = sheet.stepId == SidecarPublishNameStepChanged
+			})
+			if err == nil && answer.Problem == "" {
+				self.change(func(state *sidecarPublishNameState) {
+					if state.sheet != nil && state.sheet.id == id {
+						state.sheet = nil
+					}
+				})
+				self.show(answer.Name)
+			}
+			if changed {
+				self.check(0)
+			}
+			self.reader.ask(false)
+		})
+	})
+}
+
+// One act on the names, asked once. An answer has a problem or a name.
+func (self *SidecarPublishNameViewController) act(ctx context.Context, method string, paramsOf func(network string) any) (*sidecar.TlsNamePublished, error) {
+	answer := &sidecar.TlsNamePublished{}
+	if err := self.source.ask(ctx, method, paramsOf, answer); err != nil {
+		return nil, err
+	}
+	if answer.Problem == "" && (answer.Name == nil || answer.Name.Key == "") {
+		return nil, errSidecarPublishNameAnswer
+	}
+	return answer, nil
+}
+
+// Sets a name as an act answered it, in its place or as the newest.
+func (self *SidecarPublishNameViewController) show(name *sidecar.TlsName) {
+	self.change(func(state *sidecarPublishNameState) {
+		names := slices.Clone(state.names)
+		if at := slices.IndexFunc(names, func(held *sidecar.TlsName) bool { return held.Key == name.Key }); 0 <= at {
+			names[at] = name
+		} else {
+			names = slices.Insert(names, 0, name)
+		}
+		state.names, state.read.empty = names, false
+	})
+}
+
+func (self *SidecarPublishNameViewController) drop(key string) {
+	self.change(func(state *sidecarPublishNameState) {
+		state.names = slices.DeleteFunc(slices.Clone(state.names), func(held *sidecar.TlsName) bool { return held.Key == key })
+		state.read.empty = len(state.names) == 0
+	})
+}
+
+// Ends a name at once, or takes its request back. It needs no approval.
+func (self *SidecarPublishNameViewController) StopName(key string) {
+	self.do(func() {
+		self.actOn(key, false, func(ctx context.Context, paramsOf func(network string) any) (func(), error) {
+			answer := &sidecar.TlsNamePublished{}
+			if err := self.source.ask(ctx, sidecar.TlsMethodNameStop, paramsOf, answer); err != nil {
+				return nil, err
+			}
+			if answer.Problem != "" {
+				return nil, errSidecarPublishNameRefused
+			}
+			if answer.Name == nil {
+				// one that was opened at the terminal, which leaves nothing on the list
+				return func() { self.drop(key) }, nil
+			}
+			return func() { self.show(answer.Name) }, nil
+		})
+	})
+}
+
+// Makes the link of an open name for whoever has it anew. The one before ends at
+// once, for everyone who came by it. It needs no approval.
+func (self *SidecarPublishNameViewController) NewLink(key string) {
+	self.do(func() {
+		if name := self.current().name(key); name == nil || !self.current().nameOf(name).CanNewLink {
+			return
+		}
+		self.actOn(key, false, func(ctx context.Context, paramsOf func(network string) any) (func(), error) {
+			answer, err := self.act(ctx, sidecar.TlsMethodNameLink, paramsOf)
+			if err != nil {
+				return nil, err
+			}
+			if answer.Problem != "" || answer.Name.Key != key {
+				return nil, errSidecarPublishNameRefused
+			}
+			return func() { self.show(answer.Name) }, nil
+		})
+	})
+}
+
+// Takes a name that has ended off the list.
+func (self *SidecarPublishNameViewController) ForgetName(key string) {
+	self.do(func() {
+		self.actOn(key, true, func(ctx context.Context, paramsOf func(network string) any) (func(), error) {
+			answer := &sidecar.TlsNames{}
+			if err := self.source.ask(ctx, sidecar.TlsMethodNameForget, paramsOf, answer); err != nil {
+				return nil, err
+			}
+			return func() {
+				self.change(func(state *sidecarPublishNameState) {
+					state.names = sidecarPublishNamesOf(answer)
+					state.read.empty = len(state.names) == 0
+				})
+			}, nil
+		})
+	})
+}
+
+// Does one act on a name that has ended, or hasn't. act answers what shows its answer.
+func (self *SidecarPublishNameViewController) actOn(key string, ended bool, act func(ctx context.Context, paramsOf func(network string) any) (func(), error)) {
+	state := self.current()
+	name := state.name(key)
+	if name == nil || state.working[key] || (name.State == SidecarPublishNameStateEnded) != ended {
+		return
+	}
+	self.change(func(state *sidecarPublishNameState) {
+		state.working, state.errorIds = sidecarPublishNameSet(state.working, key, true), sidecarPublishNameSet(state.errorIds, key, "")
+	})
+	sidecarViewSend(self.sidecarView, &self.stops, func(ctx context.Context) (func(), error) {
+		return act(ctx, func(network string) any { return &sidecar.TlsNameKeyParams{Network: network, Key: key} })
+	}, func(show func(), err error) {
+		if errors.Is(err, errSidecarViewLeft) || self.unavailable(err) {
+			return
+		}
+		errorId := ""
+		if err != nil {
+			// the list says whether it came through
+			errorId = SidecarPublishNameErrorNotReached
+		}
+		self.change(func(state *sidecarPublishNameState) {
+			state.working, state.errorIds = sidecarPublishNameSet(state.working, key, false), sidecarPublishNameSet(state.errorIds, key, errorId)
+		})
+		if err == nil {
+			show()
+		}
+		self.reader.ask(false)
+	})
+}

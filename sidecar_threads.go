@@ -36,7 +36,6 @@ type SidecarThreadsListener interface {
 	OnChange(reviewJson string)
 }
 
-var errSidecarThreadsUnavailable = errors.New("open threads unavailable")
 var errSidecarThreadsRequest = errors.New("invalid thread request")
 
 // The per-network cancellation releases listeners before local teardown.
