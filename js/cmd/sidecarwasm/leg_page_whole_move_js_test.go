@@ -1,10 +1,11 @@
 //go:build js && wasm && sidecar_page && sidecar_page_whole && sidecar_testhooks
 
 // The whole move of a browser's own storage to a plan's hosted store, in the program that ur.io runs for it: its settings,
-// its engines and its disk, which is the fake private file system of test/fake_opfs.mjs here, against the real evs and gkm
-// of sidecartest/enginenet. The program is ended at every barrier of the move once, as a closed tab ends it, and the next
-// one goes on from the record. Synthetic values only. Which of the two programs a start runs, and that two tabs run one
-// between them, is worker.js's (mmm's sidecar.ur.io/tests/page-programs.test.mjs).
+// its engines, its state in the browser's database, which is the fake one of test/fake_indexeddb.mjs here, and its disk,
+// which is the fake private file system of test/fake_opfs.mjs, against the real evs and gkm of sidecartest/enginenet. The
+// program is ended at every barrier of the move once, as a closed tab ends it, and the next one goes on from the record.
+// Synthetic values only. Which of the two programs a start runs, and that two tabs run one between them, is worker.js's
+// (mmm's sidecar.ur.io/tests/page-programs.test.mjs).
 
 package main
 
@@ -63,6 +64,8 @@ func newTestPageMove(t *testing.T) *testPageMove {
 	self.engines = enginenet.NewEngines(t, net, settings)
 	self.engines.OpenNetwork(self.networkId)
 	self.instance, err = net.StartInstance("browser", &sidecartest.TestInstanceArgs{
+		// the browser's own store, so that the move asks nothing of a store that a browser's can't do
+		Backend:    newIndexedDbStoreBackend(testIndexedDb(t)),
 		Foreground: sidecar.SidecarForegroundSettings{ForegroundOnly: true},
 		Settings: func() *sidecar.SidecarSettings {
 			settings := newPageSettings()
