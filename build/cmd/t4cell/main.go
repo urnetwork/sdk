@@ -7,7 +7,8 @@
 // An Android surrogate's cells build as the app's bind builds the sdk (build/Makefile's android target): the
 // sdk_mobile_bind tag, which selects the mobile files of the sdk and of the sidecar module, and the linker's
 // -checklinkname=0, which the Android network helper's linkname into net needs. Without cgo, since no NDK is needed
-// to build or run a test binary there. Every target's binary carries sidecar_testhooks too, for the search world the
+// to build or run a test binary there, and so without the local models' engine, which the bind has: it opens its library
+// through the NDK's dlopen (sidecar infer_engine_litert.go). Every target's binary carries sidecar_testhooks too, for the search world the
 // search cells run on (SearchTestWorld) and the index vectors' seam: it is a test binary, never a release leg (§22.4).
 //
 // The cells boot the app's sidecar role on a network space that discovers nothing, and enroll, take a wake and read
