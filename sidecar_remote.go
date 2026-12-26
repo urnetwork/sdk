@@ -278,6 +278,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			IncludedBytes:   storage.IncludedBytes,
 			CanMoveToHosted: storage.CanMoveToHosted,
 			MoveVersion:     storage.MoveVersion,
+			Apart:           storage.Apart,
 		}
 	}
 	return core

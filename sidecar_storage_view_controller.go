@@ -82,6 +82,8 @@ type SidecarStorageSnapshot struct {
 	Sync *SidecarStorageSync `json:"sync"`
 	// nil while this device's storage doesn't move
 	Moving *SidecarStorageMoving `json:"moving"`
+	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
+	ApartId string `json:"apart_id"`
 	// what is stored with our servers, and what the plan includes of it without credit,
 	// 0 for not known: "3.2 GB of 10 GB included"
 	HostedByteCount   int64 `json:"hosted_byte_count"`
@@ -415,6 +417,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		Part:               sidecarStoragePartOf(reading.status),
 		Sync:               sidecarStorageSyncOf(reading.status),
 		Moving:             sidecarStorageMovingOf(reading.status),
+		ApartId:            sidecarStorageApartOf(reading.status),
 		FullHolderName:     sidecarStorageFullHolder(reading.status),
 		Backup:             reading.backup,
 		CanPair:            reading.canPair,
