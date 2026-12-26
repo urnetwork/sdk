@@ -354,7 +354,13 @@ func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 // UrSigningIn, for a command that may refuse what the person asks after it.
 func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	says := func(shown string) bool {
+	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn()}, more...), append(args, "--device")...)
+}
+
+// The code that a command shows for our site, and what the person does with it there.
+func (self *App) signingIn() typed {
+	self.t.Helper()
+	return typed{prompt: "a code for our site", does: func(shown string) bool {
 		codes := urSignInPrompt.FindStringSubmatch(shown)
 		if codes == nil {
 			return false
@@ -379,6 +385,5 @@ func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err
 			self.t.Error("the page didn't take the yes")
 		}
 		return true
-	}
-	return self.ur.enter(self.t.Context(), append([]typed{{prompt: "a code for our site", does: says}}, more...), append(args, "--device")...)
+	}}
 }

@@ -10,6 +10,7 @@ import (
 // The person's agent changes their calendar only with their yes, each time (gate.txt row 25, 15-MAIL.md §23.6 to §23.9): after a
 // no nothing is there, after a yes the event is, and a removal asks again.
 func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent := app.StartBot()

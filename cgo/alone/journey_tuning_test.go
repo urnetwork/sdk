@@ -16,7 +16,9 @@ import (
 )
 
 func TestJourneyTunesAModel(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

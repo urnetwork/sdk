@@ -16,6 +16,7 @@ func (self *App) says(yes bool) {
 // "Done with this login" ends it: its address refuses mail and it lies in Trash, from which it can be put back (DESIGN-UI.md B5,
 // B6, B13; LOGIN-DONE-1 of DESIGN-THIRD-PASS.md; decisions 1102 and 1151; gate.txt rows 8, 9).
 func TestJourneyLoginsPassword(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
