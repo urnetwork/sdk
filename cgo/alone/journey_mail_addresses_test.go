@@ -12,10 +12,20 @@ import (
 func (self *App) addresses() []string {
 	self.t.Helper()
 	if self.ur != nil {
-		addresses := []string{}
-		for _, word := range strings.Fields(self.Ur("mail", "address", "ls") + self.Ur("burner", "ls")) {
+		addresses, logins := []string{}, strings.Fields(self.Ur("burner", "logins"))
+		for _, word := range strings.Fields(self.Ur("mail", "address", "ls")) {
 			if strings.Contains(word, "@") {
 				addresses = append(addresses, word)
+			}
+		}
+		for _, line := range strings.Split(self.Ur("burner", "ls"), "\n") {
+			// its state and its label, whose address its login has
+			if fields := strings.Fields(line); 1 < len(fields) && fields[0] == "live" {
+				at := slices.IndexFunc(logins, func(word string) bool { return strings.Contains(word, "@"+fields[1]+".") })
+				if at < 0 {
+					self.t.Fatalf("ur shows no address of the category %s", fields[1])
+				}
+				addresses = append(addresses, logins[at])
 			}
 		}
 		return addresses
@@ -40,7 +50,7 @@ func (self *App) requireAddress(address string, there bool) {
 }
 
 // Mail is turned on with the first address, and the person makes one more, a group and a category; what they refuse is never made
-// (DESIGN-UI.md B2, B4, B5, B9; gate.txt row 8). All of it is there after a restart.
+// (DESIGN-UI.md B2, B4, B5, B9, B16; gate.txt rows 8 and 9). What they removed stays gone, and the rest is there, after a restart.
 func TestJourneyMakesMailAddresses(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
@@ -50,6 +60,11 @@ func TestJourneyMakesMailAddresses(t *testing.T) {
 		first := app.MakeAddress("dana")
 		_, domain, _ := strings.Cut(first, "@")
 
+		second := app.MakeAddress("sam")
+		app.RemoveAddress(second, no)
+		app.requireAddress(second, true)
+		app.RemoveAddress(second, yes)
+		app.requireAddress(second, false)
 		app.RefuseCategory("tickets.example")
 		_, category := app.MakeCategory("shop.example")
 		group := app.MakeGroup("family")
@@ -106,14 +121,41 @@ func TestJourneyMakesAnAddressWhenApproved(t *testing.T) {
 	})
 }
 
+// The person removes an address of theirs (B16), and then says yes or no to it.
+func (self *App) RemoveAddress(address string, decision string) {
+	self.t.Helper()
+	if self.ur != nil {
+		answers := []typed{{prompt: "[y/N] ", answer: "y"}, self.unlocking(decision == yes)}
+		if shown, err := self.ur.enter(self.t.Context(), answers, "mail", "address", "rm", address); (err == nil) != (decision == yes) {
+			self.t.Fatalf("ur mail address rm after a %s: %v: %s", decision, err, shown)
+		}
+		return
+	}
+	page := self.Open("MailInboxEdit")
+	defer page.Close()
+	page.Act("ShowInbox", address)
+	page.Await("the inbox", func(page Snapshot) bool { return page.Text("address") == address && page.Bool("can_delete") })
+	act := self.refusing
+	if decision == yes {
+		act = func(page *View, action string, shows string, begin func(), at func(page Snapshot) string) {
+			self.t.Helper()
+			self.approving(page, action, shows, begin, at)
+		}
+	}
+	act(page, "alias_delete", address, func() { page.Act("Delete", address) }, func(page Snapshot) string {
+		if page.Bool("deleted") {
+			return "done"
+		}
+		return taskAt(page, "task")
+	})
+}
+
 // The person says no to a category: it is not made, now or later.
 func (self *App) RefuseCategory(site string) {
 	self.t.Helper()
 	before := self.addresses()
 	if self.ur != nil {
-		if shown, err := self.ur.enter(self.t.Context(), []typed{self.unlocking(false)}, "burner", "create", site); err == nil {
-			self.t.Fatalf("ur makes a category after its person's no: %s", shown)
-		}
+		self.urRefusing("alias_create", "", nil, "burner", "create", site)
 	} else {
 		page := self.Open("NewCategory")
 		defer page.Close()
@@ -135,13 +177,13 @@ func (self *App) RefuseCategory(site string) {
 func (self *App) MakeGroup(name string) string {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.UrAnswering([]typed{self.unlocking(true)}, "id", "group-create", name)
-		for _, word := range strings.Fields(shown) {
+		shown := self.urApproving("alias_create", name, []typed{{prompt: "[y/N] ", answer: "y"}}, "id", "group-create", name)
+		for _, word := range strings.Fields(self.Ur("mail", "address", "ls")) {
 			if strings.HasPrefix(word, name+"@") {
 				return word
 			}
 		}
-		self.t.Fatalf("ur makes no group: %s", shown)
+		self.t.Fatalf("ur lists no group after %s", shown)
 	}
 	page := self.Open("NewGroup")
 	defer page.Close()

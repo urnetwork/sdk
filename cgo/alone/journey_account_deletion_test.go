@@ -1,0 +1,132 @@
+//go:build sidecar_alone
+
+package alone
+
+// journey_account_deletion_test.go -- Delete my account (DESIGN-UI.md A3, D-UI-141): what the page says is lost, the no,
+// the yes, and what is left afterwards at our server and on the device. ur's person deletes the account on our site, as `ur
+// account` says, and then what the computer keeps with `ur erase`.
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestJourneyReadsWhatADeletionLosesOnCommunity(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Community, "own_devices") })
+}
+
+func TestJourneyReadsWhatADeletionLosesOnPro(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Pro, "hosted") })
+}
+
+// The page, and the person leaves it without a yes: nothing is deleted.
+func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
+	app.SignUp()
+	if plan != Community {
+		app.Pay(plan)
+	}
+	app.SetUp()
+	if app.Name == "ur" {
+		if shown := app.Ur("account"); !strings.Contains(shown, "delete the account") || !strings.Contains(shown, "https://ur.io/") {
+			t.Fatalf("ur doesn't say where the account is deleted: %s", shown)
+		}
+	} else {
+		page := app.Open("AccountDeletion")
+		shown := page.Await("what is lost", func(page Snapshot) bool { return !page.Bool("checking") })
+		if shown.Bool("check_failed") || shown.Text("storage") != storage {
+			t.Errorf("%s says %s where the storage is %s", app.Name, shown, storage)
+		}
+		page.Close()
+	}
+	if !app.isTaken() || !app.world.deleted(t, app.NetworkId).Stands {
+		t.Fatalf("%s deleted the account without a yes", app.Name)
+	}
+	app.Restart()
+	app.AwaitOnline()
+}
+
+func TestJourneyDeletesTheAccount(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.SetUp()
+		site := "gone-" + app.NetworkId[:8] + ".example"
+		app.makeCategory(site)
+		if !app.isTaken() {
+			t.Fatalf("%s doesn't sign its person in", app.Name)
+		}
+		networkId, address := app.NetworkId, app.Address
+		app.deleteAccount()
+		if app.isTaken() {
+			t.Errorf("%s signs in to the deleted account", app.Name)
+		}
+		if left := app.world.deleted(t, networkId); left.Stands || !left.Queued || len(left.Rows) != 0 || left.Devices != 0 {
+			t.Errorf("our server keeps of the deleted account: %+v", left)
+		}
+		app.requireNothingOf(networkId, address, site)
+		// another account on the same device
+		app.SignUp()
+		app.SetUp()
+		if app.NetworkId == networkId {
+			t.Fatal("the new account is the old one")
+		}
+		if app.Name == "ur" {
+			if shown := app.Ur("burner", "ls"); strings.Contains(shown, site) {
+				t.Fatalf("ur shows the deleted account's category: %s", shown)
+			}
+			return
+		}
+		home := app.openToRead("BurnerHome")
+		defer home.Close()
+		home.Await("no category", func(home Snapshot) bool {
+			return isRead(home) && home.Number("category_count") == 0 && home.Number("burned_count") == 0
+		})
+	})
+}
+
+func (self *App) makeCategory(site string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "burner", "create", site)
+		return
+	}
+	page := self.Open("NewCategory")
+	defer page.Close()
+	page.Act("EditSite", site)
+	page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
+	page.Act("Create")
+	page.Await("the category", func(page Snapshot) bool { return page.Text("created.label") != "" })
+}
+
+// The device's files hold nothing that names the account or what its person had: no path with its network, and no text with
+// its address or its site. app.log is these tests' record of what the app printed.
+func (self *App) requireNothingOf(networkId string, words ...string) {
+	self.t.Helper()
+	err := filepath.WalkDir(self.directory, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || path == self.logPath() {
+			return nil
+		}
+		name := strings.TrimPrefix(path, self.directory)
+		if strings.Contains(name, networkId) {
+			self.t.Errorf("%s keeps %s of the deleted account", self.Name, name)
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		for _, word := range words {
+			if bytes.Contains(content, []byte(word)) {
+				self.t.Errorf("%s keeps %q of the deleted account in %s", self.Name, word, name)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+}

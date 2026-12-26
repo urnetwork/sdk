@@ -111,19 +111,15 @@ func (self *App) Rotate(label string, address string) string {
 	return rotated.Text("address_rotation.address")
 }
 
-// The person burns the category (B5).
+// The person burns the category (B5): their own tap, which the app asks once more itself, is the yes.
 func (self *App) Burn(label string, address string) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, self.unlocking(true)}, "burner", "burn", address)
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "burner", "burn", address)
 		return
 	}
 	page := self.openCategory(label)
 	defer page.Close()
-	self.approving(page, "alias_delete", address, func() { page.Act("Burn", label) }, func(page Snapshot) string {
-		if page.Text("state") == "burned" {
-			return "done"
-		}
-		return taskAt(page, "task")
-	})
+	page.Act("Burn", label)
+	page.Await("the end of the category", func(page Snapshot) bool { return page.Text("state") == "burned" })
 }

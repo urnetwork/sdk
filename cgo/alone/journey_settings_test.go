@@ -1,0 +1,380 @@
+//go:build sidecar_alone
+
+package alone
+
+// journey_settings_test.go -- Account and its Settings (DESIGN-UI.md A1): one setting of each group is changed, and is still
+// so after a restart and after a crash, and every row that the app lists opens.
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// change sets the setting, after a no where the app asks about it, and holds fails while it isn't so.
+func journeySetting(t *testing.T, change func(t *testing.T, app *App), holds func(t *testing.T, app *App)) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.SetUp()
+		change(t, app)
+		holds(t, app)
+		app.Restart()
+		app.AwaitOnline()
+		holds(t, app)
+		app.Crash()
+		app.AwaitOnline()
+		holds(t, app)
+	})
+}
+
+func (self *App) openToRead(name string, args ...any) *View {
+	self.t.Helper()
+	page := self.Open(name, args...)
+	page.Await(name+" to be read", isRead)
+	return page
+}
+
+func isRead(page Snapshot) bool {
+	return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
+}
+
+// The person's own yes to a disclosure, on the page Disclosures or with ur's words.
+func (self *App) acknowledge(id string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.UrAnswering([]typed{{prompt: "Not now: ", answer: "I understand"}}, "disclosures", "ack", id)
+		return
+	}
+	page := self.openToRead("Disclosures", "en")
+	defer page.Close()
+	page.Act("OpenDisclosure", id)
+	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
+	page.Act("Acknowledge", int64(detail.Number("detail.version")))
+	page.Await("the person's yes", func(page Snapshot) bool { return 0 < page.Number("detail.acknowledged_at_millis") })
+}
+
+// Approvals: Automatic approvals.
+func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			app.acknowledge("approvals:auto")
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "approvals", "mode", "auto")
+			if shown := app.Ur("approvals"); !strings.Contains(shown, "Stored approval preference  ask") {
+				t.Fatalf("ur changed the approvals on a no: %s", shown)
+			}
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "approvals", "mode", "auto")
+			return
+		}
+		page := app.openToRead("AutoApprovals")
+		defer page.Close()
+		ask := func() Snapshot {
+			page.Act("SetMode", "auto")
+			return page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.Bool("review.can_save") })
+		}
+		ask()
+		page.Act("CancelReview")
+		if shown := page.Await("no review", func(page Snapshot) bool { return page.Number("review.version") == 0 && !page.Bool("saving") }); shown.Text("mode_id") != "ask" {
+			t.Fatalf("%s changed the approvals on a no: %s", app.Name, shown)
+		}
+		page.Act("Save", int64(ask().Number("review.version")))
+		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" && !page.Bool("saving") })
+	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			if shown := app.Ur("approvals"); !strings.Contains(shown, "Stored approval preference  auto") {
+				t.Fatalf("ur lost the approvals' setting: %s", shown)
+			}
+			return
+		}
+		page := app.openToRead("AutoApprovals")
+		defer page.Close()
+		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" })
+	})
+}
+
+// Privacy: a disclosure of the group "For you", which is the network's policy and not of any company.
+func TestJourneyKeepsADisclosure(t *testing.T) {
+	const id = "approvals:auto"
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			if shown, err := app.ur.enter(t.Context(), []typed{{prompt: "Not now: ", answer: "not now"}}, "disclosures", "ack", id); err == nil {
+				t.Fatalf("ur took another answer for the person's: %s", shown)
+			}
+		} else {
+			page := app.openToRead("Disclosures", "en")
+			page.Act("OpenDisclosure", id)
+			page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
+			page.Act("CloseDetail")
+			page.Close()
+		}
+		if app.hasAcknowledged(id) {
+			t.Fatalf("%s took %s as understood without the person's yes", app.Name, id)
+		}
+		app.acknowledge(id)
+	}, func(t *testing.T, app *App) {
+		if !app.hasAcknowledged(id) {
+			t.Fatalf("%s lost the person's yes to %s", app.Name, id)
+		}
+	})
+}
+
+func (self *App) hasAcknowledged(id string) bool {
+	self.t.Helper()
+	if self.ur != nil {
+		for _, line := range strings.Split(self.Ur("disclosures"), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), id) {
+				return strings.Contains(line, "  acknowledged")
+			}
+		}
+		self.t.Fatalf("ur lists no %s", id)
+	}
+	page := self.openToRead("Disclosures", "en")
+	defer page.Close()
+	page.Act("OpenDisclosure", id)
+	detail := page.Await(id, func(page Snapshot) bool { return page.Text("detail.key") != "" })
+	return 0 < detail.Number("detail.acknowledged_at_millis")
+}
+
+// Agents: what an agent does while another is at work, and the instructions that all of them read.
+func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			t.Fatal("ur has no command for Agents: what to do while busy, the minutes, the first pass and the digest")
+		}
+		page := app.openToRead("AgentSettings")
+		defer page.Close()
+		was := page.Await("the settings to be the person's to change", func(page Snapshot) bool { return page.Bool("can_change") }).Text("when_busy")
+		saved := func(what string, is func(page Snapshot) bool) {
+			page.Await(what, func(page Snapshot) bool { return is(page) && !page.Bool("is_saving") && page.Text("error_id") == "" })
+		}
+		page.Act("SetWhenBusy", "queue")
+		saved("queue", func(page Snapshot) bool { return page.Text("when_busy") == "queue" })
+		page.Act("Undo")
+		saved("the setting from before", func(page Snapshot) bool { return page.Text("when_busy") == was })
+		page.Act("SetWhenBusy", "queue")
+		saved("queue again", func(page Snapshot) bool { return page.Text("when_busy") == "queue" })
+		page.Act("SetDefaultMinutes", int64(45))
+		saved("45 minutes", func(page Snapshot) bool { return page.Number("default_minutes") == 45 })
+		page.Act("SetDigest", true, 3, 7, 30)
+		saved("the digest", func(page Snapshot) bool { return page.Bool("digest_on") })
+	}, func(t *testing.T, app *App) {
+		page := app.openToRead("AgentSettings")
+		defer page.Close()
+		page.Await("the settings that the person made", func(page Snapshot) bool {
+			return page.Text("when_busy") == "queue" && page.Number("default_minutes") == 45 && page.Bool("digest_on") &&
+				page.Number("digest_day") == 3 && page.Number("digest_hour") == 7 && page.Number("digest_minute") == 30
+		})
+	})
+}
+
+const instructions = "Answer in short sentences and name the file that you changed."
+
+func TestJourneyKeepsTheAgentsInstructions(t *testing.T) {
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			// the person's editor writes the line that they typed
+			editor := filepath.Join(app.directory, "editor")
+			if err := os.WriteFile(editor, []byte("#!/bin/sh\nprintf '%s' '"+instructions+"' > \"$1\"\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			app.ur.environment = append(app.ur.environment, "EDITOR="+editor)
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "harness", "instructions", "edit")
+			if shown := app.UrAnswering(nil, "harness", "instructions", "show"); strings.Contains(shown, instructions) {
+				t.Fatalf("ur kept the instructions on a no: %s", shown)
+			}
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "harness", "instructions", "edit")
+			return
+		}
+		page := app.openToRead("AgentInstructions")
+		defer page.Close()
+		page.Act("SetDraft", instructions)
+		page.Await("Save", func(page Snapshot) bool { return page.Bool("instructions.can_save") })
+		page.Act("DiscardDraft")
+		page.Await("no draft", func(page Snapshot) bool { return !page.Bool("instructions.has_draft") })
+		page.Act("SetDraft", instructions)
+		draft := page.Await("Save", func(page Snapshot) bool { return page.Bool("instructions.can_save") })
+		page.Act("Save", draft.Text("instructions.revision"))
+		page.Await("the instructions", func(page Snapshot) bool {
+			return page.Text("instructions.text") == instructions && !page.Bool("is_saving")
+		})
+	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			if shown := app.UrAnswering(nil, "harness", "instructions", "show"); !strings.Contains(shown, instructions) {
+				t.Fatalf("ur lost the instructions: %s", shown)
+			}
+			return
+		}
+		page := app.openToRead("AgentInstructions")
+		defer page.Close()
+		page.Await("the instructions", func(page Snapshot) bool { return page.Text("instructions.text") == instructions })
+	})
+}
+
+// Agents: Memory, turned off.
+func TestJourneyKeepsMemoryOff(t *testing.T) {
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "memory", "on")
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "memory", "off")
+			if shown := app.Ur("memory", "ls"); strings.Contains(shown, "memory is off") {
+				t.Fatalf("ur turned the memory off on a no: %s", shown)
+			}
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "memory", "off")
+			return
+		}
+		page := app.openToRead("Memory")
+		defer page.Close()
+		page.Act("SetEnabled", true)
+		page.Await("the memory", func(page Snapshot) bool { return page.Bool("enabled") && page.Text("act") == "" })
+		page.Act("SetEnabled", false)
+		page.Await("no memory", func(page Snapshot) bool { return !page.Bool("enabled") && page.Text("act") == "" })
+	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			if shown := app.Ur("memory", "ls"); !strings.Contains(shown, "memory is off") {
+				t.Fatalf("ur turned the memory on by itself: %s", shown)
+			}
+			return
+		}
+		page := app.openToRead("Memory")
+		defer page.Close()
+		page.Await("no memory", func(page Snapshot) bool { return !page.Bool("enabled") })
+	})
+}
+
+// Devices and services: Recovery code. The one change of the group that a single device can make: a new code, which the old
+// one gives way to, and a no before it that leaves the code as it is.
+func TestJourneyMakesANewRecoveryCode(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		first := app.SetUp()
+		var second []string
+		if app.Name == "ur" {
+			if shown, _ := app.ur.enter(t.Context(), []typed{{prompt: "rotate the recovery code?", answer: "n"}}, "keychain", "recovery-rotate"); strings.Contains(shown, "keep it apart from this device") {
+				t.Fatal("ur made a new code on a no")
+			}
+			second = app.ur.setUp(t)
+		} else {
+			page := app.Open("SetUp")
+			page.Await("the code that is on", func(page Snapshot) bool { return page.Text("code_id") == "on" })
+			page.Act("CreateCode")
+			page.Await("the words", func(page Snapshot) bool { return page.Text("state_id") == "words" })
+			page.Read("Words", &second)
+			page.Act("WroteDown")
+			page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Text("code_id") == "on" })
+			page.Close()
+		}
+		if len(second) != 12 || strings.Join(first, " ") == strings.Join(second, " ") {
+			t.Fatalf("%s makes no new code: %d words", app.Name, len(second))
+		}
+		app.Restart()
+		app.AwaitOnline()
+		app.requireNowhere(first)
+		app.requireNowhere(second)
+	})
+}
+
+// The pages behind the rows of A1. A row that isn't here has none that this harness can open, and fails.
+var settingsPages = map[string]string{"pending_approvals": "Approvals", "automatic_approvals": "AutoApprovals", "lasting_approvals": "StandingApprovals",
+	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
+	"connected_services": "Connections", "calendars": "calendar", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
+
+// Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
+var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
+	"model_providers": {"models"}, "privacy": {"redactions"}, "disclosures": {"disclosures"}, "other_devices": {"devices"},
+	"connected_services": {"connections", "ls"}, "calendars": {"calendar", "link", "ls"}, "agents": {"harness", "instructions", "show"}, "models": {"models"}, "memory": {"memory", "ls"},
+	"default_mentor": {"models", "settings"}}
+
+var accountPages = map[string]string{"compute_balance": "ComputeSpend", "team": "Team", "bridge": "Bridge", "connected_apps": "ConnectedApps", "plans": "PersonalPlans",
+	"storage": "Storage"}
+
+func TestJourneyOpensEverySetting(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.SetUp()
+		if app.Name == "ur" {
+			for row, command := range settingsCommands {
+				if shown, err := app.ur.enter(t.Context(), nil, command...); err != nil {
+					t.Errorf("ur doesn't open %s with ur %s: %v: %s", row, strings.Join(command, " "), err, shown)
+				}
+			}
+			return
+		}
+		rows := []string{}
+		if app.Name == "browser" {
+			// ur.io lists the rows itself (app/settings), the same that the other apps have
+			for row := range settingsPages {
+				rows = append(rows, row)
+			}
+		} else {
+			shell := app.await("the rows of Settings", &request{Op: "read", On: "shell"}, func(shell Snapshot) bool { return 0 < len(shell.List("settings_rows")) })
+			groups := map[string]bool{"approvals": true, "privacy": true, "devices": true, "agents": true}
+			for _, row := range shell.List("settings_rows") {
+				if groups[row.Text("group_id")] {
+					rows = append(rows, row.Text("id"))
+					if !row.Bool("enabled") {
+						t.Errorf("%s has %s closed: %s", app.Name, row.Text("id"), row.Text("reason_id"))
+					}
+				}
+			}
+			if len(rows) != len(settingsPages) {
+				t.Errorf("%s lists %v", app.Name, rows)
+			}
+		}
+		app.openRows(rows, settingsPages)
+	})
+}
+
+// A1's own list, above Settings.
+func TestJourneyOpensEveryAccountRow(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.SetUp()
+		if app.Name == "ur" {
+			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"admin", "team"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
+				if shown, err := app.ur.enter(t.Context(), nil, command...); err != nil {
+					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
+				}
+			}
+			return
+		}
+		rows := []string{}
+		list := app.Open("SidecarAccountRows", app.Name)
+		for _, row := range list.Await("Account's rows", func(list Snapshot) bool { return 6 <= len(list.List("rows")) }).List("rows") {
+			// Account and Leaderboard are the apps' own screens
+			if accountPages[row.Text("id")] != "" {
+				rows = append(rows, row.Text("id"))
+			}
+		}
+		list.Close()
+		if len(rows) != len(accountPages) {
+			t.Errorf("%s lists %v", app.Name, rows)
+		}
+		app.openRows(rows, accountPages)
+	})
+}
+
+func (self *App) openRows(rows []string, pages map[string]string) {
+	self.t.Helper()
+	for _, row := range rows {
+		switch name := pages[row]; name {
+		case "":
+			self.t.Errorf("%s lists %s, which opens no page here", self.Name, row)
+		case "calendar":
+			self.must(&request{Op: "act", On: "calendar", Name: "Links"})
+		case "Privacy":
+			page := self.Open(name)
+			page.Await(name, func(page Snapshot) bool {
+				return !page.Bool("Loading") && !page.Bool("ListUnavailable") && !page.Bool("SavedUnavailable")
+			})
+			page.Close()
+		case "SetUp":
+			page := self.Open(name)
+			page.Await(name, func(page Snapshot) bool { return page.Text("code_id") == "on" })
+			page.Close()
+		case "Disclosures":
+			self.openToRead(name, "en").Close()
+		default:
+			self.openToRead(name).Close()
+		}
+	}
+}

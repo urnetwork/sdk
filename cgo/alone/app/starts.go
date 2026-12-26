@@ -80,6 +80,9 @@ func (self *app) open() error {
 	if err := os.MkdirAll(files, 0o700); err != nil {
 		return err
 	}
+	if err := self.openLogs(); err != nil {
+		return err
+	}
 	manager := sdk.NewNetworkSpaceManager(files)
 	if self.start.sealed {
 		vault, err := newVault(filepath.Join(self.config.Directory, "keys"))

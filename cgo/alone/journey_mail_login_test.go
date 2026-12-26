@@ -73,7 +73,7 @@ func (self *App) NewLoginPassword(label string) string {
 	return password
 }
 
-// "Done with this login": what it will do shows first, then the person's unlock, then their yes to the end of the address.
+// "Done with this login": what it will do shows first, and the person's unlock is their yes to all of it.
 func (self *App) EndLogin(label string, address string) {
 	self.t.Helper()
 	if self.ur != nil {
@@ -90,28 +90,19 @@ func (self *App) EndLogin(label string, address string) {
 	if self.Name == "windows" || self.Name == "linux" {
 		defer self.showUnlock()()
 	}
-	tap := func() {
-		self.t.Helper()
-		shown := page.Await("what the end will do", func(page Snapshot) bool { return page.Bool("end.can_end") && page.shows(address) })
-		page.Act("EndLogin", login.Text("key"), int64(shown.Number("end.version")))
-		shown = page.Await("the unlock or the end", func(page Snapshot) bool {
-			return page.Number("unlock.number") != 0 || page.Text("end.task.state") != "" && page.Text("end.task.state") != "running"
-		})
-		if shown.Number("unlock.number") != 0 {
-			self.answerUnlock(page, login.Text("name"), shown)
-		}
-	}
-	tap()
-	shown := page.Await("the end, or its wait for the person", func(page Snapshot) bool {
-		return page.Text("end.delete") == "done" || page.Text("end.task.state") == "waiting"
+	shown := page.Await("what the end will do", func(page Snapshot) bool { return page.Bool("end.can_end") && page.shows(address) })
+	page.Act("EndLogin", login.Text("key"), int64(shown.Number("end.version")))
+	shown = page.Await("the unlock or the end", func(page Snapshot) bool {
+		return page.Number("unlock.number") != 0 || page.Text("end.task.state") != "" && page.Text("end.task.state") != "running"
 	})
-	if shown.Text("end.delete") != "done" {
-		self.Approve("alias_delete", address)
-		tap()
-		shown = page.Await("the end", func(page Snapshot) bool { return page.Text("end.delete") == "done" })
+	if shown.Number("unlock.number") != 0 {
+		self.answerUnlock(page, login.Text("name"), shown)
 	}
-	if shown.Text("end.burn") != "done" {
-		self.t.Fatalf("%s moves the login to Trash and doesn't burn its address: %s", self.Name, shown)
+	shown = page.Await("the end", func(page Snapshot) bool {
+		return page.Text("end.delete") == "done" || page.Text("end.delete") == "failed"
+	})
+	if shown.Text("end.delete") != "done" || shown.Text("end.burn") != "done" {
+		self.t.Fatalf("%s doesn't end the login: %s", self.Name, shown)
 	}
 }
 
