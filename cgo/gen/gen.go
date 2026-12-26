@@ -541,9 +541,10 @@ var skipFuncs = map[string]string{
 	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
 	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
 	// a phone's own presence key, see skipTypes
-	"NewSidecarPresenceKeyAnswer":  "a phone's own presence key (gomobile only)",
-	"NewSidecarPresenceKeySigners": "a phone's own presence key (gomobile only)",
-	"PresenceAndroidOrigins":       "the Android app's signing certificates (gomobile only)",
+	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
+	"NewSidecarPresenceKeySigners":             "a phone's own presence key (gomobile only)",
+	"NewSidecarPresenceKeySignersWithPasskeys": "a phone's own presence key or its passkey (gomobile only)",
+	"PresenceAndroidOrigins":                   "the Android app's signing certificates (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",
