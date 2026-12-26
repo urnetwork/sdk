@@ -261,6 +261,19 @@ async function enterWords(view, purpose, words) {
   return true;
 }
 
+// The key origin's own sheet that takes what reaches a calendar (settings/AddCalendar.jsx, Typed): "" once it is sent.
+async function enterCalendar(view, address, username, password) {
+  await page.evaluate((view) => { window.sheet = window.member.enterCalendar({view, language: "en", theme: "dark"}); }, view);
+  const entry = await frame();
+  for (const [name, text] of [["Server", address], ["Username", username], ["App password", password]]) {
+    await entry.getByRole("textbox", {name, exact: true}).fill(text);
+  }
+  await entry.getByRole("button", {name: "Continue", exact: true}).click();
+  const {sheet: end} = await page.evaluate(() => window.sheet);
+  if (end?.outcome !== "sent") throw new Error("the sheet ended with " + end?.outcome);
+  return null;
+}
+
 // The site's own sign-in with a credential, and what stood under the one before is gone.
 async function enter(credential) {
   await page.evaluate((credential) => { window.member?.close(); localStorage.setItem("by_jwt", credential); }, credential);
@@ -343,6 +356,7 @@ const operations = {
     if (accountViews.has(view)) return account.act(view, accountViews.get(view), camel(name), args);
     const controller = views.get(view);
     if (controller === "setUp" && inSheet[name]) return inSheet[name](view);
+    if (controller === "calendars" && name === "EnterCalendar") return enterCalendar(view, ...args);
     // a []byte is base64 in a request
     if (entries[name] && ["waiting", "storageRestore"].includes(controller)) {
       return enterWords(view, entries[name], name === "EnterCode" ? Buffer.from(args[0], "base64").toString() : args[0]);

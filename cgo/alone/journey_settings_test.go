@@ -40,6 +40,22 @@ func isRead(page Snapshot) bool {
 	return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
 }
 
+// A tap on the disclosure's row.
+func (self *View) openDisclosure(id string) {
+	self.app.t.Helper()
+	for {
+		page := self.Await("the disclosure "+id, func(page Snapshot) bool {
+			return page.Row("rows", "key", "person/"+id) != nil || page.Bool("list.has_older") && page.Text("list.older") != "loading"
+		})
+		if page.Row("rows", "key", "person/"+id) != nil {
+			self.Act("Open", "person/"+id)
+			return
+		}
+		self.Act("LoadOlder")
+		self.Await("more of them", func(next Snapshot) bool { return next.Number("version") != page.Number("version") })
+	}
+}
+
 // The person's own yes to a disclosure, on the page Disclosures or with ur's words.
 func (self *App) acknowledge(id string) {
 	self.t.Helper()
@@ -49,7 +65,7 @@ func (self *App) acknowledge(id string) {
 	}
 	page := self.openToRead("Disclosures", "en")
 	defer page.Close()
-	page.Act("OpenDisclosure", id)
+	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 	page.Act("Acknowledge", int64(detail.Number("detail.version")))
 	page.Await("the person's yes", func(page Snapshot) bool { return 0 < page.Number("detail.acknowledged_at_millis") })
@@ -105,7 +121,7 @@ func TestJourneyKeepsADisclosure(t *testing.T) {
 			}
 		} else {
 			page := app.openToRead("Disclosures", "en")
-			page.Act("OpenDisclosure", id)
+			page.openDisclosure(id)
 			page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 			page.Act("CloseDetail")
 			page.Close()
@@ -133,7 +149,7 @@ func (self *App) hasAcknowledged(id string) bool {
 	}
 	page := self.openToRead("Disclosures", "en")
 	defer page.Close()
-	page.Act("OpenDisclosure", id)
+	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Text("detail.key") != "" })
 	return 0 < detail.Number("detail.acknowledged_at_millis")
 }
