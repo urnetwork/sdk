@@ -248,6 +248,14 @@ func sidecarStorageApartOf(status *SidecarStorageStatus) string {
 	return ""
 }
 
+// The changes made here that aren't in the storage, 0 while the status isn't known.
+func sidecarStorageConflictCountOf(status *SidecarStorageStatus) int64 {
+	if status == nil {
+		return 0
+	}
+	return status.ConflictCount
+}
+
 // The holder's connection is lost. While this device changes over to that store it has none yet, which is no loss.
 func (self *SidecarStorageStatus) holderAway() bool {
 	return !self.HolderReachable && !self.Switching

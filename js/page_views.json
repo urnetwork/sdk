@@ -368,7 +368,7 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
@@ -381,6 +381,12 @@
       "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
       "stopDeletion", "delete"
     ]
+  },
+  "storageConflicts": {
+    "unversioned": ["refresh", "compareConflict", "settleConflict", "clearConflictDone"],
+    "left_out": {
+      "saveVersions": "a page has no folder to write into: it shows a text, and a kept copy is a file that opens"
+    }
   },
   "storageMove": {
     "unversioned": [

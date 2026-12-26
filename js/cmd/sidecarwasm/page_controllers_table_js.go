@@ -167,6 +167,8 @@ func (self pageControllerListener) SkillsChanged() { self() }
 
 func (self pageControllerListener) StandingApprovalsChanged() { self() }
 
+func (self pageControllerListener) StorageConflictsChanged() { self() }
+
 func (self pageControllerListener) StorageMoveViewChanged() { self() }
 
 func (self pageControllerListener) StorageRestoreViewChanged() { self() }
@@ -5445,6 +5447,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"makeRepository", pageControllerParams{{"name", pageControllerArgText}, {"for_team", pageControllerArgBool}}},
 			{"refresh", nil},
 			{"saveCap", pageControllerParams{{"part_id", pageControllerArgText}, {"byte_count", pageControllerArgInteger}}},
+			{"setRepositoryKeptOffline", pageControllerParams{{"key", pageControllerArgText}, {"keep", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageViewController(nil)
@@ -5473,6 +5476,45 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "saveCap":
 						controller.SaveCap(args.text("part_id"), args.integer("byte_count"))
+					case "setRepositoryKeptOffline":
+						controller.SetRepositoryKeptOffline(args.text("key"), args.bool("keep"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "storageConflicts",
+		params: nil,
+		actions: pageControllerActions{
+			{"clearConflictDone", nil},
+			{"compareConflict", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"settleConflict", pageControllerParams{{"key", pageControllerArgText}, {"version_key", pageControllerArgText}, {"take_id", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenStorageConflictsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "clearConflictDone":
+						controller.ClearConflictDone()
+					case "compareConflict":
+						controller.CompareConflict(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "settleConflict":
+						controller.SettleConflict(args.text("key"), args.text("version_key"), args.text("take_id"))
 					}
 					return nil, nil
 				},

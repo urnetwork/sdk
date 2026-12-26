@@ -11515,6 +11515,7 @@
       "choice.freed_byte_count",
       "choice.shared_byte_count",
       "choice.kept_byte_count",
+      "choice.unsent_count",
       "choice.stay_ids",
       "choice.when_id",
       "choice.confirm_name",
@@ -18144,6 +18145,18 @@
             "kind": "integer"
           }
         ]
+      },
+      "setRepositoryKeptOffline": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "keep",
+            "kind": "bool"
+          }
+        ]
       }
     },
     "fields": [
@@ -18184,6 +18197,8 @@
       "moving.state_id",
       "moving.holder_name",
       "apart_id",
+      "conflict_count",
+      "not_open_id",
       "hosted_byte_count",
       "included_byte_count",
       "can_move_to_hosted",
@@ -18230,6 +18245,8 @@
       "repositories.rows.made_at_millis",
       "repositories.rows.unfinished",
       "repositories.rows.device_name",
+      "repositories.rows.can_keep_offline",
+      "repositories.rows.keeps_offline",
       "repositories.can_make",
       "repositories.has_team",
       "repositories.making",
@@ -18247,7 +18264,95 @@
       "repositories.answer.repository.access_id",
       "repositories.answer.repository.made_at_millis",
       "repositories.answer.repository.unfinished",
-      "repositories.answer.repository.device_name"
+      "repositories.answer.repository.device_name",
+      "repositories.answer.repository.can_keep_offline",
+      "repositories.answer.repository.keeps_offline"
+    ]
+  },
+  "storageConflicts": {
+    "params": [],
+    "actions": {
+      "clearConflictDone": {
+        "params": []
+      },
+      "compareConflict": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "settleConflict": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "version_key",
+            "kind": "text"
+          },
+          {
+            "name": "take_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "rows",
+      "rows.key",
+      "rows.version_key",
+      "rows.name",
+      "rows.folder_path",
+      "rows.reason_id",
+      "rows.mine",
+      "rows.mine.here",
+      "rows.mine.device_name",
+      "rows.mine.at_millis",
+      "rows.mine.byte_count",
+      "rows.mine.removed",
+      "rows.mine.by_agent",
+      "rows.mine.text_state_id",
+      "rows.mine.text",
+      "rows.theirs",
+      "rows.theirs.here",
+      "rows.theirs.device_name",
+      "rows.theirs.at_millis",
+      "rows.theirs.byte_count",
+      "rows.theirs.removed",
+      "rows.theirs.by_agent",
+      "rows.theirs.text_state_id",
+      "rows.theirs.text",
+      "rows.theirs_offline",
+      "rows.keeps_no_old_versions",
+      "rows.can_take_mine",
+      "rows.can_take_theirs",
+      "rows.can_take_both",
+      "rows.can_delete",
+      "rows.can_save",
+      "rows.taking_id",
+      "rows.saving",
+      "rows.error_id",
+      "rows.saved_paths",
+      "done",
+      "done.name",
+      "done.taken_id",
+      "done.copy_name",
+      "done.waits"
     ]
   },
   "storageMove": {

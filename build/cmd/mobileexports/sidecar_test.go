@@ -165,6 +165,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarSkillGetViewController",
 	"SidecarSkillImportViewController",
 	"SidecarSkillsViewController",
+	"SidecarStorageConflictsViewController",
 	"SidecarStorageMoveViewController",
 	"SidecarStoragePairingViewController",
 	"SidecarStorageViewController",

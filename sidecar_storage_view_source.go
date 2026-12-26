@@ -12,6 +12,7 @@ import (
 type sidecarStoragePageSource struct {
 	sidecarStorageCoreSource
 	sidecarStorageRepositoriesSource
+	sidecarStorageKeptCoreSource
 }
 
 // Opens Account > Storage for the member signed in to api. It shows nothing once
@@ -20,7 +21,7 @@ func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewCont
 	return newSidecarStorageViewController(
 		self.Support().ctx(),
 		newSidecarViewMember(self, api),
-		&sidecarStoragePageSource{sidecarStorageCoreSource{owner: self}, sidecarStorageRepositoriesSource{owner: self}},
+		&sidecarStoragePageSource{sidecarStorageCoreSource{owner: self}, sidecarStorageRepositoriesSource{owner: self}, sidecarStorageKeptCoreSource{owner: self}},
 		defaultSidecarViewSettings(),
 	)
 }

@@ -33,6 +33,9 @@ type testStoragePageSource struct {
 	// what the act leaves
 	then func()
 	testStorageRepositorySource
+	// what this device keeps, and how often it was asked
+	keeps    sidecarStorageKept
+	keepAsks int
 }
 
 func (self *testStoragePageSource) set(change func()) {
@@ -103,6 +106,19 @@ func (self *testStoragePageSource) setCap(ctx context.Context, partId string, by
 
 func (self *testStoragePageSource) setBackup(ctx context.Context, on bool) (*SidecarResult, error) {
 	return self.act(ctx, fmt.Sprintf("backup %t", on))
+}
+
+func (self *testStoragePageSource) kept(ctx context.Context) (kept *sidecarStorageKept, err error) {
+	self.set(func() {
+		self.keepAsks += 1
+		now := self.keeps
+		kept = &now
+	})
+	return
+}
+
+func (self *testStoragePageSource) keepOffline(ctx context.Context, key string, keep bool) (*SidecarResult, error) {
+	return self.act(ctx, fmt.Sprintf("offline %s %t", key, keep))
 }
 
 func (self *testStoragePageSource) export(dir string) {
