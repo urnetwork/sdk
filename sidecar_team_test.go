@@ -1136,7 +1136,11 @@ func TestSidecarTeamRemovalThatWaitsOffersTheEndOfTheAccess(t *testing.T) {
 	connect.AssertEqual(t, answer["suspended"], true)
 	answer = teamTestAnswerOf(t)(team.RestoreMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRefused)
-	connect.AssertEqual(t, teamTestRoutes(server.take()), []string{"POST /network/member-remove", "POST /network/member-suspend", "POST /network/member-restore"})
+	requests := server.take()
+	connect.AssertEqual(t, len(requests), 3)
+	for i, path := range []string{"/network/member-remove", "/network/member-suspend", "/network/member-restore"} {
+		connect.AssertEqual(t, requests[i].method+" "+requests[i].path, "POST "+path)
+	}
 	connect.AssertEqual(t, len(core.taken()), 0)
 	answer = teamTestAnswerOf(t)(team.SuspendMember(`{}`))
 	connect.AssertEqual(t, answer["ok"], false)
