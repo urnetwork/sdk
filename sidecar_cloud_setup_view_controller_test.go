@@ -908,6 +908,14 @@ func TestSidecarCloudMachineUnfinished(t *testing.T) {
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeRefused)
 		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorSignIn)
 		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
+		connect.AssertEqual(t, snapshot.CanDeleteRemoved, true)
+		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
+		// a sign-in to another project tells nothing of this one
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorOtherAccount} })
+		page.SignInHere("m2")
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeErrorId, SidecarCloudErrorOtherAccount)
+		connect.AssertEqual(t, snapshot.NeedsSignIn, true)
 		connect.AssertEqual(t, snapshot.UnfinishedCount, 1)
 		page.source.set(func() {
 			page.source.actErr = nil

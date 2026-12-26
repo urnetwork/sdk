@@ -41,6 +41,7 @@
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -854,8 +855,8 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 		ResourceId: sidecarIdOfValue(record.StackId), Cloud: record.Cloud, Region: record.Region, Kind: record.Kind,
 		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
 	}
-	if record.Resources != nil {
-		resource.Account = record.Resources.Account
+	if place := cmp.Or(record.Resources, record.Planned); place != nil {
+		resource.Account = place.Account
 	}
 	if record.SidecarId != nil {
 		resource.SidecarId = sidecarIdOfValue(*record.SidecarId)
@@ -948,8 +949,8 @@ func (self *SidecarCloudSetup) statuses(ctx context.Context) ([]*sidecar.CloudSt
 	return self.statusesOf(ctx, false)
 }
 
-// Those of the enclaves alone that can no longer be finished, with unfinishedOnly. That asks no cloud, so a page can
-// each time it opens. A daemon that is older answers every stack, which its own Unfinished then sorts out.
+// Those alone that were never finished, with unfinishedOnly. That asks no cloud, so a page can each time it opens. A
+// daemon that is older answers every stack, which its own Unfinished then sorts out.
 func (self *SidecarCloudSetup) statusesOf(ctx context.Context, unfinishedOnly bool) ([]*sidecar.CloudStackStatus, error) {
 	wizard, remote, err := self.backend()
 	if err != nil {
