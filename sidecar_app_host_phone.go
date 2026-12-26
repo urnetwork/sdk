@@ -96,7 +96,8 @@ func (self *sidecarAppPhone) claim(account *sidecarAppAccount) (sidecarAppPlace,
 }
 
 // The components of each kind's Sidecar. The app's has every one but the bridge, which is the VPN component's (§18.4). A
-// fill reads mail's vault; a search, repos and mail's flags; a wake, the core's support client alone.
+// fill reads mail's vault; a search, repos and mail's flags; a wake reads what waits, and receives the mail that comes to
+// this phone itself.
 func sidecarAppComponents(kindId string) *StringList {
 	components := NewStringList()
 	add := func(names ...string) {
@@ -105,7 +106,7 @@ func sidecarAppComponents(kindId string) *StringList {
 		}
 	}
 	switch kindId {
-	case sidecarAppSessionApp:
+	case sidecarAppSessionApp, SidecarAppWindowWake:
 		add(SidecarComponentEvs, SidecarComponentMail, SidecarComponentSockets, SidecarComponentTls)
 	case SidecarAppWindowFill:
 		add(SidecarComponentMail)
@@ -123,8 +124,9 @@ func (self *sidecarAppPhone) sidecarSettings(instance string, kindId string) *Si
 	settings.HostClass = self.settings.HostClass
 	settings.MemoryBudgetByteCount = self.settings.MemoryBudgetByteCount
 	settings.SessionCopyByteCount = self.settings.SessionCopyByteCount
-	// both run once the host says for what: the app's when it is in front, a fill's under its grant
-	settings.InitiallyPaused = kindId == sidecarAppSessionApp || kindId == SidecarAppWindowFill
+	// they run once the host says for what: the app's when it is in front, a fill's and a wake's under its grant, by which
+	// the core knows that nobody has the app in front
+	settings.InitiallyPaused = kindId != SidecarAppWindowSearch
 	return settings
 }
 
@@ -237,6 +239,9 @@ func (self *sidecarAppPhone) erase(record sidecarAppDeletedNetwork) error {
 		if err := sidecar.EraseSidecarState(context.Background(), args, sidecarAppNoWorkspaceDirectory, networkId, signIn, sidecar.SidecarActConfirmed); err != nil {
 			return err
 		}
+	}
+	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
+		return err
 	}
 	// the host's own files last: until here the next start of the app would go on with it
 	if err := os.Remove(self.enrolledUnderPath(record.instance)); err != nil && !errors.Is(err, fs.ErrNotExist) {
