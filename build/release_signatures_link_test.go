@@ -17,7 +17,7 @@ import (
 // kept, for a check it never ran. This reads the package lists, without a
 // build.
 func TestExtensionBindingsLinkNoReleaseSignatureCheck(t *testing.T) {
-	const releasesigPackage = "github.com/urnetwork/connect/releasesig"
+	const releasesigPackage = "github.com/urnetwork/connect/v2026/releasesig"
 	for _, view := range []struct {
 		name     string
 		dir      string
@@ -44,7 +44,7 @@ func TestExtensionBindingsLinkNoReleaseSignatureCheck(t *testing.T) {
 			t.Fatalf("%s: list the library's dependencies: %v\n%s", view.name, err, output)
 		}
 		packages := strings.Fields(string(output))
-		if !slices.Contains(packages, "github.com/urnetwork/sdk") {
+		if !slices.Contains(packages, "github.com/urnetwork/sdk/v2026") {
 			t.Fatalf("%s: the list is not the library's:\n%s", view.name, output)
 		}
 		if links := slices.Contains(packages, releasesigPackage); links != view.links {

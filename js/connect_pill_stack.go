@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"syscall/js"
 
-	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/sdk/v2026"
 )
 
 // URnetworkConnectPillStackFor(state): the pills in stack order, the hidden
