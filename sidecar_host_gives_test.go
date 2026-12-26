@@ -46,15 +46,14 @@ var sidecarHostGoesWithout = map[string]string{
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
-
-	// what a Mac app that runs without ur can't do yet; a phone serves nothing while it is away
-	"call RegisterEffectLookup": "GAP on a Mac: it is a published port's request, and an app's core publishes no port of its own computer (plan/w8/alone-hosts.txt)",
-	"call ServeProgramShares":   "GAP on a Mac: its app's core answers nobody who opens a shared program (plan/w8/alone-hosts.txt)",
 }
 
 // What a phone goes without besides, and the settings that the page does.
 var sidecarPhoneGoesWithout = map[string]string{
 	"call SetFileFolderWatch": "a phone's app has no folders of a computer to watch, and reads its own when it comes to the front",
+	// it is there only while its app is open, so nothing of it is opened to others (sidecar_names_own.go)
+	"call RegisterEffectLookup": "a published port's request, and a phone gives no names to ports",
+	"call ServeProgramShares":   "a phone answers nobody who opens a shared program; the person's computers do",
 }
 
 var sidecarPageGoesWithout = map[string]string{

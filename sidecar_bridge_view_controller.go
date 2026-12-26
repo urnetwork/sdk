@@ -734,13 +734,13 @@ type SidecarBridgeViewController struct {
 // screen.
 func (self *Sidecar) OpenBridgeViewController(api *Api) *SidecarBridgeViewController {
 	controller := newSidecarBridgeViewController(self.ctx, newSidecarBridgeViewSource(self, api), newSidecarViewMember(self, api), defaultSidecarBridgeSettings())
-	_, remote := self.viewBackends()
-	controller.publishesHere(remote != nil)
+	core, remote := self.viewBackends()
+	controller.publishesHere(remote != nil || sidecarNamesOwnPorts(self, core))
 	return controller
 }
 
-// Has the page say whether an ur runs on this device, which can give its ports
-// public names. Before Start.
+// Has the page say whether this device can give its ports public names, by an ur
+// or on a Mac by the app itself. Before Start.
 func (self *SidecarBridgeViewController) publishesHere(publishes bool) {
 	self.change(func(state *sidecarBridgeState) {
 		holdings := *state.holdings

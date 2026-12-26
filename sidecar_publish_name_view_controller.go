@@ -28,7 +28,7 @@ import (
 const (
 	// it runs a version from before this
 	SidecarPublishNameUnavailableOldDevice = "old_device"
-	// it runs no ur: a phone, a browser, or an app without the command
+	// it is a phone or a browser, or runs neither ur nor a Mac's app
 	SidecarPublishNameUnavailableNone    = "none"
 	SidecarPublishNameUnavailableEnclave = "enclave"
 )
@@ -538,6 +538,8 @@ func newSidecarPublishNameSource(owner *Sidecar, member *sidecarNetworkMember, d
 		return &sidecarPublishNameThere{held: newSidecarHarnessHeldLink(SidecarHarnessDevice+":"+deviceId, func() (*sidecarHarnessCaller, error) {
 			return owner.harnessCaller(member.signedIn)
 		})}, ""
+	case member.remote == nil && sidecarNamesOwnPorts(owner, member.core):
+		return newSidecarPublishNameOwn(member.core), ""
 	case member.remote == nil:
 		return nil, SidecarPublishNameUnavailableNone
 	}
