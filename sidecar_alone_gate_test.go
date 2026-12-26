@@ -226,6 +226,8 @@ func (self *testAlonePhone) open() {
 		NewSidecarPresenceKeySigners(self.chip).PresenceSigner(testPresenceInstance), settings, &sidecarLocalOptions{
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 				settings.ApiUrl = self.coreUrl
+				// what the broker and the zone service take a token of
+				settings.AuthUrl = self.coreUrl
 				settings.PlatformUrl = "wss://127.0.0.1:1"
 				settings.Connect.Platform = &testAlonePlatform{broker: self.broker}
 				settings.Infer.ComputeServiceUrl = self.broker.server.URL
@@ -658,6 +660,8 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 // An act of the person's in the app: asked, it is done or says what it waits for.
 type testAloneAct struct {
 	name string
+	// ends the names it asks for
+	word string
 	ask  func(phone *testAlonePhone, name string) error
 	// what stands of it in the network
 	made func(phone *testAlonePhone) []string
@@ -706,7 +710,7 @@ func (self *testAlonePhone) turnMailOn() {
 var testAloneActs = []*testAloneAct{
 	{
 		// Mail > New category
-		name: "a category",
+		name: "a category", word: "site",
 		ask: func(phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
 				_, err := mail.createBurner(context.Background(), name+".example")
@@ -730,7 +734,7 @@ var testAloneActs = []*testAloneAct{
 	},
 	{
 		// Mail > New address with "Send when approved" off, which returns while it waits
-		name: "an address",
+		name: "an address", word: "name",
 		ask: func(phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
 				_, err := mail.createAlias(context.Background(), name)
@@ -783,7 +787,9 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 	}
 	for _, act := range testAloneActs {
 		before := len(act.made(phone))
-		approved, denied := waits(act, "wanted"), waits(act, "unwanted")
+		// a category for wanted.example and the address wanted are one and the same action: each act has its own names
+		wanted, unwanted := "wanted"+act.word, "unwanted"+act.word
+		approved, denied := waits(act, wanted), waits(act, unwanted)
 		phone.restart()
 		for id, decision := range map[string]string{approved: SidecarDecisionApprove, denied: SidecarDecisionDeny} {
 			if result := phone.decide(id, decision); !result.Ok {
@@ -794,10 +800,10 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		if made := act.made(phone); len(made) != before {
 			t.Fatalf("%s was made before it was asked again: %v", act.name, made)
 		}
-		if err := answered(act, "wanted", approved); err != nil {
+		if err := answered(act, wanted, approved); err != nil {
 			t.Fatalf("%s, approved: %v", act.name, err)
 		}
-		if err := answered(act, "unwanted", denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
+		if err := answered(act, unwanted, denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
 			t.Fatalf("%s, refused: %v", act.name, err)
 		}
 		phone.await(act.name+" in the list", func() bool { return before < len(act.made(phone)) })
