@@ -906,6 +906,45 @@ test("the download's window is final once every open stream is done, 2 ms after 
   assert.ok(1000 + SPREAD_MAX_MS <= stalled.closed && stalled.closed < 1000 + SPREAD_MAX_MS + 500, `the download closed ${stalled.closed} ms in`);
 });
 
+test("the download ends once its window is final: streams still delivering are cut and the upload starts at once", { timeout: 60_000 }, async (t) => {
+  // Four streams deliver a record every 20 ms until 3 s past the end of a
+  // 2 s window, so each is done, 2 ms after its first past the end, within
+  // some 25 ms of it, and the window is final then (M6, amendment 15), far
+  // sooner than the 1 s a stream that stopped could hold it.
+  const hello = { intervalMs: 500, downloadMs: 2000, uploadMs: 1000, maxStreams: 4 };
+  const { result, events, extender, worker, last } = await onOwnClock(t, async () => {
+    const start = performance.now() + 100;
+    const chunks: Chunk[] = [];
+    for (let at = 0; at < hello.downloadMs + 3000; at += 20) {
+      for (let stream = 0; stream < 4; stream += 1) {
+        chunks.push({ stream, at: start + at + 5 * stream, bytes: 65536 });
+      }
+    }
+    const run = await runLoad(
+      {
+        hello,
+        rtts: [40],
+        countBytes: true,
+        uploaded: [500, 1000].map((ms) => ({ ms, at: ms, afterMs: ms + 20 })),
+        loadResult: { uploadVerified: true, endReason: "complete" },
+      },
+      { chunks, ends: [] },
+    );
+    return { ...run, last: chunks.at(-1)!.at };
+  });
+  const phases = ofType(events, "load");
+  assert.deepEqual(phases.map((event) => event.phase), ["download", "upload", "done"]);
+  assert.equal(result.endReason, "complete");
+  // the upload's first message goes out within two intervals of the download
+  // window's end, downloadMs from its first byte: the window is final tens of
+  // ms after it, and the upload's sockets have had 250 ms before it to open
+  const gap = phases[1].at - (result.download.startedAt! + hello.downloadMs);
+  t.diagnostic(`the upload began ${gap} ms after the download's window`);
+  assert.ok(-2 <= gap && gap <= 2 * hello.intervalMs, `the upload began ${gap} ms after the download's window`);
+  assert.equal(phases[1].at, result.upload.startedAt);
+  // every stream was still delivering when the browser cut them
+  assert.ok(worker.closedAt! <= extender.times.uploadFirst! && extender.times.uploadFirst! < last, "the upload waited for the download's streams to stop");
+});
 
 const uploadHello = { intervalMs: 250, downloadMs: 250, uploadMs: 1000, maxStreams: 2 };
 
@@ -1363,10 +1402,19 @@ const CLOSE_WAIT_MS = 2000;
  *
  * The hello's downloadMs is `downloadMs`, 250 by default: the window of the
  * download the load runs first.
+ *
+ * With `ownLinks` each stream has a link of its own, of a quarter of `mbps`,
+ * as when each stream's path is what holds it back: what one stream leaves
+ * unused, no other can take. A message then arrives once all of it has
+ * crossed, as the mock extender over sockets reads it: on a slow link the
+ * reports come in steps, and show the rate now too high, now too low.
  */
-const linkedExtender = ({ mbps, oneWayMs, uploadMs, downloadMs = 250, holdFirst = true }: { mbps: number; oneWayMs: number; uploadMs: number; downloadMs?: number; holdFirst?: boolean }) => {
+const linkedExtender = ({ mbps, oneWayMs, uploadMs, downloadMs = 250, holdFirst = true, ownLinks = false }: { mbps: number; oneWayMs: number; uploadMs: number; downloadMs?: number; holdFirst?: boolean; ownLinks?: boolean }) => {
   const intervalMs = 250;
-  const rate = (mbps * 1e6) / 8 / 1000;
+  const maxStreams = 4;
+  const rate = (mbps * 1e6) / 8 / 1000 / (ownLinks ? maxStreams : 1);
+  // what the link carries and hands over in one piece: a record, or a message
+  const pieceBytes = ownLinks ? 65536 : 16384;
   const timers: Array<ReturnType<typeof setTimeout>> = [];
   const later = (ms: number, action: () => void) => {
     timers.push(setTimeout(action, Math.max(0, ms)));
@@ -1374,7 +1422,8 @@ const linkedExtender = ({ mbps, oneWayMs, uploadMs, downloadMs = 250, holdFirst 
   let control: LinkedSocket | undefined;
   const uploads: LinkedSocket[] = [];
   const arrivals: Array<{ at: number; stream: number; bytes: number }> = [];
-  let linkFree = 0;
+  // when each link is free again: the one they share, or each stream's own
+  const linkFree: number[] = Array(ownLinks ? maxStreams : 1).fill(0);
   let turn = 0;
   const series: number[] = Array(Math.ceil(uploadMs / intervalMs)).fill(0);
   const streams = new Map<number, { last: number; groupFirst: number; groupFrom: number; doneAt: number; held: { bytes: number; last: number } | null }>();
@@ -1430,7 +1479,7 @@ const linkedExtender = ({ mbps, oneWayMs, uploadMs, downloadMs = 250, holdFirst 
         this.readyState = 1;
         this.dispatch("open", {});
         if (isControl) {
-          this.message({ type: "hello", session: "c2Vzc2lvbg", uploadKey: "AAAAAAAAAAAAAAAAAAAAAA", pingIntervalMs: 250, intervalMs, downloadMs, uploadMs, maxStreams: 4 });
+          this.message({ type: "hello", session: "c2Vzc2lvbg", uploadKey: "AAAAAAAAAAAAAAAAAAAAAA", pingIntervalMs: 250, intervalMs, downloadMs, uploadMs, maxStreams });
           this.message({ type: "rtt", t: 0, ms: 2 * oneWayMs });
         }
       }, 1);
@@ -1607,25 +1656,27 @@ const linkedExtender = ({ mbps, oneWayMs, uploadMs, downloadMs = 250, holdFirst 
   // the records due by now arrive; while it has nothing queued it idles
   const ticker = setInterval(() => {
     const now = performance.now();
-    while (linkFree <= now) {
-      const queued = uploads.filter((upload) => 0 < upload.queued && !upload.over);
-      if (queued.length === 0) {
-        linkFree = now;
-        break;
+    linkFree.forEach((_, link) => {
+      while (linkFree[link] <= now) {
+        const queued = uploads.filter((upload) => 0 < upload.queued && !upload.over && (!ownLinks || upload.stream === link));
+        if (queued.length === 0) {
+          linkFree[link] = now;
+          break;
+        }
+        const upload = queued[turn % queued.length];
+        turn += 1;
+        const bytes = Math.min(pieceBytes, upload.queued);
+        upload.queued -= bytes;
+        linkFree[link] += bytes / rate;
+        stats.wire += bytes;
+        stats.lastDrain = Math.max(stats.lastDrain ?? 0, linkFree[link]);
+        arrivals.push({ at: linkFree[link] + oneWayMs, stream: upload.stream, bytes });
+        if (upload.closing !== undefined) {
+          upload.closing -= bytes;
+          upload.over ||= upload.closing <= 0;
+        }
       }
-      const upload = queued[turn % queued.length];
-      turn += 1;
-      const bytes = Math.min(16384, upload.queued);
-      upload.queued -= bytes;
-      linkFree += bytes / rate;
-      stats.wire += bytes;
-      stats.lastDrain = linkFree;
-      arrivals.push({ at: linkFree + oneWayMs, stream: upload.stream, bytes });
-      if (upload.closing !== undefined) {
-        upload.closing -= bytes;
-        upload.over ||= upload.closing <= 0;
-      }
-    }
+    });
     arrivals.sort((a, b) => a.at - b.at);
     while (0 < arrivals.length && arrivals[0].at <= now) {
       const arrival = arrivals.shift()!;
@@ -1676,15 +1727,17 @@ const linkedLoad = async ({
   uploadMs = 5000,
   downloadMbps,
   holdFirst = true,
+  ownLinks = false,
 }: {
   mbps: number;
   oneWayMs: number;
   uploadMs?: number;
   downloadMbps?: number;
   holdFirst?: boolean;
+  ownLinks?: boolean;
 }) => {
   const downloadMs = downloadMbps === undefined ? 250 : 5000;
-  const link = linkedExtender({ mbps, oneWayMs, uploadMs, downloadMs, holdFirst });
+  const link = linkedExtender({ mbps, oneWayMs, uploadMs, downloadMs, holdFirst, ownLinks });
   const download =
     downloadMbps === undefined
       ? briefDownload()
@@ -1780,6 +1833,35 @@ for (const mbps of [20, 4, 2]) {
     assert.ok(stats.windowOverAt! - 5 <= stats.closedAt! && stats.closedAt! - stats.windowOverAt! < 100, `the streams closed ${stats.closedAt! - stats.windowOverAt!} ms after the report`);
     assert.ok(stats.closedAt! <= stats.doneAt!);
     assert.ok(run.sent <= 0.08, `sent ${(run.sent * 100).toFixed(1)}% more than was counted`);
+  });
+}
+
+// Windows of a few seconds, as the extender's are, so the first interval's
+// ramp and, at 128 KiB/s a stream (half a second a message), the message
+// each stream can still hold when the window ends stay a small part of it.
+for (const [perStream, uploadMs] of [
+  [1 << 20, 3000],
+  [1 << 17, 4000],
+]) {
+  test(`the upload sends little more than the extender counts, at ${perStream / 1024} KiB/s a stream: its backlog follows the counted rate`, { timeout: 60_000 }, async (t) => {
+    // each of the four streams is carried only this fast, and its socket
+    // takes in whatever the page hands it, so the streams could hold far
+    // more than the window takes. The path is short and the download fast,
+    // so that the streams may start on 1 MiB.
+    const run = await onOwnClock(t, () =>
+      linkedLoad({ mbps: (4 * perStream * 8) / 1e6, oneWayMs: 1, uploadMs, downloadMbps: 50, holdFirst: false, ownLinks: true }),
+    );
+    const { result, stats } = run;
+    t.diagnostic(`counted ${(run.counted * 100).toFixed(1)}% of what the window could take, sent ${(run.sent * 100).toFixed(1)}% more than counted`);
+    assert.equal(result.uploadVerified, true);
+    // the window was full: the four streams' rate for its length, give or
+    // take the first interval and a message a stream
+    assert.ok(0.8 <= run.counted, `counted ${(run.counted * 100).toFixed(1)}% of what the window could take`);
+    assert.ok(run.sent < 0.2, `sent ${stats.sent} bytes for ${Math.round(stats.counted)} counted (${(run.sent * 100).toFixed(1)}% more)`);
+    // the streams closed on the report that the window was over, and nothing
+    // went after
+    assert.ok(stats.windowOverAt! - 5 <= stats.closedAt! && stats.closedAt! - stats.windowOverAt! < 100, `the streams closed ${stats.closedAt! - stats.windowOverAt!} ms after the report`);
+    assert.ok(stats.sends.every((send) => send.at <= stats.closedAt!), "a stream sent after it closed");
   });
 }
 
