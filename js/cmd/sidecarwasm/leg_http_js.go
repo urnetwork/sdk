@@ -34,6 +34,9 @@ func applyPageCloud(settings *sidecar.SidecarSettings, database *indexedDb) {
 func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDevice bool) {
 }
 
+// This program moves no storage.
+func setPageMetered(*sidecar.Sidecar, bool) {}
+
 // Nothing: there is none to remove.
 func removePageStores(instance string) error {
 	return nil

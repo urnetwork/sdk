@@ -404,10 +404,14 @@ func packGoTables(memory []byte, functionCount int, functionTableAddress int, se
 	if before.findFunctionTableAddress != functionTableAddress {
 		return errors.New("the program reads its table of functions at another place")
 	}
-	for name := range before.functionNames() {
+	names := before.functionNames()
+	for name := range names {
 		if strings.HasPrefix(name, unsharedSortPrefix) {
 			return errors.New("the program was built with a sort for each type, not by packwasm build")
 		}
+	}
+	if names[numberedFunctionName] == nil {
+		return errors.New("the program looks its functions up in the table that is left out: it wasn't built by packwasm build")
 	}
 	if before.err != nil {
 		return before.err

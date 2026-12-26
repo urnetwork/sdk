@@ -371,6 +371,7 @@ func (self *pageWorker) conditions(conditions *sidecarworker.WorkerConditions) {
 		return
 	}
 	network.worker.SetConditions(conditions)
+	setPageMetered(network.local, conditions.Metered)
 }
 
 // Ends the opened network's Sidecar and closes its instance once the Sidecar's run loop has ended, then its database. A

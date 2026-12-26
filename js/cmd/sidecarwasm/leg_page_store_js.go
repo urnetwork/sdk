@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_page
+//go:build js && wasm && sidecar_page && !sidecar_page_whole
 
 // The storage service in the page Worker (DESIGN §5.4's Storage paragraph, §18.8's Islands row, D-SDK-36; owner
 // decision 816): what a Community network's member device needs to hold its island in the browser. The storage
@@ -21,37 +21,22 @@ import (
 
 	"github.com/urnetwork/sidecar"
 
+	"github.com/urnetwork/sdk"
 	"github.com/urnetwork/sdk/js/pageworker"
 )
 
 const (
-	// What a full store leaves of the browser's quota: 64 MiB. The quota is one for all of the origin's data, so without
-	// it a full island would leave the keychain's own database (store_indexeddb.go) no room to write. A daemon's 1 GiB
-	// keeps a person's disk usable, which a browser does itself, and is more than a private window's whole quota.
-	pageStoreReserveByteCount = 64 * 1024 * 1024
 	// The store's program as worker.js knows it.
 	pageStoreProgramName = "store"
 )
 
-// Gives a person's Sidecar the disk of the stores in this browser, kept under instance, the person's in this network, and
-// where it is a member device what keeps the one it holds. The connect and storage settings become copies, so those
-// they named are left as they were.
-func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDevice bool) {
-	connectSettings := *settings.Connect
-	connectSettings.StorageFs = newOpfsFs(instance, defaultOpfsSettings())
-	settings.Connect = &connectSettings
-	if !memberDevice {
-		return
-	}
-	storageSettings := sidecar.DefaultSidecarStorageSettings()
-	if settings.Storage != nil {
-		copied := *settings.Storage
-		storageSettings = &copied
-	}
-	storageSettings.ReserveByteCount = pageStoreReserveByteCount
-	settings.Storage = storageSettings
+// What keeps the stores of the person whose disk is instance's: the store's program.
+func applyPageStoreKeeper(connectSettings *sidecar.SidecarConnectSettings, _ *sidecar.SidecarStorageSettings, instance string) {
 	connectSettings.StorageKeeper = pageStoreProgram().Keeper(instance)
 }
+
+// This is the smaller program: nothing is to be left.
+func watchPageWhole(context.Context, *sidecar.Sidecar, sdk.SidecarPageWhole) {}
 
 // The store's program, as every network of this Worker reaches it. It starts with the first store.
 var pageStoreProgram = sync.OnceValue(func() *sidecar.StorageProgramPage {

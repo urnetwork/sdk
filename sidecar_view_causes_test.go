@@ -39,6 +39,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 			return sidecarBotWriteError(&SidecarHarness{harness: &sidecar.Harness{}}, err)
 		},
 		"sidecarBridgePageError":              sidecarBridgePageError,
+		"sidecarCalendarRefusedOf":            sidecarCalendarRefusedOf,
 		"sidecarCloudReadErr":                 sidecarCloudReadErr,
 		"sidecarCloudRefusalOf":               sidecarCloudRefusalOf,
 		"sidecarConnectedAppsChangeError":     func(err error) error { return sidecarConnectedAppsChangeError("", err) },
@@ -54,6 +55,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarKeysLostDaemonErr":            sidecarKeysLostDaemonErr,
 		"sidecarLeftOpenReadError":            sidecarLeftOpenReadError,
 		"sidecarEnclaveRefusalOf":             sidecarEnclaveRefusalOf,
+		"sidecarFileLinkEnded":                sidecarFileLinkEnded,
 		"sidecarFixedError":                   func(err error) error { return sidecarFixedError(errSidecarOtherDeviceUnavailable, err) },
 		"sidecarMailReadErrorOf":              sidecarMailReadErrorOf,
 		"sidecarMailReadErrorOfCode":          func(err error) error { return sidecarMailReadErrorOfCode("MAIL_FAILED", err) },
@@ -73,6 +75,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarProviderKeyActError":          sidecarProviderKeyActError,
 		"sidecarProviderKeyDraftError":        sidecarProviderKeyDraftError,
 		"sidecarProviderKeysReadError":        sidecarProviderKeysReadError,
+		"sidecarPublishNameHereError":         sidecarPublishNameHereError,
 		"sidecarRecoveryDaemonErr":            sidecarRecoveryDaemonErr,
 		"sidecarRemoteError":                  sidecarRemoteError,
 		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
@@ -101,6 +104,8 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 	others := map[string]string{
 		"sidecarComputeApiActError":    server,
 		"sidecarComputeApiReadError":   server,
+		"sidecarComputeBarReadError":   server,
+		"sidecarComputeCreditsError":   server,
 		"sidecarComputePlansActError":  server,
 		"sidecarComputePlansReadError": server,
 		"sidecarComputeReadJson":       server,

@@ -52,6 +52,21 @@
   },
   "autoApprovals": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "setMode", "cancelReview", "dismissNotice"],
+    "left_out": {
+      "turnOn": "the key origin's own sheet turns Automatic on, with the person's passkey"
+    },
+    "lists": {"history": "rows"}
+  },
+  "autoApprovalsSheet": {
+    "frame_only": "a script on the page could turn Automatic on under words of its own; the key origin shows what the core verified, and asks for the passkey beside it",
+    "unversioned": [],
+    "left_out": {
+      "save": "the sheet turns Automatic on alone, and ask is the page's to set",
+      "cancelReview": "closing the sheet ends the change",
+      "dismissNotice": "the sheet says how it went until it closes",
+      "loadOlder": "the page shows what was approved",
+      "loadNewer": "the page shows what was approved"
+    },
     "lists": {"history": "rows"}
   },
   "disclosures": {
@@ -91,11 +106,21 @@
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
+  "fileLinks": {
+    "unversioned": ["refresh", "makeLink", "closeMade", "endLink", "closeOpened"],
+    "frame": {
+      "getMadeLink": "who has the link gets the file, so the page never has it: the frame copies it at the person's tap",
+      "openLink": "the link is pasted in the frame's own field"
+    }
+  },
   "bridgeSignIn": {
     "unversioned": [
       "refresh", "setSignInOn", "setAudience", "setVisitorsPay", "addRoute", "setRouteMode", "removeRoute", "addInvites",
       "removeInvite", "revertEdits", "openSave", "closeSave", "confirmSave"
     ]
+  },
+  "publishName": {
+    "unversioned": ["closeForm", "forgetName", "openAgain", "openForm", "refresh", "setChoice", "setName", "setPort", "stopName"]
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]
@@ -140,6 +165,12 @@
   },
   "programNotices": {
     "unversioned": ["told"]
+  },
+  "leftOpenNotice": {
+    "unversioned": ["told"]
+  },
+  "unsavedWork": {
+    "unversioned": ["refresh"]
   },
   "botRun": {
     "unversioned": [
@@ -189,6 +220,16 @@
   },
   "standingApprovals": {
     "unversioned": ["refresh", "setFilter", "setQuery", "loadMore", "loadMoreEnded", "select", "askTakeBack", "cancelReview", "dismissNotice"]
+  },
+  "networkShares": {
+    "unversioned": [
+      "refresh", "select", "startShare", "startShareOf", "setTarget", "setTargetQuery", "cancelShare", "closeInvite", "cancelLook", "ask",
+      "setLifetime", "cancelReview", "dismissNotice", "inviteCode", "look"
+    ],
+    "frame": {
+      "inviteCode": "an invite's code is a secret, which ur.io's own script never holds",
+      "look": "an invite's code is a secret, which ur.io's own script never holds"
+    }
   },
   "harnesses": {
     "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
@@ -324,26 +365,19 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap"],
     "left_out": {
-      "getCapEffect": "a browser's cap is the core's own",
-      "saveCap": "a browser's cap is the core's own",
+      "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
       "startExport": "the page asks its Worker for an export part by part (storage_export)",
       "resumeExport": "an export of a browser's starts again"
     }
   },
   "storageMove": {
-    "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
-    "left_out": {
-      "answer": "a browser moves nothing: it's done on the device that does the moving",
-      "answerRemovedDevice": "it's done on the device that does the moving",
-      "pause": "it's done on the device that does the moving",
-      "pauseSession": "it's done on the device that does the moving",
-      "resume": "it's done on the device that does the moving",
-      "startMove": "a browser moves nothing: it's done on the device that does the moving",
-      "useMobileData": "it's done on the device that does the moving"
-    }
+    "unversioned": [
+      "answerRemovedDevice", "choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "pause", "pauseSession",
+      "refresh", "resume", "useMobileData"
+    ]
   },
   "storageRestore": {
     "unversioned": [
@@ -401,25 +435,28 @@
     "unversioned": ["erase", "dismiss"],
     "after_deletion": "it erases what this browser keeps of a network that is gone"
   },
+  "calendars": {
+    "unversioned": ["back", "check", "chooseAccount", "chooseForm", "chooseFound", "closeAdd", "confirmKey", "dismissNotice", "openAdd", "refresh", "remove", "save", "setAddDefault", "setAgain", "setDefault", "setName", "setTimeZone", "showLater"],
+    "left_out": {
+      "setAddress": "the frame's enter takes it with the password, which goes to no other server",
+      "setSecret": "takes what was typed as bytes; the frame's enter is the page's",
+      "setUsername": "the frame's enter takes it with the password"
+    },
+    "frame": {
+      "enter": "a calendar's password and its secret address are the person's alone"
+    }
+  },
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",
       "setVisible", "showUnread", "closeNotice", "setDraft", "replyTo", "clearReply", "send", "sendAnyway", "keepEditing", "save", "restore",
       "handOver",
-      "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents"
+      "delete", "resend", "discard", "eraseRecord", "closeErasure", "setAgents",
+      "openAttach", "closeAttach", "attach", "addFile", "removeFile", "setFilesChecked",
+      "readBundle", "closeBundle", "setBundleChecked", "removeBundle"
     ],
     "left_out": {
-      "setFileRoot": "a file is taken by its path, and a page has none",
-      "addFile": "a file is taken by its path, and a page has none",
-      "removeFile": "a file is taken by its path, and a page has none",
-      "setFilesChecked": "a file is taken by its path, and a page has none",
-      "openAttach": "nothing can be attached on a page",
-      "closeAttach": "nothing can be attached on a page",
-      "attach": "nothing can be attached on a page",
-      "readBundle": "a page only writes its support log",
-      "closeBundle": "a page only writes its support log",
-      "setBundleChecked": "a page only writes its support log",
-      "removeBundle": "a page only writes its support log"
+      "setFileRoot": "a page has no folder: it gives a file with file_put, and names it with addFile"
     }
   },
   "burnerHome": {
@@ -441,11 +478,9 @@
       "setBurnedOpen",
       "setNewInboxSettings",
       "setProfileName",
+      "setSendWhenApproved",
       "turnOnMailRules"
     ],
-    "left_out": {
-      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
-    },
     "lists": {
       "inbox_list": "inboxes",
       "group_list": "groups",
@@ -482,6 +517,7 @@
       "loadMoreFiles",
       "loadPictures",
       "refresh",
+      "saveFile",
       "searchFiles",
       "showAsText",
       "showMessage",
@@ -489,8 +525,8 @@
       "unsubscribeFrom"
     ],
     "left_out": {
-      "dropFile": "a page's files come through file_take, not into a folder",
-      "readFile": "a page's files come through file_take, not into a folder",
+      "dropFile": "a page's files come through file_take, not into a folder: saveFile",
+      "readFile": "a page's files come through file_take, not into a folder: saveFile",
       "readPicture": "its answer does not cross yet",
       "unsubscribe": "a page that is behind shows another message: unsubscribeFrom names the one it is for"
     },
@@ -515,18 +551,40 @@
       "list": "matches"
     }
   },
+  "loginSheet": {
+    "opener": "OpenLoginSheetViewController",
+    "frame_only": "a password, a key for codes and a login's notes are shown and changed in the key origin's own sheet alone, after the passkey",
+    "left_out": {
+      "burn": "the category's own screen has it",
+      "closeAddressRotation": "the category's own screen has it",
+      "dismissTask": "the category's own screen has it",
+      "hideUses": "the category's own screen has it",
+      "loadMoreLogins": "the category's own screen has it",
+      "openAddressRotation": "the category's own screen has it",
+      "putBack": "the category's own screen has it",
+      "rotateAddress": "the category's own screen has it",
+      "searchLogins": "the category's own screen has it",
+      "setPaused": "the category's own screen has it",
+      "setStopNow": "the category's own screen has it",
+      "showUses": "the category's own screen has it",
+      "moveLogin": "the category's own screen has it",
+      "unlocked": "the passkey says so (askUnlock)"
+    },
+    "lists": {
+      "login_list": "logins",
+      "mail_list": "mail"
+    }
+  },
   "mailCategory": {
     "unversioned": [
       "burn",
       "closeAddressRotation",
-      "closeEnd",
       "dismissTask",
       "hideUses",
       "loadMoreLogins",
       "openAddressRotation",
       "putBack",
       "refresh",
-      "reviewEnd",
       "rotateAddress",
       "searchLogins",
       "setPaused",
@@ -555,7 +613,13 @@
       "setPasswordRules": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "newPassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
       "rotatePassword": "a password, a key for codes and a login's notes stay in the key origin: ur.io's own script never holds them",
-      "moveLogin": "a login is changed in the app, which can show what it holds"
+      "moveLogin": "a login is changed in the app, which can show what it holds",
+      "reviewEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "endLogin": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "closeEnd": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "canUnlock": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "askUnlock": "the key origin's own sheet does it, with the passkey (loginSheet)",
+      "drawLoginPassword": "the key origin's own sheet does it, with the passkey (loginSheet)"
     },
     "lists": {
       "login_list": "logins",
@@ -613,12 +677,14 @@
   },
   "mailCompose": {
     "unversioned": [
+      "attachExpected",
       "cancelSend",
       "checkAgain",
       "continue",
       "discard",
       "edit",
       "enterRecipients",
+      "expectCopy",
       "forward",
       "refresh",
       "removeFile",
@@ -630,17 +696,15 @@
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
+      "setSendWhenApproved",
       "setSubject",
       "setText",
       "write",
       "writeFromLink"
     ],
     "left_out": {
-      "attachCopy": "a page has no path to a file: its files come through file_put",
-      "attachExpected": "a page has no path to a file: its files come through file_put",
-      "expectCopy": "a page has no path to a file: its files come through file_put",
-      "attachFile": "a page has no path to a file: its files come through file_put",
-      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
+      "attachCopy": "a page has no path to a file: it gives one with file_put, and names it with attachExpected",
+      "attachFile": "a page has no path to a file: it gives one with file_put, and names it with attachExpected"
     }
   },
   "mailOutbox": {
@@ -768,6 +832,9 @@
     },
     "lists": {"window": "overruns"}
   },
+  "computeBar": {
+    "unversioned": ["refresh", "setOn"]
+  },
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
   },
@@ -837,15 +904,30 @@
   "teamPeople": {
     "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
     "left_out": {
-      "cancelRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
-      "confirmRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "closeSuspension": "the server alone ends a person's access and gives it back, and the page's Worker has no sign-in to ask it with",
+      "confirmRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
       "loadNewer": "the page lists the people by its own sign-in",
       "loadOlder": "the page lists the people by its own sign-in",
       "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
-      "openRemoval": "the server's list of people decides a removal, and the page's Worker has no sign-in to read it with",
+      "openRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "restorePerson": "the server alone ends a person's access and gives it back, and the page's Worker has no sign-in to ask it with",
       "setAtNewest": "the page lists the people by its own sign-in",
-      "setQuery": "the page lists the people by its own sign-in"
+      "setQuery": "the page lists the people by its own sign-in",
+      "suspendPerson": "the server alone ends a person's access and gives it back, and the page's Worker has no sign-in to ask it with"
     }
+  },
+  "teamMembership": {
+    "unversioned": ["dismiss", "endUnfinished"]
+  },
+  "teamSheet": {
+    "frame_only": "it says whose access ends or who is invited in the key origin's own words, does it, and holds the invite's link"
+  },
+  "teamProjects": {
+    "unversioned": [
+      "askEnd", "cancelEnd", "closeAsk", "confirmEnd", "dismissNotice", "loadMore", "openPage", "refresh", "sendAsk", "setAskAccess", "setAskHours",
+      "setAskReason", "setMember", "setQuery", "setShown", "startAsk", "takeBack"
+    ]
   },
   "teamAsk": {
     "unversioned": ["ask", "refresh", "setInvite"],

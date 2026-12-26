@@ -1,0 +1,479 @@
+//go:build sidecar_alone
+
+package alone
+
+// ur_test.go -- the person who has only ur: the released program, its daemon and a terminal.
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+
+	"github.com/urnetwork/sidecar"
+)
+
+type urApp struct {
+	program     string
+	directory   string
+	environment []string
+	daemon      *exec.Cmd
+	ended       chan struct{}
+	// the network that ur has yet to connect to, "" once it did
+	network string
+	// all that its commands showed
+	shown string
+}
+
+// The first run is ur's own: its daemon, as its service starts it.
+func (self *App) startUr() {
+	self.t.Helper()
+	if self.ur == nil {
+		self.ur = &urApp{program: self.program, directory: self.directory}
+	}
+	self.ur.environment = append(self.environment(), "UR_INSTANCE=alone",
+		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory,
+		"SSL_CERT_FILE="+self.world.CaFile)
+	log, err := os.OpenFile(self.logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	defer log.Close()
+	daemon := self.ur.command(context.Background(), "daemon")
+	daemon.Stdout, daemon.Stderr = log, log
+	if err := daemon.Start(); err != nil {
+		self.t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	self.ur.daemon, self.ur.ended = daemon, ended
+	go func() {
+		daemon.Wait()
+		close(ended)
+	}()
+	self.ur.awaitStatus(self.t, "its daemon", func(*urStatus) bool { return true })
+}
+
+func (self *urApp) command(ctx context.Context, args ...string) *exec.Cmd {
+	command := exec.CommandContext(ctx, self.program, args...)
+	command.Env, command.Dir, command.WaitDelay = self.environment, self.directory, 10*time.Second
+	return command
+}
+
+func (self *urApp) kill() {
+	self.daemon.Process.Kill()
+	<-self.ended
+}
+
+func (self *urApp) quit(t *testing.T) {
+	t.Helper()
+	self.daemon.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-self.ended:
+	case <-time.After(30 * time.Second):
+		t.Fatal("ur's daemon has not ended")
+	}
+}
+
+// One command, which asks nothing.
+func (self *App) Ur(args ...string) string {
+	self.t.Helper()
+	shown, err := self.ur.enter(self.t.Context(), nil, args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// What a person types once a prompt shows.
+type typed struct {
+	prompt string
+	answer string
+	// the last ones alone: the command may end without this prompt
+	optional bool
+	// what the person does, before they type an answer if there is one, once the screen shows all that it takes: false until then
+	does func(shown string) bool
+}
+
+// One command in a terminal, and all that it shows there.
+func (self *App) UrAnswering(answers []typed, args ...string) string {
+	self.t.Helper()
+	shown, err := self.ur.enter(self.t.Context(), answers, args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// The question at the end of what a command shows, "" for none.
+func unanswered(shown []byte) string {
+	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): "} {
+		if bytes.HasSuffix(shown, []byte(prompt)) {
+			line := shown[bytes.LastIndexByte(shown, '\n')+1:]
+			return string(line)
+		}
+	}
+	return ""
+}
+
+func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, waitTimeout)
+	defer cancel()
+	command := self.command(ctx, args...)
+	screen, err := pty.Start(command)
+	if err != nil {
+		return "", err
+	}
+	defer screen.Close()
+	defer context.AfterFunc(ctx, func() { screen.Close() })()
+	shown, from := bytes.Buffer{}, 0
+	for buffer := make([]byte, 4096); ; {
+		n, err := screen.Read(buffer)
+		shown.Write(buffer[:n])
+		for 0 < len(answers) {
+			if does := answers[0].does; does != nil {
+				if !does(strings.ReplaceAll(shown.String(), "\r\n", "\n")) {
+					break
+				}
+				if answers[0].answer != "" {
+					io.WriteString(screen, answers[0].answer+"\n")
+				}
+				from, answers = shown.Len(), answers[1:]
+				continue
+			}
+			at := bytes.Index(shown.Bytes()[from:], []byte(answers[0].prompt))
+			if at < 0 {
+				break
+			}
+			from += at + len(answers[0].prompt)
+			io.WriteString(screen, answers[0].answer+"\n")
+			answers = answers[1:]
+		}
+		if asked := unanswered(shown.Bytes()[from:]); err == nil && len(answers) == 0 && asked != "" {
+			// the journey has no answer to it, so the command would only stand there until its time is over
+			command.Process.Kill()
+			command.Wait()
+			text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+			self.shown += text
+			return text, fmt.Errorf("it asks %q, and the journey has no answer to that", asked)
+		}
+		if err != nil {
+			break
+		}
+	}
+	err = command.Wait()
+	if err == nil && len(answers) != 0 && !answers[0].optional {
+		err = fmt.Errorf("it never asked %q", answers[0].prompt)
+	}
+	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+	self.shown += text
+	return text, err
+}
+
+type urStatus struct {
+	Networks []struct {
+		NetworkId string `json:"network_id"`
+		State     string `json:"state"`
+		Reason    string `json:"reason"`
+		Config    string `json:"config"`
+		ConfigPin uint64 `json:"config_pin"`
+		SidecarId string `json:"sidecar_id"`
+		Standing  struct {
+			NoCode    bool `json:"no_code"`
+			CodeWaits bool `json:"code_waits"`
+		} `json:"standing"`
+	} `json:"networks"`
+}
+
+func (self *urApp) status(ctx context.Context) (*urStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	client, err := sidecar.DialDaemon(ctx, filepath.Join(self.directory, "ur", "alone.sock"), &sidecar.DaemonHello{
+		UrLocal: 1, Version: sidecar.Version, Mode: sidecar.DaemonModeControl, Pid: int64(os.Getpid()), Cwd: self.directory,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	status := &urStatus{}
+	return status, client.Call(ctx, "status", struct{}{}, false, status)
+}
+
+func (self *urApp) awaitStatus(t *testing.T, what string, is func(status *urStatus) bool) {
+	t.Helper()
+	for end := time.Now().Add(waitTimeout); ; time.Sleep(200 * time.Millisecond) {
+		status, err := self.status(t.Context())
+		if err == nil && is(status) {
+			return
+		}
+		if !time.Now().Before(end) {
+			t.Fatalf("ur waited for %s, still at %+v (%v)", what, status, err)
+		}
+	}
+}
+
+// After a Team that the person left, its network may still be listed beside theirs.
+func (self *urApp) awaitOnline(t *testing.T, networkId string) {
+	t.Helper()
+	self.awaitStatus(t, "its network", func(status *urStatus) bool {
+		for _, network := range status.Networks {
+			if network.NetworkId == networkId {
+				return network.State == "online" && 0 < network.ConfigPin
+			}
+		}
+		return false
+	})
+}
+
+// ur makes the network as it connects; its code is a command of its own.
+func (self *urApp) setUp(t *testing.T, networkId string) (words []string) {
+	t.Helper()
+	self.awaitOnline(t, networkId)
+	shown, err := self.enter(t.Context(), []typed{{prompt: "rotate the recovery code?", answer: "y"}}, "keychain", "recovery-rotate")
+	if err != nil {
+		t.Fatalf("ur makes no recovery code: %v: %s", err, shown)
+	}
+	_, code, _ := strings.Cut(shown, "keep it apart from this device:\n\n")
+	code, _, _ = strings.Cut(code, "\n\n")
+	if words = strings.Fields(code); len(words) != 12 {
+		t.Fatalf("ur shows %d words", len(words))
+	}
+	return words
+}
+
+// The person of ur signs up on our site, in any browser. ur starts their network as it connects, by the plan they have then,
+// so it connects at the set-up.
+func (self *App) signUpForUr(name string) {
+	self.t.Helper()
+	made := struct {
+		Network struct {
+			NetworkId string `json:"network_id"`
+		} `json:"network"`
+	}{}
+	self.site("/auth/network-create", "", map[string]any{"user_name": "Dana", "network_name": name, "user_auth": self.Address,
+		"password": self.password, "terms": true, "verify_use_numeric": true}, &made)
+	self.NetworkId = made.Network.NetworkId
+	self.site("/auth/verify", "", map[string]any{"user_auth": self.Address, "verify_code": self.world.code(self.t, self.Address)}, &siteSignIn{})
+	self.ur.network = self.NetworkId
+}
+
+func (self *App) setUpUr() (words []string) {
+	self.t.Helper()
+	if network := self.ur.network; network != "" {
+		self.connectUr(network)
+	}
+	return self.ur.setUp(self.t, self.NetworkId)
+}
+
+type siteSignIn struct {
+	Network struct {
+		ByJwt string `json:"by_jwt"`
+	} `json:"network"`
+}
+
+// The person signs in on our site with their address and password.
+func (self *App) siteSignIn() (credential string) {
+	self.t.Helper()
+	signedIn := siteSignIn{}
+	self.site("/auth/login-with-password", "", map[string]any{"user_auth": self.Address, "password": self.password, "verify_otp_numeric": true}, &signedIn)
+	if signedIn.Network.ByJwt == "" {
+		self.t.Fatal("the password signs nobody in")
+	}
+	return signedIn.Network.ByJwt
+}
+
+// The person signs in on the terminal, for the one command that asks.
+func (self *App) personSigningIn() []typed {
+	return []typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
+}
+
+// ur connects to network, one of the person's, with a key that it made for itself.
+func (self *App) connectUr(network string) {
+	self.t.Helper()
+	self.Ur("connect", "--token-file="+self.keyForUr(network))
+	self.ur.network = ""
+}
+
+// ur tells a person outside the beta so, and holds no network.
+func (self *App) requireUrOutside() {
+	self.t.Helper()
+	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.network))
+	if err == nil || !strings.Contains(shown, "not in the preview") {
+		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
+	}
+	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
+}
+
+var (
+	urKeyPattern  = regexp.MustCompile(`(?m)Use it with ur connect --token on the device:\n(\S+)$`)
+	urMadePattern = regexp.MustCompile(`(?m)^made (\S+)$`)
+	urYes         = typed{prompt: "[y/N] ", answer: "y"}
+	urNo          = typed{prompt: "[y/N] ", answer: "n"}
+)
+
+// The key goes into a file of the person's, never into an argument.
+func (self *App) keyForUr(network string) (path string) {
+	self.t.Helper()
+	shown := self.UrAsPerson([]typed{urYes}, "admin", "auth-keys", "create", "--expires=5m", "--network="+network)
+	key := urKeyPattern.FindStringSubmatch(shown)
+	if key == nil {
+		self.t.Fatalf("ur makes no key for this computer: %s", shown)
+	}
+	path = filepath.Join(self.directory, "key")
+	if err := os.WriteFile(path, []byte(key[1]), 0o600); err != nil {
+		self.t.Fatal(err)
+	}
+	return path
+}
+
+// One command that signs the person in for itself alone, with their address and password at the terminal. more is what it asks
+// after that.
+func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
+	self.t.Helper()
+	shown, err := self.UrTryAsPerson(more, args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// UrAsPerson, for a command that may refuse.
+func (self *App) UrTryAsPerson(more []typed, args ...string) (shown string, err error) {
+	self.t.Helper()
+	return self.ur.enter(self.t.Context(), append(self.personSigningIn(), more...), args...)
+}
+
+// Reaches our server as a browser or a program of the person's does.
+func (self *App) siteClient() *http.Client {
+	self.t.Helper()
+	pem, err := os.ReadFile(self.world.CaFile)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		self.t.Fatal("the server's certificate can't be read")
+	}
+	// from the person's home, as their browser
+	dialer := &net.Dialer{}
+	if self.home != "" {
+		dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP("127." + self.home + ".1")}
+	}
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: dialer.DialContext, TLSClientConfig: &tls.Config{RootCAs: roots}}}
+}
+
+// One call of our site's own, with the person's sign-in there.
+func (self *App) site(path string, credential string, args any, result any) {
+	self.t.Helper()
+	self.siteCall(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteCall(method string, path string, credential string, args any, result any) {
+	self.t.Helper()
+	if status, answer := self.siteAnswerTo(method, path, credential, args, result); status != http.StatusOK {
+		self.t.Fatalf("%s: %d: %s", path, status, answer)
+	}
+}
+
+// As site, for a call that our site may refuse.
+func (self *App) siteAnswer(path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
+	return self.siteAnswerTo(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteAnswerTo(method string, path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
+	site := self.siteClient()
+	defer site.CloseIdleConnections()
+	body, err := json.Marshal(args)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, bytes.NewReader(body))
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	if credential != "" {
+		request.Header.Set("Authorization", "Bearer "+credential)
+	}
+	response, err := site.Do(request)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if err == nil && response.StatusCode == http.StatusOK {
+		err = json.Unmarshal(answer, result)
+	}
+	if err != nil {
+		self.t.Fatalf("%s: %s: %s (%v)", path, response.Status, answer, err)
+	}
+	return response.StatusCode, string(answer)
+}
+
+var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nApprove only if the page shows this code:\n\n  (\S+)\n`)
+
+// One command that signs the person in by a code. They answer it on another terminal of theirs, which shows the same second
+// code as this one. more is what the command asks after it.
+func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
+	self.t.Helper()
+	shown, err := self.UrTrySigningIn(more, args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// UrSigningIn, for a command that may refuse what the person asks after it.
+func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
+	self.t.Helper()
+	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn(args[0])}, more...), append(args, "--device")...)
+}
+
+// The code that a command shows, and what the person does with it on another terminal: ur says there what is asked and in which
+// network. An act of a Team is allowed in the Team.
+func (self *App) signingIn(act string) typed {
+	self.t.Helper()
+	return typed{prompt: "a code for another device", does: func(shown string) bool {
+		codes := urSignInPrompt.FindStringSubmatch(shown)
+		if codes == nil {
+			return false
+		}
+		answer, says := "n", "not allowed: "
+		if self.Person(Ask{Kind: "consent", Act: act}) {
+			answer, says = "y", "\nallowed: "
+		}
+		args := []string{"approve", "login", codes[1]}
+		if self.NetworkId != "" {
+			args = append(args, "--network="+self.NetworkId)
+		}
+		answered := self.UrAsPerson([]typed{{prompt: "allow?", answer: answer, does: func(page string) bool {
+			if !strings.Contains(page, "allow? [y/N] ") {
+				return false
+			}
+			if !strings.Contains(page, "shows this code:\n\n  "+codes[2]+"\n") {
+				self.t.Errorf("the other terminal shows another code than %s: %s", codes[2], page)
+			}
+			return true
+		}}}, args...)
+		if !strings.Contains(answered, says) {
+			self.t.Errorf("ur approve login, answered %s: %s", answer, answered)
+		}
+		return true
+	}}
+}

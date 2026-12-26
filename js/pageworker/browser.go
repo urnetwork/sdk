@@ -121,19 +121,34 @@ func AwaitPromise(promise js.Value) (js.Value, error) {
 
 // Waits for a promise that rejects with an Error whose message is a word of ours: "" once it resolved.
 func AwaitWord(promise js.Value) string {
-	answers := make(chan string, 1)
-	resolved := js.FuncOf(func(js.Value, []js.Value) any {
-		answers <- ""
+	_, word := AwaitNumber(promise)
+	return word
+}
+
+// As AwaitWord, for a promise that resolves to a number: 0 for anything else.
+func AwaitNumber(promise js.Value) (number float64, word string) {
+	type answer struct {
+		number float64
+		word   string
+	}
+	answers := make(chan answer, 1)
+	resolved := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		settled := answer{}
+		if 0 < len(args) && args[0].Type() == js.TypeNumber {
+			settled.number = args[0].Float()
+		}
+		answers <- settled
 		return nil
 	})
 	rejected := js.FuncOf(func(_ js.Value, args []js.Value) any {
-		answers <- args[0].Get("message").String()
+		answers <- answer{word: args[0].Get("message").String()}
 		return nil
 	})
 	defer resolved.Release()
 	defer rejected.Release()
 	promise.Call("then", resolved, rejected)
-	return <-answers
+	settled := <-answers
+	return settled.number, settled.word
 }
 
 // A Go byte slice as a fresh Uint8Array.

@@ -66,7 +66,7 @@ type testDirectoryStore struct {
 	revoked   []sidecar.Id
 	// what the acts answer
 	actErr       error
-	requestStubs []*sidecar.DirectoryRequestStub
+	requestStubs []*sidecarDirectoryAsked
 	warnings     []string
 }
 
@@ -208,7 +208,7 @@ func (self *testDirectoryStore) request(ctx context.Context, ask *sidecar.Direct
 	return sidecar.NewId(), nil
 }
 
-func (self *testDirectoryStore) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecar.DirectoryRequestStub, error) {
+func (self *testDirectoryStore) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecarDirectoryAsked, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.filters = append(self.filters, filter)
@@ -1122,7 +1122,7 @@ func TestUntrustedProseStaysLabeled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.requestStubs = []*sidecar.DirectoryRequestStub{stub}
+	store.requestStubs = []*sidecarDirectoryAsked{{Stub: stub}}
 	requests := directory.GetRequests(SidecarAccessRequestsMine)
 	if requests == nil || requests.Len() != 1 {
 		t.Fatalf("mine: %v", requests)
@@ -1264,7 +1264,7 @@ func TestDirectoryCallsMapOntoTheCore(t *testing.T) {
 	store.actErr = nil
 
 	// GetRequests' two views, and nothing else
-	store.requestStubs = []*sidecar.DirectoryRequestStub{}
+	store.requestStubs = []*sidecarDirectoryAsked{}
 	if mine := directory.GetRequests(SidecarAccessRequestsMine); mine == nil || mine.Len() != 0 {
 		t.Errorf("mine with none filed: %v", mine)
 	}
@@ -1358,6 +1358,8 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 		sidecarControlMethodDirectoryAnnounce:   sidecar.DaemonMethodDirectoryAnnounce,
 		sidecarControlMethodDirectoryRevoke:     sidecar.DaemonMethodDirectoryRevoke,
 		sidecarControlMethodDirectoryRequest:    sidecar.DaemonMethodDirectoryRequest,
+		sidecarControlMethodDirectoryApprove:    sidecar.DaemonMethodDirectoryApprove,
+		sidecarControlMethodDirectoryDeny:       sidecar.DaemonMethodDirectoryDeny,
 		sidecarControlDirectoryUntrustedInclude: sidecar.DaemonDirectoryUntrustedInclude,
 	} {
 		if name != daemonName {

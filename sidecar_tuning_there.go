@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -67,27 +66,14 @@ func sidecarTuningRefusalOf(id string) *sidecarTuningRefusal {
 type sidecarTuningThere struct {
 	// this device's own, which has the person's settings
 	own      sidecarTuningSource
-	device   string
-	callerOf func() (*sidecarHarnessCaller, error)
 	settings *sidecarTuningThereSettings
-	// taken by whoever opens the link
-	turn chan struct{}
+	*sidecarHarnessHeldLink
 	// the person did something there, so the tunings are read again at once
 	acted chan struct{}
-
-	stateLock sync.Mutex
-	// nil while no link is open
-	view   *sidecarManagedHarness
-	caller *sidecarHarnessCaller
-	// why the person's computer refused a link, as where they declined its unlock:
-	// nothing asks them a second time by itself
-	declined error
-	// the pages that follow the tunings: the link ends with the last
-	followCount int
 }
 
 func newSidecarTuningThere(own sidecarTuningSource, device string, callerOf func() (*sidecarHarnessCaller, error), settings *sidecarTuningThereSettings) *sidecarTuningThere {
-	return &sidecarTuningThere{own: own, device: device, callerOf: callerOf, settings: settings, turn: make(chan struct{}, 1), acted: make(chan struct{}, 1)}
+	return &sidecarTuningThere{own: own, settings: settings, sidecarHarnessHeldLink: newSidecarHarnessHeldLink(device, callerOf), acted: make(chan struct{}, 1)}
 }
 
 func (self *sidecarTuningThere) runs() bool {
@@ -100,9 +86,7 @@ func (self *sidecarTuningThere) pausesAway() bool {
 
 // The person asks once more, so they may be asked too.
 func (self *sidecarTuningThere) again() {
-	self.stateLock.Lock()
-	self.declined = nil
-	self.stateLock.Unlock()
+	self.askAgain()
 	self.readNow()
 }
 
@@ -113,80 +97,6 @@ func (self *sidecarTuningThere) readNow() {
 	}
 }
 
-// The link, opened where none is. Opening one can ask the person for their
-// computer's unlock.
-func (self *sidecarTuningThere) link(ctx context.Context) (*sidecarHarnessCaller, *sidecarManagedHarness, error) {
-	select {
-	case self.turn <- struct{}{}:
-	case <-ctx.Done():
-		return nil, nil, ctx.Err()
-	}
-	defer func() { <-self.turn }()
-	caller, view, declined := func() (*sidecarHarnessCaller, *sidecarManagedHarness, error) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		return self.caller, self.view, self.declined
-	}()
-	if view != nil && view.life.Err() == nil {
-		return caller, view, nil
-	}
-	if declined != nil {
-		return caller, nil, declined
-	}
-	caller, err := self.callerOf()
-	if err != nil {
-		return nil, nil, err
-	}
-	life, stop := context.WithCancel(caller.ctx)
-	view = &sidecarManagedHarness{name: self.device, life: life, stop: stop, member: caller.member}
-	reply, err := caller.open(ctx, view, "manage", nil)
-	if err != nil {
-		stop()
-		var refused *sidecarReadError
-		if errors.As(err, &refused) && refused.id != "" {
-			self.stateLock.Lock()
-			defer self.stateLock.Unlock()
-			self.declined = err
-		}
-		return caller, nil, err
-	}
-	view.handle = reply.View
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.caller, self.view = caller, view
-	return caller, view, nil
-}
-
-// Lets go of view, unless another took its place. The next call opens one.
-func (self *sidecarTuningThere) drop(view *sidecarManagedHarness) {
-	caller := func() *sidecarHarnessCaller {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if view == nil || self.view != view {
-			return nil
-		}
-		self.view = nil
-		return self.caller
-	}()
-	if caller != nil {
-		view.stop()
-		caller.call(caller.ctx, view, "unmanage", nil)
-	}
-}
-
-func (self *sidecarTuningThere) follow(count int) {
-	last := func() *sidecarManagedHarness {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		self.followCount += count
-		if self.followCount != 0 {
-			return nil
-		}
-		return self.view
-	}()
-	self.drop(last)
-}
-
 // Asks the computer's tuning once. What spends is never asked twice: where its
 // answer is lost, the next read of the tunings shows what came of it.
 func (self *sidecarTuningThere) ask(ctx context.Context, method string, params *tuning.Params, answer any) error {
@@ -194,16 +104,8 @@ func (self *sidecarTuningThere) ask(ctx context.Context, method string, params *
 	if err != nil {
 		return err
 	}
-	// a page that is hidden or closed follows no more, and its last act still goes
-	self.follow(1)
-	defer self.follow(-1)
-	caller, view, err := self.link(ctx)
+	reply, caller, err := self.call(ctx, sidecar.HarnessRemoteTune, &sidecar.HarnessTuneCall{Method: method, Params: content})
 	if err != nil {
-		return self.failed(ctx, caller, err)
-	}
-	reply, err := caller.call(ctx, view, sidecar.HarnessRemoteTune, &sidecar.HarnessTuneCall{Method: method, Params: content})
-	if err != nil {
-		self.drop(view)
 		return self.failed(ctx, caller, err)
 	}
 	switch {
@@ -225,12 +127,7 @@ func (self *sidecarTuningThere) failed(ctx context.Context, caller *sidecarHarne
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return sidecarTuningThereError(err, func() string {
-		if caller == nil {
-			return SidecarThreadLinkNotAnswering
-		}
-		return caller.threadLinkErrorId(ctx, self.device, "", "", err)
-	})
+	return sidecarTuningThereError(err, func() string { return self.reachErrorId(ctx, caller, err) })
 }
 
 func sidecarTuningThereError(err error, reach func() string) error {

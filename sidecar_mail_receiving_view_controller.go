@@ -28,7 +28,8 @@ const (
 	SidecarMailReceivingNone = ""
 	// this browser receives while its page is open
 	SidecarMailReceivingOn = "on"
-	// another device receives
+	// another device receives. Where StopReceiving is offered, this browser is
+	// let too, and takes over once that one is off
 	SidecarMailReceivingElsewhere = "elsewhere"
 	// nobody is known to receive
 	SidecarMailReceivingOff = "off"
@@ -90,6 +91,9 @@ type SidecarMailReceivingSnapshot struct {
 	DeviceId string `json:"device_id"`
 	// a SidecarMailReceivingAway* value
 	AwayId string `json:"away_id"`
+	// this browser receives while no device that stays on does, and stops once
+	// one does. False on Community, whose one receiver is its store's holder
+	TakesTurns bool `json:"takes_turns"`
 	// a SidecarMailReceivingError* value
 	ErrorId string `json:"error_id"`
 }
@@ -106,6 +110,7 @@ type sidecarMailReceivingReading struct {
 	// another device is known to receive
 	elsewhere    bool
 	receiverName string
+	takesTurns   bool
 
 	// this browser's receiver
 	running      bool
@@ -119,6 +124,11 @@ type sidecarMailReceivingReading struct {
 	startsAtMillis int64
 }
 
+// Whether this browser is let receive, and only waits.
+func (self *sidecarMailReceivingReading) waits() bool {
+	return self.running && !self.serving && !self.refused && self.approvalId == ""
+}
+
 func (self *sidecarMailReceivingReading) stateId() string {
 	switch {
 	case !self.networkOn || self.addressCount == 0:
@@ -127,10 +137,11 @@ func (self *sidecarMailReceivingReading) stateId() string {
 		return SidecarMailReceivingOn
 	case self.approvalId != "":
 		return SidecarMailReceivingAsked
-	case self.running && !self.refused:
-		return SidecarMailReceivingStarting
 	case self.elsewhere:
+		// a browser waits its turn (sidecar mail_receiver_yield.go)
 		return SidecarMailReceivingElsewhere
+	case self.waits():
+		return SidecarMailReceivingStarting
 	case self.refused:
 		return SidecarMailReceivingDenied
 	case self.lapsed:
@@ -293,8 +304,7 @@ func (self *sidecarMailReceivingState) canStop() bool {
 	if self.ending || self.asking || !self.read.answered {
 		return false
 	}
-	stateId := self.reading.stateId()
-	return stateId == SidecarMailReceivingOn || stateId == SidecarMailReceivingStarting
+	return self.reading.stateId() == SidecarMailReceivingOn || self.reading.waits()
 }
 
 func (self *sidecarMailReceivingState) canAsk() bool {
@@ -302,8 +312,10 @@ func (self *sidecarMailReceivingState) canAsk() bool {
 		return false
 	}
 	switch self.reading.stateId() {
-	case SidecarMailReceivingOff, SidecarMailReceivingElsewhere, SidecarMailReceivingDenied, SidecarMailReceivingExpired:
+	case SidecarMailReceivingOff, SidecarMailReceivingDenied, SidecarMailReceivingExpired:
 		return true
+	case SidecarMailReceivingElsewhere:
+		return !self.reading.waits()
 	}
 	return false
 }
@@ -344,6 +356,7 @@ func (self *SidecarMailReceivingViewController) GetSnapshotSince(version int64) 
 	snapshot.Address = reading.address
 	snapshot.AddressCount = reading.addressCount
 	snapshot.DeviceId = reading.deviceId
+	snapshot.TakesTurns = reading.takesTurns
 	snapshot.AwayId = SidecarMailReceivingAwayRetry
 	if reading.elsewhere {
 		snapshot.AwayId = SidecarMailReceivingAwayDevice

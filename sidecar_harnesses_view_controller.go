@@ -461,7 +461,7 @@ func (self *SidecarHarnessesViewController) ReviewKey() {
 			return
 		}
 		self.setKey(&SidecarHarnessKey{State: SidecarHarnessKeyReading})
-		sidecarViewAsk(self.sidecarView, &self.keyReads, func(ctx context.Context) (*sidecarHarnessKeyReview, error) {
+		sidecarViewAskOnce(self.sidecarView, &self.keyReads, func(ctx context.Context) (*sidecarHarnessKeyReview, error) {
 			review, err := self.source.reviewKey(ctx)
 			if err == nil && review != nil && !self.undecided.keep(ctx, review) {
 				review.decide(self.ownerCtx, false)

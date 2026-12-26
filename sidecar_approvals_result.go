@@ -31,6 +31,7 @@ var sidecarApprovalEventKinds = []string{
 	string(sidecar.SidecarEventAdmissionsNearCap),
 	string(sidecar.SidecarEventAccessRequest),
 	string(sidecar.SidecarEventAccessDecided),
+	string(sidecar.SidecarEventPresenceKeys),
 }
 
 var (

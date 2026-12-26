@@ -510,7 +510,7 @@ func (self *SidecarSupport) Logs(requestJson string) (string, error) {
 			answer.SupportLogBundleDocument = bundle.Document
 			answer.Manifest = bundle.Manifest
 		default:
-			bundle, err := self.sidecar.supportLog.bundle()
+			bundle, err := self.newMessageBundle(client)
 			if err != nil {
 				return "", err
 			}

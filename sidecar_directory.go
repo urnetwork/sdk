@@ -29,9 +29,9 @@
 //	           past 24 h
 //	remote     a remote-mode Sidecar forwards to §5.8's ur directory methods: directory.list for a view,
 //	           directory.announce and directory.revoke for the repo acts, and directory.request for a person's own
-//	           request, which the daemon refuses under a harness's process. A member's runs value by project, the
-//	           worker setting and the requests' list are not forwarded yet: those answer unavailable there and sign
-//	           nothing
+//	           request, which the daemon refuses under a harness's process, directory.requests for the requests' list,
+//	           and directory.approve and directory.deny for the decision (sidecar_approvals.go). A member's runs value by
+//	           project and the worker setting are not forwarded yet: those answer unavailable there and sign nothing
 //	repo id    GetRepoId (sidecar_search_remote_host.go) answers the directory's own repo id, the core's on the local
 //	           backend. On the remote backend it is the directory status the daemon's last answer to a listing gave
 //	           for the network the listing named (directory.list's directory_id; owner decision 628): nil before a
@@ -116,8 +116,6 @@ var (
 	errSidecarDirectoryUnavailable = errors.New("the directory is unavailable: the sidecar closed or the call was cancelled")
 	// The network has no team directory now: it is personal, or its directory does not stand yet.
 	errSidecarDirectoryNone = errors.New("this network has no team directory")
-	// The core has no RevokeRepo yet (RECORD-M6-20): nothing was signed, and the announcement stands.
-	errSidecarDirectoryRevokeUnbuilt = errors.New("revoking a repo's announcement is not built in the core yet (RECORD-M6-20): nothing was signed")
 	// A daemon's answer that names neither a request nor an approval.
 	errSidecarDirectoryRequestUnnamed = errors.New("the daemon named no request")
 	// The call is not forwarded to a daemon: nothing was sent.
@@ -331,6 +329,16 @@ type SidecarAccessRequest struct {
 	Decisions *SidecarAccessDecisionList `json:"decisions,omitempty"`
 	// Its reason, as untrusted text.
 	UntrustedText *SidecarDirectoryFieldList `json:"untrusted_text,omitempty"`
+	// Who asks, as the network's config names the person and their device, and the project by the name its announcer gave
+	// it, which is untrusted text; "" where there is none.
+	RequesterMemberId   *Id    `json:"requester_member_id,omitempty"`
+	RequesterName       string `json:"requester_name,omitempty"`
+	RequesterDeviceName string `json:"requester_device_name,omitempty"`
+	RepoName            string `json:"repo_name,omitempty"`
+	// The access that whoever it is for has already, which an approval replaces, and until when, 0 for until it is taken
+	// back; "" for none.
+	StandingAccess      string `json:"standing_access,omitempty"`
+	StandingUntilMillis int64  `json:"standing_until_millis,omitempty"`
 }
 
 // Requests, the older first.
@@ -395,8 +403,8 @@ type sidecarDirectoryBackend interface {
 	setWorker(ctx context.Context, enabled bool) error
 	// sidecar.DirectoryClient.Request, answering the request's id.
 	request(ctx context.Context, ask *sidecar.DirectoryRequestAsk) (sidecar.Id, error)
-	// sidecar.DirectoryClient.GetRequests, as stubs that hold their prose apart.
-	requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecar.DirectoryRequestStub, error)
+	// sidecar.DirectoryClient.GetRequests, as stubs that hold their prose apart, each with who asks and for what by name.
+	requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecarDirectoryAsked, error)
 	// sidecar.DirectoryClient.AnnounceRepo, answering what the person should hear.
 	announceRepo(ctx context.Context, args *sidecar.DirectoryRepoAnnounceArgs) ([]string, error)
 	// §16.11's revoke row (RECORD-M6-20's DirectoryClient.RevokeRepo): the private marker over the repo's item and
@@ -503,7 +511,7 @@ func (self *sidecarDirectoryCoreBackend) request(ctx context.Context, ask *sidec
 }
 
 // See sidecarDirectoryBackend. The stubs carry their prose apart (include), for a person to read.
-func (self *sidecarDirectoryCoreBackend) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecar.DirectoryRequestStub, error) {
+func (self *sidecarDirectoryCoreBackend) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecarDirectoryAsked, error) {
 	client, err := self.client()
 	if err != nil {
 		return nil, err
@@ -513,15 +521,16 @@ func (self *sidecarDirectoryCoreBackend) requests(ctx context.Context, filter *s
 		// the core answers this sidecar's own beside some errors: none is passed on as the whole answer
 		return nil, err
 	}
-	stubs := []*sidecar.DirectoryRequestStub{}
-	for _, view := range views {
+	names := self.local.DirectoryRequestNames(ctx, views)
+	asked := []*sidecarDirectoryAsked{}
+	for i, view := range views {
 		stub, err := sidecar.DirectoryRequestStubOf(view, true)
 		if err != nil {
 			return nil, err
 		}
-		stubs = append(stubs, stub)
+		asked = append(asked, &sidecarDirectoryAsked{Stub: stub, Names: names[i]})
 	}
-	return stubs, nil
+	return asked, nil
 }
 
 // See sidecarDirectoryBackend.
@@ -537,12 +546,14 @@ func (self *sidecarDirectoryCoreBackend) announceRepo(ctx context.Context, args 
 	return write.Warnings, nil
 }
 
-// See sidecarDirectoryBackend. The core has no RevokeRepo yet, so this signs nothing and says so.
+// See sidecarDirectoryBackend.
 func (self *sidecarDirectoryCoreBackend) revokeRepo(ctx context.Context, repoId sidecar.Id) error {
-	if _, err := self.client(); err != nil {
+	client, err := self.client()
+	if err != nil {
 		return err
 	}
-	return errSidecarDirectoryRevokeUnbuilt
+	_, err = client.RevokeRepo(ctx, &sidecar.DirectoryRevokeArgs{RepoId: repoId, Confirmed: true})
+	return err
 }
 
 // §5.8's ur directory methods a remote-mode Sidecar calls, as CORE-M6-02 named them; sidecar_directory_test.go holds
@@ -552,6 +563,9 @@ const (
 	sidecarControlMethodDirectoryAnnounce = "directory.announce"
 	sidecarControlMethodDirectoryRevoke   = "directory.revoke"
 	sidecarControlMethodDirectoryRequest  = "directory.request"
+	sidecarControlMethodDirectoryRequests = "directory.requests"
+	sidecarControlMethodDirectoryApprove  = "directory.approve"
+	sidecarControlMethodDirectoryDeny     = "directory.deny"
 )
 
 // directory.list's untrusted argument that returns prose.
@@ -589,6 +603,32 @@ type sidecarControlDirectoryListReply struct {
 	Withheld  int                                `json:"withheld"`
 	// the directory's own repo id, which a daemon from before owner decision 628 does not send
 	DirectoryId *sidecar.Id `json:"directory_id,omitempty"`
+}
+
+// directory.requests's params.
+type sidecarControlDirectoryRequestsParams struct {
+	Network   string `json:"network,omitempty"`
+	Mine      bool   `json:"mine,omitempty"`
+	Incoming  bool   `json:"incoming,omitempty"`
+	Untrusted string `json:"untrusted,omitempty"`
+}
+
+// One request as the core has it, and as directory.requests answers it: its stub, and who asks and for what by name.
+type sidecarDirectoryAsked struct {
+	Stub  *sidecar.DirectoryRequestStub  `json:"stub,omitempty"`
+	Names *sidecar.DirectoryRequestNames `json:"names,omitempty"`
+}
+
+// directory.requests's reply, as far as this file reads it.
+type sidecarControlDirectoryRequestsReply struct {
+	Requests []*sidecarDirectoryAsked `json:"requests"`
+}
+
+// directory.approve's and directory.deny's params.
+type sidecarControlDirectoryDecideParams struct {
+	Network            string     `json:"network,omitempty"`
+	RequestId          sidecar.Id `json:"request_id"`
+	GrantExpiresMillis int64      `json:"grant_expires_millis,omitempty"`
 }
 
 // directory.announce's params.
@@ -795,9 +835,25 @@ func sidecarControlDirectoryRequestOf(ask *sidecar.DirectoryRequestAsk) (*sideca
 	return params, nil
 }
 
-// See sidecarDirectoryBackend.
-func (self *sidecarDirectoryRemoteBackend) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecar.DirectoryRequestStub, error) {
-	return nil, errSidecarDirectoryRemoteMethod
+// See sidecarDirectoryBackend. A daemon from before the stubs, or one that withholds what others wrote, answers none of
+// them, which is no answer to who asks.
+func (self *sidecarDirectoryRemoteBackend) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecarDirectoryAsked, error) {
+	reply := &sidecarControlDirectoryRequestsReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodDirectoryRequests, &sidecarControlDirectoryRequestsParams{
+		Network: self.network(), Mine: filter.Mine, Incoming: filter.Decidable, Untrusted: sidecarControlDirectoryUntrustedInclude,
+	}, false, reply); err != nil {
+		return nil, err
+	}
+	asked := []*sidecarDirectoryAsked{}
+	for _, item := range reply.Requests {
+		if item == nil || item.Stub == nil {
+			return nil, errSidecarDirectoryRemoteMethod
+		}
+		if (!filter.Mine || item.Stub.Mine) && (!filter.Decidable || item.Stub.Decidable) {
+			asked = append(asked, item)
+		}
+	}
+	return asked, nil
 }
 
 // See sidecarDirectoryBackend. Sent as confirmed: the call is the person's act in the app's UI (D-CORE-13).
@@ -1051,8 +1107,9 @@ func sidecarDirectoryCoverageOf(coverage *sidecar.DirectoryCoverage) *SidecarDir
 	return bound
 }
 
-// The bound request of a stub.
-func sidecarAccessRequestOf(stub *sidecar.DirectoryRequestStub) *SidecarAccessRequest {
+// The bound request of one that was asked.
+func sidecarAccessRequestOf(asked *sidecarDirectoryAsked) *SidecarAccessRequest {
+	stub := asked.Stub
 	bound := &SidecarAccessRequest{
 		TargetKind:         stub.TargetKind,
 		Access:             stub.Access,
@@ -1069,6 +1126,13 @@ func sidecarAccessRequestOf(stub *sidecar.DirectoryRequestStub) *SidecarAccessRe
 		Mine:               stub.Mine,
 		Decidable:          stub.Decidable,
 		UntrustedText:      sidecarDirectoryFieldsOf(stub.Untrusted),
+	}
+	if names := asked.Names; names != nil {
+		bound.RequesterMemberId = sidecarIdOfValue(names.MemberId)
+		bound.RequesterName, bound.RequesterDeviceName, bound.RepoName = names.MemberName, names.DeviceName, names.ProjectName
+		if stands := names.Stands; stands != nil {
+			bound.StandingAccess, bound.StandingUntilMillis = sidecarAccessOfRole(stands.Role), stands.ExpiresMillis
+		}
 	}
 	switch stub.TargetKind {
 	case SidecarAccessTargetRepo:
@@ -1102,6 +1166,16 @@ var sidecarAccessRoles = map[string]protocol.RepoGrantRole{
 	SidecarAccessDeposit: protocol.RepoGrantRole_REPO_GRANT_ROLE_DEPOSIT,
 	SidecarAccessReader:  protocol.RepoGrantRole_REPO_GRANT_ROLE_READER,
 	SidecarAccessWriter:  protocol.RepoGrantRole_REPO_GRANT_ROLE_WRITER,
+}
+
+// The name of a role as an app reads it, "" for none it knows.
+func sidecarAccessOfRole(role protocol.RepoGrantRole) string {
+	for name, named := range sidecarAccessRoles {
+		if named == role {
+			return name
+		}
+	}
+	return ""
 }
 
 // What the core is asked to file for request, as this person's own. Only the shape is checked here, that the target's
@@ -1746,14 +1820,14 @@ func (self *SidecarDirectory) GetRequests(view string) *SidecarAccessRequestList
 		}
 		ctx, cancel := context.WithTimeout(self.ctx, self.settings.ReadTimeout)
 		defer cancel()
-		stubs, err := self.backend.requests(ctx, filter)
+		requests, err := self.backend.requests(ctx, filter)
 		if err != nil {
 			return nil
 		}
 		list := NewSidecarAccessRequestList()
-		for _, stub := range stubs {
-			if stub != nil {
-				list.Add(sidecarAccessRequestOf(stub))
+		for _, asked := range requests {
+			if asked != nil && asked.Stub != nil {
+				list.Add(sidecarAccessRequestOf(asked))
 			}
 		}
 		return list
