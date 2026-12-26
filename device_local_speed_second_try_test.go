@@ -59,6 +59,11 @@ type testingSpeedNet struct {
 	now       time.Time
 	pins      map[netip.Addr]connect.Id
 	readCount map[connect.Id]int64
+	// the pings and connections in order, how many exits each round of pings
+	// asks at once, and the bytes each download asked for
+	events          []string
+	pingConcurrency []int
+	askedByteCounts []int64
 }
 
 func newTestingSpeedNet(t testing.TB, bitsPerSecond float64, roundTrip time.Duration, exits ...*testingSpeedExitModel) *testingSpeedNet {
@@ -114,6 +119,7 @@ func (self *testingSpeedNet) dial(ctx context.Context, address string) (net.Conn
 	defer self.stateLock.Unlock()
 	exit := self.exitWithLock(self.pins[netip.MustParseAddr(host)])
 	exit.dialCount += 1
+	self.events = append(self.events, fmt.Sprintf("dial %d", 1+slices.Index(self.exits, exit)))
 	if exit.leaves && 1 < exit.dialCount {
 		exit.gone = true
 	}
@@ -129,6 +135,8 @@ func (self *testingSpeedNet) dial(ctx context.Context, address string) (net.Conn
 func (self *testingSpeedNet) ping(ctx context.Context, settings *connect.ExitMeasureSettings) []*connect.ExitMeasurement {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	self.events = append(self.events, "ping")
+	self.pingConcurrency = append(self.pingConcurrency, settings.Concurrency)
 	measurements := []*connect.ExitMeasurement{}
 	for _, exit := range self.exits {
 		if exit.gone {
@@ -187,6 +195,7 @@ func (self *testingSpeedConn) Read(b []byte) (int, error) {
 	}
 	if !self.headed {
 		self.headed = true
+		self.net.askedByteCounts = append(self.net.askedByteCounts, byteCount)
 		self.net.now = self.net.now.Add(self.nextRoundTrip())
 		self.roundTime = self.net.now
 		self.roundByteCount = 14 * 1024

@@ -1035,6 +1035,10 @@ type Device interface {
 	// stays out for the day. So does one that an automatic run removed and that
 	// has connections still; it counts in RemovedCount again.
 	//
+	// In an iOS packet tunnel short of memory it tests one provider at a time
+	// with less data, waits while memory is too short even for that, and ends
+	// with what it measured until then.
+	//
 	// Nothing happens unless OptimizeStatus.CanTap: while a run or a speed test
 	// goes on, while disconnected, with one provider, or with a location that is
 	// one chosen provider. On a remote device, nothing either while the device

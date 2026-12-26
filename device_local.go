@@ -3134,14 +3134,13 @@ func newDeviceLocalWithOverridesForPlatform(
 		deviceLocal.networkRetry.Run(deviceLocal.ctx)
 	})
 
-	// Optimize follows the window from its first change
+	// Optimize follows the window from its first change, on a hosted device from
+	// its first listener
 	deviceLocal.optimize = newDeviceOptimize(deviceLocal, defaultOptimizeSettings())
 	deviceLocal.speedCheck.changed = deviceLocal.optimize.wake
-	deviceLocal.lifecycleWorkers.Add(1)
-	go connect.HandleError(func() {
-		defer deviceLocal.lifecycleWorkers.Done()
-		deviceLocal.optimize.run(deviceLocal.ctx)
-	})
+	if !deviceLocal.settings.HostedIncompatible {
+		deviceLocal.optimize.start()
+	}
 
 	// the provider extender status, coalesced to one callback per second (F3).
 	// The wake is armed here, before the goroutine exists, so a provide or
@@ -5753,6 +5752,9 @@ func (self *DeviceLocal) tunnelChanged(tunnelStarted bool) {
 
 func (self *DeviceLocal) windowStatusChanged(windowStatus *WindowStatus) {
 	// self.assertNotLockOwner()
+	if self.optimize != nil {
+		self.optimize.noteWindow(windowStatus)
+	}
 	for _, listener := range self.windowStatusChangeListeners.Get() {
 		connect.HandleError(func() {
 			listener.WindowStatusChanged(windowStatus)

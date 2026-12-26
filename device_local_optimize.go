@@ -5,8 +5,13 @@ package sdk
 // while it waits or runs, acts for it, and tells its status.
 //
 // The status crosses the device rpc like the exit filter status
-// (device_local_advanced.go). A hosted device counts who listens to it: with
-// nobody there, no run starts by itself (optimizeFacts.attended).
+// (device_local_advanced.go).
+//
+// A process holds many hosted devices, and a run starts by itself on one only
+// while somebody listens to its status. So the goroutine and its listeners
+// exist there only from the first listener or tap until the last listener has
+// gone and no run is left. All a resting device keeps is since when its window
+// is full (noteWindow), and its status is worked out when somebody asks.
 
 import (
 	"context"
@@ -87,10 +92,22 @@ type deviceOptimize struct {
 	tapped  atomic.Bool
 	// no run starts by itself (SetAutomaticOptimize)
 	automaticOff atomic.Bool
+	listeners    *connect.CallbackList[OptimizeStatusChangeListener]
 
+	// Whether the goroutine runs, which steps the core with no lock. While it
+	// does not, whoever holds runLock may. Taken before stateLock and the
+	// device's locks.
+	runLock sync.Mutex
+	running bool
+
+	// guards what follows, and is never held over a call
 	stateLock sync.Mutex
-	status    OptimizeStatus
-	listeners *connect.CallbackList[OptimizeStatusChangeListener]
+	// what the listeners were told last
+	status OptimizeStatus
+	// since when somebody listens, zero for nobody
+	followTime time.Time
+	// the latest window's, for a goroutine that starts later
+	windowTimes optimizeWindowTimes
 }
 
 func newDeviceOptimize(device *DeviceLocal, settings *optimizeSettings) *deviceOptimize {
@@ -124,7 +141,74 @@ func (self *deviceOptimize) PerformanceProfileChanged(performanceProfile *Perfor
 	self.wake()
 }
 
-// Steps the core until ctx is done.
+// Has the goroutine step the core, and starts it when it does not run.
+func (self *deviceOptimize) start() {
+	self.runLock.Lock()
+	defer self.runLock.Unlock()
+	if !self.running {
+		device := self.device
+		device.stateLock.Lock()
+		defer device.stateLock.Unlock()
+		if device.closed || device.ctx.Err() != nil {
+			return
+		}
+		self.running = true
+		device.startLifecycleWorkerWithLock(func() {
+			self.run(device.ctx)
+		})
+	}
+	self.wake()
+}
+
+// Whether the goroutine is to end: on a hosted device that nobody follows, once
+// no run is left. It must not touch the core after that.
+func (self *deviceOptimize) rest() bool {
+	self.runLock.Lock()
+	defer self.runLock.Unlock()
+	if !self.device.settings.HostedIncompatible || self.tapped.Load() || !self.followedSince().IsZero() || !self.core.atRest() {
+		return false
+	}
+	self.running = false
+	return true
+}
+
+func (self *deviceOptimize) followedSince() time.Time {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.followTime
+}
+
+// Notes since when the window has a choice of exits and is full. The device
+// tells every change of its window status, whether the goroutine runs or not.
+// The exits of a window the profile does not use count too: the status does not
+// tell them apart.
+func (self *deviceOptimize) noteWindow(windowStatus *WindowStatus) {
+	now := time.Now()
+	window := toOptimizeWindow(windowStatus)
+	minCount := self.core.settings.MinProviderCount
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.windowTimes.note(now, window, windowStatus.ProviderStateAdded, minCount, windowStatus.Filled)
+}
+
+// What was noted of the window, nothing for another one.
+func (self *deviceOptimize) timesOf(window optimizeWindow) optimizeWindowTimes {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.windowTimes.window != window {
+		return optimizeWindowTimes{window: window}
+	}
+	return self.windowTimes
+}
+
+func toOptimizeWindow(windowStatus *WindowStatus) optimizeWindow {
+	return optimizeWindow{
+		connectionGeneration: windowStatus.ConnectionGeneration,
+		formGeneration:       windowStatus.FormGeneration,
+	}
+}
+
+// Steps the core until ctx is done, or a hosted device rests.
 func (self *deviceOptimize) run(ctx context.Context) {
 	subs := []Sub{
 		self.device.AddWindowStatusChangeListener(self),
@@ -132,16 +216,22 @@ func (self *deviceOptimize) run(ctx context.Context) {
 		self.device.AddContractStatusChangeListener(self),
 		self.device.AddPerformanceProfileChangeListener(self),
 	}
+	rested := false
 	defer func() {
 		for _, sub := range subs {
 			sub.Close()
 		}
-		// gives back what the run holds of its host
-		self.core.end()
+		if !rested {
+			// gives back what the run holds of its host
+			self.core.end()
+		}
 	}()
 	for {
 		update := self.monitor.NotifyChannel()
 		wait := self.step(time.Now())
+		if rested = self.rest(); rested {
+			return
+		}
 		var timeout <-chan time.Time
 		if 0 < wait {
 			timeout = time.After(wait)
@@ -190,10 +280,46 @@ func (self *deviceOptimize) publish(status OptimizeStatus) {
 }
 
 func (self *deviceOptimize) get() *OptimizeStatus {
+	if status, ok := self.getAtRest(); ok {
+		return status
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	status := self.status
 	return &status
+}
+
+// The status of a device whose goroutine rests; ok is false when it does not.
+// Nobody follows, so no run starts, and nobody is told.
+func (self *deviceOptimize) getAtRest() (status *OptimizeStatus, ok bool) {
+	self.runLock.Lock()
+	defer self.runLock.Unlock()
+	if self.running || self.device.ctx.Err() != nil {
+		return nil, false
+	}
+	facts := self.facts(time.Now())
+	// whoever comes meanwhile is left to the goroutine, which waits to start
+	facts.followTime = time.Time{}
+	restStatus, _ := self.core.step(facts, false)
+	return &restStatus, true
+}
+
+func (self *deviceOptimize) addListener(listener OptimizeStatusChangeListener) (callbackId int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if len(self.listeners.Get()) == 0 {
+		self.followTime = time.Now()
+	}
+	return self.listeners.Add(listener)
+}
+
+func (self *deviceOptimize) removeListener(callbackId int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.listeners.Remove(callbackId)
+	if len(self.listeners.Get()) == 0 {
+		self.followTime = time.Time{}
+	}
 }
 
 func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
@@ -201,11 +327,11 @@ func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
 	facts := &optimizeFacts{
 		now:          now,
 		hosted:       device.settings.HostedIncompatible,
-		attended:     0 < len(self.listeners.Get()),
+		followTime:   self.followedSince(),
 		automaticOff: self.automaticOff.Load(),
 		replaceCount: optimizeReplaceCount,
 	}
-	facts.memoryReady, facts.memoryOver = device.optimizeMemory(now)
+	facts.memoryReady, facts.memoryOver, facts.memoryFull = device.optimizeMemory(now)
 	if facts.hosted || device.settings.LowMemoryProfile || device.steadyMemoryBrake() {
 		facts.replaceCount = optimizeReplaceCountLow
 	}
@@ -225,11 +351,9 @@ func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
 		!(performanceProfile != nil && performanceProfile.UniqueIp)
 	facts.minKeep = speedCheckMinKeep(performanceProfile)
 	windowStatus := device.readWindowStatus()
-	facts.window = optimizeWindow{
-		connectionGeneration: windowStatus.ConnectionGeneration,
-		formGeneration:       windowStatus.FormGeneration,
-	}
+	facts.window = toOptimizeWindow(windowStatus)
 	facts.filled = windowStatus.Filled
+	facts.windowTimes = self.timesOf(facts.window)
 	if contractStatus := device.GetContractStatus(); contractStatus != nil {
 		facts.insufficientBalance = contractStatus.InsufficientBalance
 	}
@@ -286,6 +410,10 @@ func (self deviceOptimizeActions) allow() (release func(), allowed bool) {
 }
 
 func (self deviceOptimizeActions) startPass(options speedCheckPassOptions) bool {
+	if options.gate != nil && self.device.steadyMemoryBrake() {
+		options.gate.memory = self.device.speedStepMemory
+		options.gate.log = self.device.log
+	}
 	_, runId := self.device.startSpeedCheckPass(options, func() {})
 	return runId == options.runId
 }
@@ -334,12 +462,13 @@ func (self *DeviceLocal) AddOptimizeStatusChangeListener(listener OptimizeStatus
 	if self.optimize == nil {
 		return newSub(func() {})
 	}
-	listeners := self.optimize.listeners
-	callbackId := listeners.Add(listener)
+	callbackId := self.optimize.addListener(listener)
 	// a hosted device may start its window's run now
-	self.optimize.wake()
+	self.optimize.start()
 	return newSub(func() {
-		listeners.Remove(callbackId)
+		self.optimize.removeListener(callbackId)
+		// and rest after the last
+		self.optimize.wake()
 	})
 }
 
@@ -350,7 +479,7 @@ func (self *DeviceLocal) Optimize() {
 		return
 	}
 	self.optimize.tapped.Store(true)
-	self.optimize.wake()
+	self.optimize.start()
 }
 
 // SetAutomaticOptimize turns the runs that start by themselves on or off, for
@@ -402,11 +531,23 @@ func (self *DeviceLocal) steadyMemoryBrake() bool {
 	return self.memoryBrake != nil && self.memoryBrake.settings.enabled()
 }
 
-// Whether memory allows a run to start by itself, and whether it ends one that
-// runs. Always and never without a steady brake.
-func (self *DeviceLocal) optimizeMemory(now time.Time) (ready bool, over bool) {
+// What a step of a run asks (speedStepGate). Only with a steady brake.
+func (self *DeviceLocal) speedStepMemory() speedStepMemory {
+	state, _ := self.memoryBrake.snapshot()
+	footprintByteCount, _ := self.memoryBrake.footprint()
+	return speedStepMemory{
+		low:                state == memoryBrakeEngaged,
+		full:               speedStepMemoryByteCount <= footprintByteCount,
+		footprintByteCount: footprintByteCount,
+	}
+}
+
+// Whether memory allows a run to start by itself, whether it ends one that did,
+// and whether it is too short for any step of one the person asked for. Always,
+// never and never without a steady brake.
+func (self *DeviceLocal) optimizeMemory(now time.Time) (ready bool, over bool, full bool) {
 	if !self.steadyMemoryBrake() {
-		return true, false
+		return true, false, false
 	}
 	state, _ := self.memoryBrake.snapshot()
 	footprintByteCount, _ := self.memoryBrake.footprint()
@@ -416,9 +557,9 @@ func (self *DeviceLocal) optimizeMemory(now time.Time) (ready bool, over bool) {
 // startup is the brake's startup window, in which the system hands the tunnel
 // every flow it held. A footprint the host does not give, 0, holds nothing
 // back.
-func optimizeMemoryAllows(state memoryBrakeState, footprintByteCount ByteCount, startup bool) (ready bool, over bool) {
+func optimizeMemoryAllows(state memoryBrakeState, footprintByteCount ByteCount, startup bool) (ready bool, over bool, full bool) {
 	ready = state == memoryBrakeReleased && !startup && footprintByteCount <= optimizeMemoryByteCount
-	return ready, state == memoryBrakeEngaged
+	return ready, state == memoryBrakeEngaged, speedStepMemoryByteCount <= footprintByteCount
 }
 
 const optimizeHistoryFileName = ".optimize_history"

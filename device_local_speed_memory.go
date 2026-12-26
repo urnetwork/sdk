@@ -1,0 +1,103 @@
+package sdk
+
+// device_local_speed_memory.go -- the steps of a speed check pass beside a
+// memory limit. The system ends the iOS packet tunnel, and the person's
+// connection with it, when its footprint comes near 50 MiB (memory_brake.go).
+// That is worse than a run of Optimize without a result, so while the memory
+// brake is engaged a run that the person asked for goes on in the smallest
+// steps the test can work with, and an automatic one ends:
+//
+//   - Nothing of it runs beside another part of it: one exit is pinged at a
+//     time, and the second tries (device_local_speed_second_try.go) follow one
+//     another, each with its one connection.
+//   - A download asks for the automatic run's 512 KiB, not 4 MiB. No buffer on
+//     its way can hold more than what was asked for.
+//   - Each step reads the footprint first. From speedStepMemoryByteCount on
+//     none starts: the pass waits for the footprint to fall. Past LimitTime
+//     nothing starts any more, and the pass ends with what it measured.
+
+import (
+	"context"
+	"time"
+
+	"github.com/urnetwork/connect"
+)
+
+// No step starts at or above this footprint. 46 MiB: halfway from the 42 at
+// which the brake engages to the 50 at which the tunnel is ended, so a step
+// that starts below it has 4 MiB for itself and all else that goes on. It is
+// not measured on a phone yet: what a step takes there may move it.
+const speedStepMemoryByteCount = ByteCount(46 * 1024 * 1024)
+
+// What the device's memory allows a step.
+type speedStepMemory struct {
+	// the brake is engaged: the smallest step
+	low bool
+	// too close to the limit for any
+	full bool
+	// for the log
+	footprintByteCount ByteCount
+}
+
+// Asked before each step of a pass. A nil gate, or one that reads no memory,
+// lets every step start as it is.
+type speedStepGate struct {
+	// reads the memory. nil on a device without a memory brake
+	memory func() speedStepMemory
+	log    connect.Logger
+	// the download and the pings of a small step
+	lowDownloadSettings *speedDownloadSettings
+	lowPingSettings     *connect.ExitMeasureSettings
+	// how often a step that waits reads the memory
+	pollInterval time.Duration
+	// while memory is low, no step starts from then on
+	limitTime time.Time
+}
+
+// Waits until a step may start. low asks for a small one; ok is false when
+// none is to start any more.
+func (self *speedStepGate) wait(ctx context.Context) (low bool, ok bool) {
+	if self == nil || self.memory == nil {
+		return false, true
+	}
+	waited := false
+	for {
+		memory := self.memory()
+		switch {
+		case !memory.low && !memory.full:
+			return false, true
+		case !time.Now().Before(self.limitTime):
+			self.logStep("no_further_step", memory)
+			return true, false
+		case !memory.full:
+			self.logStep("small_step", memory)
+			return true, true
+		}
+		if !waited {
+			waited = true
+			self.logStep("waits", memory)
+		}
+		select {
+		case <-ctx.Done():
+			return true, false
+		case <-time.After(self.pollInterval):
+		}
+	}
+}
+
+// wait for a step that cannot wait: ok is false when it must not start now.
+func (self *speedStepGate) read() (low bool, ok bool) {
+	if self == nil || self.memory == nil {
+		return false, true
+	}
+	memory := self.memory()
+	return memory.low || memory.full, !memory.full
+}
+
+// One line for each step beside the limit, so the log of a phone says what a
+// run costs there.
+func (self *speedStepGate) logStep(action string, memory speedStepMemory) {
+	if self.log != nil {
+		self.log.Infof("[speed]memory %s footprint_bytes=%d\n", action, memory.footprintByteCount)
+	}
+}
