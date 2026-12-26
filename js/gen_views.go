@@ -114,6 +114,9 @@ type pageView struct {
 	LeftOut     map[string]string `json:"left_out,omitempty"`
 	// each one with why the page doesn't have it
 	Frame map[string]string `json:"frame,omitempty"`
+	// why the frame alone opens it, "" for one of the page's. All that it has is then the frame's, listed or not, and the
+	// page gets neither a snapshot nor a change of it
+	FrameOnly string `json:"frame_only,omitempty"`
 	// why it can't wait for the admission, "" where it does
 	BeforeAdmission string `json:"before_admission,omitempty"`
 	// why it is for a network that was deleted, "" for any other
@@ -144,7 +147,8 @@ type viewController struct {
 	Params  []*viewParam           `json:"params"`
 	Actions map[string]*viewAction `json:"actions"`
 	// the frame's own
-	Frame map[string]*viewAction `json:"frame,omitempty"`
+	Frame     map[string]*viewAction `json:"frame,omitempty"`
+	FrameOnly bool                   `json:"frame_only,omitempty"`
 	// every field the page receives
 	Fields []string `json:"fields"`
 	// each window's rows, but for `x_list` with `x_rows`
@@ -336,9 +340,12 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 		return nil, fmt.Errorf("%s: *sdk.%s has no %s on the leg of %s", name, leg.owner, opener, leg.goPath)
 	}
 	controller := &viewController{opener: opener, Params: []*viewParam{}, Actions: map[string]*viewAction{},
-		Frame: map[string]*viewAction{}, beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != ""}
-	if leg != pageLeg && (0 < len(view.Frame) || controller.beforeAdmission || controller.afterDeletion) {
-		fail("frame, before_admission and after_deletion are the page Worker's")
+		Frame: map[string]*viewAction{}, FrameOnly: view.FrameOnly != "", beforeAdmission: view.BeforeAdmission != "", afterDeletion: view.AfterDeletion != ""}
+	if leg != pageLeg && (0 < len(view.Frame) || controller.FrameOnly || controller.beforeAdmission || controller.afterDeletion) {
+		fail("frame, frame_only, before_admission and after_deletion are the page Worker's")
+	}
+	if controller.FrameOnly && (0 < len(view.Unversioned) || controller.beforeAdmission || controller.afterDeletion) {
+		fail("one that the frame alone opens is an admitted browser's, and has no action of the page's")
 	}
 	params, err := paramsOf(open.Type.Params)
 	if err != nil {
@@ -408,6 +415,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 			continue
 		}
 		_, framed := view.Frame[action]
+		framed = framed || controller.FrameOnly
 		answers, fails, err := resultOf(method.Type.Results, framed)
 		if err != nil || slices.ContainsFunc(params, func(param *viewParam) bool { return param.given != "" }) {
 			fail("%s: takes or answers what does not cross: list it under left_out if the page does without it", action)
@@ -617,6 +625,9 @@ type %sListener func()
 			self.goActions(&output, controller.Frame)
 		}
 		opens := ""
+		if controller.FrameOnly {
+			opens = "frameOnly: true,\n"
+		}
 		if controller.beforeAdmission {
 			opens = "beforeAdmission: true,\n"
 		}
