@@ -30,6 +30,10 @@ type testWaitingDaemon struct {
 	began chan string
 	// closed once the waits are over
 	release chan struct{}
+	// set before the first session: the answers of the methods that take more than an empty one, by method
+	results map[string]string
+	// set before the first session: the daemon says nothing of its waits, as one that hangs
+	silent bool
 
 	stateLock sync.Mutex
 	conns     []net.Conn
@@ -110,10 +114,17 @@ func (self *testWaitingDaemon) serve(conn net.Conn) {
 			case sidecarControlMethodTlsSetSignIn:
 				result = "{\"publish\":{\"server_names\":[\"app.example\"],\"grant_id\":\"synthetic\"},\"port\":443}"
 			}
-			fmt.Fprintf(conn, "{\"jsonrpc\":\"2.0\",\"method\":%q,\"params\":{\"waiting\":true}}\n", sidecar.DaemonNotifyRequestWaits)
+			if answer, ok := self.results[request.Method]; ok {
+				result = answer
+			}
+			if !self.silent {
+				fmt.Fprintf(conn, "{\"jsonrpc\":\"2.0\",\"method\":%q,\"params\":{\"waiting\":true}}\n", sidecar.DaemonNotifyRequestWaits)
+			}
 			self.began <- request.Method
 			<-self.release
-			fmt.Fprintf(conn, "{\"jsonrpc\":\"2.0\",\"method\":%q,\"params\":{\"waiting\":false}}\n", sidecar.DaemonNotifyRequestWaits)
+			if !self.silent {
+				fmt.Fprintf(conn, "{\"jsonrpc\":\"2.0\",\"method\":%q,\"params\":{\"waiting\":false}}\n", sidecar.DaemonNotifyRequestWaits)
+			}
 		}
 		if _, err := fmt.Fprintf(conn, "{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\n", request.Id, result); err != nil {
 			return

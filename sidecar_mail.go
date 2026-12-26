@@ -844,10 +844,12 @@ func (self *sidecarMailRemoteBackend) aliases(ctx context.Context) ([]*SidecarAl
 // See sidecarMailBackend: ur daemon's mail.send on the pairing's network (the file's comment), sent unconfirmed: I-8's
 // approval is the daemon's gate's, which no word of the app's stands in for. A send the gate holds answers
 // *sidecar.ApprovalPendingError, approval_pending:<id> to the app, and one that went its send_id; a null answer, or one
-// naming neither, is none.
+// naming neither, is none. The daemon's write may wait for a key's log, so the call has a session of its own, bounded by
+// its caller's CallTimeout of the daemon's own work (sidecar_config_save.go): given up while the daemon still sends, a
+// message would be sent again by the person.
 func (self *sidecarMailRemoteBackend) send(ctx context.Context, draft *SidecarDraft) (string, error) {
 	var reply *sidecarControlMailSendReply
-	if err := self.remote.call(ctx, sidecarControlMethodMailSend, sidecarControlMailDraftOf(self.network(), draft), false, &reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailSend, sidecarControlMailDraftOf(self.network(), draft), false, &reply); err != nil {
 		return "", sidecarMailRemoteErr(err, "send mail through its daemon")
 	}
 	switch {

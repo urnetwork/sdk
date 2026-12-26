@@ -39,7 +39,7 @@ func (self *SidecarMail) completionAnswer(listener SidecarMailApprovalListener, 
 			}
 			backend, ok := self.backend.(sidecarMailCompletionBackend)
 			if !ok || listener == nil {
-				ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+				ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, self.settings.CallTimeout)
 				defer cancel()
 				return run(ctx, nil, nil), nil
 			}

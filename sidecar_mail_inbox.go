@@ -217,7 +217,8 @@ func sidecarMailInboxDecode(requestJson string, request any) error {
 	return nil
 }
 
-// A call's context within CallTimeout of the mail's, and the read backend, or the error the call answers.
+// A call's context within CallTimeout of the call's own work (sidecar_config_save.go), and the read backend, or the error
+// the call answers.
 func (self *SidecarMailInbox) callCtx() (context.Context, context.CancelFunc, sidecarMailReadBackend, error) {
 	if err := self.mail.callErr(); err != nil {
 		return nil, nil, nil, err
@@ -226,7 +227,7 @@ func (self *SidecarMailInbox) callCtx() (context.Context, context.CancelFunc, si
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.mail.ctx, nil, self.mail.settings.CallTimeout)
 	return ctx, cancel, backend, nil
 }
 
