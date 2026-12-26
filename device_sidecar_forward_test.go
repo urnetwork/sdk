@@ -49,6 +49,22 @@ func (self testingForwardTransport) RoundTrip(request *http.Request) (*http.Resp
 	}, nil
 }
 
+// Answers a read of the config log with a page that has nothing after the reader's pin, and every other request 503.
+type testingForwardEmptyLogTransport struct{}
+
+func (self testingForwardEmptyLogTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.Method != http.MethodGet || !strings.HasSuffix(request.URL.Path, "/network/config/projection") {
+		return testingForwardTransport{}.RoundTrip(request)
+	}
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Status:     "200 OK",
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(`{"entries":[],"rows":[],"more":false}`)),
+		Request:    request,
+	}, nil
+}
+
 // A device role with forwarding on: the VPN component's key store and its own directory.
 type testingForwardDevice struct {
 	role      *testingDeviceRole
@@ -989,9 +1005,11 @@ func TestForwardRoleReadsHeadsThroughF(t *testing.T) {
 }
 
 // A head_alarm the role's Forwarder raises reaches the status mirror, the newest with its two pins' positions, and
-// tells the status listeners (§18.6's witness row): a witness past what the component holds is withheld.
+// tells the status listeners (§18.6's witness row): a witness past what the component holds is withheld, once api has
+// answered that its log has no more.
 func TestForwardHeadAlarmReachesTheStatusMirror(t *testing.T) {
 	forward := newTestingForwardDevice(t)
+	forward.transport = testingForwardEmptyLogTransport{}
 	device := forward.device(t, nil)
 	networkId := forward.role.vectors.networkId()
 	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
