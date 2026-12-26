@@ -836,6 +836,14 @@ inline constexpr const char* OnboardingOfferStateExpired = "expired";
 inline constexpr const char* OnboardingOfferStateRedeemed = "redeemed";
 inline constexpr const char* OpenVpnTransportTcp = "tcp";
 inline constexpr const char* OpenVpnTransportUdp = "udp";
+inline constexpr const char* OptimizeResultFailed = "failed";
+inline constexpr const char* OptimizeResultNone = "none";
+inline constexpr const char* OptimizeResultRemoved = "removed";
+inline constexpr const char* OptimizeStateDone = "done";
+inline constexpr const char* OptimizeStateHidden = "hidden";
+inline constexpr const char* OptimizeStateReady = "ready";
+inline constexpr const char* OptimizeStateRunning = "running";
+inline constexpr const char* OptimizeStateWaiting = "waiting";
 inline constexpr const char* OtherPlanActionCancel = "other_plan_cancel";
 inline constexpr const char* OtherPlanCardMessageRenewalOff = "other_plan_card_renewal_off";
 inline constexpr const char* OtherPlanCardMessageRenewsApple = "other_plan_card_renews_apple";
@@ -1578,6 +1586,7 @@ class NetworkSessionsRevision;
 class NetworkSpace;
 class NetworkSpaceManager;
 class NetworkUserViewController;
+class OptimizeViewController;
 class PacketBatch;
 class PeerViewController;
 class PlanChangeViewController;
@@ -1950,6 +1959,8 @@ struct OnboardingFeedbackTokenResult;
 struct OnboardingOffer;
 struct OnboardingOfferIssueArgs;
 struct OnboardingOfferIssueResult;
+struct OptimizeSnapshot;
+struct OptimizeStatus;
 struct OtherPlanNotice;
 struct OverrideLocalAppIds;
 struct PacketStats;
@@ -2593,6 +2604,7 @@ struct AdvancedSpeedRow {
 	int64_t LatencyMillis{};
 	bool HasSpeed{};
 	int64_t SpeedMbps{};
+	bool SpeedAtLeast{};
 	bool Slow{};
 	bool Legacy{};
 	bool Removable{};
@@ -4208,6 +4220,7 @@ struct Exit {
 	double TestLatencyMillis{};
 	double TestJitterMillis{};
 	int64_t TestSpeedBytesPerSecond{};
+	bool TestSpeedAtLeast{};
 	std::string TestState{};
 	int64_t TestStartedMillis{};
 	double TestLatencyProgress{};
@@ -5401,6 +5414,29 @@ struct OnboardingOfferIssueResult {
 	std::optional<OnboardingError> error;
 };
 
+struct OptimizeSnapshot {
+	int64_t Version{};
+	bool Shown{};
+	std::string State{};
+	bool CanTap{};
+	double Progress{};
+	bool Automatic{};
+	std::string Result{};
+	int64_t RemovedCount{};
+	std::string TextKey{};
+};
+
+struct OptimizeStatus {
+	bool Supported{};
+	std::string State{};
+	bool CanTap{};
+	double Progress{};
+	bool Automatic{};
+	std::string Result{};
+	int64_t RemovedCount{};
+	int64_t TestRunId{};
+};
+
 struct OtherPlanNotice {
 	std::string Id{};
 	std::string Store{};
@@ -5744,6 +5780,7 @@ struct ProviderSpeedResult {
 	double LatencyMillis{};
 	bool HasSpeed{};
 	int64_t SpeedBytesPerSecond{};
+	bool SpeedAtLeast{};
 	bool Slow{};
 	double LatencyProgress{};
 	double SpeedProgress{};
@@ -7621,6 +7658,8 @@ struct WindowStatus {
 	int64_t LimitedWindowSize{};
 	std::string StallReason{};
 	bool Failed{};
+	bool Filled{};
+	int64_t FormGeneration{};
 	bool DeviceClockWrong{};
 	int64_t DeviceClockSkewMillis{};
 };
@@ -8287,6 +8326,10 @@ inline void to_json(nlohmann::json& j, const OnboardingOfferIssueArgs& v);
 inline void from_json(const nlohmann::json& j, OnboardingOfferIssueArgs& v);
 inline void to_json(nlohmann::json& j, const OnboardingOfferIssueResult& v);
 inline void from_json(const nlohmann::json& j, OnboardingOfferIssueResult& v);
+inline void to_json(nlohmann::json& j, const OptimizeSnapshot& v);
+inline void from_json(const nlohmann::json& j, OptimizeSnapshot& v);
+inline void to_json(nlohmann::json& j, const OptimizeStatus& v);
+inline void from_json(const nlohmann::json& j, OptimizeStatus& v);
 inline void to_json(nlohmann::json& j, const OtherPlanNotice& v);
 inline void from_json(const nlohmann::json& j, OtherPlanNotice& v);
 inline void to_json(nlohmann::json& j, const OverrideLocalAppIds& v);
@@ -10094,6 +10137,7 @@ inline void to_json(nlohmann::json& j, const AdvancedSpeedRow& v) {
 	j["LatencyMillis"] = v.LatencyMillis;
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedMbps"] = v.SpeedMbps;
+	j["SpeedAtLeast"] = v.SpeedAtLeast;
 	j["Slow"] = v.Slow;
 	j["Legacy"] = v.Legacy;
 	j["Removable"] = v.Removable;
@@ -10127,6 +10171,9 @@ inline void from_json(const nlohmann::json& j, AdvancedSpeedRow& v) {
 	}
 	if (auto it = j.find("SpeedMbps"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SpeedMbps);
+	}
+	if (auto it = j.find("SpeedAtLeast"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedAtLeast);
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
@@ -17473,6 +17520,7 @@ inline void to_json(nlohmann::json& j, const Exit& v) {
 	j["TestLatencyMillis"] = v.TestLatencyMillis;
 	j["TestJitterMillis"] = v.TestJitterMillis;
 	j["TestSpeedBytesPerSecond"] = v.TestSpeedBytesPerSecond;
+	j["TestSpeedAtLeast"] = v.TestSpeedAtLeast;
 	j["TestState"] = v.TestState;
 	j["TestStartedMillis"] = v.TestStartedMillis;
 	j["TestLatencyProgress"] = v.TestLatencyProgress;
@@ -17599,6 +17647,9 @@ inline void from_json(const nlohmann::json& j, Exit& v) {
 	}
 	if (auto it = j.find("TestSpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestSpeedBytesPerSecond);
+	}
+	if (auto it = j.find("TestSpeedAtLeast"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestSpeedAtLeast);
 	}
 	if (auto it = j.find("TestState"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TestState);
@@ -23109,6 +23160,92 @@ inline void from_json(const nlohmann::json& j, OnboardingOfferIssueResult& v) {
 	}
 }
 
+inline void to_json(nlohmann::json& j, const OptimizeSnapshot& v) {
+	j = nlohmann::json::object();
+	j["Version"] = v.Version;
+	j["Shown"] = v.Shown;
+	j["State"] = v.State;
+	j["CanTap"] = v.CanTap;
+	j["Progress"] = v.Progress;
+	j["Automatic"] = v.Automatic;
+	j["Result"] = v.Result;
+	j["RemovedCount"] = v.RemovedCount;
+	j["TextKey"] = v.TextKey;
+}
+inline void from_json(const nlohmann::json& j, OptimizeSnapshot& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Version"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Version);
+	}
+	if (auto it = j.find("Shown"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Shown);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("CanTap"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanTap);
+	}
+	if (auto it = j.find("Progress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Progress);
+	}
+	if (auto it = j.find("Automatic"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Automatic);
+	}
+	if (auto it = j.find("Result"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Result);
+	}
+	if (auto it = j.find("RemovedCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RemovedCount);
+	}
+	if (auto it = j.find("TextKey"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TextKey);
+	}
+}
+
+inline void to_json(nlohmann::json& j, const OptimizeStatus& v) {
+	j = nlohmann::json::object();
+	j["Supported"] = v.Supported;
+	j["State"] = v.State;
+	j["CanTap"] = v.CanTap;
+	j["Progress"] = v.Progress;
+	j["Automatic"] = v.Automatic;
+	j["Result"] = v.Result;
+	j["RemovedCount"] = v.RemovedCount;
+	j["TestRunId"] = v.TestRunId;
+}
+inline void from_json(const nlohmann::json& j, OptimizeStatus& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("Supported"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Supported);
+	}
+	if (auto it = j.find("State"); it != j.end() && !it->is_null()) {
+		it->get_to(v.State);
+	}
+	if (auto it = j.find("CanTap"); it != j.end() && !it->is_null()) {
+		it->get_to(v.CanTap);
+	}
+	if (auto it = j.find("Progress"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Progress);
+	}
+	if (auto it = j.find("Automatic"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Automatic);
+	}
+	if (auto it = j.find("Result"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Result);
+	}
+	if (auto it = j.find("RemovedCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.RemovedCount);
+	}
+	if (auto it = j.find("TestRunId"); it != j.end() && !it->is_null()) {
+		it->get_to(v.TestRunId);
+	}
+}
+
 inline void to_json(nlohmann::json& j, const OtherPlanNotice& v) {
 	j = nlohmann::json::object();
 	j["Id"] = v.Id;
@@ -24651,6 +24788,7 @@ inline void to_json(nlohmann::json& j, const ProviderSpeedResult& v) {
 	j["LatencyMillis"] = v.LatencyMillis;
 	j["HasSpeed"] = v.HasSpeed;
 	j["SpeedBytesPerSecond"] = v.SpeedBytesPerSecond;
+	j["SpeedAtLeast"] = v.SpeedAtLeast;
 	j["Slow"] = v.Slow;
 	j["LatencyProgress"] = v.LatencyProgress;
 	j["SpeedProgress"] = v.SpeedProgress;
@@ -24695,6 +24833,9 @@ inline void from_json(const nlohmann::json& j, ProviderSpeedResult& v) {
 	}
 	if (auto it = j.find("SpeedBytesPerSecond"); it != j.end() && !it->is_null()) {
 		it->get_to(v.SpeedBytesPerSecond);
+	}
+	if (auto it = j.find("SpeedAtLeast"); it != j.end() && !it->is_null()) {
+		it->get_to(v.SpeedAtLeast);
 	}
 	if (auto it = j.find("Slow"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Slow);
@@ -33053,6 +33194,8 @@ inline void to_json(nlohmann::json& j, const WindowStatus& v) {
 	j["LimitedWindowSize"] = v.LimitedWindowSize;
 	j["StallReason"] = v.StallReason;
 	j["Failed"] = v.Failed;
+	j["Filled"] = v.Filled;
+	j["FormGeneration"] = v.FormGeneration;
 	j["DeviceClockWrong"] = v.DeviceClockWrong;
 	j["DeviceClockSkewMillis"] = v.DeviceClockSkewMillis;
 }
@@ -33107,6 +33250,12 @@ inline void from_json(const nlohmann::json& j, WindowStatus& v) {
 	}
 	if (auto it = j.find("Failed"); it != j.end() && !it->is_null()) {
 		it->get_to(v.Failed);
+	}
+	if (auto it = j.find("Filled"); it != j.end() && !it->is_null()) {
+		it->get_to(v.Filled);
+	}
+	if (auto it = j.find("FormGeneration"); it != j.end() && !it->is_null()) {
+		it->get_to(v.FormGeneration);
 	}
 	if (auto it = j.find("DeviceClockWrong"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DeviceClockWrong);
@@ -33300,6 +33449,8 @@ using OfflineChangeListener = std::function<void(bool offline, bool vpn_interfac
 using OnboardingClickCallback = std::function<void(std::optional<OnboardingClickResult> result, std::optional<std::string> err_param)>;
 using OnboardingFeedbackTokenCallback = std::function<void(std::optional<OnboardingFeedbackTokenResult> result, std::optional<std::string> err_param)>;
 using OnboardingOfferIssueCallback = std::function<void(std::optional<OnboardingOfferIssueResult> result, std::optional<std::string> err_param)>;
+using OptimizeListener = std::function<void(std::optional<OptimizeSnapshot> snapshot)>;
+using OptimizeStatusChangeListener = std::function<void(std::optional<OptimizeStatus> status)>;
 using PacketStatsChangeListener = std::function<void(std::optional<PacketStats> packet_stats)>;
 using ParseByJwtCallback = std::function<void(std::optional<ByJwt> result, bool ok_param)>;
 using PaymentsListener = std::function<void()>;
@@ -33518,6 +33669,7 @@ public:
 	Sub addJwtRefreshListener(JwtRefreshListener listener) const;
 	Sub addNetworkPeersChangeListener(NetworkPeersChangeListener listener) const;
 	Sub addOfflineChangeListener(OfflineChangeListener listener) const;
+	Sub addOptimizeStatusChangeListener(OptimizeStatusChangeListener listener) const;
 	Sub addPacketStatsChangeListener(PacketStatsChangeListener listener) const;
 	Sub addPerformanceProfileChangeListener(PerformanceProfileChangeListener listener) const;
 	Sub addPostQuantumUnavailableChangeListener(PostQuantumUnavailableChangeListener listener) const;
@@ -33553,6 +33705,7 @@ public:
 	bool getAlwaysUseExtenders() const;
 	Api getApi() const;
 	std::string getAuthLogoutCause() const;
+	bool getAutomaticOptimize() const;
 	std::optional<BlockActionOverrideList> getBlockActionOverrides() const;
 	std::optional<BlockActionWindow> getBlockActions() const;
 	std::optional<BlockStats> getBlockStats() const;
@@ -33592,6 +33745,7 @@ public:
 	std::optional<NetworkPeers> getNetworkPeers() const;
 	NetworkSpace getNetworkSpace() const;
 	bool getOffline() const;
+	std::optional<OptimizeStatus> getOptimizeStatus() const;
 	std::optional<PacketStats> getPacketStats() const;
 	std::optional<PerformanceProfile> getPerformanceProfile() const;
 	std::optional<PostQuantumUnavailable> getPostQuantumUnavailable() const;
@@ -33627,6 +33781,7 @@ public:
 	void initProvideSecretKeys() const;
 	void loadProvideSecretKeys(const std::optional<ProvideSecretKeyList>& provide_secret_key_list) const;
 	Socket openSocket(const std::string& network, const std::string& address, int64_t timeout_millis, const std::optional<SocketTLSOptions>& tls_options) const;
+	void optimize() const;
 	void reconnect(const std::optional<ConnectLocation>& location) const;
 	void refreshToken(int64_t attempt) const;
 	void regenerateHotspotProxyCredentials() const;
@@ -33639,6 +33794,7 @@ public:
 	bool rotateUniqueIp() const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
+	void setAutomaticOptimize(bool automatic_optimize) const;
 	void setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const;
 	void setBlockerEnabled(bool blocker_enabled) const;
 	void setCanPromptIntroFunnel(bool can_prompt) const;
@@ -34489,6 +34645,7 @@ public:
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
+	OptimizeViewController openOptimizeViewController() const;
 	PeerViewController openPeerViewController() const;
 	PlanChangeViewController openPlanChangeViewController() const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
@@ -34688,6 +34845,7 @@ public:
 	LocationsViewController openLocationsViewController() const;
 	ManageDevicesViewController openManageDevicesViewController() const;
 	NetworkUserViewController openNetworkUserViewController() const;
+	OptimizeViewController openOptimizeViewController() const;
 	PeerViewController openPeerViewController() const;
 	PlanChangeViewController openPlanChangeViewController() const;
 	PointsLeaderboardViewController openPointsLeaderboardViewController() const;
@@ -35236,6 +35394,18 @@ public:
 	void start() const;
 	void stop() const;
 	void updateNetworkUser(const std::string& network_name) const;
+};
+
+class OptimizeViewController final : public detail::Handle {
+public:
+	OptimizeViewController() = default;
+	explicit OptimizeViewController(uint64_t h) : detail::Handle(h) {}
+	Sub addListener(OptimizeListener listener) const;
+	void close() const;
+	std::optional<OptimizeSnapshot> getSnapshot() const;
+	void optimize() const;
+	void start() const;
+	void stop() const;
 };
 
 class PacketBatch final : public detail::Handle {
@@ -40573,6 +40743,62 @@ inline void oneshot_onboarding_offer_issue(void* user_data, const char* result_j
 	delete f;
 }
 
+inline void retained_optimize(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<OptimizeListener*>(user_data);
+	try {
+		std::optional<OptimizeSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<OptimizeSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_optimize(void* user_data, const char* snapshot_json) {
+	auto* f = static_cast<OptimizeListener*>(user_data);
+	try {
+		std::optional<OptimizeSnapshot> snapshot_v;
+		if (snapshot_json) {
+			snapshot_v = parseJson<OptimizeSnapshot>(snapshot_json);
+		}
+		(*f)(std::move(snapshot_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
+inline void retained_optimize_status_change(void* user_data, const char* status_json) {
+	auto* f = static_cast<OptimizeStatusChangeListener*>(user_data);
+	try {
+		std::optional<OptimizeStatus> status_v;
+		if (status_json) {
+			status_v = parseJson<OptimizeStatus>(status_json);
+		}
+		(*f)(std::move(status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+}
+inline void oneshot_optimize_status_change(void* user_data, const char* status_json) {
+	auto* f = static_cast<OptimizeStatusChangeListener*>(user_data);
+	try {
+		std::optional<OptimizeStatus> status_v;
+		if (status_json) {
+			status_v = parseJson<OptimizeStatus>(status_json);
+		}
+		(*f)(std::move(status_v));
+	} catch (const std::exception& e) {
+		std::fprintf(stderr, "urnet callback error: %s\n", e.what());
+	} catch (...) {
+	}
+	delete f;
+}
+
 inline void retained_packet_stats_change(void* user_data, const char* packet_stats_json) {
 	auto* f = static_cast<PacketStatsChangeListener*>(user_data);
 	try {
@@ -45021,6 +45247,17 @@ inline Sub Device::addOfflineChangeListener(OfflineChangeListener listener) cons
 	}
 	return r;
 }
+inline Sub Device::addOptimizeStatusChangeListener(OptimizeStatusChangeListener listener) const {
+	std::shared_ptr<OptimizeStatusChangeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<OptimizeStatusChangeListener>(std::move(listener));
+	}
+	Sub r(urnet_device_add_optimize_status_change_listener(handle(), listener_fn ? &detail::retained_optimize_status_change : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
 inline Sub Device::addPacketStatsChangeListener(PacketStatsChangeListener listener) const {
 	std::shared_ptr<PacketStatsChangeListener> listener_fn;
 	if (listener) {
@@ -45331,6 +45568,10 @@ inline std::string Device::getAuthLogoutCause() const {
 	char* r_c = urnet_device_get_auth_logout_cause(handle());
 	return detail::takeString(r_c);
 }
+inline bool Device::getAutomaticOptimize() const {
+	bool r = urnet_device_get_automatic_optimize(handle());
+	return r;
+}
 inline std::optional<BlockActionOverrideList> Device::getBlockActionOverrides() const {
 	char* r_c = urnet_device_get_block_action_overrides(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -45579,6 +45820,14 @@ inline bool Device::getOffline() const {
 	bool r = urnet_device_get_offline(handle());
 	return r;
 }
+inline std::optional<OptimizeStatus> Device::getOptimizeStatus() const {
+	char* r_c = urnet_device_get_optimize_status(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<OptimizeStatus>(r_s->c_str());
+}
 inline std::optional<PacketStats> Device::getPacketStats() const {
 	char* r_c = urnet_device_get_packet_stats(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -45805,6 +46054,9 @@ inline Socket Device::openSocket(const std::string& network, const std::string& 
 	}
 	return r;
 }
+inline void Device::optimize() const {
+	urnet_device_optimize(handle());
+}
 inline void Device::reconnect(const std::optional<ConnectLocation>& location) const {
 	std::string location_json;
 	const char* location_c = nullptr;
@@ -45856,6 +46108,9 @@ inline void Device::setAllowForeground(bool allow_foreground) const {
 }
 inline void Device::setAlwaysUseExtenders(bool always_use_extenders) const {
 	urnet_device_set_always_use_extenders(handle(), always_use_extenders);
+}
+inline void Device::setAutomaticOptimize(bool automatic_optimize) const {
+	urnet_device_set_automatic_optimize(handle(), automatic_optimize);
 }
 inline void Device::setBlockActionOverrides(const std::optional<BlockActionOverrideList>& overrides) const {
 	std::string overrides_json;
@@ -49746,6 +50001,10 @@ inline NetworkUserViewController DeviceLocal::openNetworkUserViewController() co
 	NetworkUserViewController r(urnet_device_local_open_network_user_view_controller(handle()));
 	return r;
 }
+inline OptimizeViewController DeviceLocal::openOptimizeViewController() const {
+	OptimizeViewController r(urnet_device_local_open_optimize_view_controller(handle()));
+	return r;
+}
 inline PeerViewController DeviceLocal::openPeerViewController() const {
 	PeerViewController r(urnet_device_local_open_peer_view_controller(handle()));
 	return r;
@@ -50617,6 +50876,10 @@ inline ManageDevicesViewController DeviceRemote::openManageDevicesViewController
 }
 inline NetworkUserViewController DeviceRemote::openNetworkUserViewController() const {
 	NetworkUserViewController r(urnet_device_remote_open_network_user_view_controller(handle()));
+	return r;
+}
+inline OptimizeViewController DeviceRemote::openOptimizeViewController() const {
+	OptimizeViewController r(urnet_device_remote_open_optimize_view_controller(handle()));
 	return r;
 }
 inline PeerViewController DeviceRemote::openPeerViewController() const {
@@ -53175,6 +53438,37 @@ inline void NetworkUserViewController::stop() const {
 }
 inline void NetworkUserViewController::updateNetworkUser(const std::string& network_name) const {
 	urnet_network_user_view_controller_update_network_user(handle(), network_name.c_str());
+}
+inline Sub OptimizeViewController::addListener(OptimizeListener listener) const {
+	std::shared_ptr<OptimizeListener> listener_fn;
+	if (listener) {
+		listener_fn = std::make_shared<OptimizeListener>(std::move(listener));
+	}
+	Sub r(urnet_optimize_view_controller_add_listener(handle(), listener_fn ? &detail::retained_optimize : nullptr, listener_fn.get()));
+	if (listener_fn) {
+		r.retain(listener_fn);
+	}
+	return r;
+}
+inline void OptimizeViewController::close() const {
+	urnet_optimize_view_controller_close(handle());
+}
+inline std::optional<OptimizeSnapshot> OptimizeViewController::getSnapshot() const {
+	char* r_c = urnet_optimize_view_controller_get_snapshot(handle());
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<OptimizeSnapshot>(r_s->c_str());
+}
+inline void OptimizeViewController::optimize() const {
+	urnet_optimize_view_controller_optimize(handle());
+}
+inline void OptimizeViewController::start() const {
+	urnet_optimize_view_controller_start(handle());
+}
+inline void OptimizeViewController::stop() const {
+	urnet_optimize_view_controller_stop(handle());
 }
 inline int64_t PacketBatch::ipProtocol(int64_t index) const {
 	int64_t r = urnet_packet_batch_ip_protocol(handle(), index);

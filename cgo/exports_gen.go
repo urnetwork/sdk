@@ -2659,6 +2659,34 @@ func (self *cAdapterOnboardingOfferIssueCallback) Result(result *sdk.OnboardingO
 	}
 }
 
+type cAdapterOptimizeListener struct {
+	cbOptimizeChanged C.urnet_optimize_cb
+	userData          unsafe.Pointer
+}
+
+func (self *cAdapterOptimizeListener) OptimizeChanged(snapshot *sdk.OptimizeSnapshot) {
+	defer cgoGuard("urnet_optimize_cb")
+	snapshot_ := cJson(snapshot, "urnet_optimize_cb")
+	C.urnet_invoke_optimize(self.cbOptimizeChanged, self.userData, snapshot_)
+	if snapshot_ != nil {
+		cStringFree(snapshot_)
+	}
+}
+
+type cAdapterOptimizeStatusChangeListener struct {
+	cbOptimizeStatusChanged C.urnet_optimize_status_change_cb
+	userData                unsafe.Pointer
+}
+
+func (self *cAdapterOptimizeStatusChangeListener) OptimizeStatusChanged(status *sdk.OptimizeStatus) {
+	defer cgoGuard("urnet_optimize_status_change_cb")
+	status_ := cJson(status, "urnet_optimize_status_change_cb")
+	C.urnet_invoke_optimize_status_change(self.cbOptimizeStatusChanged, self.userData, status_)
+	if status_ != nil {
+		cStringFree(status_)
+	}
+}
+
 type cAdapterPacketStatsChangeListener struct {
 	cbPacketStatsChanged C.urnet_packet_stats_change_cb
 	userData             unsafe.Pointer
@@ -14102,6 +14130,21 @@ func urnet_device_add_offline_change_listener(self C.uint64_t, listener_offline_
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_add_optimize_status_change_listener
+func urnet_device_add_optimize_status_change_listener(self C.uint64_t, listener_optimize_status_changed C.urnet_optimize_status_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_device_add_optimize_status_change_listener")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_add_optimize_status_change_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.OptimizeStatusChangeListener
+	if listener_optimize_status_changed != nil {
+		listener_ = &cAdapterOptimizeStatusChangeListener{cbOptimizeStatusChanged: listener_optimize_status_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddOptimizeStatusChangeListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_device_add_packet_stats_change_listener
 func urnet_device_add_packet_stats_change_listener(self C.uint64_t, listener_packet_stats_changed C.urnet_packet_stats_change_cb, listener_user_data unsafe.Pointer) C.uint64_t {
 	defer cgoGuard("urnet_device_add_packet_stats_change_listener")
@@ -14583,6 +14626,17 @@ func urnet_device_get_auth_logout_cause(self C.uint64_t) *C.char {
 	}
 	r0 := self_.GetAuthLogoutCause()
 	return cString(string(r0))
+}
+
+//export urnet_device_get_automatic_optimize
+func urnet_device_get_automatic_optimize(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_device_get_automatic_optimize")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_automatic_optimize")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetAutomaticOptimize()
+	return C.bool(r0)
 }
 
 //export urnet_device_get_block_action_overrides
@@ -15086,6 +15140,20 @@ func urnet_device_get_offline(self C.uint64_t) C.bool {
 	return C.bool(r0)
 }
 
+//export urnet_device_get_optimize_status
+func urnet_device_get_optimize_status(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_device_get_optimize_status")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_get_optimize_status")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetOptimizeStatus()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_device_get_optimize_status")
+}
+
 //export urnet_device_get_packet_stats
 func urnet_device_get_packet_stats(self C.uint64_t) *C.char {
 	defer cgoGuard("urnet_device_get_packet_stats")
@@ -15547,6 +15615,16 @@ func urnet_device_open_socket(self C.uint64_t, network *C.char, address *C.char,
 	return C.uint64_t(newHandle(r0))
 }
 
+//export urnet_device_optimize
+func urnet_device_optimize(self C.uint64_t) {
+	defer cgoGuard("urnet_device_optimize")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_optimize")
+	if !ok {
+		return
+	}
+	self_.Optimize()
+}
+
 //export urnet_device_reconnect
 func urnet_device_reconnect(self C.uint64_t, location *C.char) {
 	defer cgoGuard("urnet_device_reconnect")
@@ -15680,6 +15758,16 @@ func urnet_device_set_always_use_extenders(self C.uint64_t, alwaysUseExtenders C
 		return
 	}
 	self_.SetAlwaysUseExtenders(bool(alwaysUseExtenders))
+}
+
+//export urnet_device_set_automatic_optimize
+func urnet_device_set_automatic_optimize(self C.uint64_t, automaticOptimize C.bool) {
+	defer cgoGuard("urnet_device_set_automatic_optimize")
+	self_, ok := resolveHandle[sdk.Device](uint64(self), "urnet_device_set_automatic_optimize")
+	if !ok {
+		return
+	}
+	self_.SetAutomaticOptimize(bool(automaticOptimize))
 }
 
 //export urnet_device_set_block_action_overrides
@@ -17362,6 +17450,20 @@ func urnet_device_local_open_network_user_view_controller(self C.uint64_t) C.uin
 		return 0
 	}
 	r0 := self_.OpenNetworkUserViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_optimize_view_controller
+func urnet_device_local_open_optimize_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_optimize_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_optimize_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenOptimizeViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -19634,6 +19736,20 @@ func urnet_device_remote_open_network_user_view_controller(self C.uint64_t) C.ui
 		return 0
 	}
 	r0 := self_.OpenNetworkUserViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_optimize_view_controller
+func urnet_device_remote_open_optimize_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_optimize_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_optimize_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenOptimizeViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -27353,6 +27469,75 @@ func urnet_normalize_referral_code(code *C.char) *C.char {
 	defer cgoGuard("urnet_normalize_referral_code")
 	r0 := sdk.NormalizeReferralCode(goString(code))
 	return cString(string(r0))
+}
+
+//export urnet_optimize_view_controller_add_listener
+func urnet_optimize_view_controller_add_listener(self C.uint64_t, listener_optimize_changed C.urnet_optimize_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_optimize_view_controller_add_listener")
+	self_, ok := resolveHandle[*sdk.OptimizeViewController](uint64(self), "urnet_optimize_view_controller_add_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.OptimizeListener
+	if listener_optimize_changed != nil {
+		listener_ = &cAdapterOptimizeListener{cbOptimizeChanged: listener_optimize_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_optimize_view_controller_close
+func urnet_optimize_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_optimize_view_controller_close")
+	self_, ok := resolveHandle[*sdk.OptimizeViewController](uint64(self), "urnet_optimize_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_optimize_view_controller_get_snapshot
+func urnet_optimize_view_controller_get_snapshot(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_optimize_view_controller_get_snapshot")
+	self_, ok := resolveHandle[*sdk.OptimizeViewController](uint64(self), "urnet_optimize_view_controller_get_snapshot")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetSnapshot()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_optimize_view_controller_get_snapshot")
+}
+
+//export urnet_optimize_view_controller_optimize
+func urnet_optimize_view_controller_optimize(self C.uint64_t) {
+	defer cgoGuard("urnet_optimize_view_controller_optimize")
+	self_, ok := resolveHandle[*sdk.OptimizeViewController](uint64(self), "urnet_optimize_view_controller_optimize")
+	if !ok {
+		return
+	}
+	self_.Optimize()
+}
+
+//export urnet_optimize_view_controller_start
+func urnet_optimize_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_optimize_view_controller_start")
+	self_, ok := resolveHandle[*sdk.OptimizeViewController](uint64(self), "urnet_optimize_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_optimize_view_controller_stop
+func urnet_optimize_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_optimize_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.OptimizeViewController](uint64(self), "urnet_optimize_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
 }
 
 //export urnet_order_connected_provider_locations

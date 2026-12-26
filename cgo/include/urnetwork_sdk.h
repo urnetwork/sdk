@@ -777,6 +777,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ONBOARDING_OFFER_STATE_REDEEMED "redeemed"
 #define URNET_OPEN_VPN_TRANSPORT_TCP "tcp"
 #define URNET_OPEN_VPN_TRANSPORT_UDP "udp"
+#define URNET_OPTIMIZE_RESULT_FAILED "failed"
+#define URNET_OPTIMIZE_RESULT_NONE "none"
+#define URNET_OPTIMIZE_RESULT_REMOVED "removed"
+#define URNET_OPTIMIZE_STATE_DONE "done"
+#define URNET_OPTIMIZE_STATE_HIDDEN "hidden"
+#define URNET_OPTIMIZE_STATE_READY "ready"
+#define URNET_OPTIMIZE_STATE_RUNNING "running"
+#define URNET_OPTIMIZE_STATE_WAITING "waiting"
 #define URNET_OTHER_PLAN_ACTION_CANCEL "other_plan_cancel"
 #define URNET_OTHER_PLAN_CARD_MESSAGE_RENEWAL_OFF "other_plan_card_renewal_off"
 #define URNET_OTHER_PLAN_CARD_MESSAGE_RENEWS_APPLE "other_plan_card_renews_apple"
@@ -1788,6 +1796,10 @@ typedef void (*urnet_onboarding_click_cb)(void* user_data, const char* result_js
 typedef void (*urnet_onboarding_feedback_token_cb)(void* user_data, const char* result_json, const char* err_param);
 /* OnboardingOfferIssueCallback */
 typedef void (*urnet_onboarding_offer_issue_cb)(void* user_data, const char* result_json, const char* err_param);
+/* OptimizeListener */
+typedef void (*urnet_optimize_cb)(void* user_data, const char* snapshot_json);
+/* OptimizeStatusChangeListener */
+typedef void (*urnet_optimize_status_change_cb)(void* user_data, const char* status_json);
 /* PacketStatsChangeListener */
 typedef void (*urnet_packet_stats_change_cb)(void* user_data, const char* packet_stats_json);
 /* ParseByJwtCallback */
@@ -2727,6 +2739,7 @@ uint64_t urnet_device_add_ingress_contract_stats_change_listener(uint64_t self, 
 uint64_t urnet_device_add_jwt_refresh_listener(uint64_t self, urnet_jwt_refresh_cb listener_jwt_refreshed, void* listener_user_data);
 uint64_t urnet_device_add_network_peers_change_listener(uint64_t self, urnet_network_peers_change_cb listener_network_peers_changed, void* listener_user_data);
 uint64_t urnet_device_add_offline_change_listener(uint64_t self, urnet_offline_change_cb listener_offline_changed, void* listener_user_data);
+uint64_t urnet_device_add_optimize_status_change_listener(uint64_t self, urnet_optimize_status_change_cb listener_optimize_status_changed, void* listener_user_data);
 uint64_t urnet_device_add_packet_stats_change_listener(uint64_t self, urnet_packet_stats_change_cb listener_packet_stats_changed, void* listener_user_data);
 uint64_t urnet_device_add_performance_profile_change_listener(uint64_t self, urnet_performance_profile_change_cb listener_performance_profile_changed, void* listener_user_data);
 uint64_t urnet_device_add_post_quantum_unavailable_change_listener(uint64_t self, urnet_post_quantum_unavailable_change_cb listener_post_quantum_unavailable_changed, void* listener_user_data);
@@ -2762,6 +2775,7 @@ bool urnet_device_get_allow_foreground(uint64_t self);
 bool urnet_device_get_always_use_extenders(uint64_t self);
 uint64_t urnet_device_get_api(uint64_t self);
 char* urnet_device_get_auth_logout_cause(uint64_t self);
+bool urnet_device_get_automatic_optimize(uint64_t self);
 char* urnet_device_get_block_action_overrides(uint64_t self);
 char* urnet_device_get_block_actions(uint64_t self);
 char* urnet_device_get_block_stats(uint64_t self);
@@ -2801,6 +2815,7 @@ bool urnet_device_get_measurements_enabled(uint64_t self);
 char* urnet_device_get_network_peers(uint64_t self);
 uint64_t urnet_device_get_network_space(uint64_t self);
 bool urnet_device_get_offline(uint64_t self);
+char* urnet_device_get_optimize_status(uint64_t self);
 char* urnet_device_get_packet_stats(uint64_t self);
 char* urnet_device_get_performance_profile(uint64_t self);
 char* urnet_device_get_post_quantum_unavailable(uint64_t self);
@@ -2836,6 +2851,7 @@ char* urnet_device_get_window_status(uint64_t self);
 void urnet_device_init_provide_secret_keys(uint64_t self);
 void urnet_device_load_provide_secret_keys(uint64_t self, const char* provide_secret_key_list_json);
 uint64_t urnet_device_open_socket(uint64_t self, const char* network, const char* address, int64_t timeout_millis, const char* tls_options_json, char** out_error);
+void urnet_device_optimize(uint64_t self);
 void urnet_device_reconnect(uint64_t self, const char* location_json);
 bool urnet_device_refresh_token(uint64_t self, int64_t attempt, char** out_error);
 void urnet_device_regenerate_hotspot_proxy_credentials(uint64_t self);
@@ -2848,6 +2864,7 @@ bool urnet_device_retry_client_limit_after_change(uint64_t self);
 bool urnet_device_rotate_unique_ip(uint64_t self);
 void urnet_device_set_allow_foreground(uint64_t self, bool allow_foreground);
 void urnet_device_set_always_use_extenders(uint64_t self, bool always_use_extenders);
+void urnet_device_set_automatic_optimize(uint64_t self, bool automatic_optimize);
 void urnet_device_set_block_action_overrides(uint64_t self, const char* overrides_json);
 void urnet_device_set_blocker_enabled(uint64_t self, bool blocker_enabled);
 void urnet_device_set_can_prompt_intro_funnel(uint64_t self, bool can_prompt);
@@ -2972,6 +2989,7 @@ uint64_t urnet_device_local_open_feedback_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_network_user_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_optimize_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_peer_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_plan_change_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_points_leaderboard_view_controller(uint64_t self);
@@ -3145,6 +3163,7 @@ uint64_t urnet_device_remote_open_feedback_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_locations_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_manage_devices_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_network_user_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_optimize_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_peer_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_plan_change_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_points_leaderboard_view_controller(uint64_t self);
@@ -3607,6 +3626,15 @@ char* urnet_network_user_view_controller_get_network_user(uint64_t self);
 void urnet_network_user_view_controller_start(uint64_t self);
 void urnet_network_user_view_controller_stop(uint64_t self);
 void urnet_network_user_view_controller_update_network_user(uint64_t self, const char* network_name);
+
+/* ----- OptimizeViewController ----- */
+
+uint64_t urnet_optimize_view_controller_add_listener(uint64_t self, urnet_optimize_cb listener_optimize_changed, void* listener_user_data);
+void urnet_optimize_view_controller_close(uint64_t self);
+char* urnet_optimize_view_controller_get_snapshot(uint64_t self);
+void urnet_optimize_view_controller_optimize(uint64_t self);
+void urnet_optimize_view_controller_start(uint64_t self);
+void urnet_optimize_view_controller_stop(uint64_t self);
 
 /* ----- PacketBatch ----- */
 
@@ -4808,6 +4836,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LatencyMillis: number
  *   HasSpeed: boolean
  *   SpeedMbps: number
+ *   SpeedAtLeast: boolean
  *   Slow: boolean
  *   Legacy: boolean
  *   Removable: boolean
@@ -6421,6 +6450,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   TestLatencyMillis: number
  *   TestJitterMillis: number
  *   TestSpeedBytesPerSecond: number
+ *   TestSpeedAtLeast: boolean
  *   TestState: string
  *   TestStartedMillis: number
  *   TestLatencyProgress: number
@@ -7642,6 +7672,29 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   = OpenVpnProfile | null[]
  */
 
+/* OptimizeSnapshot (json):
+ *   Version: number
+ *   Shown: boolean
+ *   State: string
+ *   CanTap: boolean
+ *   Progress: number
+ *   Automatic: boolean
+ *   Result: string
+ *   RemovedCount: number
+ *   TextKey: string
+ */
+
+/* OptimizeStatus (json):
+ *   Supported: boolean
+ *   State: string
+ *   CanTap: boolean
+ *   Progress: number
+ *   Automatic: boolean
+ *   Result: string
+ *   RemovedCount: number
+ *   TestRunId: number
+ */
+
 /* OtherPlanNotice (json):
  *   Id: string
  *   Store: string
@@ -8071,6 +8124,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LatencyMillis: number
  *   HasSpeed: boolean
  *   SpeedBytesPerSecond: number
+ *   SpeedAtLeast: boolean
  *   Slow: boolean
  *   LatencyProgress: number
  *   SpeedProgress: number
@@ -10318,6 +10372,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   LimitedWindowSize: number
  *   StallReason: string
  *   Failed: boolean
+ *   Filled: boolean
+ *   FormGeneration: number
  *   DeviceClockWrong: boolean
  *   DeviceClockSkewMillis: number
  */

@@ -673,6 +673,14 @@ void urnet_invoke_onboarding_offer_issue(urnet_onboarding_offer_issue_cb cb, voi
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_optimize(urnet_optimize_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_optimize_status_change(urnet_optimize_status_change_cb cb, void* user_data, const char* status_json) {
+	cb(user_data, status_json);
+}
+
 void urnet_invoke_packet_stats_change(urnet_packet_stats_change_cb cb, void* user_data, const char* packet_stats_json) {
 	cb(user_data, packet_stats_json);
 }

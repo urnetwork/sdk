@@ -341,6 +341,10 @@ typedef void (*urnet_onboarding_feedback_token_cb)(void* user_data, const char* 
 void urnet_invoke_onboarding_feedback_token(urnet_onboarding_feedback_token_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_onboarding_offer_issue_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_onboarding_offer_issue(urnet_onboarding_offer_issue_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_optimize_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_optimize(urnet_optimize_cb cb, void* user_data, const char* snapshot_json);
+typedef void (*urnet_optimize_status_change_cb)(void* user_data, const char* status_json);
+void urnet_invoke_optimize_status_change(urnet_optimize_status_change_cb cb, void* user_data, const char* status_json);
 typedef void (*urnet_packet_stats_change_cb)(void* user_data, const char* packet_stats_json);
 void urnet_invoke_packet_stats_change(urnet_packet_stats_change_cb cb, void* user_data, const char* packet_stats_json);
 typedef void (*urnet_parse_by_jwt_cb)(void* user_data, const char* result_json, bool ok_param);

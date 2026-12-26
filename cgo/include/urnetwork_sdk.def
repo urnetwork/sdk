@@ -672,6 +672,7 @@ EXPORTS
 	urnet_device_add_jwt_refresh_listener
 	urnet_device_add_network_peers_change_listener
 	urnet_device_add_offline_change_listener
+	urnet_device_add_optimize_status_change_listener
 	urnet_device_add_packet_stats_change_listener
 	urnet_device_add_performance_profile_change_listener
 	urnet_device_add_post_quantum_unavailable_change_listener
@@ -710,6 +711,7 @@ EXPORTS
 	urnet_device_get_always_use_extenders
 	urnet_device_get_api
 	urnet_device_get_auth_logout_cause
+	urnet_device_get_automatic_optimize
 	urnet_device_get_block_action_overrides
 	urnet_device_get_block_actions
 	urnet_device_get_block_stats
@@ -749,6 +751,7 @@ EXPORTS
 	urnet_device_get_network_peers
 	urnet_device_get_network_space
 	urnet_device_get_offline
+	urnet_device_get_optimize_status
 	urnet_device_get_packet_stats
 	urnet_device_get_performance_profile
 	urnet_device_get_post_quantum_unavailable
@@ -887,6 +890,7 @@ EXPORTS
 	urnet_device_local_open_locations_view_controller
 	urnet_device_local_open_manage_devices_view_controller
 	urnet_device_local_open_network_user_view_controller
+	urnet_device_local_open_optimize_view_controller
 	urnet_device_local_open_peer_view_controller
 	urnet_device_local_open_plan_change_view_controller
 	urnet_device_local_open_points_leaderboard_view_controller
@@ -976,6 +980,7 @@ EXPORTS
 	urnet_device_local_wait_for_close
 	urnet_device_local_write_memory_owner_census
 	urnet_device_open_socket
+	urnet_device_optimize
 	urnet_device_reconnect
 	urnet_device_refresh_token
 	urnet_device_regenerate_hotspot_proxy_credentials
@@ -1043,6 +1048,7 @@ EXPORTS
 	urnet_device_remote_open_locations_view_controller
 	urnet_device_remote_open_manage_devices_view_controller
 	urnet_device_remote_open_network_user_view_controller
+	urnet_device_remote_open_optimize_view_controller
 	urnet_device_remote_open_peer_view_controller
 	urnet_device_remote_open_plan_change_view_controller
 	urnet_device_remote_open_points_leaderboard_view_controller
@@ -1101,6 +1107,7 @@ EXPORTS
 	urnet_device_rpc_key_material_get_server_pem
 	urnet_device_set_allow_foreground
 	urnet_device_set_always_use_extenders
+	urnet_device_set_automatic_optimize
 	urnet_device_set_block_action_overrides
 	urnet_device_set_blocker_enabled
 	urnet_device_set_can_prompt_intro_funnel
@@ -1681,6 +1688,12 @@ EXPORTS
 	urnet_normalize_email_change_code
 	urnet_normalize_product_updates_email
 	urnet_normalize_referral_code
+	urnet_optimize_view_controller_add_listener
+	urnet_optimize_view_controller_close
+	urnet_optimize_view_controller_get_snapshot
+	urnet_optimize_view_controller_optimize
+	urnet_optimize_view_controller_start
+	urnet_optimize_view_controller_stop
 	urnet_order_connected_provider_locations
 	urnet_other_plan_notice_shows
 	urnet_packet_batch_get
