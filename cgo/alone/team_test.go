@@ -258,19 +258,19 @@ func (self *App) join(invitation string) (page *View, joined Snapshot) {
 	return page, page.Await("that they joined", func(page Snapshot) bool { return slices.Contains([]string{"done", "failed"}, page.Text("state_id")) })
 }
 
-// An invitation that is somebody else's lets this person in nowhere.
+// An invitation that is somebody else's, or was taken back, lets this person in nowhere.
 func (self *App) JoinInVain(invitation string) {
 	self.t.Helper()
 	if self.ur != nil {
 		if shown, err := self.UrTrySigningIn(nil, "login", "--invite="+invitation); err == nil {
-			self.t.Fatalf("ur joins with an invitation for another address: %s", shown)
+			self.t.Fatalf("ur joins with an invitation that isn't good for this person: %s", shown)
 		}
 		return
 	}
 	page, joined := self.join(invitation)
 	defer page.Close()
 	if joined.Text("state_id") != "failed" {
-		self.t.Fatalf("%s joins with an invitation for another address: %s", self.Name, joined)
+		self.t.Fatalf("%s joins with an invitation that isn't good for this person: %s", self.Name, joined)
 	}
 }
 
