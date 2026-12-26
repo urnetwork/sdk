@@ -99,9 +99,10 @@ var sidecarAppHostTypes = []string{
 	"GoAppEngineListener",
 }
 
-// Storage()'s host seams (§18.7's storage hosts), a phone's: each setter skipped by name with its reason, and each
+// The storage hosts' seams (§18.7), a phone's: each setter skipped by name with its reason, and each
 // seam's interface, which no export takes.
 var sidecarStorageHostMethods = []string{
+	"Sidecar.SetStorageFolders",
 	"SidecarStorage.SetFolders",
 	"SidecarStorage.SetBackupHost",
 }

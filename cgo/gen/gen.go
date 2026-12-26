@@ -444,7 +444,7 @@ var skipTypes = map[string]string{
 	"GoAppEngine":         "one of an app's web engines; see Sidecar.SetGoAppEngineHost",
 	"GoAppEngineListener": "a web engine's listener; see Sidecar.SetGoAppEngineHost",
 	// the storage hosts' seams, whose setters skipMethods names with the reason
-	"SidecarStorageFolders":    "a phone's storage host; see SidecarStorage.SetFolders",
+	"SidecarStorageFolders":    "a phone's storage host; see Sidecar.SetStorageFolders",
 	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
 	// the apps' hardware key for a cloud stack, whose setter skipMethods names with the reason
 	"SidecarCloudKeyHost": "an app's hardware key host; see SidecarCloudSetup.SetCloudKeyHost",
@@ -596,6 +596,7 @@ var skipMethods = map[string]string{
 	"Sidecar.SetGoAppEngineHost": "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
 	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
 	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
+	"Sidecar.SetStorageFolders":    "a phone's folder picker, before its store is open too; desktops name a folder by path (sidecar §18.7's storage hosts)",
 	"SidecarStorage.SetFolders":    "a phone's folder picker; desktops name a folder by path (sidecar §18.7's storage hosts)",
 	"SidecarStorage.SetBackupHost": "a phone's OS backup of its island; desktops hold no island in an app's backup (sidecar §18.7's storage hosts)",
 	// the cloud wizard's hardware key (D-SDK-39): a desktop's ur daemon keeps each stack's key in its own keychain

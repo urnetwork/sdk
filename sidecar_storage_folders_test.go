@@ -161,3 +161,57 @@ func TestSidecarStorageFolderSeamCommitsWholeAndRemoves(t *testing.T) {
 		t.Fatalf("a refused file: %v", err)
 	}
 }
+
+// A restore that stopped keeps this device's store closed, so there is no Storage() to hold the app's seam: "Restore from an
+// export" opens the picked folder through the Sidecar's own all the same, and through a path where the app set none. With an
+// open store it is Storage()'s seam too, and an app that set only that one is read as before.
+func TestARestoreOpensThePickedFolderWhileTheStoreIsClosed(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "picked"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "picked", "manifest"), []byte("xyz"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seam := &testStorageSeam{root: root}
+	picked := func(owner *Sidecar, dir string) (sidecar.StorageFolder, error) {
+		source, isCore := owner.storageRestoreSource().(*sidecarStorageRestoreCoreSource)
+		if !isCore {
+			t.Fatal("the restore isn't this process's")
+		}
+		return source.folderOf(dir)
+	}
+	reads := func(when string, owner *Sidecar, dir string) {
+		t.Helper()
+		folder, err := picked(owner, dir)
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		if listed := testStorageListed(t, folder, ""); len(listed) != 1 || listed[0] != "manifest:xxx" {
+			t.Fatalf("%s the folder holds %v", when, listed)
+		}
+	}
+
+	closed := &Sidecar{}
+	if closed.Storage() != nil {
+		t.Fatal("a store is open")
+	}
+	if _, err := picked(closed, "picked"); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("a folder's name with no seam: %v", err)
+	}
+	reads("by its path", closed, filepath.Join(root, "picked"))
+	closed.SetStorageFolders(seam)
+	reads("through the Sidecar's seam", closed, "picked")
+	closed.SetStorageFolders(nil)
+	reads("by its path again", closed, filepath.Join(root, "picked"))
+
+	open := &Sidecar{storage: &SidecarStorage{}}
+	open.Storage().SetFolders(seam)
+	reads("through Storage()'s seam alone", open, "picked")
+	open.Storage().SetFolders(nil)
+	open.SetStorageFolders(seam)
+	reads("through both", open, "picked")
+	if open.storage.folders != SidecarStorageFolders(seam) {
+		t.Fatal("the Export doesn't take the Sidecar's seam")
+	}
+}
