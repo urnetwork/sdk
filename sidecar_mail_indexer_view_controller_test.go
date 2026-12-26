@@ -26,6 +26,7 @@ type testMailIndexer struct {
 	status     *sidecarDeskStatus
 	statusErr  error
 	allowed    bool
+	own        bool
 	allowErr   error
 	store      *sidecarDeskStore
 	storeErr   error
@@ -72,10 +73,10 @@ func (self *testMailIndexer) readStatus(ctx context.Context) (*sidecarDeskStatus
 	return self.status, self.statusErr
 }
 
-func (self *testMailIndexer) canSetUpStore(ctx context.Context) (bool, error) {
+func (self *testMailIndexer) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.allowed, self.allowErr
+	return sidecarDeskStoreSetup{allowed: self.allowed, own: self.own}, self.allowErr
 }
 
 func (self *testMailIndexer) readStore(ctx context.Context) (*sidecarDeskStore, error) {
@@ -212,31 +213,38 @@ func TestMailIndexerIsOfferedOnlyWhereNoneStands(t *testing.T) {
 	})
 }
 
-// The ways a member, an Admin and a Community network's Owner have.
+// The ways a member, an Admin and a Community network's Owner have. Where the devices' files can't move to a computer yet,
+// the core allows none, and a network that keeps its own storage is still told from one whose storage is URnetwork's: it's
+// shown no seller, whose enclave has no disk for it.
 func TestMailIndexerWays(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		role    string
 		mode    string
 		allowed bool
+		own     bool
 		// a seller's enclave is switched on, which no app's is yet
 		sellers bool
 		ask     string
 		ways    []string
 	}{
-		{"an admin", "admin", sidecarDeskPlaceStore, false, false, SidecarBurnerAskSetUp, []string{SidecarMailIndexerCloud}},
-		{"an admin, once sellers have one", "admin", sidecarDeskPlaceStore, false, true, SidecarBurnerAskSetUp,
+		{"an admin", "admin", sidecarDeskPlaceStore, false, false, false, SidecarBurnerAskSetUp, []string{SidecarMailIndexerCloud}},
+		{"an admin, once sellers have one", "admin", sidecarDeskPlaceStore, false, false, true, SidecarBurnerAskSetUp,
 			[]string{SidecarMailIndexerCloud, SidecarMailIndexerSellers}},
-		{"a member", "member", sidecarDeskPlaceStore, false, true, SidecarBurnerAskAdmin, []string{}},
-		{"an owner with a computer", "owner", sidecarDeskPlacePaired, true, true, SidecarBurnerAskSetUp,
+		{"an admin of a network with its own storage, once sellers have one", "admin", sidecarDeskPlaceStore, false, true, true,
+			SidecarBurnerAskSetUp, []string{SidecarMailIndexerCloud}},
+		{"an owner whose files can't move yet", "owner", sidecarDeskPlaceStore, false, true, true, SidecarBurnerAskSetUp,
+			[]string{SidecarMailIndexerCloud, SidecarMailIndexerMove}},
+		{"a member", "member", sidecarDeskPlaceStore, false, false, true, SidecarBurnerAskAdmin, []string{}},
+		{"an owner with a computer", "owner", sidecarDeskPlacePaired, true, true, true, SidecarBurnerAskSetUp,
 			[]string{SidecarMailIndexerComputer, SidecarMailIndexerCloud, SidecarMailIndexerMove}},
-		{"an owner not paired", "owner", sidecarDeskPlaceElsewhere, false, true, SidecarBurnerAskSetUp,
+		{"an owner not paired", "owner", sidecarDeskPlaceElsewhere, false, true, true, SidecarBurnerAskSetUp,
 			[]string{SidecarMailIndexerCloud, SidecarMailIndexerPair, SidecarMailIndexerMove}},
-		{"a member not paired", "member", sidecarDeskPlaceElsewhere, false, false, SidecarBurnerAskAdmin, []string{SidecarMailIndexerPair}},
+		{"a member not paired", "member", sidecarDeskPlaceElsewhere, false, true, false, SidecarBurnerAskAdmin, []string{SidecarMailIndexerPair}},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 			source := newTestMailIndexer(SidecarMailIndexerNone)
-			source.allowed = test.allowed
+			source.allowed, source.own = test.allowed, test.own
 			if test.sellers {
 				source.settings = defaultSidecarMailIndexerSettings()
 				source.settings.SellersOffered = true
