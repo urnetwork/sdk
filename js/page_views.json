@@ -157,6 +157,9 @@
   "programNotices": {
     "unversioned": ["told"]
   },
+  "leftOpenNotice": {
+    "unversioned": ["told"]
+  },
   "botRun": {
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",

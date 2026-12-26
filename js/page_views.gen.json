@@ -5282,6 +5282,26 @@
       "review.list": "review.rows"
     }
   },
+  "leftOpenNotice": {
+    "params": [],
+    "actions": {
+      "told": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "notice",
+      "notice.key",
+      "notice.new_count",
+      "notice.waiting_count"
+    ]
+  },
   "mailBlocked": {
     "params": [],
     "actions": {
