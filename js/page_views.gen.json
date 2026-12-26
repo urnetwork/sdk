@@ -3422,6 +3422,14 @@
       "dismissNotice": {
         "params": []
       },
+      "dismissReplace": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "keepConnection": {
         "params": []
       },
@@ -3515,6 +3523,31 @@
       "ending.calendar_names",
       "ending.failed",
       "ending.not_revoked",
+      "replaces_read",
+      "replaces_read.state",
+      "replaces_read.stale",
+      "replaces_read.can_retry",
+      "replaces_read.refreshing",
+      "replaces_read.updated_at_millis",
+      "replaces_read.error_id",
+      "replaces_read.error_device_name",
+      "replaces",
+      "replaces.key",
+      "replaces.kind_id",
+      "replaces.label",
+      "replaces.service_id",
+      "replaces.service_name",
+      "replaces.account_name",
+      "replaces.form_id",
+      "replaces.host",
+      "replaces.reach_id",
+      "replaces.device_names",
+      "replaces.lost_or_stolen",
+      "replaces.held",
+      "replaces.renewed",
+      "replaces.gone",
+      "replaces.can_replace",
+      "replaces.page_url",
       "notice_id",
       "notice_name",
       "notice_error_id",
@@ -11513,7 +11546,32 @@
       "revocation.refusal_text",
       "revocation.another_can_revoke",
       "outcome_id",
-      "outcome_name"
+      "outcome_name",
+      "replaces_read",
+      "replaces_read.state",
+      "replaces_read.stale",
+      "replaces_read.can_retry",
+      "replaces_read.refreshing",
+      "replaces_read.updated_at_millis",
+      "replaces_read.error_id",
+      "replaces_read.error_device_name",
+      "replaces",
+      "replaces.key",
+      "replaces.kind_id",
+      "replaces.label",
+      "replaces.service_id",
+      "replaces.service_name",
+      "replaces.account_name",
+      "replaces.form_id",
+      "replaces.host",
+      "replaces.reach_id",
+      "replaces.device_names",
+      "replaces.lost_or_stolen",
+      "replaces.held",
+      "replaces.renewed",
+      "replaces.gone",
+      "replaces.can_replace",
+      "replaces.page_url"
     ],
     "lists": {
       "revocation.list": "revocation.rows"

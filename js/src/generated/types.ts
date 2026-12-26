@@ -6521,6 +6521,8 @@ export interface SidecarOtherDevicesSnapshot {
   revocation: SidecarDeviceRevocation | null;
   outcome_id: string;
   outcome_name: string;
+  replaces_read: SidecarReadState | null;
+  replaces: SidecarConnectionReplace[] | null;
 }
 
 export interface SidecarOtherDeviceRow {
@@ -6587,6 +6589,8 @@ export interface SidecarConnectionsSnapshot {
   sign_in_page_id: string;
   disclosure_id: string;
   ending: SidecarConnectionEnding | null;
+  replaces_read: SidecarReadState | null;
+  replaces: SidecarConnectionReplace[] | null;
   notice_id: string;
   notice_name: string;
   notice_error_id: string;
@@ -6632,6 +6636,25 @@ export interface SidecarConnectionEnding {
   calendar_names: string[] | null;
   failed: boolean;
   not_revoked: boolean;
+}
+
+export interface SidecarConnectionReplace {
+  key: string;
+  kind_id: string;
+  label: string;
+  service_id: string;
+  service_name: string;
+  account_name: string;
+  form_id: string;
+  host: string;
+  reach_id: string;
+  device_names: string[] | null;
+  lost_or_stolen: boolean;
+  held: boolean;
+  renewed: boolean;
+  gone: boolean;
+  can_replace: boolean;
+  page_url: string;
 }
 
 export interface SidecarStorageSnapshot {

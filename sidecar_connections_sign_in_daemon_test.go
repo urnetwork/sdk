@@ -139,12 +139,15 @@ func TestSidecarConnectionsSignInOverADaemon(t *testing.T) {
 		SidecarConnectionActUseHere:    sidecar.ConnectPurposeUseHere,
 		SidecarConnectionActAddFeature: sidecar.ConnectPurposeAddFeature,
 		SidecarConnectionActReconnect:  sidecar.ConnectPurposeReconnect,
+		SidecarConnectionActReplace:    sidecar.ConnectPurposeReplace,
 	} {
 		ask := newAsk()
 		ask.actId, ask.key, ask.serviceId = actId, repoId.String(), ""
 		if _, err := source.signIn(t.Context(), ask); err != nil {
 			t.Fatalf("%s: %v", actId, err)
 		}
+		// the daemon gives a replacement's page once the old sign-ins have ended
+		connect.AssertEqual(t, ask.oldEnded.Load(), actId == SidecarConnectionActReplace)
 		asked, _ := daemon.taken()
 		last := asked[len(asked)-1]
 		if last.Purpose != purpose || last.RepoId == nil || *last.RepoId != repoId || last.Label != "" || last.Service != "" {

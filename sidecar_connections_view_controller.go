@@ -19,12 +19,17 @@ package sdk
 //
 // Disconnect shows first what goes with the connection, and ends what was shown.
 // No token is ever in a snapshot.
+//
+// What a removed device could still sign in to is listed beside the connections
+// (sidecar_connection_replaces.go): Replace ends the old sign-ins at the service
+// and signs in again, DismissReplace is the person's word that they saw to it.
 
 import (
 	"cmp"
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -52,6 +57,11 @@ const (
 	SidecarConnectionActUseHere    = "use_here"
 	SidecarConnectionActReconnect  = "reconnect"
 	SidecarConnectionActDisconnect = "disconnect"
+	// ends the old sign-ins of a connection a removed device held, and signs in
+	// again
+	SidecarConnectionActReplace = "replace"
+	// the person's word that one need not be replaced
+	SidecarConnectionActDismissReplace = "dismiss_replace"
 )
 
 // How the last act went (SidecarConnectionsSnapshot.NoticeId).
@@ -63,6 +73,15 @@ const (
 	// ended, and what of it the provider keeps is for the person to remove there:
 	// PageUrl
 	SidecarConnectionNoticeDisconnected = "disconnected"
+	// signed in again, and the service ended the old sign-ins
+	SidecarConnectionNoticeReplaced = "replaced"
+	// signed in again, at a service that ends no single sign-in: the old one works
+	// until the person removed URnetwork there (PageUrl)
+	SidecarConnectionNoticeReplacedOldStands = "replaced_old_stands"
+	// the old sign-ins have ended, and the person did not sign in again: the
+	// connection works on none of their devices until they do. NoticeErrorId says
+	// why, "" where they left it
+	SidecarConnectionNoticeReplaceUnfinished = "replace_unfinished"
 	// NoticeErrorId and NoticeText say why
 	SidecarConnectionNoticeRefused = "refused"
 	// it may have been done: what is shown once read again says
@@ -225,6 +244,11 @@ type SidecarConnectionsSnapshot struct {
 	// nil while none is being ended
 	Ending *SidecarConnectionEnding `json:"ending"`
 
+	// what removed devices could still sign in to, connections and calendars, and
+	// how its read went. Without an answer it is not known, and not empty
+	ReplacesRead *SidecarReadState             `json:"replaces_read"`
+	Replaces     *SidecarConnectionReplaceList `json:"replaces"`
+
 	// a SidecarConnectionNotice* value, with whose it is
 	NoticeId      string `json:"notice_id"`
 	NoticeName    string `json:"notice_name"`
@@ -252,9 +276,19 @@ type sidecarSignInAsk struct {
 	appLink bool
 	// for the page: whose it is
 	name string
+	// of a replacement: where the person ends the old sign-in, "" where the service
+	// does as it begins
+	pageUrl string
+	// the source says that the service ended the old sign-ins
+	oldEnded atomic.Bool
 	// hears of a page that the app's browser was given, or refused, and that open
 	// gives it again: the same sign-in's, never another. On any goroutine
 	paged func(open func() bool, opened bool)
+}
+
+// Whether beginning it ends the sign-ins there were, at the service.
+func (self *sidecarSignInAsk) endsOld() bool {
+	return self.actId == SidecarConnectionActReplace && self.pageUrl == ""
 }
 
 // How a sign-in or an ending went.
@@ -286,6 +320,11 @@ type sidecarConnectionsViewSource interface {
 	signIn(ctx context.Context, ask *sidecarSignInAsk) (*sidecarConnectionEnd, error)
 	plan(ctx context.Context, row *SidecarConnectionRow) (*sidecarConnectionPlan, error)
 	disconnect(ctx context.Context, plan *sidecarConnectionPlan, anyway bool) (*sidecarConnectionEnd, error)
+	// what removed devices could still sign in to
+	replaces(ctx context.Context) ([]*SidecarConnectionReplace, error)
+	// tells of each change of it until ctx ends
+	followReplaces(ctx context.Context, changed func())
+	dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error)
 }
 
 // The rows of the answer that is shown as their list's source. Safe for
@@ -334,6 +373,9 @@ type sidecarConnectionsViewState struct {
 	endingFailed     bool
 	endingNotRevoked bool
 
+	replacesRead sidecarRead
+	replaces     []*SidecarConnectionReplace
+
 	noticeId      string
 	noticeName    string
 	noticeErrorId string
@@ -357,6 +399,7 @@ type SidecarConnectionsViewController struct {
 	// the goroutine's own
 	reader   *sidecarReader[sidecarConnectionsViewState, []*sidecarConnection]
 	services *sidecarReader[sidecarConnectionsViewState, []*SidecarConnectService]
+	replaces *sidecarReader[sidecarConnectionsViewState, []*SidecarConnectionReplace]
 	pages    *sidecarConnectionPages
 	list     *sidecarList[sidecarConnectionsViewState, SidecarConnectionRow]
 	// the last answer, and whether there is one: a row's words come from the
@@ -390,8 +433,16 @@ func newSidecarConnectionsViewController(
 		left: func(state *sidecarConnectionsViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 			state.servicesRead.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.replacesRead.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
-		start: func() { self.refresh(false) },
+		start: func() {
+			ctx, cancel := context.WithCancel(self.ctx)
+			self.keep(newSub(cancel))
+			go self.source.followReplaces(ctx, func() {
+				self.do(func() { self.replaces.ask(false) })
+			})
+			self.refresh(false)
+		},
 		stop: func() {
 			self.pages.set(nil)
 			self.connections, self.answered = nil, false
@@ -404,6 +455,7 @@ func newSidecarConnectionsViewController(
 			if state.read.hidden != "" {
 				state.window = sidecarWindow[SidecarConnectionRow]{}
 				state.services = nil
+				state.replaces = nil
 				state.serviceId, state.chosenFeatureIds, state.disclosureId = "", nil, ""
 				state.dropEnding()
 			}
@@ -429,6 +481,15 @@ func newSidecarConnectionsViewController(
 			return len(answer) == 0
 		},
 	}
+	self.replaces = &sidecarReader[sidecarConnectionsViewState, []*SidecarConnectionReplace]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarConnectionsViewState) *sidecarRead { return &state.replacesRead },
+		read:   source.replaces,
+		set: func(state *sidecarConnectionsViewState, answer []*SidecarConnectionReplace) bool {
+			state.replaces = answer
+			return len(answer) == 0
+		},
+	}
 	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarConnectionsViewState, SidecarConnectionRow]{
 		source:      self.pages,
 		settings:    listSettings,
@@ -451,6 +512,7 @@ func (self *SidecarConnectionsViewController) refresh(asked bool) {
 	self.change(func(state *sidecarConnectionsViewState) { state.connects = connects })
 	self.reader.ask(asked)
 	self.services.ask(asked)
+	self.replaces.ask(asked)
 }
 
 // Reads the page again: the person's Retry or pull.
@@ -620,6 +682,60 @@ func (self *SidecarConnectionsViewController) Reconnect(key string) {
 	})
 }
 
+// What removed devices could still sign in to under key, nil for none.
+func (self *SidecarConnectionsViewController) replaceOf(key string) *SidecarConnectionReplace {
+	state := self.current()
+	i := slices.IndexFunc(state.replaces, func(replace *SidecarConnectionReplace) bool { return replace.Key == key })
+	if state.read.hidden != "" || i < 0 {
+		return nil
+	}
+	return state.replaces[i]
+}
+
+// Ends the old sign-ins of the connection of key at its service, on every device,
+// and signs in again as the same account. Where the service ends none (PageUrl),
+// the person removed URnetwork there first. The app confirms it first.
+func (self *SidecarConnectionsViewController) Replace(key string) {
+	self.do(func() {
+		replace := self.replaceOf(key)
+		if replace == nil || replace.KindId != SidecarReplaceConnection || !replace.CanReplace {
+			return
+		}
+		self.begin(&sidecarSignInAsk{actId: SidecarConnectionActReplace, key: key, name: replace.Label, pageUrl: replace.PageUrl})
+	})
+}
+
+// The person's word that what stands under key need not be replaced, or that they
+// ended the old password or sign-in themselves: it is listed on this device no more.
+// Only their own press calls it.
+func (self *SidecarConnectionsViewController) DismissReplace(key string) {
+	self.do(func() {
+		replace := self.replaceOf(key)
+		if replace == nil || self.current().actId != "" {
+			return
+		}
+		self.change(func(state *sidecarConnectionsViewState) {
+			state.dropNotice()
+			state.actId, state.actKey = SidecarConnectionActDismissReplace, key
+		})
+		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (*sidecarConnectionEnd, error) {
+			return self.source.dismissReplace(ctx, key)
+		}, func(ended *sidecarConnectionEnd, err error) {
+			self.change(func(state *sidecarConnectionsViewState) {
+				state.actId, state.actKey = "", ""
+				switch {
+				case err != nil:
+					state.noticeId, state.noticeName = SidecarConnectionNoticeCheck, replace.Label
+				case ended.refusalId != "":
+					state.noticeId, state.noticeName = SidecarConnectionNoticeRefused, replace.Label
+					state.noticeErrorId, state.noticeText = ended.refusalId, sidecarShownText(ended.text)
+				}
+			})
+			self.replaces.ask(false)
+		})
+	})
+}
+
 // Goes on with the sign-in that waited for its disclosure, once the person
 // acknowledged it.
 func (self *SidecarConnectionsViewController) ContinueSignIn() {
@@ -702,10 +818,14 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 		}
 		self.change(func(state *sidecarConnectionsViewState) { state.signInEnded(ask, ended, err) })
 		self.reader.ask(false)
+		if ask.actId == SidecarConnectionActReplace {
+			self.replaces.ask(false)
+		}
 	})
 }
 
-// Shows how a sign-in ended. One that the person left says nothing.
+// Shows how a sign-in ended. One that the person left says nothing, unless what
+// they had has ended by then.
 func (self *sidecarConnectionsViewState) signInEnded(ask *sidecarSignInAsk, ended *sidecarConnectionEnd, err error) {
 	self.actId, self.actKey, self.signInPageId = "", "", SidecarSignInPageNone
 	self.noticeName = ask.name
@@ -714,9 +834,19 @@ func (self *sidecarConnectionsViewState) signInEnded(ask *sidecarSignInAsk, ende
 		self.noticeId = SidecarConnectionNoticeCheck
 	case ended.disclosureId != "":
 		self.disclosureId = ended.disclosureId
+	case ended.refusalId != "" && ask.oldEnded.Load():
+		self.noticeId, self.noticeText = SidecarConnectionNoticeReplaceUnfinished, sidecarShownText(ended.text)
+		if ended.refusalId != SidecarConnectionErrorDeclined {
+			self.noticeErrorId = ended.refusalId
+		}
 	case ended.refusalId == SidecarConnectionErrorDeclined:
 	case ended.refusalId != "":
 		self.noticeId, self.noticeErrorId, self.noticeText = SidecarConnectionNoticeRefused, ended.refusalId, sidecarShownText(ended.text)
+	case ask.actId == SidecarConnectionActReplace:
+		self.noticeId, self.pageUrl = SidecarConnectionNoticeReplaced, ask.pageUrl
+		if ask.pageUrl != "" {
+			self.noticeId = SidecarConnectionNoticeReplacedOldStands
+		}
 	default:
 		self.noticeId = SidecarConnectionNoticeConnected
 		if ended.featuresOff {
@@ -839,6 +969,8 @@ func (self *SidecarConnectionsViewController) GetSnapshotSince(version int64) *S
 		NoticeErrorId: state.noticeErrorId,
 		NoticeText:    state.noticeText,
 		PageUrl:       state.pageUrl,
+		ReplacesRead:  state.replacesRead.snapshot(),
+		Replaces:      sidecarConnectionReplaceListOf(state.replaces),
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	snapshot.Services.addAll(state.services...)

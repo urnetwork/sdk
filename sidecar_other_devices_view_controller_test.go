@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ type testOtherDevicesSource struct {
 	result    *SidecarResult
 	revoked   []string
 	presence  bool
+	lost      []*SidecarConnectionReplace
 }
 
 func (self *testOtherDevicesSource) set(change func()) {
@@ -74,6 +76,11 @@ func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRev
 
 func (self *testOtherDevicesSource) hasPresence() (presence bool) {
 	self.set(func() { presence = self.presence })
+	return
+}
+
+func (self *testOtherDevicesSource) replaces(ctx context.Context) (replaces []*SidecarConnectionReplace, err error) {
+	self.set(func() { replaces = self.lost })
 	return
 }
 
@@ -382,6 +389,31 @@ func TestSidecarOtherDevicesRevokes(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Revocation == nil, true)
 		connect.AssertEqual(t, snapshot.OutcomeId, SidecarRevokeOutcomeDone)
 		connect.AssertEqual(t, snapshot.OutcomeName, "Old phone")
+	})
+}
+
+// Once a device is gone, what it could still sign in to is listed, also where the
+// core learns of it after the removal.
+func TestSidecarOtherDevicesListsWhatToReplace(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		snapshot := page.app.read()
+		connect.AssertEqual(t, snapshot.ReplacesRead.State, SidecarReadEmpty)
+		var changed func()
+		page.source.set(func() {
+			page.source.lost = []*SidecarConnectionReplace{{Key: "mail", KindId: SidecarReplaceConnection, Label: "Mail"}}
+			changed = page.source.changed
+		})
+		sidecarOtherDevicesHears(changed).SidecarEventReceived(&SidecarEvent{Kind: "agent_exited"})
+		connect.AssertEqual(t, page.settled().Replaces.Len(), 0)
+		for _, kind := range []string{"connection_replace", "calendar_link_replace"} {
+			if !slices.Contains(sidecarReplaceEventKinds, kind) {
+				t.Errorf("%s is not heard", kind)
+			}
+		}
+		sidecarOtherDevicesHears(changed).SidecarEventReceived(&SidecarEvent{Kind: "connection_replace"})
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.ReplacesRead.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Replaces.Get(0).Label, "Mail")
 	})
 }
 

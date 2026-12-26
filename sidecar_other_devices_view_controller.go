@@ -17,6 +17,10 @@ package sdk
 // id once: Revoke names the version of what was shown, a plan that is not the
 // one asked for is not shown, and after an answer that did not come the devices
 // are read again and nothing is signed twice.
+//
+// Taking a device away ends none of its sign-ins at Google, at Microsoft or at a
+// calendar's provider. Replaces lists those, until the person saw to each in
+// Connected services.
 
 import (
 	"cmp"
@@ -237,6 +241,10 @@ type SidecarOtherDevicesSnapshot struct {
 	// a SidecarRevokeOutcome* value, and the device it is about
 	OutcomeId   string `json:"outcome_id"`
 	OutcomeName string `json:"outcome_name"`
+	// what removed devices could still sign in to, connections and calendars, and
+	// how its read went. Without an answer it is not known, and not empty
+	ReplacesRead *SidecarReadState             `json:"replaces_read"`
+	Replaces     *SidecarConnectionReplaceList `json:"replaces"`
 }
 
 // Whether the person still has the device they take away, as far as they said.
@@ -276,13 +284,15 @@ type sidecarOtherDevicesViewSource interface {
 	revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult
 	// this device has a key to confirm with
 	hasPresence() bool
+	// what removed devices could still sign in to
+	replaces(ctx context.Context) ([]*SidecarConnectionReplace, error)
 }
 
 // The Sidecar's events, as a page hears those that may change its devices.
 type sidecarOtherDevicesHears func()
 
 func (self sidecarOtherDevicesHears) SidecarEventReceived(event *SidecarEvent) {
-	if event != nil && slices.Contains(sidecarApprovalEventKinds, event.Kind) {
+	if event != nil && (slices.Contains(sidecarApprovalEventKinds, event.Kind) || slices.Contains(sidecarReplaceEventKinds, event.Kind)) {
 		self()
 	}
 }
@@ -526,6 +536,9 @@ type sidecarOtherDevicesViewState struct {
 
 	outcomeId   string
 	outcomeName string
+
+	replacesRead sidecarRead
+	replaces     []*SidecarConnectionReplace
 }
 
 // Sets what the revocation is now, under a version of its own.
@@ -554,6 +567,7 @@ type SidecarOtherDevicesViewController struct {
 	planList *sidecarList[sidecarOtherDevicesViewState, SidecarRevokeRow]
 	previews sidecarViewAsks
 	revokes  sidecarViewSends
+	replaces *sidecarReader[sidecarOtherDevicesViewState, []*SidecarConnectionReplace]
 }
 
 func newSidecarOtherDevicesViewController(
@@ -572,12 +586,14 @@ func newSidecarOtherDevicesViewController(
 		member: member,
 		left: func(state *sidecarOtherDevicesViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.replacesRead.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 		},
 		start: self.start,
 		stop:  func() { self.devices.keep(nil, nil) },
 		forget: func(state *sidecarOtherDevicesViewState) {
 			if state.read.hidden != "" {
 				state.others = nil
+				state.replaces = nil
 			}
 			if state.revocation != nil && (state.read.hidden != "" || state.revocation.step == SidecarRevokeStepReading) {
 				// the plan that was asked for as the page went is not read any more
@@ -594,6 +610,15 @@ func newSidecarOtherDevicesViewController(
 		newestFirst: true,
 		setFacts:    func(state *sidecarOtherDevicesViewState, facts any) { state.others = facts.(*sidecarOtherDevices) },
 	})
+	self.replaces = &sidecarReader[sidecarOtherDevicesViewState, []*SidecarConnectionReplace]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarOtherDevicesViewState) *sidecarRead { return &state.replacesRead },
+		read:   source.replaces,
+		set: func(state *sidecarOtherDevicesViewState, answer []*SidecarConnectionReplace) bool {
+			state.replaces = answer
+			return len(answer) == 0
+		},
+	}
 	self.planList = newSidecarList(self.sidecarView, sidecarListConfig[sidecarOtherDevicesViewState, SidecarRevokeRow]{
 		source:      self.planRows,
 		settings:    listSettings,
@@ -615,14 +640,21 @@ func (self *SidecarOtherDevicesViewController) start() {
 	ctx, cancel := context.WithCancel(self.ctx)
 	self.keep(newSub(cancel))
 	go self.source.follow(ctx, func() {
-		self.do(func() { self.list.refresh(false) })
+		self.do(func() {
+			self.list.refresh(false)
+			self.replaces.ask(false)
+		})
 	})
 	self.list.open()
+	self.replaces.ask(false)
 }
 
 // Reads the devices again: the person's Retry or pull.
 func (self *SidecarOtherDevicesViewController) Refresh() {
-	self.do(func() { self.list.refresh(true) })
+	self.do(func() {
+		self.list.refresh(true)
+		self.replaces.ask(true)
+	})
 }
 
 func (self *SidecarOtherDevicesViewController) LoadOlder() {
@@ -961,12 +993,14 @@ func (self *SidecarOtherDevicesViewController) GetSnapshotSince(version int64) *
 		}
 	}
 	snapshot := &SidecarOtherDevicesSnapshot{
-		Version:     nowVersion,
-		Read:        state.read.snapshot(),
-		Rows:        NewSidecarOtherDeviceRowList(),
-		Revocation:  state.shown(heldPlanWindow),
-		OutcomeId:   state.outcomeId,
-		OutcomeName: state.outcomeName,
+		Version:      nowVersion,
+		Read:         state.read.snapshot(),
+		Rows:         NewSidecarOtherDeviceRowList(),
+		Revocation:   state.shown(heldPlanWindow),
+		OutcomeId:    state.outcomeId,
+		OutcomeName:  state.outcomeName,
+		ReplacesRead: state.replacesRead.snapshot(),
+		Replaces:     sidecarConnectionReplaceListOf(state.replaces),
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot
