@@ -84,21 +84,40 @@ type pageControllerParam struct {
 
 type pageControllerParams []pageControllerParam
 
-// Values the params checked, by name.
+// What an action takes, by the actions' names.
+type pageControllerActions []struct {
+	name   string
+	params pageControllerParams
+}
+
+func (self pageControllerActions) params(name string) (pageControllerParams, bool) {
+	for _, action := range self {
+		if action.name == name {
+			return action.params, true
+		}
+	}
+	return nil, false
+}
+
+// Values the params checked, by name. The table reads a thousand of them, so none of the four is inlined there.
 type pageControllerArgs map[string]any
 
+//go:noinline
 func (self pageControllerArgs) text(name string) string {
 	return self[name].(string)
 }
 
+//go:noinline
 func (self pageControllerArgs) bool(name string) bool {
 	return self[name].(bool)
 }
 
+//go:noinline
 func (self pageControllerArgs) integer(name string) int64 {
 	return self[name].(int64)
 }
 
+//go:noinline
 func (self pageControllerArgs) number(name string) float64 {
 	return self[name].(float64)
 }
@@ -140,16 +159,28 @@ func pageControllerArg[T any](raw json.RawMessage) (T, error) {
 
 // One controller of the generated table.
 type pageControllerOpener struct {
+	name    string
 	params  pageControllerParams
-	actions map[string]pageControllerParams
+	actions pageControllerActions
 	// the key origin's frame alone asks these, none of them an action's name
-	frame map[string]pageControllerParams
+	frame pageControllerActions
 	// it opens in a browser that is enrolled and not admitted
 	beforeAdmission bool
 	// it opens in a browser whose network was deleted, and in no other
 	afterDeletion bool
 	// ctx ends as the page closes the view, before the controller does
 	open func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls
+}
+
+// The generated table by the controllers' names.
+var pageControllerOpeners = pageControllersByName(pageControllerTable)
+
+func pageControllersByName(table []pageControllerOpener) map[string]*pageControllerOpener {
+	openers := map[string]*pageControllerOpener{}
+	for i := range table {
+		openers[table[i].name] = &table[i]
+	}
+	return openers
 }
 
 // An open controller's calls, each typed in the table, nil where its args name nothing to open. act takes only an action
@@ -535,8 +566,8 @@ func (self *pageControllers) open(scope *pageControllerScope, identity pageRunId
 	return &pageControllerAnswer{Id: view.id, Snapshot: snapshot}, nil
 }
 
-func (self *pageControllers) act(view *pageControllerView, actions map[string]pageControllerParams, request *pageControllerRequest) (*pageControllerAnswer, error) {
-	params, ok := actions[request.Action]
+func (self *pageControllers) act(view *pageControllerView, actions pageControllerActions, request *pageControllerRequest) (*pageControllerAnswer, error) {
+	params, ok := actions.params(request.Action)
 	if !ok || request.Controller != view.name {
 		return nil, errPageControllerArgs
 	}

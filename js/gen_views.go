@@ -603,17 +603,15 @@ type %sListener func()
 	for _, method := range slices.Sorted(maps.Keys(changed)) {
 		fmt.Fprintf(&output, "\nfunc (self %sListener) %s() { self() }\n", self.prefix, method)
 	}
-	fmt.Fprintf(&output, "\n// Every controller the page may open.\nvar %[1]sOpeners = map[string]*%[1]sOpener{\n", self.prefix)
+	// all of it is plain data: a map's entries would be code that runs at every start
+	fmt.Fprintf(&output, "\n// Every controller the page may open.\nvar %[1]sTable = []%[1]sOpener{\n", self.prefix)
 	for _, name := range slices.Sorted(maps.Keys(controllers)) {
 		controller := controllers[name]
 		params := self.goParams(controller.Params)
-		if 0 < len(controller.Params) {
-			params = self.prefix + "Params" + params
-		}
-		fmt.Fprintf(&output, "%q: {\nparams: %s,\nactions: map[string]%sParams{\n", name, params, self.prefix)
+		fmt.Fprintf(&output, "{\nname: %q,\nparams: %s,\nactions: %sActions{\n", name, params, self.prefix)
 		self.goActions(&output, controller.Actions)
 		if 0 < len(controller.Frame) {
-			fmt.Fprintf(&output, "},\nframe: map[string]%sParams{\n", self.prefix)
+			fmt.Fprintf(&output, "},\nframe: %sActions{\n", self.prefix)
 			self.goActions(&output, controller.Frame)
 		}
 		opens := ""
@@ -667,7 +665,7 @@ type %sListener func()
 
 func (self *viewsLeg) goActions(output *bytes.Buffer, actions map[string]*viewAction) {
 	for _, action := range slices.Sorted(maps.Keys(actions)) {
-		fmt.Fprintf(output, "%q: %s,\n", action, self.goParams(actions[action].Params))
+		fmt.Fprintf(output, "{%q, %s},\n", action, self.goParams(actions[action].Params))
 	}
 }
 
@@ -679,7 +677,7 @@ func (self *viewsLeg) goParams(params []*viewParam) string {
 	for _, param := range params {
 		parts = append(parts, fmt.Sprintf("{%q, %sArg%s}", param.Name, self.prefix, upperFirst(param.Kind)))
 	}
-	return "{" + strings.Join(parts, ", ") + "}"
+	return self.prefix + "Params{" + strings.Join(parts, ", ") + "}"
 }
 
 func goArgs(params []*viewParam) string {
