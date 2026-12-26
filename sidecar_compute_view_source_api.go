@@ -3,10 +3,11 @@
 package sdk
 
 // sidecar_compute_view_source_api.go -- the compute balance's page over the
-// app's own Api, for an account that has no sidecar here, as on ur.io. The
-// service gives what was spent by model or agent to a device the person
-// approved and to no one else, so that part is unavailable. Names of agents,
-// members and enclaves are kept on devices, so a charge shows none.
+// app's own Api, for an account that has no sidecar here, as on ur.io and in an
+// app where none is set up. The service gives what was spent by model or agent to
+// a device the person approved and to no one else, so that part is unavailable.
+// Names of agents, members and enclaves are kept on devices, so a charge shows
+// none.
 
 import (
 	"context"
@@ -15,6 +16,12 @@ import (
 	"strings"
 	"time"
 )
+
+// Opens the balance's page over this Api alone, which it ends with: for an app
+// where no Sidecar is set up, and for ur.io.
+func (self *Api) OpenSidecarComputeViewController() *SidecarComputeViewController {
+	return newSidecarComputeViewController(self.ctx, newSidecarComputeViewApiSource(self.ctx, self), defaultSidecarComputeViewSettings())
+}
 
 type sidecarComputeViewApiSource struct {
 	*sidecarComputePlansApiSource

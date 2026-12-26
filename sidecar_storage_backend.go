@@ -143,47 +143,7 @@ type sidecarControlStorageImportReply struct {
 
 // The core in this process.
 type sidecarStorageLocalBackend struct {
-	local *sidecar.Sidecar
-	// Admits an act that writes the state directory or reads the store, which the Sidecar's Close joins.
-	beginWork func() (func(), bool)
-	// the app's presence key, which a move's signed acts ask where the network's log does, nil for none
-	check sidecar.SidecarPresenceCheck
-}
-
-// The core's refusal of err as the sdk's, the error unchanged where it is no refusal.
-func sidecarStorageLocalErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, sidecar.ErrStorageChoice) {
-		return &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: err.Error()}
-	}
-	if refusal := sidecar.StorageActRefusal(err); refusal != nil {
-		return &sidecarStorageRefusal{code: refusal.Code, message: refusal.Message}
-	}
-	return err
-}
-
-// The same, with what a move can't keep beside the refusal to go on without its device.
-func sidecarStorageLocalErrLeft(err error) error {
-	left := sidecarStorageLeftOf(err)
-	err = sidecarStorageLocalErr(err)
-	if refusal := (*sidecarStorageRefusal)(nil); left != nil && errors.As(err, &refusal) {
-		refusal.left = left
-	}
-	return err
-}
-
-// Runs act as local work, or answers errSidecarStorageClosed once the Sidecar closed.
-func (self *sidecarStorageLocalBackend) work(act func() error) error {
-	if self.beginWork != nil {
-		end, ok := self.beginWork()
-		if !ok {
-			return errSidecarStorageClosed
-		}
-		defer end()
-	}
-	return act()
+	sidecarStorageMoveRunner
 }
 
 // See sidecarStorageBackend.

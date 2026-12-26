@@ -11,7 +11,11 @@ import (
 
 // Opens Connected services.
 func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnectionsViewController {
-	return newSidecarConnectionsViewController(self.ctx, nil, sidecarConnectionsNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
+	return newSidecarConnectionsViewController(self.ctx, nil, self.connectionsSourceOf(nil), defaultSidecarViewSettings(), defaultSidecarListSettings())
+}
+
+func (self *Sidecar) connectionsSourceOf(member sidecarViewMember) sidecarConnectionsViewSource {
+	return sidecarConnectionsNoSource{}
 }
 
 type sidecarConnectionsNoSource struct{}
@@ -21,6 +25,20 @@ func (self sidecarConnectionsNoSource) connections(ctx context.Context) ([]*side
 }
 
 func (self sidecarConnectionsNoSource) services(ctx context.Context) ([]*SidecarConnectService, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarConnectionsNoSource) replaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self sidecarConnectionsNoSource) followReplaces(ctx context.Context, changed func()) {}
+
+func (self sidecarConnectionsNoSource) dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error) {
 	return nil, errSidecarViewUnavailable
 }
 

@@ -66,7 +66,7 @@ type testDirectoryStore struct {
 	revoked   []sidecar.Id
 	// what the acts answer
 	actErr       error
-	requestStubs []*sidecar.DirectoryRequestStub
+	requestStubs []*sidecarDirectoryAsked
 	warnings     []string
 }
 
@@ -208,7 +208,7 @@ func (self *testDirectoryStore) request(ctx context.Context, ask *sidecar.Direct
 	return sidecar.NewId(), nil
 }
 
-func (self *testDirectoryStore) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecar.DirectoryRequestStub, error) {
+func (self *testDirectoryStore) requests(ctx context.Context, filter *sidecar.DirectoryRequestFilter) ([]*sidecarDirectoryAsked, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.filters = append(self.filters, filter)
@@ -444,6 +444,81 @@ func testDirectoryOpenView(directory *SidecarDirectory) *sidecarDirectoryOpenVie
 	directory.stateLock.Lock()
 	defer directory.stateLock.Unlock()
 	return directory.view
+}
+
+// The connection an app reports to its host reaches the team directory (§18.7): a view held at the metered cap goes on
+// once the phone is on Wi-Fi, one opened later on Wi-Fi is whole from its first page, and one opened on mobile data
+// stops at the cap again.
+func TestDirectoryFollowsTheConnectionTheAppReports(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	t.Cleanup(func() { world.close(t, local) })
+	store := newTestDirectoryStore()
+	for _, title := range []string{"first", "second", "third", "fourth", "fifth"} {
+		store.addRun(title, "main", 3*1024*1024)
+	}
+	settings := defaultSidecarDirectorySettings()
+	settings.ViewRefreshInterval = 0
+	local.stateLock.Lock()
+	local.directoryBackend, local.directorySettings = store, settings
+	local.stateLock.Unlock()
+	role := &sidecarAppLocal{owner: local}
+	list := func() (*testDirectoryListener, func()) {
+		t.Helper()
+		directory := local.GetDirectory()
+		if directory == nil {
+			t.Fatal("a team network answered no directory")
+		}
+		listener := newTestDirectoryListener()
+		sub := directory.List(nil, listener)
+		view := testDirectoryOpenView(directory)
+		return listener, func() {
+			sub.Close()
+			awaitTestDirectoryViewDone(t, view)
+		}
+	}
+	held := func(page *SidecarDirectoryPage) bool {
+		return !page.Coverage.Complete && page.Coverage.Waiting == sidecar.DirectoryCoverageWaitingMetered
+	}
+
+	role.setMetered(true)
+	listener, end := list()
+	listener.await(t, "the first page on mobile data", held)
+	role.setMetered(false)
+	listener.await(t, "the view once on Wi-Fi", func(page *SidecarDirectoryPage) bool { return page.Coverage.Complete })
+	end()
+
+	listener, end = list()
+	if first := listener.await(t, "the first page on Wi-Fi", func(page *SidecarDirectoryPage) bool { return true }); !first.Coverage.Complete {
+		t.Errorf("a view opened on Wi-Fi waits for %q", first.Coverage.Waiting)
+	}
+	end()
+
+	role.setMetered(true)
+	listener, end = list()
+	listener.await(t, "the first page back on mobile data", held)
+	end()
+}
+
+// The same where the app reported Wi-Fi before the first screen asked for the directory.
+func TestDirectoryMadeAfterTheReportFollowsIt(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	local := world.open(t)
+	t.Cleanup(func() { world.close(t, local) })
+	store := newTestDirectoryStore()
+	for _, title := range []string{"first", "second", "third"} {
+		store.addRun(title, "main", 6*1024*1024)
+	}
+	local.stateLock.Lock()
+	local.directoryBackend = store
+	local.stateLock.Unlock()
+	(&sidecarAppLocal{owner: local}).setMetered(false)
+	listener := newTestDirectoryListener()
+	sub := local.GetDirectory().List(nil, listener)
+	defer sub.Close()
+	if first := listener.await(t, "the first page", func(page *SidecarDirectoryPage) bool { return true }); !first.Coverage.Complete {
+		t.Errorf("the first view waits for %q", first.Coverage.Waiting)
+	}
 }
 
 // GetDirectory is nil outside a team network: on a local Sidecar whose core has no directory, on any Sidecar whose
@@ -1122,7 +1197,7 @@ func TestUntrustedProseStaysLabeled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.requestStubs = []*sidecar.DirectoryRequestStub{stub}
+	store.requestStubs = []*sidecarDirectoryAsked{{Stub: stub}}
 	requests := directory.GetRequests(SidecarAccessRequestsMine)
 	if requests == nil || requests.Len() != 1 {
 		t.Fatalf("mine: %v", requests)
@@ -1264,7 +1339,7 @@ func TestDirectoryCallsMapOntoTheCore(t *testing.T) {
 	store.actErr = nil
 
 	// GetRequests' two views, and nothing else
-	store.requestStubs = []*sidecar.DirectoryRequestStub{}
+	store.requestStubs = []*sidecarDirectoryAsked{}
 	if mine := directory.GetRequests(SidecarAccessRequestsMine); mine == nil || mine.Len() != 0 {
 		t.Errorf("mine with none filed: %v", mine)
 	}
@@ -1358,6 +1433,8 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 		sidecarControlMethodDirectoryAnnounce:   sidecar.DaemonMethodDirectoryAnnounce,
 		sidecarControlMethodDirectoryRevoke:     sidecar.DaemonMethodDirectoryRevoke,
 		sidecarControlMethodDirectoryRequest:    sidecar.DaemonMethodDirectoryRequest,
+		sidecarControlMethodDirectoryApprove:    sidecar.DaemonMethodDirectoryApprove,
+		sidecarControlMethodDirectoryDeny:       sidecar.DaemonMethodDirectoryDeny,
 		sidecarControlDirectoryUntrustedInclude: sidecar.DaemonDirectoryUntrustedInclude,
 	} {
 		if name != daemonName {
@@ -1583,11 +1660,16 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 			t.Errorf("%s on a remote sidecar: %+v", name, result)
 		}
 	}
-	if directory.GetRequests(SidecarAccessRequestsMine) != nil {
-		t.Error("a remote sidecar answered requests")
-	}
 	if after := len(daemon.seen()); after != before {
 		t.Errorf("%d calls reached the daemon for calls the sdk does not forward", after-before)
+	}
+
+	// the requests are read from the daemon, with nothing confirmed; one that answers none has no list
+	if directory.GetRequests(SidecarAccessRequestsMine) != nil {
+		t.Error("a daemon without requests answered some")
+	}
+	if seen := daemon.seen()[before:]; len(seen) != 1 || seen[0].Method != sidecarControlMethodDirectoryRequests || seen[0].UrConfirmed {
+		t.Errorf("the requests' read: %+v", seen)
 	}
 }
 

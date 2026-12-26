@@ -1,4 +1,4 @@
-//go:build !ios_extension && ((sidecar_http && !js) || (js && sidecar_page))
+//go:build !ios_extension && sidecar_http && !js
 
 package sdk
 
@@ -107,6 +107,10 @@ func (self sidecarCloudNoSource) delete(ctx context.Context, key string, withSto
 }
 
 func (self sidecarCloudNoSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
+	return errSidecarViewUnavailable
+}
+
+func (self sidecarCloudNoSource) forget(ctx context.Context, key string) error {
 	return errSidecarViewUnavailable
 }
 

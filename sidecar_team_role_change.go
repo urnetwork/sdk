@@ -158,7 +158,7 @@ type sidecarTeamRoleChange struct {
 // Why the role of the person of row can't be changed here, "" where it can.
 func (self *sidecarTeamPeopleState) notRoleChangeable(row *SidecarTeamPersonRow) string {
 	not := self.notRemovable(row.Key)
-	if not == "" && (row.Pending || row.WaitingForSeat || self.facts.standing.readsConfig && !row.RoleSigned) {
+	if not == "" && (row.Pending || row.WaitingForSeat || row.Suspended || self.facts.standing.readsConfig && !row.RoleSigned) {
 		return SidecarTeamRoleNotAdmitted
 	}
 	return not

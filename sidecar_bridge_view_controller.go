@@ -98,6 +98,14 @@ func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
 	}
 }
 
+// Whether a device's ports can get public names (SidecarBridgeDeviceRow.PublishNameId),
+// "" for a device that shows nothing of it.
+const (
+	SidecarBridgePublishNameCan = "can"
+	// an enclave of this person's, whose ports can have none
+	SidecarBridgePublishNameEnclave = "enclave"
+)
+
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
 type SidecarBridgeViewListener interface {
 	BridgeChanged()
@@ -143,6 +151,8 @@ type SidecarBridgeDeviceRow struct {
 	// the enclave's privacy tier, "" for none, and whether that is off
 	TierId  string `json:"tier_id"`
 	TierOff bool   `json:"tier_off"`
+	// a SidecarBridgePublishName* value (OpenPublishNameViewController)
+	PublishNameId string `json:"publish_name_id"`
 }
 
 func (self *SidecarBridgeDeviceRow) rowKey() string {
@@ -196,6 +206,8 @@ type SidecarBridgeEntryRow struct {
 	CanOpen      bool `json:"can_open"`
 	// it has a sign-in of its own (BR5)
 	CanSignIn bool `json:"can_sign_in"`
+	// it is a port that can get a public name
+	CanPublishName bool `json:"can_publish_name"`
 }
 
 func (self *SidecarBridgeEntryRow) rowKey() string {
@@ -532,7 +544,7 @@ type sidecarBridgeState struct {
 	// whether this device can make an enclave
 	makesEnclaves bool
 	making        sidecarBridgeMake
-	stop          sidecarBridgeStop
+	end           sidecarBridgeEnd
 }
 
 // What the two lists read their pages from, which is set on the view's goroutine
@@ -715,13 +727,26 @@ type SidecarBridgeViewController struct {
 	// can't wait for it
 	makeSends sidecarViewSends
 	takeBacks sidecarViewSends
-	stops     sidecarViewSends
+	ends      sidecarViewSends
 }
 
 // The endpoints of the network of the person signed in to api. Close it with the
 // screen.
 func (self *Sidecar) OpenBridgeViewController(api *Api) *SidecarBridgeViewController {
-	return newSidecarBridgeViewController(self.ctx, newSidecarBridgeViewSource(self, api), newSidecarViewMember(self, api), defaultSidecarBridgeSettings())
+	controller := newSidecarBridgeViewController(self.ctx, newSidecarBridgeViewSource(self, api), newSidecarViewMember(self, api), defaultSidecarBridgeSettings())
+	core, remote := self.viewBackends()
+	controller.publishesHere(remote != nil || sidecarNamesOwnPorts(self, core))
+	return controller
+}
+
+// Has the page say whether this device can give its ports public names, by an ur
+// or on a Mac by the app itself. Before Start.
+func (self *SidecarBridgeViewController) publishesHere(publishes bool) {
+	self.change(func(state *sidecarBridgeState) {
+		holdings := *state.holdings
+		holdings.publishesHere = publishes
+		state.holdings = &holdings
+	})
 }
 
 func newSidecarBridgeViewController(ctx context.Context, source sidecarBridgeSource, member sidecarViewMember, settings *sidecarBridgeSettings) *SidecarBridgeViewController {
@@ -797,7 +822,7 @@ func (self *SidecarBridgeViewController) readList(asked bool) {
 		wait = max(self.settings.ReadInterval-time.Since(self.readAt), 0)
 	}
 	held := self.current().base
-	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (*sidecarBridgeAnswer, error) {
+	sidecarViewAskShown(self.sidecarView, &self.reads, func(ctx context.Context) (*sidecarBridgeAnswer, error) {
 		if 0 < wait {
 			if err := sidecarViewWait(ctx, wait); err != nil {
 				return nil, err

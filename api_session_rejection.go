@@ -185,7 +185,12 @@ func (self *Api) GetCredentialPersistenceError() error {
 // logout listener reads the rejected credential through it and then removes
 // the device's sign-in, its client credential included, before it notifies
 // the app.
+//
+// While the sign-in's rejection is held back it is as rejectByJwt's.
 func (self *Api) rejectNetworkCredential(target networkRenewalTarget, cause string) bool {
+	if self.signInHold.keeps(&self.signInHold.network, func() { self.rejectNetworkCredential(target, cause) }) {
+		return true
+	}
 	return self.endNetworkCredential(target, cause, false)
 }
 

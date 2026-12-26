@@ -243,6 +243,8 @@ func newTestSupportPagingOwner(t *testing.T) (*testTeamEnrolledOwner, *testSuppo
 		if settings.Support == nil {
 			settings.Support = sidecar.DefaultSupportSettings()
 		}
+		// with the release's switch off the client's own passes read no state, so the store counts the pages' reads
+		settings.Support.ServiceEnabled = false
 		settings.Support.ScopeAttemptCount = int(testSupportSendingScopeWait / max(settings.Support.ScopeRetryInterval, time.Millisecond))
 	})
 	return owner, probe

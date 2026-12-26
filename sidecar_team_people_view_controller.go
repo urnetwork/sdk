@@ -53,6 +53,8 @@ type SidecarTeamPerson struct {
 	// changing their role is offered; else why it is not, or "role" as above
 	// (sidecar_team_role_change.go)
 	RoleReasonId string `json:"role_reason_id"`
+	// their access was ended and may be given back here (RestorePerson)
+	CanRestore bool `json:"can_restore"`
 }
 
 // A removal while it is open.
@@ -88,6 +90,10 @@ type SidecarTeamRemoval struct {
 
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
+	// failed since the removal waits (sidecar_team_suspension.go): SuspendPerson
+	// ends the access now, and whose removals the admins sign first
+	CanSuspend        bool        `json:"can_suspend"`
+	UnsignedMemberIds *StringList `json:"unsigned_member_ids"`
 }
 
 // The People page as it is now.
@@ -102,11 +108,15 @@ type SidecarTeamPeopleSnapshot struct {
 	// the member ids of people whose removal waits for a signature this person
 	// can make
 	OwedMemberIds *StringList `json:"owed_member_ids"`
+	// a SidecarTeamAdmins* value, "" for a Team that can lose an admin
+	AdminsStandingId string `json:"admins_standing_id"`
 	// the person whose page is open, and the removal
 	Person  *SidecarTeamPerson  `json:"person"`
 	Removal *SidecarTeamRemoval `json:"removal"`
 	// the change of the person's role, nil while none is open
 	RoleChange *SidecarTeamRoleChange `json:"role_change"`
+	// the end of a person's access, or its return, nil while none was asked for
+	Suspension *SidecarTeamSuspension `json:"suspension"`
 	// the Team has a single Owner, whose loss would leave nobody to name another:
 	// for an Owner or an Admin, once it is known
 	OneOwner bool `json:"one_owner"`
@@ -137,6 +147,7 @@ type sidecarTeamRemovalOutcome struct {
 type sidecarTeamPeopleSource interface {
 	sidecarTeamSource
 	sidecarTeamRoleSource
+	sidecarTeamSuspensionSource
 	// One page of the Team's people, a checked one.
 	people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error)
 	planRemoval(ctx context.Context, memberId string) (*sidecarTeamRemovalPlan, error)
@@ -166,6 +177,7 @@ type sidecarTeamPeopleState struct {
 	person     *SidecarTeamPersonRow
 	removal    *sidecarTeamRemoval
 	roleChange *sidecarTeamRoleChange
+	suspension *sidecarTeamSuspension
 	ownerRead  sidecarRead
 	oneOwner   bool
 }
@@ -206,6 +218,7 @@ func newSidecarTeamPeopleViewController(ctx context.Context, source sidecarTeamP
 		left: func(state *sidecarTeamPeopleState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 			state.roleChange = nil
+			state.suspension = nil
 			state.ownerRead, state.oneOwner = sidecarRead{}, false
 		},
 		start: self.start,
@@ -391,7 +404,8 @@ func (self *sidecarTeamPeopleState) notRemovable(memberId string) string {
 	if not := self.facts.standing.not(sidecarTeamActRemovePeople); not != "" {
 		return not
 	}
-	if self.removal != nil && self.removal.step == SidecarTeamStepSending || self.roleChange != nil && self.roleChange.step == SidecarTeamStepSending {
+	if self.removal != nil && self.removal.step == SidecarTeamStepSending || self.roleChange != nil && self.roleChange.step == SidecarTeamStepSending ||
+		self.suspension != nil && self.suspension.step == SidecarTeamStepSending {
 		return SidecarTeamNotBusy
 	}
 	return ""
@@ -415,6 +429,7 @@ func (self *SidecarTeamPeopleViewController) OpenRemoval(memberId string) {
 		} else if !owed {
 			return
 		}
+		self.dropSuspension()
 		self.nextRemovalId += 1
 		id := self.nextRemovalId
 		self.setRemoval(&sidecarTeamRemoval{id: id, memberId: memberId, email: email, step: SidecarTeamStepChecking})
@@ -445,6 +460,7 @@ func (self *SidecarTeamPeopleViewController) setRemoval(removal *sidecarTeamRemo
 func (self *SidecarTeamPeopleViewController) dropActs() {
 	self.dropRemoval()
 	self.dropRoleChange()
+	self.dropSuspension()
 }
 
 // Closes a removal that is not being sent.
@@ -526,17 +542,22 @@ func (self *SidecarTeamPeopleViewController) GetSnapshotSince(version int64) *Si
 	snapshot.ShowSearch = state.query != "" || snapshot.List.TotalCount < 0 || sidecarTeamSearchPeopleCount < snapshot.List.TotalCount
 	if state.facts != nil && state.facts.standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.OwedMemberIds.addAll(state.facts.owedMemberIds...)
+		snapshot.AdminsStandingId = state.facts.adminsStanding
 		snapshot.OneOwner = state.oneOwner && state.read.answered
 	}
 	if state.person != nil {
 		row := state.personRow()
-		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row)}
+		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row), CanRestore: state.restorable(row)}
 	}
 	if state.removal != nil {
 		snapshot.Removal = state.removal.snapshot()
+		snapshot.Removal.CanSuspend = state.suspendable(state.removal.memberId)
 	}
 	if state.roleChange != nil {
 		snapshot.RoleChange = state.roleChange.snapshot()
+	}
+	if state.suspension != nil {
+		snapshot.Suspension = state.suspension.snapshot()
 	}
 	return snapshot
 }
@@ -556,6 +577,11 @@ func (self *sidecarTeamRemoval) snapshot() *SidecarTeamRemoval {
 		Email:       self.email,
 		StateId:     self.step,
 		SignatureId: SidecarTeamSignatureNone,
+
+		UnsignedMemberIds: NewStringList(),
+	}
+	if self.err != nil {
+		snapshot.UnsignedMemberIds.addAll(self.err.unsignedMemberIds...)
 	}
 	if plan := self.plan; plan != nil {
 		snapshot.RoleId = plan.role

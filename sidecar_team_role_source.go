@@ -299,6 +299,16 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 }
 
 // See sidecarTeamOverviewSource.
+func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, error) {
+	projects := &sidecarTeamProjectsCoreSource{owner: self.owner, settings: defaultSidecarTeamProjectsSourceSettings()}
+	reading, err := projects.read(ctx, "")
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(reading.projects)), nil
+}
+
+// See sidecarTeamOverviewSource.
 func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
 	core, err := self.accessCore()
 	if err != nil {

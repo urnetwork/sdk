@@ -871,6 +871,36 @@ func TestMailComposeSendsAgainOnlyWhatWasNeverConfirmed(t *testing.T) {
 	})
 }
 
+// A message that a domain's mail server kept from going, for it couldn't be authenticated: once the person allowed the
+// domain they write to its people alone, and nobody is told that they may have it already.
+func TestMailComposeWritesAgainToADomainThatWasAllowed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		post := newTestMailPost()
+		post.outcomes["SEND-1"] = []*sidecarDeskOutcome{
+			{domain: "plain.example", outcome: SidecarMailOutcomeTlsRefused, allowable: true}, {domain: "chunking.example", outcome: SidecarMailOutcomeTlsRefused},
+		}
+		compose := newTestMailCompose(t, ctx, post)
+		compose.act(compose.Start, func() { compose.Write(testMailSam) })
+		compose.act(compose.typeIn(sidecarMailFieldTo, "a@Plain.example,"), compose.typeIn(sidecarMailFieldCc, "c@chunking.example,"),
+			compose.typeIn(sidecarMailFieldSubject, "s"), compose.typeIn(sidecarMailFieldText, "t"), compose.Send)
+		post.answer(t, nil)
+		sent := compose.act()
+		if sent.Sent == nil || sent.Sent.State != SidecarMailOutboxProblem || sent.Sent.CanSendAgain ||
+			!sent.Sent.Domains.Get(0).CanAllow || sent.Sent.Domains.Get(1).CanAllow {
+			t.Fatalf("it is %s", sidecarTestJson(t, sent.Sent))
+		}
+		if now := compose.act(func() { compose.SendToAllowed("chunking.example") }); now.Key != sent.Key || now.State != SidecarMailComposeStateSent {
+			t.Fatalf("a domain that nobody may allow is written to again: %+v", now)
+		}
+		now := compose.act(func() { compose.SendToAllowed("plain.example") })
+		if now.State != SidecarMailComposeStateForm || now.Key == sent.Key || now.Again || now.MaybeSent || !now.CanSend ||
+			testMailEntered(now.To) != "a@Plain.example" || testMailEntered(now.Cc) != "" {
+			t.Fatalf("written again it is %s", sidecarTestJson(t, now))
+		}
+		compose.checkFields("written again", "", "", "", "s", "t")
+	})
+}
+
 // What is written again never says that a file goes with it which the device let go.
 func TestMailSendAgainNamesTheFilesThatAreGone(t *testing.T) {
 	form := testMailForm("a@plain.example")

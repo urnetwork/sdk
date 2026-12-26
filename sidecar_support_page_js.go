@@ -41,13 +41,9 @@ func (self *Sidecar) withoutDeviceWithLock(commit func() error) error {
 	return commit()
 }
 
-// Never made: a page only writes its log, so no message carries it
-// (DESIGN-COMPUTE.md 28.7).
+// Never made: a page's log is written by its core alone, and read by its core's support
+// client (sidecar_support_files_page_js.go).
 type sidecarSupportLog struct{}
 
 func (self *sidecarSupportLog) countWake(taken bool) {
-}
-
-func (self *sidecarSupportLog) bundle() (*sidecar.SupportLogBundle, error) {
-	return nil, errSidecarViewUnavailable
 }

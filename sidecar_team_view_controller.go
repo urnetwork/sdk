@@ -20,6 +20,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 )
@@ -44,6 +45,7 @@ const (
 	SidecarTeamRowPeople           = "people"
 	SidecarTeamRowDevices          = "devices"
 	SidecarTeamRowWaiting          = "waiting"
+	SidecarTeamRowProjects         = "projects"
 	SidecarTeamRowAuthKeys         = "auth_keys"
 	SidecarTeamRowOauthClients     = "oauth_clients"
 	SidecarTeamRowRoles            = "roles"
@@ -79,6 +81,8 @@ const (
 	SidecarTeamStepFailed  = "failed"
 	// a waiting device shows another number (SidecarTeamWaitingRequest)
 	SidecarTeamStepMismatch = "mismatch"
+	// whether to refuse a waiting device waits for the person (SidecarTeamWaitingRequest)
+	SidecarTeamStepRefuse = "refuse"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -200,7 +204,11 @@ type SidecarTeamSnapshot struct {
 
 	// what waits for the person, the most urgent first
 	Attention *SidecarTeamAttentionList `json:"attention"`
-	Sections  *SidecarTeamSectionList   `json:"sections"`
+	// a SidecarTeamAdmins* value for whoever may remove people, "" for a Team that
+	// can lose an admin. With one_left the removals' card says why to sign now;
+	// short is said by itself, whether or not a removal is listed
+	AdminsStandingId string                  `json:"admins_standing_id"`
+	Sections         *SidecarTeamSectionList `json:"sections"`
 
 	// what the row SidecarTeamRowCharges shows, nil where there is none
 	Charges *SidecarTeamCharges `json:"charges"`
@@ -214,6 +222,9 @@ type SidecarTeamSnapshot struct {
 	ShowJoin bool `json:"show_join"`
 	// "Plan it with us"
 	ShowServices bool `json:"show_services"`
+	// Leave the Team, which has a sheet of its own (OpenTeamLeaveViewController)
+	ShowLeave     bool   `json:"show_leave"`
+	LeaveReasonId string `json:"leave_reason_id"`
 	// Delete Team
 	ShowDelete     bool                 `json:"show_delete"`
 	DeleteReasonId string               `json:"delete_reason_id"`
@@ -263,6 +274,9 @@ type sidecarTeamViewState struct {
 	ownKeys      sidecarTeamOwnKeysState
 	changesRead  sidecarRead
 	changesCount int64
+	// the projects that the Team's people show each other, -1 where a Team has none of it here
+	projectsRead  sidecarRead
+	projectsCount int64
 }
 
 // The controller. Safe for concurrent use.
@@ -276,6 +290,8 @@ type SidecarTeamViewController struct {
 	chargesReader  *sidecarReader[sidecarTeamViewState, sidecarTeamChargesNow]
 	ownKeysReader  *sidecarReader[sidecarTeamViewState, sidecarTeamOwnKeysNow]
 	changesReader  *sidecarReader[sidecarTeamViewState, int64]
+	projectsReader *sidecarReader[sidecarTeamViewState, int64]
+	projectsPace   sidecarViewPace
 	changesPace    sidecarViewPace
 	ownerAsks      sidecarViewAsks
 	switches       sidecarViewSends
@@ -332,6 +348,26 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 	self.chargesReader = self.newChargesReader()
 	self.ownKeysReader = self.newOwnKeysReader()
 	self.changesReader = self.newChangesReader()
+	self.projectsReader = &sidecarReader[sidecarTeamViewState, int64]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTeamViewState) *sidecarRead { return &state.projectsRead },
+		read: func(ctx context.Context) (int64, error) {
+			count, err := self.source.projectCount(ctx)
+			var refused *sidecarReadError
+			switch {
+			case errors.As(err, &refused) && refused.state != "":
+				return -1, nil
+			case err != nil:
+				// the row stays as it was: the page of the projects says why they can't be read
+				return 0, &sidecarReadError{offline: self.offline()}
+			}
+			return count, nil
+		},
+		set: func(state *sidecarTeamViewState, count int64) bool {
+			state.projectsCount = count
+			return count <= 0
+		},
+	}
 	return self
 }
 
@@ -345,6 +381,7 @@ func forgetSidecarTeamView(state *sidecarTeamViewState) {
 		state.checking = nil
 		state.ownKeys = sidecarTeamOwnKeysState{}
 		state.changesRead, state.changesCount = sidecarRead{}, 0
+		state.projectsRead, state.projectsCount = sidecarRead{}, 0
 	}
 	if state.networksRead.hidden != "" {
 		state.networks = sidecarTeamNetworks{}
@@ -591,6 +628,10 @@ func (self *SidecarTeamViewController) ConfirmDeletion(id int64, listener Sideca
 // A deletion ends when what it was opened for is not so any more.
 func (self *SidecarTeamViewController) factsMoved(facts *sidecarTeamFacts) {
 	self.readChanges()
+	if facts.refused == nil && facts.team && facts.memberId != "" {
+		// a project can be shown at any time, and the Team moves with it
+		sidecarViewPaced(self.sidecarView, &self.projectsPace, func() { self.projectsReader.ask(false) })
+	}
 	if memberId := self.current().chargesMemberId(); memberId != self.chargesOf {
 		self.chargesOf = memberId
 		self.readCharges(false)
@@ -689,10 +730,15 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		// the page behind it has other ways, and says so of the invite
 		snapshot.AddReasonId = ""
 	}
+	// every member may, whatever the role and whether or not it is verified here
+	snapshot.ShowLeave = true
+	if standing.offline {
+		snapshot.LeaveReasonId = SidecarTeamNotOffline
+	}
 	snapshot.ShowDelete = standing.sees(sidecarTeamActDelete)
 	snapshot.DeleteReasonId = standing.not(sidecarTeamActDelete)
 	if self.deletion != nil && (self.deletion.step == SidecarTeamStepSending || self.deletion.step == SidecarTeamStepDone) {
-		snapshot.DeleteReasonId = SidecarTeamNotBusy
+		snapshot.DeleteReasonId, snapshot.LeaveReasonId = SidecarTeamNotBusy, SidecarTeamNotBusy
 	}
 
 	// the card counts them and opens them, so the row is left out beside it
@@ -702,6 +748,9 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 	}
 	if 0 < len(facts.owedMemberIds) && standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionRemovals, Count: int64(len(facts.owedMemberIds))})
+	}
+	if standing.sees(sidecarTeamActRemovePeople) {
+		snapshot.AdminsStandingId = facts.adminsStanding
 	}
 	if 0 < self.changesCount && standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionChanges, Count: self.changesCount})
@@ -729,10 +778,16 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 	if !waits {
 		waitingRow = sidecarTeamRowOf(SidecarTeamRowWaiting, sidecarTeamCount{known: self.waitingKnown, count: self.waitingCount}, nil)
 	}
+	// for every member: whoever works in the Team can ask for access to what is shown
+	var projectsRow *SidecarTeamRow
+	if self.projectsRead.answered && 0 <= self.projectsCount {
+		projectsRow = sidecarTeamRowOf(SidecarTeamRowProjects, sidecarTeamCount{known: true, count: self.projectsCount}, nil)
+	}
 	section(SidecarTeamSectionPeople,
 		row(sidecarTeamActReadPeople, SidecarTeamRowPeople, facts.people, sidecarTeamViewMembers),
 		sidecarTeamRowOf(SidecarTeamRowDevices, facts.devices, facts.unread[sidecarTeamViewDevices]),
 		waitingRow,
+		projectsRow,
 	)
 	var ownKeysRow *SidecarTeamRow
 	if snapshot.OwnKeys = self.ownKeysSnapshot(); snapshot.OwnKeys != nil {

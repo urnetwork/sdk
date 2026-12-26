@@ -4,18 +4,19 @@
 //	go run ./cmd/packwasm pack [-keep-names] <in.wasm> <out.wasm>
 //	go run ./cmd/packwasm stack <unpacked.wasm> < error.txt
 //
-// build is what a release runs (build.go): Go compiles one sort for all types (overlay.go), and pack takes out the lines of
-// the functions, their names (tables.go, names.go), a table's unread bytes, and a table of points that nothing reads
-// (point_table.go). A release keeps the unpacked file: stack finds the names and lines of an error of the packed program in
-// it (stack.go). With -keep-names a short name stays, which some 3 MB of ur.io's page Worker are, so that a build of one's
-// own names the functions in the browser's console by itself. -inits is for a program that needs little of a package which
-// registers much at its start (inits.go).
+// build is what a release runs (build.go): Go compiles one sort for all types and finds a function by its number
+// (overlay.go), and pack takes out the lines of the functions, their names (tables.go, names.go), the table that Go found a
+// function in, and a table of points that nothing reads (point_table.go), and says some of its code with fewer
+// instructions (code.go). A release keeps the unpacked file: stack finds
+// the names and lines of an error of the packed program in it (stack.go). With -keep-names a short name stays, which some
+// 3 MB of ur.io's page Worker are, so that a build of one's own names the functions in the browser's console by itself.
+// -inits is for a program that needs little of a package which registers much at its start (inits.go).
 //
-// The unread bytes: Go's linker gives the runtime a table that leads from an address of the program to the function there
+// The table: Go's linker gives the runtime one that leads from an address of the program to the function there
 // (runtime.findfunctab; cmd/link/internal/ld/pcln.go). It has an entry of 20 bytes for every 4 KiB of addresses. On wasm
-// each function has 64 KiB of addresses, whatever its size, so 16 equal entries, and runtime.findfunc (runtime/symtab.go)
-// asks by the function's first address alone: it reads the first of the 16. The other 300 bytes of a function are taken
-// out here. ur.io's page Worker has 75,000 functions, which makes 23 of its 166 MB (sidecar DESIGN.md §18.10).
+// each function has 64 KiB of addresses, whatever its size, so 16 equal entries, which hold its number. runtime.findfunc
+// (runtime/symtab.go) is the table's only reader, and the overlay's reads the number in the address instead. ur.io's page
+// Worker has 88,000 functions, whose 320 bytes each are 28 MB of a program of 191 (sidecar DESIGN.md §18.10).
 //
 // The data section is then written again without the zeros, as the linker writes it, in at most as many segments as a
 // browser takes. The table is found by what it holds. Where one entry isn't what this says, or another Go wrote the
@@ -60,8 +61,8 @@ const (
 
 type packSettings struct {
 	// the versions of Go whose linker and runtime were read. Before another joins: the linker still writes the table above
-	// for wasm, runtime.findfunc, its only reader, still asks by a function's first address, and the layout in tables.go
-	// and the names that the runtime compares in names.go are still so
+	// for wasm, runtime.findfunc is still its only reader, and the layout in tables.go and the names that the runtime
+	// compares in names.go are still so
 	goVersions []string
 	// how many data segments a browser takes: 100,000 in V8, SpiderMonkey and JavaScriptCore, which cmd/link keeps to too
 	maxSegmentCount int
@@ -72,6 +73,8 @@ type packSettings struct {
 	// leave out which file and line each address comes from
 	dropLines bool
 	names     packedNameKind
+	// say the code with fewer instructions (code.go)
+	shortenCode bool
 }
 
 func defaultPackSettings() *packSettings {
@@ -82,6 +85,7 @@ func defaultPackSettings() *packSettings {
 		minFunctionCount: 512,
 		dropLines:        true,
 		names:            numberedNames,
+		shortenCode:      true,
 	}
 }
 
@@ -402,7 +406,7 @@ func memoryParts(memory []byte, settings *packSettings) []memoryRange {
 	return parts
 }
 
-// The module without what a page doesn't read. Every section but the data is as it was.
+// The module without what a page doesn't read, and its code said shorter. Every other section is as it was.
 func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 	sections, err := wasmSections(module)
 	if err != nil {
@@ -433,15 +437,29 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	for functionIndex := range functionCount - 1 {
-		address := tableAddress + functionIndex*functionByteCount
-		clear(memory[address+functionTableEntryByteCount : address+functionByteCount])
-	}
+	// the last function's entries end with its code. Those few stay
+	clear(memory[tableAddress : tableAddress+(functionCount-1)*functionByteCount])
 	dropPointTable(memory)
 	if err := packGoTables(memory, functionCount, tableAddress, settings); err != nil {
 		return nil, nil, err
 	}
 
+	unpackedByteCount := len(module)
+	if settings.shortenCode {
+		codeSection, err := onlySection(sections, codeSectionId)
+		if err != nil {
+			return nil, nil, err
+		}
+		if module, err = withShorterCode(module, codeSection); err != nil {
+			return nil, nil, err
+		}
+		if sections, err = wasmSections(module); err != nil {
+			return nil, nil, err
+		}
+		if dataSection, err = onlySection(sections, dataSectionId); err != nil {
+			return nil, nil, err
+		}
+	}
 	packed, segmentCount, err := withMemory(module, dataSection, memory, settings)
 	if err != nil {
 		return nil, nil, err
@@ -451,7 +469,7 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 		GoVersion:       goVersion,
 		FunctionCount:   functionCount,
 		SegmentCount:    segmentCount,
-		ByteCount:       len(module),
+		ByteCount:       unpackedByteCount,
 		PackedByteCount: len(packed),
 		PackedSha256:    hex.EncodeToString(packedSum[:]),
 	}, nil

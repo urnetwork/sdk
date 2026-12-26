@@ -201,13 +201,14 @@ func (self *testSupportSource) ackNotice(ctx context.Context, shown *SidecarDisc
 	return
 }
 
-func (self *testSupportSource) checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (byteCount int64, err error) {
+func (self *testSupportSource) checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (checked SidecarSupportFile, err error) {
 	if err := self.wait(ctx); err != nil {
-		return 0, err
+		return file, err
 	}
+	checked = file
 	self.set(func() {
 		var ok bool
-		if byteCount, ok = self.files[root+"/"+file.Path]; !ok {
+		if checked.ByteCount, ok = self.files[root+"/"+file.Path]; !ok {
 			err = &sidecarReadError{id: SidecarSupportRefusedFile}
 		}
 	})
@@ -675,6 +676,11 @@ func TestSidecarSupportViewServiceStates(t *testing.T) {
 			// it answered once, so it is open, and a message waits here
 			name: "out of reach", written: true, service: sidecarSupportService{open: true},
 			readState: SidecarReadContent, bannerId: SidecarSupportBannerUnreached, composerId: SidecarSupportComposerOpen,
+		},
+		{
+			// a person who never agreed to support's notice: nobody was asked, so nobody was out of reach
+			name: "open and not asked yet", service: sidecarSupportService{open: true, unasked: true},
+			readState: SidecarReadEmpty, composerId: SidecarSupportComposerOpen,
 		},
 		{
 			name: "offline", written: true, service: sidecarSupportService{open: true, offline: true},

@@ -823,6 +823,11 @@ func apiCredentialCases() []apiCredentialCase {
 				api.TeamDelete(credentialTestNetworkId, "credential-test", credentialTestUserId, cb)
 			})
 		}},
+		{"teamLeave", "POST /network/member-leave", "/network/member-leave", sendsNetwork, func(ctx context.Context, api *Api) error {
+			return awaitApiCall(func(cb connect.ApiCallback[*apiTeamLeaveResult]) {
+				api.teamLeave(&teamDeletionConfirmation{NetworkId: credentialTestNetworkId, NetworkName: "credential-test", MemberId: credentialTestUserId}, cb)
+			})
+		}},
 		{"AuthCodeCreate", "POST /auth/code-create", "/auth/code-create", sendsNetwork, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*AuthCodeCreateResult]) { api.AuthCodeCreate(&AuthCodeCreateArgs{}, cb) })
 		}},
@@ -1055,12 +1060,28 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamInviteAccept(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsSignIn, func(ctx context.Context, api *Api) error {
+			_, err := api.teamOpenInvites(ctx, credentialTestUserId, api.captureTeamMemberSession())
+			return err
+		}},
+		{"teamInviteRevoke", "POST /network/member-invite-revoke", "/network/member-invite-revoke", sendsSignIn, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteRevoke(ctx, []byte("{}"), api.captureTeamMemberSession())
+			return err
+		}},
 		{"teamInviteJoins", "GET /network/member-invite-joins", "/network/member-invite-joins", sendsSignIn, func(ctx context.Context, api *Api) error {
 			_, err := api.teamInviteJoins(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err
 		}},
 		{"teamMemberRemove", "POST /network/member-remove", "/network/member-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamMemberRemove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberSuspend", "POST /network/member-suspend", "/network/member-suspend", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberSuspend(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberRestore", "POST /network/member-restore", "/network/member-restore", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberRestore(ctx, []byte("{}"))
 			return err
 		}},
 		{"teamAuthKeys", "GET /network/auth-keys", "/network/auth-keys", sendsNetwork, func(ctx context.Context, api *Api) error {
@@ -1089,6 +1110,34 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"teamIdpCreate", "POST /network/idp", "/network/idp", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamIdpCreate(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpSecret", "POST /network/idp-secret", "/network/idp-secret", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpSecret(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpRemove", "POST /network/idp-remove", "/network/idp-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpRemove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSsoRequired", "POST /network/sso-required", "/network/sso-required", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSsoRequired(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberReadmit", "POST /network/member-readmit", "/network/member-readmit", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberReadmit(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSsoDiscover", "POST /auth/sso-discover", "/auth/sso-discover", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSsoDiscover(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSsoSignIn", "POST /auth/sso-sign-in", "/auth/sso-sign-in", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSsoSignIn(ctx, []byte("{}"), "")
+			return err
+		}},
+		{"teamRepairCall", "POST /auth/team-repair", "/auth/team-repair", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamRepairCall(ctx, []byte("{}"))
 			return err
 		}},
 		{"teamScimToken", "POST /network/scim-token", "/network/scim-token", sendsNetwork, func(ctx context.Context, api *Api) error {

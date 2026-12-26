@@ -537,6 +537,15 @@ func TestMailComposeOnTheCore(t *testing.T) {
 	if _, err := source.readOutcomes(t.Context(), "none"); sidecarMailErrorIdOf(err) != sidecarMailErrorInvalid {
 		t.Errorf("no send is %v", err)
 	}
+	// a mail server that only couldn't be authenticated may be allowed, and no other refused one
+	core.write(id, &sidecar.SmtpDomainOutcome{Domain: "chunking.example", Outcome: sidecar.SmtpOutcomeTlsRefused, TlsLevel: sidecar.SmtpTlsLevelUnauthenticated})
+	core.write(id, &sidecar.SmtpDomainOutcome{Domain: "new.example", Outcome: sidecar.SmtpOutcomeTlsRefused})
+	outcomes, err = source.readOutcomes(t.Context(), sendId)
+	if err != nil || len(outcomes) != 3 ||
+		*outcomes[1] != (sidecarDeskOutcome{domain: "chunking.example", outcome: SidecarMailOutcomeTlsRefused, allowable: true}) ||
+		*outcomes[2] != (sidecarDeskOutcome{domain: "new.example", outcome: SidecarMailOutcomeTlsRefused}) {
+		t.Errorf("refused at their mail servers it came to %+v, %v", outcomes, err)
+	}
 	// with no approval to tell of, none waits
 	if source.withdrawApproval(sidecar.NewId().String()) {
 		t.Error("an approval was withdrawn")

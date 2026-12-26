@@ -129,7 +129,10 @@ type SidecarBridgeEnclave struct {
 	Version int64  `json:"version"`
 	Name    string `json:"name"`
 	// a SidecarBridgeEnclave* value
-	StateId    string `json:"state_id"`
+	StateId string `json:"state_id"`
+	// why it is stopped or stopping, "" where nothing says it: a SidecarBridgeStop*
+	// value. After a hold ended nothing starts it by itself
+	StopCause  string `json:"stop_cause"`
 	Machine    string `json:"machine"`
 	SellerName string `json:"seller_name"`
 	ProviderId string `json:"provider_id"`
@@ -144,9 +147,28 @@ type SidecarBridgeEnclave struct {
 	// "", SidecarBridgeStepConfirm, SidecarBridgeStepWorking or
 	// SidecarBridgeStepFailed
 	StopStepId string `json:"stop_step_id"`
-	// a SidecarComputeError* value, "" for none
+	// It can be deleted, one that failed or was stopped too, and what is asked first:
+	// the same values. One of the two questions is open at most
+	CanDelete    bool   `json:"can_delete"`
+	DeleteStepId string `json:"delete_step_id"`
+	// Its machine is still there, so what its agents haven't sent elsewhere is lost
+	// with it. Otherwise only its name and settings are
+	DeleteLosesWork bool `json:"delete_loses_work"`
+	// why the stop or the deletion failed: a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
 }
+
+// Why an enclave stopped (SidecarBridgeEnclave.StopCause). Keep these untyped so
+// gomobile exports them on every app platform.
+const (
+	SidecarBridgeStopPerson  = "person"
+	SidecarBridgeStopRun     = "run"
+	SidecarBridgeStopBalance = "balance"
+	SidecarBridgeStopLoss    = "loss"
+	// URnetwork holds the network's compute now: Start is refused, and the page
+	// offers support in its place. What was synced is still there
+	SidecarBridgeStopHold = "hold"
+)
 
 // New enclave, under the list. What a tap spends stands beside it.
 type SidecarBridgeNewEnclave struct {
@@ -254,6 +276,7 @@ type sidecarBridgeCard struct {
 	name        string
 	// a SidecarBridgeEnclave* value
 	stateId     string
+	stopCause   string
 	machine     string
 	providerId  string
 	tierId      string
@@ -262,6 +285,13 @@ type sidecarBridgeCard struct {
 	address     string
 	privateName string
 	canStop     bool
+	canDelete   bool
+}
+
+// Whether a machine stands behind it, or may: nobody can say that one that doesn't
+// answer is gone.
+func (self *sidecarBridgeCard) hasMachine() bool {
+	return self.sidecarId != "" && self.stateId != SidecarBridgeEnclaveStopped && self.stateId != SidecarBridgeEnclaveFailed
 }
 
 // The key of an enclave's row, which is the same one from the tap that makes it on.
@@ -283,6 +313,8 @@ type sidecarBridgeHoldings struct {
 	attached []sidecarBridgeHarness
 	goApps   []sidecarBridgeGoApp
 	cards    []sidecarBridgeCard
+	// this device can give its ports public names
+	publishesHere bool
 }
 
 // Gives each harness and enclave its version: the one it has in held where it is the
@@ -349,7 +381,7 @@ func (self *sidecarBridgeHoldings) moves() bool {
 // devices, by name, each once: at its device's row, or as one of its own while the
 // network does not list it. The answer itself where there is nothing.
 func (self *sidecarBridgeAnswer) with(holdings *sidecarBridgeHoldings) *sidecarBridgeAnswer {
-	if len(holdings.harnesses)+len(holdings.attached)+len(holdings.goApps)+len(holdings.cards) == 0 {
+	if len(holdings.harnesses)+len(holdings.attached)+len(holdings.goApps)+len(holdings.cards) == 0 && !holdings.publishesHere {
 		return self
 	}
 	joined := *self
@@ -367,6 +399,13 @@ func (self *sidecarBridgeAnswer) with(holdings *sidecarBridgeHoldings) *sidecarB
 			}
 		}
 		return device
+	}
+	if holdings.publishesHere {
+		for _, device := range self.Devices {
+			if device.Whose == sidecarBridgeThisDevice {
+				of(device.Sidecar).publishes = true
+			}
+		}
 	}
 	enclaves := make([]*sidecarBridgeDevice, 0, len(holdings.cards))
 	byKey := map[string]*sidecarBridgeDevice{}
@@ -461,6 +500,23 @@ func (self *sidecarBridgeDevice) holds() (*SidecarBridgeHoldList, int) {
 		}
 	}
 	return list, more
+}
+
+// Whether the device's ports can get public names, a SidecarBridgePublishName*
+// value: those of this computer where it can, and of another of the person's that
+// has a harness, which is there with ur or a Mac's app. That one is asked, and may
+// say that it gives none.
+func (self *sidecarBridgeDevice) publishNameId() string {
+	switch {
+	case !sidecarTlsSignInReachesOthers:
+	case self.enclave != nil:
+		return SidecarBridgePublishNameEnclave
+	case self.publishes, self.Whose == sidecarBridgeOwn && slices.ContainsFunc(self.harnesses, func(harness sidecarBridgeHarness) bool {
+		return harness.key == sidecarBridgeOwnHarness
+	}):
+		return SidecarBridgePublishNameCan
+	}
+	return ""
 }
 
 // Sets what the row says of what is on the device.

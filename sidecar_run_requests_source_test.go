@@ -42,7 +42,7 @@ func TestSidecarRunRequestOfAProviderKey(t *testing.T) {
 		Options: []string{sidecar.HarnessFailureRetry, sidecar.HarnessFailureLocal, sidecar.PlanLimitPaid},
 		Purpose: sidecar.HarnessUiPurposeProviderKey,
 		Facts: &sidecar.HarnessUiFacts{
-			Model: "workkey-maker-model", Code: sidecar.InferErrorKeyLimit, Reason: sidecar.InferKeyLimitReasonProvider, ResetAtMs: 7, ProviderText: testProviderKeyWords,
+			Model: "workkey-maker-model", Code: sidecar.InferErrorKeyLimit, Reason: sidecar.InferKeyLimitReasonProvider, ResetAtMs: 7, ProviderText: sidecar.NewProviderWords(testProviderKeyWords),
 		},
 	}
 	asked := sidecarRunRequestAskedOf(request)

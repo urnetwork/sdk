@@ -923,7 +923,8 @@ func TestSidecarDaemonDialReasons(t *testing.T) {
 		reason, _ := host.reasonOf(errors.Join(errSidecarRemoteOffline, err))
 		return reason
 	}
-	if reason := dialReason(filepath.Join(directory, "none", "default.sock")); reason != SidecarDaemonReasonNoDaemon {
+	// short, as a path that no socket can have is another failure
+	if reason := dialReason(filepath.Join(directory, "none", "s")); reason != SidecarDaemonReasonNoDaemon {
 		t.Fatalf("no socket: %s", reason)
 	}
 	// a killed daemon's socket
@@ -938,7 +939,7 @@ func TestSidecarDaemonDialReasons(t *testing.T) {
 	if os.Getuid() != 0 {
 		closed := filepath.Join(directory, "closed")
 		connect.AssertEqual(t, os.Mkdir(closed, 0), nil)
-		if reason := dialReason(filepath.Join(closed, "default.sock")); reason != SidecarDaemonReasonRefused {
+		if reason := dialReason(filepath.Join(closed, "s")); reason != SidecarDaemonReasonRefused {
 			t.Fatalf("a folder this person may not open: %s", reason)
 		}
 	}
