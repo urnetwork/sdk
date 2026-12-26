@@ -11,7 +11,11 @@ import (
 
 // Opens Connected services.
 func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnectionsViewController {
-	return newSidecarConnectionsViewController(self.ctx, nil, sidecarConnectionsNoSource{}, defaultSidecarViewSettings(), defaultSidecarListSettings())
+	return newSidecarConnectionsViewController(self.ctx, nil, self.connectionsSourceOf(nil), defaultSidecarViewSettings(), defaultSidecarListSettings())
+}
+
+func (self *Sidecar) connectionsSourceOf(member sidecarViewMember) sidecarConnectionsViewSource {
+	return sidecarConnectionsNoSource{}
 }
 
 type sidecarConnectionsNoSource struct{}
