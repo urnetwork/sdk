@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
@@ -26,7 +27,10 @@ import (
 type pageControllerApprovals interface {
 	PresenceHeld() bool
 	PresenceCheck(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) sidecar.SidecarPresenceCheck
+	Unlock(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) error
 }
+
+var errPagePresenceFrame = errors.New("a sheet of the key origin's alone asks for an unlock")
 
 // See sdk.SidecarPagePresence.
 type pageControllerPresence struct {
@@ -98,6 +102,25 @@ func (self *pageControllerPresence) Check(ctx context.Context, save string, acce
 		}
 		return evidence, err
 	}
+}
+
+func (self *pageControllerPresence) Unlock(ctx context.Context) error {
+	if !self.framed {
+		return errPagePresenceFrame
+	}
+	approvals, err := self.approvals()
+	if err != nil {
+		return err
+	}
+	sessionId := ""
+	err = approvals.Unlock(ctx, func(step *sidecar.PagePresenceStep) {
+		sessionId = step.SessionId
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step})
+	})
+	if sessionId != "" {
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
+	}
+	return err
 }
 
 func (self *pageControllerPresence) postStep(step *pageControllerPresenceStep) {

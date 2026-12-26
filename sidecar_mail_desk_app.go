@@ -17,7 +17,9 @@ import (
 
 // The person's own device shows what a login holds
 // (SidecarMailCategorySnapshot.SecretsBlocked).
-const sidecarMailSecretsBlocked = ""
+func (self *Sidecar) mailSecretsBlocked() string {
+	return ""
+}
 
 // The most pages of the Team's people read for their names: 4, the server's
 // thousand to a page.
@@ -273,16 +275,7 @@ func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId 
 // See sidecarMailCategorySource: the core that holds the vault draws it.
 func (self *sidecarMailOwnerSource) drawPassword(ctx context.Context, rules *sidecarDeskPasswordRules) (string, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (string, error) {
-		classes := []string{"lowercase"}
-		if rules.capital {
-			classes = append(classes, "uppercase")
-		}
-		if rules.digits {
-			classes = append(classes, "digits")
-		}
-		if rules.symbols {
-			classes = append(classes, "symbols")
-		}
+		classes := rules.classes()
 		if vault, person, ok := self.daemonVault(mail); ok {
 			return vault.generatePassword(ctx, person, rules.length, classes)
 		}
