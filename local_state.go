@@ -330,7 +330,8 @@ func (self *LocalState) dismissAccountSignInNotice() error {
 	if err != nil {
 		return err
 	}
-	if !state.AccountSignInRequired || state.AccountSignInNoticeDismissed {
+	required := state.AccountSignInRequired || state.accountSignInOverwritten()
+	if !required || state.AccountSignInNoticeDismissed {
 		return nil
 	}
 	state.AccountSignInNoticeDismissed = true

@@ -21,6 +21,11 @@ still accept a client token from an ordinary network.
   - The SDK never adopts a client token as the network credential. Shipped
     Apple extensions stored a client token as `by_jwt`, and that value is
     ignored.
+  - An app's `by_jwt` can hold a client token too: an earlier SDK stored each
+    refreshed client token there, over the sign-in token. Such an app keeps
+    its device and has no network credential. Its account needs a sign-in, as
+    after a rejected one (`AccountSignInRequired`,
+    `LocalAuthStateSnapshot.GetAccountSignInRequired`).
   - It never keeps another network's credential.
 - **What keeps it and what ends it.** It survives device start, client token
   refresh and device close, and a renewal replaces it with the renewed token.
