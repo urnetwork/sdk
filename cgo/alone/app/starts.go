@@ -62,6 +62,9 @@ func (self *app) open() error {
 	if err := os.MkdirAll(files, 0o700); err != nil {
 		return err
 	}
+	if err := self.openLogs(); err != nil {
+		return err
+	}
 	manager := sdk.NewNetworkSpaceManager(files)
 	key := sdk.NewNetworkSpaceKey(self.config.HostName, "main")
 	space := manager.UpdateNetworkSpaceValues(key, &sdk.NetworkSpaceValues{ApiUrl: self.config.ApiUrl, PlatformUrl: self.config.PlatformUrl})
