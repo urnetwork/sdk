@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -206,6 +207,11 @@ func TestTlsComponentBuildsAtEnrollmentAndAgainOnceARestartUnlocks(t *testing.T)
 		if replica.Config() != nil || replica.Evs() != nil {
 			t.Fatal("the incomplete configuration exposed application reads")
 		}
+		// each call goes to the running generation's client, also while its store is still joined: the client that the
+		// component began with may be a retired generation's
+		if client := evs.backend.(*sidecarEvsClientBackend).current(); client == nil || client != replica.ComponentEvs() {
+			t.Fatalf("a file call does not go to the running generation's client: %t", client != nil)
+		}
 		read := newTestEvsCallback[*SidecarBytes]()
 		evs.ReadHead(testEvsRepoId(10), "readme", read)
 		if result, err := read.await(t); err != nil || result.Ok || result.Message != sidecar.ErrEvsNoConfig.Error() {
@@ -213,6 +219,7 @@ func TestTlsComponentBuildsAtEnrollmentAndAgainOnceARestartUnlocks(t *testing.T)
 		}
 	}
 	checkEvs(local)
+	localCore := local.Core()
 	component, ok := local.component(SidecarComponentTls).(*sidecar.TlsComponent)
 	if !ok {
 		t.Fatalf("the enrollment built %v", local.component(SidecarComponentTls))
@@ -229,6 +236,11 @@ func TestTlsComponentBuildsAtEnrollmentAndAgainOnceARestartUnlocks(t *testing.T)
 	}
 	spkiSha256 := key.SpkiSha256()
 	world.close(t, local)
+	// a call that made a component of its own would leave that one's sources behind, and with them a second count of
+	// each change that waits
+	if count := testStorageStatusSourceCount(localCore, "queue"); count != 0 {
+		t.Errorf("the file calls left %d counts of the waiting changes in the storage status", count)
+	}
 
 	built := make(chan struct{}, 1)
 	reopened := world.openWith(t, settings, options(built))
@@ -257,6 +269,18 @@ func TestTlsComponentBuildsAtEnrollmentAndAgainOnceARestartUnlocks(t *testing.T)
 	if _, err := locked.Core().TlsDeviceKey(); err == nil {
 		t.Error("the device key read without the app's key store")
 	}
+}
+
+// How many sources named name the storage status of core, which is closed, still reads.
+func testStorageStatusSourceCount(core *sidecar.Sidecar, name string) int {
+	sources := reflect.ValueOf(core).Elem().FieldByName("storage").FieldByName("sources")
+	count := 0
+	for i := range sources.Len() {
+		if sources.Index(i).Elem().FieldByName("name").String() == name {
+			count += 1
+		}
+	}
+	return count
 }
 
 // The packages each sdk leg resolves, with each one's compiled files: go list -deps on the leg's environment and

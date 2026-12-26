@@ -196,39 +196,10 @@ func TestSdkIslandFindsItsOwnNoteOnADesktop(t *testing.T) {
 }
 
 func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
-	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
-	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
-	api := newTestIslandApi(networkId, childId, childToken)
-	world := newTestSidecarWorld(t)
-	open := func() *Sidecar {
-		settings := DefaultSidecarSettings()
-		settings.HostClass = hostClass
-		settings.Components.Add(SidecarComponentEvs)
-		return world.openWith(t, settings, &sidecarLocalOptions{
-			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-				settings.Connect.Platform = testStorageLimitsPlatform{api: api}
-			},
-			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
-		})
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
 	defer cancel()
-
-	phone := open()
-	awaitTestSidecarState(t, phone, sidecar.SidecarStateUnenrolled, "")
+	phone := newTestIslandApp(t, ctx, hostClass)
 	core := phone.Core()
-	if err := core.Enroll(ctx, &sidecar.SidecarEnrollCredential{
-		ParentClientId: parentId,
-		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
-			return &sidecar.SidecarAuthClientResult{
-				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
-			}, nil
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	awaitTestIslandFiles(t, ctx, phone)
-	awaitTestIslandStanding(t, ctx, core)
 	phone.GetSearch().SetConditions(true, true, false)
 	phone.GetSearch().SetForeground(true)
 	requireTestIslandResult(t, ctx, "turn on storage format 2", func(callback SidecarResultCallback) {
@@ -269,6 +240,68 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 			t.Fatalf("the island's note is not in its search's index: %s", said)
 		}
 	}
+}
+
+// An app on its own island, enrolled, whose files are attached and whose config stands.
+func newTestIslandApp(t *testing.T, ctx context.Context, hostClass string) *Sidecar {
+	t.Helper()
+	networkId, parentId, childId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	childToken := testSidecarChildToken(t, networkId.String(), childId.String(), 0)
+	api := newTestIslandApi(networkId, childId, childToken)
+	settings := DefaultSidecarSettings()
+	settings.HostClass = hostClass
+	settings.Components.Add(SidecarComponentEvs)
+	app := newTestSidecarWorld(t).openWith(t, settings, &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			settings.Connect.Platform = testStorageLimitsPlatform{api: api}
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+	})
+	awaitTestSidecarState(t, app, sidecar.SidecarStateUnenrolled, "")
+	if err := app.Core().Enroll(ctx, &sidecar.SidecarEnrollCredential{
+		ParentClientId: parentId,
+		MintChild: func(context.Context, []byte) (*sidecar.SidecarAuthClientResult, error) {
+			return &sidecar.SidecarAuthClientResult{
+				ByClientJwt: childToken, ClientId: childId, AdminRefused: true, StrictExp: true,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	awaitTestIslandFiles(t, ctx, app)
+	awaitTestIslandStanding(t, ctx, app.Core())
+	return app
+}
+
+// A join closes the member replica and opens its replacement, with a client of its own. The app keeps the one
+// SidecarEvs, whose calls go to the replacement's client: they went to the closed one, which refuses every call
+// (START-2 store). The two replicas are real here, and TestSidecarEvsFollowsTheStoreTheDeviceJoined's are not.
+func TestSdkFilesGoToTheReplicaThatReplacedTheirs(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testSidecarTimeout)
+	defer cancel()
+	app := newTestIslandApp(t, ctx, SidecarHostClassIos)
+	core, evs := app.Core(), app.GetEvs()
+	repo := requireTestIslandResult(t, ctx, "create a repo", func(callback SidecarResultCallback) {
+		evs.CreateRepo("general", "notes", false, callback)
+	})
+	repoId, err := ParseId(repo.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := core.MemberReplica()
+	first.Close()
+	second, err := core.OpenMemberReplica(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == first || app.GetEvs() != evs {
+		t.Fatal("the replica was not replaced behind the app's files")
+	}
+	awaitTestIslandStanding(t, ctx, core)
+	requireTestIslandResult(t, ctx, "write a note through the replica that replaced the first", func(callback SidecarResultCallback) {
+		evs.Write(repoId, "note.txt", []byte("a note after the change of store"), "", callback)
+	})
 }
 
 // Waits until the app's evs component is attached.
