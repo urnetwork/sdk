@@ -3,7 +3,8 @@
 package main
 
 // wake.go -- a phone that is woken while its app is closed: the system starts the app behind the others and gives it a wake and the
-// time that it may run. The two apps have no such call yet; their files are named here once they do.
+// time that it may run. Android's app does it in SdkSidecarHost.kt's wakeCore, an iPhone's in SidecarWakes.swift's SidecarAppHostWakes;
+// starts_test.go holds the calls here to theirs.
 
 import (
 	"encoding/json"
@@ -46,6 +47,8 @@ func (self *app) wake(args []json.RawMessage) (any, error) {
 	}
 	budget := time.Duration(millis) * time.Millisecond
 	end := make(wakeEnd, 1)
+	// the person lets both kinds of notice show, which the app asks the phone anew for each wake
+	host.SetNotificationsAllowed(true, true)
 	sub := host.Wake(class, version, budget.Milliseconds(), end)
 	defer sub.Close()
 	select {
