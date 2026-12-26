@@ -506,6 +506,19 @@ func (self *App) urSend(draft *draft) []string {
 	return args
 }
 
+// Where the message being written stands: "done" once it left the page, "waiting" for the person, "refused", or "" for none of them.
+func sendingAt(page Snapshot) string {
+	switch {
+	case page.Text("state") == "sent":
+		return "done"
+	case page.Bool("refused"):
+		return "refused"
+	case page.Bool("waiting"):
+		return "waiting"
+	}
+	return ""
+}
+
 // The person sends draft to the internet and says yes. With sendWhenApproved the yes sends it, and without it Send does, pressed
 // again. ur's own way is the first.
 func (self *App) SendApproved(draft *draft, sendWhenApproved bool) {
@@ -522,8 +535,11 @@ func (self *App) SendApproved(draft *draft, sendWhenApproved bool) {
 	})
 	self.Approve("mail_send", shopDomain)
 	if !sendWhenApproved {
-		page.Act("Send")
+		if end := page.pressingAnswered("the message, once approved", func() { page.Act("Send") }, sendingAt); sendingAt(end) != "done" {
+			self.t.Fatalf("%s doesn't send what its person approved: %s", self.Name, end)
+		}
 	}
+	self.requireNoRequest("mail_send")
 	page.Await("it is sent", func(page Snapshot) bool {
 		return page.Text("state") == "sent" && (page.Text("sent.state") == "on_way" || page.Text("sent.state") == "sent")
 	})
@@ -544,12 +560,13 @@ func (self *App) SendRefused(draft *draft, sendWhenApproved bool) {
 	page.Await("it waits for the person", func(page Snapshot) bool { return page.Bool("on_approval") || page.Bool("waiting") })
 	self.Refuse("mail_send", shopDomain)
 	if !sendWhenApproved {
-		page.Act("Send")
+		page.pressingAnswered("the message, once refused", func() { page.Act("Send") }, sendingAt)
 	}
-	end := page.Await("the no", func(page Snapshot) bool { return page.Bool("refused") || page.Text("state") == "sent" })
-	if end.Text("state") == "sent" {
+	end := page.Await("the no", func(page Snapshot) bool { return sendingAt(page) == "refused" || sendingAt(page) == "done" })
+	if sendingAt(end) != "refused" {
 		self.t.Fatalf("%s sends what its person refused: %s", self.Name, end)
 	}
+	self.requireNoRequest("mail_send")
 }
 
 // A page of the category label, with its logins read.
