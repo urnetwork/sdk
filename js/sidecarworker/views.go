@@ -110,6 +110,8 @@ type AdmissionView struct {
 	VaultId       string `json:"vault_id,omitempty"`
 	RequestedMode string `json:"requested_mode,omitempty"`
 	Mode          string `json:"mode,omitempty"`
+	// Beside the state "unenrolled": this browser's sign-in expired while it was away, and its data are still here.
+	Expired bool `json:"expired,omitempty"`
 	// Where this browser stands with the network's first record, "" for a network that has one (sidecar.SidecarNetworkStart).
 	NetworkStart string `json:"network_start,omitempty"`
 }
