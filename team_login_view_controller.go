@@ -189,7 +189,10 @@ type TeamLoginViewController struct {
 	// another for each act, so that the answer of one that was left counts for
 	// nothing
 	turn int64
-	// the person's own sign-in, once they gave it (Link)
+	// the person's own sign-in, once they gave it (Link). It belongs to the
+	// address it was given for: set lets go of it with another address and once
+	// the sign-in is done, and Cancel does. It is there for the same address
+	// alone, tried again
 	own *sidecarTeamSecret
 }
 
@@ -276,6 +279,9 @@ func (self *TeamLoginViewController) Look(email string) {
 func (self *TeamLoginViewController) set(next teamLoginState) int64 {
 	self.turn += 1
 	next.openId = self.current().openId
+	if next.email != self.current().email || next.stateId == TeamLoginDone {
+		self.dropOwn()
+	}
 	self.change(func(state *teamLoginState) {
 		if state.byJwt != next.byJwt {
 			state.byJwt.clear()
@@ -283,6 +289,11 @@ func (self *TeamLoginViewController) set(next teamLoginState) int64 {
 		*state = next
 	})
 	return self.turn
+}
+
+func (self *TeamLoginViewController) dropOwn() {
+	self.own.clear()
+	self.own = nil
 }
 
 func (self *TeamLoginViewController) look(email string) {
@@ -368,9 +379,10 @@ func (self *TeamLoginViewController) browse(state teamLoginState) {
 }
 
 // The person left the browser, or the sign-in. The button is there again, and a
-// return that still comes counts for nothing.
+// return that still comes counts for nothing. Their own sign-in goes with it.
 func (self *TeamLoginViewController) Cancel() {
 	self.do(func() {
+		self.dropOwn()
 		state := self.current()
 		if state.email == "" || state.stateId == TeamLoginNone || state.stateId == TeamLoginLooking || state.stateId == TeamLoginDone {
 			return
@@ -415,11 +427,12 @@ func (self *TeamLoginViewController) redeem(state teamLoginState) {
 		state.stateId = TeamLoginLinking
 	}
 	turn := self.set(state)
-	own := self.own
+	// as it is now: what is let go of meanwhile was given for this one
+	ownByJwt := self.own.text()
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*teamLoginAnswer, error) {
 		ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
 		defer cancel()
-		return self.source.redeem(ctx, state.code, state.attempt.verifier(), own.text())
+		return self.source.redeem(ctx, state.code, state.attempt.verifier(), ownByJwt)
 	}, func(answer *teamLoginAnswer, err error) {
 		if turn != self.turn {
 			return
@@ -431,8 +444,7 @@ func (self *TeamLoginViewController) redeem(state teamLoginState) {
 			next.stateId, next.errorId = TeamLoginFailed, refusal.id
 			if refusal.id == TeamLoginErrorOwnSignIn {
 				// it is no sign-in any more
-				self.own.clear()
-				self.own = nil
+				self.dropOwn()
 			}
 			if !refusal.answered {
 				next.attempt, next.code, next.linkCode = state.attempt, state.code, state.linkCode
@@ -450,12 +462,19 @@ func (self *TeamLoginViewController) redeem(state teamLoginState) {
 }
 
 // The person signed in to their own account, or made one: byJwt is its network
-// credential. The provider's account is linked to it, once.
+// credential. The provider's account is linked to it, once. It is taken where the
+// person was asked for it: in the state link, and after own_sign_in, where Open
+// tries again with it.
 func (self *TeamLoginViewController) Link(byJwt string) {
 	self.do(func() {
-		self.own.clear()
+		state := self.current()
+		if state.stateId != TeamLoginLink && (state.stateId != TeamLoginFailed || state.errorId != TeamLoginErrorOwnSignIn) {
+			return
+		}
+		self.dropOwn()
 		self.own = newSidecarTeamSecret([]byte(byJwt))
-		if state := self.current(); state.stateId == TeamLoginLink && self.own != nil {
+		context.AfterFunc(self.ctx, self.own.clear)
+		if state.stateId == TeamLoginLink && self.own != nil {
 			self.redeem(*state)
 		}
 	})

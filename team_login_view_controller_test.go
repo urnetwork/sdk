@@ -214,6 +214,132 @@ func TestTeamLoginLinksThePersonsAccount(t *testing.T) {
 	})
 }
 
+// The person's own sign-in belongs to the address it was given for: the account of
+// a provider that comes back for another address, or after the person left, is
+// linked to nobody unasked.
+func TestTeamLoginOwnSignInEndsWithItsAddress(t *testing.T) {
+	own := teamTestNetworkJwt(t, credentialTestOtherNetworkId, "")
+	other := teamTestNetworkJwt(t, credentialTestNetworkId, "")
+	const toLink = `{"network_name":"Example Team","link_required":true,"link_code":"link-code"}`
+	const pending = `{"network_name":"Example Team","linked":true,"pending":true}`
+	for name, each := range map[string]struct {
+		// what the last answer to the first person's link is
+		answer string
+		// from there to the next offer
+		next func(view *testTeamLoginView)
+		// whether the first person's sign-in may still go with the next redeem
+		keeps bool
+	}{
+		"another address after pending": {pending, func(view *testTeamLoginView) { view.Look("lee@team.example") }, false},
+		"another address after a failure": {
+			`{"error":{"code":"other_account","message":"x"}}`, func(view *testTeamLoginView) { view.Look("lee@team.example") }, false,
+		},
+		"another address and back": {pending, func(view *testTeamLoginView) {
+			view.Look("lee@team.example")
+			sidecarViewSettle()
+			view.Look("kim@team.example")
+		}, false},
+		"no address and back": {pending, func(view *testTeamLoginView) {
+			view.Look("")
+			view.Look("kim@team.example")
+		}, false},
+		"cancelled":        {pending, func(view *testTeamLoginView) { view.Cancel() }, false},
+		"the same address": {pending, func(view *testTeamLoginView) { view.Look("kim@team.example") }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				server := &testTeamLoginServer{answers: map[string][]string{
+					"/auth/sso-discover": {testTeamLoginFound}, "/auth/sso-sign-in": {toLink, each.answer, toLink},
+				}}
+				view := openTestTeamLogin(t, ownerCtx, server)
+				view.Look("kim@team.example")
+				sidecarViewSettle()
+				view.Open()
+				sidecarViewSettle()
+				view.Return(view.returnUrl("code", "first"))
+				sidecarViewSettle()
+				view.Link(own)
+				sidecarViewSettle()
+				if _, byJwt, _ := server.last(); byJwt != own {
+					t.Fatal("the first person's own sign-in did not go with their link")
+				}
+
+				each.next(view)
+				sidecarViewSettle()
+				view.Open()
+				sidecarViewSettle()
+				view.Return(view.returnUrl("code", "second"))
+				snapshot := view.settled()
+				redeemed, byJwt, _ := server.last()
+				if redeemed["code"] != "second" {
+					t.Fatalf("not redeemed: %+v after %v", snapshot, redeemed)
+				}
+				if each.keeps {
+					if byJwt != own || redeemed["link"] != true {
+						t.Fatalf("the same address asked for the account again: %v", redeemed)
+					}
+					return
+				}
+				if byJwt != "" || redeemed["link"] != nil || snapshot.StateId != TeamLoginLink {
+					t.Fatalf("somebody's sign-in went with another's: %+v after %v", snapshot, redeemed)
+				}
+				view.Link(other)
+				sidecarViewSettle()
+				if _, byJwt, _ := server.last(); byJwt != other {
+					t.Fatal("the link did not go with the person who was asked")
+				}
+			})
+		})
+	}
+}
+
+// A sign-in that nobody asked for is not kept for a later link.
+func TestTeamLoginTakesNoSignInUnasked(t *testing.T) {
+	own := teamTestNetworkJwt(t, credentialTestOtherNetworkId, "")
+	jwt := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		server := &testTeamLoginServer{answers: map[string][]string{
+			"/auth/sso-discover": {testTeamLoginFound},
+			"/auth/sso-sign-in": {
+				`{"network_name":"Example Team","link_required":true,"link_code":"link-code"}`, `{"error":{"code":"own_sign_in","message":"x"}}`,
+				`{"by_jwt":"` + jwt + `","network_name":"Example Team"}`,
+			},
+		}}
+		view := openTestTeamLogin(t, ownerCtx, server)
+		view.Link(own)
+		view.Look("kim@team.example")
+		sidecarViewSettle()
+		view.Link(own)
+		view.Open()
+		sidecarViewSettle()
+		view.Link(own)
+		view.Return(view.returnUrl("code", "first"))
+		snapshot := view.settled()
+		if redeemed, byJwt, _ := server.last(); snapshot.StateId != TeamLoginLink || byJwt != "" || redeemed["link"] != nil {
+			t.Fatalf("linked unasked: %+v after %v", snapshot, redeemed)
+		}
+
+		// asked for, and no sign-in any more: the person gives another
+		view.Link(own)
+		if snapshot = view.settled(); snapshot.StateId != TeamLoginFailed || snapshot.ErrorId != TeamLoginErrorOwnSignIn {
+			t.Fatalf("an ended sign-in: %+v", snapshot)
+		}
+		view.Link(own)
+		view.Open()
+		sidecarViewSettle()
+		view.Return(view.returnUrl("code", "second"))
+		snapshot = view.settled()
+		if _, byJwt, _ := server.last(); snapshot.StateId != TeamLoginDone || byJwt != own {
+			t.Fatalf("given again: %+v", snapshot)
+		}
+		kept := make(chan bool, 1)
+		view.do(func() { kept <- view.own != nil })
+		if <-kept {
+			t.Fatal("the person's own sign-in was kept once the Team's was done")
+		}
+	})
+}
+
 // Every refusal has its id, and the way to try again that fits it.
 func TestTeamLoginTellsWhy(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
