@@ -132,6 +132,9 @@ type sidecarAppWaitingMail struct {
 type sidecarAppToldRecord struct {
 	Approvals []string `json:"approvals,omitempty"`
 	Mail      []string `json:"mail,omitempty"`
+	// those of Mail whose notice may still stand on the phone: it was shown, the app wasn't opened since, and no wake has
+	// answered yet that the mail is read
+	MailNotices []string `json:"mail_notices,omitempty"`
 	// whether the inbox was ever read here, and the time before which all of its mail counts as told
 	MailKnown      bool  `json:"mail_known,omitempty"`
 	MailFromMillis int64 `json:"mail_from_millis,omitempty"`
@@ -139,12 +142,12 @@ type sidecarAppToldRecord struct {
 
 func (self *sidecarAppToldRecord) clone() *sidecarAppToldRecord {
 	record := *self
-	record.Approvals, record.Mail = slices.Clone(self.Approvals), slices.Clone(self.Mail)
+	record.Approvals, record.Mail, record.MailNotices = slices.Clone(self.Approvals), slices.Clone(self.Mail), slices.Clone(self.MailNotices)
 	return &record
 }
 
 func (self *sidecarAppToldRecord) equal(other *sidecarAppToldRecord) bool {
-	return slices.Equal(self.Approvals, other.Approvals) && slices.Equal(self.Mail, other.Mail) &&
+	return slices.Equal(self.Approvals, other.Approvals) && slices.Equal(self.Mail, other.Mail) && slices.Equal(self.MailNotices, other.MailNotices) &&
 		self.MailKnown == other.MailKnown && self.MailFromMillis == other.MailFromMillis
 }
 
@@ -167,6 +170,8 @@ func (self *sidecarAppToldRecord) seen(instance string, waiting *sidecarAppWaiti
 		}
 	}
 	self.Approvals = keys[:min(len(keys), sidecarAppToldApprovalMax)]
+	// an app that opens takes its notices away
+	self.MailNotices = nil
 	if waiting.mail != nil {
 		self.mailTold(instance, waiting.mail, func(mail sidecarAppWaitingMail, key string) bool { return true })
 	}
@@ -187,8 +192,9 @@ func (self *sidecarAppToldRecord) mailTold(instance string, mail []sidecarAppWai
 	}
 }
 
-// What a wake finds: what to show, what to take away, and the record without what ended. What it shows is told only once
-// the app says so (NoticeShown).
+// What a wake finds: what to show, what to take away, and the record without what ended, so that each end is found once: told
+// mail that is read stays in the inbox, and would otherwise be news to every wake. What it shows is told only once the app
+// says so (NoticeShown).
 func (self *sidecarAppToldRecord) found(instance string, waiting *sidecarAppWaiting, wanted sidecarAppNotifications) (notices []*SidecarWakeNotice, endedKeys []string, next *sidecarAppToldRecord) {
 	next = self.clone()
 	if wanted.approvals {
@@ -214,10 +220,15 @@ func (self *sidecarAppToldRecord) found(instance string, waiting *sidecarAppWait
 	}
 	if wanted.mail && waiting.mail != nil {
 		count := 0
+		next.MailNotices = nil
 		next.mailTold(instance, waiting.mail, func(mail sidecarAppWaitingMail, key string) bool {
 			told := slices.Contains(self.Mail, key) || mail.timeMillis < self.MailFromMillis
-			if told && mail.read {
-				endedKeys = append(endedKeys, key)
+			if slices.Contains(self.MailNotices, key) {
+				if mail.read {
+					endedKeys = append(endedKeys, key)
+				} else {
+					next.MailNotices = append(next.MailNotices, key)
+				}
 			}
 			if told || mail.quiet {
 				return true
@@ -314,7 +325,7 @@ func (self *SidecarAppHost) NoticeShown(key string) {
 			record.Approvals = append(record.Approvals, key)
 			record.Approvals = record.Approvals[max(0, len(record.Approvals)-sidecarAppToldApprovalMax):]
 		case strings.HasPrefix(key, SidecarWakeNoticeMail+"-") && !slices.Contains(record.Mail, key):
-			record.Mail = append(record.Mail, key)
+			record.Mail, record.MailNotices = append(record.Mail, key), append(record.MailNotices, key)
 		}
 		return instance
 	}()
@@ -607,7 +618,7 @@ func (self *SidecarAppHost) readForWakeWithLock(ask *sidecarAppWakeAsk, session 
 					// whether or not its notice is wanted
 					ask.found = slices.ContainsFunc(waiting.mail, func(mail sidecarAppWaitingMail) bool { return ask.at.UnixMilli() <= mail.timeMillis })
 				} else {
-					ask.found = 0 < len(ask.notices) || 0 < len(ask.endedKeys)
+					ask.found = 0 < len(ask.notices) || 0 < len(endedKeys)
 				}
 				for _, notice := range ask.notices {
 					self.offered[notice.Key] = instance

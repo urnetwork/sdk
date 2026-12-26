@@ -321,6 +321,54 @@ func TestSidecarAppHostReadsAgainForAWake(t *testing.T) {
 	})
 }
 
+// Mail that was told and read stays in the inbox. It is no news, so the wake reads again for what its push was about, and its
+// notice is taken away once.
+func TestSidecarAppHostReadsAgainPastMailThatWasToldAndRead(t *testing.T) {
+	old := func(read bool) sidecarAppWaitingMail {
+		return sidecarAppWaitingMail{id: "old", timeMillis: 5, quiet: read, read: read}
+	}
+	inbox := func(mail ...sidecarAppWaitingMail) *sidecarAppWaiting {
+		return &sidecarAppWaiting{approvalsWhole: true, mail: mail}
+	}
+	approval := inbox(old(true))
+	approval.approvalIds = []string{"one"}
+	for want, second := range map[string]*sidecarAppWaiting{
+		"approval one": approval,
+		"mail new":     inbox(sidecarAppWaitingMail{id: "new", timeMillis: 9}, old(true)),
+	} {
+		t.Run(want, func(t *testing.T) {
+			// the open app showed the mail, or a notice did
+			for _, noticed := range []bool{false, true} {
+				testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+					key := sidecarAppNoticeKey(SidecarWakeNoticeMail, testAppInstance, "old")
+					host.platform.keepTold(testAppInstance, &sidecarAppToldRecord{MailKnown: true, Mail: map[bool][]string{false: {key}}[noticed]})
+					host.SetNotificationsAllowed(true, true)
+					if noticed {
+						connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(inbox(old(false)), false)), []string{"mail old"})
+						// still unread: the notice stands
+						connect.AssertEqual(t, host.wokenTo(inbox(old(false)), false).EndedKeys.Len(), 0)
+						connect.AssertEqual(t, host.wokenTo(inbox(old(true)), false).EndedKeys.getAll(), []string{key})
+						// another start of the app reads from its file that this was said
+						host.SidecarAppHost.told = map[string]*sidecarAppToldRecord{}
+					}
+
+					results, _ := host.wake(SidecarWakeClassEvs)
+					role := host.opened("online", "")
+					role.held(true)
+					connect.AssertEqual(t, role.waits(inbox(old(true))), 1)
+					connect.AssertEqual(t, role.isClosed(), false)
+					testAppAfter(sidecarAppWakeReadAgain)
+					connect.AssertEqual(t, role.waits(second), 2)
+					role.finishClose()
+					result := testAppWakeResult(t, results)
+					connect.AssertEqual(t, testAppNoticeTargets(result), []string{want})
+					connect.AssertEqual(t, result.EndedKeys.Len(), 0)
+				})
+			}
+		})
+	}
+}
+
 // This phone receives the mail itself, so the wake lasts until the mail is here, whether or not its notice is wanted.
 func TestSidecarAppHostAWakeForMailLastsUntilItIsHere(t *testing.T) {
 	for _, wanted := range []bool{true, false} {
@@ -446,6 +494,7 @@ func TestSidecarAppPhoneKeepsWhatWasToldWithoutNamingIt(t *testing.T) {
 	for index := range sidecarAppWakeMailMax {
 		record.Mail = append(record.Mail, sidecarAppNoticeKey(SidecarWakeNoticeMail, testAppInstance, string(rune('a'+index))))
 	}
+	record.MailNotices = slices.Clone(record.Mail)
 	// the largest one still reads
 	if err := phone.keepTold(testAppInstance, record); err != nil {
 		t.Fatal(err)
