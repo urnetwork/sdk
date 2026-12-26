@@ -572,17 +572,21 @@ func TestSidecarOtherDevicesPlanThatLosesFiles(t *testing.T) {
 }
 
 // An alarm's answer opens at its plan with nothing asked: it names no later
-// time, says whose files these are, and back from it are the devices.
+// time, says whose files these are, and back from it are the devices. The plan is
+// of the alarm's own device, whichever one the page names, and it stands though
+// the devices, which are read apart from it, don't have that one: whether it is
+// the person's own is for the core to say, which refuses any other.
 func TestSidecarOtherDevicesAnswersAnAlarm(t *testing.T) {
 	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
 		alarmId := NewId()
 		page.source.set(func() {
 			page.source.list[1].KeepsFilesFromMillis = 6000
-			page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+			alarmed := page.source.list[1]
+			page.source.plan = func(_ *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
 				if ask.alarmId == nil || ask.alarmId.String() != alarmId.String() {
 					return &SidecarRevokePlan{Code: SidecarCodeInvalidArgument}
 				}
-				plan := testRevokePlan(device, ask, testRevokeKey(1))
+				plan := testRevokePlan(alarmed, ask, testRevokeKey(1))
 				plan.LostVaultCount, plan.LossId, plan.KeepsFromN, plan.KeepsFromMillis = 1, "ab12", plan.SinceN+1, 6000
 				return plan
 			}
@@ -605,8 +609,31 @@ func TestSidecarOtherDevicesAnswersAnAlarm(t *testing.T) {
 		connect.AssertEqual(t, len(page.source.revoked), 1)
 		connect.AssertEqual(t, strings.HasSuffix(page.source.revoked[0], "loses ab12"), true)
 
+		// another device than the alarm's
 		page.ChooseAlarm(alarmId.String(), NewId().String())
-		connect.AssertEqual(t, page.settled().Revocation.StepId, SidecarRevokeStepRefused)
+		refused := page.settled().Revocation
+		connect.AssertEqual(t, refused.StepId, SidecarRevokeStepRefused)
+		connect.AssertEqual(t, refused.RefusalId, SidecarCodeRevokeStale)
+		page.Back()
+
+		page.source.set(func() { page.source.list = slices.Delete(slices.Clone(page.source.list), 1, 2) })
+		page.ChooseAlarm(alarmId.String(), page.key)
+		gone := page.settled().Revocation
+		connect.AssertEqual(t, gone.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, gone.DeviceName, "Old phone")
+		connect.AssertEqual(t, gone.LossHintId, SidecarRevokeLossHintForeign)
+		page.Back()
+
+		page.source.set(func() {
+			page.source.plan = func(*SidecarDevice, sidecarRevokeAsk) *SidecarRevokePlan {
+				return &SidecarRevokePlan{Code: SidecarCodeRevokeNotOwn}
+			}
+		})
+		page.ChooseAlarm(alarmId.String(), page.key)
+		notOwn := page.settled().Revocation
+		connect.AssertEqual(t, notOwn.StepId, SidecarRevokeStepRefused)
+		connect.AssertEqual(t, notOwn.RefusalId, SidecarCodeRevokeNotOwn)
+		connect.AssertEqual(t, len(page.source.revoked), 1)
 	})
 }
 
