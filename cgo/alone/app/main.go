@@ -94,6 +94,9 @@ type app struct {
 	asks       map[int64]chan bool
 	lastAskId  int64
 	ended      teamEnd
+	// the account's plan (buy.go), and the device that it was opened on
+	balance   *sdk.SubscriptionBalanceViewController
+	balanceOf sdk.Device
 }
 
 func main() {
@@ -276,6 +279,14 @@ func (self *app) do(request *Request) (any, error) {
 		return self.deleteApiKey(request.Args)
 	case "beta":
 		return self.beta(request.Name)
+	case "buy_pro":
+		return self.buyPro()
+	case "report_purchase":
+		return self.reportPurchase(request.Args)
+	case "plan":
+		return self.shownPlan(request)
+	case "manage_plan":
+		return self.managePlan()
 	case "leave":
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)
@@ -388,6 +399,18 @@ func (self *app) openView(request *Request) (any, error) {
 			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp
 			plan.SetBuild(self.start.distribution, self.start.testChannel)
 			plan.SetGuest(sdk.SidecarComputeGuestNo)
+		}
+		if plans, ok := out[0].Interface().(*sdk.SidecarComputePlansViewController); ok {
+			// android PlansViewModel.kt, apple ComputePlansController.swift, windows and linux Plans.cpp
+			plans.SetBuild(self.start.distribution, self.start.testChannel)
+			plans.SetGuest(sdk.SidecarComputeGuestNo)
+			if err := self.keepPlans(plans); err != nil {
+				return nil, err
+			}
+		}
+		if compute, ok := out[0].Interface().(*sdk.SidecarComputeViewController); ok {
+			// android BalanceViewModel.kt, apple ComputeBalanceController.swift, windows BalanceScreen.cpp, linux ComputeScreen.cpp
+			compute.SetBuild(self.start.distribution, self.start.testChannel)
 		}
 		if begin := out[0].MethodByName("Start"); begin.IsValid() && begin.Type().NumIn() == 0 {
 			begin.Call(nil)
