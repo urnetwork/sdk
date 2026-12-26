@@ -513,6 +513,60 @@ func TestSidecarAppToldRecordOfMail(t *testing.T) {
 	connect.AssertEqual(t, targets(notices), []string{})
 }
 
+// A person is told once that their own request for access was answered, however many wakes find it, and not at all of one that
+// was answered with the app in front. It goes by the word for approvals.
+func TestSidecarAppHostTellsOfAnAnswerOnce(t *testing.T) {
+	answered := func(ids ...string) *sidecarAppWaiting {
+		waiting := testAppApprovals()
+		waiting.answeredIds = append([]string{}, ids...)
+		return waiting
+	}
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		host.SetNotificationsAllowed(true, true)
+		host.wokenTo(answered(), false)
+		connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(answered("one"), true)), []string{"answer one"})
+		// the phone took the app's time before it showed it
+		connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(answered("one"), false)), []string{"answer one"})
+		result := host.wokenTo(answered("one"), false)
+		connect.AssertEqual(t, testAppNoticeTargets(result), []string{})
+		connect.AssertEqual(t, result.EndedKeys.Len(), 0)
+		connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(answered("two", "one"), false)), []string{"answer two"})
+		// a read that failed forgets nothing
+		connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(testAppApprovals(), false)), []string{})
+		connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(answered("two", "one"), false)), []string{})
+	})
+
+	record := &sidecarAppToldRecord{}
+	all := sidecarAppNotifications{approvals: true, mail: true}
+	// never looked at here: the newest alone
+	notices, _, next := record.found(testAppInstance, answered("c", "b", "a"), all)
+	connect.AssertEqual(t, len(notices), 1)
+	connect.AssertEqual(t, notices[0].TargetId, "c")
+	connect.AssertEqual(t, len(next.Answers), 2)
+	notices, _, next = record.found(testAppInstance, answered("c"), sidecarAppNotifications{mail: true})
+	connect.AssertEqual(t, len(notices), 0)
+	connect.AssertEqual(t, next.AnswersKnown, false)
+	// the open app showed them, and what it reads of the rest leaves them
+	record.seen(testAppInstance, answered("c", "b", "a"))
+	record.seen(testAppInstance, testAppApprovals("one"))
+	notices, _, next = record.found(testAppInstance, answered("d", "c", "b", "a"), all)
+	connect.AssertEqual(t, len(notices), 1)
+	connect.AssertEqual(t, notices[0].TargetId, "d")
+	connect.AssertEqual(t, len(next.Answers), 3)
+}
+
+func TestSidecarAppAnsweredOfIsTheNewestFirst(t *testing.T) {
+	asked := []*sidecarDirectoryAsked{nil, {}}
+	for index := range sidecarAppWakeAnswerMax + 1 {
+		asked = append(asked, &sidecarDirectoryAsked{Stub: &sidecar.DirectoryRequestStub{RequestId: string(rune('a' + index))}})
+	}
+	ids := sidecarAppAnsweredOf(asked)
+	connect.AssertEqual(t, len(ids), sidecarAppWakeAnswerMax)
+	connect.AssertEqual(t, ids[0], string(rune('a'+sidecarAppWakeAnswerMax)))
+	// none is an answer too: it was read
+	connect.AssertEqual(t, sidecarAppAnsweredOf(nil) != nil, true)
+}
+
 // Nobody is woken for a held delivery, which only the device that holds it can let go, nor for a request that this phone
 // can't answer.
 func TestSidecarAppWaitingOfLeavesOutWhatThisPhoneCantAnswer(t *testing.T) {
