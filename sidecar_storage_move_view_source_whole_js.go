@@ -55,7 +55,7 @@ func (self *sidecarStorageMoveWholeSource) reading() (*sidecarMovesReading, erro
 	status := self.core.StorageStatus()
 	return &sidecarMovesReading{
 		migrations:      migrations,
-		holderName:      sidecarShownName(status.HolderName),
+		holderName:      sidecarShownName(status.Holder),
 		holderReachable: status.HolderThis || status.HolderReachable,
 	}, nil
 }

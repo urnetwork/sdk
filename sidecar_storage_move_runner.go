@@ -279,7 +279,7 @@ func (self *sidecarStorageMoveRunner) goOnWithout(ctx context.Context, migration
 // A store as the source and destination name it, and its holder's row among the choices.
 func sidecarStorageStoreRowOf(mode string, holderId *Id, name string) *SidecarDevice {
 	row := &SidecarDevice{SidecarId: holderId, Name: name, State: sidecarStorageDeviceLive}
-	if mode == sidecarStorageModeHosted {
+	if mode == string(sidecar.StorageModeHosted) {
 		row.State = SidecarStorageStoreHosted
 	}
 	return row
