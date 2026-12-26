@@ -29,10 +29,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The connection feature a calendar link's calls take (§25.13's Scopes row), as the root's calendar_oauth_link.go names
-// it: an identifier.
-const sidecarCalendarConnectionFeature = "calendar"
-
 // Connect's json (see the file header).
 type sidecarCalendarConnectRequest struct {
 	Form sidecar.CalendarLinkForm `json:"form"`
