@@ -319,7 +319,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					GraceEnd: at.Add(time.Hour), GraceWarning: at, Clearable: true,
 					Backup: true, BackupRecovery: true, StoreBytes: 100, CapBytes: 101,
 					DiskBytes: 102, FreeBytes: 103, Full: true, CacheBytes: 104,
-					CacheCapBytes: 105, Queued: 106, HolderReachable: true, MigrationBytes: 107,
+					CacheCapBytes: 105, Queued: 106, HolderReachable: true, HolderRestored: true, MigrationBytes: 107,
 					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
 					Switching: true, SwitchingWaits: true, FinishingWrites: true,
 					HostedBytes: 110, IncludedBytes: 111, CanMoveToHosted: true, MoveVersion: 112,

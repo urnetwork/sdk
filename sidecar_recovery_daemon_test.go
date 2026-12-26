@@ -171,6 +171,9 @@ func TestCreateRecoveryCodeOverUrNamesWhatWentWrong(t *testing.T) {
 		{"not eligible", func(ur *testRecoveryUr) {
 			ur.refusals[sidecar.DaemonMethodRecoveryBindBegin] = sidecar.ErrRecoveryBindingNotEligible
 		}, SidecarCodeApprovalNotEligible, 2},
+		{"nobody can approve it yet", func(ur *testRecoveryUr) {
+			ur.refusals[sidecar.DaemonMethodRecoveryBindBegin] = sidecar.ErrRecoveryBindingRolesOff
+		}, SidecarCodeFailedPrecondition, 2},
 		{"a computer nobody unlocked", func(ur *testRecoveryUr) {
 			ur.replies[sidecar.DaemonMethodRecoveryBindBegin] = &sidecar.DaemonPresenceBeginReply{Refusal: &sidecar.DaemonDeviceRefusal{Code: "unlock_declined"}}
 		}, SidecarUnlockDeclined, 2},
