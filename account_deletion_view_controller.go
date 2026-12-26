@@ -39,7 +39,8 @@ package sdk
 // (QD-2022). Its active network's subscriptions belong to the Team.
 //
 // Beside the subscriptions it reads what the deletion deletes of the network's
-// own content (account_deletion_storage.go).
+// own content (account_deletion_storage.go), and which of the person's Teams
+// still need their signature (account_deletion_teams.go).
 //
 // Safe for concurrent use. Listeners and callbacks are called on a goroutine
 // of the controller's, never with its lock held.
@@ -134,6 +135,13 @@ type AccountDeletionSnapshot struct {
 	// sheet says so under its question, before the delete button, with that an
 	// exported copy can't be opened afterwards, and nothing for ""
 	Storage string `json:"storage"`
+	// the Teams that still need the person's signature, once Checking is false:
+	// the sheet names each before the delete button, with what to do first.
+	// Never nil
+	Teams *AccountDeletionTeamList `json:"teams"`
+	// whether a Team does couldn't be read: the sheet says that an Owner or
+	// Admin of a Team looks there first
+	TeamsUnread bool `json:"teams_unread"`
 	// later whenever the snapshot changes, its subscriptions alone included
 	// (snapshot_versions.go). For the bindings that compare the snapshot by
 	// its generated equals; the json the web reads stays as it was.
@@ -167,12 +175,15 @@ type accountDeletionSettings struct {
 	// for them too, so they get less; past it the sheet says the sentence for
 	// what isn't known. Non-positive does not bound them.
 	StorageTimeout time.Duration
+	// the same for the person's Teams, one request
+	TeamsTimeout time.Duration
 }
 
 func defaultAccountDeletionSettings() *accountDeletionSettings {
 	return &accountDeletionSettings{
 		RequestTimeout: 20 * time.Second,
 		StorageTimeout: 5 * time.Second,
+		TeamsTimeout:   10 * time.Second,
 	}
 }
 
@@ -194,6 +205,7 @@ type AccountDeletionViewController struct {
 	failed        bool
 	subscriptions []*AccountDeletionSubscription
 	storage       accountDeletionStorage
+	teams         accountDeletionTeams
 	// the check whose end the state takes; a later Refresh replaces it
 	checkGeneration uint64
 	// the snapshots' versions
@@ -279,15 +291,19 @@ func (self *AccountDeletionViewController) GetSnapshot() *AccountDeletionSnapsho
 		}
 	}
 	storage := self.storage
+	teams := self.teams
 	if !current {
-		storage = accountDeletionStorageUnknown
+		storage, teams = accountDeletionStorageUnknown, accountDeletionTeams{}
 	}
+	checking := !self.answered && !self.failed
 	snapshot := &AccountDeletionSnapshot{
-		Checking:      !self.answered && !self.failed,
+		Checking:      checking,
 		CheckFailed:   (!self.answered && self.failed) || (self.answered && !current),
 		ShowWarning:   0 < subscriptions.Len(),
 		Subscriptions: subscriptions,
 		Storage:       storage.id,
+		Teams:         teams.list(),
+		TeamsUnread:   !checking && !teams.known,
 	}
 	snapshot.Version = self.snapshotVersions.of(snapshot)
 	return snapshot
@@ -348,8 +364,15 @@ func (self *AccountDeletionViewController) Refresh() {
 			defer close(storageRead)
 			storage = self.checkStorage()
 		})
+		teams := accountDeletionTeams{}
+		teamsRead := make(chan struct{})
+		go connect.HandleError(func() {
+			defer close(teamsRead)
+			teams = self.checkTeams()
+		})
 		subscriptions, err := self.check()
 		<-storageRead
+		<-teamsRead
 		current := self.Current()
 		// A pre-conversion credential can retain the same bytes while the
 		// service adopts its Owner membership. A refusal invalidates the
@@ -377,6 +400,11 @@ func (self *AccountDeletionViewController) Refresh() {
 				self.storage = accountDeletionStorageUnknown
 			} else if storage.known || !self.storage.known {
 				self.storage = storage
+			}
+			if !current {
+				self.teams = accountDeletionTeams{}
+			} else if teams.known {
+				self.teams = teams
 			}
 			return true
 		}()

@@ -349,6 +349,20 @@ func jsFeedbackViewController(vc *sdk.FeedbackViewController, closeController fu
 		}
 		return jsSub(vc.AddIsSendingFeedbackListener(&jsBoolStateListener{cb}))
 	})
+	// setLog(text): the page's own log for the next feedback. It answers the
+	// masked text, which is what goes, for the person to read first; "" takes
+	// it back
+	m["setLog"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(vc.SetPageLog(stringArg(args, 0)))
+	})
+	// "uploading", then "uploaded", "rate_limited", "failed" or "unconfirmed"
+	m["addLogListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(vc.AddPageLogListener(&jsMessageListener{cb}))
+	})
 	// one result per send, delivered before sending returns to false; a
 	// failure carries its kind (sdk.FeedbackSendErrorKind*), never the
 	// error's text

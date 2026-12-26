@@ -200,8 +200,9 @@ func TestMailCategoryEndThatFailed(t *testing.T) {
 	})
 }
 
-// What changed while the sheet was open has to be read before it is confirmed, and
-// ur.io's page, which has no lock to ask for, takes the sheet's button alone.
+// What changed while the sheet was open has to be read before it is confirmed. Where
+// what a login holds is blocked, as for ur.io's page, nothing ends it: the key origin's
+// own sheet does, after the passkey (DESIGN-UI.md D-UI-60).
 func TestMailCategoryEndIsWhatWasRead(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		vault, category := openTestMailEnd(t, ctx)
@@ -225,7 +226,7 @@ func TestMailCategoryEndIsWhatWasRead(t *testing.T) {
 		vault.checkWrites(t)
 		category.EndLogin(testMailLogin, end.Version)
 		testMailSettle()
-		vault.checkWrites(t, "end "+testMailLogin+" another")
+		vault.checkWrites(t)
 		if category.GetSnapshot().Unlock != nil {
 			t.Fatal("the page asks for an unlock")
 		}

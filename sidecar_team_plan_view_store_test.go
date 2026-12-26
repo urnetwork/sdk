@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -67,6 +68,31 @@ func TestSidecarTeamPlanBuysInAStore(t *testing.T) {
 		connect.AssertEqual(t, page.Purchase.StateId, SidecarComputePurchaseDone)
 		connect.AssertEqual(t, page.Purchase.MoneyMoved, SidecarComputeMoneyYes)
 		connect.AssertEqual(t, view.take(SidecarComputeHandoffAcknowledge).ProofId, "proof")
+	})
+}
+
+// A Team's purchase of another network stays open in the store until the server holds
+// it for that network, as a compute plan's does.
+func TestSidecarTeamPlanLeavesAnotherNetworksPurchaseOpenUntilHeld(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPlanSource()
+		source.status, source.finalize = PurchaseReportStatusWrongNetwork, SidecarComputeFinalizeKeep
+		view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionAppStore)
+		defer view.Close()
+		view.shown()
+		view.ReportPurchase(nil, sidecarComputeMarketAppStore, "proof", testTeamPlanMonthProduct, "{}")
+		page := view.shown()
+		connect.AssertEqual(t, []string{page.Purchase.StateId, page.Purchase.MoneyMoved, page.Purchase.ErrorId},
+			[]string{SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidOtherNetwork})
+		for _, handoff := range page.Handoffs.getAll() {
+			connect.AssertEqual(t, handoff.ProofId, "")
+		}
+		source.stateLock.Lock()
+		source.finalize = SidecarComputeFinalizeFinish
+		source.stateLock.Unlock()
+		time.Sleep(time.Minute)
+		connect.AssertEqual(t, view.take(SidecarComputeHandoffFinish).ProofId, "proof")
+		connect.AssertEqual(t, view.shown().Purchase.ErrorId, SidecarComputeErrorPaidOtherNetwork)
 	})
 }
 

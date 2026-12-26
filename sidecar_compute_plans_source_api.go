@@ -3,10 +3,10 @@
 package sdk
 
 // sidecar_compute_plans_source_api.go -- the plan sheets for an account that is
-// signed in and has no sidecar here, as on ur.io: the network's plans, balance,
-// checkouts and requests over the app's own Api. The service checks who asks at
-// each call. What only a device can do, such as to start an enclave, is
-// unavailable.
+// signed in and has no sidecar here, as on ur.io and in an app where none is set
+// up: the network's plans, balance, checkouts and requests over the app's own
+// Api, with the person's own sign-in. The service checks who asks at each call.
+// What only a device can do, such as to start an enclave, is unavailable.
 
 import (
 	"context"
@@ -50,7 +50,7 @@ type sidecarComputeApiPerson struct {
 }
 
 func sidecarComputeApiPersonOf(api *Api) sidecarComputeApiPerson {
-	claims, ok := unverifiedCredentialClaims(api.GetByJwt())
+	claims, ok := unverifiedCredentialClaims(api.computePersonJwt())
 	if !ok {
 		return sidecarComputeApiPerson{}
 	}
@@ -83,6 +83,12 @@ func (self *sidecarComputeApiMember) current() bool {
 type sidecarComputePlansApiSource struct {
 	*sidecarComputeApiMember
 	sidecarComputeNoDevice
+}
+
+// Opens the plan sheets over this Api alone: the account's own sign-in is all
+// they need where no Sidecar is set up. It ends with the Api.
+func (self *Api) OpenSidecarComputePlansViewController() *SidecarComputePlansViewController {
+	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansApiSource(self.ctx, self), defaultSidecarComputePlansSettings())
 }
 
 func newSidecarComputePlansApiSource(ctx context.Context, api *Api) *sidecarComputePlansApiSource {
@@ -126,7 +132,7 @@ func (self *sidecarComputePlansApiSource) get(ctx context.Context, path string, 
 	if !self.current() {
 		return &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
 	}
-	result, err := self.api.computeApiGet(ctx, self.api.apiUrl+path)
+	result, err := self.api.computeApiGetAs(ctx, self.api.apiUrl+path, self.api.computePersonJwt())
 	if err != nil {
 		return err
 	}
@@ -141,7 +147,7 @@ func (self *sidecarComputePlansApiSource) post(ctx context.Context, path string,
 	if err != nil {
 		return err
 	}
-	result, err := self.api.computeApiPost(ctx, self.api.apiUrl+path, &ComputeApiArgs{Json: string(encoded)})
+	result, err := self.api.computeApiPostAs(ctx, self.api.apiUrl+path, &ComputeApiArgs{Json: string(encoded)}, self.api.computePersonJwt())
 	if err != nil {
 		return err
 	}
@@ -281,6 +287,7 @@ func (self *sidecarComputePlansApiSource) readBalance(ctx context.Context) (*sid
 		// an answer with no amount is not a balance of nothing
 		return nil, nil, errSidecarComputeAnswer
 	}
+	self.api.tellComputeVersion(balance.Version)
 	var refusal *ComputeApiError
 	if err := self.get(ctx, "/compute/reserve", reserves); err != nil && !errors.As(err, &refusal) {
 		return nil, nil, sidecarComputeApiReadError(err)

@@ -126,6 +126,8 @@ func TestInitsNameARuleThatWouldGo(t *testing.T) {
 		"rule_*,l*,!late.go": "late.go registers with registerRule",
 		"none_*":             "the patterns don't fit",
 		"*":                  "the patterns don't fit",
+		"!*":                 "",
+		"!*,none_*":          "the patterns don't fit",
 	} {
 		kept, err := parseKeptInits("example.org/core=" + patterns)
 		if err != nil {
