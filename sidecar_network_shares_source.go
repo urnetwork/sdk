@@ -506,7 +506,7 @@ func (self *sidecarNetworkSharesCoreSource) turnOn(ctx context.Context, key stri
 		if !ok || shown.ShareId != shareId {
 			return &sidecarNetworkShareRefusal{outcomeId: SidecarNetworkShareOutcomeChanged}
 		}
-		return self.refused(self.actsOf(core).TurnOn(ctx, shown, seconds, sidecarStandingCheckOf(ctx, self.owner)))
+		return self.refused(self.actsOf(core).TurnOn(sidecar.WithPersonStart(ctx, sidecar.SidecarActionForward), shown, seconds, sidecarStandingCheckOf(ctx, self.owner)))
 	case daemon != nil:
 		return self.refused(daemon.turnOn(ctx, shareId, preview, seconds))
 	}
@@ -523,7 +523,7 @@ func (self *sidecarNetworkSharesCoreSource) use(ctx context.Context, key string)
 	}
 	switch core, daemon := self.backends(); {
 	case core != nil:
-		return self.refused(self.actsOf(core).Use(ctx, shareId, sidecarStandingCheckOf(ctx, self.owner)))
+		return self.refused(self.actsOf(core).Use(sidecar.WithPersonStart(ctx, sidecar.SidecarActionForward), shareId, sidecarStandingCheckOf(ctx, self.owner)))
 	case daemon != nil:
 		return self.refused(daemon.use(ctx, shareId))
 	}

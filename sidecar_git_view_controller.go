@@ -140,6 +140,8 @@ type sidecarGitSource interface {
 	// key "" keeps the repository's key, else takes the one of its host's others,
 	// else the only one
 	allowRepository(ctx context.Context, text string, key string) (*sidecarGitEnd, error)
+	// address is of one on the list; its key stays
+	setRepositoryCloud(ctx context.Context, address string, allowed bool) (*sidecarGitEnd, error)
 	removeRepository(ctx context.Context, name string) (*sidecarGitEnd, error)
 }
 
@@ -703,6 +705,21 @@ func (self *SidecarGitViewController) RemoveHost(name string) {
 		self.act(SidecarGitActRemoveHost, name, name, func(ctx context.Context) (*sidecarGitEnd, error) {
 			return self.source.removeHost(ctx, name)
 		}, self.finishAs(sidecarGitNotice{id: SidecarGitNoticeHostRemoved, name: name}))
+	})
+}
+
+// Lets the person's agents on their cloud computers use a repository on the list
+// too, or not any more. A push still asks. The row says how it stands.
+func (self *SidecarGitViewController) SetRepositoryCloudComputers(name string, allowed bool) {
+	self.do(func() {
+		state := self.current()
+		repository := state.reading.repository(name)
+		if repository == nil || repository.CloudComputers == allowed || !state.canAct() {
+			return
+		}
+		self.act(SidecarGitActSetRepositoryCloud, name, name, func(ctx context.Context) (*sidecarGitEnd, error) {
+			return self.source.setRepositoryCloud(ctx, repository.Address, allowed)
+		}, self.finishAs(sidecarGitNotice{}))
 	})
 }
 

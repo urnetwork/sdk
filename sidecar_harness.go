@@ -596,7 +596,7 @@ func (self *SidecarHarness) RespondUi(requestId string, responseJson string) err
 		writer := self.requestIdAgents[requestId]
 		self.stateLock.Unlock()
 		if id, err := sidecar.ParseId(writer); err == nil && id != (sidecar.Id{}) {
-			return self.harness.UiBroker().RespondConfirmed(id, response, sidecar.SidecarActConfirmed)
+			return self.harness.UiBroker().RespondConfirmed(sidecar.WithPersonStart(self.ctx(), sidecar.SidecarActionComputeBudgetRaise), id, response, sidecar.SidecarActConfirmed)
 		}
 		return self.harness.UiBroker().Respond(response)
 	})
