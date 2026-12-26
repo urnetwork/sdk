@@ -28,3 +28,20 @@ func (self *App) AwaitStored(where string, byteCount int64) {
 		return page.Text("where.id") == where && page.Bool("where.holder_this") == (where == "island") && float64(byteCount) <= held
 	})
 }
+
+// The page has no switch for a backup and says nothing of one: its snapshot names none, by which every app draws both.
+func (self *App) SeesNoBackup() {
+	self.t.Helper()
+	if self.ur != nil {
+		if said := self.Ur("storage", "status"); strings.Contains(strings.ToLower(said), "backup") {
+			self.t.Fatalf("ur speaks of a backup: %s", said)
+		}
+		return
+	}
+	page := self.Open("Storage")
+	defer page.Close()
+	shown := page.Await("what is stored", func(page Snapshot) bool { return page.Text("where.id") != "" })
+	if backup, known := shown["backup"]; !known || backup != nil {
+		self.t.Fatalf("the page speaks of a backup: %v, %t", backup, known)
+	}
+}
