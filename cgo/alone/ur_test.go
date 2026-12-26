@@ -300,6 +300,11 @@ func (self *App) keyForUr(credential string) (path string) {
 // One call of our site's own, with the person's sign-in there.
 func (self *App) site(path string, credential string, args any, result any) {
 	self.t.Helper()
+	self.siteCall(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteCall(method string, path string, credential string, args any, result any) {
+	self.t.Helper()
 	pem, err := os.ReadFile(self.world.CaFile)
 	if err != nil {
 		self.t.Fatal(err)
@@ -314,7 +319,7 @@ func (self *App) site(path string, credential string, args any, result any) {
 	if err != nil {
 		self.t.Fatal(err)
 	}
-	request, err := http.NewRequestWithContext(self.t.Context(), http.MethodPost, self.world.ApiUrl+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, bytes.NewReader(body))
 	if err != nil {
 		self.t.Fatal(err)
 	}
