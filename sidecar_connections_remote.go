@@ -32,6 +32,20 @@ func readRemoteSidecarConnections[T any](ctx context.Context, remote sidecarBack
 	return string(data), err
 }
 
+// The member's connection labeled label, as the daemon reads it.
+func sidecarRemoteConnectionView(ctx context.Context, remote sidecarBackend, label string) (*sidecar.ConnectionView, error) {
+	view := &sidecar.ConnectionView{}
+	refusal, err := sidecarConnectionsCall(ctx, remote, sidecar.DaemonMethodConnectionsShow,
+		&sidecar.DaemonConnectionLabelParams{Network: sidecarSupportNetwork(remote), Label: label}, false, view)
+	if err != nil {
+		return nil, err
+	}
+	if refusal != nil {
+		return nil, sidecarConnectionsRefused(refusal)
+	}
+	return view, nil
+}
+
 // One act the daemon does at once, the person's confirmed one, on a session of its own: it may ask a provider first.
 func actRemoteSidecarConnections(ctx context.Context, remote sidecarBackend, method string, params any, result any) error {
 	refusal, err := sidecarConnectionsCallBy(ctx, func(ctx context.Context, method string, params any, confirmed bool, result any) error {
