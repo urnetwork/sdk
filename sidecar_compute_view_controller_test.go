@@ -39,6 +39,9 @@ type testComputeViewSource struct {
 	reserveErr  error
 	// how many charges there are, a hundred a page
 	chargeCount int
+	// how many credits there are, twenty a page
+	creditCount int
+	creditErr   error
 
 	changed func()
 }
@@ -121,6 +124,40 @@ func testComputeCharge(i int) *SidecarComputeChargeRow {
 		Key: fmt.Sprintf("charge-%06d", i), Day: start.Format(time.DateOnly), StartMillis: start.UnixMilli(),
 		Service: SidecarComputeServiceInference, AmountNanoUsd: int64(i) + 1,
 	}
+}
+
+// The i-th month's one credit, 0 the oldest.
+func testComputeCredit(i int) *SidecarComputeCreditRow {
+	added := time.Date(2024, time.January, 3, 9, 0, 0, 0, time.UTC).AddDate(0, i, 0)
+	return &SidecarComputeCreditRow{
+		Key: fmt.Sprintf("credit-%06d", i), Day: added.Format(time.DateOnly), AddedMillis: added.UnixMilli(),
+		Kind: SidecarComputeCreditPlan, State: SidecarComputeCreditOpen, AmountNanoUsd: 15_000_000_000, LeftNanoUsd: int64(i) + 1,
+	}
+}
+
+func (self *testComputeViewSource) credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {
+	if err := self.called(ctx, "credits"); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.creditErr != nil {
+		return nil, self.creditErr
+	}
+	// a cursor is the place of its page's last row
+	end := self.creditCount
+	if cursor != "" {
+		end, _ = strconv.Atoi(cursor)
+	}
+	answer := &sidecarComputeAnswer[SidecarComputeCreditRow]{}
+	start := max(0, end-20)
+	for i := end - 1; start <= i; i -= 1 {
+		answer.rows = append(answer.rows, testComputeCredit(i))
+	}
+	if 0 < start {
+		answer.nextCursor = strconv.Itoa(start)
+	}
+	return answer, nil
 }
 
 func (self *testComputeViewSource) charges(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeChargeRow], error) {
