@@ -220,7 +220,7 @@ type SidecarComputeBarViewController struct {
 	source   sidecarComputeBarSource
 	amounts  sidecarReader[sidecarComputeBarState, *sidecarComputeBarAmounts]
 
-	// when it was last asked, the zero time for never
+	// when it was last asked, the zero time for never since it was turned on
 	askedAt time.Time
 	// a read that waits for its time
 	waitAsks sidecarViewAsks
@@ -281,15 +281,20 @@ func (self *SidecarComputeBarViewController) SetOn(on bool) {
 		return
 	}
 	self.do(func() {
+		if on {
+			// a start since then has asked
+			if self.following && self.askedAt.IsZero() {
+				self.ask(false)
+			}
+			return
+		}
 		self.waitAsks.drop()
 		self.amounts.drop()
+		self.askedAt = time.Time{}
 		// an answer may have come between the two
 		self.change(func(state *sidecarComputeBarState) {
 			*state = sidecarComputeBarState{on: state.on}
 		})
-		if on && self.following {
-			self.ask(false)
-		}
 	})
 }
 
