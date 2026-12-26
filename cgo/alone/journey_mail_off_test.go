@@ -189,7 +189,7 @@ func (self *App) TurnNetworkMail(on bool) {
 				self.t.Fatalf("ur admin mail %s, on a no: %s", word, shown)
 			}
 		}
-		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, self.signingIn()}, "admin", "mail", word, "--device")
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, self.signingIn("admin")}, "admin", "mail", word, "--device")
 	case "browser":
 		self.awaitNetworkMail(!on)
 		page := self.Open("SidecarNetworkMail")

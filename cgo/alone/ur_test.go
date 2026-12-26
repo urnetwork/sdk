@@ -10,7 +10,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,8 +33,8 @@ type urApp struct {
 	environment []string
 	daemon      *exec.Cmd
 	ended       chan struct{}
-	// the person's sign-in on our site, until ur has a key from there
-	credential string
+	// the network that ur has yet to connect to, "" once it did
+	network string
 	// all that its commands showed
 	shown string
 }
@@ -186,6 +185,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 
 type urStatus struct {
 	Networks []struct {
+		NetworkId string `json:"network_id"`
 		State     string `json:"state"`
 		Reason    string `json:"reason"`
 		Config    string `json:"config"`
@@ -225,17 +225,23 @@ func (self *urApp) awaitStatus(t *testing.T, what string, is func(status *urStat
 	}
 }
 
-func (self *urApp) awaitOnline(t *testing.T) {
+// After a Team that the person left, its network may still be listed beside theirs.
+func (self *urApp) awaitOnline(t *testing.T, networkId string) {
 	t.Helper()
 	self.awaitStatus(t, "its network", func(status *urStatus) bool {
-		return len(status.Networks) == 1 && status.Networks[0].State == "online" && 0 < status.Networks[0].ConfigPin
+		for _, network := range status.Networks {
+			if network.NetworkId == networkId {
+				return network.State == "online" && 0 < network.ConfigPin
+			}
+		}
+		return false
 	})
 }
 
 // ur makes the network as it connects; its code is a command of its own.
-func (self *urApp) setUp(t *testing.T) (words []string) {
+func (self *urApp) setUp(t *testing.T, networkId string) (words []string) {
 	t.Helper()
-	self.awaitOnline(t)
+	self.awaitOnline(t, networkId)
 	shown, err := self.enter(t.Context(), []typed{{prompt: "rotate the recovery code?", answer: "y"}}, "keychain", "recovery-rotate")
 	if err != nil {
 		t.Fatalf("ur makes no recovery code: %v: %s", err, shown)
@@ -249,7 +255,7 @@ func (self *urApp) setUp(t *testing.T) (words []string) {
 }
 
 // The person of ur signs up on our site, in any browser. ur starts their network as it connects, by the plan they have then,
-// so it gets its key from there at the set-up.
+// so it connects at the set-up.
 func (self *App) signUpForUr(name string) {
 	self.t.Helper()
 	made := struct {
@@ -260,18 +266,16 @@ func (self *App) signUpForUr(name string) {
 	self.site("/auth/network-create", "", map[string]any{"user_name": "Dana", "network_name": name, "user_auth": self.Address,
 		"password": self.password, "terms": true, "verify_use_numeric": true}, &made)
 	self.NetworkId = made.Network.NetworkId
-	verified := siteSignIn{}
-	self.site("/auth/verify", "", map[string]any{"user_auth": self.Address, "verify_code": self.world.code(self.t, self.Address)}, &verified)
-	self.ur.credential = verified.Network.ByJwt
+	self.site("/auth/verify", "", map[string]any{"user_auth": self.Address, "verify_code": self.world.code(self.t, self.Address)}, &siteSignIn{})
+	self.ur.network = self.NetworkId
 }
 
 func (self *App) setUpUr() (words []string) {
 	self.t.Helper()
-	if credential := self.ur.credential; credential != "" {
-		self.ur.credential = ""
-		self.connectUr(credential)
+	if network := self.ur.network; network != "" {
+		self.connectUr(network)
 	}
-	return self.ur.setUp(self.t)
+	return self.ur.setUp(self.t, self.NetworkId)
 }
 
 type siteSignIn struct {
@@ -296,37 +300,64 @@ func (self *App) personSigningIn() []typed {
 	return []typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
 }
 
-// Gives ur a key that the person made on our site.
-func (self *App) connectUr(credential string) {
+// ur connects to network, one of the person's, with a key that it made for itself.
+func (self *App) connectUr(network string) {
 	self.t.Helper()
-	self.Ur("connect", "--token-file="+self.keyForUr(credential))
+	self.Ur("connect", "--token-file="+self.keyForUr(network))
+	self.ur.network = ""
 }
 
 // ur tells a person outside the beta so, and holds no network.
 func (self *App) requireUrOutside() {
 	self.t.Helper()
-	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.credential))
+	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.network))
 	if err == nil || !strings.Contains(shown, "not in the preview") {
 		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
 	}
 	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
 }
 
-func (self *App) keyForUr(credential string) (path string) {
+var (
+	urKeyPattern  = regexp.MustCompile(`(?m)Use it with ur connect --token on the device:\n(\S+)$`)
+	urMadePattern = regexp.MustCompile(`(?m)^made (\S+)$`)
+	urYes         = typed{prompt: "[y/N] ", answer: "y"}
+	urNo          = typed{prompt: "[y/N] ", answer: "n"}
+)
+
+// The key goes into a file of the person's, never into an argument.
+func (self *App) keyForUr(network string) (path string) {
 	self.t.Helper()
-	key := struct {
-		AuthKey string `json:"auth_key"`
-	}{}
-	self.site("/network/auth-keys", credential, map[string]any{"duration_seconds": 300, "max_uses": 1}, &key)
+	shown := self.UrAsPerson([]typed{urYes}, "admin", "auth-keys", "create", "--expires=5m", "--network="+network)
+	key := urKeyPattern.FindStringSubmatch(shown)
+	if key == nil {
+		self.t.Fatalf("ur makes no key for this computer: %s", shown)
+	}
 	path = filepath.Join(self.directory, "key")
-	if err := os.WriteFile(path, []byte(key.AuthKey), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(key[1]), 0o600); err != nil {
 		self.t.Fatal(err)
 	}
 	return path
 }
 
-// One call of our site's own, with the person's sign-in there.
-func (self *App) site(path string, credential string, args any, result any) {
+// One command that signs the person in for itself alone, with their address and password at the terminal. more is what it asks
+// after that.
+func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
+	self.t.Helper()
+	shown, err := self.UrTryAsPerson(more, args...)
+	if err != nil {
+		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
+	}
+	return shown
+}
+
+// UrAsPerson, for a command that may refuse.
+func (self *App) UrTryAsPerson(more []typed, args ...string) (shown string, err error) {
+	self.t.Helper()
+	return self.ur.enter(self.t.Context(), append(self.personSigningIn(), more...), args...)
+}
+
+// Reaches our server as a browser or a program of the person's does.
+func (self *App) siteClient() *http.Client {
 	self.t.Helper()
 	pem, err := os.ReadFile(self.world.CaFile)
 	if err != nil {
@@ -336,13 +367,37 @@ func (self *App) site(path string, credential string, args any, result any) {
 	if !roots.AppendCertsFromPEM(pem) {
 		self.t.Fatal("the server's certificate can't be read")
 	}
-	site := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+}
+
+// One call of our site's own, with the person's sign-in there.
+func (self *App) site(path string, credential string, args any, result any) {
+	self.t.Helper()
+	self.siteCall(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteCall(method string, path string, credential string, args any, result any) {
+	self.t.Helper()
+	if status, answer := self.siteAnswerTo(method, path, credential, args, result); status != http.StatusOK {
+		self.t.Fatalf("%s: %d: %s", path, status, answer)
+	}
+}
+
+// As site, for a call that our site may refuse.
+func (self *App) siteAnswer(path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
+	return self.siteAnswerTo(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteAnswerTo(method string, path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
+	site := self.siteClient()
 	defer site.CloseIdleConnections()
 	body, err := json.Marshal(args)
 	if err != nil {
 		self.t.Fatal(err)
 	}
-	request, err := http.NewRequestWithContext(self.t.Context(), http.MethodPost, self.world.ApiUrl+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, bytes.NewReader(body))
 	if err != nil {
 		self.t.Fatal(err)
 	}
@@ -356,15 +411,19 @@ func (self *App) site(path string, credential string, args any, result any) {
 	}
 	defer response.Body.Close()
 	answer, err := io.ReadAll(response.Body)
-	if err := errors.Join(err, json.Unmarshal(answer, result)); err != nil || response.StatusCode != http.StatusOK {
+	if err == nil && response.StatusCode == http.StatusOK {
+		err = json.Unmarshal(answer, result)
+	}
+	if err != nil {
 		self.t.Fatalf("%s: %s: %s (%v)", path, response.Status, answer, err)
 	}
+	return response.StatusCode, string(answer)
 }
 
 var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nApprove only if the page shows this code:\n\n  (\S+)\n`)
 
-// One command that signs the person in by a code. They open our site on any device with a browser, enter the code there, see
-// that the page and the terminal show the same second code, and say yes. more is what the command asks after it.
+// One command that signs the person in by a code. They answer it on another terminal of theirs, which shows the same second
+// code as this one. more is what the command asks after it.
 func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 	self.t.Helper()
 	shown, err := self.UrTrySigningIn(more, args...)
@@ -377,35 +436,37 @@ func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 // UrSigningIn, for a command that may refuse what the person asks after it.
 func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn()}, more...), append(args, "--device")...)
+	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn(args[0])}, more...), append(args, "--device")...)
 }
 
-// The code that a command shows for our site, and what the person does with it there.
-func (self *App) signingIn() typed {
+// The code that a command shows, and what the person does with it on another terminal: ur says there what is asked and in which
+// network. An act of a Team is allowed in the Team.
+func (self *App) signingIn(act string) typed {
 	self.t.Helper()
-	return typed{prompt: "a code for our site", does: func(shown string) bool {
+	return typed{prompt: "a code for another device", does: func(shown string) bool {
 		codes := urSignInPrompt.FindStringSubmatch(shown)
 		if codes == nil {
 			return false
 		}
-		credential, asks := self.siteSignIn(), map[string]any{"user_code": codes[1]}
-		consent := struct {
-			AdminCommand *struct {
-				Receipt     string `json:"consent_receipt"`
-				ConsentCode string `json:"consent_code"`
-			} `json:"admin_command"`
-		}{}
-		self.site("/oauth/device_consent", credential, asks, &consent)
-		if consent.AdminCommand == nil || consent.AdminCommand.ConsentCode != codes[2] {
-			self.t.Errorf("the page shows another code than ur's %s: %+v", codes[2], consent.AdminCommand)
-			return true
+		answer, says := "n", "not allowed: "
+		if self.Person(Ask{Kind: "consent", Act: act}) {
+			answer, says = "y", "\nallowed: "
 		}
-		asks["consent_receipt"], asks["approve"] = consent.AdminCommand.Receipt, true
-		decided := struct {
-			Approved bool `json:"approved"`
-		}{}
-		if self.site("/oauth/device_approve", credential, asks, &decided); !decided.Approved {
-			self.t.Error("the page didn't take the yes")
+		args := []string{"approve", "login", codes[1]}
+		if self.NetworkId != "" {
+			args = append(args, "--network="+self.NetworkId)
+		}
+		answered := self.UrAsPerson([]typed{{prompt: "allow?", answer: answer, does: func(page string) bool {
+			if !strings.Contains(page, "allow? [y/N] ") {
+				return false
+			}
+			if !strings.Contains(page, "shows this code:\n\n  "+codes[2]+"\n") {
+				self.t.Errorf("the other terminal shows another code than %s: %s", codes[2], page)
+			}
+			return true
+		}}}, args...)
+		if !strings.Contains(answered, says) {
+			self.t.Errorf("ur approve login, answered %s: %s", answer, answered)
 		}
 		return true
 	}}

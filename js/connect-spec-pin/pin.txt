@@ -4,4 +4,4 @@
 # against a connect checkout. Written by go run ./tools/connectspecpin update
 # <connect commit>; do not edit either file by hand (AUTHZ-CLIENT.md, "The
 # connect spec pin").
-connect f158f50274d389e741333c046740c294a30edfc8
+connect 54492aeadceba7abc475e0d3e708db17b87441c1

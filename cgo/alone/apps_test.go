@@ -384,7 +384,7 @@ func isOnline(standing Snapshot) bool {
 func (self *App) AwaitOnline() {
 	self.t.Helper()
 	if self.ur != nil {
-		self.ur.awaitOnline(self.t)
+		self.ur.awaitOnline(self.t, self.NetworkId)
 		return
 	}
 	self.awaitStanding("to be online", isOnline)

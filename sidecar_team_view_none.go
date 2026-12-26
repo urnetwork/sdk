@@ -58,6 +58,14 @@ func (self *sidecarTeamNoSource) deleteTeam(ctx context.Context, target sidecarT
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) leaveTeam(ctx context.Context, target sidecarTeamTarget) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error) {
+	return false, errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) charges(ctx context.Context, memberId string) (*sidecarTeamChargesNow, error) {
 	return nil, errSidecarTeamNotBuilt()
 }

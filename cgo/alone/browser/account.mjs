@@ -77,6 +77,22 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
           opened.act("setBuild", {distribution: "web", beta: false});
           opened.act("setGuest", {guest: "no"});
         }
+        if (controller === "computePlans") {
+          // areas/compute/usePlans.js: what a payment was left with is kept in the browser, for this person alone
+          opened.act("setBuild", {distribution: "web", beta: false});
+          const person = JSON.parse(atob(window.accountJwt.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).network_id;
+          const kept = JSON.parse(localStorage.getItem("ur_compute_plans") ?? "null");
+          if (kept?.person === person) opened.act("restoreState", {text: kept.text});
+          opened.act("setGuest", {guest: "no"});
+          window.accountKeepsPlans = (view, snapshot) => {
+            if (window.accountViews.get(view) !== opened) return;
+            const {ok, value: text} = opened.act("savedState");
+            if (ok && snapshot.keeps_payment) localStorage.setItem("ur_compute_plans", JSON.stringify({person, text}));
+            else if (ok) localStorage.removeItem("ur_compute_plans");
+          };
+        }
+        // areas/compute/Compute.jsx
+        if (controller === "compute") opened.act("setBuild", {distribution: "web", beta: false});
         if (follows) opened.act("setOn", {on: !!window.accountShell?.getSnapshot().open});
         opened.start();
         window.accountView = (window.accountView ?? 1 << 20) + 1;
@@ -86,7 +102,11 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
       if (!id) throw new Error("the site's sdk opens no " + controller);
       return id;
     },
-    read: (view) => page.evaluate((view) => window.accountViews.get(view).getSnapshot(), view),
+    read: (view) => page.evaluate((view) => {
+      const snapshot = window.accountViews.get(view).getSnapshot();
+      window.accountKeepsPlans?.(view, snapshot);
+      return snapshot;
+    }, view),
     async act(view, controller, action, args) {
       const {params} = controllers[controller].actions[action] ?? {};
       if (!params) throw new Error(`${controller} has no ${action} in ur.io's sdk`);

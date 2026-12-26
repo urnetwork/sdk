@@ -61,7 +61,12 @@ func TestSidecarRemoteHarnessesAlikeOnBothBackends(t *testing.T) {
 		if name == "in process" && ofLocal.DevicesDeniedBy == sidecar.HarnessLinkUnlockUnsupported {
 			want = ""
 		}
-		if deniedBy := source.joinDeniedBy(elsewhere); deniedBy != want {
+		deniedBy := source.joinDeniedBy(elsewhere)
+		// a list that can't be read at that instant says nothing, and the page asks again
+		for deniedBy != want && deniedBy == "" && sidecarViewWait(ctx, testTeamEnrolledReadPause) == nil {
+			deniedBy = source.joinDeniedBy(elsewhere)
+		}
+		if deniedBy != want {
 			t.Errorf("%s joining is denied by %q, want %q", name, deniedBy, want)
 		}
 		if deniedBy := source.joinDeniedBy(&sidecarSessionsRead{}); deniedBy != "" {

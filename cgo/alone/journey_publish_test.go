@@ -1,0 +1,101 @@
+//go:build sidecar_alone
+
+package alone
+
+// journey_publish_test.go -- journey F: a public name for a port, and who may come. Rows bridge-publish
+// (BR2, BR3), bridge-sign-in (BR5, NET-4) and connected-apps (A5) of plan/w8/EVERY-APP.md.
+
+import (
+	"strings"
+	"testing"
+)
+
+// A port of the person's computer gets an address that everybody can open, from whichever app they have. A port where nothing
+// answers gets none, nor does a name that is given already. The name ends as the computer starts anew, and is given again.
+func TestJourneyGivesAPortAName(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Pro)
+		app.SetUp()
+		app.AddApprovalKey()
+		computer := app.computerOfTheirs()
+		stranger := app.Beside(app.colleague())
+		port, other := computer.StartServer(), computer.StartServer()
+
+		if reason := app.RefusesName(computer, 1, "nothing"); reason == "" || app.ur == nil && reason != "port_closed" {
+			t.Fatalf("%s publishes a port where nothing answers, or says %q", app.Name, reason)
+		}
+		address := app.PublishPort(computer, port, "garden", "public")
+		if seen := stranger.visit(address, "none"); seen.Status != 200 || seen.Body != "the person's page" {
+			t.Fatalf("a stranger opens %s and sees %+v", address, seen)
+		}
+		if reason := app.RefusesName(computer, other, "garden"); reason == "" || app.ur == nil && reason != "taken" {
+			t.Errorf("%s gives a name twice, or says %q", app.Name, reason)
+		}
+
+		computer.Restart()
+		computer.AwaitOnline()
+		app.Until("closing the name with its computer's restart", func() bool { return stranger.visit(address, "none").Status != 200 })
+		app.PublishAgain(computer, port, "garden", address)
+		app.Until("opening the name again", func() bool { return stranger.visit(address, "none").Status == 200 })
+	})
+}
+
+// A name is up only after the person's yes. Whoever they invite signs in and gets in, somebody else with an account of ours
+// doesn't, and nobody does once the name is stopped.
+func TestJourneySignsPeopleInToAName(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Pro)
+		app.SetUp()
+		app.AddApprovalKey()
+		computer := app.computerOfTheirs()
+		guest, stranger := app.Beside(app.colleague()), app.Beside(app.colleague())
+		guest.SignUp()
+		stranger.SignUp()
+		port := computer.StartServer()
+
+		app.PublishInVain(computer, port, "shed", "invited")
+		address := app.PublishPort(computer, port, "garden", "invited")
+		if _, refused := guest.Visit(address); refused == "" {
+			t.Fatalf("somebody whom nobody invited gets in to %s", address)
+		}
+		app.InviteToName("garden", guest.Address)
+		app.Until("letting the guest in", func() bool {
+			seen, refused := guest.Visit(address)
+			return refused == "" && strings.Contains(seen.Body, "the person's page")
+		})
+		if seen, refused := stranger.Visit(address); refused == "" {
+			t.Fatalf("a stranger gets in to %s: %+v", address, seen)
+		}
+
+		app.StopName(computer, address)
+		app.Until("closing the name", func() bool {
+			seen, _ := guest.Visit(address)
+			return seen.Refused != "" || seen.Status != 200
+		})
+	})
+}
+
+// The person sees in their app which site they signed in to with URnetwork, and has it forgotten.
+func TestJourneyLeavesASite(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.SetUp()
+		host := app.Beside("linux")
+		host.SignUp()
+		host.Pay(Pro)
+		host.SetUp()
+		host.AddApprovalKey()
+		address := host.PublishPort(host, host.StartServer(), "garden", "accounts")
+		if seen, refused := app.Visit(address); refused != "" || !strings.Contains(seen.Body, "the person's page") {
+			t.Fatalf("the name lets nobody in who has an account: %+v %s", seen, refused)
+		}
+		app.AwaitSite(address, true)
+		app.ForgetSite(address, false)
+		app.Restart()
+		app.AwaitSite(address, true)
+		app.ForgetSite(address, true)
+		app.AwaitSite(address, false)
+	})
+}

@@ -39,7 +39,7 @@ type listRow struct {
 
 type everyApp struct {
 	rows []*listRow
-	// what is named so that nothing is unnamed: design rows, kinds, pages and settings that are no person's row
+	// what is named so that nothing is unnamed: design rows, kinds, pages, settings and journeys that are no person's row
 	noRow map[string][]string
 	calls []string
 	// the app has no button for it, by the design's or the platform's word: row and app. The journey still passes there, and
@@ -238,7 +238,8 @@ func TestTheListNamesEverything(t *testing.T) {
 			t.Errorf("the journey %s doesn't run in each app", name)
 		}
 	}
-	list.hold(t, "journey", journeys, list.all(func(row *listRow) []string { return row.journeys }))
+	// one that shows what an app says instead of the thing stands under no row, since it proves none
+	list.hold(t, "journey", journeys, append(list.all(func(row *listRow) []string { return row.journeys }), list.noRow["journeys"]...))
 
 	// a call that one type of the sdk alone has, and whose name is no common word
 	words := regexp.MustCompile(`[A-Z]`)

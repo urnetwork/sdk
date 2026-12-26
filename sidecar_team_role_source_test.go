@@ -80,7 +80,9 @@ func newTestTeamRoleSource(t *testing.T, core *testTeamRoleCore) (*sidecarTeamCo
 	t.Helper()
 	server := newTeamTestServer()
 	teamTestServeTeam(server)
-	core.testTeamAccessCore = &testTeamAccessCore{testTeamCore: &testTeamCore{signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
+	// a read for a member goes only where the core says that the sign-in's network is its own
+	core.testTeamAccessCore = &testTeamAccessCore{testTeamCore: &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true,
+		signedKnown: true, roles: map[sidecar.Id]string{teamTestSidecarId(t, teamTestMemberId): "owner"}}}
 	team, api, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
 	return &sidecarTeamCoreSource{api: api, team: team, settings: defaultSidecarTeamSourceSettings()}, server
 }

@@ -107,6 +107,10 @@ func (self *sidecarSetUpDaemonHost) startNetwork(ctx context.Context, keySha256 
 	if len(keySha256) == 0 || err != nil && !errors.Is(err, sidecar.ErrSidecarNetworkStarted) {
 		self.endSession()
 	}
+	if err == nil {
+		// GetNetworkStart is as of the last status, and a page that is opened again now goes on with this start
+		_ = self.remote.refresh(sidecarQuiet(ctx))
+	}
 	return err
 }
 

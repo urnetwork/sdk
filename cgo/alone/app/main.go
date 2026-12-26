@@ -93,6 +93,10 @@ type app struct {
 	followLock sync.Mutex
 	asks       map[int64]chan bool
 	lastAskId  int64
+	ended      teamEnd
+	// the account's plan (buy.go), and the device that it was opened on
+	balance   *sdk.SubscriptionBalanceViewController
+	balanceOf sdk.Device
 }
 
 func main() {
@@ -116,7 +120,7 @@ func main() {
 		}
 		start = testing
 	}
-	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan bool{}}
+	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan bool{}, ended: make(teamEnd, 1)}
 	if err := app.open(); err != nil {
 		fmt.Fprintln(os.Stderr, "start:", err)
 		os.Exit(2)
@@ -265,8 +269,24 @@ func (self *app) do(request *Request) (any, error) {
 		return self.isTaken(request.Args)
 	case "delete_account":
 		return self.deleteAccount()
+	case "team_ended":
+		return self.ended.take()
+	case "create_api_key":
+		return self.createApiKey(request.Args)
+	case "api_keys":
+		return self.apiKeys()
+	case "delete_api_key":
+		return self.deleteApiKey(request.Args)
 	case "beta":
 		return self.beta(request.Name)
+	case "buy_pro":
+		return self.buyPro()
+	case "report_purchase":
+		return self.reportPurchase(request.Args)
+	case "plan":
+		return self.shownPlan(request)
+	case "manage_plan":
+		return self.managePlan()
 	case "leave":
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)
@@ -380,6 +400,18 @@ func (self *app) openView(request *Request) (any, error) {
 			plan.SetBuild(self.start.distribution, self.start.testChannel)
 			plan.SetGuest(sdk.SidecarComputeGuestNo)
 		}
+		if plans, ok := out[0].Interface().(*sdk.SidecarComputePlansViewController); ok {
+			// android PlansViewModel.kt, apple ComputePlansController.swift, windows and linux Plans.cpp
+			plans.SetBuild(self.start.distribution, self.start.testChannel)
+			plans.SetGuest(sdk.SidecarComputeGuestNo)
+			if err := self.keepPlans(plans); err != nil {
+				return nil, err
+			}
+		}
+		if compute, ok := out[0].Interface().(*sdk.SidecarComputeViewController); ok {
+			// android BalanceViewModel.kt, apple ComputeBalanceController.swift, windows BalanceScreen.cpp, linux ComputeScreen.cpp
+			compute.SetBuild(self.start.distribution, self.start.testChannel)
+		}
 		if begin := out[0].MethodByName("Start"); begin.IsValid() && begin.Type().NumIn() == 0 {
 			begin.Call(nil)
 		}
@@ -447,6 +479,8 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 		case wants == reflect.TypeFor[sdk.SidecarMailFileCallback]():
 			saved = make(fileCallback, 1)
 			in = append(in, reflect.ValueOf(saved))
+		case wants == reflect.TypeFor[sdk.SidecarTeamLeftListener](), wants == reflect.TypeFor[sdk.SidecarTeamDeletedListener]():
+			in = append(in, reflect.ValueOf(self.ended))
 		case device != nil && wants.Kind() != reflect.String && reflect.TypeOf(device).AssignableTo(wants):
 			in = append(in, reflect.ValueOf(device))
 		default:

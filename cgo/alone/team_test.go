@@ -6,9 +6,14 @@ package alone
 // sign what waits. Each person has one app and no other device.
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"testing"
 )
 
 // The person makes their network a Team on the app's own page and pays on the page that it opens. The network is new: one whose
@@ -16,11 +21,26 @@ import (
 func (self *App) BuyTeam() {
 	self.t.Helper()
 	if self.ur != nil {
-		// it names a page of ours, which isn't ur
-		self.t.Fatalf("ur makes no Team itself: %s", self.Ur("admin", "team", "create"))
+		if shown := self.UrAsPerson([]typed{urNo}, "admin", "team", "create", "--seats=3"); !strings.Contains(shown, "nothing changed") {
+			self.t.Fatalf("ur makes a Team without the yes: %s", shown)
+		}
+		shown := self.UrAsPerson([]typed{urYes, {prompt: "the payment page", does: func(shown string) bool {
+			if !strings.Contains(shown, "Waiting for the payment.") {
+				return false
+			}
+			self.world.payTeam(self.t, self.NetworkId)
+			return true
+		}}}, "admin", "team", "create", "--seats=3")
+		if !strings.Contains(shown, "Paid. The Team plan is on.") {
+			self.t.Fatalf("ur doesn't see that the Team is paid: %s", shown)
+		}
+		return
 	}
 	page := self.Open("SidecarTeamPlan")
 	defer page.Close()
+	if self.Name == "ios" {
+		self.answerStore(page)
+	}
 	offer := page.Await("the plan's price and button", func(page Snapshot) bool {
 		return page.Text("read.state") == "content" && (page.Text("button.state") == "ready" || page.Text("button.reason") != "")
 	})
@@ -29,6 +49,10 @@ func (self *App) BuyTeam() {
 	}
 	if len(offer.List("terms")) == 0 || len(offer.List("notes")) == 0 {
 		self.t.Errorf("%s doesn't say what a Team costs and what changes: %s", self.Name, offer)
+	}
+	if self.Name == "ios" {
+		self.buyInStore(page)
+		return
 	}
 	page.Act("Proceed", offer.Text("button.offer_id"))
 	opens := page.Await("the payment page", func(page Snapshot) bool {
@@ -51,29 +75,71 @@ func (self *App) BuyTeam() {
 	}
 }
 
+// What the app asks the App Store or the person, once it asks it.
+func (self *App) takeHandoff(page *View, kind string) (handoff Snapshot) {
+	self.t.Helper()
+	page.Await("the app to go on with "+kind, func(page Snapshot) bool {
+		handoff = page.Row("handoffs", "kind", kind)
+		return handoff != nil
+	})
+	var taken bool
+	if page.Read("TakeHandoff", &taken, handoff.Number("handoff_id")); !taken {
+		self.t.Fatalf("%s doesn't take %s", self.Name, kind)
+	}
+	return handoff
+}
+
+// The App Store tells the app what the Team costs there.
+func (self *App) answerStore(page *View) {
+	self.t.Helper()
+	asked := self.takeHandoff(page, "read_store").Number("handoff_id")
+	for _, productId := range []string{"team.seats3.monthly", "team.seats3.yearly"} {
+		page.Act("StoreProduct", asked, productId, askWorld[string](self.t, self.world, "/app-store/price", url.Values{"product_id": {productId}}))
+	}
+	page.Act("HandoffDone", asked, "read_store", "done")
+}
+
+// The person closes the App Store's sheet, which buys nothing, and then buys there.
+func (self *App) buyInStore(page *View) {
+	self.t.Helper()
+	proceed := func() Snapshot {
+		self.t.Helper()
+		offer := page.Await("the button", func(page Snapshot) bool {
+			return page.Text("button.state") == "ready" && page.Text("button.act") == "buy_plan"
+		})
+		page.Act("Proceed", offer.Text("button.offer_id"))
+		return self.takeHandoff(page, "buy_in_store")
+	}
+	page.Act("HandoffDone", proceed().Number("handoff_id"), "buy_in_store", "cancelled")
+	page.Await("that nothing was paid", func(page Snapshot) bool { return page.Text("purchase.state_id") == "not_paid" && !page.Bool("plan_on") })
+
+	sheet := proceed()
+	if sheet.Text("account_id") != self.NetworkId {
+		self.t.Fatalf("%s buys for %s, not for %s", self.Name, sheet.Text("account_id"), self.NetworkId)
+	}
+	productId := sheet.Text("product_id")
+	bought := askWorld[map[string]string](self.t, self.world, "/app-store/buy", url.Values{"product_id": {productId}, "account_id": {self.NetworkId}})
+	proof, err := json.Marshal(map[string]string{"product_id": productId, "signed_transaction": bought["signed_transaction"]})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	page.Act("ReportPurchase", "app_store", bought["transaction_id"], productId, string(proof))
+	page.Act("HandoffDone", sheet.Number("handoff_id"), "buy_in_store", "done")
+	// the purchase is finished in the store only once our server has it
+	finish := self.takeHandoff(page, "finish")
+	if finish.Text("proof_id") != bought["transaction_id"] {
+		self.t.Fatalf("%s finishes another purchase: %s", self.Name, finish)
+	}
+	page.Act("HandoffDone", finish.Number("handoff_id"), "finish", "done")
+	page.Await("that the Team is on", func(page Snapshot) bool { return page.Text("purchase.state_id") == "done" || page.Bool("plan_on") })
+}
+
 // The person's new account becomes a Team with this device as its first. In the apps that sell none
 // (TestJourneyMakesATeam says which), they do it on our site before the set-up.
 func (self *App) StartTeam() (words []string) {
 	self.t.Helper()
 	self.SignUp()
-	if self.ur == nil && self.Name != "ios" {
-		self.BuyTeam()
-	} else {
-		made, checkout := struct {
-			ByJwt string `json:"by_jwt"`
-		}{}, struct {
-			Url string `json:"checkout_url"`
-		}{}
-		self.site("/network/team-create", self.siteSignIn(), map[string]any{}, &made)
-		self.site("/network/team-checkout", made.ByJwt, map[string]any{"term": "month", "seats": 3}, &checkout)
-		if checkout.Url == "" {
-			self.t.Fatal("our site opens no payment page")
-		}
-		self.world.payTeam(self.t, self.NetworkId)
-		if self.ur != nil {
-			self.ur.credential = made.ByJwt
-		}
-	}
+	self.BuyTeam()
 	words = self.SetUp()
 	self.AddApprovalKey()
 	return words
@@ -136,20 +202,41 @@ func (self *App) Invite(address string, role string) (invitation string) {
 	return invitation
 }
 
+func (self *App) join(invitation string) (page *View, joined Snapshot) {
+	self.t.Helper()
+	page = self.Open("SidecarTeamJoin")
+	page.Act("SetInvite", invitation)
+	page.Await("that the person can join", func(page Snapshot) bool { return page.Bool("can_join") })
+	page.Act("Join", invitation)
+	return page, page.Await("that they joined", func(page Snapshot) bool { return slices.Contains([]string{"done", "failed"}, page.Text("state_id")) })
+}
+
+// An invitation that is somebody else's lets this person in nowhere.
+func (self *App) JoinInVain(invitation string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown, err := self.UrTrySigningIn(nil, "login", "--invite="+invitation); err == nil {
+			self.t.Fatalf("ur joins with an invitation for another address: %s", shown)
+		}
+		return
+	}
+	page, joined := self.join(invitation)
+	defer page.Close()
+	if joined.Text("state_id") != "failed" {
+		self.t.Fatalf("%s joins with an invitation for another address: %s", self.Name, joined)
+	}
+}
+
 // The invited person joins with their own account, and their device asks to be let in.
 func (self *App) Join(invitation string, team *App) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.ur.credential = ""
+		self.ur.network = ""
 		self.UrSigningIn(nil, "login", "--invite="+invitation)
 		self.NetworkId = team.NetworkId
 		return
 	}
-	page := self.Open("SidecarTeamJoin")
-	page.Act("SetInvite", invitation)
-	page.Await("that the person can join", func(page Snapshot) bool { return page.Bool("can_join") })
-	page.Act("Join", invitation)
-	joined := page.Await("that they joined", func(page Snapshot) bool { return slices.Contains([]string{"done", "failed"}, page.Text("state_id")) })
+	page, joined := self.join(invitation)
 	if joined.Text("state_id") != "done" {
 		self.t.Fatalf("%s doesn't join: %s", self.Name, joined)
 	}
@@ -301,6 +388,29 @@ func (self *App) openPerson(page *View, key string, member *App) {
 		return
 	}
 	page.Act("OpenPerson", key)
+}
+
+// The person reads what removing member does, and says no.
+func (self *App) KeepPerson(member *App) {
+	self.t.Helper()
+	key := self.awaitPerson(member.Address, member.Address, func(row Snapshot) bool { return row.Text("key") != "" }).Text("key")
+	if self.ur != nil {
+		person := self.Person
+		self.Person = func(ask Ask) bool { return ask.Kind != "consent" }
+		defer func() { self.Person = person }()
+		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "members", "remove", key); err == nil {
+			self.t.Fatalf("ur removes a person without the yes: %s", shown)
+		}
+		return
+	}
+	page := self.Open("TeamPeople")
+	defer page.Close()
+	self.openPerson(page, key, member)
+	page.Await("the person's page", func(page Snapshot) bool { return page.Text("person.row.key") == key })
+	page.Act("OpenRemoval", key)
+	plan := page.Await("what it does", func(page Snapshot) bool { return page.Text("removal.state_id") == "confirm" })
+	page.Act("CancelRemoval", plan.Number("removal.id"))
+	page.Await("that the question is gone", func(page Snapshot) bool { return page.Text("removal.state_id") != "confirm" })
 }
 
 // The person removes member from the Team, and answers what ended it, "" where it was done.
@@ -527,11 +637,7 @@ func (self *App) SignInTo(team *App, member *App) {
 	self.t.Helper()
 	if self.ur != nil {
 		self.NetworkId, self.Address, self.password = team.NetworkId, member.Address, member.password
-		opened := struct {
-			ByJwt string `json:"by_jwt"`
-		}{}
-		self.site("/auth/network-switch", self.siteSignIn(), map[string]any{"network_id": team.NetworkId}, &opened)
-		self.connectUr(opened.ByJwt)
+		self.connectUr(team.NetworkId)
 		return
 	}
 	self.SignIn(member)
@@ -548,4 +654,76 @@ func (self *App) SignInTo(team *App, member *App) {
 	page.Close()
 	self.EnterNetwork(opened.Text("switching.by_jwt"))
 	self.NetworkId = team.NetworkId
+}
+
+// Leaves the Team, or answers why it can't be left. With a no the person only reads the question.
+func (self *App) LeaveTeam(team string, answer bool) (refused string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if !answer {
+			shown, _ := self.ur.enter(self.t.Context(), []typed{urNo}, "team", "leave", team)
+			if !strings.Contains(shown, "you are still in the Team") {
+				self.t.Fatalf("ur doesn't take a no to leaving the Team: %s", shown)
+			}
+			return ""
+		}
+		// its question comes before the page's
+		if shown, err := self.ur.enter(self.t.Context(), []typed{urYes, self.signingIn("team")}, "team", "leave", team, "--device"); err != nil {
+			return shown
+		}
+		return ""
+	}
+	page := self.Open("TeamLeave")
+	defer page.Close()
+	asks := page.Await("the question", func(page Snapshot) bool { return slices.Contains([]string{"confirm", "failed"}, page.Text("state_id")) })
+	if !asks.Bool("can_confirm") {
+		return asks.Text("error_id")
+	}
+	if asks.Text("network_name") != team {
+		self.t.Errorf("%s asks about another Team than %s: %s", self.Name, team, asks)
+	}
+	if !answer {
+		return ""
+	}
+	page.Act("Confirm", asks.at("id"))
+	end := page.Await("that the person left", func(page Snapshot) bool {
+		return slices.Contains([]string{"done", "failed", "unknown"}, page.Text("state_id"))
+	})
+	if end.Text("state_id") != "done" {
+		return end.Text("state_id") + ": " + end.Text("error_id")
+	}
+	self.awaitTeamEnd()
+	return ""
+}
+
+// The person whose Team, the network left, is over for them signs in again, and is in a network of their own.
+func (self *App) ComeHome(left string) {
+	self.t.Helper()
+	credential := self.siteSignIn()
+	if self.NetworkId = networkOf(self.t, credential); self.NetworkId == "" || self.NetworkId == left {
+		self.t.Fatalf("%s is still in the Team that is over for them", self.Address)
+	}
+	if self.ur != nil {
+		self.ur.network = self.NetworkId
+		return
+	}
+	self.must(&request{Op: "signed_out"})
+	self.must(&request{Op: "sign_in", Args: []any{map[string]string{"address": self.Address, "password": self.password}}})
+}
+
+// The network that a sign-in is for, by its own claim.
+func networkOf(t *testing.T, credential string) string {
+	t.Helper()
+	parts := strings.Split(credential, ".")
+	if len(parts) != 3 {
+		t.Fatal("the sign-in is no signed claim")
+	}
+	claim := struct {
+		NetworkId string `json:"network_id"`
+	}{}
+	claims, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err := errors.Join(err, json.Unmarshal(claims, &claim)); err != nil {
+		t.Fatal(err)
+	}
+	return claim.NetworkId
 }
