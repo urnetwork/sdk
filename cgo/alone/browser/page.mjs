@@ -254,6 +254,7 @@ async function enter(credential) {
 }
 
 const views = new Map();
+const screens = [];
 let away = null;
 const operations = {
   answer: ({view, yes = false}) => {
@@ -313,7 +314,9 @@ const operations = {
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
     const {view} = await request("view_open", {controller, args: named(controllers[controller].params, given, name)});
     views.set(view.id, controller);
-    return view.id;
+    // the Worker names a screen by a text of its own, the journeys by a number
+    screens.push(view.id);
+    return screens.length;
   },
   read: async ({view}) => accountViews.has(view) ? account.read(view) : (await request("view_read", {view})).view.snapshot,
   act: async ({on, view, name, args = []}) => {
@@ -498,6 +501,7 @@ account = await accountPages({context, page, parts, config, pageOrigin, signIn, 
 await open();
 for await (const line of createInterface({input: process.stdin})) {
   const request = JSON.parse(line);
+  request.view = screens[request.view - 1] ?? request.view;
   const done = run(request).then((value) => say({id: request.id, value: value ?? null}), (error) => say({id: request.id, error: error.message}));
   if (request.op === "quit") {
     await done;
