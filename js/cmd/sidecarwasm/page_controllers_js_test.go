@@ -516,8 +516,16 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 				args[param.name] = values[param.kind]
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
+			if opener.frameOnly {
+				if opener.open(t.Context(), owner, args) != nil {
+					t.Fatalf("%s opened for ur.io's page", name)
+				}
+				owner.Close()
+				owner = sdk.NewSidecarOfPageFrame(t.Context(), nil)
+			}
 			calls := opener.open(t.Context(), owner, args)
-			if calls == nil && text == "" {
+			// a file's editor needs a file system, which this owner has none of
+			if calls == nil && (text == "" || name == "fileEditor") {
 				owner.Close()
 				continue
 			}
@@ -549,7 +557,10 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
-			connect.AssertEqual(t, len(frame), 0)
+			// all of a frame_only one's are the frame's
+			if !opener.frameOnly {
+				connect.AssertEqual(t, len(frame), 0)
+			}
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])

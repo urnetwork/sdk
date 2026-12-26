@@ -1101,7 +1101,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenFileEditorViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -1611,7 +1613,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenLoginSheetViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
@@ -3107,7 +3111,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPrivacyViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },

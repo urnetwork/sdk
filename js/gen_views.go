@@ -162,6 +162,8 @@ type viewController struct {
 	// it opens on the enrollment alone
 	beforeAdmission bool
 	afterDeletion   bool
+	// its opener may answer nil
+	mayDecline bool
 }
 
 // The sdk's declarations on the page Worker's leg.
@@ -363,6 +365,13 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 	if open.Type.Results.NumFields() != 1 {
 		return nil, fmt.Errorf("%s: %s does not answer a controller alone", name, opener)
 	}
+	ast.Inspect(open.Body, func(node ast.Node) bool {
+		if answer, ok := node.(*ast.ReturnStmt); ok && len(answer.Results) == 1 {
+			none, isName := answer.Results[0].(*ast.Ident)
+			controller.mayDecline = controller.mayDecline || isName && none.Name == "nil"
+		}
+		return true
+	})
 	typed := typeName(open.Type.Results.List[0].Type)
 	if listen := self.method(typed, "AddListener"); listen != nil && listen.Type.Params.NumFields() == 1 {
 		controller.changed = self.listeners[typeName(listen.Type.Params.List[0].Type)]
@@ -634,9 +643,9 @@ type %sListener func()
 		if controller.afterDeletion {
 			opens += "afterDeletion: true,\n"
 		}
-		// one that names what it is of may be asked for nothing
+		// one that names what it is of may be asked for nothing, and another may have nothing to open over yet
 		declined := ""
-		if 0 < len(controller.Params) {
+		if 0 < len(controller.Params) || controller.mayDecline {
 			declined = "if controller == nil {\nreturn nil\n}"
 		}
 		all := maps.Clone(controller.Actions)
