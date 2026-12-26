@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+
+	"github.com/urnetwork/sdk"
 )
 
 // More than the acts and the reads of the open screens ask at once.
@@ -41,6 +43,25 @@ type pageNetworkAsk struct {
 
 type pageNetworkAskChange struct {
 	NetworkAsk *pageNetworkAsk `json:"network_ask"`
+}
+
+// The requests that a controller of the key origin's own sheets may have ur.io's page make. That page sees all of a
+// request and of its answer, and could answer anything itself, so neither may hold or decide on what such a sheet keeps
+// from it. None is needed so far: a name comes in here with the reason that it holds nothing of a secret.
+var pageFrameNetworkNames = map[string]string{}
+
+var errPageNetworkFramed = errors.New("a sheet of the key origin's asks ur.io's page for nothing")
+
+// The page's network as those controllers have it.
+type pageFrameNetworkAsks struct {
+	asks sdk.SidecarPageNetwork
+}
+
+func (self *pageFrameNetworkAsks) Ask(ctx context.Context, name string, body []byte) (int, []byte, error) {
+	if pageFrameNetworkNames[name] == "" {
+		return 0, nil, errPageNetworkFramed
+	}
+	return self.asks.Ask(ctx, name, body)
 }
 
 type pageNetworkAnswer struct {

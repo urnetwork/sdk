@@ -517,6 +517,13 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 				args[param.name] = values[param.kind]
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
+			if opener.frameOnly {
+				if opener.open(t.Context(), owner, args) != nil {
+					t.Fatalf("%s opens for ur.io's page", name)
+				}
+				owner.Close()
+				owner = sdk.NewSidecarOfPageFrame(t.Context(), nil)
+			}
 			calls := opener.open(t.Context(), owner, args)
 			if name == "fileEditor" {
 				if calls != nil {
@@ -556,9 +563,11 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		"update":         {nil, {"refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
 	}
-	late := map[string][]string{
-		"calendars":  {"enter"},
-		"fileLinks":  {"getMadeLink", "openLink"},
+	// what else the frame's sheets alone ask of a controller that the page has open
+	framed := map[string][]string{
+		"calendars": {"enter"},
+		"fileLinks": {"getMadeLink", "openLink"},
+		// what the person types for an agent
 		"humanInput": {"decline", "enter"},
 		// an invite's code (decision 1434)
 		"networkShares": {"inviteCode", "look"},
@@ -569,7 +578,12 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
-			connect.AssertEqual(t, frame, late[name])
+			if opener.frameOnly {
+				// the key origin's own, of which the page has nothing
+				connect.AssertEqual(t, len(opener.actions), 0)
+				continue
+			}
+			connect.AssertEqual(t, frame, slices.Sorted(slices.Values(framed[name])))
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])
