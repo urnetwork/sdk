@@ -25,7 +25,7 @@ type sidecarControlMailUncheckedParams struct {
 
 type sidecarControlMailUncheckedAnswerParams struct {
 	sidecarControlMailScope
-	SidecarId sidecar.Id                  `json:"sidecar_id"`
+	SidecarId sidecar.Id                  `json:"removed_sidecar_id"`
 	Review    string                      `json:"review"`
 	Answer    sidecar.MailUncheckedAnswer `json:"answer"`
 }
