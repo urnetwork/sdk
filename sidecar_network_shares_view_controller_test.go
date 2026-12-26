@@ -477,6 +477,9 @@ func TestSidecarNetworkShareActs(t *testing.T) {
 		{taken, SidecarNetworkShareStateReady, "", SidecarNetworkSharesBlockedDevice, []string{}},
 		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedNotAdmin, []string{}},
 		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedPlan, []string{SidecarNetworkShareActWithdraw}},
+		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActWithdraw}},
+		{given, SidecarNetworkShareStatePaused, SidecarNetworkShareReasonOwnStorage, SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActEnd}},
+		{taken, SidecarNetworkShareStateReady, "", SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActEnd}},
 	} {
 		share := testNetworkShare(check.sideId, "a", check.stateId)
 		share.ReasonId = check.reasonId
