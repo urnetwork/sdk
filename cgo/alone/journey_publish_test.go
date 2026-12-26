@@ -2,13 +2,44 @@
 
 package alone
 
-// journey_publish_test.go -- journey F: a public name for a port, and who may come. Rows bridge-sign-in (BR5, NET-4) and
-// connected-apps (A5) of plan/w8/EVERY-APP.md.
+// journey_publish_test.go -- journey F: a public name for a port, and who may come. Rows bridge-publish
+// (BR2, BR3), bridge-sign-in (BR5, NET-4) and connected-apps (A5) of plan/w8/EVERY-APP.md.
 
 import (
 	"strings"
 	"testing"
 )
+
+// A port of the person's computer gets an address that everybody can open, from whichever app they have. A port where nothing
+// answers gets none, nor does a name that is given already. The name ends as the computer starts anew, and is given again.
+func TestJourneyGivesAPortAName(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Pro)
+		app.SetUp()
+		app.AddApprovalKey()
+		computer := app.computerOfTheirs()
+		stranger := app.Beside(app.colleague())
+		port, other := computer.StartServer(), computer.StartServer()
+
+		if reason := app.RefusesName(computer, 1, "nothing"); reason == "" || app.ur == nil && reason != "port_closed" {
+			t.Fatalf("%s publishes a port where nothing answers, or says %q", app.Name, reason)
+		}
+		address := app.PublishPort(computer, port, "garden", "public")
+		if seen := stranger.visit(address, "none"); seen.Status != 200 || seen.Body != "the person's page" {
+			t.Fatalf("a stranger opens %s and sees %+v", address, seen)
+		}
+		if reason := app.RefusesName(computer, other, "garden"); reason == "" || app.ur == nil && reason != "taken" {
+			t.Errorf("%s gives a name twice, or says %q", app.Name, reason)
+		}
+
+		computer.Restart()
+		computer.AwaitOnline()
+		app.Until("closing the name with its computer's restart", func() bool { return stranger.visit(address, "none").Status != 200 })
+		app.PublishAgain(computer, port, "garden", address)
+		app.Until("opening the name again", func() bool { return stranger.visit(address, "none").Status == 200 })
+	})
+}
 
 // A name is up only after the person's yes. Whoever they invite signs in and gets in, somebody else with an account of ours
 // doesn't, and nobody does once the name is stopped.

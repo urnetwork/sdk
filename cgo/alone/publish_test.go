@@ -96,6 +96,65 @@ func (self *App) askForName(names *View, port int, name string, audience string)
 	return host
 }
 
+// Why the sheet offers no Publish for port and name, "" where it does.
+func (self *App) RefusesName(computer *App, port int, name string) (reason string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown, err := self.ur.enter(self.t.Context(), nil, "bridge", "public-tls", name+":127.0.0.1:"+strconv.Itoa(port), "--audience=public", "--expires=1h"); err != nil {
+			return shown
+		}
+		return ""
+	}
+	names := self.openNames(computer)
+	defer names.Close()
+	names.Act("OpenForm", 0)
+	names.Await("the sheet", func(page Snapshot) bool { return page.at("form") != nil })
+	names.Act("SetPort", strconv.Itoa(port))
+	names.Act("SetName", name)
+	names.Act("SetChoice", "public", nameHour)
+	form := names.Await("whether it can be published", func(page Snapshot) bool {
+		return page.Text("form.port_text") == strconv.Itoa(port) && page.Text("form.name") == name && !page.Bool("form.reading") &&
+			(page.Bool("form.can_publish") || page.Text("form.port_error_id")+page.Text("form.name_error_id") != "")
+	})
+	names.Act("CloseForm")
+	return form.Text("form.port_error_id") + form.Text("form.name_error_id")
+}
+
+// Publishes again what ended as its computer started anew, from the row that it left.
+func (self *App) PublishAgain(computer *App, port int, name string, address string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.Ur("bridge", "public-tls", "--status"); !strings.Contains(shown, "no publishes") {
+			self.t.Fatalf("ur still publishes after its restart: %s", shown)
+		}
+		if again := self.PublishPort(computer, port, name, "public"); again != address {
+			self.t.Fatalf("ur publishes %s again as %s", address, again)
+		}
+		return
+	}
+	names := self.openNames(computer)
+	defer names.Close()
+	host := strings.TrimPrefix(address, "https://")
+	ended := names.Await("that the name ended", func(page Snapshot) bool {
+		row := page.Row("names", "host", host)
+		return row != nil && row.Text("state_id") == "ended" && row.Bool("can_again")
+	}).Row("names", "host", host)
+	if ended.Text("ended_id") != "restarted" {
+		self.t.Errorf("%s says that the name ended by %q", self.Name, ended.Text("ended_id"))
+	}
+	names.Act("OpenAgain", ended.Text("key"))
+	form := names.Await("the sheet as it was", func(page Snapshot) bool { return page.Bool("form.can_publish") })
+	if form.Text("form.host") != host || form.Text("form.port_text") != strconv.Itoa(port) || form.Text("form.audience_id") != "public" {
+		self.t.Errorf("%s fills the sheet with something else: %s", self.Name, form)
+	}
+	names.Act("Publish", form.Text("form.digest"))
+	self.Approve("publish", host)
+	names.Await("that the name is open again", func(page Snapshot) bool {
+		row := page.Row("names", "host", host)
+		return row != nil && row.Text("state_id") == "open"
+	})
+}
+
 // Asks for a name and says no to it: the name never opens.
 func (self *App) PublishInVain(computer *App, port int, name string, audience string) {
 	self.t.Helper()
