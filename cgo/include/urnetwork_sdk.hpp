@@ -9031,6 +9031,8 @@ struct DeviceLocalMemoryUsage {
 	int64_t FlowLedgerBudgetByteCount{};
 	int64_t FlowLedgerCountedByteCount{};
 	int64_t DialLedgerResponseBodyOverflowByteCount{};
+	int64_t NatFlowBudgetByteCount{};
+	int64_t NatFlowUsedByteCount{};
 	int64_t TransferRootReservedByteCount{};
 	int64_t TransferRootReleasedByteCount{};
 	int64_t ClientTransferBudgetByteCount{};
@@ -32962,6 +32964,8 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const DeviceLocalMemoryUsag
 	j["FlowLedgerBudgetByteCount"] = v.FlowLedgerBudgetByteCount;
 	j["FlowLedgerCountedByteCount"] = v.FlowLedgerCountedByteCount;
 	j["DialLedgerResponseBodyOverflowByteCount"] = v.DialLedgerResponseBodyOverflowByteCount;
+	j["NatFlowBudgetByteCount"] = v.NatFlowBudgetByteCount;
+	j["NatFlowUsedByteCount"] = v.NatFlowUsedByteCount;
 	j["TransferRootReservedByteCount"] = v.TransferRootReservedByteCount;
 	j["TransferRootReleasedByteCount"] = v.TransferRootReleasedByteCount;
 	j["ClientTransferBudgetByteCount"] = v.ClientTransferBudgetByteCount;
@@ -33137,6 +33141,12 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, DeviceLocalMemoryUs
 	}
 	if (auto it = j.find("DialLedgerResponseBodyOverflowByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.DialLedgerResponseBodyOverflowByteCount);
+	}
+	if (auto it = j.find("NatFlowBudgetByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NatFlowBudgetByteCount);
+	}
+	if (auto it = j.find("NatFlowUsedByteCount"); it != j.end() && !it->is_null()) {
+		it->get_to(v.NatFlowUsedByteCount);
 	}
 	if (auto it = j.find("TransferRootReservedByteCount"); it != j.end() && !it->is_null()) {
 		it->get_to(v.TransferRootReservedByteCount);
