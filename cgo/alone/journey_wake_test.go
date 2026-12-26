@@ -39,8 +39,15 @@ func TestJourneyHearsOfWhatCameWhileItWasClosed(t *testing.T) {
 		page.pressing("the question", func() { page.Act("Create") }, func(page Snapshot) bool { return taskAt(page, "task") == "waiting" })
 		app.AwaitNoticeWhileClosed("approval")
 		app.Approve("alias_create")
-		page.Act("Create")
-		page.Await("the category", func(page Snapshot) bool { return page.Text("created.address") != "" })
+		made := page.pressingAnswered("the category", func() { page.Act("Create") }, func(page Snapshot) string {
+			if page.Text("created.address") != "" {
+				return "done"
+			}
+			return taskAt(page, "task")
+		})
+		if made.Text("created.address") == "" {
+			t.Fatalf("%s makes no category that %s approved: %s", computer.Name, app.Name, made)
+		}
 
 		app.requireNoWakeOnceSignedOut(computer)
 	})

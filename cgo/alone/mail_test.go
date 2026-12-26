@@ -71,8 +71,27 @@ func (self *View) pressing(what string, press func(), is func(page Snapshot) boo
 	}
 }
 
-// Does act, and where it waits for the person's yes gives it for action and does it once more. begin presses the button, and at
-// reads where that stands: "done", "waiting", or "" for neither yet.
+// Presses the button once more that the person's answer in Approvals was for, as the app tells them to ("After you approve it there,
+// try again."), and again while the page still waits: the answer reaches the act some moments after Approvals took it, and from
+// another device up to half a minute later. A press before that finds the same request and asks for nothing new.
+func (self *View) pressingAnswered(what string, press func(), at func(page Snapshot) string) Snapshot {
+	self.app.t.Helper()
+	for end := time.Now().Add(time.Minute); ; {
+		press()
+		// until the press is taken the page shows the answer of the one before
+		time.Sleep(time.Second)
+		page := self.Await(what, func(page Snapshot) bool { return at(page) != "" })
+		if at(page) != "waiting" {
+			return page
+		}
+		if !time.Now().Before(end) {
+			self.app.t.Fatalf("%s still waits a minute after its person's answer for %s: %s", self.app.Name, what, page)
+		}
+	}
+}
+
+// Does act, which waits for the person's yes: gives it for action and does it once more. begin presses the button, and at reads
+// where that stands: "done", "waiting", or "" for neither yet. The one yes is enough.
 func (self *App) approving(page *View, action string, shows string, begin func(), at func(page Snapshot) string) Snapshot {
 	self.t.Helper()
 	asked := page.pressing("the answer to "+action, begin, func(page Snapshot) bool { return at(page) != "" })
@@ -80,8 +99,12 @@ func (self *App) approving(page *View, action string, shows string, begin func()
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
 	self.Approve(action, shows)
-	begin()
-	return page.Await(action+", once approved", func(page Snapshot) bool { return at(page) == "done" })
+	end := page.pressingAnswered(action+", once approved", begin, at)
+	if at(end) != "done" {
+		self.t.Fatalf("%s doesn't do %s after its person's yes: %s", self.Name, action, end)
+	}
+	self.requireNoRequest(action)
+	return end
 }
 
 // As approving, with the person's no: act, done once more, ends refused.
@@ -92,11 +115,11 @@ func (self *App) refusing(page *View, action string, shows string, begin func(),
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
 	self.Refuse(action, shows)
-	begin()
-	end := page.Await(action+", once refused", func(page Snapshot) bool { return at(page) == "done" || at(page) == "refused" })
+	end := page.pressingAnswered(action+", once refused", begin, at)
 	if at(end) != "refused" {
 		self.t.Fatalf("%s does %s after its person's no: %s", self.Name, action, end)
 	}
+	self.requireNoRequest(action)
 }
 
 // ur's command that needs an approval asks for it where it is typed, after answers: the person's yes is this computer's unlock.
@@ -188,8 +211,8 @@ func (self *App) MakeAddress(name string) string {
 				return "done"
 			}
 		}
-		if page.Text(form+".result") == "waiting" && !page.Bool(form+".creating") {
-			return "waiting"
+		if result := page.Text(form + ".result"); (result == "waiting" || result == "refused") && !page.Bool(form+".creating") {
+			return result
 		}
 		return ""
 	})
