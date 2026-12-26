@@ -2442,8 +2442,98 @@
       }
     ],
     "actions": {
+      "addInvites": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "addRoute": {
+        "params": [
+          {
+            "name": "prefix",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeSave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmSave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openSave": {
+        "params": []
+      },
       "refresh": {
         "params": []
+      },
+      "removeInvite": {
+        "params": [
+          {
+            "name": "email",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRoute": {
+        "params": [
+          {
+            "name": "prefix",
+            "kind": "text"
+          }
+        ]
+      },
+      "revertEdits": {
+        "params": []
+      },
+      "setAudience": {
+        "params": [
+          {
+            "name": "audience_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRouteMode": {
+        "params": [
+          {
+            "name": "prefix",
+            "kind": "text"
+          },
+          {
+            "name": "mode_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSignInOn": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setVisitorsPay": {
+        "params": [
+          {
+            "name": "pay_id",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [

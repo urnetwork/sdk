@@ -56,6 +56,8 @@ type sidecarPageCore struct {
 	framed bool
 	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
 	pageFileShares *sidecar.SidecarPageFileShares
+	// the public names' sign-in, made at its first call
+	tlsSignIn *SidecarTlsSignIn
 	sidecarPageMail
 	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
 	teamNames sidecarTeamPageNames
