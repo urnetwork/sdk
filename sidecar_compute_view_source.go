@@ -19,10 +19,23 @@ import (
 // it.
 type sidecarComputeViewCoreSource struct {
 	*sidecarComputePlansCoreSource
+	// the credits, which the person's own sign-in reads and no device is needed for
+	added *sidecarComputePlansApiSource
 }
 
 func newSidecarComputeViewSource(owner *Sidecar, api *Api) sidecarComputeViewSource {
-	return &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: newSidecarComputePlansCoreSource(owner, api)}
+	self := &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: newSidecarComputePlansCoreSource(owner, api)}
+	if api != nil {
+		self.added = newSidecarComputePlansApiSource(owner.ctx, api)
+	}
+	return self
+}
+
+func (self *sidecarComputeViewCoreSource) credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {
+	if self.added == nil {
+		return nil, errSidecarComputeNoDevice
+	}
+	return self.added.credits(ctx, cursor)
 }
 
 func (self *sidecarComputeViewCoreSource) account(ctx context.Context) (*sidecarComputeAccount, error) {
@@ -30,6 +43,9 @@ func (self *sidecarComputeViewCoreSource) account(ctx context.Context) (*sidecar
 	account, err := sidecarComputeAccountOf(word, err)
 	if err != nil {
 		return nil, err
+	}
+	if self.api != nil {
+		self.api.tellComputeVersion(account.version)
 	}
 	if 0 < len(account.reserves) {
 		// only for their names: without it the amounts still show
@@ -234,4 +250,13 @@ type sidecarComputeViewListening struct {
 
 func (self *sidecarComputeViewListening) OnComputeChanged() {
 	self.changed()
+}
+
+// Hears of what this Sidecar's own acts did to the balance, and starts no reads.
+func sidecarComputeListenMoved(owner *Sidecar, moved func()) Sub {
+	compute := owner.Compute()
+	if compute == nil {
+		return newSub(func() {})
+	}
+	return compute.listenMoved(moved)
 }

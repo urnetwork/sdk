@@ -53,6 +53,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 )
 
@@ -87,6 +88,8 @@ type SidecarCompute struct {
 	closed    bool
 	listeners map[*sidecarComputeListen]struct{}
 	watch     *sidecarComputeWatch
+	// hear that the balance moved, and start no watch
+	movedListeners *connect.CallbackList[func()]
 	// Billing permissions can change without moving the account version.
 	balanceRead       uint64
 	changeEpoch       uint64
@@ -102,6 +105,21 @@ func newSidecarCompute(args *sidecarComputeArgs) *SidecarCompute {
 		settings:  defaultSidecarComputeSettings(),
 		clock:     sidecar.RealClock{},
 		listeners: map[*sidecarComputeListen]struct{}{},
+
+		movedListeners: connect.NewCallbackList[func()](),
+	}
+}
+
+// Hears of an app action that changed the balance, and of what a watch finds moved while a page runs one. It asks for no
+// read of its own, so it can stand for as long as the app does.
+func (self *SidecarCompute) listenMoved(moved func()) Sub {
+	movedId := self.movedListeners.Add(moved)
+	return newSub(func() { self.movedListeners.Remove(movedId) })
+}
+
+func (self *SidecarCompute) tellMoved() {
+	for _, moved := range self.movedListeners.Get() {
+		trace(moved)
 	}
 }
 
@@ -189,15 +207,20 @@ func (self *SidecarCompute) beginChange() func(bool) {
 		self.changeEpoch++
 	}()
 	return func(changed bool) {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		self.changing--
-		if self.watch != nil {
-			self.watch.changed = self.watch.changed || changed
-			select {
-			case self.watch.wake <- struct{}{}:
-			default:
+		func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.changing--
+			if self.watch != nil {
+				self.watch.changed = self.watch.changed || changed
+				select {
+				case self.watch.wake <- struct{}{}:
+				default:
+				}
 			}
+		}()
+		if changed {
+			self.tellMoved()
 		}
 	}
 }
@@ -358,6 +381,9 @@ func (self *SidecarCompute) refresh(watch *sidecarComputeWatch) {
 		}
 		if due || changed || moved {
 			self.tell(watch)
+		}
+		if moved {
+			self.tellMoved()
 		}
 		if interval > 0 && tick == nil && !scheduled && watch.ctx.Err() == nil {
 			tick = self.clock.After(refreshAt.Sub(self.clock.Now()))
