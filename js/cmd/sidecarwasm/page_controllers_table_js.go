@@ -4551,6 +4551,7 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"closeForm", nil},
 			{"forgetName", pageControllerParams{{"key", pageControllerArgText}}},
+			{"newLink", pageControllerParams{{"key", pageControllerArgText}}},
 			{"openAgain", pageControllerParams{{"key", pageControllerArgText}}},
 			{"openForm", pageControllerParams{{"port", pageControllerArgInteger}}},
 			{"publish", pageControllerParams{{"digest", pageControllerArgText}}},
@@ -4578,6 +4579,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseForm()
 					case "forgetName":
 						controller.ForgetName(args.text("key"))
+					case "newLink":
+						controller.NewLink(args.text("key"))
 					case "openAgain":
 						controller.OpenAgain(args.text("key"))
 					case "openForm":

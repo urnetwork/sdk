@@ -132,9 +132,14 @@ type SidecarPublishedName struct {
 	Key string `json:"key"`
 	// the whole name
 	Host string `json:"host"`
-	// what opens it, for Open and Copy alone; "" unless it is open. Show Host
-	Url  string `json:"url"`
-	Port int64  `json:"port"`
+	// what opens it, for Open and Copy alone; "" unless it can be opened. Show Host
+	Url string `json:"url"`
+	// Url is the link for whoever has it, a secret: it is copied as one, and stands
+	// in no text, no log and no label
+	UrlSecret bool `json:"url_secret"`
+	// NewLink makes another one, also where there is none
+	CanNewLink bool  `json:"can_new_link"`
+	Port       int64 `json:"port"`
 	// the program on the port, "" for one that can't be named
 	Service string `json:"service"`
 	// a SidecarBridgeAudience* value
@@ -151,9 +156,10 @@ type SidecarPublishedName struct {
 	CanStop    bool   `json:"can_stop"`
 	CanAgain   bool   `json:"can_again"`
 	CanForget  bool   `json:"can_forget"`
-	// it is being stopped, or taken off the list
+	// it is being stopped or taken off the list, or its link is being made
 	Working bool `json:"working"`
-	// SidecarPublishNameErrorNotReached where that didn't come through, "" for none
+	// SidecarPublishNameErrorNotReached where that, or a new link, didn't come through,
+	// "" for none
 	ErrorId string `json:"error_id"`
 }
 
@@ -435,7 +441,13 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 			shown.ApprovalId = name.ApprovalId.String()
 		}
 	case SidecarPublishNameStateOpen:
-		shown.Url = sidecarPublishNameUrl(name)
+		address := name.Url
+		if name.Audience == SidecarBridgeAudienceLink {
+			address = name.Link
+			shown.CanNewLink = !shown.Working
+		}
+		shown.Url = sidecarPublishNameUrl(name.Host, address)
+		shown.UrlSecret = shown.Url != "" && name.Audience == SidecarBridgeAudienceLink
 	case SidecarPublishNameStateEnded:
 		shown.EndedId = name.Ended
 		if !slices.Contains(sidecarPublishNameEnds, shown.EndedId) {
@@ -447,16 +459,16 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 	return shown
 }
 
-// The address that opens name, "" for one that would open anything but its host.
-func sidecarPublishNameUrl(name *sidecar.TlsName) string {
-	parsed, err := url.Parse(name.Url)
-	if err != nil || name.Host == "" || parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() != name.Host || sidecarViewLine(name.Url) != name.Url {
+// address where it opens host, "" for one that would open anything else.
+func sidecarPublishNameUrl(host string, address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil || host == "" || parsed.Scheme != "https" || parsed.User != nil || parsed.Hostname() != host || sidecarViewLine(address) != address {
 		return ""
 	}
 	if port := parsed.Port(); port != "" && port != "443" {
 		return ""
 	}
-	return name.Url
+	return address
 }
 
 type sidecarPublishNameAnswer struct {
@@ -909,15 +921,46 @@ func (self *SidecarPublishNameViewController) show(name *sidecar.TlsName) {
 	})
 }
 
+func (self *SidecarPublishNameViewController) drop(key string) {
+	self.change(func(state *sidecarPublishNameState) {
+		state.names = slices.DeleteFunc(slices.Clone(state.names), func(held *sidecar.TlsName) bool { return held.Key == key })
+		state.read.empty = len(state.names) == 0
+	})
+}
+
 // Ends a name at once, or takes its request back. It needs no approval.
 func (self *SidecarPublishNameViewController) StopName(key string) {
 	self.do(func() {
 		self.actOn(key, false, func(ctx context.Context, paramsOf func(network string) any) (func(), error) {
-			answer, err := self.act(ctx, sidecar.TlsMethodNameStop, paramsOf)
-			if err != nil {
+			answer := &sidecar.TlsNamePublished{}
+			if err := self.source.ask(ctx, sidecar.TlsMethodNameStop, paramsOf, answer); err != nil {
 				return nil, err
 			}
 			if answer.Problem != "" {
+				return nil, errSidecarPublishNameRefused
+			}
+			if answer.Name == nil {
+				// one that was opened at the terminal, which leaves nothing on the list
+				return func() { self.drop(key) }, nil
+			}
+			return func() { self.show(answer.Name) }, nil
+		})
+	})
+}
+
+// Makes the link of an open name for whoever has it anew. The one before ends at
+// once, for everyone who came by it. It needs no approval.
+func (self *SidecarPublishNameViewController) NewLink(key string) {
+	self.do(func() {
+		if name := self.current().name(key); name == nil || !self.current().nameOf(name).CanNewLink {
+			return
+		}
+		self.actOn(key, false, func(ctx context.Context, paramsOf func(network string) any) (func(), error) {
+			answer, err := self.act(ctx, sidecar.TlsMethodNameLink, paramsOf)
+			if err != nil {
+				return nil, err
+			}
+			if answer.Problem != "" || answer.Name.Key != key {
 				return nil, errSidecarPublishNameRefused
 			}
 			return func() { self.show(answer.Name) }, nil

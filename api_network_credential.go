@@ -413,6 +413,14 @@ func credentialMemberId(byJwt string) (connect.Id, bool) {
 	return memberId, true
 }
 
+// credentialNamesTeam is whether a credential signs in a Team's member, without
+// verifying it: only those have a member_id. False says nothing: a Team's owner
+// may still hold the credential of the time before it was a Team.
+func credentialNamesTeam(byJwt string) bool {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	return ok && claims["member_id"] != nil
+}
+
 // sameNetworkOrUnknown is false only when both credentials name a network and
 // the networks differ
 func sameNetworkOrUnknown(a string, b string) bool {
