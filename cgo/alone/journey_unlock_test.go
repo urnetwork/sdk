@@ -22,7 +22,7 @@ func TestJourneyUnlocksAfterAWhile(t *testing.T) {
 	for _, kind := range appKinds {
 		t.Run("before/"+kind.name, func(sub *testing.T) {
 			app := &App{t: sub, Name: kind.name, world: openWorld(sub), directory: t.TempDir(),
-				program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+				home: newHome(), program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
 			app.start()
 			t.Cleanup(func() { app.t = t; app.end() })
 			app.SignUp()

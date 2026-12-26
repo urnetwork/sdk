@@ -87,9 +87,6 @@ func (self *App) EndLogin(label string, address string) {
 	defer page.Close()
 	login := self.awaitLogin(page)
 	page.Act("ReviewEnd", login.Text("key"))
-	if self.Name == "windows" || self.Name == "linux" {
-		defer self.showUnlock()()
-	}
 	shown := page.Await("what the end will do", func(page Snapshot) bool { return page.Bool("end.can_end") && page.shows(address) })
 	page.Act("EndLogin", login.Text("key"), int64(shown.Number("end.version")))
 	shown = page.Await("the unlock or the end", func(page Snapshot) bool {

@@ -473,10 +473,7 @@ func (self *App) SeePassword(label string) string {
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
-	if self.Name == "windows" || self.Name == "linux" {
-		// the app's daemon has the system ask
-		defer self.showUnlock()()
-	}
+	// on Windows and Linux the app's daemon has the system ask (showUnlocks)
 	page.Act("Reveal", login.Text("key"), "password")
 	shown := page.Await("the unlock", func(page Snapshot) bool {
 		return page.Number("unlock.number") != 0 || page.Number("reveal.number") != 0

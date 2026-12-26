@@ -100,9 +100,11 @@ const keepPasskeys = async () => {
 devtools.on("WebAuthn.credentialAdded", keepPasskeys);
 devtools.on("WebAuthn.credentialAsserted", keepPasskeys);
 
+// fetch, which says why nothing answered.
+const reach = (url, options) => fetch(url, options).catch((error) => { throw new Error(`${new URL(url).pathname}: ${error.message}: ${error.cause?.code ?? ""} ${error.cause?.message ?? ""}`); });
 // As auth/api.js's apiRequest: the site's own calls, with the person's sign-in.
 async function api(path, args, credential) {
-  const response = await fetch(config.api_url + path, {method: "POST", body: JSON.stringify(args),
+  const response = await reach(config.api_url + path, {method: "POST", body: JSON.stringify(args),
     headers: {"Content-Type": "application/json", ...(credential ? {Authorization: "Bearer " + credential} : {})}});
   const text = await response.text();
   const result = text ? JSON.parse(text) : {};

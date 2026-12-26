@@ -30,7 +30,7 @@ func (self *App) Beside(name string) *App {
 	if at < 0 {
 		self.t.Fatalf("no app is called %q", name)
 	}
-	other := &App{t: self.t, Name: name, world: self.world, directory: self.t.TempDir(),
+	other := &App{t: self.t, Name: name, world: self.world, home: self.home, directory: self.t.TempDir(),
 		program: filepath.Join(os.Getenv(programsEnv), appKinds[at].program), Person: func(ask Ask) bool { return true }}
 	other.start()
 	self.t.Cleanup(other.end)
