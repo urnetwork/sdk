@@ -282,3 +282,6 @@ func (self *App) AwaitFeed(text string, never ...string) {
 		return page.shows(text)
 	})
 }
+
+// Something that any agent may do, where the talk only has to go on.
+func evsRepos() []call { return []call{{Name: "evs_repos", Arguments: map[string]any{}}} }
