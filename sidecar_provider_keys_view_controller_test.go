@@ -579,6 +579,35 @@ func TestSidecarProviderKeysSaveAgain(t *testing.T) {
 	})
 }
 
+// A browser asks for the person's passkey: without it nothing is saved, and the terms or the choices show again with why.
+func TestSidecarProviderKeysWithoutThePasskey(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for id, refused := range map[string]error{SidecarSaveNoKey: errSidecarPresenceNoSigner, SidecarSaveNotConfirmed: fmt.Errorf("%w: closed", sidecar.ErrSidecarActPresence)} {
+			source := newTestProviderKeysSource()
+			vc, _ := openTestProviderKeys(ownerCtx, t, source)
+			source.update(func() { source.actErr = refused })
+			vc.Connect(sidecar.ProviderKeyAnthropic)
+			sidecarViewSettle()
+			testProviderKeyProceed(t, vc, SidecarProviderKeyStepTerms)
+			connect.AssertEqual(t, testProviderKeyStep(t, vc, SidecarProviderKeyStepTerms).ErrorId, id)
+
+			source.update(func() { source.actErr = nil })
+			testProviderKeyProceed(t, vc, SidecarProviderKeyStepTerms)
+			testProviderKeySubmit(vc)
+			source.update(func() { source.actErr = refused })
+			testProviderKeyProceed(t, vc, SidecarProviderKeyStepChoices)
+			step := testProviderKeyStep(t, vc, SidecarProviderKeyStepChoices)
+			connect.AssertEqual(t, []any{step.ErrorId, step.ModelCount, step.ChosenCount}, []any{id, 4, 2})
+
+			// the key is still held, so the next try takes no typing
+			source.update(func() { source.actErr = nil })
+			testProviderKeyProceed(t, vc, SidecarProviderKeyStepChoices)
+			testProviderKeyStep(t, vc, "")
+			connect.AssertEqual(t, source.typed[len(source.typed)-1], testProviderKeyTyped)
+		}
+	})
+}
+
 // However the page ends or hides, the typed key is gone; what was chosen stays.
 func TestSidecarProviderKeysLetGoOfTheKey(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

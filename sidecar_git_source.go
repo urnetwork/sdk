@@ -96,6 +96,9 @@ func (self *sidecarGitHostsSource) change(ctx context.Context, method string, co
 	case errors.Is(err, errSidecarViewUnavailable), sidecarGitMissing(err):
 		end.refusalId = SidecarGitRefusedUnavailable
 		return end, nil
+	case sidecarSaveKeyReason(err) != "":
+		end.refusalId = sidecarSaveKeyReason(err)
+		return end, nil
 	case err != nil:
 		return nil, err
 	case reply.Refusal != nil:
@@ -240,7 +243,7 @@ var sidecarGitRefusalIds = []string{
 	SidecarGitRefusedHostChanged, SidecarGitRefusedHostKnown, SidecarGitRefusedHostUnknown, SidecarGitRefusedKeyNotPrivate,
 	SidecarGitRefusedKeyPassphrase, SidecarGitRefusedKeyPublic, SidecarGitRefusedKeyWeak, SidecarGitRefusedMaxCount,
 	SidecarGitRefusedName, SidecarGitRefusedNetwork, SidecarGitRefusedNoKey, SidecarGitRefusedNotEnrolled,
-	SidecarGitRefusedNotFound, SidecarGitRefusedOff, SidecarGitRefusedOwnConnection, SidecarGitRefusedOwnOff,
+	SidecarGitRefusedNotFound, SidecarGitRefusedOff, SidecarGitRefusedOwnConnection, SidecarGitRefusedOwnNever, SidecarGitRefusedOwnOff,
 	SidecarGitRefusedOwnUnneeded, SidecarGitRefusedPolicyUnread, SidecarGitRefusedUnavailable, SidecarGitRefusedUnreachable,
 	SidecarGitRefusedWhichKey, SidecarGitRefusedWrongPassphrase,
 }
@@ -388,6 +391,8 @@ func sidecarGitReadingOf(view *sidecar.GitHostSetupView) *sidecarGitReading {
 		switch {
 		case host == nil:
 			row.BlockedId = SidecarGitRefusedHostUnknown
+		case host.NeedsOwnConnection && sidecarGitOwnNever:
+			row.BlockedId = SidecarGitRefusedOwnNever
 		case host.NeedsOwnConnection && !host.OwnConnection:
 			row.BlockedId = SidecarGitRefusedOwnConnection
 		case key == nil:

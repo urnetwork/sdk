@@ -88,7 +88,8 @@ const (
 
 // Why something was refused (SidecarGitSnapshot.RefusalId and OffId), or a
 // repository doesn't open (SidecarGitRepository.BlockedId): the core's codes, and
-// the last two of the page's own.
+// the last two of the page's own. On ur.io RefusalId is SidecarSaveNoKey or
+// SidecarSaveNotConfirmed too, where the passkey didn't confirm it.
 const (
 	SidecarGitRefusedNone            = ""
 	SidecarGitRefusedAddress         = "address"
@@ -117,6 +118,9 @@ const (
 	SidecarGitRefusedUnreachable     = "unreachable"
 	SidecarGitRefusedWhichKey        = "which_key"
 	SidecarGitRefusedWrongPassphrase = "key_wrong_passphrase"
+	// only a connection of the device's own reaches the host's port, and ur.io's page
+	// can have none: an app has to be used
+	SidecarGitRefusedOwnNever = "own_connection_never"
 	// the key's copy for this device comes from another one of the person's
 	SidecarGitRefusedKeyWaiting = "key_waiting"
 	// anything else, a newer daemon's reason among it
@@ -256,8 +260,8 @@ type SidecarGitSnapshot struct {
 	// why no agent can use a host outside URnetwork here now, a
 	// SidecarGitRefused* value; "" where it can. The rest still shows
 	OffId string `json:"off_id"`
-	// false on a device that can't use a key, as ur.io's page, which shows
-	// everything and offers no change
+	// false on a device that can't use a key, which shows everything and offers no
+	// change
 	CanChange bool `json:"can_change"`
 	// nil until the person set it. Suggested then fills in the form, and is nil
 	// where there is nothing to offer, as in a team

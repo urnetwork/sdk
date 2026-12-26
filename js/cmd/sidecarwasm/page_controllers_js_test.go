@@ -28,6 +28,8 @@ type testPageController struct {
 	calls   []string
 	changed func()
 	refuses bool
+	// the bytes of the last take, as they were handed over
+	taken []byte
 }
 
 func (self *testPageController) Start() {
@@ -85,7 +87,10 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	counter := pageControllerOpener{
 		params:  pageControllerParams{{"name", pageControllerArgText}},
 		actions: pageControllerActions{{"add", pageControllerParams{{"version", pageControllerArgInteger}, {"on", pageControllerArgBool}, {"by", pageControllerArgNumber}}}},
-		frame:   pageControllerActions{{"tell", pageControllerParams{{"times", pageControllerArgInteger}}}},
+		frame: pageControllerActions{
+			{"tell", pageControllerParams{{"times", pageControllerArgInteger}}},
+			{"take", pageControllerParams{{"key", pageControllerArgBytes}, {"times", pageControllerArgInteger}}},
+		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			if args.text("name") == "" {
 				return nil
@@ -104,6 +109,11 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 				act: func(action string, args pageControllerArgs) (any, error) {
 					if controller.refuses {
 						return nil, errors.New("withheld")
+					}
+					if action == "take" {
+						controller.taken = args.bytes("key")
+						controller.calls = append(controller.calls, fmt.Sprintf("take %d %s", args.integer("times"), controller.taken))
+						return nil, nil
 					}
 					if action == "tell" {
 						controller.calls = append(controller.calls, fmt.Sprintf("tell %d", args.integer("times")))

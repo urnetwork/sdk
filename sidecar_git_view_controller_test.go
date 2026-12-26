@@ -499,6 +499,13 @@ func TestSidecarGitKeyIsBrought(t *testing.T) {
 			connect.AssertEqual(t, bytes.Equal(brought, make([]byte, len(brought))), true)
 		}
 
+		// an empty passphrase is none, so that a key that has one is refused for the lack of it
+		page.answers(&sidecarGitEnd{refusalId: SidecarGitRefusedKeyPassphrase})
+		page.BringKey("", "laptop", []byte("private"), []byte{})
+		connect.AssertEqual(t, page.settled().RefusalId, SidecarGitRefusedKeyPassphrase)
+		connect.AssertEqual(t, page.source.brought[len(page.source.brought)-1] == nil, true)
+		connect.AssertEqual(t, len(page.calls()), 1)
+
 		// neither nothing nor a file that is no key becomes a new one
 		page.BringKey("", "", nil, nil)
 		connect.AssertEqual(t, page.settled().RefusalId, SidecarGitRefusedKeyNotPrivate)
