@@ -245,7 +245,7 @@ func speedSecondTry(
 	}
 	var before []*connect.ExitMeasurement
 	start(func() {
-		before = path.ping(ctx, pingSettings)
+		before = pass.gate.ping(ctx, path.ping, pingSettings)
 	})
 	results := make([]*speedSecondTryResult, len(suspects))
 	connecting := make(chan struct{}, max(1, settings.Concurrency))
@@ -274,8 +274,11 @@ func speedSecondTry(
 	wait.Wait()
 	var after []*connect.ExitMeasurement
 	if slices.ContainsFunc(results, func(result *speedSecondTryResult) bool { return !result.measured }) {
-		if _, ok := pass.gate.wait(ctx); ok {
-			after = path.ping(ctx, pingSettings)
+		if low, ok := pass.gate.wait(ctx); ok {
+			if low {
+				pingSettings = pass.gate.lowPingSettings
+			}
+			after = pass.gate.ping(ctx, path.ping, pingSettings)
 		}
 	}
 	if ctx.Err() != nil {

@@ -54,6 +54,8 @@ type testingSpeedNet struct {
 	jitter []float64
 	// the link answers nothing from then on
 	downTime time.Time
+	// how long a round of pings waits for a silent exit, on the bubble's clock
+	silentDuration time.Duration
 
 	stateLock sync.Mutex
 	now       time.Time
@@ -133,6 +135,14 @@ func (self *testingSpeedNet) dial(ctx context.Context, address string) (net.Conn
 }
 
 func (self *testingSpeedNet) ping(ctx context.Context, settings *connect.ExitMeasureSettings) []*connect.ExitMeasurement {
+	if 0 < self.silentDuration {
+		defer func() {
+			select {
+			case <-ctx.Done():
+			case <-time.After(self.silentDuration):
+			}
+		}()
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.events = append(self.events, "ping")

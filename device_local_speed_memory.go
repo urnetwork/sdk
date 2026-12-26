@@ -13,8 +13,11 @@ package sdk
 //   - A download asks for the automatic run's 512 KiB, not 4 MiB. No buffer on
 //     its way can hold more than what was asked for.
 //   - Each step reads the footprint first. From speedStepMemoryByteCount on
-//     none starts: the pass waits for the footprint to fall. Past LimitTime
+//     none starts: the pass waits for the footprint to fall. Past limitTime
 //     nothing starts any more, and the pass ends with what it measured.
+//   - A round of pings can take longer than the run has left: one exit after
+//     the other, 9 s for each that does not answer. It is given up at endTime
+//     and says nothing.
 
 import (
 	"context"
@@ -52,6 +55,8 @@ type speedStepGate struct {
 	pollInterval time.Duration
 	// while memory is low, no step starts from then on
 	limitTime time.Time
+	// a round of pings that still runs then is given up
+	endTime time.Time
 }
 
 // Waits until a step may start. low asks for a small one; ok is false when
@@ -83,6 +88,25 @@ func (self *speedStepGate) wait(ctx context.Context) (low bool, ok bool) {
 		case <-time.After(self.pollInterval):
 		}
 	}
+}
+
+// A round of pings, nil for one that was given up: the exits it did not reach
+// would read as if they did not answer.
+func (self *speedStepGate) ping(
+	ctx context.Context,
+	ping func(ctx context.Context, settings *connect.ExitMeasureSettings) []*connect.ExitMeasurement,
+	settings *connect.ExitMeasureSettings,
+) []*connect.ExitMeasurement {
+	if self == nil || self.memory == nil {
+		return ping(ctx, settings)
+	}
+	pingCtx, cancel := context.WithDeadline(ctx, self.endTime)
+	defer cancel()
+	measurements := ping(pingCtx, settings)
+	if pingCtx.Err() != nil {
+		return nil
+	}
+	return measurements
 }
 
 // wait for a step that cannot wait: ok is false when it must not start now.
