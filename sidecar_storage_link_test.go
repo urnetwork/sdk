@@ -44,6 +44,8 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		types      bool
 		// the web app's page, where the screens' controllers read the Worker
 		page bool
+		// the page's larger program, which moves this browser's storage itself
+		whole bool
 		// an app with a core of its own, which holds what ur's daemon does otherwise
 		app bool
 	}{
@@ -59,6 +61,7 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		{os: "windows", arch: "amd64", controller: true, types: true},
 		{os: "js", arch: "wasm", types: true},
 		{os: "js", arch: "wasm", tags: []string{"sidecar_page"}, types: true, page: true},
+		{os: "js", arch: "wasm", tags: []string{"sidecar_page", "sidecar_page_whole"}, types: true, page: true, whole: true},
 	} {
 		buildContext := build.Default
 		buildContext.GOOS = leg.os
@@ -88,6 +91,12 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 				want = false
 			case name == "sidecar_storage_engines_app.go":
 				want = leg.app
+			case name == "sidecar_storage_move_view_source_part_js.go":
+				want = leg.page && !leg.whole
+			case name == "sidecar_storage_move_view_source_whole_js.go":
+				want = leg.whole
+			case name == "sidecar_storage_move_runner.go":
+				want = leg.controller || leg.whole
 			case strings.HasSuffix(name, "_js.go"):
 				want = leg.page
 			case slices.Contains([]string{

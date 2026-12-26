@@ -23,9 +23,11 @@ type sidecarControlAgentsWorkingParams struct {
 
 type sidecarControlAgentsWorkingReply struct {
 	Working bool `json:"working"`
+	// an agent waits for the person; false from an older ur, which doesn't say
+	NeedsYou bool `json:"needs_you"`
 }
 
-// See sidecarShellOwner. In process both icons follow what the core tells. Over a daemon Bot's asks it once a second,
+// See sidecarShellOwner. In process both icons, and Bot's dot, follow what the core tells. Over a daemon Bot's asks it once a second,
 // and Burner's is still, since no mail is heard of there.
 func (self *sidecarShellCoreOwner) listenWorking(changed sidecarShellWorkingChanged) Sub {
 	local, remote, closed := self.owner.areasBackends()
@@ -38,10 +40,10 @@ func (self *sidecarShellCoreOwner) listenWorking(changed sidecarShellWorkingChan
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	if remote != nil {
-		go connect.HandleError(func() { self.askWorking(ctx, remote, changed.bot) })
+		go connect.HandleError(func() { self.askWorking(ctx, remote, changed) })
 		return newSub(cancel)
 	}
-	stop := sidecarShellWatchAgents(local, changed.bot)
+	stop := sidecarShellWatchAgents(local, changed)
 	go connect.HandleError(func() {
 		<-ctx.Done()
 		stop()
@@ -124,14 +126,14 @@ func (self *sidecarShellMailMoves) follow(ctx context.Context, changed func(work
 	}
 }
 
-// Tells Bot's as the daemon answers it. One that can't be asked says no, and one without the method, an older ur, is
-// asked again once it was replaced.
-func (self *sidecarShellCoreOwner) askWorking(ctx context.Context, remote sidecarBackend, changed func(working bool)) {
+// Tells Bot's, and its dot, as the daemon answers them. One that can't be asked says no to both, and one without the
+// method, an older ur, is asked again once it was replaced.
+func (self *sidecarShellCoreOwner) askWorking(ctx context.Context, remote sidecarBackend, changed sidecarShellWorkingChanged) {
 	replaced := newSidecarAreasWake()
 	if self.owner.events != nil {
 		defer self.owner.events.addListener(&sidecarAreasStateWake{wake: replaced})()
 	}
-	told := false
+	told := sidecarControlAgentsWorkingReply{}
 	for ctx.Err() == nil {
 		select {
 		case <-replaced:
@@ -140,10 +142,16 @@ func (self *sidecarShellCoreOwner) askWorking(ctx context.Context, remote sideca
 		reply := &sidecarControlAgentsWorkingReply{}
 		params := &sidecarControlAgentsWorkingParams{Network: sidecarSupportNetwork(remote)}
 		err := sidecarRemoteError(remote.call(ctx, sidecarControlMethodAgentsWorking, params, false, reply))
-		if working := err == nil && reply.Working; working != told {
-			told = working
-			changed(working)
+		if err != nil {
+			*reply = sidecarControlAgentsWorkingReply{}
 		}
+		if reply.Working != told.Working {
+			changed.bot(reply.Working)
+		}
+		if reply.NeedsYou != told.NeedsYou {
+			changed.botNeedsYou(reply.NeedsYou)
+		}
+		told = *reply
 		if errors.Is(err, errSidecarRemoteNoMethod) {
 			select {
 			case <-ctx.Done():

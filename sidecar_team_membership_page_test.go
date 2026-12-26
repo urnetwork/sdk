@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,6 +81,82 @@ func TestSidecarTeamPageDenial(t *testing.T) {
 	}
 	if _, err := testTeamPageSource(nil).denyPerson(t.Context(), memberId); sidecarTeamPagePersonError(err).code != SidecarTeamErrorUnavailable {
 		t.Errorf("without a page: %v", err)
+	}
+}
+
+// A removal that waits says why, whose removal comes first, and that the access can be ended now. Only the server's own
+// reasons do.
+func TestSidecarTeamPageRemovalWaits(t *testing.T) {
+	unsigned := connect.NewId().String()
+	for name, test := range map[string]struct {
+		reply       string
+		code        string
+		canSuspend  bool
+		unsignedIds int
+	}{
+		"an earlier one to sign": {`{"error":{"code":"admins_unsigned","message":"Wait.","can_suspend":true,"unsigned_member_ids":["` + unsigned + `"]}}`, SidecarTeamErrorAdminsUnsigned, true, 1},
+		"too few admins":         {`{"error":{"code":"too_few_admins","can_suspend":true}}`, SidecarTeamErrorTooFewAdmins, true, 0},
+		"the last Owner's":       {`{"error":{"code":"last_owner"}}`, SidecarTeamErrorLastOwner, false, 0},
+		"another":                {`{"error":{"code":"else","can_suspend":true,"unsigned_member_ids":["` + unsigned + `"]}}`, SidecarTeamErrorFailed, false, 0},
+		"far too many":           {`{"error":{"code":"admins_unsigned","unsigned_member_ids":["` + strings.Repeat(unsigned+`","`, 99) + unsigned + `"]}}`, SidecarTeamErrorAdminsUnsigned, false, sidecarTeamPageUnsignedCount},
+	} {
+		denial, err := testTeamPageSource(&testTeamPageNetwork{status: 200, reply: test.reply}).denyPerson(t.Context(), unsigned)
+		refusal := sidecarTeamPagePersonError(err)
+		if denial != nil || refusal == nil || refusal.code != test.code || refusal.canSuspend != test.canSuspend || len(refusal.unsignedMemberIds) != test.unsignedIds || refusal.message != "" {
+			t.Errorf("%s: %+v, %+v", name, denial, refusal)
+		}
+	}
+}
+
+// Ending a person's access and giving it back are two requests, each about that person alone, and an answer that says the
+// other counts for neither.
+func TestSidecarTeamPageSuspension(t *testing.T) {
+	memberId := connect.NewId().String()
+	for name, test := range map[string]struct {
+		suspends bool
+		reply    string
+		asked    string
+		code     string
+	}{
+		"ended":           {true, `{"member_id":"` + memberId + `","suspended":true}`, "team_suspend", ""},
+		"given back":      {false, `{"member_id":"` + memberId + `","suspended":false}`, "team_restore", ""},
+		"not ended":       {true, `{"suspended":false}`, "team_suspend", SidecarTeamErrorUnknown},
+		"not given back":  {false, `{"suspended":true}`, "team_restore", SidecarTeamErrorUnknown},
+		"the last Owner":  {true, `{"error":{"code":"last_owner"}}`, "team_suspend", SidecarTeamErrorLastOwner},
+		"nobody let them": {true, `{"error":{"code":"not_admitted"}}`, "team_suspend", SidecarTeamErrorFailed},
+	} {
+		network := &testTeamPageNetwork{status: 200, reply: test.reply}
+		refusal := sidecarTeamPagePersonError(testTeamPageSource(network).setPersonSuspended(t.Context(), memberId, test.suspends))
+		if (refusal == nil) != (test.code == "") || refusal != nil && refusal.code != test.code {
+			t.Errorf("%s: %+v", name, refusal)
+		}
+		if network.name != test.asked || len(network.body) != 1 || network.body["member_id"] != memberId {
+			t.Errorf("%s: asked %s %v", name, network.name, network.body)
+		}
+	}
+}
+
+// The page is told that an access can be ended now where a removal did nothing: by the server's word, or where this browser
+// had nothing to ask about it. After a question it is the server's alone.
+func TestSidecarTeamMembershipOffersToSuspend(t *testing.T) {
+	failed := &sidecarTeamError{code: SidecarTeamErrorFailed}
+	waits := &sidecarTeamError{code: SidecarTeamErrorTooFewAdmins, canSuspend: true}
+	for name, test := range map[string]struct {
+		act  *sidecarTeamPageAct
+		want bool
+	}{
+		"it waits":               {&sidecarTeamPageAct{kind: SidecarTeamSheetRemove, asked: true, err: waits}, true},
+		"there was no plan":      {&sidecarTeamPageAct{kind: SidecarTeamSheetRemove, err: failed}, true},
+		"it was asked":           {&sidecarTeamPageAct{kind: SidecarTeamSheetRemove, asked: true, err: failed}, false},
+		"whom they may not":      {&sidecarTeamPageAct{kind: SidecarTeamSheetRemove, err: &sidecarTeamError{code: SidecarTeamErrorRole}}, false},
+		"it was done":            {&sidecarTeamPageAct{kind: SidecarTeamSheetRemove, asked: true}, false},
+		"of ending the access":   {&sidecarTeamPageAct{kind: SidecarTeamSheetSuspend, err: failed}, false},
+		"of giving it back":      {&sidecarTeamPageAct{kind: SidecarTeamSheetRestore, err: failed}, false},
+		"of an invite's refusal": {&sidecarTeamPageAct{kind: SidecarTeamSheetInvite, err: failed}, false},
+	} {
+		if got := test.act.offersSuspension(); got != test.want {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
 
@@ -166,11 +243,15 @@ func TestSidecarTeamPageActsAreOneCores(t *testing.T) {
 }
 
 // A browser that nobody has set up asks nothing and sends nothing, and the sheet decides on nothing that it didn't show.
+// ur.io's page opens no such sheet.
 func TestSidecarTeamSheetOfNobody(t *testing.T) {
 	network := &testTeamPageNetwork{status: 200, reply: `{}`}
-	owner := NewSidecarOfPage(t.Context(), nil)
+	if sheet := NewSidecarOfPage(t.Context(), nil).OpenTeamSheetViewController(nil, SidecarTeamSheetLink, "", "", "", 0); sheet != nil {
+		t.Error("ur.io's page opens the key origin's sheet")
+	}
+	owner := NewSidecarOfPageFrame(t.Context(), nil)
 	owner.SetPageNetwork(network)
-	for _, kindId := range []string{SidecarTeamSheetRemove, SidecarTeamSheetInvite, SidecarTeamSheetLink} {
+	for _, kindId := range []string{SidecarTeamSheetRemove, SidecarTeamSheetSuspend, SidecarTeamSheetRestore, SidecarTeamSheetInvite, SidecarTeamSheetLink} {
 		sheet := owner.OpenTeamSheetViewController(nil, kindId, connect.NewId().String(), "kim@team.example", SidecarTeamRoleMember, 7)
 		for _, digest := range []string{"", "00"} {
 			if err := sheet.Confirm(digest); err == nil {

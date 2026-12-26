@@ -477,6 +477,9 @@ func TestSidecarNetworkShareActs(t *testing.T) {
 		{taken, SidecarNetworkShareStateReady, "", SidecarNetworkSharesBlockedDevice, []string{}},
 		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedNotAdmin, []string{}},
 		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedPlan, []string{SidecarNetworkShareActWithdraw}},
+		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActWithdraw}},
+		{given, SidecarNetworkShareStatePaused, SidecarNetworkShareReasonOwnStorage, SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActEnd}},
+		{taken, SidecarNetworkShareStateReady, "", SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActEnd}},
 	} {
 		share := testNetworkShare(check.sideId, "a", check.stateId)
 		share.ReasonId = check.reasonId
@@ -512,7 +515,8 @@ func TestSidecarNetworkSharesSelect(t *testing.T) {
 		if snapshot.Selected == nil || snapshot.SelectedGone {
 			t.Fatalf("it is %+v", snapshot)
 		}
-		snapshot.Selected.Targets.Get(0).Name = "changed"
+		// a snapshot of its own to write to: the app here watches that none it was given changes
+		screen.GetSnapshot().Selected.Targets.Get(0).Name = "changed"
 		if name := screen.GetSnapshot().Selected.Targets.Get(0).Name; name != "Laptop" {
 			t.Fatalf("the name is %q", name)
 		}

@@ -45,6 +45,8 @@ const (
 	SidecarNetworkShareReasonTooLarge = "too_large"
 	// paused: this network's plan doesn't have it now
 	SidecarNetworkShareReasonOwnPlan = "own_plan"
+	// paused: this network's own devices hold its storage, and sharing needs it with us for now
+	SidecarNetworkShareReasonOwnStorage = "own_storage"
 	// paused: this network may not share now
 	SidecarNetworkShareReasonOwnStanding = "own_standing"
 	// paused by something in the other network, which isn't told
@@ -83,6 +85,8 @@ const (
 	// this device only reads
 	SidecarNetworkSharesBlockedDevice = "device"
 	SidecarNetworkSharesBlockedPlan   = "plan"
+	// this network's own devices hold its storage, and sharing needs it with us for now
+	SidecarNetworkSharesBlockedOwnStorage = "own_storage"
 	// it isn't open to this network yet
 	SidecarNetworkSharesBlockedBetaOff = "beta_off"
 )
@@ -125,6 +129,7 @@ const (
 	SidecarNetworkShareOutcomeNotAllowed = "not_allowed"
 	SidecarNetworkShareOutcomePlan       = "plan"
 	SidecarNetworkShareOutcomeStanding   = "standing"
+	SidecarNetworkShareOutcomeOwnStorage = "own_storage"
 	SidecarNetworkShareOutcomeNoRoom     = "no_room"
 	SidecarNetworkShareOutcomeTooLarge   = "too_large"
 	SidecarNetworkShareOutcomeNoCode     = "no_code"

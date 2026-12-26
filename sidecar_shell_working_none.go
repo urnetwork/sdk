@@ -7,6 +7,6 @@ import (
 )
 
 // The core of this build has no agents.
-func sidecarShellWatchAgents(local *sidecar.Sidecar, changed func(working bool)) func() {
+func sidecarShellWatchAgents(local *sidecar.Sidecar, changed sidecarShellWorkingChanged) func() {
 	return func() {}
 }

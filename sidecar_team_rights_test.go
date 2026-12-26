@@ -18,7 +18,7 @@ var testSidecarTeamRoles = []string{
 func TestSidecarTeamRightsByRole(t *testing.T) {
 	admin := []sidecarTeamAct{
 		sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActApproveDevices,
-		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActReadSettings, sidecarTeamActReadAudit,
+		sidecarTeamActOwnKeys, sidecarTeamActManageKeys, sidecarTeamActTagKeys, sidecarTeamActReadSettings, sidecarTeamActReadmit, sidecarTeamActReadAudit,
 		sidecarTeamActReadRules, sidecarTeamActEditRules,
 	}
 	offered := map[string][]sidecarTeamAct{

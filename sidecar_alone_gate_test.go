@@ -225,15 +225,25 @@ func (self *testAlonePhone) open() {
 	local, err := newTestSidecarLocal(context.Background(), self.world.space, self.world.keyStore,
 		NewSidecarPresenceKeySigners(self.chip).PresenceSigner(testPresenceInstance), settings, &sidecarLocalOptions{
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-				settings.ApiUrl = self.coreUrl
-				// what the broker and the zone service take a token of
-				settings.AuthUrl = self.coreUrl
-				settings.PlatformUrl = "wss://127.0.0.1:1"
+				// where the app's host names a service, the test's own server stands there instead, and nowhere else
+				for service, at := range map[*string]string{
+					&settings.ApiUrl: self.coreUrl,
+					// what the broker and the zone service take a token of
+					&settings.AuthUrl:                 self.coreUrl,
+					&settings.PlatformUrl:             "wss://127.0.0.1:1",
+					&settings.DnsUrl:                  self.zone.server.URL,
+					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
+				} {
+					if *service == "" {
+						self.t.Errorf("the app's host names no service where %s stands in the test", at)
+						continue
+					}
+					*service = at
+				}
 				settings.Connect.Platform = &testAlonePlatform{broker: self.broker}
-				settings.Infer.ComputeServiceUrl = self.broker.server.URL
-				settings.DnsUrl = self.zone.server.URL
 				settings.Clock = self.clock
 			},
+			// an app's build links them by itself (sidecar_storage_engines_app.go), and this test's build is no app's
 			storageEngines: storageengines.New,
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 				return nil
@@ -837,9 +847,13 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 		var encoded string
 		var err error
 		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
-			// the list of programs shows it once the vault has read it back, and the link needs the network's name from api
+			// the list of programs shows it once the vault has read it back, and the link needs the network's name from api.
+			// The network's rules are read anew at a start, and a vault is refused while they change under the read
 			encoded, err = phone.local.Programs().ReviewShare(program.Id.String(), "{}")
-			if !errors.Is(err, sidecar.ErrProgramNotFound) && !errors.Is(err, sidecar.ErrProgramShareNoLabel) || time.Now().After(end) {
+			notYet := slices.ContainsFunc([]error{
+				sidecar.ErrProgramNotFound, sidecar.ErrProgramShareNoLabel, sidecar.ErrComputePolicyUnread, sidecar.ErrProgramVaultUnavailable,
+			}, func(waits error) bool { return errors.Is(err, waits) })
+			if !notYet || time.Now().After(end) {
 				break
 			}
 		}
@@ -979,17 +993,24 @@ type testAloneZone struct {
 	writes    map[string]*sidecar.DnsRecordsRequest
 	// keeps the write, and its answer is lost
 	loses bool
+	// the network whose zone it reads out, zero where the zone can't be read
+	reads sidecar.Id
 }
 
 func newTestAloneZone(t *testing.T) *testAloneZone {
 	zone := &testAloneZone{presented: map[string]int{}, writes: map[string]*sidecar.DnsRecordsRequest{}}
 	zone.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if held := zone.read(); held != nil && request.Method == http.MethodGet && request.URL.Path == sidecar.DnsZonePath {
+			writer.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(writer).Encode(held)
+			return
+		}
 		body, _ := io.ReadAll(request.Body)
 		write := &sidecar.DnsRecordsRequest{}
 		key := request.Header.Get(sidecar.DnsIdempotencyKeyHeader)
 		if request.Method != http.MethodPost || request.URL.Path != sidecar.DnsRecordsPath || json.Unmarshal(body, write) != nil ||
 			key == "" || write.Approval == nil || len(write.Approval.Decisions) == 0 {
-			// the zone can't be read in the test, and no write goes without a person's decision
+			// no write goes without a person's decision
 			http.Error(writer, `{"error":{"code":"unavailable","message":"not here"}}`, http.StatusNotFound)
 			return
 		}
@@ -1017,6 +1038,38 @@ func (self *testAloneZone) keep(key string, write *sidecar.DnsRecordsRequest) (u
 		self.keys = append(self.keys, key)
 	}
 	return uint64(slices.Index(self.keys, key) + 1), self.loses
+}
+
+// Reads the zone out from now on, as networkId's.
+func (self *testAloneZone) setReads(networkId sidecar.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.reads = networkId
+}
+
+// The zone as its writes left it, nil where it can't be read.
+func (self *testAloneZone) read() *sidecar.DnsZone {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.reads == (sidecar.Id{}) {
+		return nil
+	}
+	zone := &sidecar.DnsZone{NetworkId: self.reads, Root: "ur.network.", Label: "k7mq2x9d", Version: uint64(len(self.keys)), RecordSets: []sidecar.DnsZoneRecordSet{}}
+	drop := func(name string, mnemonic string) {
+		zone.RecordSets = slices.DeleteFunc(zone.RecordSets, func(recordSet sidecar.DnsZoneRecordSet) bool {
+			return recordSet.Name == name && recordSet.Type == mnemonic
+		})
+	}
+	for _, key := range self.keys {
+		for _, removal := range self.writes[key].Deletes {
+			drop(removal.Name, removal.Type)
+		}
+		for _, upsert := range self.writes[key].Upserts {
+			drop(upsert.Name, upsert.Type)
+			zone.RecordSets = append(zone.RecordSets, sidecar.DnsZoneRecordSet{Name: upsert.Name, Type: upsert.Type, Ttl: upsert.Ttl, Values: upsert.Values})
+		}
+	}
+	return zone
 }
 
 func (self *testAloneZone) setLoses(loses bool) {
@@ -1062,10 +1115,16 @@ func (self *testAlonePhone) writeZone(kind sidecar.SidecarActionKind, value stri
 }
 
 // A write to the network's zone, over the gate every core hosts, `ur`'s as the app's: asked, it waits; approved, it is
-// made once; refused, never; and one whose answer was lost is looked up under its one key at the next start, with nobody
-// asking, and never made twice.
+// made once, and asked for again while the record stands it answers as it did (owner decision 1461); once the record was
+// changed it is a new question; refused, it is never made; and one whose answer was lost is looked up under its one key
+// at the next start, with nobody asking, and never made twice.
 func TestAPhoneAloneWritesItsZone(t *testing.T) {
 	phone := newTestAlonePhone(t)
+	networkId, err := sidecar.ParseId(credentialTestNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone.zone.setReads(networkId)
 	waits := func(kind sidecar.SidecarActionKind, value string) string {
 		t.Helper()
 		var pending *sidecar.ApprovalPendingError
@@ -1094,6 +1153,21 @@ func TestAPhoneAloneWritesItsZone(t *testing.T) {
 		}
 	}
 
+	made := func(name string, kind sidecar.SidecarActionKind, value string, approvalId string, count int) {
+		t.Helper()
+		decide(approvalId, SidecarDecisionApprove)
+		if outcome, err := answered(kind, value, approvalId); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+			t.Fatalf("%s, approved: %+v, %v", name, outcome, err)
+		}
+		if outcome, err := phone.writeZone(kind, value); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+			t.Fatalf("%s, asked for again while it stands: %+v, %v", name, outcome, err)
+		}
+		writes, presented := phone.zone.kept()
+		if len(writes) != count || presented != 1 || len(writes[count-1].Upserts) != 1 || writes[count-1].Upserts[0].Values[0] != value {
+			t.Fatalf("%s: %d writes, the last presented %d times", name, len(writes), presented)
+		}
+	}
+
 	first := waits(sidecar.SidecarActionDnsSet, "198.51.100.1")
 	if again := waits(sidecar.SidecarActionDnsSet, "198.51.100.1"); again != first {
 		t.Fatalf("asked again it filed another request: %s, %s", first, again)
@@ -1101,17 +1175,13 @@ func TestAPhoneAloneWritesItsZone(t *testing.T) {
 	if writes, _ := phone.zone.kept(); len(writes) != 0 {
 		t.Fatalf("written without the person: %+v", writes)
 	}
-	decide(first, SidecarDecisionApprove)
-	if outcome, err := answered(sidecar.SidecarActionDnsSet, "198.51.100.1", first); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
-		t.Fatalf("approved: %+v, %v", outcome, err)
-	}
-	if next := waits(sidecar.SidecarActionDnsSet, "198.51.100.1"); next == first {
+	made("the first value", sidecar.SidecarActionDnsSet, "198.51.100.1", first, 1)
+	made("another value", sidecar.SidecarActionDnsSet, "198.51.100.3", waits(sidecar.SidecarActionDnsSet, "198.51.100.3"), 2)
+	back := waits(sidecar.SidecarActionDnsSet, "198.51.100.1")
+	if back == first {
 		t.Fatal("one approval wrote it twice")
 	}
-	writes, presented := phone.zone.kept()
-	if len(writes) != 1 || presented != 1 || len(writes[0].Upserts) != 1 || writes[0].Upserts[0].Values[0] != "198.51.100.1" {
-		t.Fatalf("%d writes, the last presented %d times", len(writes), presented)
-	}
+	made("the first value again", sidecar.SidecarActionDnsSet, "198.51.100.1", back, 3)
 
 	refused := waits(sidecar.SidecarActionDnsSet, "198.51.100.2")
 	decide(refused, SidecarDecisionDeny)
@@ -1132,16 +1202,11 @@ func TestAPhoneAloneWritesItsZone(t *testing.T) {
 		_, presented := phone.zone.kept()
 		return before < presented
 	})
-	// found done, the approval is spent: the same write is a new question
-	for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
-		var pending *sidecar.ApprovalPendingError
-		if outcome, err := phone.writeZone(sidecar.SidecarActionDnsDelete, ""); errors.As(err, &pending) && pending.ApprovalId.String() != lost {
-			break
-		} else if time.Now().After(end) {
-			t.Fatalf("after the look: %+v, %v", outcome, err)
-		}
+	// found done, and the record is gone: asked for again it says so, with no other write
+	if outcome, err := answered(sidecar.SidecarActionDnsDelete, "", lost); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+		t.Fatalf("after the look: %+v, %v", outcome, err)
 	}
-	if writes, _ := phone.zone.kept(); len(writes) != 2 || len(writes[1].Deletes) != 1 {
+	if writes, _ := phone.zone.kept(); len(writes) != 4 || len(writes[3].Deletes) != 1 {
 		t.Fatalf("%d writes stand", len(writes))
 	}
 }

@@ -162,7 +162,9 @@ type testTeamCore struct {
 	keepErr    error
 	takeErr    error
 	askErr     error
+	refuseErr  error
 	kept       []*testTeamKeptInvite
+	forgotten  []sidecar.Id
 	joinsTaken [][]*sidecar.SidecarMemberJoin
 	joined     *sidecar.SidecarJoinState
 	// the server whose requests a signature counts, so a test sees the denial came first
@@ -233,6 +235,20 @@ func (self *testTeamCore) inviter(ctx context.Context) (*sidecar.SidecarInviter,
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return teamTestInviter(), self.inviterErr
+}
+
+func (self *testTeamCore) forgetInvite(ctx context.Context, inviteId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.forgotten = append(self.forgotten, inviteId)
+	return nil
+}
+
+func (self *testTeamCore) refuseWaiting(ctx context.Context, sidecarId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, "refuse "+sidecarId.String())
+	return self.refuseErr
 }
 
 func (self *testTeamCore) keepInvite(ctx context.Context, link string, email string, role string, expireAt time.Time) error {
@@ -643,6 +659,10 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	server.set("POST /network/oauth-clients", 0, `{"oauth_client_id":"`+teamTestOauthId+`","client_id":"ur-oauth-test","client_secret":"ur_sk_testsecret","scopes":["auth_keys"]}`)
 	server.set("POST /network/oauth-client-revoke", 0, `{"oauth_client_id":"`+teamTestOauthId+`"}`)
 	server.set("POST /network/scim-token", 0, `{"scim_bearer":"ur-scim-testbearer","scim_url":"https://api.example/scim/v2/test/","scim_on":true}`)
+	server.set("POST /network/idp-secret", 0, `{"idp":{"connected":true}}`)
+	server.set("POST /network/idp-remove", 0, `{"idp":{"connected":false},"late_members":[{"member_id":"`+teamTestOtherMemberId+`"}]}`)
+	server.set("POST /network/sso-required", 0, `{"error":{"code":"own_sign_in_first","message":"Sign in through your team's IdP yourself first."}}`)
+	server.set("POST /network/member-readmit", 0, `{"member_ids":["`+teamTestOtherMemberId+`"]}`)
 	server.set("GET /network/scim-changes", 0, `{"changes":[{"change_id":"`+teamTestChangeId+`","network_id":"`+credentialTestNetworkId+`","member_id":"`+teamTestOtherMemberId+`","kind":"member_revoke","detail":{"email":"priya@team-test.example","role":"member"},"create_time":"2026-11-30T11:00:00Z"}],"more":true}`)
 	server.set("GET /network/admin-events", 0, `{"events":[{"seq":7,"event_time":"2026-11-30T11:30:00Z","actor_kind":"user","actor_id":"`+credentialTestUserId+`","action":"member.invite_create","target_kind":"member_invite","target_id":"`+teamTestInviteId+`","result":"ok","prev_sha256":"`+strings.Repeat("0", 64)+`","chain_sha256":"`+strings.Repeat("1", 64)+`"}],"more":false}`)
 	server.set("POST /network/audit-webhook", 0, `{"webhook_id":"`+teamTestWebhookId+`","signing_key":"test-signing-key","webhooks":[{"webhook_id":"`+teamTestWebhookId+`","url":"https://siem.example/hook","delivered_seq":7}]}`)
@@ -721,6 +741,22 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 				connect.AssertEqual(t, answer["scim_bearer"], "ur-scim-testbearer")
 				connect.AssertEqual(t, answer["scim_on"], true)
 			}},
+		{route: "POST /network/idp-secret", body: `{"idp_id":"` + teamTestIdpId + `","client_secret":"idp-new-secret"}`,
+			run: func() (string, error) {
+				return team.SetIdpSecret(`{"idp_id":"` + teamTestIdpId + `","client_secret":"idp-new-secret"}`)
+			},
+			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
+		{route: "POST /network/idp-remove", body: `{"idp_id":"` + teamTestIdpId + `"}`,
+			run:   func() (string, error) { return team.RemoveIdp(`{"idp_id":"` + teamTestIdpId + `"}`) },
+			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
+		{route: "POST /network/member-readmit", body: `{"member_ids":["` + teamTestOtherMemberId + `"]}`,
+			run: func() (string, error) {
+				return team.ReadmitMembers(`{"member_ids":["` + teamTestOtherMemberId + `"]}`)
+			},
+			check: func(answer map[string]any) {
+				memberIds, _ := answer["member_ids"].([]any)
+				connect.AssertEqual(t, len(memberIds), 1)
+			}},
 		{route: "GET /network/scim-changes", rawQuery: "after=" + teamTestChangeId,
 			run: func() (string, error) { return team.ScimChanges(`{"after":"` + teamTestChangeId + `"}`) },
 			check: func(answer map[string]any) {
@@ -770,6 +806,23 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 		}
 		if request.byJwt != networkJwt {
 			t.Errorf("%s did not carry the person's sign-in", a.route)
+		}
+	}
+
+	// a refusal keeps the code that an app words
+	answer := teamTestAnswerOf(t)(team.SetSsoRequired(`{"required":true}`))
+	if answer["ok"] == true || answer["code"] != SidecarTeamErrorOwnSignInFirst || server.take()[0].body != `{"required":true}` {
+		t.Errorf("a refused requirement answered %+v", answer)
+	}
+	// and nothing is sent that names nothing
+	for _, run := range []func() (string, error){
+		func() (string, error) { return team.SetIdpSecret(`{"idp_id":"` + teamTestIdpId + `"}`) },
+		func() (string, error) { return team.RemoveIdp(`{}`) },
+		func() (string, error) { return team.SetSsoRequired(`{}`) },
+		func() (string, error) { return team.ReadmitMembers(`{"member_ids":[]}`) },
+	} {
+		if answer := teamTestAnswerOf(t)(run()); answer["code"] != sidecarTeamCodeRequest || len(server.take()) != 0 {
+			t.Errorf("an empty request answered %+v", answer)
 		}
 	}
 }
@@ -1099,7 +1152,11 @@ func TestSidecarTeamRemovalThatWaitsOffersTheEndOfTheAccess(t *testing.T) {
 	connect.AssertEqual(t, answer["suspended"], true)
 	answer = teamTestAnswerOf(t)(team.RestoreMember(`{"member_id":"` + teamTestOtherMemberId + `"}`))
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeRefused)
-	connect.AssertEqual(t, teamTestRoutes(server.take()), []string{"POST /network/member-remove", "POST /network/member-suspend", "POST /network/member-restore"})
+	requests := server.take()
+	connect.AssertEqual(t, len(requests), 3)
+	for i, path := range []string{"/network/member-remove", "/network/member-suspend", "/network/member-restore"} {
+		connect.AssertEqual(t, requests[i].method+" "+requests[i].path, "POST "+path)
+	}
 	connect.AssertEqual(t, len(core.taken()), 0)
 	answer = teamTestAnswerOf(t)(team.SuspendMember(`{}`))
 	connect.AssertEqual(t, answer["ok"], false)

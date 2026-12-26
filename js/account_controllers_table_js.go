@@ -33,6 +33,8 @@ func (self accountControllerListener) TeamChanged() { self() }
 
 func (self accountControllerListener) TeamDomainsChanged() { self() }
 
+func (self accountControllerListener) TeamInvitesChanged() { self() }
+
 func (self accountControllerListener) TeamJoinChanged() { self() }
 
 func (self accountControllerListener) TeamLeaveChanged() { self() }
@@ -163,12 +165,17 @@ var accountControllerTable = []accountControllerOpener{
 		params: nil,
 		actions: accountControllerActions{
 			{"advanceSuggestion", accountControllerParams{{"suggestion", accountControllerArgText}, {"used", accountControllerArgBool}}},
+			{"askPaygo", accountControllerParams{{"kind", accountControllerArgText}}},
 			{"choose", accountControllerParams{{"plan", accountControllerArgText}}},
 			{"chooseAnother", accountControllerParams{{"purchase_id", accountControllerArgInteger}}},
+			{"closePaygo", nil},
 			{"dismiss", nil},
 			{"handoffDone", accountControllerParams{{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}}},
 			{"manageRenewal", accountControllerParams{{"market", accountControllerArgText}}},
 			{"open", accountControllerParams{{"sheet", accountControllerArgText}, {"action", accountControllerArgText}}},
+			{"openBilling", nil},
+			{"openPaygo", nil},
+			{"openPaygoWeb", nil},
 			{"openPlan", accountControllerParams{{"plan", accountControllerArgText}}},
 			{"openRequest", accountControllerParams{{"key", accountControllerArgText}}},
 			{"payAgain", accountControllerParams{{"purchase_id", accountControllerArgInteger}}},
@@ -176,10 +183,12 @@ var accountControllerTable = []accountControllerOpener{
 			{"refresh", nil},
 			{"restoreState", accountControllerParams{{"text", accountControllerArgText}}},
 			{"savedState", nil},
+			{"sendPaygo", accountControllerParams{{"revision", accountControllerArgText}}},
 			{"setBuild", accountControllerParams{{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}}},
 			{"setCredits", accountControllerParams{{"credits", accountControllerArgInteger}}},
 			{"setGuest", accountControllerParams{{"guest", accountControllerArgText}}},
 			{"setMethod", accountControllerParams{{"method", accountControllerArgText}}},
+			{"setPaygoLimit", accountControllerParams{{"limit_id", accountControllerArgText}, {"text", accountControllerArgText}}},
 			{"setProRenewal", accountControllerParams{{"store", accountControllerArgText}, {"renew_millis", accountControllerArgInteger}}},
 			{"setProStore", accountControllerParams{{"store", accountControllerArgText}}},
 			{"setSuggestion", accountControllerParams{{"suggestion", accountControllerArgText}}},
@@ -204,10 +213,14 @@ var accountControllerTable = []accountControllerOpener{
 					switch action {
 					case "advanceSuggestion":
 						controller.AdvanceSuggestion(args.text("suggestion"), args.bool("used"))
+					case "askPaygo":
+						controller.AskPaygo(args.text("kind"))
 					case "choose":
 						controller.Choose(args.text("plan"))
 					case "chooseAnother":
 						controller.ChooseAnother(args.integer("purchase_id"))
+					case "closePaygo":
+						controller.ClosePaygo()
 					case "dismiss":
 						controller.Dismiss()
 					case "handoffDone":
@@ -216,6 +229,12 @@ var accountControllerTable = []accountControllerOpener{
 						controller.ManageRenewal(args.text("market"))
 					case "open":
 						controller.Open(args.text("sheet"), args.text("action"))
+					case "openBilling":
+						controller.OpenBilling()
+					case "openPaygo":
+						controller.OpenPaygo()
+					case "openPaygoWeb":
+						controller.OpenPaygoWeb()
 					case "openPlan":
 						controller.OpenPlan(args.text("plan"))
 					case "openRequest":
@@ -230,6 +249,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.RestoreState(args.text("text"))
 					case "savedState":
 						return controller.SavedState(), nil
+					case "sendPaygo":
+						controller.SendPaygo(args.text("revision"))
 					case "setBuild":
 						controller.SetBuild(args.text("distribution"), args.bool("beta"))
 					case "setCredits":
@@ -238,6 +259,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.SetGuest(args.text("guest"))
 					case "setMethod":
 						controller.SetMethod(args.text("method"))
+					case "setPaygoLimit":
+						controller.SetPaygoLimit(args.text("limit_id"), args.text("text"))
 					case "setProRenewal":
 						controller.SetProRenewal(args.text("store"), args.integer("renew_millis"))
 					case "setProStore":
@@ -712,6 +735,46 @@ var accountControllerTable = []accountControllerOpener{
 		},
 	},
 	{
+		name:   "teamInvites",
+		params: nil,
+		actions: accountControllerActions{
+			{"cancelTakeBack", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmTakeBack", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"openTakeBack", accountControllerParams{{"key", accountControllerArgText}}},
+			{"refresh", nil},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamInvitesViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "cancelTakeBack":
+						controller.CancelTakeBack(args.integer("id"))
+					case "confirmTakeBack":
+						controller.ConfirmTakeBack(args.integer("id"))
+					case "openTakeBack":
+						controller.OpenTakeBack(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "teamJoin",
 		params: nil,
 		actions: accountControllerActions{
@@ -905,19 +968,28 @@ var accountControllerTable = []accountControllerOpener{
 		name:   "teamSignIn",
 		params: nil,
 		actions: accountControllerActions{
+			{"chooseLate", accountControllerParams{{"member_id", accountControllerArgText}, {"chosen", accountControllerArgBool}}},
+			{"closeChange", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"closeConnect", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"closeSync", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmChange", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"confirmSync", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"connect", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"leaveIssuer", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"openConnect", nil},
 			{"openNewToken", nil},
+			{"openReadmitAll", nil},
+			{"openReadmitChosen", nil},
+			{"openRemove", accountControllerParams{{"provider_id", accountControllerArgText}}},
+			{"openRenew", accountControllerParams{{"provider_id", accountControllerArgText}}},
+			{"openRequire", accountControllerParams{{"required", accountControllerArgBool}}},
 			{"openTurnOff", nil},
 			{"refresh", nil},
 			{"setAuth", accountControllerParams{{"id", accountControllerArgInteger}, {"auth_id", accountControllerArgText}}},
 			{"setClientId", accountControllerParams{{"id", accountControllerArgInteger}, {"client_id", accountControllerArgText}}},
 			{"setClientSecret", accountControllerParams{{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}}},
 			{"setIssuer", accountControllerParams{{"id", accountControllerArgInteger}, {"issuer", accountControllerArgText}}},
+			{"setNewSecret", accountControllerParams{{"id", accountControllerArgInteger}, {"client_secret", accountControllerArgText}}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamSignInViewController()
@@ -936,10 +1008,16 @@ var accountControllerTable = []accountControllerOpener{
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
 					switch action {
+					case "chooseLate":
+						controller.ChooseLate(args.text("member_id"), args.bool("chosen"))
+					case "closeChange":
+						controller.CloseChange(args.integer("id"))
 					case "closeConnect":
 						controller.CloseConnect(args.integer("id"))
 					case "closeSync":
 						controller.CloseSync(args.integer("id"))
+					case "confirmChange":
+						controller.ConfirmChange(args.integer("id"))
 					case "confirmSync":
 						controller.ConfirmSync(args.integer("id"))
 					case "connect":
@@ -950,6 +1028,16 @@ var accountControllerTable = []accountControllerOpener{
 						controller.OpenConnect()
 					case "openNewToken":
 						controller.OpenNewToken()
+					case "openReadmitAll":
+						controller.OpenReadmitAll()
+					case "openReadmitChosen":
+						controller.OpenReadmitChosen()
+					case "openRemove":
+						controller.OpenRemove(args.text("provider_id"))
+					case "openRenew":
+						controller.OpenRenew(args.text("provider_id"))
+					case "openRequire":
+						controller.OpenRequire(args.bool("required"))
 					case "openTurnOff":
 						controller.OpenTurnOff()
 					case "refresh":
@@ -962,6 +1050,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.SetClientSecret(args.integer("id"), args.text("client_secret"))
 					case "setIssuer":
 						controller.SetIssuer(args.integer("id"), args.text("issuer"))
+					case "setNewSecret":
+						controller.SetNewSecret(args.integer("id"), args.text("client_secret"))
 					}
 					return nil, nil
 				},

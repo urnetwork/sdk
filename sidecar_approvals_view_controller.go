@@ -49,6 +49,11 @@ const (
 	SidecarApprovalsOutcomeUnlock = "unlock"
 	// another device or person decides it
 	SidecarApprovalsOutcomeNotHere = "not_here"
+	// nothing was signed: the device brought in files that would open on no device any more. The app opens the removal of
+	// OutcomeDeviceKey at once (SidecarOtherDevicesViewController.ChooseAlarm), which shows them and asks again
+	SidecarApprovalsOutcomeLosesFiles = "loses_files"
+	// the run that asked had already ended, so an approval would do nothing: nothing was done
+	SidecarApprovalsOutcomeEnded = "ended"
 	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
 	// no answer came: it may have been decided, and the list says
@@ -205,6 +210,8 @@ type SidecarApprovalRow struct {
 	EventCount int64 `json:"event_count"`
 	// this device shows it refused, and takes no approval of it
 	Refused bool `json:"refused"`
+	// a request that nobody waits for any more; see SidecarApprovalDetail
+	Retired bool `json:"retired"`
 	// this device decides it
 	CanDecide bool `json:"can_decide"`
 	// why another of the person's devices decides it; see SidecarApprovalDetail
@@ -278,6 +285,9 @@ type SidecarApprovalDetail struct {
 	Template bool  `json:"template"`
 	// why this device takes no approval of it, "" for none
 	RefusedText string `json:"refused_text"`
+	// a request that the device which asked no longer waits for, as after its run ended: said over the decisions. An
+	// approval of it does nothing, and comes back as SidecarApprovalsOutcomeEnded; a denial takes it off the list
+	Retired bool `json:"retired"`
 	// its answer needs this device's presence key, and why that can't sign: a SidecarPresenceKey* value. Another of the
 	// person's devices decides it, so this one offers nothing. "" where this one decides
 	ElsewhereId string `json:"elsewhere_id"`
@@ -352,6 +362,9 @@ type SidecarApprovalsSnapshot struct {
 	// why the computer was not unlocked, for SidecarApprovalsOutcomeUnlock: a SidecarUnlock* value. One the person closed is
 	// SidecarUnlockKindQuiet (SidecarUnlockKindOf) and says nothing
 	OutcomeUnlockId string `json:"outcome_unlock_id"`
+	// for SidecarApprovalsOutcomeLosesFiles: what ChooseAlarm takes, the alarm and its device
+	OutcomeAlarmId   string `json:"outcome_alarm_id"`
+	OutcomeDeviceKey string `json:"outcome_device_key"`
 }
 
 // One item as the source gives it. Immutable.
@@ -393,6 +406,9 @@ type sidecarApprovalAnswer struct {
 	presenceId string
 	// a SidecarUnlock* value, "" for none
 	unlockId string
+	// the alarm and its device, for SidecarApprovalsOutcomeLosesFiles, else ""
+	alarmId   string
+	deviceKey string
 }
 
 // Where the controller reads and decides. Safe for concurrent use.
@@ -452,6 +468,8 @@ type sidecarApprovalsViewState struct {
 	read   sidecarRead
 	window sidecarWindow[SidecarApprovalRow]
 	cards  map[string]*sidecarApprovalCard
+	// the approval that a notice named, "" for none: it opens as soon as it is read
+	wantedApprovalId string
 
 	open *sidecarApprovalCard
 	// the version of what is shown of it, and its events that go
@@ -466,11 +484,15 @@ type sidecarApprovalsViewState struct {
 	outcomeReasonId   string
 	outcomePresenceId string
 	outcomeUnlockId   string
+	outcomeAlarmId    string
+	outcomeDeviceKey  string
 }
 
-// Without what the request says of its device, which no decision is about.
+// Without what the request says of its device, which no decision is about, and whether anybody still waits for it: it
+// stays the same request.
 func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	self.ClaimedDeviceName, self.ClaimedMemberEmail, self.ClaimedMemberMine = "", "", false
+	self.Retired = false
 	if self.Meanings != nil {
 		// a recovery's sentence on whose code it was follows whose device it is said to be
 		meanings := NewSidecarApprovalNoteList()
@@ -489,17 +511,52 @@ func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 // later is shown, and what was compared stays so.
 func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprovalCard) {
 	self.cards = cards
+	self.openWanted()
 	if self.open == nil {
 		return
 	}
 	now := cards[self.open.row.Key]
 	if now != nil && reflect.DeepEqual(now.detail.unclaimed(), self.open.detail.unclaimed()) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
+		if now.detail.Retired != self.open.detail.Retired {
+			self.openVersion += 1
+		}
 		self.open = now
 		return
 	}
 	if self.decidingId == "" {
 		self.close(SidecarApprovalsClosedChanged)
 	}
+}
+
+func (self *sidecarApprovalsViewState) openWanted() {
+	if self.wantedApprovalId == "" || self.decidingId != "" {
+		return
+	}
+	for _, card := range self.cards {
+		if card.detail.ApprovalId == self.wantedApprovalId {
+			self.show(card)
+			return
+		}
+	}
+}
+
+func (self *sidecarApprovalsViewState) show(card *sidecarApprovalCard) {
+	self.wantedApprovalId = ""
+	self.closedId = SidecarApprovalsClosedNone
+	self.open = card
+	self.openVersion += 1
+	self.compared = false
+	self.onIndexes = card.eventIndexes
+	self.accessHours = 0
+}
+
+func (self *sidecarApprovalsViewState) forgetOutcome() {
+	self.outcomeId = SidecarApprovalsOutcomeNone
+	self.outcomeSupport = ""
+	self.outcomeReasonId = ""
+	self.outcomePresenceId = ""
+	self.outcomeUnlockId = ""
+	self.outcomeAlarmId, self.outcomeDeviceKey = "", ""
 }
 
 func (self *sidecarApprovalsViewState) close(closedId string) {
@@ -598,23 +655,32 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 			return
 		}
 		self.change(func(state *sidecarApprovalsViewState) {
-			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeSupport = ""
-			state.outcomeReasonId = ""
-			state.outcomePresenceId = ""
-			state.outcomeUnlockId = ""
+			state.forgetOutcome()
 			card := state.cards[key]
 			if card == nil {
 				// it left as the person touched it
 				state.close(SidecarApprovalsClosedChanged)
 				return
 			}
-			state.closedId = SidecarApprovalsClosedNone
-			state.open = card
-			state.openVersion += 1
-			state.compared = false
-			state.onIndexes = card.eventIndexes
-			state.accessHours = 0
+			state.show(card)
+		})
+	})
+}
+
+// Shows the approval a notice named, once it is read: the page may have opened for it. Until then the list stands, and it
+// stays where the approval waits no more, or where the person opened another one meanwhile. Nothing is decided by it.
+func (self *SidecarApprovalsViewController) OpenApproval(approvalId string) {
+	self.do(func() {
+		state := self.current()
+		if state.decidingId != "" || approvalId == "" || state.open != nil && state.open.detail.ApprovalId == approvalId {
+			return
+		}
+		self.change(func(state *sidecarApprovalsViewState) {
+			// what was open leaves first, so that no other request comes under a finger that decides
+			state.forgetOutcome()
+			state.close(SidecarApprovalsClosedNone)
+			state.wantedApprovalId = approvalId
+			state.openWanted()
 		})
 	})
 }
@@ -623,6 +689,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 func (self *SidecarApprovalsViewController) CloseDetail() {
 	self.do(func() {
 		self.change(func(state *sidecarApprovalsViewState) {
+			state.wantedApprovalId = ""
 			state.close(SidecarApprovalsClosedNone)
 		})
 	})
@@ -692,6 +759,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.outcomeUnlockId = ""
+			state.outcomeAlarmId, state.outcomeDeviceKey = "", ""
 		})
 		sidecarViewSend(self.sidecarView, &self.decides, func(ctx context.Context) (sidecarApprovalAnswer, error) {
 			return self.source.decide(ctx, card, decision, eventIndexes)
@@ -706,6 +774,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
 				state.outcomeUnlockId = answer.unlockId
+				state.outcomeAlarmId, state.outcomeDeviceKey = answer.alarmId, answer.deviceKey
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
 					// there is nothing left to decide here, or it must be read again first
@@ -729,6 +798,7 @@ func (self *SidecarApprovalsViewController) DismissOutcome() {
 			state.outcomeReasonId = ""
 			state.outcomePresenceId = ""
 			state.outcomeUnlockId = ""
+			state.outcomeAlarmId, state.outcomeDeviceKey = "", ""
 			state.closedId = SidecarApprovalsClosedNone
 		})
 	})
@@ -816,6 +886,8 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeReasonId:    state.outcomeReasonId,
 		OutcomePresenceId:  state.outcomePresenceId,
 		OutcomeUnlockId:    state.outcomeUnlockId,
+		OutcomeAlarmId:     state.outcomeAlarmId,
+		OutcomeDeviceKey:   state.outcomeDeviceKey,
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

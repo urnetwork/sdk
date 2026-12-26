@@ -233,6 +233,7 @@ func testingDeviceRoleDnsQuery(t *testing.T, destination netip.Addr, id uint16, 
 type testingDnsReply struct {
 	source  netip.Addr
 	id      uint16
+	rcode   dnsmessage.RCode
 	answers []netip.Addr
 }
 
@@ -251,7 +252,7 @@ func testingParseDnsReply(packet []byte) (testingDnsReply, bool) {
 	if err := parser.SkipAllQuestions(); err != nil {
 		return testingDnsReply{}, false
 	}
-	reply := testingDnsReply{source: source.Unmap(), id: header.ID}
+	reply := testingDnsReply{source: source.Unmap(), id: header.ID, rcode: header.RCode}
 	for {
 		answerHeader, err := parser.AnswerHeader()
 		if err != nil {

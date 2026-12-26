@@ -9,6 +9,7 @@ package sdk
 import (
 	"cmp"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -21,6 +22,7 @@ type testEnclaveLaunchPage struct {
 	tiersNeeded      bool
 	accepted         chan struct{}
 	launchErr        error
+	rows             []sidecarComputeEnclave
 	// the hour of what the device would start, where it isn't the chosen seller's
 	planHourNanoUsd int64
 	reads           int
@@ -61,7 +63,7 @@ func (self *testEnclaveLaunchPage) balance(ctx context.Context) (*sidecarCompute
 }
 
 func (self *testEnclaveLaunchPage) enclaves(ctx context.Context) ([]sidecarComputeEnclave, error) {
-	return nil, nil
+	return self.rows, nil
 }
 
 func (self *testEnclaveLaunchPage) indexerShape(ctx context.Context) (string, error) {
@@ -190,6 +192,36 @@ func TestSidecarEnclaveLaunchPageWithoutThePasskey(t *testing.T) {
 		connect.AssertEqual(t, []any{snapshot.Launch.State, snapshot.Launch.ErrorId, snapshot.Launch.Name}, []any{SidecarComputeLaunchChoosing, SidecarComputeErrorNone, "studio"})
 		connect.AssertEqual(t, []any{snapshot.Button.Act, snapshot.Button.State}, []any{SidecarComputeActReview, SidecarComputeButtonReady})
 		connect.AssertEqual(t, len(source.launched), 1)
+	})
+}
+
+// The answer of a start was lost. Only its own enclave, on its way or running, shows it as
+// started: no other one, no earlier machine of its own, and none that failed.
+func TestSidecarEnclaveLaunchPageLostAnswer(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			name    string
+			row     sidecarComputeEnclave
+			errorId string
+		}{
+			{"on its way", sidecarComputeEnclave{enclaveId: "enclave-a", incarnation: 1, state: "creating"}, SidecarComputeErrorNone},
+			{"running", sidecarComputeEnclave{enclaveId: "enclave-a", incarnation: 1, state: "running"}, SidecarComputeErrorNone},
+			{"failed", sidecarComputeEnclave{enclaveId: "enclave-a", incarnation: 1, state: "failed"}, SidecarComputeErrorFailed},
+			{"stopped", sidecarComputeEnclave{enclaveId: "enclave-a", incarnation: 1, state: "stopped"}, SidecarComputeErrorUnanswered},
+			{"an earlier machine", sidecarComputeEnclave{enclaveId: "enclave-a", incarnation: 0, state: "running"}, SidecarComputeErrorUnanswered},
+			{"another enclave", sidecarComputeEnclave{enclaveId: "enclave-b", incarnation: 1, state: "running"}, SidecarComputeErrorUnanswered},
+		} {
+			source := &testEnclaveLaunchPage{availableNanoUsd: 50_000_000_000, launchErr: errors.New("connection reset")}
+			view := openTestEnclaveLaunchPage(t, ownerCtx, source, false)
+			proceedTestEnclaveLaunchPage(t, view, SidecarComputeActReview)
+			source.rows = []sidecarComputeEnclave{test.row}
+			launch := proceedTestEnclaveLaunchPage(t, view, SidecarComputeActStart).Launch
+			if started := launch.State == SidecarComputeLaunchStarted; launch.ErrorId != test.errorId || started != (test.errorId == SidecarComputeErrorNone) {
+				t.Errorf("%s: %s, %q", test.name, launch.State, launch.ErrorId)
+			}
+			connect.AssertEqual(t, len(source.launched), 1)
+			view.Close()
+		}
 	})
 }
 

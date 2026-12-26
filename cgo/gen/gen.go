@@ -208,6 +208,9 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// a sign-in through a Team's own provider, and an Owner's repair of it
+	"TeamLoginViewController":  true,
+	"TeamRepairViewController": true,
 
 	// sdk.Sidecar's handles (sidecar §18.5's Gate table, SDK-M8-06): each holds a lock-guarded core or a daemon
 	// session and its listeners, so it crosses as a handle with its methods. SidecarSearch and SidecarSearchHandle
@@ -312,6 +315,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarRunDeadlineViewController":       true,
 	"SidecarRunQuestionsViewController":      true,
 	"SidecarRunRequestsViewController":       true,
+	"SidecarSettingsToConfirmViewController": true,
 	"SidecarAgentsFeedViewController":        true,
 	"SidecarAgentViewController":             true,
 	"SidecarLeftOpenViewController":          true,
@@ -346,6 +350,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailInbox": true,
 	// Burner's screens' controllers: each holds its state, its reads and its listeners.
 	"SidecarBurnerHomeViewController":    true,
+	"SidecarMailAllowedViewController":   true,
 	"SidecarMailBlockedViewController":   true,
 	"SidecarMailCategoryViewController":  true,
 	"SidecarMailInboxEditViewController": true,
@@ -407,6 +412,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarFileLinksViewController":       true,
 	"SidecarGitViewController":             true,
 	"SidecarKeptViewController":            true,
+	"SidecarOldVersionsViewController":     true,
 	"SidecarOtherDevicesViewController":    true,
 	"SidecarPresenceKeyViewController":     true,
 	"SidecarShellViewController":           true,
@@ -475,6 +481,10 @@ var skipTypes = map[string]string{
 	"SidecarAppHostSettings":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarAppHostSnapshot":      "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarPresenceSignerSource": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeCallback":         "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeResult":           "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeNotice":           "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarWakeNoticeList":       "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarLeftStorage":          "what other people left on a phone (gomobile only)",
 	"SidecarLeftStorageList":      "what other people left on a phone (gomobile only)",
 	"SidecarLeftStorageCallback":  "what other people left on a phone (gomobile only)",
@@ -540,6 +550,7 @@ var skipFuncs = map[string]string{
 	// the phone apps' host of their own Sidecar, see skipTypes
 	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
 	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarWakeNoticeList":      "a phone app's host of its Sidecar (gomobile only)",
 	// a phone's own presence key, see skipTypes
 	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
 	"NewSidecarPresenceKeySigners":             "a phone's own presence key (gomobile only)",

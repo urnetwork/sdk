@@ -26,6 +26,10 @@ func newPageSettings() *sidecar.SidecarSettings {
 func applyPageComputeUrl(settings *sidecar.SidecarSettings, computeUrl string) {
 }
 
+// This leg sets up nothing in a cloud.
+func applyPageCloud(settings *sidecar.SidecarSettings, database *indexedDb) {
+}
+
 // Nothing: this leg runs no storage service, so its device holds no store.
 func applyPageStore(settings *sidecar.SidecarSettings, instance string, memberDevice bool) {
 }

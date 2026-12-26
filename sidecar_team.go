@@ -289,6 +289,10 @@ type sidecarTeamState struct {
 	OauthClients   []*sidecarTeamOauthClient `json:"oauth_clients"`
 	// The team's IdPs as GET /network/team-settings reads them, or the IdP this session added where that is not read.
 	Idp *sidecarTeamIdp `json:"idp,omitempty"`
+	// The members whose access ended with an IdP that the team removed since, from the settings read alone;
+	// LateMembersMore says more follow.
+	LateMembers     []*sidecarTeamLateMember `json:"late_members,omitempty"`
+	LateMembersMore bool                     `json:"late_members_more,omitempty"`
 	// SCIM on or off as the settings read it, or as this session's last token call left it. Never its bearer.
 	Scim *sidecarTeamScim `json:"scim,omitempty"`
 	// The seats paid and used, the server's counts from the settings read; nil where that is not read, never 0.
@@ -381,10 +385,12 @@ type sidecarTeamIdp struct {
 	SsoRequired *bool                   `json:"sso_required,omitempty"`
 	Providers   *[]*sidecarTeamProvider `json:"providers,omitempty"`
 	More        bool                    `json:"more,omitempty"`
-	IdpId       *Id                     `json:"idp_id"`
-	Issuer      string                  `json:"issuer"`
-	ClientId    string                  `json:"client_id"`
-	ClientAuth  string                  `json:"client_auth"`
+	// for how many days a sign-in through an IdP gives access, 0 from a server that doesn't say
+	AccessDays int64  `json:"access_days,omitempty"`
+	IdpId      *Id    `json:"idp_id"`
+	Issuer     string `json:"issuer"`
+	ClientId   string `json:"client_id"`
+	ClientAuth string `json:"client_auth"`
 }
 
 // One of the team's IdPs, its public fields alone.
@@ -393,6 +399,16 @@ type sidecarTeamProvider struct {
 	Issuer     string `json:"issuer"`
 	ClientId   string `json:"client_id"`
 	ClientAuth string `json:"client_auth"`
+	// the one the team's sign-ins go to
+	Used bool `json:"used,omitempty"`
+}
+
+// A member whose access ended with an IdP that the team removed since.
+type sidecarTeamLateMember struct {
+	MemberId  *Id    `json:"member_id"`
+	Email     string `json:"email,omitempty"`
+	Role      string `json:"role"`
+	EndMillis int64  `json:"end_millis"`
 }
 
 // SCIM as the settings read it, or as a token call left it.
@@ -1014,6 +1030,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		// the person may no longer be an Owner or Admin
 		withoutSettings := func(target *sidecarTeamState) {
 			target.Idp, target.Scim, target.Seats, target.MoreDomains = nil, nil, nil, false
+			target.LateMembers, target.LateMembersMore = nil, false
 			target.Domains = sidecarTeamDomainsOf(verified, nil)
 		}
 		stale := *state

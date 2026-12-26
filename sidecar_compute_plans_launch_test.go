@@ -436,6 +436,7 @@ func TestSidecarComputeLostStartIsNeverSentAgain(t *testing.T) {
 			"failed": SidecarComputeErrorFailed,
 			"":       SidecarComputeErrorUnanswered, "stopping": SidecarComputeErrorUnanswered, "stopped": SidecarComputeErrorUnanswered,
 			"deleting": SidecarComputeErrorUnanswered, "deleted": SidecarComputeErrorUnanswered, "unspecified": SidecarComputeErrorUnanswered,
+			"refused": SidecarComputeErrorUnanswered, "unavailable": SidecarComputeErrorUnanswered, "synthetic": SidecarComputeErrorUnanswered,
 		} {
 			source := testComputeEnclaveSource()
 			source.launchErr = errors.New("connection reset")

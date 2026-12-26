@@ -156,3 +156,8 @@ func (self *sidecarPageRunHarness) setAlwaysWait(ctx context.Context, plan strin
 	}
 	return end.SetLimitWait(ctx, sidecar.SidecarActConfirmed, plan, wait)
 }
+
+// See sidecarRunHarness.
+func (self *sidecarPageRunHarness) confirmSettings(ctx context.Context, shown []*sidecar.MemberHarnessConfigUnconfirmed) error {
+	return self.owner.confirmRunSettings(ctx, shown)
+}

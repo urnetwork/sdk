@@ -271,7 +271,7 @@ func TestSidecarTeamAccessWordsMatchTheCore(t *testing.T) {
 			SidecarTeamAccessNotHeld, SidecarTeamAccessUpgrade, SidecarTeamAccessForked,
 			SidecarTeamAccessReasonRule, SidecarTeamAccessReasonNoRule, SidecarTeamAccessReasonOwnDevices, SidecarTeamAccessReasonShared, SidecarTeamAccessReasonSealed,
 			SidecarTeamAccessReasonUnadmitted, SidecarTeamAccessReasonRevoked, SidecarTeamAccessReasonExpired, SidecarTeamAccessReasonParked, SidecarTeamAccessReasonSuspended,
-			SidecarTeamChangeRoles, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove, SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke,
+			SidecarTeamChangeRoles, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove, SidecarTeamChangeDeviceAdmit, SidecarTeamChangeEnclaveAdmit, SidecarTeamChangeDeviceRevoke,
 			SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend, SidecarTeamChangeOther,
 		},
 		[]string{
@@ -280,7 +280,7 @@ func TestSidecarTeamAccessWordsMatchTheCore(t *testing.T) {
 			sidecar.TeamAccessReasonNotHeld, sidecar.TeamAccessReasonUpgrade, sidecar.TeamAccessReasonForked,
 			sidecar.TeamAccessReasonRule, sidecar.TeamAccessReasonNoRule, sidecar.TeamAccessReasonOwnDevices, sidecar.TeamAccessReasonShared, sidecar.TeamAccessReasonSealed,
 			sidecar.AclReasonUnadmitted.String(), sidecar.AclReasonRevoked.String(), sidecar.AclReasonExpired.String(), sidecar.AclReasonParked.String(), sidecar.AclReasonSuspended.String(),
-			sidecar.TeamAccessChangeRoles, sidecar.TeamAccessChangeMemberAdmit, sidecar.TeamAccessChangeMemberRemove, sidecar.TeamAccessChangeDeviceAdmit, sidecar.TeamAccessChangeDeviceRevoke,
+			sidecar.TeamAccessChangeRoles, sidecar.TeamAccessChangeMemberAdmit, sidecar.TeamAccessChangeMemberRemove, sidecar.TeamAccessChangeDeviceAdmit, sidecar.TeamAccessChangeEnclaveAdmit, sidecar.TeamAccessChangeDeviceRevoke,
 			sidecar.TeamAccessChangeSuspend, sidecar.TeamAccessChangeUnsuspend, sidecar.TeamAccessChangeOther,
 		})
 }
@@ -463,6 +463,36 @@ func TestSidecarTeamAccessChangeWithoutWords(t *testing.T) {
 		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd"}}})
 		if proposal := access.proposals[0]; proposal.shown != words || !words && proposal.notSignable(true) != SidecarTeamChangeNotShown {
 			t.Errorf("%s: shown %t, %q", change, proposal.shown, proposal.notSignable(true))
+		}
+	}
+}
+
+// A member's enclave that waits says whose it is, until when and by which key, and is signed on its page; one that the
+// daemon says nothing of is signed nowhere.
+func TestSidecarTeamAccessSaysWhoseEnclaveWaits(t *testing.T) {
+	member, machine := sidecar.NewId(), sidecar.NewId()
+	enclave := &sidecar.TeamAccessEnclave{TagId: sidecar.NewId(), NotAfterMs: 1798156800000, IdentityKeySha256: strings.Repeat("cd", 32)}
+	for _, known := range []bool{true, false} {
+		proposal := &sidecar.TeamAccessProposal{
+			ProposalId: "ab", Change: sidecar.TeamAccessChangeEnclaveAdmit, Shown: true, MaySign: true, Completes: true, Digest: "ef",
+			MemberId: &member, SidecarId: &machine, Needed: 1, Signers: []*sidecar.TeamAccessSigner{{MemberId: &member}},
+		}
+		wantId, wantReason, wantCount := SidecarTeamChangeOther, SidecarTeamChangeNotShown, int64(0)
+		if known {
+			proposal.Enclave = enclave
+			wantId, wantReason, wantCount = SidecarTeamChangeEnclaveAdmit, "", 1
+		}
+		read := &sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{proposal}}
+		access := sidecarTeamAccessOf(read)
+		change := newSidecarTeamAccessBook(access, nil).change(access.proposals[0], true)
+		if change.ChangeId != wantId || change.ReasonId != wantReason || change.Subject == nil || change.Subject.MemberId != member.String() || change.Subject.DeviceId != machine.String() {
+			t.Errorf("known %t: %+v", known, change)
+		}
+		if known && (change.EnclaveEndsMillis != enclave.NotAfterMs || change.EnclaveKeySha256 != enclave.IdentityKeySha256) {
+			t.Errorf("until %d by %q", change.EnclaveEndsMillis, change.EnclaveKeySha256)
+		}
+		if count := sidecarTeamWaitingChangesOf(read); count != wantCount {
+			t.Errorf("known %t: %d wait for the person", known, count)
 		}
 	}
 }

@@ -430,7 +430,8 @@ func (self *sidecarEnclaveLaunchFlow[S]) review() {
 }
 
 // Sends the start once. When its answer is lost the enclaves say whether it is
-// there, and what they don't say stays unknown: nothing is started again.
+// there and on its way. One that ended, or that can't be read, is never shown as
+// started, and nothing is started again.
 func (self *sidecarEnclaveLaunchFlow[S]) start() {
 	plan := self.plan
 	if plan == nil {

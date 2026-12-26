@@ -52,6 +52,13 @@ type testComputePlansSource struct {
 	// a daemon's source, which compares clouds only when the person asks
 	cloudsAskOnly bool
 
+	// pay as you go's (sidecar_compute_paygo_test.go)
+	paygoMeter   sidecarComputePaygoMeter
+	paygoErr     error
+	paygoSetErr  error
+	paygoDelay   time.Duration
+	paygoChanges []string
+
 	// when set, each read of the plans waits for one value
 	tiersGate chan struct{}
 
@@ -1458,10 +1465,16 @@ func TestSidecarComputeAnotherNetworksPurchaseStaysOpenUntilHeld(t *testing.T) {
 		first.vc.ReportPurchase(nil, "app_store", "proof-1", "compute.pro.monthly", "{}")
 		connect.AssertEqual(t, told(first).Handoffs.Len(), 0)
 		purchaseId := first.vc.GetSnapshot().Purchase.PurchaseId
-		time.Sleep(time.Hour)
-		synctest.Wait()
-		if reported := len(source.reported); reported < 5 {
-			t.Fatalf("reported %d times in an hour", reported)
+		// at once, then after 1 s, 5 s, 30 s, 5, 10, 20 and 40 min, and from there each hour
+		for _, step := range []struct {
+			wait     time.Duration
+			reported int
+		}{{wait: 37 * time.Second, reported: 4}, {wait: 36 * time.Minute, reported: 7}, {wait: 40 * time.Minute, reported: 8}, {wait: 10 * time.Hour, reported: 18}} {
+			time.Sleep(step.wait)
+			synctest.Wait()
+			if reported := len(source.reported); reported != step.reported {
+				t.Fatalf("%s later: reported %d times, want %d", step.wait, reported, step.reported)
+			}
 		}
 		// told once, and still open
 		snapshot := told(first)
@@ -1646,6 +1659,24 @@ func TestSidecarComputeManageRenewal(t *testing.T) {
 		holder.settle()
 		connect.AssertEqual(t, holder.vc.GetSnapshot().ManageState, SidecarComputeActionFailed)
 		connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseNone)
+	})
+}
+
+// A store's build never opens the card company's page: what a card pays for is
+// managed on ur.io, as Account does it.
+func TestSidecarComputeManageRenewalOfACardByBuild(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for distribution, direct := range testComputeBuilds {
+			source := newTestComputePlansSource(testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe))
+			holder := openTestComputePlans(ownerCtx, t, distribution, source)
+			holder.vc.ManageRenewal(sidecarComputeMarketStripe)
+			sidecarViewSettle()
+			url, asked := SidecarComputeWebSubscriptionUrl, 0
+			if direct {
+				url, asked = "https://billing.example/subscriptions", 1
+			}
+			connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")}, []any{distribution, url, asked})
+		}
 	})
 }
 

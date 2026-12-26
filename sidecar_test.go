@@ -68,11 +68,12 @@ func (self *testSidecarWorld) openWith(t *testing.T, settings *SidecarSettings, 
 // What the tests' cores read their callers' processes from; nil takes the system's (sidecar_process_top_test.go).
 var testSidecarProcesses sidecar.ProcessTable
 
-// newSidecarLocal with the test's own processes, unless the test gives it others.
+// newSidecarLocal with the test's own processes and no address of the signed list, unless the test gives it others.
 func newTestSidecarLocal(ctx context.Context, space *NetworkSpace, keyStore SidecarKeyStore, signer SidecarPresenceSigner, settings *SidecarSettings, options *sidecarLocalOptions) (*Sidecar, error) {
 	own := *options
 	own.adjustCoreSettings = func(settings *sidecar.SidecarSettings) {
 		settings.Ingest.Processes = testSidecarProcesses
+		settings.Attest.FetchBaseUrls = nil
 		if options.adjustCoreSettings != nil {
 			options.adjustCoreSettings(settings)
 		}

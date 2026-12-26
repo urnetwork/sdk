@@ -34,6 +34,10 @@ type testConnectionsSource struct {
 	then     func()
 	// opens the page of a sign-in that has one, nil for a source with none
 	open func() bool
+	// what removed devices could still sign in to
+	lost     []*SidecarConnectionReplace
+	lostErr  error
+	followed func()
 }
 
 func (self *testConnectionsSource) set(change func()) {
@@ -84,10 +88,24 @@ func (self *testConnectionsSource) end(ctx context.Context, act string) (ended *
 	return
 }
 
+func (self *testConnectionsSource) replaces(ctx context.Context) (replaces []*SidecarConnectionReplace, err error) {
+	self.set(func() { replaces, err = slices.Clone(self.lost), self.lostErr })
+	return
+}
+
+func (self *testConnectionsSource) followReplaces(ctx context.Context, changed func()) {
+	self.set(func() { self.followed = changed })
+}
+
+func (self *testConnectionsSource) dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error) {
+	return self.end(ctx, "dismiss "+key)
+}
+
 func (self *testConnectionsSource) signIn(ctx context.Context, ask *sidecarSignInAsk) (*sidecarConnectionEnd, error) {
 	var open func() bool
 	self.set(func() { open = self.open })
 	if open != nil {
+		ask.oldEnded.Store(ask.endsOld())
 		ask.paged(open, open())
 	}
 	return self.end(ctx, strings.TrimSpace(fmt.Sprintf("%s %s%s %s", ask.actId, ask.serviceId, ask.key, strings.Join(ask.featureIds, " "))))
@@ -419,6 +437,77 @@ func TestSidecarConnectionsReadsAndLeaves(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Read.State, SidecarReadNotAllowed)
 		connect.AssertEqual(t, snapshot.Services.Len(), 0)
 		connect.AssertEqual(t, len(page.source.acts), 0)
+	})
+}
+
+// What a removed device could still sign in to is listed with the connections, and
+// heard of as it changes. Replace signs in again and says what became of the old
+// sign-in, only as far as it is known. A calendar's old password is the person's to
+// end, and only their word takes it off the list.
+func TestSidecarConnectionsReplace(t *testing.T) {
+	testConnectionsPageShown(t, func(t *testing.T, page *testConnectionsPage) {
+		connect.AssertEqual(t, page.app.read().ReplacesRead.State, SidecarReadEmpty)
+		mail := &SidecarConnectionReplace{Key: "mail", KindId: SidecarReplaceConnection, Label: "Mail", CanReplace: true}
+		desk := &SidecarConnectionReplace{Key: "desk", KindId: SidecarReplaceConnection, Label: "Desk", CanReplace: true, PageUrl: "https://one.example/apps"}
+		away := &SidecarConnectionReplace{Key: "away", KindId: SidecarReplaceConnection, Label: "Away"}
+		home := &SidecarConnectionReplace{Key: "home", KindId: SidecarReplaceCalendar, Label: "Home"}
+		var followed func()
+		page.source.set(func() {
+			page.source.lost = []*SidecarConnectionReplace{mail, desk, away, home}
+			page.source.open = func() bool { return true }
+			followed = page.source.followed
+		})
+		followed()
+		snapshot := page.settled()
+		connect.AssertEqual(t, snapshot.ReplacesRead.State, SidecarReadContent)
+		connect.AssertEqual(t, snapshot.Replaces.Len(), 4)
+
+		// neither what is not listed, nor another device's, nor a calendar signs in here
+		page.Replace("none")
+		page.Replace("away")
+		page.Replace("home")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+
+		page.Replace("mail")
+		connect.AssertEqual(t, page.app.read().ActId, SidecarConnectionActReplace)
+		// one act at a time
+		page.DismissReplace("home")
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarConnectionNoticeReplaced)
+		connect.AssertEqual(t, snapshot.NoticeName, "Mail")
+		connect.AssertEqual(t, snapshot.PageUrl, "")
+
+		// a service that ends no single sign-in: nothing says that the old one ended
+		page.Replace("desk")
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarConnectionNoticeReplacedOldStands)
+		connect.AssertEqual(t, snapshot.PageUrl, desk.PageUrl)
+
+		// left after the old sign-ins ended, it is not as if nothing had been done
+		page.source.set(func() { page.source.ended = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined} })
+		page.Replace("mail")
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarConnectionNoticeReplaceUnfinished)
+		connect.AssertEqual(t, snapshot.NoticeErrorId, "")
+		page.Replace("desk")
+		connect.AssertEqual(t, page.settled().NoticeId, "")
+
+		page.source.set(func() {
+			page.source.ended = &sidecarConnectionEnd{}
+			page.source.then = func() { page.source.lost = page.source.lost[:3] }
+		})
+		page.DismissReplace("home")
+		connect.AssertEqual(t, page.app.read().ActId, SidecarConnectionActDismissReplace)
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.ActId, "")
+		connect.AssertEqual(t, snapshot.Replaces.Len(), 3)
+		connect.AssertEqual(t, page.source.acts, []string{"replace mail", "replace desk", "replace mail", "replace desk", "dismiss home"})
+
+		// a list that could not be read is not an empty one
+		page.source.set(func() { page.source.lostErr = errSidecarViewUnavailable })
+		page.Refresh()
+		connect.AssertEqual(t, page.settled().ReplacesRead.State, SidecarReadUnavailable)
 	})
 }
 

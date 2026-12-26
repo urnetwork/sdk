@@ -130,6 +130,7 @@ func sidecarPageAgentApprovalCardOf(request *sidecar.SidecarRequestItem, names m
 		detail.Text = sidecarShownText(render.Text())
 		detail.UseCount = int64(render.Uses)
 		detail.Template = render.Template
+		detail.Retired = request.Retired
 		card.agentId = idText(render.AgentId)
 		card.runId = idText(render.RunId)
 		card.tainted = render.Tainted

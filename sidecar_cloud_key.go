@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // A cloud stack's key in the app's hardware (D-SDK-39; DESIGN-COMPUTE §11.3, D-ENC-21; STORAGE-814 T73): the twin the
 // apps implement of the root's CloudSigningKeyStore (cloud_key.go), gomobile-safe, and its adapter, which the local

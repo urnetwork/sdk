@@ -418,6 +418,12 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
 			rightsMoved: sidecarTeamRightsMovedOf(proposal.People),
 		}
+		if enclave := proposal.Enclave; enclave != nil {
+			made.enclaveEndsMillis, made.enclaveKeySha256 = enclave.NotAfterMs, enclave.IdentityKeySha256
+		} else if made.change == SidecarTeamChangeEnclaveAdmit {
+			// one of which nothing is known is signed by nobody
+			made.shown = false
+		}
 		for _, signer := range proposal.Signers {
 			if signer != nil {
 				made.signers = append(made.signers, &sidecarTeamAccessSigner{
@@ -440,7 +446,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 func sidecarTeamChangeHasWords(change string) bool {
 	switch change {
 	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
-		SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke, SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend, SidecarTeamChangeRecoveryCode:
+		SidecarTeamChangeDeviceAdmit, SidecarTeamChangeEnclaveAdmit, SidecarTeamChangeDeviceRevoke, SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend, SidecarTeamChangeRecoveryCode:
 		return true
 	}
 	return false
