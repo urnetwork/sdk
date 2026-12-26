@@ -746,12 +746,8 @@ func (self *SidecarComputePlansViewController) startEnclave() {
 		if readErr != nil {
 			return false, &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
 		}
-		for _, enclave := range enclaves {
-			if enclave.enclaveId == plan.terms.enclaveId && plan.terms.incarnation <= enclave.incarnation && enclave.state != sidecarComputeEnclaveStopped {
-				return true, nil
-			}
-		}
-		return false, &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
+		err = plan.startedAmong(enclaves)
+		return err == nil, err
 	}, func(started bool, err error) {
 		if errors.Is(err, errSidecarModelTiersNeeded) {
 			self.needLaunchTiers(plan)

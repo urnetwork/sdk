@@ -45,7 +45,8 @@ type testComputePlansSource struct {
 	machinesErr error
 	disclosed   bool
 	launchErr   error
-	launchRuns  bool
+	// the state the enclaves show the start in, "" for one that isn't among them
+	launchState string
 	launched    any
 	cloudRows   []sidecarComputeCloudOffer
 	// a daemon's source, which compares clouds only when the person asks
