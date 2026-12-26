@@ -23,6 +23,8 @@ type Api struct {
 	credentialPersistenceError error
 	networkSessionsListeners   *connect.CallbackList[NetworkSessionsChangeListener]
 	clientInfo                 connect.ClientInfo
+	// when the compute balance is worth another read (api_balance_news.go)
+	balanceNews *apiBalanceNews
 	// the device's zone and languages the api sends with sign-up, sign-in
 	// and auth-client (api_mail_locale.go); guarded by mutex
 	mailTimeZone                   string
@@ -246,6 +248,7 @@ func newApi(
 		clientRegistrations:             newApiClientRegistrations(defaultApiClientRegistrationSettings()),
 		idempotentOperationSettings:     defaultApiIdempotentOperationSettings(),
 		signUps:                         newApiSignUps(DefaultSignUpResumeSettings()),
+		balanceNews:                     newApiBalanceNews(),
 	}
 	// both workers read the same immutable schedule
 	refreshSettings := defaultApiTokenRefreshSettings()
