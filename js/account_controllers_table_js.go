@@ -58,7 +58,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputeViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -124,7 +126,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputePlansViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -200,7 +204,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarConnectedAppsViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -279,7 +285,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarStorageMoveViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -364,7 +372,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -415,7 +425,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamAddViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -479,7 +491,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamAuditViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -526,7 +540,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamBillingViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -560,7 +576,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamDomainsViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -607,7 +625,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamJoinViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -646,7 +666,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamPeopleViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -696,7 +718,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamPlanViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -759,7 +783,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamSignInViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },

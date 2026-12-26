@@ -162,8 +162,6 @@ type viewController struct {
 	// it opens on the enrollment alone
 	beforeAdmission bool
 	afterDeletion   bool
-	// its opener may answer nil
-	mayDecline bool
 }
 
 // The sdk's declarations on the page Worker's leg.
@@ -365,13 +363,6 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 	if open.Type.Results.NumFields() != 1 {
 		return nil, fmt.Errorf("%s: %s does not answer a controller alone", name, opener)
 	}
-	ast.Inspect(open.Body, func(node ast.Node) bool {
-		if answer, ok := node.(*ast.ReturnStmt); ok && len(answer.Results) == 1 {
-			none, isName := answer.Results[0].(*ast.Ident)
-			controller.mayDecline = controller.mayDecline || isName && none.Name == "nil"
-		}
-		return true
-	})
 	typed := typeName(open.Type.Results.List[0].Type)
 	if listen := self.method(typed, "AddListener"); listen != nil && listen.Type.Params.NumFields() == 1 {
 		controller.changed = self.listeners[typeName(listen.Type.Params.List[0].Type)]
@@ -643,11 +634,6 @@ type %sListener func()
 		if controller.afterDeletion {
 			opens += "afterDeletion: true,\n"
 		}
-		// one that names what it is of may be asked for nothing, and another may have nothing to open over yet
-		declined := ""
-		if 0 < len(controller.Params) || controller.mayDecline {
-			declined = "if controller == nil {\nreturn nil\n}"
-		}
 		all := maps.Clone(controller.Actions)
 		maps.Copy(all, controller.Frame)
 		snapshotCall := "GetSnapshot()"
@@ -655,9 +641,11 @@ type %sListener func()
 			snapshotCall = "GetSnapshotSince(version)"
 		}
 		fmt.Fprintf(&output, `},
-%[6]sopen: func(%[8]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
+%[6]sopen: func(%[7]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	controller := owner.%[3]s(%[4]s)
-	%[7]s
+	if controller == nil {
+		return nil
+	}
 	return &%[1]sCalls{
 		lifecycle: controller,
 		listen: func(changed func()) sdk.Sub { return controller.AddListener(%[1]sListener(changed)) },
@@ -667,7 +655,7 @@ type %sListener func()
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, declined, self.opensWithin)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, self.opensWithin)
 		for _, name := range slices.Sorted(maps.Keys(all)) {
 			action := all[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
