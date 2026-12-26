@@ -254,26 +254,31 @@ func TestApprovalsReaderFollowsAnUnpairedDaemon(t *testing.T) {
 	}
 }
 
-// A listener hears the list again by itself, soon after one that lacked requests.
+// A listener hears the list again by itself, soon after one that lacked requests. No event of a core and no refresh wakes
+// the reader here, and the clock is the bubble's, so what brings the second list is the wait after the first alone.
 func TestPendingListenerReadsAgainAfterAnUnreadList(t *testing.T) {
-	world := newTestSidecarWorld(t)
-	local := world.open(t)
-	backend := &testApprovalsBackend{unread: []sidecarApprovalSource{sidecarApprovalSourceRequest}}
-	settings := defaultSidecarApprovalsSettings()
-	settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, time.Millisecond
-	local.stateLock.Lock()
-	local.approvalsBackend, local.approvalsSettings = backend, settings
-	local.stateLock.Unlock()
-	backend.set(&SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, source: sidecarApprovalSourceRequest,
-		Decisions: newSidecarDecisionList([]string{SidecarDecisionDeny})})
-	listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 1024)}
-	sub := local.GetApprovals().AddPendingListener(listener)
-	defer sub.Close()
-	listener.next(t, 0)
-	backend.stateLock.Lock()
-	backend.unread = nil
-	backend.stateLock.Unlock()
-	listener.next(t, 1)
+	synctest.Test(t, func(t *testing.T) {
+		settings := defaultSidecarApprovalsSettings()
+		settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, 2*time.Second
+		backend := &testApprovalsBackend{unread: []sidecarApprovalSource{sidecarApprovalSourceRequest}}
+		backend.set(&SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, source: sidecarApprovalSourceRequest,
+			Decisions: newSidecarDecisionList([]string{SidecarDecisionDeny})})
+		approvals := newSidecarApprovals(t.Context(), backend, settings, nil)
+		defer approvals.close()
+		listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 64)}
+		defer approvals.AddPendingListener(listener).Close()
+		listener.next(t, 0)
+		// the reader waits before what its next read finds changes
+		synctest.Wait()
+		heard := time.Now()
+		backend.stateLock.Lock()
+		backend.unread = nil
+		backend.stateLock.Unlock()
+		listener.next(t, 1)
+		if waited := time.Since(heard); waited != settings.UnreadRetryInterval {
+			t.Errorf("the list was read again after %s, not %s", waited, settings.UnreadRetryInterval)
+		}
+	})
 }
 
 // A phone reads its requests from its own log. While that log can't be read the list keeps its authority items, and says
