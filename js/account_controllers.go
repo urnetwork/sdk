@@ -155,6 +155,10 @@ func (self *accountControllerCalls) GetSnapshot() any {
 
 func (self *accountControllerCalls) GetSnapshotSince(version int64) any {
 	snapshot, _ := self.since(version)
+	if snapshot == nil {
+		// nothing changed since version
+		snapshot, _ = self.since(0)
+	}
 	return snapshot
 }
 
