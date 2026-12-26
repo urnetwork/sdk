@@ -3547,6 +3547,7 @@
       "replaces.renewed",
       "replaces.gone",
       "replaces.can_replace",
+      "replaces.keeps_old",
       "replaces.page_url",
       "notice_id",
       "notice_name",
@@ -11577,6 +11578,7 @@
       "replaces.renewed",
       "replaces.gone",
       "replaces.can_replace",
+      "replaces.keeps_old",
       "replaces.page_url"
     ],
     "lists": {

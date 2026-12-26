@@ -29,7 +29,6 @@ import (
 	"context"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -76,11 +75,11 @@ const (
 	// signed in again, and the service ended the old sign-ins
 	SidecarConnectionNoticeReplaced = "replaced"
 	// signed in again, at a service that ends no single sign-in: the old one works
-	// until the person removed URnetwork there (PageUrl)
+	// until the person removed URnetwork there (PageUrl, "" where that is not known)
 	SidecarConnectionNoticeReplacedOldStands = "replaced_old_stands"
 	// the old sign-ins have ended, and the person did not sign in again: the
 	// connection works on none of their devices until they do. NoticeErrorId says
-	// why, "" where they left it
+	// why, "" where they left the page or an Android phone's account picker
 	SidecarConnectionNoticeReplaceUnfinished = "replace_unfinished"
 	// NoticeErrorId and NoticeText say why
 	SidecarConnectionNoticeRefused = "refused"
@@ -276,19 +275,34 @@ type sidecarSignInAsk struct {
 	appLink bool
 	// for the page: whose it is
 	name string
-	// of a replacement: where the person ends the old sign-in, "" where the service
-	// does as it begins
-	pageUrl string
-	// the source says that the service ended the old sign-ins
-	oldEnded atomic.Bool
+	// of a replacement: the service ends no sign-in, so the person ends the old one
+	// there, at pageUrl where that is known
+	keepsOld bool
+	pageUrl  string
 	// hears of a page that the app's browser was given, or refused, and that open
 	// gives it again: the same sign-in's, never another. On any goroutine
 	paged func(open func() bool, opened bool)
 }
 
-// Whether beginning it ends the sign-ins there were, at the service.
+// Whether running it ends the sign-ins there were, at the service.
 func (self *sidecarSignInAsk) endsOld() bool {
-	return self.actId == SidecarConnectionActReplace && self.pageUrl == ""
+	return self.actId == SidecarConnectionActReplace && !self.keepsOld
+}
+
+// How it ended for the person who left it, ended and err being what the source came
+// back with: declined, with what had ended by then. Where an old sign-in may have
+// ended and that is not known, it stays so.
+func (self *sidecarSignInAsk) left(ended *sidecarConnectionEnd, err error) (*sidecarConnectionEnd, error) {
+	switch {
+	case err != nil:
+		if self.endsOld() {
+			return nil, err
+		}
+		return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
+	case ended.refusalId == "" || ended.refusalId == SidecarConnectionErrorNotRevoked:
+		return ended, nil
+	}
+	return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined, oldEnded: ended.oldEnded}, nil
 }
 
 // How a sign-in or an ending went.
@@ -299,6 +313,9 @@ type sidecarConnectionEnd struct {
 	text            string
 	disclosureId    string
 	providerPageUrl string
+	// of a replacement: the service has ended every old sign-in, whatever became of
+	// the new one
+	oldEnded bool
 }
 
 // What ending a connection does, as the source read it.
@@ -693,7 +710,7 @@ func (self *SidecarConnectionsViewController) replaceOf(key string) *SidecarConn
 }
 
 // Ends the old sign-ins of the connection of key at its service, on every device,
-// and signs in again as the same account. Where the service ends none (PageUrl),
+// and signs in again as the same account. Where the service ends none (KeepsOld),
 // the person removed URnetwork there first. The app confirms it first.
 func (self *SidecarConnectionsViewController) Replace(key string) {
 	self.do(func() {
@@ -701,7 +718,7 @@ func (self *SidecarConnectionsViewController) Replace(key string) {
 		if replace == nil || replace.KindId != SidecarReplaceConnection || !replace.CanReplace {
 			return
 		}
-		self.begin(&sidecarSignInAsk{actId: SidecarConnectionActReplace, key: key, name: replace.Label, pageUrl: replace.PageUrl})
+		self.begin(&sidecarSignInAsk{actId: SidecarConnectionActReplace, key: key, name: replace.Label, keepsOld: replace.KeepsOld, pageUrl: replace.PageUrl})
 	})
 }
 
@@ -808,8 +825,8 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 		defer context.AfterFunc(left, end)()
 		return self.source.signIn(ctx, ask)
 	}, func(ended *sidecarConnectionEnd, err error) {
-		if left.Err() != nil && (err != nil || ended.refusalId != "") {
-			ended, err = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
+		if left.Err() != nil {
+			ended, err = ask.left(ended, err)
 		}
 		cancel()
 		self.cancelSignIn, self.openSignInPage = nil, nil
@@ -832,20 +849,20 @@ func (self *sidecarConnectionsViewState) signInEnded(ask *sidecarSignInAsk, ende
 	switch {
 	case err != nil:
 		self.noticeId = SidecarConnectionNoticeCheck
-	case ended.disclosureId != "":
-		self.disclosureId = ended.disclosureId
-	case ended.refusalId != "" && ask.oldEnded.Load():
+	case ended.oldEnded && ended.refusalId != "":
 		self.noticeId, self.noticeText = SidecarConnectionNoticeReplaceUnfinished, sidecarShownText(ended.text)
 		if ended.refusalId != SidecarConnectionErrorDeclined {
 			self.noticeErrorId = ended.refusalId
 		}
+	case ended.disclosureId != "":
+		self.disclosureId = ended.disclosureId
 	case ended.refusalId == SidecarConnectionErrorDeclined:
 	case ended.refusalId != "":
 		self.noticeId, self.noticeErrorId, self.noticeText = SidecarConnectionNoticeRefused, ended.refusalId, sidecarShownText(ended.text)
 	case ask.actId == SidecarConnectionActReplace:
-		self.noticeId, self.pageUrl = SidecarConnectionNoticeReplaced, ask.pageUrl
-		if ask.pageUrl != "" {
-			self.noticeId = SidecarConnectionNoticeReplacedOldStands
+		self.noticeId = SidecarConnectionNoticeReplaced
+		if !ended.oldEnded {
+			self.noticeId, self.pageUrl = SidecarConnectionNoticeReplacedOldStands, ask.pageUrl
 		}
 	default:
 		self.noticeId = SidecarConnectionNoticeConnected

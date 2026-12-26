@@ -6681,6 +6681,7 @@ export interface SidecarConnectionReplace {
   renewed: boolean;
   gone: boolean;
   can_replace: boolean;
+  keeps_old: boolean;
   page_url: string;
 }
 

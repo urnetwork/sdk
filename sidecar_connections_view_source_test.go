@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -162,7 +163,7 @@ func TestSidecarConnectionReplacesOverADaemon(t *testing.T) {
 		switch {
 		case method == sidecar.DaemonMethodConnectionsReplaceLs && !older:
 			held := sidecar.ConnectionReplaceView{Kind: sidecar.ReplaceKindConnection, RepoId: repoId, Label: "mail", Service: "google", ServiceName: "Google",
-				Account: "sam@sdktest.example", Reason: "stood", Device: "Old phone", Renewed: true, Here: true}
+				Account: "sam@sdktest.example", Reason: "stood", Device: "Old phone", Renewed: true, Here: true, KeepsOld: true}
 			second := held
 			second.Reason, second.Device, second.Compromise, second.Renewed = "held", "Old laptop", true, false
 			return []*sidecar.ConnectionReplaceView{&held, nil, &second, {Kind: sidecar.ReplaceKindCalendar, RepoId: linkId, Label: "Home",
@@ -185,7 +186,7 @@ func TestSidecarConnectionReplacesOverADaemon(t *testing.T) {
 	connect.AssertEqual(t, mail.DeviceNames.getAll(), []string{"Old phone", "Old laptop"})
 	mail.DeviceNames = nil
 	connect.AssertEqual(t, mail, SidecarConnectionReplace{Key: repoId.String(), KindId: SidecarReplaceConnection, Label: "mail", ServiceId: "google", ServiceName: "Google",
-		AccountName: "sam@sdktest.example", LostOrStolen: true, Held: true, CanReplace: true})
+		AccountName: "sam@sdktest.example", LostOrStolen: true, Held: true, CanReplace: true, KeepsOld: true})
 	connect.AssertEqual(t, home.DeviceNames.Len(), 0)
 	home.DeviceNames = nil
 	connect.AssertEqual(t, home, SidecarConnectionReplace{Key: linkId.String(), KindId: SidecarReplaceCalendar, Label: "Home", FormId: SidecarCalendarFormCaldav,
@@ -213,4 +214,47 @@ func TestSidecarConnectionReplacesInProcess(t *testing.T) {
 	ended, err := source.dismissReplace(t.Context(), sidecar.NewId().String())
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, *ended, sidecarConnectionEnd{})
+}
+
+// How a replacement that this process's core ran ended. On an Android phone the account picker comes after every old
+// sign-in ended, and the core says so with why it closed or failed; elsewhere a page comes then.
+func TestSidecarConnectionReplaceEndsInProcess(t *testing.T) {
+	flow := &sidecar.ConnectFlow{}
+	after := func(cause error) error { return fmt.Errorf("%w: %w", sidecar.ErrConnectionReplaceEnded, cause) }
+	fault := errors.New("a fault")
+	for _, c := range []struct {
+		name      string
+		replacing *sidecar.ConnectionReplacing
+		err       error
+		signInErr error
+		want      sidecarConnectionEnd
+	}{
+		{name: "the picker answered", replacing: &sidecar.ConnectionReplacing{Ended: true, Usable: true}, want: sidecarConnectionEnd{oldEnded: true}},
+		{name: "the picker closed", err: after(sidecar.ErrConnectDeclined), want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined, oldEnded: true}},
+		{name: "the picker failed", err: after(fault), want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable, oldEnded: true}},
+		{name: "an old sign-in not ended", err: fmt.Errorf("%w: %w", sidecar.ErrConnectionNotRevoked, fault), want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorNotRevoked}},
+		{name: "nothing begun", err: fault, want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}},
+		{name: "signed in on the page", replacing: &sidecar.ConnectionReplacing{Ended: true, Flow: flow}, want: sidecarConnectionEnd{oldEnded: true}},
+		{name: "the page left", replacing: &sidecar.ConnectionReplacing{Ended: true, Flow: flow}, signInErr: errSidecarConnectLeft,
+			want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined, oldEnded: true}},
+		{name: "the page failed", replacing: &sidecar.ConnectionReplacing{Ended: true, Flow: flow}, signInErr: fault,
+			want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable, oldEnded: true}},
+		{name: "the page left at a service that keeps the old one", replacing: &sidecar.ConnectionReplacing{Flow: flow}, signInErr: errSidecarConnectLeft,
+			want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}},
+	} {
+		ended, err := sidecarReplaceEnded(c.replacing, c.err, func(asked *sidecar.ConnectFlow) (*sidecar.DaemonConnectionConnected, error) {
+			if asked != flow {
+				t.Fatalf("%s: another sign-in ran", c.name)
+			}
+			return &sidecar.DaemonConnectionConnected{}, c.signInErr
+		})
+		if err != nil || *ended != c.want {
+			t.Fatalf("%s: %+v, %v", c.name, ended, err)
+		}
+	}
+	if ended, err := sidecarReplaceEnded(&sidecar.ConnectionReplacing{Flow: flow}, nil, func(*sidecar.ConnectFlow) (*sidecar.DaemonConnectionConnected, error) {
+		return nil, fault
+	}); err == nil {
+		t.Fatalf("a sign-in that failed without a reason ended %+v", ended)
+	}
 }
