@@ -329,7 +329,9 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
+			// it may wait for a key to reach the daemon's log, or for the person at the daemon's prompt, and goes on without
+			// the app: asked again, it opens a second agent
+			if err := sidecarConfigSaveApart(self.ctx(), self.remote(), sidecarControlMethodHarnessAgent, params, reply); err != nil {
 				return "", err
 			}
 			if !self.addRemoteAgent(reply, publication) {
