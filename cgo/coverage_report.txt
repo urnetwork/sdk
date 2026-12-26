@@ -5003,7 +5003,7 @@ urnet_x_sign_in_attempt_get_return_scheme <- XSignInAttempt.GetReturnScheme
 urnet_x_sign_in_attempt_get_state <- XSignInAttempt.GetState
 urnet_x_sign_in_attempt_start_url <- XSignInAttempt.StartUrl
 
-== skipped (3459) ==
+== skipped (3462) ==
 AccountCurrentBlock: data: crosses as json
 AccountCurrentEpoch: data: crosses as json
 AccountDeletionCancelPageCallback: callback interface: crosses as c function pointer
@@ -6548,6 +6548,7 @@ NewSidecarStorageMoveLeftRowList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarStorageMovePlaceList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarStorageMoveRepoRowList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarStorageMoveRowList: skipped: pattern ^New[A-Za-z0-9]*List$
+NewSidecarStorageMoveTurnOnRowList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarStoragePairingRowList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarStorageRepositoryList: skipped: pattern ^New[A-Za-z0-9]*List$
 NewSidecarStorageRestoreDeviceList: skipped: pattern ^New[A-Za-z0-9]*List$
@@ -7850,6 +7851,8 @@ SidecarStorageMoveRepoRowList: data: crosses as json
 SidecarStorageMoveRow: data: crosses as json
 SidecarStorageMoveRowList: data: crosses as json
 SidecarStorageMoveSnapshot: data: crosses as json
+SidecarStorageMoveTurnOnRow: data: crosses as json
+SidecarStorageMoveTurnOnRowList: data: crosses as json
 SidecarStorageMoveViewListener: callback interface: crosses as c function pointer
 SidecarStorageMoving: data: crosses as json
 SidecarStoragePairingNumber: data: crosses as json

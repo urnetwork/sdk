@@ -6583,6 +6583,7 @@ struct SidecarStorageExport;
 struct SidecarStorageMoveDeviceRow;
 struct SidecarStorageMoveLeftRow;
 struct SidecarStorageMovePlace;
+struct SidecarStorageMoveTurnOnRow;
 struct SidecarStorageMove;
 struct SidecarStorageMoveClash;
 struct SidecarStorageMoveRepoRow;
@@ -7283,6 +7284,7 @@ using SidecarStorageMoveLeftRowList = std::vector<SidecarStorageMoveLeftRow>;
 using SidecarStorageMovePlaceList = std::vector<SidecarStorageMovePlace>;
 using SidecarStorageMoveRepoRowList = std::vector<SidecarStorageMoveRepoRow>;
 using SidecarStorageMoveRowList = std::vector<SidecarStorageMoveRow>;
+using SidecarStorageMoveTurnOnRowList = std::vector<SidecarStorageMoveTurnOnRow>;
 using SidecarStoragePairingRowList = std::vector<SidecarStoragePairingRow>;
 using SidecarStorageRepositoryList = std::vector<SidecarStorageRepository>;
 using SidecarStorageRestoreDeviceList = std::vector<SidecarStorageRestoreDevice>;
@@ -18861,6 +18863,13 @@ struct SidecarStorageMovePlace {
 	std::string name{};
 };
 
+struct SidecarStorageMoveTurnOnRow {
+	std::string key{};
+	std::string name{};
+	bool phone{};
+	int64_t heard_at_millis{};
+};
+
 struct SidecarStorageMove {
 	std::string key{};
 	std::string step_id{};
@@ -18911,6 +18920,7 @@ struct SidecarStorageMove {
 	std::optional<StringList> depositing_names;
 	std::optional<StringList> reader_names;
 	std::optional<SidecarStorageMoveLeftRowList> left;
+	std::optional<SidecarStorageMoveTurnOnRowList> turn_on;
 	std::string phase_id{};
 	int64_t kept_byte_count{};
 	int64_t kept_count{};
@@ -24450,6 +24460,8 @@ void to_json(nlohmann::json& j, const SidecarStorageMoveLeftRow& v);
 void from_json(const nlohmann::json& j, SidecarStorageMoveLeftRow& v);
 void to_json(nlohmann::json& j, const SidecarStorageMovePlace& v);
 void from_json(const nlohmann::json& j, SidecarStorageMovePlace& v);
+void to_json(nlohmann::json& j, const SidecarStorageMoveTurnOnRow& v);
+void from_json(const nlohmann::json& j, SidecarStorageMoveTurnOnRow& v);
 void to_json(nlohmann::json& j, const SidecarStorageMove& v);
 void from_json(const nlohmann::json& j, SidecarStorageMove& v);
 void to_json(nlohmann::json& j, const SidecarStorageMoveClash& v);
@@ -77519,6 +77531,31 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMoveP
 	}
 }
 
+URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMoveTurnOnRow& v) {
+	j = nlohmann::json::object();
+	j["key"] = v.key;
+	j["name"] = v.name;
+	j["phone"] = v.phone;
+	j["heard_at_millis"] = v.heard_at_millis;
+}
+URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMoveTurnOnRow& v) {
+	if (!j.is_object()) {
+		return;
+	}
+	if (auto it = j.find("key"); it != j.end() && !it->is_null()) {
+		it->get_to(v.key);
+	}
+	if (auto it = j.find("name"); it != j.end() && !it->is_null()) {
+		it->get_to(v.name);
+	}
+	if (auto it = j.find("phone"); it != j.end() && !it->is_null()) {
+		it->get_to(v.phone);
+	}
+	if (auto it = j.find("heard_at_millis"); it != j.end() && !it->is_null()) {
+		it->get_to(v.heard_at_millis);
+	}
+}
+
 URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMove& v) {
 	j = nlohmann::json::object();
 	j["key"] = v.key;
@@ -77587,6 +77624,9 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarStorageMove& v
 	}
 	if (v.left) {
 		j["left"] = *v.left;
+	}
+	if (v.turn_on) {
+		j["turn_on"] = *v.turn_on;
 	}
 	j["phase_id"] = v.phase_id;
 	j["kept_byte_count"] = v.kept_byte_count;
@@ -77768,6 +77808,11 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarStorageMove&
 		SidecarStorageMoveLeftRowList tmp{};
 		it->get_to(tmp);
 		v.left = std::move(tmp);
+	}
+	if (auto it = j.find("turn_on"); it != j.end() && !it->is_null()) {
+		SidecarStorageMoveTurnOnRowList tmp{};
+		it->get_to(tmp);
+		v.turn_on = std::move(tmp);
 	}
 	if (auto it = j.find("phase_id"); it != j.end() && !it->is_null()) {
 		it->get_to(v.phase_id);

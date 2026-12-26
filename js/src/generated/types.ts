@@ -6830,6 +6830,7 @@ export interface SidecarStorageMove {
   depositing_names: string[] | null;
   reader_names: string[] | null;
   left: SidecarStorageMoveLeftRow[] | null;
+  turn_on: SidecarStorageMoveTurnOnRow[] | null;
   phase_id: string;
   kept_byte_count: number;
   kept_count: number;

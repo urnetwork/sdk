@@ -24682,6 +24682,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   depositing_names: StringList | null
  *   reader_names: StringList | null
  *   left: SidecarStorageMoveLeftRowList | null
+ *   turn_on: SidecarStorageMoveTurnOnRowList | null
  *   phase_id: string
  *   kept_byte_count: number
  *   kept_count: number
@@ -24788,6 +24789,17 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   act_id: string
  *   notice_id: string
  *   notice_text: string
+ */
+
+/* SidecarStorageMoveTurnOnRow (json):
+ *   key: string
+ *   name: string
+ *   phone: boolean
+ *   heard_at_millis: number
+ */
+
+/* SidecarStorageMoveTurnOnRowList (json):
+ *   = SidecarStorageMoveTurnOnRow | null[]
  */
 
 /* SidecarStorageMoving (json):
