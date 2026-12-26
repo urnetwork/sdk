@@ -11,7 +11,7 @@
 //                            program and what it needs here, the staged sidecar.ur.io, the folder of its client, and the sdk's
 //                            js/page_views.gen.json. account has the site's own sdk.wasm and what goes with it (account.mjs)
 
-import {existsSync, mkdirSync, readFileSync} from "node:fs";
+import {existsSync, mkdirSync, mkdtempSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
 import {rest} from "./rest.mjs";
@@ -40,8 +40,9 @@ const ask = (kind, act, subject) => new Promise((resolve) => {
 });
 
 mkdirSync(join(config.directory, "profile"), {recursive: true});
+// Chromium has a socket in its folder for passing files, whose path the system takes only up to 108 bytes: a journey's name fills them
 const context = await chromium.launchPersistentContext(join(config.directory, "profile"), {acceptDownloads: true, executablePath: parts.chromium,
-  ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...(parts.arguments ?? [])]});
+  env: {...process.env, TMPDIR: mkdtempSync("/tmp/page-")}, ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...(parts.arguments ?? [])]});
 
 const file = (route, path, headers = {}) => route.fulfill({body: readFileSync(path), contentType: types[extname(path)] ?? "text/plain", headers});
 await context.route(/^https?:\/\/([^/]+\.)?ur\.io[:/]/, (route) => route.abort());
