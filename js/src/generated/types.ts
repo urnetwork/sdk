@@ -7252,6 +7252,7 @@ export interface SidecarThreadToolView {
   diff: SidecarThreadDiff | null;
   search: SidecarThreadSearch | null;
   mail: SidecarThreadMail | null;
+  calendar_not_added: SidecarThreadCalendarNotAdded | null;
   job_id: string;
   job_reason: string;
   job_error: string;
@@ -7280,6 +7281,11 @@ export interface SidecarThreadMail {
   address: string;
   sender: string;
   subject: string;
+}
+
+export interface SidecarThreadCalendarNotAdded {
+  count: number;
+  titles: string[] | null;
 }
 
 export interface SidecarThreadSearch {
