@@ -213,6 +213,16 @@
   "standingApprovals": {
     "unversioned": ["refresh", "setFilter", "setQuery", "loadMore", "loadMoreEnded", "select", "askTakeBack", "cancelReview", "dismissNotice"]
   },
+  "networkShares": {
+    "unversioned": [
+      "refresh", "select", "startShare", "startShareOf", "setTarget", "setTargetQuery", "cancelShare", "closeInvite", "cancelLook", "ask",
+      "setLifetime", "cancelReview", "dismissNotice", "inviteCode", "look"
+    ],
+    "frame": {
+      "inviteCode": "an invite's code is a secret, which ur.io's own script never holds",
+      "look": "an invite's code is a secret, which ur.io's own script never holds"
+    }
+  },
   "harnesses": {
     "unversioned": ["retry", "loadOlder", "loadNewer", "setAtNewest", "search"],
     "left_out": {
