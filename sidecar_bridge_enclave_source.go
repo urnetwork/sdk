@@ -257,7 +257,8 @@ func (self *sidecarBridgeEnclaveActs) stopEnclave(ctx context.Context, enclaveId
 }
 
 // See sidecarBridgeHoldsSource. The core's review has passed by then, so what it denies
-// is what the person denied, or left without an answer.
+// is what the person denied, or left without an answer. On ur.io's page they may have
+// closed their passkey's prompt instead, which takes the request back.
 func (self *sidecarBridgeEnclaveActs) deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error) {
 	enclaves := self.enclaves(ctx)
 	reviewJson, err := enclaves.ChangePlan(enclaveId, true)
@@ -268,7 +269,7 @@ func (self *sidecarBridgeEnclaveActs) deleteEnclave(ctx context.Context, enclave
 		return false, err
 	}
 	err = enclaves.Delete(reviewJson)
-	if sidecarControlErrorIs(err, sidecar.ErrSidecarGateDenied) {
+	if sidecarControlErrorIs(err, sidecar.ErrSidecarGateDenied) || errors.Is(err, errSidecarPresenceRefused) {
 		return false, nil
 	}
 	return err == nil, err
