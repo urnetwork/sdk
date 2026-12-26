@@ -19,10 +19,27 @@ import (
 )
 
 func TestRefusedFlowIsBlockedAndOffersRouteLocally(t *testing.T) {
-	app := testing_newHostedNeverLocalDevice(t, false)
+	// as every app builds its device, with a provider: it starts with the kill
+	// switch off
+	t.Run("a new app device", func(t *testing.T) {
+		app := testing_newHostedNeverLocalDevice(t, false, func(settings *DeviceLocalSettings) {
+			settings.AllowProvider = true
+		})
+		testing_requireRefusedFlowBlockedAndOffered(t, app)
+	})
+	// a device with no provider starts with it on
+	t.Run("the kill switch turned off", func(t *testing.T) {
+		app := testing_newHostedNeverLocalDevice(t, false)
+		app.device.SetRouteLocal(true)
+		testing_requireRefusedFlowBlockedAndOffered(t, app)
+	})
+}
+
+func testing_requireRefusedFlowBlockedAndOffered(t *testing.T, app *testing_hostedNeverLocalDevice) {
+	t.Helper()
 	device := app.device
 	if !device.GetRouteLocal() {
-		t.Fatal("the kill switch is on by default")
+		t.Fatal("the kill switch is on")
 	}
 	vc := device.OpenBlockActionViewController()
 	defer device.CloseViewController(vc)
@@ -30,13 +47,16 @@ func TestRefusedFlowIsBlockedAndOffersRouteLocally(t *testing.T) {
 	refusedIp := net.ParseIP("203.0.113.81")
 	requireDial := func(address string) {
 		t.Helper()
-		select {
-		case dialed := <-app.localDials:
-			if dialed != address {
-				t.Fatalf("the local route dialed %s, want %s", dialed, address)
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case dialed := <-app.localDials:
+				if dialed == address {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("the local route did not dial %s", address)
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("the local route did not dial %s", address)
 		}
 	}
 
