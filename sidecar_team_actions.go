@@ -80,18 +80,8 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The server's refusal of a member-remove for a member it does not hold, as server's model.ErrNetworkMemberNotFound
-// and ur admin members remove name it: denied already, by an earlier removal or SCIM, so the signature is what is owed.
-const sidecarTeamNoSuchMemberMessage = "No such member of the team."
-
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
-
-// The error object a route's answer may carry: a code where the route names one, and its message.
-type sidecarTeamRouteError struct {
-	Code    string `json:"code,omitempty"`
-	Message string `json:"message"`
-}
 
 // What every answer gives the action runner.
 type sidecarTeamAnswer interface {

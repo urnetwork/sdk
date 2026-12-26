@@ -17652,6 +17652,36 @@
       "change.departed"
     ]
   },
+  "teamMembership": {
+    "params": [],
+    "actions": {
+      "dismiss": {
+        "params": []
+      },
+      "endUnfinished": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "kind_id",
+      "state_id",
+      "member_id",
+      "email",
+      "signature_id",
+      "ended_device_count",
+      "ended_key_count",
+      "key_still_admits",
+      "error_id",
+      "error_message",
+      "presence_id",
+      "link_ready",
+      "link_email",
+      "unfinished_email",
+      "unfinished_role_id",
+      "unfinished_expire_days"
+    ]
+  },
   "teamPeople": {
     "params": [],
     "actions": {
@@ -19317,6 +19347,66 @@
       "sign.error_id",
       "sign.error_message",
       "sign.presence_id"
+    ]
+  },
+  "teamSheet": {
+    "params": [
+      {
+        "name": "kind_id",
+        "kind": "text"
+      },
+      {
+        "name": "member_id",
+        "kind": "text"
+      },
+      {
+        "name": "email",
+        "kind": "text"
+      },
+      {
+        "name": "role_id",
+        "kind": "text"
+      },
+      {
+        "name": "expire_days",
+        "kind": "integer"
+      }
+    ],
+    "actions": {},
+    "frame": {
+      "confirm": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "handedOver": {
+        "params": []
+      }
+    },
+    "frame_only": true,
+    "fields": [
+      "version",
+      "ready",
+      "kind_id",
+      "error_id",
+      "network_name",
+      "network_id",
+      "email",
+      "email_known",
+      "member_id",
+      "role_id",
+      "expire_days",
+      "let_in",
+      "signatures_needed",
+      "needs_owner",
+      "device_count",
+      "agent_count",
+      "project_count",
+      "digest",
+      "link"
     ]
   },
   "templateChecks": {
