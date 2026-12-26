@@ -504,7 +504,8 @@ func TestPageControllersSessionThreadReadsTheWorkersCore(t *testing.T) {
 	}
 }
 
-// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
+// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses. The file
+// screen alone says no there: it is of the member whom the browser is enrolled as.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
 	for name, opener := range pageControllerOpeners {
 		for _, text := range []string{"", sidecar.NewId().String()} {
@@ -517,6 +518,13 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
 			calls := opener.open(t.Context(), owner, args)
+			if name == "fileEditor" {
+				if calls != nil {
+					t.Fatalf("%s opens for nobody", name)
+				}
+				owner.Close()
+				continue
+			}
 			if calls == nil && text == "" {
 				owner.Close()
 				continue
