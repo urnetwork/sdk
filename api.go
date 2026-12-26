@@ -4143,6 +4143,18 @@ const (
 	// answer and shows its neutral line for this code
 	// (IsSandboxPurchaseRefusal), never a way to pay elsewhere.
 	PurchaseErrorCodeSandboxPurchase = "sandbox_purchase"
+	// A free trial did not start, and nothing was charged: its card or its
+	// account already had one (trial_used), or the way to pay is not a card
+	// (trial_needs_card). Only the card payment report answers them, with the
+	// invalid status. With VerifyStorePurchaseResult.TrialQuestion the app asks
+	// whether to subscribe now (TrialQuestionViewController); without it the
+	// question is over, and the app shows StripeTrialRefusalKey or Message.
+	PurchaseErrorCodeTrialUsed      = "trial_used"
+	PurchaseErrorCodeTrialNeedsCard = "trial_needs_card"
+	// A payment was started, and the server doesn't know how it ended.
+	PurchaseErrorCodePaymentUnknown = "payment_unknown"
+	// Another plan already bills the network.
+	PurchaseErrorCodeAlreadySubscribed = "already_subscribed"
 )
 
 type SolanaPaymentIntentError struct {
@@ -4277,6 +4289,8 @@ type StripeCreateCheckoutSessionArgs struct {
 	// are priced at the caller's regional tier and the welcome-offer coupon is
 	// applied server-side when redeemable (yearly only)
 	StorefrontCountry string `json:"storefront_country,omitempty"`
+	// charges the yearly plan now, without its free trial (StripeSkipTrialButton)
+	SkipTrial bool `json:"skip_trial,omitempty"`
 }
 
 type StripeCreateCheckoutSessionError struct {
@@ -4584,6 +4598,10 @@ type VerifyStorePurchaseResult struct {
 	// for an app that has no line of its own for the code. Nil on every other
 	// answer, and from an older server.
 	Error *OnboardingError `json:"error,omitempty"`
+	// Beside PurchaseErrorCodeTrialUsed and PurchaseErrorCodeTrialNeedsCard:
+	// what to ask the customer. Nil when it can no longer be answered, on every
+	// other answer, and from an older server.
+	TrialQuestion *StripeTrialQuestion `json:"trial_question,omitempty"`
 	// The invoice a card purchase stands on (in_...), on a card payment
 	// report's credited, already_credited or pending answer: the id the
 	// server's invoice ledger and renewals key the credit on. A card
