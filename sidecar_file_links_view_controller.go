@@ -238,10 +238,10 @@ func (self *SidecarFileLinksViewController) poll() {
 // Makes a link for the file at path, which useCount of the network's people and devices can open, 0 for any number,
 // for expiresMillis from now: the person's own yes, given on the sheet that said for whom and how long.
 //
-// On a phone path is a copy that the app made in its own storage, and the link takes it: it is gone from path once
-// the link is made, and deleted when the link ends. If none is made it is at path still, and the app deletes it as the
-// sheet closes. name is what the list calls it. On a computer path is the person's own file, which stays where it is,
-// and name is not read: if the file changes, the link stops working.
+// The file at path is read, and never moved, changed or deleted, whatever becomes of the link. On a phone the link
+// serves a copy of its own, which is deleted as the link ends: what the app itself copied to have a path at all, it
+// deletes once MakeStepId is done or failed. name is what the list calls it. On a computer the link serves the file at
+// path, and name is not read: if the file changes, the link stops working.
 func (self *SidecarFileLinksViewController) MakeLink(path string, name string, useCount int64, expiresMillis int64) {
 	self.do(func() {
 		if self.current().makeStepId == SidecarFileLinkStepRuns || useCount < 0 || int64(sidecarFileLinkUsesMaxCount) < useCount || expiresMillis <= 0 {
