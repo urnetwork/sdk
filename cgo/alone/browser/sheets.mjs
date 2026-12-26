@@ -25,13 +25,19 @@ export async function keyOriginSheets({context, page, keyOrigin, ask, passkeys})
         if (!has.has(credential.credentialId)) await devtools.send("WebAuthn.addCredential", {authenticatorId, credential: {rpId: passkeyName, ...credential}});
       }
     };
-    return {devtools, held, take};
+    // whether the person lets the passkey answer: without it the browser's prompt waits for them
+    const answers = (enabled) => devtools.send("WebAuthn.setAutomaticPresenceSimulation", {authenticatorId, enabled});
+    return {devtools, held, take, answers};
   };
   const own = await authenticatorOf(page);
   if (existsSync(passkeys)) await own.take(JSON.parse(readFileSync(passkeys, "utf8")));
   const keepPasskeys = async () => writeFileSync(passkeys, JSON.stringify(await own.held()), {mode: 0o600});
   own.devtools.on("WebAuthn.credentialAdded", keepPasskeys);
-  own.devtools.on("WebAuthn.credentialAsserted", keepPasskeys);
+  let asserted = 0;
+  own.devtools.on("WebAuthn.credentialAsserted", () => {
+    asserted += 1;
+    return keepPasskeys();
+  });
 
   const frame = async () => {
     const is = (frame) => frame.url().startsWith(keyOrigin + "/v1/");
@@ -53,6 +59,20 @@ export async function keyOriginSheets({context, page, keyOrigin, ask, passkeys})
       await drawn.click({timeout: 1500}).catch(() => {});
       await page.waitForTimeout(500);
     }
+  };
+  // Presses the button once, and again only where that led to nothing: for a press that asks for the passkey anew each time.
+  const pressFor = async (dialog, button, taken) => {
+    for (const end = Date.now() + pressMillis; Date.now() < end;) {
+      // what is pressed in the first second after the sheet changed doesn't count
+      await page.waitForTimeout(1400);
+      await dialog.evaluate((dialog) => dialog.querySelector(".end")?.scrollIntoView());
+      await button.click({timeout: 5000}).catch(() => {});
+      for (let i = 0; i < 50; i += 1) {
+        if (await taken()) return;
+        await page.waitForTimeout(100);
+      }
+    }
+    throw new Error("the sheet takes no press: " + await dialog.innerText());
   };
   const cancelOf = (dialog) => dialog.getByRole("button", {name: "Cancel", exact: true});
   // A sheet that only confirms: its one button beside Cancel, whose name is what the person agrees to.
@@ -129,6 +149,43 @@ export async function keyOriginSheets({context, page, keyOrigin, ask, passkeys})
       await own.take(made.values());
       await keepPasskeys();
       return outcome;
+    },
+    // burner/Category.jsx, useLoginSheet: what the person does with a login of the category, of which the page hears the outcome
+    // alone. shown is what stood in the sheet, secret the password that they read there and copied what its Copy gave them. Their
+    // no is given to the passkey, which then answers nothing.
+    login: async (purpose, category, login) => {
+      const seen = {outcome: "", shown: "", secret: "", copied: ""};
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin: new URL(page.url()).origin});
+      seen.outcome = await overPage("showSheet", {sheet: "login", args: {category, login, purpose}}, async (dialog, ended) => {
+        const named = (name) => dialog.getByRole("button", {name, exact: true});
+        const secret = dialog.locator("output:not(:empty)").first();
+        const act = {show: named("Show · Password"), rotate: named("Rotate password"), end: dialog.locator("button.danger")}[purpose];
+        await act.waitFor();
+        if (purpose === "rotate") {
+          await secret.waitFor();
+          seen.secret = await secret.textContent();
+        }
+        seen.shown = await dialog.innerText();
+        const yes = await ask("unlock", purpose === "end" ? "delete" : "password", seen.shown);
+        await own.answers(yes);
+        const before = asserted;
+        const waits = dialog.getByText("Confirm with your passkey.", {exact: true});
+        await pressFor(dialog, act, async () => before < asserted || !await act.isVisible() || !yes && await waits.isVisible());
+        if (yes) {
+          await act.waitFor({state: "hidden"}).catch(async () => { throw new Error("the sheet doesn't do it: " + await dialog.innerText()); });
+          if (purpose === "show") {
+            await secret.waitFor();
+            seen.secret = await secret.textContent();
+            await pressFor(dialog, named("Copy · Password"), () => dialog.getByText(/^Copied\./).isVisible());
+            seen.copied = await page.evaluate(() => navigator.clipboard.readText());
+          }
+          seen.shown += "\n" + await dialog.innerText();
+        } else {
+          seen.secret = await secret.isVisible() ? await secret.textContent() : "";
+        }
+        await pressIn(dialog.getByRole("button", {name: /^(Close|Cancel)$/}), ended);
+      }).finally(() => own.answers(true));
+      return seen;
     },
     keepPasskeys,
   };

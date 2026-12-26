@@ -89,7 +89,7 @@ const page = await context.newPage();
 page.on("console", (message) => console.error("page:", message.text()));
 page.on("pageerror", (error) => console.error("page:", error.message));
 // The person's passkeys are this computer's, and used only once the person said yes.
-const {frame, overPage, pressIn, follow, addKey, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
+const {frame, overPage, pressIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
   passkeys: join(config.directory, "passkeys.json")});
 
 // fetch, which says why nothing answered.
@@ -342,6 +342,8 @@ const operations = {
     });
     return {outcome, shown};
   },
+  // a login's own sheet, by what it is for: show, rotate or end
+  login_sheet: ({name, args: [category, key]}) => login(name, category, key),
   // the invitation's link, which the person copies there
   invite_link: async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin: keyOrigin});
