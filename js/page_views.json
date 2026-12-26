@@ -784,6 +784,9 @@
     },
     "lists": {"window": "overruns"}
   },
+  "computeBar": {
+    "unversioned": ["refresh", "setOn"]
+  },
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
   },
