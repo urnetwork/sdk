@@ -26,7 +26,8 @@ type testFileLinksSource struct {
 	made    *sidecarFileLinkMade
 	callErr error
 	// the bytes a get has before it ends with callErr
-	came int64
+	came   int64
+	closes int
 }
 
 func (self *testFileLinksSource) whileId() string { return SidecarFileLinkWhileAppOpen }
@@ -58,14 +59,20 @@ func (self *testFileLinksSource) end(ctx context.Context, token string) error {
 	return self.wait(ctx, "end %s", token)
 }
 
-func (self *testFileLinksSource) get(ctx context.Context, link *sidecar.ShareLink, path string, progress func(byteCount int64, size int64)) error {
+func (self *testFileLinksSource) drop(path string) { sidecar.DropSharePart(path) }
+
+func (self *testFileLinksSource) close() {
+	self.set(func() { self.closes += 1 })
+}
+
+func (self *testFileLinksSource) get(ctx context.Context, link *sidecar.ShareLink, path string, progress func(byteCount int64, size int64)) (string, error) {
 	if err := os.WriteFile(path+".part", []byte("part"), 0o600); err != nil {
-		return err
+		return "", err
 	}
 	if 0 < self.came {
 		progress(self.came, 100)
 	}
-	return self.wait(ctx, "get %s", filepath.Base(path))
+	return path, self.wait(ctx, "get %s", filepath.Base(path))
 }
 
 type testFileLinksPage struct {
@@ -193,6 +200,12 @@ func TestFileLinkMadeIsForgottenAtTheClose(t *testing.T) {
 		if page.GetMadeLink() != "" {
 			t.Error("a closed controller answers the link")
 		}
+		sidecarViewSettle()
+		page.source.set(func() {
+			if page.source.closes != 1 {
+				t.Errorf("the source was closed %d times", page.source.closes)
+			}
+		})
 	})
 }
 
@@ -219,7 +232,7 @@ func TestFileLinkIsOpened(t *testing.T) {
 		// again, from where it was
 		page.source.set(func() { page.source.callErr = nil })
 		page.OpenLink(link, path)
-		if now := page.after(2 * time.Second); now.OpenStepId != SidecarFileLinkStepDone || now.OpenErrorId != "" {
+		if now := page.after(2 * time.Second); now.OpenStepId != SidecarFileLinkStepDone || now.OpenErrorId != "" || now.OpenedFile != path {
 			t.Errorf("saved: %+v", now)
 		}
 		// the person leaves while the next one comes, and nothing of it stays
@@ -243,7 +256,7 @@ func TestFileLinkErrorsAreToldApart(t *testing.T) {
 	}{
 		{nil, false, ""},
 		{sidecar.ErrShareOtherNetwork, false, SidecarFileLinkErrorOtherNetwork},
-		{sidecar.ErrDaemonSocketNoNetwork, false, SidecarFileLinkErrorOtherNetwork},
+		{sidecar.ErrShareTooLarge, true, SidecarFileLinkErrorTooLarge},
 		{sidecar.ErrShareSpent, false, SidecarFileLinkErrorSpent},
 		{sidecar.ErrShareChanged, false, SidecarFileLinkErrorChanged},
 		{sidecar.ErrShareRefused, false, SidecarFileLinkErrorEnded},

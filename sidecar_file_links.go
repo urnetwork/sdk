@@ -1,10 +1,11 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
 // sidecar_file_links.go -- file links (`ur share`; the core's socket_share.go and socket_share_app.go): on a phone the
-// core of this process serves them while the app is open, on a computer the daemon does. A link reaches the devices and
-// people of its own network, and nobody else.
+// core of this process serves them while the app is open, on a computer the daemon does, and in ur.io's page its core
+// while the page is open (sidecar_file_links_page.go). A link reaches the devices and people of its own network, and
+// nobody else.
 
 import (
 	"context"
@@ -25,6 +26,8 @@ const (
 	// a computer: while it is on and its daemon runs. Where the app runs the daemon itself (SidecarDaemonSnapshot.InApp),
 	// while the app runs
 	SidecarFileLinkWhileComputerOn = "computer_on"
+	// ur.io in a browser: while its page is open, and never again after it
+	SidecarFileLinkWhilePageOpen = "page_open"
 )
 
 // What an app offers for a new link: how often it can be opened, 1 unless the person changes it, and for how long, in
@@ -68,6 +71,8 @@ const (
 	SidecarFileLinkErrorCutOff = "cut_off"
 	// a file of that name is there already
 	SidecarFileLinkErrorExists = "exists"
+	// a page holds a file in memory, and has no room for this one
+	SidecarFileLinkErrorTooLarge = "too_large"
 )
 
 // The most uses that a link can be counted to.
@@ -129,56 +134,13 @@ type sidecarFileLinksSource interface {
 	// on the person's own yes
 	make(ctx context.Context, args *sidecarFileLinkArgs) (*sidecarFileLinkMade, error)
 	end(ctx context.Context, token string) error
-	// saves the link's file at path, going on from what an earlier try of the same link left there
-	get(ctx context.Context, link *sidecar.ShareLink, path string, progress func(byteCount int64, size int64)) error
-}
-
-// Serves this device's file links on local, once its sockets stand.
-func (self *Sidecar) serveFileLinks(local *sidecar.Sidecar) {
-	if self.settings.StateDir == "" {
-		return
-	}
-	fileShares, err := sidecar.NewSidecarFileShares(self.ctx, local, self.settings.StateDir)
-	if err != nil {
-		return
-	}
-	kept := func() bool {
-		self.stateLock.Lock()
-		defer self.stateLock.Unlock()
-		if self.closed || self.fileShares != nil {
-			return false
-		}
-		self.fileShares = fileShares
-		return true
-	}()
-	if !kept {
-		fileShares.Close()
-	}
-}
-
-type sidecarOwnFileLinksSource struct {
-	owner *Sidecar
-}
-
-func (self *sidecarOwnFileLinksSource) whileId() string {
-	if _, remote := self.owner.viewBackends(); remote != nil {
-		return SidecarFileLinkWhileComputerOn
-	}
-	return SidecarFileLinkWhileAppOpen
-}
-
-// This process's own links, or the daemon that has them.
-func (self *sidecarOwnFileLinksSource) backends() (*sidecar.SidecarFileShares, sidecarBackend, error) {
-	if _, remote := self.owner.viewBackends(); remote != nil {
-		return nil, remote, nil
-	}
-	self.owner.stateLock.Lock()
-	defer self.owner.stateLock.Unlock()
-	if self.owner.closed || self.owner.fileShares == nil {
-		// not enrolled yet
-		return nil, nil, &sidecarReadError{offline: true}
-	}
-	return self.owner.fileShares, nil, nil
+	// saves the link's file at path, going on from what an earlier try of the same link left there, and answers where it
+	// is: path, or a page's name for it
+	get(ctx context.Context, link *sidecar.ShareLink, path string, progress func(byteCount int64, size int64)) (string, error)
+	// deletes what a get that failed left for another try at path
+	drop(path string)
+	// the controller closed
+	close()
 }
 
 func sidecarFileLinkReadOf(status *sidecar.DaemonShareStatus) *sidecarFileLinkRead {
@@ -188,106 +150,16 @@ func sidecarFileLinkReadOf(status *sidecar.DaemonShareStatus) *sidecarFileLinkRe
 	}
 }
 
-func (self *sidecarOwnFileLinksSource) list(ctx context.Context) ([]*sidecarFileLinkRead, error) {
-	own, remote, err := self.backends()
-	if err != nil {
-		return nil, err
-	}
-	reads := []*sidecarFileLinkRead{}
-	if own != nil {
-		statuses, unread, err := own.List()
-		if err != nil {
-			return nil, err
-		}
-		for _, status := range statuses {
-			reads = append(reads, sidecarFileLinkReadOf(status))
-		}
-		for _, token := range unread {
-			reads = append(reads, &sidecarFileLinkRead{token: token, unread: true})
-		}
-		return reads, nil
-	}
-	network := ""
-	reply, err := sidecarDaemonCall[sidecar.DaemonShareListReply](ctx, remote, sidecar.DaemonMethodShareList, false, func(paired string) any {
-		network = paired
-		return nil
-	})
-	if err != nil {
-		return nil, sidecarRemoteError(err)
-	}
-	for _, status := range reply.Shares {
-		// a daemon may have other networks, whose links aren't this member's page's
-		if status != nil && (network == "" || status.NetworkId.String() == network) {
-			reads = append(reads, sidecarFileLinkReadOf(status))
-		}
-	}
-	return reads, nil
+func sidecarFileLinkMadeOf(share *sidecar.SidecarFileShare) *sidecarFileLinkMade {
+	return &sidecarFileLinkMade{token: share.Token, link: share.Link, uses: int64(share.Uses), endsAt: share.ExpireMillis}
 }
 
-func (self *sidecarOwnFileLinksSource) make(ctx context.Context, args *sidecarFileLinkArgs) (*sidecarFileLinkMade, error) {
-	own, remote, err := self.backends()
-	if err != nil {
-		return nil, err
-	}
-	if own != nil {
-		// the core takes the file, which is the app's own copy of the person's
-		share, err := own.Add(ctx, &sidecar.SidecarFileShareArgs{Path: args.path, Name: args.name, Uses: args.uses, Expires: args.expires})
-		if err != nil {
-			return nil, err
-		}
-		return &sidecarFileLinkMade{token: share.Token, link: share.Link, uses: int64(share.Uses), endsAt: share.ExpireMillis}, nil
-	}
-	// as `ur share add`: the secret is drawn and the file is read here, so no answer of the daemon's holds a link
-	settings := sidecar.DefaultSidecarSettings().Sockets.Share
-	size, mtimeNanos, sum, err := sidecar.HashShareFile(ctx, args.path, settings.ChunkByteCount)
-	if err != nil {
-		return nil, err
-	}
-	token, secret := sidecar.NewShareCredentials()
-	defer clear(secret)
-	reply, err := sidecarDaemonCall[sidecar.DaemonShareAddReply](ctx, remote, sidecar.DaemonMethodShareAdd, true, func(network string) any {
-		return &sidecar.DaemonShareAddParams{
-			Network: network, Path: args.path, Size: size, MtimeNanos: mtimeNanos, Sha256: sum, Uses: args.uses,
-			ExpiresMillis: args.expires.Milliseconds(), Token: token, Secret: secret,
-		}
-	})
-	if err != nil {
-		return nil, sidecarRemoteKnown(sidecarRemoteError(err), sidecar.ErrShareFileChanged, sidecar.ErrSocketUnavailable)
-	}
-	return &sidecarFileLinkMade{
-		token: reply.Token, link: sidecar.FormatShareLink(reply.NetworkLabel, reply.Token, reply.SidecarId, secret), uses: int64(reply.Uses), endsAt: reply.ExpireMillis,
-	}, nil
-}
-
-func (self *sidecarOwnFileLinksSource) end(ctx context.Context, token string) error {
-	own, remote, err := self.backends()
-	if err != nil {
-		return err
-	}
-	if own != nil {
-		err = own.Remove(token)
-	} else {
-		_, err = sidecarDaemonCall[sidecar.DaemonShareRemoveReply](ctx, remote, sidecar.DaemonMethodShareRemove, false, func(network string) any {
-			return &sidecar.DaemonShareRemoveParams{Network: network, Token: token}
-		})
-		err = sidecarRemoteKnown(sidecarRemoteError(err), sidecar.ErrShareNone)
-	}
+// The error of an end. A link that ended by itself meanwhile is as the person wants it.
+func sidecarFileLinkEnded(err error) error {
 	if errors.Is(err, sidecar.ErrShareNone) {
-		// it ended by itself meanwhile
 		return nil
 	}
 	return err
-}
-
-func (self *sidecarOwnFileLinksSource) get(ctx context.Context, link *sidecar.ShareLink, path string, progress func(byteCount int64, size int64)) error {
-	own, _, err := self.backends()
-	if err != nil {
-		return err
-	}
-	if own != nil {
-		return own.Get(ctx, link, path, progress)
-	}
-	return sidecarDaemonGetFileLink(ctx, self.owner.settings, link, path, progress)
 }
 
 // Why err is, as a SidecarFileLinkError* value. began says that some of a file had come.
@@ -297,7 +169,7 @@ func sidecarFileLinkErrorId(err error, began bool) string {
 		return ""
 	case errors.Is(err, sidecar.ErrShareLink):
 		return SidecarFileLinkErrorNoLink
-	case errors.Is(err, sidecar.ErrShareOtherNetwork), errors.Is(err, sidecar.ErrDaemonSocketNoNetwork):
+	case errors.Is(err, sidecar.ErrShareOtherNetwork):
 		return SidecarFileLinkErrorOtherNetwork
 	case errors.Is(err, sidecar.ErrShareSpent):
 		return SidecarFileLinkErrorSpent
@@ -315,8 +187,10 @@ func sidecarFileLinkErrorId(err error, began bool) string {
 		return SidecarFileLinkErrorFileChanged
 	case errors.Is(err, sidecar.ErrSharePart), errors.Is(err, os.ErrExist):
 		return SidecarFileLinkErrorExists
-	case errors.Is(err, sidecar.ErrShareNotFile), errors.Is(err, os.ErrNotExist), errors.Is(err, os.ErrPermission):
+	case errors.Is(err, sidecar.ErrShareNotFile), errors.Is(err, errSidecarPageFile), errors.Is(err, os.ErrNotExist), errors.Is(err, os.ErrPermission):
 		return SidecarFileLinkErrorNoFile
+	case errors.Is(err, sidecar.ErrShareTooLarge), errors.Is(err, errSidecarPageFilesFull):
+		return SidecarFileLinkErrorTooLarge
 	case errors.Is(err, syscall.ENOSPC):
 		return SidecarFileLinkErrorNoSpace
 	case errors.Is(err, sidecar.ErrSocketUnavailable), errors.Is(err, sidecar.ErrSocketBusy), sidecarIsOffline(err):

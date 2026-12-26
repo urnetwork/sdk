@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -17,8 +17,6 @@ import (
 	"errors"
 	"slices"
 	"time"
-
-	"github.com/urnetwork/sidecar"
 )
 
 // How far making or opening a link is (SidecarFileLinksSnapshot.MakeStepId, OpenStepId).
@@ -105,6 +103,8 @@ type SidecarFileLinksSnapshot struct {
 	// what has come of the file, and its size, 0 until it is known
 	OpenByteCount      int64 `json:"open_byte_count"`
 	OpenTotalByteCount int64 `json:"open_total_byte_count"`
+	// where the file is, once it is saved: OpenLink's path, or in ur.io's page the name that the page takes it by, once
+	OpenedFile string `json:"opened_file"`
 }
 
 type sidecarFileLinksState struct {
@@ -121,6 +121,14 @@ type sidecarFileLinksState struct {
 	openErrorId string
 	openBytes   int64
 	openTotal   int64
+	openedFile  string
+}
+
+// What a get answered.
+type sidecarFileLinkOpened struct {
+	file string
+	// some of the file had come
+	began bool
 }
 
 // The controller of the file links. Safe for concurrent use.
@@ -143,11 +151,6 @@ type SidecarFileLinksViewController struct {
 	openPath string
 }
 
-// The file links of this device, for the member signed in to api. It ends with Close, or with the Sidecar.
-func (self *Sidecar) OpenFileLinksViewController(api *Api) *SidecarFileLinksViewController {
-	return newSidecarFileLinksViewController(self.ctx, newSidecarViewMember(self, api), &sidecarOwnFileLinksSource{owner: self}, defaultSidecarFileLinksSettings())
-}
-
 func newSidecarFileLinksViewController(ownerCtx context.Context, member sidecarViewMember, source sidecarFileLinksSource, settings *sidecarFileLinksSettings) *SidecarFileLinksViewController {
 	self := &SidecarFileLinksViewController{source: source, settings: settings}
 	self.sidecarView = newSidecarView(ownerCtx, settings.View, sidecarFileLinksState{}, sidecarViewHooks[sidecarFileLinksState]{
@@ -159,6 +162,7 @@ func newSidecarFileLinksViewController(ownerCtx context.Context, member sidecarV
 		stop: func() {
 			if self.ended() {
 				self.dropOpen()
+				self.source.close()
 			}
 		},
 		forget: func(state *sidecarFileLinksState) {
@@ -241,7 +245,8 @@ func (self *SidecarFileLinksViewController) poll() {
 // On a phone path is a copy that the app made in its own storage, and the link takes it: it is gone from path once
 // the link is made, and deleted when the link ends. If none is made it is at path still, and the app deletes it as the
 // sheet closes. name is what the list calls it. On a computer path is the person's own file, which stays where it is,
-// and name is not read: if the file changes, the link stops working.
+// and name is not read: if the file changes, the link stops working. In ur.io's page path is the picked file's name
+// there (AddPageFile), and the page's memory holds the file until the link ends.
 func (self *SidecarFileLinksViewController) MakeLink(path string, name string, useCount int64, expiresMillis int64) {
 	self.do(func() {
 		if self.current().makeStepId == SidecarFileLinkStepRuns || useCount < 0 || int64(sidecarFileLinkUsesMaxCount) < useCount || expiresMillis <= 0 {
@@ -274,7 +279,7 @@ func (self *SidecarFileLinksViewController) MakeLink(path string, name string, u
 }
 
 // The link that was made, whole, "" for none: for the person to copy or send, and for nothing else. The app keeps it
-// nowhere, and shows it nowhere but on the sheet that made it.
+// nowhere, and shows it nowhere but on the sheet that made it. In ur.io the key origin's frame asks it, never the page.
 func (self *SidecarFileLinksViewController) GetMadeLink() string {
 	if made := self.current().made; made != nil && self.checkMember() {
 		return made.link
@@ -332,14 +337,14 @@ func (self *SidecarFileLinksViewController) setEnding(id string, ending bool) bo
 
 // Saves the file of the link in text, as the person pasted it, at path, where no file is yet. A link has no name for
 // its file, so the person chooses one. On a phone path is in the app's own storage, and the app hands the file on once it
-// is saved. After a failure, called again with the same two it goes on from where it was, and that is still the same
+// is saved. In ur.io's page path is "". After a failure, called again with the same two it goes on from where it was, and that is still the same
 // one use of the link.
 func (self *SidecarFileLinksViewController) OpenLink(text string, path string) {
 	self.do(func() {
 		if self.current().openStepId == SidecarFileLinkStepRuns {
 			return
 		}
-		if self.openPath != path {
+		if self.openPath != "" && self.openPath != path {
 			self.dropOpen()
 		}
 		self.openGeneration += 1
@@ -348,7 +353,7 @@ func (self *SidecarFileLinksViewController) OpenLink(text string, path string) {
 		if err != nil {
 			self.change(func(state *sidecarFileLinksState) {
 				state.openStepId, state.openErrorId = SidecarFileLinkStepFailed, SidecarFileLinkErrorNoLink
-				state.openBytes, state.openTotal = 0, 0
+				state.openBytes, state.openTotal, state.openedFile = 0, 0, ""
 			})
 			return
 		}
@@ -356,17 +361,17 @@ func (self *SidecarFileLinksViewController) OpenLink(text string, path string) {
 		openCtx, cancel := context.WithCancel(context.Background())
 		self.cancelOpen = cancel
 		self.change(func(state *sidecarFileLinksState) {
-			state.openStepId, state.openErrorId = SidecarFileLinkStepRuns, ""
+			state.openStepId, state.openErrorId, state.openedFile = SidecarFileLinkStepRuns, "", ""
 		})
-		sidecarViewSend(self.sidecarView, &self.opens, func(ctx context.Context) (bool, error) {
+		sidecarViewSend(self.sidecarView, &self.opens, func(ctx context.Context) (*sidecarFileLinkOpened, error) {
 			defer clear(link.Secret)
 			ctx, done := sidecarViewOpenCtx(ctx)
 			defer done()
 			stop := context.AfterFunc(openCtx, done)
 			defer stop()
-			began := false
-			err := self.source.get(ctx, link, path, func(byteCount int64, total int64) {
-				began = true
+			opened := &sidecarFileLinkOpened{}
+			file, err := self.source.get(ctx, link, path, func(byteCount int64, total int64) {
+				opened.began = true
 				self.do(func() {
 					if generation == self.openGeneration {
 						self.change(func(state *sidecarFileLinksState) { state.openBytes, state.openTotal = byteCount, total })
@@ -375,20 +380,22 @@ func (self *SidecarFileLinksViewController) OpenLink(text string, path string) {
 			})
 			if openCtx.Err() != nil || errors.Is(ctx.Err(), context.Canceled) && err != nil {
 				// the sheet closed, so nobody goes on from what is there
-				sidecar.DropSharePart(path)
+				self.source.drop(path)
 			}
-			return began, err
-		}, func(began bool, err error) {
+			opened.file = file
+			return opened, err
+		}, func(opened *sidecarFileLinkOpened, err error) {
 			cancel()
 			if generation != self.openGeneration {
 				return
 			}
 			self.cancelOpen = nil
 			self.change(func(state *sidecarFileLinksState) {
-				state.openStepId, state.openErrorId = SidecarFileLinkStepDone, ""
 				if err != nil {
-					state.openStepId, state.openErrorId = SidecarFileLinkStepFailed, sidecarFileLinkErrorId(err, began)
+					state.openStepId, state.openErrorId = SidecarFileLinkStepFailed, sidecarFileLinkErrorId(err, opened != nil && opened.began)
+					return
 				}
+				state.openStepId, state.openedFile = SidecarFileLinkStepDone, opened.file
 			})
 		})
 	})
@@ -400,7 +407,7 @@ func (self *SidecarFileLinksViewController) CloseOpened() {
 		self.dropOpen()
 		self.openGeneration += 1
 		self.change(func(state *sidecarFileLinksState) {
-			state.openStepId, state.openErrorId, state.openBytes, state.openTotal = SidecarFileLinkStepNone, "", 0, 0
+			state.openStepId, state.openErrorId, state.openBytes, state.openTotal, state.openedFile = SidecarFileLinkStepNone, "", 0, 0, ""
 		})
 	})
 }
@@ -413,8 +420,8 @@ func (self *SidecarFileLinksViewController) dropOpen() {
 	case self.cancelOpen != nil:
 		self.cancelOpen()
 		self.cancelOpen = nil
-	case path != "" && self.current().openStepId == SidecarFileLinkStepFailed:
-		sidecar.DropSharePart(path)
+	case self.current().openStepId == SidecarFileLinkStepFailed:
+		self.source.drop(path)
 	}
 }
 
@@ -440,6 +447,7 @@ func (self *SidecarFileLinksViewController) GetSnapshotSince(version int64) *Sid
 		OpenErrorId:        now.openErrorId,
 		OpenByteCount:      now.openBytes,
 		OpenTotalByteCount: now.openTotal,
+		OpenedFile:         now.openedFile,
 	}
 	snapshot.Links.addAll(now.links...)
 	if now.made != nil {
