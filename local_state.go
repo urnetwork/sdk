@@ -1719,7 +1719,7 @@ func (self *LocalState) savePerformanceProfile(buildWithLock func() *Performance
 		changed, err := self.savePerformanceProfileWithLock(profile)
 		return profile, changed, err
 	}()
-	if changed && self.performanceProfileListeners != nil {
+	if changed {
 		for _, listener := range self.performanceProfileListeners.Get() {
 			connect.HandleError(listener)
 		}
@@ -1727,9 +1727,10 @@ func (self *LocalState) savePerformanceProfile(buildWithLock func() *Performance
 	return profile, err
 }
 
-// Whether the saved profile changed. The caller holds authStateLock.
+// Whether the saved profile changed. The record is replaced whole, as the
+// device's own save of it, so a process that ends in the middle leaves the one
+// before. The caller holds authStateLock.
 func (self *LocalState) savePerformanceProfileWithLock(profile *PerformanceProfile) (bool, error) {
-	path := filepath.Join(self.localStorageDir, performanceProfileFileName)
 	var profileBytes []byte
 	if profile != nil {
 		// a profile the device would refuse is not saved; the saved profile
@@ -1746,23 +1747,20 @@ func (self *LocalState) savePerformanceProfileWithLock(profile *PerformanceProfi
 	if self.signedOut {
 		return false, nil
 	}
-	currentBytes, readErr := os.ReadFile(path)
-	if profile == nil {
-		os.Remove(path)
-		return readErr == nil, nil
-	}
+	currentBytes, readErr := os.ReadFile(filepath.Join(self.localStorageDir, performanceProfileFileName))
+	saved := readErr == nil
 	// App view models reconstruct equivalent value objects while
 	// resuming. Avoid an identical filesystem write independently of
 	// the live-device no-op guards; exact JSON equality preserves the
 	// caller's persisted representation while removing needless flash
 	// I/O.
-	if readErr == nil && bytes.Equal(currentBytes, profileBytes) {
+	if saved && profile != nil && bytes.Equal(currentBytes, profileBytes) {
 		return false, nil
 	}
-	if err := writeLocalStateFile(path, profileBytes); err != nil {
+	if err := self.writePreferenceBytesWithLock(performanceProfileFileName, profileBytes); err != nil {
 		return false, err
 	}
-	return true, nil
+	return saved || profile != nil, nil
 }
 
 // The saved profile, an older sdk's with the post-quantum default applied
