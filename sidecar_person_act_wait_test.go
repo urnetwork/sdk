@@ -3,8 +3,9 @@
 package sdk
 
 // A person's acts outside mail that the paired daemon goes on with after the app gave them up (DESIGN.md §5.8): a message
-// to agents and a program's run. Given up while the daemon only waits for a repo's key to reach its log, each would be asked
-// for again, and there would be two (sidecar_mail_act_wait_test.go has mail's).
+// to agents, a program's run, its import and its schedule's request, a new agent and a run continued. Given up while the
+// daemon only waits for a repo's key to reach its log, each would be asked for again, and there would be two
+// (sidecar_mail_act_wait_test.go has mail's).
 
 import (
 	"errors"
@@ -37,6 +38,18 @@ func testPersonActs() []*testPersonAct {
 		{"RunBy", sidecarControlMethodProgramRun, func(args *sidecarComputeArgs) (string, error) {
 			return newSidecarPrograms(args).RunBy(programId, "", "2126-12-26T12:00:00Z")
 		}},
+		{"Import", sidecarControlMethodProgramImport, func(args *sidecarComputeArgs) (string, error) {
+			return newSidecarPrograms(args).Import("synthetic", "{}")
+		}},
+		{"Schedule", sidecar.DaemonMethodProgramSchedule, func(args *sidecarComputeArgs) (string, error) {
+			return newSidecarPrograms(args).Schedule("synthetic")
+		}},
+		{"NewAgent", sidecarControlMethodHarnessAgent, func(args *sidecarComputeArgs) (string, error) {
+			return newSidecarHarnessOver(args, nil, &sidecarHarnessHost{}, nil).NewAgent(`{"task":"synthetic"}`)
+		}},
+		{"Continue", sidecarControlMethodHarnessContinue, func(args *sidecarComputeArgs) (string, error) {
+			return newSidecarHarnessOver(args, nil, &sidecarHarnessHost{}, nil).Continue(`{"run":"` + programId + `"}`)
+		}},
 	}
 }
 
@@ -56,11 +69,27 @@ type testPersonActRun struct {
 
 const testPersonActAnswer = `{"id":"synthetic"}`
 
+// The run that testPersonActReply's continuation starts.
+const testPersonActRunId = "019b1c2d-3e4f-7a5b-8c6d-7e8f9a0b1c2d"
+
+// The daemon's answer to method, and what the act's screen is told of it: the answer itself, or the id a screen of agents
+// takes from it.
+func testPersonActReply(method string) (answer string, want string) {
+	switch method {
+	case sidecarControlMethodHarnessAgent:
+		return `{"agent":"synthetic","name":"fix","created":true}`, "synthetic"
+	case sidecarControlMethodHarnessContinue:
+		return `{"agent":"` + testPersonActRunId + `","name":"fix","new_run":"` + testPersonActRunId + `"}`, testPersonActRunId
+	}
+	return testPersonActAnswer, testPersonActAnswer
+}
+
 // Starts act over a daemon that answers it once released, and says that it waits unless silent.
 func startTestPersonAct(t *testing.T, act *testPersonAct, callTimeout time.Duration, silent bool) *testPersonActRun {
 	t.Helper()
 	daemon := startTestWaitingDaemon(t)
-	daemon.silent, daemon.results = silent, map[string]string{act.method: testPersonActAnswer}
+	answer, _ := testPersonActReply(act.method)
+	daemon.silent, daemon.results = silent, map[string]string{act.method: answer}
 	settings := defaultSidecarRemoteSettings()
 	settings.CallTimeout = callTimeout
 	remote := newSidecarRemoteBackend(t.Context(), sidecarDaemonSocketDial(daemon.socketPath, testRemoteDaemonVersion), settings, nil, nil)
@@ -115,7 +144,8 @@ func TestPersonActsOutlastTheCallTimeoutWhileTheDaemonWaits(t *testing.T) {
 		default:
 		}
 		close(run.daemon.release)
-		if end := <-run.ended; end.err != nil || end.answer != testPersonActAnswer {
+		_, want := testPersonActReply(run.act.method)
+		if end := <-run.ended; end.err != nil || end.answer != want {
 			t.Errorf("%s, whose request waited past CallTimeout: %+v", run.act.name, end)
 		}
 		if 0 < len(run.daemon.began) {

@@ -48,6 +48,32 @@ func (self *tool1HarnessPublicationBackend) call(ctx context.Context, method str
 	if err := self.sidecarRemoteBackend.call(ctx, method, params, confirmed, result); err != nil {
 		return err
 	}
+	return self.publish(ctx, method, params)
+}
+
+// An act with a session of its own passes the same gates.
+func (self *tool1HarnessPublicationBackend) dialOwn(ctx context.Context) (sidecarControlChannel, error) {
+	channel, err := self.sidecarRemoteBackend.dialOwn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &tool1HarnessPublicationChannel{sidecarControlChannel: channel, backend: self}, nil
+}
+
+type tool1HarnessPublicationChannel struct {
+	sidecarControlChannel
+	backend *tool1HarnessPublicationBackend
+}
+
+func (self *tool1HarnessPublicationChannel) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if err := self.sidecarControlChannel.call(ctx, method, params, confirmed, result); err != nil {
+		return err
+	}
+	return self.backend.publish(ctx, method, params)
+}
+
+// Holds a reply that came back at its gate, where it has one.
+func (self *tool1HarnessPublicationBackend) publish(ctx context.Context, method string, params any) error {
 	switch method {
 	case sidecarControlMethodHarnessAgent:
 		args := params.(*sidecarControlHarnessAgentParams)

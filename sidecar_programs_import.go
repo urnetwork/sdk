@@ -113,7 +113,9 @@ func (self *SidecarPrograms) Import(reviewId string, choicesJson string) (string
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramImportParams{Network: sidecarSupportNetwork(remote), Review: reviewId, Models: choices.Models}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramImport, params, true, &result); err != nil {
+			// it may wait for a key to reach the daemon's log, and goes on without the app: a second program would be the
+			// answer to a person told that this one failed
+			if err := sidecarConfigSaveApart(self.ctx(), remote, sidecarControlMethodProgramImport, params, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil

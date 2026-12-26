@@ -155,7 +155,16 @@ func TestSidecarHarnessDeclineWhileRemoteEventPollIsHeld(t *testing.T) {
 	if err != nil || agent != agentId.String() {
 		t.Fatalf("could not open fixture agent (%v)", err)
 	}
-	foreground := tool1AwaitProbe(t, ctx, opened, "foreground open")
+	openSession := tool1AwaitProbe(t, ctx, opened, "agent open")
+	// the session the app's other calls share, by one of them
+	if err := remote.call(ctx, sidecarControlMethodHarnessAgent, &sidecarControlHarnessAgentParams{Network: networkId.String()}, true,
+		&sidecarControlHarnessAgentReply{}); err != nil {
+		t.Fatal(err)
+	}
+	foreground := tool1AwaitProbe(t, ctx, opened, "foreground act")
+	if openSession == foreground {
+		t.Fatal("the agent's opening held the app's other calls up")
+	}
 	events := make(tool1HarnessProbeListener, 4)
 	listener := view.AddListener(events)
 	defer listener.Close()
