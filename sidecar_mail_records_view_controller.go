@@ -394,6 +394,9 @@ type sidecarMailRecordsSettings struct {
 	// at most 10 minutes.
 	CheckInterval time.Duration
 	CheckCount    int
+	// While the page shows, whether the network's mail is on is read each 60 s: an
+	// Owner or Admin may turn it off or on elsewhere.
+	MailInterval time.Duration
 	// The last 30 days are listed (B21), and at most 32 checks of one record.
 	EventWait        time.Duration
 	RecordEventCount int
@@ -408,6 +411,7 @@ func defaultSidecarMailRecordsSettings() *sidecarMailRecordsSettings {
 		LargeCount:       101,
 		CheckInterval:    30 * time.Second,
 		CheckCount:       20,
+		MailInterval:     60 * time.Second,
 		EventWait:        30 * 24 * time.Hour,
 		RecordEventCount: 32,
 		StepWait:         5 * time.Minute,
@@ -480,6 +484,7 @@ type SidecarMailRecordsViewController struct {
 
 	// the view's goroutine's own
 	mailAsks    sidecarViewAsks
+	mailWaits   sidecarViewAsks
 	statusAsks  sidecarViewAsks
 	otherAsks   sidecarViewAsks
 	recordAsks  sidecarViewAsks
@@ -897,6 +902,29 @@ func (self *SidecarMailRecordsViewController) start() {
 		self.readRecords(true)
 	}
 	self.readMail()
+	self.followMail()
+}
+
+// Follows whether the network's mail is on, which another device may change while
+// the page shows. A read that fails leaves what shows.
+func (self *SidecarMailRecordsViewController) followMail() {
+	if !self.showing {
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.mailWaits, func(ctx context.Context) (*sidecarNetworkMail, error) {
+		if err := sidecarViewWait(ctx, self.settings.MailInterval); err != nil {
+			return nil, err
+		}
+		return self.source.readNetworkMail(ctx)
+	}, func(mail *sidecarNetworkMail, err error) {
+		now := self.current()
+		if err == nil && !now.task.running() && mail.state != SidecarNetworkMailUnknown && (mail.state != now.mail || mail.turnedOff != now.turnedOff) {
+			// which domains there are, and mail on this device, change with it
+			self.readMail()
+			self.readRecords(false)
+		}
+		self.followMail()
+	})
 }
 
 func (self *SidecarMailRecordsViewController) followDesk() {
