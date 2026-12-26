@@ -42,8 +42,13 @@ func routeFragmentPacket(ipVersion int, identification int, index int) []byte {
 // them itself, through each entry the apps' tunnels use: the packed batch, the
 // descriptor loop's copies and the single packet. The nat keeps every one its
 // caches have room for, in the smallest packet of the pool, and the device's
-// ledger counts it until its datagram expires.
+// ledger counts it until its datagram expires. It runs in a fresh process: the
+// device drops a new flow's first packet while the process is over its memory
+// line, and a process that ran other tests holds theirs.
 func TestDeviceLocalRouteKeepsAndCountsSmallFragments(t *testing.T) {
+	if scratchDeviceInFreshProcess(t) {
+		return
+	}
 	const (
 		// what connect counts beside a fragment's packet and for a datagram
 		// (natFragmentRowBytes, natFragmentDatagramBytes)
