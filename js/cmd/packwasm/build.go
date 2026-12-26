@@ -1,7 +1,7 @@
 package main
 
 // Builds a page's program as a release serves it: with the overlay's sort and runtime (overlay.go), without a table of points
-// (point_table.go), then packed. Everything that builds the page's program calls this, so that what is measured and tested
+// (point_table.go) and with calls instead of copies in the page's own packages, then packed. Everything that builds the page's program calls this, so that what is measured and tested
 // is what is served.
 
 import (
@@ -9,7 +9,25 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
+
+// The packages whose calls Go doesn't inline in a page's program: what the page's screens read and ask, where no loop is long
+// enough to notice a call. Inlined, their code is a third larger: 3 MB of ur.io's page Worker. The core and what is under it
+// keep theirs, for the sake of their loops.
+var uninlinedPackages = []string{
+	"github.com/urnetwork/sdk",
+	"github.com/urnetwork/sdk/js/cmd/sidecarwasm",
+}
+
+// go build's flags for them. They stand before the caller's own, and Go takes the last that names a package.
+func uninlinedFlags() []string {
+	flags := []string{}
+	for _, path := range uninlinedPackages {
+		flags = append(flags, "-gcflags="+path+"=-l")
+	}
+	return flags
+}
 
 type buildArgs struct {
 	// the packed program
@@ -62,7 +80,8 @@ func buildPage(args *buildArgs) (returnErr error) {
 	if err != nil {
 		return err
 	}
-	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", append([]string{"-o", unpackedPath}, withBuildTag(goArgs, pointTableTag)...)...)
+	goArgs = slices.Concat([]string{"-o", unpackedPath}, uninlinedFlags(), withBuildTag(goArgs, pointTableTag))
+	build := overlay.command([]string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "build", goArgs...)
 	build.Stdout, build.Stderr = os.Stderr, os.Stderr
 	if err := build.Run(); err != nil {
 		return fmt.Errorf("go build: %w", err)
