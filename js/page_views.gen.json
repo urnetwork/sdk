@@ -201,6 +201,7 @@
       "approvals.detail.use_count",
       "approvals.detail.template",
       "approvals.detail.refused_text",
+      "approvals.detail.retired",
       "approvals.detail.elsewhere_id",
       "approvals.detail.reasons",
       "approvals.detail.reasons.id",
@@ -1213,6 +1214,7 @@
       "rows.at_millis",
       "rows.event_count",
       "rows.refused",
+      "rows.retired",
       "rows.can_decide",
       "rows.elsewhere_id",
       "detail",
@@ -1235,6 +1237,7 @@
       "detail.use_count",
       "detail.template",
       "detail.refused_text",
+      "detail.retired",
       "detail.elsewhere_id",
       "detail.reasons",
       "detail.reasons.id",
@@ -1371,7 +1374,9 @@
       "outcome_support_text",
       "outcome_reason_id",
       "outcome_presence_id",
-      "outcome_unlock_id"
+      "outcome_unlock_id",
+      "outcome_alarm_id",
+      "outcome_device_key"
     ]
   },
   "attachedRuns": {
@@ -11596,6 +11601,18 @@
           }
         ]
       },
+      "chooseAlarm": {
+        "params": [
+          {
+            "name": "alarm_id",
+            "kind": "text"
+          },
+          {
+            "name": "device_key",
+            "kind": "text"
+          }
+        ]
+      },
       "dismissOutcome": {
         "params": []
       },
@@ -11633,11 +11650,31 @@
           }
         ]
       },
+      "revokeLosing": {
+        "params": [
+          {
+            "name": "revocation_version",
+            "kind": "integer"
+          },
+          {
+            "name": "loss_id",
+            "kind": "text"
+          }
+        ]
+      },
       "setHeldAt": {
         "params": [
           {
             "name": "held_at_millis",
             "kind": "integer"
+          }
+        ]
+      },
+      "setKeep": {
+        "params": [
+          {
+            "name": "keep_id",
+            "kind": "text"
           }
         ]
       },
@@ -11685,6 +11722,8 @@
       "rows.ephemeral",
       "rows.admitted_at_millis",
       "rows.can_revoke",
+      "rows.keep_saving",
+      "rows.not_kept",
       "revocation",
       "revocation.version",
       "revocation.device_key",
@@ -11693,6 +11732,7 @@
       "revocation.removed",
       "revocation.reason_id",
       "revocation.held_at_millis",
+      "revocation.keeps_from_millis",
       "revocation.can_preview",
       "revocation.since_n",
       "revocation.since_at_millis",
@@ -11723,10 +11763,22 @@
       "revocation.stands_count",
       "revocation.key_count",
       "revocation.key_on_count",
+      "revocation.lost_project_count",
+      "revocation.lost_vault_count",
+      "revocation.lost_other_count",
+      "revocation.loss_id",
+      "revocation.loss_hint_id",
       "revocation.signature_count",
       "revocation.asks_presence",
       "revocation.no_presence",
       "revocation.can_revoke",
+      "revocation.asks_keep",
+      "revocation.keep_id",
+      "revocation.notes_at_millis",
+      "revocation.settings_at_millis",
+      "revocation.keep_at_millis",
+      "revocation.keep_unread",
+      "revocation.keep_elsewhere",
       "revocation.refusal_id",
       "revocation.refusal_text",
       "revocation.another_can_revoke",
@@ -11756,7 +11808,9 @@
       "replaces.renewed",
       "replaces.gone",
       "replaces.can_replace",
-      "replaces.page_url"
+      "replaces.page_url",
+      "outcome_kept_id",
+      "outcome_set_again"
     ],
     "lists": {
       "revocation.list": "revocation.rows"
@@ -15886,6 +15940,27 @@
       "requests.review.result",
       "requests.review.created_millis",
       "requests.review.expires_millis",
+      "requests.settings",
+      "requests.settings.key",
+      "requests.settings.value",
+      "requests.settings.value.kind",
+      "requests.settings.value.text",
+      "requests.settings.value.items",
+      "requests.settings.value.fields",
+      "requests.settings.value.fields.name",
+      "requests.settings.value.fields.value",
+      "requests.settings.theirs",
+      "requests.settings.theirs.kind",
+      "requests.settings.theirs.text",
+      "requests.settings.theirs.items",
+      "requests.settings.theirs.fields",
+      "requests.settings.theirs.fields.name",
+      "requests.settings.theirs.fields.value",
+      "requests.settings.reason",
+      "requests.settings.device_id",
+      "requests.settings.device_name",
+      "requests.settings.time_millis",
+      "requests.settings.waits",
       "requests.disclosure",
       "requests.disclosure.version",
       "requests.disclosure.id",
@@ -16758,6 +16833,88 @@
       "own_store",
       "starter_name",
       "starter_sidecar_id"
+    ]
+  },
+  "settingsToConfirm": {
+    "params": [],
+    "actions": {
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "choice",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirm": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "retry": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "settings",
+      "settings.setting",
+      "settings.setting.key",
+      "settings.setting.value",
+      "settings.setting.value.kind",
+      "settings.setting.value.text",
+      "settings.setting.value.items",
+      "settings.setting.value.fields",
+      "settings.setting.value.fields.name",
+      "settings.setting.value.fields.value",
+      "settings.setting.theirs",
+      "settings.setting.theirs.kind",
+      "settings.setting.theirs.text",
+      "settings.setting.theirs.items",
+      "settings.setting.theirs.fields",
+      "settings.setting.theirs.fields.name",
+      "settings.setting.theirs.fields.value",
+      "settings.setting.reason",
+      "settings.setting.device_id",
+      "settings.setting.device_name",
+      "settings.setting.time_millis",
+      "settings.setting.waits",
+      "settings.choice",
+      "settings.can_choose_theirs",
+      "not_used",
+      "not_used.key",
+      "not_used.value",
+      "not_used.value.kind",
+      "not_used.value.text",
+      "not_used.value.items",
+      "not_used.value.fields",
+      "not_used.value.fields.name",
+      "not_used.value.fields.value",
+      "not_used.device_id",
+      "not_used.device_name",
+      "not_used.time_millis",
+      "models_wait",
+      "remote_models_wait",
+      "revision",
+      "chosen_count",
+      "can_confirm",
+      "is_saving",
+      "failed_reason"
     ]
   },
   "skillCopy": {

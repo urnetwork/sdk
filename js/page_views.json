@@ -47,6 +47,7 @@
   "approvals": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "setAtNewest", "open", "closeDetail", "setEventOn", "dismissOutcome"],
     "left_out": {
+      "openApproval": "only an app's notice names an approval to open; the page has none",
       "decide": "the page decides through the Worker's approval_decide, with the card's confirmation and the person's passkey"
     }
   },
