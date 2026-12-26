@@ -292,7 +292,7 @@ func TestSidecarNetworkShareNamesAreTheCores(t *testing.T) {
 	}
 	lifetimes := []time.Duration{}
 	for _, lifetimeId := range sidecarNetworkShareLifetimeIds {
-		lifetimes = append(lifetimes, sidecarNetworkShareLifetimes[lifetimeId])
+		lifetimes = append(lifetimes, sidecarNetworkShareLifetimeOf(lifetimeId))
 	}
 	connect.AssertEqual(t, lifetimes, sidecar.BridgeShareLifetimes())
 }

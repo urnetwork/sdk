@@ -220,6 +220,7 @@ type SidecarNetworkShareDraft struct {
 
 // An invite just made. Its code is shown this once and is kept nowhere: Copy marks it as a secret for a clipboard's history.
 type SidecarNetworkShareInvite struct {
+	// "" on ur.io, whose key origin shows it (InviteCode)
 	Code         string                         `json:"code"`
 	EndsAtMillis int64                          `json:"ends_at_millis"`
 	Targets      *SidecarNetworkShareTargetList `json:"targets"`

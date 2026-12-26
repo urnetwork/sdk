@@ -338,18 +338,25 @@ func sidecarNetworkShareDone(actId string, share *SidecarNetworkShare) string {
 		}
 	case SidecarNetworkShareActEnd, SidecarNetworkShareActWithdraw, SidecarNetworkShareActRemove:
 		if share == nil {
-			return sidecarNetworkShareOutcomes[actId]
+			return sidecarNetworkShareOutcomeOf(actId)
 		}
 	}
 	return ""
 }
 
-var sidecarNetworkShareOutcomes = map[string]string{
-	SidecarNetworkShareActTurnOn:   SidecarNetworkShareOutcomeOn,
-	SidecarNetworkShareActUse:      SidecarNetworkShareOutcomeUsing,
-	SidecarNetworkShareActEnd:      SidecarNetworkShareOutcomeEnded,
-	SidecarNetworkShareActWithdraw: SidecarNetworkShareOutcomeWithdrawn,
-	SidecarNetworkShareActRemove:   SidecarNetworkShareOutcomeRemoved,
+// What an act that was done says.
+func sidecarNetworkShareOutcomeOf(actId string) string {
+	switch actId {
+	case SidecarNetworkShareActTurnOn:
+		return SidecarNetworkShareOutcomeOn
+	case SidecarNetworkShareActUse:
+		return SidecarNetworkShareOutcomeUsing
+	case SidecarNetworkShareActWithdraw:
+		return SidecarNetworkShareOutcomeWithdrawn
+	case SidecarNetworkShareActRemove:
+		return SidecarNetworkShareOutcomeRemoved
+	}
+	return SidecarNetworkShareOutcomeEnded
 }
 
 // Reads the shares again: the person's Retry or pull.
@@ -532,6 +539,15 @@ func (self *SidecarNetworkSharesViewController) MakeInvite(revision int64) {
 	})
 }
 
+// The code of the invite that was just made, "" for none. On ur.io only the key origin's own frame may ask for it: the
+// page's snapshot doesn't have it, for a page's script holds no secret.
+func (self *SidecarNetworkSharesViewController) InviteCode() string {
+	if invite := self.current().invite; invite != nil && self.checkMember() {
+		return invite.Code
+	}
+	return ""
+}
+
 // Lets go of the code: it isn't shown again.
 func (self *SidecarNetworkSharesViewController) CloseInvite() {
 	self.do(func() {
@@ -539,7 +555,8 @@ func (self *SidecarNetworkSharesViewController) CloseInvite() {
 	})
 }
 
-// Shows what an invite's code offers. It claims nothing, and the other network isn't told.
+// Shows what an invite's code offers. It claims nothing, and the other network isn't told. On ur.io the code is typed in the
+// key origin's own frame, and the page gets what it offers alone.
 func (self *SidecarNetworkSharesViewController) Look(code string) {
 	self.do(func() {
 		if state := self.current(); state.blockedId != "" || state.look != nil && state.look.isAccepting {
@@ -804,7 +821,7 @@ func (self *SidecarNetworkSharesViewController) run(wait *sidecarNetworkShareWai
 			self.goOnLater(wait)
 			return
 		}
-		outcomeId := sidecarNetworkShareOutcomes[wait.actId]
+		outcomeId := sidecarNetworkShareOutcomeOf(wait.actId)
 		if err != nil {
 			outcomeId = sidecarNetworkShareFailed(err)
 		}
@@ -978,8 +995,9 @@ func (self *sidecarNetworkSharesState) snapshot(version int64) *SidecarNetworkSh
 		snapshot.Draft = self.draft.snapshot()
 	}
 	if self.invite != nil {
-		snapshot.Invite = &SidecarNetworkShareInvite{
-			Code: self.invite.Code, EndsAtMillis: self.invite.EndsAtMillis, Targets: sidecarNetworkShareTargetsOf(self.invite.Targets.getAll()),
+		snapshot.Invite = &SidecarNetworkShareInvite{EndsAtMillis: self.invite.EndsAtMillis, Targets: sidecarNetworkShareTargetsOf(self.invite.Targets.getAll())}
+		if sidecarNetworkShareCodeInSnapshot {
+			snapshot.Invite.Code = self.invite.Code
 		}
 	}
 	if look := self.look; look != nil {
