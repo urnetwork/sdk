@@ -29,6 +29,9 @@ import (
 	"github.com/urnetwork/sidecar/storageengines"
 )
 
+// How long a phone may take to act on its person's answer, over the app's end too, in real time.
+var testAloneAnswerTimeout = testSidecarTimeout * 2 / 3
+
 // The system's clock, moved ahead by what a test lets pass at once.
 type testAloneClock struct {
 	aheadNanos atomic.Int64
@@ -554,10 +557,11 @@ func (self *testAlonePhone) mustWait(amount int64) string {
 }
 
 // Asks for a raise that its person has answered, again while the answer isn't read back from this phone's record yet, as
-// the page does on each change. What waits then is the same request.
+// the page does on each change. What waits then is the same request, and no longer than a person looks at a page: well
+// under the half minute from one poll of the record to the next.
 func (self *testAlonePhone) raiseAnswered(amount int64, approvalId string) (string, error) {
 	self.t.Helper()
-	for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
 		outcome, waits, err := self.raise(amount)
 		if err != nil || outcome != sidecar.ComputeBudgetRaisePending || time.Now().After(end) {
 			return outcome, err
@@ -587,14 +591,14 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 	if _, _, err := phone.raise(2_000_000_000); err != nil || broker.count() != 0 {
 		t.Fatalf("done without the person: %v, %d", err, broker.count())
 	}
-	// the app ends between the request and the answer
+	// the app ends and the phone sleeps between the request and the answer
 	phone.restart()
+	phone.clock.pass(2 * time.Minute)
 	if result := phone.decide(first, SidecarDecisionApprove); !result.Ok {
 		t.Fatalf("the approval: %+v", result)
 	}
-	// and the phone sleeps between the answer and the act
+	// and the app ends right after the answer, which it finds in its first seconds when it is opened again
 	phone.restart()
-	phone.clock.pass(2 * time.Minute)
 	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
 		t.Fatalf("the approved raise: %q %v, %d", outcome, err, broker.count())
 	}
@@ -627,14 +631,14 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 		t.Fatalf("the approval: %+v", result)
 	}
 	broker.set(false, true)
-	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err == nil {
-		t.Fatalf("a lost answer reads %q", outcome)
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseUncertain {
+		t.Fatalf("a lost answer reads %q, %v", outcome, err)
 	}
 	broker.set(true, false)
 	phone.restart()
 	// not this one, nor the like under the same approval
-	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err == nil {
-		t.Fatalf("an unseen end reads %q", outcome)
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseUncertain {
+		t.Fatalf("an unseen end reads %q, %v", outcome, err)
 	}
 	if other := phone.mustWait(2_500_000_000); other == first {
 		t.Fatal("another act took the approval")
@@ -763,7 +767,7 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 	// asks what the person has answered, again while the answer isn't read back yet
 	answered := func(act *testAloneAct, name string, approvalId string) error {
 		t.Helper()
-		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+		for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
 			var pending *sidecar.ApprovalPendingError
 			err := act.ask(phone, name)
 			if !errors.As(err, &pending) || time.Now().After(end) {
