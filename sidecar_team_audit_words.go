@@ -38,6 +38,10 @@ const (
 	SidecarTeamAuditNetworkAliasChanged = "network_alias_changed"
 
 	SidecarTeamAuditPersonInvited = "person_invited"
+	// an open invite was taken back
+	SidecarTeamAuditInviteRevoked = "invite_revoked"
+	// a device that waited to be let in was refused, and can ask again
+	SidecarTeamAuditDeviceRefused = "device_refused"
 	SidecarTeamAuditPersonAdded   = "person_added"
 	// an admin signed the person into the network
 	SidecarTeamAuditPersonApproved = "person_approved"
@@ -165,6 +169,7 @@ var sidecarTeamAuditWords = map[string]string{
 	"dns.alias_tombstone": SidecarTeamAuditNetworkAliasChanged,
 
 	"member_invite.create": SidecarTeamAuditPersonInvited,
+	"member_invite.revoke": SidecarTeamAuditInviteRevoked,
 	"member.add":           SidecarTeamAuditPersonAdded,
 	"member.remove":        SidecarTeamAuditPersonRemoved,
 	"member.leave":         SidecarTeamAuditPersonLeft,
@@ -175,6 +180,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"scim.user_withdraw":   SidecarTeamAuditPersonWithdrawn,
 	"scim.group":           SidecarTeamAuditGroupChanged,
 	"client.remove_signed": SidecarTeamAuditRemovalSigned,
+
+	"sidecar.waiting_refuse": SidecarTeamAuditDeviceRefused,
 
 	"config.member_admit":       SidecarTeamAuditPersonApproved,
 	"config.member_revoke":      SidecarTeamAuditPersonAccessEnded,
