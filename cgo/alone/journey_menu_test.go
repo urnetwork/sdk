@@ -43,12 +43,8 @@ func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 				menuRow(page, "listener", fmt.Sprint(there)) != nil && menuRow(page, "programs_empty", "") != nil
 		})
 		for _, port := range []int{here, there} {
-			row, clicked := menuRow(shown, "listener", fmt.Sprint(port)), Snapshot{}
-			if row.Text("KindId") != "copy" {
-				t.Fatalf("%s's menu copies nothing of a port: %s", app.Name, row)
-			}
-			if menu.Read("GetRow", &clicked, row.Text("Key")); !strings.HasSuffix(clicked.Text("CopyText"), ":"+fmt.Sprint(port)) {
-				t.Fatalf("a click on port %d copies %s", port, clicked)
+			if copied := menu.copies(shown, port); !strings.HasSuffix(copied, ":"+fmt.Sprint(port)) {
+				t.Fatalf("a click on port %d copies %q", port, copied)
 			}
 		}
 		if menuRow(shown, "listener", "the garden page") == nil || menuRow(shown, "listener", "the cellar page") == nil {
@@ -61,6 +57,28 @@ func TestJourneySeesTheNetworkInTheMenu(t *testing.T) {
 		})
 		menu.Act("MenuClosed")
 	})
+}
+
+// What a click on the row of a port copies.
+func (self *View) copies(shown Snapshot, port int) string {
+	self.app.t.Helper()
+	if self.app.Name == "linux" {
+		// it draws the menu from the groups themselves
+		for _, group := range shown.List("ListenerGroups") {
+			for _, entry := range group.List("Entries") {
+				if text := entry.Text("CopyText"); strings.HasSuffix(text, ":"+fmt.Sprint(port)) {
+					return text
+				}
+			}
+		}
+		return ""
+	}
+	row, clicked := menuRow(shown, "listener", fmt.Sprint(port)), Snapshot{}
+	if row.Text("KindId") != "copy" {
+		return ""
+	}
+	self.Read("GetRow", &clicked, row.Text("Key"))
+	return clicked.Text("CopyText")
 }
 
 // A desktop app goes on once its window is closed (owner decision 1231, the setting keep_running): the person's other devices

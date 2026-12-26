@@ -94,7 +94,7 @@ func (self *App) awaitMailRecord(domain string, recordType string, stands bool) 
 func (self *App) addDomain(domain string) []dnsRecord {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.Ur("admin", "domains", "add", domain)
+		shown := self.UrSigningIn(nil, "admin", "domains", "add", domain)
 		_, text, found := strings.Cut(shown, "publish TXT ")
 		name, value, valued := strings.Cut(text, " with the value ")
 		value, _, ended := strings.Cut(value, ",")
@@ -130,7 +130,7 @@ func (self *App) addDomain(domain string) []dnsRecord {
 func (self *App) verifyDomain(domain string) {
 	self.t.Helper()
 	if self.ur != nil {
-		if shown := self.Ur("admin", "domains", "verify", domain); !strings.Contains(shown, "is verified") {
+		if shown := self.UrSigningIn(nil, "admin", "domains", "verify", domain); !strings.Contains(shown, "is verified") {
 			self.t.Fatalf("ur admin domains verify: %s", shown)
 		}
 		return

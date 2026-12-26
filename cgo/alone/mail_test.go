@@ -654,5 +654,12 @@ func (self *App) Unsubscribe(id string) {
 			return state
 		}
 	}
-	self.approving(page, "mail_unsubscribe", "lists."+shopDomain, func() { page.Act("UnsubscribeFrom", id) }, state)
+	unsubscribe := func() {
+		if self.Name == "browser" {
+			page.Act("UnsubscribeFrom", id)
+		} else {
+			page.Act("Unsubscribe")
+		}
+	}
+	self.approving(page, "mail_unsubscribe", "lists."+shopDomain, unsubscribe, state)
 }
