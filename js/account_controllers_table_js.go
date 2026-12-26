@@ -151,12 +151,17 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		params: nil,
 		actions: map[string]accountControllerParams{
 			"advanceSuggestion": {{"suggestion", accountControllerArgText}, {"used", accountControllerArgBool}},
+			"askPaygo":          {{"kind", accountControllerArgText}},
 			"choose":            {{"plan", accountControllerArgText}},
 			"chooseAnother":     {{"purchase_id", accountControllerArgInteger}},
+			"closePaygo":        nil,
 			"dismiss":           nil,
 			"handoffDone":       {{"handoff_id", accountControllerArgInteger}, {"kind", accountControllerArgText}, {"outcome", accountControllerArgText}},
 			"manageRenewal":     {{"market", accountControllerArgText}},
 			"open":              {{"sheet", accountControllerArgText}, {"action", accountControllerArgText}},
+			"openBilling":       nil,
+			"openPaygo":         nil,
+			"openPaygoWeb":      nil,
 			"openPlan":          {{"plan", accountControllerArgText}},
 			"openRequest":       {{"key", accountControllerArgText}},
 			"payAgain":          {{"purchase_id", accountControllerArgInteger}},
@@ -164,10 +169,12 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			"refresh":           nil,
 			"restoreState":      {{"text", accountControllerArgText}},
 			"savedState":        nil,
+			"sendPaygo":         {{"revision", accountControllerArgText}},
 			"setBuild":          {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
 			"setCredits":        {{"credits", accountControllerArgInteger}},
 			"setGuest":          {{"guest", accountControllerArgText}},
 			"setMethod":         {{"method", accountControllerArgText}},
+			"setPaygoLimit":     {{"limit_id", accountControllerArgText}, {"text", accountControllerArgText}},
 			"setProRenewal":     {{"store", accountControllerArgText}, {"renew_millis", accountControllerArgInteger}},
 			"setProStore":       {{"store", accountControllerArgText}},
 			"setSuggestion":     {{"suggestion", accountControllerArgText}},
@@ -187,10 +194,14 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 					switch action {
 					case "advanceSuggestion":
 						controller.AdvanceSuggestion(args.text("suggestion"), args.bool("used"))
+					case "askPaygo":
+						controller.AskPaygo(args.text("kind"))
 					case "choose":
 						controller.Choose(args.text("plan"))
 					case "chooseAnother":
 						controller.ChooseAnother(args.integer("purchase_id"))
+					case "closePaygo":
+						controller.ClosePaygo()
 					case "dismiss":
 						controller.Dismiss()
 					case "handoffDone":
@@ -199,6 +210,12 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.ManageRenewal(args.text("market"))
 					case "open":
 						controller.Open(args.text("sheet"), args.text("action"))
+					case "openBilling":
+						controller.OpenBilling()
+					case "openPaygo":
+						controller.OpenPaygo()
+					case "openPaygoWeb":
+						controller.OpenPaygoWeb()
 					case "openPlan":
 						controller.OpenPlan(args.text("plan"))
 					case "openRequest":
@@ -213,6 +230,8 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.RestoreState(args.text("text"))
 					case "savedState":
 						return controller.SavedState(), nil
+					case "sendPaygo":
+						controller.SendPaygo(args.text("revision"))
 					case "setBuild":
 						controller.SetBuild(args.text("distribution"), args.bool("beta"))
 					case "setCredits":
@@ -221,6 +240,8 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetGuest(args.text("guest"))
 					case "setMethod":
 						controller.SetMethod(args.text("method"))
+					case "setPaygoLimit":
+						controller.SetPaygoLimit(args.text("limit_id"), args.text("text"))
 					case "setProRenewal":
 						controller.SetProRenewal(args.text("store"), args.integer("renew_millis"))
 					case "setProStore":
