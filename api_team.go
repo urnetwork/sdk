@@ -182,6 +182,11 @@ func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]b
 	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
 }
 
+// The same route with {network_id, repair}, for the captured person alone: the repair of that network's sign-in.
+func (self *Api) teamNetworkSwitchFor(ctx context.Context, session *apiTeamMemberSession, requestBody []byte) ([]byte, error) {
+	return session.send(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
+}
+
 // GET /account/networks lists only the captured person's own sign-ins.
 func (self *Api) teamNetworksFor(ctx context.Context, session *apiTeamMemberSession) ([]byte, error) {
 	return session.send(ctx, self.apiUrl+"/account/networks", nil)
