@@ -60,16 +60,23 @@ func TestDeviceRemotePeerViewControllerEndsItsReadsWithSeveralPeers(t *testing.T
 	for i := range 4 {
 		peers = append(peers, &NetworkPeerRpc{ClientId: connect.NewId(), ProvideEnabled: true, DeviceName: fmt.Sprintf("device %d", i)})
 	}
-	backend := &stormTestDeviceRpc{networkPeers: func(call int) *NetworkPeersRpc {
-		return &NetworkPeersRpc{Connected: stormTestTurned(peers, call), DisconnectedCount: 1}
-	}}
+	backend := &stormTestDeviceRpc{}
 	runStormTest(t, backend, func(t *testing.T, remote *DeviceRemote) {
+		// The peers wait until the view has started and drawn the empty list.
+		// Peers that came before would be all the view draws: it leaves out the
+		// opening read's older list (PeerViewController.update).
+		started := make(chan struct{})
+		backend.networkPeers = func(call int) *NetworkPeersRpc {
+			<-started
+			return &NetworkPeersRpc{Connected: stormTestTurned(peers, call), DisconnectedCount: 1}
+		}
 		vc := newPeerViewController(remote.ctx, remote)
 		defer vc.Close()
 		var redraws atomic.Int32
 		sub := vc.AddPeersListener(stormTestListener(func() { redraws.Add(1) }))
 		defer sub.Close()
 		vc.Start()
+		close(started)
 
 		time.Sleep(time.Minute)
 		synctest.Wait()
