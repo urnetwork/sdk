@@ -36,6 +36,8 @@ type sidecarPageCore struct {
 	// the page's own way to the network's API, nil for none, set before a controller
 	// opens
 	network SidecarPageNetwork
+	// the Worker's way to its other program, nil for none, set before a controller opens
+	whole SidecarPageWhole
 	// what the Worker's agents ask the person to type in private, nil where they are
 	// asked nothing here, set before a controller opens
 	inputs *SidecarPageInputs

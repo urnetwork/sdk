@@ -16587,6 +16587,30 @@
   "storageMove": {
     "params": [],
     "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "clash_version",
+            "kind": "integer"
+          },
+          {
+            "name": "choice_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "answerRemovedDevice": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "remove",
+            "kind": "bool"
+          }
+        ]
+      },
       "choose": {
         "params": [
           {
@@ -16618,8 +16642,52 @@
       "lookForTeam": {
         "params": []
       },
+      "pause": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "pauseSession": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "resume": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "startMove": {
+        "params": [
+          {
+            "name": "plan_version",
+            "kind": "integer"
+          },
+          {
+            "name": "place_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "useMobileData": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [

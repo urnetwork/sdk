@@ -293,6 +293,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		owner.SetPageNetwork(controllers.networkAsks)
+		owner.SetPageWhole(pageWholeProgram{})
 		owner.SetPageInputs(inputs)
 		owner.SetPageTunings(tunings)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
@@ -302,6 +303,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		return owner
 	}, postPageController)
 	controllers.endTunings = tunings.End
+	watchPageWhole(network.ctx, network.local, pageWholeProgram{})
 	return controllers, nil
 }
 
