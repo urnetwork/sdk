@@ -43,7 +43,7 @@ const ask = (kind, act, subject) => new Promise((resolve) => {
 mkdirSync(join(config.directory, "profile"), {recursive: true});
 // Chromium has a socket in its folder for passing files, whose path the system takes only up to 108 bytes: a journey's name fills them
 const passing = mkdtempSync("/tmp/page-");
-const browserArguments = await serveFiles({directory: passing, origins: [pageOrigin, keyOrigin], given: parts.arguments ?? [],
+const browserArguments = await serveFiles({directory: passing, origins: [pageOrigin, keyOrigin], servers: [config.platform_url, config.api_url], given: parts.arguments ?? [],
   pathOf: (origin, path) => origin === keyOrigin ? join(parts.key_origin, path) : path === "/sdk.wasm" ? parts.account?.sdk : undefined});
 const context = await chromium.launchPersistentContext(join(config.directory, "profile"), {acceptDownloads: true, executablePath: parts.chromium,
   env: {...process.env, TMPDIR: passing}, ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...browserArguments]});
