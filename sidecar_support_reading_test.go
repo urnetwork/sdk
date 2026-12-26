@@ -368,7 +368,7 @@ func checkTestSupportPagingScreen(t *testing.T, running *sidecar.Sidecar, probe 
 		reads := probe.pageReads.Load()
 		answer, err := support.Conversation(string(request))
 		if err != nil {
-			t.Fatal("the enrolled Support handle could not open a page")
+			t.Fatalf("the enrolled Support handle could not open a page: %v", err)
 		}
 		if probe.pageReads.Load()-reads != 1 {
 			t.Fatal("one page did not take exactly one sealed state read")
@@ -545,8 +545,9 @@ func TestSidecarSupportReadingEnrolledRemoteClient(t *testing.T) {
 	}
 	scope := ""
 	for i, call := range calls {
-		if call.method != want[i] || call.confirmed != (call.method == sidecarControlMethodSupportMarkRead) {
-			t.Fatal("unexpected remote Support method order or confirmation")
+		// a pairing goes confirmed too (owner decision 1171)
+		if call.method != want[i] || call.confirmed != (call.method == sidecarControlMethodSupportMarkRead || call.method == sidecarControlMethodPair) {
+			t.Fatalf("remote Support call %d is %s, confirmed %t, want %s", i, call.method, call.confirmed, want[i])
 		}
 		if call.method == sidecarControlMethodSupportPage || call.method == sidecarControlMethodSupportMarkRead {
 			params := testSupportParamsOf(t, call)
