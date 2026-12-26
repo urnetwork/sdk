@@ -61,6 +61,8 @@ func (self pageControllerListener) HumanInputChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
 
+func (self pageControllerListener) LeftOpenNoticeChanged() { self() }
+
 func (self pageControllerListener) MailBlockedChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -1606,6 +1608,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"leftOpenNotice": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"told": {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenLeftOpenNoticeViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "told":
+						controller.Told(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"mailBlocked": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -2773,11 +2800,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"begin":       {{"limit_text", pageControllerArgText}},
 			"clearFailed": nil,
+			"closeSend":   nil,
 			"closeStart":  nil,
+			"forget":      {{"tuning_id", pageControllerArgText}},
 			"goBack":      {{"tuning_id", pageControllerArgText}},
 			"goOn":        {{"tuning_id", pageControllerArgText}, {"limit_text", pageControllerArgText}},
+			"openSend":    {{"tuning_id", pageControllerArgText}},
 			"openStart":   nil,
 			"refresh":     nil,
+			"send":        {{"digest", pageControllerArgText}},
+			"sendAnyway":  {{"digest", pageControllerArgText}},
+			"setSendText": {{"text", pageControllerArgText}},
+			"setWithName": {{"with_name", pageControllerArgBool}},
 			"stopTuning":  {{"tuning_id", pageControllerArgText}},
 			"use":         {{"tuning_id", pageControllerArgText}},
 		},
@@ -2799,16 +2833,30 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Begin(args.text("limit_text"))
 					case "clearFailed":
 						controller.ClearFailed()
+					case "closeSend":
+						controller.CloseSend()
 					case "closeStart":
 						controller.CloseStart()
+					case "forget":
+						controller.Forget(args.text("tuning_id"))
 					case "goBack":
 						controller.GoBack(args.text("tuning_id"))
 					case "goOn":
 						controller.GoOn(args.text("tuning_id"), args.text("limit_text"))
+					case "openSend":
+						controller.OpenSend(args.text("tuning_id"))
 					case "openStart":
 						controller.OpenStart()
 					case "refresh":
 						controller.Refresh()
+					case "send":
+						controller.Send(args.text("digest"))
+					case "sendAnyway":
+						controller.SendAnyway(args.text("digest"))
+					case "setSendText":
+						controller.SetSendText(args.text("text"))
+					case "setWithName":
+						controller.SetWithName(args.bool("with_name"))
 					case "stopTuning":
 						controller.StopTuning(args.text("tuning_id"))
 					case "use":

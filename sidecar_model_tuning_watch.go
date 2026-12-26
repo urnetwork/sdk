@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -35,13 +35,9 @@ func (self *sidecarTuningBackend) watch(ctx context.Context, tell func(status *t
 		return sidecarTuningCall[tuning.StatusView](ctx, self, tuning.MethodStatus, false, params)
 	}
 	if self.here == nil {
-		poll := newSidecarHarnessRemotePoll(self.remote)
-		defer poll.close()
-		params.Network = sidecarBackendNetwork(self.remote)
-		read = func() (*tuning.StatusView, error) {
-			status := &tuning.StatusView{}
-			return status, poll.call(ctx, tuning.MethodStatus, params, status)
-		}
+		poll, closePoll := self.poll(ctx, params)
+		defer closePoll()
+		read = poll
 	}
 	failureCount := 0
 	for ctx.Err() == nil {
