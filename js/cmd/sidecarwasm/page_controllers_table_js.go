@@ -167,6 +167,8 @@ func (self pageControllerListener) TeamGroupChanged() { self() }
 
 func (self pageControllerListener) TeamPeopleChanged() { self() }
 
+func (self pageControllerListener) TeamProjectsChanged() { self() }
+
 func (self pageControllerListener) TeamRoleEditChanged() { self() }
 
 func (self pageControllerListener) TeamRolesChanged() { self() }
@@ -518,6 +520,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"loadOlder":      nil,
 			"open":           {{"key", pageControllerArgText}},
 			"refresh":        nil,
+			"setAccessHours": {{"detail_version", pageControllerArgInteger}, {"hours", pageControllerArgInteger}},
 			"setAtNewest":    {{"at_newest", pageControllerArgBool}},
 			"setCompared":    {{"detail_version", pageControllerArgInteger}, {"compared", pageControllerArgBool}},
 			"setEventOn":     {{"index", pageControllerArgInteger}, {"on", pageControllerArgBool}},
@@ -546,6 +549,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Open(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "setAccessHours":
+						controller.SetAccessHours(args.integer("detail_version"), args.integer("hours"))
 					case "setAtNewest":
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setCompared":
@@ -4777,6 +4782,79 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenRoleChange(args.text("member_id"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"teamProjects": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"askEnd":        {{"access_key", pageControllerArgText}},
+			"cancelEnd":     nil,
+			"closeAsk":      nil,
+			"confirmEnd":    {{"end_id", pageControllerArgInteger}},
+			"dismissNotice": nil,
+			"loadMore":      nil,
+			"openPage":      {{"key", pageControllerArgText}, {"name", pageControllerArgText}},
+			"refresh":       nil,
+			"sendAsk":       {{"ask_id", pageControllerArgInteger}},
+			"setAskAccess":  {{"ask_id", pageControllerArgInteger}, {"access_id", pageControllerArgText}},
+			"setAskHours":   {{"ask_id", pageControllerArgInteger}, {"hours", pageControllerArgInteger}},
+			"setAskReason":  {{"ask_id", pageControllerArgInteger}, {"reason", pageControllerArgText}},
+			"setMember":     {{"member_id", pageControllerArgText}},
+			"setQuery":      {{"query", pageControllerArgText}},
+			"setShown":      {{"shown", pageControllerArgBool}},
+			"startAsk":      {{"key", pageControllerArgText}},
+			"takeBack":      {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamProjectsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askEnd":
+						controller.AskEnd(args.text("access_key"))
+					case "cancelEnd":
+						controller.CancelEnd()
+					case "closeAsk":
+						controller.CloseAsk()
+					case "confirmEnd":
+						controller.ConfirmEnd(args.integer("end_id"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "loadMore":
+						controller.LoadMore()
+					case "openPage":
+						controller.OpenPage(args.text("key"), args.text("name"))
+					case "refresh":
+						controller.Refresh()
+					case "sendAsk":
+						controller.SendAsk(args.integer("ask_id"))
+					case "setAskAccess":
+						controller.SetAskAccess(args.integer("ask_id"), args.text("access_id"))
+					case "setAskHours":
+						controller.SetAskHours(args.integer("ask_id"), args.integer("hours"))
+					case "setAskReason":
+						controller.SetAskReason(args.integer("ask_id"), args.text("reason"))
+					case "setMember":
+						controller.SetMember(args.text("member_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setShown":
+						controller.SetShown(args.bool("shown"))
+					case "startAsk":
+						controller.StartAsk(args.text("key"))
+					case "takeBack":
+						controller.TakeBack(args.text("key"))
 					}
 					return nil, nil
 				},

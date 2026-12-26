@@ -315,6 +315,21 @@
       "approvals.detail.can_approve",
       "approvals.detail.can_deny",
       "approvals.detail.can_revoke",
+      "approvals.detail.access",
+      "approvals.detail.access.person_name",
+      "approvals.detail.access.device_name",
+      "approvals.detail.access.target_kind_id",
+      "approvals.detail.access.project_name",
+      "approvals.detail.access.access_id",
+      "approvals.detail.access.one_device",
+      "approvals.detail.access.asked_until_millis",
+      "approvals.detail.access.reason",
+      "approvals.detail.access.hour_choices",
+      "approvals.detail.access.hours",
+      "approvals.detail.access.replaces",
+      "approvals.detail.access.replaces_access_id",
+      "approvals.detail.access.replaces_until_millis",
+      "approvals.detail.access.replaces_more",
       "approvals.answer_devices",
       "approvals.answer_devices_more",
       "approvals.review_run_id",
@@ -1121,6 +1136,18 @@
       "refresh": {
         "params": []
       },
+      "setAccessHours": {
+        "params": [
+          {
+            "name": "detail_version",
+            "kind": "integer"
+          },
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
       "setAtNewest": {
         "params": [
           {
@@ -1322,6 +1349,21 @@
       "detail.can_approve",
       "detail.can_deny",
       "detail.can_revoke",
+      "detail.access",
+      "detail.access.person_name",
+      "detail.access.device_name",
+      "detail.access.target_kind_id",
+      "detail.access.project_name",
+      "detail.access.access_id",
+      "detail.access.one_device",
+      "detail.access.asked_until_millis",
+      "detail.access.reason",
+      "detail.access.hour_choices",
+      "detail.access.hours",
+      "detail.access.replaces",
+      "detail.access.replaces_access_id",
+      "detail.access.replaces_until_millis",
+      "detail.access.replaces_more",
       "closed_id",
       "deciding_id",
       "outcome_id",
@@ -17394,6 +17436,233 @@
       "role_change.error_message",
       "role_change.presence_id",
       "one_owner"
+    ]
+  },
+  "teamProjects": {
+    "params": [],
+    "actions": {
+      "askEnd": {
+        "params": [
+          {
+            "name": "access_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "cancelEnd": {
+        "params": []
+      },
+      "closeAsk": {
+        "params": []
+      },
+      "confirmEnd": {
+        "params": [
+          {
+            "name": "end_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "openPage": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "sendAsk": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setAskAccess": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "access_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setAskHours": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "hours",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setAskReason": {
+        "params": [
+          {
+            "name": "ask_id",
+            "kind": "integer"
+          },
+          {
+            "name": "reason",
+            "kind": "text"
+          }
+        ]
+      },
+      "setMember": {
+        "params": [
+          {
+            "name": "member_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setShown": {
+        "params": [
+          {
+            "name": "shown",
+            "kind": "bool"
+          }
+        ]
+      },
+      "startAsk": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "takeBack": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "project_count",
+      "match_count",
+      "size_id",
+      "query",
+      "member_id",
+      "projects",
+      "projects.key",
+      "projects.name",
+      "projects.description",
+      "projects.member_id",
+      "projects.person_name",
+      "projects.answered_on_name",
+      "projects.state_id",
+      "projects.access_id",
+      "projects.until_millis",
+      "projects.answer_until_millis",
+      "projects.can_ask",
+      "projects.closed",
+      "projects.can_take_back",
+      "projects.is_taking_back",
+      "more_projects",
+      "ask",
+      "ask.id",
+      "ask.project",
+      "ask.project.key",
+      "ask.project.name",
+      "ask.project.description",
+      "ask.project.member_id",
+      "ask.project.person_name",
+      "ask.project.answered_on_name",
+      "ask.project.state_id",
+      "ask.project.access_id",
+      "ask.project.until_millis",
+      "ask.project.answer_until_millis",
+      "ask.project.can_ask",
+      "ask.project.closed",
+      "ask.project.can_take_back",
+      "ask.project.is_taking_back",
+      "ask.state_id",
+      "ask.access_ids",
+      "ask.access_id",
+      "ask.hour_choices",
+      "ask.hours",
+      "ask.reason",
+      "ask.reason_max_byte_count",
+      "ask.reason_too_long",
+      "ask.can_send",
+      "ask.replaces",
+      "ask.replaces_until_millis",
+      "ask.error_id",
+      "page",
+      "page.key",
+      "page.read_id",
+      "page.can_manage",
+      "page.answered_on_name",
+      "page.shown",
+      "page.can_show",
+      "page.is_changing",
+      "page.access",
+      "page.access.key",
+      "page.access.member_id",
+      "page.access.person_name",
+      "page.access.one_device",
+      "page.access.device_name",
+      "page.access.access_id",
+      "page.access.until_millis",
+      "page.access.is_ending",
+      "page.end",
+      "page.end.id",
+      "page.end.access",
+      "page.end.access.key",
+      "page.end.access.member_id",
+      "page.end.access.person_name",
+      "page.end.access.one_device",
+      "page.end.access.device_name",
+      "page.end.access.access_id",
+      "page.end.access.until_millis",
+      "page.end.access.is_ending",
+      "notice",
+      "notice.act_id",
+      "notice.error_id",
+      "notice.name",
+      "notice.person_name",
+      "notice.answered_on_name"
     ]
   },
   "teamRoleEdit": {

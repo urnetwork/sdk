@@ -305,6 +305,10 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 	return nil, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
+}
+
 func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
 	return 0, errSidecarTeamNotBuilt()
 }
