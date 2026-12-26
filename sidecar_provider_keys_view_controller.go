@@ -338,7 +338,7 @@ type sidecarProviderKeyStep struct {
 // The step with one change, and what it said of the last try taken back.
 func (self *sidecarProviderKeyStep) with(change func(step *sidecarProviderKeyStep)) *sidecarProviderKeyStep {
 	next := *self
-	next.errorId, next.otherName, next.ProviderText, next.changed, next.sent = "", "", "", false, false
+	next.errorId, next.otherName, next.ProviderText, next.changed, next.sent = "", "", sidecar.ProviderWords{}, false, false
 	change(&next)
 	return &next
 }
@@ -380,7 +380,7 @@ func (self *sidecarProviderKeysState) key(slug string) *sidecar.ProviderKeyView 
 }
 
 func (self *sidecarProviderKeysState) clearError() {
-	self.errorAct, self.errorSlug, self.errorId, self.ProviderText, self.removed = "", "", "", "", nil
+	self.errorAct, self.errorSlug, self.errorId, self.ProviderText, self.removed = "", "", "", sidecar.ProviderWords{}, nil
 }
 
 func (self *sidecarProviderKeysState) failed(act string, slug string, errorId string) {
