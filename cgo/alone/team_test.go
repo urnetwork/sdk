@@ -79,6 +79,14 @@ func (self *App) StartTeam() (words []string) {
 	return words
 }
 
+// The app of the other person in a journey where it only stands beside this one: what it can't do would say nothing of this app.
+func (self *App) colleague() string {
+	if self.Name == "linux" {
+		return "android"
+	}
+	return "linux"
+}
+
 // What ur asks before it signs: a yes, and the computer's unlock where the network's log needs one.
 func (self *App) signs() []typed {
 	self.t.Helper()
