@@ -27,14 +27,14 @@ func TestAccountControllerTakesItsOwnArguments(t *testing.T) {
 	ran := []string{}
 	openers := map[string]*accountControllerOpener{
 		"balance": {
-			actions: map[string]accountControllerParams{
-				"refresh": nil,
-				"choose": {
+			actions: accountControllerActions{
+				{"refresh", nil},
+				{"choose", accountControllerParams{
 					{"plan", accountControllerArgText}, {"on", accountControllerArgBool},
 					{"count", accountControllerArgInteger}, {"share", accountControllerArgNumber},
-				},
-				"refuse": nil,
-				"saved":  nil,
+				}},
+				{"refuse", nil},
+				{"saved", nil},
 			},
 			open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 				return &accountControllerCalls{
@@ -124,9 +124,9 @@ func TestAccountControllersOfTheComputePlans(t *testing.T) {
 		}
 		bound.Call("close")
 	}
-	for action := range accountControllerOpeners["computePlans"].actions {
-		if strings.Contains(strings.ToLower(action), "store") && action != "setProStore" && action != "restoreState" {
-			t.Errorf("a browser may ask for %s", action)
+	for _, action := range accountControllerOpeners["computePlans"].actions {
+		if strings.Contains(strings.ToLower(action.name), "store") && action.name != "setProStore" && action.name != "restoreState" {
+			t.Errorf("a browser may ask for %s", action.name)
 		}
 	}
 }

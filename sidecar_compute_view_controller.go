@@ -4,9 +4,10 @@ package sdk
 
 // sidecar_compute_view_controller.go -- the compute balance's page and pill
 // (DESIGN-UI T7): the balance, what is set aside, the plan, where the credits
-// went, the activity, web search terms and Redeem code. Buying is the plan
-// sheets' (sidecar_compute_plans_view_controller.go): this says only which of
-// them to open, and always says one, whatever could not be read.
+// went, the activity, the credits that were added and giving one back
+// (sidecar_compute_refund.go), web search terms and Redeem code. Buying is the plan sheets' (sidecar_compute_plans_view_controller.go):
+// this says only which of them to open, and always says one, whatever could not
+// be read.
 //
 // Each part has its own read, so one that fails hides no other. The balance's
 // version rises at each change, so while it stands the spend and the activity
@@ -29,6 +30,8 @@ type SidecarComputeViewListener interface {
 type sidecarComputeViewSettings struct {
 	view *sidecarViewSettings
 	list *sidecarListSettings
+	// The credits are fewer than the charges and come by months.
+	creditList *sidecarListSettings
 	// The longest promotion code that is sent. A longer one is no code.
 	RedeemCodeMaxCharCount int
 }
@@ -37,9 +40,12 @@ func defaultSidecarComputeViewSettings() *sidecarComputeViewSettings {
 	list := defaultSidecarListSettings()
 	// a page of the api, so that reading on is one page and not two
 	list.PageRowCount = 100
+	creditList := defaultSidecarListSettings()
+	creditList.PageRowCount = 20
 	return &sidecarComputeViewSettings{
 		view:                   defaultSidecarViewSettings(),
 		list:                   list,
+		creditList:             creditList,
 		RedeemCodeMaxCharCount: 64,
 	}
 }
@@ -53,6 +59,10 @@ type sidecarComputeViewSource interface {
 	// by is model or agent.
 	spend(ctx context.Context, by string) (*sidecarComputeSpend, error)
 	charges(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeChargeRow], error)
+	// cursor is a month, "" for this one.
+	credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error)
+	// Gives a credit back to its card, the amount or nothing: what went back.
+	refund(ctx context.Context, key string, amountNanoUsd int64) (int64, error)
 	terms(ctx context.Context) (*sidecarComputeTerms, error)
 	acceptTerms(ctx context.Context, version int64) error
 	redeem(ctx context.Context, code string) (*sidecarComputeRedemption, error)
@@ -190,6 +200,16 @@ type sidecarComputeViewState struct {
 	activityRead  sidecarRead
 	charges       sidecarWindow[SidecarComputeChargeRow]
 
+	creditsShown bool
+	creditRead   sidecarRead
+	credits      sidecarWindow[SidecarComputeCreditRow]
+
+	// the credit that the question to give one back is about, nil for no question
+	refundCredit    *SidecarComputeCreditRow
+	refundState     string
+	refundErrorId   string
+	refundedNanoUsd int64
+
 	termsRead     sidecarRead
 	terms         *sidecarComputeTerms
 	acceptState   string
@@ -220,6 +240,7 @@ type SidecarComputeViewController struct {
 	agents  sidecarReader[sidecarComputeViewState, *sidecarComputeSpend]
 	terms   sidecarReader[sidecarComputeViewState, *sidecarComputeTerms]
 	charges *sidecarList[sidecarComputeViewState, SidecarComputeChargeRow]
+	credits *sidecarList[sidecarComputeViewState, SidecarComputeCreditRow]
 
 	acts sidecarViewSends
 	// the next change of the days left
@@ -247,6 +268,7 @@ func newSidecarComputeViewController(ctx context.Context, source sidecarComputeV
 		member: source,
 		left: func(state *sidecarComputeViewState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.clearRefund()
 		},
 		start: self.start,
 		stop:  self.stop,
@@ -310,6 +332,14 @@ func newSidecarComputeViewController(ctx context.Context, source sidecarComputeV
 		windowOf:    func(state *sidecarComputeViewState) *sidecarWindow[SidecarComputeChargeRow] { return &state.charges },
 		readOf:      func(state *sidecarComputeViewState) *sidecarRead { return &state.activityRead },
 		compare:     compareSidecarComputeRows[SidecarComputeChargeRow],
+		newestFirst: true,
+	})
+	self.credits = newSidecarList(self.sidecarView, sidecarListConfig[sidecarComputeViewState, SidecarComputeCreditRow]{
+		source:      newSidecarComputePages(source.credits, nil),
+		settings:    settings.creditList,
+		windowOf:    func(state *sidecarComputeViewState) *sidecarWindow[SidecarComputeCreditRow] { return &state.credits },
+		readOf:      func(state *sidecarComputeViewState) *sidecarRead { return &state.creditRead },
+		compare:     compareSidecarComputeRows[SidecarComputeCreditRow],
 		newestFirst: true,
 	})
 	return self
@@ -421,6 +451,13 @@ func (self *SidecarComputeViewController) readSpend(asked bool) {
 	default:
 		self.charges.open()
 	}
+	switch {
+	case !self.current().creditsShown:
+	case self.credits.opened:
+		self.credits.refresh(asked)
+	default:
+		self.credits.open()
+	}
 }
 
 // Reads the balance again as the days left change, up to the deadline.
@@ -502,6 +539,38 @@ func (self *SidecarComputeViewController) LoadNewer() {
 func (self *SidecarComputeViewController) SetAtNewest(atNewest bool) {
 	self.do(func() {
 		self.charges.setAtNewest(atNewest)
+	})
+}
+
+// Whether the credits are on the screen. They are first read then.
+func (self *SidecarComputeViewController) SetCreditsShown(shown bool) {
+	self.do(func() {
+		if self.current().creditsShown == shown {
+			return
+		}
+		self.change(func(state *sidecarComputeViewState) {
+			state.creditsShown = shown
+		})
+		if shown {
+			self.credits.open()
+		}
+	})
+}
+
+// Shows the next older credits: the app is near the end of those it has.
+func (self *SidecarComputeViewController) LoadOlderCredits() {
+	self.do(self.credits.loadOlder)
+}
+
+// Shows the next newer credits, which made room for older ones.
+func (self *SidecarComputeViewController) LoadNewerCredits() {
+	self.do(self.credits.loadNewer)
+}
+
+// Whether the newest credit is in sight, as the app scrolls.
+func (self *SidecarComputeViewController) SetCreditsAtNewest(atNewest bool) {
+	self.do(func() {
+		self.credits.setAtNewest(atNewest)
 	})
 }
 

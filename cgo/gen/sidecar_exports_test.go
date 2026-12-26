@@ -525,11 +525,13 @@ func TestSidecarAppHostsAreSkippedByName(t *testing.T) {
 	}
 }
 
-// Storage()'s host seams do not cross: each setter is skipped by name with §18.7's reason, never as unmappable, and
+// The storage hosts' seams do not cross: each setter, Storage()'s and the Sidecar's own, is skipped by name with §18.7's reason, never as unmappable, and
 // each seam's interface is skipped too, so no export takes one.
 func TestSidecarStorageHostsAreSkippedByName(t *testing.T) {
 	g := testingPreferenceGenerator(t)
-	g.emitType(testingPreferenceType(t, g, "SidecarStorage"))
+	for _, name := range []string{"Sidecar", "SidecarStorage"} {
+		g.emitType(testingPreferenceType(t, g, name))
+	}
 	for _, qualified := range sidecarStorageHostMethods {
 		reason := skipMethods[qualified]
 		if !strings.Contains(reason, "sidecar §18.7") {
@@ -547,9 +549,9 @@ func TestSidecarStorageHostsAreSkippedByName(t *testing.T) {
 		if !found {
 			t.Errorf("%s is not in the generator's skips", qualified)
 		}
-		_, method, _ := strings.Cut(qualified, ".")
+		receiver, method, _ := strings.Cut(qualified, ".")
 		for _, export := range g.exports {
-			if export.sig.recvName == "SidecarStorage" && export.sig.goName == method {
+			if export.sig.recvName == receiver && export.sig.goName == method {
 				t.Errorf("%s is exported", qualified)
 			}
 		}

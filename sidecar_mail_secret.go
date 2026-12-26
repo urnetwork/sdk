@@ -284,15 +284,3 @@ func (self *sidecarMailRemoteBackend) rotatePassword(ctx context.Context, person
 	}
 	return sidecarMailRemoteErr(err, "change a login's password through its daemon")
 }
-
-// Whether the login was gone, burned or without a password when it was to be
-// changed, here or at the daemon.
-func sidecarMailLoginGone(err error) bool {
-	var refusal *sidecarControlError
-	for _, gone := range []error{sidecar.ErrMailSecretNoLogin, sidecar.ErrMailVaultEntryAbsent, sidecar.ErrMailVaultEntryDeleted} {
-		if errors.Is(err, gone) || errors.As(err, &refusal) && strings.Contains(refusal.Message, gone.Error()) {
-			return true
-		}
-	}
-	return false
-}

@@ -2405,6 +2405,7 @@ export interface SidecarMailMessageSnapshot {
   file_byte_count: number;
   files_by_kind: boolean;
   file_query: string;
+  saved_file: SidecarMailFileCopy | null;
   can_search_files: boolean;
   bar: SidecarMailAct[] | null;
   menu: SidecarMailAct[] | null;
@@ -3497,6 +3498,17 @@ export interface SidecarProgramNotice {
 export interface SidecarProgramNoticesSnapshot {
   version: number;
   notices: SidecarProgramNotice[] | null;
+}
+
+export interface SidecarLeftOpenNotice {
+  key: string;
+  new_count: number;
+  waiting_count: number;
+}
+
+export interface SidecarLeftOpenNoticeSnapshot {
+  version: number;
+  notice: SidecarLeftOpenNotice | null;
 }
 
 export interface SidecarProgramProblem {
@@ -5053,6 +5065,10 @@ export interface SidecarComputeViewSnapshot {
   activity_read: SidecarReadState | null;
   charge_list: SidecarListWindow | null;
   charge_rows: SidecarComputeChargeRow[] | null;
+  credit_read: SidecarReadState | null;
+  credit_list: SidecarListWindow | null;
+  credit_rows: SidecarComputeCreditRow[] | null;
+  refund: SidecarComputeRefund | null;
   terms_read: SidecarReadState | null;
   terms_version: string;
   terms_text: string;
@@ -5103,6 +5119,59 @@ export interface SidecarComputeSpendRow {
   refunded_nano_usd: number;
   cached_basis_points: number;
   cache_write_tokens: number;
+}
+
+export interface SidecarComputeCreditRow {
+  key: string;
+  version: number;
+  day: string;
+  added_millis: number;
+  kind: string;
+  state: string;
+  amount_nano_usd: number;
+  left_nano_usd: number;
+  expire_millis: number;
+  ended_millis: number;
+  expired_nano_usd: number;
+  refunded_nano_usd: number;
+  refund_by: string;
+  refundable_nano_usd: number;
+  refund_until_millis: number;
+}
+
+export interface SidecarComputeRefund {
+  open: boolean;
+  key: string;
+  revision: string;
+  amount_nano_usd: number;
+  stays_nano_usd: number;
+  until_millis: number;
+  after_nano_usd: number;
+  after_known: boolean;
+  state: string;
+  error_id: string;
+}
+
+export interface SidecarComputeBarSnapshot {
+  version: number;
+  shown: boolean;
+  read: SidecarReadState | null;
+  state: string;
+  period: string;
+  period_start_day: string;
+  used_nano_usd: number;
+  set_aside_nano_usd: number;
+  available_nano_usd: number;
+  total_nano_usd: number;
+  storage_shown: boolean;
+  storage_used_byte_count: number;
+  storage_included_byte_count: number;
+  storage_used_points: number;
+  storage_left_points: number;
+  used_points: number;
+  set_aside_points: number;
+  available_points: number;
+  update_millis: number;
 }
 
 export interface SidecarModelPickerSnapshot {
@@ -5403,7 +5472,9 @@ export interface SidecarModelTuningSnapshot {
   go_on_limit: number;
   go_on_limit_text: string;
   pauses_away: boolean;
+  updated: boolean;
   result: SidecarTuningResult | null;
+  unfinished: SidecarTuningUnfinished | null;
   can_open_start: boolean;
   start: SidecarTuningStart | null;
   can_forget: boolean;
@@ -6273,6 +6344,24 @@ export interface SidecarApprovalDetail {
   can_approve: boolean;
   can_deny: boolean;
   can_revoke: boolean;
+  access: SidecarApprovalAccess | null;
+}
+
+export interface SidecarApprovalAccess {
+  person_name: string;
+  device_name: string;
+  target_kind_id: string;
+  project_name: string;
+  access_id: string;
+  one_device: boolean;
+  asked_until_millis: number;
+  reason: string;
+  hour_choices: number[] | null;
+  hours: number;
+  replaces: boolean;
+  replaces_access_id: string;
+  replaces_until_millis: number;
+  replaces_more: boolean;
 }
 
 export interface SidecarApprovalField {
@@ -8440,5 +8529,20 @@ export interface SidecarNoModelWay {
   model_name: string;
   byte_count: number;
   started: boolean;
+}
+
+export interface SidecarMailFileCopy {
+  number: number;
+  name: string;
+  path: string;
+  unmarked: boolean;
+  error_id: string;
+  receiver: string;
+}
+
+export interface SidecarTuningUnfinished {
+  runs: number;
+  can_send: boolean;
+  sent_day: string;
 }
 

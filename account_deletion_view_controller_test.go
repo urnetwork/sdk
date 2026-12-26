@@ -55,10 +55,15 @@ type testingAccountDeletionServer struct {
 	// where the network's content is (account_deletion_storage_test.go); none
 	// answers as a server from before the sidecar
 	storage *testingAccountDeletionStorage
+	// the Teams left short (account_deletion_teams_test.go), as above
+	teams *testingAccountDeletionTeams
 }
 
 func (self *testingAccountDeletionServer) install(t *testing.T, api *Api) {
 	api.setHttpGetRaw(func(ctx context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		if strings.HasSuffix(requestUrl, "/account/removal-teams") {
+			return self.teams.answer(byJwt)
+		}
 		if !strings.Contains(requestUrl, "/subscription/") {
 			return self.storage.answer(ctx, t, requestUrl, byJwt)
 		}
@@ -743,7 +748,7 @@ func TestAccountDeletionSnapshotJson(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf(
-		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}],"storage":""}`,
+		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}],"storage":"","teams":[],"teams_unread":false}`,
 		periodEnd.UnixMilli(),
 		testingAccountDeletionAppStoreUrl,
 	)

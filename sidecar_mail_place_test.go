@@ -302,8 +302,12 @@ func TestSidecarMailWaitingOverTheDaemon(t *testing.T) {
 	older := atomic.Bool{}
 	older.Store(true)
 	here := atomic.Bool{}
+	turnedOff := atomic.Bool{}
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		if request.Method == sidecarControlMethodMailStatus {
+			if turnedOff.Load() {
+				return map[string]any{"enabled": false, "network_known": true, "turned_off_time_ms": 5}, nil, true
+			}
 			return map[string]any{"enabled": true, "off_here": true, "not_receiver": true, "problem": "mail is off", "receive_end_time_ms": 7}, nil, true
 		}
 		if older.Load() {
@@ -348,6 +352,18 @@ func TestSidecarMailWaitingOverTheDaemon(t *testing.T) {
 	if sender, err := backend.outsideSender(t.Context()); sender != sidecar.MailOutsideSenderComputer || err != nil {
 		t.Errorf("an ur that sends itself is %q: %v", sender, err)
 	}
+	// what an app draws: while mail is off for the whole network no device sends, whichever could
+	for _, off := range []bool{false, true} {
+		turnedOff.Store(off)
+		want := sidecarMailSenderComputer
+		if off {
+			want = sidecarMailSenderUnknown
+		}
+		if sender, err := sidecarMailSenderOf(t.Context(), remote.GetMail().backend, backend); sender != want || err != nil {
+			t.Errorf("with mail turned off %t an app says %q sends: %v", off, sender, err)
+		}
+	}
+	turnedOff.Store(false)
 	sends, err := backend.waitingSends(t.Context())
 	if err != nil || len(sends) != 1 || sends[0].SendId != sendId || sends[0].From != "me@net.example" || sends[0].Subject != "s" ||
 		len(sends[0].Recipients) != 1 || sends[0].Recipients[0] != "a@plain.example" || sends[0].CreateTime.UnixMilli() != 1234 {

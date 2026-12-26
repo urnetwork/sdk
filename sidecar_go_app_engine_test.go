@@ -431,8 +431,24 @@ func TestGoAppEnginePage(t *testing.T) {
 	// a machine's own flags for its Go must not reach the programs that the tests build
 	command.Env = append(command.Environ(), "GOOS=", "GOARCH=")
 	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, testingTailOf(string(output), 60))
+		t.Fatalf("%v\n%s%s", err, testingTapFaults(string(output)), testingTailOf(string(output), 10))
 	}
+}
+
+// What node's test runner says of each test that failed, which stands anywhere in its output.
+func testingTapFaults(text string) string {
+	faults := strings.Builder{}
+	failed := false
+	for line := range strings.Lines(text) {
+		failed = failed || strings.HasPrefix(strings.TrimSpace(line), "not ok ")
+		if failed {
+			faults.WriteString(line)
+		}
+		if strings.TrimSpace(line) == "..." {
+			failed = false
+		}
+	}
+	return faults.String()
 }
 
 func testingTailOf(text string, lineCount int) string {

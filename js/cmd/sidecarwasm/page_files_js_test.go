@@ -25,7 +25,10 @@ func testPageFileReply(t *testing.T, raw []byte) *pageFileReply {
 	return reply
 }
 
-const testPageFilePut = `"op":"file_put","purpose":"program_import"`
+const (
+	testPageFilePut        = `"op":"file_put","purpose":"program_import"`
+	testPageFilePutMessage = `"op":"file_put","purpose":"message_file"`
+)
 
 func TestPageFilesPutOnlyABlobForAPurpose(t *testing.T) {
 	controllers := newTestPageControllers(t)
@@ -33,7 +36,12 @@ func TestPageFilesPutOnlyABlobForAPurpose(t *testing.T) {
 	if reply := controllers.put(t, testPageFilePut, blob); reply.Id != "fixture" || !strings.HasPrefix(reply.File, "page-file-") {
 		t.Fatalf("answered %+v", reply)
 	}
+	// one to go with a mail or with a message to support
+	if reply := controllers.put(t, testPageFilePutMessage, blob); !strings.HasPrefix(reply.File, "page-file-") {
+		t.Fatalf("a message's file answered %+v", reply)
+	}
 	for _, fields := range []string{
+		testPageFilePutMessage + `,"file":"/etc/hosts"`,
 		`"op":"file_put"`,
 		`"op":"file_put","purpose":"other"`,
 		`"op":"file_take","purpose":"program_import"`,

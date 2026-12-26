@@ -136,7 +136,9 @@ const (
 	// acknowledge Play's subscription, and then forget the proof
 	SidecarComputeHandoffFinish      = "finish"
 	SidecarComputeHandoffAcknowledge = "acknowledge"
-	// the server is done with the proof: only forget it
+	// the server is done with the proof: only forget it. A proof the server does
+	// not hold yet gets none of the three: the app keeps it, and the App Store's
+	// transaction open
 	SidecarComputeHandoffForget = "forget"
 )
 
@@ -308,7 +310,10 @@ type sidecarComputeProof struct {
 	purchaseJson string
 	purchaseId   int64
 	attempt      int
-	asks         sidecarViewAsks
+	// the person was told that it paid for another network; it is still
+	// reported, until the server holds it for that one
+	told bool
+	asks sidecarViewAsks
 }
 
 // Opens the plan sheets. One serves the whole signed-in shell.
@@ -1963,7 +1968,22 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 			if err != nil {
 				errorId, _ = sidecarComputeActErrorOf(err)
 			}
-			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, errorId)
+			if !proof.told {
+				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseCrediting, SidecarComputeMoneyYes, errorId)
+			}
+			proof.attempt += 1
+			self.report(proofId, proof)
+			return
+		}
+		if reported.finalize == SidecarComputeFinalizeKeep && proof.purchaseId != 0 {
+			// another network's, which the server was not told of yet: it is said
+			// once, and the store's transaction stays open and is reported again,
+			// in this run and at each start, until the server holds it
+			if !proof.told {
+				proof.told = true
+				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, SidecarComputeErrorPaidOtherNetwork)
+				self.refresh(false)
+			}
 			proof.attempt += 1
 			self.report(proofId, proof)
 			return
@@ -1984,7 +2004,9 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 				// the next start tells of it: paid for nothing is never kept quiet
 				return
 			}
-			self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, refusedId)
+			if !proof.told {
+				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, refusedId)
+			}
 		}
 		kind := SidecarComputeHandoffForget
 		switch reported.finalize {

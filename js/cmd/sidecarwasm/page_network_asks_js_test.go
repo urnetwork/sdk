@@ -99,3 +99,18 @@ func TestPageControllersTakeTheAnswerOfAnOpenAsk(t *testing.T) {
 		t.Errorf("answer %+v", answer)
 	}
 }
+
+// What a sheet of the key origin's shows or takes never passes ur.io's page, whose requests its controllers therefore
+// don't have: no name is let through, and nothing is posted for one. A name that is needed says why it holds no secret.
+func TestPageFrameAsksThePageForNothing(t *testing.T) {
+	posted := 0
+	asks := &pageFrameNetworkAsks{asks: newPageNetworkAsks(func(change []byte) { posted += 1 })}
+	for _, name := range []string{"dns", "dns_connect", "dns_dmarc_manage", "dns_custom_host_add", ""} {
+		if _, _, err := asks.Ask(t.Context(), name, []byte(`{"secret":"s"}`)); !errors.Is(err, errPageNetworkFramed) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if posted != 0 || len(pageFrameNetworkNames) != 0 {
+		t.Errorf("%d requests posted, %d names let through", posted, len(pageFrameNetworkNames))
+	}
+}
