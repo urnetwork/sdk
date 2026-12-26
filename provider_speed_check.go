@@ -1258,18 +1258,20 @@ func (self *ProviderSpeedCheckViewController) removeProviders(providerIds []conn
 }
 
 // Disconnects the slow providers, the slowest first, keeping at least the
-// connection's fewest providers, and returns how many it removed. The rows of
-// the removed providers go.
+// connection's fewest providers in the window that the profile uses, and
+// returns how many it removed. The rows of the removed providers go.
 func (self *ProviderSpeedCheckViewController) RemoveSlowProviders() int32 {
 	if self.device == nil {
 		return 0
 	}
-	minKeep := speedCheckMinKeep(self.device.GetPerformanceProfile())
+	performanceProfile := self.device.GetPerformanceProfile()
+	minKeep := speedCheckMinKeep(performanceProfile)
+	otherWindow := speedCheckOtherWindow(self.device.GetExits().getAll(), performanceProfile)
 	removeIds := func() []connect.Id {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		removeIds := []connect.Id{}
-		for _, clientId := range slowProvidersToRemove(self.orderedRowsWithLock(), minKeep, self.settings) {
+		for _, clientId := range slowProvidersToRemove(self.orderedRowsWithLock(), minKeep, otherWindow) {
 			removeIds = append(removeIds, clientId.toConnectId())
 		}
 		return removeIds
@@ -1427,10 +1429,39 @@ func providerSpeedResults(
 	return results
 }
 
+// The providers whose exits are all in a window that the profile doesn't use.
+// With Web or Streaming chosen the other window still holds a few exits. They
+// take no new connection, so a removal doesn't count them among the fewest it
+// keeps. None when the profile uses every window.
+func speedCheckOtherWindow(exits []*Exit, performanceProfile *PerformanceProfile) map[connect.Id]bool {
+	otherWindow := map[connect.Id]bool{}
+	if performanceProfile == nil {
+		return otherWindow
+	}
+	switch performanceProfile.WindowType {
+	case WindowTypeQuality, WindowTypeSpeed:
+	default:
+		return otherWindow
+	}
+	for _, exit := range exits {
+		if exit == nil || exit.ProviderClientId == nil || exit.Done {
+			continue
+		}
+		providerId := exit.ProviderClientId.toConnectId()
+		other := exit.WindowType != "" && exit.WindowType != performanceProfile.WindowType
+		if seen, ok := otherWindow[providerId]; ok {
+			other = other && seen
+		}
+		otherWindow[providerId] = other
+	}
+	return otherWindow
+}
+
 // The slow and legacy providers to remove, the slowest first: every one that
 // does not work or is legacy, and the merely slow ones while at least minKeep
-// rows remain.
-func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings *providerSpeedCheckSettings) []*Id {
+// rows remain. One in otherWindow (speedCheckOtherWindow) is none of those that
+// remain, so a slow one there goes whatever is left.
+func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, otherWindow map[connect.Id]bool) []*Id {
 	slow := []*ProviderSpeedResult{}
 	for _, result := range results {
 		if result.Slow || result.Legacy {
@@ -1454,15 +1485,23 @@ func slowProvidersToRemove(results []*ProviderSpeedResult, minKeep int, settings
 	})
 	// every row that does not work goes, the fewest regardless; the merely
 	// slow ones keep the fewest of what remains
-	deadCount := 0
-	for _, result := range slow {
-		if result.Legacy || result.measure().notWorking() {
-			deadCount += 1
+	counts := func(result *ProviderSpeedResult) bool {
+		return !result.Legacy && !result.measure().notWorking() && !otherWindow[result.ClientId.toConnectId()]
+	}
+	remainingCount := 0
+	for _, result := range results {
+		if counts(result) {
+			remainingCount += 1
 		}
 	}
-	removeCount := deadCount + min(len(slow)-deadCount, max(0, len(results)-deadCount-max(1, minKeep)))
-	clientIds := make([]*Id, 0, removeCount)
-	for _, result := range slow[:removeCount] {
+	clientIds := make([]*Id, 0, len(slow))
+	for _, result := range slow {
+		if counts(result) {
+			if remainingCount <= max(1, minKeep) {
+				continue
+			}
+			remainingCount -= 1
+		}
 		clientIds = append(clientIds, cloneId(result.ClientId))
 	}
 	return clientIds
