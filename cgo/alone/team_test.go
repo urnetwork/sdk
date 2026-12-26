@@ -79,6 +79,14 @@ func (self *App) StartTeam() (words []string) {
 	return words
 }
 
+// The app of the other person in a journey where it only stands beside this one: what it can't do would say nothing of this app.
+func (self *App) colleague() string {
+	if self.Name == "linux" {
+		return "android"
+	}
+	return "linux"
+}
+
 // What ur asks before it signs: a yes, and the computer's unlock where the network's log needs one.
 func (self *App) signs() []typed {
 	self.t.Helper()
@@ -215,7 +223,12 @@ func (self *App) awaitPerson(address string, what string, is func(row Snapshot) 
 		})
 		return row
 	}
-	page := self.Open("TeamPeople")
+	on := ""
+	if self.Name == "browser" {
+		// ur.io/react People.jsx: the site's sdk lists the people, and the page's Worker has the acts
+		on = "site"
+	}
+	page := self.openOn(on, "TeamPeople")
 	defer page.Close()
 	page.Await(what, func(page Snapshot) bool {
 		row = page.Row("rows", "email", address)
@@ -260,7 +273,7 @@ func (self *App) ChangeRole(member *App, role string) (changed roleChanged) {
 	key := self.awaitPerson(member.Address, member.Address, func(row Snapshot) bool { return row.Text("key") != "" }).Text("key")
 	page := self.Open("TeamPeople")
 	defer page.Close()
-	page.Act("OpenPerson", key)
+	self.openPerson(page, key, member)
 	person := page.Await("the person's page", func(page Snapshot) bool { return page.Text("person.row.key") == key })
 	if reason := person.Text("person.role_reason_id"); reason != "" {
 		return roleChanged{error: reason}
@@ -281,6 +294,15 @@ func (self *App) ChangeRole(member *App, role string) (changed roleChanged) {
 	return roleChanged{signature: end.Text("role_change.signature_id"), error: end.Text("role_change.error_id")}
 }
 
+func (self *App) openPerson(page *View, key string, member *App) {
+	self.t.Helper()
+	if self.Name == "browser" {
+		page.Act("OpenNamedPerson", key, member.Address)
+		return
+	}
+	page.Act("OpenPerson", key)
+}
+
 // The person removes member from the Team, and answers what ended it, "" where it was done.
 func (self *App) RemovePerson(member *App) (refused string) {
 	self.t.Helper()
@@ -294,7 +316,7 @@ func (self *App) RemovePerson(member *App) (refused string) {
 	}
 	page := self.Open("TeamPeople")
 	defer page.Close()
-	page.Act("OpenPerson", key)
+	self.openPerson(page, key, member)
 	person := page.Await("the person's page", func(page Snapshot) bool { return page.Text("person.row.key") == key })
 	if reason := person.Text("person.remove_reason_id"); reason != "" {
 		return reason

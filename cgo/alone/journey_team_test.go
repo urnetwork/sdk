@@ -25,7 +25,7 @@ func TestJourneyMakesATeam(t *testing.T) {
 // TM2, TM3: somebody is invited, joins in each app, and an Owner's device lets theirs in. Before that they see nothing.
 func TestJourneyJoinsATeam(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
-		owner := app.Beside(app.next())
+		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		app.SignUp()
 		app.Join(owner.Invite(app.Address, "member"), owner)
@@ -86,32 +86,46 @@ func TestJourneyChangesARole(t *testing.T) {
 	})
 }
 
-// TM5, TM6: a role of the Team's own, whose holder may invite and see, and nothing more.
+// TM5, TM6: a role of the Team's own, whose holder may invite and see, and nothing more: made in each app, and held in each.
 func TestJourneyMakesAnOwnRole(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.StartTeam()
-		member := app.Beside(app.next())
+		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
-		member.AddApprovalKey()
-		if said := member.refusesInvite("someone@signup.example", "member"); said == "" {
-			t.Fatalf("%s invites before the person holds the role", member.Name)
-		}
-		app.MakeRole("Welcome desk", member, mayRead, mayInvite)
-		member.Restart()
-		member.AwaitOnline()
-		member.Until("able to invite", func() bool { return member.refusesInvite("someone@signup.example", "member") == "" })
-
-		// what the role doesn't have: an admin's invitation, anybody's role, and a colleague's removal who holds a right
-		if said := member.refusesInvite("boss@signup.example", "admin"); said == "" {
-			t.Errorf("%s invites an Admin for somebody whose role may invite Members", member.Name)
-		}
-		if changed := member.ChangeRole(app, "member"); changed.error == "" {
-			t.Errorf("%s changes the Owner's role for somebody of an own role", member.Name)
-		}
-		if said := member.RemovePerson(app); said == "" {
-			t.Errorf("%s removes the Owner for somebody of an own role", member.Name)
-		}
+		requireOwnRole(t, app, member)
 	})
+}
+
+func TestJourneyHoldsAnOwnRole(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		owner := app.Beside(app.colleague())
+		owner.StartTeam()
+		owner.TakeIn(app, "member")
+		requireOwnRole(t, owner, app)
+	})
+}
+
+func requireOwnRole(t *testing.T, owner *App, holder *App) {
+	t.Helper()
+	holder.AddApprovalKey()
+	if said := holder.refusesInvite("someone@signup.example", "member"); said == "" {
+		t.Fatalf("%s invites before the person holds the role", holder.Name)
+	}
+	owner.MakeRole("Welcome desk", holder, mayRead, mayInvite)
+	holder.Restart()
+	holder.AwaitOnline()
+	holder.Until("able to invite", func() bool { return holder.refusesInvite("someone@signup.example", "member") == "" })
+
+	// what the role doesn't have: an admin's invitation, somebody's role, and a colleague's removal
+	if said := holder.refusesInvite("boss@signup.example", "admin"); said == "" {
+		t.Errorf("%s invites an Admin for somebody whose role may invite Members", holder.Name)
+	}
+	if changed := holder.ChangeRole(owner, "member"); changed.error == "" {
+		t.Errorf("%s changes the Owner's role for somebody of an own role", holder.Name)
+	}
+	if said := holder.RemovePerson(owner); said == "" {
+		t.Errorf("%s removes the Owner for somebody of an own role", holder.Name)
+	}
 }
 
 // DESIGN.md §7.9: a removed person's app loses the Team, and says so. A colleague can't remove anybody.
@@ -139,7 +153,7 @@ func TestJourneyRemovesAPerson(t *testing.T) {
 // somebody who administers, an admin says yes to it first, and until then their app says that it doesn't count.
 func TestJourneyMakesCodesInATeam(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
-		owner := app.Beside(app.next())
+		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")
 		app.AddApprovalKey()

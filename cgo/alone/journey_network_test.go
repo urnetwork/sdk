@@ -6,6 +6,7 @@ package alone
 // DESIGN-UI.md BR1 to BR3; DESIGN.md §17.7.1.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -76,6 +77,39 @@ func TestJourneyShowsAPort(t *testing.T) {
 		watcher.AwaitPort(port, false)
 		computer.HidePort(port, false)
 		watcher.AwaitPort(port, true)
+	})
+}
+
+// BR4 and TM6: a colleague's server is closed to the Owner until they add the one rule that opens it, and closed again once
+// they take it away. In each app the Owner reads which rule that is; ur names it itself.
+func TestJourneyOpensAPort(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.StartTeam()
+		member := app.Beside("linux")
+		app.TakeIn(member, "member")
+		port := member.StartServer()
+		member.LabelPort(port, "the garden page")
+		app.StartRules()
+		if app.ur != nil {
+			rule := []string{"--src=" + app.Address, "--dst=" + member.Address, "--allow=dial", "--ports=" + fmt.Sprint(port)}
+			app.UrSigningIn(app.signs(), append([]string{"acl", "rule", "add", "--note=the garden page"}, rule...)...)
+			id := app.urRule("the garden page")
+			app.UrSigningIn(app.signs(), "acl", "rule", "remove", id)
+			app.Until("without the rule", func() bool { return !strings.Contains(app.UrSigningIn(nil, "acl", "show"), id) })
+			return
+		}
+		before := app.rulesSince(nil)
+		app.OpenPort(port)
+		added := app.rulesSince(before)
+		if len(added) != 1 {
+			t.Fatalf("%s added %d rules for one port", app.Name, len(added))
+		}
+		app.AwaitEntry(port, "reachable", "listed")
+		app.Restart()
+		app.AwaitOnline()
+		app.AwaitEntry(port, "reachable", "listed")
+		app.RemoveRules(added)
+		app.AwaitEntry(port, "blocked")
 	})
 }
 

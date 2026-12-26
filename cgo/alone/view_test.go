@@ -23,8 +23,13 @@ type View struct {
 // Opens a screen. args are the controller's own, without the Api and the device, which the app gives.
 func (self *App) Open(name string, args ...any) *View {
 	self.t.Helper()
+	return self.openOn("", name, args...)
+}
+
+func (self *App) openOn(on string, name string, args ...any) *View {
+	self.t.Helper()
 	view := &View{app: self, name: name}
-	if err := json.Unmarshal(self.must(&request{Op: "open", Name: name, Args: args}), &view.id); err != nil {
+	if err := json.Unmarshal(self.must(&request{Op: "open", On: on, Name: name, Args: args}), &view.id); err != nil {
 		self.t.Fatal(err)
 	}
 	return view
