@@ -1266,6 +1266,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"askDisconnect", pageControllerParams{{"key", pageControllerArgText}}},
 			{"disconnect", pageControllerParams{{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}}},
 			{"dismissNotice", nil},
+			{"dismissReplace", pageControllerParams{{"key", pageControllerArgText}}},
 			{"keepConnection", nil},
 			{"loadNewer", nil},
 			{"loadOlder", nil},
@@ -1294,6 +1295,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Disconnect(args.integer("ending_version"), args.bool("anyway"))
 					case "dismissNotice":
 						controller.DismissNotice()
+					case "dismissReplace":
+						controller.DismissReplace(args.text("key"))
 					case "keepConnection":
 						controller.KeepConnection()
 					case "loadNewer":

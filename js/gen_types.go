@@ -656,6 +656,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarConnectionFeature{},
 		sdk.SidecarConnectService{},
 		sdk.SidecarConnectionEnding{},
+		sdk.SidecarConnectionReplace{},
 		// storage, pairing and a move (ST2 to ST18)
 		sdk.SidecarStorageSnapshot{},
 		sdk.SidecarStorageWhere{},

@@ -125,3 +125,8 @@ func (self *sidecarOtherDevicesPageSource) revoke(ctx context.Context, plan *Sid
 func (self *sidecarOtherDevicesPageSource) hasPresence() bool {
 	return self.owner.pagePresenceHeld()
 }
+
+// See sidecarOtherDevicesViewSource.
+func (self *sidecarOtherDevicesPageSource) replaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return self.owner.connectionReplaces(ctx)
+}

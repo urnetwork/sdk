@@ -73,7 +73,7 @@
     "unversioned": ["refresh", "loadOlder", "loadNewer", "open", "openDisclosure", "closeDetail", "dismissNotice"]
   },
   "connections": {
-    "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice"],
+    "unversioned": ["refresh", "loadOlder", "loadNewer", "askDisconnect", "keepConnection", "dismissNotice", "dismissReplace"],
     "left_out": {
       "openSignInPageAgain": "a page runs no sign-in to a service",
       "setAppLinkHeld": "a page runs no sign-in to a service",
@@ -84,6 +84,7 @@
       "addFeature": "a page runs no sign-in to a service",
       "useHere": "a page runs no sign-in to a service",
       "reconnect": "a page runs no sign-in to a service",
+      "replace": "a page runs no sign-in to a service",
       "continueSignIn": "a page runs no sign-in to a service",
       "cancelSignIn": "a page runs no sign-in to a service"
     }
