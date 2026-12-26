@@ -81,6 +81,36 @@ func (self *keyStore) DeleteSecret(name string) int32 {
 	return sdk.SidecarKeyStoreOk
 }
 
+// See sdk.LocalStateSealer: the Mac's Keychain, which holds the key that seals the app's own sign-in.
+type sealer struct {
+	*vault
+}
+
+func (self *sealer) PutSealKey(name string, keyBase64 string) int32 {
+	if err := self.put("seal "+name, []byte(keyBase64)); err != nil {
+		return sdk.LocalStateSealerFailed
+	}
+	return sdk.LocalStateSealerOk
+}
+
+func (self *sealer) GetSealKey(name string) *sdk.LocalStateSealKey {
+	value, err := os.ReadFile(self.path("seal " + name))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return &sdk.LocalStateSealKey{Status: sdk.LocalStateSealKeyAbsent}
+	case err != nil:
+		return &sdk.LocalStateSealKey{Status: sdk.LocalStateSealKeyFailed}
+	}
+	return &sdk.LocalStateSealKey{Status: sdk.LocalStateSealKeyPresent, KeyBase64: string(value)}
+}
+
+func (self *sealer) DeleteSealKey(name string) int32 {
+	if err := os.Remove(self.path("seal " + name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return sdk.LocalStateSealerFailed
+	}
+	return sdk.LocalStateSealerOk
+}
+
 // See sdk.SidecarPresenceKeyHost and sdk.SidecarPersonUnlock: the Secure Enclave's and the StrongBox's place.
 type presenceKeys struct {
 	*vault
