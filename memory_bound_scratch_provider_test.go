@@ -273,7 +273,7 @@ func TestMemoryBoundScratchProviderLocalRouteTcpFlowsInFlight(t *testing.T) {
 	}
 	route.fence(t)
 	admitted := int(route.nat.FlowStats().TcpFlowCount - baseFlowCount)
-	route.returns.establishAnnounced(t, route.send, flows, admitted)
+	route.returns.establishAnnounced(t, route.send, route.fence, flows, admitted)
 	for range admitted {
 		providerScratchWait(t, peer.accepted, "an admitted flow's accept")
 	}
@@ -471,6 +471,38 @@ func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 	}
 }
 
+// Flows whose SYN-ACKs are all there at the start are established with at most
+// providerScratchFenceEvery ACKs between fences, which the exit nat's queue
+// holds.
+func TestProviderScratchEstablishAnnouncedFences(t *testing.T) {
+	const flowCount = 5*providerScratchFenceEvery + 1
+	const peerPort = 443
+	returns := newProviderScratchReturns(providerScratchFirstPort, flowCount, 1)
+	flows := make(map[int]*providerScratchTcpFlow, flowCount)
+	for index := range flowCount {
+		port := providerScratchFirstPort + index
+		flows[port] = &providerScratchTcpFlow{sourcePort: port, peerPort: peerPort, seq: providerScratchTcpIsn + 1}
+		synAck := providerScratchTcp4Packet(peerPort, port, 1, providerScratchTcpIsn+1, providerScratchTcpSyn|providerScratchTcpAck, nil)
+		returns.receive(synAck)
+		connect.MessagePoolReturn(synAck)
+	}
+	sent, unfenced, most := 0, 0, 0
+	send := func(packet []byte) bool {
+		connect.MessagePoolReturn(packet)
+		sent += 1
+		unfenced += 1
+		most = max(most, unfenced)
+		return true
+	}
+	returns.establishAnnounced(t, send, func(*testing.T) { unfenced = 0 }, flows, flowCount)
+	if sent != flowCount {
+		t.Errorf("%d ACKs sent for %d flows", sent, flowCount)
+	}
+	if providerScratchFenceEvery < most {
+		t.Errorf("%d ACKs sent without a fence between them, want at most %d", most, providerScratchFenceEvery)
+	}
+}
+
 // Established TCP flows of one source through the provider, held idle at a
 // peer that reads nothing, more SYNs offered than the nat ledger admits.
 func TestMemoryBoundScratchProviderTcpFlowsInFlight(t *testing.T) {
@@ -505,7 +537,7 @@ func TestMemoryBoundScratchProviderTcpFlowsInFlight(t *testing.T) {
 	}
 	provider.fence(t)
 	admitted := int(provider.exitNat.FlowStats().TcpFlowCount - baseFlowCount)
-	provider.returns.establishAnnounced(t, send, flows, admitted)
+	provider.returns.establishAnnounced(t, send, provider.fence, flows, admitted)
 	for range admitted {
 		providerScratchWait(t, peer.accepted, "an admitted flow's accept")
 	}
