@@ -175,11 +175,16 @@ func TestSidecarTeamInvitesOfWhoMayInvite(t *testing.T) {
 		source := newTestTeamInvitesSource()
 		source.now.standing.role = SidecarTeamRoleMember
 		view := openTestTeamInvites(ownerCtx, source)
-		if snapshot := view.GetSnapshot(); source.reads != 0 || snapshot.ChangeReasonId != SidecarTeamNotRole || view.shown() != "" {
-			t.Fatalf("a Member's, read %d times: %s", source.reads, sidecarTestJson(t, snapshot))
+		// an IT admin lets devices in and invites nobody (DESIGN.md §7.5)
+		for _, role := range []string{SidecarTeamRoleMember, SidecarTeamRoleItAdmin} {
+			source.read(func(facts *sidecarTeamFacts) { facts.standing.role = role })
+			sidecarViewSettle()
+			if snapshot := view.GetSnapshot(); source.reads != 0 || snapshot.ChangeReasonId != SidecarTeamNotRole || view.shown() != "" {
+				t.Fatalf("%s, read %d times: %s", role, source.reads, sidecarTestJson(t, snapshot))
+			}
 		}
 		source.read(func(facts *sidecarTeamFacts) {
-			facts.standing.role, facts.standing.signsNothing = SidecarTeamRoleItAdmin, true
+			facts.standing.role, facts.standing.signsNothing = SidecarTeamRoleAdmin, true
 		})
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.ChangeReasonId != "" || view.shown() != "3 2 1" {
