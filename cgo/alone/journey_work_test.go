@@ -36,7 +36,7 @@ func TestJourneySharesAFileWithItsAgent(t *testing.T) {
 	})
 }
 
-// T46: the skills that come with the app are there to read, one by one, and an agent reads the same one.
+// T54, T55: the skills that come with the app are there to read, one by one, and an agent reads the same one.
 func TestJourneyOpensASkill(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
