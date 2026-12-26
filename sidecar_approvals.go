@@ -46,7 +46,8 @@
 //	          prompt countersigns at the second (QD-897). A refusal, or no signer where the log covers the act, answers
 //	          REVOKE_CANCELLED with nothing signed. A daemon from before the two calls takes Decide as the one confirmed
 //	          approvals.decide, under its own presence prompt, so an act covered by a key only the app holds is not
-//	          signed there. A request's decision is no act the log covers: the local backend signs the app's own by
+//	          signed there; one that hosts several networks is not asked, since that call names none, and the person
+//	          is told to update ur. A request's decision is no act the log covers: the local backend signs the app's own by
 //	          presence, the signer countersigning the act of that one decision beside the identity key's signature, so
 //	          a passkey never approves alone (§16.6, D-MCP-43), and the remote one signs none on presence (the decide
 //	          row)
@@ -145,6 +146,8 @@ var (
 	errSidecarApprovalDecision = errors.New("the item does not take that decision from this device")
 	// A selection of events outside a calendar write, one naming none, or one past its events (§23.9).
 	errSidecarApprovalEvents = errors.New("a selection names at least one event of a calendar write, by its index")
+	// A daemon from before approvals.decide.begin hosts several networks, and its approvals.decide names none.
+	errSidecarApprovalDaemonOld = errors.New("the ur daemon hosts several networks and is too old to be told which one this decision is for: nothing was signed, update ur and try again")
 )
 
 // One item that waits for this device's decision (§18.5's GetPending), each decided once with Decide. A field is set
@@ -1615,7 +1618,8 @@ func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId side
 // The control methods the remote backend calls, as their owners named them: cli's ur approve, the root's app request
 // methods (daemon_approvals_app.go) and its devices methods with CORE-M8-03's two calls of a revocation
 // (sidecar_presence.go). Each takes the pairing's network, for a daemon that hosts several, but the approvals.decide of
-// a daemon from before the two calls, which takes none and decides on its only network's sidecar.
+// a daemon from before the two calls, which takes none and decides on its only network's sidecar: one that hosts more is
+// not asked.
 const (
 	sidecarControlMethodApprovalsList         = "approvals.list"
 	sidecarControlMethodApprovalsDecide       = "approvals.decide"
@@ -1979,8 +1983,9 @@ func sidecarCleanupListOfControl(list *sidecarControlCleanupListReply) *SidecarC
 
 // See sidecarApprovalsBackend: the daemon's Confirm methods of the item's kind, confirmed: an authority item's by §5.8's
 // two calls, the app's signer countersigning the bytes the first answers, else, on a daemon from before them, the one
-// approvals.decide under the daemon's own presence prompt (the file's presence row); a request's on channel device
-// alone (the remote-mode row).
+// approvals.decide under the daemon's own presence prompt (the file's presence row), refused where that daemon hosts
+// more than one network, since the call cannot name the paired one; a request's on channel device alone (the
+// remote-mode row).
 func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *SidecarApprovalItem, decision string, selected []uint32, signer SidecarPresenceSigner) (string, error) {
 	if selected != nil && item.source != sidecarApprovalSourceRequest {
 		return "", errSidecarApprovalEvents
@@ -1995,7 +2000,16 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		var unknown *sidecarControlError
 		if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
 			params := &sidecarControlDecideParams{ApprovalId: item.ApprovalId, Decision: decision}
-			return "", sidecarCallApart(ctx, self.remote, sidecarControlMethodApprovalsDecide, params, true, nil)
+			return "", sidecarCallsApart(ctx, self.remote, func(call sidecarControlCall) error {
+				status := &sidecarControlStatus{}
+				if err := call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
+					return err
+				}
+				if 1 < len(status.Networks) {
+					return errSidecarApprovalDaemonOld
+				}
+				return call(ctx, sidecarControlMethodApprovalsDecide, params, true, nil)
+			})
 		}
 		if err != nil {
 			return "", err
