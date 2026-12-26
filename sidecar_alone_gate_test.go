@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -22,6 +23,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol"
 	"github.com/urnetwork/sidecar/storageengines"
@@ -79,6 +81,7 @@ type testAlonePhone struct {
 	world   *testSidecarWorld
 	clock   *testAloneClock
 	chip    *testPresenceKeyHost
+	broker  *testAloneBroker
 	childId sidecar.Id
 	coreUrl string
 	// the device client's api, and the context it runs in
@@ -90,6 +93,7 @@ type testAlonePhone struct {
 	routes map[string]func(request testSessionRequest) (int, any)
 	// a path asked that nothing here answers, with its count
 	unknown map[string]int
+	mailOn  bool
 
 	local *Sidecar
 }
@@ -97,8 +101,16 @@ type testAlonePhone struct {
 // A phone whose network stands, its approval key registered and past its first wait.
 func newTestAlonePhone(t *testing.T) *testAlonePhone {
 	t.Helper()
+	phone := newTestAlonePhoneWithoutKey(t)
+	phone.registerKey()
+	return phone
+}
+
+// A phone whose network stands, and whose person made no approval key.
+func newTestAlonePhoneWithoutKey(t *testing.T) *testAlonePhone {
+	t.Helper()
 	phone := &testAlonePhone{
-		t: t, world: newTestSidecarWorld(t), clock: &testAloneClock{}, chip: newTestPresenceKeyHost(), childId: sidecar.NewId(),
+		t: t, world: newTestSidecarWorld(t), clock: &testAloneClock{}, chip: newTestPresenceKeyHost(), broker: newTestAloneBroker(t), childId: sidecar.NewId(),
 		routes: map[string]func(request testSessionRequest) (int, any){}, unknown: map[string]int{},
 	}
 	core := httptest.NewServer(newTestSessionServer(phone.answer))
@@ -132,8 +144,16 @@ func newTestAlonePhone(t *testing.T) *testAlonePhone {
 		t.Fatalf("the network's start: %v", err)
 	}
 	phone.awaitStanding()
-	phone.registerKey()
 	return phone
+}
+
+// What api says of a network on Community, enforced (§20.4, §20.5): its store is on its own devices.
+func testAloneLimits() *sidecar.QuotaLimits {
+	hosted := false
+	return &sidecar.QuotaLimits{Tier: "free", Enforced: true, StorageHosted: &hosted, Limits: map[string]int64{
+		"acl_rules": 50, "acl_requests": 1, "config_admissions": 50, "config_statements_per_day": 2000,
+		"mail_burners_active": 10, "mail_burner_creates_per_day": 3,
+	}}
 }
 
 // The network's servers.
@@ -159,10 +179,25 @@ func (self *testAlonePhone) answer(request testSessionRequest) (int, any) {
 			}
 		}
 		return http.StatusBadRequest, map[string]string{"error": "binding_invalid"}
+	case "/oauth/token":
+		return http.StatusOK, map[string]any{
+			"access_token": "a-service-token-of-the-test", "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "DPoP", "expires_in": 300,
+		}
+	case "/sidecar/label":
+		return http.StatusOK, map[string]any{"network_id": credentialTestNetworkId, "label": "k7mq2x9d"}
+	case "/mail/status":
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return http.StatusOK, map[string]any{"enabled": self.mailOn, "storage_full": false, "spent": false, "direct_mx": false, "strict_domains": []string{}}
+	case "/mail/enable":
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.mailOn = true
+		return http.StatusOK, map[string]any{"enabled_time": int64(1_790_000_000_000)}
 	case "/sidecar/push-token", "/network/remove-client":
 		return http.StatusOK, map[string]any{}
 	case "/sidecar/limits":
-		return http.StatusOK, &sidecar.QuotaLimits{Tier: "community", Limits: map[string]int64{}}
+		return http.StatusOK, testAloneLimits()
 	}
 	return http.StatusNotFound, map[string]string{"error": "not found"}
 }
@@ -186,6 +221,8 @@ func (self *testAlonePhone) open() {
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
 				settings.ApiUrl = self.coreUrl
 				settings.PlatformUrl = "wss://127.0.0.1:1"
+				settings.Connect.Platform = &testAlonePlatform{broker: self.broker}
+				settings.Infer.ComputeServiceUrl = self.broker.server.URL
 				settings.Clock = self.clock
 			},
 			storageEngines: storageengines.New,
@@ -219,7 +256,7 @@ func (self *testAlonePhone) await(what string, holds func() bool) {
 			core := self.local.Core()
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
-			self.t.Fatalf("%s didn't come: %+v, storage %+v, asked %v", what, core.Status(), core.StorageStatus(), self.unknown)
+			self.t.Fatalf("%s didn't come: asked in vain %v, %+v, storage %+v", what, self.unknown, core.Status(), core.StorageStatus())
 		}
 	}
 }
@@ -241,18 +278,25 @@ func (self *testAlonePhone) registerKey() {
 	self.t.Helper()
 	keys := self.local.OpenPresenceKeyViewController(self.deviceApi)
 	defer keys.Close()
+	keys.Start()
+	self.await("the page's offer of an approval key", func() bool { return keys.GetSnapshot().CanAdd })
 	keys.Add()
 	self.await("the approval key", func() bool {
 		return keys.GetSnapshot().OutcomeId != SidecarPresenceKeyOutcomeNone
 	})
-	if snapshot := keys.GetSnapshot(); snapshot.OutcomeId != SidecarPresenceKeyOutcomeAdded && snapshot.OutcomeId != SidecarPresenceKeyOutcomeSending {
+	if snapshot := keys.GetSnapshot(); snapshot.OutcomeId != SidecarPresenceKeyOutcomeAdded {
 		self.t.Fatalf("the approval key: %+v", snapshot)
+	}
+	// the first read after it, with nothing in between
+	self.await("the page's own read", func() bool { return keys.GetSnapshot().StateId != "" })
+	if snapshot := keys.GetSnapshot(); snapshot.StateId != SidecarPresenceKeyOk {
+		self.t.Fatalf("the page right after the key was added: %+v", snapshot)
 	}
 	self.clock.pass(11 * time.Minute)
 }
 
-// Settings > Approvals: the one request, answered by the person on this phone.
-func (self *testAlonePhone) answerRequest(approvalId string, decision string) {
+// Settings > Approvals: the request, and the person's answer to it on this phone.
+func (self *testAlonePhone) decide(approvalId string, decision string) *SidecarResult {
 	self.t.Helper()
 	var shown *SidecarApprovalItem
 	self.await("the request", func() bool {
@@ -264,14 +308,9 @@ func (self *testAlonePhone) answerRequest(approvalId string, decision string) {
 		}
 		return shown != nil
 	})
-	if !shown.Decisions.Contains(decision) {
-		self.t.Fatalf("the request offers %v: %+v", shown.Decisions.getAll(), shown)
-	}
 	callback, results := testSidecarResultCallback()
-	self.local.GetApprovals().Decide(shown.ApprovalId, decision, callback)
-	if result := <-results; !result.Ok {
-		self.t.Fatalf("%s: %+v", decision, result)
-	}
+	self.local.GetApprovals().DecideRequest(shown.ApprovalId, shown.RequestSha256, decision, nil, callback)
+	return <-results
 }
 
 // Every kind of outward action, and why no person and no agent of an app's own core can start it, "" where one can. A kind
@@ -288,8 +327,8 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionAliasDelete:            "",
 	sidecar.SidecarActionAgentConfigWrite:       "",
 	sidecar.SidecarActionAgentConfigDelete:      "",
-	sidecar.SidecarActionDnsSet:                 "",
-	sidecar.SidecarActionDnsDelete:              "",
+	sidecar.SidecarActionDnsSet:                 "only the daemon's MCP server has the tool",
+	sidecar.SidecarActionDnsDelete:              "only the daemon's MCP server has the tool",
 	sidecar.SidecarActionMail:                   "",
 	sidecar.SidecarActionAccessRequest:          "",
 	sidecar.SidecarActionPayment:                "no call files it",
@@ -313,10 +352,31 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionGitPush:                "",
 }
 
+// The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.
+var testAloneFirstUse = map[sidecar.SidecarActionKind]func(phone *testAlonePhone){
+	sidecar.SidecarActionAliasCreate:         testAloneMailPage,
+	sidecar.SidecarActionAliasDelete:         testAloneMailPage,
+	sidecar.SidecarActionEnclaveEgressDirect: testAloneCloudPage,
+	sidecar.SidecarActionEnclaveDelete:       testAloneCloudPage,
+}
+
+func testAloneMailPage(phone *testAlonePhone) {
+	_ = testAloneMailDo(phone, func(mail sidecarMailBackend) error {
+		_, err := mail.burners(context.Background())
+		return err
+	})
+}
+
+// The machines themselves aren't sold in the test; the page asks for them all the same.
+func testAloneCloudPage(phone *testAlonePhone) {
+	_, _ = phone.local.Enclaves().Machines()
+}
+
 // No kind that the app can reach meets the closed gate, or a gate that can't let it pass whatever the person says: before
 // the network stands none passes, and from then on each does, after a restart too, and none once the app closed it.
 func TestAPhoneAloneCanAskForEveryKind(t *testing.T) {
 	phone := newTestAlonePhone(t)
+	phone.turnMailOn()
 	for _, kind := range sidecar.SidecarOutwardKinds() {
 		if _, ok := testAloneKinds[kind]; !ok {
 			t.Errorf("kind %d is in no row of testAloneKinds", kind)
@@ -332,7 +392,15 @@ func TestAPhoneAloneCanAskForEveryKind(t *testing.T) {
 			}
 			for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 				err := phone.local.Core().OutwardActionReady(kind)
+				if open := testAloneFirstUse[kind]; errors.Is(err, sidecar.ErrApprovalNoLookup) && open != nil {
+					open(phone)
+					err = phone.local.Core().OutwardActionReady(kind)
+				}
 				if err == nil {
+					break
+				}
+				if errors.Is(err, sidecar.ErrApprovalNoLookup) && kind == sidecar.SidecarActionMailUnsubscribe {
+					// the act brings its own look-up right before it asks (TestMailUnsubscribeSpendsAPersonsApproval)
 					break
 				}
 				if errors.Is(err, sidecar.ErrSidecarGateDenied) || time.Now().After(end) {
@@ -351,42 +419,490 @@ func TestAPhoneAloneCanAskForEveryKind(t *testing.T) {
 	}
 }
 
-// The broker of the network's compute, which keeps a raise by its key.
+// The network's compute broker, over TLS, reached as an app reaches it: a raise is kept by its key, as the broker keeps
+// it, whatever the answer comes to.
 type testAloneBroker struct {
+	server *httptest.Server
+
 	stateLock sync.Mutex
-	raises    []*protocol.ComputeBudgetRaiseRequest
+	// what each key raised, in the order the keys came
+	keys    []string
+	answers map[string]*protocol.ComputeBudgetRaiseAnswer
+	// takes no request in: the outage of a broker whose answer nobody has
+	away bool
+	// keeps the raise, and its answer is lost
+	loses bool
 }
 
+func newTestAloneBroker(t *testing.T) *testAloneBroker {
+	broker := &testAloneBroker{answers: map[string]*protocol.ComputeBudgetRaiseAnswer{}}
+	broker.server = httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		raise := &protocol.ComputeBudgetRaiseRequest{}
+		if request.URL.Path != "/v1/budget/raise" || proto.Unmarshal(body, raise) != nil {
+			http.Error(writer, `{"code":"invalid"}`, http.StatusBadRequest)
+			return
+		}
+		answer, loses := broker.raise(request.Header.Get("Idempotency-Key"), raise)
+		switch {
+		case answer == nil:
+			http.Error(writer, `{"code":"unavailable"}`, http.StatusServiceUnavailable)
+		case loses:
+			if connection, _, err := http.NewResponseController(writer).Hijack(); err == nil {
+				connection.Close()
+			}
+		default:
+			encoded, _ := proto.Marshal(answer)
+			writer.Header().Set("Content-Type", "application/x-protobuf")
+			writer.Write(encoded)
+		}
+	}))
+	t.Cleanup(broker.server.Close)
+	return broker
+}
+
+func (self *testAloneBroker) raise(key string, raise *protocol.ComputeBudgetRaiseRequest) (*protocol.ComputeBudgetRaiseAnswer, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.away {
+		return nil, false
+	}
+	answer, ok := self.answers[key]
+	if !ok {
+		action, err := sidecar.ParseStoredCanonicalAction(raise.GetAction())
+		if err != nil || len(raise.GetDecisions()) == 0 {
+			return nil, false
+		}
+		decision, err := sidecar.ParseStoredApprovalDecision(raise.GetDecisions()[0])
+		if err != nil {
+			return nil, false
+		}
+		budget := action.Action.GetBudget()
+		answer = &protocol.ComputeBudgetRaiseAnswer{
+			ApprovalId: decision.Decision.GetApprovalId(), SubjectId: budget.GetAgentId(), Period: budget.GetPeriod(),
+			Amount: budget.GetAmount(), ExpireMs: time.Now().Add(24 * time.Hour).UnixMilli(),
+		}
+		self.answers[key] = answer
+		self.keys = append(self.keys, key)
+	}
+	return answer, self.loses
+}
+
+func (self *testAloneBroker) set(away bool, loses bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.away, self.loses = away, loses
+}
+
+// How many raises stand.
 func (self *testAloneBroker) count() int {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return len(self.raises)
+	return len(self.keys)
 }
 
-// A raise of an agent's budget: asked, approved on this phone with its own key, sent once; asked, denied, never sent; and
-// the same over a restart between the request and the answer.
+// A client that reaches nobody, as this phone has no other device to reach, and a way to the broker.
+type testAlonePlatform struct {
+	broker *testAloneBroker
+}
+
+func (self *testAlonePlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
+	client := connect.NewClient(ctx, args.ClientId, connect.NewNoContractClientOob(), args.ClientSettings)
+	args.ApplyProvide(client)
+	never := make(chan struct{})
+	return &sidecar.SidecarPlatformClient{
+		Client:       client,
+		SetAuth:      func(auth *connect.ClientAuth) {},
+		Connected:    func() (bool, <-chan struct{}) { return false, never },
+		CloseAndWait: client.CloseAndWait,
+	}, nil
+}
+
+func (self *testAlonePlatform) ComputeTransport() http.RoundTripper {
+	return self.broker.server.Client().Transport
+}
+
+// Settings > Bot > Budget: asks a raise of an agent's budget to amount, answered with the outcome and the request.
+func (self *testAlonePhone) raise(amount int64) (string, string, error) {
+	self.t.Helper()
+	request, err := json.Marshal(map[string]any{
+		"agent_id": sidecar.Id{7}, "period": "day", "amount_nano_usd": amount, "current_nano_usd": 1_000_000_000,
+	})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	encoded, err := self.local.Compute().RaiseBudget(string(request))
+	if err != nil {
+		return "", "", err
+	}
+	answer := &sidecar.ComputeBudgetRaiseResult{}
+	if err := json.Unmarshal([]byte(encoded), answer); err != nil {
+		self.t.Fatal(err)
+	}
+	if answer.ApprovalId == nil {
+		return answer.Outcome, "", nil
+	}
+	return answer.Outcome, answer.ApprovalId.String(), nil
+}
+
+func (self *testAlonePhone) mustWait(amount int64) string {
+	self.t.Helper()
+	outcome, approvalId, err := self.raise(amount)
+	if err != nil || outcome != sidecar.ComputeBudgetRaisePending || approvalId == "" {
+		self.t.Fatalf("a raise waits for the person: %q %q %v", outcome, approvalId, err)
+	}
+	return approvalId
+}
+
+// One act on a phone that is all its network has, on Community: asked, it waits; approved on this phone, it is done once;
+// denied, never; and neither the app's end in between nor the phone's sleep changes that.
 func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 	phone := newTestAlonePhone(t)
-	raise := func(amount int64) map[string]any {
-		t.Helper()
-		request, _ := json.Marshal(map[string]any{"agent_id": sidecar.Id{7}, "period": "day", "amount_nano_usd": amount, "current_nano_usd": 1_000_000_000})
-		answer, err := phone.local.Compute().RaiseBudget(string(request))
-		if err != nil {
-			t.Fatalf("the raise: %v", err)
+	broker := phone.broker
+
+	first := phone.mustWait(2_000_000_000)
+	if again := phone.mustWait(2_000_000_000); again != first || broker.count() != 0 {
+		t.Fatalf("asked again it filed another request, or was done: %s, %s, %d", first, again, broker.count())
+	}
+	// without the person's finger nothing is approved
+	phone.chip.set(func() { phone.chip.signId = SidecarPresenceKeyRefused })
+	if result := phone.decide(first, SidecarDecisionApprove); result.Ok || result.Code != SidecarCodeRevokeCancelled {
+		t.Fatalf("approved without the person, or refused for another reason: %+v", result)
+	}
+	phone.chip.set(func() { phone.chip.signId = SidecarPresenceKeyOk })
+	if _, _, err := phone.raise(2_000_000_000); err != nil || broker.count() != 0 {
+		t.Fatalf("done without the person: %v, %d", err, broker.count())
+	}
+	// the app ends between the request and the answer
+	phone.restart()
+	if result := phone.decide(first, SidecarDecisionApprove); !result.Ok {
+		t.Fatalf("the approval: %+v", result)
+	}
+	// and the phone sleeps between the answer and the act
+	phone.restart()
+	phone.clock.pass(2 * time.Minute)
+	if outcome, _, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
+		t.Fatalf("the approved raise: %q %v, %d", outcome, err, broker.count())
+	}
+	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
+		t.Fatalf("one approval did it twice: %s, %d", next, broker.count())
+	}
+
+	denied := phone.mustWait(3_000_000_000)
+	phone.restart()
+	if result := phone.decide(denied, SidecarDecisionDeny); !result.Ok {
+		t.Fatalf("the refusal: %+v", result)
+	}
+	for _, restarted := range []bool{false, true} {
+		if restarted {
+			phone.restart()
 		}
-		result := map[string]any{}
-		if err := json.Unmarshal([]byte(answer), &result); err != nil {
+		if _, _, err := phone.raise(3_000_000_000); !errors.Is(err, sidecar.ErrApprovalDenied) || broker.count() != 1 {
+			t.Fatalf("after the refusal, restarted %t: %v, %d", restarted, err, broker.count())
+		}
+	}
+}
+
+// An act whose end the phone never saw stays spent, over a restart that can't find it out either: the same act goes on
+// under its one key, another needs its own approval, and once the broker answers, it was done once.
+func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
+	phone := newTestAlonePhone(t)
+	broker := phone.broker
+	first := phone.mustWait(2_000_000_000)
+	if result := phone.decide(first, SidecarDecisionApprove); !result.Ok {
+		t.Fatalf("the approval: %+v", result)
+	}
+	broker.set(false, true)
+	if outcome, _, err := phone.raise(2_000_000_000); err == nil {
+		t.Fatalf("a lost answer reads %q", outcome)
+	}
+	broker.set(true, false)
+	phone.restart()
+	// not this one, nor the like under the same approval
+	if outcome, _, err := phone.raise(2_000_000_000); err == nil {
+		t.Fatalf("an unseen end reads %q", outcome)
+	}
+	if other := phone.mustWait(2_500_000_000); other == first {
+		t.Fatal("another act took the approval")
+	}
+	broker.set(false, false)
+	if outcome, _, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone {
+		t.Fatalf("gone on with once the broker answered: %q %v", outcome, err)
+	}
+	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
+		t.Fatalf("the approval was used again: %s, %d raises", next, broker.count())
+	}
+}
+
+// An act of the person's in the app: asked, it is done or says what it waits for.
+type testAloneAct struct {
+	name string
+	ask  func(phone *testAlonePhone, name string) error
+	// what stands of it in the network
+	made func(phone *testAlonePhone) []string
+}
+
+func testAloneMail(phone *testAlonePhone) sidecarMailBackend {
+	phone.t.Helper()
+	phone.await("mail", func() bool { return phone.local.GetMail() != nil })
+	return phone.local.GetMail().backend
+}
+
+// Does what a mail page does, once mail has the network's log to work on: right after the app's start it hasn't yet.
+func testAloneMailDo(phone *testAlonePhone, do func(mail sidecarMailBackend) error) error {
+	phone.t.Helper()
+	mail := testAloneMail(phone)
+	for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+		if err := do(mail); !errors.Is(err, sidecar.ErrMailUnbound) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
+// Mail > Turn on, once mail has the network's log to work on.
+func (self *testAlonePhone) turnMailOn() {
+	self.t.Helper()
+	testAloneMail(self)
+	last := ""
+	for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+		enabled := make(chan *SidecarResult, 1)
+		self.local.GetMail().EnableNetworkMail(connect.NewApiCallback(func(result *SidecarResult, err error) {
+			enabled <- result
+		}))
+		result := <-enabled
+		if result.Ok {
+			return
+		}
+		if last = result.Code + " " + result.Message; result.Code != sidecarMailCodeUnavailable || time.Now().After(end) {
+			self.t.Fatalf("mail turned on: %s, asked %v", last, self.unknown)
+		}
+	}
+}
+
+var testAloneActs = []*testAloneAct{
+	{
+		// Mail > New category
+		name: "a category",
+		ask: func(phone *testAlonePhone, name string) error {
+			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
+				_, err := mail.createBurner(context.Background(), name+".example")
+				return err
+			})
+		},
+		made: func(phone *testAlonePhone) []string {
+			var burners []*sidecarMailBurnerInfo
+			if err := testAloneMailDo(phone, func(mail sidecarMailBackend) (err error) {
+				burners, err = mail.burners(context.Background())
+				return err
+			}); err != nil {
+				phone.t.Fatal(err)
+			}
+			sites := []string{}
+			for _, burner := range burners {
+				sites = append(sites, burner.label)
+			}
+			return sites
+		},
+	},
+	{
+		// Mail > New address with "Send when approved" off, which returns while it waits
+		name: "an address",
+		ask: func(phone *testAlonePhone, name string) error {
+			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
+				_, err := mail.createAlias(context.Background(), name)
+				return err
+			})
+		},
+		made: func(phone *testAlonePhone) []string {
+			var aliases []*SidecarAlias
+			if err := testAloneMailDo(phone, func(mail sidecarMailBackend) (err error) {
+				aliases, err = mail.aliases(context.Background())
+				return err
+			}); err != nil {
+				phone.t.Fatal(err)
+			}
+			names := []string{}
+			for _, alias := range aliases {
+				names = append(names, alias.Address)
+			}
+			return names
+		},
+	},
+}
+
+// The person's own acts in mail on a phone that is all the network has: nothing is made until the person approves it on
+// this phone, it is made once, and never after a refusal, each over the app's end.
+func TestAPhoneAloneMakesItsMail(t *testing.T) {
+	phone := newTestAlonePhone(t)
+	phone.turnMailOn()
+	waits := func(act *testAloneAct, name string) string {
+		t.Helper()
+		var pending *sidecar.ApprovalPendingError
+		if err := act.ask(phone, name); !errors.As(err, &pending) {
+			t.Fatalf("%s waits for the person: %v, asked %v", act.name, err, phone.unknown)
+		}
+		return pending.ApprovalId.String()
+	}
+	for _, act := range testAloneActs {
+		before := len(act.made(phone))
+		approved, denied := waits(act, "wanted"), waits(act, "unwanted")
+		phone.restart()
+		for id, decision := range map[string]string{approved: SidecarDecisionApprove, denied: SidecarDecisionDeny} {
+			if result := phone.decide(id, decision); !result.Ok {
+				t.Fatalf("%s, %s: %+v", act.name, decision, result)
+			}
+		}
+		phone.restart()
+		if made := act.made(phone); len(made) != before {
+			t.Fatalf("%s was made before it was asked again: %v", act.name, made)
+		}
+		if err := act.ask(phone, "wanted"); err != nil {
+			t.Fatalf("%s, approved: %v", act.name, err)
+		}
+		if err := act.ask(phone, "unwanted"); !errors.Is(err, sidecar.ErrApprovalDenied) {
+			t.Fatalf("%s, refused: %v", act.name, err)
+		}
+		if made := act.made(phone); len(made) != before+1 {
+			t.Fatalf("%s, once approved and once refused: %v, before %d", act.name, made, before)
+		}
+	}
+}
+
+// The person's program behind a link: written once, after their yes on this phone and never after their no. A review ends
+// with the app, so what it asked is asked again under its own request.
+func TestAPhoneAloneSharesAProgram(t *testing.T) {
+	phone := newTestAlonePhone(t)
+	program := &sidecar.Program{
+		Id: sidecar.NewId(), Kind: sidecar.ProgramKindPrompt, Name: "Example", Entry: "entry", Trusted: true,
+		Agents: []sidecar.ProgramAgent{{Spec: sidecar.HarnessAgentSpec{
+			Name: "entry", Model: "example-model", Profile: sidecar.HarnessProfileLocal, Instructions: "Review an example.\n",
+		}, Role: "Reviewer"}},
+	}
+	var keepErr error
+	phone.await("the person's vault", func() bool {
+		var store *sidecar.ProgramStore
+		if store, keepErr = phone.local.Core().ProgramStore(); keepErr != nil {
+			return false
+		}
+		_, keepErr = store.Put(context.Background(), &sidecar.ProgramPutArgs{Program: program, Source: sidecar.RecordSourceApprover, Confirmed: true})
+		return keepErr == nil
+	})
+	review := func() string {
+		t.Helper()
+		var encoded string
+		var err error
+		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+			// the list of programs shows it once the vault has read it back
+			if encoded, err = phone.local.Programs().ReviewShare(program.Id.String(), "{}"); !errors.Is(err, sidecar.ErrProgramNotFound) || time.Now().After(end) {
+				break
+			}
+		}
+		if err != nil {
+			t.Fatalf("the share's sheet: %v, asked %v", err, phone.unknown)
+		}
+		sheet := &sidecar.ProgramShareReview{}
+		if err := json.Unmarshal([]byte(encoded), sheet); err != nil {
 			t.Fatal(err)
 		}
-		return result
+		return sheet.ReviewId
 	}
-	first := raise(2_000_000_000)
-	t.Logf("asked: %v", first)
-	id, _ := first["approval_id"].(string)
-	if id == "" {
-		t.Fatalf("nothing waits for the person: %v", first)
+	share := func(reviewId string) (*sidecar.ProgramShareResult, error) {
+		t.Helper()
+		encoded, err := phone.local.Programs().Share(reviewId)
+		if err != nil {
+			return nil, err
+		}
+		result := &sidecar.ProgramShareResult{}
+		if err := json.Unmarshal([]byte(encoded), result); err != nil {
+			t.Fatal(err)
+		}
+		return result, nil
 	}
-	phone.answerRequest(id, SidecarDecisionApprove)
-	t.Logf("approved: %v, unknown %v", raise(2_000_000_000), phone.unknown)
-	_ = proto.Marshal
+	waits := func(reviewId string) string {
+		t.Helper()
+		result, err := share(reviewId)
+		if err != nil || result.State != sidecar.ProgramShareStatePending || result.ApprovalId == nil {
+			t.Fatalf("a share waits for the person: %+v %v", result, err)
+		}
+		return result.ApprovalId.String()
+	}
+	shared := func() int {
+		t.Helper()
+		shares, err := phone.local.Core().ProgramShares()
+		if err != nil {
+			t.Fatal(err)
+		}
+		views, err := shares.Shares(context.Background(), program.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(views)
+	}
+
+	reviewId := review()
+	approvalId := waits(reviewId)
+	if result := phone.decide(approvalId, SidecarDecisionApprove); !result.Ok {
+		t.Fatalf("the approval: %+v", result)
+	}
+	if shared() != 0 {
+		t.Fatal("shared before it was asked again")
+	}
+	if result, err := share(reviewId); err != nil || result.State != sidecar.ProgramShareStateShared || shared() != 1 {
+		t.Fatalf("the approved share: %+v %v, %d", result, err, shared())
+	}
+
+	reviewId = review()
+	denied := waits(reviewId)
+	if denied == approvalId {
+		t.Fatal("one approval answered two shares")
+	}
+	if result := phone.decide(denied, SidecarDecisionDeny); !result.Ok {
+		t.Fatalf("the refusal: %+v", result)
+	}
+	if result, err := share(reviewId); !errors.Is(err, sidecar.ErrApprovalDenied) || shared() != 1 {
+		t.Fatalf("the refused share: %+v %v, %d", result, err, shared())
+	}
+
+	// the app ends after the yes and before the share: nothing is shared by itself, and the next sheet asks anew
+	left := waits(review())
+	if result := phone.decide(left, SidecarDecisionApprove); !result.Ok {
+		t.Fatalf("the approval: %+v", result)
+	}
+	phone.restart()
+	phone.await("the person's vault", func() bool { _, err := phone.local.Core().ProgramStore(); return err == nil })
+	if next := waits(review()); next == left || shared() != 1 {
+		t.Fatalf("another share took the approval: %s, %d shared", next, shared())
+	}
+}
+
+// Support takes no message in this release, from an app as from ur: the switch refuses it, not the gate, so nothing is
+// asked. The message at the gate is TestSupportMessageWaitsAtTheApprovalGate's.
+func TestAPhoneAloneHoldsNoSupportMessageBack(t *testing.T) {
+	phone := newTestAlonePhone(t)
+	client, err := phone.local.Core().Support()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := client.Send(context.Background(), &sidecar.SupportSendArgs{
+		Surface: sidecar.SupportSurfaceHarness, Sender: &sidecar.SupportSender{AgentName: "Bot"}, Text: "the tunnel stops every hour",
+		Run: &sidecar.SupportRun{RunId: sidecar.NewId(), ToolCallId: "1", Private: true, MarksKnown: true},
+	})
+	if !errors.Is(err, sidecar.ErrSupportUnavailable) || phone.local.GetApprovals().GetPending().Len() != 0 {
+		t.Fatalf("a message to support: %+v, %v", result, err)
+	}
+	if err := phone.local.Core().OutwardActionReady(sidecar.SidecarActionSupportSend); err != nil {
+		t.Fatalf("the gate, once the release takes messages: %v", err)
+	}
+}
+
+// A phone with no key of its person's, as one that can't make any: what it asks waits, and it approves nothing.
+func TestAPhoneAloneApprovesNothingWithoutAKey(t *testing.T) {
+	phone := newTestAlonePhoneWithoutKey(t)
+	id := phone.mustWait(2_000_000_000)
+	if result := phone.decide(id, SidecarDecisionApprove); result.Ok || result.Code == SidecarCodeApprovalChanged {
+		t.Fatalf("approved with no key, or refused for another reason: %+v", result)
+	}
+	if id != phone.mustWait(2_000_000_000) || phone.broker.count() != 0 {
+		t.Fatalf("done with no key: %d", phone.broker.count())
+	}
 }
