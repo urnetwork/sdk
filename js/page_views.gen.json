@@ -13550,6 +13550,14 @@
           }
         ]
       },
+      "newLink": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "openAgain": {
         "params": [
           {
@@ -13630,6 +13638,8 @@
       "names.key",
       "names.host",
       "names.url",
+      "names.url_secret",
+      "names.can_new_link",
       "names.port",
       "names.service",
       "names.audience_id",

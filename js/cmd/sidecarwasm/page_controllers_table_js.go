@@ -4075,6 +4075,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		actions: map[string]pageControllerParams{
 			"closeForm":  nil,
 			"forgetName": {{"key", pageControllerArgText}},
+			"newLink":    {{"key", pageControllerArgText}},
 			"openAgain":  {{"key", pageControllerArgText}},
 			"openForm":   {{"port", pageControllerArgInteger}},
 			"publish":    {{"digest", pageControllerArgText}},
@@ -4102,6 +4103,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.CloseForm()
 					case "forgetName":
 						controller.ForgetName(args.text("key"))
+					case "newLink":
+						controller.NewLink(args.text("key"))
 					case "openAgain":
 						controller.OpenAgain(args.text("key"))
 					case "openForm":
