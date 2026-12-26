@@ -56,7 +56,7 @@ func TestTeamLeaveAnswers(t *testing.T) {
 // Only the sign-in that left can say that its person is not in the Team any
 // more. After a sign-out, or with another sign-in, nobody can.
 func TestTeamLeaveIsLookedUpByItsOwnSignIn(t *testing.T) {
-	target := sidecarTeamTarget{networkId: credentialTestNetworkId, networkName: "credential-test", memberId: teamTestMemberId}
+	target := sidecarTeamTarget{networkId: credentialTestNetworkId, networkName: "team-test", memberId: teamTestMemberId}
 	for _, test := range []struct {
 		name  string
 		byJwt string
@@ -76,4 +76,78 @@ func TestTeamLeaveIsLookedUpByItsOwnSignIn(t *testing.T) {
 			t.Errorf("%s: it asked %+v", test.name, requests)
 		}
 	}
+}
+
+// The app asks other things while its person leaves, which the server refuses as soon as they left. The app hears that
+// they left first and of the sign-out after it, once, whichever credential was refused, and while a look finds out what
+// became of a lost answer. A person's own sign-out waits for nothing, and somebody else's sign-in stays.
+func TestTeamLeaveIsToldBeforeTheSignInEnds(t *testing.T) {
+	refused := &connect.HttpStatusError{StatusCode: http.StatusUnauthorized, Status: "Unauthorized"}
+	open := func(t *testing.T) (*sidecarTeamCoreSource, *teamTestServer, sidecarTeamTarget, *[]string) {
+		source, server, _ := newTestTeamChargesSource(t)
+		heard := &[]string{}
+		t.Cleanup(source.api.AddAuthLogoutListener(testTeamLeaveLogout(func() { *heard = append(*heard, "signed out") })).Close)
+		return source, server, sidecarTeamTarget{networkId: credentialTestNetworkId, networkName: "team-test", memberId: teamTestMemberId}, heard
+	}
+
+	t.Run("the credential that left", func(t *testing.T) {
+		source, _, _, heard := open(t)
+		target := source.api.captureNetworkTarget()
+		release := source.holdSignIn()
+		for range 2 {
+			if !source.api.rejectNetworkCredential(target, "") {
+				t.Fatal("a rejection held back reads as another sign-in's")
+			}
+		}
+		if byJwt := source.api.GetByJwt(); len(*heard) != 0 || !source.api.networkTargetCurrent(target) {
+			t.Fatalf("before the person was told: %v, %t", *heard, byJwt == "")
+		}
+		*heard = append(*heard, "left")
+		release()
+		release()
+		connect.AssertEqual(t, *heard, []string{"left", "signed out"})
+		connect.AssertEqual(t, source.api.HasNetworkCredential(), false)
+		// and from then on at once
+		source.api.SetByJwt(target.byJwt)
+		source.api.rejectNetworkCredential(source.api.captureNetworkTarget(), "")
+		connect.AssertEqual(t, len(*heard), 3)
+	})
+
+	t.Run("the look after a lost answer", func(t *testing.T) {
+		source, server, target, heard := open(t)
+		server.set("GET /account/networks", http.StatusUnauthorized, "")
+		release := source.holdSignIn()
+		in, err := source.stillIn(context.Background(), target)
+		if in || err != nil || len(*heard) != 0 {
+			t.Fatalf("still in = %t, %v, heard %v", in, err, *heard)
+		}
+		release()
+		connect.AssertEqual(t, *heard, []string{"signed out"})
+	})
+
+	t.Run("somebody else's sign-in", func(t *testing.T) {
+		source, _, _, heard := open(t)
+		release := source.holdSignIn()
+		source.api.rejectNetworkCredential(source.api.captureNetworkTarget(), confirmedRejectionCause(refused))
+		other := teamTestNetworkJwt(t, credentialTestOtherNetworkId, teamTestOtherMemberId)
+		source.api.SetByJwt(other)
+		release()
+		if len(*heard) != 0 || source.api.captureNetworkTarget().byJwt != other {
+			t.Fatalf("heard %v", *heard)
+		}
+	})
+
+	t.Run("their own sign-out", func(t *testing.T) {
+		source, _, _, heard := open(t)
+		release := source.holdSignIn()
+		defer release()
+		source.api.signOutNetworkCredential(source.api.captureNetworkTarget())
+		connect.AssertEqual(t, *heard, []string{"signed out"})
+	})
+}
+
+type testTeamLeaveLogout func()
+
+func (self testTeamLeaveLogout) AuthLogout() {
+	self()
 }

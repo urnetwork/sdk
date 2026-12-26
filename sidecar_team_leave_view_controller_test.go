@@ -36,14 +36,28 @@ func (self *testTeamSource) stillIn(ctx context.Context, target sidecarTeamTarge
 	return self.stillInTeam, self.stillInErr
 }
 
+func (self *testTeamSource) holdSignIn() (release func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.signInHolds += 1
+	return func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.signInHolds -= 1
+	}
+}
+
 type testTeamLeave struct {
 	*SidecarTeamLeaveViewController
 	source *testTeamSource
 	gone   []string
+	// how many were told while a sign-out was held back
+	goneFirst int
 }
 
 func (self *testTeamLeave) TeamLeft(networkId string) {
 	self.gone = append(self.gone, networkId)
+	self.source.set(func(source *testTeamSource) { self.goneFirst += source.signInHolds })
 }
 
 type testTeamLeaveListener func()
@@ -233,7 +247,8 @@ func TestSidecarTeamLeaveWhoseAnswerWasLost(t *testing.T) {
 				view.Confirm(view.GetSnapshot().Id, view)
 				sidecarViewSettle()
 				snapshot := view.GetSnapshot()
-				if snapshot.StateId != test.stateId || snapshot.ErrorId != test.errorId || len(view.gone) != test.gone || source.looks != 1 || len(source.left) != 1 {
+				if snapshot.StateId != test.stateId || snapshot.ErrorId != test.errorId || len(view.gone) != test.gone || view.goneFirst != test.gone ||
+					source.signInHolds != 0 || source.looks != 1 || len(source.left) != 1 {
 					t.Fatalf("told %d after %d looks: %s", len(view.gone), source.looks, sidecarTestJson(t, snapshot))
 				}
 				if test.stateId != SidecarTeamStepUnknown {

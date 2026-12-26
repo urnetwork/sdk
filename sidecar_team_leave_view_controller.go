@@ -15,7 +15,8 @@ package sdk
 //   - Where the answer was lost, whether the person is still in the Team is
 //     looked up before anything is said, and nothing is sent again by itself.
 //   - An app hears that the person left even when the sheet is closed
-//     (SidecarTeamLeftListener), since the sign-in ends with it.
+//     (SidecarTeamLeftListener), since the sign-in ends with it. It hears so
+//     before it hears of a sign-out, whatever else it asked the server meanwhile.
 //
 // The server decides: the Team's last Owner and an admin whose signature the
 // others need are refused there. The Team's keys change once an admin's device
@@ -93,6 +94,8 @@ type sidecarTeamLeaveSource interface {
 	leaveTeam(ctx context.Context, target sidecarTeamTarget) error
 	// Whether the person is still in the Team of target.
 	stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error)
+	// Until release, the end of the sign-in with the membership is told to nobody.
+	holdSignIn() (release func())
 }
 
 // What the confirmation is about. Another value is another confirmation.
@@ -283,6 +286,7 @@ func (self *SidecarTeamLeaveViewController) settle(target sidecarTeamTarget, act
 	})
 	listener := self.listener
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (struct{}, error) {
+		defer self.source.holdSignIn()()
 		err := act(ctx)
 		if err == nil && listener != nil {
 			listener.TeamLeft(target.networkId)

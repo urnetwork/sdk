@@ -62,6 +62,10 @@ func (self *sidecarTeamNoSource) leaveTeam(ctx context.Context, target sidecarTe
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) holdSignIn() (release func()) {
+	return func() {}
+}
+
 func (self *sidecarTeamNoSource) stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error) {
 	return false, errSidecarTeamNotBuilt()
 }

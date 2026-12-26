@@ -87,6 +87,7 @@ type testTeamSource struct {
 	// what a leaving asks and is told
 	left        []sidecarTeamTarget
 	leaveErr    error
+	signInHolds int
 	stillInTeam bool
 	stillInErr  error
 	looks       int
