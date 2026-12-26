@@ -69,6 +69,8 @@ func (self pageControllerListener) LeftOpenChanged() { self() }
 
 func (self pageControllerListener) LeftOpenNoticeChanged() { self() }
 
+func (self pageControllerListener) MailAllowedChanged() { self() }
+
 func (self pageControllerListener) MailBlockedChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -2191,6 +2193,49 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:   "mailAllowed",
+		params: nil,
+		actions: pageControllerActions{
+			{"allow", pageControllerParams{{"domain", pageControllerArgText}, {"days", pageControllerArgInteger}}},
+			{"end", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"endMillis", pageControllerParams{{"days", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"showDomain", pageControllerParams{{"domain", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailAllowedViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "allow":
+						controller.Allow(args.text("domain"), int(args.integer("days")))
+					case "end":
+						controller.End(args.text("domain"))
+					case "endMillis":
+						return controller.EndMillis(int(args.integer("days"))), nil
+					case "refresh":
+						controller.Refresh()
+					case "showDomain":
+						controller.ShowDomain(args.text("domain"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "mailBlocked",
 		params: nil,
 		actions: pageControllerActions{
@@ -2387,6 +2432,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"retryOutcomes", nil},
 			{"send", nil},
 			{"sendAgain", nil},
+			{"sendToAllowed", pageControllerParams{{"domain", pageControllerArgText}}},
 			{"setFrom", pageControllerParams{{"address", pageControllerArgText}}},
 			{"setQuoteLine", pageControllerParams{{"line", pageControllerArgText}}},
 			{"setRecipientText", pageControllerParams{{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}}},
@@ -2865,6 +2911,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"openStep", nil},
 			{"openedProvider", nil},
 			{"protectDomain", pageControllerParams{{"domain", pageControllerArgText}}},
+			{"receiveHere", nil},
 			{"refresh", nil},
 			{"replaceKey", pageControllerParams{{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}}},
 			{"searchDomains", pageControllerParams{{"query", pageControllerArgText}}},
@@ -3802,7 +3849,6 @@ var pageControllerTable = []pageControllerOpener{
 			{"previewAgain", nil},
 			{"refresh", nil},
 			{"revoke", pageControllerParams{{"revocation_version", pageControllerArgInteger}}},
-			{"revokeLosing", pageControllerParams{{"revocation_version", pageControllerArgInteger}, {"loss_id", pageControllerArgText}}},
 			{"setHeldAt", pageControllerParams{{"held_at_millis", pageControllerArgInteger}}},
 			{"setKeep", pageControllerParams{{"keep_id", pageControllerArgText}}},
 			{"setKeyOn", pageControllerParams{{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}}},
@@ -3850,8 +3896,6 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "revoke":
 						controller.Revoke(args.integer("revocation_version"))
-					case "revokeLosing":
-						controller.RevokeLosing(args.integer("revocation_version"), args.text("loss_id"))
 					case "setHeldAt":
 						controller.SetHeldAt(args.integer("held_at_millis"))
 					case "setKeep":
