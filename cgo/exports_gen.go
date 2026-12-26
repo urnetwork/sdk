@@ -5517,6 +5517,16 @@ func urnet_advanced_settings_view_controller_set_min_providers(self C.uint64_t, 
 	self_.SetMinProviders(int(int64(minProviders)))
 }
 
+//export urnet_advanced_settings_view_controller_set_post_quantum_encryption
+func urnet_advanced_settings_view_controller_set_post_quantum_encryption(self C.uint64_t, postQuantumEncryption C.bool) {
+	defer cgoGuard("urnet_advanced_settings_view_controller_set_post_quantum_encryption")
+	self_, ok := resolveHandle[*sdk.AdvancedSettingsViewController](uint64(self), "urnet_advanced_settings_view_controller_set_post_quantum_encryption")
+	if !ok {
+		return
+	}
+	self_.SetPostQuantumEncryption(bool(postQuantumEncryption))
+}
+
 //export urnet_advanced_settings_view_controller_set_residential_only
 func urnet_advanced_settings_view_controller_set_residential_only(self C.uint64_t, residentialOnly C.bool) {
 	defer cgoGuard("urnet_advanced_settings_view_controller_set_residential_only")
@@ -7371,6 +7381,28 @@ func urnet_api_open_account_preferences_view_controller(self C.uint64_t) C.uint6
 		return 0
 	}
 	r0 := self_.OpenAccountPreferencesViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_api_open_advanced_settings_view_controller
+func urnet_api_open_advanced_settings_view_controller(self C.uint64_t, localState C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_api_open_advanced_settings_view_controller")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_open_advanced_settings_view_controller")
+	if !ok {
+		return 0
+	}
+	var localState_ *sdk.LocalState
+	if localState != 0 {
+		var ok bool
+		localState_, ok = resolveHandle[*sdk.LocalState](uint64(localState), "urnet_api_open_advanced_settings_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := self_.OpenAdvancedSettingsViewController(localState_)
 	if r0 == nil {
 		return 0
 	}
@@ -22094,6 +22126,20 @@ func urnet_local_state_add_favorite_location(self C.uint64_t, location *C.char, 
 	return C.bool(true)
 }
 
+//export urnet_local_state_build_connect_options_performance_profile
+func urnet_local_state_build_connect_options_performance_profile(self C.uint64_t, windowType *C.char, fixedIp C.bool, allowDirect C.bool) *C.char {
+	defer cgoGuard("urnet_local_state_build_connect_options_performance_profile")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_build_connect_options_performance_profile")
+	if !ok {
+		return nil
+	}
+	r0 := self_.BuildConnectOptionsPerformanceProfile(goString(windowType), bool(fixedIp), bool(allowDirect))
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_local_state_build_connect_options_performance_profile")
+}
+
 //export urnet_local_state_build_performance_profile
 func urnet_local_state_build_performance_profile(self C.uint64_t, windowType *C.char, fixedIp C.bool, allowDirect C.bool, postQuantumEncryption C.bool) *C.char {
 	defer cgoGuard("urnet_local_state_build_performance_profile")
@@ -22544,6 +22590,17 @@ func urnet_local_state_get_performance_profile(self C.uint64_t) *C.char {
 		return nil
 	}
 	return cJson(r0, "urnet_local_state_get_performance_profile")
+}
+
+//export urnet_local_state_get_post_quantum_encryption
+func urnet_local_state_get_post_quantum_encryption(self C.uint64_t) C.bool {
+	defer cgoGuard("urnet_local_state_get_post_quantum_encryption")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_get_post_quantum_encryption")
+	if !ok {
+		return C.bool(false)
+	}
+	r0 := self_.GetPostQuantumEncryption()
+	return C.bool(r0)
 }
 
 //export urnet_local_state_get_provide_control_mode
@@ -23529,6 +23586,21 @@ func urnet_local_state_set_performance_profile(self C.uint64_t, profile *C.char,
 		}
 	}
 	err := self_.SetPerformanceProfile(profile_)
+	if err != nil {
+		setErrorOut(outError, err)
+		return C.bool(false)
+	}
+	return C.bool(true)
+}
+
+//export urnet_local_state_set_post_quantum_encryption
+func urnet_local_state_set_post_quantum_encryption(self C.uint64_t, postQuantumEncryption C.bool, outError **C.char) C.bool {
+	defer cgoGuard("urnet_local_state_set_post_quantum_encryption")
+	self_, ok := resolveHandle[*sdk.LocalState](uint64(self), "urnet_local_state_set_post_quantum_encryption")
+	if !ok {
+		return C.bool(false)
+	}
+	err := self_.SetPostQuantumEncryption(bool(postQuantumEncryption))
 	if err != nil {
 		setErrorOut(outError, err)
 		return C.bool(false)

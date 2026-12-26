@@ -394,6 +394,7 @@ public interface Raw extends Library {
   void urnet_advanced_settings_view_controller_set_fixed_ip_backup(long a0, String a1);
   void urnet_advanced_settings_view_controller_set_max_providers(long a0, long a1);
   void urnet_advanced_settings_view_controller_set_min_providers(long a0, long a1);
+  void urnet_advanced_settings_view_controller_set_post_quantum_encryption(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_residential_only(long a0, byte a1);
   void urnet_advanced_settings_view_controller_set_unique_ip(long a0, byte a1);
   void urnet_advanced_settings_view_controller_start(long a0);
@@ -503,6 +504,7 @@ public interface Raw extends Library {
   long urnet_api_open_account_deletion_view_controller(long a0);
   long urnet_api_open_account_points_view_controller(long a0);
   long urnet_api_open_account_preferences_view_controller(long a0);
+  long urnet_api_open_advanced_settings_view_controller(long a0, long a1);
   long urnet_api_open_blocked_locations_view_controller(long a0);
   long urnet_api_open_client_session_view_controller(long a0);
   long urnet_api_open_crash_report_view_controller(long a0, long a1);
@@ -1424,6 +1426,7 @@ public interface Raw extends Library {
   long urnet_local_state_add_appearance_change_listener(long a0, urnet_appearance_change_cb a1, Pointer a2);
   byte urnet_local_state_add_excluded_exit_location(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_add_favorite_location(long a0, String a1, PointerByReference a2);
+  Pointer urnet_local_state_build_connect_options_performance_profile(long a0, String a1, byte a2, byte a3);
   Pointer urnet_local_state_build_performance_profile(long a0, String a1, byte a2, byte a3, byte a4);
   void urnet_local_state_close(long a0);
   Pointer urnet_local_state_get_advanced_summary(long a0);
@@ -1461,6 +1464,7 @@ public interface Raw extends Library {
   long urnet_local_state_get_min_providers_lower_bound(long a0);
   long urnet_local_state_get_min_providers_upper_bound(long a0);
   Pointer urnet_local_state_get_performance_profile(long a0);
+  byte urnet_local_state_get_post_quantum_encryption(long a0);
   Pointer urnet_local_state_get_provide_control_mode(long a0);
   byte urnet_local_state_get_provide_extender(long a0);
   byte urnet_local_state_get_provide_extender_port_mapping(long a0);
@@ -1522,6 +1526,7 @@ public interface Raw extends Library {
   byte urnet_local_state_set_measurements_enabled(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_min_providers(long a0, long a1, PointerByReference a2);
   byte urnet_local_state_set_performance_profile(long a0, String a1, PointerByReference a2);
+  byte urnet_local_state_set_post_quantum_encryption(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_provide_control_mode(long a0, String a1, PointerByReference a2);
   byte urnet_local_state_set_provide_extender(long a0, byte a1, PointerByReference a2);
   byte urnet_local_state_set_provide_extender_port_mapping(long a0, byte a1, PointerByReference a2);

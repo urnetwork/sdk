@@ -393,6 +393,7 @@ module URnetwork
       attach_function :urnet_advanced_settings_view_controller_set_fixed_ip_backup, [:uint64, :string], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_max_providers, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_min_providers, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_advanced_settings_view_controller_set_post_quantum_encryption, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_residential_only, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_set_unique_ip, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_advanced_settings_view_controller_start, [:uint64], :void, blocking: true
@@ -502,6 +503,7 @@ module URnetwork
       attach_function :urnet_api_open_account_deletion_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_account_points_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_account_preferences_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_advanced_settings_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_api_open_blocked_locations_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_client_session_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_crash_report_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -1423,6 +1425,7 @@ module URnetwork
       attach_function :urnet_local_state_add_appearance_change_listener, [:uint64, :urnet_appearance_change_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_local_state_add_excluded_exit_location, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_add_favorite_location, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_build_connect_options_performance_profile, [:uint64, :string, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_local_state_build_performance_profile, [:uint64, :string, :bool, :bool, :bool], :pointer, blocking: true
       attach_function :urnet_local_state_close, [:uint64], :void, blocking: true
       attach_function :urnet_local_state_get_advanced_summary, [:uint64], :pointer, blocking: true
@@ -1460,6 +1463,7 @@ module URnetwork
       attach_function :urnet_local_state_get_min_providers_lower_bound, [:uint64], :int64, blocking: true
       attach_function :urnet_local_state_get_min_providers_upper_bound, [:uint64], :int64, blocking: true
       attach_function :urnet_local_state_get_performance_profile, [:uint64], :pointer, blocking: true
+      attach_function :urnet_local_state_get_post_quantum_encryption, [:uint64], :bool, blocking: true
       attach_function :urnet_local_state_get_provide_control_mode, [:uint64], :pointer, blocking: true
       attach_function :urnet_local_state_get_provide_extender, [:uint64], :bool, blocking: true
       attach_function :urnet_local_state_get_provide_extender_port_mapping, [:uint64], :bool, blocking: true
@@ -1521,6 +1525,7 @@ module URnetwork
       attach_function :urnet_local_state_set_measurements_enabled, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_min_providers, [:uint64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_performance_profile, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_local_state_set_post_quantum_encryption, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_provide_control_mode, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_provide_extender, [:uint64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_local_state_set_provide_extender_port_mapping, [:uint64, :bool, :pointer], :bool, blocking: true

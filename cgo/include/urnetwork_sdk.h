@@ -128,6 +128,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_ADVANCED_SUMMARY_KIND_CARRIER "carrier"
 #define URNET_ADVANCED_SUMMARY_KIND_EXCLUDED_LOCATIONS "excluded_locations"
 #define URNET_ADVANCED_SUMMARY_KIND_FIXED_IP_BACKUP "fixed_ip_backup"
+#define URNET_ADVANCED_SUMMARY_KIND_POST_QUANTUM_OFF "post_quantum_off"
 #define URNET_ADVANCED_SUMMARY_KIND_PROVIDERS "providers"
 #define URNET_ADVANCED_SUMMARY_KIND_RESIDENTIAL_ONLY "residential_only"
 #define URNET_ADVANCED_SUMMARY_KIND_UNIQUE_IP "unique_ip"
@@ -2105,6 +2106,7 @@ void urnet_advanced_settings_view_controller_set_carriers_wanted(uint64_t self, 
 void urnet_advanced_settings_view_controller_set_fixed_ip_backup(uint64_t self, const char* location_json);
 void urnet_advanced_settings_view_controller_set_max_providers(uint64_t self, int64_t max_providers);
 void urnet_advanced_settings_view_controller_set_min_providers(uint64_t self, int64_t min_providers);
+void urnet_advanced_settings_view_controller_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption);
 void urnet_advanced_settings_view_controller_set_residential_only(uint64_t self, bool residential_only);
 void urnet_advanced_settings_view_controller_set_unique_ip(uint64_t self, bool unique_ip);
 void urnet_advanced_settings_view_controller_start(uint64_t self);
@@ -2217,6 +2219,7 @@ void urnet_api_onboarding_offer_issue(uint64_t self, const char* args_json, urne
 uint64_t urnet_api_open_account_deletion_view_controller(uint64_t self);
 uint64_t urnet_api_open_account_points_view_controller(uint64_t self);
 uint64_t urnet_api_open_account_preferences_view_controller(uint64_t self);
+uint64_t urnet_api_open_advanced_settings_view_controller(uint64_t self, uint64_t local_state);
 uint64_t urnet_api_open_blocked_locations_view_controller(uint64_t self);
 uint64_t urnet_api_open_client_session_view_controller(uint64_t self);
 uint64_t urnet_api_open_crash_report_view_controller(uint64_t self, uint64_t store);
@@ -3261,6 +3264,7 @@ uint64_t urnet_local_state_add_advanced_provider_settings_change_listener(uint64
 uint64_t urnet_local_state_add_appearance_change_listener(uint64_t self, urnet_appearance_change_cb listener_appearance_changed, void* listener_user_data);
 bool urnet_local_state_add_excluded_exit_location(uint64_t self, const char* location_json, char** out_error);
 bool urnet_local_state_add_favorite_location(uint64_t self, const char* location_json, char** out_error);
+char* urnet_local_state_build_connect_options_performance_profile(uint64_t self, const char* window_type, bool fixed_ip, bool allow_direct);
 char* urnet_local_state_build_performance_profile(uint64_t self, const char* window_type, bool fixed_ip, bool allow_direct, bool post_quantum_encryption);
 void urnet_local_state_close(uint64_t self);
 char* urnet_local_state_get_advanced_summary(uint64_t self);
@@ -3298,6 +3302,7 @@ int64_t urnet_local_state_get_min_providers(uint64_t self);
 int64_t urnet_local_state_get_min_providers_lower_bound(uint64_t self);
 int64_t urnet_local_state_get_min_providers_upper_bound(uint64_t self);
 char* urnet_local_state_get_performance_profile(uint64_t self);
+bool urnet_local_state_get_post_quantum_encryption(uint64_t self);
 char* urnet_local_state_get_provide_control_mode(uint64_t self);
 bool urnet_local_state_get_provide_extender(uint64_t self);
 bool urnet_local_state_get_provide_extender_port_mapping(uint64_t self);
@@ -3359,6 +3364,7 @@ bool urnet_local_state_set_max_providers(uint64_t self, int64_t max_providers, c
 bool urnet_local_state_set_measurements_enabled(uint64_t self, bool measurements_enabled, char** out_error);
 bool urnet_local_state_set_min_providers(uint64_t self, int64_t min_providers, char** out_error);
 bool urnet_local_state_set_performance_profile(uint64_t self, const char* profile_json, char** out_error);
+bool urnet_local_state_set_post_quantum_encryption(uint64_t self, bool post_quantum_encryption, char** out_error);
 bool urnet_local_state_set_provide_control_mode(uint64_t self, const char* mode, char** out_error);
 bool urnet_local_state_set_provide_extender(uint64_t self, bool provide_extender, char** out_error);
 bool urnet_local_state_set_provide_extender_port_mapping(uint64_t self, bool port_mapping, char** out_error);
@@ -4745,6 +4751,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   FixedIpBackupAvailable: boolean
  *   FixedIpBackupEnabled: boolean
  *   FixedIpBackupReason: string
+ *   PostQuantumEncryption: boolean
+ *   PostQuantumEncryptionAvailable: boolean
  *   ExitFilterStatus: string
  *   SpeedConnected: boolean
  *   SpeedRunning: boolean
