@@ -47,6 +47,17 @@ const (
 	SidecarTeamWaitingAdmitted = "admitted"
 )
 
+// Why a waiting device was not refused (SidecarTeamWaitingRequest.ErrorId), beside
+// the refusals every Team call has.
+const (
+	// it was let in, or taken out, already
+	SidecarTeamErrorWaitingSettled = "settled"
+	// it waits no longer
+	SidecarTeamErrorWaitingGone = "gone"
+	// an Owner, Admin or IT admin refuses it
+	SidecarTeamErrorWaitingForbidden = "forbidden"
+)
+
 // What the person's own device can read once it is approved
 // (SidecarTeamWaitingRequest.ReadsId).
 const (
@@ -216,8 +227,15 @@ type SidecarTeamWaitingRequest struct {
 	ReadsId string `json:"reads_id"`
 	// SidecarTeamStepConfirm, SidecarTeamStepSending, SidecarTeamStepFailed, or
 	// SidecarTeamStepMismatch: the device shows another number, and the page only
-	// warns. Nothing was refused, and it still waits
-	StateId      string `json:"state_id"`
+	// warns. Nothing was refused, and it still waits. SidecarTeamStepRefuse asks
+	// whether to refuse it: it leaves the list and gets no access, and the same
+	// person can ask again
+	StateId string `json:"state_id"`
+	// the person may refuse it: their own device, one of somebody they invited, or
+	// any for an Owner, Admin or IT admin
+	CanRefuse bool `json:"can_refuse"`
+	// what is being sent, or failed, is the refusal and not the approval
+	Refusing     bool   `json:"refusing"`
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
 }
@@ -234,7 +252,12 @@ type SidecarTeamWaitingSnapshot struct {
 	// what the last approval did, a SidecarTeamApproved* value, until the next
 	// request opens or the screen goes; "" for none
 	ApprovedId string `json:"approved_id"`
-	// why a device cannot be refused, for the line that says so
+	// the last request was refused, until the next one opens or the screen goes. The
+	// same person can ask again
+	Refused bool `json:"refused"`
+	// why the open request's device cannot be refused here, "" where it can:
+	// SidecarTeamWaitingOther, who says that an Owner, Admin or IT admin does, or a
+	// SidecarTeamNot* value
 	RefuseReasonId string `json:"refuse_reason_id"`
 	// why the requests of invited people could not be read, "" where they were, or
 	// where this person invites nobody: what waits may be missing some
@@ -252,6 +275,8 @@ type sidecarTeamWaitingSource interface {
 	admissions(ctx context.Context) ([]sidecarTeamAdmission, error)
 	// Signs the admission of id, once.
 	approve(ctx context.Context, id string) error
+	// Takes the waiting device off the Team's list, once. It signs nothing.
+	refuse(ctx context.Context, sidecarId string) error
 	// Whether the verified log has sidecarId as a live device of the person's;
 	// false too where that could not be read.
 	admitted(ctx context.Context, sidecarId string) bool
@@ -416,6 +441,8 @@ type sidecarTeamWaitingRequest struct {
 	// the device waits no longer, and whether it is known to be let in
 	gone     bool
 	admitted bool
+	// the step is the refusal's
+	refusing bool
 	step     string
 	err      *sidecarTeamError
 }
@@ -427,6 +454,7 @@ type sidecarTeamWaitingState struct {
 	facts      *sidecarTeamFacts
 	request    *sidecarTeamWaitingRequest
 	approvedId string
+	refused    bool
 	// the device to open, and the read that finds it
 	opening  *sidecarTeamAdmission
 	openRead sidecarRead
@@ -582,8 +610,8 @@ func (self *SidecarTeamWaitingViewController) take(admissions []sidecarTeamAdmis
 			// another number to compare: what is tapped of the one before is nothing
 			self.nextId += 1
 			next.id = self.nextId
-			if next.step == SidecarTeamStepMismatch {
-				next.step = SidecarTeamStepConfirm
+			if next.step == SidecarTeamStepMismatch || next.step == SidecarTeamStepRefuse {
+				next.step, next.refusing = SidecarTeamStepConfirm, false
 			}
 		}
 		next.admission = *admission
@@ -663,7 +691,7 @@ func (self *SidecarTeamWaitingViewController) open(request *sidecarTeamWaitingRe
 	self.nextId += 1
 	request.id, request.step = self.nextId, SidecarTeamStepConfirm
 	self.change(func(state *sidecarTeamWaitingState) {
-		state.request, state.approvedId = request, ""
+		state.request, state.approvedId, state.refused = request, "", false
 	})
 }
 
@@ -678,7 +706,7 @@ func (self *SidecarTeamWaitingViewController) OpenDevice(approvalId string, side
 			return
 		}
 		self.change(func(state *sidecarTeamWaitingState) {
-			state.request, state.approvedId = nil, ""
+			state.request, state.approvedId, state.refused = nil, "", false
 			state.opening, state.openRead = &sidecarTeamAdmission{id: approvalId, sidecarId: sidecarId, mine: true}, sidecarRead{}
 		})
 		self.opener.ask(true)
@@ -728,7 +756,8 @@ func (self *sidecarTeamWaitingState) requestReason() string {
 }
 
 // The person says that the device shows another number than the request id. The
-// page warns, and nothing is signed or refused: the core has no such act.
+// page warns, and nothing is signed or refused until they refuse it
+// (OpenRefusal).
 func (self *SidecarTeamWaitingViewController) SayMismatch(id int64) {
 	self.do(func() {
 		state := self.current()
@@ -736,13 +765,100 @@ func (self *SidecarTeamWaitingViewController) SayMismatch(id int64) {
 			return
 		}
 		next := *state.request
-		next.step, next.err = SidecarTeamStepMismatch, nil
+		next.step, next.refusing, next.err = SidecarTeamStepMismatch, false, nil
 		self.setRequest(&next)
 	})
 }
 
 func (self *sidecarTeamWaitingState) canApprove() bool {
-	return self.request != nil && self.request.step != SidecarTeamStepSending && self.request.step != SidecarTeamStepMismatch && self.requestReason() == ""
+	return self.request != nil && self.request.step != SidecarTeamStepSending && self.request.step != SidecarTeamStepMismatch &&
+		self.request.step != SidecarTeamStepRefuse && self.requestReason() == ""
+}
+
+// Why the person cannot refuse the open request's device here, "" where they can.
+// The server has the last word: where the network keeps its own log, it refuses
+// one who only invited the person.
+func (self *sidecarTeamWaitingState) refuseReason() string {
+	request := self.request
+	switch {
+	case request == nil:
+		return ""
+	case request.admitted:
+		return SidecarTeamWaitingAdmitted
+	case request.gone:
+		return SidecarTeamWaitingGone
+	case request.admission.signed:
+		return SidecarTeamWaitingSigned
+	case self.facts != nil && self.facts.standing.offline:
+		return SidecarTeamNotOffline
+	case request.admission.mine || request.admission.inviteId != "":
+		return ""
+	}
+	if self.facts != nil {
+		switch self.facts.standing.shownRole() {
+		case SidecarTeamRoleOwner, SidecarTeamRoleAdmin, SidecarTeamRoleItAdmin:
+			return ""
+		}
+	}
+	return SidecarTeamWaitingOther
+}
+
+func (self *sidecarTeamWaitingState) canRefuse() bool {
+	return self.request != nil && self.request.step != SidecarTeamStepSending && self.refuseReason() == ""
+}
+
+// Asks whether to refuse the device of the request id, which the person doesn't
+// know or whose number is another one.
+func (self *SidecarTeamWaitingViewController) OpenRefusal(id int64) {
+	self.do(func() {
+		state := self.current()
+		if !state.canRefuse() || state.request.id != id {
+			return
+		}
+		next := *state.request
+		next.step, next.refusing, next.err = SidecarTeamStepRefuse, false, nil
+		self.setRequest(&next)
+	})
+}
+
+// Leaves the question whether to refuse the device. It still waits.
+func (self *SidecarTeamWaitingViewController) CancelRefusal(id int64) {
+	self.do(func() {
+		if request := self.current().request; request != nil && request.id == id && request.step == SidecarTeamStepRefuse {
+			next := *request
+			next.step = SidecarTeamStepConfirm
+			self.setRequest(&next)
+		}
+	})
+}
+
+// Refuses the device of the request id, once: it leaves the Team's list and gets
+// no access. This device checks first that the network let no such device in.
+func (self *SidecarTeamWaitingViewController) Refuse(id int64) {
+	self.do(func() {
+		state := self.current()
+		if !state.canRefuse() || state.request.id != id || state.request.step != SidecarTeamStepRefuse {
+			return
+		}
+		sending := *state.request
+		sending.step, sending.refusing, sending.err = SidecarTeamStepSending, true, nil
+		self.setRequest(&sending)
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, self.source.refuse(ctx, sending.admission.sidecarId)
+		}, func(_ struct{}, err error) {
+			if err != nil {
+				failed := sending
+				failed.step, failed.err = SidecarTeamStepFailed, sidecarTeamErrorOf(err)
+				self.setRequest(&failed)
+			} else {
+				self.change(func(state *sidecarTeamWaitingState) {
+					state.request, state.refused = nil, true
+				})
+			}
+			self.queue.drop()
+			self.list.refresh(false)
+		})
+	})
 }
 
 // Approves the request id, as the person says that the device shows its number:
@@ -754,7 +870,7 @@ func (self *SidecarTeamWaitingViewController) Approve(id int64) {
 			return
 		}
 		sending := *state.request
-		sending.step, sending.err = SidecarTeamStepSending, nil
+		sending.step, sending.refusing, sending.err = SidecarTeamStepSending, false, nil
 		self.setRequest(&sending)
 		expected := sending.admission
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) ([]sidecarTeamAdmission, error) {
@@ -817,6 +933,8 @@ func (self *sidecarTeamWaitingState) requestSnapshot() *SidecarTeamWaitingReques
 		CanApprove:   self.canApprove(),
 		ReadsId:      self.request.admission.reads(),
 		StateId:      self.request.step,
+		CanRefuse:    self.canRefuse(),
+		Refusing:     self.request.refusing,
 	}
 	request.SafetyNumber.addAll(sidecarSafetyNumberGroups(self.request.admission.safetyNumber)...)
 	request.ErrorId, request.ErrorMessage = self.request.err.snapshot()
@@ -843,7 +961,8 @@ func (self *SidecarTeamWaitingViewController) GetSnapshotSince(version int64) *S
 		Rows:           rows,
 		Request:        state.requestSnapshot(),
 		ApprovedId:     state.approvedId,
-		RefuseReasonId: SidecarViewNotBuilt,
+		Refused:        state.refused,
+		RefuseReasonId: state.refuseReason(),
 	}
 	if state.opening != nil {
 		snapshot.Opening = sidecarTeamReadState(&state.openRead)
