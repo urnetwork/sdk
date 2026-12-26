@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/urnetwork/sdk"
@@ -30,7 +31,7 @@ const pageNetworkAskOpenMaxCount = 8
 const pageNetworkAnswerOperation = "network_answer"
 
 var (
-	errPageNetworkBusy       = errors.New("too many requests wait for the page")
+	errPageNetworkBusy       = fmt.Errorf("%w: too many requests wait for the page", sdk.ErrSidecarPageNetworkUnsent)
 	errPageNetworkUnanswered = errors.New("no answer to the page's request")
 )
 
@@ -62,7 +63,7 @@ var pageFrameNetworkNames = map[string]string{
 	"team_restore": "a member's id and a yes or no",
 }
 
-var errPageNetworkFramed = errors.New("a sheet of the key origin's asks ur.io's page for nothing")
+var errPageNetworkFramed = fmt.Errorf("%w: a sheet of the key origin's has ur.io's page send no such request", sdk.ErrSidecarPageNetworkUnsent)
 
 // The page's network as those controllers have it.
 type pageFrameNetworkAsks struct {
