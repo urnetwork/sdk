@@ -47,7 +47,7 @@ func (self *sidecarGitHostsSource) makeAddress(ctx context.Context, email string
 	if mail == nil {
 		return errSidecarViewUnavailable
 	}
-	_, err := mail.backend.createAlias(ctx, localPart)
+	_, err := mail.backend.createAlias(sidecarMailPressed(ctx, ""), localPart)
 	if err == nil {
 		mail.Book().change()
 	}

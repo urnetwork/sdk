@@ -485,13 +485,14 @@ func (self *SidecarMailGroupViewController) ask(
 ) {
 	self.actNumber += 1
 	number := self.actNumber
+	before := self.current().task
 	self.change(func(state *sidecarMailGroupState) {
 		state.act = act
 		state.actMemberId = memberId
 		state.task = sidecarMailTask{state: SidecarMailTaskRunning}
 	})
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
-		return true, write(ctx)
+		return true, write(before.pressed(ctx))
 	}, func(answered bool, err error) {
 		if number != self.actNumber || errors.Is(err, errSidecarViewLeft) {
 			return

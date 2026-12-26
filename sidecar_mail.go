@@ -702,7 +702,7 @@ func (self *sidecarMailCoreBackend) send(ctx context.Context, draft *SidecarDraf
 	if self.client == nil {
 		return "", sidecar.ErrMailUnbound
 	}
-	result, err := self.client.SubmitSend(ctx, sidecarMailSendArgsOf(draft))
+	result, err := self.client.SubmitSend(sidecarMailPersonActs(ctx), sidecarMailSendArgsOf(draft))
 	if err != nil {
 		return "", err
 	}

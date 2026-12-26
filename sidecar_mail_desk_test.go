@@ -92,6 +92,8 @@ type testMailbox struct {
 	unsubscribeState string
 	unsubscribeErr   error
 	unsubscribes     []int
+	// the ctx of each thing the person asked for that may need an approval
+	presses []context.Context
 
 	// "Send when approved" as this device keeps it, each choice written, and what
 	// a write answers
@@ -480,6 +482,7 @@ func (self *testMailbox) readSentFile(ctx context.Context, id string, number int
 func (self *testMailbox) unsubscribe(ctx context.Context, id string) (string, error) {
 	var delay time.Duration
 	self.do(func() {
+		self.presses = append(self.presses, ctx)
 		self.unsubscribes = append(self.unsubscribes, testMailNumber(id))
 		delay = self.flagDelay
 	})
