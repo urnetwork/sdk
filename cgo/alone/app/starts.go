@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -32,11 +33,13 @@ type start struct {
 	localDevice bool
 	// the app asks the system for the person's unlock itself
 	personUnlock bool
+	// a folder that the person picks has no path (folders.go)
+	documents bool
 }
 
 var starts = map[string]*start{
 	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
-	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true},
+	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, documents: true},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar"},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
@@ -53,6 +56,8 @@ type runningSidecar interface {
 	sidecar() *sdk.Sidecar
 	snapshot() any
 	foreground(on bool)
+	// the person signed out of the app, which runs on
+	signedOut()
 	close() error
 }
 
@@ -120,7 +125,7 @@ func (self *app) verify(args []json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	api, local := self.space.GetApi(), self.space.GetAsyncLocalState().GetLocalState()
+	api := self.space.GetApi()
 	verified, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthVerifyResult]) {
 		api.AuthVerify(&sdk.AuthVerifyArgs{UserAuth: form.Address, VerifyCode: form.Code}, callback)
 	})
@@ -133,8 +138,51 @@ func (self *app) verify(args []json.RawMessage) error {
 	if verified.Network == nil || verified.Network.ByJwt == "" {
 		return errors.New("the code signs nobody in")
 	}
-	api.SetByJwt(verified.Network.ByJwt)
-	if err := local.SetByJwt(verified.Network.ByJwt); err != nil {
+	return self.enter(verified.Network.ByJwt)
+}
+
+type signInArgs struct {
+	Address  string `json:"address"`
+	Password string `json:"password"`
+}
+
+// The sign-in screen's Continue, for a person who has an account: its address, and its password on the next page.
+func (self *app) signIn(args []json.RawMessage) error {
+	form, err := argument[signInArgs](args)
+	if err != nil {
+		return err
+	}
+	api := self.space.GetApi()
+	known, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthLoginResult]) {
+		api.AuthLogin(&sdk.AuthLoginArgs{UserAuth: form.Address}, callback)
+	})
+	if err != nil {
+		return err
+	}
+	if known.Error != nil {
+		return errors.New(known.Error.Message)
+	}
+	signedIn, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthLoginWithPasswordResult]) {
+		api.AuthLoginWithPassword(&sdk.AuthLoginWithPasswordArgs{UserAuth: form.Address, Password: form.Password, VerifyOtpNumeric: true}, callback)
+	})
+	if err != nil {
+		return err
+	}
+	if signedIn.Error != nil {
+		return errors.New(signedIn.Error.Message)
+	}
+	if signedIn.Network == nil || signedIn.Network.ByJwt == "" {
+		return errors.New("the password signs nobody in")
+	}
+	return self.enter(signedIn.Network.ByJwt)
+}
+
+// The person's sign-in to one of their networks: it is kept, the app has a client of its own there, and the device and
+// Sidecar open.
+func (self *app) enter(byJwt string) error {
+	api, local := self.space.GetApi(), self.space.GetAsyncLocalState().GetLocalState()
+	api.SetByJwt(byJwt)
+	if err := local.SetByJwt(byJwt); err != nil {
 		return err
 	}
 	client, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthNetworkClientResult]) {
@@ -154,6 +202,27 @@ func (self *app) verify(args []json.RawMessage) error {
 		return err
 	}
 	return self.signedIn()
+}
+
+// The app signs its person out of itself, once the page of the sign-out is done with their Sidecar
+// (SidecarSignOutViewController). android MainApplication.kt: logoutInternal
+func (self *app) signedOut() error {
+	self.stateLock.Lock()
+	running, shell, device := self.running, self.shell, self.device
+	self.running, self.shell, self.device = nil, nil, nil
+	self.views = map[int64]reflect.Value{}
+	self.stateLock.Unlock()
+	if running == nil {
+		return errors.New("nobody is signed in")
+	}
+	running.signedOut()
+	shell.Close()
+	device.Close()
+	api := self.space.GetApi()
+	_, signOutErr := awaitApi(func(callback connect.ApiCallback[*sdk.SessionSignOutResult]) { api.SignOut(callback) })
+	logoutErr := self.space.GetAsyncLocalState().GetLocalState().Logout()
+	api.SetByJwt("")
+	return errors.Join(signOutErr, logoutErr)
 }
 
 // What an app keeps free for its device: DeviceManager.kt, DEVICE_MEMORY_TARGET_BYTE_COUNT of the default profile.
@@ -201,6 +270,15 @@ type hostSidecar struct {
 }
 
 func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Device) (runningSidecar, error) {
+	self.stateLock.Lock()
+	host := self.host
+	self.stateLock.Unlock()
+	if host != nil {
+		// the app has one for as long as it runs: the next sign-in goes into it
+		host.SetShell(shell)
+		host.SetDevice(device)
+		return &hostSidecar{host: host}, nil
+	}
 	keys, err := newKeyStore(filepath.Join(self.config.Directory, "keys"))
 	if err != nil {
 		return nil, err
@@ -216,7 +294,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	if err := os.MkdirAll(settings.StateRoot, 0o700); err != nil {
 		return nil, err
 	}
-	host := sdk.NewSidecarAppHost(settings, keys, sdk.NewSidecarPresenceKeySigners(presence))
+	host = sdk.NewSidecarAppHost(settings, keys, sdk.NewSidecarPresenceKeySigners(presence))
 	host.SetLocale("en")
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
@@ -225,6 +303,9 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
 	host.SetForeground(true)
+	self.stateLock.Lock()
+	self.host = host
+	self.stateLock.Unlock()
 	return &hostSidecar{host: host}, nil
 }
 
@@ -237,6 +318,11 @@ func (self *hostSidecar) sidecar() *sdk.Sidecar {
 func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
 
 func (self *hostSidecar) foreground(on bool) { self.host.SetForeground(on) }
+
+func (self *hostSidecar) signedOut() {
+	self.host.SetDevice(nil)
+	self.host.SetShell(nil)
+}
 
 func (self *hostSidecar) close() error {
 	closed := make(resultCallback, 1)
@@ -277,9 +363,18 @@ func (self *daemonSidecar) snapshot() any { return self.daemon.GetSnapshot() }
 
 func (self *daemonSidecar) foreground(on bool) {}
 
-func (self *daemonSidecar) close() error {
+// linux SdkHost.cpp and windows SdkHost.cpp: Logout
+func (self *daemonSidecar) signedOut() {
 	self.events.Close()
 	self.daemon.Close()
+}
+
+func (self *daemonSidecar) close() error {
+	self.signedOut()
+	return closeInApp()
+}
+
+func closeInApp() error {
 	if !sdk.CloseSidecarInApp(sdk.SidecarInAppCloseMillis) {
 		return errors.New("the app's daemon has not ended")
 	}
@@ -309,9 +404,14 @@ func (self *app) foreground(on bool) {
 // The person quits the app.
 func (self *app) quit() error {
 	self.stateLock.Lock()
-	running, shell, device := self.running, self.shell, self.device
+	running, shell, device, host := self.running, self.shell, self.device, self.host
 	self.stateLock.Unlock()
-	if running == nil {
+	switch {
+	case running == nil && host != nil:
+		return (&hostSidecar{host: host}).close()
+	case running == nil && self.start.hostClass == "":
+		return closeInApp()
+	case running == nil:
 		return nil
 	}
 	err := running.close()

@@ -74,11 +74,13 @@ type app struct {
 
 	writeLock sync.Mutex
 
-	stateLock  sync.Mutex
-	space      *sdk.NetworkSpace
-	device     sdk.Device
-	shell      *sdk.SidecarShellViewController
-	running    runningSidecar
+	stateLock sync.Mutex
+	space     *sdk.NetworkSpace
+	device    sdk.Device
+	shell     *sdk.SidecarShellViewController
+	running   runningSidecar
+	// a phone's or the Mac's, from its first sign-in to the app's end
+	host       *sdk.SidecarAppHost
 	views      map[int64]reflect.Value
 	lastViewId int64
 	asks       map[int64]chan bool
@@ -179,6 +181,17 @@ func (self *app) do(request *Request) (any, error) {
 		return self.signUp(request.Args)
 	case "verify":
 		return true, self.verify(request.Args)
+	case "sign_in":
+		return true, self.signIn(request.Args)
+	case "signed_out":
+		return true, self.signedOut()
+	case "enter":
+		// another of the person's networks, with the sign-in that its page gave
+		byJwt, err := argument[string](request.Args)
+		if err != nil {
+			return nil, err
+		}
+		return true, self.enter(*byJwt)
 	case "standing":
 		return self.waitChange(request, func() (any, error) { return self.standing(), nil })
 	case "open":
@@ -286,6 +299,12 @@ func (self *app) openView(request *Request) (any, error) {
 		method := target.MethodByName("Open" + request.Name + "ViewController")
 		if !method.IsValid() {
 			continue
+		}
+		if self.start.documents && (request.Name == "Storage" || request.Name == "StorageRestore") {
+			// android StorageViewModel.kt, export, and RestoreUi.kt
+			if owner, ok := target.Interface().(*sdk.Sidecar); ok {
+				owner.SetStorageFolders(documentFolders{})
+			}
 		}
 		out, err := self.invoke(method, request.Args)
 		if err != nil {
