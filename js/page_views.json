@@ -52,6 +52,21 @@
   },
   "autoApprovals": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "setMode", "cancelReview", "dismissNotice"],
+    "left_out": {
+      "turnOn": "the key origin's own sheet turns Automatic on, with the person's passkey"
+    },
+    "lists": {"history": "rows"}
+  },
+  "autoApprovalsSheet": {
+    "frame_only": "a script on the page could turn Automatic on under words of its own; the key origin shows what the core verified, and asks for the passkey beside it",
+    "unversioned": [],
+    "left_out": {
+      "save": "the sheet turns Automatic on alone, and ask is the page's to set",
+      "cancelReview": "closing the sheet ends the change",
+      "dismissNotice": "the sheet says how it went until it closes",
+      "loadOlder": "the page shows what was approved",
+      "loadNewer": "the page shows what was approved"
+    },
     "lists": {"history": "rows"}
   },
   "disclosures": {

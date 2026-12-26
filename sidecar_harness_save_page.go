@@ -23,13 +23,18 @@ func withSidecarFramePresence(ctx context.Context, presence SidecarPagePresence)
 	return context.WithValue(ctx, sidecarFramePresenceKey{}, &sidecarFramePresence{presence: presence})
 }
 
-// Asks on the screen that saved: closing it ends the question, and nothing is saved.
+// Asks on the screen that saved: closing it ends the question, and nothing is saved. What turns automatic approvals on is
+// asked for by the key origin's own sheet alone, whose words the page can't change.
 func (self *Sidecar) pageSavePresence(ctx context.Context, step *sidecar.HarnessSaveStep) sidecar.SidecarPresenceCheck {
 	if asked, _ := ctx.Value(sidecarSaveAskedKey{}).(*bool); asked != nil {
 		*asked = true
 	}
+	framed, _ := ctx.Value(sidecarFramePresenceKey{}).(*sidecarFramePresence)
+	if step.Save == sidecar.HarnessSaveApprovals && framed == nil {
+		return nil
+	}
 	presence := self.pagePresence()
-	if framed, _ := ctx.Value(sidecarFramePresenceKey{}).(*sidecarFramePresence); framed != nil {
+	if framed != nil {
 		presence = framed.presence
 	}
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
