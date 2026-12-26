@@ -237,6 +237,8 @@ type SidecarApprovalItem struct {
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+	// an access request that is decided: when the access ends, 0 for as it was asked
+	accessUntilMillis int64
 	// with AsksUnlock, what was shown, which the approval names; never crosses
 	review string
 }
@@ -974,35 +976,34 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	}
 	directory := &sidecarDirectoryCoreBackend{local: self.local}
 	if directory.standing() {
-		if stubs, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true}); err == nil {
-			for _, stub := range stubs {
-				if item := sidecarAccessItemOf(stub); item != nil {
-					items = append(items, item)
-				}
-			}
+		if asked, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true}); err == nil {
+			items = append(items, sidecarAccessItemsOf(asked)...)
 		}
 	}
 	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
-// The item of one of §16.11's access requests this device decides now, approve or deny; nil for one it does not
-// decide.
-func sidecarAccessItemOf(stub *sidecar.DirectoryRequestStub) *SidecarApprovalItem {
-	if stub == nil || !stub.Decidable {
-		return nil
+// The items of §16.11's access requests this device decides now, approve or deny; none for one it does not decide.
+func sidecarAccessItemsOf(requests []*sidecarDirectoryAsked) []*SidecarApprovalItem {
+	items := []*SidecarApprovalItem{}
+	for _, asked := range requests {
+		if asked == nil || asked.Stub == nil || !asked.Stub.Decidable {
+			continue
+		}
+		requestId, err := sidecar.ParseId(asked.Stub.RequestId)
+		if err != nil {
+			continue
+		}
+		items = append(items, &SidecarApprovalItem{
+			ApprovalId:    newId([16]byte(requestId)),
+			Kind:          SidecarApprovalKindAccessRequest,
+			SidecarId:     sidecarDirectoryIdOfText(asked.Stub.RequesterSidecarId),
+			AccessRequest: sidecarAccessRequestOf(asked),
+			Decisions:     newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}),
+			source:        sidecarApprovalSourceAccess,
+		})
 	}
-	requestId, err := sidecar.ParseId(stub.RequestId)
-	if err != nil {
-		return nil
-	}
-	return &SidecarApprovalItem{
-		ApprovalId:    newId([16]byte(requestId)),
-		Kind:          SidecarApprovalKindAccessRequest,
-		SidecarId:     sidecarDirectoryIdOfText(stub.RequesterSidecarId),
-		AccessRequest: sidecarAccessRequestOf(stub),
-		Decisions:     newSidecarDecisionList([]string{SidecarDecisionApprove, SidecarDecisionDeny}),
-		source:        sidecarApprovalSourceAccess,
-	}
+	return items
 }
 
 // The item of one of §16.8's requests: an approval id, its render's text and the uses it names, the channel this device
@@ -1101,7 +1102,9 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 		if client == nil {
 			return "", errSidecarApprovalUnknown
 		}
-		_, err := client.Decide(ctx, &sidecar.DirectoryDecideArgs{RequestId: id, Approve: decision == SidecarDecisionApprove})
+		_, err := client.Decide(ctx, &sidecar.DirectoryDecideArgs{
+			RequestId: id, Approve: decision == SidecarDecisionApprove, GrantExpiresMillis: item.accessUntilMillis, Check: check,
+		})
 		return "", err
 	}
 	return "", errSidecarApprovalUnknown
@@ -1522,6 +1525,10 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 		}
 		items = append(items, item)
 	}
+	directory := &sidecarDirectoryRemoteBackend{remote: self.remote}
+	if asked, err := directory.requests(ctx, &sidecar.DirectoryRequestFilter{Decidable: true}); err == nil {
+		items = append(items, sidecarAccessItemsOf(asked)...)
+	}
 	return &sidecarApprovalsPending{items: items, requestsErr: requestsErr}, nil
 }
 
@@ -1596,6 +1603,14 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 			params.Selected = &selected
 		}
 		return "", self.remote.call(ctx, sidecarControlMethodApprovalsAppRequest, params, true, nil)
+	case sidecarApprovalSourceAccess:
+		method := sidecarControlMethodDirectoryDeny
+		if decision == SidecarDecisionApprove {
+			method = sidecarControlMethodDirectoryApprove
+		}
+		return "", self.remote.call(ctx, method, &sidecarControlDirectoryDecideParams{
+			Network: self.network(), RequestId: sidecar.Id(item.ApprovalId.id), GrantExpiresMillis: item.accessUntilMillis,
+		}, true, nil)
 	}
 	return "", errSidecarApprovalUnknown
 }

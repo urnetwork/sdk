@@ -866,6 +866,12 @@
       "setQuery": "the page lists the people by its own sign-in"
     }
   },
+  "teamProjects": {
+    "unversioned": [
+      "askEnd", "cancelEnd", "closeAsk", "confirmEnd", "dismissNotice", "loadMore", "openPage", "refresh", "sendAsk", "setAskAccess", "setAskHours",
+      "setAskReason", "setMember", "setQuery", "setShown", "startAsk", "takeBack"
+    ]
+  },
   "teamAsk": {
     "unversioned": ["ask", "refresh", "setInvite"],
     "before_admission": "it asks for this browser to be let in"

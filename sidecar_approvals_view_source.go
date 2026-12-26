@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -170,6 +171,11 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if card.accessHours != 0 {
+		given := *item
+		given.accessUntilMillis = sidecarAccessUntil(card.accessHours, time.Now())
+		item = &given
+	}
 	return sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected)), nil
 }
 
@@ -358,7 +364,32 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 	case len(request.SocketToken) != 0:
 		target += " " + hex.EncodeToString(request.SocketToken)
 	}
-	self.addField(SidecarApprovalFieldTarget, target)
+	access := &SidecarApprovalAccess{
+		PersonName:          sidecarViewLine(request.RequesterName),
+		DeviceName:          sidecarViewLine(request.RequesterDeviceName),
+		TargetKindId:        request.TargetKind,
+		ProjectName:         sidecarViewLine(request.RepoName),
+		AccessId:            request.Access,
+		OneDevice:           !request.SubjectIsMember,
+		AskedUntilMillis:    request.GrantExpiresMillis,
+		Replaces:            request.StandingAccess != "",
+		ReplacesAccessId:    request.StandingAccess,
+		ReplacesUntilMillis: request.StandingUntilMillis,
+	}
+	if self.DeviceName == "" {
+		self.DeviceName = access.DeviceName
+	}
+	self.Subject = access.ProjectName
+	// the ids are for support where the names say it
+	add := func(labelId string, name string, idText string) {
+		if name == "" {
+			self.addField(labelId, idText)
+			return
+		}
+		self.addField(labelId, name)
+		self.SupportFields.addText(labelId, idText)
+	}
+	add(SidecarApprovalFieldTarget, access.ProjectName, target)
 	self.addField(SidecarApprovalFieldAccess, request.Access)
 	if request.TcpPorts != nil {
 		ports := []string{}
@@ -367,7 +398,7 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 		}
 		self.addField(SidecarApprovalFieldPorts, strings.Join(ports, ", "))
 	}
-	self.addField(SidecarApprovalFieldFor, sidecarApprovalIdText(request.SubjectId))
+	add(SidecarApprovalFieldFor, access.PersonName, sidecarApprovalIdText(request.SubjectId))
 	self.addField(SidecarApprovalFieldFiledBy, request.FiledBy)
 	if request.GrantExpiresMillis != 0 {
 		self.addField(SidecarApprovalFieldUntil, strconv.FormatInt(request.GrantExpiresMillis, 10))
@@ -378,6 +409,8 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 	if request.UntrustedText != nil {
 		for _, field := range request.UntrustedText.getAll() {
 			self.addField(SidecarApprovalFieldReason, field.Value)
+			access.Reason = sidecarShownText(field.Value)
 		}
 	}
+	self.Access = access
 }
