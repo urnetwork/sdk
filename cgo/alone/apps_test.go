@@ -33,9 +33,9 @@ type appKind struct {
 }
 
 var appKinds = []appKind{
-	{name: "ios", program: "app-mobile"},
-	{name: "android", program: "app-mobile"},
-	{name: "mac", program: "app-mobile"},
+	{name: "ios", program: "app-ios"},
+	{name: "android", program: "app-android"},
+	{name: "mac", program: "app-mac"},
 	{name: "windows", program: "app-desktop"},
 	{name: "linux", program: "app-desktop"},
 	// the page's Worker in a real Chromium (browser/page.mjs)
