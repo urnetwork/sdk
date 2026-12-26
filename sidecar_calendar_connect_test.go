@@ -2,14 +2,16 @@
 
 // A google or microsoft calendar's connection from the app (sidecar_calendar_connect.go; MAILCAL-M13-12): the request
 // read strictly into a new connection of the form's service with the calendar feature alone, or the one existing
-// connection named; every act refused before anything is read without a local core or a browser seam, as Connections'
+// connection named; every act refused before anything is read without a core or a browser seam, as Connections'
 // acts are. Synthetic values only.
 
 package sdk
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -62,16 +64,19 @@ func TestSidecarCalendarConnectRequest(t *testing.T) {
 	}
 }
 
-// Without a local core Connect answers ErrSidecarComputeNotBuilt and calls no daemon; with one but no browser seam it is
-// refused before anything is read; a malformed request is refused before either; an unenrolled core refuses the
+// Without a core Connect answers ErrSidecarComputeNotBuilt; with one, in process or a desktop's daemon, but no browser seam
+// it is refused before anything is read, and calls no daemon; a malformed request is refused before either; an unenrolled core refuses the
 // sign-in, and reads no connection to name.
 func TestSidecarCalendarConnectRefusesFailClosed(t *testing.T) {
 	daemon := newTestComputeDaemon(nil)
-	for _, owner := range []*Sidecar{{}, {remote: daemon}} {
-		calendar := owner.Calendar()
+	for _, c := range []struct {
+		owner *Sidecar
+		want  error
+	}{{owner: &Sidecar{}, want: ErrSidecarComputeNotBuilt}, {owner: &Sidecar{remote: daemon}, want: errSidecarConnectNoHost}} {
+		calendar := c.owner.Calendar()
 		for _, request := range []string{`{"form":"google"}`, `{"form":"microsoft","connection":"work"}`} {
-			if err := calendar.Connect(request, nil); !errors.Is(err, ErrSidecarComputeNotBuilt) {
-				t.Errorf("%s without a local core: %v", request, err)
+			if err := calendar.Connect(request, nil); !errors.Is(err, c.want) {
+				t.Errorf("%s without a local core: %v, want %v", request, err, c.want)
 			}
 		}
 		if err := calendar.Connect(`{"form":"caldav"}`, nil); !errors.Is(err, errSidecarCalendarRequest) {
@@ -106,5 +111,56 @@ func TestSidecarCalendarConnectRefusesFailClosed(t *testing.T) {
 	}
 	if len(host.opened) != 0 || len(host.authorized) != 0 {
 		t.Errorf("the browser seam was handed %d pages and %d authorizations", len(host.opened), len(host.authorized))
+	}
+}
+
+// On a desktop's daemon a new connection, and one the person has, given the calendar feature, are signed in by the daemon;
+// one of another service, or none of that label, begins nothing.
+func TestSidecarCalendarConnectThroughTheDaemon(t *testing.T) {
+	view := &sidecar.ConnectionView{RepoId: sidecar.NewId(), ConnectionStatus: sidecar.ConnectionStatus{Label: "work", Service: "microsoft"}}
+	daemon := &testConnectionsRemote{
+		testModelsDaemon: newTestModelsDaemon(map[string][]any{
+			sidecar.DaemonMethodConnectionsShow: {view, view, testSidecarConnectionRefusal(sidecar.DaemonConnectionCodeNotFound)},
+		}),
+		page:  &sidecar.DaemonConnectionBrowser{Url: "https://login.microsoft.example/authorize"},
+		reply: &sidecar.DaemonConnectionConnected{Connection: view, FeaturesOff: []string{}},
+	}
+	owner := &Sidecar{remote: daemon}
+	owner.SetConnectHost(&testSidecarConnectHost{})
+	calendar := owner.Calendar()
+	for index, c := range []struct {
+		request string
+		want    *sidecar.DaemonConnectionConnectParams
+	}{
+		{request: `{"form":"microsoft","connection":"work"}`, want: &sidecar.DaemonConnectionConnectParams{Network: daemon.network(),
+			Purpose: sidecar.ConnectPurposeAddFeature, Label: "work", Features: []string{"calendar"}}},
+		{request: `{"form":"google","label":"home"}`, want: &sidecar.DaemonConnectionConnectParams{Network: daemon.network(),
+			Purpose: sidecar.ConnectPurposeNew, Service: "google", Label: "home", Features: []string{"calendar"}}},
+	} {
+		listener := newTestSidecarConnectEnded()
+		if err := calendar.Connect(c.request, listener); err != nil {
+			t.Fatalf("%s: %v", c.request, err)
+		}
+		if ended := <-listener.ended; !strings.Contains(ended, `"label":"work"`) {
+			t.Fatalf("%s ended as %s", c.request, ended)
+		}
+		want, err := json.Marshal(c.want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(daemon.methods) != index+1 || daemon.methods[index] != sidecar.DaemonMethodConnectionsConnect || string(daemon.params[index]) != string(want) {
+			t.Fatalf("%s sent %v %s, want %s", c.request, daemon.methods, daemon.params[index], want)
+		}
+	}
+	for _, request := range []string{`{"form":"google","connection":"work"}`, `{"form":"microsoft","connection":"nothing"}`} {
+		var refusal *sidecarCalendarRefusalError
+		if err := calendar.Connect(request, nil); !errors.As(err, &refusal) || refusal.code != sidecar.DaemonCalendarCodeNoConnection {
+			t.Errorf("%s: %v", request, err)
+		}
+	}
+	asked := &sidecar.DaemonConnectionLabelParams{}
+	shown := daemon.taken(sidecar.DaemonMethodConnectionsShow)
+	if len(shown) != 3 || json.Unmarshal(shown[2].params, asked) != nil || asked.Label != "nothing" || asked.Network != daemon.network() || len(daemon.methods) != 2 {
+		t.Errorf("the daemon read %+v and signed in %v", shown, daemon.methods)
 	}
 }
