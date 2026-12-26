@@ -16124,6 +16124,18 @@
       },
       "refresh": {
         "params": []
+      },
+      "saveCap": {
+        "params": [
+          {
+            "name": "part_id",
+            "kind": "text"
+          },
+          {
+            "name": "byte_count",
+            "kind": "integer"
+          }
+        ]
       }
     },
     "fields": [
