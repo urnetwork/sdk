@@ -262,6 +262,7 @@ func (self *sidecarSupportCoreSource) service(ctx context.Context) (sidecarSuppo
 		open:     state.Open,
 		reasonId: string(state.Reason),
 		reached:  state.Reached,
+		unasked:  state.Unasked,
 		offline:  self.owner.GetState() == sidecarRemoteStateOffline,
 	}
 	if remote != nil {

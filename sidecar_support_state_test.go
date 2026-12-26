@@ -105,9 +105,13 @@ func testSupportStateSteps() []struct {
 	}
 }
 
-// State's JSON for a first visit's reason: open only with none, never yet reached.
+// State's JSON for a first visit's reason: open only with none, and then not yet asked.
 func testSupportStateJson(reason string) string {
-	return `{"v":1,"open":` + strconv.FormatBool(reason == "") + `,"reason":"` + reason + `","reached":false,"reached_at_ms":0}`
+	unasked := ""
+	if reason == "" {
+		unasked = `,"unasked":true`
+	}
+	return `{"v":1,"open":` + strconv.FormatBool(reason == "") + `,"reason":"` + reason + `","reached":false,"reached_at_ms":0` + unasked + `}`
 }
 
 // A state listener's changes, each its JSON.

@@ -227,6 +227,8 @@ type sidecarSupportService struct {
 	// a SidecarSupportClosed* value where it is not
 	reasonId string
 	reached  bool
+	// open and not asked yet, so that reached says nothing
+	unasked bool
 	// this device has no connection
 	offline bool
 	agents  SidecarSupportAgents
@@ -481,7 +483,7 @@ func (self *sidecarSupportViewState) banner(read *SidecarReadState) string {
 		return SidecarSupportBannerNone
 	case self.service.offline:
 		return SidecarSupportBannerOffline
-	case self.serviceKnown && self.service.open && self.woken && !self.service.reached:
+	case self.serviceKnown && self.service.open && self.woken && !self.service.reached && !self.service.unasked:
 		return SidecarSupportBannerUnreached
 	}
 	return SidecarSupportBannerNone

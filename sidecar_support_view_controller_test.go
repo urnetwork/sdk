@@ -677,6 +677,11 @@ func TestSidecarSupportViewServiceStates(t *testing.T) {
 			readState: SidecarReadContent, bannerId: SidecarSupportBannerUnreached, composerId: SidecarSupportComposerOpen,
 		},
 		{
+			// a person who never agreed to support's notice: nobody was asked, so nobody was out of reach
+			name: "open and not asked yet", service: sidecarSupportService{open: true, unasked: true},
+			readState: SidecarReadEmpty, composerId: SidecarSupportComposerOpen,
+		},
+		{
 			name: "offline", written: true, service: sidecarSupportService{open: true, offline: true},
 			readState: SidecarReadContent, bannerId: SidecarSupportBannerOffline, composerId: SidecarSupportComposerOpen,
 		},
