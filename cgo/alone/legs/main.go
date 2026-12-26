@@ -44,7 +44,7 @@ var legs = map[string]*leg{
 		off: phoneOff + `|^sidecar/storage_clock_linux\.go$`},
 	"ios": {goos: "ios", tags: []string{"sdk_mobile_bind"},
 		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$`,
-		off: phoneOff + `|^sidecar/infer_engine_memory_other\.go$`},
+		off: phoneOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
 		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/sidecar_approvals_unlock_mac\.go$`,
 		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_approvals_unlock_other\.go$|^sdk/cgo/in_app_daemon\.go$`},
