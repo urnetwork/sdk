@@ -192,6 +192,95 @@ func TestStackFindsNamesAndLinesOfAPackedProgram(t *testing.T) {
 	}
 }
 
+// The same program built by Go alone, whose runtime looks each function up in the linker's table, prints the same stacks: of
+// goroutines that wait, of panics, and from stacks that grow while calls are deferred, panic and recover.
+func TestPackedProgramWalksItsStacksAsGoDoes(t *testing.T) {
+	modulePath := filepath.Join(t.TempDir(), "functions.wasm")
+	build := exec.Command(goCommand(), "build", "-trimpath", "-ldflags=-s -w", "-o", modulePath, "./testdata/functions")
+	build.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	goProgram, err := os.ReadFile(modulePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := pack(goProgram, defaultPackSettings()); err == nil {
+		t.Errorf("a program that needs the table was packed without it")
+	}
+	reader, packed := testStackReader(t), packTestProgram(t, numberedNames)
+	// other data is in another build's memory
+	arguments := regexp.MustCompile(`0x[0-9a-f]+`)
+	// what runtime.Callers finds has no place beside its name, by which the stack command would know it
+	callers := regexp.MustCompile(`(?m)^called from (.*)$`)
+	// how far into the function: another build has other calls inlined in it. The line that the stack command found by it stays
+	distances := regexp.MustCompile(`(?m)(:\d+) \+0x[0-9a-f]+$`)
+	for argument, exitCode := range map[string]int{"stacks": 0, "grow": 0, "crash": 2} {
+		resolved, _, err := reader.resolve(runTestProgram(t, packed, argument, exitCode))
+		if err != nil {
+			t.Fatal(err)
+		}
+		callerCount := 0
+		resolved = callers.ReplaceAllStringFunc(resolved, func(line string) string {
+			callerCount += 1
+			if function := reader.functions[strings.TrimPrefix(line, "called from ")]; function != nil {
+				return "called from " + printedName(function.name)
+			}
+			return line
+		})
+		if argument == "grow" && (callerCount != 4*5 || !strings.Contains(resolved, "called from main.callsWithin\ncalled from main.calls\ncalled from main.growTo\n")) {
+			t.Errorf("not every growth names its callers:\n%s", resolved)
+		}
+		texts := []string{resolved, runTestProgram(t, goProgram, argument, exitCode)}
+		for i, text := range texts {
+			text = distances.ReplaceAllString(withoutFirstCalls.ReplaceAllString(text, "$1?:0\n$2"), "$1")
+			texts[i] = arguments.ReplaceAllString(text, "0x")
+		}
+		wantSameLines(t, argument, texts[0], texts[1])
+	}
+}
+
+// Anybody who builds the program gets the same bytes: here in two folders, the second time with nothing compiled before.
+func TestBuildIsTheSameInAnotherFolder(t *testing.T) {
+	programs := [][]byte{}
+	for _, name := range []string{"one", "another/deeper"} {
+		moduleDirectory := filepath.Join(t.TempDir(), name)
+		if err := os.CopyFS(moduleDirectory, os.DirFS("testdata/functions")); err != nil {
+			t.Fatal(err)
+		}
+		goMod := "module github.com/urnetwork/sdk/js/cmd/packwasm/testdata/functions\n\ngo 1.27\n"
+		if err := os.WriteFile(filepath.Join(moduleDirectory, "go.mod"), []byte(goMod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		overlay, err := newGoOverlay(t.TempDir(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		modulePath := filepath.Join(t.TempDir(), "program.wasm")
+		environment := []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0", "GOWORK=off"}
+		if 0 < len(programs) {
+			environment = append(environment, "GOCACHE="+t.TempDir())
+		}
+		build := overlay.command(environment, "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", modulePath, ".")
+		build.Dir = moduleDirectory
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		module, err := os.ReadFile(modulePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		packed, _, err := pack(module, defaultPackSettings())
+		if err != nil {
+			t.Fatal(err)
+		}
+		programs = append(programs, module, packed)
+	}
+	if !bytes.Equal(programs[0], programs[2]) || !bytes.Equal(programs[1], programs[3]) {
+		t.Errorf("two builds of one program differ")
+	}
+}
+
 // The error reaches its reader through a console, which writes something before each line, or inside JSON.
 func TestStackReadsWhatAConsoleOrJsonMadeOfIt(t *testing.T) {
 	reader := testStackReader(t)
@@ -376,6 +465,7 @@ func TestPackRefusesOtherGoTables(t *testing.T) {
 		{"a value table past the last", function + goFunctionStackValues, 1 << 28, "", "outside of theirs"},
 		{"value tables that share bytes", sharing + goFunctionStackValues, tables.number(sharing+goFunctionStackValues, 4) + 2, "", "share bytes"},
 		{"a value table without an end", function + goFunctionStackValues, tables.values.end - tables.values.start - 1, "\x80", "has no end"},
+		{"a runtime that reads the table", tables.names.start + tables.functionNames()[numberedFunctionName].offset, 0, "runtime.findfuncAsGoDoes\x00", "looks its functions up"},
 		{"a sort for each type", tables.names.start + tables.number(function+goFunctionName, 4), 0, unsharedSortPrefix + "x]\x00", "a sort for each type"},
 	} {
 		changed := bytes.Clone(memory)
