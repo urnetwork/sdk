@@ -21142,6 +21142,34 @@
       "no_match"
     ]
   },
+  "unsavedWork": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "sessions",
+      "sessions.agent_id",
+      "sessions.run_id",
+      "sessions.name",
+      "sessions.files",
+      "sessions.file_count",
+      "sessions.commit_count",
+      "sessions.unread",
+      "running"
+    ]
+  },
   "update": {
     "params": [],
     "actions": {

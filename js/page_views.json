@@ -157,6 +157,9 @@
   "programNotices": {
     "unversioned": ["told"]
   },
+  "unsavedWork": {
+    "unversioned": ["refresh"]
+  },
   "botRun": {
     "unversioned": [
       "retry", "setAgent", "setTask", "setFallback", "setSingleAttempt", "setDraft", "send", "queue", "dismissNotice",
