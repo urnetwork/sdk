@@ -22,16 +22,24 @@ func (self *Sidecar) OpenMailIndexerViewController(api *Api) *SidecarMailIndexer
 
 // See sidecarMailIndexerSource. A build or a device with no storage of its own
 // cannot, which is an answer.
-func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (bool, error) {
+func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
 	storage := self.owner.Storage()
 	if storage == nil {
-		return false, nil
+		return sidecarDeskStoreSetup{}, nil
 	}
 	result, err := sidecarResultAsk(ctx, storage.CanSetUpMailStore)
 	if err != nil {
-		return false, sidecarMailReadErrorOf(err)
+		return sidecarDeskStoreSetup{}, sidecarMailReadErrorOf(err)
 	}
-	return result.Ok, nil
+	view := storage.view()
+	if view.Status == nil {
+		// one that can't be read says nothing of whose the storage is
+		if err := storage.refresh(ctx); err != nil && ctx.Err() != nil {
+			return sidecarDeskStoreSetup{}, ctx.Err()
+		}
+		view = storage.view()
+	}
+	return sidecarDeskStoreSetup{allowed: result.Ok, own: view.Status != nil && view.Status.Mode == sidecarStorageModeIsland}, nil
 }
 
 // See sidecarMailIndexerSource.

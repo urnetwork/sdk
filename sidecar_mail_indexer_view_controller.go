@@ -292,6 +292,12 @@ type sidecarDeskSearchIndexer struct {
 	allowed   bool
 }
 
+// Whether this device can make a computer the network's storage, and whether that storage is its devices' own today.
+type sidecarDeskStoreSetup struct {
+	allowed bool
+	own     bool
+}
+
 // The computer that can hold the storage.
 type sidecarDeskStore struct {
 	sidecarId string
@@ -328,8 +334,9 @@ type sidecarDeskIndexerReview struct {
 type sidecarMailIndexerSource interface {
 	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
 	// Whether this device can make a computer the network's storage: a Community
-	// network's Owner with none.
-	canSetUpStore(ctx context.Context) (bool, error)
+	// network's Owner with none, once the devices' files can move there. And
+	// whether the network keeps its own storage, on its devices.
+	canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error)
 	readStore(ctx context.Context) (*sidecarDeskStore, error)
 	// Exactly the computer that was shown.
 	setStore(ctx context.Context, sidecarId string) error
@@ -374,9 +381,11 @@ type sidecarMailIndexerState struct {
 	book        *sidecarDeskBook
 	bookCurrent bool
 
-	// whether a store can be set up here
+	// whether a store can be set up here, and whether the network's storage is its
+	// devices' own
 	allowRead    sidecarRead
 	storeAllowed bool
+	storeOwn     bool
 	storeRead    sidecarRead
 	store        *sidecarDeskStore
 	storeTask    sidecarMailTask
@@ -774,7 +783,7 @@ func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
 	self.change(func(state *sidecarMailIndexerState) {
 		state.allowRead.begin(asked)
 	})
-	sidecarViewAsk(self.sidecarView, &self.allowAsks, self.source.canSetUpStore, func(allowed bool, err error) {
+	sidecarViewAsk(self.sidecarView, &self.allowAsks, self.source.canSetUpStore, func(setup sidecarDeskStoreSetup, err error) {
 		now := time.Now()
 		self.change(func(state *sidecarMailIndexerState) {
 			if err != nil {
@@ -782,7 +791,7 @@ func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
 				return
 			}
 			sidecarReadAnswered(state, func(state *sidecarMailIndexerState) *sidecarRead { return &state.allowRead }, now, func() bool {
-				state.storeAllowed = allowed
+				state.storeAllowed, state.storeOwn = setup.allowed, setup.own
 				return false
 			})
 		})
@@ -791,7 +800,7 @@ func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
 		}
 		self.allowReadAt = now
 		task := self.current().storeTask
-		if allowed && !task.running() {
+		if setup.allowed && !task.running() {
 			self.storeReader.ask(asked)
 		}
 	})
@@ -893,8 +902,8 @@ func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) 
 		mode = self.book.place.mode
 	}
 	elsewhere := mode == sidecarDeskPlaceElsewhere
-	// the network's mail is on a device of its own, not in the network's store
-	community := self.storeAllowed || elsewhere || mode == sidecarDeskPlacePaired
+	// the network's mail is on a device of its own, or would be: its storage is its devices'
+	community := self.storeAllowed || self.storeOwn || elsewhere || mode == sidecarDeskPlacePaired
 	if self.ask() == SidecarBurnerAskSetUp {
 		if self.storeAllowed {
 			ids = append(ids, SidecarMailIndexerComputer)
