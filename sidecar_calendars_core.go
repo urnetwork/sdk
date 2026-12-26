@@ -81,6 +81,10 @@ func (self *sidecarCalendarsCoreSource) accounts(ctx context.Context) (*sidecarC
 	return sidecarCalendarAccountsOf(connections, services, self.connections.connects()), nil
 }
 
+// The connection feature a calendar link's calls take (§25.13's Scopes row), as the root's calendar_oauth_link.go names
+// it: an identifier.
+const sidecarCalendarConnectionFeature = "calendar"
+
 // The connections whose service has calendars and that may use them on this device.
 func sidecarCalendarAccountsOf(connections []*sidecarConnection, services []*SidecarConnectService, connects bool) *sidecarCalendarAccounts {
 	accounts := &sidecarCalendarAccounts{byForm: map[string][]*SidecarCalendarAccount{}, offered: map[string]bool{}}
