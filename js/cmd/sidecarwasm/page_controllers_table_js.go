@@ -3798,7 +3798,6 @@ var pageControllerTable = []pageControllerOpener{
 			{"previewAgain", nil},
 			{"refresh", nil},
 			{"revoke", pageControllerParams{{"revocation_version", pageControllerArgInteger}}},
-			{"revokeLosing", pageControllerParams{{"revocation_version", pageControllerArgInteger}, {"loss_id", pageControllerArgText}}},
 			{"setHeldAt", pageControllerParams{{"held_at_millis", pageControllerArgInteger}}},
 			{"setKeep", pageControllerParams{{"keep_id", pageControllerArgText}}},
 			{"setKeyOn", pageControllerParams{{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}}},
@@ -3846,8 +3845,6 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "revoke":
 						controller.Revoke(args.integer("revocation_version"))
-					case "revokeLosing":
-						controller.RevokeLosing(args.integer("revocation_version"), args.text("loss_id"))
 					case "setHeldAt":
 						controller.SetHeldAt(args.integer("held_at_millis"))
 					case "setKeep":

@@ -413,7 +413,10 @@
   },
   "otherDevices": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
-    "lists": {"revocation.list": "revocation.rows"}
+    "lists": {"revocation.list": "revocation.rows"},
+    "left_out": {
+      "revokeLosing": "the passkey's sheet names the act and the device, not that files are lost with it; revoke is refused where they would be"
+    }
   },
   "setUp": {
     "unversioned": ["createCode", "later", "setOffline", "setUp", "words", "wroteDown"],
