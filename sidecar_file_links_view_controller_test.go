@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -82,6 +83,12 @@ func (self *testFileLinksPage) settled() *SidecarFileLinksSnapshot {
 	return self.app.read()
 }
 
+// What is shown while the source's answer is still to come, which settled doesn't see: it lets a minute pass.
+func (self *testFileLinksPage) during() *SidecarFileLinksSnapshot {
+	synctest.Wait()
+	return self.app.read()
+}
+
 func (self *testFileLinksPage) after(wait time.Duration) *SidecarFileLinksSnapshot {
 	time.Sleep(wait)
 	return self.settled()
@@ -125,7 +132,7 @@ func TestFileLinksAreListedAndEnded(t *testing.T) {
 		page.EndLink("sooner")
 		page.EndLink("sooner")
 		page.EndLink("nobody's")
-		if now := page.settled(); !now.Links.Get(0).Ending || now.Links.Get(1).Ending {
+		if now := page.during(); !now.Links.Get(0).Ending || now.Links.Get(1).Ending {
 			t.Error("the link that ends is not marked, or another is")
 		}
 		page.source.set(func() { page.source.links = page.source.links[:1] })
@@ -150,7 +157,7 @@ func TestFileLinkMadeIsAnsweredOnlyWhileItsSheetIsOpen(t *testing.T) {
 		page.source.made = &sidecarFileLinkMade{token: "new", link: link, uses: 1, endsAt: 3000}
 		page.MakeLink("/tmp/copy", "a.pdf", SidecarFileLinkUsesOnce, SidecarFileLinkDay)
 		page.MakeLink("/tmp/other", "b.pdf", SidecarFileLinkUsesOnce, SidecarFileLinkDay)
-		if now := page.settled(); now.MakeStepId != SidecarFileLinkStepRuns || page.GetMadeLink() != "" {
+		if now := page.during(); now.MakeStepId != SidecarFileLinkStepRuns || page.GetMadeLink() != "" {
 			t.Errorf("as it is made: %+v", now)
 		}
 		now := page.after(2 * time.Second)
@@ -210,7 +217,7 @@ func TestFileLinkIsOpened(t *testing.T) {
 		link := " " + testFileLinkText() + "\n"
 		page.source.set(func() { page.source.came, page.source.callErr = 40, sidecar.ErrShareRefused })
 		page.OpenLink(link, path)
-		if now := page.settled(); now.OpenStepId != SidecarFileLinkStepRuns || now.OpenByteCount != 40 || now.OpenTotalByteCount != 100 {
+		if now := page.during(); now.OpenStepId != SidecarFileLinkStepRuns || now.OpenByteCount != 40 || now.OpenTotalByteCount != 100 {
 			t.Errorf("as it comes: %+v", now)
 		}
 		if now := page.after(2 * time.Second); now.OpenErrorId != SidecarFileLinkErrorCutOff || !left() {
@@ -224,7 +231,9 @@ func TestFileLinkIsOpened(t *testing.T) {
 		}
 		// the person leaves while the next one comes, and nothing of it stays
 		page.OpenLink(link, path)
-		page.settled()
+		if now := page.during(); now.OpenStepId != SidecarFileLinkStepRuns || !left() {
+			t.Errorf("as the next one comes: %+v, a part there: %t", now, left())
+		}
 		page.CloseOpened()
 		if now := page.after(2 * time.Second); now.OpenStepId != SidecarFileLinkStepNone || left() {
 			t.Errorf("after the sheet closed: %+v, a part left: %t", now, left())
