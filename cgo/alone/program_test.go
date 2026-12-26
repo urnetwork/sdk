@@ -98,6 +98,8 @@ type share struct {
 	program  *program
 	page     *View
 	terminal *terminal
+	// why the link may not answer, as the page says before it is made
+	warning string
 }
 
 func (self *program) Share() *share {
@@ -115,7 +117,9 @@ func (self *program) Share() *share {
 	made.page = self.app.Open("ProgramShare", self.id)
 	made.page.Act("SetAudience", "anyone")
 	made.page.Act("Review")
-	made.page.Act("Share", awaitReview(made.page, "review", nil))
+	version := awaitReview(made.page, "review", nil)
+	made.warning = made.page.Await("who answers the link", func(page Snapshot) bool { return page.at("contents") != nil }).Text("contents.warning")
+	made.page.Act("Share", version)
 	made.page.Await("the approval", func(page Snapshot) bool {
 		return page.Text("review.stage") != "review" || page.Text("review.problem") != ""
 	})
