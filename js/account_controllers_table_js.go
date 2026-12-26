@@ -33,6 +33,8 @@ func (self accountControllerListener) TeamChanged() { self() }
 
 func (self accountControllerListener) TeamDomainsChanged() { self() }
 
+func (self accountControllerListener) TeamInvitesChanged() { self() }
+
 func (self accountControllerListener) TeamJoinChanged() { self() }
 
 func (self accountControllerListener) TeamLeaveChanged() { self() }
