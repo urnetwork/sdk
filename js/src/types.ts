@@ -447,6 +447,27 @@ export interface DeviceRemote extends SocketDevice, SubprotocolDevice {
   openContractViewController(): ContractViewController;
   openBlockActionViewController(): BlockActionViewController;
   openPostQuantumIdentityViewController(): PostQuantumIdentityViewController;
+  openOptimizeViewController(): OptimizeViewController;
+  /**
+   * One run tests the connected providers, replaces those that are slow or do
+   * not work, and tests the replacements once. It downloads up to 4 MiB
+   * through each provider, which counts as the account's data, and ends the
+   * connections open over a provider it removes. Returns at once; nothing
+   * happens unless getOptimizeStatus().canTap.
+   */
+  optimize(): void;
+  /** see OptimizeStatus; never null from the device */
+  getOptimizeStatus(): OptimizeStatus;
+  /** a hosted device starts runs by itself only while somebody listens */
+  addOptimizeStatusChangeListener(cb: (status: OptimizeStatus) => void): Unsubscribe;
+  /**
+   * Whether a run starts by itself for each new connection; true until set.
+   * Such a run downloads 512 KiB through each provider, at most 10 MiB in all
+   * and 50 MiB in a day, and ends no open connection.
+   */
+  getAutomaticOptimize(): boolean;
+  /** kept for the device's life, not longer; false ends an automatic run that goes on */
+  setAutomaticOptimize(automaticOptimize: boolean): void;
   openLocationsViewController(): LocationsViewController;
   openDevicesViewController(): DevicesViewController;
   openClientSessionViewController(): ClientSessionViewController;
@@ -808,6 +829,65 @@ export interface PostQuantumIdentityViewController {
   /** the providers' rows, in order; empty when disconnected */
   getProviderIdentityRows(): PostQuantumIdentityRow[];
   addPostQuantumIdentityListener(cb: () => void): Unsubscribe;
+}
+
+/** what the device's Optimize does now (sdk OptimizeStatus) */
+export interface OptimizeStatus {
+  /** false from a device that has no Optimize */
+  supported: boolean;
+  state: OptimizeSnapshot["state"];
+  /** optimize() starts a run now */
+  canTap: boolean;
+  /** the whole run, 0..1, never back; 0 unless running */
+  progress: number;
+  /** the run started by itself */
+  automatic: boolean;
+  /** "" unless done */
+  result: OptimizeSnapshot["result"];
+  /** the providers the run removed; 0 unless done */
+  removedCount: number;
+  /** the speed test run the running run's rows belong to; 0 for none */
+  testRunId: number;
+}
+
+/** what the connect screen's Optimize control draws; the sdk decides all of it */
+export interface OptimizeSnapshot {
+  /** higher for each change */
+  version: number;
+  /** false: no control */
+  shown: boolean;
+  /** `waiting` draws nothing: the automatic run waits for the full window */
+  state: "hidden" | "waiting" | "ready" | "running" | "done";
+  /** optimize() starts a run now */
+  canTap: boolean;
+  /** the whole run, 0..1, never back; 0 unless running */
+  progress: number;
+  /** the run started by itself */
+  automatic: boolean;
+  /** "" unless done */
+  result: "" | "removed" | "none" | "failed";
+  /** the providers the run removed; 0 unless done */
+  removedCount: number;
+  /** the localization key of the control's text (`connect_optimize_removed` is plural on removedCount); "" for none */
+  textKey: string;
+}
+
+/**
+ * OptimizeViewController — the connect screen's Optimize control: one run
+ * tests the connected providers and removes the slow ones. The run lives in
+ * the device, which also starts one by itself for each new window; a hosted
+ * device does so only while a page listens. stop() and close() end no run.
+ */
+export interface OptimizeViewController {
+  /** Releases ownership once; await to join teardown without blocking browser events. */
+  close(): Promise<void>;
+  start(): void;
+  stop(): void;
+
+  getSnapshot(): OptimizeSnapshot;
+  /** the tap: starts a run while canTap, and returns at once */
+  optimize(): void;
+  addListener(cb: (snapshot: OptimizeSnapshot) => void): Unsubscribe;
 }
 
 /** LOCATIONS_LOADING | LOCATIONS_LOADED | LOCATIONS_ERROR */
