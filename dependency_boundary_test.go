@@ -1166,6 +1166,8 @@ var (
 		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
 		// a phone keeps its network's store by itself, which the core has no engines for
 		"sidecar_storage_engines_phone.go": {sidecarImportModulePath + "/storageengines"},
+		// a phone that has nothing beside it, as the app starts it (owner decision 1423)
+		"sidecar_alone_gate_test.go": {sidecarImportModulePath + "/storageengines"},
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},
