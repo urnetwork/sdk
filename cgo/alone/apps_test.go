@@ -405,35 +405,47 @@ func (self *App) awaitSetUpDue() {
 // The set-up up to its 12 words, which are on the screen and not yet written down.
 func (self *App) OpenWords() (page *View, words []string) {
 	self.t.Helper()
-	self.awaitSetUpDue()
+	standing := self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool {
+		return isOnline(standing) || isSetUpDue(standing) || standing.Text("reason") == "not_paired"
+	})
+	if !isOnline(standing) {
+		self.awaitSetUpDue()
+	}
 	page = self.Open("SetUp")
-	page.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" })
-	page.Act("SetUp")
-	page.Await("the words", func(page Snapshot) bool { return page.Text("state_id") == "words" })
+	return page, self.showWords(page)
+}
+
+// Brings the page of the set-up to its 12 words. A device that holds the network's storage itself has none to show before it
+// is set up; from then on the page begins at them, until there is a code.
+func (self *App) showWords(page *View) (words []string) {
+	self.t.Helper()
+	isWords := func(page Snapshot) bool { return page.Text("state_id") == "words" }
+	areNext := func(page Snapshot) bool { return isWords(page) || page.Bool("can_create_code") }
+	shown := page.Await("the first page or the words", func(page Snapshot) bool { return page.Text("state_id") == "intro" || areNext(page) })
+	if shown.Text("state_id") == "intro" {
+		page.Act("SetUp")
+		shown = page.Await("the words, or that a code can be made", areNext)
+	}
+	if !isWords(shown) {
+		page.Act("CreateCode")
+	}
+	page.Await("the words", isWords)
 	page.Read("Words", &words)
 	if len(words) != 12 {
 		self.t.Fatalf("%s shows %d words", self.Name, len(words))
 	}
-	return page, words
+	return words
 }
 
-// The whole set-up, as its person does it once: the words come, and are written down. A device that will hold the network's
-// storage itself has none to show before it is set up.
+// The whole set-up, as its person does it once: the words come, and are written down.
 func (self *App) SetUp() (words []string) {
 	self.t.Helper()
 	if self.ur != nil {
 		return self.setUpUr()
 	}
-	self.awaitSetUpDue()
-	first := self.Open("SetUp")
-	ownStore := first.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" }).Bool("own_store")
-	first.Close()
-	if ownStore {
-		return self.SetUpWithCode()
-	}
 	page, words := self.OpenWords()
 	page.Act("WroteDown")
-	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" })
+	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Text("code_id") != "unknown" })
 	if end.Text("code_id") != "on" || end.Text("error_id") != "" {
 		self.t.Fatalf("%s ended the set-up with %s", self.Name, end)
 	}
