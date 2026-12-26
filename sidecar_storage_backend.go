@@ -417,10 +417,15 @@ func (self *sidecarStorageLocalBackend) exportLeft(ctx context.Context, dir stri
 		if err != nil {
 			return sidecarStorageLocalErr(err)
 		}
-		left = sidecarStorageLeft{dir: exported.Dir, unwritten: exported.UnwrittenCount}
+		left = sidecarStorageLeftOf(exported)
 		return nil
 	})
 	return left, err
+}
+
+// What the app hears of the core's export.
+func sidecarStorageLeftOf(exported *sidecar.StorageLeftExport) sidecarStorageLeft {
+	return sidecarStorageLeft{dir: exported.Dir, unwritten: exported.UnwrittenCount}
 }
 
 // The core's id of id, nil for nil.
