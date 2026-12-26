@@ -260,6 +260,8 @@ var sdkNames = []string{
 	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult",
 	"NewDeviceLocalWithDefaults", "SetLogDir", "SetLogDirForProcess", "UploadLogsResult",
+	// the menu beside a desktop's clock (desktop.go)
+	"NetworkMenuViewController",
 	// what a page answers with, where it isn't a value: a file of a message
 	"SidecarMailFileCallback", "SidecarMailFileCopy",
 	// the platform's key store and prompt

@@ -40,12 +40,14 @@ type Config struct {
 	PlatformUrl string `json:"platform_url"`
 	// the app's beta build (beta.go)
 	Testing bool `json:"testing"`
+	// started by the phone's system and not by the person, so nothing of it shows
+	Behind bool `json:"behind"`
 }
 
 type Request struct {
 	Id int64  `json:"id"`
 	Op string `json:"op"`
-	// what the call is on: sidecar, calendar, api, app (the app host or the daemon), shell, or a view's number
+	// what the call is on: sidecar, book, api, app (the app host or the daemon), shell, or a view's number
 	On   string            `json:"on"`
 	View int64             `json:"view"`
 	Name string            `json:"name"`
@@ -326,11 +328,11 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 				return reflect.ValueOf(handle), nil
 			}
 		}
-	case "sidecar", "calendar":
+	case "sidecar", "book":
 		if running != nil {
 			if owner := running.sidecar(); owner != nil {
-				if request.On == "calendar" {
-					return reflect.ValueOf(owner.Calendar()), nil
+				if request.On == "book" {
+					return self.book(owner)
 				}
 				return reflect.ValueOf(owner), nil
 			}
@@ -343,6 +345,17 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 
 // Opens the controller Open<Name>ViewController of request.On, or of the first that has it, and starts it as a screen does.
 func (self *app) openView(request *Request) (any, error) {
+	if request.Name == "NetworkMenu" {
+		menu, err := self.openMenu()
+		if err != nil {
+			return nil, err
+		}
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.lastViewId += 1
+		self.views[self.lastViewId] = reflect.ValueOf(menu)
+		return self.lastViewId, nil
+	}
 	places := []string{"sidecar", "app", "api"}
 	if request.On != "" {
 		places = []string{request.On}

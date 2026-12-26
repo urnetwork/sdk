@@ -31,7 +31,8 @@ func TestJourneyGoesThroughTheSenders(t *testing.T) {
 			}
 		}
 		if app.ur != nil {
-			t.Fatal("ur blocks the sender of one message, and has no way through all senders")
+			app.urGoesThroughTheSenders(names, from)
+			return
 		}
 
 		page := app.Open("MailCleanup")
@@ -107,6 +108,74 @@ func TestJourneyGoesThroughTheSenders(t *testing.T) {
 			return page.Text("page") == "card" && len(cards) == 1 && strings.Contains(cards[0].Text("key"), list("digest"))
 		})
 	})
+}
+
+// The same way in ur's terminal, sender by sender.
+func (self *App) urGoesThroughTheSenders(names []string, from func(name string, subject string) *letter) {
+	self.t.Helper()
+	const choices, summary = "q stop: ", "Enter stops here: "
+	list := func(name string) string { return self.Name + "-" + name }
+	screen := self.Terminal("mail", "cleanup")
+	for range names {
+		card, choice := screen.AwaitText(choices), "u"
+		index := slices.IndexFunc(names, func(name string) bool { return strings.Contains(card, list(name)) })
+		if index < 0 || !strings.Contains(card, "3 emails") || !strings.Contains(card, "u unsubscribe and block") {
+			self.t.Fatalf("ur mail cleanup offers %s", card)
+		}
+		if names[index] == "digest" {
+			choice = "l"
+		}
+		screen.Type(choice)
+	}
+	shown := screen.AwaitText(summary)
+	number := ""
+	for _, line := range strings.Split(shown, "\n") {
+		if fields := strings.Fields(line); 1 < len(fields) && strings.Contains(line, list("news")) {
+			number = fields[0]
+		}
+	}
+	if !strings.Contains(shown, "2 blocked, 0 kept, 1 later") || !strings.Contains(shown, "Unsubscribing from 2 ") || number == "" {
+		self.t.Fatalf("ur mail cleanup sums up %s", shown)
+	}
+	screen.Type(number)
+	screen.Await(choices)
+	screen.Type("k")
+	if shown = screen.AwaitText(summary); !strings.Contains(shown, "1 blocked, 1 kept, 1 later") {
+		self.t.Fatalf("ur mail cleanup sums up %s", shown)
+	}
+	screen.Enter("")
+	screen.Await("nobody was blocked")
+	screen.AwaitEnd()
+
+	// nothing is done yet: the person goes away, and comes back to the same choices
+	self.Restart()
+	self.AwaitOnline()
+	self.world.deliver(self.t, from("offers", "The offers of Thursday"))
+	screen = self.Terminal("mail", "cleanup")
+	screen.Await("Finish your last cleanup")
+	if shown = screen.AwaitText(summary); !strings.Contains(shown, "1 blocked, 1 kept, 1 later") {
+		self.t.Fatalf("ur mail cleanup lost the choices: %s", shown)
+	}
+	if left := self.world.left(self.t, list("offers")); left != 0 {
+		self.t.Fatalf("ur left the list %d times before the person's yes", left)
+	}
+	screen.Type("y")
+	screen.Await("Cleaned up 3 senders, 1 of them blocked")
+	self.world.awaitLeft(self.t, list("offers"), 1)
+	self.world.awaitRefusal(self.t, from("offers", "The offers of Friday"))
+	friday := from("news", "The news of Friday")
+	self.world.deliver(self.t, friday)
+	self.AwaitMail(friday.Subject)
+	if left := self.world.left(self.t, list("news")) + self.world.left(self.t, list("digest")); left != 0 {
+		self.t.Fatalf("ur left lists that its person didn't leave: %d requests", left)
+	}
+	// the one for later is offered again, and the two that are decided are not
+	screen = self.Terminal("mail", "cleanup")
+	if card := screen.AwaitText(choices); !strings.Contains(card, "1 of 1") || !strings.Contains(card, list("digest")) {
+		self.t.Fatalf("ur mail cleanup offers %s", card)
+	}
+	screen.Type("q")
+	screen.AwaitEnd()
 }
 
 // Spam (B20): a message that only says it is from the shop is in Spam, with the reason, and not in the inbox. The person says

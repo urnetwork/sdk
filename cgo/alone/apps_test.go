@@ -79,6 +79,11 @@ type App struct {
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
 
+	// the phone's system starts the app behind the others (wake_test.go)
+	behind bool
+	// how many wakes the phone has taken
+	wakesSeen int
+
 	world     *World
 	directory string
 	program   string
@@ -125,6 +130,15 @@ type process struct {
 	waiting   map[int64]chan *answer
 }
 
+func (self *process) hasEnded() bool {
+	select {
+	case <-self.ended:
+		return true
+	default:
+		return false
+	}
+}
+
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
 	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
@@ -144,7 +158,7 @@ func (self *App) start() {
 		return
 	}
 	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
-		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing})
+		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing, "behind": self.behind})
 	if err != nil {
 		self.t.Fatal(err)
 	}
