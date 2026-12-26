@@ -44,6 +44,10 @@ type SidecarShellTab struct {
 	// its icon moves: Bot's while an agent is at work on any of the person's devices, Burner's while mail moves on this
 	// one (sidecar_shell_working.go). Always false on the other tabs and where the sidecar's tabs are not open
 	Working bool `json:"working"`
+	// a dot on its icon, without a number: an agent on any of the person's devices waits for the person, for an approval
+	// or an answer. The tab's accessible name says so too. Always false on the tabs but Bot's and where the sidecar's
+	// tabs are not open
+	NeedsYou bool `json:"needs_you"`
 }
 
 // The bar's tabs, in order.
@@ -146,7 +150,7 @@ type SidecarShellLanding struct {
 	ScreenIds *StringList `json:"screen_ids"`
 	// where the last screen already shows, with the same ItemId, keep it rather than put a second on it
 	Once bool `json:"once"`
-	// what the last screen shows, "" for a screen that is one: the program's id
+	// what the last screen shows, "" for a screen that is one: the program's id, the approval's, or the message's
 	ItemId string `json:"item_id"`
 }
 
@@ -179,6 +183,7 @@ type sidecarShellState struct {
 	updateRequired bool
 	botWorking     bool
 	burnerWorking  bool
+	botNeedsYou    bool
 }
 
 // Where the shell reads the network's answer. Safe for concurrent use.
@@ -595,6 +600,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 			tab.Working = open && self.burnerWorking
 		case SidecarShellScreenBot:
 			tab.Working = open && self.botWorking
+			tab.NeedsYou = open && self.botNeedsYou
 		case SidecarShellScreenConversation:
 			tab.BadgeCount, tab.BadgeOver = self.supportUnread.badge()
 		}

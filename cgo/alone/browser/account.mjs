@@ -19,6 +19,13 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
         const go = new window.Go();
         const {instance} = await WebAssembly.instantiateStreaming(fetch("/sdk.wasm"), go.importObject);
         go.run(instance);
+        // device/pageLog.js: what the program writes from now on, for the feedback form alone
+        const {writeSync} = globalThis.fs, decoder = new TextDecoder();
+        window.accountLog = "";
+        globalThis.fs.writeSync = function (fd, bytes, ...rest) {
+          window.accountLog += decoder.decode(bytes);
+          return writeSync.call(this, fd, bytes, ...rest);
+        };
       })();
       await window.accountSdk;
     }
@@ -60,6 +67,41 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
       const {error} = await page.evaluate((call) => window.accountHost[call]("sidecar"), call);
       if (error) throw new Error(`${act}: ${error.code}`);
       return true;
+    },
+    // Account > Settings > Rate URnetwork: screens/Support.jsx, device/useViewControllers.js. The log goes as the page shows it
+    async sendFeedback(form) {
+      await host();
+      const answered = page.waitForResponse((response) => response.url().endsWith("/feedback/send-feedback") && response.request().method() === "POST");
+      answered.catch(() => {});
+      const sent = await page.evaluate(async ({text, stars, logs}) => {
+        const form = window.accountHost.openFeedbackViewController();
+        form.start();
+        try {
+          let state = "";
+          if (logs) {
+            if (!form.setLog) throw new Error("ur.io's feedback form takes no logs");
+            form.addLogListener((now) => { state = now; });
+            let shown = "";
+            for (const end = Date.now() + 30_000; !shown;) {
+              // a page that has only just started has written nothing yet
+              if (Date.now() > end) throw new Error("the page has no log to show");
+              shown = form.setLog(window.accountLog);
+              if (!shown) await new Promise((next) => setTimeout(next, 500));
+            }
+          }
+          const failed = await new Promise((end) => {
+            form.addFeedbackSendErrorListener((kind) => end(kind || "failed"));
+            form.addFeedbackSendSuccessListener(() => end(""));
+            form.sendFeedback(text, stars);
+          });
+          if (failed) throw new Error("the feedback isn't sent: " + failed);
+          for (const end = Date.now() + 60_000; logs && (!state || state === "uploading") && Date.now() < end;) await new Promise((next) => setTimeout(next, 200));
+          return {logs: state};
+        } finally {
+          form.close?.();
+        }
+      }, form);
+      return {id: (await (await answered).json()).feedback_id, ...sent};
     },
     // the controller of a screen by its name in the sdk, "" for one that the page's Worker has
     controllerOf(name) {

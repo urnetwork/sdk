@@ -19,17 +19,10 @@ import (
 // it.
 type sidecarComputeViewCoreSource struct {
 	*sidecarComputePlansCoreSource
-	// the credits, which the person's own sign-in reads and gives back, and no
-	// device is needed for
-	added *sidecarComputePlansApiSource
 }
 
 func newSidecarComputeViewSource(owner *Sidecar, api *Api) sidecarComputeViewSource {
-	self := &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: newSidecarComputePlansCoreSource(owner, api)}
-	if api != nil {
-		self.added = newSidecarComputePlansApiSource(owner.ctx, api)
-	}
-	return self
+	return &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: newSidecarComputePlansCoreSource(owner, api)}
 }
 
 func (self *sidecarComputeViewCoreSource) credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {

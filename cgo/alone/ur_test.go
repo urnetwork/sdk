@@ -160,7 +160,11 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				break
 			}
 			from += at + len(answers[0].prompt)
-			io.WriteString(screen, answers[0].answer+"\n")
+			if strings.HasPrefix(answers[0].prompt, "Password") {
+				typeHidden(screen, answers[0].answer)
+			} else {
+				io.WriteString(screen, answers[0].answer+"\n")
+			}
 			answers = answers[1:]
 		}
 		if asked := unanswered(shown.Bytes()[from:]); err == nil && len(answers) == 0 && asked != "" {

@@ -349,7 +349,8 @@ func newSidecarTemplates(encoded []byte) (*SidecarTemplateList, bool) {
 			return nil, false
 		}
 		template.When = template.trigger.shown("")
-		template.CanDraft = template.Key == sidecarDraftTemplateKey
+		// a core whose drafts don't run yet doesn't say so of any template
+		template.CanDraft = template.Key == sidecarDraftTemplateKey && object.flag("drafts")
 		template.CanTeach = template.CanDraft
 		keys[template.Key] = true
 		list.Add(template)

@@ -98,6 +98,10 @@ type SubscriptionStateTracker struct {
 	// the button for someone with Pro (GetBuyProOffer), to tell the app when it
 	// changes
 	proOffer *BuyProOffer
+	// the credential signs in a Team's member; nil for a tracker without one
+	signedInToTeam func() bool
+	// CanBuyPro said no, to tell the app when it changes
+	noPro bool
 	// the user put off adding a sign-in after a payment, for this tracker's
 	// life: the app asks again at its next start
 	guestSignInPutOff bool
@@ -118,6 +122,9 @@ func NewSubscriptionStateTracker(api *Api, cryptoPaySupported bool) *Subscriptio
 		defaultSubscriptionStateTrackerSettings(),
 	)
 	tracker.closedOtherPlan = api.getClosedOtherPlanNoticeStore()
+	tracker.signedInToTeam = func() bool {
+		return credentialNamesTeam(api.GetByJwt())
+	}
 	return tracker
 }
 
@@ -252,6 +259,10 @@ func (self *SubscriptionStateTracker) updateLocked(now time.Time) (changed bool,
 		self.proOffer = proOffer
 		changed = true
 	}
+	if noPro := !self.canBuyProLocked(); noPro != self.noPro {
+		self.noPro = noPro
+		changed = true
+	}
 	if self.detailsDueLocked(now) {
 		self.detailsReading = true
 		self.detailsGeneration += 1
@@ -359,7 +370,31 @@ func (self *SubscriptionStateTracker) GetOtherPlanNotice() *OtherPlanNotice {
 func (self *SubscriptionStateTracker) GetBuyProOffer(shownPlan string) *BuyProOffer {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if !self.canBuyProLocked() {
+		return nil
+	}
 	return BuyProOfferFor(shownPlan, self.balance, self.details, self.cryptoPaySupported, self.now().UnixMilli())
+}
+
+// CanBuyPro is false for a Team, whose own plan takes the place of Pro. The app
+// asks right before it opens any payment for Pro, above all an app store's
+// sheet or its offer code: the store takes the money before the server hears of
+// it. False needs no words of its own beside the Team's plan. The state's
+// listener is called when it changes.
+func (self *SubscriptionStateTracker) CanBuyPro() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.canBuyProLocked()
+}
+
+// The balance says it, and until the first one the credential does. A person
+// whose balance can't be read is kept from paying only by a Team's credential.
+// stateLock must be held.
+func (self *SubscriptionStateTracker) canBuyProLocked() bool {
+	if self.balance != nil {
+		return !self.balance.Team
+	}
+	return self.signedInToTeam == nil || !self.signedInToTeam()
 }
 
 // The localizations key of the line under the button that buys a plan now, ""

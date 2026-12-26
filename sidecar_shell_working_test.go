@@ -134,6 +134,44 @@ func TestSidecarShellIsStillWhileTheAppIsHidden(t *testing.T) {
 	})
 }
 
+// An agent that waits for the person puts a dot on Bot's tab alone, which moves nothing and goes at once: when it was
+// answered, while the app is hidden, and with the Sidecar.
+func TestSidecarShellPutsADotOnBotWhileAnAgentWaits(t *testing.T) {
+	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
+		dots := func() string {
+			synctest.Wait()
+			dotted := ""
+			for _, tab := range vc.GetSnapshot().Tabs.getAll() {
+				if tab.NeedsYou {
+					dotted += tab.Id + " "
+				}
+			}
+			return dotted
+		}
+		owner := &testShellOwner{}
+		testShellOver(t, vc, source, owner)
+		connect.AssertEqual(t, dots(), "")
+		owner.working.botNeedsYou(true)
+		connect.AssertEqual(t, dots(), "bot ")
+		connect.AssertEqual(t, testShellMoving(vc), "")
+		owner.working.botNeedsYou(false)
+		connect.AssertEqual(t, dots(), "")
+
+		before := owner.working
+		before.botNeedsYou(true)
+		vc.SetForeground(false)
+		connect.AssertEqual(t, dots(), "")
+		before.botNeedsYou(true)
+		connect.AssertEqual(t, dots(), "")
+		vc.SetForeground(true)
+		connect.AssertEqual(t, dots(), "")
+		owner.working.botNeedsYou(true)
+		connect.AssertEqual(t, dots(), "bot ")
+		vc.attach(nil)
+		connect.AssertEqual(t, dots(), "")
+	})
+}
+
 func TestSidecarShellMovesNothingOfASidecarThatLeft(t *testing.T) {
 	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
 		owner := &testShellOwner{}

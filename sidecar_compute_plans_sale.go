@@ -58,9 +58,10 @@ func sidecarComputeBuildOf(distribution string, beta bool) sidecarComputeBuild {
 	case ClientDistributionAppStore:
 		return sidecarComputeBuild{market: sidecarComputeMarketApple, beta: beta}
 	case ClientDistributionMacDirect, ClientDistributionAndroidDirect, ClientDistributionSolanaDapp, ClientDistributionEthosDapp,
-		ClientDistributionWindows, ClientDistributionLinux, ClientDistributionLinuxAppimage, ClientDistributionLinuxFlatpak,
-		ClientDistributionWeb:
+		ClientDistributionWindows, ClientDistributionLinux, ClientDistributionLinuxAppimage, ClientDistributionLinuxFlatpak:
 		return sidecarComputeBuild{market: sidecarComputeMarketStripe, direct: true}
+	case ClientDistributionWeb:
+		return sidecarComputeBuild{market: sidecarComputeMarketStripe, direct: true, page: true}
 	}
 	return sidecarComputeBuild{}
 }

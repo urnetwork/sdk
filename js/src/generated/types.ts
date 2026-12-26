@@ -4834,6 +4834,7 @@ export interface SidecarComputePlansSnapshot {
   storage_byte_count: number;
   storage_retention_nano_usd: number;
   storage_month_nano_usd: number;
+  paygo: SidecarComputePaygo | null;
   suggestion: string;
   handoffs: SidecarComputeHandoff[] | null;
 }
@@ -4995,6 +4996,42 @@ export interface SidecarComputeHandoff {
   replace_mode: string;
   url: string;
   proof_id: string;
+}
+
+export interface SidecarComputePaygo {
+  shows_off: boolean;
+  open: boolean;
+  read: SidecarReadState | null;
+  state: string;
+  block_nano_usd: number;
+  added_nano_usd: number;
+  threshold_nano_usd: number;
+  bill_at_nano_usd: number;
+  cap_nano_usd: number;
+  can_turn_on: boolean;
+  can_turn_off: boolean;
+  web_id: string;
+  reason_id: string;
+  can_open_billing: boolean;
+  page_state: string;
+  page_error_id: string;
+  ask: SidecarComputePaygoAsk | null;
+}
+
+export interface SidecarComputePaygoAsk {
+  kind: string;
+  revision: string;
+  threshold_text: string;
+  bill_at_text: string;
+  cap_text: string;
+  threshold_nano_usd: number;
+  bill_at_nano_usd: number;
+  cap_nano_usd: number;
+  limit_id: string;
+  limit_reason_id: string;
+  limit_nano_usd: number;
+  state: string;
+  error_id: string;
 }
 
 export interface SidecarComputeChargeRow {
@@ -6521,6 +6558,8 @@ export interface SidecarOtherDevicesSnapshot {
   revocation: SidecarDeviceRevocation | null;
   outcome_id: string;
   outcome_name: string;
+  replaces_read: SidecarReadState | null;
+  replaces: SidecarConnectionReplace[] | null;
 }
 
 export interface SidecarOtherDeviceRow {
@@ -6587,6 +6626,8 @@ export interface SidecarConnectionsSnapshot {
   sign_in_page_id: string;
   disclosure_id: string;
   ending: SidecarConnectionEnding | null;
+  replaces_read: SidecarReadState | null;
+  replaces: SidecarConnectionReplace[] | null;
   notice_id: string;
   notice_name: string;
   notice_error_id: string;
@@ -6632,6 +6673,25 @@ export interface SidecarConnectionEnding {
   calendar_names: string[] | null;
   failed: boolean;
   not_revoked: boolean;
+}
+
+export interface SidecarConnectionReplace {
+  key: string;
+  kind_id: string;
+  label: string;
+  service_id: string;
+  service_name: string;
+  account_name: string;
+  form_id: string;
+  host: string;
+  reach_id: string;
+  device_names: string[] | null;
+  lost_or_stolen: boolean;
+  held: boolean;
+  renewed: boolean;
+  gone: boolean;
+  can_replace: boolean;
+  page_url: string;
 }
 
 export interface SidecarStorageSnapshot {

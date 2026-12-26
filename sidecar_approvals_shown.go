@@ -31,6 +31,8 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = "", "", false
 		// the person's choice, which is no part of what was asked
 		item.accessUntilMillis = 0
+		// the request is the same one, and the core refuses its approval by itself
+		item.Retired = false
 	}
 	return reflect.DeepEqual(&a, &b)
 }

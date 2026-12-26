@@ -526,6 +526,13 @@ func (self *App) SeePassword(label string) string {
 		}
 		return lines[len(lines)-1]
 	}
+	if self.Name == "browser" {
+		seen := self.loginSheet("show", label)
+		if seen.Copied != seen.Secret {
+			self.t.Errorf("the sheet copies another password than the one it shows")
+		}
+		return seen.Secret
+	}
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
@@ -552,6 +559,27 @@ func (self *App) SeePassword(label string) string {
 	password := ""
 	page.Read("RevealedText", &password, int64(shown.Number("reveal.number")))
 	return password
+}
+
+// What the person saw in the key origin's own sheet for the category's one login, which ur.io's page never learns.
+type loginSeen struct {
+	Outcome string `json:"outcome"`
+	Shown   string `json:"shown"`
+	Secret  string `json:"secret"`
+	Copied  string `json:"copied"`
+}
+
+// ur.io: the person opens the login's sheet for purpose, show, rotate or end, and their passkey stands for the unlock.
+func (self *App) loginSheet(purpose string, label string) (seen *loginSeen) {
+	self.t.Helper()
+	self.awaitApprovalKey()
+	page := self.openCategory(label)
+	defer page.Close()
+	login := self.awaitLogin(page)
+	if err := json.Unmarshal(self.must(&request{Op: "login_sheet", Name: purpose, Args: []any{label, login.Text("key")}}), &seen); err != nil {
+		self.t.Fatal(err)
+	}
+	return seen
 }
 
 func (self *App) awaitLogin(page *View) Snapshot {

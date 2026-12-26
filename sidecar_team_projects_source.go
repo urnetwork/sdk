@@ -167,8 +167,10 @@ func (self *sidecarTeamProjectsCoreSource) read(ctx context.Context, pageId stri
 	if err != nil {
 		return nil, self.readError(err)
 	}
-	if len(own) == 1 && own[0] != nil {
-		reading.page = sidecarTeamProjectFactOf(own[0])
+	for _, project := range own {
+		if project != nil && project.RepoId == repoId {
+			reading.page = sidecarTeamProjectFactOf(project)
+		}
 	}
 	return reading, nil
 }

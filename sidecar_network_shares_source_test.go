@@ -236,7 +236,7 @@ func TestSidecarNetworkShareActsOverTheDaemon(t *testing.T) {
 		sidecar.BridgeShareRefusedOwn: SidecarNetworkShareLookOwn, sidecar.BridgeShareRefusedNoRoom: SidecarNetworkShareOutcomeNoRoom,
 		sidecar.BridgeShareRefusedTooLarge: SidecarNetworkShareOutcomeTooLarge, sidecar.BridgeShareRefusedPlan: SidecarNetworkShareOutcomePlan,
 		sidecar.BridgeShareRefusedStanding: SidecarNetworkShareOutcomeStanding, sidecar.BridgeShareRefusedNotAllowed: SidecarNetworkShareOutcomeNotAllowed,
-		sidecar.BridgeShareRefusedOffline: SidecarNetworkShareOutcomeOffline, "": "?", "of a later daemon": "?",
+		sidecar.BridgeShareRefusedOwnStorage: SidecarNetworkShareOutcomeOwnStorage, sidecar.BridgeShareRefusedOffline: SidecarNetworkShareOutcomeOffline, "": "?", "of a later daemon": "?",
 	} {
 		daemon.refused = &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "refused", Data: &sidecar.DaemonRpcErrorData{Reason: reason}}
 		connect.AssertEqual(t, testNetworkShareOutcome(daemon.end(t.Context(), key)), outcomeId)
@@ -264,6 +264,7 @@ func TestSidecarNetworkShareRefusals(t *testing.T) {
 		{fmt.Errorf("%w: %w", sidecar.ErrBridgeFileRefused, &sidecar.SidecarApiError{Route: "POST /acl/accept-invite", Status: 404}), SidecarNetworkShareOutcomeNoCode},
 		{fmt.Errorf("%w: %w", sidecar.ErrBridgeFileRefused, &sidecar.SidecarApiError{Status: 403}), SidecarNetworkShareOutcomePlan},
 		{fmt.Errorf("%w: %w", sidecar.ErrBridgeFileRefused, &sidecar.SidecarApiError{Status: 403, Code: "share_standing"}), SidecarNetworkShareOutcomeStanding},
+		{fmt.Errorf("%w: %w", sidecar.ErrBridgeFileRefused, sidecar.ErrBridgeShareOwnStorage), SidecarNetworkShareOutcomeOwnStorage},
 		{fmt.Errorf("%w: %w", sidecar.ErrBridgeFileRefused, &sidecar.SidecarApiError{Status: 503}), SidecarNetworkShareOutcomeOffline},
 		{errors.New("anything else"), "?"},
 	} {
@@ -283,12 +284,20 @@ func TestSidecarNetworkShareNamesAreTheCores(t *testing.T) {
 		SidecarNetworkShareStatePaused: string(sidecar.BridgeShareStatePaused), SidecarNetworkShareStateEnded: string(sidecar.BridgeShareStateEnded),
 		SidecarNetworkShareReasonNoRoom: sidecar.BridgeShareReasonNoRoom, SidecarNetworkShareReasonTooLarge: sidecar.BridgeShareReasonTooLarge,
 		SidecarNetworkShareReasonOwnPlan: string(sidecar.BridgeSharePauseOwnPlan), SidecarNetworkShareReasonOwnStanding: string(sidecar.BridgeSharePauseOwnStanding),
+		SidecarNetworkShareReasonOwnStorage:   string(sidecar.BridgeSharePauseOwnStorage),
 		SidecarNetworkShareReasonOtherNetwork: string(sidecar.BridgeSharePauseOtherNetwork), SidecarNetworkShareReasonRenewal: sidecar.BridgeShareReasonRenewal,
 		SidecarNetworkShareReasonTime: sidecar.BridgeShareReasonTime, SidecarNetworkShareReasonEndedThere: sidecar.BridgeShareReasonEndedThere,
 		SidecarNetworkShareReasonMakerLeft: sidecar.BridgeShareReasonMakerLeft, SidecarNetworkShareReasonAddressesChanged: sidecar.BridgeShareReasonAddressesChanged,
 		SidecarNetworkShareReasonTargetsGone: sidecar.BridgeShareReasonTargetsGone,
 	} {
 		connect.AssertEqual(t, name, core)
+	}
+	for blocked, blockedId := range map[string]string{
+		"": "", sidecar.BridgeSharesBlockedNotAdmin: SidecarNetworkSharesBlockedNotAdmin, sidecar.BridgeSharesBlockedDevice: SidecarNetworkSharesBlockedDevice,
+		sidecar.BridgeSharesBlockedPlan: SidecarNetworkSharesBlockedPlan, sidecar.BridgeSharesBlockedOwnStorage: SidecarNetworkSharesBlockedOwnStorage,
+		"of a later daemon": SidecarNetworkSharesBlockedDevice,
+	} {
+		connect.AssertEqual(t, sidecarNetworkSharesBlockedOf(blocked), blockedId)
 	}
 	lifetimes := []time.Duration{}
 	for _, lifetimeId := range sidecarNetworkShareLifetimeIds {

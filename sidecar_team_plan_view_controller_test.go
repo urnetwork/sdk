@@ -409,6 +409,8 @@ func TestSidecarTeamPlanSaysWhatBecomesOfPro(t *testing.T) {
 		// the way to end it, from the page
 		view.ManageRenewal("apple")
 		connect.AssertEqual(t, view.take(SidecarComputeHandoffOpenUrl).Url, accountDeletionAppStoreSubscriptionsUrl)
+		view.ManageRenewal("stripe")
+		connect.AssertEqual(t, view.take(SidecarComputeHandoffOpenUrl).Url, "https://pay.example/manage")
 		view.Close()
 
 		// in a store no UR Pro ends by itself, the same store's included: the Team is in
@@ -418,6 +420,9 @@ func TestSidecarTeamPlanSaysWhatBecomesOfPro(t *testing.T) {
 			view.answerStore(map[string]string{testTeamPlanMonthProduct: "9,99 €"})
 			testTeamPlanIs(t, testTeamPlanNotes(view.shown()),
 				"becomes_team 0", "transfer_stops 0", "pro_beside 0 stripe", "pro_beside 0 google", "pro_beside 0 apple")
+			// what a card pays for is managed on ur.io, as Account does it
+			view.ManageRenewal("stripe")
+			connect.AssertEqual(t, view.take(SidecarComputeHandoffOpenUrl).Url, SidecarComputeWebSubscriptionUrl)
 			view.Close()
 		}
 	})
