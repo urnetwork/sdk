@@ -296,9 +296,10 @@ const operations = {
     if (admission?.state === "admitted") return {state: "ready", network_start: "started", admission};
     return {state: admission?.state ?? "", reason: admission?.state === "unenrolled" ? "not_paired" : "", network_start: admission?.network_start ?? "", admission};
   },
-  open: async ({name, args = []}) => {
+  // on "site" for a page that has a controller in both programs: the site's sdk lists a Team's people, the Worker changes them
+  open: async ({on, name, args = []}) => {
     const controller = camel(name);
-    const site = controllers[controller] ? "" : account.controllerOf?.(name);
+    const site = controllers[controller] && on !== "site" ? "" : account.controllerOf?.(name);
     if (site) {
       const view = await account.open(site, args);
       accountViews.set(view, site);
