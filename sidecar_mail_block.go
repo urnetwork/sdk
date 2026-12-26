@@ -121,11 +121,12 @@ func (self *sidecarMailCoreBackend) blockRequest(ctx context.Context, request *s
 	return self.client.BlockRequest(ctx, request)
 }
 
-// A confirmed app operation checked against the daemon’s active harness callers.
+// A confirmed app operation checked against the daemon’s active harness callers. On a session of its own, as a send is,
+// since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) blockRequest(ctx context.Context, request *sidecar.MailBlockRequest) (*sidecar.MailBlockResult, error) {
 	var reply *sidecar.MailBlockResult
 	request.Network = self.network()
-	if err := self.remote.call(ctx, "mail.block", request, true, &reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, "mail.block", request, true, &reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "mail cleanup through its daemon")
 	}
 	return reply, nil

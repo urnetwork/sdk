@@ -400,14 +400,15 @@ func sidecarControlMailPasskeyClientOf(client sidecar.MailPasskeyClient) sidecar
 	}
 }
 
-// See sidecarMailPasskeyBackend: mail.vault.passkey.create, sent confirmed, the person's act in the app's UI.
+// See sidecarMailPasskeyBackend: mail.vault.passkey.create, sent confirmed, the person's act in the app's UI, on a session of
+// its own, as a send is, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) createPasskey(ctx context.Context, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
 	params := &sidecarControlMailPasskeyCreateParams{
 		Network: self.network(), EntryId: newId([16]byte(args.EntryId)), RpId: args.RpId, UserHandle: args.UserHandle,
 		UserName: args.UserName, sidecarControlMailPasskeyClientParams: sidecarControlMailPasskeyClientOf(args.Client), Replace: args.Replace,
 	}
 	reply := &sidecarControlMailPasskeyRegistrationReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodMailPasskeyCreate, params, true, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailPasskeyCreate, params, true, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "make a passkey through its daemon")
 	}
 	credentialId, err := sidecar.IdFromBytes(reply.CredentialId)

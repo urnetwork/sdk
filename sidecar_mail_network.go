@@ -85,12 +85,13 @@ func (self *sidecarMailCoreBackend) networkMailOff(ctx context.Context) (string,
 	return "off", nil
 }
 
-// Turn the network's mail off through the daemon's mail.disable. Only a reply that says it is off confirms the change.
+// Turn the network's mail off through the daemon's mail.disable, on a session of its own as mail.enable is. Only a reply that
+// says it is off confirms the change.
 func (self *sidecarMailRemoteBackend) networkMailOff(ctx context.Context) (string, error) {
 	var result *struct {
 		Enabled *bool `json:"enabled"`
 	}
-	if err := self.remote.call(ctx, "mail.disable", &sidecarControlMailParams{Network: self.network()}, true, &result); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, "mail.disable", &sidecarControlMailParams{Network: self.network()}, true, &result); err != nil {
 		return "", sidecarMailRemoteErr(err, "turn mail off through its daemon")
 	}
 	if result == nil || result.Enabled == nil || *result.Enabled {
