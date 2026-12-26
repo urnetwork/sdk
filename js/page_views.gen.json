@@ -6190,6 +6190,9 @@
       "hideReveal": {
         "params": []
       },
+      "loadMoreLogins": {
+        "params": []
+      },
       "loginNotes": {
         "params": [],
         "answers": true

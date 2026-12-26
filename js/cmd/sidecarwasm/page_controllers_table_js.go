@@ -2149,6 +2149,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideReveal":
 						controller.HideReveal()
+					case "loadMoreLogins":
+						controller.LoadMoreLogins()
 					case "loginNotes":
 						return controller.LoginNotes(), nil
 					case "newPassword":
