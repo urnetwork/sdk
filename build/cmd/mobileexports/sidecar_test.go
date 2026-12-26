@@ -154,6 +154,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarProgramScheduleViewController",
 	"SidecarProgramViewController",
 	"SidecarProgramsViewController",
+	"SidecarRemovedDeletionsViewController",
 	"SidecarReviewerViewController",
 	"SidecarRunDeadlineViewController",
 	"SidecarRunQuestionsViewController",

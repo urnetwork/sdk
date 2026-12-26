@@ -765,6 +765,14 @@
     "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
+  "removedDeletions": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "left_out": {
+      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
+      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
+      "keep": "the person answers in the app, where they can also delete it"
+    }
+  },
   "mailCleanup": {
     "unversioned": [
       "back",

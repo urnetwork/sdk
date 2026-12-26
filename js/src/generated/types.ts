@@ -1988,6 +1988,32 @@ export interface SidecarMailCleanupSnapshot {
   task: SidecarMailTask | null;
 }
 
+export interface SidecarRemovedDeletionsSnapshot {
+  version: number;
+  read: SidecarReadState | null;
+  rows: SidecarRemovedDeletion[] | null;
+  act_id: string;
+  act_key: string;
+  unlock_number: number;
+  notice_id: string;
+  notice_name: string;
+  notice_error_id: string;
+  login_count: number;
+  message_count: number;
+  login_left_count: number;
+  message_left_count: number;
+}
+
+export interface SidecarRemovedDeletion {
+  key: string;
+  device_name: string;
+  short_id: string;
+  login_count: number;
+  message_count: number;
+  login_names: string[] | null;
+  review: string;
+}
+
 export interface SidecarMailSize {
   tenths: number;
   fraction_digit_count: number;

@@ -14650,6 +14650,46 @@
       "form.error_id"
     ]
   },
+  "removedDeletions": {
+    "params": [],
+    "actions": {
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "rows",
+      "rows.key",
+      "rows.device_name",
+      "rows.short_id",
+      "rows.login_count",
+      "rows.message_count",
+      "rows.login_names",
+      "rows.review",
+      "act_id",
+      "act_key",
+      "unlock_number",
+      "notice_id",
+      "notice_name",
+      "notice_error_id",
+      "login_count",
+      "message_count",
+      "login_left_count",
+      "message_left_count"
+    ]
+  },
   "reviewer": {
     "params": [],
     "actions": {

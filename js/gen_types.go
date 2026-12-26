@@ -270,6 +270,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailInboxEditSnapshot{},
 		sdk.SidecarMailCleanupCard{},
 		sdk.SidecarMailCleanupSnapshot{},
+		sdk.SidecarRemovedDeletionsSnapshot{},
+		sdk.SidecarRemovedDeletion{},
 		sdk.SidecarMailSize{},
 		sdk.SidecarMailField{},
 		sdk.SidecarMailRecipient{},
