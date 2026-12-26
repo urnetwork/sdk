@@ -386,6 +386,59 @@ func TestSetupGoesAgainAfterAFailure(t *testing.T) {
 	}
 }
 
+// A setup that went well does not have the loop run at once: the component's status may still be the one from before its
+// keys, which would start a second setup, and that one a third. What it lacks, the pages of a Community network, goes
+// after the wait of what is undone.
+func TestSetupThatWentWellWakesNothingAtOnce(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNewClientGeneration}
+	channel := &testingForwardingChannel{keys: &bridge.ForwardingKeys{KeySetId: connect.NewId().Bytes()}}
+	local := testingSetupSidecar(t, core, channel)
+	forwarding := local.forwardingState()
+	local.startForwardingSetup()
+	select {
+	case <-forwarding.ended:
+	case <-forwarding.wake:
+		t.Fatal("the end of a setup that went well had the loop run at once")
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the setup did not end")
+	}
+	if channel.handOffCount() != 1 {
+		t.Fatalf("%d hand-offs reached the component", channel.handOffCount())
+	}
+	if !forwarding.undone() {
+		t.Error("nothing is left to the loop's next run, though the component has just taken its keys")
+	}
+}
+
+// A VPN device that hosts no component for the app's network, which answers for no keys.
+type testingComponentlessDevice struct {
+	*testingForwardingChannel
+}
+
+func (self *testingComponentlessDevice) forwardingKeys(networkId connect.Id) (*bridge.ForwardingKeys, error) {
+	return nil, errDeviceBridgeOff
+}
+
+// A device that hosts no component is asked for its keys at each witness alone: a repeat after the short wait of a
+// failure would ask it the same for as long as the app runs.
+func TestSetupOfADeviceWithNoComponentWaitsForTheNextWitness(t *testing.T) {
+	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNoneLive}
+	local := testingSetupSidecar(t, core, &testingForwardingChannel{})
+	forwarding := local.forwardingState()
+	forwarding.stateLock.Lock()
+	forwarding.device = &testingComponentlessDevice{testingForwardingChannel: &testingForwardingChannel{}}
+	forwarding.stateLock.Unlock()
+	local.startForwardingSetup()
+	select {
+	case <-forwarding.ended:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the setup did not end")
+	}
+	if len(core.setUpKeys) != 0 || forwarding.undone() {
+		t.Errorf("%d setups ran, and one goes again soon: %t", len(core.setUpKeys), forwarding.undone())
+	}
+}
+
 // A setup that panics is one that failed: the app goes on, and the setup goes again until the component has its keys.
 func TestSetupGoesAgainAfterAPanic(t *testing.T) {
 	core := &testingSetupCore{networkId: sidecar.NewId(), due: sidecar.ForwardingSetupNoneLive, witnessPin: &bridge.AuthPin{Version: 3},
