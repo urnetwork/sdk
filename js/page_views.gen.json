@@ -3001,6 +3001,8 @@
       "unsaved_id",
       "unsaved_session_count",
       "unread_session_count",
+      "unsaved_change_count",
+      "changes_unread",
       "can_erase"
     ]
   },
@@ -16160,6 +16162,8 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "sync.waits_id",
+      "unsaved_count",
       "moving",
       "moving.state_id",
       "moving.holder_name",
@@ -21084,6 +21088,84 @@
       "rows.in_use_day",
       "rows.stale_id",
       "no_match"
+    ]
+  },
+  "unsavedChanges": {
+    "params": [],
+    "actions": {
+      "discard": {
+        "params": [
+          {
+            "name": "change_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "saveCopy": {
+        "params": [
+          {
+            "name": "change_id",
+            "kind": "text"
+          },
+          {
+            "name": "directory",
+            "kind": "text"
+          }
+        ]
+      },
+      "tryAgain": {
+        "params": [
+          {
+            "name": "change_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "waiting_count",
+      "holder_name",
+      "waits_id",
+      "rows",
+      "rows.change_id",
+      "rows.kind_id",
+      "rows.name",
+      "rows.path",
+      "rows.removed",
+      "rows.byte_count",
+      "rows.written_at_millis",
+      "rows.by_agent",
+      "rows.reason_id",
+      "rows.can_save",
+      "rows.no_copy_id",
+      "rows.can_retry",
+      "rows.retry_beside",
+      "rows.may_arrive_twice",
+      "rows.act_id",
+      "rows.error_act_id",
+      "notice",
+      "notice.act_id",
+      "notice.saved_path",
+      "notice.written_file",
+      "notice.file_name",
+      "notice.beside",
+      "notice.beside_name",
+      "notice.waits"
     ]
   },
   "update": {

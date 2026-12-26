@@ -206,6 +206,11 @@ func (self *sidecarPageFiles) ofView() *sidecarPageViewFiles {
 	return &sidecarPageViewFiles{files: self}
 }
 
+// The largest file that can pass.
+func (self *sidecarPageViewFiles) byteMaxCount() int64 {
+	return self.files.settings.ByteMaxCount
+}
+
 // The picked file of name, which is this view's from then on. The view may read it
 // again.
 func (self *sidecarPageViewFiles) read(name string) (io.Reader, error) {

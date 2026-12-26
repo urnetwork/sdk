@@ -8,7 +8,12 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// None: a browser has no folder that a session works in.
+// The changes made here that the storage doesn't have. A browser has no folder that a session works in.
 func sidecarCoreUnsavedSessions(ctx context.Context, core *sidecar.Sidecar) (*sidecarUnsavedSessions, error) {
-	return &sidecarUnsavedSessions{}, nil
+	unsaved := &sidecarUnsavedSessions{}
+	changes, err := core.UnsavedChanges()
+	if unsaved.changesUnread = err != nil; err == nil {
+		unsaved.changeCount = len(changes) + max(0, core.StorageStatus().Queued)
+	}
+	return unsaved, nil
 }

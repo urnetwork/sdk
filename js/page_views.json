@@ -349,6 +349,9 @@
       "resumeExport": "an export of a browser's starts again"
     }
   },
+  "unsavedChanges": {
+    "unversioned": ["discard", "dismissNotice", "refresh", "saveCopy", "tryAgain"]
+  },
   "storageMove": {
     "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
     "left_out": {

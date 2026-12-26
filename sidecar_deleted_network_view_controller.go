@@ -100,10 +100,13 @@ type sidecarDeletedNetwork struct {
 	erase     sidecarDeletedNetworkErase
 }
 
-// The sessions whose work stands nowhere else, and those that couldn't be read.
+// The sessions whose work stands nowhere else, and those that couldn't be read. The
+// changes made here that the storage doesn't have, and whether they couldn't be counted.
 type sidecarUnsavedSessions struct {
-	sessionCount int
-	unreadCount  int
+	sessionCount  int
+	unreadCount   int
+	changeCount   int
+	changesUnread bool
 }
 
 // Where the deleted networks come from. Safe for concurrent use.
@@ -140,6 +143,10 @@ type SidecarDeletedNetworkSnapshot struct {
 	UnsavedId           string `json:"unsaved_id"`
 	UnsavedSessionCount int    `json:"unsaved_session_count"`
 	UnreadSessionCount  int    `json:"unread_session_count"`
+	// the changes made on this device that the storage doesn't have, which go with it;
+	// ChangesUnread: they couldn't be counted
+	UnsavedChangeCount int  `json:"unsaved_change_count"`
+	ChangesUnread      bool `json:"changes_unread"`
 	// the button works
 	CanErase bool `json:"can_erase"`
 }
@@ -189,6 +196,7 @@ func (self *SidecarDeletedNetworkViewController) GetSnapshot() *SidecarDeletedNe
 	return &SidecarDeletedNetworkSnapshot{
 		Version: version, StateId: state.stateId, KindId: state.network.kindId, Key: state.network.id, NetworkId: state.network.networkId, NetworkName: state.network.name,
 		UnsavedId: state.unsavedId, UnsavedSessionCount: state.unsaved.sessionCount, UnreadSessionCount: state.unsaved.unreadCount,
+		UnsavedChangeCount: state.unsaved.changeCount, ChangesUnread: state.unsaved.changesUnread,
 		CanErase: state.canErase(),
 	}
 }

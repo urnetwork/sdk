@@ -48,7 +48,8 @@ type SidecarEvent struct {
 	RepoId *Id `json:"repo_id,omitempty"`
 	// Index alarms, history_drop and the evs kinds.
 	RefId *Id `json:"ref_id,omitempty"`
-	// Index alarms: the path; history_drop: its first listed path; evs_conflict: the local conflict ref; evs_alarm:
+	// Index alarms: the path; history_drop: its first listed path; evs_conflict: the local conflict ref,
+	// or the file whose change wasn't saved (SidecarUnsavedChangesViewController); evs_alarm:
 	// the path, where one is named. Local to this device: never log it (I-13).
 	Path string `json:"path,omitempty"`
 	// history_drop.

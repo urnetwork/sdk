@@ -80,6 +80,9 @@ type SidecarStorageSnapshot struct {
 	Part *SidecarStoragePart `json:"part"`
 	// nil while nothing waits, and while Moving says more
 	Sync *SidecarStorageSync `json:"sync"`
+	// the changes made on this device that the storage didn't take: "3 changes weren't saved" opens
+	// SidecarUnsavedChangesViewController's page. 0 shows nothing
+	UnsavedCount int64 `json:"unsaved_count"`
 	// nil while this device's storage doesn't move
 	Moving *SidecarStorageMoving `json:"moving"`
 	// what is stored with our servers, and what the plan includes of it without credit,
@@ -434,6 +437,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 	}
 	if status := reading.status; status != nil {
 		snapshot.WhereNotKnown = status.Mode == ""
+		snapshot.UnsavedCount = max(0, int64(status.UnsavedCount))
 		snapshot.JoinedAfterStartOver = reading.joined && snapshot.Where != nil && snapshot.Where.HolderName != "" && !snapshot.Where.HolderThis
 		snapshot.KeysMissing = status.BackupRecovery
 		snapshot.PairedCount = int64(status.PairedCount)

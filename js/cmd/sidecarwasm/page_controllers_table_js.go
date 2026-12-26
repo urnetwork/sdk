@@ -181,6 +181,8 @@ func (self pageControllerListener) ThreadChanged() { self() }
 
 func (self pageControllerListener) TuningViewChanged() { self() }
 
+func (self pageControllerListener) UnsavedChangesChanged() { self() }
+
 func (self pageControllerListener) UpdateChanged() { self() }
 
 func (self pageControllerListener) WaitingChanged() { self() }
@@ -5460,6 +5462,43 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevice(args.text("device_key"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"unsavedChanges": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"discard":       {{"change_id", pageControllerArgText}},
+			"dismissNotice": nil,
+			"refresh":       nil,
+			"saveCopy":      {{"change_id", pageControllerArgText}, {"directory", pageControllerArgText}},
+			"tryAgain":      {{"change_id", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenUnsavedChangesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "discard":
+						controller.Discard(args.text("change_id"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "refresh":
+						controller.Refresh()
+					case "saveCopy":
+						controller.SaveCopy(args.text("change_id"), args.text("directory"))
+					case "tryAgain":
+						controller.TryAgain(args.text("change_id"))
 					}
 					return nil, nil
 				},

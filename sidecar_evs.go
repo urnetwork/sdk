@@ -108,6 +108,9 @@ const (
 	// holder's config device name, which the app shows as "on <holder>, offline", reading again once a storage event
 	// says it is back.
 	sidecarEvsCodeHolderOffline = "EVS_HOLDER_OFFLINE"
+	// A write made while the store's holder is away or full, for which this device has no more room beside the changes
+	// that wait and those that weren't saved (sidecar's owner decision 1458). Nothing of it is kept.
+	sidecarEvsCodeQueueFull = sidecar.EvsQueueFullCode
 	// The repo's prefix write rules hold the path (DESIGN-DETAILS 16.2.7, 16.2.5, 8.2.8; §18.5's {path, detail}): the
 	// message carries the detail, one of refused, pending, update, depth, unavailable, base and tag, and the result's
 	// Value the path the rules hold, the first file outside the device's prefixes for base and tag, empty where there
@@ -116,7 +119,8 @@ const (
 )
 
 // Write's Value for a push the write queue holds while the store's holder is away (D-SDK-37; §18.5's Write), a format
-// value apps read; it lands once the holder is back, a newer version there answering PATH_CONFLICT as evs_conflict.
+// value apps read; it lands once the holder is back. Where a newer version is there, or the store refuses it for good, it
+// stays on this device until the person decides (SidecarUnsavedChangesViewController), and evs_conflict says so.
 const sidecarEvsValueQueued = "queued"
 
 // The kinds CreateRepo takes, as §11.12 names them: the ones an app makes for a person. Owner-bound kinds and the
@@ -517,6 +521,8 @@ func sidecarEvsCodeOf(err error) string {
 		return code
 	}
 	switch {
+	case errors.Is(err, sidecar.ErrEvsQueueFull):
+		return sidecarEvsCodeQueueFull
 	case errors.Is(err, sidecar.ErrEvsGitRef):
 		return sidecarEvsCodeGitRef
 	case errors.Is(err, sidecar.ErrEvsErased):

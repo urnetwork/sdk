@@ -31,6 +31,11 @@ type SidecarStorageStatus struct {
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
+	// why the queued changes wait, a SidecarStorageWaits* value
+	QueueWaitsId string `json:"queue_waits_id,omitempty"`
+	// the changes made here that the storage didn't take, which stay on this device until the person decides
+	// (SidecarUnsavedChangesViewController)
+	UnsavedCount       int32  `json:"unsaved_count,omitempty"`
 	HolderReachable    bool   `json:"holder_reachable,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
 	MigrationByteCount int64  `json:"migration_byte_count,omitempty"`
@@ -79,6 +84,8 @@ type sidecarControlEventStorage struct {
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	QueueWaits      string `json:"queue_waits,omitempty"`
+	Unsaved         int    `json:"unsaved,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
 	Migrations      int    `json:"migrations,omitempty"`
@@ -122,6 +129,8 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		QueueWaitsId:       self.QueueWaits,
+		UnsavedCount:       int32(min(max(self.Unsaved, 0), math.MaxInt32)),
 		HolderReachable:    self.HolderReachable,
 		MigrationPending:   self.MigrationBytes > 0,
 		MigrationByteCount: self.MigrationBytes,

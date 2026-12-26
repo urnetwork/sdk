@@ -323,6 +323,7 @@ func testFullCoreEvent(t *testing.T, kind sidecar.SidecarEventKind, generation i
 					Migrations: 108, Migration: "running", Paired: 109, PairingPending: true,
 					Switching: true, SwitchingWaits: true, FinishingWrites: true,
 					HostedBytes: 110, IncludedBytes: 111, CanMoveToHosted: true, MoveVersion: 112,
+					QueueWaits: sidecar.EvsQueueWaitsFull, Unsaved: 113,
 				}))
 			case reflect.TypeFor[*sidecar.SidecarErasure]():
 				field.Set(reflect.ValueOf(&sidecar.SidecarErasure{
