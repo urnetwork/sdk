@@ -273,6 +273,9 @@ var sdkNames = []string{
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
 	"SidecarComputeGuestNo", "SidecarTeamPlanViewController", "StringList",
+	// the end of a Team, and the API keys (account.go names each app's file)
+	"CreateApiKeyArgs", "CreateApiKeyResult", "DeleteApiKeyArgs", "DeleteApiKeyResult", "Id", "ListApiKeysResult",
+	"SidecarTeamDeletedListener", "SidecarTeamLeftListener",
 	// the beta's card, and what the shell is told of it
 	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
 	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",

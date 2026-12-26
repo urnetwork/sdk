@@ -214,6 +214,9 @@ type SidecarTeamSnapshot struct {
 	ShowJoin bool `json:"show_join"`
 	// "Plan it with us"
 	ShowServices bool `json:"show_services"`
+	// Leave the Team, which has a sheet of its own (OpenTeamLeaveViewController)
+	ShowLeave     bool   `json:"show_leave"`
+	LeaveReasonId string `json:"leave_reason_id"`
 	// Delete Team
 	ShowDelete     bool                 `json:"show_delete"`
 	DeleteReasonId string               `json:"delete_reason_id"`
@@ -689,10 +692,15 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 		// the page behind it has other ways, and says so of the invite
 		snapshot.AddReasonId = ""
 	}
+	// every member may, whatever the role and whether or not it is verified here
+	snapshot.ShowLeave = true
+	if standing.offline {
+		snapshot.LeaveReasonId = SidecarTeamNotOffline
+	}
 	snapshot.ShowDelete = standing.sees(sidecarTeamActDelete)
 	snapshot.DeleteReasonId = standing.not(sidecarTeamActDelete)
 	if self.deletion != nil && (self.deletion.step == SidecarTeamStepSending || self.deletion.step == SidecarTeamStepDone) {
-		snapshot.DeleteReasonId = SidecarTeamNotBusy
+		snapshot.DeleteReasonId, snapshot.LeaveReasonId = SidecarTeamNotBusy, SidecarTeamNotBusy
 	}
 
 	// the card counts them and opens them, so the row is left out beside it

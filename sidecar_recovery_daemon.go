@@ -41,7 +41,8 @@ var errSidecarRecoveryAnchorReply = errors.New("the daemon's answer names no gen
 // The core's errors that a daemon's refusal of a recovery call can carry.
 var sidecarRecoveryDaemonErrs = []error{
 	sidecar.ErrSidecarOtherMember,
-	sidecar.ErrRecoveryBindingGated, sidecar.ErrRecoveryBindingNotReady, sidecar.ErrRecoveryBindingNotEligible, sidecar.ErrRecoveryKeys,
+	sidecar.ErrRecoveryBindingGated, sidecar.ErrRecoveryBindingNotReady, sidecar.ErrRecoveryBindingNotEligible, sidecar.ErrRecoveryBindingRolesOff,
+	sidecar.ErrRecoveryKeys,
 	sidecar.ErrRecoveryCodeWords, sidecar.ErrRecoveryCodeChecksum,
 	sidecar.ErrSidecarRecoveryUnbound, sidecar.ErrSidecarRecoveryOtherCode, sidecar.ErrSidecarRecoveryAdmitted, sidecar.ErrSidecarRecoveryUnavailable,
 	sidecar.ErrSidecarRecoveryRefused, sidecar.ErrSidecarRecoveryStopped, sidecar.ErrSidecarRevoked, sidecar.ErrSidecarPassLimited,

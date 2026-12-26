@@ -91,6 +91,7 @@ type app struct {
 	followLock sync.Mutex
 	asks       map[int64]chan bool
 	lastAskId  int64
+	ended      teamEnd
 }
 
 func main() {
@@ -114,7 +115,7 @@ func main() {
 		}
 		start = testing
 	}
-	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan bool{}}
+	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan bool{}, ended: make(teamEnd, 1)}
 	if err := app.open(); err != nil {
 		fmt.Fprintln(os.Stderr, "start:", err)
 		os.Exit(2)
@@ -263,6 +264,14 @@ func (self *app) do(request *Request) (any, error) {
 		return self.isTaken(request.Args)
 	case "delete_account":
 		return self.deleteAccount()
+	case "team_ended":
+		return self.ended.take()
+	case "create_api_key":
+		return self.createApiKey(request.Args)
+	case "api_keys":
+		return self.apiKeys()
+	case "delete_api_key":
+		return self.deleteApiKey(request.Args)
 	case "beta":
 		return self.beta(request.Name)
 	case "leave":
@@ -434,6 +443,8 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 		case wants == reflect.TypeFor[sdk.SidecarMailFileCallback]():
 			saved = make(fileCallback, 1)
 			in = append(in, reflect.ValueOf(saved))
+		case wants == reflect.TypeFor[sdk.SidecarTeamLeftListener](), wants == reflect.TypeFor[sdk.SidecarTeamDeletedListener]():
+			in = append(in, reflect.ValueOf(self.ended))
 		case device != nil && wants.Kind() != reflect.String && reflect.TypeOf(device).AssignableTo(wants):
 			in = append(in, reflect.ValueOf(device))
 		default:

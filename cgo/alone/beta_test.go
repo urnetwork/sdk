@@ -28,20 +28,13 @@ func (self *App) beta(act string) {
 		self.must(&request{Op: "beta", Name: act})
 		return
 	}
-	credential := ""
-	if self.ur != nil {
-		credential = self.ur.credential
-	}
-	if credential == "" {
-		credential = self.siteSignIn()
-	}
 	answer := struct {
 		Error *struct {
 			Code string `json:"code"`
 		} `json:"error"`
 	}{}
 	path := map[string]string{"ask": "/early-access/request", "leave": "/early-access/leave"}[act]
-	if self.site(path, credential, map[string]any{"program": "sidecar"}, &answer); answer.Error != nil {
+	if self.site(path, self.siteSignIn(), map[string]any{"program": "sidecar"}, &answer); answer.Error != nil {
 		self.t.Fatalf("our site doesn't %s for %s: %s", act, self.Name, answer.Error.Code)
 	}
 }
