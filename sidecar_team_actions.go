@@ -51,6 +51,8 @@
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
 //	                          Owner's; the state names the IdP from here on in this session, never its secret
+//	SetIdpSecret(json), RemoveIdp(json), SetSsoRequired(json), ReadmitMembers(json)
+//	                          the changes of a connected IdP (sidecar_team_idp_changes.go)
 //	SetScimToken(json)        {"remove"}: POST /network/scim-token (TM8), a new SCIM bearer shown once with the URL the
 //	                          IdP calls, or SCIM turned off; the Owner's
 //	ScimChanges(json)         {"after"}: a page of the team's queued SCIM changes after that change_id

@@ -248,16 +248,23 @@ func sidecarTeamSignInFactsOf(state *sidecarTeamState) sidecarTeamSignInFacts {
 		if idp.SsoRequired != nil {
 			facts.requiredKnown, facts.required = true, *idp.SsoRequired
 		}
-		facts.more = idp.More
+		facts.more, facts.accessDays = idp.More, idp.AccessDays
 		if idp.Providers != nil {
 			for _, provider := range *idp.Providers {
 				if provider != nil && provider.IdpId != nil {
 					facts.providers = append(facts.providers, SidecarTeamProviderRow{
 						Id: provider.IdpId.String(), Issuer: provider.Issuer, ClientId: provider.ClientId, AuthId: provider.ClientAuth,
+						Used: provider.Used, CanRenew: provider.ClientAuth == SidecarTeamAuthClientSecret,
 					})
 				}
 			}
 		}
+	}
+	facts.moreLate = state.LateMembersMore
+	for _, late := range state.LateMembers {
+		facts.late = append(facts.late, SidecarTeamLatePerson{
+			MemberId: late.MemberId.String(), Email: late.Email, RoleId: late.Role, EndMillis: late.EndMillis,
+		})
 	}
 	if scim := state.Scim; scim != nil && scim.Enabled != nil {
 		facts.syncKnown, facts.syncOn, facts.syncUrl = true, *scim.Enabled, scim.Url
@@ -683,6 +690,51 @@ func (self *sidecarTeamCoreSource) connectProvider(ctx context.Context, asked *s
 		ClientAuth   string `json:"client_auth"`
 		ClientSecret string `json:"client_secret,omitempty"`
 	}{Issuer: asked.issuer, ClientId: asked.clientId, ClientAuth: asked.auth, ClientSecret: asked.secret.text()}, &sidecarTeamIdpAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) renewSecret(ctx context.Context, providerId string, secret *sidecarTeamSecret) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	return sidecarTeamWriteError(self.call(self.team.SetIdpSecret, &struct {
+		IdpId        string `json:"idp_id"`
+		ClientSecret string `json:"client_secret"`
+	}{IdpId: providerId, ClientSecret: secret.text()}, &sidecarTeamIdpChangeAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	return sidecarTeamWriteError(self.call(self.team.RemoveIdp, &struct {
+		IdpId string `json:"idp_id"`
+	}{IdpId: providerId}, &sidecarTeamIdpChangeAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) setRequired(ctx context.Context, required bool) error {
+	if err := self.bound(); err != nil {
+		return err
+	}
+	return sidecarTeamWriteError(self.call(self.team.SetSsoRequired, &struct {
+		Required bool `json:"required"`
+	}{Required: required}, &sidecarTeamIdpChangeAnswer{}))
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) readmit(ctx context.Context, memberIds []string) (int, error) {
+	if err := self.bound(); err != nil {
+		return 0, err
+	}
+	answer := &sidecarTeamIdpChangeAnswer{}
+	if err := self.call(self.team.ReadmitMembers, &struct {
+		MemberIds []string `json:"member_ids"`
+	}{MemberIds: memberIds}, answer); err != nil {
+		return 0, sidecarTeamWriteError(err)
+	}
+	return len(answer.MemberIds), nil
 }
 
 // A new bearer of the sync, or none.

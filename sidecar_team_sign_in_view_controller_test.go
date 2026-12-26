@@ -9,6 +9,7 @@ package sdk
 import (
 	"context"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,6 +21,9 @@ type testTeamSignInSource struct {
 	token      []byte
 	synced     []string
 	syncErr    error
+	// each change of the sign-in sent
+	changes   []string
+	changeErr error
 }
 
 func newTestTeamSignInSource() *testTeamSignInSource {
@@ -49,6 +53,29 @@ func (self *testTeamSignInSource) newSyncToken(ctx context.Context) (*sidecarTea
 		return nil, "", self.syncErr
 	}
 	return newSidecarTeamSecret(self.token), "https://api.example/scim", nil
+}
+
+func (self *testTeamSignInSource) changed(change string) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.changes = append(self.changes, change)
+	return self.changeErr
+}
+
+func (self *testTeamSignInSource) renewSecret(ctx context.Context, providerId string, secret *sidecarTeamSecret) error {
+	return self.changed("renew " + providerId + " " + secret.text())
+}
+
+func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) error {
+	return self.changed("remove " + providerId)
+}
+
+func (self *testTeamSignInSource) setRequired(ctx context.Context, required bool) error {
+	return self.changed("required " + strconv.FormatBool(required))
+}
+
+func (self *testTeamSignInSource) readmit(ctx context.Context, memberIds []string) (int, error) {
+	return len(memberIds), self.changed("readmit " + strings.Join(memberIds, " "))
 }
 
 func (self *testTeamSignInSource) turnSyncOff(ctx context.Context) error {

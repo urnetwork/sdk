@@ -1091,6 +1091,34 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamIdpCreate(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamIdpSecret", "POST /network/idp-secret", "/network/idp-secret", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpSecret(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpRemove", "POST /network/idp-remove", "/network/idp-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpRemove(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSsoRequired", "POST /network/sso-required", "/network/sso-required", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSsoRequired(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamMemberReadmit", "POST /network/member-readmit", "/network/member-readmit", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamMemberReadmit(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSsoDiscover", "POST /auth/sso-discover", "/auth/sso-discover", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSsoDiscover(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamSsoSignIn", "POST /auth/sso-sign-in", "/auth/sso-sign-in", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamSsoSignIn(ctx, []byte("{}"), "")
+			return err
+		}},
+		{"teamRepairCall", "POST /auth/team-repair", "/auth/team-repair", sendsNone, func(ctx context.Context, api *Api) error {
+			_, err := api.teamRepairCall(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamScimToken", "POST /network/scim-token", "/network/scim-token", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamScimToken(ctx, []byte("{}"))
 			return err

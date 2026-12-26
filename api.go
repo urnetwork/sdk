@@ -33,6 +33,9 @@ type Api struct {
 
 	clientStrategy *connect.ClientStrategy
 
+	// what the last refused sign-in gave (api_team_sign_in.go); guarded by mutex
+	teamRepair *TeamRepair
+
 	apiUrl string
 	// the host of the links that open the apps, "" for an Api of no network
 	// space. Set once, before the Api is shared
@@ -725,7 +728,8 @@ type AuthLoginResult struct {
 type AuthLoginResultError struct {
 	SuggestedUserAuth string `json:"suggested_user_auth,omitempty"`
 	// WalletAuthErrorCodeSignatureMismatch (with `ResultErrors`),
-	// SessionErrorCodeLimitReached (api_session_limit.go), else ""
+	// SessionErrorCodeLimitReached (api_session_limit.go),
+	// TeamSsoRequiredErrorCode (api_team_sign_in.go), else ""
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
 }
@@ -757,7 +761,7 @@ func (self *Api) AuthLogin(authLogin *AuthLoginArgs, callback AuthLoginCallback)
 			self.ctx,
 			// the key sits under the refusal reader, so it sees the
 			// transport's own outcome
-			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login", self.apiUrl),
 			authLogin,
 			self.GetByJwt(),
@@ -878,7 +882,7 @@ func (self *Api) AuthLoginWithPassword(authLoginWithPassword *AuthLoginWithPassw
 	runAsyncApiRequest[*AuthLoginWithPasswordResult](callback, func(callback connect.ApiCallback[*AuthLoginWithPasswordResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+			self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 			fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 			authLoginWithPassword,
 			self.GetByJwt(),
@@ -896,7 +900,7 @@ func (self *Api) AuthLoginWithPasswordSyncWithContext(ctx context.Context, args 
 	args = self.authLoginWithPasswordArgsWithMailLocale(args)
 	return connect.HttpPostWithRawFunction(
 		ctx,
-		sessionLimitRefusalHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
+		self.ownSignInHttpPostRaw(connect.NewIdempotentOperation(self.idempotentOperationSettings).HttpPostRaw(self.getHttpPostRaw())),
 		fmt.Sprintf("%s/auth/login-with-password", self.apiUrl),
 		args,
 		self.GetByJwt(),
@@ -933,7 +937,7 @@ func (self *Api) AuthVerify(authVerify *AuthVerifyArgs, callback AuthVerifyCallb
 	runAsyncApiRequest[*AuthVerifyResult](callback, func(callback connect.ApiCallback[*AuthVerifyResult]) {
 		connect.HttpPostWithRawFunction(
 			self.ctx,
-			sessionLimitRefusalHttpPostRaw(self.getHttpPostRaw()),
+			self.ownSignInHttpPostRaw(self.getHttpPostRaw()),
 			fmt.Sprintf("%s/auth/verify", self.apiUrl),
 			authVerify,
 			self.GetByJwt(),
