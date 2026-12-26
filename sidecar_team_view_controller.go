@@ -202,7 +202,11 @@ type SidecarTeamSnapshot struct {
 
 	// what waits for the person, the most urgent first
 	Attention *SidecarTeamAttentionList `json:"attention"`
-	Sections  *SidecarTeamSectionList   `json:"sections"`
+	// a SidecarTeamAdmins* value for whoever may remove people, "" for a Team that
+	// can lose an admin. With one_left the removals' card says why to sign now;
+	// short is said by itself, whether or not a removal is listed
+	AdminsStandingId string                  `json:"admins_standing_id"`
+	Sections         *SidecarTeamSectionList `json:"sections"`
 
 	// what the row SidecarTeamRowCharges shows, nil where there is none
 	Charges *SidecarTeamCharges `json:"charges"`
@@ -742,6 +746,9 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 	}
 	if 0 < len(facts.owedMemberIds) && standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionRemovals, Count: int64(len(facts.owedMemberIds))})
+	}
+	if standing.sees(sidecarTeamActRemovePeople) {
+		snapshot.AdminsStandingId = facts.adminsStanding
 	}
 	if 0 < self.changesCount && standing.sees(sidecarTeamActRemovePeople) {
 		snapshot.Attention.Add(&SidecarTeamAttention{Id: SidecarTeamAttentionChanges, Count: self.changesCount})

@@ -74,6 +74,10 @@ type sidecarTeamError struct {
 	retryAfterMillis int64
 	// a SidecarPresenceKey* value, for SidecarTeamErrorPresence
 	presenceId string
+	// a removal that waits: the access can be ended now, and whose removals come
+	// first
+	canSuspend        bool
+	unsignedMemberIds []string
 }
 
 // Why the person's unlock did not work, "" for another refusal.
@@ -259,6 +263,8 @@ type sidecarTeamFacts struct {
 	seatsUsed        int64
 	// the members the server removed whose removal no device has signed
 	owedMemberIds []string
+	// a SidecarTeamAdmins* value, "" for a Team that can lose an admin
+	adminsStanding string
 	// why a part is not known, by its name
 	unread map[string]*sidecarTeamError
 }
@@ -285,6 +291,7 @@ func (self *sidecarTeamFacts) keeping(last *sidecarTeamFacts) *sidecarTeamFacts 
 		kept.people = last.people
 		kept.peopleStamp = last.peopleStamp
 		kept.owedMemberIds = last.owedMemberIds
+		kept.adminsStanding = last.adminsStanding
 	}
 	if keeps(sidecarTeamViewDevices) {
 		kept.devices = last.devices
