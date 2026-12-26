@@ -83,6 +83,51 @@ var appStarts = []*appStart{
 		// the folder of a packaged app's helpers, none in a build tree
 		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
 	},
+	{
+		name: "android's space", path: "android/app/app/src/main/java/com/bringyour/network/ui/login/NetworkServerSelector.kt",
+		from: "managerLocal.updateNetworkSpace(key) { values ->", to: "\n                }\n",
+		setting: regexp.MustCompile(`(?m)^\s+values\.(\w+) = (.*)$`),
+		settings: map[string]string{
+			"envSecret": "BuildConfig.BRINGYOUR_BUNDLE_ENV_SECRET", "bundled": "isOfficial && !hasExplicitUrls",
+			"netExposeServerIps":       "BuildConfig.BRINGYOUR_BUNDLE_NET_EXPOSE_SERVER_IPS",
+			"netExposeServerHostNames": "BuildConfig.BRINGYOUR_BUNDLE_NET_EXPOSE_SERVER_HOST_NAMES",
+			"linkHostName":             "if (isOfficial) {", "migrationHostName": "if (isOfficial) {",
+			"store": "BuildConfig.BRINGYOUR_BUNDLE_STORE", "wallet": "BuildConfig.BRINGYOUR_BUNDLE_WALLET",
+			"ssoGoogle": "BuildConfig.BRINGYOUR_BUNDLE_SSO_GOOGLE", "apiUrl": "normalizedApiUrl", "platformUrl": "normalizedConnectUrl",
+		},
+	},
+	{
+		name: "ios' and mac's space", path: "apple/app/network/Shared/ViewModels/DeviceManager.swift",
+		from: "let updated = networkSpaceManager.updateNetworkSpace(key", to: "guard let updated else {",
+		setting: regexp.MustCompile(`(?m)^\s+values\.(\w+) = (.*)$`),
+		settings: map[string]string{
+			"envSecret": "NetworkConfig.envSecret", "bundled": "isOfficial && !hasExplicitUrls",
+			"netExposeServerIps": "NetworkConfig.netExposeServerIps", "netExposeServerHostNames": "NetworkConfig.netExposeServerHostNames",
+			"linkHostName": "isOfficial ? NetworkConfig.officialLinkHostName : hostName", "migrationHostName": `""`,
+			"store": "NetworkConfig.store", "wallet": "NetworkConfig.wallet", "ssoGoogle": "NetworkConfig.ssoGoogle",
+			"apiUrl": "apiUrl", "platformUrl": "connectUrl",
+		},
+	},
+	{
+		name: "windows' space", path: "windows/app/src/Common/NetworkSpaceStartup.h",
+		from: "Values ServerSpaceValuesOver(", to: "return values;",
+		setting: regexp.MustCompile(`(?m)^\s+values\.(\w+) = (.*);$`),
+		settings: map[string]string{
+			"bundled": "official && !explicitUrls", "net_expose_server_ips": "true", "net_expose_server_host_names": "true",
+			"link_host_name": "official ? std::string(kOfficialLinkHostName) : hostName", "session_only_network_credential": "true",
+			"store": `""`, "wallet": `"circle"`, "sso_google": "true", "env_secret": `""`, "api_url": "apiUrl", "platform_url": "connectUrl",
+		},
+	},
+	{
+		name: "linux's space", path: "linux/app/src/NetworkSpaceBootstrap.hpp",
+		from: "inline Values UrNetworkSpaceValuesOver(", to: "return values;",
+		setting: regexp.MustCompile(`(?m)^\s+values\.(\w+) = (.*);$`),
+		settings: map[string]string{
+			"bundled": "official", "net_expose_server_ips": "true", "net_expose_server_host_names": "true",
+			"link_host_name": "official ? std::string(kUrLinkHostName) : hostName", "migration_host_name": "std::string()",
+			"wallet": `"circle"`, "sso_google": "false", "session_only_network_credential": "true",
+		},
+	},
 }
 
 func TestEveryStartIsTheAppsOwn(t *testing.T) {
@@ -139,6 +184,8 @@ func TestEveryStartIsTheAppsOwn(t *testing.T) {
 // Every name of the sdk's that app/ uses. One more is a decision: does the app itself use it so?
 var sdkNames = []string{
 	// the space, the sign-up and the device
+	"LocalStateSealKey", "LocalStateSealKeyAbsent", "LocalStateSealKeyFailed", "LocalStateSealKeyPresent", "LocalStateSealerFailed",
+	"LocalStateSealerOk", "NewNetworkSpaceManagerWithLocalStateSealer",
 	"Api", "AuthLoginArgs", "AuthLoginResult", "AuthLoginWithPasswordArgs", "AuthLoginWithPasswordResult", "AuthNetworkClientArgs",
 	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
