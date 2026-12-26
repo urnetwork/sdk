@@ -44,6 +44,7 @@ type testComputeApiService struct {
 	answers   map[string]string
 	refusals  map[string]int
 	requests  []string
+	uris      []string
 	byJwts    map[string]bool
 }
 
@@ -61,6 +62,7 @@ func (self *testComputeApiService) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.requests = append(self.requests, strings.TrimSpace(route+" "+body.String()))
+	self.uris = append(self.uris, r.URL.RequestURI())
 	self.byJwts[r.Header.Get("Authorization")] = true
 	answer, ok := self.answers[route]
 	status := self.refusals[route]

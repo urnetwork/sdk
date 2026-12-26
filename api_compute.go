@@ -309,14 +309,32 @@ func (self *Api) ComputeAcceptTermsSync(args *ComputeApiArgs) (*ComputeApiResult
 	return self.ComputeAcceptTermsSyncWithContext(self.ctx, args)
 }
 
+// The credential of the person who is signed in: the network's, which an app keeps beside its device's client token, else
+// the one there is. The compute routes take a client token only from a device that Sidecar was set up on, and the pages
+// that ask with this one show without.
+func (self *Api) computePersonJwt() string {
+	if byJwt := self.networkCredential(); byJwt != "" {
+		return byJwt
+	}
+	return self.GetByJwt()
+}
+
 // One GET of a compute route, with the client's jwt.
 func (self *Api) computeApiGet(ctx context.Context, requestUrl string) (*ComputeApiResult, error) {
-	body, err := self.getHttpGetRaw()(ctx, requestUrl, self.GetByJwt())
+	return self.computeApiGetAs(ctx, requestUrl, self.GetByJwt())
+}
+
+func (self *Api) computeApiGetAs(ctx context.Context, requestUrl string, byJwt string) (*ComputeApiResult, error) {
+	body, err := self.getHttpGetRaw()(ctx, requestUrl, byJwt)
 	return computeApiResultOf(body, err)
 }
 
 // One POST of a compute route, args's JSON object as its body, with the client's jwt.
 func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *ComputeApiArgs) (*ComputeApiResult, error) {
+	return self.computeApiPostAs(ctx, requestUrl, args, self.GetByJwt())
+}
+
+func (self *Api) computeApiPostAs(ctx context.Context, requestUrl string, args *ComputeApiArgs, byJwt string) (*ComputeApiResult, error) {
 	requestBody := []byte("{}")
 	if args != nil && args.Json != "" {
 		requestBody = bytes.TrimSpace([]byte(args.Json))
@@ -324,7 +342,7 @@ func (self *Api) computeApiPost(ctx context.Context, requestUrl string, args *Co
 			return nil, ErrComputeApiArgs
 		}
 	}
-	body, err := self.getHttpPostRaw()(ctx, requestUrl, requestBody, self.GetByJwt())
+	body, err := self.getHttpPostRaw()(ctx, requestUrl, requestBody, byJwt)
 	return computeApiResultOf(body, err)
 }
 
