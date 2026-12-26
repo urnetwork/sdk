@@ -303,3 +303,49 @@ func TestPageOverlayLinkIsOneDevices(t *testing.T) {
 	opened.Close()
 	opened.Close()
 }
+
+// connect's log, which tells of the panic of an opening that connect.HandleError ended.
+type testOpeningPanicLog struct {
+	connect.Logger
+	told chan struct{}
+}
+
+func (self *testOpeningPanicLog) Warningf(format string, args ...any) {
+	if strings.Contains(fmt.Sprintf(format, args...), "openReplica") {
+		select {
+		case self.told <- struct{}{}:
+		default:
+		}
+	}
+	self.Logger.Warningf(format, args...)
+}
+
+// A panic while the network's member replica opens ends that opening alone: the part stands until its close. Unguarded,
+// it ended the page Worker's whole program, which nothing starts again.
+func TestPageConnectOutlivesAnOpeningThatPanicked(t *testing.T) {
+	installTestPageWebSocket(t)
+	worker := testPageWorker(t)
+	networkId := sidecar.NewId()
+	testOpenNetwork(t, worker, networkId)
+	local := worker.current().local
+	// the opened network's own part gives its place to the test's
+	for _, entry := range worker.current().components {
+		if entry.name == pageConnectPartName {
+			entry.component.Close()
+		}
+	}
+	log := &testOpeningPanicLog{Logger: connect.DefaultLogger(), told: make(chan struct{}, 1)}
+	connect.SetDefaultLogger(log)
+	defer connect.SetDefaultLogger(nil)
+
+	network := &pageNetwork{ctx: t.Context(), networkId: networkId, local: local}
+	part, err := startPageConnect(network)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer part.Close()
+	// no core behind the network, so the opening that the start asked for panics. It runs on this leg's one thread once
+	// this goroutine waits
+	network.local = nil
+	<-log.told
+}
