@@ -54,6 +54,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarKeysLostDaemonErr":            sidecarKeysLostDaemonErr,
 		"sidecarLeftOpenReadError":            sidecarLeftOpenReadError,
 		"sidecarEnclaveRefusalOf":             sidecarEnclaveRefusalOf,
+		"sidecarFileLinkEnded":                sidecarFileLinkEnded,
 		"sidecarFixedError":                   func(err error) error { return sidecarFixedError(errSidecarOtherDeviceUnavailable, err) },
 		"sidecarMailReadErrorOf":              sidecarMailReadErrorOf,
 		"sidecarMailReadErrorOfCode":          func(err error) error { return sidecarMailReadErrorOfCode("MAIL_FAILED", err) },
