@@ -103,6 +103,8 @@ func TestSidecarComputePaygoByBuild(t *testing.T) {
 		on, off, billing bool
 		webId            string
 	}
+	// the service takes it from an app too (paygoOrigin in the server's api)
+	connect.AssertEqual(t, defaultSidecarComputePlansSettings().PaygoInApps, true)
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		for distribution, direct := range testComputeBuilds {
 			for _, inApps := range []bool{false, true} {

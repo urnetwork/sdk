@@ -136,9 +136,9 @@ type SidecarComputePaygoAsk struct {
 // What a build may do about pay as you go: turn it on, turn it off, and where else
 // it is set. The one place that says it.
 //
-// The service takes the change from ur.io's page alone, so an app of ours names
-// that page, unless paygoInApps is set. A store's build shows the state and never
-// names a place to turn it on. Off sells nothing.
+// The service takes the change from ur.io's page, and from an app where
+// paygoInApps is set; an app of ours names that page where it isn't. A store's
+// build shows the state and never names a place to turn it on. Off sells nothing.
 func (self sidecarComputeBuild) paygo() (turnsOn bool, turnsOff bool, webId string) {
 	switch {
 	case self.page:
