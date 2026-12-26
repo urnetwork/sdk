@@ -2302,6 +2302,7 @@
       "enclave.version",
       "enclave.name",
       "enclave.state_id",
+      "enclave.stop_cause",
       "enclave.machine",
       "enclave.seller_name",
       "enclave.provider_id",
@@ -5282,6 +5283,84 @@
       "review.list": "review.rows"
     }
   },
+  "mailAllowed": {
+    "params": [],
+    "actions": {
+      "allow": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          },
+          {
+            "name": "days",
+            "kind": "integer"
+          }
+        ]
+      },
+      "end": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
+      "endMillis": {
+        "params": [
+          {
+            "name": "days",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "refresh": {
+        "params": []
+      },
+      "showDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "domains",
+      "domains.domain",
+      "domains.allowed",
+      "domains.end_millis",
+      "domains.can_allow",
+      "domains.can_end",
+      "domains.act",
+      "domains.task",
+      "domains.task.state",
+      "domains.task.approval_id",
+      "domains.task.error_id",
+      "shown",
+      "shown.domain",
+      "shown.allowed",
+      "shown.end_millis",
+      "shown.can_allow",
+      "shown.can_end",
+      "shown.act",
+      "shown.task",
+      "shown.task.state",
+      "shown.task.approval_id",
+      "shown.task.error_id"
+    ]
+  },
   "mailBlocked": {
     "params": [],
     "actions": {
@@ -5967,6 +6046,14 @@
       "sendAgain": {
         "params": []
       },
+      "sendToAllowed": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
       "setFrom": {
         "params": [
           {
@@ -6178,6 +6265,7 @@
       "sent.domains.retry_at_millis",
       "sent.domains.reply_code",
       "sent.domains.readable",
+      "sent.domains.can_allow",
       "sent.inside",
       "sent.inside_delivered",
       "sent.keep_open",
@@ -7294,6 +7382,9 @@
           }
         ]
       },
+      "receiveHere": {
+        "params": []
+      },
       "refresh": {
         "params": []
       },
@@ -7382,9 +7473,6 @@
       "turnOnMail": {
         "params": []
       }
-      "receiveHere": {
-        "params": []
-      },
     },
     "fields": [
       "version",
@@ -7408,6 +7496,7 @@
       "here_state",
       "can_turn_off_here",
       "can_turn_on_here",
+      "can_receive_here",
       "others",
       "starts_at_millis",
       "indexer",
@@ -7496,7 +7585,6 @@
       "page.host.owner",
       "page.host.disclosure_id",
       "page.policy",
-      "can_receive_here",
       "page.policy.managed",
       "page.policy.leaving",
       "page.policy.stage",
@@ -18903,6 +18991,8 @@
       "waiting.tags",
       "waiting.compromised",
       "waiting.replaces",
+      "waiting.enclave_ends_millis",
+      "waiting.enclave_key_sha256",
       "waiting.roles",
       "waiting.roles.person",
       "waiting.roles.person.member_id",

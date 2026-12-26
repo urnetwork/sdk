@@ -113,6 +113,9 @@
       "confirmSave": "the sign-in is changed on the device that publishes the name"
     }
   },
+  "mailAllowed": {
+    "unversioned": ["allow", "end", "endMillis", "refresh", "showDomain"]
+  },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]
   },
@@ -643,6 +646,7 @@
       "retryOutcomes",
       "send",
       "sendAgain",
+      "sendToAllowed",
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
@@ -694,11 +698,11 @@
       "openStep",
       "openedProvider",
       "protectDomain",
+      "receiveHere",
       "refresh",
       "replaceKey",
       "searchDomains",
       "searchRecords",
-      "receiveHere",
       "setUpDomain",
       "showDomain",
       "skipKey",

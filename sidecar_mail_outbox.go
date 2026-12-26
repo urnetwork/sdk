@@ -114,6 +114,9 @@ type sidecarDeskOutcome struct {
 	replyCode int
 	// sent: it went where an active URnetwork edge could read it (I-11)
 	readable bool
+	// tls_refused: the mail server only couldn't be authenticated, so the person may
+	// allow the domain (sidecar_mail_allowed_view_controller.go)
+	allowable bool
 }
 
 // Whether it can still change.
@@ -275,21 +278,35 @@ func (self *sidecarMailSend) canCancel() bool {
 }
 
 // What the person sends to those a domain never answered for: the same message, to
-// them alone, nil where there is none such. The device let its files go when it went,
-// so each is attached again, or taken off, before it goes.
+// them alone, nil where there is none such.
 func (self *sidecarMailSend) againForm() *sidecarMailForm {
+	return self.againFormTo((*sidecarDeskOutcome).unconfirmed)
+}
+
+// The same message for the people of one domain that it wasn't sent to because its
+// mail server couldn't be authenticated, which the person allowed since.
+func (self *sidecarMailSend) allowedForm(domain string) *sidecarMailForm {
+	return self.againFormTo(func(outcome *sidecarDeskOutcome) bool {
+		return outcome.allowable && strings.EqualFold(outcome.domain, domain)
+	})
+}
+
+// The same message to the recipients of the domains that again names, nil where
+// there is none such. The device let its files go when it went, so each is attached
+// again, or taken off, before it goes.
+func (self *sidecarMailSend) againFormTo(again func(outcome *sidecarDeskOutcome) bool) *sidecarMailForm {
 	if self == nil || self.stage != SidecarMailOutboxSent || self.headOnly || self.outcomes == nil {
 		return nil
 	}
-	unconfirmed := map[string]bool{}
+	domains := map[string]bool{}
 	for _, outcome := range self.outcomes.domains {
-		if outcome.unconfirmed() {
-			unconfirmed[strings.ToLower(outcome.domain)] = true
+		if again(outcome) {
+			domains[strings.ToLower(outcome.domain)] = true
 		}
 	}
 	only := func(recipients sidecarMailRecipients) sidecarMailRecipients {
 		return sidecarMailRecipients{entered: slices.DeleteFunc(slices.Clone(recipients.all()), func(address string) bool {
-			return !unconfirmed[sidecarMailAddressDomain(address)]
+			return !domains[sidecarMailAddressDomain(address)]
 		})}
 	}
 	form := *self.form

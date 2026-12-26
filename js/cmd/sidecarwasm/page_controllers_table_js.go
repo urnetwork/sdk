@@ -59,6 +59,8 @@ func (self pageControllerListener) HumanInputChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
 
+func (self pageControllerListener) MailAllowedChanged() { self() }
+
 func (self pageControllerListener) MailBlockedChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -1576,6 +1578,43 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"mailAllowed": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"allow":      {{"domain", pageControllerArgText}, {"days", pageControllerArgInteger}},
+			"end":        {{"domain", pageControllerArgText}},
+			"endMillis":  {{"days", pageControllerArgInteger}},
+			"refresh":    nil,
+			"showDomain": {{"domain", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenMailAllowedViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "allow":
+						controller.Allow(args.text("domain"), int(args.integer("days")))
+					case "end":
+						controller.End(args.text("domain"))
+					case "endMillis":
+						return controller.EndMillis(int(args.integer("days"))), nil
+					case "refresh":
+						controller.Refresh()
+					case "showDomain":
+						controller.ShowDomain(args.text("domain"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"mailBlocked": {
 		params: nil,
 		actions: map[string]pageControllerParams{
@@ -1764,6 +1803,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"retryOutcomes":    nil,
 			"send":             nil,
 			"sendAgain":        nil,
+			"sendToAllowed":    {{"domain", pageControllerArgText}},
 			"setFrom":          {{"address", pageControllerArgText}},
 			"setQuoteLine":     {{"line", pageControllerArgText}},
 			"setRecipientText": {{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
@@ -1812,6 +1852,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.Send()
 					case "sendAgain":
 						controller.SendAgain()
+					case "sendToAllowed":
+						controller.SendToAllowed(args.text("domain"))
 					case "setFrom":
 						controller.SetFrom(args.text("address"))
 					case "setQuoteLine":
@@ -2188,6 +2230,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"openStep":        nil,
 			"openedProvider":  nil,
 			"protectDomain":   {{"domain", pageControllerArgText}},
+			"receiveHere":     nil,
 			"refresh":         nil,
 			"replaceKey":      {{"fix_id", pageControllerArgText}, {"key", pageControllerArgText}},
 			"searchDomains":   {{"query", pageControllerArgText}},
@@ -2230,7 +2273,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					case "copyStep":
 						controller.CopyStep(args.text("step_id"))
 					case "dismissTask":
-			"receiveHere":     nil,
 						controller.DismissTask()
 					case "loadMoreDomains":
 						controller.LoadMoreDomains()
@@ -2246,6 +2288,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenedProvider()
 					case "protectDomain":
 						controller.ProtectDomain(args.text("domain"))
+					case "receiveHere":
+						controller.ReceiveHere()
 					case "refresh":
 						controller.Refresh()
 					case "replaceKey":
@@ -2288,8 +2332,6 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"turnOff":       {{"rule_id", pageControllerArgText}},
 			"turnOn":        {{"rule_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 		},
-					case "receiveHere":
-						controller.ReceiveHere()
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailRulesViewController(nil)
 

@@ -395,6 +395,8 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeFiles
 	case errors.Is(err, sidecar.ErrMailReceiverChoice):
 		return SidecarMailErrorReceiveHere
+	case errors.Is(err, sidecar.ErrSmtpTlsAllowanceFull):
+		return SidecarMailErrorAllowedFull
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
@@ -427,7 +429,8 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailConfigAddressAbsent), errors.Is(err, sidecar.ErrMailLocalPartInvalid),
 		errors.Is(err, sidecar.ErrMailLocalPartReserved), errors.Is(err, sidecar.ErrMailReposInvalid),
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
-		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
+		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid),
+		errors.Is(err, sidecar.ErrSmtpTlsRequest), errors.Is(err, sidecar.ErrSmtpTlsAllowanceEnded):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
 		return SidecarMailErrorNotAllowed
@@ -467,6 +470,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		code string
 	}{
 		{sidecar.ErrMailReceiverChoice, SidecarMailErrorReceiveHere},
+		{sidecar.ErrSmtpTlsAllowanceFull, SidecarMailErrorAllowedFull},
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
