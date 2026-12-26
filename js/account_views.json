@@ -96,6 +96,12 @@
   "teamJoin": {
     "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
   },
+  "teamLeave": {
+    "unversioned": ["confirmLeave", "retry"],
+    "left_out": {
+      "confirm": "a page reads in the snapshot that the person left (confirmLeave)"
+    }
+  },
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],
     "left_out": {

@@ -216,6 +216,7 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"GET /network/members":              apiRouteAccessNetwork,
 	"POST /network/member-invite":       apiRouteAccessNetwork,
 	"POST /network/member-remove":       apiRouteAccessNetwork,
+	"POST /network/member-leave":        apiRouteAccessNetwork,
 	"POST /network/idp":                 apiRouteAccessNetwork,
 	"POST /network/domain-add":          apiRouteAccessNetwork,
 	"POST /network/domain-verify":       apiRouteAccessNetwork,
