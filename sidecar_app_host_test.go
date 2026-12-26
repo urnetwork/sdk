@@ -102,6 +102,8 @@ type testAppRole struct {
 	sendingMail   bool
 	// each sign-out it was asked for, which the test answers
 	signOuts []func(*SidecarResult, error)
+	// each hold of what wakes the phone, which the test answers
+	holds []func(whole bool)
 }
 
 func (self *testAppRole) call(call string) {
@@ -224,6 +226,19 @@ func (self *testAppRole) stopsMail() (sending bool) {
 
 func (self *testAppRole) setMetered(metered bool) {
 	self.call(fmt.Sprintf("metered:%t", metered))
+}
+
+func (self *testAppRole) holdWakes(on bool, answer func(whole bool)) {
+	self.call(map[bool]string{true: "hold-wakes", false: "end-wakes"}[on])
+	self.platform.set(func() { self.holds = append(self.holds, answer) })
+}
+
+// Answers the last hold.
+func (self *testAppRole) held(whole bool) {
+	var answer func(whole bool)
+	self.platform.settledSet(func() { answer = self.holds[len(self.holds)-1] })
+	answer(whole)
+	synctest.Wait()
 }
 
 func (self *testAppRole) setForeground(on bool) {

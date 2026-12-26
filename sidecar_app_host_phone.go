@@ -437,6 +437,34 @@ func (self *sidecarAppLocal) setMetered(metered bool) {
 	self.owner.setMetered(metered)
 }
 
+// How long one hold of what wakes the phone may take: it reads the approvals too.
+const sidecarAppHoldWakesTimeout = time.Minute
+
+func (self *sidecarAppLocal) holdWakes(on bool, answer func(whole bool)) {
+	go func() {
+		whole, _ := traceWithReturn(func() bool {
+			local, _ := self.owner.backends()
+			if hostClass := self.owner.hostClass; hostClass == nil || !hostClass.foregroundOnly {
+				// a desktop's, which nothing has to wake
+				return true
+			}
+			if local == nil || !self.owner.beginLocalWork() {
+				return false
+			}
+			defer self.owner.localWork.Done()
+			if !on {
+				return local.EndWakeLeases() == nil
+			}
+			ctx, cancel := context.WithTimeout(self.owner.ctx, sidecarAppHoldWakesTimeout)
+			defer cancel()
+			held, err := local.HoldWakeLeases(ctx)
+			// a person who has neither yet, as before their first agent or address, is asked for again
+			return err == nil && held.Mailbox && 0 < held.Approvals.LeasesWanted && len(held.Approvals.Leased) == held.Approvals.LeasesWanted
+		})
+		answer(whole)
+	}()
+}
+
 func (self *sidecarAppLocal) setForeground(on bool) {
 	self.owner.SetForeground(on)
 }

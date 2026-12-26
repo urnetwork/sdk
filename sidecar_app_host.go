@@ -368,6 +368,8 @@ type sidecarAppRole interface {
 	// frees the memory of the AI models on this device that no run uses now
 	freeModels()
 	setMetered(metered bool)
+	// holds what wakes this phone while its app is closed, or with on false ends it, and answers whether all of it was done
+	holdWakes(on bool, answer func(whole bool))
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -497,6 +499,8 @@ type sidecarAppSession struct {
 	using  bool
 	useId  int
 	usedAt time.Time
+
+	wakes sidecarAppWakes
 }
 
 // Whether the core may be told to run. An unenrolled one runs nothing, and is enrolled for its own person alone.
@@ -582,6 +586,8 @@ type SidecarAppHost struct {
 	returnCount int
 	// whether the connection costs by the byte, nil until the app says so
 	metered *bool
+	// whether the app may show notifications, nil until the app says so
+	notificationsAllowed *bool
 	// each window's end, by its kind
 	windows  map[string]time.Time
 	services sidecarAppServices
@@ -1528,6 +1534,7 @@ func (self *SidecarAppHost) followWithLock() {
 		return
 	}
 	self.waitForLogWithLock(session)
+	self.followWakesWithLock(session)
 	if session.enrollRefusal != nil && (session.enrollRefusedOffline && session.core.stateId == SidecarAppHostOnline ||
 		session.enrollUnanswered && !self.offline && session.enrollReturnCount != self.returnCount) {
 		// the refusal was the network's, which is back. A core that was never set up doesn't say so
@@ -1704,6 +1711,7 @@ func (self *SidecarAppHost) closeSessionWithLock() {
 	}
 	self.session = nil
 	session.endEnrollWait()
+	session.wakes.endWait()
 	if session.role == nil {
 		return
 	}
