@@ -41,6 +41,7 @@
 package sdk
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -239,6 +240,7 @@ const (
 	sidecarControlMethodCloudStop        = "cloud.stop"
 	sidecarControlMethodCloudResize      = "cloud.resize"
 	sidecarControlMethodCloudDelete      = "cloud.delete"
+	sidecarControlMethodCloudForget      = "cloud.forget"
 )
 
 // The engine's pending values while a card awaits the person's signature (CloudCreateResult.Pending).
@@ -854,8 +856,8 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 		ResourceId: sidecarIdOfValue(record.StackId), Cloud: record.Cloud, Region: record.Region, Kind: record.Kind,
 		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
 	}
-	if record.Resources != nil {
-		resource.Account = record.Resources.Account
+	if place := cmp.Or(record.Resources, record.Planned); place != nil {
+		resource.Account = place.Account
 	}
 	if record.SidecarId != nil {
 		resource.SidecarId = sidecarIdOfValue(*record.SidecarId)
@@ -948,8 +950,8 @@ func (self *SidecarCloudSetup) statuses(ctx context.Context) ([]*sidecar.CloudSt
 	return self.statusesOf(ctx, false)
 }
 
-// Those of the enclaves alone that can no longer be finished, with unfinishedOnly. That asks no cloud, so a page can
-// each time it opens. A daemon that is older answers every stack, which its own Unfinished then sorts out.
+// Those alone that were never finished, with unfinishedOnly. That asks no cloud, so a page can each time it opens. A
+// daemon that is older answers every stack, which its own Unfinished then sorts out.
 func (self *SidecarCloudSetup) statusesOf(ctx context.Context, unfinishedOnly bool) ([]*sidecar.CloudStackStatus, error) {
 	wizard, remote, err := self.backend()
 	if err != nil {
@@ -1058,6 +1060,16 @@ func (self *SidecarCloudSetup) DeleteRemoved(resourceId *Id, withStore bool, cal
 		return wizard.DeleteRemoved(ctx, stackId, withStore)
 	}, func(network string, stackId sidecar.Id) (string, any) {
 		return sidecarControlMethodCloudDelete, &sidecarControlCloudDeleteParams{Network: network, StackId: stackId, DeleteStore: withStore, Removed: true}
+	})
+}
+
+// Takes a stack off the list that only a removed device wrote down (CLOUD_UNCHECKED). It touches no cloud: a server that
+// still runs goes on costing money there. One with a record that counts is refused.
+func (self *SidecarCloudSetup) Forget(resourceId *Id, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		return wizard.Forget(ctx, stackId)
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudForget, &sidecarControlCloudStackParams{Network: network, StackId: &stackId}
 	})
 }
 

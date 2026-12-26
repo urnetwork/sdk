@@ -2,8 +2,8 @@
 
 package sdk
 
-// sidecar_bridge_enclave_source.go -- New enclave and Stop on Account › Bridge, over
-// the core of this process, of ur.io's page or of ur daemon. The core checks every
+// sidecar_bridge_enclave_source.go -- New enclave, Stop and Delete on Account › Bridge,
+// over the core of this process, of ur.io's page or of ur daemon. The core checks every
 // condition: what a tap sends is what stood beside the button, whole, and what comes
 // back is what was made of it. The person's approval is the one that every request on
 // this device has (sidecar_approvals.go; a browser's is its passkey's,
@@ -250,12 +250,40 @@ func (self *sidecarBridgeEnclaveActs) stopEnclave(ctx context.Context, enclaveId
 	if err != nil {
 		return err
 	}
+	if err := sidecarBridgeReviewed(reviewJson, incarnation); err != nil {
+		return err
+	}
+	return enclaves.Stop(reviewJson)
+}
+
+// See sidecarBridgeHoldsSource. The core's review has passed by then, so what it denies
+// is what the person denied, or left without an answer. On ur.io's page they may have
+// closed their passkey's prompt instead, which takes the request back.
+func (self *sidecarBridgeEnclaveActs) deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error) {
+	enclaves := self.enclaves(ctx)
+	reviewJson, err := enclaves.ChangePlan(enclaveId, true)
+	if err != nil {
+		return false, err
+	}
+	if err := sidecarBridgeReviewed(reviewJson, incarnation); err != nil {
+		return false, err
+	}
+	err = enclaves.Delete(reviewJson)
+	if sidecarControlErrorIs(err, sidecar.ErrSidecarGateDenied) || errors.Is(err, errSidecarPresenceRefused) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Whether the core's review is of the incarnation that was shown. A deletion names the
+// last one that was let in, which is an earlier one where a start since then failed.
+func sidecarBridgeReviewed(reviewJson string, incarnation int64) error {
 	review := &sidecar.EnclaveLifecycleReview{}
 	if err := sidecarEnclaveDecode(reviewJson, review); err != nil {
 		return err
 	}
-	if incarnation < 0 || review.Target.Incarnation != uint64(incarnation) {
+	if incarnation < 0 || uint64(incarnation) < review.Target.Incarnation || !review.Remove && review.Target.Incarnation != uint64(incarnation) {
 		return sidecar.ErrEnclaveSettingsConflict
 	}
-	return enclaves.Stop(reviewJson)
+	return nil
 }

@@ -86,6 +86,10 @@ func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 		}
 		page := app.openToRead("AutoApprovals")
 		defer page.Close()
+		if app.Name == "browser" {
+			app.turnsOnAutomaticApprovals(page)
+			return
+		}
 		ask := func() Snapshot {
 			page.Act("SetMode", "auto")
 			return page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.Bool("review.can_save") })
@@ -108,6 +112,34 @@ func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 		defer page.Close()
 		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" })
 	})
+}
+
+// ur.io: the page only lays the key origin's sheet, which has the explanation and takes the passkey (AutoApprovals.jsx and
+// useAutoSheet.js). The page itself can't turn it on, and turning it off takes no passkey.
+func (self *App) turnsOnAutomaticApprovals(page *View) {
+	self.t.Helper()
+	isAt := func(mode string) func(page Snapshot) bool {
+		return func(page Snapshot) bool { return page.Text("mode_id") == mode && !page.Bool("saving") }
+	}
+	page.Await("that they can be turned on", func(page Snapshot) bool { return page.Bool("auto_offered") && page.Bool("can_change") })
+	if outcome, _ := self.decideSheet("approvals_auto", map[string]any{}, true); outcome != "no_key" {
+		self.t.Fatalf("the sheet of a browser without a passkey ended with %s", outcome)
+	}
+	self.AddApprovalKey()
+	turn := func(yes bool, outcome string, mode string) {
+		self.t.Helper()
+		ended, shown := self.decideSheet("approvals_auto", map[string]any{}, yes)
+		if ended != outcome {
+			self.t.Fatalf("the sheet of automatic approvals ended with %s, not %s: %s", ended, outcome, shown)
+		}
+		page.Act("Refresh")
+		page.Await("the mode "+mode, isAt(mode))
+	}
+	turn(false, "closed", "ask")
+	turn(true, "on", "auto")
+	page.Act("SetMode", "ask")
+	page.Await("the mode ask", isAt("ask"))
+	turn(true, "on", "auto")
 }
 
 // Privacy: a disclosure of the group "For you", which is the network's policy and not of any company.

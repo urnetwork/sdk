@@ -6,6 +6,9 @@ package sdk
 // while an agent is at work on any of the person's devices, Burner's while this device takes a message in, sends one or
 // unsubscribes. A yes stands for at least WorkingHold, so that one arriving message is seen. Nothing is asked and
 // nothing moves while the app is hidden (SetForeground).
+//
+// Bot's dot, SidecarShellTab.NeedsYou, comes from the same source: an agent on any of the person's devices waits for the
+// person (Q-UI-12). It is no motion, so it is held for no time.
 
 import (
 	"time"
@@ -26,10 +29,11 @@ func defaultSidecarShellSettings() *sidecarShellSettings {
 }
 
 // What a Sidecar tells of the two icons: that Bot's or Burner's source is at work, and that it no longer is. What
-// lasts no time is told as a yes and a no.
+// lasts no time is told as a yes and a no. And whether an agent waits for the person.
 type sidecarShellWorkingChanged struct {
-	bot    func(working bool)
-	burner func(working bool)
+	bot         func(working bool)
+	burner      func(working bool)
+	botNeedsYou func(needsYou bool)
 }
 
 // One icon's source and until when its last yes shows.
@@ -78,10 +82,17 @@ func (self *SidecarShellViewController) followWorking() {
 		burner: told(&self.burnerWorking, func(state *sidecarShellState, working bool) {
 			state.burnerWorking = working
 		}),
+		botNeedsYou: func(needsYou bool) {
+			self.do(func() {
+				if self.workingId == workingId {
+					self.change(func(state *sidecarShellState) { state.botNeedsYou = needsYou })
+				}
+			})
+		},
 	})
 }
 
-// Stops hearing what moves the icons, which are still at once.
+// Stops hearing what moves the icons, which are still at once. The dot goes with them, and is told anew.
 func (self *SidecarShellViewController) leaveWorking() {
 	self.workingId += 1
 	if self.workingSub != nil {
@@ -90,7 +101,7 @@ func (self *SidecarShellViewController) leaveWorking() {
 	}
 	self.botWorking, self.burnerWorking = sidecarShellWorking{}, sidecarShellWorking{}
 	self.change(func(state *sidecarShellState) {
-		state.botWorking, state.burnerWorking = false, false
+		state.botWorking, state.burnerWorking, state.botNeedsYou = false, false, false
 	})
 }
 

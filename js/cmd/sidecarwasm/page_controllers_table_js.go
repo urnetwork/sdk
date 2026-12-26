@@ -119,6 +119,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
 
+func (self pageControllerListener) OldVersionsChanged() { self() }
+
 func (self pageControllerListener) OnFileEditorChanged() { self() }
 
 func (self pageControllerListener) OtherDevicesViewChanged() { self() }
@@ -156,6 +158,8 @@ func (self pageControllerListener) RunRequestsChanged() { self() }
 func (self pageControllerListener) SessionsChanged() { self() }
 
 func (self pageControllerListener) SetUpChanged() { self() }
+
+func (self pageControllerListener) SettingsToConfirmChanged() { self() }
 
 func (self pageControllerListener) SkillGetChanged() { self() }
 
@@ -1264,6 +1268,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"askDisconnect", pageControllerParams{{"key", pageControllerArgText}}},
 			{"disconnect", pageControllerParams{{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}}},
 			{"dismissNotice", nil},
+			{"dismissReplace", pageControllerParams{{"key", pageControllerArgText}}},
 			{"keepConnection", nil},
 			{"loadNewer", nil},
 			{"loadOlder", nil},
@@ -1292,6 +1297,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Disconnect(args.integer("ending_version"), args.bool("anyway"))
 					case "dismissNotice":
 						controller.DismissNotice()
+					case "dismissReplace":
+						controller.DismissReplace(args.text("key"))
 					case "keepConnection":
 						controller.KeepConnection()
 					case "loadNewer":
@@ -1621,7 +1628,6 @@ var pageControllerTable = []pageControllerOpener{
 			{"dismissTools", nil},
 			{"findFaults", pageControllerParams{{"search", pageControllerArgText}, {"path", pageControllerArgText}, {"filtered", pageControllerArgBool}}},
 			{"keepPermission", pageControllerParams{{"permission_key", pageControllerArgText}, {"kept", pageControllerArgBool}}},
-			{"keepRunning", pageControllerParams{{"device_id", pageControllerArgText}}},
 			{"loadMoreFaults", nil},
 			{"openChange", pageControllerParams{{"path", pageControllerArgText}, {"open", pageControllerArgBool}}},
 			{"publish", pageControllerParams{{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}}},
@@ -1671,8 +1677,6 @@ var pageControllerTable = []pageControllerOpener{
 						controller.FindFaults(args.text("search"), args.text("path"), args.bool("filtered"))
 					case "keepPermission":
 						controller.KeepPermission(args.text("permission_key"), args.bool("kept"))
-					case "keepRunning":
-						controller.KeepRunning(args.text("device_id"))
 					case "loadMoreFaults":
 						controller.LoadMoreFaults()
 					case "openChange":
@@ -2441,6 +2445,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Send()
 					case "sendAgain":
 						controller.SendAgain()
+					case "sendToAllowed":
+						controller.SendToAllowed(args.text("domain"))
 					case "setFrom":
 						controller.SetFrom(args.text("address"))
 					case "setQuoteLine":
@@ -2921,6 +2927,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.OpenedProvider()
 					case "protectDomain":
 						controller.ProtectDomain(args.text("domain"))
+					case "receiveHere":
+						controller.ReceiveHere()
 					case "refresh":
 						controller.Refresh()
 					case "replaceKey":
@@ -3717,12 +3725,74 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:   "oldVersions",
+		params: nil,
+		actions: pageControllerActions{
+			{"canDelete", pageControllerParams{{"check_key", pageControllerArgText}, {"typed_name", pageControllerArgText}, {"typed_word", pageControllerArgText}}},
+			{"choose", pageControllerParams{{"chosen_path", pageControllerArgText}, {"is_folder", pageControllerArgBool}}},
+			{"clearChoice", nil},
+			{"clearDone", nil},
+			{"closePlace", nil},
+			{"delete", pageControllerParams{{"check_key", pageControllerArgText}, {"typed_name", pageControllerArgText}, {"typed_word", pageControllerArgText}}},
+			{"openFolder", pageControllerParams{{"folder", pageControllerArgText}}},
+			{"openPlace", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"setWhen", pageControllerParams{{"when_id", pageControllerArgText}}},
+			{"showMore", nil},
+			{"stopDeletion", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenOldVersionsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "canDelete":
+						return controller.CanDelete(args.text("check_key"), args.text("typed_name"), args.text("typed_word")), nil
+					case "choose":
+						controller.Choose(args.text("chosen_path"), args.bool("is_folder"))
+					case "clearChoice":
+						controller.ClearChoice()
+					case "clearDone":
+						controller.ClearDone()
+					case "closePlace":
+						controller.ClosePlace()
+					case "delete":
+						controller.Delete(args.text("check_key"), args.text("typed_name"), args.text("typed_word"))
+					case "openFolder":
+						controller.OpenFolder(args.text("folder"))
+					case "openPlace":
+						controller.OpenPlace(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setWhen":
+						controller.SetWhen(args.text("when_id"))
+					case "showMore":
+						controller.ShowMore()
+					case "stopDeletion":
+						controller.StopDeletion(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "otherDevices",
 		params: nil,
 		actions: pageControllerActions{
 			{"answer", pageControllerParams{{"reason_id", pageControllerArgText}}},
 			{"back", nil},
 			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"chooseAlarm", pageControllerParams{{"alarm_id", pageControllerArgText}, {"device_key", pageControllerArgText}}},
 			{"dismissOutcome", nil},
 			{"loadMorePlan", nil},
 			{"loadNewer", nil},
@@ -3732,7 +3802,9 @@ var pageControllerTable = []pageControllerOpener{
 			{"previewAgain", nil},
 			{"refresh", nil},
 			{"revoke", pageControllerParams{{"revocation_version", pageControllerArgInteger}}},
+			{"revokeLosing", pageControllerParams{{"revocation_version", pageControllerArgInteger}, {"loss_id", pageControllerArgText}}},
 			{"setHeldAt", pageControllerParams{{"held_at_millis", pageControllerArgInteger}}},
+			{"setKeep", pageControllerParams{{"keep_id", pageControllerArgText}}},
 			{"setKeyOn", pageControllerParams{{"row_key", pageControllerArgText}, {"on", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -3758,6 +3830,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Back()
 					case "choose":
 						controller.Choose(args.text("key"))
+					case "chooseAlarm":
+						controller.ChooseAlarm(args.text("alarm_id"), args.text("device_key"))
 					case "dismissOutcome":
 						controller.DismissOutcome()
 					case "loadMorePlan":
@@ -3776,8 +3850,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "revoke":
 						controller.Revoke(args.integer("revocation_version"))
+					case "revokeLosing":
+						controller.RevokeLosing(args.integer("revocation_version"), args.text("loss_id"))
 					case "setHeldAt":
 						controller.SetHeldAt(args.integer("held_at_millis"))
+					case "setKeep":
+						controller.SetKeep(args.text("keep_id"))
 					case "setKeyOn":
 						controller.SetKeyOn(args.text("row_key"), args.bool("on"))
 					}
@@ -4635,6 +4713,7 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"closeForm", nil},
 			{"forgetName", pageControllerParams{{"key", pageControllerArgText}}},
+			{"newLink", pageControllerParams{{"key", pageControllerArgText}}},
 			{"openAgain", pageControllerParams{{"key", pageControllerArgText}}},
 			{"openForm", pageControllerParams{{"port", pageControllerArgInteger}}},
 			{"publish", pageControllerParams{{"digest", pageControllerArgText}}},
@@ -4643,6 +4722,9 @@ var pageControllerTable = []pageControllerOpener{
 			{"setName", pageControllerParams{{"text", pageControllerArgText}}},
 			{"setPort", pageControllerParams{{"text", pageControllerArgText}}},
 			{"stopName", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		frame: pageControllerActions{
+			{"getNameLink", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPublishNameViewController(nil, args.text("device_id"))
@@ -4662,6 +4744,10 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseForm()
 					case "forgetName":
 						controller.ForgetName(args.text("key"))
+					case "getNameLink":
+						return controller.GetNameLink(args.text("key")), nil
+					case "newLink":
+						controller.NewLink(args.text("key"))
 					case "openAgain":
 						controller.OpenAgain(args.text("key"))
 					case "openForm":
@@ -5152,6 +5238,40 @@ var pageControllerTable = []pageControllerOpener{
 						return controller.Words(), nil
 					case "wroteDown":
 						controller.WroteDown()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "settingsToConfirm",
+		params: nil,
+		actions: pageControllerActions{
+			{"choose", pageControllerParams{{"key", pageControllerArgText}, {"choice", pageControllerArgText}}},
+			{"confirm", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"retry", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSettingsToConfirmViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "choose":
+						controller.Choose(args.text("key"), args.text("choice"))
+					case "confirm":
+						controller.Confirm(args.text("revision"))
+					case "retry":
+						controller.Retry()
 					}
 					return nil, nil
 				},

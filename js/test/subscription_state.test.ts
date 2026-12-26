@@ -211,6 +211,19 @@ test("buy pro offer vectors", () => {
   }
 });
 
+// A Team's own plan takes the place of Pro, whatever plan the page shows.
+test("a team is offered no pro", () => {
+  const now = Date.parse("2026-12-23T00:00:00Z");
+  for (const shownPlan of ["free", "unknown", "pro"]) {
+    const balance = { store_overlap_added: true };
+    assert.equal(utils.canBuyPro(balance), true);
+    assert.notEqual(utils.buyProOfferFor(shownPlan, balance, null, now), null, shownPlan);
+    assert.equal(utils.canBuyPro({ ...balance, team: true }), false);
+    assert.equal(utils.buyProOfferFor(shownPlan, { ...balance, team: true }, null, now), null, shownPlan);
+  }
+  assert.equal(utils.canBuyPro(null), true);
+});
+
 test("subscription state is exported from utils", () => {
   assert.equal(utils.subscriptionStateFor, subscriptionStateFor);
   assert.equal(utils.proEndingBannerShows, proEndingBannerShows);

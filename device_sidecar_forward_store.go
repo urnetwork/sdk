@@ -11,6 +11,7 @@
 //	  genesis, compiled, log/<n>, rows/<sha256>,   the Forwarder's records (sidecar.ForwarderStore)
 //	  head/<version>-<sha256>, gen/<g>
 //	  setup                                        the ForwardingHandOff without its token
+//	  name-zones                                   the zones the private names answer under, as the app last handed them
 //
 // A record is replaced whole: temp, fsync, rename and the directory fsynced, so a kill leaves the old record or the new
 // one. Rows stream through the seal in 64 KiB chunks both ways; the Forwarder's writes go through Create, which the
@@ -58,6 +59,7 @@ const (
 	deviceForwardNetworksFileName = "networks"
 	deviceForwardPosturePrefix    = "posture/"
 	deviceForwardSetupName        = "setup"
+	deviceForwardNameZonesName    = "name-zones"
 	deviceForwardTempPrefix       = ".tmp-"
 )
 

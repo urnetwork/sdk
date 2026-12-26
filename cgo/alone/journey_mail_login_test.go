@@ -57,6 +57,13 @@ func (self *App) NewLoginPassword(label string) string {
 		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "burner", "password", self.urLogin(label), "--new")
 		return self.SeePassword(label)
 	}
+	if self.Name == "browser" {
+		seen := self.loginSheet("rotate", label)
+		if len(seen.Secret) < 12 || seen.Outcome != "saved" {
+			self.t.Fatalf("the sheet draws a password of %d signs and ends with %s", len(seen.Secret), seen.Outcome)
+		}
+		return seen.Secret
+	}
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
@@ -81,6 +88,12 @@ func (self *App) EndLogin(label string, address string) {
 		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, self.unlocking(true)}, "burner", "done", self.urLogin(label))
 		if !strings.Contains(shown, "address burned") || !strings.Contains(shown, "in Trash for 30 days") {
 			self.t.Fatalf("ur burner done: %s", shown)
+		}
+		return
+	}
+	if self.Name == "browser" {
+		if seen := self.loginSheet("end", label); seen.Outcome != "ended" || !strings.Contains(seen.Shown, address) {
+			self.t.Fatalf("the sheet of a login's end ended with %s: %s", seen.Outcome, seen.Shown)
 		}
 		return
 	}

@@ -32,8 +32,11 @@ func (self *Sidecar) OpenAutoApprovalsViewController(api *Api) *SidecarAutoAppro
 }
 
 // Opens the change to Automatic for the key origin's own sheet, which alone opens it (page_views.json's frame_only), with
-// the disclosure in locale. SetMode prepares the change, and TurnOn makes it.
+// the disclosure in locale. SetMode prepares the change, and TurnOn makes it. nil for ur.io's page.
 func (self *Sidecar) OpenAutoApprovalsSheetViewController(api *Api, locale string) *SidecarAutoApprovalsViewController {
+	if !self.framed {
+		return nil
+	}
 	self.SetDisclosureLocale(locale)
 	return self.OpenAutoApprovalsViewController(api)
 }

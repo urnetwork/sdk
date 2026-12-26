@@ -325,6 +325,7 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 		return nil, err
 	}
 	network.worker = worker
+	network.followConnection()
 	// A refused probe leaves the shell available to report the reason or retry.
 	network.Ready(self.ctx)
 	network.components = startPageComponents(pageComponentRegistrations, network)

@@ -167,8 +167,10 @@ func (self *sidecarTeamProjectsCoreSource) read(ctx context.Context, pageId stri
 	if err != nil {
 		return nil, self.readError(err)
 	}
-	if len(own) == 1 && own[0] != nil {
-		reading.page = sidecarTeamProjectFactOf(own[0])
+	for _, project := range own {
+		if project != nil && project.RepoId == repoId {
+			reading.page = sidecarTeamProjectFactOf(project)
+		}
 	}
 	return reading, nil
 }
@@ -291,7 +293,7 @@ func sidecarTeamProjectActError(err error, unanswered bool) error {
 	case unanswered, is(sidecar.ErrSidecarActPending, context.DeadlineExceeded):
 		id = SidecarTeamProjectErrorUnsure
 	}
-	return &sidecarTeamProjectError{id: id}
+	return &sidecarTeamProjectError{id: id, cause: err}
 }
 
 // See sidecarTeamProjectsSource. The question ends with the time it asks for, so a yes always gives some.

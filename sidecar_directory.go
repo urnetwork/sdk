@@ -14,8 +14,8 @@
 //	           never reported complete, and no page is delivered before the view's first fetch has answered, so none
 //	           reads as an empty directory
 //	continue   a List whose filter sets AllowMetered lifts the cap on the open view, which goes on from where it
-//	           stopped and reads nothing twice; so does an unmetered link, once the host reports it (setUnmetered,
-//	           which SDK-M10-02's SetConditions calls). A link nobody reported counts as metered (§18.4)
+//	           stopped and reads nothing twice; so does an unmetered link, once the app reports it
+//	           (SidecarAppHost.SetMetered). A link nobody reported counts as metered (§18.4)
 //	refresh    while the view is open it is fetched again every ViewRefreshInterval, which lists what moved since
 //	prose      titles, descriptions, claims, notes and reasons are written automatically or to persuade, so they are
 //	           untrusted whoever wrote them. They cross only in UntrustedText, by field name, for an app to show a
@@ -1442,6 +1442,7 @@ func (self *Sidecar) GetDirectory() *SidecarDirectory {
 		}
 		if self.directory == nil {
 			self.directory = newSidecarDirectory(self.ctx, backend, settings)
+			self.directory.unmetered = self.linkUnmetered
 		}
 		return self.directory
 	})
@@ -1480,8 +1481,8 @@ func (self *SidecarDirectory) close() {
 	self.cancel()
 }
 
-// The host's link changed (§18.7's conditions): unmetered lets an open view go on past the metered cap. What
-// SDK-M10-02's SetConditions calls; until an app reports its link, every view counts as metered.
+// The app's link changed (§18.7's conditions; Sidecar.setMetered): unmetered lets an open view go on past the metered cap.
+// Until an app reports its link, every view counts as metered.
 func (self *SidecarDirectory) setUnmetered(unmetered bool) {
 	view := func() *sidecarDirectoryOpenView {
 		self.stateLock.Lock()

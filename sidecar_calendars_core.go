@@ -159,7 +159,12 @@ func sidecarCalendarReachOf(check *sidecar.CalendarLinkCheck) string {
 	if check.Form != sidecar.CalendarLinkFormCaldav || check.Reach == "" {
 		return SidecarCalendarReachNone
 	}
-	switch reachId := strings.ToLower(check.Provider); reachId {
+	return sidecarCalendarReachIdOf(check.Provider)
+}
+
+// Where the app password of a provider is ended.
+func sidecarCalendarReachIdOf(provider string) string {
+	switch reachId := strings.ToLower(provider); reachId {
 	case SidecarCalendarReachIcloud, SidecarCalendarReachFastmail, SidecarCalendarReachNextcloud:
 		return reachId
 	}

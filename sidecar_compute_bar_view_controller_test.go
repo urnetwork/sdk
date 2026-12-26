@@ -571,14 +571,23 @@ func TestSidecarComputeBarAsksSeldom(t *testing.T) {
 		}
 		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 1)
+		// what changed so far is told: that it is on, to an app that listened by then, and the first answer
+		time.Sleep(time.Second)
+		testComputeBarSettle()
+		told := []int64{}
+		for _, app := range apps {
+			told = append(told, app.changes.Load())
+			connect.AssertEqual(t, 1 <= told[len(told)-1] && told[len(told)-1] <= 2, true)
+		}
 		for range 20 {
 			time.Sleep(30 * time.Second)
 			source.poll()
 		}
+		testComputeBarSettle()
 		connect.AssertEqual(t, source.readCount(), 11)
 		// an answer that is the same wakes no bar
-		for _, app := range apps {
-			connect.AssertEqual(t, app.changes.Load() <= 1, true)
+		for i, app := range apps {
+			connect.AssertEqual(t, app.changes.Load(), told[i])
 		}
 
 		source.set(func(source *testComputeBarSource) {

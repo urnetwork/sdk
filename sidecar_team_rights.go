@@ -63,6 +63,8 @@ const (
 	// a key with the tags the person owns
 	sidecarTeamActTagKeys
 	sidecarTeamActReadSettings
+	// letting in again whom a removed provider left outside, which the server does
+	sidecarTeamActReadmit
 	sidecarTeamActManageSignIn
 	sidecarTeamActManageDomains
 	sidecarTeamActReadAudit
@@ -85,7 +87,7 @@ func sidecarTeamRoleHas(role string, act sidecarTeamAct) bool {
 	case sidecarTeamActOwnKeys:
 		return sidecarTeamRoleKnown(role)
 	case sidecarTeamActReadPeople, sidecarTeamActInvite, sidecarTeamActRemovePeople, sidecarTeamActManageKeys,
-		sidecarTeamActReadSettings:
+		sidecarTeamActReadSettings, sidecarTeamActReadmit:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin
 	case sidecarTeamActTagKeys, sidecarTeamActEditRules:
 		return role == SidecarTeamRoleOwner || role == SidecarTeamRoleAdmin || role == SidecarTeamRoleNetworkAdmin

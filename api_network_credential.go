@@ -220,6 +220,10 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/member-suspend":      apiRouteAccessNetwork,
 	"POST /network/member-restore":      apiRouteAccessNetwork,
 	"POST /network/idp":                 apiRouteAccessNetwork,
+	"POST /network/idp-secret":          apiRouteAccessNetwork,
+	"POST /network/idp-remove":          apiRouteAccessNetwork,
+	"POST /network/sso-required":        apiRouteAccessNetwork,
+	"POST /network/member-readmit":      apiRouteAccessNetwork,
 	"POST /network/domain-add":          apiRouteAccessNetwork,
 	"POST /network/domain-verify":       apiRouteAccessNetwork,
 	"POST /network/domain-remove":       apiRouteAccessNetwork,
@@ -411,6 +415,14 @@ func credentialMemberId(byJwt string) (connect.Id, bool) {
 		return connect.Id{}, false
 	}
 	return memberId, true
+}
+
+// credentialNamesTeam is whether a credential signs in a Team's member, without
+// verifying it: only those have a member_id. False says nothing: a Team's owner
+// may still hold the credential of the time before it was a Team.
+func credentialNamesTeam(byJwt string) bool {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	return ok && claims["member_id"] != nil
 }
 
 // sameNetworkOrUnknown is false only when both credentials name a network and

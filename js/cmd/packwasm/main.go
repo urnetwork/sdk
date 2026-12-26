@@ -6,7 +6,8 @@
 //
 // build is what a release runs (build.go): Go compiles one sort for all types and finds a function by its number
 // (overlay.go), and pack takes out the lines of the functions, their names (tables.go, names.go), the table that Go found a
-// function in, and a table of points that nothing reads (point_table.go). A release keeps the unpacked file: stack finds
+// function in, and a table of points that nothing reads (point_table.go), and says some of its code with fewer
+// instructions (code.go). A release keeps the unpacked file: stack finds
 // the names and lines of an error of the packed program in it (stack.go). With -keep-names a short name stays, which some
 // 3 MB of ur.io's page Worker are, so that a build of one's own names the functions in the browser's console by itself.
 // -inits is for a program that needs little of a package which registers much at its start (inits.go).
@@ -72,6 +73,8 @@ type packSettings struct {
 	// leave out which file and line each address comes from
 	dropLines bool
 	names     packedNameKind
+	// say the code with fewer instructions (code.go)
+	shortenCode bool
 }
 
 func defaultPackSettings() *packSettings {
@@ -82,6 +85,7 @@ func defaultPackSettings() *packSettings {
 		minFunctionCount: 512,
 		dropLines:        true,
 		names:            numberedNames,
+		shortenCode:      true,
 	}
 }
 
@@ -402,7 +406,7 @@ func memoryParts(memory []byte, settings *packSettings) []memoryRange {
 	return parts
 }
 
-// The module without what a page doesn't read. Every section but the data is as it was.
+// The module without what a page doesn't read, and its code said shorter. Every other section is as it was.
 func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 	sections, err := wasmSections(module)
 	if err != nil {
@@ -440,6 +444,22 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 		return nil, nil, err
 	}
 
+	unpackedByteCount := len(module)
+	if settings.shortenCode {
+		codeSection, err := onlySection(sections, codeSectionId)
+		if err != nil {
+			return nil, nil, err
+		}
+		if module, err = withShorterCode(module, codeSection); err != nil {
+			return nil, nil, err
+		}
+		if sections, err = wasmSections(module); err != nil {
+			return nil, nil, err
+		}
+		if dataSection, err = onlySection(sections, dataSectionId); err != nil {
+			return nil, nil, err
+		}
+	}
 	packed, segmentCount, err := withMemory(module, dataSection, memory, settings)
 	if err != nil {
 		return nil, nil, err
@@ -449,7 +469,7 @@ func pack(module []byte, settings *packSettings) ([]byte, *packReport, error) {
 		GoVersion:       goVersion,
 		FunctionCount:   functionCount,
 		SegmentCount:    segmentCount,
-		ByteCount:       len(module),
+		ByteCount:       unpackedByteCount,
 		PackedByteCount: len(packed),
 		PackedSha256:    hex.EncodeToString(packedSum[:]),
 	}, nil
