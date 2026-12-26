@@ -28,6 +28,7 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 		MigrationPending: true, MigrationByteCount: 107, MigrationCount: 108, Migration: "running",
 		PairedCount: 109, PairingPending: true, Switching: true, SwitchingWaits: true, FinishingWrites: true,
 		HostedByteCount: 110, IncludedByteCount: 111, CanMoveToHosted: true, MoveVersion: 112,
+		Apart: "keeps_own",
 	}
 	wire, err := json.Marshal(&sidecar.DaemonEvent{
 		Kind: "storage", Generation: 7, Storage: sidecar.NewDaemonStorageState(state),

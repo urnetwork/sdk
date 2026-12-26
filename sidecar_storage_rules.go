@@ -108,6 +108,17 @@ const (
 	SidecarStorageMovingWaitsUnnamed = "storage_moving_waits_unnamed"
 )
 
+// Why this device goes on with a storage of its own beside its network's (SidecarStorageSnapshot.ApartId). It works as
+// before, and nothing is lost.
+const (
+	// "This device keeps its own storage. Its files can't move to your network's storage yet, so your other devices don't
+	// show them."
+	SidecarStorageApartKeeps = "keeps_own"
+	// "This device keeps its own storage. It can't join your network's storage yet, so your other devices don't show what
+	// you save here."
+	SidecarStorageApartOutside = "outside"
+)
+
 // This device changes over to the network's store: until it has, its reads and saves fail and none is lost.
 type SidecarStorageMoving struct {
 	// a SidecarStorageMoving* value
@@ -222,6 +233,19 @@ func sidecarStorageMovingOf(status *SidecarStorageStatus) *SidecarStorageMoving 
 		return &SidecarStorageMoving{StateId: SidecarStorageMovingFinishes}
 	}
 	return &SidecarStorageMoving{StateId: SidecarStorageMovingNow}
+}
+
+// A SidecarStorageApart* value, "" where this device uses its network's storage or changes over to it, and for one that
+// this app doesn't know.
+func sidecarStorageApartOf(status *SidecarStorageStatus) string {
+	if status == nil || status.Switching {
+		return ""
+	}
+	switch status.Apart {
+	case SidecarStorageApartKeeps, SidecarStorageApartOutside:
+		return status.Apart
+	}
+	return ""
 }
 
 // The holder's connection is lost. While this device changes over to that store it has none yet, which is no loss.

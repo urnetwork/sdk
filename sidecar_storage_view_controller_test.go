@@ -205,6 +205,13 @@ func TestSidecarStorageViewShows(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Moving == nil, true)
 		connect.AssertEqual(t, snapshot.Sync.StateId, SidecarStorageSyncOffline)
 
+		// a device whose own files can't move to that store yet says so
+		connect.AssertEqual(t, snapshot.ApartId, "")
+		page.source.show(testNetworkReading(func(status *SidecarStorageStatus) { status.Apart = "keeps_own" }), nil)
+		connect.AssertEqual(t, page.settled().ApartId, SidecarStorageApartKeeps)
+		page.source.show(testNetworkReading(nil), nil)
+		snapshot = page.settled()
+
 		// it started over and joined the storage of another device, which the page names; none is named where it's here
 		connect.AssertEqual(t, snapshot.JoinedAfterStartOver, false)
 		for _, c := range []struct {
