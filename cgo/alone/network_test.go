@@ -175,3 +175,102 @@ func (self *App) MoveStorage() {
 		self.t.Fatalf("%s doesn't move the storage: %s", self.Name, end)
 	}
 }
+
+// The page of a colleague's port in Bridge, once it is shown as badge says.
+func (self *App) openEntry(port int, badges ...string) (page *View, shown Snapshot) {
+	self.t.Helper()
+	page = self.openBridge()
+	device := page.Await("the colleague's computer", func(page Snapshot) bool { return page.Row("device_rows", "whose_id", "member") != nil })
+	page.Act("OpenDevice", device.Row("device_rows", "whose_id", "member").Text("key"))
+	key := ""
+	page.Await("the colleague's port", func(page Snapshot) bool {
+		for _, row := range page.List("endpoint_rows") {
+			if int(row.Number("port")) == port {
+				key = row.Text("key")
+			}
+		}
+		return key != ""
+	})
+	page.Act("OpenEntry", key)
+	return page, page.Await("the port to be "+strings.Join(badges, " or "), func(page Snapshot) bool {
+		return slices.Contains(badges, page.Text("entry.badge_id"))
+	})
+}
+
+// Waits until Bridge shows the colleague's port as one of badges.
+func (self *App) AwaitEntry(port int, badges ...string) {
+	self.t.Helper()
+	page, _ := self.openEntry(port, badges...)
+	page.Close()
+}
+
+// The Team writes its access rules out, which until then are the ones every Team begins with.
+func (self *App) StartRules() {
+	self.t.Helper()
+	self.awaitSigning()
+	if self.ur != nil {
+		self.UrSigningIn(self.signs(), "acl", "start")
+		return
+	}
+	self.changeRules(func(rules *View) { rules.Act("StartPolicy") })
+}
+
+// The id of ur's rule with note, whose lines stand under it.
+func (self *App) urRule(note string) (id string) {
+	self.t.Helper()
+	self.Until("listing the rule", func() bool {
+		id = ""
+		for _, line := range strings.Split(self.UrSigningIn(nil, "acl", "show"), "\n") {
+			if strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "   ") {
+				id = strings.Fields(line)[0]
+			} else if strings.TrimSpace(line) == "note: "+note {
+				return id != ""
+			}
+		}
+		return false
+	})
+	return id
+}
+
+// Opens the colleague's port, which the page says is blocked, by the one rule that the page shows for it.
+func (self *App) OpenPort(port int) {
+	self.t.Helper()
+	self.awaitSigning()
+	page, _ := self.openEntry(port, "blocked")
+	defer page.Close()
+	plan := page.Await("the rule that would open it", func(page Snapshot) bool {
+		return page.Bool("rule.can_add") || page.Text("rule.unplanned_id") != ""
+	})
+	if !plan.Bool("rule.can_add") || plan.Text("rule.rule") == "" {
+		self.t.Fatalf("%s offers no rule: %s", self.Name, plan)
+	}
+	page.Act("AddRule", plan.Text("rule.id"))
+	page.Await("that the rule is added", func(page Snapshot) bool { return page.Text("rule.step_id") == "added" })
+}
+
+// The rules that reach port and that aren't among those before.
+func (self *App) rulesSince(before []string) (keys []string) {
+	self.t.Helper()
+	rules := self.Open("TeamRules")
+	defer rules.Close()
+	shown := rules.Await("the access rules", func(page Snapshot) bool { return page.Text("read.state") == "content" })
+	for _, row := range shown.List("rows") {
+		if !slices.Contains(before, row.Text("key")) {
+			keys = append(keys, row.Text("key"))
+		}
+	}
+	return keys
+}
+
+// Takes the rules of keys out of the access rules.
+func (self *App) RemoveRules(keys []string) {
+	self.t.Helper()
+	self.awaitSigning()
+	self.changeRules(func(rules *View) {
+		for _, key := range keys {
+			rules.Act("RemoveRule", key)
+			rules.Await("that the rule goes", func(page Snapshot) bool { return page.Row("rows", "key", key).Text("mark_id") == "removed" })
+		}
+		rules.Act("Review")
+	})
+}
