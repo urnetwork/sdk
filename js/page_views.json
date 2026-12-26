@@ -798,16 +798,7 @@
   },
   "modelTuning": {
     "opener": "OpenModelTuningViewControllerOn",
-    "unversioned": ["refresh", "clearFailed", "goBack", "openStart", "closeStart", "begin", "stopTuning", "goOn", "use"],
-    "left_out": {
-      "forget": "a tuning is removed on the computer that ran it",
-      "openSend": "a result is sent from the computer that found it",
-      "closeSend": "a result is sent from the computer that found it",
-      "setWithName": "a result is sent from the computer that found it",
-      "setSendText": "a result is sent from the computer that found it",
-      "send": "a result is sent from the computer that found it",
-      "sendAnyway": "a result is sent from the computer that found it"
-    }
+    "unversioned": ["refresh", "clearFailed", "goBack", "openStart", "closeStart", "begin", "stopTuning", "goOn", "use", "forget", "openSend", "closeSend", "setWithName", "setSendText"]
   },
   "modelTiers": {
     "unversioned": [

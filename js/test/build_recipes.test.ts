@@ -123,6 +123,7 @@ test("a build_sidecar_page_wasm that fails leaves no earlier program", () => {
 const otherPrograms = [
   ["build_sidecar_store_wasm", "sidecar-store", "-tags sidecar_page", "./cmd/sidecarstorewasm", "github.com/urnetwork/sidecar="],
   ["build_sidecar_proof_wasm", "sidecar-proof", "-tags smtpproof_part", "github.com/urnetwork/sidecar/smtpproof/cmd/smtpproofworker", ""],
+  ["build_sidecar_tuning_wasm", "sidecar-tuning", "-tags sidecar_page", "./cmd/sidecartuningwasm", "github.com/urnetwork/sidecar="],
 ];
 
 test("each program that ur.io loads beside the page's is packed into a file of its own", () => {

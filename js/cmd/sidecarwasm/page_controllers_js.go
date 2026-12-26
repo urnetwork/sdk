@@ -229,6 +229,8 @@ type pageControllers struct {
 
 	// what the page asks the network's API for with its own sign-in
 	networkAsks *pageNetworkAsks
+	// ends the page's tunings with the admitted member, nil for none. They open again for the next one
+	endTunings func()
 }
 
 func startPageControllers(network *pageNetwork) (pageComponent, error) {
@@ -240,6 +242,8 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		post:      postPageController,
 	}
 	inputs := startPageInputs(network, presence)
+	// one for the page, since a tuning goes on while its screen is closed
+	tunings := sdk.NewSidecarPageTunings(network.local, openPageTuningProgram)
 	// one for the core, which every owner of a scope shares
 	goAppEngines := sync.Once{}
 	var controllers *pageControllers
@@ -248,12 +252,14 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		owner.SetPagePresence(presence)
 		owner.SetPageNetwork(controllers.networkAsks)
 		owner.SetPageInputs(inputs)
+		owner.SetPageTunings(tunings)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
 	}, postPageController)
+	controllers.endTunings = tunings.End
 	return controllers, nil
 }
 
@@ -326,6 +332,9 @@ func (self *pageControllers) end(scope *pageControllerScope) {
 	for _, view := range views {
 		view.end()
 		self.postChange(&pageControllerChange{Id: view.id, Ended: true})
+	}
+	if scope == self.admitted && self.endTunings != nil {
+		self.endTunings()
 	}
 }
 
