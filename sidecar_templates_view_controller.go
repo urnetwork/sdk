@@ -452,11 +452,12 @@ func (self *SidecarTemplatesViewController) SetZone(zone string) {
 
 // Chooses the model that drafts beside the agents, "" for none, from the form or
 // from the plan of version. The plan is made again: the model is another
-// recipient, at another price. A library can't be taught with none.
+// recipient, at another price. A library can't be taught with none. One chosen
+// before can be taken away also where drafts don't run.
 func (self *SidecarTemplatesViewController) SetDraftModel(reviewVersion int64, model string) {
 	self.choose(reviewVersion, func(draft *sidecarTemplateDraft) bool {
 		draft.draftModel = model
-		return draft.template.CanDraft && (model == "" && !draft.teach || sidecarModelNameFits(model))
+		return model == "" && !draft.teach || draft.template.CanDraft && sidecarModelNameFits(model)
 	})
 }
 
