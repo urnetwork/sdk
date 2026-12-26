@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
@@ -177,7 +178,7 @@ func (self *Sidecar) approvePageRequest(ctx context.Context, approvalId sidecar.
 		return err
 	}
 	err = approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, approvalId, &sidecar.SidecarRequestDecision{
-		Decision: sidecar.SidecarDecisionApprove, RequestSha256: requestSha256,
+		Decision: sidecar.SidecarDecisionApprove, RequestSha256: requestSha256, OwnRequest: true,
 	}, sidecar.SidecarActConfirmed, self.PagePresenceCheck(ctx))
 	if errors.Is(err, sidecar.ErrPagePresenceSession) {
 		// the prompt was closed, or nobody answered it: nothing is signed
@@ -186,11 +187,17 @@ func (self *Sidecar) approvePageRequest(ctx context.Context, approvalId sidecar.
 	return err
 }
 
+// How long the person has for the passkey that starts an enclave. Closing the page ends
+// it sooner.
+const sidecarPageApproveTimeout = 5 * time.Minute
+
 // The network's enclaves for one act on a screen, which ends with ctx. What it signs
-// takes the browser's passkey, asked while that screen is shown.
+// takes the browser's passkey, asked while that screen is shown, and so does the
+// approval that a start needs.
 func (self *Sidecar) pageEnclaves(ctx context.Context) *SidecarEnclaves {
 	args := self.computeArgs()
-	args.ctx, args.presence = ctx, sidecarStandingCheckOf(ctx, self)
+	args.ctx = sidecar.WithEnclaveAsk(ctx, sidecarEnclaveAsk(self.approvePageRequest, sidecarPageApproveTimeout))
+	args.presence = sidecarStandingCheckOf(ctx, self)
 	return newSidecarEnclaves(args)
 }
 
