@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -235,5 +236,168 @@ func TestSidecarDaemonUnlockOfAnotherPerson(t *testing.T) {
 	person, _ := sidecarPersonOf(testingSidecarPersonToken(t, connect.Id(test.daemon.networkId), NewId(), first))
 	if errorId := test.hold.unlock(t.Context(), person, testingSidecarDaemonPass); errorId == "" || askedCount.Load() != 1 {
 		t.Fatalf("a press of another person's: %q, asked %d times", errorId, askedCount.Load())
+	}
+}
+
+// A daemon whose keychain the idle time closes, and which a use opens where its key store answers.
+type testingIdleLockDaemon struct {
+	*testingSidecarDaemon
+
+	// under the daemon's stateLock: what the next events call answers, and whether the key store opens the keychain
+	events []map[string]any
+	opens  bool
+	pass   bool
+}
+
+func newTestingIdleLockDaemon(t *testing.T) *testingIdleLockDaemon {
+	t.Helper()
+	test := &testingIdleLockDaemon{testingSidecarDaemon: newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)}
+	daemon := test.daemon
+	daemon.set("online", "", 1)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method == sidecarControlMethodEvents {
+			events := test.events
+			test.events = nil
+			return map[string]any{"cursor": "1", "events": append([]map[string]any{}, events...)}, nil, true
+		}
+		if request.Method == sidecarControlMethodUnlock {
+			params := &sidecarControlUnlockParams{}
+			if err := json.Unmarshal(request.Params, params); err != nil {
+				t.Error(err)
+			}
+			if test.pass && string(params.Pass) != testingSidecarDaemonPass {
+				test.showLockWithLock(map[string]any{"pass_opens": true})
+				return nil, testingUnlockRefusal(sidecar.ErrSidecarStoreLocked), true
+			}
+			test.openWithLock()
+			return map[string]any{}, nil, true
+		}
+		if !request.UrQuiet && test.opens && daemon.state == "locked" {
+			test.openWithLock()
+		}
+		if request.Method == "mail.status" && daemon.state == "locked" {
+			return nil, testingUnlockRefusal(sidecar.ErrSidecarStoreLocked), true
+		}
+		return map[string]any{}, nil, request.Method == "mail.status"
+	}
+	return test
+}
+
+func (self *testingIdleLockDaemon) tellWithLock(state string, idleLocked bool) {
+	self.daemon.state = state
+	self.events = append(self.events, map[string]any{
+		"kind": sidecarControlEventKindState, "network_id": self.daemon.networkId, "origin_sidecar_id": self.daemon.sidecarId, "generation": 1,
+		"state": state, "idle_locked": idleLocked,
+	})
+}
+
+func (self *testingIdleLockDaemon) openWithLock() {
+	self.daemon.statusExtra = nil
+	self.tellWithLock("online", false)
+}
+
+// What status says while the idle time has it locked, with extra of the key store.
+func (self *testingIdleLockDaemon) showLockWithLock(extra map[string]any) {
+	self.daemon.statusExtra = map[string]any{"networks": []map[string]any{{
+		"network_id": self.daemon.networkId, "sidecar_id": self.daemon.sidecarId, "state": "locked", "generation": 1, "idle_locked": true,
+	}}}
+	for name, value := range extra {
+		self.daemon.statusExtra[name] = value
+	}
+}
+
+func (self *testingIdleLockDaemon) lockIdle(opens bool, extra map[string]any) {
+	self.t.Helper()
+	func() {
+		self.daemon.stateLock.Lock()
+		defer self.daemon.stateLock.Unlock()
+		self.opens = opens
+		self.showLockWithLock(extra)
+		self.tellWithLock("locked", true)
+	}()
+	self.untilIdle(sidecarRemoteIdleLocked)
+}
+
+func (self *testingIdleLockDaemon) backend() *sidecarRemoteBackend {
+	self.t.Helper()
+	_, remote := self.hold.GetSidecar().backends()
+	return remote.(*sidecarRemoteBackend)
+}
+
+func (self *testingIdleLockDaemon) untilIdle(want sidecarRemoteIdle) {
+	self.t.Helper()
+	backend := self.backend()
+	self.eventually("idle "+string(want), func() bool { return backend.idleNow() == want })
+}
+
+func (self *testingIdleLockDaemon) use(ctx context.Context) error {
+	return self.backend().call(ctx, "mail.status", nil, false, &map[string]any{})
+}
+
+// The ten idle minutes show nothing, and neither does a read of the app's own nor a use that opens the keychain. One that
+// doesn't open it has the snapshot name the unlock, with the Sidecar and all its pages where they were, until it is open.
+func TestSidecarDaemonAnIdleLockThatStaysShut(t *testing.T) {
+	for _, needsPass := range []bool{false, true} {
+		test := newTestingIdleLockDaemon(t)
+		test.pass = needsPass
+		test.begin()
+		shown := test.until("attached, its events answering", func(snapshot *SidecarDaemonSnapshot) bool {
+			return snapshot.State == SidecarDaemonStateReady && test.backend().eventsCarry()
+		})
+		held := test.hold.GetSidecar()
+		stays := func(what string) *SidecarDaemonSnapshot {
+			t.Helper()
+			snapshot := test.hold.GetSnapshot()
+			if snapshot.State != SidecarDaemonStateReady || test.hold.GetSidecar() != held || snapshot.Generation != shown.Generation {
+				t.Fatalf("%s: the page's Sidecar went: %+v", what, snapshot)
+			}
+			return snapshot
+		}
+
+		test.lockIdle(true, nil)
+		if err := test.use(sidecarQuiet(t.Context())); err == nil {
+			t.Fatal("the app's own read opened the keychain")
+		}
+		if snapshot := stays("a read of its own"); snapshot.Reason != "" || snapshot.Action != "" || test.backend().idleShutNow() != nil {
+			t.Fatalf("a read of the app's own asked the person: %+v", snapshot)
+		}
+		if err := test.use(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		test.untilIdle(sidecarRemoteIdleNone)
+		if snapshot := stays("a use that opened it"); snapshot.Reason != "" || snapshot.Action != "" {
+			t.Fatalf("a use that opened it asked the person: %+v", snapshot)
+		}
+
+		wait := map[string]any{"key_store_wait": SidecarDaemonKeyStoreWaitClosed}
+		if needsPass {
+			wait = nil
+		}
+		test.lockIdle(false, wait)
+		if snapshot := stays("the idle time"); snapshot.Reason != "" {
+			t.Fatalf("the idle time alone asked the person: %+v", snapshot)
+		}
+		if err := test.use(t.Context()); err == nil {
+			t.Fatal("a closed key store opened")
+		}
+		snapshot := test.until("shut", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.Reason == SidecarDaemonReasonLocked })
+		if snapshot.Action != SidecarDaemonActionUnlock || snapshot.KeyStoreWait != testingKeyStoreWait(wait) || snapshot.PassNeeded {
+			t.Fatalf("shut: %+v", snapshot)
+		}
+		stays("shut")
+
+		test.hold.Unlock("")
+		if needsPass {
+			test.until("the pass is asked for", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.PassNeeded && snapshot.Busy == "" })
+			stays("the pass is asked for")
+			test.hold.Unlock(testingSidecarDaemonPass)
+		}
+		snapshot = test.until("open", func(snapshot *SidecarDaemonSnapshot) bool { return snapshot.Busy == "" && snapshot.Reason == "" })
+		if snapshot.Action != "" || snapshot.KeyStoreWait != "" || snapshot.PassNeeded || snapshot.ActionError != "" {
+			t.Fatalf("open: %+v", snapshot)
+		}
+		stays("open")
+		test.untilIdle(sidecarRemoteIdleNone)
+		test.close()
 	}
 }
