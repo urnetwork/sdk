@@ -172,16 +172,19 @@ const layWords = async (view, purpose) => {
   }, [view, purpose]);
   sheet = await frame();
 };
+// What the page's sheet ended with. A press in the first second after a sheet changed isn't taken, so one is pressed until it has moved on.
+const sheetEnd = () => page.evaluate(() => window.sheet).then((reply) => reply?.sheet?.outcome ?? "");
+const press = (within, name) => pressIn(within.getByRole("button", {name, exact: true}), sheetEnd());
 const setUpNow = async (view) => (await request("view_read", {view})).view.snapshot;
 const inSheet = {
   SetUp: async (view) => {
     const {own_store: ownStore} = await setUpNow(view);
     await layWords(view, ownStore ? "start_store" : "start");
-    await sheet.getByRole("button", {name: "Set up", exact: true}).click();
+    await press(sheet, "Set up");
     if (ownStore) {
-      const {sheet: end} = await page.evaluate(() => window.sheet);
+      const end = await sheetEnd();
       sheet = null;
-      if (end?.outcome !== "started") throw new Error("the sheet ended with " + end?.outcome);
+      if (end !== "started") throw new Error("the sheet ended with " + end);
     }
     return null;
   },
@@ -190,7 +193,7 @@ const inSheet = {
       const {own_store: ownStore, code_id: code, code_only: only, replaces} = await setUpNow(view);
       const store = ownStore ? "_store" : "";
       await layWords(view, code === "unknown" ? "unsure" + store : only ? (replaces ? "replace" : "new") + "_code" + store : "set_up");
-      await sheet.getByRole("button", {name: "Show the words", exact: true}).click();
+      await press(sheet, "Show the words");
     }
     await sheet.locator("ol li").nth(11).waitFor();
     return sheet.locator("ol li").allTextContents();
@@ -218,12 +221,12 @@ async function enterWords(view, purpose, words) {
   }, [view, purpose]);
   const entry = await frame();
   await entry.locator("textarea").fill(words);
-  await entry.getByRole("button", {name: "Continue", exact: true}).click();
-  const ended = page.evaluate(() => window.sheet).then(({sheet}) => sheet?.outcome ?? "");
+  const ended = sheetEnd();
   const wrong = entry.locator("#failed:not(:empty)").waitFor({timeout: 60000}).then(() => "wrong", () => "wrong");
+  await pressIn(entry.getByRole("button", {name: "Continue", exact: true}), Promise.race([ended, wrong]));
   const outcome = await Promise.race([ended, wrong]);
   if (outcome === "wrong") {
-    await entry.getByRole("button", {name: "Cancel", exact: true}).click();
+    await press(entry, "Cancel");
     await ended;
     return false;
   }
@@ -238,9 +241,9 @@ async function enterCalendar(view, address, username, password) {
   for (const [name, text] of [["Server", address], ["Username", username], ["App password", password]]) {
     await entry.getByRole("textbox", {name, exact: true}).fill(text);
   }
-  await entry.getByRole("button", {name: "Continue", exact: true}).click();
-  const {sheet: end} = await page.evaluate(() => window.sheet);
-  if (end?.outcome !== "sent") throw new Error("the sheet ended with " + end?.outcome);
+  await press(entry, "Continue");
+  const end = await sheetEnd();
+  if (end !== "sent") throw new Error("the sheet ended with " + end);
   return null;
 }
 
