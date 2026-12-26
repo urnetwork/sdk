@@ -274,7 +274,9 @@ func (self *urApp) awaitOnline(t *testing.T, networkId string) {
 func (self *urApp) setUp(t *testing.T, networkId string) (words []string) {
 	t.Helper()
 	self.awaitOnline(t, networkId)
-	shown, err := self.enter(t.Context(), []typed{{prompt: "rotate the recovery code?", answer: "y"}}, "keychain", "recovery-rotate")
+	// ur shows a code only to the person who unlocks this computer
+	answers := []typed{{prompt: "rotate the recovery code?", answer: "y"}, {prompt: "Password: ", answer: password(t)}}
+	shown, err := self.enter(t.Context(), answers, "keychain", "recovery-rotate")
 	if err != nil {
 		t.Fatalf("ur makes no recovery code: %v: %s", err, shown)
 	}
