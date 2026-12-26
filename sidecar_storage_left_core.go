@@ -8,8 +8,16 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// What err says can't be kept, nil for none.
+// What err says can't be kept, or has to be on before that can be said, nil for neither.
 func sidecarStorageLeftOf(err error) *sidecarStorageLeftRepos {
+	var holders *sidecar.StorageMoveHoldersError
+	if errors.As(err, &holders) && len(holders.Devices) != 0 {
+		repos := &sidecarStorageLeftRepos{}
+		for _, device := range holders.Devices {
+			repos.turnOn = append(repos.turnOn, newSidecarStorageMoveTurnOnRow(device.SidecarId.String(), device.DeviceName, device.Phone, device.HeardAtMs))
+		}
+		return repos
+	}
 	var left *sidecar.StorageMoveLeftError
 	if !errors.As(err, &left) || len(left.All()) == 0 {
 		return nil

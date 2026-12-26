@@ -362,6 +362,11 @@ type SidecarStorageMove struct {
 	// step lost, after a GoOnWithout that was refused for them: what the device brought
 	// that can't be kept. The next GoOnWithout goes on without these too. Empty for none
 	Left *SidecarStorageMoveLeftRowList `json:"left"`
+	// step lost, after a GoOnWithout that was refused for them: the other computers that may
+	// have the keys of what the device brought. Each has to be on for a few minutes, or be
+	// removed from the network, before anything can be given up, so Left is empty then and
+	// the next GoOnWithout is the first one again. Empty for none
+	TurnOn *SidecarStorageMoveTurnOnRowList `json:"turn_on"`
 	// step moving: a SidecarStorageMovePhase* value
 	PhaseId string `json:"phase_id"`
 	// what stays on the device because it couldn't be read or compared, 0 for nothing
@@ -403,6 +408,27 @@ type SidecarStorageMoveLeftRowList struct {
 func NewSidecarStorageMoveLeftRowList() *SidecarStorageMoveLeftRowList {
 	return &SidecarStorageMoveLeftRowList{
 		exportedList: *newExportedList[*SidecarStorageMoveLeftRow](),
+	}
+}
+
+// A computer or a phone that has to be on before a move goes on without another.
+// Immutable.
+type SidecarStorageMoveTurnOnRow struct {
+	Key string `json:"key"`
+	// "" where nobody here knows it
+	Name  string `json:"name"`
+	Phone bool   `json:"phone"`
+	// when our servers last heard from it, 0 for not known
+	HeardAtMillis int64 `json:"heard_at_millis"`
+}
+
+type SidecarStorageMoveTurnOnRowList struct {
+	exportedList[*SidecarStorageMoveTurnOnRow]
+}
+
+func NewSidecarStorageMoveTurnOnRowList() *SidecarStorageMoveTurnOnRowList {
+	return &SidecarStorageMoveTurnOnRowList{
+		exportedList: *newExportedList[*SidecarStorageMoveTurnOnRow](),
 	}
 }
 
@@ -1065,7 +1091,8 @@ type sidecarStorageMoveViewState struct {
 	places      []*SidecarStorageMovePlace
 	plan        [sha256.Size]byte
 	planVersion int64
-	// what the move of leftKey can't keep without its device, nil for nothing known
+	// what the move of leftKey can't keep without its device, or which computers have to be on
+	// before that is known, nil for nothing known
 	left    *sidecarStorageLeftRepos
 	leftKey string
 	// their names by id, of every repo of the move and not the shown rows alone
@@ -1500,7 +1527,8 @@ func (self *SidecarStorageMoveViewController) UseMobileData(key string) {
 // Goes on without the device that did the moving, as the person read it at
 // planVersion. That device leaves the network, and what was on it alone is gone. Where
 // not all that it brought can be kept, this is refused with Left, and the same call with
-// the new version gives that up too.
+// the new version gives that up too. Where that can't be said yet it is refused with
+// TurnOn, and the call after it gives up nothing either.
 func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
 	self.do(func() {
 		now := self.moveNow()
@@ -1513,6 +1541,10 @@ func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
 			return
 		}
 		left := self.current().leftOf(now.move.Key)
+		if left != nil && len(left.turnOn) != 0 {
+			// it is asked anew who has to be on
+			self.change(func(state *sidecarStorageMoveViewState) { state.left = nil })
+		}
 		self.act(SidecarStorageMoveActGoOnWithout, func(ctx context.Context) (*SidecarResult, error) {
 			result, err := self.source.goOnWithout(ctx, now.migration, left.all())
 			if err != nil || result == nil || result.left == nil {
@@ -1525,7 +1557,7 @@ func (self *SidecarStorageMoveViewController) GoOnWithout(planVersion int64) {
 					state.planVersion += 1
 				})
 			})
-			// Left says it, and no notice beside it
+			// Left or TurnOn says it, and no notice beside it
 			return &SidecarResult{Ok: true}, nil
 		})
 	})
@@ -1622,11 +1654,13 @@ func (self *SidecarStorageMoveViewController) GetSnapshotSince(version int64) *S
 		move.Devices = NewSidecarStorageMoveDeviceRowList()
 		move.Devices.addAll(state.devices...)
 		move.Left = NewSidecarStorageMoveLeftRowList()
+		move.TurnOn = NewSidecarStorageMoveTurnOnRowList()
 		if left := state.leftOf(move.Key); left != nil && move.StepId == SidecarStorageMoveStepLost {
 			for i, repoId := range left.all() {
 				key := repoId.String()
 				move.Left.Add(&SidecarStorageMoveLeftRow{Key: key, Name: state.leftNames[key], Keyless: len(left.repoIds) <= i})
 			}
+			move.TurnOn.addAll(left.turnOn...)
 		}
 		snapshot.Move = &move
 	}

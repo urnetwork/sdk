@@ -449,11 +449,20 @@ type sidecarControlStorageMigrateReply struct {
 	Refusal   *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
 	// beside storage.go_on_without's refusal: what can't be kept
 	Left []*sidecarControlStorageLeft `json:"left,omitempty"`
+	// beside it in place of Left, while that can't be said: the computers that have to be on first
+	TurnOn []*sidecarControlStorageTurnOn `json:"turn_on,omitempty"`
 }
 
 type sidecarControlStorageLeft struct {
 	RepoId  *Id  `json:"repo_id"`
 	Keyless bool `json:"keyless,omitempty"`
+}
+
+type sidecarControlStorageTurnOn struct {
+	SidecarId *Id    `json:"sidecar_id"`
+	Name      string `json:"name"`
+	Phone     bool   `json:"phone,omitempty"`
+	HeardAtMs int64  `json:"heard_at,omitempty"`
 }
 
 // storage.go_on_without's params.
@@ -622,6 +631,16 @@ func (self *sidecarStorageRemoteBackend) goOnWithout(ctx context.Context, migrat
 	reply := &sidecarControlStorageMigrateReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodStorageGoOnWithout, params, true, reply); err != nil {
 		return nil, err
+	}
+	if reply.Refusal != nil && 0 < len(reply.TurnOn) {
+		left := &sidecarStorageLeftRepos{}
+		for _, device := range reply.TurnOn {
+			if device == nil || device.SidecarId == nil {
+				return nil, reply.Refusal.refusal()
+			}
+			left.turnOn = append(left.turnOn, newSidecarStorageMoveTurnOnRow(device.SidecarId.String(), device.Name, device.Phone, device.HeardAtMs))
+		}
+		return nil, &sidecarStorageRefusal{code: reply.Refusal.Code, message: reply.Refusal.Message, left: left}
 	}
 	if reply.Refusal != nil && 0 < len(reply.Left) {
 		left := &sidecarStorageLeftRepos{}
