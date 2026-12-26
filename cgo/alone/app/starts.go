@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -37,6 +38,10 @@ type start struct {
 	documents bool
 	// how the build reached the device, which decides what it sells
 	distribution string
+	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
+	testChannel bool
+	// how the app's beta build reaches the device, "" where there is none
+	testDistribution string
 	// the app keeps the account's own sign-in for the session only, and after a restart has its client's alone
 	sessionOnly bool
 	// the app seals its sign-in under a key in its key store
@@ -50,13 +55,14 @@ var starts = map[string]*start{
 	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
 	// and ui/login/NetworkServerSelector.kt: the space of a server that the person names
 	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, wallet: "solana", google: true, documents: true,
-		distribution: sdk.ClientDistributionAndroidDirect},
+		distribution: sdk.ClientDistributionAndroidDirect, testDistribution: sdk.ClientDistributionPlay},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
 	// and ViewModels/DeviceManager.swift: prepare and applyNetworkSpace
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
-		distribution: sdk.ClientDistributionAppStore},
+		distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect},
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect,
+		testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
 	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows},
 	// linux app/src/SdkHost.cpp: OpenDaemon, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
@@ -69,6 +75,8 @@ type runningSidecar interface {
 	sidecar() *sdk.Sidecar
 	snapshot() any
 	foreground(on bool)
+	// the shell opened or closed
+	shellIs(open bool)
 	// the person signed out of the app, which runs on
 	signedOut()
 	close() error
@@ -304,18 +312,20 @@ func (self *app) signedIn() error {
 		return fmt.Errorf("the device: %w", err)
 	}
 
-	// the shell as a build of ours for our own people has it: the area is open without the server's word
+	// android SdkSidecarShell.kt, apple SidecarShellController.swift, windows SdkHost.cpp: OpenSidecarShell, linux sidecar/Host.cpp: Ready.
+	// A build that people have has no developer switch, so the shell opens by the server's word alone
 	shell := api.OpenSidecarShellViewController()
-	shell.SetBuild(true, false)
-	shell.SetDeveloperShell(true)
+	shell.AddListener(self)
+	shell.SetBuild(false, self.start.testChannel)
 	shell.SetForeground(true)
 	shell.Start()
+	shell.RefreshAvailability()
 
 	var running runningSidecar
 	if self.start.hostClass != "" {
 		running, err = self.openHost(shell, device)
 	} else {
-		running, err = openDaemon(api, local, shell)
+		running = &daemonSidecar{api: api, local: local, shell: shell}
 	}
 	if err != nil {
 		return err
@@ -323,6 +333,10 @@ func (self *app) signedIn() error {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.device, self.shell, self.running = device, shell, running
+	self.ShellChanged()
+	if self.start.testChannel {
+		go self.readBeta()
+	}
 	return nil
 }
 
@@ -381,6 +395,9 @@ func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
 
 func (self *hostSidecar) foreground(on bool) { self.host.SetForeground(on) }
 
+// The host listens to the shell itself.
+func (self *hostSidecar) shellIs(open bool) {}
+
 func (self *hostSidecar) signedOut() {
 	self.host.SetDevice(nil)
 	self.host.SetShell(nil)
@@ -397,38 +414,90 @@ func (self *hostSidecar) close() error {
 	}
 }
 
-// Windows' and Linux's: ur's daemon in the app's own process (in_app.go), or the person's own ur where one runs.
+// Windows' and Linux's: ur's daemon in the app's own process (in_app.go), or the person's own ur where one runs. It is there
+// while the shell is open: windows Sidecar/Core/Gate.h, linux sidecar/Host.cpp: SetOpen.
 type daemonSidecar struct {
-	daemon *sdk.SidecarDaemon
-	shell  *sdk.SidecarShellViewController
-	events sdk.Sub
+	api   *sdk.Api
+	local *sdk.LocalState
+	shell *sdk.SidecarShellViewController
+
+	stateLock sync.Mutex
+	daemon    *sdk.SidecarDaemon
+	events    sdk.Sub
+	signedOff bool
 }
 
-func openDaemon(api *sdk.Api, local *sdk.LocalState, shell *sdk.SidecarShellViewController) (runningSidecar, error) {
-	settings := sdk.DefaultSidecarDaemonSettings()
-	settings.InApp = true
-	running := &daemonSidecar{daemon: api.OpenSidecarDaemon(local, nil, settings), shell: shell}
-	running.events = running.daemon.AddListener(running)
-	running.OnSidecarDaemonChanged()
-	return running, nil
+func (self *daemonSidecar) shellIs(open bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	switch {
+	case open && self.daemon == nil && !self.signedOff:
+		settings := sdk.DefaultSidecarDaemonSettings()
+		settings.InApp = true
+		self.daemon = self.api.OpenSidecarDaemon(self.local, nil, settings)
+		self.events = self.daemon.AddListener(self)
+		self.OnSidecarDaemonChanged()
+	case !open:
+		self.closeWithLock()
+	}
+}
+
+func (self *daemonSidecar) closeWithLock() {
+	if self.daemon == nil {
+		return
+	}
+	// the shell reads nobody's Sidecar before this one ends
+	self.shell.AttachSidecar(nil)
+	self.events.Close()
+	self.daemon.Close()
+	self.daemon, self.events = nil, nil
 }
 
 func (self *daemonSidecar) OnSidecarDaemonChanged() {
-	go func() { self.shell.AttachSidecar(self.daemon.GetSidecar()) }()
+	go func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.daemon != nil {
+			self.shell.AttachSidecar(self.daemon.GetSidecar())
+		}
+	}()
 }
 
-func (self *daemonSidecar) handle() any { return self.daemon }
+func (self *daemonSidecar) opened() *sdk.SidecarDaemon {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.daemon
+}
 
-func (self *daemonSidecar) sidecar() *sdk.Sidecar { return self.daemon.GetSidecar() }
+func (self *daemonSidecar) handle() any {
+	if daemon := self.opened(); daemon != nil {
+		return daemon
+	}
+	return nil
+}
 
-func (self *daemonSidecar) snapshot() any { return self.daemon.GetSnapshot() }
+func (self *daemonSidecar) sidecar() *sdk.Sidecar {
+	if daemon := self.opened(); daemon != nil {
+		return daemon.GetSidecar()
+	}
+	return nil
+}
+
+func (self *daemonSidecar) snapshot() any {
+	if daemon := self.opened(); daemon != nil {
+		return daemon.GetSnapshot()
+	}
+	return map[string]string{"state": "closed"}
+}
 
 func (self *daemonSidecar) foreground(on bool) {}
 
 // linux SdkHost.cpp and windows SdkHost.cpp: Logout
 func (self *daemonSidecar) signedOut() {
-	self.events.Close()
-	self.daemon.Close()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.signedOff = true
+	self.closeWithLock()
 }
 
 func (self *daemonSidecar) close() error {
@@ -460,6 +529,13 @@ func (self *app) foreground(on bool) {
 	if running != nil {
 		shell.SetForeground(on)
 		running.foreground(on)
+	}
+	if running != nil && on {
+		// android SidecarAppGate.kt: follow, apple SidecarShell.swift: setForeground, windows Sidecar/Core/Gate.h, linux MainWindow.cpp
+		shell.RefreshAvailability()
+		if self.start.testChannel {
+			go self.readBeta()
+		}
 	}
 }
 

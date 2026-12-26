@@ -31,6 +31,36 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
   }, [config.api_url, config.platform_url, await signIn()]);
 
   return {
+    // sidecar/shell/shellStore.js: the site shows Sidecar while the server has it open for the account, by its word for this
+    // sign-in. ask is a sign-in, and the tab that comes back
+    async shellIsOpen(ask) {
+      await host();
+      return page.evaluate((ask) => {
+        if (window.accountShellOf !== window.accountHost) {
+          window.accountShell?.close();
+          window.accountShell = window.accountHost.openSidecarShellViewController({
+            get: () => localStorage.getItem("sidecar_shell") ?? "", set: (line) => localStorage.setItem("sidecar_shell", line)});
+          window.accountShell.start();
+          window.accountShellOf = window.accountHost;
+          ask = true;
+        }
+        if (ask) window.accountShell.refreshAvailability();
+        return window.accountShell.getSnapshot().open;
+      }, ask);
+    },
+    // what shows with the shell alone follows it: the compute balance under the transfer balance
+    shellIs: (on, views) => page.evaluate(([on, views]) => {
+      for (const view of views) window.accountViews?.get(view)?.act("setOn", {on});
+    }, [on, [...views].filter(([, controller]) => controllers[controller].actions?.setOn).map(([view]) => view)]),
+    // Account > Beta, and the explainer behind Burner and Bot: beta/BetaCard.jsx
+    async beta(act) {
+      await host();
+      const call = {ask: "earlyAccessRequest", leave: "earlyAccessLeave"}[act];
+      if (!call) throw new Error("the card has no " + act);
+      const {error} = await page.evaluate((call) => window.accountHost[call]("sidecar"), call);
+      if (error) throw new Error(`${act}: ${error.code}`);
+      return true;
+    },
     // the controller of a screen by its name in the sdk, "" for one that the page's Worker has
     controllerOf(name) {
       const controller = name.replace(/^Sidecar/, "");
@@ -39,7 +69,7 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
     },
     async open(controller, args) {
       await host();
-      const id = await page.evaluate(([controller, args]) => {
+      const id = await page.evaluate(([controller, args, follows]) => {
         const opened = window.accountHost.openSidecarViewController(controller, args);
         if (!opened) return 0;
         if (controller === "teamPlan") {
@@ -47,11 +77,12 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
           opened.act("setBuild", {distribution: "web", beta: false});
           opened.act("setGuest", {guest: "no"});
         }
+        if (follows) opened.act("setOn", {on: !!window.accountShell?.getSnapshot().open});
         opened.start();
         window.accountView = (window.accountView ?? 1 << 20) + 1;
         window.accountViews.set(window.accountView, opened);
         return window.accountView;
-      }, [controller, named(controllers[controller].params, args, controller)]);
+      }, [controller, named(controllers[controller].params, args, controller), !!controllers[controller].actions?.setOn]);
       if (!id) throw new Error("the site's sdk opens no " + controller);
       return id;
     },

@@ -84,6 +84,69 @@ var appStarts = []*appStart{
 		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
 	},
 	{
+		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
+		from: "    init {", to: "\n    }\n",
+		setting:  regexp.MustCompile(`(?m)\bcontroller\.(\w+)\((.*)\)$`),
+		settings: map[string]string{"setBuild": "developerSwitchAllowed, testChannel", "start": ""},
+	},
+	{
+		name: "android's build", path: "android/app/app/build.gradle",
+		from: "dimension = 'version'", to: "\n        play {\n",
+		setting:  regexp.MustCompile(`(?m)"(BRINGYOUR_BUNDLE_DISTRIBUTION|URNETWORK_BETA_TEST_CHANNEL)", (.*)$`),
+		settings: map[string]string{"BRINGYOUR_BUNDLE_DISTRIBUTION": `'"android_direct"'`, "URNETWORK_BETA_TEST_CHANNEL": "'false'"},
+	},
+	{
+		name: "android in front", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SidecarAppGate.kt",
+		from: "internal fun follow() {", to: "\n    }\n",
+		call:  regexp.MustCompile(`\bheld\.(\w+)\(\)`),
+		calls: map[string]string{"refreshAvailability": ""},
+	},
+	{
+		name: "ios' and mac's shell", path: "apple/app/network/Shared/Sidecar/Shell/SidecarShellController.swift",
+		from: "init?(api: SdkApi) {", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)\bshell\.(\w+)\((.*)\)$`),
+		settings: map[string]string{
+			"setBuild": "SidecarShellBuild.hasDeveloperSwitch, testChannel: BetaChannel.testChannelBuild", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
+		},
+	},
+	{
+		name: "ios and mac in front", path: "apple/app/network/Shared/Sidecar/Shell/SidecarShell.swift",
+		from: "func setForeground(_ foreground: Bool) {", to: "\n    }\n",
+		call:  regexp.MustCompile(`\bcontroller\?\.(\w+)\(\)`),
+		calls: map[string]string{"refreshAvailability": ""},
+	},
+	{
+		name: "windows' shell", path: "windows/app/src/App/SdkHost.cpp",
+		from: "SdkHost::OpenSidecarShell(std::uint64_t epoch) {", to: "\n}\n",
+		setting: regexp.MustCompile(`(?m)^\s+shell\.(\w+)\((.*)\);$`),
+		// the build for debugging, and the one that people have
+		settings: map[string]string{
+			"setBuild":          "/*developer_switch_allowed=*/true, /*test_channel=*/false|/*developer_switch_allowed=*/false, /*test_channel=*/false",
+			"setDeveloperShell": "length == 1 && developer[0] == L'1'",
+		},
+	},
+	{
+		name: "windows in front", path: "windows/app/src/App/Sidecar/Core/Gate.h",
+		from: "void SetForeground(bool foreground) {", to: "\n  }\n",
+		call:  regexp.MustCompile(`\bshell\.(\w+)\(\)`),
+		calls: map[string]string{"refreshAvailability": ""},
+	},
+	{
+		name: "linux's shell", path: "linux/app/src/sidecar/Host.cpp",
+		from: "  bool Ready() {", to: "\n  }\n",
+		setting: regexp.MustCompile(`(?m)^\s+controller_\.(\w+)\((.*)\);$`),
+		settings: map[string]string{
+			"setBuild": "/*developer_switch_allowed=*/true, /*test_channel=*/false|false, false", "setDeveloperShell": "developer_",
+			"setForeground": "shown_", "start": "",
+		},
+	},
+	{
+		name: "linux in front", path: "linux/app/src/MainWindow.cpp",
+		from: "    sidecar_->SetShown(windowVisible_);\n", to: "\n    // ...records",
+		call:  regexp.MustCompile(`\bsidecar_->(\w+)\(\)`),
+		calls: map[string]string{"Retry": ""},
+	},
+	{
 		name: "android's space", path: "android/app/app/src/main/java/com/bringyour/network/ui/login/NetworkServerSelector.kt",
 		from: "managerLocal.updateNetworkSpace(key) { values ->", to: "\n                }\n",
 		setting: regexp.MustCompile(`(?m)^\s+values\.(\w+) = (.*)$`),
@@ -208,8 +271,11 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
-	"ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
+	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
 	"SidecarComputeGuestNo", "SidecarTeamPlanViewController", "StringList",
+	// the beta's card, and what the shell is told of it
+	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
+	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.

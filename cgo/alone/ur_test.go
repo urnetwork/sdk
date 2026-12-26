@@ -271,15 +271,30 @@ func (self *App) siteSignIn() (credential string) {
 // Gives ur a key that the person made on our site.
 func (self *App) connectUr(credential string) {
 	self.t.Helper()
+	self.Ur("connect", "--token-file="+self.keyForUr(credential))
+}
+
+// ur tells a person outside the beta so, and holds no network.
+func (self *App) requireUrOutside() {
+	self.t.Helper()
+	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.credential))
+	if err == nil || !strings.Contains(shown, "not in the preview") {
+		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
+	}
+	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
+}
+
+func (self *App) keyForUr(credential string) (path string) {
+	self.t.Helper()
 	key := struct {
 		AuthKey string `json:"auth_key"`
 	}{}
 	self.site("/network/auth-keys", credential, map[string]any{"duration_seconds": 300, "max_uses": 1}, &key)
-	path := filepath.Join(self.directory, "key")
+	path = filepath.Join(self.directory, "key")
 	if err := os.WriteFile(path, []byte(key.AuthKey), 0o600); err != nil {
 		self.t.Fatal(err)
 	}
-	self.Ur("connect", "--token-file="+path)
+	return path
 }
 
 // One call of our site's own, with the person's sign-in there.
