@@ -13,9 +13,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -86,6 +88,8 @@ type app struct {
 }
 
 func main() {
+	// the log's own flags: -v=2 says each attempt of a request
+	flag.Parse()
 	config := &Config{}
 	if err := json.Unmarshal([]byte(os.Getenv(configEnv)), config); err != nil {
 		fmt.Fprintln(os.Stderr, configEnv+":", err)
@@ -138,9 +142,25 @@ func (self *app) write(answer *Answer) {
 	os.Stdout.Write(append(line, '\n'))
 }
 
+// An error with the causes of its attempts, which a request that used them all up leaves out of its own words.
+func said(err error) string {
+	message := err.Error()
+	var exhausted *connect.HttpRequestExhaustedError
+	if errors.As(err, &exhausted) {
+		causes := []string{}
+		for _, cause := range exhausted.Unwrap() {
+			if text := cause.Error(); !slices.Contains(causes, text) {
+				causes = append(causes, text)
+			}
+		}
+		message += ": " + strings.Join(causes, "; ")
+	}
+	return message
+}
+
 func (self *app) answer(id int64, value any, err error) {
 	if err != nil {
-		self.write(&Answer{Id: id, Error: err.Error()})
+		self.write(&Answer{Id: id, Error: said(err)})
 		return
 	}
 	encoded, err := json.Marshal(value)
