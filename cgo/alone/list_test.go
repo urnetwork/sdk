@@ -21,8 +21,13 @@ import (
 
 // The output of runs of the journeys (go test -v), a path each between colons: every journey of the list has passed there in
 // each app, and each page and call of theirs is one that the app's own screens make: a journey drives the sdk, so it could pass
-// in an app that has no button for it. Without it the tests only say that each row has its journeys.
+// in an app that has no button for it. Without it the tests only say that each row has its journeys. The runs of the tests that
+// prove a row beside the journeys go there too, as Go, Swift, Gradle (its XML), node and Linux' own program write them.
 const resultsEnv = "URNETWORK_ALONE_RESULTS"
+
+// The rows that no journey can walk, each one here by the word of who leads the release and with its reason in the list, under
+// "Proved beside the journeys". Its tests there and each app's own have to have passed, so it is unproven without results.
+var besideJourneys = []string{"digest-notice"}
 
 // The columns of "The apps' own tests", and each one's repo. ur has none: its journeys are at the real program's terminal.
 var listApps = []struct{ column, repo string }{
@@ -45,7 +50,11 @@ type everyApp struct {
 	// the app has no button for it, by the design's or the platform's word: row and app. The journey still passes there, and
 	// shows what the person has instead
 	cannot map[string]bool
+	// a row that no journey walks, and the tests that prove it together with each app's own
+	beside map[string][]string
 }
+
+var besideLine = regexp.MustCompile(`(?m)^- (\S+): proved beside the journeys, because \S.*\. Tests: (.+)$`)
 
 func sourcesFolder() string {
 	return cmp.Or(os.Getenv(sourcesEnv), "../../..")
@@ -85,10 +94,20 @@ func tablesOf(text string) map[string][][]string {
 
 func readEveryApp(t *testing.T) *everyApp {
 	t.Helper()
-	list := &everyApp{noRow: map[string][]string{}, cannot: map[string]bool{}}
+	list := &everyApp{noRow: map[string][]string{}, cannot: map[string]bool{}, beside: map[string][]string{}}
 	own := map[string][]string{}
 	quoted := regexp.MustCompile(`\s+`)
-	for heading, table := range tablesOf(readSource(t, "sidecar", "EVERY-APP.md")) {
+	text := readSource(t, "sidecar", "EVERY-APP.md")
+	for _, match := range besideLine.FindAllStringSubmatch(text, -1) {
+		for _, test := range strings.Split(match[2], ", ") {
+			_, name, _ := strings.Cut(test, ": ")
+			if name == "" {
+				t.Errorf("%s: %q is no file and test", match[1], test)
+			}
+			list.beside[match[1]] = append(list.beside[match[1]], name)
+		}
+	}
+	for heading, table := range tablesOf(text) {
 		for _, cells := range table {
 			switch heading {
 			case "No row of a person's":
@@ -129,6 +148,14 @@ func readEveryApp(t *testing.T) *everyApp {
 	}
 	for name := range own {
 		t.Errorf("the apps' own tests name %s, which is no row", name)
+	}
+	for name := range list.beside {
+		if !slices.Contains(besideJourneys, name) {
+			t.Errorf("%s may not be proved beside the journeys", name)
+		}
+		if !slices.ContainsFunc(list.rows, func(row *listRow) bool { return row.name == name && len(row.journeys) == 0 }) {
+			t.Errorf("%s is no row without a journey, and is proved beside them", name)
+		}
 	}
 	return list
 }
@@ -270,11 +297,13 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 	list := readEveryApp(t)
 	passed := map[string]bool{}
 	results := filepath.SplitList(os.Getenv(resultsEnv))
+	outputs := []string{}
 	for _, path := range results {
 		content, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
+		outputs = append(outputs, string(content))
 		for _, name := range firstOf(regexp.MustCompile(`(?m)^\s*--- PASS: TestJourney(\w+/\w+) `).FindAllStringSubmatch(string(content), -1)) {
 			passed[name] = true
 		}
@@ -309,8 +338,25 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			}
 		}
 	}
+	unwalked := 0
 	for _, row := range list.rows {
-		if len(row.journeys) == 0 {
+		beside, isBeside := list.beside[row.name]
+		if isBeside {
+			for i, app := range listApps {
+				if len(row.own) == len(listApps) {
+					// an empty cell is told below
+					if _, name, ok := strings.Cut(row.own[i], ": "); ok && !strings.HasPrefix(row.own[i], "?") && !passedIn(outputs, name) {
+						t.Errorf("%s: %s hasn't passed in %s", row.name, name, app.repo)
+					}
+				}
+			}
+			for _, name := range beside {
+				if !passedIn(outputs, name) {
+					t.Errorf("%s: %s hasn't passed", row.name, name)
+				}
+			}
+		} else if len(row.journeys) == 0 {
+			unwalked += 1
 			t.Errorf("%s: no journey", row.name)
 		}
 		for _, app := range appKinds {
@@ -339,6 +385,35 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			}
 		}
 	}
+	t.Logf("%d rows: %d have no journey yet, %d are proved beside the journeys", len(list.rows), unwalked, len(list.beside))
+}
+
+func TestARowBesideTheJourneysNeedsATestThatPassed(t *testing.T) {
+	for _, each := range []struct {
+		output string
+		passed bool
+	}{
+		{"--- PASS: TestWeek (0.10s)", true}, {"--- SKIP: TestWeek (0.00s)", false}, {"--- FAIL: TestWeek (0.10s)", false}, {"--- PASS: TestWeeks (0.10s)", false},
+		{"✔ Test TestWeek() passed after 0.012 seconds.", true}, {"✘ Test TestWeek() failed after 0.012 seconds with 1 issue.", false}, {"➜ Test TestWeek() skipped.", false},
+		{`<testcase name="TestWeek" classname="a.B" time="0.1"/>`, true}, {"<testcase name=\"TestWeek\" classname=\"a.B\" time=\"0.1\">\n<skipped/>", false},
+		{"✔ TestWeek (812.5ms)", true}, {"ok 3 - TestWeek", true}, {"ok 3 - TestWeek # SKIP", false}, {"not ok 3 - TestWeek", false}, {"﹣ TestWeek (0.1ms) # SKIP", false},
+		{"ok    TestWeek", true}, {"SKIP  TestWeek: no display", false}, {"FAIL  TestWeek", false}, {"", false},
+	} {
+		if passedIn([]string{"", each.output}, "TestWeek") != each.passed {
+			t.Errorf("%q is read as passed: %v", each.output, !each.passed)
+		}
+	}
+}
+
+// Whether one of the outputs says that the test called name ran and passed. One that was skipped didn't.
+func passedIn(outputs []string, name string) bool {
+	name = regexp.QuoteMeta(name)
+	said := regexp.MustCompile(`(?m)^\s*--- PASS: ` + name + ` \(|` + // Go
+		`^\W*Test ` + name + `\(\) passed after |` + // Swift
+		`<testcase name="` + name + `"[^>]*/>|` + // Gradle
+		`^\s*(?:✔|ok \d+ -) ` + name + `(?: \([\d.]+m?s\))?\s*$|` + // node
+		`^ok    ` + name + `$`) // Linux' own program
+	return slices.ContainsFunc(outputs, said.MatchString)
 }
 
 var (
