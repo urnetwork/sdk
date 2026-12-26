@@ -4927,6 +4927,7 @@ export interface SidecarComputeViewSnapshot {
   credit_read: SidecarReadState | null;
   credit_list: SidecarListWindow | null;
   credit_rows: SidecarComputeCreditRow[] | null;
+  refund: SidecarComputeRefund | null;
   terms_read: SidecarReadState | null;
   terms_version: string;
   terms_text: string;
@@ -4992,6 +4993,22 @@ export interface SidecarComputeCreditRow {
   ended_millis: number;
   expired_nano_usd: number;
   refunded_nano_usd: number;
+  refund_by: string;
+  refundable_nano_usd: number;
+  refund_until_millis: number;
+}
+
+export interface SidecarComputeRefund {
+  open: boolean;
+  key: string;
+  revision: string;
+  amount_nano_usd: number;
+  stays_nano_usd: number;
+  until_millis: number;
+  after_nano_usd: number;
+  after_known: boolean;
+  state: string;
+  error_id: string;
 }
 
 export interface SidecarComputeBarSnapshot {

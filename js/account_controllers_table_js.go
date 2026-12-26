@@ -48,12 +48,15 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		actions: map[string]accountControllerParams{
 			"acceptTerms":        {{"version", accountControllerArgText}},
 			"clearNotices":       nil,
+			"closeRefund":        nil,
 			"loadNewer":          nil,
 			"loadNewerCredits":   nil,
 			"loadOlder":          nil,
 			"loadOlderCredits":   nil,
+			"openRefund":         {{"key", accountControllerArgText}},
 			"redeem":             {{"code", accountControllerArgText}},
 			"refresh":            nil,
+			"sendRefund":         {{"revision", accountControllerArgText}},
 			"setActivityShown":   {{"shown", accountControllerArgBool}},
 			"setAtNewest":        {{"at_newest", accountControllerArgBool}},
 			"setBuild":           {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
@@ -78,6 +81,8 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.AcceptTerms(args.text("version"))
 					case "clearNotices":
 						controller.ClearNotices()
+					case "closeRefund":
+						controller.CloseRefund()
 					case "loadNewer":
 						controller.LoadNewer()
 					case "loadNewerCredits":
@@ -86,10 +91,14 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.LoadOlder()
 					case "loadOlderCredits":
 						controller.LoadOlderCredits()
+					case "openRefund":
+						controller.OpenRefund(args.text("key"))
 					case "redeem":
 						controller.Redeem(args.text("code"))
 					case "refresh":
 						controller.Refresh()
+					case "sendRefund":
+						controller.SendRefund(args.text("revision"))
 					case "setActivityShown":
 						controller.SetActivityShown(args.bool("shown"))
 					case "setAtNewest":

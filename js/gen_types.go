@@ -513,6 +513,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarComputeServiceRow{},
 		sdk.SidecarComputeSpendRow{},
 		sdk.SidecarComputeCreditRow{},
+		sdk.SidecarComputeRefund{},
 		// the compute balance bar, under each transfer balance bar
 		sdk.SidecarComputeBarSnapshot{},
 		// the model picker (T4, T47, T48)
