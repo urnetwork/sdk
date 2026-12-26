@@ -13,7 +13,7 @@ import (
 )
 
 // The packages whose calls Go doesn't inline in a page's program: what the page's screens read and ask, where no loop is long
-// enough to notice a call. Inlined, their code is a third larger: 3 MB of ur.io's page Worker. The core and what is under it
+// enough to notice a call. Inlined, their code is a third larger before it is linked: about 2 MB of ur.io's page Worker. The core and what is under it
 // keep theirs, for the sake of their loops.
 var uninlinedPackages = []string{
 	"github.com/urnetwork/sdk",
