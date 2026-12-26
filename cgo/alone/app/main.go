@@ -228,6 +228,12 @@ func (self *app) do(request *Request) (any, error) {
 		delete(self.views, request.View)
 		self.stateLock.Unlock()
 		return self.call(target, "Close", nil)
+	case "send_feedback":
+		return self.sendFeedback(request.Args)
+	case "is_taken":
+		return self.isTaken(request.Args)
+	case "delete_account":
+		return self.deleteAccount()
 	case "leave":
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)

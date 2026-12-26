@@ -66,6 +66,7 @@ type App struct {
 	// The account, once SignUp made it.
 	NetworkId string
 	Address   string
+	password  string
 
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
@@ -266,22 +267,7 @@ func logEnd(path string) string {
 // The person quits the app and starts it again.
 func (self *App) Restart() {
 	self.t.Helper()
-	self.Quit()
-	self.start()
-}
-
-// The person quits the app. Nothing of theirs runs until it starts again.
-func (self *App) Quit() {
-	self.t.Helper()
-	if self.ur != nil {
-		self.ur.quit(self.t)
-		return
-	}
-	self.must(&request{Op: "quit"})
-	<-self.process.ended
-	if self.process.err != nil {
-		self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
-	}
+	self.away(func() {})
 }
 
 // The app ends with no word, as with an empty battery, and is started again.
@@ -301,6 +287,7 @@ func (self *App) SignUp() {
 	name := "dana" + strings.ToLower(rand.Text()[:12])
 	self.Address = name + "@signup.example"
 	password := "Da3!" + rand.Text()
+	self.password = password
 	if self.ur != nil {
 		self.signUpForUr(name, password)
 		return

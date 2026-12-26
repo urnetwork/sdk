@@ -14,6 +14,7 @@
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
+import {rest} from "./rest.mjs";
 
 const config = JSON.parse(process.env.URNETWORK_ALONE_APP);
 const parts = JSON.parse(process.env.URNETWORK_ALONE_BROWSER);
@@ -274,6 +275,8 @@ const operations = {
     return true;
   },
 };
+
+Object.assign(operations, rest({page, api, signIn, open, request}));
 
 // read and standing answer once they are another value than the request's after, or its wait is over.
 async function run(request) {

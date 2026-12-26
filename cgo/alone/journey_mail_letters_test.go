@@ -76,9 +76,10 @@ func TestJourneyMailComesWhileTheAppIsClosedAndASenderIsBlocked(t *testing.T) {
 		app.world.deliver(t, first)
 		app.AwaitMail(first.Subject)
 
-		app.Quit()
-		closed := app.world.post(t, &letter{From: "news", To: address, Subject: "The doors open", Text: "Come at ten."})
-		app.start()
+		closed := (*posted)(nil)
+		app.away(func() {
+			closed = app.world.post(t, &letter{From: "news", To: address, Subject: "The doors open", Text: "Come at ten."})
+		})
 		app.AwaitOnline()
 		app.world.awaitPosted(t, closed, "taken")
 		id := app.AwaitMail(closed.letter.Subject)
