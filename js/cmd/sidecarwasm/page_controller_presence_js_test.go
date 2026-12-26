@@ -131,7 +131,7 @@ func TestPageControllerPresenceTellsThePageItsCeremonyAndItsEnd(t *testing.T) {
 	refused := errors.New("refused")
 	for _, err := range []error{nil, refused} {
 		posted := []string{}
-		approvals := &pageApprovalsForTest{held: true, err: err}
+		approvals := &pageApprovalsForTest{held: true, facts: pageFactsForTest(), err: err}
 		presence := &pageControllerPresence{
 			approvals: func() (pageControllerApprovals, error) { return approvals, nil },
 			post:      func(change []byte) { posted = append(posted, string(change)) },
@@ -158,7 +158,7 @@ func TestPageControllerPresenceWithoutAKeyHasNoCheck(t *testing.T) {
 
 // A check that a controller gets as it opens asks the key that the browser holds at the act, not at the opening.
 func TestPageControllerPresenceGivenAtOpeningAsksAtTheAct(t *testing.T) {
-	approvals := &pageApprovalsForTest{}
+	approvals := &pageApprovalsForTest{facts: pageFactsForTest()}
 	owner := sdk.NewSidecarOfPage(t.Context(), nil)
 	defer owner.Close()
 	check := owner.PagePresenceCheck(t.Context())
@@ -223,12 +223,12 @@ func TestPageControllerPresenceRefusesASaveWithoutAName(t *testing.T) {
 	}
 }
 
-// A save whose ceremony doesn't say who, what and how much asks nobody: the key origin's sheet couldn't say it, and the
-// page's word doesn't count. What the person typed in that sheet itself, and an act that is no save, need none.
+// A save or an act of the network's log whose ceremony doesn't say who, what and how much asks nobody: the key origin's sheet
+// couldn't say it, and the page's word doesn't count. What the person typed in that sheet itself needs none.
 func TestPageControllerPresenceAsksForNoSaveThatSaysNothing(t *testing.T) {
 	for save, asked := range map[string]bool{
 		string(sidecar.HarnessSaveInstructions): false, string(sidecar.HarnessSaveTeamChange): false, string(sidecar.HarnessSaveApprovals): false,
-		pagePresencePrivateInput: true, "": true,
+		"": false, pagePresencePrivateInput: true,
 	} {
 		posted := []string{}
 		presence := &pageControllerPresence{

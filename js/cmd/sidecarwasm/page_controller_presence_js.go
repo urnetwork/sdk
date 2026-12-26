@@ -32,7 +32,7 @@ type pageControllerApprovals interface {
 	Press(ctx context.Context, facts []*sidecar.ApprovalLine, ask func(step *sidecar.PagePresenceStep)) error
 }
 
-var errPagePresenceFacts = errors.New("nothing says what this save does")
+var errPagePresenceFacts = errors.New("nothing says what this act does")
 
 var errPagePress = errors.New("the key origin's sheet doesn't ask for a press here")
 
@@ -64,10 +64,10 @@ func pagePresenceNames(save string) bool {
 	return false
 }
 
-// Whether a step of save has to say who, what and how much (sidecar's harness_save_facts.go): each but what the person typed
-// into the key origin's own sheet, which stands there beside the prompt.
+// Whether a step of save has to say who, what and how much (sidecar's harness_save_facts.go): each, one that is no save too,
+// but what the person typed into the key origin's own sheet, which stands there beside the prompt.
 func pagePresenceNeedsFacts(save string) bool {
-	return save != "" && save != pagePresencePrivateInput
+	return save != pagePresencePrivateInput
 }
 
 type pageControllerPresenceStep struct {
@@ -102,7 +102,7 @@ func (self *pageControllerPresence) Check(ctx context.Context, save string, acce
 	ctx, cancel := context.WithCancelCause(ctx)
 	check := approvals.PresenceCheck(ctx, func(step *sidecar.PagePresenceStep) {
 		if pagePresenceNeedsFacts(save) && (step.Ceremony == nil || len(step.Ceremony.Facts) == 0) {
-			// the sheet couldn't say what this save does, so nobody is asked
+			// the sheet couldn't say what this does, so nobody is asked
 			cancel(errPagePresenceFacts)
 			return
 		}
