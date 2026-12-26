@@ -504,7 +504,8 @@ func TestPageControllersSessionThreadReadsTheWorkersCore(t *testing.T) {
 	}
 }
 
-// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
+// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses. The file
+// screen alone says no there: it is of the member whom the browser is enrolled as.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
 	for name, opener := range pageControllerOpeners {
 		for _, text := range []string{"", sidecar.NewId().String()} {
@@ -516,7 +517,21 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 				args[param.name] = values[param.kind]
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
+			if opener.frameOnly {
+				if opener.open(t.Context(), owner, args) != nil {
+					t.Fatalf("%s opens for ur.io's page", name)
+				}
+				owner.Close()
+				owner = sdk.NewSidecarOfPageFrame(t.Context(), nil)
+			}
 			calls := opener.open(t.Context(), owner, args)
+			if name == "fileEditor" {
+				if calls != nil {
+					t.Fatalf("%s opens for nobody", name)
+				}
+				owner.Close()
+				continue
+			}
 			if calls == nil && text == "" {
 				owner.Close()
 				continue
@@ -543,13 +558,23 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
 	}
+	// what else the frame's sheets alone ask of a controller that the page has open
+	framed := map[string][]string{
+		// what the person types for an agent
+		"humanInput": {"decline", "enter"},
+	}
 	for name, opener := range pageControllerOpeners {
 		frame := slices.Sorted(maps.Keys(opener.frame))
 		want, opensEarly := early[name]
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
-			connect.AssertEqual(t, len(frame), 0)
+			if opener.frameOnly {
+				// the key origin's own, of which the page has nothing
+				connect.AssertEqual(t, len(opener.actions), 0)
+				continue
+			}
+			connect.AssertEqual(t, frame, slices.Sorted(slices.Values(framed[name])))
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])

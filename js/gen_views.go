@@ -634,11 +634,6 @@ type %sListener func()
 		if controller.afterDeletion {
 			opens += "afterDeletion: true,\n"
 		}
-		// one that names what it is of may be asked for nothing
-		declined := ""
-		if 0 < len(controller.Params) {
-			declined = "if controller == nil {\nreturn nil\n}"
-		}
 		all := maps.Clone(controller.Actions)
 		maps.Copy(all, controller.Frame)
 		snapshotCall := "GetSnapshot()"
@@ -646,9 +641,11 @@ type %sListener func()
 			snapshotCall = "GetSnapshotSince(version)"
 		}
 		fmt.Fprintf(&output, `},
-%[6]sopen: func(%[8]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
+%[6]sopen: func(%[7]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	controller := owner.%[3]s(%[4]s)
-	%[7]s
+	if controller == nil {
+		return nil
+	}
 	return &%[1]sCalls{
 		lifecycle: controller,
 		listen: func(changed func()) sdk.Sub { return controller.AddListener(%[1]sListener(changed)) },
@@ -658,7 +655,7 @@ type %sListener func()
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, declined, self.opensWithin)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, self.opensWithin)
 		for _, name := range slices.Sorted(maps.Keys(all)) {
 			action := all[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
