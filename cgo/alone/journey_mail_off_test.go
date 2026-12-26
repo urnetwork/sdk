@@ -1,0 +1,160 @@
+//go:build sidecar_alone
+
+package alone
+
+import (
+	"strings"
+	"testing"
+)
+
+// Mail off on this device alone (DESIGN-UI.md B21): what comes meanwhile waits at its sender, also over a restart, and is here
+// once the person turned mail on again and allowed it once more.
+func TestJourneyTurnsMailOffHere(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		address := app.startReceiving()
+		app.TurnMailOffHere()
+		meanwhile := app.world.post(t, &letter{From: "orders", To: address, Subject: "While it was off", Text: "Is anybody there?"})
+		app.Restart()
+		app.AwaitOnline()
+		app.awaitMailHere("off")
+		app.world.requireWaiting(t, meanwhile)
+		app.requireNoMail(meanwhile.letter.Subject)
+
+		app.TurnMailOnHere()
+		app.world.awaitPosted(t, meanwhile, "taken")
+		app.ReadMail(app.AwaitMail(meanwhile.letter.Subject), "Is anybody there?")
+	})
+}
+
+// Mail off for the whole network, which its Owner does (B21, owner decisions 1166 and 1257): the network refuses what comes, and
+// what was there stays. On again, each device asks once more whether it may receive.
+func TestJourneyTurnsMailOffForTheNetwork(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		address := app.startReceiving()
+		app.TurnNetworkMail(false)
+		app.world.awaitRefusal(t, &letter{From: "orders", To: address, Subject: "To nobody", Text: "Hello?"})
+		app.Restart()
+		app.AwaitOnline()
+		app.awaitNetworkMail(false)
+		app.AwaitMail("Before all this")
+
+		app.TurnNetworkMail(true)
+		app.Approve("listen")
+		again := &letter{From: "orders", To: address, Subject: "Here again", Text: "Good to have you back."}
+		app.world.deliver(t, again)
+		app.ReadMail(app.AwaitMail(again.Subject), again.Text)
+		app.requireNoMail("To nobody")
+	})
+}
+
+// A person whose mail comes in: their address, and one message there.
+func (self *App) startReceiving() (address string) {
+	self.t.Helper()
+	self.startMail()
+	address = self.MakeAddress("dana")
+	self.AllowReceiving()
+	self.world.deliver(self.t, &letter{From: "orders", To: address, Subject: "Before all this", Text: "Your table is ready."})
+	self.AwaitMail("Before all this")
+	return address
+}
+
+// Burner settings' switch for this device, whose page says before it what becomes of the mail.
+func (self *App) TurnMailOffHere() {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "mail", "disable"); !strings.Contains(shown, "nothing changed") {
+			self.t.Fatalf("ur mail disable, on a no: %s", shown)
+		}
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "mail", "disable")
+		return
+	}
+	page := self.Open("MailRecords")
+	defer page.Close()
+	page.Await("the switch, and who else receives", func(page Snapshot) bool { return page.Bool("can_turn_off_here") && page.Text("others") == "none" })
+	page.Act("TurnOffHere")
+	page.Await("mail off here", func(page Snapshot) bool {
+		return page.Text("here_state") == "off" && page.Text("task.state") != "running"
+	})
+}
+
+func (self *App) TurnMailOnHere() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.Ur("mail", "enable")
+	} else {
+		page := self.Open("MailRecords")
+		defer page.Close()
+		page.Await("the switch", func(page Snapshot) bool { return page.Bool("can_turn_on_here") })
+		page.Act("TurnOnHere")
+	}
+	self.Approve("listen")
+	self.awaitMailHere("on")
+}
+
+func (self *App) awaitMailHere(state string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.awaitUr("mail "+state+" on this computer", func() bool {
+			return strings.Contains(self.Ur("mail", "status"), "off on this device") == (state == "off")
+		})
+		return
+	}
+	page := self.Open("MailRecords")
+	defer page.Close()
+	page.Await("mail "+state+" here", func(page Snapshot) bool { return page.Text("here_state") == state })
+}
+
+// The network's mail, off or on by its Owner, who confirms what the page says of it. ur.io asks with the person's own sign-in.
+func (self *App) TurnNetworkMail(on bool) {
+	self.t.Helper()
+	act, word := "TurnOffMail", "disable"
+	if on {
+		act, word = "TurnOnMail", "enable"
+	}
+	switch self.Name {
+	case "ur":
+		if !on {
+			if shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "admin", "mail", word, "--device"); !strings.Contains(shown, "nothing changed") {
+				self.t.Fatalf("ur admin mail %s, on a no: %s", word, shown)
+			}
+		}
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, self.signingIn()}, "admin", "mail", word, "--device")
+	case "browser":
+		self.awaitNetworkMail(!on)
+		page := self.Open("SidecarNetworkMail")
+		defer page.Close()
+		page.Act(strings.TrimSuffix(act, "Mail"))
+		if end := page.Await("the switch", func(page Snapshot) bool { return page.Text("state_id") == "done" || page.Text("state_id") == "failed" }); end.Text("state_id") != "done" {
+			self.t.Fatalf("ur.io doesn't switch the network's mail: %s", end)
+		}
+	default:
+		page := self.Open("MailRecords")
+		defer page.Close()
+		page.Await("the network's switch", func(page Snapshot) bool { return page.Bool("can_turn_off") && !on || page.Bool("can_turn_on") && on })
+		page.Act(act)
+		if end := page.Await("the answer", func(page Snapshot) bool { return taskAt(page, "task") != "" }); taskAt(end, "task") != "done" {
+			self.t.Fatalf("%s doesn't switch the network's mail: %s", self.Name, end)
+		}
+	}
+	self.awaitNetworkMail(on)
+}
+
+func (self *App) awaitNetworkMail(on bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.awaitUr("the network's mail", func() bool {
+			first, _, _ := strings.Cut(self.Ur("mail", "status"), "\n")
+			return strings.Contains(first, "off") != on
+		})
+		return
+	}
+	page := self.Open("MailRecords")
+	defer page.Close()
+	page.Await("the network's mail", func(page Snapshot) bool {
+		return page.Text("mail_state") == "on" && on || page.Text("mail_state") == "off" && page.Bool("turned_off") && !on
+	})
+}
