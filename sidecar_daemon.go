@@ -415,6 +415,8 @@ type SidecarDaemon struct {
 	starter SidecarDaemonStarter
 	// whose sign-out was answered (sidecar_daemon_sign_out.go): no services are started for them until they sign in again
 	leaving sidecarPerson
+	// how many sign-outs were answered. Unlike leaving it outlasts the sign-in, so a slow start still sees its own
+	leaveCount int
 
 	// who pressed the action that Busy or ActionError tells of
 	actionPerson sidecarPerson
@@ -956,6 +958,7 @@ func (self *SidecarDaemon) instance() string {
 
 // One look: what answers now, starting a daemon where none does.
 func (self *SidecarDaemon) look() *sidecarDaemonLook {
+	leaveCount := self.leavesNow()
 	identity, reason := self.identity()
 	if reason != "" {
 		action := ""
@@ -992,7 +995,7 @@ func (self *SidecarDaemon) look() *sidecarDaemonLook {
 	}
 	switch look.reason {
 	case SidecarDaemonReasonNoDaemon:
-		return self.startUr(identity, look)
+		return self.startUr(identity, leaveCount, look)
 	case SidecarDaemonReasonOtherVersion:
 		look.action = self.otherVersionAction(look.daemonVersion)
 	}
@@ -1145,8 +1148,9 @@ func (self *SidecarDaemon) urArgs(command string) []string {
 	return []string{"--instance=" + self.instance(), "app-daemon", command, "--app-version=" + self.host.version()}
 }
 
-// Starts a daemon through this app's ur where the app starts one, or says why none runs.
-func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecarDaemonLook) *sidecarDaemonLook {
+// Starts a daemon through this app's ur where the app starts one, or says why none runs. leaveCount is the look's: a
+// sign-out answered since then starts nothing, and stops what started meanwhile.
+func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, leaveCount int, look *sidecarDaemonLook) *sidecarDaemonLook {
 	run := func(ctx context.Context) (*sidecarDaemonUrAnswer, error) {
 		return self.startThroughApp(ctx, identity)
 	}
@@ -1158,8 +1162,8 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 		}
 		run = func(ctx context.Context) (*sidecarDaemonUrAnswer, error) {
 			answer, err := self.startInApp(ctx)
-			if self.isLeaving(identity.sidecarPerson) {
-				// their sign-out was answered while it started
+			if leaveCount != self.leavesNow() {
+				// their sign-out was answered while it started, and they may be signed out by now
 				self.stopInApp()
 			}
 			return answer, err
@@ -1191,6 +1195,11 @@ func (self *SidecarDaemon) startUr(identity sidecarDaemonIdentity, look *sidecar
 	if self.tuning.StartMaxCount <= self.startCount {
 		// until Retry: a daemon that does not stay up is not started in a slow loop either
 		look.reason = SidecarDaemonReasonStartFailed
+		return look
+	}
+	if leaveCount != self.leavesNow() {
+		// the services stopped because they sign out, and this look found them gone
+		look.reason, look.action = SidecarDaemonReasonSignedOut, SidecarDaemonActionSignIn
 		return look
 	}
 	self.startCount++

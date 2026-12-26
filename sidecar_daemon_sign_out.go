@@ -87,6 +87,7 @@ func (self *SidecarDaemon) leave() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.leaving = person
+		self.leaveCount++
 	}()
 	self.stopInApp()
 	self.lookNow()
@@ -97,6 +98,13 @@ func (self *SidecarDaemon) isLeaving(person sidecarPerson) bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return person != (sidecarPerson{}) && self.leaving == person
+}
+
+// How many sign-outs were answered by now. One more than a look began with ends what that look would start.
+func (self *SidecarDaemon) leavesNow() int {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.leaveCount
 }
 
 // Another sign-in, or none: the next one is asked again.
