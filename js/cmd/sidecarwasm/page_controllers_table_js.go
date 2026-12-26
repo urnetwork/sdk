@@ -671,6 +671,41 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			}
 		},
 	},
+	"autoApprovalsSheet": {
+		params:  pageControllerParams{{"locale", pageControllerArgText}},
+		actions: map[string]pageControllerParams{},
+		frame: map[string]pageControllerParams{
+			"refresh": nil,
+			"setMode": {{"mode_id", pageControllerArgText}},
+			"turnOn":  {{"review_version", pageControllerArgInteger}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenAutoApprovalsSheetViewController(nil, args.text("locale"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setMode":
+						controller.SetMode(args.text("mode_id"))
+					case "turnOn":
+						return nil, controller.TurnOn(args.integer("review_version"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"botRun": {
 		params: nil,
 		actions: map[string]pageControllerParams{
