@@ -1884,6 +1884,10 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 // Also the app's appearance (.appearance, local_state_appearance.go): a
 // device-level display preference that identifies nobody, which the sign-in
 // screens draw with.
+//
+// And that this app once held an ur of its own on a Mac (.sidecar_left,
+// sidecar_left_data_ur.go), which says neither whose nor of what network: the
+// signed-out app asks that ur what is left only where it ever had one.
 func keptAcrossSignOut(name string) bool {
 	switch name {
 	case appearanceFileName,
@@ -1894,7 +1898,8 @@ func keptAcrossSignOut(name string) bool {
 		extenderNetworkKeysFileName,
 		provideExtenderFileName,
 		measurementsEnabledFileName,
-		extenderMeasurementKeyFileName:
+		extenderMeasurementKeyFileName,
+		sidecarLeftFileName:
 		return true
 	default:
 		return false

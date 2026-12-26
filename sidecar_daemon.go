@@ -310,6 +310,10 @@ type sidecarDaemonHost interface {
 	stopInApp(ctx context.Context) bool
 	// Whether this computer has anything of networkId for instance, asked without a daemon.
 	keepsNetwork(instance string, networkId sidecar.Id) (bool, error)
+	// What this computer has of every network for instance, and the erase of all of it by the person's yes, both while no
+	// daemon has it: errSidecarLeftDataInUse else.
+	left(instance string) (sidecar.SidecarStateLeft, error)
+	eraseLeft(ctx context.Context, instance string) error
 }
 
 // Who the app is signed in as, and the client this sign-in registered.
@@ -1470,6 +1474,9 @@ func (self *SidecarDaemon) apply(look *sidecarDaemonLook) {
 	})
 	if ended != nil {
 		ended.Close()
+	}
+	if taken && self.asksItsUr() {
+		self.localState.setSidecarLeft(true)
 	}
 	switch {
 	case look.attached == nil:
