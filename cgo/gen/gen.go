@@ -282,6 +282,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarKeptStorageViewController":    true,
 	// Settings, Approvals: what a person approved that lasts
 	"SidecarStandingApprovalsViewController": true,
+	// Team, Projects: what somebody shows to their team, asking for access, and who has it
+	"SidecarTeamProjectsViewController": true,
 	// The Bot's programs and what is reviewed there: the list, a program, a run's plan, a schedule, what leaves and
 	// arrives as a file, templates, skills, the reviewer, the mentor and the deliveries that wait.
 	"SidecarProgramsViewController":        true,
@@ -400,7 +402,9 @@ var behavioralTypes = map[string]bool{
 	"SidecarCloudSetupViewController":      true,
 	"SidecarCloudUnfinishedViewController": true,
 	"SidecarConnectionsViewController":     true,
+	"SidecarCalendarsViewController":       true,
 	"SidecarDisclosuresViewController":     true,
+	"SidecarFileLinksViewController":       true,
 	"SidecarGitViewController":             true,
 	"SidecarKeptViewController":            true,
 	"SidecarOtherDevicesViewController":    true,
@@ -537,9 +541,10 @@ var skipFuncs = map[string]string{
 	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
 	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
 	// a phone's own presence key, see skipTypes
-	"NewSidecarPresenceKeyAnswer":  "a phone's own presence key (gomobile only)",
-	"NewSidecarPresenceKeySigners": "a phone's own presence key (gomobile only)",
-	"PresenceAndroidOrigins":       "the Android app's signing certificates (gomobile only)",
+	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
+	"NewSidecarPresenceKeySigners":             "a phone's own presence key (gomobile only)",
+	"NewSidecarPresenceKeySignersWithPasskeys": "a phone's own presence key or its passkey (gomobile only)",
+	"PresenceAndroidOrigins":                   "the Android app's signing certificates (gomobile only)",
 	// the api's own credential rejection rule, kept from the apps
 	// (gomobile:noexport): an error parameter maps since ApiErrorKindFor
 	"ConfirmedClientRefreshRejection": "the api's credential rejection rule (gomobile:noexport)",

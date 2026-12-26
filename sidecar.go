@@ -155,6 +155,8 @@ type Sidecar struct {
 	// the wrappers' tunables
 	evsSettings     *sidecarEvsSettings
 	socketsSettings *sidecarSocketsSettings
+	// the local backend's file links, served from when its sockets stand (sidecar_file_links.go); nil before
+	fileShares *sidecar.SidecarFileShares
 	// the wrappers, made at their first Get
 	evs     *SidecarEvs
 	sockets *SidecarSockets
@@ -518,9 +520,14 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 		component.Close()
 		return err
 	}
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.components[name] = component
+	func() {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.components[name] = component
+	}()
+	if name == SidecarComponentSockets {
+		self.serveFileLinks(local)
+	}
 	return nil
 }
 
@@ -712,6 +719,7 @@ func (self *Sidecar) Close() {
 		var tlsSignIn *SidecarTlsSignIn
 		var computeWrappers []any
 		var tunings *sidecarTuningHere
+		var fileShares *sidecar.SidecarFileShares
 		alreadyClosed := func() bool {
 			self.stateLock.Lock()
 			defer self.stateLock.Unlock()
@@ -731,6 +739,7 @@ func (self *Sidecar) Close() {
 			tlsSignIn = self.tlsSignIn
 			computeWrappers = self.computeWrappersWithLock()
 			tunings = self.tunings
+			fileShares = self.fileShares
 			return false
 		}()
 		if alreadyClosed {
@@ -794,6 +803,10 @@ func (self *Sidecar) Close() {
 			self.cancel()
 			close(self.closeDone)
 			return
+		}
+		// no file link is served after it, and each stands for the next run
+		if fileShares != nil {
+			fileShares.Close()
 		}
 		// a tuning stops before what it runs on, so it says that the app ended it
 		tunings.cancel()

@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -85,6 +86,7 @@ type testAlonePhone struct {
 	clock   *testAloneClock
 	chip    *testPresenceKeyHost
 	broker  *testAloneBroker
+	zone    *testAloneZone
 	childId sidecar.Id
 	coreUrl string
 	// the device client's api, and the context it runs in
@@ -101,7 +103,7 @@ type testAlonePhone struct {
 	local *Sidecar
 }
 
-// A phone whose network stands, its approval key registered and past its first wait.
+// A phone whose network stands, its approval key registered.
 func newTestAlonePhone(t *testing.T) *testAlonePhone {
 	t.Helper()
 	phone := newTestAlonePhoneWithoutKey(t)
@@ -113,8 +115,9 @@ func newTestAlonePhone(t *testing.T) *testAlonePhone {
 func newTestAlonePhoneWithoutKey(t *testing.T) *testAlonePhone {
 	t.Helper()
 	phone := &testAlonePhone{
-		t: t, world: newTestSidecarWorld(t), clock: &testAloneClock{}, chip: newTestPresenceKeyHost(), broker: newTestAloneBroker(t), childId: sidecar.NewId(),
-		routes: map[string]func(request testSessionRequest) (int, any){}, unknown: map[string]int{},
+		t: t, world: newTestSidecarWorld(t), clock: &testAloneClock{}, chip: newTestPresenceKeyHost(), broker: newTestAloneBroker(t), zone: newTestAloneZone(t),
+		childId: sidecar.NewId(),
+		routes:  map[string]func(request testSessionRequest) (int, any){}, unknown: map[string]int{},
 	}
 	core := httptest.NewServer(newTestSessionServer(phone.answer))
 	t.Cleanup(core.Close)
@@ -222,22 +225,15 @@ func (self *testAlonePhone) open() {
 	local, err := newTestSidecarLocal(context.Background(), self.world.space, self.world.keyStore,
 		NewSidecarPresenceKeySigners(self.chip).PresenceSigner(testPresenceInstance), settings, &sidecarLocalOptions{
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-				// where the app's host names a service, the test's own server stands there instead, and nowhere else
-				for service, at := range map[*string]string{
-					&settings.ApiUrl:                  self.coreUrl,
-					&settings.PlatformUrl:             "wss://127.0.0.1:1",
-					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
-				} {
-					if *service == "" {
-						self.t.Errorf("the app's host names no service where %s stands in the test", at)
-						continue
-					}
-					*service = at
-				}
+				settings.ApiUrl = self.coreUrl
+				// what the broker and the zone service take a token of
+				settings.AuthUrl = self.coreUrl
+				settings.PlatformUrl = "wss://127.0.0.1:1"
 				settings.Connect.Platform = &testAlonePlatform{broker: self.broker}
+				settings.Infer.ComputeServiceUrl = self.broker.server.URL
+				settings.DnsUrl = self.zone.server.URL
 				settings.Clock = self.clock
 			},
-			// an app's build links them by itself (sidecar_storage_engines_app.go), and this test's build is no app's
 			storageEngines: storageengines.New,
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 				return nil
@@ -286,7 +282,7 @@ func (self *testAlonePhone) awaitStanding() {
 	})
 }
 
-// Settings > Privacy, this device's approval key: made, and past the wait of a member's first.
+// Settings > Privacy, this device's approval key: made, and good from that moment on.
 func (self *testAlonePhone) registerKey() {
 	self.t.Helper()
 	keys := self.local.OpenPresenceKeyViewController(self.deviceApi)
@@ -305,7 +301,6 @@ func (self *testAlonePhone) registerKey() {
 	if snapshot := keys.GetSnapshot(); snapshot.StateId != SidecarPresenceKeyOk {
 		self.t.Fatalf("the page right after the key was added: %+v", snapshot)
 	}
-	self.clock.pass(11 * time.Minute)
 }
 
 // Settings > Approvals: the request, and the person's answer to it on this phone.
@@ -340,8 +335,8 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionAliasDelete:            "",
 	sidecar.SidecarActionAgentConfigWrite:       "",
 	sidecar.SidecarActionAgentConfigDelete:      "",
-	sidecar.SidecarActionDnsSet:                 "only the daemon's MCP server has the tool",
-	sidecar.SidecarActionDnsDelete:              "only the daemon's MCP server has the tool",
+	sidecar.SidecarActionDnsSet:                 "only the daemon's MCP server has the tool; the gate lets it pass (TestAPhoneAloneWritesItsZone)",
+	sidecar.SidecarActionDnsDelete:              "only the daemon's MCP server has the tool; the gate lets it pass (TestAPhoneAloneWritesItsZone)",
 	sidecar.SidecarActionMail:                   "",
 	sidecar.SidecarActionAccessRequest:          "",
 	sidecar.SidecarActionPayment:                "no call files it",
@@ -665,6 +660,8 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 // An act of the person's in the app: asked, it is done or says what it waits for.
 type testAloneAct struct {
 	name string
+	// ends the names it asks for
+	word string
 	ask  func(phone *testAlonePhone, name string) error
 	// what stands of it in the network
 	made func(phone *testAlonePhone) []string
@@ -713,7 +710,7 @@ func (self *testAlonePhone) turnMailOn() {
 var testAloneActs = []*testAloneAct{
 	{
 		// Mail > New category
-		name: "a category",
+		name: "a category", word: "site",
 		ask: func(phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
 				_, err := mail.createBurner(context.Background(), name+".example")
@@ -737,7 +734,7 @@ var testAloneActs = []*testAloneAct{
 	},
 	{
 		// Mail > New address with "Send when approved" off, which returns while it waits
-		name: "an address",
+		name: "an address", word: "name",
 		ask: func(phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
 				_, err := mail.createAlias(context.Background(), name)
@@ -790,7 +787,9 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 	}
 	for _, act := range testAloneActs {
 		before := len(act.made(phone))
-		approved, denied := waits(act, "wanted"), waits(act, "unwanted")
+		// a category for wanted.example and the address wanted are one and the same action: each act has its own names
+		wanted, unwanted := "wanted"+act.word, "unwanted"+act.word
+		approved, denied := waits(act, wanted), waits(act, unwanted)
 		phone.restart()
 		for id, decision := range map[string]string{approved: SidecarDecisionApprove, denied: SidecarDecisionDeny} {
 			if result := phone.decide(id, decision); !result.Ok {
@@ -801,10 +800,10 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		if made := act.made(phone); len(made) != before {
 			t.Fatalf("%s was made before it was asked again: %v", act.name, made)
 		}
-		if err := answered(act, "wanted", approved); err != nil {
+		if err := answered(act, wanted, approved); err != nil {
 			t.Fatalf("%s, approved: %v", act.name, err)
 		}
-		if err := answered(act, "unwanted", denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
+		if err := answered(act, unwanted, denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
 			t.Fatalf("%s, refused: %v", act.name, err)
 		}
 		phone.await(act.name+" in the list", func() bool { return before < len(act.made(phone)) })
@@ -965,5 +964,184 @@ func TestAPhoneAloneApprovesNothingWithoutAKey(t *testing.T) {
 	}
 	if id != phone.mustWait(2_000_000_000) || phone.broker.count() != 0 {
 		t.Fatalf("done with no key: %d", phone.broker.count())
+	}
+}
+
+// The network's zone service (§12.8): a write is kept by its use's key, as the service's row keeps it, whatever its
+// answer comes to.
+type testAloneZone struct {
+	server *httptest.Server
+
+	stateLock sync.Mutex
+	// each key's write, in the order the keys came, and how often each key was presented
+	keys      []string
+	presented map[string]int
+	writes    map[string]*sidecar.DnsRecordsRequest
+	// keeps the write, and its answer is lost
+	loses bool
+}
+
+func newTestAloneZone(t *testing.T) *testAloneZone {
+	zone := &testAloneZone{presented: map[string]int{}, writes: map[string]*sidecar.DnsRecordsRequest{}}
+	zone.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		write := &sidecar.DnsRecordsRequest{}
+		key := request.Header.Get(sidecar.DnsIdempotencyKeyHeader)
+		if request.Method != http.MethodPost || request.URL.Path != sidecar.DnsRecordsPath || json.Unmarshal(body, write) != nil ||
+			key == "" || write.Approval == nil || len(write.Approval.Decisions) == 0 {
+			// the zone can't be read in the test, and no write goes without a person's decision
+			http.Error(writer, `{"error":{"code":"unavailable","message":"not here"}}`, http.StatusNotFound)
+			return
+		}
+		version, loses := zone.keep(key, write)
+		if loses {
+			if connection, _, err := http.NewResponseController(writer).Hijack(); err == nil {
+				connection.Close()
+			}
+			return
+		}
+		writer.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(writer).Encode(&sidecar.DnsRecordsAnswer{Version: version})
+	}))
+	t.Cleanup(zone.server.Close)
+	return zone
+}
+
+// Keeps write under key, once, answering the zone's version after it.
+func (self *testAloneZone) keep(key string, write *sidecar.DnsRecordsRequest) (uint64, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.presented[key] += 1
+	if _, kept := self.writes[key]; !kept {
+		self.writes[key] = write
+		self.keys = append(self.keys, key)
+	}
+	return uint64(slices.Index(self.keys, key) + 1), self.loses
+}
+
+func (self *testAloneZone) setLoses(loses bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.loses = loses
+}
+
+// The writes that stand, and how often the last one was presented.
+func (self *testAloneZone) kept() ([]*sidecar.DnsRecordsRequest, int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	writes := []*sidecar.DnsRecordsRequest{}
+	for _, key := range self.keys {
+		writes = append(writes, self.writes[key])
+	}
+	if len(self.keys) == 0 {
+		return writes, 0
+	}
+	return writes, self.presented[self.keys[len(self.keys)-1]]
+}
+
+// A write to the network's zone as the dns tools ask for it (mcpDnsWrite): one record set, value "" to delete it.
+func (self *testAlonePhone) writeZone(kind sidecar.SidecarActionKind, value string) (*sidecar.SidecarOutcome, error) {
+	self.t.Helper()
+	stored, err := sidecar.NewCanonicalAction(&protocol.CanonicalAction{
+		Kind: uint32(kind), DnsName: sidecar.CanonicalDnsRecordName("www.k7mq2x9d.ur.network"), DnsType: "A", DnsValue: value,
+	})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	action, err := sidecar.NewSidecarAction(stored, sidecar.SidecarRiskNormal, sidecar.SidecarRiskNormal, nil, nil)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	zone, err := self.local.Core().Dns()
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	action.Effect = zone.RecordEffect(action.Canonical, nil)
+	err = self.local.Core().Authorize(self.t.Context(), action, nil)
+	return action.Outcome, err
+}
+
+// A write to the network's zone, over the gate every core hosts, `ur`'s as the app's: asked, it waits; approved, it is
+// made once; refused, never; and one whose answer was lost is looked up under its one key at the next start, with nobody
+// asking, and never made twice.
+func TestAPhoneAloneWritesItsZone(t *testing.T) {
+	phone := newTestAlonePhone(t)
+	waits := func(kind sidecar.SidecarActionKind, value string) string {
+		t.Helper()
+		var pending *sidecar.ApprovalPendingError
+		if _, err := phone.writeZone(kind, value); !errors.As(err, &pending) {
+			t.Fatalf("kind %d waits for the person: %v", kind, err)
+		}
+		return pending.ApprovalId.String()
+	}
+	answered := func(kind sidecar.SidecarActionKind, value string, approvalId string) (*sidecar.SidecarOutcome, error) {
+		t.Helper()
+		for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
+			var pending *sidecar.ApprovalPendingError
+			outcome, err := phone.writeZone(kind, value)
+			if !errors.As(err, &pending) || time.Now().After(end) {
+				return outcome, err
+			}
+			if pending.ApprovalId.String() != approvalId {
+				t.Fatalf("asked again it filed another request: %s, %s", approvalId, pending.ApprovalId)
+			}
+		}
+	}
+	decide := func(approvalId string, decision string) {
+		t.Helper()
+		if result := phone.decide(approvalId, decision); !result.Ok {
+			t.Fatalf("%s: %+v", decision, result)
+		}
+	}
+
+	first := waits(sidecar.SidecarActionDnsSet, "198.51.100.1")
+	if again := waits(sidecar.SidecarActionDnsSet, "198.51.100.1"); again != first {
+		t.Fatalf("asked again it filed another request: %s, %s", first, again)
+	}
+	if writes, _ := phone.zone.kept(); len(writes) != 0 {
+		t.Fatalf("written without the person: %+v", writes)
+	}
+	decide(first, SidecarDecisionApprove)
+	if outcome, err := answered(sidecar.SidecarActionDnsSet, "198.51.100.1", first); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+		t.Fatalf("approved: %+v, %v", outcome, err)
+	}
+	if next := waits(sidecar.SidecarActionDnsSet, "198.51.100.1"); next == first {
+		t.Fatal("one approval wrote it twice")
+	}
+	writes, presented := phone.zone.kept()
+	if len(writes) != 1 || presented != 1 || len(writes[0].Upserts) != 1 || writes[0].Upserts[0].Values[0] != "198.51.100.1" {
+		t.Fatalf("%d writes, the last presented %d times", len(writes), presented)
+	}
+
+	refused := waits(sidecar.SidecarActionDnsSet, "198.51.100.2")
+	decide(refused, SidecarDecisionDeny)
+	if _, err := answered(sidecar.SidecarActionDnsSet, "198.51.100.2", refused); !errors.Is(err, sidecar.ErrApprovalDenied) {
+		t.Fatalf("refused: %v", err)
+	}
+
+	lost := waits(sidecar.SidecarActionDnsDelete, "")
+	decide(lost, SidecarDecisionApprove)
+	phone.zone.setLoses(true)
+	if outcome, err := answered(sidecar.SidecarActionDnsDelete, "", lost); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeUncertain {
+		t.Fatalf("a lost answer: %+v, %v", outcome, err)
+	}
+	_, before := phone.zone.kept()
+	phone.zone.setLoses(false)
+	phone.restart()
+	phone.await("the look for the lost answer", func() bool {
+		_, presented := phone.zone.kept()
+		return before < presented
+	})
+	// found done, the approval is spent: the same write is a new question
+	for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+		var pending *sidecar.ApprovalPendingError
+		if outcome, err := phone.writeZone(sidecar.SidecarActionDnsDelete, ""); errors.As(err, &pending) && pending.ApprovalId.String() != lost {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("after the look: %+v, %v", outcome, err)
+		}
+	}
+	if writes, _ := phone.zone.kept(); len(writes) != 2 || len(writes[1].Deletes) != 1 {
+		t.Fatalf("%d writes stand", len(writes))
 	}
 }

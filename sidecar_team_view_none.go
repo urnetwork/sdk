@@ -62,6 +62,10 @@ func (self *sidecarTeamNoSource) leaveTeam(ctx context.Context, target sidecarTe
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) holdSignIn() (release func()) {
+	return func() {}
+}
+
 func (self *sidecarTeamNoSource) stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error) {
 	return false, errSidecarTeamNotBuilt()
 }
@@ -96,6 +100,10 @@ func (self *sidecarTeamNoSource) planRemoval(ctx context.Context, memberId strin
 
 func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
 	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setSuspended(ctx context.Context, memberId string, suspended bool) error {
+	return errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
@@ -196,6 +204,10 @@ func (self *sidecarTeamNoSource) oneOwner(ctx context.Context) (bool, error) {
 
 func (self *sidecarTeamNoSource) signChange(ctx context.Context, proposal *sidecarTeamAccessProposal, addresses map[string]string) (*sidecarTeamSigned, error) {
 	return nil, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
 }
 
 func (self *sidecarTeamNoSource) waitingChanges(ctx context.Context) (int64, error) {

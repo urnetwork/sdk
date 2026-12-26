@@ -63,6 +63,12 @@ const (
 	// after a charge: the store's proof was not accepted. Support can look it up
 	SidecarComputeErrorPaidNotAccepted = "paid_not_accepted"
 
+	// nothing of the credit goes back to a card: it was spent, or its days to ask
+	// are over
+	SidecarComputeErrorNotRefundable = "not_refundable"
+	// only an Owner or a Billing admin gives a credit back
+	SidecarComputeErrorMayNotRefund = "may_not_refund"
+
 	// T67: the enclave's terms are not the ones chosen
 	SidecarComputeErrorTermsChanged = "terms_changed"
 	// the enclave's privacy tier is off, by the person or their network

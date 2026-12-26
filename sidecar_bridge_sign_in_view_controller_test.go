@@ -343,6 +343,15 @@ func TestSidecarBridgeSignInEditsWhatMayBeEdited(t *testing.T) {
 		if snapshot := view.GetSnapshot(); !snapshot.CanEditRules || snapshot.RulesReasonId != "" {
 			t.Fatalf("someone who writes the rules: %+v", snapshot)
 		}
+		// a cloud computer of the person's own publishes it: the sign-in is changed there from here
+		source.set(func(source *testBridgeSignInSource) {
+			source.name = testBridgeName()
+			source.name.Published, source.name.Publisher = false, "0123"
+		})
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); snapshot.FixedId != "" || !snapshot.CanEditRules {
+			t.Fatalf("a name of another of the person's own devices: %+v", snapshot)
+		}
 		for _, audience := range sidecarBridgeSignInAudiences {
 			for _, pays := range sidecarBridgePays {
 				view.SetAudience(audience)

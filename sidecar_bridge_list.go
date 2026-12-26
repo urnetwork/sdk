@@ -67,6 +67,7 @@ const (
 	sidecarBridgeBadgeReachable = "reachable"
 	sidecarBridgeBadgeListed    = "listed"
 	sidecarBridgeBadgeHidden    = "hidden"
+	sidecarBridgeKindSocket     = "socket"
 	sidecarBridgeKindTls        = "tls"
 	sidecarBridgeThisDevice     = "this_device"
 	sidecarBridgeOwn            = "own"
@@ -166,6 +167,8 @@ type sidecarBridgeDevice struct {
 	harnesses []sidecarBridgeHarness
 	goApps    []string
 	enclave   *sidecarBridgeCard
+	// this device, with an ur that can publish
+	publishes bool
 }
 
 func (self *sidecarBridgeDevice) withheld() string {
@@ -417,6 +420,7 @@ func (self *sidecarBridgeDevice) row() *SidecarBridgeDeviceRow {
 		SubnetCount:    int64(len(self.Subnets)),
 		LanDeviceCount: int64(len(self.LanDevices)),
 		OffersNothing:  self.offersNothing(),
+		PublishNameId:  self.publishNameId(),
 	}
 	self.addHolds(row)
 	row.StatusId, row.WaitingId = self.status()
@@ -461,6 +465,8 @@ func (self *sidecarBridgeEntry) row(device *sidecarBridgeDevice) *SidecarBridgeE
 		CanCopy:          self.copyText() != "",
 		CanOpen:          self.openText(device) != "",
 		CanSignIn:        self.Kind == sidecarBridgeKindTls && strings.TrimSpace(self.Name) != "" && 1 <= self.Port && self.Port <= 65535,
+		CanPublishName: self.Kind == sidecarBridgeKindSocket && self.Proto == "tcp" && 1 <= self.Port && self.Port <= 65535 &&
+			device.publishNameId() == SidecarBridgePublishNameCan,
 	}
 }
 

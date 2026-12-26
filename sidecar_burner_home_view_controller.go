@@ -200,9 +200,11 @@ type SidecarBurnerHomeSnapshot struct {
 	// a SidecarMailIndexer* value, and a SidecarBurnerAsk* value where none stands
 	Indexer    string `json:"indexer"`
 	IndexerAsk string `json:"indexer_ask"`
-	// Body is off because an Owner or Admin turned mail off for the whole network,
-	// which everybody in it is told. An Owner or Admin turns it on again with the
-	// mail records (SidecarMailRecordsSnapshot.TurnedOff); nobody else can
+	// An Owner or Admin turned mail off for the whole network, which everybody in it
+	// is told, whatever Body is: the addresses and the saved mail of who has any stay,
+	// and Body is mail then. An Owner or Admin turns it on again with the mail records
+	// (SidecarMailRecordsSnapshot.TurnedOff); nobody else can. Until then nothing is
+	// written and no address is made: CanWrite and CanAddInbox are false, Create nil
 	TurnedOff bool `json:"turned_off"`
 	// this device was just allowed to receive, and mail comes in from then on, in
 	// unix milliseconds: until then senders try again. 0 for nothing to wait for
@@ -1281,6 +1283,12 @@ func (self *sidecarBurnerHomeState) body() string {
 	return SidecarBurnerHomeMail
 }
 
+// See SidecarBurnerHomeSnapshot.TurnedOff.
+func (self *sidecarBurnerHomeState) turnedOff() bool {
+	body := self.body()
+	return self.status != nil && self.status.turnedOff && !self.status.enabled && (body == SidecarBurnerHomeOff || body == SidecarBurnerHomeMail)
+}
+
 // What stands between the person and an address, nil for nothing.
 func (self *sidecarBurnerHomeState) rules() *SidecarMailRules {
 	body := self.body()
@@ -1293,11 +1301,11 @@ func (self *sidecarBurnerHomeState) rules() *SidecarMailRules {
 // The person has no address of their own, which is known: whose each is, and
 // that the mail is here to make one in.
 func (self *sidecarBurnerHomeState) firstRun() bool {
-	return self.rules() == nil && self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && !self.book.hasOwn()
+	return self.rules() == nil && self.body() == SidecarBurnerHomeMail && !self.turnedOff() && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && !self.book.hasOwn()
 }
 
 func (self *sidecarBurnerHomeState) canAddInbox() bool {
-	return self.rules() == nil && self.body() == SidecarBurnerHomeMail && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && self.book.hasOwn()
+	return self.rules() == nil && self.body() == SidecarBurnerHomeMail && !self.turnedOff() && self.book.notMine() == "" && !self.book.misses(sidecarDeskPartPlace) && self.book.hasOwn()
 }
 
 // Who can set an indexer up, by a book read since it last changed.
@@ -1317,13 +1325,13 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 		IndexerAsk:  self.indexerAsk(),
 		StorageFull: self.status != nil && self.status.storageFull,
 		Rules:       self.rules(),
-		TurnedOff:   self.body() == SidecarBurnerHomeOff && self.status != nil && self.status.turnedOff,
+		TurnedOff:   self.turnedOff(),
 		CanAddInbox: self.canAddInbox(),
 
 		OffersSendWhenApproved: self.choice.offered,
 		SendWhenApproved:       self.choice.on,
 
-		CanWrite:      0 < self.inboxCount,
+		CanWrite:      0 < self.inboxCount && !self.turnedOff(),
 		Query:         self.query,
 		InboxCount:    self.inboxCount,
 		GroupCount:    self.groupCount,
@@ -1341,7 +1349,7 @@ func (self *sidecarBurnerHomeState) snapshot() *SidecarBurnerHomeSnapshot {
 	if snapshot.Body == SidecarBurnerHomeNone && snapshot.Read.State == SidecarReadContent {
 		snapshot.Read.State = SidecarReadLoading
 	}
-	if self.status != nil && snapshot.Body == SidecarBurnerHomeMail {
+	if self.status != nil && snapshot.Body == SidecarBurnerHomeMail && !snapshot.TurnedOff {
 		snapshot.StartsAtMillis = self.status.startsAtMillis
 	}
 	off := snapshot.Body == SidecarBurnerHomeOff

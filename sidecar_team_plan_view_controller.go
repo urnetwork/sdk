@@ -1080,6 +1080,19 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 			self.report(proofId, proof)
 			return
 		}
+		if reported.finalize == SidecarComputeFinalizeKeep && proof.purchaseId != 0 {
+			// another network's, which the server was not told of yet: said once,
+			// and the store's transaction stays open and is reported again until
+			// the server holds it, as a compute plan's is
+			if !proof.told {
+				proof.told = true
+				self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: SidecarComputeErrorPaidOtherNetwork})
+				self.reader.ask(false)
+			}
+			proof.attempt += 1
+			self.report(proofId, proof)
+			return
+		}
 		delete(self.proofs, proofId)
 		switch reported.status {
 		case PurchaseReportStatusCredited, PurchaseReportStatusAlreadyCredited:
@@ -1094,7 +1107,9 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 			if reported.status == PurchaseReportStatusWrongNetwork {
 				code = SidecarComputeErrorPaidOtherNetwork
 			}
-			self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: code})
+			if !proof.told {
+				self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: code})
+			}
 		}
 		kind := SidecarComputeHandoffForget
 		switch reported.finalize {

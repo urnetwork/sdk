@@ -168,7 +168,7 @@ func (self *Api) signOutCaptured(ctx context.Context, target networkRenewalTarge
 	}
 	if current, ok := self.currentNetworkTarget(target); ok {
 		// the user signed this session out: no cause
-		result.CredentialCleared = self.rejectNetworkCredential(current, "")
+		result.CredentialCleared = self.endNetworkCredential(current, "", false)
 	}
 	if !result.CredentialCleared && target.byJwt != "" {
 		self.mutex.Lock()

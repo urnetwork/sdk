@@ -88,7 +88,9 @@ func (self *sidecarAccountRowsCoreOwner) deviceCount(ctx context.Context) (int64
 
 // See sidecarAccountRowsOwner.
 func (self *sidecarAccountRowsCoreOwner) listenDevices(changed func()) (Sub, error) {
-	return self.owner.Listeners().AddListener(sidecarAccountDevicesListener(changed))
+	return sidecarListenStarted(self.owner.ctx, func() (Sub, error) {
+		return self.owner.Listeners().AddListener(sidecarAccountDevicesListener(changed))
+	}, changed), nil
 }
 
 // See sidecarAccountRowsOwner.

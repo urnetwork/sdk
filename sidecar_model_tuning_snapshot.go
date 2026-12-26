@@ -236,6 +236,14 @@ type SidecarTuningSend struct {
 	RetryAtMillis int64  `json:"retry_at_millis"`
 }
 
+// What a tuning without a result can still send, which is no verdict. Immutable.
+type SidecarTuningUnfinished struct {
+	Runs int `json:"runs"`
+	// OpenSend is allowed
+	CanSend bool   `json:"can_send"`
+	SentDay string `json:"sent_day"`
+}
+
 // What a model's page shows of its tuning. Immutable.
 type SidecarModelTuningSnapshot struct {
 	Version int64             `json:"version"`
@@ -277,8 +285,14 @@ type SidecarModelTuningSnapshot struct {
 	// the tuning pauses while the person is out of the app, as on a phone: say so
 	// before it starts and while it runs
 	PausesAway bool `json:"pauses_away"`
+	// the app was updated since the tuning paused. Its runs still count, and the
+	// person goes on with it, or starts anew with Start's costs
+	Updated bool `json:"updated"`
 	// also beside a pause, as the newest look had it
 	Result *SidecarTuningResult `json:"result"`
+	// what a tuning without a result measured before a change ended it or an update
+	// paused it, nil for none
+	Unfinished *SidecarTuningUnfinished `json:"unfinished"`
 	// OpenStart is allowed, and the form, nil while it is closed
 	CanOpenStart bool                `json:"can_open_start"`
 	Start        *SidecarTuningStart `json:"start"`
@@ -419,6 +433,10 @@ func (self *sidecarModelTuningState) showTuning(shown *tuning.View, snapshot *Si
 	}
 	if shown.Result != nil && shown.State != tuning.StateRunning {
 		snapshot.Result = self.result(shown)
+	}
+	snapshot.Updated = shown.State == tuning.StatePaused && shown.Updated
+	if self.deviceKey == "" && sidecarTuningIsUnfinished(shown) {
+		snapshot.Unfinished = &SidecarTuningUnfinished{Runs: shown.Runs, CanSend: self.act == "", SentDay: sidecarShownText(shown.SentDay)}
 	}
 }
 

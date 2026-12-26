@@ -98,7 +98,21 @@ func (self *sidecarMailOwnerSource) outsideSender(ctx context.Context) (string, 
 		if !ok {
 			return sidecarMailSenderUnknown, nil
 		}
-		sender, err := backend.outsideSender(ctx)
-		return string(sender), err
+		return sidecarMailSenderOf(ctx, mail.backend, backend)
 	})
+}
+
+// Who sends mail outside the network, a sidecarMailSender* value: nobody that is
+// known while mail is off for the whole network, whichever device could.
+func sidecarMailSenderOf(ctx context.Context, mail sidecarMailBackend, backend sidecarMailWaitingBackend) (string, error) {
+	sender, err := backend.outsideSender(ctx)
+	if err != nil {
+		return sidecarMailSenderUnknown, err
+	}
+	if reader, ok := mail.(sidecarMailStatusBackend); ok {
+		if status, err := reader.status(ctx); err == nil && status != nil && status.TurnedOff {
+			return sidecarMailSenderUnknown, nil
+		}
+	}
+	return string(sender), nil
 }
