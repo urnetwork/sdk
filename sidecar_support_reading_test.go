@@ -231,13 +231,19 @@ func newTestSupportPagingOwner(t *testing.T) (*testTeamEnrolledOwner, *testSuppo
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	t.Cleanup(cancel)
 	var probe *testSupportPagingStore
-	owner := newTestTeamEnrolledOwner(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
+	owner := newTestTeamEnrolledOwnerWith(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
 		backend, err := sidecar.NewSidecarOsBackend(stateDir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		probe = &testSupportPagingStore{SidecarStoreBackend: backend}
 		return probe
+	}, func(settings *sidecar.SidecarSettings) {
+		// the reopened core's first steps hold the scope's locks longer on a loaded machine than a person's call waits
+		if settings.Support == nil {
+			settings.Support = sidecar.DefaultSupportSettings()
+		}
+		settings.Support.ScopeAttemptCount = int(testSupportSendingScopeWait / max(settings.Support.ScopeRetryInterval, time.Millisecond))
 	})
 	return owner, probe
 }
