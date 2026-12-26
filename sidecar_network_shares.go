@@ -50,9 +50,11 @@ const (
 	// paused by something in the other network, which isn't told
 	SidecarNetworkShareReasonOtherNetwork = "other_network"
 	// paused until KeyDeviceName is online
-	SidecarNetworkShareReasonRenewal          = "renewal"
-	SidecarNetworkShareReasonTime             = "time"
-	SidecarNetworkShareReasonEndedThere       = "ended_there"
+	SidecarNetworkShareReasonRenewal    = "renewal"
+	SidecarNetworkShareReasonTime       = "time"
+	SidecarNetworkShareReasonEndedThere = "ended_there"
+	// ended: the person who made or accepted it left the network. paused: they are no admin now, and it goes on once they
+	// are again
 	SidecarNetworkShareReasonMakerLeft        = "maker_left"
 	SidecarNetworkShareReasonAddressesChanged = "addresses_changed"
 	SidecarNetworkShareReasonTargetsGone      = "targets_gone"
@@ -171,7 +173,8 @@ type SidecarNetworkShare struct {
 	// where it stands, and why it is refused, paused or over, a SidecarNetworkShareReason* value
 	StateId  string `json:"state_id"`
 	ReasonId string `json:"reason_id"`
-	// the other network, "" while nobody took the invite, and "" for a name that isn't known
+	// the other network, "" while nobody took the invite, and "" for a name that isn't known. The name is only what the
+	// server says: draw NetworkId beside it wherever it stands
 	NetworkName string                         `json:"network_name"`
 	NetworkId   string                         `json:"network_id"`
 	Targets     *SidecarNetworkShareTargetList `json:"targets"`
@@ -211,6 +214,8 @@ type SidecarNetworkShareDraft struct {
 	PickedCount int64 `json:"picked_count"`
 	CanMake     bool  `json:"can_make"`
 	IsMaking    bool  `json:"is_making"`
+	// what can be shared is still read: Candidates says nothing yet
+	IsReading bool `json:"is_reading"`
 }
 
 // An invite just made. Its code is shown this once and is kept nowhere: Copy marks it as a secret for a clipboard's history.
