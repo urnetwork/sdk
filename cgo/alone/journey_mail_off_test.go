@@ -40,6 +40,7 @@ func TestJourneyTurnsMailOffForTheNetwork(t *testing.T) {
 		app.Restart()
 		app.AwaitOnline()
 		app.awaitNetworkMail(false)
+		app.awaitMailOffByOwner(true)
 		app.AwaitMail("Before all this")
 
 		app.TurnNetworkMail(true)
@@ -48,6 +49,73 @@ func TestJourneyTurnsMailOffForTheNetwork(t *testing.T) {
 		app.world.deliver(t, again)
 		app.ReadMail(app.AwaitMail(again.Subject), again.Text)
 		app.requireNoMail("To nobody")
+	})
+}
+
+// In a Team, everybody reads that an Owner turned mail off (B1; owner decision 1257). A colleague keeps what came before, writes
+// nothing and can't turn it on; the Owner can.
+func TestJourneyAColleagueReadsThatMailIsOff(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		owner := app.Beside(app.colleague())
+		owner.StartTeam()
+		owner.TakeIn(app, "member")
+		owner.MakeAddress("office")
+		app.AddApprovalKey()
+		address := app.MakeAddress("dana")
+		app.AllowReceiving()
+		app.world.deliver(t, &letter{From: "orders", To: address, Subject: "Before all this", Text: "Your table is ready."})
+		app.AwaitMail("Before all this")
+
+		owner.TurnNetworkMail(false)
+		app.awaitMailOffByOwner(true)
+		app.world.awaitRefusal(t, &letter{From: "orders", To: address, Subject: "To nobody", Text: "Hello?"})
+		app.ReadMail(app.AwaitMail("Before all this"), "Your table is ready.")
+		app.requireNoMailSwitch()
+		app.Restart()
+		app.AwaitOnline()
+		app.awaitMailOffByOwner(true)
+
+		owner.TurnNetworkMail(true)
+		app.awaitMailOffByOwner(false)
+	})
+}
+
+// Burner's first page for somebody who has addresses there.
+func (self *App) awaitMailOffByOwner(off bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.awaitUr("the Owner's word on mail", func() bool {
+			return strings.Contains(self.Ur("mail", "status"), "an Owner or Admin turned it off for the whole network") == off
+		})
+		return
+	}
+	home := self.Open("BurnerHome")
+	defer home.Close()
+	home.Await("the Owner's word on mail", func(page Snapshot) bool {
+		return page.Text("body") == "mail" && page.Bool("turned_off") == off && page.Bool("can_write") != off
+	})
+}
+
+// Who isn't an Owner or Admin has no switch for the network's mail.
+func (self *App) requireNoMailSwitch() {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown, err := self.UrTrySigningIn(self.signs(), "admin", "mail", "enable"); err == nil {
+			self.t.Fatalf("ur turns the network's mail on for a Member: %s", shown)
+		}
+		return
+	}
+	page := self.Open("MailRecords")
+	defer page.Close()
+	shown := page.Await("that mail is off", func(page Snapshot) bool { return page.Text("mail_state") == "off" && page.Bool("turned_off") })
+	if shown.Bool("can_turn_on") || shown.Bool("can_turn_off") {
+		self.t.Fatalf("%s offers a Member the network's switch: %s", self.Name, shown)
+	}
+	page.Act("TurnOnMail")
+	page.Await("that nothing changed", func(page Snapshot) bool {
+		return page.Text("mail_state") == "off" && page.Text("task.state") != "running"
 	})
 }
 

@@ -209,6 +209,12 @@ func (self *program) Run(answer string) {
 		view.Await(answer)
 		return
 	}
+	self.app.awaitRun(self.begin(), answer)
+}
+
+// Run on the program's page: the run that it starts.
+func (self *program) begin() (runId string) {
+	self.app.t.Helper()
 	page := self.app.Open("Program", self.id)
 	defer page.Close()
 	page.Await("a program to run", func(page Snapshot) bool { return page.Bool("page.can_run") })
@@ -219,7 +225,7 @@ func (self *program) Run(answer string) {
 	if started.Text("started_run_id") == "" {
 		self.app.t.Fatalf("%s starts nothing: %s", self.app.Name, started)
 	}
-	self.app.awaitRun(started.Text("started_run_id"), answer)
+	return started.Text("started_run_id")
 }
 
 // The chat of a run says text.

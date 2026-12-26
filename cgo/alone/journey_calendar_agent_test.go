@@ -24,10 +24,10 @@ func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 			return turn{After: "say", Has: title, Calls: []call{{Name: "calendar_add", Arguments: map[string]any{"events": []map[string]any{
 				{"title": title, "start": "2027-03-02T12:00:00", "end": "2027-03-02T13:00:00", "time_zone": "Europe/Berlin"}}}}}}
 		}
-		agent.Script(add("Lunch with Sam"), turn{After: "result", Text: "It isn't in your calendar."},
-			add("Lunch with Kim"), turn{After: "result", Text: "It is in your calendar."},
+		agent.Script(add("Lunch with Sam"), waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "It isn't in your calendar."},
+			add("Lunch with Kim"), waitsForYes(), turn{After: "say", Has: approvedAndRan, Text: "It is in your calendar."},
 			turn{After: "say", Has: "Dentist", Calls: []call{{Name: "calendar_delete", Arguments: map[string]any{"items": []map[string]any{{"uid": kept}}}}}},
-			turn{After: "result", Text: "The dentist stays."})
+			waitsForYes(), turn{After: "say", Has: refusedByThem, Text: "The dentist stays."})
 
 		agent.Say("Please add: Lunch with Sam")
 		app.Refuse("calendar_write", "Lunch with Sam")
