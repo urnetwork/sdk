@@ -417,14 +417,15 @@ func TestMemoryBoundScratchProviderSourceOpenAllocation(t *testing.T) {
 }
 
 // Sources held with a datagram each at a peer that has not answered, more
-// offered than the provider admits. One source's flow, echoed before the
+// offered than the provider admits: 245 to 343, since its flows' lifetime
+// claims have a ledger of their own. One source's flow, echoed before the
 // baseline, starts the exit nat's shared readers, which the nat's fixed claim
 // paid for before the baseline too.
 func TestMemoryBoundScratchProviderSourcesInFlight(t *testing.T) {
 	if runProviderScratchTest(t) {
 		return
 	}
-	const offered = 192
+	const offered = 512
 	ios := newProviderScratchIos(t)
 	provider := newProviderScratchProvider(t, ios, 2+offered, true)
 	echo := newProviderScratchUdpPeer(t, false, 1)
