@@ -22,8 +22,7 @@ type sidecarPageCore struct {
 	// (sidecar_harness_page_testhooks.go)
 	harness     *sidecar.Harness
 	disclosures *sidecarDisclosureMemory
-	// none: a page only writes its log, and no screen reads it (DESIGN-COMPUTE.md
-	// 28.7)
+	// none: the core has the page's log (sidecar_support_page_js.go)
 	supportLog *sidecarSupportLog
 	localWork  sync.WaitGroup
 	// each made at its first call (sidecarComputeWrapperOf)
@@ -47,6 +46,11 @@ type sidecarPageCore struct {
 	fileUi sidecarFileUi
 	// they end with the Sidecar's ctx
 	pageFiles *sidecarPageFiles
+	// its controllers are of the key origin's own sheets, and show the person what a
+	// login holds (NewSidecarOfPageFrame)
+	framed bool
+	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
+	pageFileShares *sidecar.SidecarPageFileShares
 	sidecarPageMail
 	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
 	teamNames sidecarTeamPageNames
@@ -78,13 +82,24 @@ var errSidecarPageRemote = errors.New("the page's sidecar has no daemon")
 // A Sidecar over the page Worker's core, to open the screens' controllers from.
 // They end with ctx or its Close, neither of which closes the core.
 func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
+	return newSidecarOfPage(ctx, core, false)
+}
+
+// The same, for the controllers of the sheets that the key origin's own frame draws
+// (page_views.json's frame_only). They may hold what a login holds, so nothing of them
+// goes to ur.io's page: its Worker opens them for the frame alone.
+func NewSidecarOfPageFrame(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
+	return newSidecarOfPage(ctx, core, true)
+}
+
+func newSidecarOfPage(ctx context.Context, core *sidecar.Sidecar, framed bool) *Sidecar {
 	cancelCtx, cancel := context.WithCancel(ctx)
 	remoteSettings := defaultSidecarRemoteSettings()
 	self := &Sidecar{
 		ctx:             withSidecarStorageFailure(sidecarViewUseContext(cancelCtx, core), core, nil),
 		cancel:          cancel,
 		settings:        DefaultSidecarSettings(),
-		sidecarPageCore: sidecarPageCore{core: core, pageFiles: newSidecarPageFiles(defaultSidecarPageFilesSettings())},
+		sidecarPageCore: sidecarPageCore{core: core, framed: framed, pageFiles: newSidecarPageFiles(defaultSidecarPageFilesSettings())},
 		events:          make(chan *SidecarEvent, remoteSettings.EventQueueSize),
 		listeners:       map[int]SidecarEventListener{},
 		// it answers as one whose daemon is gone, and nothing dials
@@ -94,7 +109,10 @@ func NewSidecarOfPage(ctx context.Context, core *sidecar.Sidecar) *Sidecar {
 	}
 	context.AfterFunc(cancelCtx, self.pageFiles.close)
 	if core != nil {
-		core.SetHarnessSavePresence(self.pageSavePresence)
+		if !framed {
+			// one for the core: the page's screens save what its agents follow
+			core.SetHarnessSavePresence(self.pageSavePresence)
+		}
 		// the callback does not block: a full queue drops the event, and a screen
 		// reads where things stand
 		remove := core.AddEventCallback(func(event sidecar.SidecarEvent) {

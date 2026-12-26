@@ -2541,6 +2541,14 @@
           }
         ]
       },
+      "setSendWhenApproved": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
       "turnOnMailRules": {
         "params": []
       }
@@ -2770,6 +2778,274 @@
       "inbox_list": "inboxes",
       "login_list": "logins"
     }
+  },
+  "calendars": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "check": {
+        "params": []
+      },
+      "chooseAccount": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseForm": {
+        "params": [
+          {
+            "name": "form_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseFound": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeAdd": {
+        "params": []
+      },
+      "confirmKey": {
+        "params": [
+          {
+            "name": "key_hex",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "openAdd": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "remove": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "save": {
+        "params": []
+      },
+      "setAddDefault": {
+        "params": [
+          {
+            "name": "is_default",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAgain": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDefault": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setName": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTimeZone": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "offset_seconds",
+            "kind": "integer"
+          }
+        ]
+      },
+      "showLater": {
+        "params": []
+      }
+    },
+    "frame": {
+      "enter": {
+        "params": [
+          {
+            "name": "address",
+            "kind": "text"
+          },
+          {
+            "name": "username",
+            "kind": "text"
+          },
+          {
+            "name": "secret",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "calendars",
+      "calendars.key",
+      "calendars.label",
+      "calendars.calendar",
+      "calendars.host",
+      "calendars.form_id",
+      "calendars.writable",
+      "calendars.is_default",
+      "calendars.state_id",
+      "can_add",
+      "add",
+      "add.step_id",
+      "add.form_ids",
+      "add.form_id",
+      "add.is_set_again",
+      "add.address",
+      "add.username",
+      "add.has_secret",
+      "add.accounts_read",
+      "add.accounts_read.state",
+      "add.accounts_read.stale",
+      "add.accounts_read.can_retry",
+      "add.accounts_read.refreshing",
+      "add.accounts_read.updated_at_millis",
+      "add.accounts_read.error_id",
+      "add.accounts_read.error_device_name",
+      "add.accounts",
+      "add.accounts.key",
+      "add.accounts.label",
+      "add.accounts.account_name",
+      "add.account_key",
+      "add.can_check",
+      "add.checking",
+      "add.error_id",
+      "add.host",
+      "add.hosts",
+      "add.key_hex",
+      "add.found",
+      "add.found.key",
+      "add.found.name",
+      "add.found.writable",
+      "add.found.is_shared",
+      "add.found_key",
+      "add.reach_id",
+      "add.label",
+      "add.label_error_id",
+      "add.can_be_default",
+      "add.is_default",
+      "add.can_save",
+      "events_read",
+      "events_read.state",
+      "events_read.stale",
+      "events_read.can_retry",
+      "events_read.refreshing",
+      "events_read.updated_at_millis",
+      "events_read.error_id",
+      "events_read.error_device_name",
+      "events",
+      "events.key",
+      "events.calendar_label",
+      "events.title",
+      "events.day",
+      "events.last_day",
+      "events.all_day",
+      "events.start_millis",
+      "events.end_millis",
+      "events.repeats",
+      "events.place",
+      "events.organizer",
+      "events.people_count",
+      "events.notes",
+      "events.declined",
+      "day_count",
+      "can_show_later",
+      "showing_later",
+      "truncated",
+      "act_id",
+      "act_key",
+      "notice_id",
+      "notice_name",
+      "notice_error_id"
+    ]
+  },
+  "computeBar": {
+    "params": [],
+    "actions": {
+      "refresh": {
+        "params": []
+      },
+      "setOn": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "shown",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "state",
+      "period",
+      "period_start_day",
+      "used_nano_usd",
+      "set_aside_nano_usd",
+      "available_nano_usd",
+      "total_nano_usd",
+      "storage_shown",
+      "storage_used_byte_count",
+      "storage_included_byte_count",
+      "storage_used_points",
+      "storage_left_points",
+      "used_points",
+      "set_aside_points",
+      "available_points",
+      "update_millis"
+    ]
   },
   "computeSpend": {
     "params": [],
@@ -3367,6 +3643,99 @@
       "copy.file",
       "copy.name",
       "copy.share"
+    ]
+  },
+  "fileLinks": {
+    "params": [],
+    "actions": {
+      "closeMade": {
+        "params": []
+      },
+      "closeOpened": {
+        "params": []
+      },
+      "endLink": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "makeLink": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "use_count",
+            "kind": "integer"
+          },
+          {
+            "name": "expires_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "frame": {
+      "getMadeLink": {
+        "params": [],
+        "answers": true
+      },
+      "openLink": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "while_id",
+      "count",
+      "links",
+      "links.id",
+      "links.name",
+      "links.use_count",
+      "links.use_left_count",
+      "links.ends_at_millis",
+      "links.serving",
+      "links.unread",
+      "links.ending",
+      "end_error_id",
+      "make_step_id",
+      "make_name",
+      "make_error_id",
+      "made_use_count",
+      "made_ends_at_millis",
+      "open_step_id",
+      "open_error_id",
+      "open_byte_count",
+      "open_total_byte_count",
+      "opened_file"
     ]
   },
   "git": {
@@ -5891,6 +6260,18 @@
   "mailCompose": {
     "params": [],
     "actions": {
+      "attachExpected": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelSend": {
         "params": []
       },
@@ -5918,6 +6299,15 @@
             "kind": "text"
           }
         ]
+      },
+      "expectCopy": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ],
+        "answers": true
       },
       "forward": {
         "params": [
@@ -5996,6 +6386,14 @@
           {
             "name": "number",
             "kind": "integer"
+          }
+        ]
+      },
+      "setSendWhenApproved": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
           }
         ]
       },
@@ -6935,6 +7333,18 @@
       "refresh": {
         "params": []
       },
+      "saveFile": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "number",
+            "kind": "integer"
+          }
+        ]
+      },
       "searchFiles": {
         "params": [
           {
@@ -7099,6 +7509,13 @@
       "file_byte_count",
       "files_by_kind",
       "file_query",
+      "saved_file",
+      "saved_file.number",
+      "saved_file.name",
+      "saved_file.path",
+      "saved_file.unmarked",
+      "saved_file.error_id",
+      "saved_file.receiver",
       "can_search_files",
       "bar",
       "bar.act",
@@ -16852,7 +17269,28 @@
           }
         ]
       },
+      "addFile": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      },
+      "attach": {
+        "params": []
+      },
       "clearReply": {
+        "params": []
+      },
+      "closeAttach": {
+        "params": []
+      },
+      "closeBundle": {
         "params": []
       },
       "closeErasure": {
@@ -16906,6 +17344,9 @@
           }
         ]
       },
+      "openAttach": {
+        "params": []
+      },
       "openedNotice": {
         "params": [
           {
@@ -16922,8 +17363,22 @@
           }
         ]
       },
+      "readBundle": {
+        "params": []
+      },
       "refresh": {
         "params": []
+      },
+      "removeBundle": {
+        "params": []
+      },
+      "removeFile": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "replyTo": {
         "params": [
@@ -16987,11 +17442,27 @@
           }
         ]
       },
+      "setBundleChecked": {
+        "params": [
+          {
+            "name": "checked",
+            "kind": "bool"
+          }
+        ]
+      },
       "setDraft": {
         "params": [
           {
             "name": "text",
             "kind": "text"
+          }
+        ]
+      },
+      "setFilesChecked": {
+        "params": [
+          {
+            "name": "checked",
+            "kind": "bool"
           }
         ]
       },

@@ -20,13 +20,19 @@ type sidecarConnectionsPageSource struct {
 
 // Opens Connected services for the member the Worker's core is enrolled as. It shows nothing once they are not.
 func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnectionsViewController {
+	member := newSidecarViewMember(self, api)
 	return newSidecarConnectionsViewController(
 		self.ctx,
-		newSidecarViewMember(self, api),
-		&sidecarConnectionsPageSource{owner: self},
+		member,
+		self.connectionsSourceOf(member),
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
+}
+
+// The connected services of member.
+func (self *Sidecar) connectionsSourceOf(member sidecarViewMember) sidecarConnectionsViewSource {
+	return &sidecarConnectionsPageSource{owner: self}
 }
 
 // See sidecarConnectionsViewSource.

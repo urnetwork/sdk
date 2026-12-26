@@ -74,6 +74,7 @@ type testPageControllers struct {
 	isAdmitted, isEnrolled, isDeleted bool
 	opened                            []*testPageController
 	posted                            []string
+	framedOwners                      int
 }
 
 func newTestPageControllers(t *testing.T) *testPageControllers {
@@ -119,14 +120,20 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	early.beforeAdmission = true
 	last := counter
 	last.afterDeletion = true
-	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last}
+	sheet := counter
+	sheet.frameOnly, sheet.actions = true, nil
+	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last, "sheet": &sheet}
 	self.pageControllers = newPageControllers(t.Context(), openers, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isAdmitted
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isEnrolled
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isDeleted
-	}, func(ctx context.Context) *sdk.Sidecar {
+	}, func(ctx context.Context, framed bool) *sdk.Sidecar {
+		if framed {
+			self.framedOwners += 1
+			return sdk.NewSidecarOfPageFrame(ctx, nil)
+		}
 		return sdk.NewSidecarOfPage(ctx, nil)
 	}, func(change []byte) { self.posted = append(self.posted, string(change)) })
 	t.Cleanup(self.pageControllers.Close)
@@ -497,7 +504,8 @@ func TestPageControllersSessionThreadReadsTheWorkersCore(t *testing.T) {
 	}
 }
 
-// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses.
+// Every controller of the generated table opens over a Sidecar with nothing behind it, and its snapshot crosses. The file
+// screen alone says no there: it is of the member whom the browser is enrolled as.
 func TestPageControllersOfTheTableOpen(t *testing.T) {
 	for name, opener := range pageControllerOpeners {
 		for _, text := range []string{"", sidecar.NewId().String()} {
@@ -510,6 +518,13 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 			}
 			owner := sdk.NewSidecarOfPage(t.Context(), nil)
 			calls := opener.open(t.Context(), owner, args)
+			if name == "fileEditor" {
+				if calls != nil {
+					t.Fatalf("%s opens for nobody", name)
+				}
+				owner.Close()
+				continue
+			}
 			if calls == nil && text == "" {
 				owner.Close()
 				continue
@@ -529,12 +544,24 @@ func TestPageControllersOfTheTableOpen(t *testing.T) {
 }
 
 // What starts a network, and the recovery words, shown or typed, are the frame's alone. Only the set-up, a restore from
-// an export and the wait for an approver open before the admission, and only the erase after a deletion.
+// an export, which the person can stop and take off this browser again, asking to be let in with the wait for an
+// approver, and what a page that is too old says open before the admission, and only the erase after a deletion. After
+// the admission the frame has what the page must not hold: what a person types for an agent, what reaches a calendar
+// (B18) and a link to a file (decision 1433).
 func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 	early := map[string][2][]string{
 		"setUp":          {{"later", "setUp", "words", "wroteDown"}, {"createCode", "setOffline"}},
-		"storageRestore": {{"goOn", "restore"}, {"check", "refresh"}},
+		"storageRestore": {{"goOn", "restore"}, {"cancel", "check", "giveUp", "refresh"}},
+		"teamAsk":        {nil, {"ask", "refresh", "setInvite"}},
+		"update":         {nil, {"refresh"}},
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
+	}
+	late := map[string][]string{
+		"calendars":  {"enter"},
+		"fileLinks":  {"getMadeLink", "openLink"},
+		"humanInput": {"decline", "enter"},
+		// an invite's code (decision 1434)
+		"networkShares": {"inviteCode", "look"},
 	}
 	for name, opener := range pageControllerOpeners {
 		frame := slices.Sorted(maps.Keys(opener.frame))
@@ -542,7 +569,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		connect.AssertEqual(t, opener.beforeAdmission, opensEarly)
 		connect.AssertEqual(t, opener.afterDeletion, name == "deletedNetwork")
 		if !opensEarly {
-			connect.AssertEqual(t, len(frame), 0)
+			connect.AssertEqual(t, frame, late[name])
 			continue
 		}
 		connect.AssertEqual(t, frame, want[0])
@@ -693,5 +720,38 @@ func TestPageControllersHarnessThread(t *testing.T) {
 			t.Fatalf("the harness was asked %q", harnesses.said())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A controller of the frame's own sheet opens by the frame's operation alone, from a Sidecar of its own, and has no
+// action of the page's. It ends with the admission, as every other.
+func TestPageControllersOfTheFramesOwnSheet(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	if _, code := controllers.ask(t, `"op":"view_open","controller":"sheet","args":{"name":"n"}`); code != "invalid" {
+		t.Fatalf("the page opened it: %q", code)
+	}
+	for _, name := range []string{"counter", "early", "last"} {
+		if _, code := controllers.ask(t, `"op":"view_frame_open","controller":"`+name+`","args":{"name":"n"}`); code != "invalid" {
+			t.Fatalf("the frame opened the page's %s: %q", name, code)
+		}
+	}
+	controllers.ask(t, `"op":"view_open","controller":"counter","args":{"name":"n"}`)
+	view, code := controllers.ask(t, `"op":"view_frame_open","controller":"sheet","args":{"name":"n"}`)
+	if code != "" || controllers.framedOwners != 1 {
+		t.Fatalf("the frame's open: %q, %d owners", code, controllers.framedOwners)
+	}
+	id := view["id"].(string)
+	if _, code := controllers.ask(t, `"op":"view_act","view":"`+id+`","controller":"sheet","action":"tell","args":{"times":2}`); code != "invalid" {
+		t.Errorf("the page's act: %q", code)
+	}
+	if view, code := controllers.ask(t, `"op":"view_frame","view":"`+id+`","controller":"sheet","action":"tell","args":{"times":2}`); code != "" || view["value"] == nil {
+		t.Errorf("the frame's act: %q %v", code, view)
+	}
+	controllers.isAdmitted = false
+	if _, code := controllers.ask(t, `"op":"view_read","view":"`+id+`"`); code != "unavailable" {
+		t.Errorf("read once the browser is let in no more: %q", code)
+	}
+	if calls := controllers.opened[len(controllers.opened)-1].calls; !slices.Contains(calls, "close") {
+		t.Errorf("it stayed open: %v", calls)
 	}
 }

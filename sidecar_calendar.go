@@ -195,9 +195,9 @@ func sidecarCalendarJson(value any, err error) (string, error) {
 }
 
 // A remote call's answer as JSON, as the daemon wrote it.
-func (self *SidecarCalendar) remoteJson(remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
+func (self *SidecarCalendar) remoteJson(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool) (string, error) {
 	var result json.RawMessage
-	if err := remote.call(self.ctx(), method, params, confirmed, &result); err != nil {
+	if err := remote.call(ctx, method, params, confirmed, &result); err != nil {
 		return "", err
 	}
 	return string(result), nil
@@ -225,7 +225,7 @@ func (self *SidecarCalendar) Links() (string, error) {
 			return "", err
 		}
 		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodCalendarLinkLs, &sidecar.DaemonCalendarParams{Network: sidecarCalendarNetwork(remote)}, false)
+			return self.remoteJson(self.ctx(), remote, sidecarControlMethodCalendarLinkLs, &sidecar.DaemonCalendarParams{Network: sidecarCalendarNetwork(remote)}, false)
 		}
 		return sidecarCalendarJson(local.CalendarLinks(self.ctx()))
 	})
@@ -245,7 +245,7 @@ func (self *SidecarCalendar) LinksForMember(expectedMemberId string) (string, er
 		}
 		if remote != nil {
 			// never the list with no member, which an older daemon has
-			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkMember,
+			answer, err := self.remoteJson(self.ctx(), remote, sidecarControlMethodCalendarLinkMember,
 				&sidecar.DaemonCalendarMemberParams{Network: sidecarCalendarNetwork(remote), MemberId: memberId}, false)
 			return answer, sidecarRemoteError(err)
 		}
@@ -293,17 +293,22 @@ func (self *SidecarCalendar) CheckLink(requestJson string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		local, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		if remote != nil {
-			return self.remoteJson(remote, sidecarControlMethodCalendarLinkCheck, sidecarCalendarLinkParams(remote, request), false)
-		}
-		args := sidecarCalendarLinkArgs(request)
-		defer clear(args.Secret)
-		return sidecarCalendarJson(local.CheckCalendarLink(self.ctx(), args))
+		return self.checkLink(self.ctx(), request)
 	})
+}
+
+// See CheckLink: request's, until ctx ends.
+func (self *SidecarCalendar) checkLink(ctx context.Context, request *sidecarCalendarLinkRequest) (string, error) {
+	local, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		return self.remoteJson(ctx, remote, sidecarControlMethodCalendarLinkCheck, sidecarCalendarLinkParams(remote, request), false)
+	}
+	args := sidecarCalendarLinkArgs(request)
+	defer clear(args.Secret)
+	return sidecarCalendarJson(local.CheckCalendarLink(ctx, args))
 }
 
 // Saves the link the person confirmed in the app's UI, through the same check (see the file header).
@@ -313,29 +318,34 @@ func (self *SidecarCalendar) SetLink(requestJson string) error {
 		if err != nil {
 			return err
 		}
-		local, remote, err := self.backend()
+		return self.setLink(self.ctx(), request)
+	})
+}
+
+// See SetLink.
+func (self *SidecarCalendar) setLink(ctx context.Context, request *sidecarCalendarLinkRequest) error {
+	local, remote, err := self.backend()
+	if err != nil {
+		return err
+	}
+	if remote != nil {
+		// the Confirm method, sent confirmed: the person saved it in the app's UI
+		answer, err := self.remoteJson(ctx, remote, sidecarControlMethodCalendarLinkSet, sidecarCalendarLinkParams(remote, request), true)
 		if err != nil {
 			return err
 		}
-		if remote != nil {
-			// the Confirm method, sent confirmed: the person saved it in the app's UI
-			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkSet, sidecarCalendarLinkParams(remote, request), true)
-			if err != nil {
-				return err
-			}
-			return sidecarCalendarAnswerError(answer)
-		}
-		args := sidecarCalendarLinkArgs(request)
-		defer clear(args.Secret)
-		err = self.linkListeners.mutate(func() error {
-			_, err := local.SaveCalendarLink(self.ctx(), args, true)
-			return err
-		})
-		if code := sidecarCalendarRefusalCode(err); code != "" {
-			return &sidecarCalendarRefusalError{code: code}
-		}
+		return sidecarCalendarAnswerError(answer)
+	}
+	args := sidecarCalendarLinkArgs(request)
+	defer clear(args.Secret)
+	err = self.linkListeners.mutate(func() error {
+		_, err := local.SaveCalendarLink(ctx, args, true)
 		return err
 	})
+	if code := sidecarCalendarRefusalCode(err); code != "" {
+		return &sidecarCalendarRefusalError{code: code}
+	}
+	return err
 }
 
 // Removes the link label names, the person's act in the app's UI (see the file header).
@@ -349,7 +359,7 @@ func (self *SidecarCalendar) RemoveLink(label string) error {
 			return err
 		}
 		if remote != nil {
-			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkRm,
+			answer, err := self.remoteJson(self.ctx(), remote, sidecarControlMethodCalendarLinkRm,
 				&sidecar.DaemonCalendarLabelParams{Network: sidecarCalendarNetwork(remote), Label: label}, true)
 			if err != nil {
 				return err
@@ -378,7 +388,7 @@ func (self *SidecarCalendar) SetDefault(label string) error {
 			return err
 		}
 		if remote != nil {
-			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarLinkDefault,
+			answer, err := self.remoteJson(self.ctx(), remote, sidecarControlMethodCalendarLinkDefault,
 				&sidecar.DaemonCalendarLabelParams{Network: sidecarCalendarNetwork(remote), Label: label}, true)
 			if err != nil {
 				return err
@@ -426,7 +436,7 @@ func (self *SidecarCalendar) LinksToReplace(requestJson string) (string, error) 
 		}
 		if remote != nil {
 			params.Network = sidecarCalendarNetwork(remote)
-			return self.remoteJson(remote, sidecarControlMethodCalendarLinkReplace, params, false)
+			return self.remoteJson(self.ctx(), remote, sidecarControlMethodCalendarLinkReplace, params, false)
 		}
 		args := &sidecar.CalendarReplaceArgs{RevokedSidecarId: params.RevokedSidecarId,
 			EnclaveIncarnationEnded: params.EnclaveIncarnationEnded, LeavingMember: params.LeavingMember}
@@ -452,7 +462,7 @@ func (self *SidecarCalendar) Reconcile(approvalId string, index int64, applied b
 		}
 		if remote != nil {
 			// the Confirm method, sent confirmed: the person answered on the event's card
-			answer, err := self.remoteJson(remote, sidecarControlMethodCalendarReconcile, &sidecarCalendarReconcileParams{
+			answer, err := self.remoteJson(self.ctx(), remote, sidecarControlMethodCalendarReconcile, &sidecarCalendarReconcileParams{
 				Network: sidecarCalendarNetwork(remote), ApprovalId: approvalId, Index: index, Applied: applied}, true)
 			if err != nil {
 				return err

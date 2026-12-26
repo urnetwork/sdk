@@ -530,6 +530,9 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarComputeSpendDay{},
 		sdk.SidecarComputeServiceRow{},
 		sdk.SidecarComputeSpendRow{},
+		sdk.SidecarComputeCreditRow{},
+		// the compute balance bar, under each transfer balance bar
+		sdk.SidecarComputeBarSnapshot{},
 		// the model picker (T4, T47, T48)
 		sdk.SidecarModelPickerSnapshot{},
 		sdk.SidecarModelTag{},
@@ -800,6 +803,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarBotRunSnapshot{},
 		sdk.SidecarNoModel{},
 		sdk.SidecarNoModelWay{},
+		sdk.SidecarMailFileCopy{},
 	}
 
 	for _, t := range types {

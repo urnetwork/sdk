@@ -1,6 +1,16 @@
 {
   "compute": {
-    "unversioned": ["clearNotices", "loadNewer", "loadOlder", "redeem", "refresh", "setActivityShown", "setAtNewest", "setBuild", "setWindow"]
+    "unversioned": [
+      "clearNotices", "loadNewer", "loadNewerCredits", "loadOlder", "loadOlderCredits", "redeem", "refresh", "setActivityShown", "setAtNewest", "setBuild",
+      "setCreditsAtNewest", "setCreditsShown", "setWindow"
+    ]
+  },
+  "computeBar": {
+    "unversioned": ["refresh", "setOn"],
+    "left_out": {
+      "attachSidecar": "a page's own acts are over its Api, which tells of them by itself",
+      "readsApi": "the page opens its controllers again with another sign-in"
+    }
   },
   "computePlans": {
     "unversioned": [
@@ -85,6 +95,12 @@
   },
   "teamJoin": {
     "unversioned": ["join", "openTeam", "refresh", "setInvite", "stayHere"]
+  },
+  "teamLeave": {
+    "unversioned": ["confirmLeave", "retry"],
+    "left_out": {
+      "confirm": "a page reads in the snapshot that the person left (confirmLeave)"
+    }
   },
   "teamPeople": {
     "unversioned": ["closePerson", "loadNewer", "loadOlder", "openPerson", "refresh", "setAtNewest", "setQuery"],

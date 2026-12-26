@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type accountControllerListener func()
 
+func (self accountControllerListener) ComputeBarChanged() { self() }
+
 func (self accountControllerListener) ComputePlansChanged() { self() }
 
 func (self accountControllerListener) ComputeViewChanged() { self() }
@@ -33,6 +35,8 @@ func (self accountControllerListener) TeamDomainsChanged() { self() }
 
 func (self accountControllerListener) TeamJoinChanged() { self() }
 
+func (self accountControllerListener) TeamLeaveChanged() { self() }
+
 func (self accountControllerListener) TeamPeopleChanged() { self() }
 
 func (self accountControllerListener) TeamPlanChanged() { self() }
@@ -44,21 +48,27 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 	"compute": {
 		params: nil,
 		actions: map[string]accountControllerParams{
-			"acceptTerms":      {{"version", accountControllerArgText}},
-			"clearNotices":     nil,
-			"loadNewer":        nil,
-			"loadOlder":        nil,
-			"redeem":           {{"code", accountControllerArgText}},
-			"refresh":          nil,
-			"setActivityShown": {{"shown", accountControllerArgBool}},
-			"setAtNewest":      {{"at_newest", accountControllerArgBool}},
-			"setBuild":         {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
-			"setReserve":       {{"enclave_id", accountControllerArgText}, {"revision", accountControllerArgText}, {"on", accountControllerArgBool}},
-			"setWindow":        {{"window", accountControllerArgText}},
+			"acceptTerms":        {{"version", accountControllerArgText}},
+			"clearNotices":       nil,
+			"loadNewer":          nil,
+			"loadNewerCredits":   nil,
+			"loadOlder":          nil,
+			"loadOlderCredits":   nil,
+			"redeem":             {{"code", accountControllerArgText}},
+			"refresh":            nil,
+			"setActivityShown":   {{"shown", accountControllerArgBool}},
+			"setAtNewest":        {{"at_newest", accountControllerArgBool}},
+			"setBuild":           {{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}},
+			"setCreditsAtNewest": {{"at_newest", accountControllerArgBool}},
+			"setCreditsShown":    {{"shown", accountControllerArgBool}},
+			"setReserve":         {{"enclave_id", accountControllerArgText}, {"revision", accountControllerArgText}, {"on", accountControllerArgBool}},
+			"setWindow":          {{"window", accountControllerArgText}},
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputeViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -77,8 +87,12 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.ClearNotices()
 					case "loadNewer":
 						controller.LoadNewer()
+					case "loadNewerCredits":
+						controller.LoadNewerCredits()
 					case "loadOlder":
 						controller.LoadOlder()
+					case "loadOlderCredits":
+						controller.LoadOlderCredits()
 					case "redeem":
 						controller.Redeem(args.text("code"))
 					case "refresh":
@@ -89,10 +103,44 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 						controller.SetAtNewest(args.bool("at_newest"))
 					case "setBuild":
 						controller.SetBuild(args.text("distribution"), args.bool("beta"))
+					case "setCreditsAtNewest":
+						controller.SetCreditsAtNewest(args.bool("at_newest"))
+					case "setCreditsShown":
+						controller.SetCreditsShown(args.bool("shown"))
 					case "setReserve":
 						controller.SetReserve(args.text("enclave_id"), args.text("revision"), args.bool("on"))
 					case "setWindow":
 						controller.SetWindow(args.text("window"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"computeBar": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"refresh": nil,
+			"setOn":   {{"on", accountControllerArgBool}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarComputeBarViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "refresh":
+						controller.Refresh()
+					case "setOn":
+						controller.SetOn(args.bool("on"))
 					}
 					return nil, nil
 				},
@@ -127,7 +175,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarComputePlansViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -206,7 +256,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarConnectedAppsViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -253,7 +305,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarNetworkMailViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -289,7 +343,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarStorageMoveViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -380,7 +436,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -434,7 +492,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamAddViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -501,7 +561,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamAuditViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -551,7 +613,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamBillingViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -585,7 +649,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamDomainsViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -635,7 +701,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamJoinViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -661,6 +729,39 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 			}
 		},
 	},
+	"teamLeave": {
+		params: nil,
+		actions: map[string]accountControllerParams{
+			"confirmLeave": {{"id", accountControllerArgInteger}},
+			"retry":        nil,
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarTeamLeaveViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "confirmLeave":
+						controller.ConfirmLeave(args.integer("id"))
+					case "retry":
+						controller.Retry()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	"teamPeople": {
 		params: nil,
 		actions: map[string]accountControllerParams{
@@ -674,7 +775,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamPeopleViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -727,7 +830,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamPlanViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
@@ -790,7 +895,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamSignInViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },

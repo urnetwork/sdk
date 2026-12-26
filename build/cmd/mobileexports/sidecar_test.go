@@ -190,6 +190,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarGoAppLogViewController",
 	"SidecarGoAppViewController",
 	"SidecarGoAppsViewController",
+	"SidecarFileLinksViewController",
 	"SidecarKeptViewController",
 	"SidecarSetUpViewController",
 	"SidecarWaitingDevicesViewController",
