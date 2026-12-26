@@ -36,7 +36,8 @@
 // The store purchase's contract (sdk/purchase_report.go): the app persists the proof before it reports, reports it
 // again after the answer's retry_after_ms while the status is not terminal, and only then finalizes: finish() on the
 // App Store's transaction, an acknowledgment of a Play subscription, and nothing for a Play consumable, which the server
-// consumes (§9.5). The app sets the purchase's appAccountToken (Play: its obfuscated account id) to the network's id
+// consumes (§9.5). A purchase of another network is finalized only once the server says that network was credited for it:
+// until then the store's transaction is all there is of the payment, so it stays open and is reported again. The app sets the purchase's appAccountToken (Play: its obfuscated account id) to the network's id
 // beforehand, so the credit lands in that network (§15.3). The Api is the app's own, holding the network's credential,
 // which never enters the Sidecar (I-6), so it is passed on each call.
 //
@@ -420,7 +421,8 @@ const (
 
 // What a store purchase's answer tells the app to do with the store once it is terminal.
 const (
-	// Keep the proof and report again after retry_after_ms: the status is not terminal.
+	// Keep the proof, leave the store's transaction open, and report again after retry_after_ms: the status is not
+	// terminal, or the purchase is another network's and the server does not hold it yet.
 	SidecarComputeFinalizeKeep = "keep"
 	// Call finish() on the App Store's transaction.
 	SidecarComputeFinalizeFinish = "finish"
@@ -784,7 +786,8 @@ type sidecarComputeStorePurchaseAnswer struct {
 	Market string `json:"market"`
 	// One of PurchaseReportStatus*.
 	Status string `json:"status"`
-	// IsPurchaseReportTerminal's: the report loop ends.
+	// IsPurchaseReportTerminal's: the report loop ends. false too for wrong_network while the server does not hold the
+	// purchase for the network it belongs to.
 	Terminal bool `json:"terminal"`
 	// What to do with the store now: keep, finish, acknowledge or none.
 	Finalize string `json:"finalize"`
@@ -845,7 +848,7 @@ func sidecarComputeStorePurchaseReport(ctx context.Context, api sidecarComputeSt
 		return nil, fmt.Errorf("%w: the report's answer names no status", errSidecarComputeRequest)
 	}
 	answer.Status = result.Status
-	answer.Terminal = IsPurchaseReportTerminal(result.Status)
+	answer.Terminal = IsPurchaseReportTerminal(result.Status) && (result.Status != PurchaseReportStatusWrongNetwork || result.Held)
 	switch {
 	case !answer.Terminal:
 		answer.Finalize = SidecarComputeFinalizeKeep

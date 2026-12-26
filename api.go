@@ -4794,6 +4794,11 @@ type VerifyStorePurchaseResult struct {
 	// purchase's attempt ends with it (PurchaseReportStoreId). Empty on every
 	// other answer, from the other verify endpoints, and from an older server.
 	InvoiceId string `json:"invoice_id,omitempty"`
+	// Beside wrong_network, for a compute or a Team purchase: the network it
+	// belongs to was credited for it, so the app can finish with the store.
+	// False while only the store knows of the payment, on every other answer,
+	// and from an older server.
+	Held bool `json:"held,omitempty"`
 }
 
 // ExpiryTimeMillis is the store-side subscription expiry as unix millis, or 0
