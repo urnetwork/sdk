@@ -886,6 +886,33 @@ func TestDecideRemoteGoesConfirmed(t *testing.T) {
 	}
 }
 
+// While the network lets no member's own device admit another, the daemon's refusal of an admission reaches the app with
+// the code that says that others must sign, not as a refusal it knows nothing of: it arrives as its words alone.
+func TestDecideRemoteTellsThatAnAdmissionNeedsAnAdmin(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	admissionId := sidecar.NewId()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsList:
+			return map[string]any{"items": []map[string]any{{"approval_id": admissionId, "kind": "admission", "decisions": []string{"approve", "deny"}}}}, nil, true
+		case sidecarControlMethodApprovalsAppRequests:
+			return map[string]any{"items": []map[string]any{}}, nil, true
+		case sidecarControlMethodApprovalsDecide:
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrSidecarAdmissionAdmin.Error()}, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) {
+		remote.GetApprovals().Decide(newId([16]byte(admissionId)), SidecarDecisionApprove, callback)
+	})
+	if result.Ok || result.Code != SidecarCodeApprovalAuthority {
+		t.Fatalf("an admission that only an admin may approve: %+v", result)
+	}
+}
+
 // The control methods and fields the remote backend sends and reads are cli's ur approve's and the root's list, app
 // request and devices methods', read from their source since cli is package main and the root's method files build on no
 // mobile leg, so a renamed method or field fails here rather than at the daemon, which reads params strictly.

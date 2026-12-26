@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -690,6 +691,69 @@ func TestSidecarStorageReadsAgainAfterAnActThatPanics(t *testing.T) {
 	backend.setStatus(&SidecarStorageStatus{Mode: sidecarStorageModeIsland, Holder: "tablet"})
 	requireTestStorageFault(t, "unpair", func(callback *testEvsCallback[*SidecarResult]) { storage.Pairings().Unpair(NewId(), callback) })
 	listener.awaitState(t, storage, func(state *testStorageState) bool { return state.Status != nil && state.Status.Holder == "tablet" })
+}
+
+// A pairing begun by an act that panicked may stand, so the state is read again after it too. A read that panics changed
+// nothing, and nothing is read again after it: a screen that reads at each change would go round for as long as it panics.
+func TestSidecarStorageReadsNothingAgainAfterAReadThatPanics(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		call  func(storage *SidecarStorage)
+		reads bool
+	}{
+		{"status", func(storage *SidecarStorage) { storage.Status(newTestEvsCallback[*SidecarStorageStatus]()) }, false},
+		{"migrations", func(storage *SidecarStorage) { storage.Migrations().List(newTestEvsCallback[*SidecarMigrationList]()) }, false},
+		{"pairings", func(storage *SidecarStorage) { storage.Pairings().List(newTestEvsCallback[*SidecarPairingList]()) }, false},
+		{"start", func(storage *SidecarStorage) {
+			storage.Pairings().Start(NewId(), newTestEvsCallback[*SidecarPairing]())
+		}, true},
+		{"unpair", func(storage *SidecarStorage) {
+			storage.Pairings().Unpair(NewId(), newTestEvsCallback[*SidecarResult]())
+		}, true},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			backend := newTestStorageBackend()
+			backend.setErr(test.name, testStoragePanic{})
+			// no reader runs, so a read asked for stays asked for
+			storage := newSidecarStorageIdle(t.Context(), backend, nil, testStorageSettings())
+			defer storage.close()
+			test.call(storage)
+			// the call's goroutine has ended
+			synctest.Wait()
+			if asked := len(storage.wake) != 0; asked != test.reads {
+				t.Errorf("%s panicked: the state is read again %t, want %t", test.name, asked, test.reads)
+			}
+		})
+	}
+}
+
+// While a migration waits for its review, the person's answer for one of its repos, which no clash names, reaches that
+// migration (D-UI-5). Once it is reviewed no answer goes by the repo alone.
+func TestSidecarStorageResolveNamesTheMigrationOfAReviewedRepo(t *testing.T) {
+	for _, reviewed := range []bool{false, true} {
+		migrationId, repoId := NewId(), NewId()
+		repos := NewSidecarMigrationRepoList()
+		repos.Add(&SidecarMigrationRepo{RepoId: repoId, Name: "notes"})
+		backend := newTestStorageBackend()
+		backend.migrationList = []*SidecarMigration{{MigrationId: migrationId, Reason: "designated", State: "inventory", NeedsReview: true, Reviewed: reviewed,
+			Choices: NewSidecarDeviceList(), Repos: repos, Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList()}}
+		storage := newTestStorage(t, backend, nil)
+		listener := newTestStorageListener()
+		storage.AddListener(listener)
+		storage.Refresh()
+		listener.awaitState(t, storage, func(state *testStorageState) bool { return len(state.Migrations) == 1 })
+		callback := newTestEvsCallback[*SidecarResult]()
+		storage.Migrations().Resolve(repoId, SidecarMigrationSkip, callback)
+		if result, err := callback.await(t); err != nil || !result.Ok {
+			t.Fatalf("reviewed %t: %+v, %v", reviewed, result, err)
+		}
+		backend.stateLock.Lock()
+		args := backend.migrateArgs[0]
+		backend.stateLock.Unlock()
+		if named := args.migrationId != nil && args.migrationId.id == migrationId.id; named == reviewed || args.clashId.id != repoId.id {
+			t.Errorf("reviewed %t: the answer went as %+v", reviewed, args)
+		}
+	}
 }
 
 // A part whose read panics is unavailable, as one whose read fails, and the next read finds it again.

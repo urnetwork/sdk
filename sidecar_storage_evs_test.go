@@ -9,13 +9,17 @@ package sdk
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // The path whose newest change is this device's own and waits for the holder.
@@ -67,6 +71,104 @@ func TestSidecarStorageAwayReadsBackTheChangeThatWaits(t *testing.T) {
 	file, err := read.await(t)
 	if err != nil || !file.Ok || !file.Queued || string(file.Data) != "my own change" || file.Version != 0 || file.SignerSidecarId != nil {
 		t.Fatalf("a change that waits reads back as %+v, %v", file, err)
+	}
+}
+
+// The store of another device, which is away: every request ends there, and what this device makes meanwhile waits for it.
+type testStorageAwayTransport struct{}
+
+func (self testStorageAwayTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return nil, self.offline()
+}
+
+func (self testStorageAwayTransport) offline() error {
+	return &sidecar.EvsHolderOfflineError{HolderId: self.HintHolderId(), Holder: "Desk", Err: errors.New("no listener")}
+}
+
+func (self testStorageAwayTransport) HintHolderId() sidecar.Id {
+	return sidecar.Id{0x74}
+}
+
+func (self testStorageAwayTransport) StorageGenesisSha256() [sha256.Size]byte {
+	return [sha256.Size]byte{0x75}
+}
+
+func (self testStorageAwayTransport) FeedHints(ctx context.Context, lane *sidecar.PushHolderLane, opened func()) (func(), error) {
+	return func() {}, nil
+}
+
+// The keys of a repo this device has yet to use: they too are asked of the store that is away.
+type testStorageAwayGkm struct {
+	testRefusingGkm
+}
+
+func (self testStorageAwayGkm) CurrentRepoKey(ctx context.Context, repoId sidecar.Id) (*sidecar.EvsRepoKey, error) {
+	return nil, testStorageAwayTransport{}.offline()
+}
+
+// A verified config that holds every repo as a general one.
+type testStorageAwayConfig struct {
+	sidecar.GkmAuthView
+}
+
+func (self testStorageAwayConfig) Repo(repoId sidecar.Id) *protocol.AclRepo {
+	return &protocol.AclRepo{RepoId: repoId.Bytes(), Kind: protocol.RepoKind_REPO_KIND_GENERAL}
+}
+
+// A sealed store in memory whose directories are stores of their own.
+type testStorageAwayStore struct {
+	*testingListenersStore
+	directories map[string]*testStorageAwayStore
+}
+
+func newTestStorageAwayStore() *testStorageAwayStore {
+	return &testStorageAwayStore{testingListenersStore: newTestingListenersStore(), directories: map[string]*testStorageAwayStore{}}
+}
+
+func (self *testStorageAwayStore) Directory(name string, class string) (sidecar.SidecarStore, error) {
+	if name == "" {
+		return self, nil
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	directory := self.directories[name]
+	if directory == nil {
+		directory = newTestStorageAwayStore()
+		self.directories[name] = directory
+	}
+	return directory, nil
+}
+
+// The core's own client behind the app's calls: the change a write left waiting for the store that is away is what the
+// app reads back at once, though the store cannot be asked.
+func TestSidecarEvsReadsTheCoresQueuedChange(t *testing.T) {
+	client, err := sidecar.NewEvsClient(&sidecar.EvsClientArgs{
+		NetworkId: sidecar.Id{0x71}, EvsUrl: "https://evs.sdktest.example", Transport: testStorageAwayTransport{}, PeerAuthenticated: true,
+		Sign: func(purpose string, signedType bridge.SignedType, body []byte, agentId *sidecar.Id) (*bridge.Signed, error) {
+			return nil, errors.New("a test's signer refuses")
+		},
+		Identity: func() *sidecar.SidecarIdentity {
+			return &sidecar.SidecarIdentity{NetworkId: sidecar.Id{0x71}, SidecarId: sidecar.Id{0x72}, ClientId: sidecar.Id{0x73}, Generation: 1}
+		},
+		Config:   func() sidecar.GkmAuthView { return testStorageAwayConfig{} },
+		Gkm:      testStorageAwayGkm{},
+		Store:    newTestStorageAwayStore(),
+		Settings: sidecar.DefaultEvsSettings(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { client.Close() })
+	evs := newTestSidecarEvs(t, &sidecarEvsClientBackend{client: client}, nil)
+	repoId := testEvsRepoId(4)
+	if write := testEvsWrite(t, evs, repoId, testStorageAwayOwnPath, []byte("my own change"), ""); !write.Ok || write.Value != sidecarEvsValueQueued {
+		t.Fatalf("a write while the store is away: %+v", write)
+	}
+	if read := testEvsRead(t, evs, repoId, testStorageAwayOwnPath); !read.Ok || !read.Queued || string(read.Data) != "my own change" {
+		t.Errorf("the change that waits reads back as %+v", read)
+	}
+	if read := testEvsRead(t, evs, repoId, "notes/other.txt"); read.Ok || read.Code != sidecarEvsCodeHolderOffline || read.Message != "Desk" {
+		t.Errorf("a file with no change that waits: %+v", read)
 	}
 }
 

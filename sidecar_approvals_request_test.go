@@ -49,11 +49,16 @@ type testRequestLog struct {
 	stateLock sync.Mutex
 	pending   []*sidecar.RecordPendingApproval
 	filed     [][]byte
+	// what a read answers in place of the requests, nil for the requests
+	unread error
 }
 
 func (self *testRequestLog) Pending(ctx context.Context) ([]*sidecar.RecordPendingApproval, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.unread != nil {
+		return nil, self.unread
+	}
 	return slices.Clone(self.pending), nil
 }
 

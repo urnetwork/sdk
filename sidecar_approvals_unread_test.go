@@ -3,8 +3,11 @@
 package sdk
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -251,26 +254,119 @@ func TestApprovalsReaderFollowsAnUnpairedDaemon(t *testing.T) {
 	}
 }
 
-// A listener hears the list again by itself, soon after one that lacked requests.
+// A listener hears the list again by itself, soon after one that lacked requests. No event of a core and no refresh wakes
+// the reader here, and the clock is the bubble's, so what brings the second list is the wait after the first alone.
 func TestPendingListenerReadsAgainAfterAnUnreadList(t *testing.T) {
-	world := newTestSidecarWorld(t)
-	local := world.open(t)
-	backend := &testApprovalsBackend{unread: []sidecarApprovalSource{sidecarApprovalSourceRequest}}
-	settings := defaultSidecarApprovalsSettings()
-	settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, time.Millisecond
-	local.stateLock.Lock()
-	local.approvalsBackend, local.approvalsSettings = backend, settings
-	local.stateLock.Unlock()
-	backend.set(&SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, source: sidecarApprovalSourceRequest,
-		Decisions: newSidecarDecisionList([]string{SidecarDecisionDeny})})
-	listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 1024)}
-	sub := local.GetApprovals().AddPendingListener(listener)
-	defer sub.Close()
-	listener.next(t, 0)
-	backend.stateLock.Lock()
-	backend.unread = nil
-	backend.stateLock.Unlock()
-	listener.next(t, 1)
+	synctest.Test(t, func(t *testing.T) {
+		settings := defaultSidecarApprovalsSettings()
+		settings.PendingRefreshInterval, settings.UnreadRetryInterval = 0, 2*time.Second
+		backend := &testApprovalsBackend{unread: []sidecarApprovalSource{sidecarApprovalSourceRequest}}
+		backend.set(&SidecarApprovalItem{ApprovalId: NewId(), Kind: SidecarApprovalKindRequest, source: sidecarApprovalSourceRequest,
+			Decisions: newSidecarDecisionList([]string{SidecarDecisionDeny})})
+		approvals := newSidecarApprovals(t.Context(), backend, settings, nil)
+		defer approvals.close()
+		listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 64)}
+		defer approvals.AddPendingListener(listener).Close()
+		listener.next(t, 0)
+		// the reader waits before what its next read finds changes
+		synctest.Wait()
+		heard := time.Now()
+		backend.stateLock.Lock()
+		backend.unread = nil
+		backend.stateLock.Unlock()
+		listener.next(t, 1)
+		if waited := time.Since(heard); waited != settings.UnreadRetryInterval {
+			t.Errorf("the list was read again after %s, not %s", waited, settings.UnreadRetryInterval)
+		}
+	})
+}
+
+// A phone reads its requests from its own log. While that log can't be read the list keeps its authority items, and says
+// that requests may wait, never that there are none; a device that reads no record has none, which is a whole answer.
+func TestPendingUnreadFromTheDevicesOwnLog(t *testing.T) {
+	local, authority, log := newTestRequestPhone(t, nil)
+	approvals := local.GetApprovals()
+	admissionId, _ := openTestAdmission(t, local, authority)
+	requestId := newId([16]byte(log.file(t, sidecar.NewId(), authority.memberId, "192.0.2.1", false).ApprovalId()))
+	for step, want := range []struct {
+		log    error
+		ids    []*Id
+		unread bool
+	}{
+		{errors.New("the log has not arrived"), []*Id{admissionId}, true},
+		{nil, []*Id{admissionId, requestId}, false},
+		{errors.New("the log has not arrived"), []*Id{admissionId, requestId}, true},
+		{sidecar.ErrRecordNotReader, []*Id{admissionId}, false},
+	} {
+		log.stateLock.Lock()
+		log.unread = want.log
+		log.stateLock.Unlock()
+		pending := approvals.GetPending()
+		if pending == nil {
+			t.Fatalf("read %d answered nothing", step)
+		}
+		ids := []*Id{}
+		for _, item := range pending.getAll() {
+			ids = append(ids, item.ApprovalId)
+		}
+		if !slices.EqualFunc(ids, want.ids, func(id *Id, wanted *Id) bool { return id.Cmp(wanted) == 0 }) || approvals.GetPendingUnread() != want.unread {
+			t.Errorf("read %d: %v, unread %t; want %v, %t", step, ids, approvals.GetPendingUnread(), want.ids, want.unread)
+		}
+	}
+}
+
+// Notes when each read began, on the clock of the test's bubble.
+type testTimedApprovalsBackend struct {
+	testApprovalsBackend
+	began chan time.Time
+}
+
+func (self *testTimedApprovalsBackend) pending(ctx context.Context, preview bool) ([]*SidecarApprovalItem, []sidecarApprovalSource, error) {
+	self.began <- time.Now()
+	return self.testApprovalsBackend.pending(ctx, preview)
+}
+
+// While a source stays unread the listeners' reader asks again ever later, each wait twice the one before, so an app left
+// open beside a daemon that cannot read does not keep asking it; a read that is whole again sets the wait back.
+func TestPendingListenerAsksEverLaterWhileASourceStaysUnread(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		settings := defaultSidecarApprovalsSettings()
+		settings.UnreadRetryInterval, settings.PendingRefreshInterval = 2*time.Second, time.Minute
+		backend := &testTimedApprovalsBackend{began: make(chan time.Time, 64)}
+		unread := func(sources ...sidecarApprovalSource) {
+			backend.stateLock.Lock()
+			defer backend.stateLock.Unlock()
+			backend.unread = sources
+		}
+		unread(sidecarApprovalSourceRequest)
+		started := time.Now()
+		approvals := newSidecarApprovals(t.Context(), backend, settings, nil)
+		defer approvals.close()
+		listener := &testApprovalsListener{lists: make(chan *SidecarApprovalList, 64)}
+		defer approvals.AddPendingListener(listener).Close()
+		// the seconds after started at which the next count reads began
+		next := func(count int) []int {
+			seconds := []int{}
+			for range count {
+				seconds = append(seconds, int((<-backend.began).Sub(started)/time.Second))
+			}
+			return seconds
+		}
+		if reads := next(5); !slices.Equal(reads, []int{0, 2, 6, 14, 30}) {
+			t.Fatalf("the reads while a source stays unread began after %v s", reads)
+		}
+		// the read at 30 s is over before what the next one finds changes
+		synctest.Wait()
+		unread()
+		if reads := next(1); !slices.Equal(reads, []int{60}) {
+			t.Fatalf("the refresh's own read began after %v s", reads)
+		}
+		synctest.Wait()
+		unread(sidecarApprovalSourceRequest)
+		if reads := next(4); !slices.Equal(reads, []int{120, 122, 126, 134}) {
+			t.Fatalf("the reads once a source is unread again began after %v s", reads)
+		}
+	})
 }
 
 // A desktop whose daemon could not read its requests lists the authority items and says so; a daemon without a record

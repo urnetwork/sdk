@@ -104,6 +104,12 @@ func (self *testWaitingDaemon) serve(conn net.Conn) {
 		case sidecarControlMethodDevicesRevokeBegin, sidecarControlMethodApprovalsDecideBegin, sidecarControlMethodStoragePairBegin:
 			result = fmt.Sprintf("{\"act_id\":%q}", sidecar.NewId())
 		default:
+			switch request.Method {
+			case sidecarControlMethodTlsSetRoutes, sidecarControlMethodTlsSetInvites:
+				result = fmt.Sprintf("{\"rules\":%q}", sidecar.TlsSignInRulesSaved)
+			case sidecarControlMethodTlsSetSignIn:
+				result = "{\"publish\":{\"server_names\":[\"app.example\"],\"grant_id\":\"synthetic\"},\"port\":443}"
+			}
 			fmt.Fprintf(conn, "{\"jsonrpc\":\"2.0\",\"method\":%q,\"params\":{\"waiting\":true}}\n", sidecar.DaemonNotifyRequestWaits)
 			self.began <- request.Method
 			<-self.release
@@ -113,6 +119,33 @@ func (self *testWaitingDaemon) serve(conn net.Conn) {
 			return
 		}
 	}
+}
+
+// The daemon's side of the public names' sign-in, whose reads the test answers itself: only the writes wait.
+type testTlsSignInWritesCore struct {
+	sidecarTlsSignInCore
+	read func(context.Context, string) (*sidecar.TlsSignInState, error)
+}
+
+func (self *testTlsSignInWritesCore) state(ctx context.Context, network string) (*sidecar.TlsSignInState, error) {
+	return self.read(ctx, network)
+}
+
+// What a screen's call says went wrong: its error, or its JSON answer that is not ok.
+func testScreenRefusal(text string, err error) error {
+	if err != nil {
+		return err
+	}
+	answer := struct {
+		Ok bool `json:"ok"`
+	}{}
+	if err := json.Unmarshal([]byte(text), &answer); err != nil {
+		return err
+	}
+	if !answer.Ok {
+		return fmt.Errorf("it answered %s", text)
+	}
+	return nil
 }
 
 // Every save of a network's config, a role or a name, every act the daemon may ask the person about, and every erasure of
@@ -164,6 +197,7 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	}
 	mail := &SidecarMail{ctx: ctx, settings: &sidecarMailSettings{CallTimeout: callTimeout}}
 	mailRemote := &sidecarMailRemoteBackend{remote: remote}
+	mail.backend = mailRemote
 	inMail := func(call func(ctx context.Context) error) func() error {
 		return func() error {
 			return awaited(func(callback connect.ApiCallback[error]) { sidecarMailAnswer(mail, call, callback) })
@@ -171,7 +205,17 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	}
 	storage := &SidecarStorage{ctx: ctx, settings: &sidecarStorageSettings{CallTimeout: callTimeout}}
 	storageRemote := &sidecarStorageRemoteBackend{remote: remote}
-	tls := &sidecarTlsSignInRemoteCore{remote: remote}
+	tlsEndpoint := testTlsSignInEndpoint("app.example", 443, true)
+	tlsSettings := defaultSidecarTlsSignInSettings()
+	tlsSettings.CallTimeout, tlsSettings.RefreshInterval = callTimeout, 0
+	tls := newSidecarTlsSignIn(ctx, nil, &testTlsSignInWritesCore{
+		sidecarTlsSignInCore: &sidecarTlsSignInRemoteCore{remote: remote},
+		read:                 testTlsSignInRead(&sidecar.TlsSignInState{MayEditRules: true, Endpoints: []*sidecar.TlsSignInEndpoint{tlsEndpoint}}),
+	}, newTestTlsSignInNetwork("network-a").current, tlsSettings)
+	defer tls.close()
+	tlsListener := &testTlsSignInListener{signIn: tls, states: make(chan string, 32)}
+	defer tls.AddListener(tlsListener).Close()
+	testAwaitTlsSignIn(t, tlsListener.states, func(state *sidecarTlsSignInState) bool { return testTlsSignInNames(state, tlsEndpoint.Name) })
 	compute := &sidecarComputeArgs{ctx: ctx, remote: remote}
 	harness := &SidecarHarness{args: compute}
 	memory := newSidecarDisclosureMemory()
@@ -205,14 +249,15 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 			_, err := teamCore.savePolicy(ctx, &sidecar.AclPolicyRequest{})
 			return err
 		}),
-		sidecarControlMethodTlsSetRoutes: inTeam(func(ctx context.Context) error {
-			_, err := tls.setRoutes(ctx, "", "tls/443/app.example", nil)
-			return err
-		}),
-		sidecarControlMethodTlsSetInvites: inTeam(func(ctx context.Context) error {
-			_, err := tls.setInvites(ctx, "", "tls/443/app.example", nil)
-			return err
-		}),
+		sidecarControlMethodTlsSetRoutes: func() error {
+			return testScreenRefusal(tls.SetRoutes(tlsEndpoint.Name, `[{"prefix":"/","mode":"required"}]`))
+		},
+		sidecarControlMethodTlsSetInvites: func() error {
+			return testScreenRefusal(tls.SetInvites(tlsEndpoint.Name, `["visitor@mail.example"]`))
+		},
+		sidecarControlMethodTlsSetSignIn: func() error {
+			return testScreenRefusal(tls.SetSignIn(tlsEndpoint.Name, sidecar.TlsPublishAudienceMembers, sidecar.TlsPublishVisitorPaysOff))
+		},
 		sidecarControlMethodDevicesName: inApprovals(func(ctx context.Context) error {
 			_, err := approvalsRemote.nameDevice(ctx, sidecar.NewId(), "phone")
 			return err
@@ -228,6 +273,9 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 		}),
 		sidecarControlMethodIndexerDesignate: inMail(func(ctx context.Context) error { return mailRemote.setReceiverEnabled(ctx, true) }),
 		sidecarControlMethodIndexerRetire:    inMail(func(ctx context.Context) error { return mailRemote.setReceiverEnabled(ctx, false) }),
+		sidecarControlMethodIdGroupCreate: func() error {
+			return testScreenRefusal(mail.Book().CreateGroup(`{"local_part":"crew"}`))
+		},
 		sidecarControlMethodStoragePairFinish: func() error {
 			answers := make(chan error, 1)
 			storage.run1(func(err error) { answers <- err }, func(ctx context.Context) error {

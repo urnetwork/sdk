@@ -181,6 +181,30 @@ func TestNewBridgeLinkOnTheForwardingClient(t *testing.T) {
 	}
 }
 
+// A revocation's close, which resets the sender's open connections first, ends the link whole as its plain close does:
+// its own context too, and so its credentials, its generator and its client, which the caller's context would else hold.
+func TestBridgeLinkClosedWithAResetEndsWhole(t *testing.T) {
+	forward, device, _ := newTestingLinkDevice(t, &testingLinkGenerations{})
+	link, err := device.NewBridgeLink(t.Context(), connect.NewId(), forward.identity.sidecarId, nil, testingRefusingLinkSign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, ok := link.(*deviceForwardLinkClient)
+	if !ok {
+		t.Fatalf("the device's link is a %T", link)
+	}
+	defer client.Close()
+	client.CloseWithTcpReset()
+	select {
+	case <-client.done:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the link stands after a revocation closed it")
+	}
+	// closing again is nothing
+	client.CloseWithTcpReset()
+	client.Close()
+}
+
 // F's api for the credentials: each request kept, answered as answer says.
 type testingLinkApi struct {
 	stateLock sync.Mutex
