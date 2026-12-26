@@ -228,8 +228,10 @@ func (self *testAppRole) setMetered(metered bool) {
 	self.call(fmt.Sprintf("metered:%t", metered))
 }
 
-func (self *testAppRole) holdWakes(on bool, answer func(whole bool)) {
-	self.call(map[bool]string{true: "hold-wakes", false: "end-wakes"}[on])
+func (self *testAppRole) holdWakes(wanted sidecarAppNotifications, answer func(whole bool)) {
+	self.call(map[sidecarAppNotifications]string{
+		{approvals: true, mail: true}: "hold-wakes", {approvals: true}: "hold-approvals", {mail: true}: "hold-mail", {}: "end-wakes",
+	}[wanted])
 	self.platform.set(func() { self.holds = append(self.holds, answer) })
 }
 

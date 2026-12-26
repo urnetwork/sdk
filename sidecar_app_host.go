@@ -368,8 +368,9 @@ type sidecarAppRole interface {
 	// frees the memory of the AI models on this device that no run uses now
 	freeModels()
 	setMetered(metered bool)
-	// holds what wakes this phone while its app is closed, or with on false ends it, and answers whether all of it was done
-	holdWakes(on bool, answer func(whole bool))
+	// holds what wakes this phone while its app is closed for each that is wanted, ends the rest, and answers whether all of
+	// it was done
+	holdWakes(wanted sidecarAppNotifications, answer func(whole bool))
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
 	// calls changed at each change of the core's state, until close
@@ -586,8 +587,8 @@ type SidecarAppHost struct {
 	returnCount int
 	// whether the connection costs by the byte, nil until the app says so
 	metered *bool
-	// whether the app may show notifications, nil until the app says so
-	notificationsAllowed *bool
+	// what the app may show notifications for, nil until the app says so
+	notificationsAllowed *sidecarAppNotifications
 	// each window's end, by its kind
 	windows  map[string]time.Time
 	services sidecarAppServices
@@ -1512,6 +1513,8 @@ func (self *SidecarAppHost) followWithLock() {
 		session.endLogWait()
 		self.step(func() { role.setForeground(on) })
 		if on {
+			// the member's switches may have moved on another device
+			session.wakes.held = nil
 			self.step(role.checkClock)
 			self.step(func() { self.read(session, nil) })
 		}

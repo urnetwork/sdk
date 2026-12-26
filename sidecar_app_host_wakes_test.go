@@ -16,13 +16,13 @@ import (
 // An app in front whose Sidecar is online, and which may show notifications.
 func (self *testAppHost) frontNotified() *testAppRole {
 	self.t.Helper()
-	self.SetNotificationsAllowed(true)
+	self.SetNotificationsAllowed(true, true)
 	role := self.front("online", "")
 	connect.AssertEqual(self.t, role.called(), "forwarding front clock hold-wakes")
 	return role
 }
 
-// Once for each opening, whatever the core says meanwhile and however often the person comes back to it.
+// Once each time the app comes to the front, whatever the core says meanwhile.
 func TestSidecarAppHostHoldsWhatWakesThePhone(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		role := host.frontNotified()
@@ -32,11 +32,14 @@ func TestSidecarAppHostHoldsWhatWakesThePhone(t *testing.T) {
 		role.held(true)
 		role.says("offline", "")
 		role.says("online", "")
-		host.SetNotificationsAllowed(true)
+		host.SetNotificationsAllowed(true, true)
+		testAppAfter(24 * time.Hour)
+		connect.AssertEqual(t, role.called(), "")
+		// the member may have turned off an address on another device
 		host.SetForeground(false)
 		host.SetForeground(true)
-		testAppAfter(24 * time.Hour)
-		connect.AssertEqual(t, role.called(), "back front clock")
+		connect.AssertEqual(t, role.called(), "back front clock hold-wakes")
+		role.held(true)
 
 		host.SetForeground(false)
 		testAppAfter(time.Hour)
@@ -50,7 +53,7 @@ func TestSidecarAppHostHoldsWhatWakesThePhone(t *testing.T) {
 // nothing until they are this person's in their network.
 func TestSidecarAppHostHoldsNoWakesBeforeItIsLetIn(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true)
+		host.SetNotificationsAllowed(true, true)
 		role := host.front("offline", "")
 		connect.AssertEqual(t, role.called(), "forwarding front clock")
 		waiting := newTestAppCore(testAppMemberId, "online", "")
@@ -71,7 +74,7 @@ func TestSidecarAppHostHoldsNoWakesBeforeItIsLetIn(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		host.platform.phone.setEnrolledUnder(testAppOtherInstance, testAppOtherClientId)
 		host.SetDevice(&testAppDevice{networkId: testAppOtherNetworkId, memberId: testAppMemberId, clientId: testAppClientId})
-		host.SetNotificationsAllowed(true)
+		host.SetNotificationsAllowed(true, true)
 		role := host.front("online", "")
 		connect.AssertEqual(t, role.called(), "forwarding front clock enroll")
 		role.enrolls[0](&SidecarResult{Ok: true}, nil)
@@ -87,13 +90,13 @@ func TestSidecarAppHostEndsWhatWakesAPhoneWithoutNotifications(t *testing.T) {
 		// nobody has said yet
 		connect.AssertEqual(t, role.called(), "forwarding front clock")
 		// an earlier start of the app may have left leases
-		host.SetNotificationsAllowed(false)
+		host.SetNotificationsAllowed(false, false)
 		connect.AssertEqual(t, role.called(), "end-wakes")
 		role.held(true)
-		host.SetNotificationsAllowed(true)
+		host.SetNotificationsAllowed(true, true)
 		connect.AssertEqual(t, role.called(), "hold-wakes")
 		// they change it while that is out
-		host.SetNotificationsAllowed(false)
+		host.SetNotificationsAllowed(false, false)
 		connect.AssertEqual(t, role.called(), "")
 		role.held(true)
 		connect.AssertEqual(t, role.called(), "end-wakes")
@@ -101,6 +104,14 @@ func TestSidecarAppHostEndsWhatWakesAPhoneWithoutNotifications(t *testing.T) {
 		role.held(false)
 		testAppAfter(sidecarAppWakesAgainMin)
 		connect.AssertEqual(t, role.called(), "end-wakes")
+		role.held(true)
+
+		// each has its own word
+		host.SetNotificationsAllowed(false, true)
+		connect.AssertEqual(t, role.called(), "hold-mail")
+		role.held(true)
+		host.SetNotificationsAllowed(true, false)
+		connect.AssertEqual(t, role.called(), "hold-approvals")
 	})
 }
 
@@ -148,8 +159,8 @@ func TestSidecarAppHostHoldsNoWakesOnceSignedOut(t *testing.T) {
 		role.held(false)
 		testAppAfter(time.Hour)
 		role.says("online", "")
-		host.SetNotificationsAllowed(false)
-		host.SetNotificationsAllowed(true)
+		host.SetNotificationsAllowed(false, false)
+		host.SetNotificationsAllowed(true, true)
 		connect.AssertEqual(t, role.called(), "sign-out:false:false")
 		role.answersSignOut(t, &SidecarResult{Ok: true})
 		host.SetForeground(false)
@@ -179,9 +190,9 @@ func TestSidecarAppHostThatKeepsRunningHoldsNoWakes(t *testing.T) {
 		host.setShell(&testAppShell{open: true})
 		host.SetDevice(newTestAppDevice())
 		host.SetUserUnlocked(true)
-		host.SetNotificationsAllowed(true)
+		host.SetNotificationsAllowed(true, true)
 		role := host.front("online", "")
-		host.SetNotificationsAllowed(false)
+		host.SetNotificationsAllowed(false, false)
 		connect.AssertEqual(t, role.called(), "forwarding front clock")
 		host.end()
 	})

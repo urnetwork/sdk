@@ -3,9 +3,9 @@
 package sdk
 
 // Whether a phone whose app is closed is woken for an approval and for mail (sidecar.HoldWakeLeases; owner decision 88).
-// evs wakes a phone only for what its own Sidecar leased, so the host has the app's Sidecar lease it each time one has
-// come online for this sign-in, and has it end those leases while the person has the app's notifications off. Signing out
-// ends them in the core. An app that doesn't say whether it may show notifications holds none, and a desktop's holds none:
+// evs wakes a phone only for what its own Sidecar leased, so the host has the app's Sidecar lease it once it is online for
+// this sign-in, each time the app comes to the front, and has it end the lease of what the person wants no notifications
+// for. Signing out ends both in the core. An app that doesn't say what it may show holds none, and a desktop's holds none:
 // it hears of everything as it runs.
 
 import (
@@ -19,12 +19,18 @@ const (
 	sidecarAppWakesAgainMax = 30 * time.Minute
 )
 
+// What the app may show notifications for.
+type sidecarAppNotifications struct {
+	approvals bool
+	mail      bool
+}
+
 // Where one session's leases stand.
 type sidecarAppWakes struct {
 	// one ask is out
 	asking bool
-	// what the core did last, nil while it is still to be asked
-	held *bool
+	// what the core holds, nil while it is still to be asked
+	held *sidecarAppNotifications
 	// how long the next try waits, 0 for the first, and what ends the wait, nil while none runs
 	againIn     time.Duration
 	againCancel func()
@@ -37,9 +43,11 @@ func (self *sidecarAppWakes) endWait() {
 	}
 }
 
-// Whether the app may show notifications on this phone, as the OS says it. The app reports it as it starts, each time it
-// comes to the front, and in each wake. Without them nothing wakes the closed app.
-func (self *SidecarAppHost) SetNotificationsAllowed(allowed bool) {
+// Whether the app may show notifications on this phone for approvals, and for mail, as the OS says it: where it has a
+// switch for each, both have to be on. The app reports it as it starts, each time it comes to the front, and in each wake.
+// What it may not show doesn't wake the closed app. The member's own switches, one for each address, are the core's to read.
+func (self *SidecarAppHost) SetNotificationsAllowed(approvals bool, mail bool) {
+	allowed := sidecarAppNotifications{approvals: approvals, mail: mail}
 	self.update(func() {
 		if self.notificationsAllowed != nil && *self.notificationsAllowed == allowed {
 			return
