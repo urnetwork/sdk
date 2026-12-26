@@ -8,7 +8,9 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -60,13 +62,28 @@ func (self *SidecarTlsSignIn) payer() *sidecarTlsSignInPayer {
 	return &sidecarTlsSignInPayer{network: network}
 }
 
-// One request to end an endpoint's charges. The page answers only for the sign-in whose Worker this is, and api ends
-// charges in that person's network alone, whatever host is named.
+// What the page is asked: it sends the endpoint alone, and only while the person's sign-in there is of NetworkId.
+type sidecarPageChargesEndArgs struct {
+	NetworkId string `json:"network_id"`
+	apiEndpointChargesEndArgs
+}
+
+// One request to end an endpoint's charges, by networkId's own sign-in. api answers for the network of whoever signed
+// in, so for a name of another it would say that nothing is left to end: the page sends nothing then, which is no
+// answer here, and the charges stay to be ended.
 func (self *sidecarTlsSignInPayer) chargesEnd(networkId string) (func(ctx context.Context, body []byte) ([]byte, error), string) {
 	if self == nil {
 		return nil, "Visitors pay nothing for new connections now. Open this page again to end the charges visitors already agreed to."
 	}
 	return func(ctx context.Context, body []byte) ([]byte, error) {
+		args := &sidecarPageChargesEndArgs{NetworkId: strings.ToLower(networkId)}
+		if err := json.Unmarshal(body, &args.apiEndpointChargesEndArgs); err != nil {
+			return nil, err
+		}
+		body, err := json.Marshal(args)
+		if err != nil {
+			return nil, err
+		}
 		status, answer, err := self.network.Ask(ctx, sidecarPageNetworkChargesEnd, body)
 		if err != nil {
 			return nil, err
