@@ -476,6 +476,7 @@ func TestSidecarConnectionsReplace(t *testing.T) {
 		connect.AssertEqual(t, len(page.source.acts), 0)
 
 		page.Replace("mail")
+		synctest.Wait()
 		connect.AssertEqual(t, page.app.read().ActId, SidecarConnectionActReplace)
 		// one act at a time
 		page.DismissReplace("home")
@@ -499,6 +500,7 @@ func TestSidecarConnectionsReplace(t *testing.T) {
 			page.source.then = func() { page.source.lost = page.source.lost[:3] }
 		})
 		page.DismissReplace("home")
+		synctest.Wait()
 		connect.AssertEqual(t, page.app.read().ActId, SidecarConnectionActDismissReplace)
 		snapshot = page.settled()
 		connect.AssertEqual(t, snapshot.ActId, "")
