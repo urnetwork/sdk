@@ -563,7 +563,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		"waiting":        {{"enterWords"}, {"lookAgain", "setOffline"}},
 	}
 	names := func(actions pageControllerActions) []string {
-		names := []string{}
+		var names []string // nil for none
 		for _, action := range actions {
 			names = append(names, action.name)
 		}
