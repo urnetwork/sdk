@@ -116,27 +116,9 @@ const (
 	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but importing it as a migration source is not built yet"
 )
 
-// A storage refusal, as an act answers it: an answer for the app, never a fault.
-type sidecarStorageRefusal struct {
-	code    string
-	message string
-	// goOnWithout's alone, which its result carries on
-	left *sidecarStorageLeftRepos
-}
-
-// The code and message.
-func (self *sidecarStorageRefusal) Error() string {
-	if self.message == "" {
-		return self.code
-	}
-	return self.code + ": " + self.message
-}
-
 var (
 	// A daemon's reply that names neither the answer nor a refusal.
 	errSidecarStorageReply = errors.New("the daemon's storage reply named nothing")
-	// The Sidecar has no core and no daemon, or it closed.
-	errSidecarStorageClosed = errors.New("the sidecar's storage is closed")
 )
 
 // An export as the state carries it: the one this controller runs, and how it ended. json in State.
@@ -194,16 +176,6 @@ type sidecarStoragePairings struct {
 	openUntilMillis int64
 	pairings        []*SidecarPairing
 	candidates      []*SidecarDevice
-}
-
-// What a backend's storage.migrate takes: a migration and its destination, or a clash and its answer.
-type sidecarStorageMigrateArgs struct {
-	migrationId   *Id
-	destinationId *Id
-	// the plan's hosted store, one of several choices
-	hosted  bool
-	clashId *Id
-	choice  string
 }
 
 // What Storage() reaches: the core in this process, or ur daemon. Each answers a *sidecarStorageRefusal for a refusal.
@@ -374,7 +346,7 @@ func (self *Sidecar) Storage() *SidecarStorage {
 		var backend sidecarStorageBackend
 		switch {
 		case local != nil:
-			backend = &sidecarStorageLocalBackend{local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner)}
+			backend = &sidecarStorageLocalBackend{sidecarStorageMoveRunner{local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner)}}
 		case remote != nil:
 			backend = &sidecarStorageRemoteBackend{remote: remote, exportPollInterval: settings.ExportPollInterval, after: time.After}
 		default:
