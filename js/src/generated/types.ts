@@ -4924,6 +4924,9 @@ export interface SidecarComputeViewSnapshot {
   activity_read: SidecarReadState | null;
   charge_list: SidecarListWindow | null;
   charge_rows: SidecarComputeChargeRow[] | null;
+  credit_read: SidecarReadState | null;
+  credit_list: SidecarListWindow | null;
+  credit_rows: SidecarComputeCreditRow[] | null;
   terms_read: SidecarReadState | null;
   terms_version: string;
   terms_text: string;
@@ -4974,6 +4977,43 @@ export interface SidecarComputeSpendRow {
   refunded_nano_usd: number;
   cached_basis_points: number;
   cache_write_tokens: number;
+}
+
+export interface SidecarComputeCreditRow {
+  key: string;
+  version: number;
+  day: string;
+  added_millis: number;
+  kind: string;
+  state: string;
+  amount_nano_usd: number;
+  left_nano_usd: number;
+  expire_millis: number;
+  ended_millis: number;
+  expired_nano_usd: number;
+  refunded_nano_usd: number;
+}
+
+export interface SidecarComputeBarSnapshot {
+  version: number;
+  shown: boolean;
+  read: SidecarReadState | null;
+  state: string;
+  period: string;
+  period_start_day: string;
+  used_nano_usd: number;
+  set_aside_nano_usd: number;
+  available_nano_usd: number;
+  total_nano_usd: number;
+  storage_shown: boolean;
+  storage_used_byte_count: number;
+  storage_included_byte_count: number;
+  storage_used_points: number;
+  storage_left_points: number;
+  used_points: number;
+  set_aside_points: number;
+  available_points: number;
+  update_millis: number;
 }
 
 export interface SidecarModelPickerSnapshot {
