@@ -90,12 +90,13 @@ func (self *deviceLocalForwarding) takeNameZones(names *DeviceRemoteForwardingNa
 	return err
 }
 
-// The zones a private name waits under while the role's bridge has no state in force (BridgeSettings.WaitingNameZones).
-func (self *deviceLocalForwarding) waitingNameZones() []string {
+// The zones a private name waits under while the role's bridge has no state in force, and the labels the network's zone
+// publishes, nil while the app has not read them (BridgeSettings.WaitingNameZones).
+func (self *deviceLocalForwarding) waitingNameZones() (zones []string, publishedNames []string) {
 	if held := self.heldNameZones.Load(); held != nil {
-		return held.Zones
+		return held.Zones, held.PublishedNames
 	}
-	return nil
+	return nil, nil
 }
 
 // The zones sealed keeps: nil for none, and for a record that does not read, which the app's next start replaces.

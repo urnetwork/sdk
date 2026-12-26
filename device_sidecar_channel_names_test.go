@@ -121,7 +121,7 @@ func TestForwardNameZonesReachTheForwarderAndOutliveARestart(t *testing.T) {
 
 // On a phone whose component has the zones and no state yet, a private name is told to ask again through the mux the phone
 // builds; so it is after a restart with no app, before anything was handed over again. Before the first hand-over nothing
-// waits, and a name outside the zones never does.
+// waits; a name outside the zones never does, nor one the network's zone is known to publish.
 func TestForwardPrivateNameWaitsForTheStateOnTheDevice(t *testing.T) {
 	forward := newTestingForwardDevice(t)
 	device := forward.device(t, nil)
@@ -149,7 +149,16 @@ func TestForwardPrivateNameWaitsForTheStateOnTheDevice(t *testing.T) {
 	if waits(device, name) {
 		t.Error("a name waits before the zones were handed over")
 	}
-	if err := device.forwardingNameZones(&DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: []string{testingNameZone}}); err != nil {
+	const published = "blog." + testingNameZone
+	names := &DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: []string{testingNameZone}}
+	if err := device.forwardingNameZones(names); err != nil {
+		t.Fatal(err)
+	}
+	if !waits(device, published) {
+		t.Error("a name passes before it is known what the zone publishes")
+	}
+	names.PublishedNames, names.PublishedNamesKnown = []string{"blog"}, true
+	if err := device.forwardingNameZones(names); err != nil {
 		t.Fatal(err)
 	}
 	ask := func(device *DeviceLocal, id uint16) {
@@ -170,6 +179,9 @@ func TestForwardPrivateNameWaitsForTheStateOnTheDevice(t *testing.T) {
 		}
 		if waits(device, "laptop.elsewhere.example") {
 			t.Error("a name outside the zones waits")
+		}
+		if waits(device, published) {
+			t.Error("a published name waits")
 		}
 	}
 	ask(device, 4301)
