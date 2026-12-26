@@ -15,7 +15,6 @@ package sdk
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 )
@@ -113,6 +112,8 @@ func (self *SidecarComputeViewController) SendRefund(revision string) {
 		}
 		self.change(func(state *sidecarComputeViewState) {
 			state.refundState, state.refundErrorId = SidecarComputeActionSending, ""
+			state.refundSent = *refund
+			state.refundSent.State, state.refundSent.ErrorId = SidecarComputeActionSending, ""
 		})
 		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (int64, error) {
 			return self.source.refund(ctx, key, amountNanoUsd)
@@ -148,6 +149,7 @@ func (self *SidecarComputeViewController) refunded(key string, refundState strin
 
 func (self *sidecarComputeViewState) clearRefund() {
 	self.refundCredit, self.refundState, self.refundErrorId, self.refundedNanoUsd = nil, SidecarComputeActionNone, "", 0
+	self.refundSent = SidecarComputeRefund{}
 }
 
 // The question as an app shows it, never nil.
@@ -155,6 +157,12 @@ func (self *sidecarComputeViewState) refund() *SidecarComputeRefund {
 	credit := self.refundCredit
 	if credit == nil {
 		return &SidecarComputeRefund{}
+	}
+	if self.refundState == SidecarComputeActionSending {
+		// what is read meanwhile may have the refund in it already, and only the
+		// answer says what came of it
+		sent := self.refundSent
+		return &sent
 	}
 	// as it was read last, where the list still holds it
 	if index := slices.IndexFunc(self.credits.rows, func(row *SidecarComputeCreditRow) bool { return row.Key == credit.Key }); 0 <= index {
@@ -164,7 +172,7 @@ func (self *sidecarComputeViewState) refund() *SidecarComputeRefund {
 	switch {
 	case self.refundState == SidecarComputeActionDone:
 		refund.AmountNanoUsd = self.refundedNanoUsd
-	case 0 < credit.RefundedNanoUsd && self.refundState != SidecarComputeActionSending:
+	case 0 < credit.RefundedNanoUsd:
 		// read after an answer that was lost, or somebody else gave it back
 		refund.AmountNanoUsd, refund.State, refund.ErrorId = credit.RefundedNanoUsd, SidecarComputeActionDone, ""
 	case credit.RefundableNanoUsd == 0:
@@ -215,10 +223,7 @@ func sidecarComputeRefundError(err error) error {
 	case "role_required", "credential_refused":
 		return &sidecarComputeActError{id: SidecarComputeErrorMayNotRefund, refused: true}
 	}
-	// what the service refuses before it moves anything. Any other failure may
-	// have come after the balance was lowered, which it then makes good itself
-	refused := http.StatusBadRequest <= refusal.StatusCode && refusal.StatusCode < http.StatusInternalServerError && refusal.StatusCode != http.StatusRequestTimeout ||
-		refusal.StatusCode == http.StatusNotImplemented ||
-		refusal.StatusCode == http.StatusServiceUnavailable && refusal.Code == "unavailable"
-	return &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.Code), refused: refused, retryMillis: refusal.RetryAfterMs}
+	// another failure may have come after the balance was lowered, which the
+	// service then makes good itself
+	return &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.Code), refused: refusal.changedNothing(), retryMillis: refusal.RetryAfterMs}
 }

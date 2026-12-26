@@ -525,6 +525,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarComputeEnclaveRow{},
 		sdk.SidecarComputeSellerRow{},
 		sdk.SidecarComputeHandoff{},
+		sdk.SidecarComputePaygo{},
+		sdk.SidecarComputePaygoAsk{},
 		// the balance and what was spent (T7)
 		sdk.SidecarComputeChargeRow{},
 		sdk.SidecarComputeViewSnapshot{},

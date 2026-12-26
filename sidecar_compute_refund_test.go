@@ -137,6 +137,34 @@ func TestSidecarComputeRefundAsksAndIsDone(t *testing.T) {
 	})
 }
 
+// What is read while the refund is sent has it already: the question stays as it was sent until the answer comes.
+func TestSidecarComputeRefundReadBeforeItsAnswer(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputeRefundSource()
+		vc := openTestComputeRefund(ownerCtx, t, source)
+		sent := *vc.GetSnapshot().Refund
+		sent.State = SidecarComputeActionSending
+		held := make(chan struct{})
+		source.set(func(source *testComputeViewSource) { source.refundHeld = held })
+		vc.SendRefund(sent.Revision)
+		synctest.Wait()
+		connect.AssertEqual(t, *vc.GetSnapshot().Refund, sent)
+		source.set(func(source *testComputeViewSource) {
+			source.creditOf = testComputeRefunded(5_000_000_000)
+			source.accountRead.version, source.accountRead.availableNanoUsd = 2, 14_000_000_000
+		})
+		source.changed()
+		sidecarViewSettle()
+		snapshot := vc.GetSnapshot()
+		connect.AssertEqual(t, []any{snapshot.Credits.Get(0).RefundedNanoUsd, snapshot.AvailableNanoUsd}, []any{int64(5_000_000_000), int64(14_000_000_000)})
+		connect.AssertEqual(t, *snapshot.Refund, sent)
+		close(held)
+		sidecarViewSettle()
+		refund := vc.GetSnapshot().Refund
+		connect.AssertEqual(t, []any{refund.State, refund.ErrorId, refund.AmountNanoUsd, refund.Revision}, []any{SidecarComputeActionDone, "", int64(5_000_000_000), ""})
+	})
+}
+
 // More was spent while the question stood: what was confirmed isn't sent, and the question has the amount of now.
 func TestSidecarComputeRefundOfAnotherAmountAsksAgain(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

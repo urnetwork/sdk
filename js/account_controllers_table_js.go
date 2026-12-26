@@ -204,10 +204,14 @@ var accountControllerTable = []accountControllerOpener{
 					switch action {
 					case "advanceSuggestion":
 						controller.AdvanceSuggestion(args.text("suggestion"), args.bool("used"))
+					case "askPaygo":
+						controller.AskPaygo(args.text("kind"))
 					case "choose":
 						controller.Choose(args.text("plan"))
 					case "chooseAnother":
 						controller.ChooseAnother(args.integer("purchase_id"))
+					case "closePaygo":
+						controller.ClosePaygo()
 					case "dismiss":
 						controller.Dismiss()
 					case "handoffDone":
@@ -216,6 +220,12 @@ var accountControllerTable = []accountControllerOpener{
 						controller.ManageRenewal(args.text("market"))
 					case "open":
 						controller.Open(args.text("sheet"), args.text("action"))
+					case "openBilling":
+						controller.OpenBilling()
+					case "openPaygo":
+						controller.OpenPaygo()
+					case "openPaygoWeb":
+						controller.OpenPaygoWeb()
 					case "openPlan":
 						controller.OpenPlan(args.text("plan"))
 					case "openRequest":
@@ -230,6 +240,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.RestoreState(args.text("text"))
 					case "savedState":
 						return controller.SavedState(), nil
+					case "sendPaygo":
+						controller.SendPaygo(args.text("revision"))
 					case "setBuild":
 						controller.SetBuild(args.text("distribution"), args.bool("beta"))
 					case "setCredits":
@@ -238,6 +250,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.SetGuest(args.text("guest"))
 					case "setMethod":
 						controller.SetMethod(args.text("method"))
+					case "setPaygoLimit":
+						controller.SetPaygoLimit(args.text("limit_id"), args.text("text"))
 					case "setProRenewal":
 						controller.SetProRenewal(args.text("store"), args.integer("renew_millis"))
 					case "setProStore":

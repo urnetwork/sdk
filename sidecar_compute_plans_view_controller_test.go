@@ -53,6 +53,13 @@ type testComputePlansSource struct {
 	// a daemon's source, which compares clouds only when the person asks
 	cloudsAskOnly bool
 
+	// pay as you go's (sidecar_compute_paygo_test.go)
+	paygoMeter   sidecarComputePaygoMeter
+	paygoErr     error
+	paygoSetErr  error
+	paygoDelay   time.Duration
+	paygoChanges []string
+
 	// when set, each read of the plans waits for one value
 	tiersGate chan struct{}
 
@@ -1653,6 +1660,24 @@ func TestSidecarComputeManageRenewal(t *testing.T) {
 		holder.settle()
 		connect.AssertEqual(t, holder.vc.GetSnapshot().ManageState, SidecarComputeActionFailed)
 		connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseNone)
+	})
+}
+
+// A store's build never opens the card company's page: what a card pays for is
+// managed on ur.io, as Account does it.
+func TestSidecarComputeManageRenewalOfACardByBuild(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for distribution, direct := range testComputeBuilds {
+			source := newTestComputePlansSource(testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe))
+			holder := openTestComputePlans(ownerCtx, t, distribution, source)
+			holder.vc.ManageRenewal(sidecarComputeMarketStripe)
+			sidecarViewSettle()
+			url, asked := SidecarComputeWebSubscriptionUrl, 0
+			if direct {
+				url, asked = "https://billing.example/subscriptions", 1
+			}
+			connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")}, []any{distribution, url, asked})
+		}
 	})
 }
 

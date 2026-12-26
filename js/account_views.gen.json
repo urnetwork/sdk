@@ -394,6 +394,14 @@
           }
         ]
       },
+      "askPaygo": {
+        "params": [
+          {
+            "name": "kind",
+            "kind": "text"
+          }
+        ]
+      },
       "choose": {
         "params": [
           {
@@ -409,6 +417,9 @@
             "kind": "integer"
           }
         ]
+      },
+      "closePaygo": {
+        "params": []
       },
       "dismiss": {
         "params": []
@@ -448,6 +459,15 @@
             "kind": "text"
           }
         ]
+      },
+      "openBilling": {
+        "params": []
+      },
+      "openPaygo": {
+        "params": []
+      },
+      "openPaygoWeb": {
+        "params": []
       },
       "openPlan": {
         "params": [
@@ -496,6 +516,14 @@
         "params": [],
         "answers": true
       },
+      "sendPaygo": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
       "setBuild": {
         "params": [
           {
@@ -528,6 +556,18 @@
         "params": [
           {
             "name": "method",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPaygoLimit": {
+        "params": [
+          {
+            "name": "limit_id",
+            "kind": "text"
+          },
+          {
+            "name": "text",
             "kind": "text"
           }
         ]
@@ -764,6 +804,44 @@
       "storage_byte_count",
       "storage_retention_nano_usd",
       "storage_month_nano_usd",
+      "paygo",
+      "paygo.shows_off",
+      "paygo.open",
+      "paygo.read",
+      "paygo.read.state",
+      "paygo.read.stale",
+      "paygo.read.can_retry",
+      "paygo.read.refreshing",
+      "paygo.read.updated_at_millis",
+      "paygo.read.error_id",
+      "paygo.read.error_device_name",
+      "paygo.state",
+      "paygo.block_nano_usd",
+      "paygo.added_nano_usd",
+      "paygo.threshold_nano_usd",
+      "paygo.bill_at_nano_usd",
+      "paygo.cap_nano_usd",
+      "paygo.can_turn_on",
+      "paygo.can_turn_off",
+      "paygo.web_id",
+      "paygo.reason_id",
+      "paygo.can_open_billing",
+      "paygo.page_state",
+      "paygo.page_error_id",
+      "paygo.ask",
+      "paygo.ask.kind",
+      "paygo.ask.revision",
+      "paygo.ask.threshold_text",
+      "paygo.ask.bill_at_text",
+      "paygo.ask.cap_text",
+      "paygo.ask.threshold_nano_usd",
+      "paygo.ask.bill_at_nano_usd",
+      "paygo.ask.cap_nano_usd",
+      "paygo.ask.limit_id",
+      "paygo.ask.limit_reason_id",
+      "paygo.ask.limit_nano_usd",
+      "paygo.ask.state",
+      "paygo.ask.error_id",
       "suggestion",
       "handoffs",
       "handoffs.handoff_id",
