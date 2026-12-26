@@ -257,6 +257,42 @@ func (self *sidecarPageViewFiles) read(name string) (io.Reader, error) {
 	return bytes.NewReader(file.data), nil
 }
 
+// The bytes of the picked file of name, which never change, for what outlives this view. release lets go of the file
+// here once they are held there.
+func (self *sidecarPageViewFiles) content(name string) (data []byte, release func(), err error) {
+	if _, err := self.read(name); err != nil {
+		return nil, nil, err
+	}
+	self.files.stateLock.Lock()
+	defer self.files.stateLock.Unlock()
+	file := self.files.files[name]
+	if file == nil {
+		return nil, nil, errSidecarPageFile
+	}
+	return file.data, func() {
+		self.files.stateLock.Lock()
+		defer self.files.stateLock.Unlock()
+		if self.files.files[name] == file {
+			self.files.dropWithLock(name)
+		}
+	}, nil
+}
+
+// Holds data as a file that this view wrote, and answers its name.
+func (self *sidecarPageViewFiles) hold(data []byte) (string, error) {
+	name, err := self.files.reserve(&sidecarPageFile{data: data, byteCount: int64(len(data)), whole: true, written: true, view: self})
+	if err != nil {
+		return "", err
+	}
+	self.files.stateLock.Lock()
+	defer self.files.stateLock.Unlock()
+	if self.closed {
+		self.files.dropWithLock(name)
+		return "", errSidecarPageFile
+	}
+	return name, nil
+}
+
 // Has write fill a new file, and answers its name. Nothing of one that failed is
 // kept.
 func (self *sidecarPageViewFiles) write(write func(output io.Writer) error) (string, error) {

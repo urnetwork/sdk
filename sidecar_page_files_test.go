@@ -284,3 +284,50 @@ func TestSidecarPageFilesOpenedForGood(t *testing.T) {
 	}
 	files.drop("/etc/hosts")
 }
+
+// A file link of the page takes the picked file, which stays for a try again until the link holds it; what a link
+// brought is handed over once, and goes with the view.
+func TestSidecarPageFilesOfAFileLink(t *testing.T) {
+	files := newTestPageFiles()
+	picked := addTestPageFile(t, files, "first")
+	view := files.ofView()
+	for range 2 {
+		if content, _, err := view.content(picked); err != nil || string(content) != "first" {
+			t.Fatalf("the picked file is %q, %v", content, err)
+		}
+	}
+	content, release, err := view.content(picked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	release()
+	if got := readTestPageFile(view, picked); got != errSidecarPageFile.Error() || string(content) != "first" {
+		t.Fatalf("after its release the page has %q, and the link %q", got, content)
+	}
+
+	got, err := view.hold([]byte("came"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := files.take(got); err != nil || string(data) != "came" {
+		t.Fatalf("took %q, %v", data, err)
+	}
+	if _, err := files.take(got); !errors.Is(err, errSidecarPageFile) {
+		t.Fatalf("taken twice: %v", err)
+	}
+	if _, err := view.hold([]byte("more than ten bytes")); err == nil {
+		t.Fatal("a file past the page's room was held")
+	}
+	left, err := view.hold([]byte("left"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view.close()
+	if _, err := files.take(left); !errors.Is(err, errSidecarPageFile) {
+		t.Fatalf("a closed view's file was taken: %v", err)
+	}
+	if _, err := view.hold([]byte("late")); !errors.Is(err, errSidecarPageFile) {
+		t.Fatalf("a closed view holds a file: %v", err)
+	}
+}
