@@ -21,8 +21,20 @@ import (
 func (self *App) BuyTeam() {
 	self.t.Helper()
 	if self.ur != nil {
-		// it names a page of ours, which isn't ur
-		self.t.Fatalf("ur makes no Team itself: %s", self.Ur("admin", "team", "create"))
+		if shown := self.UrAsPerson([]typed{urNo}, "admin", "team", "create", "--seats=3"); !strings.Contains(shown, "nothing changed") {
+			self.t.Fatalf("ur makes a Team without the yes: %s", shown)
+		}
+		shown := self.UrAsPerson([]typed{urYes, {prompt: "the payment page", does: func(shown string) bool {
+			if !strings.Contains(shown, "Waiting for the payment.") {
+				return false
+			}
+			self.world.payTeam(self.t, self.NetworkId)
+			return true
+		}}}, "admin", "team", "create", "--seats=3")
+		if !strings.Contains(shown, "Paid. The Team plan is on.") {
+			self.t.Fatalf("ur doesn't see that the Team is paid: %s", shown)
+		}
+		return
 	}
 	page := self.Open("SidecarTeamPlan")
 	defer page.Close()
@@ -127,22 +139,7 @@ func (self *App) buyInStore(page *View) {
 func (self *App) StartTeam() (words []string) {
 	self.t.Helper()
 	self.SignUp()
-	if self.ur == nil {
-		self.BuyTeam()
-	} else {
-		made, checkout := struct {
-			ByJwt string `json:"by_jwt"`
-		}{}, struct {
-			Url string `json:"checkout_url"`
-		}{}
-		self.site("/network/team-create", self.siteSignIn(), map[string]any{}, &made)
-		self.site("/network/team-checkout", made.ByJwt, map[string]any{"term": "month", "seats": 3}, &checkout)
-		if checkout.Url == "" {
-			self.t.Fatal("our site opens no payment page")
-		}
-		self.world.payTeam(self.t, self.NetworkId)
-		self.ur.credential = made.ByJwt
-	}
+	self.BuyTeam()
 	words = self.SetUp()
 	self.AddApprovalKey()
 	return words
@@ -234,7 +231,7 @@ func (self *App) JoinInVain(invitation string) {
 func (self *App) Join(invitation string, team *App) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.ur.credential = ""
+		self.ur.network = ""
 		self.UrSigningIn(nil, "login", "--invite="+invitation)
 		self.NetworkId = team.NetworkId
 		return
@@ -640,11 +637,7 @@ func (self *App) SignInTo(team *App, member *App) {
 	self.t.Helper()
 	if self.ur != nil {
 		self.NetworkId, self.Address, self.password = team.NetworkId, member.Address, member.password
-		opened := struct {
-			ByJwt string `json:"by_jwt"`
-		}{}
-		self.site("/auth/network-switch", self.siteSignIn(), map[string]any{"network_id": team.NetworkId}, &opened)
-		self.connectUr(opened.ByJwt)
+		self.connectUr(team.NetworkId)
 		return
 	}
 	self.SignIn(member)
@@ -668,13 +661,14 @@ func (self *App) LeaveTeam(team string, answer bool) (refused string) {
 	self.t.Helper()
 	if self.ur != nil {
 		if !answer {
-			shown, _ := self.ur.enter(self.t.Context(), []typed{{prompt: "[y/N] ", answer: "n"}}, "team", "leave", team)
-			if !strings.Contains(shown, "nothing changed") {
+			shown, _ := self.ur.enter(self.t.Context(), []typed{urNo}, "team", "leave", team)
+			if !strings.Contains(shown, "you are still in the Team") {
 				self.t.Fatalf("ur doesn't take a no to leaving the Team: %s", shown)
 			}
 			return ""
 		}
-		if shown, err := self.UrTrySigningIn(self.signs(), "team", "leave", team); err != nil {
+		// its question comes before the page's
+		if shown, err := self.ur.enter(self.t.Context(), []typed{urYes, self.signingIn("team")}, "team", "leave", team, "--device"); err != nil {
 			return shown
 		}
 		return ""
@@ -710,7 +704,7 @@ func (self *App) ComeHome(left string) {
 		self.t.Fatalf("%s is still in the Team that is over for them", self.Address)
 	}
 	if self.ur != nil {
-		self.ur.credential = credential
+		self.ur.network = self.NetworkId
 		return
 	}
 	self.must(&request{Op: "signed_out"})

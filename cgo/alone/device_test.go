@@ -8,6 +8,7 @@ package alone
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -104,24 +105,27 @@ func (self *App) Unpair(other *App) {
 	page.Act("Unpair", pairingRow(found, "paired").Text("key"))
 }
 
-// "Where you are signed in", as "ClientSession" shows it, once it has as many sign-ins as count.
-func (self *App) openSignIns(count int) (page *View, shown Snapshot) {
-	self.t.Helper()
-	if self.ur != nil {
-		self.t.Fatal("ur names ur.io's page for this and does nothing itself (ur account)")
-	}
-	page = self.Open("ClientSession")
-	page.Act("SetVisible", true)
-	return page, page.Await("the person's sign-ins", func(page Snapshot) bool {
-		return page.Bool("loaded") && int(page.Number("other_session_count")) == count-1
-	})
-}
-
-// Ends every sign-in but this one.
+// Ends every sign-in but this one, where the person sees count of them.
 func (self *App) EndOtherSignIns(count int) {
 	self.t.Helper()
-	page, _ := self.openSignIns(count)
+	if self.ur != nil {
+		if listed := self.UrAsPerson(nil, "account", "sessions"); strings.Count(listed, "signed in ") < count || !strings.Contains(listed, "(this computer)") {
+			self.t.Fatalf("ur doesn't list the person's %d sign-ins: %s", count, listed)
+		}
+		if shown := self.UrAsPerson([]typed{urNo}, "account", "sessions", "end", "--others"); !strings.Contains(shown, "nothing changed") {
+			self.t.Fatalf("ur ends sign-ins without the yes: %s", shown)
+		}
+		if shown := self.UrAsPerson([]typed{urYes}, "account", "sessions", "end", "--others"); !strings.Contains(shown, "This computer stays signed in.") {
+			self.t.Errorf("ur doesn't say that this computer stays: %s", shown)
+		}
+		return
+	}
+	page := self.Open("ClientSession")
 	defer page.Close()
+	page.Act("SetVisible", true)
+	page.Await("the person's sign-ins", func(page Snapshot) bool {
+		return page.Bool("loaded") && int(page.Number("other_session_count")) == count-1
+	})
 	page.Act("RevokeOtherSessions")
 	page.Await("that this one alone is left", func(page Snapshot) bool { return page.Bool("loaded") && page.Number("other_session_count") == 0 })
 }
@@ -129,15 +133,36 @@ func (self *App) EndOtherSignIns(count int) {
 // Waits until this app knows that its sign-in was ended somewhere else.
 func (self *App) AwaitSignedOut() {
 	self.t.Helper()
+	if self.ur != nil {
+		self.ur.awaitStatus(self.t, "to be signed out", func(status *urStatus) bool {
+			return len(status.Networks) == 1 && status.Networks[0].State != "online" && status.Networks[0].Reason == "session_ended"
+		})
+		return
+	}
 	self.awaitStanding("to be signed out", func(standing Snapshot) bool {
 		return standing.Bool("signed_out") || standing.Text("reason") == "signed_out" || standing.Text("sign_in_act_id") == "sign_in_again"
 	})
 }
 
+var (
+	urApiKeyPattern = regexp.MustCompile(`(?m)anyone who has it can use your account\.\n(\S+)$`)
+	urApiKeyLine    = regexp.MustCompile(`(?m)^[0-9a-f-]{36}  (.+?)  made `)
+)
+
 // Makes an API key: the key, which is shown this once, and what it is known by from then on.
 func (self *App) MakeApiKey(name string) (key string, id string) {
 	self.t.Helper()
-	self.requireKeysPage()
+	if self.ur != nil {
+		if shown := self.UrAsPerson([]typed{urNo}, "account", "api-keys", "create", name); !strings.Contains(shown, "nothing changed") {
+			self.t.Fatalf("ur makes an API key without the yes: %s", shown)
+		}
+		shown := self.UrAsPerson([]typed{urYes}, "account", "api-keys", "create", name)
+		key, made := urApiKeyPattern.FindStringSubmatch(shown), urMadePattern.FindStringSubmatch(shown)
+		if key == nil || made == nil {
+			self.t.Fatalf("ur makes no API key: %s", shown)
+		}
+		return key[1], made[1]
+	}
 	made := struct {
 		Id     string    `json:"id"`
 		ApiKey string    `json:"api_key"`
@@ -149,16 +174,16 @@ func (self *App) MakeApiKey(name string) (key string, id string) {
 	return made.ApiKey, made.Id
 }
 
-func (self *App) requireKeysPage() {
-	self.t.Helper()
-	if self.ur != nil {
-		self.t.Fatal("ur names ur.io's page for API keys and does nothing itself (ur account)")
-	}
-}
-
 // The API keys as the app lists them, by their names, and all that it holds of them.
 func (self *App) apiKeys() (names []string, whole string) {
 	self.t.Helper()
+	if self.ur != nil {
+		whole = self.UrAsPerson(nil, "account", "api-keys")
+		for _, line := range urApiKeyLine.FindAllStringSubmatch(whole, -1) {
+			names = append(names, line[1])
+		}
+		return names, whole
+	}
 	listed := struct {
 		ApiKeys []struct {
 			Name string `json:"name"`
@@ -176,6 +201,10 @@ func (self *App) apiKeys() (names []string, whole string) {
 
 func (self *App) EndApiKey(id string) {
 	self.t.Helper()
+	if self.ur != nil {
+		self.UrAsPerson([]typed{urYes}, "account", "api-keys", "delete", id)
+		return
+	}
 	self.must(&request{Op: "delete_api_key", Args: []any{id}})
 }
 

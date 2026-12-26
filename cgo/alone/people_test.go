@@ -48,7 +48,7 @@ func (self *App) SignIn(made *App) {
 	self.t.Helper()
 	self.NetworkId, self.Address, self.password = made.NetworkId, made.Address, made.password
 	if self.ur != nil {
-		self.connectUr(self.siteSignIn())
+		self.connectUr(self.NetworkId)
 		return
 	}
 	self.must(&request{Op: "sign_in", Args: []any{map[string]string{"address": self.Address, "password": self.password}}})
@@ -364,7 +364,12 @@ func (self *App) AwaitRemoved() {
 	self.t.Helper()
 	if self.ur != nil {
 		self.ur.awaitStatus(self.t, "to be removed", func(status *urStatus) bool {
-			return len(status.Networks) == 0 || status.Networks[0].State == "revoked"
+			for _, network := range status.Networks {
+				if network.NetworkId == self.NetworkId {
+					return network.State == "revoked"
+				}
+			}
+			return true
 		})
 		return
 	}
@@ -434,7 +439,7 @@ func (self *App) createCode(ends string) (words []string) {
 	self.t.Helper()
 	self.awaitSigning()
 	if self.ur != nil {
-		words = self.ur.setUp(self.t)
+		words = self.ur.setUp(self.t, self.NetworkId)
 		self.AwaitCode(ends)
 		return words
 	}

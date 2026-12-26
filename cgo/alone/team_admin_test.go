@@ -18,7 +18,15 @@ import (
 func (self *App) MakeAuthKey() (secret string, id string) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.t.Fatal("ur has no command that makes a key for a device: ur admin has members, oauth-clients and domains")
+		shown := self.UrAsPerson([]typed{urYes}, "admin", "auth-keys", "create", "--expires=1h", "--network="+self.NetworkId)
+		key, made := urKeyPattern.FindStringSubmatch(shown), urMadePattern.FindStringSubmatch(shown)
+		if key == nil || made == nil {
+			self.t.Fatalf("ur makes no key for a device: %s", shown)
+		}
+		if listed := self.UrAsPerson(nil, "admin", "auth-keys", "--network="+self.NetworkId); !strings.Contains(listed, made[1]) || strings.Contains(listed, key[1]) {
+			self.t.Errorf("ur doesn't list the key, or shows it again: %s", listed)
+		}
+		return key[1], made[1]
 	}
 	page := self.openWays("auth_key")
 	defer page.Close()
@@ -60,6 +68,16 @@ func (self *App) openWays(way string) (page *View) {
 // Ends the key, or with a no leaves it as it is.
 func (self *App) EndAuthKey(id string, answer bool) {
 	self.t.Helper()
+	if self.ur != nil {
+		says, does := urNo, "nothing changed"
+		if answer {
+			says, does = urYes, "ended "+id
+		}
+		if shown := self.UrAsPerson([]typed{says}, "admin", "auth-keys", "revoke", id, "--network="+self.NetworkId); !strings.Contains(shown, does) {
+			self.t.Fatalf("ur admin auth-keys revoke, answered %t: %s", answer, shown)
+		}
+		return
+	}
 	page := self.openWays("auth_key")
 	defer page.Close()
 	page.Await("the key", func(page Snapshot) bool { return page.Row("auth_keys", "id", id) != nil })
@@ -166,7 +184,14 @@ func (self *App) AwaitEvent(action string) (actor string) {
 func (self *App) CloseTeam(team string) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.t.Fatal("ur has no command that closes a Team, and ur account names no page for it")
+		// another name does nothing
+		if shown := self.UrAsPerson([]typed{{prompt: "to keep the Team: ", answer: team + "x"}}, "team", "delete", team); !strings.Contains(shown, "nothing was deleted") {
+			self.t.Fatalf("ur closes the Team for another name: %s", shown)
+		}
+		if shown := self.UrAsPerson([]typed{{prompt: "to keep the Team: ", answer: team}}, "team", "delete", team); !strings.Contains(shown, " is deleted.") {
+			self.t.Fatalf("ur doesn't close the Team: %s", shown)
+		}
+		return
 	}
 	view, question := "Team", "deletion."
 	if self.Name == "browser" {

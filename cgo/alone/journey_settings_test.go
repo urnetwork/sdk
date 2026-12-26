@@ -260,7 +260,7 @@ func TestJourneyMakesANewRecoveryCode(t *testing.T) {
 			if shown, _ := app.ur.enter(t.Context(), []typed{{prompt: "rotate the recovery code?", answer: "n"}}, "keychain", "recovery-rotate"); strings.Contains(shown, "keep it apart from this device") {
 				t.Fatal("ur made a new code on a no")
 			}
-			second = app.ur.setUp(t)
+			second = app.ur.setUp(t, app.NetworkId)
 		} else {
 			page := app.Open("SetUp")
 			page.Await("the code that is on", func(page Snapshot) bool { return page.Text("code_id") == "on" })
