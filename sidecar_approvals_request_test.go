@@ -981,3 +981,36 @@ func TestRemoteApprovalsNameThePairedNetwork(t *testing.T) {
 		t.Fatalf("the paired network's cleanup: %+v", item)
 	}
 }
+
+// A daemon from before the two calls takes one approvals.decide that names no network: where it hosts more than one, a
+// decision could land on another network's sidecar, so none is sent and the person is told to update ur.
+func TestRemoteAuthorityDecideOnAnOlderDaemonOfSeveralNetworks(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	approvalId := sidecar.NewId()
+	daemon.statusExtra = map[string]any{"networks": []map[string]any{
+		{"network_id": daemon.networkId, "sidecar_id": daemon.sidecarId, "state": "online", "generation": 1},
+		{"network_id": sidecar.NewId(), "sidecar_id": sidecar.NewId(), "state": "online", "generation": 1},
+	}}
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsList:
+			return map[string]any{"items": []map[string]any{{"approval_id": approvalId, "kind": "admission", "decisions": []string{"approve", "deny"}}}}, nil, true
+		case sidecarControlMethodApprovalsAppRequests:
+			return map[string]any{"items": []map[string]any{}}, nil, true
+		case sidecarControlMethodApprovalsDecide:
+			return map[string]any{}, nil, true
+		}
+		return nil, nil, false
+	}
+	daemon.start()
+	remote, _ := openTestRemoteSidecarSigning(t, socketPath, newTestPresenceSigner(t))
+	result := testRequestDecide(t, remote.GetApprovals(), approvalId, SidecarDecisionApprove)
+	if result.Ok || !strings.Contains(result.Message, "update ur") {
+		t.Errorf("a decision an older daemon of several networks cannot place: %+v", result)
+	}
+	methods := daemon.seenMethods()
+	if !slices.Contains(methods, sidecarControlMethodApprovalsDecideBegin) || slices.Contains(methods, sidecarControlMethodApprovalsDecide) {
+		t.Errorf("the daemon was asked %v", methods)
+	}
+}
