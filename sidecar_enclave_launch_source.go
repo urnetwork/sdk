@@ -162,6 +162,10 @@ func (self *sidecarEnclaveLaunchCore) launch(ctx context.Context, plan *sidecarC
 	if refused := sidecarComputeTierRefusal(err); refused != nil {
 		return refused
 	}
+	if errors.Is(err, errSidecarPresenceRefused) {
+		// the person closed what asked them, and their request is taken back
+		return &sidecarComputeActError{refused: true}
+	}
 	// with no approval to ask for, nothing was started
 	return sidecarComputePlansActError(err, !errors.Is(err, sidecar.ErrSidecarGateDenied))
 }

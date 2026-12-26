@@ -31,10 +31,6 @@ func newSidecarBridgeViewSource(owner *Sidecar, api *Api) *sidecarBridgePageSour
 	return self
 }
 
-// How long the person has for the passkey that starts an enclave. Closing the page ends
-// it sooner.
-const sidecarBridgePageApproveTimeout = 5 * time.Minute
-
 // The page's core makes the enclave and stops it, as an app's does. The request is this
 // browser's own, so the passkey of the person's that it holds for the device approves it,
 // and a browser that holds none leaves it to their other devices.
@@ -48,7 +44,7 @@ func newSidecarBridgePageEnclaveActs(owner *Sidecar) *sidecarBridgeEnclaveActs {
 			return core.EnclaveLauncher()
 		},
 		approve:        owner.approvePageRequest,
-		approveTimeout: func() time.Duration { return sidecarBridgePageApproveTimeout },
+		approveTimeout: func() time.Duration { return sidecarPageApproveTimeout },
 		enclaves:       owner.pageEnclaves,
 	}
 }

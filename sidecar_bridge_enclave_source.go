@@ -125,18 +125,7 @@ func (self *sidecarBridgeEnclaveActs) makeEnclave(ctx context.Context, offer *si
 	start := answer.Start
 	enclaveId := start.EnclaveId.String()
 	filed(enclaveId)
-	step := func() string {
-		openCtx, cancel := sidecarViewOpenCtx(ctx)
-		defer cancel()
-		askCtx, cancelAsk := context.WithTimeout(openCtx, self.approveTimeout())
-		defer cancelAsk()
-		err := self.approve(askCtx, start.ApprovalId, start.RequestSha256)
-		if err != nil && askCtx.Err() != nil {
-			// nobody answered in time, or the page is closed
-			return sidecarBridgeMadeRefused
-		}
-		return sidecarBridgeConfirmedOf(err)
-	}()
+	step := sidecarEnclaveConfirm(ctx, self.approve, self.approveTimeout(), start.ApprovalId, start.RequestSha256)
 	switch step {
 	case sidecarBridgeMadeElsewhere:
 		return &sidecarBridgeMade{enclaveId: enclaveId, step: step}, nil
@@ -148,6 +137,38 @@ func (self *sidecarBridgeEnclaveActs) makeEnclave(ctx context.Context, offer *si
 		return &sidecarBridgeMade{enclaveId: enclaveId, step: step}, nil
 	}
 	return waitSidecarBridgeEnclave(ctx, launcher, start.EnclaveId)
+}
+
+// Has the person confirm the request of a start with approve, while the view is open that
+// they started it on and for no longer than timeout. See sidecarBridgeConfirmedOf.
+func sidecarEnclaveConfirm(
+	ctx context.Context,
+	approve func(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error,
+	timeout time.Duration,
+	approvalId sidecar.Id,
+	requestSha256 string,
+) string {
+	openCtx, cancel := sidecarViewOpenCtx(ctx)
+	defer cancel()
+	askCtx, cancelAsk := context.WithTimeout(openCtx, timeout)
+	defer cancelAsk()
+	err := approve(askCtx, approvalId, requestSha256)
+	if err != nil && askCtx.Err() != nil {
+		// nobody answered in time, or the page is closed
+		return sidecarBridgeMadeRefused
+	}
+	return sidecarBridgeConfirmedOf(err)
+}
+
+// The same confirmation for a start that waits in the core. A person who closes it, or the
+// page, takes the request back. One that this device can't answer waits for another.
+func sidecarEnclaveAsk(approve func(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error, timeout time.Duration) sidecar.EnclaveAsk {
+	return func(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error {
+		if sidecarEnclaveConfirm(ctx, approve, timeout, approvalId, requestSha256) == sidecarBridgeMadeRefused {
+			return errSidecarPresenceRefused
+		}
+		return nil
+	}
 }
 
 // Where the person's confirmation on this device left the request: approved, refused by
