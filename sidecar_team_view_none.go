@@ -62,6 +62,10 @@ func (self *sidecarTeamNoSource) leaveTeam(ctx context.Context, target sidecarTe
 	return errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) holdSignIn() (release func()) {
+	return func() {}
+}
+
 func (self *sidecarTeamNoSource) stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error) {
 	return false, errSidecarTeamNotBuilt()
 }
@@ -98,6 +102,10 @@ func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId stri
 	return nil, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) setSuspended(ctx context.Context, memberId string, suspended bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
 func (self *sidecarTeamNoSource) listenAdmissions(changed func(admissions []sidecarTeamAdmission)) Sub {
 	return newSub(func() {})
 }
@@ -111,6 +119,10 @@ func (self *sidecarTeamNoSource) admissions(ctx context.Context) ([]sidecarTeamA
 }
 
 func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) refuse(ctx context.Context, sidecarId string) error {
 	return errSidecarTeamNotBuilt()
 }
 
@@ -198,6 +210,10 @@ func (self *sidecarTeamNoSource) signChange(ctx context.Context, proposal *sidec
 	return nil, errSidecarTeamNotBuilt()
 }
 
+func (self *sidecarTeamNoSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
+}
+
 func (self *sidecarTeamNoSource) waitingChanges(ctx context.Context) (int64, error) {
 	return 0, errSidecarTeamNotBuilt()
 }
@@ -224,6 +240,22 @@ func (self *sidecarTeamNoSource) removeDomain(ctx context.Context, domain string
 
 func (self *sidecarTeamNoSource) connectProvider(ctx context.Context, asked *sidecarTeamProviderAsked) error {
 	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) renewSecret(ctx context.Context, providerId string, secret *sidecarTeamSecret) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) removeProvider(ctx context.Context, providerId string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) setRequired(ctx context.Context, required bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) readmit(ctx context.Context, memberIds []string) (int, error) {
+	return 0, errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) newSyncToken(ctx context.Context) (*sidecarTeamSecret, string, error) {

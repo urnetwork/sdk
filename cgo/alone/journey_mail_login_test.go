@@ -57,6 +57,13 @@ func (self *App) NewLoginPassword(label string) string {
 		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "burner", "password", self.urLogin(label), "--new")
 		return self.SeePassword(label)
 	}
+	if self.Name == "browser" {
+		seen := self.loginSheet("rotate", label)
+		if len(seen.Secret) < 12 || seen.Outcome != "saved" {
+			self.t.Fatalf("the sheet draws a password of %d signs and ends with %s", len(seen.Secret), seen.Outcome)
+		}
+		return seen.Secret
+	}
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
@@ -84,13 +91,16 @@ func (self *App) EndLogin(label string, address string) {
 		}
 		return
 	}
+	if self.Name == "browser" {
+		if seen := self.loginSheet("end", label); seen.Outcome != "ended" || !strings.Contains(seen.Shown, address) {
+			self.t.Fatalf("the sheet of a login's end ended with %s: %s", seen.Outcome, seen.Shown)
+		}
+		return
+	}
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
 	page.Act("ReviewEnd", login.Text("key"))
-	if self.Name == "windows" || self.Name == "linux" {
-		defer self.showUnlock()()
-	}
 	shown := page.Await("what the end will do", func(page Snapshot) bool { return page.Bool("end.can_end") && page.shows(address) })
 	page.Act("EndLogin", login.Text("key"), int64(shown.Number("end.version")))
 	shown = page.Await("the unlock or the end", func(page Snapshot) bool {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -35,6 +36,8 @@ type urApp struct {
 	ended       chan struct{}
 	// the network that ur has yet to connect to, "" once it did
 	network string
+	// all that its commands showed
+	shown string
 }
 
 // The first run is ur's own: its daemon, as its service starts it.
@@ -116,6 +119,17 @@ func (self *App) UrAnswering(answers []typed, args ...string) string {
 	return shown
 }
 
+// The question at the end of what a command shows, "" for none.
+func unanswered(shown []byte) string {
+	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): "} {
+		if bytes.HasSuffix(shown, []byte(prompt)) {
+			line := shown[bytes.LastIndexByte(shown, '\n')+1:]
+			return string(line)
+		}
+	}
+	return ""
+}
+
 func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, waitTimeout)
 	defer cancel()
@@ -146,8 +160,20 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				break
 			}
 			from += at + len(answers[0].prompt)
-			io.WriteString(screen, answers[0].answer+"\n")
+			if strings.HasPrefix(answers[0].prompt, "Password") {
+				typeHidden(screen, answers[0].answer)
+			} else {
+				io.WriteString(screen, answers[0].answer+"\n")
+			}
 			answers = answers[1:]
+		}
+		if asked := unanswered(shown.Bytes()[from:]); err == nil && len(answers) == 0 && asked != "" {
+			// the journey has no answer to it, so the command would only stand there until its time is over
+			command.Process.Kill()
+			command.Wait()
+			text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+			self.shown += text
+			return text, fmt.Errorf("it asks %q, and the journey has no answer to that", asked)
 		}
 		if err != nil {
 			break
@@ -157,7 +183,9 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 	if err == nil && len(answers) != 0 && !answers[0].optional {
 		err = fmt.Errorf("it never asked %q", answers[0].prompt)
 	}
-	return strings.ReplaceAll(shown.String(), "\r\n", "\n"), err
+	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
+	self.shown += text
+	return text, err
 }
 
 type urStatus struct {
@@ -272,6 +300,11 @@ func (self *App) siteSignIn() (credential string) {
 	return signedIn.Network.ByJwt
 }
 
+// The person signs in on the terminal, for the one command that asks.
+func (self *App) personSigningIn() []typed {
+	return []typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
+}
+
 // ur connects to network, one of the person's, with a key that it made for itself.
 func (self *App) connectUr(network string) {
 	self.t.Helper()
@@ -325,8 +358,7 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 // UrAsPerson, for a command that may refuse.
 func (self *App) UrTryAsPerson(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	return self.ur.enter(self.t.Context(), append([]typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}},
-		more...), args...)
+	return self.ur.enter(self.t.Context(), append(self.personSigningIn(), more...), args...)
 }
 
 // Reaches our server as a browser or a program of the person's does.
@@ -340,13 +372,23 @@ func (self *App) siteClient() *http.Client {
 	if !roots.AppendCertsFromPEM(pem) {
 		self.t.Fatal("the server's certificate can't be read")
 	}
-	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	// from the person's home, as their browser
+	dialer := &net.Dialer{}
+	if self.home != "" {
+		dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP("127." + self.home + ".1")}
+	}
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: dialer.DialContext, TLSClientConfig: &tls.Config{RootCAs: roots}}}
 }
 
 // One call of our site's own, with the person's sign-in there.
 func (self *App) site(path string, credential string, args any, result any) {
 	self.t.Helper()
-	if status, answer := self.siteAnswer(path, credential, args, result); status != http.StatusOK {
+	self.siteCall(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteCall(method string, path string, credential string, args any, result any) {
+	self.t.Helper()
+	if status, answer := self.siteAnswerTo(method, path, credential, args, result); status != http.StatusOK {
 		self.t.Fatalf("%s: %d: %s", path, status, answer)
 	}
 }
@@ -354,13 +396,18 @@ func (self *App) site(path string, credential string, args any, result any) {
 // As site, for a call that our site may refuse.
 func (self *App) siteAnswer(path string, credential string, args any, result any) (status int, said string) {
 	self.t.Helper()
+	return self.siteAnswerTo(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteAnswerTo(method string, path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
 	site := self.siteClient()
 	defer site.CloseIdleConnections()
 	body, err := json.Marshal(args)
 	if err != nil {
 		self.t.Fatal(err)
 	}
-	request, err := http.NewRequestWithContext(self.t.Context(), http.MethodPost, self.world.ApiUrl+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, bytes.NewReader(body))
 	if err != nil {
 		self.t.Fatal(err)
 	}

@@ -98,6 +98,8 @@ type share struct {
 	program  *program
 	page     *View
 	terminal *terminal
+	// why the link may not answer, as the page says before it is made
+	warning string
 }
 
 func (self *program) Share() *share {
@@ -115,7 +117,9 @@ func (self *program) Share() *share {
 	made.page = self.app.Open("ProgramShare", self.id)
 	made.page.Act("SetAudience", "anyone")
 	made.page.Act("Review")
-	made.page.Act("Share", awaitReview(made.page, "review", nil))
+	version := awaitReview(made.page, "review", nil)
+	made.warning = made.page.Await("who answers the link", func(page Snapshot) bool { return page.at("contents") != nil }).Text("contents.warning")
+	made.page.Act("Share", version)
 	made.page.Await("the approval", func(page Snapshot) bool {
 		return page.Text("review.stage") != "review" || page.Text("review.problem") != ""
 	})
@@ -200,14 +204,23 @@ func (self *program) Trust(words string) {
 func (self *program) Run(answer string) {
 	self.app.t.Helper()
 	if self.app.ur != nil {
+		view := self.app.Terminal("harness", "--plain", "--agent="+self.begin())
+		view.Await(answer)
+		return
+	}
+	self.app.awaitRun(self.begin(), answer)
+}
+
+// Run on the program's page: the run that it starts, or in ur its agent.
+func (self *program) begin() (runId string) {
+	self.app.t.Helper()
+	if self.app.ur != nil {
 		shown := self.app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "program", "run", self.id)
 		_, name, found := strings.Cut(shown, "Follow it with ur harness --agent=")
 		if !found {
 			self.app.t.Fatalf("ur starts nothing: %s", shown)
 		}
-		view := self.app.Terminal("harness", "--plain", "--agent="+strings.Fields(name)[0])
-		view.Await(answer)
-		return
+		return strings.Fields(name)[0]
 	}
 	page := self.app.Open("Program", self.id)
 	defer page.Close()
@@ -219,7 +232,7 @@ func (self *program) Run(answer string) {
 	if started.Text("started_run_id") == "" {
 		self.app.t.Fatalf("%s starts nothing: %s", self.app.Name, started)
 	}
-	self.app.awaitRun(started.Text("started_run_id"), answer)
+	return started.Text("started_run_id")
 }
 
 // The chat of a run says text.

@@ -40,6 +40,22 @@ func isRead(page Snapshot) bool {
 	return page.Text("read.state") == "content" || page.Text("read.state") == "empty"
 }
 
+// A tap on the disclosure's row.
+func (self *View) openDisclosure(id string) {
+	self.app.t.Helper()
+	for {
+		page := self.Await("the disclosure "+id, func(page Snapshot) bool {
+			return page.Row("rows", "key", "person/"+id) != nil || page.Bool("list.has_older") && page.Text("list.older") != "loading"
+		})
+		if page.Row("rows", "key", "person/"+id) != nil {
+			self.Act("Open", "person/"+id)
+			return
+		}
+		self.Act("LoadOlder")
+		self.Await("more of them", func(next Snapshot) bool { return next.Number("version") != page.Number("version") })
+	}
+}
+
 // The person's own yes to a disclosure, on the page Disclosures or with ur's words.
 func (self *App) acknowledge(id string) {
 	self.t.Helper()
@@ -49,7 +65,7 @@ func (self *App) acknowledge(id string) {
 	}
 	page := self.openToRead("Disclosures", "en")
 	defer page.Close()
-	page.Act("OpenDisclosure", id)
+	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 	page.Act("Acknowledge", int64(detail.Number("detail.version")))
 	page.Await("the person's yes", func(page Snapshot) bool { return 0 < page.Number("detail.acknowledged_at_millis") })
@@ -70,6 +86,10 @@ func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 		}
 		page := app.openToRead("AutoApprovals")
 		defer page.Close()
+		if app.Name == "browser" {
+			app.turnsOnAutomaticApprovals(page)
+			return
+		}
 		ask := func() Snapshot {
 			page.Act("SetMode", "auto")
 			return page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.Bool("review.can_save") })
@@ -94,6 +114,34 @@ func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 	})
 }
 
+// ur.io: the page only lays the key origin's sheet, which has the explanation and takes the passkey (AutoApprovals.jsx and
+// useAutoSheet.js). The page itself can't turn it on, and turning it off takes no passkey.
+func (self *App) turnsOnAutomaticApprovals(page *View) {
+	self.t.Helper()
+	isAt := func(mode string) func(page Snapshot) bool {
+		return func(page Snapshot) bool { return page.Text("mode_id") == mode && !page.Bool("saving") }
+	}
+	page.Await("that they can be turned on", func(page Snapshot) bool { return page.Bool("auto_offered") && page.Bool("can_change") })
+	if outcome, _ := self.decideSheet("approvals_auto", map[string]any{}, true); outcome != "no_key" {
+		self.t.Fatalf("the sheet of a browser without a passkey ended with %s", outcome)
+	}
+	self.AddApprovalKey()
+	turn := func(yes bool, outcome string, mode string) {
+		self.t.Helper()
+		ended, shown := self.decideSheet("approvals_auto", map[string]any{}, yes)
+		if ended != outcome {
+			self.t.Fatalf("the sheet of automatic approvals ended with %s, not %s: %s", ended, outcome, shown)
+		}
+		page.Act("Refresh")
+		page.Await("the mode "+mode, isAt(mode))
+	}
+	turn(false, "closed", "ask")
+	turn(true, "on", "auto")
+	page.Act("SetMode", "ask")
+	page.Await("the mode ask", isAt("ask"))
+	turn(true, "on", "auto")
+}
+
 // Privacy: a disclosure of the group "For you", which is the network's policy and not of any company.
 func TestJourneyKeepsADisclosure(t *testing.T) {
 	t.Parallel()
@@ -105,7 +153,7 @@ func TestJourneyKeepsADisclosure(t *testing.T) {
 			}
 		} else {
 			page := app.openToRead("Disclosures", "en")
-			page.Act("OpenDisclosure", id)
+			page.openDisclosure(id)
 			page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 			page.Act("CloseDetail")
 			page.Close()
@@ -133,9 +181,75 @@ func (self *App) hasAcknowledged(id string) bool {
 	}
 	page := self.openToRead("Disclosures", "en")
 	defer page.Close()
-	page.Act("OpenDisclosure", id)
+	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Text("detail.key") != "" })
 	return 0 < detail.Number("detail.acknowledged_at_millis")
+}
+
+// Models: where models may run (T49, T62). The person has them stay in Europe, looks at the choice once more, and only Save keeps it.
+func TestJourneyKeepsWhereModelsMayRun(t *testing.T) {
+	t.Parallel()
+	const rule = `{"allow":["EU/EEA"]}`
+	journeySetting(t, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			set := func(answer string) string {
+				return app.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, "models", "set", "--residency="+rule)
+			}
+			if set("n"); strings.Contains(app.Ur("models", "settings"), "EU/EEA") {
+				t.Fatal("ur changed where models may run on a no")
+			}
+			set("y")
+			return
+		}
+		page := app.openToRead("ModelSettings")
+		defer page.Close()
+		page.Await("where models may run", func(page Snapshot) bool { return page.Bool("can_change") && page.Text("residency.rule") == "anywhere" })
+		choose := func() {
+			page.Act("SetResidencyRule", "allow")
+			page.Await("the places", func(page Snapshot) bool {
+				return page.Text("residency.rule") == "allow" && page.has("places", "EU/EEA")
+			})
+			page.Act("SetResidencyPlace", "EU/EEA", true)
+			page.Await("Save", func(page Snapshot) bool {
+				return page.Bool("can_save_residency") && page.has("residency.places", "EU/EEA")
+			})
+		}
+		choose()
+		page.Act("CancelResidency")
+		page.Await("the choice from before", func(page Snapshot) bool {
+			return page.Text("residency.rule") == "anywhere" && !page.Bool("residency_changed")
+		})
+		choose()
+		page.Act("SaveResidency")
+		page.Await("the choice saved", func(page Snapshot) bool {
+			return page.Text("residency_saved.rule") == "allow" && !page.Bool("residency_changed") && page.Text("error_id") == ""
+		})
+	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			if shown := app.Ur("models", "settings"); !strings.Contains(shown, "Residency "+rule) {
+				t.Fatalf("ur lost where models may run: %s", shown)
+			}
+			return
+		}
+		page := app.openToRead("ModelSettings")
+		defer page.Close()
+		page.Await("Europe alone", func(page Snapshot) bool {
+			places := page.Texts("residency_saved.places")
+			return page.Text("residency_saved.rule") == "allow" && len(places) == 1 && places[0] == "EU/EEA"
+		})
+	})
+}
+
+// What ur harness settings says of a setting.
+func (self *App) urSetting(name string) string {
+	self.t.Helper()
+	shown := self.Ur("harness", "settings")
+	_, after, found := strings.Cut(shown, name)
+	if !found {
+		self.t.Fatalf("ur harness settings lacks %q: %s", name, shown)
+	}
+	value, _, _ := strings.Cut(after, "\n")
+	return strings.TrimSpace(value)
 }
 
 // Agents: what an agent does while another is at work, and the instructions that all of them read.
@@ -143,7 +257,14 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 	t.Parallel()
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			t.Fatal("ur has no command for Agents: what to do while busy, the minutes, the first pass and the digest")
+			settings := func(answer string, args ...string) string {
+				return app.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, append([]string{"harness", "settings"}, args...)...)
+			}
+			if shown := settings("n", "--when-busy=queue"); !strings.Contains(shown, "Nothing changed") || app.urSetting("When a harness session is busy") == "queue" {
+				t.Fatalf("ur changed the agents' settings on a no: %s", shown)
+			}
+			settings("y", "--when-busy=queue", "--deadline-minutes=45", "--digest=wednesday-07:30")
+			return
 		}
 		page := app.openToRead("AgentSettings")
 		defer page.Close()
@@ -162,6 +283,15 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 		page.Act("SetDigest", true, 3, 7, 30)
 		saved("the digest", func(page Snapshot) bool { return page.Bool("digest_on") })
 	}, func(t *testing.T, app *App) {
+		if app.Name == "ur" {
+			for name, want := range map[string]string{"When a harness session is busy": "queue", "A run's deadline where it has none": "45 minutes",
+				"Weekly digest of what's left open": "Wednesday 07:30"} {
+				if shown := app.urSetting(name); shown != want {
+					t.Errorf("ur has %q for %q, and its person chose %q", shown, name, want)
+				}
+			}
+			return
+		}
 		page := app.openToRead("AgentSettings")
 		defer page.Close()
 		page.Await("the settings that the person made", func(page Snapshot) bool {
@@ -284,7 +414,7 @@ func TestJourneyMakesANewRecoveryCode(t *testing.T) {
 // The pages behind the rows of A1. A row that isn't here has none that this harness can open, and fails.
 var settingsPages = map[string]string{"pending_approvals": "Approvals", "automatic_approvals": "AutoApprovals", "lasting_approvals": "StandingApprovals",
 	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
-	"connected_services": "Connections", "calendars": "calendar", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
+	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
 
 // Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
 var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
@@ -342,10 +472,14 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
-			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"admin", "team"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
+			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
 				if shown, err := app.ur.enter(t.Context(), nil, command...); err != nil {
 					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
 				}
+			}
+			// a sign-in on our site for the one command, and this person has no Team
+			if shown, _ := app.UrTrySigningIn(nil, "admin", "team"); !strings.Contains(shown, "this network is no team") && !strings.Contains(shown, "Team") {
+				t.Errorf("ur admin team says nothing of a Team: %s", shown)
 			}
 			return
 		}
@@ -371,8 +505,6 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 		switch name := pages[row]; name {
 		case "":
 			self.t.Errorf("%s lists %s, which opens no page here", self.Name, row)
-		case "calendar":
-			self.must(&request{Op: "act", On: "calendar", Name: "Links"})
 		case "Privacy":
 			page := self.Open(name)
 			page.Await(name, func(page Snapshot) bool {

@@ -936,7 +936,8 @@ func (self *SidecarAgentsFeedViewController) start() {
 	}
 	go func() {
 		for ctx.Err() == nil {
-			self.source.follow(ctx, func() {
+			begun := newSidecarViewStart(ctx)
+			err := self.source.follow(ctx, func() {
 				told(func() {
 					if self.current().liveEnded {
 						// what happened meanwhile was not heard
@@ -960,6 +961,10 @@ func (self *SidecarAgentsFeedViewController) start() {
 					})
 				})
 			})
+			if begun.note(err); begun.again(ctx) {
+				// the device still starts, so nothing was live yet
+				continue
+			}
 			told(func() { self.setLiveEnded(true) })
 			if sidecarViewWait(ctx, self.settings.FollowRetryInterval) != nil {
 				return

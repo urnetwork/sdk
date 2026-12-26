@@ -11,6 +11,8 @@
 //	          The core verifies the signature before it signs anything
 //	register  the core's RegisterPresenceKey: the new key proves itself, and a live key of this device countersigns
 //	remove    the core's RemovePresenceKey: countersigned by this device's live key, which may be the one that goes
+//	passkey   an app whose phone can make a passkey too (Google Play's) gives a signer of those beside the chip. One of
+//	          the two keys is enough. The chip's signs where this device has one, else the passkey that it registered
 //
 // Nothing here logs a key id, a message or a signature.
 
@@ -25,6 +27,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -105,20 +108,35 @@ func NewSidecarPresenceKeySigners(host SidecarPresenceKeyHost) SidecarPresenceSi
 	return &sidecarPresenceKeySigners{host: host}
 }
 
-type sidecarPresenceKeySigners struct {
-	host SidecarPresenceKeyHost
+// The signers of an app whose phone may have a passkey, which passkeys signs with, or a key in its chip: whichever the
+// person made there. passkeys may answer none, as in a build whose certificate no passkey is taken from.
+func NewSidecarPresenceKeySignersWithPasskeys(host SidecarPresenceKeyHost, passkeys SidecarPresenceSignerSource) SidecarPresenceSignerSource {
+	if host == nil {
+		return passkeys
+	}
+	return &sidecarPresenceKeySigners{host: host, passkeys: passkeys}
 }
 
-// See SidecarPresenceSignerSource. None where the device has no chip for a key, so another device approves.
+type sidecarPresenceKeySigners struct {
+	host SidecarPresenceKeyHost
+	// nil in an app that makes no passkeys
+	passkeys SidecarPresenceSignerSource
+}
+
+// See SidecarPresenceSignerSource. None where the device can have neither key, so another device approves.
 func (self *sidecarPresenceKeySigners) PresenceSigner(instance string) SidecarPresenceSigner {
 	if instance == "" || strings.ContainsAny(instance, "/\x00") {
 		return nil
 	}
+	var passkey SidecarPresenceSigner
+	if self.passkeys != nil {
+		passkey = self.passkeys.PresenceSigner(instance)
+	}
 	keys := &sidecarPresenceKeys{host: self.host, instance: instance}
-	if keys.ready() == SidecarPresenceKeyUnsupported {
+	if passkey == nil && keys.ready() == SidecarPresenceKeyUnsupported {
 		return nil
 	}
-	return &sidecarPresenceKeySigner{keys: keys}
+	return &sidecarPresenceKeySigner{keys: keys, passkey: passkey}
 }
 
 // The keys of one sidecar in the chip, named by the instance the app host gives, which is one member's of a network: a
@@ -273,6 +291,8 @@ func (self *sidecarPresenceKeyProvider) Remove(keyId []byte) error {
 // The signer of one open Sidecar over the chip's keys. It signs nothing before bind.
 type sidecarPresenceKeySigner struct {
 	keys *sidecarPresenceKeys
+	// signs with a passkey that this device registered, nil in an app that makes none
+	passkey SidecarPresenceSigner
 
 	stateLock sync.Mutex
 	ctx       context.Context
@@ -314,42 +334,58 @@ func (self *sidecarPresenceKeySigner) provider(act sidecarPresenceAct) *sidecarP
 // Where this device's key stands: SidecarPresenceKeyOk with the key id to ask for, SidecarPresenceKeyNone,
 // SidecarPresenceKeyLost where the network counts on a key the chip no longer has, or SidecarPresenceKeyFailed.
 func (self *sidecarPresenceKeySigner) standing() (statusId string, keyId []byte) {
+	statusId, keyId, _ = self.standingKey()
+	return statusId, keyId
+}
+
+// standing, and whether the key is a passkey. The platform holds that one, and only the network says that it is there.
+func (self *sidecarPresenceKeySigner) standingKey() (statusId string, keyId []byte, isPasskey bool) {
 	_, local := self.bound()
 	if local == nil {
-		return SidecarPresenceKeyFailed, nil
+		return SidecarPresenceKeyFailed, nil, false
 	}
 	provider := self.provider(sidecarPresenceAct{})
 	keyId, err := local.HeldPresenceKeyId(provider)
 	if err == nil {
-		return SidecarPresenceKeyOk, keyId
+		return SidecarPresenceKeyOk, keyId, false
 	}
 	if !errors.Is(err, sidecar.ErrPresenceNoKey) {
-		return SidecarPresenceKeyFailed, nil
+		return SidecarPresenceKeyFailed, nil, false
 	}
 	identity := local.Identity()
 	registered, err := local.PresenceKeys(nil)
 	if err != nil || identity == nil {
-		return SidecarPresenceKeyFailed, nil
+		return SidecarPresenceKeyFailed, nil, false
+	}
+	registered = slices.DeleteFunc(registered, func(key *sidecar.SidecarPresenceKey) bool {
+		return key.RegisteringSidecarId != identity.SidecarId
+	})
+	if self.passkey != nil {
+		for _, key := range registered {
+			if key.Alg == bridge.KeyAlg_KEY_ALG_WEBAUTHN_ES256 || key.Alg == bridge.KeyAlg_KEY_ALG_WEBAUTHN_RS256 {
+				return SidecarPresenceKeyOk, key.KeyId, true
+			}
+		}
 	}
 	statusId = SidecarPresenceKeyNone
 	for _, key := range registered {
-		if key.RegisteringSidecarId != identity.SidecarId {
-			continue
-		}
 		if self.keys.find(key.KeyId) == SidecarPresenceKeyFailed {
 			// it can't be read now, which says nothing of its loss
-			return SidecarPresenceKeyFailed, nil
+			return SidecarPresenceKeyFailed, nil, false
 		}
 		statusId = SidecarPresenceKeyLost
 	}
-	return statusId, nil
+	return statusId, nil, false
 }
 
 // See sidecarActSigner.
 func (self *sidecarPresenceKeySigner) signAct(act sidecarPresenceAct, message []byte) ([]byte, error) {
-	statusId, keyId := self.standing()
+	statusId, keyId, isPasskey := self.standingKey()
 	if statusId != SidecarPresenceKeyOk {
 		return nil, &sidecarPresenceKeyError{statusId: statusId}
+	}
+	if isPasskey {
+		return sidecarSignActWithPresence(self.passkey, act, message)
 	}
 	ctx, _ := self.bound()
 	evidence, err := self.provider(act).Assert(ctx, keyId, message)

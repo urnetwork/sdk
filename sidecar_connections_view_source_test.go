@@ -151,3 +151,66 @@ func TestSidecarConnectionsWithoutABackend(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// What removed devices could still sign in to, one row for all the devices that
+// held it, and the person's word, over a daemon. One from before it says that it is
+// not known.
+func TestSidecarConnectionReplacesOverADaemon(t *testing.T) {
+	repoId, linkId := sidecar.NewId(), sidecar.NewId()
+	older := false
+	source, daemon := testConnectionsOwner(func(method string, params json.RawMessage) (any, error) {
+		switch {
+		case method == sidecar.DaemonMethodConnectionsReplaceLs && !older:
+			held := sidecar.ConnectionReplaceView{Kind: sidecar.ReplaceKindConnection, RepoId: repoId, Label: "mail", Service: "google", ServiceName: "Google",
+				Account: "sam@sdktest.example", Reason: "stood", Device: "Old phone", Renewed: true, Here: true}
+			second := held
+			second.Reason, second.Device, second.Compromise, second.Renewed = "held", "Old laptop", true, false
+			return []*sidecar.ConnectionReplaceView{&held, nil, &second, {Kind: sidecar.ReplaceKindCalendar, RepoId: linkId, Label: "Home",
+				Form: sidecar.CalendarLinkFormCaldav, Host: "caldav.sdktest.example", Provider: "elsewhere", Here: true, Gone: true}}, nil
+		case method == sidecar.DaemonMethodConnectionsReplaceDismiss && !older:
+			asked := &sidecar.DaemonConnectionReplaceDismissParams{}
+			if err := json.Unmarshal(params, asked); err != nil || asked.RepoId != linkId {
+				return nil, errors.New("another calendar")
+			}
+			return struct{}{}, nil
+		}
+		return nil, &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "method not found"}
+	})
+	ctx := context.Background()
+
+	replaces, err := source.replaces(ctx)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(replaces), 2)
+	mail, home := *replaces[0], *replaces[1]
+	connect.AssertEqual(t, mail.DeviceNames.getAll(), []string{"Old phone", "Old laptop"})
+	mail.DeviceNames = nil
+	connect.AssertEqual(t, mail, SidecarConnectionReplace{Key: repoId.String(), KindId: SidecarReplaceConnection, Label: "mail", ServiceId: "google", ServiceName: "Google",
+		AccountName: "sam@sdktest.example", LostOrStolen: true, Held: true, CanReplace: true})
+	connect.AssertEqual(t, home.DeviceNames.Len(), 0)
+	home.DeviceNames = nil
+	connect.AssertEqual(t, home, SidecarConnectionReplace{Key: linkId.String(), KindId: SidecarReplaceCalendar, Label: "Home", FormId: SidecarCalendarFormCaldav,
+		Host: "caldav.sdktest.example", ReachId: SidecarCalendarReachOther, Gone: true})
+
+	ended, err := source.dismissReplace(ctx, linkId.String())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, *ended, sidecarConnectionEnd{})
+	calls := daemon.taken()
+	connect.AssertEqual(t, calls[len(calls)-1].method, sidecar.DaemonMethodConnectionsReplaceDismiss)
+	connect.AssertEqual(t, calls[len(calls)-1].confirmed, true)
+
+	older = true
+	_, err = source.replaces(ctx)
+	connect.AssertEqual(t, err, errSidecarViewUnavailable)
+}
+
+// A phone's own core lists them and takes the person's word in process, with no
+// daemon.
+func TestSidecarConnectionReplacesInProcess(t *testing.T) {
+	source := &sidecarConnectionsCoreSource{owner: newTestEnrolledSidecar(t)}
+	replaces, err := source.replaces(t.Context())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(replaces), 0)
+	ended, err := source.dismissReplace(t.Context(), sidecar.NewId().String())
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, *ended, sidecarConnectionEnd{})
+}

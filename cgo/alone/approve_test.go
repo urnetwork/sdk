@@ -8,7 +8,6 @@ package alone
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 // The person's password on this computer, which its unlock asks for (run.sh).
@@ -161,9 +161,8 @@ func (self *App) decide(action string, decision string, shows []string) {
 	}
 	detail := page.Await("what it asks", open)
 	require(detail.shows, detail)
-	if detail.Bool("detail.asks_unlock") {
-		defer self.showUnlock()()
-	} else {
+	// the system's own prompt stands beside the app (showUnlocks)
+	if !detail.Bool("detail.asks_unlock") {
 		self.awaitApprovalKey()
 	}
 	// the card may have been drawn again since
@@ -206,32 +205,40 @@ func (self *App) requireNoRequest(action string) {
 	}
 }
 
+// A person who made no key waits for none, and the app says what it takes from them.
 func (self *App) awaitApprovalKey() {
 	self.t.Helper()
-	if self.approvalKey.IsZero() {
-		self.t.Fatalf("%s approves with a key, and this person made none", self.Name)
-	}
 	if wait := time.Until(self.approvalKey.Add(approvalKeyWait)); 0 < wait {
 		self.t.Logf("%s waits %s for its approval key", self.Name, wait.Round(time.Second))
 		time.Sleep(wait)
 	}
 }
 
-// Shows the system's own prompt for the computer's unlock to an app that leaves it to the system, until hide: polkit's agent
-// on a terminal, for the app's process alone. The person answers it as they answer the app's own.
-func (self *App) showUnlock() (hide func()) {
+// Shows the system's own prompt for the computer's unlock to an app that leaves it to the system, as a person's session does for
+// as long as running runs: polkit's agent on a terminal, for the app's process alone. The person answers it as they answer the
+// app's own.
+func (self *App) showUnlocks(running *process) {
 	self.t.Helper()
 	password := password(self.t)
-	ctx, cancel := context.WithCancel(self.t.Context())
-	agent := exec.CommandContext(ctx, "/usr/bin/pkttyagent", "--process", strconv.Itoa(self.process.command.Process.Pid))
-	screen, err := pty.Start(agent)
+	registered, registers, err := os.Pipe()
 	if err != nil {
-		cancel()
 		self.t.Fatal(err)
 	}
-	done := make(chan struct{})
+	defer registered.Close()
+	agent := exec.Command("/usr/bin/pkttyagent", "--notify-fd", "3", "--process", strconv.Itoa(running.command.Process.Pid))
+	agent.ExtraFiles = []*os.File{registers}
+	screen, err := pty.Start(agent)
+	registers.Close()
+	if err != nil {
+		self.t.Fatal(err)
+	}
 	go func() {
-		defer close(done)
+		<-running.ended
+		agent.Process.Kill()
+		screen.Close()
+		agent.Wait()
+	}()
+	go func() {
 		shown := []byte{}
 		for buffer := make([]byte, 4096); ; {
 			n, err := screen.Read(buffer)
@@ -241,7 +248,7 @@ func (self *App) showUnlock() (hide func()) {
 				if !self.Person(Ask{Kind: "unlock", Act: string(words)}) {
 					answer = "not " + password
 				}
-				io.WriteString(screen, answer+"\n")
+				typeHidden(screen, answer)
 				shown = nil
 			}
 			if err != nil {
@@ -249,12 +256,35 @@ func (self *App) showUnlock() (hide func()) {
 			}
 		}
 	}()
-	return func() {
-		cancel()
-		screen.Close()
-		agent.Wait()
-		<-done
+	// the agent closes its end once it is registered, or as it ends without
+	registered.SetReadDeadline(time.Now().Add(waitTimeout))
+	if _, err := io.ReadAll(registered); err != nil {
+		self.t.Fatalf("no system prompt stands beside %s: %v", self.Name, err)
 	}
+}
+
+// Types line where screen asks for a password. The question is written before the terminal stops showing what is typed, and the
+// system's prompt drops whatever came before that (tcsetattr with TCSAFLUSH), so line waits for it, as a person's typing does by
+// itself. A question that never hides anything gets it after two seconds.
+func typeHidden(screen *os.File, line string) {
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end) && echoes(screen); time.Sleep(5 * time.Millisecond) {
+	}
+	io.WriteString(screen, line+"\n")
+}
+
+// Whether the terminal behind screen shows what is typed.
+func echoes(screen *os.File) bool {
+	shows := false
+	connection, err := screen.SyscallConn()
+	if err != nil {
+		return false
+	}
+	connection.Control(func(descriptor uintptr) {
+		if state, err := unix.IoctlGetTermios(int(descriptor), unix.TCGETS); err == nil {
+			shows = state.Lflag&unix.ECHO != 0
+		}
+	})
+	return shows
 }
 
 // Whether the list at path has text.

@@ -41,14 +41,41 @@ func (self *App) file(name string, content []byte) string {
 	return path
 }
 
+// What the app names a file by that the person picked: its path, and in the browser what the page's Worker calls it.
+func (self *App) handOver(path string) (name string) {
+	self.t.Helper()
+	if self.Name != "browser" {
+		return path
+	}
+	if err := json.Unmarshal(self.must(&request{Op: "put_file", Args: []any{path}}), &name); err != nil {
+		self.t.Fatal(err)
+	}
+	return name
+}
+
 func contentIs(page Snapshot) bool { return page.Text("read.state") == "content" }
+
+// Mail finds what it works on some time after the app's start, half a minute at most. Until then a button does nothing and the page
+// says so, and the person presses it again.
+func (self *View) pressing(what string, press func(), is func(page Snapshot) bool) Snapshot {
+	self.app.t.Helper()
+	unready := func(page Snapshot) bool {
+		return slices.ContainsFunc([]string{"task.error_id", "create.result_error_id"}, func(path string) bool { return page.Text(path) == "MAIL_UNAVAILABLE" })
+	}
+	for end := time.Now().Add(time.Minute); ; time.Sleep(3 * time.Second) {
+		press()
+		page := self.Await(what, func(page Snapshot) bool { return is(page) || unready(page) })
+		if !unready(page) || !time.Now().Before(end) {
+			return page
+		}
+	}
+}
 
 // Does act, and where it waits for the person's yes gives it for action and does it once more. begin presses the button, and at
 // reads where that stands: "done", "waiting", or "" for neither yet.
 func (self *App) approving(page *View, action string, shows string, begin func(), at func(page Snapshot) string) Snapshot {
 	self.t.Helper()
-	begin()
-	asked := page.Await("the answer to "+action, func(page Snapshot) bool { return at(page) != "" })
+	asked := page.pressing("the answer to "+action, begin, func(page Snapshot) bool { return at(page) != "" })
 	if at(asked) != "waiting" {
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
@@ -60,8 +87,7 @@ func (self *App) approving(page *View, action string, shows string, begin func()
 // As approving, with the person's no: act, done once more, ends refused.
 func (self *App) refusing(page *View, action string, shows string, begin func(), at func(page Snapshot) string) {
 	self.t.Helper()
-	begin()
-	asked := page.Await("the answer to "+action, func(page Snapshot) bool { return at(page) != "" })
+	asked := page.pressing("the answer to "+action, begin, func(page Snapshot) bool { return at(page) != "" })
 	if at(asked) != "waiting" {
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
@@ -73,25 +99,24 @@ func (self *App) refusing(page *View, action string, shows string, begin func(),
 	}
 }
 
-// ur's command that asks nobody itself but ends with "approval pending": the person approves with ur approve, and does it again.
-func (self *App) urApproving(action string, shows string, answers []typed, args ...string) string {
+// ur's command that needs an approval asks for it where it is typed, after answers: the person's yes is this computer's unlock.
+func (self *App) urApproving(shows string, answers []typed, args ...string) string {
 	self.t.Helper()
-	if shown, err := self.ur.enter(self.t.Context(), answers, args...); err == nil {
-		self.t.Fatalf("ur %s does %s and never asks: %s", strings.Join(args, " "), action, shown)
+	shown := self.UrAnswering(append(slices.Clone(answers), self.unlocking(true)), args...)
+	if !strings.Contains(shown, shows) {
+		self.t.Errorf("ur %s asks and doesn't show %q: %s", strings.Join(args, " "), shows, shown)
 	}
-	self.Approve(action, shows)
-	return self.UrAnswering(answers, args...)
+	return shown
 }
 
-// As urApproving, with the person's no: the command ends refused then, and each time after.
-func (self *App) urRefusing(action string, shows string, answers []typed, args ...string) {
+// As urApproving, with the person's no: the command does nothing. The request that is left takes a no too, and nothing asks again.
+func (self *App) urRefusing(action string, answers []typed, args ...string) {
 	self.t.Helper()
-	if shown, err := self.ur.enter(self.t.Context(), answers, args...); err == nil {
-		self.t.Fatalf("ur %s does %s and never asks: %s", strings.Join(args, " "), action, shown)
-	}
-	self.Refuse(action, shows)
-	if shown, err := self.ur.enter(self.t.Context(), answers, args...); err == nil {
+	if shown, err := self.ur.enter(self.t.Context(), append(slices.Clone(answers), self.unlocking(false)), args...); err == nil {
 		self.t.Fatalf("ur %s does %s after its person's no: %s", strings.Join(args, " "), action, shown)
+	}
+	if strings.Contains(self.Ur("approve"), "request "+action) {
+		self.Refuse(action)
 	}
 	self.requireNoRequest(action)
 }
@@ -159,7 +184,7 @@ func (self *App) AllowReceiving() {
 func (self *App) MakeCategory(site string) (label string, address string) {
 	self.t.Helper()
 	if self.ur != nil {
-		shown := self.urApproving("alias_create", "", nil, "burner", "create", site)
+		shown := self.urApproving(site, nil, "burner", "create", site)
 		for _, word := range strings.Fields(shown) {
 			if _, domain, found := strings.Cut(word, "@"); found {
 				label, _, _ = strings.Cut(domain, ".")
@@ -306,6 +331,16 @@ func (self *App) SaveFile(id string, name string) []byte {
 		page.Act("ShowMessage", id)
 		shown := page.Await("its file", func(page Snapshot) bool { return len(page.List("files")) == 1 })
 		file := shown.List("files")[0]
+		if self.Name == "browser" {
+			page.Act("SaveFile", id, int(file.Number("number")))
+			saved := page.Await("the file to save", func(page Snapshot) bool { return page.Text("saved_file.path") != "" })
+			self.must(&request{Op: "take_file", Args: []any{saved.Text("saved_file.path"), path}})
+			content, err := os.ReadFile(path)
+			if err != nil {
+				self.t.Fatal(err)
+			}
+			return content
+		}
 		copied := struct {
 			Name    string `json:"name"`
 			Path    string `json:"path"`
@@ -370,7 +405,7 @@ func (self *App) writeMail(draft *draft, sendWhenApproved bool) *View {
 	}
 	page.Act("SetText", draft.text, 1)
 	if draft.file != "" {
-		page.Act("AttachFile", filepath.Base(draft.file), draft.file)
+		self.attach(page, draft.file)
 		page.Await("the file", func(page Snapshot) bool {
 			return len(page.List("files")) == 1 && !page.List("files")[0].Bool("reading")
 		})
@@ -380,6 +415,27 @@ func (self *App) writeMail(draft *draft, sendWhenApproved bool) *View {
 		return page.Bool("can_send") && page.Bool("send_when_approved") == sendWhenApproved
 	})
 	return page
+}
+
+// The app's own way to a file that the person picks: a phone and the Mac copy it first, and the copy is gone once it is attached.
+func (self *App) attach(page *View, path string) {
+	self.t.Helper()
+	name := filepath.Base(path)
+	row := ""
+	switch self.Name {
+	case "browser":
+		page.Read("ExpectCopy", &row, name)
+		page.Act("AttachExpected", row, self.handOver(path))
+	case "ios", "mac", "android":
+		content, err := os.ReadFile(path)
+		if err != nil {
+			self.t.Fatal(err)
+		}
+		page.Read("ExpectCopy", &row, name)
+		page.Act("AttachExpected", row, self.file("copy-"+name, content))
+	default:
+		page.Act("AttachFile", name, path)
+	}
 }
 
 // ur's command for draft.
@@ -470,13 +526,17 @@ func (self *App) SeePassword(label string) string {
 		}
 		return lines[len(lines)-1]
 	}
+	if self.Name == "browser" {
+		seen := self.loginSheet("show", label)
+		if seen.Copied != seen.Secret {
+			self.t.Errorf("the sheet copies another password than the one it shows")
+		}
+		return seen.Secret
+	}
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)
-	if self.Name == "windows" || self.Name == "linux" {
-		// the app's daemon has the system ask
-		defer self.showUnlock()()
-	}
+	// on Windows and Linux the app's daemon has the system ask (showUnlocks)
 	page.Act("Reveal", login.Text("key"), "password")
 	shown := page.Await("the unlock", func(page Snapshot) bool {
 		return page.Number("unlock.number") != 0 || page.Number("reveal.number") != 0
@@ -499,6 +559,27 @@ func (self *App) SeePassword(label string) string {
 	password := ""
 	page.Read("RevealedText", &password, int64(shown.Number("reveal.number")))
 	return password
+}
+
+// What the person saw in the key origin's own sheet for the category's one login, which ur.io's page never learns.
+type loginSeen struct {
+	Outcome string `json:"outcome"`
+	Shown   string `json:"shown"`
+	Secret  string `json:"secret"`
+	Copied  string `json:"copied"`
+}
+
+// ur.io: the person opens the login's sheet for purpose, show, rotate or end, and their passkey stands for the unlock.
+func (self *App) loginSheet(purpose string, label string) (seen *loginSeen) {
+	self.t.Helper()
+	self.awaitApprovalKey()
+	page := self.openCategory(label)
+	defer page.Close()
+	login := self.awaitLogin(page)
+	if err := json.Unmarshal(self.must(&request{Op: "login_sheet", Name: purpose, Args: []any{label, login.Text("key")}}), &seen); err != nil {
+		self.t.Fatal(err)
+	}
+	return seen
 }
 
 func (self *App) awaitLogin(page *View) Snapshot {
@@ -598,5 +679,12 @@ func (self *App) Unsubscribe(id string) {
 			return state
 		}
 	}
-	self.approving(page, "mail_unsubscribe", "lists."+shopDomain, func() { page.Act("UnsubscribeFrom", id) }, state)
+	unsubscribe := func() {
+		if self.Name == "browser" {
+			page.Act("UnsubscribeFrom", id)
+		} else {
+			page.Act("Unsubscribe")
+		}
+	}
+	self.approving(page, "mail_unsubscribe", "lists."+shopDomain, unsubscribe, state)
 }

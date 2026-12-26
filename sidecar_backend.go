@@ -403,11 +403,19 @@ type sidecarControlError struct {
 	HolderId string
 	// the disclosure that is to be accepted first, for the reason that asks for one
 	DisclosureId string
+	// where the daemon's Sidecar is with its start, a sidecarStart* value
+	Start string
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.
 func (self *sidecarControlError) Error() string {
 	return self.Message
+}
+
+// Whether err is told, or a daemon's answer in its words.
+func sidecarControlErrorIs(err error, told error) bool {
+	var control *sidecarControlError
+	return errors.Is(err, told) || errors.As(err, &control) && control.Message == told.Error()
 }
 
 var (
@@ -548,6 +556,11 @@ type sidecarRemoteBackend struct {
 	// under stateLock, idleMonitor telling of each change
 	idle        sidecarRemoteIdle
 	idleMonitor *connect.Monitor
+	// The daemon's answer after something that somebody asked for and that the idle lock stayed shut for, nil for none:
+	// its key store was closed meanwhile, or only a pass opens it. With idle locked alone.
+	idleShut *sidecarControlStatus
+	// a read for idleShut is under way
+	idleShutLooks bool
 	// the newest generation taken for status's sidecar_id, from a status or a pairing: nothing older is taken
 	generationFloor int64
 	// A status read that crosses a pairing or state event must not clear the resulting identity.
@@ -613,9 +626,71 @@ func (self *sidecarRemoteBackend) noteIdleWithLock(state string, idleLocked bool
 
 func (self *sidecarRemoteBackend) setIdleWithLock(idle sidecarRemoteIdle) {
 	if self.idle != idle {
-		self.idle = idle
+		self.idle, self.idleShut = idle, nil
 		self.idleMonitor.NotifyAll()
 	}
+}
+
+// See idleShut.
+func (self *sidecarRemoteBackend) idleShutNow() *sidecarControlStatus {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.idleShut
+}
+
+// The person opened the keychain: the daemon's event of it may be a moment behind.
+func (self *sidecarRemoteBackend) forgetIdleShut() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.idleShut != nil {
+		self.idleShut = nil
+		self.idleMonitor.NotifyAll()
+	}
+}
+
+// Takes a status that the daemon answered after a use: one that still names the idle lock says that the use didn't open it.
+func (self *sidecarRemoteBackend) noteUse(reply *sidecarControlStatus) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if row, hosted := self.statusOf(reply, self.networkId); !hosted || !row.idleLocked || self.idle != sidecarRemoteIdleLocked || self.closed {
+		return
+	}
+	told := self.idleShut != nil
+	self.idleShut = reply
+	if !told {
+		self.idleMonitor.NotifyAll()
+	}
+}
+
+// After a call that somebody asked for: whether the idle lock is still shut, which its answer alone doesn't say. The call
+// doesn't wait for it, and nothing is read where the keychain wasn't locked or is known to stay shut.
+func (self *sidecarRemoteBackend) lookAfterUse(ctx context.Context, method string, err error) {
+	var refusal *sidecarControlError
+	if isSidecarQuiet(ctx) || method == sidecarControlMethodStatus || err != nil && !errors.As(err, &refusal) {
+		return
+	}
+	looks := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		if self.idle != sidecarRemoteIdleLocked || self.idleShut != nil || self.idleShutLooks || self.closed {
+			return false
+		}
+		self.idleShutLooks = true
+		return true
+	}()
+	if !looks {
+		return
+	}
+	go connect.HandleError(func() {
+		defer func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			self.idleShutLooks = false
+		}()
+		if reply, err := self.refreshStatus(sidecarQuiet(self.ctx)); err == nil {
+			self.noteUse(reply)
+		}
+	})
 }
 
 func (self *sidecarRemoteBackend) idleNow() sidecarRemoteIdle {
@@ -652,7 +727,8 @@ func (self *sidecarRemoteBackend) use(ctx context.Context, sends bool) {
 	if self.refresh(ctx) != nil {
 		return
 	}
-	if self.awaitIdle(ctx, func(idle sidecarRemoteIdle) bool { return idle == sidecarRemoteIdleNone }) != nil {
+	// one that stays shut waits for the person, and the call says so
+	if self.awaitIdle(ctx, func(idle sidecarRemoteIdle) bool { return idle == sidecarRemoteIdleNone || self.idleShutNow() != nil }) != nil {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.idle == sidecarRemoteIdleResuming {
@@ -981,6 +1057,9 @@ func (self *sidecarRemoteBackend) refreshStatus(ctx context.Context) (*sidecarCo
 		return nil, err
 	}
 	self.applyStatusAt(reply, false, false, revision)
+	if !isSidecarQuiet(ctx) {
+		self.noteUse(reply)
+	}
 	return reply, nil
 }
 
@@ -988,13 +1067,17 @@ func (self *sidecarRemoteBackend) refreshStatus(ctx context.Context) (*sidecarCo
 // a read with no long-poll does, and with always it emits the state even unchanged, as after a gap, whose lost events
 // may have moved it and back.
 func (self *sidecarRemoteBackend) refreshFromEvents(ctx context.Context, always bool) error {
-	revision := self.revision()
-	reply := &sidecarControlStatus{}
-	if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
-		return err
+	for {
+		revision := self.revision()
+		reply := &sidecarControlStatus{}
+		if err := self.callBounded(ctx, self.settings.CallTimeout, sidecarControlMethodStatus, nil, false, reply); err != nil {
+			return err
+		}
+		if self.applyStatusAt(reply, true, always, revision) {
+			return nil
+		}
+		// another read named the sidecar meanwhile and left the state to this one: no later event would bring it
 	}
-	self.applyStatusAt(reply, true, always, revision)
-	return nil
 }
 
 // See sidecarBackend.
@@ -1031,6 +1114,13 @@ func (self *sidecarRemoteBackend) callBoundedThen(ctx context.Context, timeout t
 // A held UI can require the exact original session before sending. The
 // condition runs under the call lock, before any attempt to reconnect.
 func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, beforeSend func() error, onAnswer func() error) error {
+	err := self.callInTurn(ctx, timeout, method, params, confirmed, result, beforeSend, onAnswer)
+	self.lookAfterUse(ctx, method, err)
+	return err
+}
+
+// callBoundedWhile's call.
+func (self *sidecarRemoteBackend) callInTurn(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any, beforeSend func() error, onAnswer func() error) error {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// a close ends a call in flight
@@ -1083,6 +1173,8 @@ func (self *sidecarRemoteBackend) callBoundedWhile(ctx context.Context, timeout 
 	}
 	var refusal *sidecarControlError
 	if errors.As(err, &refusal) {
+		// here too, since a source may answer with what it has, or make another error of it
+		sidecarViewStartOf(ctx).note(refusal)
 		return refusal
 	}
 	self.channel.close()
@@ -1309,13 +1401,18 @@ func (self *sidecarRemoteBackend) revision() uint64 {
 	return self.identityRevision
 }
 
-// Applies an authoritative response for the same selection that issued the request.
-func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fromEvents bool, always bool, revision uint64) {
-	fresh := false
+// Applies an authoritative response for the same selection that issued the request. False where that selection changed
+// meanwhile, so that nothing of reply was looked at.
+func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fromEvents bool, always bool, revision uint64) bool {
+	fresh, same := false, true
 	emitted, next := func() (bool, sidecarRemoteStatus) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.closed || revision != self.identityRevision {
+		if self.closed {
+			return false, self.status
+		}
+		if revision != self.identityRevision {
+			same = false
 			return false, self.status
 		}
 		if accepted := self.acceptedStatus; accepted != nil && reply.sequence != 0 && reply.sequence <= accepted.sequence {
@@ -1432,6 +1529,7 @@ func (self *sidecarRemoteBackend) applyStatusAt(reply *sidecarControlStatus, fro
 	if emitted {
 		self.stateChanged(next.generation, next.state, next.reason, fresh)
 	}
+	return same
 }
 
 // No daemon answers: offline, the sidecar_id and generation kept for when one does. While the events long-poll

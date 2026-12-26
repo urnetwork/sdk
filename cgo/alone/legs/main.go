@@ -31,11 +31,11 @@ type leg struct {
 }
 
 const phoneOn = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine)_other\.go$|` +
-	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_storage_engines_phone\.go$`
+	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_(storage_engines_app|file_links_daemon_none)\.go$`
 
 const phoneOff = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter|pressure)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine|settings_leg)_(linux|other)\.go$|` +
 	`^sidecar/(daemon_(client|hello|socket_unix)|evs_store_log_custody|evs_local_object_linux)\.go$|^sidecar/(goapp/tool_process\.go|goappbuilder/|goappengine/)|` +
-	`^sdk/(device_local_extender_native|linux_service_\w+|sidecar_daemon_host(_unix)?|sidecar_linux_service_install|sidecar_plans_daemon|sidecar_remote_dial)\.go$|` +
+	`^sdk/(device_local_extender_native|linux_service_\w+|sidecar_daemon_host(_unix)?|sidecar_file_links_daemon|sidecar_linux_service_install|sidecar_plans_daemon|sidecar_remote_dial)\.go$|` +
 	`^sdk/cgo/in_app_daemon\.go$`
 
 var legs = map[string]*leg{
@@ -44,16 +44,17 @@ var legs = map[string]*leg{
 		off: phoneOff + `|^sidecar/storage_clock_linux\.go$`},
 	"ios": {goos: "ios", tags: []string{"sdk_mobile_bind"},
 		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$`,
-		off: phoneOff + `|^sidecar/infer_engine_memory_other\.go$`},
+		off: phoneOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/sidecar_approvals_unlock_mac\.go$`,
-		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_approvals_unlock_other\.go$|^sdk/cgo/in_app_daemon\.go$`},
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$`,
+		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$`},
 }
 
 // What stays this computer's in every leg, and why.
 var stays = []struct{ files, why string }{
 	{`^connect/`, "sockets, disks and the clock of the system itself"},
 	{`^sidecar/(cli|sidecartest|smtpedgeservice|smtpproof)/`, "no app of these three has it"},
+	{`^sidecar/enclave/image/`, "a cloud computer's image and what tests it: programs of their own, which no app has"},
 	{`^sidecar/(git_file_clone|git_stat|storage_fs|storage_clock|infer_download_space|rg_walk_workspace_link_search|state_machine|mcp/restore_ctime|goappengine/memory_free|file_internet_mark|listeners_discover)_(linux|darwin|other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/(file_internet_mark|listeners_discover_netns_(linux|other)|person_home|person_home_other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/harness_\w+_(linux|darwin|other)\.go$`, "how the system starts and measures a program"},

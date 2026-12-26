@@ -1,18 +1,34 @@
-// What ur.io's own code does around the screens of feedback and the account's end, as ../app/rest.go has it for the other
-// apps: ur.io/react/src/app/feedback/feedbackRequest.js, app/screens/AppSettings.jsx and app/sidecar/areas/setup/DeletedNetwork.jsx.
+import {writeFileSync} from "node:fs";
 
-const needs = ["private", "safe", "global", "collaborate", "app_control", "block_data_brokers", "block_ads", "focus", "connect_servers",
-  "run_servers", "prevent_cyber", "audit", "zero_trust", "visualize"];
+// What ur.io's own code does around the screens of files and the account's end, as ../app/rest.go has it for the other apps:
+// ur.io/react/src/app/screens/AppSettings.jsx and app/sidecar/areas/setup/DeletedNetwork.jsx. The feedback form is in account.mjs.
 
 // How long the Worker may take to hear of the deletion and to erase.
 const eraseMillis = 120_000;
 
 export const rest = ({page, api, signIn, open, request}) => ({
-  send_feedback: async ({args: [form]}) => {
-    if (form.logs) throw new Error("ur.io's feedback form takes no logs");
-    const sent = await api("/feedback/send-feedback", {needs: {...Object.fromEntries(needs.map((name) => [name, false])), other: form.text},
-      star_count: form.stars}, await signIn());
-    return {id: sent.feedback_id, logs: ""};
+  // burner/ComposeFiles.jsx and support/supportPictures.js: the file that the person picks, by the one name the Worker has for it
+  put_file: async ({args: [path]}) => {
+    await page.evaluate(() => {
+      document.querySelector("#picked")?.remove();
+      const input = document.createElement("input");
+      Object.assign(input, {id: "picked", type: "file"});
+      document.body.append(input);
+    });
+    await page.setInputFiles("#picked", path);
+    const reply = await page.evaluate(() => window.member.putFile({purpose: "message_file", file: document.querySelector("#picked").files[0]}));
+    if (!reply.ok) throw new Error("file_put: " + reply.code);
+    return reply.file;
+  },
+  // burner/MailFiles.jsx: what the Worker hands over once, which the browser saves
+  take_file: async ({args: [file, path]}) => {
+    const {ok, code, bytes} = await page.evaluate(async (file) => {
+      const {ok, code, blob} = await window.member.takeFile({file});
+      return {ok, code, bytes: ok ? [...new Uint8Array(await blob.arrayBuffer())] : []};
+    }, file);
+    if (!ok) throw new Error("file_take: " + code);
+    writeFileSync(path, Buffer.from(bytes));
+    return true;
   },
   is_taken: async ({args: [form]}) => {
     try {

@@ -71,6 +71,6 @@ func (self *SidecarEnclaves) Egress(name string, mode string) error {
 			return controller.Confirm(ctx, *review, sidecar.SidecarActConfirmed)
 		}
 		request := &sidecarEnclaveChoice[sidecar.EnclaveEgressReview]{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Choice: mode, Review: review}
-		return self.args.remote.call(ctx, "enclave.egress", request, true, &struct{}{})
+		return self.act(ctx, "enclave.egress", request, &struct{}{})
 	})
 }

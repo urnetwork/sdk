@@ -20,13 +20,19 @@ type sidecarConnectionsPageSource struct {
 
 // Opens Connected services for the member the Worker's core is enrolled as. It shows nothing once they are not.
 func (self *Sidecar) OpenConnectionsViewController(api *Api) *SidecarConnectionsViewController {
+	member := newSidecarViewMember(self, api)
 	return newSidecarConnectionsViewController(
 		self.ctx,
-		newSidecarViewMember(self, api),
-		&sidecarConnectionsPageSource{owner: self},
+		member,
+		self.connectionsSourceOf(member),
 		defaultSidecarViewSettings(),
 		defaultSidecarListSettings(),
 	)
+}
+
+// The connected services of member.
+func (self *Sidecar) connectionsSourceOf(member sidecarViewMember) sidecarConnectionsViewSource {
+	return &sidecarConnectionsPageSource{owner: self}
 }
 
 // See sidecarConnectionsViewSource.
@@ -57,6 +63,45 @@ func (self *sidecarConnectionsPageSource) services(ctx context.Context) ([]*Side
 		named = append(named, &sidecar.ConnectionServiceWithDisclosure{ServiceListedService: service})
 	}
 	return sidecarConnectServicesOf(named), nil
+}
+
+// What removed devices could still sign in to.
+func (self *Sidecar) connectionReplaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	core, _ := self.viewBackends()
+	if core == nil {
+		return nil, errSidecarViewUnavailable
+	}
+	views, err := core.ConnectionReplaceViews(ctx)
+	if err != nil {
+		return nil, sidecarConnectionsReadErr(err)
+	}
+	return sidecarConnectionReplacesOf(views), nil
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) replaces(ctx context.Context) ([]*SidecarConnectionReplace, error) {
+	return self.owner.connectionReplaces(ctx)
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) followReplaces(ctx context.Context, changed func()) {
+	context.AfterFunc(ctx, self.owner.AddEventListener(sidecarReplacesHears(changed)).Close)
+}
+
+// See sidecarConnectionsViewSource.
+func (self *sidecarConnectionsPageSource) dismissReplace(ctx context.Context, key string) (*sidecarConnectionEnd, error) {
+	repoId, err := sidecar.ParseId(key)
+	if err != nil {
+		return nil, err
+	}
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeUnavailable}, nil
+	}
+	if err := core.DismissConnectionReplace(ctx, sidecar.SidecarActConfirmed, repoId); err != nil {
+		return sidecarConnectionRefused(err)
+	}
+	return &sidecarConnectionEnd{}, nil
 }
 
 // See sidecarConnectionsViewSource.

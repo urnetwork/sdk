@@ -3,7 +3,7 @@
 package sdk
 
 // The member's devices' names by their ids, as the approvals have them.
-func (self *sidecarProviderKeysCoreSource) deviceNames() map[string]string {
+func (self *sidecarNetworkMember) deviceNames() map[string]string {
 	names := map[string]string{}
 	if approvals := self.owner.GetApprovals(); approvals != nil {
 		if devices := approvals.GetDevices(); devices != nil {

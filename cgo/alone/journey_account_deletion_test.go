@@ -3,8 +3,8 @@
 package alone
 
 // journey_account_deletion_test.go -- Delete my account (DESIGN-UI.md A3, D-UI-141): what the page says is lost, the no,
-// the yes, and what is left afterwards at our server and on the device. ur's person deletes the account on our site, as `ur
-// account` says, and then what the computer keeps with `ur erase`.
+// the yes, and what is left afterwards at our server and on the device. ur asks the person to sign in and to type the account's
+// name.
 
 import (
 	"bytes"
@@ -33,8 +33,9 @@ func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
 	}
 	app.SetUp()
 	if app.Name == "ur" {
-		if shown := app.Ur("account"); !strings.Contains(shown, "delete the account") || !strings.Contains(shown, "https://ur.io/") {
-			t.Fatalf("ur doesn't say where the account is deleted: %s", shown)
+		words := map[string]string{"own_devices": "are on your own devices", "hosted": "on URnetwork are deleted for good"}[storage]
+		if shown := app.urDeleteAccount(false); !strings.Contains(shown, words) {
+			t.Errorf("ur says %q where the storage is %s", shown, storage)
 		}
 	} else {
 		page := app.Open("AccountDeletion")

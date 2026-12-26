@@ -44,19 +44,24 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 		types      bool
 		// the web app's page, where the screens' controllers read the Worker
 		page bool
-		// a phone, which holds what a desktop's daemon does otherwise
-		phone bool
+		// the page's larger program, which moves this browser's storage itself
+		whole bool
+		// an app with a core of its own, which holds what ur's daemon does otherwise
+		app bool
 	}{
-		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, phone: true},
-		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true, phone: true},
-		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos"}, controller: true, types: true},
+		{os: "android", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, app: true},
+		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios"}, controller: true, types: true, app: true},
+		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos"}, controller: true, types: true, app: true},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios", "ios_extension"}},
 		{os: "ios", arch: "arm64", tags: []string{"sdk_mobile_bind", "macos", "ios_extension"}},
+		{os: "darwin", arch: "arm64", tags: []string{"sdk_mobile_bind"}, controller: true, types: true, app: true},
+		{os: "darwin", arch: "arm64", tags: []string{"sdk_mobile_bind", "ios_extension"}},
 		{os: "darwin", arch: "arm64", controller: true, types: true},
 		{os: "linux", arch: "amd64", controller: true, types: true},
 		{os: "windows", arch: "amd64", controller: true, types: true},
 		{os: "js", arch: "wasm", types: true},
 		{os: "js", arch: "wasm", tags: []string{"sidecar_page"}, types: true, page: true},
+		{os: "js", arch: "wasm", tags: []string{"sidecar_page", "sidecar_page_whole"}, types: true, page: true, whole: true},
 	} {
 		buildContext := build.Default
 		buildContext.GOOS = leg.os
@@ -84,8 +89,14 @@ func TestSidecarStorageFilesKeepToTheirLegs(t *testing.T) {
 			case name == "sidecar_storage_repositories_source_none.go":
 				// a core without git, which none of these builds is
 				want = false
-			case name == "sidecar_storage_engines_phone.go":
-				want = leg.phone
+			case name == "sidecar_storage_engines_app.go":
+				want = leg.app
+			case name == "sidecar_storage_move_view_source_part_js.go":
+				want = leg.page && !leg.whole
+			case name == "sidecar_storage_move_view_source_whole_js.go":
+				want = leg.whole
+			case name == "sidecar_storage_move_runner.go":
+				want = leg.controller || leg.whole
 			case strings.HasSuffix(name, "_js.go"):
 				want = leg.page
 			case slices.Contains([]string{

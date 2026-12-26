@@ -10,10 +10,14 @@ package main
 // Worker says {presence_step: {session_id, done}} once the act needs it no more. A
 // step that asks for what every agent will follow says which save it is, for the page
 // to tell the person beside the browser's prompt. No view action carries a proof.
+// An act of the frame's own sheet says so (frame): the frame then runs the ceremony
+// itself, beside what the sheet says, and the page hears of it only where the browser
+// can't ask there (sidecar owner decision 1437).
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/urnetwork/sidecar"
 	"github.com/urnetwork/sidecar/protocol/bridge"
@@ -23,12 +27,17 @@ import (
 type pageControllerApprovals interface {
 	PresenceHeld() bool
 	PresenceCheck(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) sidecar.SidecarPresenceCheck
+	Unlock(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) error
 }
+
+var errPagePresenceFrame = errors.New("a sheet of the key origin's alone asks for an unlock")
 
 // See sdk.SidecarPagePresence.
 type pageControllerPresence struct {
 	approvals func() (pageControllerApprovals, error)
 	post      func(change []byte)
+	// the acts are the frame's own sheet's
+	framed bool
 }
 
 type pageControllerPresenceChange struct {
@@ -40,9 +49,9 @@ func pagePresenceNames(save string) bool {
 	switch sidecar.HarnessSave(save) {
 	case "", sidecar.HarnessSaveInstructions, sidecar.HarnessSaveMemoryText, sidecar.HarnessSaveMemoryOn,
 		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
-		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
-		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget,
+		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
+		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete, sidecar.HarnessSaveTeamInvite,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals,
 		pagePresencePrivateInput:
 		return true
 	}
@@ -54,6 +63,7 @@ type pageControllerPresenceStep struct {
 	Save string `json:"save,omitempty"`
 	// the provider that is accepted with the save, untrusted
 	Subject string `json:"subject,omitempty"`
+	Frame   bool   `json:"frame,omitempty"`
 }
 
 // As much of a provider's name as the frame takes.
@@ -94,7 +104,27 @@ func (self *pageControllerPresence) Check(ctx context.Context, save string, acce
 	}
 }
 
+func (self *pageControllerPresence) Unlock(ctx context.Context) error {
+	if !self.framed {
+		return errPagePresenceFrame
+	}
+	approvals, err := self.approvals()
+	if err != nil {
+		return err
+	}
+	sessionId := ""
+	err = approvals.Unlock(ctx, func(step *sidecar.PagePresenceStep) {
+		sessionId = step.SessionId
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step})
+	})
+	if sessionId != "" {
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
+	}
+	return err
+}
+
 func (self *pageControllerPresence) postStep(step *pageControllerPresenceStep) {
+	step.Frame = self.framed
 	if encoded, err := json.Marshal(&pageControllerPresenceChange{PresenceStep: step}); err == nil {
 		self.post(encoded)
 	}

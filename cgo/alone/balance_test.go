@@ -83,6 +83,17 @@ func (self *balance) requireNone() (asked int) {
 	return len(self.app.world.computeAsked(self.app.t, self.app.NetworkId))
 }
 
+// The credits are there, and no more of them a while later.
+func (self *balance) requireStays(nanoUsd int64) {
+	self.app.t.Helper()
+	is := func(now Snapshot) bool { return now.Number("available_nano_usd") == float64(nanoUsd) }
+	self.Await(fmt.Sprintf("a balance of %d", nanoUsd), is)
+	time.Sleep(3 * time.Second)
+	if now := self.Await("the balance a while later", func(Snapshot) bool { return true }); !is(now) {
+		self.app.t.Errorf("%s's balance of %d became %s", self.app.Name, nanoUsd, now)
+	}
+}
+
 func (self *balance) Close() {
 	self.app.t.Helper()
 	if self.page != nil {

@@ -13,6 +13,7 @@ package sdk
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -77,6 +78,18 @@ func newTestComputePolicyKeys(t *testing.T) *sidecar.ComputePolicySigningKeys {
 	return keys
 }
 
+// A root and a lowest TCB number, without which the pipeline builds no policy. The root is drawn anew each time, since the
+// pipeline refuses a value that tests write down.
+func newTestComputePolicyFloors(t *testing.T) (*sidecar.ComputePolicyRoots, *sidecar.ComputePolicyTcb) {
+	t.Helper()
+	var root [32]byte
+	if _, err := rand.Read(root[:]); err != nil {
+		t.Fatal(err)
+	}
+	return &sidecar.ComputePolicyRoots{IntelSgx: []string{hex.EncodeToString(root[:])}},
+		&sidecar.ComputePolicyTcb{Tdx: sidecar.ComputePolicyTdxTcb{Statuses: []string{sidecar.ComputePolicyTdxUpToDate}, MinTcbEvaluationDataNumber: 17}}
+}
+
 // Fresh release keys, and a policy listing Google with connect:google's text in English and French, built as the
 // pipeline builds one and signed by those keys.
 func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelease {
@@ -89,7 +102,9 @@ func newTestSidecarConnectionsRelease(t *testing.T) *testSidecarConnectionsRelea
 		t.Fatal(err)
 	}
 	builder := sidecar.NewComputePolicyBuilder(&sidecar.ComputePolicyBuilderArgs{ReleaseKeys: &releaseKeys})
+	roots, tcb := newTestComputePolicyFloors(t)
 	build, err := builder.Build(&sidecar.ComputePolicyBuildArgs{SignedAt: now, Changes: &sidecar.ComputePolicyChangeSet{
+		Roots: roots, Tcb: tcb,
 		Services: services,
 		Disclosures: []*sidecar.ComputePolicyDisclosureChange{{Change: sidecar.ComputePolicyDisclosureFact, Disclosure: &sidecar.ComputePolicyDisclosure{
 			Id: "connect:google", Version: 1, GraceDays: 14,

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,7 @@ func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			app := &App{t: t, Name: kind.name, world: openWorld(t), directory: t.TempDir(),
-				program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+				home: newHome(), program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
 			app.start()
 			t.Cleanup(app.end)
 			journey(t, app)
@@ -69,6 +70,8 @@ type App struct {
 	Address   string
 	password  string
 
+	// where they live, which gives them an internet address of their own (newHome)
+	home string
 	// the app's beta build (beta_test.go)
 	testing bool
 
@@ -78,6 +81,11 @@ type App struct {
 
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
+
+	// the phone's system starts the app behind the others (wake_test.go)
+	behind bool
+	// how many wakes the phone has taken
+	wakesSeen int
 
 	world     *World
 	directory string
@@ -125,15 +133,31 @@ type process struct {
 	waiting   map[int64]chan *answer
 }
 
+func (self *process) hasEnded() bool {
+	select {
+	case <-self.ended:
+		return true
+	default:
+		return false
+	}
+}
+
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
 	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
 		"URNETWORK_ALONE_PASSED_SECONDS=" + strconv.Itoa(self.world.pass(self.t, 0)*24*60*60), "XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+	if self.home != "" {
+		names = append(names, "URNETWORK_ALONE_HOME="+self.home)
+	}
 	if self.world.TrustFile != "" {
 		names = append(names, "SSL_CERT_FILE="+self.world.TrustFile)
 	}
 	return names
 }
+
+// A home of one person's own. The server takes only so many sign-ups, sign-ins and purchases a day from one internet address,
+// and the world gives each home another (alone_world_homes_test.go). Two people in one home by chance change nothing.
+func newHome() string { return fmt.Sprintf("%d.%d", 1+mathrand.IntN(254), 1+mathrand.IntN(254)) }
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
 
@@ -144,7 +168,7 @@ func (self *App) start() {
 		return
 	}
 	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
-		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing})
+		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing, "behind": self.behind})
 	if err != nil {
 		self.t.Fatal(err)
 	}
@@ -195,6 +219,10 @@ func (self *App) start() {
 		running.err = command.Wait()
 		close(running.ended)
 	}()
+	// a person's desktop has the system's prompt; a phone, a Mac and a page bring their own, and ur asks on its terminal
+	if self.Name == "linux" || self.Name == "windows" {
+		self.showUnlocks(running)
+	}
 }
 
 func (self *process) send(request *request) (json.RawMessage, error) {
@@ -391,35 +419,47 @@ func (self *App) awaitSetUpDue() {
 // The set-up up to its 12 words, which are on the screen and not yet written down.
 func (self *App) OpenWords() (page *View, words []string) {
 	self.t.Helper()
-	self.awaitSetUpDue()
+	standing := self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool {
+		return isOnline(standing) || isSetUpDue(standing) || standing.Text("reason") == "not_paired"
+	})
+	if !isOnline(standing) {
+		self.awaitSetUpDue()
+	}
 	page = self.Open("SetUp")
-	page.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" })
-	page.Act("SetUp")
-	page.Await("the words", func(page Snapshot) bool { return page.Text("state_id") == "words" })
+	return page, self.showWords(page)
+}
+
+// Brings the page of the set-up to its 12 words. A device that holds the network's storage itself has none to show before it
+// is set up; from then on the page begins at them, until there is a code.
+func (self *App) showWords(page *View) (words []string) {
+	self.t.Helper()
+	isWords := func(page Snapshot) bool { return page.Text("state_id") == "words" }
+	areNext := func(page Snapshot) bool { return isWords(page) || page.Bool("can_create_code") }
+	shown := page.Await("the first page or the words", func(page Snapshot) bool { return page.Text("state_id") == "intro" || areNext(page) })
+	if shown.Text("state_id") == "intro" {
+		page.Act("SetUp")
+		shown = page.Await("the words, or that a code can be made", areNext)
+	}
+	if !isWords(shown) {
+		page.Act("CreateCode")
+	}
+	page.Await("the words", isWords)
 	page.Read("Words", &words)
 	if len(words) != 12 {
 		self.t.Fatalf("%s shows %d words", self.Name, len(words))
 	}
-	return page, words
+	return words
 }
 
-// The whole set-up, as its person does it once: the words come, and are written down. A device that will hold the network's
-// storage itself has none to show before it is set up.
+// The whole set-up, as its person does it once: the words come, and are written down.
 func (self *App) SetUp() (words []string) {
 	self.t.Helper()
 	if self.ur != nil {
 		return self.setUpUr()
 	}
-	self.awaitSetUpDue()
-	first := self.Open("SetUp")
-	ownStore := first.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" }).Bool("own_store")
-	first.Close()
-	if ownStore {
-		return self.SetUpWithCode()
-	}
 	page, words := self.OpenWords()
 	page.Act("WroteDown")
-	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" })
+	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Text("code_id") != "unknown" })
 	if end.Text("code_id") != "on" || end.Text("error_id") != "" {
 		self.t.Fatalf("%s ended the set-up with %s", self.Name, end)
 	}

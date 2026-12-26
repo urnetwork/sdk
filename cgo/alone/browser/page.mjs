@@ -11,20 +11,22 @@
 //                            program and what it needs here, the staged sidecar.ur.io, the folder of its client, and the sdk's
 //                            js/page_views.gen.json. account has the site's own sdk.wasm and what goes with it (account.mjs)
 
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {existsSync, mkdirSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
+import {keyOriginSheets} from "./sheets.mjs";
 
 const config = JSON.parse(process.env.URNETWORK_ALONE_APP);
 const parts = JSON.parse(process.env.URNETWORK_ALONE_BROWSER);
 const {chromium} = await import(parts.playwright);
 const controllers = JSON.parse(readFileSync(parts.views, "utf8"));
 const domain = new URL(config.api_url).host.replace(/^api\./, "");
-const pageOrigin = "https://ur." + domain;
-const keyOrigin = "https://sidecar." + domain;
-const passkeys = join(config.directory, "passkeys.json");
+// ur.io's own two origins, since a passkey counts for no other name. Every request for them is answered from our files below, and
+// nothing of the real site's is asked
+const pageOrigin = "https://ur.io";
+const keyOrigin = "https://sidecar.ur.io";
 const types = {".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm"};
 
 const say = (answer) => process.stdout.write(JSON.stringify(answer) + "\n");
@@ -42,6 +44,7 @@ const context = await chromium.launchPersistentContext(join(config.directory, "p
   ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...(parts.arguments ?? [])]});
 
 const file = (route, path, headers = {}) => route.fulfill({body: readFileSync(path), contentType: types[extname(path)] ?? "text/plain", headers});
+await context.route(/^https?:\/\/([^/]+\.)?ur\.io[:/]/, (route) => route.abort());
 await context.route(pageOrigin + "/**", (route) => {
   const {pathname} = new URL(route.request().url());
   if (pathname === "/member.html") {
@@ -85,24 +88,15 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 const page = await context.newPage();
 page.on("console", (message) => console.error("page:", message.text()));
 page.on("pageerror", (error) => console.error("page:", error.message));
-// The person's passkeys: this computer's, kept through a restart, and used only once the person said yes.
-const devtools = await context.newCDPSession(page);
-await devtools.send("WebAuthn.enable");
-const {authenticatorId} = await devtools.send("WebAuthn.addVirtualAuthenticator", {options: {protocol: "ctap2", transport: "internal",
-  hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true}});
-for (const credential of existsSync(passkeys) ? JSON.parse(readFileSync(passkeys, "utf8")) : []) {
-  await devtools.send("WebAuthn.addCredential", {authenticatorId, credential});
-}
-const keepPasskeys = async () => {
-  const {credentials} = await devtools.send("WebAuthn.getCredentials", {authenticatorId});
-  writeFileSync(passkeys, JSON.stringify(credentials), {mode: 0o600});
-};
-devtools.on("WebAuthn.credentialAdded", keepPasskeys);
-devtools.on("WebAuthn.credentialAsserted", keepPasskeys);
+// The person's passkeys are this computer's, and used only once the person said yes.
+const {frame, overPage, pressIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
+  passkeys: join(config.directory, "passkeys.json")});
 
+// fetch, which says why nothing answered.
+const reach = (url, options) => fetch(url, options).catch((error) => { throw new Error(`${new URL(url).pathname}: ${error.message}: ${error.cause?.code ?? ""} ${error.cause?.message ?? ""}`); });
 // As auth/api.js's apiRequest: the site's own calls, with the person's sign-in.
 async function api(path, args, credential) {
-  const response = await fetch(config.api_url + path, {method: "POST", body: JSON.stringify(args),
+  const response = await reach(config.api_url + path, {method: "POST", body: JSON.stringify(args),
     headers: {"Content-Type": "application/json", ...(credential ? {Authorization: "Bearer " + credential} : {})}});
   const text = await response.text();
   const result = text ? JSON.parse(text) : {};
@@ -140,42 +134,17 @@ async function openMember() {
   try {
     const opened = await page.evaluate(async (keyOrigin) => {
       const client = window.member = new window.MemberSidecarClient({document, window, keyOrigin, signIn: () => localStorage.getItem("by_jwt")});
-      // One ceremony of the passkey: the person's yes, and the press that it takes (kit/PresenceButtons.jsx).
-      window.confirmStep = async (step) => {
-        const yes = await window.askPerson("presence", step.save ?? step.ceremony?.operation ?? "", step.subject ?? "");
-        if (!yes) {
-          client.cancelPresence(step.session_id);
-          return {ok: false, code: "cancelled"};
-        }
-        return new Promise((resolve) => {
-          const button = document.createElement("button");
-          button.id = "confirm-" + step.session_id;
-          button.textContent = "Confirm";
-          button.addEventListener("click", (event) => {
-            button.remove();
-            client.answerPresence(step, event).then(resolve, () => resolve({ok: false, code: "failed"}));
-          });
-          document.body.append(button);
-          window.pressConfirm(button.id);
-        });
-      };
-      client.watchPresence((step) => { if (!step.done) window.confirmStep(step); });
-      // pageApprovals.js: what waits for this browser's decision, and the ceremonies that a decision or a first key takes
+      // pageApprovals.js: what waits for this browser's decision
       window.approvals = [];
       client.addApprovalsListener(({approvals}) => { window.approvals = approvals?.items ?? []; });
-      window.confirmed = async (reply) => {
-        while (reply.ok && reply.presence_step?.ceremony) reply = await window.confirmStep(reply.presence_step);
-        return reply.ok ? "" : reply.code;
-      };
       return client.open();
     }, keyOrigin);
     failure = opened.ok === false ? opened.code : "";
+    await follow();
   } catch (error) {
     failure = error.message;
   }
 }
-await page.exposeFunction("askPerson", ask);
-await page.exposeFunction("pressConfirm", (id) => { page.click(`[id="${id}"]`).catch(() => {}); });
 
 const request = async (op, fields) => {
   const reply = await page.evaluate(([op, fields]) => window.member.request(op, fields), [op, fields]);
@@ -190,11 +159,6 @@ const named = (params, args, what) => {
 
 // The key origin's own sheet with the words, which the page can't press or read.
 let sheet = null;
-async function frame() {
-  const is = (frame) => frame.url().startsWith(keyOrigin + "/v1/");
-  for (let i = 0; i < 100 && !page.frames().some(is); i += 1) await page.waitForTimeout(100);
-  return page.frames().find(is);
-}
 // Lays the sheet of a set-up that is open, as setup/SetUp.jsx does: the purpose is by what its snapshot says.
 const layWords = async (view, purpose) => {
   await page.evaluate(([view, purpose]) => {
@@ -261,28 +225,17 @@ async function enterWords(view, purpose, words) {
   return true;
 }
 
-// One of the key origin's own sheets over the page, laid by the client's call named method, and what the person does there.
-// It ends with the outcome alone.
-async function overPage(method, asks, does) {
-  await page.evaluate(([method, asks]) => { window.sheet = window.member[method]({...asks, language: "en", theme: "dark"}); }, [method, asks]);
-  const ended = page.evaluate(() => window.sheet).then((reply) => {
-    if (!reply?.ok) throw new Error(method + ": " + reply?.code);
-    return reply.sheet.outcome;
-  });
-  const dialog = (await frame()).getByRole("dialog");
-  // a sheet that isn't there says why at once
-  await Promise.race([dialog.waitFor(), ended]);
-  await Promise.race([does(dialog, ended), ended]);
-  return ended;
-}
-// Presses the button until the sheet is over or shows another one: in the first second nothing that is pressed counts.
-async function pressIn(button, ended) {
-  let over = false;
-  ended.then(() => { over = true; }, () => { over = true; });
-  while (!over && await button.isVisible()) {
-    await button.click({timeout: 1500}).catch(() => {});
-    await page.waitForTimeout(500);
+// The key origin's own sheet that takes what reaches a calendar (settings/AddCalendar.jsx, Typed): "" once it is sent.
+async function enterCalendar(view, address, username, password) {
+  await page.evaluate((view) => { window.sheet = window.member.enterCalendar({view, language: "en", theme: "dark"}); }, view);
+  const entry = await frame();
+  for (const [name, text] of [["Server", address], ["Username", username], ["App password", password]]) {
+    await entry.getByRole("textbox", {name, exact: true}).fill(text);
   }
+  await entry.getByRole("button", {name: "Continue", exact: true}).click();
+  const {sheet: end} = await page.evaluate(() => window.sheet);
+  if (end?.outcome !== "sent") throw new Error("the sheet ended with " + end?.outcome);
+  return null;
 }
 
 // The site's own sign-in with a credential, and what stood under the one before is gone.
@@ -317,6 +270,7 @@ const operations = {
     if (!network?.by_jwt) throw new Error("the password signs nobody in");
     return enter(network.by_jwt);
   },
+  send_feedback: ({args: [form]}) => account.sendFeedback(form),
   // another of the person's networks, with the sign-in that its page gave
   enter: ({args: [credential]}) => enter(credential),
   // shell/SignOut.jsx with "Remove this browser from my devices" on: what the network's storage here is, or "" once signed out
@@ -367,6 +321,7 @@ const operations = {
     if (accountViews.has(view)) return account.act(view, accountViews.get(view), camel(name), args);
     const controller = views.get(view);
     if (controller === "setUp" && inSheet[name]) return inSheet[name](view);
+    if (controller === "calendars" && name === "EnterCalendar") return enterCalendar(view, ...args);
     // a []byte is base64 in a request
     if (entries[name] && ["waiting", "storageRestore"].includes(controller)) {
       return enterWords(view, entries[name], name === "EnterCode" ? Buffer.from(args[0], "base64").toString() : args[0]);
@@ -380,12 +335,15 @@ const operations = {
   decide_sheet: async ({name, args: [args], yes = false}) => {
     let shown = "";
     const outcome = await overPage("showSheet", {sheet: name, args}, async (dialog, ended) => {
-      await dialog.locator("dl").waitFor();
+      // what a Team's sheet is about stands in its list, and the one of automatic approvals has its explanation once it can be turned on
+      await (name === "approvals_auto" ? dialog.locator("button.primary").filter({hasNotText: /^Try again$/}) : dialog.locator("dl")).waitFor();
       shown = await dialog.innerText();
       await pressIn(yes ? dialog.locator("button.primary") : dialog.getByRole("button", {name: "Cancel", exact: true}), ended);
     });
     return {outcome, shown};
   },
+  // a login's own sheet, by what it is for: show, rotate or end
+  login_sheet: ({name, args: [category, key]}) => login(name, category, key),
   // the invitation's link, which the person copies there
   invite_link: async () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin: keyOrigin});
@@ -483,18 +441,18 @@ const operations = {
   },
   approvals: async () => ({items: await page.evaluate(() => window.approvals)}),
   // more is what a decision has beside the yes or no, as the number that the person compared for a device
+  // The person confirms it in the sheet that the key origin lays then (sheets.mjs)
   decide: ({args: [approvalId, decision, more = {}]}) => page.evaluate(async ([approvalId, decision, more]) => {
     const item = window.approvals.find((item) => item.approval_id === approvalId);
     if (!item) return "gone";
-    return window.confirmed(await window.member.decideApproval({approvalId, decision, confirmation: item.confirmation, ...more}));
+    const {ok, code} = await window.member.decideApproval({approvalId, decision, confirmation: item.confirmation, ...more});
+    return ok ? "" : code;
   }, [approvalId, decision, more]),
   add_key: async () => {
-    const code = await page.evaluate(async () => {
-      const {ok, code, presence} = await window.member.presenceStatus();
-      if (!ok || presence?.state !== "enroll") return code ?? presence?.state ?? "unavailable";
-      return window.confirmed(await window.member.enrollPresence(presence));
-    });
-    if (code) throw new Error("the browser makes no key: " + code);
+    const {ok, code, presence} = await page.evaluate(() => window.member.presenceStatus());
+    if (!ok || presence?.state !== "enroll") throw new Error("the browser makes no key: " + (code ?? presence?.state ?? "unavailable"));
+    const outcome = await addKey();
+    if (outcome !== "added") throw new Error("the browser makes no key: " + outcome);
     return true;
   },
   close: async ({view}) => {

@@ -122,6 +122,7 @@ type testShellDaemon struct {
 	testSidecarRemote
 	stateLock sync.Mutex
 	working   bool
+	needsYou  bool
 	err       error
 	calls     []string
 }
@@ -139,13 +140,27 @@ func (self *testShellDaemon) call(ctx context.Context, method string, params any
 	if self.err != nil {
 		return self.err
 	}
-	return json.Unmarshal([]byte(map[bool]string{false: `{"working":false}`, true: `{"working":true}`}[self.working]), result)
+	reply := map[string]bool{"working": self.working}
+	if self.needsYou {
+		reply["needs_you"] = true
+	}
+	answer, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(answer, result)
 }
 
 func (self *testShellDaemon) set(working bool, err error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.working, self.err = working, err
+}
+
+func (self *testShellDaemon) setNeedsYou(needsYou bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.needsYou = needsYou
 }
 
 func (self *testShellDaemon) takeCalls() []string {
@@ -190,6 +205,35 @@ func TestSidecarShellAsksADaemonForBotsIcon(t *testing.T) {
 			t.Fatalf("asked %d times once closed", len(calls))
 		}
 		bot.require(t, "closed")
+	})
+}
+
+// Bot's dot comes with the same answer, moves nothing, and goes while the daemon can't be reached.
+func TestSidecarShellAsksADaemonForBotsDot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer func() {
+			cancel()
+			synctest.Wait()
+		}()
+		remote := &testShellDaemon{}
+		owner := &sidecarShellCoreOwner{owner: &Sidecar{ctx: ctx, remote: remote}}
+		bot, dot := &testShellTold{}, &testShellTold{}
+		defer owner.listenWorking(sidecarShellWorkingChanged{bot: bot.tell, burner: bot.tell, botNeedsYou: dot.tell}).Close()
+		dot.require(t, "nobody waits")
+		remote.setNeedsYou(true)
+		time.Sleep(10 * time.Second)
+		dot.require(t, "one waits", true)
+		remote.set(false, errSidecarRemoteOffline)
+		time.Sleep(time.Second)
+		dot.require(t, "out of reach", false)
+		remote.set(false, nil)
+		time.Sleep(time.Second)
+		dot.require(t, "back", true)
+		remote.setNeedsYou(false)
+		time.Sleep(time.Second)
+		dot.require(t, "answered", false)
+		bot.require(t, "nothing worked")
 	})
 }
 

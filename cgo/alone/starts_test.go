@@ -260,6 +260,8 @@ var sdkNames = []string{
 	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult",
 	"NewDeviceLocalWithDefaults", "SetLogDir", "SetLogDirForProcess", "UploadLogsResult",
+	// the menu beside a desktop's clock (desktop.go)
+	"NetworkMenuViewController",
 	// what a page answers with, where it isn't a value: a file of a message
 	"SidecarMailFileCallback", "SidecarMailFileCopy",
 	// the platform's key store and prompt
@@ -279,6 +281,11 @@ var sdkNames = []string{
 	// the beta's card, and what the shell is told of it
 	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
 	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",
+	// UR Pro and the compute plans, as each app sells them (buy.go names each app's file)
+	"BuildInlineCheckoutBridgeUrl", "BuildPaySheetUrl", "NewSubscriptionBalanceViewController", "PlanMonthly", "SidecarComputePlansViewController", "SidecarComputeViewController",
+	"StripeCreateCheckoutSessionArgs", "StripeCreateCheckoutSessionResult", "StripeCreateCustomerPortalArgs", "StripeCreateCustomerPortalResult",
+	"StripePaymentSheetArgs", "StripePaymentSheetResult", "StripeRedirectOnCompletionNever", "StripeUiModeEmbedded",
+	"SubscriptionBalanceViewController", "SubscriptionDetailsResult", "VerifyAppleTransactionArgs", "VerifyStorePurchaseResult", "VerifyStripeCheckoutArgs",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.

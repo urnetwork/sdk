@@ -1164,8 +1164,8 @@ var (
 		"sidecar_go_app_build.go": {sidecarImportModulePath + "/goapp", sidecarImportModulePath + "/goappbuilder"},
 		// what the page's half keeps of the driver's settings, as it can't import it, is held against the driver's own
 		"sidecar_go_app_build_test.go": {sidecarImportModulePath + "/goapp"},
-		// a phone keeps its network's store by itself, which the core has no engines for
-		"sidecar_storage_engines_phone.go": {sidecarImportModulePath + "/storageengines"},
+		// a phone or a Mac keeps its network's store by itself, which the core has no engines for
+		"sidecar_storage_engines_app.go": {sidecarImportModulePath + "/storageengines"},
 		// a phone that has nothing beside it, as the app starts it (owner decision 1423)
 		"sidecar_alone_gate_test.go": {sidecarImportModulePath + "/storageengines"},
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension

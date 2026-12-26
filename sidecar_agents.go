@@ -535,6 +535,10 @@ func (self *SidecarAgents) watchRemote(ctx context.Context, remote sidecarBacken
 		cancel()
 		if err != nil {
 			failureCount += 1
+			if sidecarStartOfRefusal(err) != sidecarStartNone {
+				// it starts still, and answers once it has
+				failureCount = 1
+			}
 			continue
 		}
 		failureCount = 0

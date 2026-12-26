@@ -164,7 +164,9 @@ func (self *SidecarMailCategoryViewController) EndLogin(entryId string, version 
 		case end == nil || end.entryId != entryId || !self.showing || !end.canEnd(state):
 		case end.version != version:
 			self.readEnd()
-		case state.book.secretsBlocked != "" || self.takeUnlock(entryId, SidecarMailSecretEnd, false):
+		case state.book.secretsBlocked != "":
+			// it takes an unlock, which is asked for where the login's secrets are
+		case self.takeUnlock(entryId, SidecarMailSecretEnd, false):
 			self.endLogin()
 		default:
 			unlock := *self.current().unlock

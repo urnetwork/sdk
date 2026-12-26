@@ -33,6 +33,11 @@ type sidecarRunHarness interface {
 	// whether each plan waits at its limit by itself, by the plan's id
 	alwaysWaits(ctx context.Context) (map[string]bool, error)
 	setAlwaysWait(ctx context.Context, plan string, wait bool) error
+
+	// the member's devices' names by their ids, those that can be read
+	deviceNames(ctx context.Context) map[string]string
+	// keeps the settings that a run waits for as they were shown, before it is told so
+	confirmSettings(ctx context.Context, shown []*sidecar.MemberHarnessConfigUnconfirmed) error
 }
 
 func sidecarPlansThatWait(plans []*sidecar.PlanView) map[string]bool {

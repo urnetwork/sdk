@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -28,6 +29,9 @@ import (
 	"github.com/urnetwork/sidecar/protocol"
 	"github.com/urnetwork/sidecar/storageengines"
 )
+
+// How long a phone may take to act on its person's answer, over the app's end too, in real time.
+var testAloneAnswerTimeout = testSidecarTimeout * 2 / 3
 
 // The system's clock, moved ahead by what a test lets pass at once.
 type testAloneClock struct {
@@ -82,6 +86,7 @@ type testAlonePhone struct {
 	clock   *testAloneClock
 	chip    *testPresenceKeyHost
 	broker  *testAloneBroker
+	zone    *testAloneZone
 	childId sidecar.Id
 	coreUrl string
 	// the device client's api, and the context it runs in
@@ -98,7 +103,7 @@ type testAlonePhone struct {
 	local *Sidecar
 }
 
-// A phone whose network stands, its approval key registered and past its first wait.
+// A phone whose network stands, its approval key registered.
 func newTestAlonePhone(t *testing.T) *testAlonePhone {
 	t.Helper()
 	phone := newTestAlonePhoneWithoutKey(t)
@@ -110,8 +115,9 @@ func newTestAlonePhone(t *testing.T) *testAlonePhone {
 func newTestAlonePhoneWithoutKey(t *testing.T) *testAlonePhone {
 	t.Helper()
 	phone := &testAlonePhone{
-		t: t, world: newTestSidecarWorld(t), clock: &testAloneClock{}, chip: newTestPresenceKeyHost(), broker: newTestAloneBroker(t), childId: sidecar.NewId(),
-		routes: map[string]func(request testSessionRequest) (int, any){}, unknown: map[string]int{},
+		t: t, world: newTestSidecarWorld(t), clock: &testAloneClock{}, chip: newTestPresenceKeyHost(), broker: newTestAloneBroker(t), zone: newTestAloneZone(t),
+		childId: sidecar.NewId(),
+		routes:  map[string]func(request testSessionRequest) (int, any){}, unknown: map[string]int{},
 	}
 	core := httptest.NewServer(newTestSessionServer(phone.answer))
 	t.Cleanup(core.Close)
@@ -219,12 +225,25 @@ func (self *testAlonePhone) open() {
 	local, err := newTestSidecarLocal(context.Background(), self.world.space, self.world.keyStore,
 		NewSidecarPresenceKeySigners(self.chip).PresenceSigner(testPresenceInstance), settings, &sidecarLocalOptions{
 			adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-				settings.ApiUrl = self.coreUrl
-				settings.PlatformUrl = "wss://127.0.0.1:1"
+				// where the app's host names a service, the test's own server stands there instead, and nowhere else
+				for service, at := range map[*string]string{
+					&settings.ApiUrl: self.coreUrl,
+					// what the broker and the zone service take a token of
+					&settings.AuthUrl:                 self.coreUrl,
+					&settings.PlatformUrl:             "wss://127.0.0.1:1",
+					&settings.DnsUrl:                  self.zone.server.URL,
+					&settings.Infer.ComputeServiceUrl: self.broker.server.URL,
+				} {
+					if *service == "" {
+						self.t.Errorf("the app's host names no service where %s stands in the test", at)
+						continue
+					}
+					*service = at
+				}
 				settings.Connect.Platform = &testAlonePlatform{broker: self.broker}
-				settings.Infer.ComputeServiceUrl = self.broker.server.URL
 				settings.Clock = self.clock
 			},
+			// an app's build links them by itself (sidecar_storage_engines_app.go), and this test's build is no app's
 			storageEngines: storageengines.New,
 			hostCredentialStores: func() []sidecar.SidecarHostCredentialStore {
 				return nil
@@ -273,7 +292,7 @@ func (self *testAlonePhone) awaitStanding() {
 	})
 }
 
-// Settings > Privacy, this device's approval key: made, and past the wait of a member's first.
+// Settings > Privacy, this device's approval key: made, and good from that moment on.
 func (self *testAlonePhone) registerKey() {
 	self.t.Helper()
 	keys := self.local.OpenPresenceKeyViewController(self.deviceApi)
@@ -292,7 +311,6 @@ func (self *testAlonePhone) registerKey() {
 	if snapshot := keys.GetSnapshot(); snapshot.StateId != SidecarPresenceKeyOk {
 		self.t.Fatalf("the page right after the key was added: %+v", snapshot)
 	}
-	self.clock.pass(11 * time.Minute)
 }
 
 // Settings > Approvals: the request, and the person's answer to it on this phone.
@@ -327,15 +345,15 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionAliasDelete:            "",
 	sidecar.SidecarActionAgentConfigWrite:       "",
 	sidecar.SidecarActionAgentConfigDelete:      "",
-	sidecar.SidecarActionDnsSet:                 "only the daemon's MCP server has the tool",
-	sidecar.SidecarActionDnsDelete:              "only the daemon's MCP server has the tool",
+	sidecar.SidecarActionDnsSet:                 "only the daemon's MCP server has the tool; the gate lets it pass (TestAPhoneAloneWritesItsZone)",
+	sidecar.SidecarActionDnsDelete:              "only the daemon's MCP server has the tool; the gate lets it pass (TestAPhoneAloneWritesItsZone)",
 	sidecar.SidecarActionMail:                   "",
 	sidecar.SidecarActionAccessRequest:          "",
 	sidecar.SidecarActionPayment:                "no call files it",
 	sidecar.SidecarActionRestore:                "only the daemon's MCP server has the tool",
 	sidecar.SidecarActionMailTlsUnauthenticated: "no call files it",
 	sidecar.SidecarActionEnclaveCreate:          "",
-	sidecar.SidecarActionEnclaveEgressDirect:    "",
+	sidecar.SidecarActionEnclaveEgressDirect:    "no host offers the choice: none implements the core's EnclaveEgressHost, a daemon's no more than an app's",
 	sidecar.SidecarActionComputeBudgetRaise:     "",
 	sidecar.SidecarActionEnclaveDelete:          "",
 	sidecar.SidecarActionFetchUnlistedUrl:       "",
@@ -354,10 +372,9 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 
 // The page a kind is asked from, whose first read brings the kind's part of the core, before anything can be asked there.
 var testAloneFirstUse = map[sidecar.SidecarActionKind]func(phone *testAlonePhone){
-	sidecar.SidecarActionAliasCreate:         testAloneMailPage,
-	sidecar.SidecarActionAliasDelete:         testAloneMailPage,
-	sidecar.SidecarActionEnclaveEgressDirect: testAloneCloudPage,
-	sidecar.SidecarActionEnclaveDelete:       testAloneCloudPage,
+	sidecar.SidecarActionAliasCreate:   testAloneMailPage,
+	sidecar.SidecarActionAliasDelete:   testAloneMailPage,
+	sidecar.SidecarActionEnclaveDelete: testAloneCloudPage,
 }
 
 func testAloneMailPage(phone *testAlonePhone) {
@@ -554,6 +571,22 @@ func (self *testAlonePhone) mustWait(amount int64) string {
 	return approvalId
 }
 
+// Asks for a raise that its person has answered, again while the answer isn't read back from this phone's record yet, as
+// the page does on each change. What waits then is the same request, and no longer than a person looks at a page: well
+// under the half minute from one poll of the record to the next.
+func (self *testAlonePhone) raiseAnswered(amount int64, approvalId string) (string, error) {
+	self.t.Helper()
+	for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
+		outcome, waits, err := self.raise(amount)
+		if err != nil || outcome != sidecar.ComputeBudgetRaisePending || time.Now().After(end) {
+			return outcome, err
+		}
+		if waits != approvalId {
+			self.t.Fatalf("asked again it filed another request: %s, %s", approvalId, waits)
+		}
+	}
+}
+
 // One act on a phone that is all its network has, on Community: asked, it waits; approved on this phone, it is done once;
 // denied, never; and neither the app's end in between nor the phone's sleep changes that.
 func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
@@ -573,15 +606,15 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 	if _, _, err := phone.raise(2_000_000_000); err != nil || broker.count() != 0 {
 		t.Fatalf("done without the person: %v, %d", err, broker.count())
 	}
-	// the app ends between the request and the answer
+	// the app ends and the phone sleeps between the request and the answer
 	phone.restart()
+	phone.clock.pass(2 * time.Minute)
 	if result := phone.decide(first, SidecarDecisionApprove); !result.Ok {
 		t.Fatalf("the approval: %+v", result)
 	}
-	// and the phone sleeps between the answer and the act
+	// and the app ends right after the answer, which it finds in its first seconds when it is opened again
 	phone.restart()
-	phone.clock.pass(2 * time.Minute)
-	if outcome, _, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone || broker.count() != 1 {
 		t.Fatalf("the approved raise: %q %v, %d", outcome, err, broker.count())
 	}
 	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
@@ -597,7 +630,7 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 		if restarted {
 			phone.restart()
 		}
-		if _, _, err := phone.raise(3_000_000_000); !errors.Is(err, sidecar.ErrApprovalDenied) || broker.count() != 1 {
+		if _, err := phone.raiseAnswered(3_000_000_000, denied); !errors.Is(err, sidecar.ErrApprovalDenied) || broker.count() != 1 {
 			t.Fatalf("after the refusal, restarted %t: %v, %d", restarted, err, broker.count())
 		}
 	}
@@ -613,20 +646,20 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 		t.Fatalf("the approval: %+v", result)
 	}
 	broker.set(false, true)
-	if outcome, _, err := phone.raise(2_000_000_000); err == nil {
-		t.Fatalf("a lost answer reads %q", outcome)
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseUncertain {
+		t.Fatalf("a lost answer reads %q, %v", outcome, err)
 	}
 	broker.set(true, false)
 	phone.restart()
 	// not this one, nor the like under the same approval
-	if outcome, _, err := phone.raise(2_000_000_000); err == nil {
-		t.Fatalf("an unseen end reads %q", outcome)
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseUncertain {
+		t.Fatalf("an unseen end reads %q, %v", outcome, err)
 	}
 	if other := phone.mustWait(2_500_000_000); other == first {
 		t.Fatal("another act took the approval")
 	}
 	broker.set(false, false)
-	if outcome, _, err := phone.raise(2_000_000_000); err != nil || outcome != sidecar.ComputeBudgetRaiseDone {
+	if outcome, err := phone.raiseAnswered(2_000_000_000, first); err != nil || outcome != sidecar.ComputeBudgetRaiseDone {
 		t.Fatalf("gone on with once the broker answered: %q %v", outcome, err)
 	}
 	if next := phone.mustWait(2_000_000_000); next == first || broker.count() != 1 {
@@ -637,6 +670,8 @@ func TestAPhoneAloneSpendsAnUnseenEndOnce(t *testing.T) {
 // An act of the person's in the app: asked, it is done or says what it waits for.
 type testAloneAct struct {
 	name string
+	// ends the names it asks for
+	word string
 	ask  func(phone *testAlonePhone, name string) error
 	// what stands of it in the network
 	made func(phone *testAlonePhone) []string
@@ -685,7 +720,7 @@ func (self *testAlonePhone) turnMailOn() {
 var testAloneActs = []*testAloneAct{
 	{
 		// Mail > New category
-		name: "a category",
+		name: "a category", word: "site",
 		ask: func(phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
 				_, err := mail.createBurner(context.Background(), name+".example")
@@ -709,7 +744,7 @@ var testAloneActs = []*testAloneAct{
 	},
 	{
 		// Mail > New address with "Send when approved" off, which returns while it waits
-		name: "an address",
+		name: "an address", word: "name",
 		ask: func(phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
 				_, err := mail.createAlias(context.Background(), name)
@@ -746,9 +781,25 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		}
 		return pending.ApprovalId.String()
 	}
+	// asks what the person has answered, again while the answer isn't read back yet
+	answered := func(act *testAloneAct, name string, approvalId string) error {
+		t.Helper()
+		for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
+			var pending *sidecar.ApprovalPendingError
+			err := act.ask(phone, name)
+			if !errors.As(err, &pending) || time.Now().After(end) {
+				return err
+			}
+			if pending.ApprovalId.String() != approvalId {
+				t.Fatalf("%s, asked again, filed another request: %s, %s", act.name, approvalId, pending.ApprovalId)
+			}
+		}
+	}
 	for _, act := range testAloneActs {
 		before := len(act.made(phone))
-		approved, denied := waits(act, "wanted"), waits(act, "unwanted")
+		// a category for wanted.example and the address wanted are one and the same action: each act has its own names
+		wanted, unwanted := "wanted"+act.word, "unwanted"+act.word
+		approved, denied := waits(act, wanted), waits(act, unwanted)
 		phone.restart()
 		for id, decision := range map[string]string{approved: SidecarDecisionApprove, denied: SidecarDecisionDeny} {
 			if result := phone.decide(id, decision); !result.Ok {
@@ -759,12 +810,13 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		if made := act.made(phone); len(made) != before {
 			t.Fatalf("%s was made before it was asked again: %v", act.name, made)
 		}
-		if err := act.ask(phone, "wanted"); err != nil {
+		if err := answered(act, wanted, approved); err != nil {
 			t.Fatalf("%s, approved: %v", act.name, err)
 		}
-		if err := act.ask(phone, "unwanted"); !errors.Is(err, sidecar.ErrApprovalDenied) {
+		if err := answered(act, unwanted, denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
 			t.Fatalf("%s, refused: %v", act.name, err)
 		}
+		phone.await(act.name+" in the list", func() bool { return before < len(act.made(phone)) })
 		if made := act.made(phone); len(made) != before+1 {
 			t.Fatalf("%s, once approved and once refused: %v, before %d", act.name, made, before)
 		}
@@ -795,8 +847,13 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 		var encoded string
 		var err error
 		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
-			// the list of programs shows it once the vault has read it back
-			if encoded, err = phone.local.Programs().ReviewShare(program.Id.String(), "{}"); !errors.Is(err, sidecar.ErrProgramNotFound) || time.Now().After(end) {
+			// the list of programs shows it once the vault has read it back, and the link needs the network's name from api.
+			// The network's rules are read anew at a start, and a vault is refused while they change under the read
+			encoded, err = phone.local.Programs().ReviewShare(program.Id.String(), "{}")
+			notYet := slices.ContainsFunc([]error{
+				sidecar.ErrProgramNotFound, sidecar.ErrProgramShareNoLabel, sidecar.ErrComputePolicyUnread, sidecar.ErrProgramVaultUnavailable,
+			}, func(waits error) bool { return errors.Is(err, waits) })
+			if !notYet || time.Now().After(end) {
 				break
 			}
 		}
@@ -820,6 +877,19 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 		return result, nil
+	}
+	// asks what the person has answered, again while the answer isn't read back yet
+	answered := func(reviewId string, approvalId string) (*sidecar.ProgramShareResult, error) {
+		t.Helper()
+		for end := time.Now().Add(testSidecarTimeout); ; time.Sleep(50 * time.Millisecond) {
+			result, err := share(reviewId)
+			if err != nil || result.State != sidecar.ProgramShareStatePending || time.Now().After(end) {
+				return result, err
+			}
+			if result.ApprovalId == nil || result.ApprovalId.String() != approvalId {
+				t.Fatalf("a share asked again filed another request: %+v, %s", result, approvalId)
+			}
+		}
 	}
 	waits := func(reviewId string) string {
 		t.Helper()
@@ -850,9 +920,10 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	if shared() != 0 {
 		t.Fatal("shared before it was asked again")
 	}
-	if result, err := share(reviewId); err != nil || result.State != sidecar.ProgramShareStateShared || shared() != 1 {
+	if result, err := answered(reviewId, approvalId); err != nil || result.State != sidecar.ProgramShareStateShared {
 		t.Fatalf("the approved share: %+v %v, %d", result, err, shared())
 	}
+	phone.await("the share in the list", func() bool { return shared() == 1 })
 
 	reviewId = review()
 	denied := waits(reviewId)
@@ -862,7 +933,7 @@ func TestAPhoneAloneSharesAProgram(t *testing.T) {
 	if result := phone.decide(denied, SidecarDecisionDeny); !result.Ok {
 		t.Fatalf("the refusal: %+v", result)
 	}
-	if result, err := share(reviewId); !errors.Is(err, sidecar.ErrApprovalDenied) || shared() != 1 {
+	if result, err := answered(reviewId, denied); !errors.Is(err, sidecar.ErrApprovalDenied) || shared() != 1 {
 		t.Fatalf("the refused share: %+v %v, %d", result, err, shared())
 	}
 
@@ -907,5 +978,235 @@ func TestAPhoneAloneApprovesNothingWithoutAKey(t *testing.T) {
 	}
 	if id != phone.mustWait(2_000_000_000) || phone.broker.count() != 0 {
 		t.Fatalf("done with no key: %d", phone.broker.count())
+	}
+}
+
+// The network's zone service (§12.8): a write is kept by its use's key, as the service's row keeps it, whatever its
+// answer comes to.
+type testAloneZone struct {
+	server *httptest.Server
+
+	stateLock sync.Mutex
+	// each key's write, in the order the keys came, and how often each key was presented
+	keys      []string
+	presented map[string]int
+	writes    map[string]*sidecar.DnsRecordsRequest
+	// keeps the write, and its answer is lost
+	loses bool
+	// the network whose zone it reads out, zero where the zone can't be read
+	reads sidecar.Id
+}
+
+func newTestAloneZone(t *testing.T) *testAloneZone {
+	zone := &testAloneZone{presented: map[string]int{}, writes: map[string]*sidecar.DnsRecordsRequest{}}
+	zone.server = httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if held := zone.read(); held != nil && request.Method == http.MethodGet && request.URL.Path == sidecar.DnsZonePath {
+			writer.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(writer).Encode(held)
+			return
+		}
+		body, _ := io.ReadAll(request.Body)
+		write := &sidecar.DnsRecordsRequest{}
+		key := request.Header.Get(sidecar.DnsIdempotencyKeyHeader)
+		if request.Method != http.MethodPost || request.URL.Path != sidecar.DnsRecordsPath || json.Unmarshal(body, write) != nil ||
+			key == "" || write.Approval == nil || len(write.Approval.Decisions) == 0 {
+			// no write goes without a person's decision
+			http.Error(writer, `{"error":{"code":"unavailable","message":"not here"}}`, http.StatusNotFound)
+			return
+		}
+		version, loses := zone.keep(key, write)
+		if loses {
+			if connection, _, err := http.NewResponseController(writer).Hijack(); err == nil {
+				connection.Close()
+			}
+			return
+		}
+		writer.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(writer).Encode(&sidecar.DnsRecordsAnswer{Version: version})
+	}))
+	t.Cleanup(zone.server.Close)
+	return zone
+}
+
+// Keeps write under key, once, answering the zone's version after it.
+func (self *testAloneZone) keep(key string, write *sidecar.DnsRecordsRequest) (uint64, bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.presented[key] += 1
+	if _, kept := self.writes[key]; !kept {
+		self.writes[key] = write
+		self.keys = append(self.keys, key)
+	}
+	return uint64(slices.Index(self.keys, key) + 1), self.loses
+}
+
+// Reads the zone out from now on, as networkId's.
+func (self *testAloneZone) setReads(networkId sidecar.Id) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.reads = networkId
+}
+
+// The zone as its writes left it, nil where it can't be read.
+func (self *testAloneZone) read() *sidecar.DnsZone {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.reads == (sidecar.Id{}) {
+		return nil
+	}
+	zone := &sidecar.DnsZone{NetworkId: self.reads, Root: "ur.network.", Label: "k7mq2x9d", Version: uint64(len(self.keys)), RecordSets: []sidecar.DnsZoneRecordSet{}}
+	drop := func(name string, mnemonic string) {
+		zone.RecordSets = slices.DeleteFunc(zone.RecordSets, func(recordSet sidecar.DnsZoneRecordSet) bool {
+			return recordSet.Name == name && recordSet.Type == mnemonic
+		})
+	}
+	for _, key := range self.keys {
+		for _, removal := range self.writes[key].Deletes {
+			drop(removal.Name, removal.Type)
+		}
+		for _, upsert := range self.writes[key].Upserts {
+			drop(upsert.Name, upsert.Type)
+			zone.RecordSets = append(zone.RecordSets, sidecar.DnsZoneRecordSet{Name: upsert.Name, Type: upsert.Type, Ttl: upsert.Ttl, Values: upsert.Values})
+		}
+	}
+	return zone
+}
+
+func (self *testAloneZone) setLoses(loses bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.loses = loses
+}
+
+// The writes that stand, and how often the last one was presented.
+func (self *testAloneZone) kept() ([]*sidecar.DnsRecordsRequest, int) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	writes := []*sidecar.DnsRecordsRequest{}
+	for _, key := range self.keys {
+		writes = append(writes, self.writes[key])
+	}
+	if len(self.keys) == 0 {
+		return writes, 0
+	}
+	return writes, self.presented[self.keys[len(self.keys)-1]]
+}
+
+// A write to the network's zone as the dns tools ask for it (mcpDnsWrite): one record set, value "" to delete it.
+func (self *testAlonePhone) writeZone(kind sidecar.SidecarActionKind, value string) (*sidecar.SidecarOutcome, error) {
+	self.t.Helper()
+	stored, err := sidecar.NewCanonicalAction(&protocol.CanonicalAction{
+		Kind: uint32(kind), DnsName: sidecar.CanonicalDnsRecordName("www.k7mq2x9d.ur.network"), DnsType: "A", DnsValue: value,
+	})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	action, err := sidecar.NewSidecarAction(stored, sidecar.SidecarRiskNormal, sidecar.SidecarRiskNormal, nil, nil)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	zone, err := self.local.Core().Dns()
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	action.Effect = zone.RecordEffect(action.Canonical, nil)
+	err = self.local.Core().Authorize(self.t.Context(), action, nil)
+	return action.Outcome, err
+}
+
+// A write to the network's zone, over the gate every core hosts, `ur`'s as the app's: asked, it waits; approved, it is
+// made once, and asked for again while the record stands it answers as it did (owner decision 1461); once the record was
+// changed it is a new question; refused, it is never made; and one whose answer was lost is looked up under its one key
+// at the next start, with nobody asking, and never made twice.
+func TestAPhoneAloneWritesItsZone(t *testing.T) {
+	phone := newTestAlonePhone(t)
+	networkId, err := sidecar.ParseId(credentialTestNetworkId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone.zone.setReads(networkId)
+	waits := func(kind sidecar.SidecarActionKind, value string) string {
+		t.Helper()
+		var pending *sidecar.ApprovalPendingError
+		if _, err := phone.writeZone(kind, value); !errors.As(err, &pending) {
+			t.Fatalf("kind %d waits for the person: %v", kind, err)
+		}
+		return pending.ApprovalId.String()
+	}
+	answered := func(kind sidecar.SidecarActionKind, value string, approvalId string) (*sidecar.SidecarOutcome, error) {
+		t.Helper()
+		for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
+			var pending *sidecar.ApprovalPendingError
+			outcome, err := phone.writeZone(kind, value)
+			if !errors.As(err, &pending) || time.Now().After(end) {
+				return outcome, err
+			}
+			if pending.ApprovalId.String() != approvalId {
+				t.Fatalf("asked again it filed another request: %s, %s", approvalId, pending.ApprovalId)
+			}
+		}
+	}
+	decide := func(approvalId string, decision string) {
+		t.Helper()
+		if result := phone.decide(approvalId, decision); !result.Ok {
+			t.Fatalf("%s: %+v", decision, result)
+		}
+	}
+
+	made := func(name string, kind sidecar.SidecarActionKind, value string, approvalId string, count int) {
+		t.Helper()
+		decide(approvalId, SidecarDecisionApprove)
+		if outcome, err := answered(kind, value, approvalId); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+			t.Fatalf("%s, approved: %+v, %v", name, outcome, err)
+		}
+		if outcome, err := phone.writeZone(kind, value); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+			t.Fatalf("%s, asked for again while it stands: %+v, %v", name, outcome, err)
+		}
+		writes, presented := phone.zone.kept()
+		if len(writes) != count || presented != 1 || len(writes[count-1].Upserts) != 1 || writes[count-1].Upserts[0].Values[0] != value {
+			t.Fatalf("%s: %d writes, the last presented %d times", name, len(writes), presented)
+		}
+	}
+
+	first := waits(sidecar.SidecarActionDnsSet, "198.51.100.1")
+	if again := waits(sidecar.SidecarActionDnsSet, "198.51.100.1"); again != first {
+		t.Fatalf("asked again it filed another request: %s, %s", first, again)
+	}
+	if writes, _ := phone.zone.kept(); len(writes) != 0 {
+		t.Fatalf("written without the person: %+v", writes)
+	}
+	made("the first value", sidecar.SidecarActionDnsSet, "198.51.100.1", first, 1)
+	made("another value", sidecar.SidecarActionDnsSet, "198.51.100.3", waits(sidecar.SidecarActionDnsSet, "198.51.100.3"), 2)
+	back := waits(sidecar.SidecarActionDnsSet, "198.51.100.1")
+	if back == first {
+		t.Fatal("one approval wrote it twice")
+	}
+	made("the first value again", sidecar.SidecarActionDnsSet, "198.51.100.1", back, 3)
+
+	refused := waits(sidecar.SidecarActionDnsSet, "198.51.100.2")
+	decide(refused, SidecarDecisionDeny)
+	if _, err := answered(sidecar.SidecarActionDnsSet, "198.51.100.2", refused); !errors.Is(err, sidecar.ErrApprovalDenied) {
+		t.Fatalf("refused: %v", err)
+	}
+
+	lost := waits(sidecar.SidecarActionDnsDelete, "")
+	decide(lost, SidecarDecisionApprove)
+	phone.zone.setLoses(true)
+	if outcome, err := answered(sidecar.SidecarActionDnsDelete, "", lost); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeUncertain {
+		t.Fatalf("a lost answer: %+v, %v", outcome, err)
+	}
+	_, before := phone.zone.kept()
+	phone.zone.setLoses(false)
+	phone.restart()
+	phone.await("the look for the lost answer", func() bool {
+		_, presented := phone.zone.kept()
+		return before < presented
+	})
+	// found done, and the record is gone: asked for again it says so, with no other write
+	if outcome, err := answered(sidecar.SidecarActionDnsDelete, "", lost); err != nil || outcome == nil || outcome.State != sidecar.ApprovalOutcomeDone {
+		t.Fatalf("after the look: %+v, %v", outcome, err)
+	}
+	if writes, _ := phone.zone.kept(); len(writes) != 4 || len(writes[3].Deletes) != 1 {
+		t.Fatalf("%d writes stand", len(writes))
 	}
 }

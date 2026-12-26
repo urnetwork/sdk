@@ -29,6 +29,7 @@ const (
 	SidecarCloudMachineActStop   = "stop"
 	SidecarCloudMachineActResize = "resize"
 	SidecarCloudMachineActDelete = "delete"
+	SidecarCloudMachineActForget = "forget"
 )
 
 // How the last act went (SidecarCloudMachinesSnapshot.NoticeId).
@@ -39,6 +40,9 @@ const (
 	SidecarCloudMachineNoticeSignedIn = "signed_in"
 	SidecarCloudMachineNoticeResized  = "resized"
 	SidecarCloudMachineNoticeDeleted  = "deleted"
+	// it is off the list. No cloud was asked, so one that still runs goes on costing
+	// money there
+	SidecarCloudMachineNoticeForgotten = "forgotten"
 	// it may have been done: what is shown once read again says
 	SidecarCloudMachineNoticeCheck = "check"
 )
@@ -61,6 +65,8 @@ type SidecarCloudMachinesSnapshot struct {
 	// how many of Machines are unfinished enclaves, which stand first: what a page
 	// elsewhere says in one line
 	UnfinishedCount int `json:"unfinished_count"`
+	// how many only a removed device wrote down (SidecarCloudMachine.IsUnchecked)
+	UncheckedCount int `json:"unchecked_count"`
 
 	// the machine that is open, nil for none or until it is read, with how its
 	// read went
@@ -87,7 +93,8 @@ type SidecarCloudMachinesSnapshot struct {
 	CanResize bool `json:"can_resize"`
 
 	// the cloud refused this device when it was asked to delete the machine that is
-	// open: offer DeleteRemoved, as "I've already deleted it in the cloud's console"
+	// open, or that machine was never finished and this device can't look for it:
+	// offer DeleteRemoved, as "I've already deleted it in the cloud's console"
 	CanDeleteRemoved bool `json:"can_delete_removed"`
 
 	// the start of the enclave that is open waits for the page of the privacy tiers
@@ -121,6 +128,9 @@ type sidecarCloudMachinesViewSource interface {
 	// takes one off the network's record that the person deleted in the cloud's own
 	// console, where the cloud lets this device in no more
 	deleteRemoved(ctx context.Context, key string, withStore bool) error
+	// takes one off the list that only a removed device wrote down, and touches no
+	// cloud
+	forget(ctx context.Context, key string) error
 }
 
 type sidecarCloudMachinesViewState struct {
@@ -290,7 +300,7 @@ func (self *SidecarCloudMachinesViewController) CloseMachine() {
 
 // Whether a refusal goes away once this device has a key of its own again.
 func sidecarCloudAsksSignIn(errorId string) bool {
-	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorAccessRemoved
+	return errorId == SidecarCloudErrorSignIn || errorId == SidecarCloudErrorAccessRemoved || errorId == SidecarCloudErrorOtherAccount
 }
 
 // How long a machine that is starting or stopping is left before it is read
@@ -325,7 +335,7 @@ func (self *SidecarCloudMachinesViewController) readMachine(asked bool, wait tim
 				return false
 			})
 		})
-		if err != nil {
+		if err != nil || machine.IsUnchecked {
 			return
 		}
 		if self.current().sizeIds == nil {
@@ -457,7 +467,7 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 			switch {
 			case err == nil:
 				state.noticeId = doneId
-				if actId == SidecarCloudMachineActDelete {
+				if actId == SidecarCloudMachineActDelete || actId == SidecarCloudMachineActForget {
 					state.machines = slices.DeleteFunc(slices.Clone(state.machines), func(machine *SidecarCloudMachine) bool { return machine.Key == key })
 					state.dropMachine()
 				}
@@ -472,7 +482,9 @@ func (self *SidecarCloudMachinesViewController) actThen(key string, actId string
 				state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, refusal.id, sidecarShownText(refusal.text)
 				state.needsSignIn = state.needsSignIn || sidecarCloudAsksSignIn(refusal.id)
 				if actId == SidecarCloudMachineActDelete {
-					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved
+					// of one that was never finished nobody but the person may know whether anything is there
+					state.deleteShutOut = refusal.id == SidecarCloudErrorAccessRemoved ||
+						refusal.id == SidecarCloudErrorSignIn && state.machine != nil && state.machine.IsUnfinished
 				}
 			default:
 				state.noticeId = SidecarCloudMachineNoticeCheck
@@ -657,6 +669,12 @@ func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore
 	if machine == nil || machine.Key != key || self.current().actId != "" {
 		return
 	}
+	if machine.IsUnchecked {
+		self.change(func(state *sidecarCloudMachinesViewState) {
+			state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorUnchecked, ""
+		})
+		return
+	}
 	if machine.HoldsStore && !withStore {
 		self.change(func(state *sidecarCloudMachinesViewState) {
 			state.noticeId, state.noticeErrorId, state.noticeText = SidecarCloudMachineNoticeRefused, SidecarCloudErrorHoldsStore, ""
@@ -665,6 +683,17 @@ func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore
 	}
 	self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
 		return remove(ctx, key, withStore)
+	})
+}
+
+// Takes a machine that only a removed device wrote down (IsUnchecked) off the
+// list, on every device, once the person confirmed that: it touches no cloud, and a
+// machine that still runs goes on costing money.
+func (self *SidecarCloudMachinesViewController) Forget(key string) {
+	self.do(func() {
+		if machine := self.current().machine; machine != nil && machine.Key == key && machine.IsUnchecked {
+			self.act(key, SidecarCloudMachineActForget, SidecarCloudMachineNoticeForgotten, func(ctx context.Context) error { return self.source.forget(ctx, key) })
+		}
 	})
 }
 
@@ -709,6 +738,9 @@ func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int
 	for _, machine := range state.machines {
 		if machine.IsUnfinished {
 			snapshot.UnfinishedCount += 1
+		}
+		if machine.IsUnchecked {
+			snapshot.UncheckedCount += 1
 		}
 	}
 	snapshot.SizeIds.addAll(state.sizeIds...)

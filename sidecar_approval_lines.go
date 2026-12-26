@@ -256,6 +256,11 @@ const (
 	SidecarApprovalFieldSetupSites       = "setup_sites"
 	SidecarApprovalFieldLaterSites       = "later_sites"
 	SidecarApprovalFieldImportRepository = "import_repository"
+	// A public name for a port of a computer: the whole name, the program that is on the port, and that people outside the
+	// network can reach it.
+	SidecarApprovalFieldPublicName  = "public_name"
+	SidecarApprovalFieldPortProgram = "port_program"
+	SidecarApprovalFieldStrangers   = "strangers"
 )
 
 // What a named choice is (SidecarApprovalNoteValue.Id where KindId is
@@ -391,6 +396,7 @@ const (
 	SidecarApprovalWordOtherTopic   = "other_topic"
 	SidecarApprovalWordReadByPerson = "read_by_person"
 	SidecarApprovalWordReadByTriage = "read_by_triage"
+	SidecarApprovalWordReadByOwn    = "read_by_own"
 	SidecarApprovalWordTextFile     = "text_file"
 	SidecarApprovalWordPicture      = "picture"
 	// What an enclave is for, an import's internet access beside SidecarApprovalWordInternetExits and SidecarApprovalWordInternetNone,

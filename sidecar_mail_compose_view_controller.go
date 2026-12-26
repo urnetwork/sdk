@@ -153,6 +153,11 @@ type SidecarMailSentDomain struct {
 	ReplyCode int `json:"reply_code"`
 	// it went where an active URnetwork edge could read it
 	Readable bool `json:"readable"`
+	// tls_refused: its mail server only couldn't be authenticated, so the person may
+	// allow the domain for some days (OpenMailAllowedViewController, ShowDomain), and
+	// then write to its recipients again: SendToAllowed. False where it is refused for
+	// another reason, which nobody may allow
+	CanAllow bool `json:"can_allow"`
 }
 
 type SidecarMailSentDomainList struct {
@@ -774,27 +779,41 @@ func (self *SidecarMailComposeViewController) CancelSend() {
 // stays in the Outbox as it is.
 func (self *SidecarMailComposeViewController) SendAgain() {
 	self.act(func() {
-		form := self.send.againForm()
-		if form == nil {
-			return
-		}
-		sent := self.send
-		// a message of its own: the core sends one key once
-		self.target = &sidecarMailComposeTarget{}
-		self.key = newSidecarMailSendKey()
-		self.send = nil
-		self.kind, self.about, self.leavesFiles = sent.kind, sent.about, sent.leavesFiles
-		self.again = true
-		self.textFull = false
-		self.attachErrorId, self.attachErrorName = "", ""
-		self.startNumber += 1
-		// all of it is the person's own words
-		self.begin = &sidecarMailForm{}
-		self.form = form
-		self.fillFrom()
-		self.askCheck(0)
-		self.askKeep()
+		self.writeAgain(self.send.againForm(), true)
 	})
+}
+
+// As SendAgain, to the recipients at domain, once the person allowed it
+// (SidecarMailSentDomain.CanAllow). None of them has the message, so it is no
+// second one. Sent before that it is refused the same way.
+func (self *SidecarMailComposeViewController) SendToAllowed(domain string) {
+	self.act(func() {
+		self.writeAgain(self.send.allowedForm(domain), false)
+	})
+}
+
+// Makes the screen the form of a message that went before, nil for nothing. With
+// maybeSent its recipients may have it already.
+func (self *SidecarMailComposeViewController) writeAgain(form *sidecarMailForm, maybeSent bool) {
+	if form == nil {
+		return
+	}
+	sent := self.send
+	// a message of its own: the core sends one key once
+	self.target = &sidecarMailComposeTarget{}
+	self.key = newSidecarMailSendKey()
+	self.send = nil
+	self.kind, self.about, self.leavesFiles = sent.kind, sent.about, sent.leavesFiles
+	self.again = maybeSent
+	self.textFull = false
+	self.attachErrorId, self.attachErrorName = "", ""
+	self.startNumber += 1
+	// all of it is the person's own words
+	self.begin = &sidecarMailForm{}
+	self.form = form
+	self.fillFrom()
+	self.askCheck(0)
+	self.askKeep()
 }
 
 // Queues an action, after which the screen is worked out once.
@@ -1366,6 +1385,7 @@ func (self *sidecarMailSend) sentOf(sender string) *SidecarMailSent {
 		domain := &SidecarMailSentDomain{
 			Domain: outcome.domain, Recipients: NewStringList(), Outcome: outcome.shown(sender), RetryAtMillis: outcome.retryAtMillis,
 			ReplyCode: outcome.replyCode, Readable: outcome.outcome == SidecarMailOutcomeSent && outcome.readable,
+			CanAllow: outcome.allowable,
 		}
 		for _, recipient := range recipients {
 			if sidecarMailAddressDomain(recipient) == strings.ToLower(outcome.domain) {

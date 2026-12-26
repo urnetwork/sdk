@@ -12,7 +12,8 @@ package sdk
 //   - The people of a change are named by the server's addresses, which the core holds
 //     to the config's, as for a change of a role (sidecar_team_role_change.go).
 //   - A device's admission or removal is signed on the approvals page, which shows its
-//     code and what follows from it.
+//     code and what follows from it. An enclave's admission is signed here: it is a
+//     machine, with no person beside it to read a code from.
 
 import (
 	"context"
@@ -79,7 +80,8 @@ func (self *sidecarTeamAccessProposal) notSignable(signs bool) string {
 	switch self.change {
 	case SidecarTeamChangeDeviceAdmit, SidecarTeamChangeDeviceRevoke:
 		return SidecarTeamChangeOnApprovals
-	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove, SidecarTeamChangeRecoveryCode:
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove, SidecarTeamChangeRecoveryCode,
+		SidecarTeamChangeEnclaveAdmit:
 		if self.digest == "" {
 			// an older daemon says what it does and not what a signature names
 			return SidecarViewUpdateRequired

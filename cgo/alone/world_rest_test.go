@@ -120,16 +120,31 @@ func (self *App) deleteAccount() {
 		}
 		return
 	}
-	deleted := &siteAnswer{}
-	if self.site("/auth/network-delete", self.siteSignIn(), struct{}{}, deleted); deleted.Error.Message != "" {
-		self.t.Fatalf("our site doesn't delete the account: %s", deleted.Error.Message)
+	if shown := self.urDeleteAccount(true); !strings.Contains(shown, "Your account is deleted.") || !strings.Contains(shown, "What this computer kept of the network is erased.") {
+		self.t.Fatalf("ur doesn't delete the account and all that it keeps: %s", shown)
 	}
-	if shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "erase"); !strings.Contains(shown, "nothing changed") {
-		self.t.Fatalf("ur erased on a no: %s", shown)
+}
+
+// ur account delete, up to the account's name, which the person types or doesn't: what it shows.
+func (self *App) urDeleteAccount(confirms bool) (shown string) {
+	self.t.Helper()
+	screen := self.Terminal("account", "delete")
+	for _, each := range self.personSigningIn() {
+		screen.Await(each.prompt)
+		screen.Enter(each.answer)
 	}
-	if shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "erase"); !strings.Contains(shown, "erased") {
-		self.t.Fatalf("ur erases nothing: %s", shown)
+	shown = screen.AwaitText("to confirm, or press Enter to keep the account: ")
+	name := ""
+	if confirms {
+		_, name, _ = strings.Cut(shown[strings.LastIndex(shown, "\n")+1:], "Type ")
 	}
+	screen.Enter(strings.TrimSpace(name))
+	screen.AwaitEnd()
+	end := screen.unread()
+	if !confirms && !strings.Contains(end, "nothing was deleted") {
+		self.t.Fatalf("ur account delete, and the person kept it: %s", end)
+	}
+	return shown + end
 }
 
 type sentFeedback struct {

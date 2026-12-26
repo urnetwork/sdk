@@ -202,6 +202,7 @@ func (self *SidecarAppHost) signOutAnsweredWithLock(signOut *sidecarAppSignOut, 
 	signOut.asked = false
 	if err == nil && result != nil && result.Ok {
 		signOut.record.Done = true
+		delete(self.told, instance)
 		if !signOut.record.Finished {
 			self.keepSignOutWithLock(signOut)
 		}
@@ -287,6 +288,9 @@ func (self *sidecarAppPhone) dropSignOut(instance string) error {
 }
 
 func (self *sidecarAppPhone) finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error) {
+	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
+		return false, err
+	}
 	if !self.keepsState(record.instance) {
 		return true, nil
 	}

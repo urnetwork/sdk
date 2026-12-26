@@ -125,3 +125,156 @@ func (self *App) Burn(label string, address string) {
 	page.Act("Burn", label)
 	page.Await("the end of the category", func(page Snapshot) bool { return page.Text("state") == "burned" })
 }
+
+// MAIL-RULE-1 with a model on this device: the person downloads one, reads which lists the rule would leave, says no and nothing
+// is left, then keeps one of two lists and says yes. The rule leaves the other alone, also after a restart, until it is off.
+func TestJourneyARuleLeavesTheListsNobodyOpens(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.startMail()
+		address := app.MakeAddress("dana")
+		app.AllowReceiving()
+		list := func(name string) string { return app.Name + "-rule-" + name }
+		for _, name := range []string{"offers", "news"} {
+			for _, day := range []string{"Monday", "Tuesday", "Wednesday", "Thursday"} {
+				message := &letter{From: name, To: address, Subject: "The " + name + " of " + day, Text: "Read more on our page.", List: list(name)}
+				app.world.deliver(t, message)
+				app.AwaitMail(message.Subject)
+			}
+		}
+		app.DownloadModel()
+		app.TurnOnRule("news", false)
+		if left := app.world.left(t, list("offers")) + app.world.left(t, list("news")); left != 0 {
+			t.Fatalf("%s left %d lists that its person only looked at", app.Name, left)
+		}
+		app.TurnOnRule("news", true)
+		app.world.awaitLeft(t, list("offers"), 1)
+		app.Restart()
+		app.AwaitOnline()
+		app.requireRule(true)
+		app.TurnOffRule()
+		app.requireRule(false)
+		if left := app.world.left(t, list("news")); left != 0 || app.world.left(t, list("offers")) != 1 {
+			t.Fatalf("%s left the list that its person keeps", app.Name)
+		}
+	})
+}
+
+// The smallest model that this device can run, downloaded from the page where models are picked (T4).
+func (self *App) DownloadModel() {
+	self.t.Helper()
+	if self.ur != nil {
+		name := ""
+		for _, line := range strings.Split(self.Ur("models", "--local"), "\n") {
+			if words := strings.Fields(line); name == "" && len(words) != 0 && strings.HasPrefix(words[0], "local-") {
+				name = words[0]
+			}
+		}
+		if name == "" {
+			self.t.Fatalf("ur offers no model for this device: %s", self.Ur("models", "--local"))
+		}
+		self.Ur("models", "pull", name)
+		return
+	}
+	picker := self.Open("ModelPicker", "choice", "", "", "", "")
+	defer picker.Close()
+	picker.Act("SetShowAll", true)
+	page := picker.Await("the models of this device, or why there are none", func(page Snapshot) bool {
+		return page.Text("read.state") == "content" && (page.Text("local_none_id") != "" ||
+			slices.ContainsFunc(page.List("rows"), func(row Snapshot) bool { return row.Bool("local") }))
+	})
+	key := ""
+	for _, row := range page.List("rows") {
+		if key == "" && row.Bool("local") && row.Text("on_device.state") != "" {
+			key = row.Text("key")
+		}
+	}
+	if key == "" {
+		self.t.Fatalf("%s offers no model for this device: %s", self.Name, page)
+	}
+	picker.Act("Download", key)
+	picker.Await("the model on this device", func(page Snapshot) bool {
+		row := page.Row("rows", "key", key)
+		return row != nil && row.Text("on_device.state") == "whole"
+	})
+}
+
+// The rule's page: which lists it would leave today, the one called keep taken out, and the person's yes or no.
+func (self *App) TurnOnRule(keep string, yes bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		answer := "n"
+		if yes {
+			answer = "y"
+		}
+		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, "mail", "rule", "on", "--keep="+keep+"@"+shopDomain)
+		if !yes && !strings.Contains(shown, "nothing changed") {
+			self.t.Fatalf("ur mail rule on, on a no: %s", shown)
+		}
+		return
+	}
+	page := self.Open("MailRules")
+	defer page.Close()
+	page.Await("a rule that can be on", func(page Snapshot) bool {
+		rule := page.Row("rules", "id", "unopened_lists")
+		return rule != nil && rule.Bool("can_turn_on")
+	})
+	page.Act("Preview", "unopened_lists")
+	shown := page.Await("the lists it would leave", func(page Snapshot) bool {
+		return page.Bool("preview.can_turn_on") && len(page.List("preview.rows")) == 2
+	})
+	for _, row := range shown.List("preview.rows") {
+		if strings.HasPrefix(row.Text("address"), keep+"@") {
+			page.Act("Leave", row.Text("key"), false)
+		}
+	}
+	shown = page.Await("one list to leave", func(page Snapshot) bool {
+		return page.Bool("preview.can_turn_on") && page.Number("preview.leave_count") == 1
+	})
+	if !yes {
+		page.Act("CancelPreview")
+		page.Await("the page as before", func(page Snapshot) bool { return page.at("preview") == nil })
+		return
+	}
+	page.Act("TurnOn", "unopened_lists", int64(shown.Number("preview.version")))
+	page.Await("the rule on", func(page Snapshot) bool {
+		rule := page.Row("rules", "id", "unopened_lists")
+		return rule != nil && rule.Bool("on") && !rule.Bool("working")
+	})
+}
+
+func (self *App) TurnOffRule() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y", optional: true}}, "mail", "rule", "off")
+		return
+	}
+	page := self.Open("MailRules")
+	defer page.Close()
+	page.Await("the rule on", func(page Snapshot) bool {
+		rule := page.Row("rules", "id", "unopened_lists")
+		return rule != nil && rule.Bool("can_turn_off")
+	})
+	page.Act("TurnOff", "unopened_lists")
+	page.Await("the rule off", func(page Snapshot) bool {
+		rule := page.Row("rules", "id", "unopened_lists")
+		return rule != nil && !rule.Bool("on") && !rule.Bool("working")
+	})
+}
+
+func (self *App) requireRule(on bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.Ur("mail", "rule"); strings.Contains(shown, ": on") != on {
+			self.t.Fatalf("ur mail rule: %s", shown)
+		}
+		return
+	}
+	page := self.Open("MailRules")
+	defer page.Close()
+	page.Await("the rule", func(page Snapshot) bool {
+		rule := page.Row("rules", "id", "unopened_lists")
+		return rule != nil && rule.Bool("on") == on
+	})
+}

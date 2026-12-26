@@ -17,6 +17,10 @@ type sidecarNetworkMailBackend interface {
 	// Turns mail on. over is the id of what another device left unfinished, where the person said to start again in its
 	// place, "" for nothing: SidecarMailErrorBegunElsewhere where there is something.
 	enableNetworkMail(ctx context.Context, over string) error
+	// Receives the network's mail on this device from now on, on Community, where the device that had it is gone: the
+	// person confirmed that its mail and addresses don't come along. SidecarMailErrorReceiveHere where the core finds
+	// another device that receives, or can't tell, or this device doesn't hold the network's storage.
+	receiveMailHere(ctx context.Context) error
 }
 
 type sidecarNetworkMail struct {
@@ -93,6 +97,21 @@ func (self *sidecarMailCoreBackend) enableNetworkMail(ctx context.Context, over 
 	return nil
 }
 
+// See sidecarNetworkMailBackend.
+func (self *sidecarMailCoreBackend) receiveMailHere(ctx context.Context) error {
+	if self.client == nil {
+		return sidecar.ErrMailUnbound
+	}
+	result, err := self.client.ChooseReceiverHere(ctx, sidecar.SidecarActConfirmed)
+	if err != nil {
+		return err
+	}
+	if result == nil || result.EnabledTime.UnixMilli() <= 0 {
+		return errSidecarMailReadEmpty
+	}
+	return nil
+}
+
 // Use the daemon's existing mail.status and mail.enable. A malformed or absent reply never confirms a change.
 func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context) (*sidecarNetworkMail, error) {
 	var status *struct {
@@ -122,10 +141,22 @@ func (self *sidecarMailRemoteBackend) networkMail(ctx context.Context) (*sidecar
 
 // See sidecarNetworkMailBackend.
 func (self *sidecarMailRemoteBackend) enableNetworkMail(ctx context.Context, over string) error {
-	params := &struct {
-		sidecarControlMailParams
-		Over string `json:"over,omitempty"`
-	}{sidecarControlMailParams: sidecarControlMailParams{Network: self.network()}, Over: over}
+	return self.enableMail(ctx, &sidecarControlMailEnableParams{Over: over})
+}
+
+// See sidecarNetworkMailBackend.
+func (self *sidecarMailRemoteBackend) receiveMailHere(ctx context.Context) error {
+	return self.enableMail(ctx, &sidecarControlMailEnableParams{ReceiveHere: true})
+}
+
+type sidecarControlMailEnableParams struct {
+	sidecarControlMailParams
+	Over        string `json:"over,omitempty"`
+	ReceiveHere bool   `json:"receive_here,omitempty"`
+}
+
+func (self *sidecarMailRemoteBackend) enableMail(ctx context.Context, params *sidecarControlMailEnableParams) error {
+	params.Network = self.network()
 	var result *struct {
 		EnabledTimeMillis int64 `json:"enabled_time_ms"`
 	}

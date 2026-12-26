@@ -281,12 +281,18 @@ type sidecarTeamState struct {
 	MembersMore bool                 `json:"members_more,omitempty"`
 	// The members the verified config holds that the server no longer lists: denials whose MemberRevoke no device has
 	// signed, so members still encrypt to their devices. Read only where the whole member list fit one page.
-	RemovalsOwed []*Id                     `json:"removals_owed,omitempty"`
-	Devices      []*sidecarTeamDevice      `json:"devices"`
-	AuthKeys     []*sidecarTeamAuthKey     `json:"auth_keys"`
-	OauthClients []*sidecarTeamOauthClient `json:"oauth_clients"`
+	RemovalsOwed []*Id `json:"removals_owed,omitempty"`
+	// How the team's admins stand, a SidecarTeamAdmins* value, empty for a team that can lose one of them.
+	AdminsStanding string                    `json:"admins_standing,omitempty"`
+	Devices        []*sidecarTeamDevice      `json:"devices"`
+	AuthKeys       []*sidecarTeamAuthKey     `json:"auth_keys"`
+	OauthClients   []*sidecarTeamOauthClient `json:"oauth_clients"`
 	// The team's IdPs as GET /network/team-settings reads them, or the IdP this session added where that is not read.
 	Idp *sidecarTeamIdp `json:"idp,omitempty"`
+	// The members whose access ended with an IdP that the team removed since, from the settings read alone;
+	// LateMembersMore says more follow.
+	LateMembers     []*sidecarTeamLateMember `json:"late_members,omitempty"`
+	LateMembersMore bool                     `json:"late_members_more,omitempty"`
 	// SCIM on or off as the settings read it, or as this session's last token call left it. Never its bearer.
 	Scim *sidecarTeamScim `json:"scim,omitempty"`
 	// The seats paid and used, the server's counts from the settings read; nil where that is not read, never 0.
@@ -317,6 +323,10 @@ type sidecarTeamMember struct {
 	Pending bool `json:"pending,omitempty"`
 	// The member joined while every paid seat was taken, and waits for one: nothing an admin's device admits.
 	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
+	// Their access was ended and can be given back (§7.10), and whether it is the IdP's end of the membership, which
+	// waits: nothing an admin's device admits either.
+	Suspended    bool `json:"suspended,omitempty"`
+	RemovalWaits bool `json:"removal_waits,omitempty"`
 	// §7.6: without SCIM, the member's access ends here unless the IdP signs it in again; 0 for none.
 	ReauthDeadlineMillis int64 `json:"reauth_deadline_millis,omitempty"`
 	// The person's own membership.
@@ -375,10 +385,12 @@ type sidecarTeamIdp struct {
 	SsoRequired *bool                   `json:"sso_required,omitempty"`
 	Providers   *[]*sidecarTeamProvider `json:"providers,omitempty"`
 	More        bool                    `json:"more,omitempty"`
-	IdpId       *Id                     `json:"idp_id"`
-	Issuer      string                  `json:"issuer"`
-	ClientId    string                  `json:"client_id"`
-	ClientAuth  string                  `json:"client_auth"`
+	// for how many days a sign-in through an IdP gives access, 0 from a server that doesn't say
+	AccessDays int64  `json:"access_days,omitempty"`
+	IdpId      *Id    `json:"idp_id"`
+	Issuer     string `json:"issuer"`
+	ClientId   string `json:"client_id"`
+	ClientAuth string `json:"client_auth"`
 }
 
 // One of the team's IdPs, its public fields alone.
@@ -387,6 +399,16 @@ type sidecarTeamProvider struct {
 	Issuer     string `json:"issuer"`
 	ClientId   string `json:"client_id"`
 	ClientAuth string `json:"client_auth"`
+	// the one the team's sign-ins go to
+	Used bool `json:"used,omitempty"`
+}
+
+// A member whose access ended with an IdP that the team removed since.
+type sidecarTeamLateMember struct {
+	MemberId  *Id    `json:"member_id"`
+	Email     string `json:"email,omitempty"`
+	Role      string `json:"role"`
+	EndMillis int64  `json:"end_millis"`
 }
 
 // SCIM as the settings read it, or as a token call left it.
@@ -1008,6 +1030,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		// the person may no longer be an Owner or Admin
 		withoutSettings := func(target *sidecarTeamState) {
 			target.Idp, target.Scim, target.Seats, target.MoreDomains = nil, nil, nil, false
+			target.LateMembers, target.LateMembersMore = nil, false
 			target.Domains = sidecarTeamDomainsOf(verified, nil)
 		}
 		stale := *state
@@ -1043,6 +1066,7 @@ func (self *SidecarTeam) readRoles(state *sidecarTeamState, members *sidecarTeam
 	signed, signedOk := self.core.signedMembers()
 	if members != nil {
 		state.MembersMore = members.More
+		state.AdminsStanding = members.AdminsStanding
 		serverMemberIds := []sidecarTeamId{}
 		var signedRole func(sidecarTeamId) (string, bool)
 		if signedOk {
@@ -1088,6 +1112,8 @@ func (self *SidecarTeam) get(ctx context.Context, route func(ctx context.Context
 type sidecarTeamMembersPage struct {
 	Members []*sidecarTeamServerMember `json:"members"`
 	More    bool                       `json:"more,omitempty"`
+	// A SidecarTeamAdmins* value on the first page, empty for a team that can lose an admin.
+	AdminsStanding string `json:"admins_standing,omitempty"`
 }
 
 // One member on the server's wire. The viewer is established locally.
@@ -1099,6 +1125,8 @@ type sidecarTeamServerMember struct {
 	// The member reaches nothing yet: no admin admitted it, or it waits for a seat.
 	Pending        bool       `json:"pending,omitempty"`
 	WaitingForSeat bool       `json:"waiting_for_seat,omitempty"`
+	Suspended      bool       `json:"suspended,omitempty"`
+	RemovalWaits   bool       `json:"removal_waits,omitempty"`
 	ReauthDeadline *time.Time `json:"reauth_deadline,omitempty"`
 }
 
@@ -1109,7 +1137,8 @@ func sidecarTeamMemberOf(member *sidecarTeamServerMember, memberId *Id, signedRo
 	}
 	bound := &sidecarTeamMember{
 		MemberId: member.MemberId, UserId: member.UserId, Role: member.Role,
-		Pending: member.Pending && !member.WaitingForSeat, WaitingForSeat: member.WaitingForSeat,
+		Pending: member.Pending && !member.WaitingForSeat && !member.Suspended, WaitingForSeat: member.WaitingForSeat,
+		Suspended: member.Suspended, RemovalWaits: member.RemovalWaits,
 		Me: memberId != nil && member.MemberId.Cmp(memberId) == 0,
 	}
 	if member.Email != nil {

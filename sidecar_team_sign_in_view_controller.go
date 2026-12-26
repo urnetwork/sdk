@@ -4,7 +4,8 @@ package sdk
 
 // sidecar_team_sign_in_view_controller.go -- a Team's identity provider and its
 // directory sync (DESIGN-UI.md's TM8): what is connected, and for an Owner
-// connecting a provider, a new sync token and turning the sync off.
+// connecting a provider, a new sync token and turning the sync off. What is
+// changed of a connected provider is in sidecar_team_sign_in_changes.go.
 //
 //   - What could not be read is not known, which is never told as off or as not
 //     connected.
@@ -63,6 +64,10 @@ type SidecarTeamProviderRow struct {
 	ClientId string `json:"client_id"`
 	// a SidecarTeamAuth* value
 	AuthId string `json:"auth_id"`
+	// the one that the Team's sign-ins go to, for a Team with several
+	Used bool `json:"used"`
+	// it has a client secret, which an Owner can renew
+	CanRenew bool `json:"can_renew"`
 }
 
 type SidecarTeamProviderRowList struct {
@@ -118,6 +123,20 @@ type SidecarTeamSignInSnapshot struct {
 	// whether the Team's people must sign in through it, where that is known
 	RequiredKnown bool `json:"required_known"`
 	Required      bool `json:"required"`
+	// for how many days a sign-in through the provider gives access, 0 where that
+	// is not known; and whether the page says that somebody turned off at the
+	// provider can keep access as long: with a provider and without the directory
+	// sync, which ends their access at once
+	AccessDays int64 `json:"access_days"`
+	TellsDays  bool  `json:"tells_days"`
+
+	// the people whose access ended with a provider that the Team removed since,
+	// the longest first, whether there are more than these, and why the person
+	// can't let anybody in. A page says that nobody is outside only where this is
+	// empty and the read is there
+	Late         *SidecarTeamLatePersonList `json:"late"`
+	HasMoreLate  bool                       `json:"has_more_late"`
+	LateReasonId string                     `json:"late_reason_id"`
 
 	// the directory sync, where that is known
 	SyncKnown bool   `json:"sync_known"`
@@ -129,8 +148,9 @@ type SidecarTeamSignInSnapshot struct {
 	// why the provider's groups are not mapped to roles
 	GroupsReasonId string `json:"groups_reason_id"`
 
-	Form *SidecarTeamProviderForm `json:"form"`
-	Sync *SidecarTeamSyncChange   `json:"sync"`
+	Form   *SidecarTeamProviderForm `json:"form"`
+	Sync   *SidecarTeamSyncChange   `json:"sync"`
+	Change *SidecarTeamSignInChange `json:"change"`
 }
 
 // The Team's sign-in in the facts.
@@ -140,6 +160,9 @@ type sidecarTeamSignInFacts struct {
 	more          bool
 	requiredKnown bool
 	required      bool
+	accessDays    int64
+	late          []SidecarTeamLatePerson
+	moreLate      bool
 	syncKnown     bool
 	syncOn        bool
 	syncUrl       string
@@ -158,6 +181,7 @@ type sidecarTeamProviderAsked struct {
 // The Sign-in controller's source.
 type sidecarTeamSignInSource interface {
 	sidecarTeamSource
+	sidecarTeamSignInChanger
 	connectProvider(ctx context.Context, asked *sidecarTeamProviderAsked) error
 	// A new sync token, given once, and the address to use it at.
 	newSyncToken(ctx context.Context) (token *sidecarTeamSecret, syncUrl string, err error)
@@ -190,6 +214,10 @@ type sidecarTeamSignInState struct {
 	facts *sidecarTeamFacts
 	form  *sidecarTeamProviderForm
 	sync  *sidecarTeamSyncChange
+
+	change *sidecarTeamSignInChange
+	// the people outside who are chosen, by member id
+	chosen map[string]bool
 }
 
 // The controller. Safe for concurrent use.
@@ -226,6 +254,9 @@ func newSidecarTeamSignInViewController(ctx context.Context, source sidecarTeamS
 			if state.sync != nil && state.sync.token != nil {
 				state.sync.token.clear()
 				state.sync = nil
+			}
+			if state.change != nil && state.change.step != SidecarTeamStepSending {
+				state.change = state.change.withoutSecret()
 			}
 		},
 	})
@@ -270,6 +301,10 @@ func (self *SidecarTeamSignInViewController) factsMoved(facts *sidecarTeamFacts)
 		}
 		if sync := state.sync; sync != nil && sync.step == SidecarTeamStepConfirm && (!sees || sync.target != facts.target()) {
 			state.sync = nil
+		}
+		if change := state.change; change != nil && change.open() && (change.target != facts.target() || !facts.standing.sees(change.needs())) {
+			change.withoutSecret()
+			state.change = nil
 		}
 	})
 }
@@ -526,6 +561,8 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		Providers:      &SidecarTeamProviderRowList{},
 		ChangeReasonId: state.notChangeable(),
 		GroupsReasonId: SidecarViewNotBuilt,
+		Late:           sidecarTeamLatePersonListOf(state.latePeople()),
+		LateReasonId:   state.notReadmittable(),
 	}
 	if state.facts != nil && state.facts.refused == nil && state.facts.standing.sees(sidecarTeamActReadSettings) {
 		facts := &state.facts.signInFacts
@@ -536,6 +573,9 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		snapshot.HasMore = facts.more
 		snapshot.RequiredKnown, snapshot.Required = facts.requiredKnown, facts.required
 		snapshot.SyncKnown, snapshot.SyncOn, snapshot.SyncUrl = facts.syncKnown, facts.syncOn, facts.syncUrl
+		snapshot.HasMoreLate = facts.moreLate
+		snapshot.AccessDays = facts.accessDays
+		snapshot.TellsDays = 0 < facts.accessDays && 0 < len(facts.providers) && facts.syncKnown && !facts.syncOn
 	}
 	if form := state.form; form != nil {
 		snapshot.Form = &SidecarTeamProviderForm{
@@ -555,6 +595,9 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 	if sync := state.sync; sync != nil {
 		snapshot.Sync = &SidecarTeamSyncChange{Id: sync.id, ActId: sync.act, StateId: sync.step, EndsToken: sync.endsToken, Secret: sync.token.text(), Url: sync.url}
 		snapshot.Sync.ErrorId, snapshot.Sync.ErrorMessage = sync.err.snapshot()
+	}
+	if change := state.change; change != nil {
+		snapshot.Change = change.snapshot(self.settings, state.notChangeableBy(change.act))
 	}
 	return snapshot
 }

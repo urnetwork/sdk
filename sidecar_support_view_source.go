@@ -13,8 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -262,6 +260,7 @@ func (self *sidecarSupportCoreSource) service(ctx context.Context) (sidecarSuppo
 		open:     state.Open,
 		reasonId: string(state.Reason),
 		reached:  state.Reached,
+		unasked:  state.Unasked,
 		offline:  self.owner.GetState() == sidecarRemoteStateOffline,
 	}
 	if remote != nil {
@@ -377,36 +376,6 @@ func (self *sidecarSupportCoreSource) openNotice(ctx context.Context, shown *Sid
 // See sidecarSupportViewSource.
 func (self *sidecarSupportCoreSource) ackNotice(ctx context.Context, shown *SidecarDisclosureText) error {
 	return sidecarSupportReadError(self.owner.AckDisclosureShown(shown.Id, shown.TextVersion, shown.TextRevision, shown.Locale))
-}
-
-// A message with these files, each checked as it is added.
-func (self *sidecarSupportCoreSource) messageWith(root string, files []SidecarSupportFile) (*SidecarSupportMessage, error) {
-	message := self.support.NewMessage()
-	if len(files) == 0 {
-		return message, nil
-	}
-	if err := message.SetFileRoot(root); err != nil {
-		return nil, err
-	}
-	for _, file := range files {
-		if err := message.AddFile(file.Name, file.Path); err != nil {
-			return nil, sidecarSupportReadError(err)
-		}
-	}
-	return message, nil
-}
-
-// See sidecarSupportViewSource.
-func (self *sidecarSupportCoreSource) checkFile(ctx context.Context, root string, files []SidecarSupportFile, file SidecarSupportFile) (int64, error) {
-	if _, err := self.messageWith(root, append(slices.Clone(files), file)); err != nil {
-		return 0, err
-	}
-	place, _ := sidecarSupportFilePlace(root, file.Path)
-	info, err := os.Lstat(filepath.Join(root, place))
-	if err != nil {
-		return 0, err
-	}
-	return info.Size(), nil
 }
 
 // See sidecarSupportViewSource.

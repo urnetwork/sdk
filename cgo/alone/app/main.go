@@ -40,12 +40,14 @@ type Config struct {
 	PlatformUrl string `json:"platform_url"`
 	// the app's beta build (beta.go)
 	Testing bool `json:"testing"`
+	// started by the phone's system and not by the person, so nothing of it shows
+	Behind bool `json:"behind"`
 }
 
 type Request struct {
 	Id int64  `json:"id"`
 	Op string `json:"op"`
-	// what the call is on: sidecar, calendar, api, app (the app host or the daemon), shell, or a view's number
+	// what the call is on: sidecar, book, api, app (the app host or the daemon), shell, or a view's number
 	On   string            `json:"on"`
 	View int64             `json:"view"`
 	Name string            `json:"name"`
@@ -92,6 +94,9 @@ type app struct {
 	asks       map[int64]chan bool
 	lastAskId  int64
 	ended      teamEnd
+	// the account's plan (buy.go), and the device that it was opened on
+	balance   *sdk.SubscriptionBalanceViewController
+	balanceOf sdk.Device
 }
 
 func main() {
@@ -274,6 +279,14 @@ func (self *app) do(request *Request) (any, error) {
 		return self.deleteApiKey(request.Args)
 	case "beta":
 		return self.beta(request.Name)
+	case "buy_pro":
+		return self.buyPro()
+	case "report_purchase":
+		return self.reportPurchase(request.Args)
+	case "plan":
+		return self.shownPlan(request)
+	case "manage_plan":
+		return self.managePlan()
 	case "leave":
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)
@@ -326,11 +339,11 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 				return reflect.ValueOf(handle), nil
 			}
 		}
-	case "sidecar", "calendar":
+	case "sidecar", "book":
 		if running != nil {
 			if owner := running.sidecar(); owner != nil {
-				if request.On == "calendar" {
-					return reflect.ValueOf(owner.Calendar()), nil
+				if request.On == "book" {
+					return self.book(owner)
 				}
 				return reflect.ValueOf(owner), nil
 			}
@@ -343,6 +356,17 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 
 // Opens the controller Open<Name>ViewController of request.On, or of the first that has it, and starts it as a screen does.
 func (self *app) openView(request *Request) (any, error) {
+	if request.Name == "NetworkMenu" {
+		menu, err := self.openMenu()
+		if err != nil {
+			return nil, err
+		}
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.lastViewId += 1
+		self.views[self.lastViewId] = reflect.ValueOf(menu)
+		return self.lastViewId, nil
+	}
 	places := []string{"sidecar", "app", "api"}
 	if request.On != "" {
 		places = []string{request.On}
@@ -375,6 +399,18 @@ func (self *app) openView(request *Request) (any, error) {
 			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp
 			plan.SetBuild(self.start.distribution, self.start.testChannel)
 			plan.SetGuest(sdk.SidecarComputeGuestNo)
+		}
+		if plans, ok := out[0].Interface().(*sdk.SidecarComputePlansViewController); ok {
+			// android PlansViewModel.kt, apple ComputePlansController.swift, windows and linux Plans.cpp
+			plans.SetBuild(self.start.distribution, self.start.testChannel)
+			plans.SetGuest(sdk.SidecarComputeGuestNo)
+			if err := self.keepPlans(plans); err != nil {
+				return nil, err
+			}
+		}
+		if compute, ok := out[0].Interface().(*sdk.SidecarComputeViewController); ok {
+			// android BalanceViewModel.kt, apple ComputeBalanceController.swift, windows BalanceScreen.cpp, linux ComputeScreen.cpp
+			compute.SetBuild(self.start.distribution, self.start.testChannel)
 		}
 		if begin := out[0].MethodByName("Start"); begin.IsValid() && begin.Type().NumIn() == 0 {
 			begin.Call(nil)
