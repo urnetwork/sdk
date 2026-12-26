@@ -100,28 +100,36 @@ func (self *sidecarTeamCoreSource) holdSignIn() (release func()) {
 
 // See sidecarTeamLeaveSource. A membership that ended takes its sign-in with it,
 // so when the server refuses the one that left, the person left. No sign-in, and
-// one of another network or person, can't say: a sign-out is no leaving.
+// one of another network or person, can't say: a sign-out is no leaving. The
+// server is asked with that sign-in alone, and not through the Team's reads,
+// which need this device's place in the network: the leaving ends that as well.
 func (self *sidecarTeamCoreSource) stillIn(ctx context.Context, target sidecarTeamTarget) (bool, error) {
 	leaver := &teamDeletionConfirmation{NetworkId: target.networkId, NetworkName: target.networkName, MemberId: target.memberId}
 	unknown := &sidecarTeamError{code: SidecarTeamErrorUnknown}
-	if !leaver.matches(self.api.captureNetworkTarget().byJwt) {
+	session := self.api.captureTeamMemberSession()
+	if !leaver.matches(session.target.byJwt) {
 		return false, unknown
 	}
-	memberships, more, err := self.networks(ctx)
-	if err != nil {
-		if sidecarTeamErrorOf(err).code == SidecarTeamErrorSignedOut {
-			return false, nil
-		}
-		return false, err
+	ctx, cancel := context.WithTimeout(ctx, self.team.settings.CallTimeout)
+	defer cancel()
+	result := &teamReadNetworks{}
+	_, refusal := self.team.callCapturedRoute(ctx, session, nil, func(ctx context.Context, api *Api, session *apiTeamMemberSession) ([]byte, error) {
+		return api.teamNetworksFor(ctx, session)
+	}, result)
+	switch {
+	case refusal != nil && refusal.Code == sidecarTeamCodeSignedOut:
+		return false, nil
+	case refusal != nil || !result.whole():
+		return false, unknown
 	}
-	for _, membership := range memberships {
-		if membership.networkId == target.networkId {
+	for _, network := range result.Networks {
+		if network.NetworkId.String() == target.networkId {
 			return true, nil
 		}
 	}
-	if more || !leaver.matches(self.api.captureNetworkTarget().byJwt) {
-		// the Team may be among those that were not listed, or the list is
-		// somebody else's
+	if result.More || !self.api.networkTargetCurrent(session.target) {
+		// the Team may be among those that were not listed, or the sign-in was
+		// replaced meanwhile
 		return false, unknown
 	}
 	return false, nil

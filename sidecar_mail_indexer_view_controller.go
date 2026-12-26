@@ -355,6 +355,11 @@ type sidecarMailIndexerSettings struct {
 	// How often what shows is read again, since no source tells when an enclave
 	// changed: 60 s.
 	RefreshInterval time.Duration
+	// Whether an enclave of URnetwork's sellers is among the ways: the one switch of
+	// it for every app. Off, since none can be made yet: a device has no quote for one
+	// (enclaveRoomHost.QuoteIndexer in the core) and the server takes no such room
+	// (computeservice's enclave_authority.go). On once both do.
+	SellersOffered bool
 }
 
 func defaultSidecarMailIndexerSettings() *sidecarMailIndexerSettings {
@@ -362,6 +367,7 @@ func defaultSidecarMailIndexerSettings() *sidecarMailIndexerSettings {
 		View:            defaultSidecarViewSettings(),
 		MonthHourCount:  720,
 		RefreshInterval: 60 * time.Second,
+		SellersOffered:  false,
 	}
 }
 
@@ -377,9 +383,11 @@ type sidecarMailIndexerState struct {
 	// whether a store can be set up here
 	allowRead    sidecarRead
 	storeAllowed bool
-	storeRead    sidecarRead
-	store        *sidecarDeskStore
-	storeTask    sidecarMailTask
+	// whether a seller's enclave is one of the ways
+	sellersOffered bool
+	storeRead      sidecarRead
+	store          *sidecarDeskStore
+	storeTask      sidecarMailTask
 
 	machineRead sidecarRead
 	machines    []*sidecarDeskMachine
@@ -431,7 +439,7 @@ func newSidecarMailIndexerViewController(
 		settings: settings,
 	}
 	self.sidecarView = newSidecarView(ctx, settings.View, sidecarMailIndexerState{
-		indexer: SidecarMailIndexerLoading,
+		indexer: SidecarMailIndexerLoading, sellersOffered: settings.SellersOffered,
 	}, sidecarViewHooks[sidecarMailIndexerState]{
 		member: desk.source,
 		left: func(state *sidecarMailIndexerState) {
@@ -900,7 +908,7 @@ func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) 
 			ids = append(ids, SidecarMailIndexerComputer)
 		}
 		ids = append(ids, SidecarMailIndexerCloud)
-		if !community {
+		if !community && self.sellersOffered {
 			// no seller has a disk that outlives the enclave, which a store needs
 			ids = append(ids, SidecarMailIndexerSellers)
 		}

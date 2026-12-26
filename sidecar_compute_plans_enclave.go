@@ -33,7 +33,11 @@ const (
 
 	sidecarComputeEnclaveStopped = "stopped"
 	sidecarComputeEnclaveRunning = "running"
+	sidecarComputeEnclaveFailed  = "failed"
 )
+
+// The states of a start that is on its way or done.
+var sidecarComputeEnclaveStarted = []string{"requested", "creating", "attesting", "provisioned", "joining", sidecarComputeEnclaveRunning}
 
 // A machine the network's verified listing names. The region is what its holder
 // says and proves nothing.
@@ -148,15 +152,21 @@ func (self *sidecarComputeEnclave) running() bool {
 	return self.known() && self.state == sidecarComputeEnclaveRunning
 }
 
-// Whether it runs or is on its way there, by the core's own names of the states.
-// One that failed, was refused, stops or can't be read isn't.
-func (self *sidecarComputeEnclave) starting() bool {
-	switch self.state {
-	case "requested", "creating", "attesting", "provisioned", "joining", sidecarComputeEnclaveRunning:
-		return true
-	default:
-		return false
+// What the enclaves say of a start whose own answer was lost: nil when it is there,
+// that it failed, or that nobody knows. A state that can't be read is no start.
+func (self *sidecarComputeLaunchPlan) startedAmong(enclaves []sidecarComputeEnclave) error {
+	for _, enclave := range enclaves {
+		if enclave.enclaveId != self.terms.enclaveId || enclave.incarnation < self.terms.incarnation {
+			continue
+		}
+		switch {
+		case slices.Contains(sidecarComputeEnclaveStarted, enclave.state):
+			return nil
+		case enclave.state == sidecarComputeEnclaveFailed:
+			return &sidecarComputeActError{id: SidecarComputeErrorFailed}
+		}
 	}
+	return &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
 }
 
 // An enclave's month that is set aside.
