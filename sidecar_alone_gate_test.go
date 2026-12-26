@@ -648,7 +648,8 @@ func testAloneMail(phone *testAlonePhone) sidecarMailBackend {
 	return phone.local.GetMail().backend
 }
 
-// Does what a mail page does, once mail has the network's log to work on: right after the app's start it hasn't yet.
+// Does what a mail page does, once mail has the network's log to work on: right after the app's start it hasn't yet, and
+// looks again within half a minute of the phone's clock, which moves on here with each try.
 func testAloneMailDo(phone *testAlonePhone, do func(mail sidecarMailBackend) error) error {
 	phone.t.Helper()
 	mail := testAloneMail(phone)
@@ -656,6 +657,7 @@ func testAloneMailDo(phone *testAlonePhone, do func(mail sidecarMailBackend) err
 		if err := do(mail); !errors.Is(err, sidecar.ErrMailUnbound) || time.Now().After(end) {
 			return err
 		}
+		phone.clock.pass(time.Second)
 	}
 }
 
@@ -676,6 +678,7 @@ func (self *testAlonePhone) turnMailOn() {
 		if last = result.Code + " " + result.Message; result.Code != sidecarMailCodeUnavailable || time.Now().After(end) {
 			self.t.Fatalf("mail turned on: %s, asked %v", last, self.unknown)
 		}
+		self.clock.pass(time.Second)
 	}
 }
 
