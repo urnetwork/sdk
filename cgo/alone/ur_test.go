@@ -10,7 +10,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -347,6 +346,14 @@ func (self *App) siteClient() *http.Client {
 // One call of our site's own, with the person's sign-in there.
 func (self *App) site(path string, credential string, args any, result any) {
 	self.t.Helper()
+	if status, answer := self.siteAnswer(path, credential, args, result); status != http.StatusOK {
+		self.t.Fatalf("%s: %d: %s", path, status, answer)
+	}
+}
+
+// As site, for a call that our site may refuse.
+func (self *App) siteAnswer(path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
 	site := self.siteClient()
 	defer site.CloseIdleConnections()
 	body, err := json.Marshal(args)
@@ -367,9 +374,13 @@ func (self *App) site(path string, credential string, args any, result any) {
 	}
 	defer response.Body.Close()
 	answer, err := io.ReadAll(response.Body)
-	if err := errors.Join(err, json.Unmarshal(answer, result)); err != nil || response.StatusCode != http.StatusOK {
+	if err == nil && response.StatusCode == http.StatusOK {
+		err = json.Unmarshal(answer, result)
+	}
+	if err != nil {
 		self.t.Fatalf("%s: %s: %s (%v)", path, response.Status, answer, err)
 	}
+	return response.StatusCode, string(answer)
 }
 
 var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nApprove only if the page shows this code:\n\n  (\S+)\n`)
