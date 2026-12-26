@@ -654,6 +654,7 @@ func jsDeviceRemote(device *sdk.DeviceRemote) js.Value {
 	m["setAutomaticOptimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		if 0 < len(args) && args[0].Type() == js.TypeBoolean {
 			device.SetAutomaticOptimize(args[0].Bool())
+			device.Sync()
 		}
 		return js.Null()
 	})
