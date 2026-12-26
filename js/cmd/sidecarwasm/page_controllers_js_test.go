@@ -74,6 +74,7 @@ type testPageControllers struct {
 	isAdmitted, isEnrolled, isDeleted bool
 	opened                            []*testPageController
 	posted                            []string
+	framedOwners                      int
 }
 
 func newTestPageControllers(t *testing.T) *testPageControllers {
@@ -119,14 +120,20 @@ func newTestPageControllers(t *testing.T) *testPageControllers {
 	early.beforeAdmission = true
 	last := counter
 	last.afterDeletion = true
-	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last}
+	sheet := counter
+	sheet.frameOnly, sheet.actions = true, nil
+	openers := map[string]*pageControllerOpener{"counter": &counter, "early": &early, "last": &last, "sheet": &sheet}
 	self.pageControllers = newPageControllers(t.Context(), openers, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isAdmitted
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isEnrolled
 	}, func(ctx context.Context) (pageRunIdentity, bool) {
 		return self.identity, self.isDeleted
-	}, func(ctx context.Context) *sdk.Sidecar {
+	}, func(ctx context.Context, framed bool) *sdk.Sidecar {
+		if framed {
+			self.framedOwners += 1
+			return sdk.NewSidecarOfPageFrame(ctx, nil)
+		}
 		return sdk.NewSidecarOfPage(ctx, nil)
 	}, func(change []byte) { self.posted = append(self.posted, string(change)) })
 	t.Cleanup(self.pageControllers.Close)
@@ -693,5 +700,38 @@ func TestPageControllersHarnessThread(t *testing.T) {
 			t.Fatalf("the harness was asked %q", harnesses.said())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A controller of the frame's own sheet opens by the frame's operation alone, from a Sidecar of its own, and has no
+// action of the page's. It ends with the admission, as every other.
+func TestPageControllersOfTheFramesOwnSheet(t *testing.T) {
+	controllers := newTestPageControllers(t)
+	if _, code := controllers.ask(t, `"op":"view_open","controller":"sheet","args":{"name":"n"}`); code != "invalid" {
+		t.Fatalf("the page opened it: %q", code)
+	}
+	for _, name := range []string{"counter", "early", "last"} {
+		if _, code := controllers.ask(t, `"op":"view_frame_open","controller":"`+name+`","args":{"name":"n"}`); code != "invalid" {
+			t.Fatalf("the frame opened the page's %s: %q", name, code)
+		}
+	}
+	controllers.ask(t, `"op":"view_open","controller":"counter","args":{"name":"n"}`)
+	view, code := controllers.ask(t, `"op":"view_frame_open","controller":"sheet","args":{"name":"n"}`)
+	if code != "" || controllers.framedOwners != 1 {
+		t.Fatalf("the frame's open: %q, %d owners", code, controllers.framedOwners)
+	}
+	id := view["id"].(string)
+	if _, code := controllers.ask(t, `"op":"view_act","view":"`+id+`","controller":"sheet","action":"tell","args":{"times":2}`); code != "invalid" {
+		t.Errorf("the page's act: %q", code)
+	}
+	if view, code := controllers.ask(t, `"op":"view_frame","view":"`+id+`","controller":"sheet","action":"tell","args":{"times":2}`); code != "" || view["value"] == nil {
+		t.Errorf("the frame's act: %q %v", code, view)
+	}
+	controllers.isAdmitted = false
+	if _, code := controllers.ask(t, `"op":"view_read","view":"`+id+`"`); code != "unavailable" {
+		t.Errorf("read once the browser is let in no more: %q", code)
+	}
+	if calls := controllers.opened[len(controllers.opened)-1].calls; !slices.Contains(calls, "close") {
+		t.Errorf("it stayed open: %v", calls)
 	}
 }

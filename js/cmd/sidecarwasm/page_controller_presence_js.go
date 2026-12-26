@@ -10,6 +10,9 @@ package main
 // Worker says {presence_step: {session_id, done}} once the act needs it no more. A
 // step that asks for what every agent will follow says which save it is, for the page
 // to tell the person beside the browser's prompt. No view action carries a proof.
+// An act of the frame's own sheet says so (frame): the frame then runs the ceremony
+// itself, beside what the sheet says, and the page hears of it only where the browser
+// can't ask there (sidecar owner decision 1437).
 
 import (
 	"context"
@@ -29,6 +32,8 @@ type pageControllerApprovals interface {
 type pageControllerPresence struct {
 	approvals func() (pageControllerApprovals, error)
 	post      func(change []byte)
+	// the acts are the frame's own sheet's
+	framed bool
 }
 
 type pageControllerPresenceChange struct {
@@ -54,6 +59,7 @@ type pageControllerPresenceStep struct {
 	Save string `json:"save,omitempty"`
 	// the provider that is accepted with the save, untrusted
 	Subject string `json:"subject,omitempty"`
+	Frame   bool   `json:"frame,omitempty"`
 }
 
 // As much of a provider's name as the frame takes.
@@ -95,6 +101,7 @@ func (self *pageControllerPresence) Check(ctx context.Context, save string, acce
 }
 
 func (self *pageControllerPresence) postStep(step *pageControllerPresenceStep) {
+	step.Frame = self.framed
 	if encoded, err := json.Marshal(&pageControllerPresenceChange{PresenceStep: step}); err == nil {
 		self.post(encoded)
 	}
