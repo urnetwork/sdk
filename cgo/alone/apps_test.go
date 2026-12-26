@@ -140,7 +140,7 @@ func (self *App) start() {
 		self.t.Fatal(err)
 	}
 	defer log.Close()
-	command := exec.Command(self.program)
+	command := exec.Command(self.program, strings.Fields(os.Getenv(appFlagsEnv))...)
 	command.Env = append(self.environment(), "URNETWORK_ALONE_APP="+string(config))
 	command.Dir, command.Stderr = self.directory, log
 	stdin, err := command.StdinPipe()

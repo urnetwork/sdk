@@ -32,19 +32,28 @@ type start struct {
 	localDevice bool
 	// the app asks the system for the person's unlock itself
 	personUnlock bool
+	// the app keeps the account's own sign-in for the session only, and after a restart has its client's alone
+	sessionOnly bool
+	// the app seals its sign-in under a key in its key store
+	sealed bool
+	wallet string
+	// the space's values with Google's sign-in
+	google bool
 }
 
 var starts = map[string]*start{
 	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
-	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true},
+	// and ui/login/NetworkServerSelector.kt: the space of a server that the person names
+	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, wallet: "solana", google: true},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
-	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar"},
+	// and ViewModels/DeviceManager.swift: prepare and applyNetworkSpace
+	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle"},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true},
-	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon
-	"windows": {adminRefused: true},
-	// linux app/src/SdkHost.cpp: OpenDaemon
-	"linux": {adminRefused: true},
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle"},
+	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
+	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true},
+	// linux app/src/SdkHost.cpp: OpenDaemon, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
+	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle"},
 }
 
 // The Sidecar as the app holds it.
@@ -63,8 +72,18 @@ func (self *app) open() error {
 		return err
 	}
 	manager := sdk.NewNetworkSpaceManager(files)
+	if self.start.sealed {
+		vault, err := newVault(filepath.Join(self.config.Directory, "keys"))
+		if err != nil {
+			return err
+		}
+		manager = sdk.NewNetworkSpaceManagerWithLocalStateSealer(files, true, &sealer{vault: vault})
+	}
 	key := sdk.NewNetworkSpaceKey(self.config.HostName, "main")
-	space := manager.UpdateNetworkSpaceValues(key, &sdk.NetworkSpaceValues{ApiUrl: self.config.ApiUrl, PlatformUrl: self.config.PlatformUrl})
+	// what the app's own server picker writes for a server that isn't ours
+	space := manager.UpdateNetworkSpaceValues(key, &sdk.NetworkSpaceValues{NetExposeServerIps: true, NetExposeServerHostNames: true,
+		LinkHostName: self.config.HostName, SessionOnlyNetworkCredential: self.start.sessionOnly, Wallet: self.start.wallet,
+		SsoGoogle: self.start.google, ApiUrl: self.config.ApiUrl, PlatformUrl: self.config.PlatformUrl})
 	if space == nil {
 		return errors.New("no network space")
 	}
@@ -73,10 +92,13 @@ func (self *app) open() error {
 	self.space = space
 	self.stateLock.Unlock()
 	local := space.GetAsyncLocalState().GetLocalState()
-	if local.GetByJwt() == "" || local.GetByClientJwt() == "" {
+	if local.GetByClientJwt() == "" {
 		return nil
 	}
-	space.GetApi().SetByJwt(local.GetByJwt())
+	if self.start.sessionOnly {
+		// a phone's comes back with its device
+		space.RestoreApiAuthorization()
+	}
 	return self.signedIn()
 }
 
