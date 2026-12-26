@@ -334,17 +334,11 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 // UrAsPerson, for a command that may refuse.
 func (self *App) UrTryAsPerson(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	return self.ur.enter(self.t.Context(), append([]typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}},
-		more...), args...)
+	return self.ur.enter(self.t.Context(), append(self.personSigningIn(), more...), args...)
 }
 
 // Reaches our server as a browser or a program of the person's does.
 func (self *App) siteClient() *http.Client {
-	self.t.Helper()
-	self.siteCall(http.MethodPost, path, credential, args, result)
-}
-
-func (self *App) siteCall(method string, path string, credential string, args any, result any) {
 	self.t.Helper()
 	pem, err := os.ReadFile(self.world.CaFile)
 	if err != nil {
@@ -360,13 +354,23 @@ func (self *App) siteCall(method string, path string, credential string, args an
 // One call of our site's own, with the person's sign-in there.
 func (self *App) site(path string, credential string, args any, result any) {
 	self.t.Helper()
-	if status, answer := self.siteAnswer(path, credential, args, result); status != http.StatusOK {
+	self.siteCall(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteCall(method string, path string, credential string, args any, result any) {
+	self.t.Helper()
+	if status, answer := self.siteAnswerTo(method, path, credential, args, result); status != http.StatusOK {
 		self.t.Fatalf("%s: %d: %s", path, status, answer)
 	}
 }
 
 // As site, for a call that our site may refuse.
 func (self *App) siteAnswer(path string, credential string, args any, result any) (status int, said string) {
+	self.t.Helper()
+	return self.siteAnswerTo(http.MethodPost, path, credential, args, result)
+}
+
+func (self *App) siteAnswerTo(method string, path string, credential string, args any, result any) (status int, said string) {
 	self.t.Helper()
 	site := self.siteClient()
 	defer site.CloseIdleConnections()
