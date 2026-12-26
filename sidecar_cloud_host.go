@@ -96,3 +96,8 @@ func (self *sidecarCloudAppHost) openCloudSignIn(ctx context.Context, start *sid
 	}
 	return answer, nil
 }
+
+// An app asks the person before it calls, so no refusal of the engine's is about that.
+func sidecarCloudKeyReason(err error) string {
+	return ""
+}

@@ -203,3 +203,9 @@ func cloneId(id *Id) *Id {
 	cloned := *id
 	return &cloned
 }
+
+// Why the person's yes to an act in their cloud is missing: SidecarSaveNoKey or SidecarSaveNotConfirmed, "" where it isn't
+// what stopped it. The core asks for it here (sidecar's cloud_confirm.go).
+func sidecarCloudKeyReason(err error) string {
+	return sidecarSaveKeyReason(err)
+}

@@ -1040,6 +1040,10 @@ func (self *sidecarCloudSetupViewState) told(machine *SidecarCloudMachine) {
 	if machine.Key == "" {
 		if machine.StateId == SidecarCloudMachineFailed {
 			self.refused(&sidecarCloudRefusal{id: machine.ErrorId, text: machine.ErrorText})
+			if self.stepId == SidecarCloudSetupMaking {
+				// it was shown while the person was asked for it
+				self.machine, self.signsInFirst, self.stepId = nil, false, SidecarCloudSetupPlace
+			}
 		}
 		return
 	}
