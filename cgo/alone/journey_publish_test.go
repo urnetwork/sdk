@@ -77,6 +77,48 @@ func TestJourneySignsPeopleInToAName(t *testing.T) {
 	})
 }
 
+// A name for whoever has the link: the address alone lets nobody in, the link does, a new link ends the one before with whoever
+// came by it, and with the name's end none is worth anything.
+func TestJourneyGivesALinkToAName(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Pro)
+		app.SetUp()
+		app.AddApprovalKey()
+		computer := app.computerOfTheirs()
+		friend, stranger := app.Beside(app.colleague()), app.Beside(app.colleague())
+		getsIn := func(visitor *App, address string) bool {
+			seen := visitor.visit(address, "none")
+			if seen.Status == 302 || seen.Status == 303 {
+				seen = visitor.visit("https://"+strings.Split(address, "/")[2]+"/", "none")
+			}
+			return seen.Status == 200 && strings.Contains(seen.Body, "the person's page")
+		}
+
+		address, link := app.PublishByLink(computer, computer.StartServer(), "garden")
+		if !strings.HasPrefix(link, address+"/.well-known/ur/link?t=") {
+			t.Fatalf("%s's link isn't one of %s", app.Name, address)
+		}
+		if getsIn(stranger, address) {
+			t.Fatalf("a stranger gets in to %s without the link", address)
+		}
+		if !getsIn(friend, link) {
+			t.Fatalf("%s's link lets nobody in", app.Name)
+		}
+
+		next := app.NewNameLink(computer, address, link)
+		if getsIn(friend, address) || getsIn(stranger, link) {
+			t.Fatalf("%s's old link is worth something after a new one", app.Name)
+		}
+		if !getsIn(friend, next) {
+			t.Fatalf("%s's new link lets nobody in", app.Name)
+		}
+
+		app.StopName(computer, address)
+		app.Until("closing the name", func() bool { return !getsIn(friend, next) && !getsIn(friend, address) })
+	})
+}
+
 // The person sees in their app which site they signed in to with URnetwork, and has it forgotten.
 func TestJourneyLeavesASite(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {

@@ -6,6 +6,7 @@ package alone
 // the people who come to it: in a browser of theirs, over our edge, with a sign-in at our issuer where the name asks for one.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -16,7 +17,10 @@ import (
 
 const nameHour = 60 * 60 * 1000
 
-var urPublishedPattern = regexp.MustCompile(`(?m)^published  (\S+)$`)
+var (
+	urPublishedPattern = regexp.MustCompile(`(?m)^published  (\S+)$`)
+	urNameLinkPattern  = regexp.MustCompile(`(?m)^link       (\S+)$`)
+)
 
 // The computer that the person publishes from: this one, or for a phone and a browser a computer of theirs.
 func (self *App) computerOfTheirs() *App {
@@ -94,6 +98,66 @@ func (self *App) askForName(names *View, port int, name string, audience string)
 		return page.at("form") == nil && row != nil && row.Text("state_id") == "asking"
 	})
 	return host
+}
+
+// Gives port of computer a name for whoever has its link, and says yes to it. The address alone opens nothing.
+func (self *App) PublishByLink(computer *App, port int, name string) (address string, link string) {
+	self.t.Helper()
+	if self.ur != nil {
+		shown := self.UrAnswering([]typed{self.unlocking(true)}, "bridge", "public-tls", name+":127.0.0.1:"+strconv.Itoa(port), "--audience=link", "--expires=1h")
+		published, given := urPublishedPattern.FindStringSubmatch(shown), urNameLinkPattern.FindStringSubmatch(shown)
+		if published == nil || given == nil {
+			self.t.Fatalf("ur gives the port no name with a link: %s", shown)
+		}
+		return published[1], given[1]
+	}
+	names := self.openNames(computer)
+	defer names.Close()
+	host := self.askForName(names, port, name, "link")
+	self.Approve("publish", host)
+	return "https://" + host, self.awaitNameLink(names, host, "")
+}
+
+// The link of the name on the page, once there is one that isn't before. ur.io's page never has it: the key origin's own sheet
+// copies it.
+func (self *App) awaitNameLink(names *View, host string, before string) (link string) {
+	self.t.Helper()
+	for link == "" || link == before {
+		row := names.Await("the name's link", func(page Snapshot) bool {
+			row := page.Row("names", "host", host)
+			return row != nil && row.Text("state_id") == "open" && !row.Bool("working") && row.Bool("url_secret") && row.Bool("can_new_link") &&
+				(before == "" || row.Text("url") != before)
+		}).Row("names", "host", host)
+		link = row.Text("url")
+		if self.Name == "browser" {
+			if link != "" {
+				self.t.Fatalf("ur.io's page has the link of %s", host)
+			}
+			if err := json.Unmarshal(self.must(&request{Op: "name_link", View: names.id, Args: []any{row.Text("key")}}), &link); err != nil {
+				self.t.Fatal(err)
+			}
+		}
+	}
+	return link
+}
+
+// Makes the name's link anew, after the question that the page asks.
+func (self *App) NewNameLink(computer *App, address string, before string) (link string) {
+	self.t.Helper()
+	host := strings.TrimPrefix(address, "https://")
+	if self.ur != nil {
+		shown := self.Ur("bridge", "public-tls", "--new-link", host)
+		given := urNameLinkPattern.FindStringSubmatch(shown)
+		if given == nil || !strings.Contains(shown, "the link before it has ended") {
+			self.t.Fatalf("ur makes no new link: %s", shown)
+		}
+		return given[1]
+	}
+	names := self.openNames(computer)
+	defer names.Close()
+	row := names.Await("the name", func(page Snapshot) bool { return page.Row("names", "host", host).Bool("can_new_link") }).Row("names", "host", host)
+	names.Act("NewLink", row.Text("key"))
+	return self.awaitNameLink(names, host, before)
 }
 
 // Why the sheet offers no Publish for port and name, "" where it does.
