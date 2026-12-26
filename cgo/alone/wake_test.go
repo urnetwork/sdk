@@ -55,7 +55,7 @@ func (self *App) AwaitNoticeWhileClosed(kind string) (target string) {
 		self.AwaitOnline()
 		return ""
 	}
-	seen := self.wakesSeen
+	seen, last := self.wakesSeen, "none"
 	for end := time.Now().Add(mailTimeout); ; time.Sleep(time.Second) {
 		for _, came := range self.wakes()[seen:] {
 			seen += 1
@@ -64,9 +64,14 @@ func (self *App) AwaitNoticeWhileClosed(kind string) (target string) {
 				self.start()
 				self.behind = false
 			}
-			for _, notice := range self.wake(came).List("notices") {
+			result := self.wake(came)
+			last = result.String()
+			for _, notice := range result.List("notices") {
 				if notice.Text("kind_id") != kind {
 					continue
+				}
+				if !notice.Bool("may_show") {
+					self.t.Fatalf("%s may not show the notice that its wake gave it: %s", self.Name, last)
 				}
 				self.must(&request{Op: "act", On: "app", Name: "NoticeShown", Args: []any{notice.Text("key")}})
 				if again := self.wake(came).Row("notices", "key", notice.Text("key")); again != nil {
@@ -79,7 +84,7 @@ func (self *App) AwaitNoticeWhileClosed(kind string) (target string) {
 			}
 		}
 		if !time.Now().Before(end) {
-			self.t.Fatalf("%s says nothing of the %s that came while it was closed, after %d wakes", self.Name, kind, seen-self.wakesSeen)
+			self.t.Fatalf("%s says nothing of the %s that came while it was closed, after %d wakes, the last: %s", self.Name, kind, seen-self.wakesSeen, last)
 		}
 	}
 }

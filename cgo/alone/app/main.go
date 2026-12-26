@@ -291,6 +291,8 @@ func (self *app) do(request *Request) (any, error) {
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)
 		return true, nil
+	case "wake":
+		return self.wake(request.Args)
 	}
 	return nil, fmt.Errorf("no operation %q", request.Op)
 }

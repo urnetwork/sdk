@@ -383,6 +383,10 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
 	host.SetForeground(!self.config.Behind)
+	if !self.start.keepRunning {
+		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front
+		host.SetNotificationsAllowed(true, true)
+	}
 	self.stateLock.Lock()
 	self.host = host
 	self.stateLock.Unlock()
