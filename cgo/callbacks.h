@@ -555,6 +555,8 @@ typedef void (*urnet_stripe_payment_sheet_cb)(void* user_data, const char* resul
 void urnet_invoke_stripe_payment_sheet(urnet_stripe_payment_sheet_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_stripe_prices_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_stripe_prices(urnet_stripe_prices_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_stripe_trial_answer_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_stripe_trial_answer(urnet_stripe_trial_answer_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subprotocol_cb)(void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len);
 void urnet_invoke_subprotocol(urnet_subprotocol_cb cb, void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len);
 typedef void (*urnet_subprotocols_query_cb)(void* user_data, const char* subprotocol_ids_json, bool ok_param);
@@ -589,6 +591,8 @@ typedef void (*urnet_transport_settings_change_cb)(void* user_data, const char* 
 void urnet_invoke_transport_settings_change(urnet_transport_settings_change_cb cb, void* user_data, const char* transport_settings_json);
 typedef void (*urnet_transport_status_change_cb)(void* user_data, const char* transport_status_json);
 void urnet_invoke_transport_status_change(urnet_transport_status_change_cb cb, void* user_data, const char* transport_status_json);
+typedef void (*urnet_trial_question_cb)(void* user_data);
+void urnet_invoke_trial_question(urnet_trial_question_cb cb, void* user_data);
 typedef void (*urnet_tunnel_change_cb)(void* user_data, bool tunnel_started);
 void urnet_invoke_tunnel_change(urnet_tunnel_change_cb cb, void* user_data, bool tunnel_started);
 typedef void (*urnet_unlink_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);

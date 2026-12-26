@@ -4364,6 +4364,27 @@ func (self *cAdapterStripePricesCallback) Result(result *sdk.StripePricesResult,
 	}
 }
 
+type cAdapterStripeTrialAnswerCallback struct {
+	cbResult C.urnet_stripe_trial_answer_cb
+	userData unsafe.Pointer
+}
+
+func (self *cAdapterStripeTrialAnswerCallback) Result(result *sdk.StripeTrialAnswerResult, errParam error) {
+	defer cgoGuard("urnet_stripe_trial_answer_cb")
+	result_ := cJson(result, "urnet_stripe_trial_answer_cb")
+	var errParam_ *C.char
+	if errParam != nil {
+		errParam_ = cError(errParam)
+	}
+	C.urnet_invoke_stripe_trial_answer(self.cbResult, self.userData, result_, errParam_)
+	if result_ != nil {
+		cStringFree(result_)
+	}
+	if errParam_ != nil {
+		cStringFree(errParam_)
+	}
+}
+
 type cAdapterSubprotocolListener struct {
 	cbSubprotocolMessage C.urnet_subprotocol_cb
 	userData             unsafe.Pointer
@@ -4613,6 +4634,16 @@ func (self *cAdapterTransportStatusChangeListener) TransportStatusChanged(transp
 	if transportStatus_ != nil {
 		cStringFree(transportStatus_)
 	}
+}
+
+type cAdapterTrialQuestionListener struct {
+	cbTrialQuestionChanged C.urnet_trial_question_cb
+	userData               unsafe.Pointer
+}
+
+func (self *cAdapterTrialQuestionListener) TrialQuestionChanged() {
+	defer cgoGuard("urnet_trial_question_cb")
+	C.urnet_invoke_trial_question(self.cbTrialQuestionChanged, self.userData)
 }
 
 type cAdapterTunnelChangeListener struct {
@@ -8577,6 +8608,27 @@ func urnet_api_stripe_prices(self C.uint64_t, storefrontCountry *C.char, callbac
 		callback_ = &cAdapterStripePricesCallback{cbResult: callback_result, userData: callback_user_data}
 	}
 	self_.StripePrices(goString(storefrontCountry), callback_)
+}
+
+//export urnet_api_stripe_trial_answer
+func urnet_api_stripe_trial_answer(self C.uint64_t, args *C.char, callback_result C.urnet_stripe_trial_answer_cb, callback_user_data unsafe.Pointer) {
+	defer cgoGuard("urnet_api_stripe_trial_answer")
+	self_, ok := resolveHandle[*sdk.Api](uint64(self), "urnet_api_stripe_trial_answer")
+	if !ok {
+		return
+	}
+	var args_ *sdk.StripeTrialAnswerArgs
+	if args != nil {
+		args_ = &sdk.StripeTrialAnswerArgs{}
+		if !goJson(args, args_, "urnet_api_stripe_trial_answer") {
+			return
+		}
+	}
+	var callback_ sdk.StripeTrialAnswerCallback
+	if callback_result != nil {
+		callback_ = &cAdapterStripeTrialAnswerCallback{cbResult: callback_result, userData: callback_user_data}
+	}
+	self_.StripeTrialAnswer(args_, callback_)
 }
 
 //export urnet_api_subscription_balance
@@ -16552,6 +16604,24 @@ func urnet_device_local_close_rpc_server(self C.uint64_t) {
 	self_.CloseRpcServer()
 }
 
+//export urnet_device_local_close_trial_question_view_controller
+func urnet_device_local_close_trial_question_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_local_close_trial_question_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_close_trial_question_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.TrialQuestionViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.TrialQuestionViewController](uint64(vc), "urnet_device_local_close_trial_question_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseTrialQuestionViewController(vc_)
+}
+
 //export urnet_device_local_close_view_controller
 func urnet_device_local_close_view_controller(self C.uint64_t, vc_close C.urnet_view_controller_close_cb, vc_start C.urnet_view_controller_start_cb, vc_stop C.urnet_view_controller_stop_cb, vc_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_device_local_close_view_controller")
@@ -17488,6 +17558,20 @@ func urnet_device_local_open_subscription_balance_view_controller(self C.uint64_
 		return 0
 	}
 	r0 := self_.OpenSubscriptionBalanceViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_local_open_trial_question_view_controller
+func urnet_device_local_open_trial_question_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_local_open_trial_question_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceLocal](uint64(self), "urnet_device_local_open_trial_question_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenTrialQuestionViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -19015,6 +19099,24 @@ func urnet_device_remote_close_referral_code_view_controller(self C.uint64_t, vc
 	self_.CloseReferralCodeViewController(vc_)
 }
 
+//export urnet_device_remote_close_trial_question_view_controller
+func urnet_device_remote_close_trial_question_view_controller(self C.uint64_t, vc C.uint64_t) {
+	defer cgoGuard("urnet_device_remote_close_trial_question_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_close_trial_question_view_controller")
+	if !ok {
+		return
+	}
+	var vc_ *sdk.TrialQuestionViewController
+	if vc != 0 {
+		var ok bool
+		vc_, ok = resolveHandle[*sdk.TrialQuestionViewController](uint64(vc), "urnet_device_remote_close_trial_question_view_controller")
+		if !ok {
+			return
+		}
+	}
+	self_.CloseTrialQuestionViewController(vc_)
+}
+
 //export urnet_device_remote_close_view_controller
 func urnet_device_remote_close_view_controller(self C.uint64_t, vc_close C.urnet_view_controller_close_cb, vc_start C.urnet_view_controller_start_cb, vc_stop C.urnet_view_controller_stop_cb, vc_user_data unsafe.Pointer) {
 	defer cgoGuard("urnet_device_remote_close_view_controller")
@@ -19728,6 +19830,20 @@ func urnet_device_remote_open_subscription_balance_view_controller(self C.uint64
 		return 0
 	}
 	r0 := self_.OpenSubscriptionBalanceViewController()
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_device_remote_open_trial_question_view_controller
+func urnet_device_remote_open_trial_question_view_controller(self C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_device_remote_open_trial_question_view_controller")
+	self_, ok := resolveHandle[*sdk.DeviceRemote](uint64(self), "urnet_device_remote_open_trial_question_view_controller")
+	if !ok {
+		return 0
+	}
+	r0 := self_.OpenTrialQuestionViewController()
 	if r0 == nil {
 		return 0
 	}
@@ -27044,6 +27160,24 @@ func urnet_new_transfer_path(sourceId *C.char, destinationId *C.char, streamId *
 	return cJson(r0, "urnet_new_transfer_path")
 }
 
+//export urnet_new_trial_question_view_controller
+func urnet_new_trial_question_view_controller(api C.uint64_t) C.uint64_t {
+	defer cgoGuard("urnet_new_trial_question_view_controller")
+	var api_ *sdk.Api
+	if api != 0 {
+		var ok bool
+		api_, ok = resolveHandle[*sdk.Api](uint64(api), "urnet_new_trial_question_view_controller")
+		if !ok {
+			return 0
+		}
+	}
+	r0 := sdk.NewTrialQuestionViewController(api_)
+	if r0 == nil {
+		return 0
+	}
+	return C.uint64_t(newHandle(r0))
+}
+
 //export urnet_new_tunnel
 func urnet_new_tunnel() C.uint64_t {
 	defer cgoGuard("urnet_new_tunnel")
@@ -31754,6 +31888,48 @@ func urnet_store_paywall_for(billingUnavailable C.bool, productUnavailable C.boo
 	return cString(string(r0))
 }
 
+//export urnet_stripe_skip_trial_button
+func urnet_stripe_skip_trial_button(prices *C.char, plan *C.char, payByCard C.bool) *C.char {
+	defer cgoGuard("urnet_stripe_skip_trial_button")
+	var prices_ *sdk.StripePricesResult
+	if prices != nil {
+		prices_ = &sdk.StripePricesResult{}
+		if !goJson(prices, prices_, "urnet_stripe_skip_trial_button") {
+			return nil
+		}
+	}
+	r0 := sdk.StripeSkipTrialButton(prices_, goString(plan), bool(payByCard))
+	return cString(string(r0))
+}
+
+//export urnet_stripe_trial_note_key
+func urnet_stripe_trial_note_key(prices *C.char) *C.char {
+	defer cgoGuard("urnet_stripe_trial_note_key")
+	var prices_ *sdk.StripePricesResult
+	if prices != nil {
+		prices_ = &sdk.StripePricesResult{}
+		if !goJson(prices, prices_, "urnet_stripe_trial_note_key") {
+			return nil
+		}
+	}
+	r0 := sdk.StripeTrialNoteKey(prices_)
+	return cString(string(r0))
+}
+
+//export urnet_stripe_trial_refusal_key
+func urnet_stripe_trial_refusal_key(report *C.char) *C.char {
+	defer cgoGuard("urnet_stripe_trial_refusal_key")
+	var report_ *sdk.VerifyStorePurchaseResult
+	if report != nil {
+		report_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(report, report_, "urnet_stripe_trial_refusal_key") {
+			return nil
+		}
+	}
+	r0 := sdk.StripeTrialRefusalKey(report_)
+	return cString(string(r0))
+}
+
 //export urnet_stripe_yearly_trial_days
 func urnet_stripe_yearly_trial_days(prices *C.char) C.int64_t {
 	defer cgoGuard("urnet_stripe_yearly_trial_days")
@@ -32632,6 +32808,113 @@ func urnet_transport_settings_with_mode(settings *C.char, mode *C.char) *C.char 
 		return nil
 	}
 	return cJson(r0, "urnet_transport_settings_with_mode")
+}
+
+//export urnet_trial_question_view_controller_add_trial_question_listener
+func urnet_trial_question_view_controller_add_trial_question_listener(self C.uint64_t, listener_trial_question_changed C.urnet_trial_question_cb, listener_user_data unsafe.Pointer) C.uint64_t {
+	defer cgoGuard("urnet_trial_question_view_controller_add_trial_question_listener")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_add_trial_question_listener")
+	if !ok {
+		return 0
+	}
+	var listener_ sdk.TrialQuestionListener
+	if listener_trial_question_changed != nil {
+		listener_ = &cAdapterTrialQuestionListener{cbTrialQuestionChanged: listener_trial_question_changed, userData: listener_user_data}
+	}
+	r0 := self_.AddTrialQuestionListener(listener_)
+	return C.uint64_t(newHandle(r0))
+}
+
+//export urnet_trial_question_view_controller_close
+func urnet_trial_question_view_controller_close(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_close")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_close")
+	if !ok {
+		return
+	}
+	self_.Close()
+}
+
+//export urnet_trial_question_view_controller_get_state
+func urnet_trial_question_view_controller_get_state(self C.uint64_t) *C.char {
+	defer cgoGuard("urnet_trial_question_view_controller_get_state")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_get_state")
+	if !ok {
+		return nil
+	}
+	r0 := self_.GetState()
+	if r0 == nil {
+		return nil
+	}
+	return cJson(r0, "urnet_trial_question_view_controller_get_state")
+}
+
+//export urnet_trial_question_view_controller_not_now
+func urnet_trial_question_view_controller_not_now(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_not_now")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_not_now")
+	if !ok {
+		return
+	}
+	self_.NotNow()
+}
+
+//export urnet_trial_question_view_controller_open
+func urnet_trial_question_view_controller_open(self C.uint64_t, report *C.char) C.bool {
+	defer cgoGuard("urnet_trial_question_view_controller_open")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_open")
+	if !ok {
+		return C.bool(false)
+	}
+	var report_ *sdk.VerifyStorePurchaseResult
+	if report != nil {
+		report_ = &sdk.VerifyStorePurchaseResult{}
+		if !goJson(report, report_, "urnet_trial_question_view_controller_open") {
+			return C.bool(false)
+		}
+	}
+	r0 := self_.Open(report_)
+	return C.bool(r0)
+}
+
+//export urnet_trial_question_view_controller_start
+func urnet_trial_question_view_controller_start(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_start")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_start")
+	if !ok {
+		return
+	}
+	self_.Start()
+}
+
+//export urnet_trial_question_view_controller_stop
+func urnet_trial_question_view_controller_stop(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_stop")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_stop")
+	if !ok {
+		return
+	}
+	self_.Stop()
+}
+
+//export urnet_trial_question_view_controller_subscribe
+func urnet_trial_question_view_controller_subscribe(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_subscribe")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_subscribe")
+	if !ok {
+		return
+	}
+	self_.Subscribe()
+}
+
+//export urnet_trial_question_view_controller_take_other_way
+func urnet_trial_question_view_controller_take_other_way(self C.uint64_t) {
+	defer cgoGuard("urnet_trial_question_view_controller_take_other_way")
+	self_, ok := resolveHandle[*sdk.TrialQuestionViewController](uint64(self), "urnet_trial_question_view_controller_take_other_way")
+	if !ok {
+		return
+	}
+	self_.TakeOtherWay()
 }
 
 //export urnet_trial_reminder_keys
