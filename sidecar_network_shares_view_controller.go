@@ -319,6 +319,8 @@ func sidecarNetworkShareActs(share *SidecarNetworkShare, blockedId string) []str
 			return actId != SidecarNetworkShareActUse
 		case SidecarNetworkSharesBlockedDevice:
 			return true
+		case SidecarNetworkSharesBlockedOwnStorage:
+			return actId == SidecarNetworkShareActTurnOn || actId == SidecarNetworkShareActUse
 		}
 		// ending is never held back by a plan
 		return actId == SidecarNetworkShareActTurnOn

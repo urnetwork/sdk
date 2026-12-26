@@ -195,6 +195,8 @@ func sidecarNetworkSharesBlockedOf(blocked string) string {
 		return SidecarNetworkSharesBlockedNotAdmin
 	case sidecar.BridgeSharesBlockedPlan:
 		return SidecarNetworkSharesBlockedPlan
+	case sidecar.BridgeSharesBlockedOwnStorage:
+		return SidecarNetworkSharesBlockedOwnStorage
 	}
 	// this device, and a reason of a later daemon
 	return SidecarNetworkSharesBlockedDevice
@@ -591,6 +593,8 @@ func sidecarNetworkShareRefusedOf(reason string) string {
 		return SidecarNetworkShareOutcomePlan
 	case sidecar.BridgeShareRefusedStanding:
 		return SidecarNetworkShareOutcomeStanding
+	case sidecar.BridgeShareRefusedOwnStorage:
+		return SidecarNetworkShareOutcomeOwnStorage
 	case sidecar.BridgeShareRefusedNotAllowed:
 		return SidecarNetworkShareOutcomeNotAllowed
 	case sidecar.BridgeShareRefusedOffline:
