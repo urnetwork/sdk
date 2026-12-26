@@ -7,7 +7,6 @@ package alone
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -75,9 +74,6 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 		})
 	})
 }
-
-// A number of the design's, of a question or of a chapter, which says nothing to the person.
-var designNumberPattern = regexp.MustCompile(`§\d|\b[A-Z]{1,5}-[A-Z]*-?\d+\b`)
 
 // The smallest compute plan, with its price beside the button. Declined at the bank it is not there and can still be paid on
 // the same page. Paid, its credits come once, though the company says it twice, and it can't be bought a second time.
@@ -247,8 +243,6 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 		}
 	})
 }
-
-var lotPattern = regexp.MustCompile(`lot (\S+)  .* through stripe`)
 
 // The network's compute plan has a new month.
 func (self *App) renewCompute(payment string) {

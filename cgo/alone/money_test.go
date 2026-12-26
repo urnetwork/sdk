@@ -431,6 +431,11 @@ func (self *plans) AwaitDone(what string) Snapshot {
 	return end
 }
 
+// A number of the design's, of a question or of a chapter, which says nothing to the person.
+var designNumberPattern = regexp.MustCompile(`§\d|\b[A-Z]{1,5}-[A-Z]*-?\d+\b`)
+
+var lotPattern = regexp.MustCompile(`lot (\S+)  .* through stripe`)
+
 var checkoutPattern = regexp.MustCompile(`https://checkout\.stripe\.com/\S+`)
 
 // ur buys a plan or credits, up to the page that it prints and opens.
