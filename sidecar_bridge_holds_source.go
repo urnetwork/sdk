@@ -24,7 +24,7 @@ type sidecarBridgeHoldReads struct {
 	goAppsSource   sidecarGoAppsSource
 	// this device, "" for a page, whose own harness is in no row
 	deviceId func() string
-	// whether this device can stop an enclave
+	// whether this device can stop an enclave, and delete one
 	stops bool
 }
 
@@ -262,7 +262,8 @@ var sidecarBridgeEnclaveStates = map[string]string{
 	"refused":     "",
 }
 
-// The cards of the person's enclaves. stops is whether this device can stop one.
+// The cards of the person's enclaves. stops is whether this device can stop and
+// delete one.
 func sidecarBridgeCardsOf(summaries []*sidecar.EnclaveSummary, stops bool) []sidecarBridgeCard {
 	cards := []sidecarBridgeCard{}
 	for _, summary := range summaries {
@@ -278,7 +279,7 @@ func sidecarBridgeCardsOf(summaries []*sidecar.EnclaveSummary, stops bool) []sid
 		}
 		card := sidecarBridgeCard{
 			id: summary.EnclaveId.String(), incarnation: int64(summary.Incarnation), name: summary.Name, stateId: stateId,
-			machine: summary.Shape, providerId: summary.Provider, tierId: sidecarModelTierIdOf(summary.Tier), tierOff: summary.TierOff,
+			stopCause: summary.StopCause, machine: summary.Shape, providerId: summary.Provider, tierId: sidecarModelTierIdOf(summary.Tier), tierOff: summary.TierOff,
 			hourNanoUsd: max(summary.HourNanoUsd, 0), address: summary.Address, privateName: summary.PrivateName,
 		}
 		if summary.SidecarId != nil {
@@ -286,6 +287,8 @@ func sidecarBridgeCardsOf(summaries []*sidecar.EnclaveSummary, stops bool) []sid
 		}
 		// the machine is there, so it is paid for. The core asks once more as it stops
 		card.canStop = stops && card.sidecarId != "" && (stateId == SidecarBridgeEnclaveRunning || stateId == SidecarBridgeEnclaveStarting)
+		// one on its way ends there first, and the network's mail has a page of its own
+		card.canDelete = stops && !card.moves() && summary.Role == "agents"
 		if stateId == SidecarBridgeEnclaveRunning && summary.Unreachable {
 			card.stateId = SidecarBridgeEnclaveUnknown
 		}

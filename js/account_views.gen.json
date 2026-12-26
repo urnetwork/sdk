@@ -1974,6 +1974,65 @@
       "removal.error_message"
     ]
   },
+  "teamInvites": {
+    "params": [],
+    "actions": {
+      "cancelTakeBack": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmTakeBack": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openTakeBack": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "rows",
+      "rows.key",
+      "rows.email",
+      "rows.role_id",
+      "rows.mine",
+      "rows.inviter_email",
+      "rows.expire_millis",
+      "has_more",
+      "change_reason_id",
+      "take_back",
+      "take_back.id",
+      "take_back.key",
+      "take_back.email",
+      "take_back.state_id",
+      "take_back.error_id",
+      "take_back.error_message"
+    ]
+  },
   "teamJoin": {
     "params": [],
     "actions": {

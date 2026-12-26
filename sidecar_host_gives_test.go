@@ -27,6 +27,8 @@ var sidecarHostGoesWithout = map[string]string{
 	"set TrustFirstUse":                     "OpenMemberReplica's follower trusts the first record as the daemon's does; the setting here is a cloud computer's",
 	"call FollowConfig":                     "OpenMemberReplica follows the network",
 	"call AddStoreListener":                 "the member replica points its own clients at a store that moved",
+	"call FollowBridgeNameZones":            "followForwardingNameZones follows them, over an interface, and hands them to the VPN's program (sidecar_forward_setup.go)",
+	"call InstallGroupRevokeEffects":        "OpenMemberReplica's replica installs it over its own group client",
 	"call InstallNetworkRecovery":           "FollowConfig's connect half installs it for a member replica",
 	"call InstallSidecarEgressExitDialer":   "InstallAppModelExits installs it, over the app's one link for models",
 	"call InstallSshRoster":                 "InstallAppSshRoster",
@@ -47,14 +49,16 @@ var sidecarHostGoesWithout = map[string]string{
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 
-	// what a Mac app that runs without ur can't do yet; a phone serves nothing while it is away
-	"call RegisterEffectLookup": "GAP on a Mac: it is a published port's request, and an app's core publishes no port of its own computer (plan/w8/alone-hosts.txt)",
-	"call ServeProgramShares":   "GAP on a Mac: its app's core answers nobody who opens a shared program (plan/w8/alone-hosts.txt)",
+	// what no app's own core can do yet
+	"call InstallServiceEgressOverlay": "GAP: a calendar or service of one's own under a private name of the network can't be connected there, and is refused; it is after the release",
 }
 
 // What a phone goes without besides, and the settings that the page does.
 var sidecarPhoneGoesWithout = map[string]string{
 	"call SetFileFolderWatch": "a phone's app has no folders of a computer to watch, and reads its own when it comes to the front",
+	// it is there only while its app is open, so nothing of it is opened to others (sidecar_names_own.go)
+	"call RegisterEffectLookup": "a published port's request, and a phone gives no names to ports",
+	"call ServeProgramShares":   "a phone answers nobody who opens a shared program; the person's computers do",
 }
 
 var sidecarPageGoesWithout = map[string]string{

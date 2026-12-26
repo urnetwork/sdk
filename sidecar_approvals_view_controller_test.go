@@ -321,7 +321,7 @@ func TestSidecarApprovalsViewARequestNobodyWaitsForStaysOpen(t *testing.T) {
 			t.Fatal("the item closed")
 		}
 		connect.AssertEqual(t, snapshot.Detail.Retired, true)
-		connect.AssertEqual(t, snapshot.Rows.Get(0).Retired, true)
+		connect.AssertEqual(t, page.holder.rows[0].Retired, true)
 		page.Decide(shown.Version, "approve")
 		page.settled()
 		connect.AssertEqual(t, len(page.source.decided), 0)
