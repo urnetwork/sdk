@@ -1628,6 +1628,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"editLoginUsername":     {{"text", pageControllerArgText}},
 			"endLogin":              {{"entry_id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"hideReveal":            nil,
+			"loadMoreLogins":        nil,
 			"loginNotes":            nil,
 			"newPassword":           nil,
 			"openLoginForm":         {{"entry_id", pageControllerArgText}},
@@ -1683,6 +1684,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.EndLogin(args.text("entry_id"), args.integer("version"))
 					case "hideReveal":
 						controller.HideReveal()
+					case "loadMoreLogins":
+						controller.LoadMoreLogins()
 					case "loginNotes":
 						return controller.LoginNotes(), nil
 					case "newPassword":
