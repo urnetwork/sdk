@@ -7,6 +7,7 @@ package alone
 // the app, its agent and its tools make of it is real.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,7 +108,7 @@ func (self *bot) pick(model string) {
 	row := Snapshot(nil)
 	is := func(page Snapshot) bool {
 		for _, each := range page.List("rows") {
-			if each.Text("name") == model || slices.Contains(each.texts("full_names"), model) {
+			if each.Text("name") == model || slices.Contains(each.Texts("full_names"), model) {
 				row = each
 				return each.Bool("can_pick")
 			}
@@ -185,17 +186,6 @@ func (self *bot) follow(agentId string) {
 		self.thread.Close()
 	}
 	self.agentId, self.thread = agentId, self.app.Open("SessionThread", agentId, "")
-}
-
-// The list of words at path.
-func (self Snapshot) texts(path string) []string {
-	values, _ := self.at(path).([]any)
-	texts := []string{}
-	for _, value := range values {
-		text, _ := value.(string)
-		texts = append(texts, text)
-	}
-	return texts
 }
 
 // What the chat shows at key, "" for nothing.
@@ -380,4 +370,45 @@ func (self *bot) Reopen() {
 	self.screen.Act("SetAgent", agentId)
 	self.screen.Await("the session on the screen", func(page Snapshot) bool { return page.Text("session.agent_id") == agentId })
 	self.follow(agentId)
+}
+
+// Three digits, so that no number is the start of another.
+func ordinal(i int) string {
+	return fmt.Sprintf("%03d", i)
+}
+
+// How much of a talk a screen may hold.
+const threadHeldMaxByteCount = 1 << 20
+
+// Goes up from the newest words to the first, as a person scrolls, and holds that no more than a screen's part is in memory.
+func (self *bot) requireAllReadable(talkCount int) {
+	self.app.t.Helper()
+	self.thread.Act("GoToNewest")
+	next := talkCount - 1
+	for next >= 0 {
+		question := "question " + ordinal(next) + "."
+		last := Snapshot{}
+		self.thread.Await("the person's "+question, func(page Snapshot) bool {
+			held := 0
+			for _, text := range page.List("texts") {
+				held += len(text.Text("text"))
+			}
+			if threadHeldMaxByteCount < held {
+				self.app.t.Fatalf("%s holds %d bytes of a long talk at once", self.app.Name, held)
+			}
+			for _, text := range page.List("texts") {
+				if strings.Contains(text.Text("text"), question) {
+					last = page
+					return true
+				}
+			}
+			if page.Bool("list.has_older") {
+				self.thread.Act("LoadOlder")
+			}
+			return false
+		})
+		for next >= 0 && slices.ContainsFunc(last.List("texts"), func(text Snapshot) bool { return strings.Contains(text.Text("text"), "question "+ordinal(next)+".") }) {
+			next--
+		}
+	}
 }

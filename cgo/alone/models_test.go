@@ -80,7 +80,7 @@ func (self *App) AddOwnKey(name string, address string, key string) {
 		case "address":
 			page.Act("SubmitAddress", name, address)
 		case "terms":
-			if len(now.texts("step.exposed_lines")) == 0 {
+			if len(now.Texts("step.exposed_lines")) == 0 {
 				self.t.Errorf("%s doesn't say what a company reads: %s", self.Name, now)
 			}
 			page.Act("Proceed", now.Text("step.revision"))
