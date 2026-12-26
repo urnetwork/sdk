@@ -2433,6 +2433,10 @@ type SubscriptionBalanceResult struct {
 	// PaidWithoutSignIn - the network has no login method and holds something
 	// it paid for, so it is asked to add one.
 	PaidWithoutSignIn bool `json:"paid_without_sign_in,omitempty"`
+	// Team - the network is a Team, whose own plan takes the place of Pro:
+	// nothing offers it Pro (SubscriptionStateTracker.CanBuyPro). False from an
+	// older server.
+	Team bool `json:"team,omitempty"`
 
 	// ----- the onboarding plan fields (onboarding_api.go) -----
 	// PriceTier is the caller's regional price tier (an estimate unless the

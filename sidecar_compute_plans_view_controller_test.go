@@ -46,6 +46,8 @@ type testComputePlansSource struct {
 	disclosed   bool
 	launchErr   error
 	launchRuns  bool
+	// what the started one is then, "" for running
+	launchState string
 	launched    any
 	cloudRows   []sidecarComputeCloudOffer
 	// a daemon's source, which compares clouds only when the person asks

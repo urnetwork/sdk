@@ -7,6 +7,7 @@ package sdk
 // ComputeEnclaveReviewTest, which this replaces.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -329,7 +330,7 @@ func (self *testComputePlansSource) launch(ctx context.Context, plan *sidecarCom
 	self.launched = plan.origin
 	if self.launchRuns {
 		self.enclaveRows = append(self.enclaveRows, sidecarComputeEnclave{
-			enclaveId: plan.terms.enclaveId, name: plan.terms.name, state: "running", incarnation: plan.terms.incarnation, role: plan.terms.role,
+			enclaveId: plan.terms.enclaveId, name: plan.terms.name, state: cmp.Or(self.launchState, "running"), incarnation: plan.terms.incarnation, role: plan.terms.role,
 		})
 	}
 	return self.launchErr
@@ -450,6 +451,36 @@ func TestSidecarComputeLostStartIsNeverSentAgain(t *testing.T) {
 				// the next press reads the terms anew first
 				connect.AssertEqual(t, snapshot.Button.Act, SidecarComputeActReview)
 				connect.AssertEqual(t, snapshot.Launch.Name, "studio")
+			}
+			connect.AssertEqual(t, source.counted("launch"), 1)
+		}
+	})
+}
+
+// A lost answer is made good only by an enclave that runs or is on its way. One that
+// failed, was refused, stops, is gone or can't be read is never shown as started.
+func TestSidecarComputeFailedStartIsNotShownAsStarted(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for state, started := range map[string]bool{
+			"requested": true, "creating": true, "attesting": true, "provisioned": true, "joining": true, "running": true,
+			"failed": false, "refused": false, "stopping": false, "stopped": false, "deleting": false, "deleted": false, "unavailable": false, "synthetic": false,
+		} {
+			source := testComputeEnclaveSource()
+			source.launchErr = errors.New("connection reset")
+			source.launchRuns, source.launchState = true, state
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			holder.openTask()
+			holder.vc.ChooseSeller("tee-a")
+			holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
+			holder.vc.Proceed(holder.ready(SidecarComputeActStart).Button.OfferId)
+			snapshot := holder.await("the end of a start that is "+state, func(snapshot *SidecarComputePlansSnapshot) bool {
+				return snapshot.Launch.State == SidecarComputeLaunchStarted || snapshot.Launch.ErrorId != ""
+			})
+			if isStarted := snapshot.Launch.State == SidecarComputeLaunchStarted; isStarted != started {
+				t.Errorf("a start that is %s: started %t", state, isStarted)
+			}
+			if !started {
+				connect.AssertEqual(t, snapshot.Launch.ErrorId, SidecarComputeErrorUnanswered)
 			}
 			connect.AssertEqual(t, source.counted("launch"), 1)
 		}
