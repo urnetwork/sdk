@@ -54,6 +54,8 @@ type sidecarPageCore struct {
 	// its controllers are of the key origin's own sheets, and show the person what a
 	// login holds (NewSidecarOfPageFrame)
 	framed bool
+	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
+	pageFileShares *sidecar.SidecarPageFileShares
 	sidecarPageMail
 	// who the Team's people are, as the page says it (sidecar_team_page_names.go)
 	teamNames sidecarTeamPageNames

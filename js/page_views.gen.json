@@ -3620,6 +3620,99 @@
       "copy.share"
     ]
   },
+  "fileLinks": {
+    "params": [],
+    "actions": {
+      "closeMade": {
+        "params": []
+      },
+      "closeOpened": {
+        "params": []
+      },
+      "endLink": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "makeLink": {
+        "params": [
+          {
+            "name": "path",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "use_count",
+            "kind": "integer"
+          },
+          {
+            "name": "expires_millis",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      }
+    },
+    "frame": {
+      "getMadeLink": {
+        "params": [],
+        "answers": true
+      },
+      "openLink": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          },
+          {
+            "name": "path",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "while_id",
+      "count",
+      "links",
+      "links.id",
+      "links.name",
+      "links.use_count",
+      "links.use_left_count",
+      "links.ends_at_millis",
+      "links.serving",
+      "links.unread",
+      "links.ending",
+      "end_error_id",
+      "make_step_id",
+      "make_name",
+      "make_error_id",
+      "made_use_count",
+      "made_ends_at_millis",
+      "open_step_id",
+      "open_error_id",
+      "open_byte_count",
+      "open_total_byte_count",
+      "opened_file"
+    ]
+  },
   "git": {
     "params": [],
     "actions": {

@@ -91,6 +91,13 @@
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
+  "fileLinks": {
+    "unversioned": ["refresh", "makeLink", "closeMade", "endLink", "closeOpened"],
+    "frame": {
+      "getMadeLink": "who has the link gets the file, so the page never has it: the frame copies it at the person's tap",
+      "openLink": "the link is pasted in the frame's own field"
+    }
+  },
   "bridgeSignIn": {
     "unversioned": ["refresh"],
     "left_out": {

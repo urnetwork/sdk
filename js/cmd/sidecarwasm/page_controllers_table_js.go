@@ -45,6 +45,8 @@ func (self pageControllerListener) DeletedNetworkChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
+func (self pageControllerListener) FileLinksViewChanged() { self() }
+
 func (self pageControllerListener) GitViewChanged() { self() }
 
 func (self pageControllerListener) GoAppChanged() { self() }
@@ -1174,6 +1176,51 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
 					case "type":
 						controller.Type(args.text("words"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"fileLinks": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"closeMade":   nil,
+			"closeOpened": nil,
+			"endLink":     {{"id", pageControllerArgText}},
+			"makeLink":    {{"path", pageControllerArgText}, {"name", pageControllerArgText}, {"use_count", pageControllerArgInteger}, {"expires_millis", pageControllerArgInteger}},
+			"refresh":     nil,
+		},
+		frame: map[string]pageControllerParams{
+			"getMadeLink": nil,
+			"openLink":    {{"text", pageControllerArgText}, {"path", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenFileLinksViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeMade":
+						controller.CloseMade()
+					case "closeOpened":
+						controller.CloseOpened()
+					case "endLink":
+						controller.EndLink(args.text("id"))
+					case "getMadeLink":
+						return controller.GetMadeLink(), nil
+					case "makeLink":
+						controller.MakeLink(args.text("path"), args.text("name"), args.integer("use_count"), args.integer("expires_millis"))
+					case "openLink":
+						controller.OpenLink(args.text("text"), args.text("path"))
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},
