@@ -131,6 +131,8 @@ func (self pageControllerListener) ProgramsChanged() { self() }
 
 func (self pageControllerListener) ProviderKeysViewChanged() { self() }
 
+func (self pageControllerListener) PublishNameViewChanged() { self() }
+
 func (self pageControllerListener) ReviewerChanged() { self() }
 
 func (self pageControllerListener) RunDeadlineChanged() { self() }
@@ -3675,6 +3677,60 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNoLimit()
 					case "tryAgain":
 						controller.TryAgain()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"publishName": {
+		params: pageControllerParams{{"device_id", pageControllerArgText}},
+		actions: map[string]pageControllerParams{
+			"closeForm":  nil,
+			"forgetName": {{"key", pageControllerArgText}},
+			"openAgain":  {{"key", pageControllerArgText}},
+			"openForm":   {{"port", pageControllerArgInteger}},
+			"publish":    {{"digest", pageControllerArgText}},
+			"refresh":    nil,
+			"setChoice":  {{"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}},
+			"setName":    {{"text", pageControllerArgText}},
+			"setPort":    {{"text", pageControllerArgText}},
+			"stopName":   {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenPublishNameViewController(nil, args.text("device_id"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeForm":
+						controller.CloseForm()
+					case "forgetName":
+						controller.ForgetName(args.text("key"))
+					case "openAgain":
+						controller.OpenAgain(args.text("key"))
+					case "openForm":
+						controller.OpenForm(args.integer("port"))
+					case "publish":
+						controller.Publish(args.text("digest"))
+					case "refresh":
+						controller.Refresh()
+					case "setChoice":
+						controller.SetChoice(args.text("audience_id"), args.integer("duration_millis"))
+					case "setName":
+						controller.SetName(args.text("text"))
+					case "setPort":
+						controller.SetPort(args.text("text"))
+					case "stopName":
+						controller.StopName(args.text("key"))
 					}
 					return nil, nil
 				},

@@ -75,6 +75,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarProviderKeyActError":          sidecarProviderKeyActError,
 		"sidecarProviderKeyDraftError":        sidecarProviderKeyDraftError,
 		"sidecarProviderKeysReadError":        sidecarProviderKeysReadError,
+		"sidecarPublishNameHereError":         sidecarPublishNameHereError,
 		"sidecarRecoveryDaemonErr":            sidecarRecoveryDaemonErr,
 		"sidecarRemoteError":                  sidecarRemoteError,
 		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
