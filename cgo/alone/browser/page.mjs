@@ -94,6 +94,9 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 const page = await context.newPage();
 page.on("console", (message) => console.error("page:", message.text()));
 page.on("pageerror", (error) => console.error("page:", error.message));
+// what the page asked for and didn't get, without what stands behind the ?
+context.on("requestfailed", (request) => console.error("page: no answer:", request.method(), request.url().split("?")[0], request.failure()?.errorText));
+context.on("response", (response) => { if (response.status() >= 400) console.error("page:", response.status(), response.request().method(), response.url().split("?")[0]); });
 // The person's passkeys are this computer's, and used only once the person said yes.
 const {frame, overPage, pressIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
   passkeys: join(config.directory, "passkeys.json")});
