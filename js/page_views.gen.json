@@ -6577,6 +6577,84 @@
       "mail_list": "mail"
     }
   },
+  "mailAllowed": {
+    "params": [],
+    "actions": {
+      "allow": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          },
+          {
+            "name": "days",
+            "kind": "integer"
+          }
+        ]
+      },
+      "end": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      },
+      "endMillis": {
+        "params": [
+          {
+            "name": "days",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "refresh": {
+        "params": []
+      },
+      "showDomain": {
+        "params": [
+          {
+            "name": "domain",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "domains",
+      "domains.domain",
+      "domains.allowed",
+      "domains.end_millis",
+      "domains.can_allow",
+      "domains.can_end",
+      "domains.act",
+      "domains.task",
+      "domains.task.state",
+      "domains.task.approval_id",
+      "domains.task.error_id",
+      "shown",
+      "shown.domain",
+      "shown.allowed",
+      "shown.end_millis",
+      "shown.can_allow",
+      "shown.can_end",
+      "shown.act",
+      "shown.task",
+      "shown.task.state",
+      "shown.task.approval_id",
+      "shown.task.error_id"
+    ]
+  },
   "mailBlocked": {
     "params": [],
     "actions": {
@@ -11656,18 +11734,6 @@
           {
             "name": "revocation_version",
             "kind": "integer"
-          }
-        ]
-      },
-      "revokeLosing": {
-        "params": [
-          {
-            "name": "revocation_version",
-            "kind": "integer"
-          },
-          {
-            "name": "loss_id",
-            "kind": "text"
           }
         ]
       },
