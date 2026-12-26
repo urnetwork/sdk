@@ -14541,6 +14541,17 @@
         ]
       }
     },
+    "frame": {
+      "getNameLink": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
     "fields": [
       "version",
       "read",

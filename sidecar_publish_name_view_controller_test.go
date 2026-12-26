@@ -601,6 +601,51 @@ func TestSidecarPublishNameIsTheMembersAlone(t *testing.T) {
 	})
 }
 
+// Where a page's script would read it, the address that opens a name for whoever has it is in no snapshot, and is
+// answered for an open name of this member's alone.
+func TestSidecarPublishNameKeepsALinkApart(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		computer := newTestPublishNameComputer()
+		nameOf := func(key string, audience string, state string) *sidecar.TlsName {
+			host := key + ".home.ur.network"
+			return &sidecar.TlsName{Key: key, Name: key, Host: host, Url: "https://" + host + "/?ur-link=secret", Port: 5173, Audience: audience, State: state}
+		}
+		computer.names = []*sidecar.TlsName{
+			nameOf("link", SidecarBridgeAudienceLink, sidecar.TlsNameOpen),
+			nameOf("newer", "of a newer ur", sidecar.TlsNameOpen),
+			nameOf("members", SidecarBridgeAudienceMembers, sidecar.TlsNameOpen),
+			nameOf("opening", SidecarBridgeAudienceLink, sidecar.TlsNameOpening),
+		}
+		settings := defaultSidecarPublishNameSettings()
+		settings.LinkApart = true
+		member := &sidecarTestMember{}
+		view := newSidecarPublishNameViewController(ownerCtx, computer, "", member, settings)
+		view.Start()
+		sidecarViewSettle()
+		names := view.GetSnapshot().Names
+		if names.Len() != 4 {
+			t.Fatalf("%d names", names.Len())
+		}
+		for i := range names.Len() {
+			name := names.Get(i)
+			if want := name.Key == "members"; (name.Url != "") != want {
+				t.Fatalf("%s: %q in the snapshot", name.Key, name.Url)
+			}
+			link := view.nameLink(name.Key)
+			if want := name.Key != "opening"; (link == "https://"+name.Host+"/?ur-link=secret") != want {
+				t.Fatalf("%s: %q answered", name.Key, link)
+			}
+		}
+		if link := view.nameLink("other"); link != "" {
+			t.Fatalf("%q for no name", link)
+		}
+		member.gone.Store(true)
+		if link := view.nameLink("link"); link != "" {
+			t.Fatalf("%q for who signed out", link)
+		}
+	})
+}
+
 // A computer that can give none, and one that can again once it is updated.
 func TestSidecarPublishNameWhereNothingCanBePublished(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

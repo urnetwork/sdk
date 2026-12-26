@@ -578,6 +578,7 @@ func TestPageControllersSetUpStartsInTheFrameAlone(t *testing.T) {
 		"humanInput": {"decline", "enter"},
 		// an invite's code (decision 1434)
 		"networkShares": {"inviteCode", "look"},
+		"publishName":   {"getNameLink"},
 	}
 	for name, opener := range pageControllerOpeners {
 		frame := names(opener.frame)

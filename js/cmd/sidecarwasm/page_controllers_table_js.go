@@ -4560,6 +4560,9 @@ var pageControllerTable = []pageControllerOpener{
 			{"setPort", pageControllerParams{{"text", pageControllerArgText}}},
 			{"stopName", pageControllerParams{{"key", pageControllerArgText}}},
 		},
+		frame: pageControllerActions{
+			{"getNameLink", pageControllerParams{{"key", pageControllerArgText}}},
+		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenPublishNameViewController(nil, args.text("device_id"))
 			if controller == nil {
@@ -4578,6 +4581,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseForm()
 					case "forgetName":
 						controller.ForgetName(args.text("key"))
+					case "getNameLink":
+						return controller.GetNameLink(args.text("key")), nil
 					case "openAgain":
 						controller.OpenAgain(args.text("key"))
 					case "openForm":
