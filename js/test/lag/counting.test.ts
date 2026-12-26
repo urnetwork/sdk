@@ -906,6 +906,45 @@ test("the download's window is final once every open stream is done, 2 ms after 
   assert.ok(1000 + SPREAD_MAX_MS <= stalled.closed && stalled.closed < 1000 + SPREAD_MAX_MS + 500, `the download closed ${stalled.closed} ms in`);
 });
 
+test("the download ends once its window is final: streams still delivering are cut and the upload starts at once", { timeout: 60_000 }, async (t) => {
+  // Four streams deliver a record every 20 ms until 3 s past the end of a
+  // 2 s window, so each is done, 2 ms after its first past the end, within
+  // some 25 ms of it, and the window is final then (M6, amendment 15), far
+  // sooner than the 1 s a stream that stopped could hold it.
+  const hello = { intervalMs: 500, downloadMs: 2000, uploadMs: 1000, maxStreams: 4 };
+  const { result, events, extender, worker, last } = await onOwnClock(t, async () => {
+    const start = performance.now() + 100;
+    const chunks: Chunk[] = [];
+    for (let at = 0; at < hello.downloadMs + 3000; at += 20) {
+      for (let stream = 0; stream < 4; stream += 1) {
+        chunks.push({ stream, at: start + at + 5 * stream, bytes: 65536 });
+      }
+    }
+    const run = await runLoad(
+      {
+        hello,
+        rtts: [40],
+        countBytes: true,
+        uploaded: [500, 1000].map((ms) => ({ ms, at: ms, afterMs: ms + 20 })),
+        loadResult: { uploadVerified: true, endReason: "complete" },
+      },
+      { chunks, ends: [] },
+    );
+    return { ...run, last: chunks.at(-1)!.at };
+  });
+  const phases = ofType(events, "load");
+  assert.deepEqual(phases.map((event) => event.phase), ["download", "upload", "done"]);
+  assert.equal(result.endReason, "complete");
+  // the upload's first message goes out within two intervals of the download
+  // window's end, downloadMs from its first byte: the window is final tens of
+  // ms after it, and the upload's sockets have had 250 ms before it to open
+  const gap = phases[1].at - (result.download.startedAt! + hello.downloadMs);
+  t.diagnostic(`the upload began ${gap} ms after the download's window`);
+  assert.ok(-2 <= gap && gap <= 2 * hello.intervalMs, `the upload began ${gap} ms after the download's window`);
+  assert.equal(phases[1].at, result.upload.startedAt);
+  // every stream was still delivering when the browser cut them
+  assert.ok(worker.closedAt! <= extender.times.uploadFirst! && extender.times.uploadFirst! < last, "the upload waited for the download's streams to stop");
+});
 
 const uploadHello = { intervalMs: 250, downloadMs: 250, uploadMs: 1000, maxStreams: 2 };
 
