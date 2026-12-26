@@ -884,13 +884,16 @@
     "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
     "left_out": {
       "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "closeSuspension": "the key origin's own sheet asks for it (teamSheet)",
       "confirmRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
       "loadNewer": "the page lists the people by its own sign-in",
       "loadOlder": "the page lists the people by its own sign-in",
       "openPerson": "the page says whom it opens, by the address that its own sign-in reads (openNamedPerson)",
       "openRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
+      "restorePerson": "the key origin's own sheet asks for it (teamSheet)",
       "setAtNewest": "the page lists the people by its own sign-in",
-      "setQuery": "the page lists the people by its own sign-in"
+      "setQuery": "the page lists the people by its own sign-in",
+      "suspendPerson": "the key origin's own sheet asks for it (teamSheet)"
     }
   },
   "teamMembership": {

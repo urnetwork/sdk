@@ -663,7 +663,9 @@ var accountControllerOpeners = map[string]*accountControllerOpener{
 		},
 		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
 			controller := owner.OpenSidecarTeamLeaveViewController()
-
+			if controller == nil {
+				return nil
+			}
 			return &accountControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },

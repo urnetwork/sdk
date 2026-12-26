@@ -93,6 +93,11 @@ func (self *sidecarTeamCoreSource) leaveTeam(ctx context.Context, target sidecar
 	return <-answered
 }
 
+// See sidecarTeamLeaveSource.
+func (self *sidecarTeamCoreSource) holdSignIn() (release func()) {
+	return self.api.holdRejectedSignIn()
+}
+
 // See sidecarTeamLeaveSource. A membership that ended takes its sign-in with it,
 // so when the server refuses the one that left, the person left. No sign-in, and
 // one of another network or person, can't say: a sign-out is no leaving.

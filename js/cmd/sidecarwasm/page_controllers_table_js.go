@@ -4969,7 +4969,9 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamMembershipViewController(nil)
-
+			if controller == nil {
+				return nil
+			}
 			return &pageControllerCalls{
 				lifecycle: controller,
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },

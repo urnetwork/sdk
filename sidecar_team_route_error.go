@@ -14,4 +14,7 @@ const sidecarTeamNoSuchMemberMessage = "No such member of the team."
 type sidecarTeamRouteError struct {
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// member-remove's alone, of a removal that waits
+	CanSuspend        bool  `json:"can_suspend,omitempty"`
+	UnsignedMemberIds []*Id `json:"unsigned_member_ids,omitempty"`
 }

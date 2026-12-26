@@ -102,10 +102,13 @@
       "cancelRemoval": "a removal is signed by a device the network approved",
       "cancelRoleChange": "a change of a role is signed by a device the network approved",
       "chooseRole": "a change of a role is signed by a device the network approved",
+      "closeSuspension": "the end of a person's access is offered by a removal, which a device the network approved signs",
       "confirmRemoval": "a removal is signed by a device the network approved",
       "confirmRoleChange": "a change of a role is signed by a device the network approved",
       "openRemoval": "a removal is signed by a device the network approved",
-      "openRoleChange": "a change of a role is signed by a device the network approved"
+      "openRoleChange": "a change of a role is signed by a device the network approved",
+      "restorePerson": "a person's access is given back where it can be ended",
+      "suspendPerson": "the end of a person's access is offered by a removal, which a device the network approved signs"
     }
   },
   "teamSignIn": {
