@@ -147,13 +147,13 @@ func TestPageProgramsEndByName(t *testing.T) {
 	before := js.Global().Get(pageProgramEndFunctionName)
 	t.Cleanup(func() { js.Global().Set(pageProgramEndFunctionName, before) })
 	ended := map[string]int{}
-	for _, name := range []string{pageStoreProgramName, pageCloudProgramName} {
+	for _, name := range []string{"store", pageCloudProgramName} {
 		programs.whenEnded(name, func() { ended[name] += 1 })
 	}
 	end := js.Global().Get(pageProgramEndFunctionName)
 	end.Invoke(pageCloudProgramName)
 	end.Invoke("tuning")
-	if ended[pageCloudProgramName] != 1 || ended[pageStoreProgramName] != 0 {
+	if ended[pageCloudProgramName] != 1 || ended["store"] != 0 {
 		t.Fatalf("ended: %v", ended)
 	}
 }
