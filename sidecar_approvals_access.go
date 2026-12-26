@@ -11,8 +11,6 @@ package sdk
 
 import (
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -45,53 +43,6 @@ type SidecarApprovalAccess struct {
 	// they would have less than now: for less time, or to look only
 	ReplacesMore bool `json:"replaces_more"`
 }
-
-// What a page of a request shows beside its SidecarApprovalAccess: the ids, which are for support where a name says
-// it, and what people wrote.
-type sidecarApprovalAccessFacts struct {
-	targetText  string
-	subjectText string
-	filedById   string
-	ports       []string
-	tainted     bool
-	reasons     []string
-}
-
-// Shows a teammate's request: its access and, for what draws fields alone, the same as fields.
-func (self *SidecarApprovalDetail) showAccess(access *SidecarApprovalAccess, facts *sidecarApprovalAccessFacts) {
-	if self.DeviceName == "" {
-		self.DeviceName = access.DeviceName
-	}
-	self.Subject = access.ProjectName
-	// the ids are for support where the names say it
-	add := func(labelId string, name string, idText string) {
-		if name == "" {
-			self.addField(labelId, idText)
-			return
-		}
-		self.addField(labelId, name)
-		self.SupportFields.addText(labelId, idText)
-	}
-	add(SidecarApprovalFieldTarget, access.ProjectName, facts.targetText)
-	self.addField(SidecarApprovalFieldAccess, access.AccessId)
-	self.addField(SidecarApprovalFieldPorts, strings.Join(facts.ports, ", "))
-	add(SidecarApprovalFieldFor, access.PersonName, facts.subjectText)
-	self.addField(SidecarApprovalFieldFiledBy, facts.filedById)
-	if access.AskedUntilMillis != 0 {
-		self.addField(SidecarApprovalFieldUntil, strconv.FormatInt(access.AskedUntilMillis, 10))
-	}
-	if facts.tainted {
-		self.addField(SidecarApprovalFieldTainted, "true")
-	}
-	for _, reason := range facts.reasons {
-		self.addField(SidecarApprovalFieldReason, reason)
-		access.Reason = sidecarShownText(reason)
-	}
-	self.Access = access
-}
-
-// A SidecarAccessTargetRepo, whose file some js builds do not have.
-const sidecarAccessTargetRepo = "repo"
 
 // The hours that asking and approving offer.
 var sidecarAccessHours = []int64{1, 24, 7 * 24, 30 * 24}

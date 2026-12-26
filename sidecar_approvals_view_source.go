@@ -364,20 +364,7 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 	case len(request.SocketToken) != 0:
 		target += " " + hex.EncodeToString(request.SocketToken)
 	}
-	facts := &sidecarApprovalAccessFacts{
-		targetText: target, subjectText: sidecarApprovalIdText(request.SubjectId), filedById: request.FiledBy, tainted: request.Tainted,
-	}
-	if request.TcpPorts != nil {
-		for _, port := range request.TcpPorts.getAll() {
-			facts.ports = append(facts.ports, strconv.Itoa(port))
-		}
-	}
-	if request.UntrustedText != nil {
-		for _, field := range request.UntrustedText.getAll() {
-			facts.reasons = append(facts.reasons, field.Value)
-		}
-	}
-	self.showAccess(&SidecarApprovalAccess{
+	access := &SidecarApprovalAccess{
 		PersonName:          sidecarViewLine(request.RequesterName),
 		DeviceName:          sidecarViewLine(request.RequesterDeviceName),
 		TargetKindId:        request.TargetKind,
@@ -388,5 +375,42 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 		Replaces:            request.StandingAccess != "",
 		ReplacesAccessId:    request.StandingAccess,
 		ReplacesUntilMillis: request.StandingUntilMillis,
-	}, facts)
+	}
+	if self.DeviceName == "" {
+		self.DeviceName = access.DeviceName
+	}
+	self.Subject = access.ProjectName
+	// the ids are for support where the names say it
+	add := func(labelId string, name string, idText string) {
+		if name == "" {
+			self.addField(labelId, idText)
+			return
+		}
+		self.addField(labelId, name)
+		self.SupportFields.addText(labelId, idText)
+	}
+	add(SidecarApprovalFieldTarget, access.ProjectName, target)
+	self.addField(SidecarApprovalFieldAccess, request.Access)
+	if request.TcpPorts != nil {
+		ports := []string{}
+		for _, port := range request.TcpPorts.getAll() {
+			ports = append(ports, strconv.Itoa(port))
+		}
+		self.addField(SidecarApprovalFieldPorts, strings.Join(ports, ", "))
+	}
+	add(SidecarApprovalFieldFor, access.PersonName, sidecarApprovalIdText(request.SubjectId))
+	self.addField(SidecarApprovalFieldFiledBy, request.FiledBy)
+	if request.GrantExpiresMillis != 0 {
+		self.addField(SidecarApprovalFieldUntil, strconv.FormatInt(request.GrantExpiresMillis, 10))
+	}
+	if request.Tainted {
+		self.addField(SidecarApprovalFieldTainted, "true")
+	}
+	if request.UntrustedText != nil {
+		for _, field := range request.UntrustedText.getAll() {
+			self.addField(SidecarApprovalFieldReason, field.Value)
+			access.Reason = sidecarShownText(field.Value)
+		}
+	}
+	self.Access = access
 }
