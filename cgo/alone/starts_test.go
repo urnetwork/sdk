@@ -271,6 +271,8 @@ var sdkNames = []string{
 	// the feedback form with its logs, and the account's end
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult", "SetLogDir",
 	"SetLogDirForProcess", "UploadLogsResult",
+	// a phone's wake (wake.go names each app's file)
+	"SidecarWakeResult",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
