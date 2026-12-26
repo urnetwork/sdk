@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -31,9 +32,15 @@ type testingOptimizeWindow struct {
 	slow        connect.Id
 	spare       connect.Id
 	setSlow     func(providerClientId connect.Id)
+	speedNet    *testingSpeedNet
 }
 
 func newTestingOptimizeWindow(t *testing.T, network *testingFixedIpNetwork, hosted bool, automatic bool) *testingOptimizeWindow {
+	t.Helper()
+	return newTestingOptimizeWindowWith(t, network, hosted, automatic, func(settings *DeviceLocalSettings) {})
+}
+
+func newTestingOptimizeWindowWith(t *testing.T, network *testingFixedIpNetwork, hosted bool, automatic bool, set func(settings *DeviceLocalSettings)) *testingOptimizeWindow {
 	t.Helper()
 	// the platform offers a window no provider it has
 	network.offerOnce = true
@@ -46,6 +53,7 @@ func newTestingOptimizeWindow(t *testing.T, network *testingFixedIpNetwork, host
 	settings.GeneratorFunc = func(specs []*connect.ProviderSpec) connect.MultiClientGenerator {
 		return network
 	}
+	set(settings)
 	device, err := newDeviceLocalWithOverridesForPlatform(
 		fixture.networkSpace, fixture.initialJwt, "optimize", "test", "0",
 		fixture.instanceId, settings, connect.NewId(), false,
@@ -72,6 +80,7 @@ func newTestingOptimizeWindow(t *testing.T, network *testingFixedIpNetwork, host
 	}
 	self.spare = self.providerIds[5]
 	speedNet := newTestingSpeedNet(t, 500e6, 5*time.Millisecond, exits...)
+	self.speedNet = speedNet
 	for i, exit := range speedNet.exits {
 		exit.providerClientId = self.providerIds[i]
 	}
@@ -91,11 +100,16 @@ func newTestingOptimizeWindow(t *testing.T, network *testingFixedIpNetwork, host
 		path.pin, path.dial, path.now = speedNet.pin, speedNet.dial, speedNet.clock
 	}
 
-	device.SetPerformanceProfile(&PerformanceProfile{
-		WindowType: WindowTypeQuality,
-		WindowSize: &WindowSizeSettings{WindowSizeMin: 4, WindowSizeMax: 4, WindowSizeHardMax: 8},
-	})
-	network.setDiscovered(self.providerIds[:5]...)
+	windowSize := &WindowSizeSettings{WindowSizeMin: 4, WindowSizeMax: 4, WindowSizeHardMax: 8}
+	joined := self.providerIds[:5]
+	if settings.LowMemoryProfile {
+		// a phone's window takes none beyond its size, so one of its fewest is
+		// what may go
+		windowSize = &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 2, WindowSizeHardMax: 4}
+		joined = self.providerIds[1:3]
+	}
+	device.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeQuality, WindowSize: windowSize})
+	network.setDiscovered(joined...)
 	if err := device.SetConnectLocationChecked(&ConnectLocation{
 		ConnectLocationId: &ConnectLocationId{LocationId: NewId()},
 		Name:              "optimize-place",
@@ -103,7 +117,7 @@ func newTestingOptimizeWindow(t *testing.T, network *testingFixedIpNetwork, host
 		t.Fatal(err)
 	}
 	device.SetRouteLocal(false)
-	self.waitExits(t, "the window", self.providerIds[:5]...)
+	self.waitExits(t, "the window", joined...)
 	network.setDiscovered(self.spare)
 	return self
 }
@@ -367,6 +381,93 @@ func TestOptimizeStartsAndRestsAmongListenersAndTaps(t *testing.T) {
 		time.Sleep(time.Second)
 		if window.optimizeRuns() {
 			t.Fatal("it does not rest after the last listener")
+		}
+	})
+}
+
+// A footprint the test sets.
+type testingOptimizeFootprint struct {
+	byteCount atomic.Int64
+}
+
+func (self *testingOptimizeFootprint) PhysicalFootprintByteCount() int64 {
+	return self.byteCount.Load()
+}
+
+// A phone's packet tunnel beside its memory limit: with the brake engaged a tap
+// runs to its end, with small downloads; at the mark nothing starts; and a run
+// that never gets memory fails and leaves the connection as it is.
+func TestOptimizeTapBesideTheMemoryLimit(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		const mib = 1024 * 1024
+		window := newTestingOptimizeWindowWith(t, network, false, false, func(settings *DeviceLocalSettings) {
+			settings.LowMemoryProfile = true
+			settings.MemoryTargetByteCount = 64 * mib
+			settings.memoryBrake.EngageByteCount = 42 * mib
+			settings.memoryBrake.ReleaseByteCount = 38 * mib
+		})
+		device, speedNet := window.device, window.speedNet
+		if !device.steadyMemoryBrake() {
+			t.Fatal("the device has no memory brake")
+		}
+		footprint := &testingOptimizeFootprint{}
+		set := func(byteCount int64) {
+			footprint.byteCount.Store(byteCount)
+			time.Sleep(time.Second)
+		}
+		set(47 * mib)
+		device.SetPhysicalFootprintSource(footprint)
+		time.Sleep(time.Second)
+		tap := func() {
+			t.Helper()
+			for range 60 {
+				if device.GetOptimizeStatus().CanTap {
+					break
+				}
+				time.Sleep(time.Second)
+			}
+			device.Optimize()
+			time.Sleep(time.Second)
+			if status := device.GetOptimizeStatus(); status.State != OptimizeStateRunning || status.Automatic {
+				t.Fatalf("a tap shows %+v", status)
+			}
+		}
+		end := func() *OptimizeStatus {
+			t.Helper()
+			for range 4 * 130 {
+				if status := device.GetOptimizeStatus(); status.State == OptimizeStateDone {
+					return status
+				}
+				time.Sleep(250 * time.Millisecond)
+			}
+			t.Fatalf("the run does not end: %+v", device.GetOptimizeStatus())
+			return nil
+		}
+
+		tap()
+		if status := end(); status.Result != OptimizeResultFailed {
+			t.Fatalf("with no memory %+v", status)
+		}
+		if len(speedNet.asked()) != 0 || window.exit(t, window.slow) == nil {
+			t.Fatal("a run without memory tested or removed something")
+		}
+
+		tap()
+		time.Sleep(30 * time.Second)
+		if status := device.GetOptimizeStatus(); status.State != OptimizeStateRunning || len(speedNet.asked()) != 0 {
+			t.Fatalf("at the mark %+v, %d downloads", status, len(speedNet.asked()))
+		}
+		set(44 * mib)
+		if status := end(); status.Result != OptimizeResultRemoved || status.RemovedCount != 1 {
+			t.Fatalf("with the brake engaged %+v", status)
+		}
+		if window.exit(t, window.slow) != nil {
+			t.Fatal("the slow provider is still connected")
+		}
+		for _, byteCount := range speedNet.asked() {
+			if byteCount != optimizeAutomaticExitByteCount {
+				t.Fatalf("a download of %d bytes beside the limit", byteCount)
+			}
 		}
 	})
 }

@@ -1054,7 +1054,8 @@ func TestOptimizeTakesTheHostsRefusal(t *testing.T) {
 	}
 }
 
-// Memory holds the automatic run back and ends one that runs; a tap is taken.
+// Memory holds the automatic run back and ends one that runs. A tap is taken,
+// and its run goes to its end while the brake is engaged.
 func TestOptimizeMindsTheMemory(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 4)
 	world.facts.memoryReady = false
@@ -1083,8 +1084,105 @@ func TestOptimizeMindsTheMemory(t *testing.T) {
 		t.Fatalf("logged %q", world.lines)
 	}
 	world.facts.memoryReady = false
+	world.facts.memoryOver = true
 	world.tap()
 	world.requireRuns(1)
+	if result := world.finishRun(); result != OptimizeResultNone || world.status.Automatic {
+		t.Fatalf("a tap while memory is short ends as %+v", world.status)
+	}
+}
+
+// A tap's run with two slow exits, short of memory as on a phone: one removal
+// at a time. Returns once the first of them was removed and replaced.
+func testingOptimizeShortOfMemory(t *testing.T) *testingOptimizeWorld {
+	t.Helper()
+	world := newTestingOptimizeWorld(t, 6)
+	world.facts.automaticOff = true
+	world.facts.replaceCount = optimizeReplaceCountLow
+	world.facts.memoryOver = true
+	world.views[testingOptimizeId(2)] = testingOptimizeMeasured(40, 1)
+	world.views[testingOptimizeId(3)] = testingOptimizeMeasured(40, 2)
+	world.spares = []connect.Id{testingOptimizeId(11), testingOptimizeId(12)}
+	world.advance(1 * time.Second)
+	world.tap()
+	for range 40 {
+		if 0 < len(world.removes) {
+			break
+		}
+		world.step(world.settings.PollInterval)
+	}
+	world.requireRemoved(testingOptimizeId(2))
+	return world
+}
+
+// At the mark nothing more is removed or tested. The run goes on once memory
+// has fallen.
+func TestOptimizeWaitsForMemoryBetweenItsSteps(t *testing.T) {
+	world := testingOptimizeShortOfMemory(t)
+	world.facts.memoryFull = true
+	world.advance(30 * time.Second)
+	world.requireRemoved(testingOptimizeId(2))
+	if world.status.State != OptimizeStateRunning || len(world.passes) != 1 {
+		t.Fatalf("at the mark %+v after %d passes", world.status, len(world.passes))
+	}
+	world.facts.memoryFull = false
+	world.step(world.settings.PollInterval)
+	world.requireRemoved(testingOptimizeId(2), testingOptimizeId(3))
+	// the replacements' test is a step too
+	world.facts.memoryFull = true
+	world.advance(20 * time.Second)
+	if world.status.State != OptimizeStateRunning || len(world.passes) != 1 {
+		t.Fatalf("before the short pass %+v after %d passes", world.status, len(world.passes))
+	}
+	world.facts.memoryFull = false
+	if result := world.finishRun(); result != OptimizeResultRemoved || world.status.RemovedCount != 2 || len(world.passes) != 2 {
+		t.Fatalf("ended with %+v after %d passes", world.status, len(world.passes))
+	}
+}
+
+// Memory that does not fall ends the run in its time: the worst exit it found
+// still goes, and nothing is tested any more.
+func TestOptimizeEndsWithWhatItMeasuredShortOfMemory(t *testing.T) {
+	world := testingOptimizeShortOfMemory(t)
+	start := world.now
+	world.facts.memoryFull = true
+	if result := world.finishRun(); result != OptimizeResultRemoved || world.status.RemovedCount != 2 || world.status.Automatic {
+		t.Fatalf("ended with %+v", world.status)
+	}
+	world.requireRemoved(testingOptimizeId(2), testingOptimizeId(3))
+	if elapsed := world.now.Sub(start); elapsed < 90*time.Second || world.settings.TapTimeout < elapsed || len(world.passes) != 1 {
+		t.Fatalf("ended after %s and %d passes", elapsed, len(world.passes))
+	}
+
+	// a pass that memory ended with only some exits measured, and with none
+	for _, measuredCount := range []int{3, 0} {
+		world = newTestingOptimizeWorld(t, 5)
+		world.facts.automaticOff = true
+		world.facts.memoryOver, world.facts.memoryFull = true, true
+		world.passDuration = 106 * time.Second
+		for i, providerClientId := range testingOptimizeIds(5) {
+			switch {
+			case measuredCount <= i:
+				world.views[providerClientId] = testingOptimizeUnproven(40)
+			case i == 1:
+				world.views[providerClientId] = testingOptimizeMeasured(40, 1)
+			}
+		}
+		world.advance(1 * time.Second)
+		world.tap()
+		result := world.finishRun()
+		if measuredCount == 0 {
+			if result != OptimizeResultFailed {
+				t.Fatalf("with nothing measured %+v", world.status)
+			}
+			world.requireRemoved()
+			continue
+		}
+		if result != OptimizeResultRemoved || world.status.RemovedCount != 1 {
+			t.Fatalf("with %d measured %+v", measuredCount, world.status)
+		}
+		world.requireRemoved(testingOptimizeId(2))
+	}
 }
 
 func TestOptimizeMemoryAllows(t *testing.T) {
@@ -1095,6 +1193,7 @@ func TestOptimizeMemoryAllows(t *testing.T) {
 		startup   bool
 		ready     bool
 		over      bool
+		full      bool
 	}{
 		{state: memoryBrakeReleased, footprint: 30 * mib, ready: true},
 		{state: memoryBrakeReleased, footprint: 36 * mib, ready: true},
@@ -1102,9 +1201,11 @@ func TestOptimizeMemoryAllows(t *testing.T) {
 		{state: memoryBrakeReleased, footprint: 30 * mib, startup: true},
 		{state: memoryBrakeReleased, ready: true},
 		{state: memoryBrakeEngaged, footprint: 30 * mib, over: true},
+		{state: memoryBrakeEngaged, footprint: 46*mib - 1, over: true},
+		{state: memoryBrakeEngaged, footprint: 46 * mib, over: true, full: true},
 	} {
-		if ready, over := optimizeMemoryAllows(c.state, c.footprint, c.startup); ready != c.ready || over != c.over {
-			t.Fatalf("%+v: %t %t", c, ready, over)
+		if ready, over, full := optimizeMemoryAllows(c.state, c.footprint, c.startup); ready != c.ready || over != c.over || full != c.full {
+			t.Fatalf("%+v: %t %t %t", c, ready, over, full)
 		}
 	}
 }

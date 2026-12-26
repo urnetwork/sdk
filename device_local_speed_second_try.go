@@ -76,6 +76,8 @@ func defaultSpeedProofSettings() *speedProofSettings {
 const (
 	speedInconclusiveSlowLink   = "slow_link"
 	speedInconclusiveMostFailed = "most_failed"
+	// memory allowed no step (device_local_speed_memory.go)
+	speedInconclusiveMemory = "memory"
 )
 
 // How a second try ended.
@@ -109,7 +111,8 @@ type speedProofExitsPath struct {
 }
 
 // Downloads through the pass's exits and settles each one (see the file
-// comment). Blocks until done or ctx is.
+// comment), or through those that memory allows (device_local_speed_memory.go).
+// Blocks until done or ctx is.
 func speedProofExits(
 	ctx context.Context,
 	pass *deviceSpeedCheckPass,
@@ -131,6 +134,13 @@ func speedProofExits(
 	deliveredCount := 0
 	inconclusive := ""
 	speedDownloadExitsWhile(ctx, measurements, path.pin, path.dial, pass.downloadSettings, path.now, log, pass,
+		func() (*speedDownloadSettings, bool) {
+			low, ok := pass.gate.wait(ctx)
+			if low {
+				return pass.gate.lowDownloadSettings, ok
+			}
+			return pass.downloadSettings, ok
+		},
 		func(bytesPerSecond float64, measured bool) bool {
 			if measured {
 				deliveredCount += 1
@@ -190,7 +200,7 @@ type speedSecondTryResult struct {
 	inWindow bool
 	// its first try delivered, with a pause in it
 	paused bool
-	// there was no data left to try it
+	// there was no data left to try it, or no memory
 	untried bool
 	// its connection was answered, and its download measured
 	connected      bool
@@ -213,13 +223,29 @@ func speedSecondTry(
 	if len(suspects) == 0 {
 		return
 	}
+	low, ok := pass.gate.wait(ctx)
+	if !ok {
+		// they failed once, which proves nothing
+		return
+	}
 
 	var wait sync.WaitGroup
+	start := func(work func()) {
+		wait.Add(1)
+		go connect.HandleError(func() {
+			defer wait.Done()
+			work()
+		})
+	}
+	pingSettings := settings.PingSettings
+	if low {
+		// one after the other
+		start = func(work func()) { work() }
+		pingSettings = pass.gate.lowPingSettings
+	}
 	var before []*connect.ExitMeasurement
-	wait.Add(1)
-	go connect.HandleError(func() {
-		defer wait.Done()
-		before = path.ping(ctx, settings.PingSettings)
+	start(func() {
+		before = path.ping(ctx, pingSettings)
 	})
 	results := make([]*speedSecondTryResult, len(suspects))
 	connecting := make(chan struct{}, max(1, settings.Concurrency))
@@ -235,16 +261,22 @@ func speedSecondTry(
 		if !ok {
 			continue
 		}
-		wait.Add(1)
-		go connect.HandleError(func() {
-			defer wait.Done()
+		start(func() {
+			if low {
+				if _, ok := pass.gate.wait(ctx); !ok {
+					results[i].untried = true
+					return
+				}
+			}
 			speedSecondTryExit(ctx, pass, suspect, address, path, results[i], connecting, &downloadLock)
 		})
 	}
 	wait.Wait()
 	var after []*connect.ExitMeasurement
 	if slices.ContainsFunc(results, func(result *speedSecondTryResult) bool { return !result.measured }) {
-		after = path.ping(ctx, settings.PingSettings)
+		if _, ok := pass.gate.wait(ctx); ok {
+			after = path.ping(ctx, pingSettings)
+		}
 	}
 	if ctx.Err() != nil {
 		return
@@ -311,6 +343,15 @@ func speedSecondTryExit(
 
 	downloadLock.Lock()
 	defer downloadLock.Unlock()
+	// a connection that waited for memory would say nothing of the exit
+	low, ok := pass.gate.read()
+	if !ok {
+		result.untried = true
+		return
+	}
+	if low {
+		settings = pass.gate.lowDownloadSettings.forExit(suspect)
+	}
 	downloadCtx, start := pass.secondDownloadStarting(ctx, providerClientId)
 	if !start {
 		return

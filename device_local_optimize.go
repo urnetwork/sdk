@@ -331,7 +331,7 @@ func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
 		automaticOff: self.automaticOff.Load(),
 		replaceCount: optimizeReplaceCount,
 	}
-	facts.memoryReady, facts.memoryOver = device.optimizeMemory(now)
+	facts.memoryReady, facts.memoryOver, facts.memoryFull = device.optimizeMemory(now)
 	if facts.hosted || device.settings.LowMemoryProfile || device.steadyMemoryBrake() {
 		facts.replaceCount = optimizeReplaceCountLow
 	}
@@ -410,6 +410,10 @@ func (self deviceOptimizeActions) allow() (release func(), allowed bool) {
 }
 
 func (self deviceOptimizeActions) startPass(options speedCheckPassOptions) bool {
+	if options.gate != nil && self.device.steadyMemoryBrake() {
+		options.gate.memory = self.device.speedStepMemory
+		options.gate.log = self.device.log
+	}
 	_, runId := self.device.startSpeedCheckPass(options, func() {})
 	return runId == options.runId
 }
@@ -527,11 +531,23 @@ func (self *DeviceLocal) steadyMemoryBrake() bool {
 	return self.memoryBrake != nil && self.memoryBrake.settings.enabled()
 }
 
-// Whether memory allows a run to start by itself, and whether it ends one that
-// runs. Always and never without a steady brake.
-func (self *DeviceLocal) optimizeMemory(now time.Time) (ready bool, over bool) {
+// What a step of a run asks (speedStepGate). Only with a steady brake.
+func (self *DeviceLocal) speedStepMemory() speedStepMemory {
+	state, _ := self.memoryBrake.snapshot()
+	footprintByteCount, _ := self.memoryBrake.footprint()
+	return speedStepMemory{
+		low:                state == memoryBrakeEngaged,
+		full:               speedStepMemoryByteCount <= footprintByteCount,
+		footprintByteCount: footprintByteCount,
+	}
+}
+
+// Whether memory allows a run to start by itself, whether it ends one that did,
+// and whether it is too short for any step of one the person asked for. Always,
+// never and never without a steady brake.
+func (self *DeviceLocal) optimizeMemory(now time.Time) (ready bool, over bool, full bool) {
 	if !self.steadyMemoryBrake() {
-		return true, false
+		return true, false, false
 	}
 	state, _ := self.memoryBrake.snapshot()
 	footprintByteCount, _ := self.memoryBrake.footprint()
@@ -541,9 +557,9 @@ func (self *DeviceLocal) optimizeMemory(now time.Time) (ready bool, over bool) {
 // startup is the brake's startup window, in which the system hands the tunnel
 // every flow it held. A footprint the host does not give, 0, holds nothing
 // back.
-func optimizeMemoryAllows(state memoryBrakeState, footprintByteCount ByteCount, startup bool) (ready bool, over bool) {
+func optimizeMemoryAllows(state memoryBrakeState, footprintByteCount ByteCount, startup bool) (ready bool, over bool, full bool) {
 	ready = state == memoryBrakeReleased && !startup && footprintByteCount <= optimizeMemoryByteCount
-	return ready, state == memoryBrakeEngaged
+	return ready, state == memoryBrakeEngaged, speedStepMemoryByteCount <= footprintByteCount
 }
 
 const optimizeHistoryFileName = ".optimize_history"

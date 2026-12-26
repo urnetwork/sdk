@@ -48,6 +48,10 @@ package sdk
 //     phone's, gets the replacement of a retired exit only once that may leave,
 //     which the run does not wait for: there all go together, and the
 //     replacements are not tested.
+//   - Short of memory, as beside the limit of the iOS packet tunnel, an
+//     automatic run ends. A tap's goes on one small step at a time, and stands
+//     still while there is no memory for the next
+//     (device_local_speed_memory.go).
 //   - A pass that proved nothing, as on a slow or broken link of the device's
 //     own, removes nothing.
 
@@ -155,6 +159,13 @@ type optimizeSettings struct {
 	// The longest a run takes.
 	AutomaticTimeout time.Duration
 	TapTimeout       time.Duration
+	// The pings of a tap's run while memory is low
+	// (device_local_speed_memory.go).
+	LowPingSettings *connect.ExitMeasureSettings
+	// While memory is low, a tap's run starts no step this long before its end,
+	// so that the last one is over in time and the run ends with what it
+	// measured. A second try takes at most 12 s, 6 to connect and 6 to read.
+	LastStepTimeout time.Duration
 	// How long the result shows.
 	DoneDuration time.Duration
 	// How often a run is looked at.
@@ -200,8 +211,14 @@ func defaultOptimizeSettings() *optimizeSettings {
 		ReplaceTimeout:            15 * time.Second,
 		AutomaticTimeout:          60 * time.Second,
 		TapTimeout:                120 * time.Second,
-		DoneDuration:              6 * time.Second,
-		PollInterval:              250 * time.Millisecond,
+		LowPingSettings: &connect.ExitMeasureSettings{
+			SampleCount:   3,
+			SampleTimeout: 3 * time.Second,
+			Concurrency:   1,
+		},
+		LastStepTimeout: 15 * time.Second,
+		DoneDuration:    6 * time.Second,
+		PollInterval:    250 * time.Millisecond,
 	}
 }
 
@@ -274,9 +291,13 @@ type optimizeFacts struct {
 	insufficientBalance bool
 	// what came from the network since the device started
 	receivedByteCount ByteCount
-	// whether memory allows a run to start, and one to go on
+	// whether memory allows a run to start by itself, and whether it ends one:
+	// the brake is engaged, and a tap's run goes on in small steps
 	memoryReady bool
 	memoryOver  bool
+	// too close to the limit for any step of a tap's run
+	// (device_local_speed_memory.go)
+	memoryFull bool
 	// a hosted device, and since when somebody follows its status, zero for
 	// nobody
 	hosted     bool
@@ -397,6 +418,8 @@ type optimizeRun struct {
 	automatic bool
 	startTime time.Time
 	release   func()
+	// a tap's run that was short of memory: some of its downloads are small
+	lowMemory bool
 	// the running or latest pass
 	passRunId int64
 	progress  float64
@@ -477,6 +500,9 @@ func newOptimizeCore(settings *optimizeSettings, actions optimizeActions, histor
 // step.
 func (self *optimizeCore) step(facts *optimizeFacts, tapped bool) (OptimizeStatus, time.Duration) {
 	self.follow(facts)
+	if self.run != nil && !self.run.automatic && (facts.memoryOver || facts.memoryFull) {
+		self.run.lowMemory = true
+	}
 	if self.available(facts) {
 		self.followOther(facts)
 		switch self.phase {
@@ -794,17 +820,29 @@ func (self *optimizeCore) startPass(providerClientIds []connect.Id, proof *speed
 		options.downloadSettings = &downloadSettings
 	} else {
 		options.downloadSettings = self.settings.TapDownloadSettings
+		options.gate = &speedStepGate{
+			lowDownloadSettings: self.settings.AutomaticDownloadSettings,
+			lowPingSettings:     self.settings.LowPingSettings,
+			pollInterval:        self.settings.PollInterval,
+			limitTime:           self.lastStepTime(),
+		}
 	}
 	return self.actions.startPass(options)
 }
 
-// Whether the run has to end: its time is over, or its memory.
+// When a run that is short of memory starts its last step.
+func (self *optimizeCore) lastStepTime() time.Time {
+	return self.run.startTime.Add(self.settings.TapTimeout - self.settings.LastStepTimeout)
+}
+
+// Whether the run has to end: its time is over, or the memory for one that
+// nobody asked for. A tap's run goes on in small steps.
 func (self *optimizeCore) over(facts *optimizeFacts) bool {
-	timeout := self.settings.TapTimeout
+	elapsed := facts.now.Sub(self.run.startTime)
 	if self.run.automatic {
-		timeout = self.settings.AutomaticTimeout
+		return facts.memoryOver || self.settings.AutomaticTimeout <= elapsed
 	}
-	return facts.memoryOver || timeout <= facts.now.Sub(self.run.startTime)
+	return self.settings.TapTimeout <= elapsed
 }
 
 // Whether the run's removals are replaced only after it.
@@ -867,12 +905,17 @@ func (self *optimizeCore) testing(facts *optimizeFacts) {
 		run.known[providerClientId] = true
 	}
 	candidates := self.takeMeasures(facts, pass)
+	if len(run.measures) == 0 {
+		// it ended before it had measured any
+		self.finish(facts, OptimizeResultFailed)
+		return
+	}
 	maxCount := int(self.settings.MaxRemoveFraction * float64(len(run.measures)))
 	run.queue = self.worst(candidates)
 	run.queue = run.queue[:min(len(run.queue), maxCount)]
 	run.queueCount = len(run.queue)
 	self.phase = optimizeReplacing
-	if !run.automatic {
+	if !run.automatic && !run.lowMemory {
 		self.removeRetiring(facts)
 	}
 	self.replacing(facts)
@@ -880,7 +923,8 @@ func (self *optimizeCore) testing(facts *optimizeFacts) {
 
 // Removes the exits that a run by itself left to their connections. Where the
 // window had room, their replacements are among the tested ones; at its hard
-// ceiling they come only now, and count as this phase's.
+// ceiling they come only now, and count as this phase's: all at once, so none
+// is removed while memory is low.
 func (self *optimizeCore) removeRetiring(facts *optimizeFacts) {
 	run := self.run
 	count := len(facts.retiringClientIds)
@@ -931,7 +975,7 @@ func (self *optimizeCore) takeMeasures(facts *optimizeFacts, pass *speedCheckPas
 	for providerClientId, provider := range pass.providers {
 		if provider.proven && slices.Contains(facts.providerClientIds, providerClientId) {
 			measure := provider.measure
-			if self.run.automatic {
+			if self.run.automatic || self.run.lowMemory {
 				measure.speedBytesPerSecond = min(measure.speedBytesPerSecond, optimizeFastBytesPerSecond)
 			}
 			self.run.measures[providerClientId] = measure
@@ -1001,6 +1045,13 @@ func (self *optimizeCore) replacing(facts *optimizeFacts) {
 	}
 	run.batchTime = time.Time{}
 
+	// short of memory, a removal and the test of the replacements are steps too.
+	// When the time for steps is over, the worst exit still goes: that gives its
+	// memory back
+	last := run.lowMemory && !facts.now.Before(self.lastStepTime())
+	if run.lowMemory && facts.memoryFull && !last && (0 < len(run.queue) || !short && 0 < len(arrived) && 0 < run.removedCount) {
+		return
+	}
 	batch := self.nextBatch(facts)
 	for _, providerClientId := range batch {
 		if run.automatic {
@@ -1011,7 +1062,7 @@ func (self *optimizeCore) replacing(facts *optimizeFacts) {
 	}
 	run.phaseRemovedCount += len(batch)
 	run.removedCount += len(batch)
-	if 0 < len(batch) && !(short && len(run.queue) == 0) && !run.replacesLate(facts) {
+	if 0 < len(batch) && !(short && len(run.queue) == 0) && !run.replacesLate(facts) && !last {
 		run.batchTime = facts.now
 		return
 	}
@@ -1019,7 +1070,7 @@ func (self *optimizeCore) replacing(facts *optimizeFacts) {
 	switch {
 	case run.removedCount == 0:
 		self.finish(facts, OptimizeResultNone)
-	case short || len(arrived) == 0 || self.over(facts):
+	case short || last || len(arrived) == 0 || self.over(facts):
 		self.finish(facts, OptimizeResultRemoved)
 	default:
 		self.startShort(facts, arrived)

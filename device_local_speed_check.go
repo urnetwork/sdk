@@ -126,6 +126,8 @@ type deviceSpeedCheckPass struct {
 	downloadSettings *speedDownloadSettings
 	// it asks for pings only (speedCheckPassOptions)
 	pingOnly bool
+	// what its steps ask (speedCheckPassOptions)
+	gate *speedStepGate
 	// whether an exit that fails is tried a second time before it counts
 	// (device_local_speed_second_try.go)
 	secondTry bool
@@ -196,6 +198,9 @@ type speedCheckPassOptions struct {
 	proof *speedProofSettings
 	// asks the exits for an answer to their pings only, with proof
 	pingOnly bool
+	// asked before each step of a pass with proof, nil for none
+	// (device_local_speed_memory.go)
+	gate *speedStepGate
 }
 
 // Claims the next pass of the run over the providers, each waiting, which
@@ -224,6 +229,7 @@ func (self *deviceSpeedCheck) beginPassWith(providerClientIds []connect.Id, star
 			runId:            options.runId,
 			downloadSettings: downloadSettings,
 			pingOnly:         options.pingOnly,
+			gate:             options.gate,
 			secondTry:        options.proof != nil,
 			startedTime:      startedTime,
 			cancel:           cancel,
@@ -708,11 +714,12 @@ func speedDownloadExits(
 	log connect.Logger,
 	progress speedDownloadProgress,
 ) map[connect.Id]float64 {
-	return speedDownloadExitsWhile(ctx, measurements, pin, dial, settings, now, log, progress, nil)
+	return speedDownloadExitsWhile(ctx, measurements, pin, dial, settings, now, log, progress, nil, nil)
 }
 
-// speedDownloadExits that ends before the next download once goOn, when set,
-// is false. goOn is asked after each download, with its result.
+// speedDownloadExits that ends before the next download once next or goOn is
+// false. next, when set, is asked before each download, which takes the
+// settings it returns; goOn, when set, after each, with its result.
 func speedDownloadExitsWhile(
 	ctx context.Context,
 	measurements []*connect.ExitMeasurement,
@@ -722,10 +729,10 @@ func speedDownloadExitsWhile(
 	now func() time.Time,
 	log connect.Logger,
 	progress speedDownloadProgress,
+	next func() (settings *speedDownloadSettings, ok bool),
 	goOn func(bytesPerSecond float64, measured bool) bool,
 ) map[connect.Id]float64 {
 	speeds := map[connect.Id]float64{}
-	exitSettings := settings
 	// how each download ended, in the order the log line counts them
 	outcomes := []string{"measured", "no_answer", "refused", "cut_off", "too_little", "unrouted", "ended"}
 	outcomeCounts := map[string]int{}
@@ -772,12 +779,18 @@ func speedDownloadExitsWhile(
 		if measurement == nil || measurement.ProviderClientId == (connect.Id{}) || measurement.SampleCount == 0 {
 			continue
 		}
-		if !settings.Budget.covers(settings.ByteCount) {
+		exitSettings := settings
+		if next != nil {
+			if exitSettings, ok = next(); !ok {
+				break
+			}
+		}
+		if !exitSettings.Budget.covers(exitSettings.ByteCount) {
 			// the rest stay untested
 			break
 		}
-		if settings.Meter != nil {
-			exitSettings = settings.forExit(measurement)
+		if exitSettings.Meter != nil {
+			exitSettings = exitSettings.forExit(measurement)
 		}
 		providerClientId := measurement.ProviderClientId
 		downloadCtx := ctx
@@ -797,7 +810,7 @@ func speedDownloadExitsWhile(
 				progress.downloadRead(providerClientId, bodyByteCount, firstReadTime)
 			}
 		}
-		speed, err := speedDownload(downloadCtx, pinExit, dial, address, exitSettings, speedDownloadConnectTimeout(settings, measurement), now, onRead)
+		speed, err := speedDownload(downloadCtx, pinExit, dial, address, exitSettings, speedDownloadConnectTimeout(exitSettings, measurement), now, onRead)
 		outcome := outcomeOf(downloadCtx, err)
 		downloadCount += 1
 		outcomeCounts[outcome] += 1
@@ -989,7 +1002,17 @@ func (self *DeviceLocal) startSpeedCheckPass(options speedCheckPassOptions, done
 	go connect.HandleError(func() {
 		defer done()
 		defer cancel()
-		measurements := multi.MeasureExitsObserved(ctx, settings.ExitMeasureSettings, &connect.ExitMeasureObserver{
+		measureSettings := settings.ExitMeasureSettings
+		low, ok := pass.gate.wait(ctx)
+		if !ok {
+			pass.endInconclusive(speedInconclusiveMemory)
+			pass.finish(time.Now())
+			return
+		}
+		if low {
+			measureSettings = pass.gate.lowPingSettings
+		}
+		measurements := multi.MeasureExitsObserved(ctx, measureSettings, &connect.ExitMeasureObserver{
 			Started:  pass.latencyStarted,
 			Measured: pass.latencyMeasured,
 			Sampled:  pass.latencySampled,
