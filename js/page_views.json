@@ -417,6 +417,9 @@
   },
   "otherDevices": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "left_out": {
+      "revokeLosing": "the passkey's sheet doesn't name yet what is lost with the device"
+    },
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
