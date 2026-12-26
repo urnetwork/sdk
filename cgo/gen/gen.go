@@ -439,6 +439,10 @@ var skipTypes = map[string]string{
 	"SidecarLocalInferenceHost":     "an app's compute host; see Sidecar.SetLocalInferenceHost",
 	"SidecarLocalInferenceListener": "the local inference host's listener; see Sidecar.SetLocalInferenceHost",
 	"SidecarSafetyClassifierHost":   "an app's compute host; see Sidecar.SetSafetyClassifierHost",
+	// the app's web engines for Go apps, whose setter skipMethods names with the reason
+	"GoAppEngineHost":     "an app's web engines; see Sidecar.SetGoAppEngineHost",
+	"GoAppEngine":         "one of an app's web engines; see Sidecar.SetGoAppEngineHost",
+	"GoAppEngineListener": "a web engine's listener; see Sidecar.SetGoAppEngineHost",
 	// the storage hosts' seams, whose setters skipMethods names with the reason
 	"SidecarStorageFolders":    "a phone's storage host; see SidecarStorage.SetFolders",
 	"SidecarStorageBackupHost": "a phone's storage host; see SidecarStorage.SetBackupHost",
@@ -474,6 +478,11 @@ var skipTypes = map[string]string{
 	// computer's own authenticator, and the key's page is over the daemon's
 	"SidecarPresenceKeyHost":   "a phone's own presence key (gomobile only)",
 	"SidecarPresenceKeyAnswer": "a phone's own presence key (gomobile only)",
+	// a Mac app's prompt for the computer's own unlock (sidecar_person_unlock.go), which SidecarAppHost takes: on Windows
+	// and Linux ur's daemon asks
+	"SidecarPersonUnlock":       "a Mac app's prompt for the computer's unlock (gomobile only)",
+	"SidecarPersonUnlockAnswer": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	"SidecarPersonUnlockPrompt": "a Mac app's prompt for the computer's unlock (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -583,6 +592,8 @@ var skipMethods = map[string]string{
 	"Sidecar.SetConnectHost":          "the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)",
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
+	// a Go app's engine: the phones', the Macs' and ur.io's is a web engine of the app's, and a desktop's is ur's own
+	"Sidecar.SetGoAppEngineHost": "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
 	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
 	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
 	"SidecarStorage.SetFolders":    "a phone's folder picker; desktops name a folder by path (sidecar §18.7's storage hosts)",

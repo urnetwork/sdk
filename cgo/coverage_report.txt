@@ -6022,9 +6022,9 @@ GetReferralNetworkResult: data: crosses as json
 GetSidecarAvailabilityCallback: callback interface: crosses as c function pointer
 GetSignInMethodsCallback: callback interface: crosses as c function pointer
 GetTransferStatsCallback: callback interface: crosses as c function pointer
-GoAppEngine: callback interface: crosses as c function pointer
-GoAppEngineHost: callback interface: crosses as c function pointer
-GoAppEngineListener: callback interface: crosses as c function pointer
+GoAppEngine: skipped: one of an app's web engines; see Sidecar.SetGoAppEngineHost
+GoAppEngineHost: skipped: an app's web engines; see Sidecar.SetGoAppEngineHost
+GoAppEngineListener: skipped: a web engine's listener; see Sidecar.SetGoAppEngineHost
 GridListener: callback interface: crosses as c function pointer
 HostedDeviceRpcListener: data: crosses as json
 HostedProxiesStatus: data: crosses as json
@@ -6847,7 +6847,7 @@ Sidecar.CloseAndWait: skipped: go context does not cross the abi; use urnet_side
 Sidecar.Core: skipped: Go only: the sidecar package's own Sidecar (sidecar §18.5)
 Sidecar.SetConnectHost: skipped: the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)
 Sidecar.SetFileHost: skipped: DESIGN-COMPUTE §39.19 platform picker, installed by native apps
-Sidecar.SetGoAppEngineHost: unmappable: param host: GoAppEngineHost.OpenGoAppEngine param listener: 
+Sidecar.SetGoAppEngineHost: skipped: the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)
 Sidecar.SetLocalInferenceHost: skipped: the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)
 Sidecar.SetSafetyClassifierHost: skipped: the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)
 SidecarAccessDecision: data: crosses as json
@@ -7526,9 +7526,9 @@ SidecarPairing: data: crosses as json
 SidecarPairingCallback: callback interface: crosses as c function pointer
 SidecarPairingList: data: crosses as json
 SidecarPairingListCallback: callback interface: crosses as c function pointer
-SidecarPersonUnlock: callback interface: crosses as c function pointer
-SidecarPersonUnlockAnswer: data: crosses as json
-SidecarPersonUnlockPrompt: callback interface: crosses as c function pointer
+SidecarPersonUnlock: skipped: a Mac app's prompt for the computer's unlock (gomobile only)
+SidecarPersonUnlockAnswer: skipped: a Mac app's prompt for the computer's unlock (gomobile only)
+SidecarPersonUnlockPrompt: skipped: a Mac app's prompt for the computer's unlock (gomobile only)
 SidecarPersonalPlanAppRow: data: crosses as json
 SidecarPersonalPlanAppRowList: data: crosses as json
 SidecarPersonalPlanRow: data: crosses as json
