@@ -365,10 +365,9 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap"],
     "left_out": {
-      "getCapEffect": "a browser's cap is the core's own",
-      "saveCap": "a browser's cap is the core's own",
+      "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
       "startExport": "the page asks its Worker for an export part by part (storage_export)",
       "resumeExport": "an export of a browser's starts again"
