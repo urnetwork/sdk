@@ -373,6 +373,12 @@
       "resumeExport": "an export of a browser's starts again"
     }
   },
+  "unsentChanges": {
+    "unversioned": ["closePreview", "dismissAnswer", "loadMore", "preview", "refresh", "saveFile", "take"],
+    "left_out": {
+      "saveTo": "a page writes to no folder: saveFile"
+    }
+  },
   "storageMove": {
     "unversioned": [
       "answerRemovedDevice", "choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "pause", "pauseSession",
