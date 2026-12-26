@@ -4416,14 +4416,21 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"storageMove": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"choose":        {{"key", pageControllerArgText}},
-			"dismissNotice": nil,
-			"goOnWithout":   {{"plan_version", pageControllerArgInteger}},
-			"loadNewer":     nil,
-			"loadOlder":     nil,
-			"lookForPro":    nil,
-			"lookForTeam":   nil,
-			"refresh":       nil,
+			"answer":              {{"clash_version", pageControllerArgInteger}, {"choice_id", pageControllerArgText}},
+			"answerRemovedDevice": {{"key", pageControllerArgText}, {"remove", pageControllerArgBool}},
+			"choose":              {{"key", pageControllerArgText}},
+			"dismissNotice":       nil,
+			"goOnWithout":         {{"plan_version", pageControllerArgInteger}},
+			"loadNewer":           nil,
+			"loadOlder":           nil,
+			"lookForPro":          nil,
+			"lookForTeam":         nil,
+			"pause":               {{"key", pageControllerArgText}},
+			"pauseSession":        {{"key", pageControllerArgText}},
+			"refresh":             nil,
+			"resume":              {{"key", pageControllerArgText}},
+			"startMove":           {{"plan_version", pageControllerArgInteger}, {"place_key", pageControllerArgText}},
+			"useMobileData":       {{"key", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenStorageMoveViewController(nil)
@@ -4437,6 +4444,10 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "answer":
+						controller.Answer(args.integer("clash_version"), args.text("choice_id"))
+					case "answerRemovedDevice":
+						controller.AnswerRemovedDevice(args.text("key"), args.bool("remove"))
 					case "choose":
 						controller.Choose(args.text("key"))
 					case "dismissNotice":
@@ -4451,8 +4462,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LookForPro()
 					case "lookForTeam":
 						controller.LookForTeam()
+					case "pause":
+						controller.Pause(args.text("key"))
+					case "pauseSession":
+						controller.PauseSession(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "resume":
+						controller.Resume(args.text("key"))
+					case "startMove":
+						controller.StartMove(args.integer("plan_version"), args.text("place_key"))
+					case "useMobileData":
+						controller.UseMobileData(args.text("key"))
 					}
 					return nil, nil
 				},

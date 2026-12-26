@@ -247,6 +247,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		owner := sdk.NewSidecarOfPage(ctx, network.local)
 		owner.SetPagePresence(presence)
 		owner.SetPageNetwork(controllers.networkAsks)
+		owner.SetPageWhole(pageWholeProgram{})
 		owner.SetPageInputs(inputs)
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
@@ -254,6 +255,7 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
 	}, postPageController)
+	watchPageWhole(network.ctx, network.local, pageWholeProgram{})
 	return controllers, nil
 }
 
