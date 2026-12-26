@@ -1,21 +1,12 @@
 import {writeFileSync} from "node:fs";
 
-// What ur.io's own code does around the screens of files, feedback and the account's end, as ../app/rest.go has it for the other
-// apps: ur.io/react/src/app/feedback/feedbackRequest.js, app/screens/AppSettings.jsx and app/sidecar/areas/setup/DeletedNetwork.jsx.
-
-const needs = ["private", "safe", "global", "collaborate", "app_control", "block_data_brokers", "block_ads", "focus", "connect_servers",
-  "run_servers", "prevent_cyber", "audit", "zero_trust", "visualize"];
+// What ur.io's own code does around the screens of files and the account's end, as ../app/rest.go has it for the other apps:
+// ur.io/react/src/app/screens/AppSettings.jsx and app/sidecar/areas/setup/DeletedNetwork.jsx. The feedback form is in account.mjs.
 
 // How long the Worker may take to hear of the deletion and to erase.
 const eraseMillis = 120_000;
 
 export const rest = ({page, api, signIn, open, request}) => ({
-  send_feedback: async ({args: [form]}) => {
-    if (form.logs) throw new Error("ur.io's feedback form takes no logs");
-    const sent = await api("/feedback/send-feedback", {needs: {...Object.fromEntries(needs.map((name) => [name, false])), other: form.text},
-      star_count: form.stars}, await signIn());
-    return {id: sent.feedback_id, logs: ""};
-  },
   // burner/ComposeFiles.jsx and support/supportPictures.js: the file that the person picks, by the one name the Worker has for it
   put_file: async ({args: [path]}) => {
     await page.evaluate(() => {
