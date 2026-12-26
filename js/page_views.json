@@ -449,11 +449,9 @@
       "setBurnedOpen",
       "setNewInboxSettings",
       "setProfileName",
+      "setSendWhenApproved",
       "turnOnMailRules"
     ],
-    "left_out": {
-      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
-    },
     "lists": {
       "inbox_list": "inboxes",
       "group_list": "groups",
@@ -641,6 +639,7 @@
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
+      "setSendWhenApproved",
       "setSubject",
       "setText",
       "write",
@@ -648,8 +647,7 @@
     ],
     "left_out": {
       "attachCopy": "a page has no path to a file: it gives one with file_put, and names it with attachExpected",
-      "attachFile": "a page has no path to a file: it gives one with file_put, and names it with attachExpected",
-      "setSendWhenApproved": "the page has no gate of its own that finishes what a person approves"
+      "attachFile": "a page has no path to a file: it gives one with file_put, and names it with attachExpected"
     }
   },
   "mailOutbox": {

@@ -2541,6 +2541,14 @@
           }
         ]
       },
+      "setSendWhenApproved": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
       "turnOnMailRules": {
         "params": []
       }
@@ -6017,6 +6025,14 @@
           {
             "name": "number",
             "kind": "integer"
+          }
+        ]
+      },
+      "setSendWhenApproved": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
           }
         ]
       },

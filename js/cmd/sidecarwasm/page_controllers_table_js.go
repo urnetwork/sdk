@@ -876,6 +876,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setBurnedOpen":        {{"open", pageControllerArgBool}},
 			"setNewInboxSettings":  {{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}},
 			"setProfileName":       {{"name", pageControllerArgText}},
+			"setSendWhenApproved":  {{"on", pageControllerArgBool}},
 			"turnOnMailRules":      nil,
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -924,6 +925,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetNewInboxSettings(args.text("display_name"), args.bool("in_all_inboxes"))
 					case "setProfileName":
 						controller.SetProfileName(args.text("name"))
+					case "setSendWhenApproved":
+						controller.SetSendWhenApproved(args.bool("on"))
 					case "turnOnMailRules":
 						controller.TurnOnMailRules()
 					}
@@ -1750,29 +1753,30 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 	"mailCompose": {
 		params: nil,
 		actions: map[string]pageControllerParams{
-			"attachExpected":   {{"id", pageControllerArgText}, {"path", pageControllerArgText}},
-			"cancelSend":       nil,
-			"checkAgain":       nil,
-			"continue":         {{"key", pageControllerArgText}},
-			"discard":          nil,
-			"edit":             nil,
-			"enterRecipients":  {{"field", pageControllerArgText}},
-			"expectCopy":       {{"name", pageControllerArgText}},
-			"forward":          {{"message_id", pageControllerArgText}},
-			"refresh":          nil,
-			"removeFile":       {{"id", pageControllerArgText}},
-			"removeRecipient":  {{"field", pageControllerArgText}, {"address", pageControllerArgText}},
-			"reply":            {{"message_id", pageControllerArgText}},
-			"retryOutcomes":    nil,
-			"send":             nil,
-			"sendAgain":        nil,
-			"setFrom":          {{"address", pageControllerArgText}},
-			"setQuoteLine":     {{"line", pageControllerArgText}},
-			"setRecipientText": {{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
-			"setSubject":       {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
-			"setText":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
-			"write":            {{"from", pageControllerArgText}},
-			"writeFromLink":    {{"message_id", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"attachExpected":      {{"id", pageControllerArgText}, {"path", pageControllerArgText}},
+			"cancelSend":          nil,
+			"checkAgain":          nil,
+			"continue":            {{"key", pageControllerArgText}},
+			"discard":             nil,
+			"edit":                nil,
+			"enterRecipients":     {{"field", pageControllerArgText}},
+			"expectCopy":          {{"name", pageControllerArgText}},
+			"forward":             {{"message_id", pageControllerArgText}},
+			"refresh":             nil,
+			"removeFile":          {{"id", pageControllerArgText}},
+			"removeRecipient":     {{"field", pageControllerArgText}, {"address", pageControllerArgText}},
+			"reply":               {{"message_id", pageControllerArgText}},
+			"retryOutcomes":       nil,
+			"send":                nil,
+			"sendAgain":           nil,
+			"setFrom":             {{"address", pageControllerArgText}},
+			"setQuoteLine":        {{"line", pageControllerArgText}},
+			"setRecipientText":    {{"field", pageControllerArgText}, {"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"setSendWhenApproved": {{"on", pageControllerArgBool}},
+			"setSubject":          {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"setText":             {{"text", pageControllerArgText}, {"number", pageControllerArgInteger}},
+			"write":               {{"from", pageControllerArgText}},
+			"writeFromLink":       {{"message_id", pageControllerArgText}, {"number", pageControllerArgInteger}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenMailComposeViewController(nil)
@@ -1824,6 +1828,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetQuoteLine(args.text("line"))
 					case "setRecipientText":
 						controller.SetRecipientText(args.text("field"), args.text("text"), args.integer("number"))
+					case "setSendWhenApproved":
+						controller.SetSendWhenApproved(args.bool("on"))
 					case "setSubject":
 						controller.SetSubject(args.text("text"), args.integer("number"))
 					case "setText":
