@@ -104,11 +104,6 @@ func (self *app) uploadLogs(feedbackId string) (*sdk.UploadLogsResult, error) {
 	})
 }
 
-type signInArgs struct {
-	Address  string `json:"address"`
-	Password string `json:"password"`
-}
-
 // The sign-in screen's answer to an address and its password: whether an account takes them. Nobody is signed in by it.
 func (self *app) isTaken(args []json.RawMessage) (any, error) {
 	form, err := argument[signInArgs](args)
