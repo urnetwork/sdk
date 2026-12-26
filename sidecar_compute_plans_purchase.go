@@ -459,37 +459,6 @@ type sidecarComputeInvoiceAnswer struct {
 	expiresMillis  int64
 }
 
-// The balance as the plan sheets read it: to know whether a month can be set
-// aside, and whether credits came.
-type sidecarComputeAmounts struct {
-	availableNanoUsd int64
-	balanceNanoUsd   int64
-	// a year after the last credits were added, 0 when the rule is not in force
-	creditExpireMillis int64
-	reserves           []sidecarComputeReserve
-}
-
-// Whether credits were added between before and this. Work goes on meanwhile and
-// takes from the balance, so a rise smaller than what was bought proves nothing
-// by itself, while the credits' one expiry moves only when some are added. Who
-// bought them it can't tell, nor how many: another member may have.
-func (self *sidecarComputeAmounts) credited(before *sidecarComputeAmounts, credits int64) bool {
-	if self == nil || before == nil {
-		return false
-	}
-	if before.creditExpireMillis < self.creditExpireMillis {
-		return true
-	}
-	return sidecarComputeCreditsNanoUsd(credits) <= self.balanceNanoUsd-before.balanceNanoUsd
-}
-
-// How far what the balance rose by since before is from the credits, in nano
-// dollars: work goes on meanwhile and takes from it.
-func (self *sidecarComputeAmounts) off(before *sidecarComputeAmounts, credits int64) int64 {
-	off := self.balanceNanoUsd - before.balanceNanoUsd - sidecarComputeCreditsNanoUsd(credits)
-	return max(off, -off)
-}
-
 // The first suggestions (DESIGN-UI T68), in order. Neither of the first two
 // names a price or a plan.
 const (

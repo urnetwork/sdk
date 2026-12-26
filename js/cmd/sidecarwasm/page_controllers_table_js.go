@@ -47,6 +47,8 @@ func (self pageControllerListener) DeletedNetworkChanged() { self() }
 
 func (self pageControllerListener) DisclosuresViewChanged() { self() }
 
+func (self pageControllerListener) EnclaveLaunchChanged() { self() }
+
 func (self pageControllerListener) GitViewChanged() { self() }
 
 func (self pageControllerListener) GoAppChanged() { self() }
@@ -762,13 +764,17 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 		params: nil,
 		actions: map[string]pageControllerParams{
 			"addRule":              {{"id", pageControllerArgText}},
+			"cancelEnclave":        nil,
+			"cancelStopEnclave":    {{"id", pageControllerArgText}},
 			"closeEndpoints":       nil,
 			"closeEntry":           nil,
 			"closeUse":             {{"id", pageControllerArgInteger}},
+			"confirmStopEnclave":   {{"id", pageControllerArgText}},
 			"loadEarlierDevices":   nil,
 			"loadEarlierEndpoints": nil,
 			"loadMoreDevices":      nil,
 			"loadMoreEndpoints":    nil,
+			"makeEnclave":          {{"version", pageControllerArgInteger}},
 			"openDevice":           {{"device_id", pageControllerArgText}},
 			"openEndpoints":        {{"filter_id", pageControllerArgText}},
 			"openEntry":            {{"key", pageControllerArgText}},
@@ -777,6 +783,7 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 			"setAtStart":           {{"devices", pageControllerArgBool}, {"endpoints", pageControllerArgBool}},
 			"setDevicesQuery":      {{"query", pageControllerArgText}},
 			"setQuery":             {{"query", pageControllerArgText}},
+			"stopEnclave":          {{"id", pageControllerArgText}, {"version", pageControllerArgInteger}},
 			"useEntry":             {{"key", pageControllerArgText}, {"version", pageControllerArgInteger}, {"act_id", pageControllerArgText}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -793,12 +800,18 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 					switch action {
 					case "addRule":
 						controller.AddRule(args.text("id"))
+					case "cancelEnclave":
+						controller.CancelEnclave()
+					case "cancelStopEnclave":
+						controller.CancelStopEnclave(args.text("id"))
 					case "closeEndpoints":
 						controller.CloseEndpoints()
 					case "closeEntry":
 						controller.CloseEntry()
 					case "closeUse":
 						controller.CloseUse(args.integer("id"))
+					case "confirmStopEnclave":
+						controller.ConfirmStopEnclave(args.text("id"))
 					case "loadEarlierDevices":
 						controller.LoadEarlierDevices()
 					case "loadEarlierEndpoints":
@@ -807,6 +820,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.LoadMoreDevices()
 					case "loadMoreEndpoints":
 						controller.LoadMoreEndpoints()
+					case "makeEnclave":
+						controller.MakeEnclave(args.integer("version"))
 					case "openDevice":
 						controller.OpenDevice(args.text("device_id"))
 					case "openEndpoints":
@@ -823,6 +838,8 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetDevicesQuery(args.text("query"))
 					case "setQuery":
 						controller.SetQuery(args.text("query"))
+					case "stopEnclave":
+						controller.StopEnclave(args.text("id"), args.integer("version"))
 					case "useEntry":
 						controller.UseEntry(args.text("key"), args.integer("version"), args.text("act_id"))
 					}
@@ -1106,6 +1123,64 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.OpenDisclosure(args.text("disclosure_id"))
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"enclaveLaunch": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"cancelStart":     nil,
+			"chooseEnclave":   {{"enclave_id", pageControllerArgText}},
+			"chooseSeller":    {{"provider", pageControllerArgText}},
+			"dismiss":         nil,
+			"moreSellers":     nil,
+			"open":            {{"sheet", pageControllerArgText}},
+			"proceed":         {{"offer_id", pageControllerArgText}},
+			"refresh":         nil,
+			"searchSellers":   {{"text", pageControllerArgText}},
+			"setEnclaveName":  {{"name", pageControllerArgText}},
+			"setEnclaveShape": {{"shape", pageControllerArgText}},
+			"setReserve":      {{"reserve", pageControllerArgBool}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenEnclaveLaunchViewController()
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "cancelStart":
+						controller.CancelStart()
+					case "chooseEnclave":
+						controller.ChooseEnclave(args.text("enclave_id"))
+					case "chooseSeller":
+						controller.ChooseSeller(args.text("provider"))
+					case "dismiss":
+						controller.Dismiss()
+					case "moreSellers":
+						controller.MoreSellers()
+					case "open":
+						controller.Open(args.text("sheet"))
+					case "proceed":
+						controller.Proceed(args.text("offer_id"))
+					case "refresh":
+						controller.Refresh()
+					case "searchSellers":
+						controller.SearchSellers(args.text("text"))
+					case "setEnclaveName":
+						controller.SetEnclaveName(args.text("name"))
+					case "setEnclaveShape":
+						controller.SetEnclaveShape(args.text("shape"))
+					case "setReserve":
+						controller.SetReserve(args.bool("reserve"))
 					}
 					return nil, nil
 				},

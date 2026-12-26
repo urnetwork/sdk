@@ -77,7 +77,7 @@
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
-      "addRule"
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",
@@ -87,12 +87,7 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself",
-      "makeEnclave": "an enclave is made on a device that can check its chip",
-      "cancelEnclave": "an enclave is made on a device that can check its chip",
-      "stopEnclave": "an enclave is stopped on a device of the person's",
-      "confirmStopEnclave": "an enclave is stopped on a device of the person's",
-      "cancelStopEnclave": "an enclave is stopped on a device of the person's"
+      "closeChange": "a browser tells the network nothing of itself"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
@@ -789,6 +784,12 @@
   },
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
+  },
+  "enclaveLaunch": {
+    "unversioned": [
+      "cancelStart", "chooseEnclave", "chooseSeller", "dismiss", "moreSellers", "open", "proceed", "refresh", "searchSellers", "setEnclaveName",
+      "setEnclaveShape", "setReserve"
+    ]
   },
   "personalPlans": {
     "unversioned": ["refresh", "clearError", "connect", "replace", "disconnect", "setLimitWait", "cancel", "closeMachines", "setMachineQuery", "loadMoreMachines", "askMachine", "sendCode", "openPageAgain"],

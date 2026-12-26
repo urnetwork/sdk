@@ -164,6 +164,36 @@ func (self *Sidecar) PagePresenceCheck(ctx context.Context) sidecar.SidecarPrese
 	}
 }
 
+// The person's approval of a request that this browser filed itself, by the passkey that
+// it holds for the device. Every other request is decided on the approvals' own screen.
+// The core refuses a requestSha256 that isn't the waiting request's.
+func (self *Sidecar) approvePageRequest(ctx context.Context, approvalId sidecar.Id, requestSha256 string) error {
+	core, _ := self.viewBackends()
+	if core == nil {
+		return errSidecarViewUnavailable
+	}
+	approver, err := core.ApprovalApprover()
+	if err != nil {
+		return err
+	}
+	err = approver.ForHost(sidecar.ApprovalHostAppLocal).Decide(ctx, approvalId, &sidecar.SidecarRequestDecision{
+		Decision: sidecar.SidecarDecisionApprove, RequestSha256: requestSha256,
+	}, sidecar.SidecarActConfirmed, self.PagePresenceCheck(ctx))
+	if errors.Is(err, sidecar.ErrPagePresenceSession) {
+		// the prompt was closed, or nobody answered it: nothing is signed
+		return errSidecarPresenceRefused
+	}
+	return err
+}
+
+// The network's enclaves for one act on a screen, which ends with ctx. What it signs
+// takes the browser's passkey, asked while that screen is shown.
+func (self *Sidecar) pageEnclaves(ctx context.Context) *SidecarEnclaves {
+	args := self.computeArgs()
+	args.ctx, args.presence = ctx, sidecarStandingCheckOf(ctx, self)
+	return newSidecarEnclaves(args)
+}
+
 // The core's state: locked, unenrolled, offline, online or revoked.
 func (self *Sidecar) GetState() string {
 	if self.core == nil || self.ctx.Err() != nil {
