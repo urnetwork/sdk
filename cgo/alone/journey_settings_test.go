@@ -440,10 +440,14 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
-			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"admin", "team"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
+			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
 				if shown, err := app.ur.enter(t.Context(), nil, command...); err != nil {
 					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
 				}
+			}
+			// a sign-in on our site for the one command, and this person has no Team
+			if shown, _ := app.UrTrySigningIn(nil, "admin", "team"); !strings.Contains(shown, "this network is no team") && !strings.Contains(shown, "Team") {
+				t.Errorf("ur admin team says nothing of a Team: %s", shown)
 			}
 			return
 		}
