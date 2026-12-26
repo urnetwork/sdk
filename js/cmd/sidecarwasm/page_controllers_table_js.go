@@ -1628,7 +1628,6 @@ var pageControllerTable = []pageControllerOpener{
 			{"dismissTools", nil},
 			{"findFaults", pageControllerParams{{"search", pageControllerArgText}, {"path", pageControllerArgText}, {"filtered", pageControllerArgBool}}},
 			{"keepPermission", pageControllerParams{{"permission_key", pageControllerArgText}, {"kept", pageControllerArgBool}}},
-			{"keepRunning", pageControllerParams{{"device_id", pageControllerArgText}}},
 			{"loadMoreFaults", nil},
 			{"openChange", pageControllerParams{{"path", pageControllerArgText}, {"open", pageControllerArgBool}}},
 			{"publish", pageControllerParams{{"question_key", pageControllerArgText}, {"digest", pageControllerArgText}, {"audience_id", pageControllerArgText}, {"duration_millis", pageControllerArgInteger}}},
@@ -1678,8 +1677,6 @@ var pageControllerTable = []pageControllerOpener{
 						controller.FindFaults(args.text("search"), args.text("path"), args.bool("filtered"))
 					case "keepPermission":
 						controller.KeepPermission(args.text("permission_key"), args.bool("kept"))
-					case "keepRunning":
-						controller.KeepRunning(args.text("device_id"))
 					case "loadMoreFaults":
 						controller.LoadMoreFaults()
 					case "openChange":

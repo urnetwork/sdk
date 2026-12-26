@@ -4405,14 +4405,6 @@
           }
         ]
       },
-      "keepRunning": {
-        "params": [
-          {
-            "name": "device_id",
-            "kind": "text"
-          }
-        ]
-      },
       "loadMoreFaults": {
         "params": []
       },

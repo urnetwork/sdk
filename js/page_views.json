@@ -966,10 +966,11 @@
   "goApp": {
     "unversioned": [
       "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
-      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
+      "keepPermission", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
       "withdraw"
     ],
     "left_out": {
+      "keepRunning": "a page keeps nothing running on another device (T77)",
       "openPlaces": "a page keeps nothing running on another device (T77)",
       "pickPlace": "a page keeps nothing running on another device (T77)",
       "runOn": "a page keeps nothing running on another device (T77)"
