@@ -244,9 +244,10 @@ func (self *SidecarFileLinksViewController) poll() {
 //
 // The file at path is read, and never moved, changed or deleted, whatever becomes of the link. On a phone the link
 // serves a copy of its own, which is deleted as the link ends: what the app itself copied to have a path at all, it
-// deletes once MakeStepId is done or failed. name is what the list calls it. On a computer the link serves the file at
-// path, and name is not read: if the file changes, the link stops working. In ur.io's page path is the picked file's
-// name there (AddPageFile), and the page's memory holds the file until the link ends.
+// deletes once MakeStepId is done or the sheet closes, since a try again after a failure reads it once more. name is
+// what the list calls it. On a computer the link serves the file at path, and name is not read: if the file changes, the
+// link stops working. In ur.io's page path is the picked file's name there (AddPageFile), and the page's memory holds the
+// file until the link ends.
 func (self *SidecarFileLinksViewController) MakeLink(path string, name string, useCount int64, expiresMillis int64) {
 	self.do(func() {
 		if self.current().makeStepId == SidecarFileLinkStepRuns || useCount < 0 || int64(sidecarFileLinkUsesMaxCount) < useCount || expiresMillis <= 0 {
