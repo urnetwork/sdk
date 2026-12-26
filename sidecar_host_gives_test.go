@@ -27,6 +27,8 @@ var sidecarHostGoesWithout = map[string]string{
 	"set TrustFirstUse":                     "OpenMemberReplica's follower trusts the first record as the daemon's does; the setting here is a cloud computer's",
 	"call FollowConfig":                     "OpenMemberReplica follows the network",
 	"call AddStoreListener":                 "the member replica points its own clients at a store that moved",
+	"call FollowBridgeNameZones":            "followForwardingNameZones follows them, over an interface, and hands them to the VPN's program (sidecar_forward_setup.go)",
+	"call InstallGroupRevokeEffects":        "OpenMemberReplica's replica installs it over its own group client",
 	"call InstallNetworkRecovery":           "FollowConfig's connect half installs it for a member replica",
 	"call InstallSidecarEgressExitDialer":   "InstallAppModelExits installs it, over the app's one link for models",
 	"call InstallSshRoster":                 "InstallAppSshRoster",
@@ -46,6 +48,9 @@ var sidecarHostGoesWithout = map[string]string{
 	"call StartEnclaveIndexer":                                         "a cloud computer's own daemon",
 	"call NewCloudAwsAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
 	"call NewCloudGcpAdapterOn":                                        "a command of ur; the app's pages have CloudSetup",
+
+	// what no app's own core can do yet
+	"call InstallServiceEgressOverlay": "GAP: a calendar or service of one's own under a private name of the network can't be connected there, and is refused; it is after the release",
 }
 
 // What a phone goes without besides, and the settings that the page does.
