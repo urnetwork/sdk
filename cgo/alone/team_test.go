@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,6 +26,9 @@ func (self *App) BuyTeam() {
 	}
 	page := self.Open("SidecarTeamPlan")
 	defer page.Close()
+	if self.Name == "ios" {
+		self.answerStore(page)
+	}
 	offer := page.Await("the plan's price and button", func(page Snapshot) bool {
 		return page.Text("read.state") == "content" && (page.Text("button.state") == "ready" || page.Text("button.reason") != "")
 	})
@@ -33,6 +37,10 @@ func (self *App) BuyTeam() {
 	}
 	if len(offer.List("terms")) == 0 || len(offer.List("notes")) == 0 {
 		self.t.Errorf("%s doesn't say what a Team costs and what changes: %s", self.Name, offer)
+	}
+	if self.Name == "ios" {
+		self.buyInStore(page)
+		return
 	}
 	page.Act("Proceed", offer.Text("button.offer_id"))
 	opens := page.Await("the payment page", func(page Snapshot) bool {
@@ -55,12 +63,71 @@ func (self *App) BuyTeam() {
 	}
 }
 
+// What the app asks the App Store or the person, once it asks it.
+func (self *App) takeHandoff(page *View, kind string) (handoff Snapshot) {
+	self.t.Helper()
+	page.Await("the app to go on with "+kind, func(page Snapshot) bool {
+		handoff = page.Row("handoffs", "kind", kind)
+		return handoff != nil
+	})
+	var taken bool
+	if page.Read("TakeHandoff", &taken, handoff.Number("handoff_id")); !taken {
+		self.t.Fatalf("%s doesn't take %s", self.Name, kind)
+	}
+	return handoff
+}
+
+// The App Store tells the app what the Team costs there.
+func (self *App) answerStore(page *View) {
+	self.t.Helper()
+	asked := self.takeHandoff(page, "read_store").Number("handoff_id")
+	for _, productId := range []string{"team.seats3.monthly", "team.seats3.yearly"} {
+		page.Act("StoreProduct", asked, productId, askWorld[string](self.t, self.world, "/app-store/price", url.Values{"product_id": {productId}}))
+	}
+	page.Act("HandoffDone", asked, "read_store", "done")
+}
+
+// The person closes the App Store's sheet, which buys nothing, and then buys there.
+func (self *App) buyInStore(page *View) {
+	self.t.Helper()
+	proceed := func() Snapshot {
+		self.t.Helper()
+		offer := page.Await("the button", func(page Snapshot) bool {
+			return page.Text("button.state") == "ready" && page.Text("button.act") == "buy_plan"
+		})
+		page.Act("Proceed", offer.Text("button.offer_id"))
+		return self.takeHandoff(page, "buy_in_store")
+	}
+	page.Act("HandoffDone", proceed().Number("handoff_id"), "buy_in_store", "cancelled")
+	page.Await("that nothing was paid", func(page Snapshot) bool { return page.Text("purchase.state_id") == "not_paid" && !page.Bool("plan_on") })
+
+	sheet := proceed()
+	if sheet.Text("account_id") != self.NetworkId {
+		self.t.Fatalf("%s buys for %s, not for %s", self.Name, sheet.Text("account_id"), self.NetworkId)
+	}
+	productId := sheet.Text("product_id")
+	bought := askWorld[map[string]string](self.t, self.world, "/app-store/buy", url.Values{"product_id": {productId}, "account_id": {self.NetworkId}})
+	proof, err := json.Marshal(map[string]string{"product_id": productId, "signed_transaction": bought["signed_transaction"]})
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	page.Act("ReportPurchase", "app_store", bought["transaction_id"], productId, string(proof))
+	page.Act("HandoffDone", sheet.Number("handoff_id"), "buy_in_store", "done")
+	// the purchase is finished in the store only once our server has it
+	finish := self.takeHandoff(page, "finish")
+	if finish.Text("proof_id") != bought["transaction_id"] {
+		self.t.Fatalf("%s finishes another purchase: %s", self.Name, finish)
+	}
+	page.Act("HandoffDone", finish.Number("handoff_id"), "finish", "done")
+	page.Await("that the Team is on", func(page Snapshot) bool { return page.Text("purchase.state_id") == "done" || page.Bool("plan_on") })
+}
+
 // The person's new account becomes a Team with this device as its first. In the apps that sell none
 // (TestJourneyMakesATeam says which), they do it on our site before the set-up.
 func (self *App) StartTeam() (words []string) {
 	self.t.Helper()
 	self.SignUp()
-	if self.ur == nil && self.Name != "ios" {
+	if self.ur == nil {
 		self.BuyTeam()
 	} else {
 		made, checkout := struct {
@@ -74,9 +141,7 @@ func (self *App) StartTeam() (words []string) {
 			self.t.Fatal("our site opens no payment page")
 		}
 		self.world.payTeam(self.t, self.NetworkId)
-		if self.ur != nil {
-			self.ur.credential = made.ByJwt
-		}
+		self.ur.credential = made.ByJwt
 	}
 	words = self.SetUp()
 	self.AddApprovalKey()
