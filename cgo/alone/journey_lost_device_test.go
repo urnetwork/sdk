@@ -80,7 +80,7 @@ func urComesBack(t *testing.T, back *App, words []string) {
 	}
 	back.requireNowhere(words)
 	back.AfterDays(recoveryDays)
-	back.AwaitUr("that the code counts now", func() bool {
+	back.Until("that the code counts now", func() bool {
 		shown := back.urRecover(words)
 		return strings.Contains(shown, "recovered: this device is admitted")
 	})

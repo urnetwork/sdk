@@ -152,8 +152,11 @@ var sdkNames = []string{
 	// the platform's key store and prompt
 	"NewSidecarPresenceKeyAnswer", "NewSidecarPresenceKeySigners", "SidecarKeyStoreFailed", "SidecarKeyStoreOk", "SidecarPersonUnlockAnswer",
 	"SidecarPersonUnlockPrompt", "SidecarPresenceKeyAnswer", "SidecarPresenceKeyFailed", "SidecarPresenceKeyLost", "SidecarPresenceKeyOk",
-	"NewStringList", "SidecarPresenceKeyRefused", "SidecarSecret", "SidecarSecretAbsent", "SidecarSecretFailed", "SidecarSecretPresent",
-	"StringList",
+	"SidecarPresenceKeyRefused", "SidecarSecret", "SidecarSecretAbsent", "SidecarSecretFailed", "SidecarSecretPresent",
+	// a folder that the person picks, the network's name, and the build that a Team's page is told of
+	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
+	"ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
+	"SidecarComputeGuestNo", "SidecarTeamPlanViewController", "StringList",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.

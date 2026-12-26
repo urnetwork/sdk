@@ -192,6 +192,10 @@ func (self *app) do(request *Request) (any, error) {
 			return nil, err
 		}
 		return true, self.enter(*byJwt)
+	case "network_name":
+		return self.networkName()
+	case "rename_network":
+		return self.renameNetwork(request.Args)
 	case "standing":
 		return self.waitChange(request, func() (any, error) { return self.standing(), nil })
 	case "open":
@@ -315,6 +319,11 @@ func (self *app) openView(request *Request) (any, error) {
 		}
 		if len(out) != 1 || out[0].IsNil() {
 			return nil, fmt.Errorf("%s has no screen %s now", place, request.Name)
+		}
+		if plan, ok := out[0].Interface().(*sdk.SidecarTeamPlanViewController); ok {
+			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp
+			plan.SetBuild(self.start.distribution, false)
+			plan.SetGuest(sdk.SidecarComputeGuestNo)
 		}
 		if begin := out[0].MethodByName("Start"); begin.IsValid() && begin.Type().NumIn() == 0 {
 			begin.Call(nil)

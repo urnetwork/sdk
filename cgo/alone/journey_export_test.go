@@ -127,7 +127,7 @@ func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
 			back.UrRestore(export, words)
 			back.AfterDays(recoveryDays)
 			shown := ""
-			back.AwaitUr("asked for new words", func() bool {
+			back.Until("asked for new words", func() bool {
 				shown, _ = back.ur.enter(t.Context(), urWords(words), "storage", "restore")
 				return strings.Contains(shown, "keychain recovery-rotate")
 			})
@@ -219,7 +219,7 @@ func urRestores(t *testing.T, back *App, export *Export, words []string) {
 	back.requireNowhere(words)
 	back.Restart()
 	back.AfterDays(recoveryDays)
-	back.AwaitUr("let in", func() bool {
+	back.Until("let in", func() bool {
 		back.ur.enter(t.Context(), urWords(words), "storage", "restore")
 		status, err := back.ur.status(t.Context())
 		return err == nil && len(status.Networks) == 1 && status.Networks[0].State == "online"

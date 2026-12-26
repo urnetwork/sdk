@@ -79,11 +79,7 @@ func (self *App) Lose() {
 // The person puts the app away, days pass, and they open it again.
 func (self *App) AfterDays(days int) {
 	self.t.Helper()
-	if self.ur != nil {
-		self.ur.quit(self.t)
-	} else {
-		self.Quit()
-	}
+	self.Quit()
 	self.world.pass(self.t, days)
 	self.start()
 }
@@ -305,14 +301,29 @@ func (self *App) SignOut(deletesStorage bool) {
 // Makes a git repository of the person's own on the storage page, which shows by its name what the storage still has later.
 func (self *App) MakeRepository(name string) {
 	self.t.Helper()
+	self.makeRepository(name, false)
+}
+
+// As MakeRepository, with "Show it to your team".
+func (self *App) MakeTeamRepository(name string) {
+	self.t.Helper()
+	self.makeRepository(name, true)
+}
+
+func (self *App) makeRepository(name string, forTeam bool) {
+	self.t.Helper()
 	if self.ur != nil {
-		self.Ur("repo", "create", name)
+		args := []string{"repo", "create", name}
+		if forTeam {
+			args = append(args, "--team")
+		}
+		self.Ur(args...)
 		return
 	}
 	page := self.Open("Storage")
 	defer page.Close()
 	page.Await("New repository", func(page Snapshot) bool { return page.Bool("repositories.can_make") })
-	page.Act("MakeRepository", name, false)
+	page.Act("MakeRepository", name, forTeam)
 	page.Await("the repository "+name, func(page Snapshot) bool { return hasRepository(page, name) })
 }
 
@@ -342,9 +353,10 @@ func hasRepository(page Snapshot, name string) bool {
 }
 
 // The person's other device by its id, as ur names it.
-func (self *App) sidecarId() (string, error) {
+func (self *App) sidecarId() string {
+	self.t.Helper()
 	command := self.urCommand()
-	return command[len(command)-1], nil
+	return command[len(command)-1]
 }
 
 // Waits until the app says that another device took this one away.
@@ -361,12 +373,12 @@ func (self *App) AwaitRemoved() {
 	})
 }
 
-// Runs a command of ur's until it does what is means.
-func (self *App) AwaitUr(what string, is func() bool) {
+// Does something until is says that it is so.
+func (self *App) Until(what string, is func() bool) {
 	self.t.Helper()
 	for end := time.Now().Add(waitTimeout); !is(); time.Sleep(5 * time.Second) {
 		if !time.Now().Before(end) {
-			self.t.Fatalf("ur: still not %s", what)
+			self.t.Fatalf("%s: still not %s", self.Name, what)
 		}
 	}
 }
@@ -376,7 +388,7 @@ func (self *App) AwaitUr(what string, is func() bool) {
 func (self *App) SetUpWithCode() (words []string) {
 	self.t.Helper()
 	if self.ur != nil {
-		return self.ur.setUp(self.t)
+		return self.setUpUr()
 	}
 	self.awaitSetUpDue()
 	page := self.Open("SetUp")
@@ -394,8 +406,37 @@ func (self *App) SetUpWithCode() (words []string) {
 // Makes a recovery code on the page of the code, writes its 12 words down, and waits until the page says that it counts.
 func (self *App) CreateCode() (words []string) {
 	self.t.Helper()
+	return self.createCode("on")
+}
+
+// As CreateCode, for a person whose code an admin of their Team approves first: their app says that it waits for that.
+func (self *App) AskForCode() (words []string) {
+	self.t.Helper()
+	return self.createCode("approval")
+}
+
+// Waits until the page of the code says codeId of it.
+func (self *App) AwaitCode(codeId string) {
+	self.t.Helper()
 	if self.ur != nil {
-		return self.ur.setUp(self.t)
+		self.ur.awaitStatus(self.t, "a code that is "+codeId, func(status *urStatus) bool {
+			return len(status.Networks) == 1 && status.Networks[0].State == "online" && !status.Networks[0].Standing.NoCode &&
+				status.Networks[0].Standing.CodeWaits == (codeId == "approval")
+		})
+		return
+	}
+	page := self.Open("SetUp")
+	defer page.Close()
+	page.Await("a code that is "+codeId, func(page Snapshot) bool { return page.Text("code_id") == codeId })
+}
+
+func (self *App) createCode(ends string) (words []string) {
+	self.t.Helper()
+	self.awaitSigning()
+	if self.ur != nil {
+		words = self.ur.setUp(self.t)
+		self.AwaitCode(ends)
+		return words
 	}
 	page := self.Open("SetUp")
 	defer page.Close()
@@ -408,8 +449,8 @@ func (self *App) CreateCode() (words []string) {
 	}
 	page.Act("WroteDown")
 	end := page.Await("the end", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Text("code_id") != "unknown" })
-	if end.Text("code_id") != "on" || end.Text("error_id") != "" {
-		self.t.Fatalf("%s made a code that doesn't count: %s", self.Name, end)
+	if end.Text("code_id") != ends || end.Text("error_id") != "" {
+		self.t.Fatalf("%s says of the new code, not %s: %s", self.Name, ends, end)
 	}
 	return words
 }
@@ -511,7 +552,7 @@ func (self *App) comeBack(words []string) {
 			self.t.Fatalf("ur doesn't take the code: %s", shown)
 		}
 		self.AfterDays(recoveryDays)
-		self.AwaitUr("let in", func() bool { return strings.Contains(self.urRecover(words), "recovered: this device is admitted") })
+		self.Until("let in", func() bool { return strings.Contains(self.urRecover(words), "recovered: this device is admitted") })
 		self.AwaitOnline()
 		return
 	}
@@ -541,5 +582,57 @@ func (self *App) leave(back bool) {
 	self.t.Helper()
 	if self.ur == nil {
 		self.must(&request{Op: "leave", Yes: back})
+	}
+}
+
+// Takes the person's one other device away, on the page of their other devices.
+func (self *App) RemoveOther(other *App, stolen bool) {
+	self.t.Helper()
+	// the person had it until a moment ago
+	heldAt := time.Now().Add(time.Duration(self.world.pass(self.t, 0))*24*time.Hour - time.Second)
+	if self.ur != nil {
+		args := []string{"devices", "revoke", other.sidecarId(), "--still-have"}
+		if stolen {
+			args = append(args[:3], "--compromise", "--since="+heldAt.UTC().Format(time.RFC3339))
+		}
+		if shown := self.UrAnswering(self.signs(), args...); !strings.Contains(strings.ToLower(shown), "revoked") {
+			self.t.Fatalf("ur doesn't remove the device: %s", shown)
+		}
+		return
+	}
+	page := self.Open("OtherDevices")
+	defer page.Close()
+	shown := page.Await("the other device", func(page Snapshot) bool {
+		return slices.ContainsFunc(page.List("rows"), func(row Snapshot) bool { return row.Bool("can_revoke") })
+	})
+	at := slices.IndexFunc(shown.List("rows"), func(row Snapshot) bool { return row.Bool("can_revoke") })
+	page.Act("Choose", shown.List("rows")[at].Text("key"))
+	asks := page.Await("whether the person still has it", func(page Snapshot) bool { return page.Text("revocation.step_id") == "reason" })
+	if asks.Text("revocation.reason_id") != "" || asks.Bool("revocation.can_revoke") {
+		self.t.Errorf("%s has an answer of its own to whether the device is still there: %s", self.Name, asks)
+	}
+	reason := "lost"
+	if stolen {
+		reason = "compromise"
+	}
+	page.Act("Answer", reason)
+	if stolen {
+		page.Await("since when it is gone", func(page Snapshot) bool { return page.Text("revocation.reason_id") == reason })
+		page.Act("SetHeldAt", heldAt.UnixMilli())
+	}
+	page.Await("that it can say what goes", func(page Snapshot) bool { return page.Bool("revocation.can_preview") })
+	page.Act("Preview", 0)
+	plan := page.Await("what goes with it", func(page Snapshot) bool {
+		return page.Bool("revocation.can_revoke") || page.Text("revocation.refusal_id") != ""
+	})
+	if !plan.Bool("revocation.can_revoke") {
+		self.t.Fatalf("%s can't take the device away: %s", self.Name, plan)
+	}
+	page.Act("Revoke", plan.Number("revocation.version"))
+	end := page.Await("that it is gone", func(page Snapshot) bool {
+		return page.Text("outcome_id") != "" || page.Text("revocation.refusal_id") != ""
+	})
+	if end.Text("outcome_id") != "done" {
+		self.t.Fatalf("%s doesn't take the device away: %s", self.Name, end)
 	}
 }

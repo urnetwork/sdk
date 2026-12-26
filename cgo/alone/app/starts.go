@@ -35,19 +35,23 @@ type start struct {
 	personUnlock bool
 	// a folder that the person picks has no path (folders.go)
 	documents bool
+	// how the build reached the device, which decides what it sells
+	distribution string
 }
 
 var starts = map[string]*start{
 	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
-	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, documents: true},
+	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, documents: true,
+		distribution: sdk.ClientDistributionAndroidDirect},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
-	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar"},
+	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar",
+		distribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true},
+		adminRefused: true, personUnlock: true, distribution: sdk.ClientDistributionMacDirect},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon
-	"windows": {adminRefused: true},
+	"windows": {adminRefused: true, distribution: sdk.ClientDistributionWindows},
 	// linux app/src/SdkHost.cpp: OpenDaemon
-	"linux": {adminRefused: true},
+	"linux": {adminRefused: true, distribution: sdk.ClientDistributionLinux},
 }
 
 // The Sidecar as the app holds it.
@@ -223,6 +227,39 @@ func (self *app) signedOut() error {
 	logoutErr := self.space.GetAsyncLocalState().GetLocalState().Logout()
 	api.SetByJwt("")
 	return errors.Join(signOutErr, logoutErr)
+}
+
+// Account > Profile: the network's name as the server has it.
+func (self *app) networkName() (string, error) {
+	result, err := awaitApi(func(callback connect.ApiCallback[*sdk.GetNetworkUserResult]) {
+		self.space.GetApi().GetNetworkUser(callback)
+	})
+	if err != nil {
+		return "", err
+	}
+	if result.Error != nil {
+		return "", errors.New(result.Error.Message)
+	}
+	return result.NetworkUser.NetworkName, nil
+}
+
+// Account > Profile: a new name, and the server's words where it takes none. android ProfileViewModel.kt, windows and linux
+// AccountPage.cpp, apple UrApiService.swift: changeNetworkName
+func (self *app) renameNetwork(args []json.RawMessage) (refusal string, err error) {
+	name, err := argument[string](args)
+	if err != nil {
+		return "", err
+	}
+	result, err := awaitApi(func(callback connect.ApiCallback[*sdk.ChangeNetworkNameResult]) {
+		self.space.GetApi().ChangeNetworkName(&sdk.ChangeNetworkNameArgs{NewName: *name}, callback)
+	})
+	if err != nil {
+		return "", err
+	}
+	if result.Error != nil {
+		return result.Error.Message, nil
+	}
+	return "", nil
 }
 
 // What an app keeps free for its device: DeviceManager.kt, DEVICE_MEMORY_TARGET_BYTE_COUNT of the default profile.
