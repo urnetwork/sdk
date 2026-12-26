@@ -95,3 +95,12 @@ func (self *sidecarPageAgentsCalls) send(ctx context.Context, toName string, bod
 	_, err = client.SendAsPerson(ctx, &sidecar.AgentPersonSendArgs{To: toName, Body: body, Broadcast: toName == ""})
 	return err
 }
+
+// See sidecarAgentsCalls.
+func (self *sidecarPageAgentsCalls) end(ctx context.Context, name string) (*sidecar.AgentEnd, error) {
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
+	}
+	return core.EndAgent(ctx, name)
+}

@@ -263,7 +263,7 @@
     }
   },
   "agent": {
-    "unversioned": ["retry", "openThread", "closeThread"]
+    "unversioned": ["retry", "openThread", "closeThread", "end"]
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
@@ -397,6 +397,12 @@
     "unversioned": ["refresh", "compareConflict", "settleConflict", "clearConflictDone"],
     "left_out": {
       "saveVersions": "a page has no folder to write into: it shows a text, and a kept copy is a file that opens"
+    }
+  },
+  "unsentChanges": {
+    "unversioned": ["closePreview", "dismissAnswer", "loadMore", "preview", "refresh", "saveFile", "take"],
+    "left_out": {
+      "saveTo": "a page writes to no folder: saveFile"
     }
   },
   "storageMove": {

@@ -405,11 +405,11 @@ var behavioralTypes = map[string]bool{
 	// its reads and its listeners.
 	"SidecarApprovalsViewController":        true,
 	"SidecarAutoApprovalsViewController":    true,
+	"SidecarCalendarsViewController":        true,
 	"SidecarCloudMachinesViewController":    true,
 	"SidecarCloudSetupViewController":       true,
 	"SidecarCloudUnfinishedViewController":  true,
 	"SidecarConnectionsViewController":      true,
-	"SidecarCalendarsViewController":        true,
 	"SidecarDisclosuresViewController":      true,
 	"SidecarFileLinksViewController":        true,
 	"SidecarGitViewController":              true,
@@ -424,6 +424,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageViewController":          true,
 	"SidecarSupportFormViewController":      true,
 	"SidecarSupportViewController":          true,
+	"SidecarUnsentChangesViewController":    true,
 	"SidecarUpdateViewController":           true,
 	// the Linux app's system service (linux_service_view_controller.go)
 	"LinuxServiceViewController": true,
