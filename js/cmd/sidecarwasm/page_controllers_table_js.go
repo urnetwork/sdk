@@ -119,6 +119,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
 
+func (self pageControllerListener) OldVersionsChanged() { self() }
+
 func (self pageControllerListener) OnFileEditorChanged() { self() }
 
 func (self pageControllerListener) OtherDevicesViewChanged() { self() }

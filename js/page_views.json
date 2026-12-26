@@ -376,6 +376,12 @@
       "resumeExport": "an export of a browser's starts again"
     }
   },
+  "oldVersions": {
+    "unversioned": [
+      "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
+      "stopDeletion", "delete"
+    ]
+  },
   "storageMove": {
     "unversioned": [
       "answerRemovedDevice", "choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "pause", "pauseSession",
