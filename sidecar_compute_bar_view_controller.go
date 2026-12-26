@@ -4,8 +4,9 @@ package sdk
 
 // sidecar_compute_bar_view_controller.go -- the compute balance bar, which an app
 // draws under each transfer balance bar: what was used of the network's compute
-// credit in the period under way, what is set aside and what is available. A tap
-// opens the balance's page (sidecar_compute_view_controller.go).
+// credit in the period under way, what is set aside and what is available. It begins
+// with the storage that the plan includes, which is used before any of the balance
+// is. A tap opens the balance's page (sidecar_compute_view_controller.go).
 //
 // One controller serves every bar of an app. It makes one small request, and not
 // the page's: when it starts, with the transfer balance at most once a minute, and
@@ -39,6 +40,10 @@ const (
 	sidecarComputeBarPoints = 10_000
 	// the least of a part that is not 0, so that it can be seen
 	sidecarComputeBarLeastPoints = 150
+	// the bounds of the included storage beside money: it can always be read, and
+	// never takes most of the bar from the balance
+	sidecarComputeBarStorageLeastPoints = 1_200
+	sidecarComputeBarStorageMostPoints  = 5_000
 	// the most that one part may be: three of them still add up
 	sidecarComputeBarMaxNanoUsd = math.MaxInt64 / 3
 )
@@ -88,6 +93,18 @@ type sidecarComputeBarAmounts struct {
 	setAsideNanoUsd  int64
 	availableNanoUsd int64
 	updateMillis     int64
+
+	// what the plan includes of the storage with URnetwork, 0 where there is none to
+	// use; what is stored there, which may be more; and what the included bytes would
+	// cost a month
+	storageIncludedByteCount int64
+	storageUsedByteCount     int64
+	storageMonthNanoUsd      int64
+}
+
+// Whether there is no money in the account and none was used.
+func (self *sidecarComputeBarAmounts) noMoney() bool {
+	return self.usedNanoUsd == 0 && self.setAsideNanoUsd == 0 && self.availableNanoUsd == 0
 }
 
 // The service has no compute balance to show: none yet, or it is one of before
@@ -102,31 +119,40 @@ var errSidecarComputeBarAnswer = errors.New("the compute balance's period lacks 
 // The amounts held to what they may be. What an account with no credit has is 0,
 // and no part is ever below 0 but what is available.
 func (self *sidecarComputeBarAmounts) checked() (*sidecarComputeBarAmounts, error) {
-	if self.startMillis <= 0 || self.usedNanoUsd < 0 || self.setAsideNanoUsd < 0 {
+	if self.startMillis <= 0 || self.usedNanoUsd < 0 || self.setAsideNanoUsd < 0 ||
+		self.storageIncludedByteCount < 0 || self.storageUsedByteCount < 0 || self.storageMonthNanoUsd < 0 {
 		return nil, errSidecarComputeBarAnswer
 	}
 	checked := *self
+	if self.storageIncludedByteCount == 0 {
+		// never 0 of 0
+		checked.storageUsedByteCount, checked.storageMonthNanoUsd = 0, 0
+	}
+	checked.storageMonthNanoUsd = min(checked.storageMonthNanoUsd, sidecarComputeBarMaxNanoUsd)
 	checked.usedNanoUsd = min(self.usedNanoUsd, sidecarComputeBarMaxNanoUsd)
 	checked.setAsideNanoUsd = min(self.setAsideNanoUsd, sidecarComputeBarMaxNanoUsd)
 	checked.availableNanoUsd = max(-sidecarComputeBarMaxNanoUsd, min(self.availableNanoUsd, sidecarComputeBarMaxNanoUsd))
 	return &checked, nil
 }
 
-// The widths of parts, none below 0, in points of the whole bar: together exactly
-// the whole, or all 0 when there is nothing. A part that isn't 0 has at least the
-// least width, which the widest gives.
-func sidecarComputeBarShares(parts [3]int64) [3]int64 {
-	total := uint64(parts[0]) + uint64(parts[1]) + uint64(parts[2])
-	points := [3]int64{}
+// The widths of parts, none below 0, in points: together exactly whole, or all 0
+// when there is nothing. A part that isn't 0 has at least the least width, which the
+// widest gives, so whole must hold that for every part.
+func sidecarComputeBarShares(whole int64, parts ...int64) []int64 {
+	total := uint64(0)
+	for _, part := range parts {
+		total += uint64(part)
+	}
+	points := make([]int64, len(parts))
 	if total == 0 {
 		return points
 	}
-	widest, left := 0, int64(sidecarComputeBarPoints)
+	widest, left := 0, whole
 	for i, part := range parts {
 		if part == 0 {
 			continue
 		}
-		high, low := bits.Mul64(uint64(part), sidecarComputeBarPoints)
+		high, low := bits.Mul64(uint64(part), uint64(whole))
 		share, _ := bits.Div64(high, low, total)
 		points[i] = max(sidecarComputeBarLeastPoints, int64(share))
 		left -= points[i]
@@ -136,6 +162,25 @@ func sidecarComputeBarShares(parts [3]int64) [3]int64 {
 	}
 	points[widest] += left
 	return points
+}
+
+// The widths of the bar's parts: storage used and left, then used, set aside and
+// available. The included storage is as wide as what it is worth beside the money,
+// within its bounds, and the whole bar where there is no money.
+func (self *sidecarComputeBarAmounts) points() (storage []int64, money []int64) {
+	available := max(0, self.availableNanoUsd)
+	whole := int64(0)
+	if 0 < self.storageIncludedByteCount {
+		whole = sidecarComputeBarPoints
+		if total := uint64(self.usedNanoUsd) + uint64(self.setAsideNanoUsd) + uint64(available); 0 < total {
+			high, low := bits.Mul64(uint64(self.storageMonthNanoUsd), sidecarComputeBarPoints)
+			share, _ := bits.Div64(high, low, total+uint64(self.storageMonthNanoUsd))
+			whole = max(sidecarComputeBarStorageLeastPoints, min(int64(share), sidecarComputeBarStorageMostPoints))
+		}
+	}
+	used := min(self.storageUsedByteCount, self.storageIncludedByteCount)
+	return sidecarComputeBarShares(whole, used, self.storageIncludedByteCount-used),
+		sidecarComputeBarShares(sidecarComputeBarPoints-whole, self.usedNanoUsd, self.setAsideNanoUsd, available)
 }
 
 type sidecarComputeBarState struct {
@@ -188,7 +233,7 @@ func newSidecarComputeBarViewController(ctx context.Context, source sidecarCompu
 		},
 		set: func(state *sidecarComputeBarState, amounts *sidecarComputeBarAmounts) bool {
 			state.amounts = *amounts
-			return amounts.usedNanoUsd == 0 && amounts.setAsideNanoUsd == 0 && amounts.availableNanoUsd == 0
+			return amounts.noMoney() && amounts.storageIncludedByteCount == 0
 		},
 	}
 	return self
@@ -260,10 +305,11 @@ func (self *SidecarComputeBarViewController) ask(asked bool) {
 
 // The transfer balance was read: the bar beside it is, when its own is old.
 func (self *SidecarComputeBarViewController) polled() {
-	read := &self.current().read
+	state := self.current()
+	read := &state.read
 	interval := self.settings.PollInterval
 	switch {
-	case read.hidden == SidecarReadNotAllowed || read.answered && read.empty && !read.failed:
+	case read.hidden == SidecarReadNotAllowed || read.answered && state.amounts.noMoney() && !read.failed:
 		interval = self.settings.IdleInterval
 	case read.failed && read.hidden == "":
 		interval = self.settings.MoveInterval
@@ -314,14 +360,23 @@ type SidecarComputeBarSnapshot struct {
 	SetAsideNanoUsd int64 `json:"set_aside_nano_usd"`
 	// Below 0 for a balance that ran under, which is no part of the bar then.
 	AvailableNanoUsd int64 `json:"available_nano_usd"`
-	// The three parts together.
+	// The three together.
 	TotalNanoUsd int64 `json:"total_nano_usd"`
 
-	// How wide each part is, of 10,000: together exactly that, or all 0 for an
-	// empty bar.
-	UsedPoints      int64 `json:"used_points"`
-	SetAsidePoints  int64 `json:"set_aside_points"`
-	AvailablePoints int64 `json:"available_points"`
+	// Whether the bar begins with the storage that the plan includes, which is used
+	// before any of the balance is. The bytes stored may be more than are included:
+	// what is above them is paid from the balance.
+	StorageShown             bool  `json:"storage_shown"`
+	StorageUsedByteCount     int64 `json:"storage_used_byte_count"`
+	StorageIncludedByteCount int64 `json:"storage_included_byte_count"`
+
+	// How wide each part is, of 10,000, from the bar's start: together exactly that,
+	// or all 0 for an empty bar.
+	StorageUsedPoints int64 `json:"storage_used_points"`
+	StorageLeftPoints int64 `json:"storage_left_points"`
+	UsedPoints        int64 `json:"used_points"`
+	SetAsidePoints    int64 `json:"set_aside_points"`
+	AvailablePoints   int64 `json:"available_points"`
 
 	// The settlement the amounts are exact to, 0 before the first answer.
 	UpdateMillis int64 `json:"update_millis"`
@@ -340,7 +395,7 @@ func (self *sidecarComputeBarState) snapshot(version int64) *SidecarComputeBarSn
 	}
 	amounts := &self.amounts
 	available := max(0, amounts.availableNanoUsd)
-	points := sidecarComputeBarShares([3]int64{amounts.usedNanoUsd, amounts.setAsideNanoUsd, available})
+	storage, money := amounts.points()
 	snapshot.State = amounts.state
 	snapshot.Period = SidecarComputeBarPeriodRecent
 	if amounts.plan {
@@ -349,7 +404,10 @@ func (self *sidecarComputeBarState) snapshot(version int64) *SidecarComputeBarSn
 	snapshot.PeriodStartDay = time.UnixMilli(amounts.startMillis).UTC().Format(time.DateOnly)
 	snapshot.UsedNanoUsd, snapshot.SetAsideNanoUsd, snapshot.AvailableNanoUsd = amounts.usedNanoUsd, amounts.setAsideNanoUsd, amounts.availableNanoUsd
 	snapshot.TotalNanoUsd = amounts.usedNanoUsd + amounts.setAsideNanoUsd + available
-	snapshot.UsedPoints, snapshot.SetAsidePoints, snapshot.AvailablePoints = points[0], points[1], points[2]
+	snapshot.StorageShown = 0 < amounts.storageIncludedByteCount
+	snapshot.StorageUsedByteCount, snapshot.StorageIncludedByteCount = amounts.storageUsedByteCount, amounts.storageIncludedByteCount
+	snapshot.StorageUsedPoints, snapshot.StorageLeftPoints = storage[0], storage[1]
+	snapshot.UsedPoints, snapshot.SetAsidePoints, snapshot.AvailablePoints = money[0], money[1], money[2]
 	snapshot.UpdateMillis = amounts.updateMillis
 	return snapshot
 }

@@ -135,7 +135,7 @@ func TestSidecarComputeBarWidthsAddUp(t *testing.T) {
 		cases = append(cases, parts)
 	}
 	for _, parts := range cases {
-		points := sidecarComputeBarShares(parts)
+		points := sidecarComputeBarShares(10_000, parts[0], parts[1], parts[2])
 		whole := int64(0)
 		if parts != ([3]int64{}) {
 			whole = 10_000
@@ -154,8 +154,119 @@ func TestSidecarComputeBarWidthsAddUp(t *testing.T) {
 			}
 		}
 	}
-	connect.AssertEqual(t, sidecarComputeBarShares([3]int64{}), [3]int64{})
-	connect.AssertEqual(t, sidecarComputeBarShares([3]int64{1, 1, 2}), [3]int64{2_500, 2_500, 5_000})
+	connect.AssertEqual(t, sidecarComputeBarShares(10_000, 0, 0, 0), []int64{0, 0, 0})
+	connect.AssertEqual(t, sidecarComputeBarShares(10_000, 1, 1, 2), []int64{2_500, 2_500, 5_000})
+}
+
+// The bar begins with the included storage: as wide as its worth beside the money within its bounds, all of the bar where
+// there is no money, and none of it without a plan or from a service of before it.
+func TestSidecarComputeBarBeginsWithTheIncludedStorage(t *testing.T) {
+	const gb = int64(1_000_000_000)
+	const usd = int64(1_000_000_000)
+	const most = int64(sidecarComputeBarMaxNanoUsd)
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, test := range []struct {
+			name                      string
+			held, included, month     int64
+			used, setAside, available int64
+			state                     string
+			// storage used, storage left, used, set aside, available
+			points []int64
+		}{
+			{name: "no plan", available: 5 * usd, state: SidecarReadContent, points: []int64{0, 0, 0, 0, 10_000}},
+			{name: "no plan and no money", state: SidecarReadEmpty, points: []int64{0, 0, 0, 0, 0}},
+			{name: "Pro at 0", included: 10 * gb, month: usd / 2, available: 5 * usd, state: SidecarReadContent, points: []int64{0, 1_200, 0, 0, 8_800}},
+			{name: "Pro at 3.2 of 10 GB", held: 32 * gb / 10, included: 10 * gb, month: usd / 2, available: 5 * usd, state: SidecarReadContent, points: []int64{384, 816, 0, 0, 8_800}},
+			{name: "Pro at 10 of 10 GB", held: 10 * gb, included: 10 * gb, month: usd / 2, available: 5 * usd, state: SidecarReadContent, points: []int64{1_200, 0, 0, 0, 8_800}},
+			{name: "above it, which the balance pays", held: 12 * gb, included: 10 * gb, month: usd / 2, used: usd, setAside: usd, available: 2 * usd, state: SidecarReadContent, points: []int64{1_200, 0, 2_200, 2_200, 4_400}},
+			{name: "a Team's pool", held: 15 * gb, included: 30 * gb, month: 3 * usd / 2, available: 9 * usd / 2, state: SidecarReadContent, points: []int64{1_250, 1_250, 0, 0, 7_500}},
+			{name: "a large pool beside little money", held: gb, included: 1_000 * gb, month: 50 * usd, used: usd, state: SidecarReadContent, points: []int64{150, 4_850, 5_000, 0, 0}},
+			{name: "no money at all", held: 32 * gb / 10, included: 10 * gb, month: usd / 2, state: SidecarReadContent, points: []int64{3_200, 6_800, 0, 0, 0}},
+			{name: "nothing of either used", included: 10 * gb, month: usd / 2, state: SidecarReadContent, points: []int64{0, 10_000, 0, 0, 0}},
+			{name: "suspended with nothing used", held: 10 * gb, included: 10 * gb, month: usd / 2, available: -usd, state: SidecarReadContent, points: []int64{10_000, 0, 0, 0, 0}},
+			{name: "much money", held: 1, included: 10 * gb, month: usd / 2, used: 1, available: most, state: SidecarReadContent, points: []int64{150, 1_050, 150, 0, 8_650}},
+			{name: "storage that costs nothing", held: 5 * gb, included: 10 * gb, available: 1, state: SidecarReadContent, points: []int64{600, 600, 0, 0, 8_800}},
+			{name: "0 of 0", held: 5 * gb, month: 1, available: 1, state: SidecarReadContent, points: []int64{0, 0, 0, 0, 10_000}},
+		} {
+			source := newTestComputeBarSource()
+			source.answer.usedNanoUsd, source.answer.setAsideNanoUsd, source.answer.availableNanoUsd = test.used, test.setAside, test.available
+			source.answer.storageUsedByteCount, source.answer.storageIncludedByteCount, source.answer.storageMonthNanoUsd = test.held, test.included, test.month
+			bar := openTestComputeBar(ownerCtx, t, source)
+			sidecarViewSettle()
+			snapshot := bar.GetSnapshot()
+			points := []int64{snapshot.StorageUsedPoints, snapshot.StorageLeftPoints, snapshot.UsedPoints, snapshot.SetAsidePoints, snapshot.AvailablePoints}
+			if snapshot.Read.State != test.state || snapshot.StorageShown != (0 < test.included) || !slices.Equal(points, test.points) {
+				t.Errorf("%s: %s, storage shown %t, %v wide, want %v", test.name, snapshot.Read.State, snapshot.StorageShown, points, test.points)
+			}
+			bytes := []int64{test.held, test.included}
+			if test.included == 0 {
+				bytes = []int64{0, 0}
+			}
+			connect.AssertEqual(t, []int64{snapshot.StorageUsedByteCount, snapshot.StorageIncludedByteCount}, bytes)
+			// it is never money
+			connect.AssertEqual(t, snapshot.TotalNanoUsd, test.used+test.setAside+max(0, test.available))
+			bar.Close()
+		}
+	})
+
+	// all five are the whole bar whatever the figures are, and each that is there can be seen
+	seed := uint64(time.Now().UnixNano())
+	random := rand.New(rand.NewPCG(seed, 2))
+	figure := func(most int64) int64 {
+		return random.Int64N(most) >> random.IntN(63)
+	}
+	for range 20_000 {
+		amounts := &sidecarComputeBarAmounts{
+			startMillis: 1, usedNanoUsd: figure(most), setAsideNanoUsd: figure(most), availableNanoUsd: figure(most) - figure(most),
+			storageIncludedByteCount: figure(math.MaxInt64), storageUsedByteCount: figure(math.MaxInt64), storageMonthNanoUsd: figure(math.MaxInt64),
+		}
+		checked, err := amounts.checked()
+		if err != nil {
+			t.Fatalf("%+v: %v (seed %d)", amounts, err, seed)
+		}
+		storage, money := checked.points()
+		whole := int64(0)
+		for _, points := range slices.Concat(storage, money) {
+			whole += points
+			if points != 0 && points < 150 {
+				t.Fatalf("%+v is %v and %v wide (seed %d)", amounts, storage, money, seed)
+			}
+		}
+		empty := checked.storageIncludedByteCount == 0 && checked.usedNanoUsd == 0 && checked.setAsideNanoUsd == 0 && checked.availableNanoUsd <= 0
+		hasMoney := 0 < checked.usedNanoUsd || 0 < checked.setAsideNanoUsd || 0 < checked.availableNanoUsd
+		wide := storage[0] + storage[1]
+		if whole != 10_000 && !empty || whole != 0 && empty ||
+			(0 < checked.storageIncludedByteCount) != (0 < wide) || 0 < wide && hasMoney && (wide < 1_200 || 5_000 < wide) {
+			t.Fatalf("%+v is %v and %v wide (seed %d)", amounts, storage, money, seed)
+		}
+	}
+	for _, broken := range []sidecarComputeBarAmounts{
+		{startMillis: 1, storageIncludedByteCount: -1}, {startMillis: 1, storageIncludedByteCount: 1, storageUsedByteCount: -1},
+		{startMillis: 1, storageIncludedByteCount: 1, storageMonthNanoUsd: -1},
+	} {
+		if _, err := broken.checked(); err == nil {
+			t.Errorf("%+v is an answer", broken)
+		}
+	}
+}
+
+// Included storage alone is no money: an account with no credit is asked about as seldom with it as without.
+func TestSidecarComputeBarOfStorageAloneAsksSeldom(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputeBarSource()
+		source.answer = sidecarComputeBarAmounts{version: 1, startMillis: 1, storageIncludedByteCount: 10_000_000_000, storageMonthNanoUsd: 500_000_000}
+		bar := openTestComputeBar(ownerCtx, t, source)
+		sidecarViewSettle()
+		connect.AssertEqual(t, bar.GetSnapshot().Read.State, SidecarReadContent)
+		for range 19 {
+			time.Sleep(30 * time.Second)
+			source.poll()
+		}
+		connect.AssertEqual(t, source.readCount(), 1)
+		time.Sleep(30 * time.Second)
+		source.poll()
+		connect.AssertEqual(t, source.readCount(), 2)
+	})
 }
 
 // Whatever the amounts are, the parts of the snapshot are its total, with an available below 0 as none.
@@ -458,11 +569,20 @@ func TestSidecarComputeBarOverTheApi(t *testing.T) {
 		connect.AssertEqual(t, service.byJwts, map[string]bool{"Bearer " + personJwt: true})
 	}()
 
+	// with the storage that the plan includes
+	service.set("GET /compute/balance", 0, strings.TrimSuffix(testComputeBarPeriod, "}")+
+		`,"storage":{"included_byte_count":10000000000,"held_byte_count":3200000000,"month_nano_usd":500000000}}`)
+	amounts, err = readTestComputeBar(api)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, []int64{amounts.storageUsedByteCount, amounts.storageIncludedByteCount, amounts.storageMonthNanoUsd, amounts.availableNanoUsd},
+		[]int64{3_200_000_000, 10_000_000_000, 500_000_000, 12_400_000_000})
+
 	for _, test := range []struct {
 		status int
 		body   string
 		want   error
 	}{
+		{body: strings.TrimSuffix(testComputeBarPeriod, "}") + `,"storage":{"included_byte_count":10000000000}}`, want: errSidecarComputeAnswer},
 		// a Member of a Team, whose answer has no period
 		{body: `{"available_nano_usd":1,"state":"active","version":7}`, want: errSidecarComputeBarNotAllowed},
 		{status: http.StatusForbidden, body: `{"code":"may_not_see"}`, want: errSidecarComputeBarNotAllowed},

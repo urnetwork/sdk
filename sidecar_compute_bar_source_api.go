@@ -58,6 +58,13 @@ type sidecarComputeBarAnswer struct {
 		UsedNanoUsd     *int64 `json:"used_nano_usd"`
 		SetAsideNanoUsd *int64 `json:"set_aside_nano_usd"`
 	} `json:"period"`
+	// absent where the plan includes none that the network can use, and from a service
+	// of before it
+	Storage *struct {
+		IncludedByteCount *int64 `json:"included_byte_count"`
+		HeldByteCount     *int64 `json:"held_byte_count"`
+		MonthNanoUsd      *int64 `json:"month_nano_usd"`
+	} `json:"storage"`
 }
 
 // See sidecarComputeBarSource.
@@ -81,10 +88,18 @@ func (self *sidecarComputeBarApiSource) amounts(ctx context.Context) (*sidecarCo
 	case period.UsedNanoUsd == nil || period.SetAsideNanoUsd == nil:
 		return nil, errSidecarComputeAnswer
 	}
-	return &sidecarComputeBarAmounts{
+	amounts := &sidecarComputeBarAmounts{
 		version: answer.Version, state: answer.State, plan: period.Plan, startMillis: period.StartTimeMs, usedNanoUsd: *period.UsedNanoUsd,
 		setAsideNanoUsd: *period.SetAsideNanoUsd, availableNanoUsd: *answer.AvailableNanoUsd, updateMillis: answer.UpdateTimeMs,
-	}, nil
+	}
+	if storage := answer.Storage; storage != nil {
+		if storage.IncludedByteCount == nil || storage.HeldByteCount == nil || storage.MonthNanoUsd == nil {
+			return nil, errSidecarComputeAnswer
+		}
+		amounts.storageIncludedByteCount, amounts.storageUsedByteCount = *storage.IncludedByteCount, *storage.HeldByteCount
+		amounts.storageMonthNanoUsd = *storage.MonthNanoUsd
+	}
+	return amounts, nil
 }
 
 // The first of the 30 UTC days that end today, which the service counts without a

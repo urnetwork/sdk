@@ -45,11 +45,16 @@ func (self *sidecarComputeBarPageSource) amounts(ctx context.Context) (*sidecarC
 		// a role that sees its own use alone
 		return nil, errSidecarComputeBarNotAllowed
 	}
-	return &sidecarComputeBarAmounts{
+	amounts := &sidecarComputeBarAmounts{
 		version: int64(balance.Version), state: string(balance.State), plan: balance.Period.Plan, startMillis: balance.Period.StartTime.UnixMilli(),
 		usedNanoUsd: balance.Period.UsedNanoUsd, setAsideNanoUsd: balance.Period.SetAsideNanoUsd, availableNanoUsd: balance.AvailableNanoUsd,
 		updateMillis: balance.UpdateTime.UnixMilli(),
-	}, nil
+	}
+	if storage := balance.Storage; storage != nil {
+		amounts.storageIncludedByteCount, amounts.storageUsedByteCount = storage.IncludedByteCount, storage.HeldByteCount
+		amounts.storageMonthNanoUsd = storage.MonthNanoUsd
+	}
+	return amounts, nil
 }
 
 // See sidecarComputeBarSource.
