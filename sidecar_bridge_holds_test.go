@@ -745,6 +745,14 @@ func TestSidecarBridgeCardsOfTheCore(t *testing.T) {
 			t.Errorf("%s: a page stops it", state)
 		}
 	}
+	// a hold is told as what it is, by the core's own word
+	for cause, want := range map[string]string{string(sidecar.EnclaveStopPerson): SidecarBridgeStopPerson, string(sidecar.EnclaveStopRun): SidecarBridgeStopRun,
+		string(sidecar.EnclaveStopBalance): SidecarBridgeStopBalance, string(sidecar.EnclaveStopLoss): SidecarBridgeStopLoss, "hold": SidecarBridgeStopHold, "": ""} {
+		cards := sidecarBridgeCardsOf([]*sidecar.EnclaveSummary{{EnclaveId: sidecar.Id{15: 1}, State: "stopped", StopCause: cause}}, true)
+		if len(cards) != 1 || cards[0].stopCause != want {
+			t.Errorf("stopped by %q reads as %+v", cause, cards)
+		}
+	}
 	// the machine is still there, and is still paid for
 	silent := sidecarBridgeCardsOf([]*sidecar.EnclaveSummary{{EnclaveId: sidecar.Id{15: 1}, State: "running", Unreachable: true, SidecarId: &device}}, true)
 	if silent[0].stateId != SidecarBridgeEnclaveUnknown || !silent[0].canStop {
