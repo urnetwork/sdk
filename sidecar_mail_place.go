@@ -177,6 +177,31 @@ func (self *sidecarMailCoreBackend) mailPlace(ctx context.Context) (*sidecar.Mai
 	return self.client.Place(ctx)
 }
 
+// What tells whether this device may make the mail's receiver the network's storage (the core's CanSetUpMailStore), asked
+// only where the mail is on a device that this one isn't paired with. One that can't tell offers nothing.
+type sidecarMailStoreOffer interface {
+	offersStore(ctx context.Context) bool
+}
+
+// See sidecarMailStoreOffer: the core's own answer, which asks no other device.
+func (self *sidecarMailCoreBackend) offersStore(ctx context.Context) bool {
+	return self.canSetUpStore != nil && self.canSetUpStore()
+}
+
+// See sidecarMailStoreOffer: the daemon's mail.store.allowed. One older than the setup offers none.
+func (self *sidecarMailRemoteBackend) offersStore(ctx context.Context) bool {
+	reply := &sidecarControlMailStoreAllowedReply{}
+	err := self.remote.call(ctx, sidecarControlMethodMailStoreAllowed, &sidecarControlMailPlaceParams{Network: self.network()}, false, reply)
+	return err == nil && reply.Allowed
+}
+
+// The daemon's method and its answer, as cli's daemon registers them (daemon_mail_store.go).
+const sidecarControlMethodMailStoreAllowed = "mail.store.allowed"
+
+type sidecarControlMailStoreAllowedReply struct {
+	Allowed bool `json:"allowed"`
+}
+
 // mail.place's params, as cli's urNetworkParams names them.
 type sidecarControlMailPlaceParams struct {
 	Network string `json:"network,omitempty"`
@@ -194,4 +219,6 @@ func (self *sidecarMailRemoteBackend) mailPlace(ctx context.Context) (*sidecar.M
 var (
 	_ sidecarMailPlaceBackend = (*sidecarMailCoreBackend)(nil)
 	_ sidecarMailPlaceBackend = (*sidecarMailRemoteBackend)(nil)
+	_ sidecarMailStoreOffer   = (*sidecarMailCoreBackend)(nil)
+	_ sidecarMailStoreOffer   = (*sidecarMailRemoteBackend)(nil)
 )
