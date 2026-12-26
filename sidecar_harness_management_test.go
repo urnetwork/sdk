@@ -224,7 +224,7 @@ func TestSidecarHarnessManagementSaysAGap(t *testing.T) {
 			if event.Type != sidecar.HarnessEventAttachStatus || state != sidecar.HarnessAttachAttached || gap != want {
 				t.Fatalf("the app was shown %s %q with a gap %t, want attached with %t", event.Type, state, gap, want)
 			}
-		case <-t.Context().Done():
+		case <-time.After(testSidecarTimeout):
 			t.Fatal("the app was never told")
 		}
 	}

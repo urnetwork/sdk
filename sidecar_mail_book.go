@@ -413,7 +413,8 @@ func sidecarMailBookDecode(requestJson string, request any) error {
 	return nil
 }
 
-// A call's context within CallTimeout of the mail's, or the mail's own error once it is closed.
+// A call's context within CallTimeout of the call's own work (sidecar_config_save.go), or the mail's own error once it is
+// closed.
 func (self *SidecarMailBook) callCtx() (context.Context, context.CancelFunc, error) {
 	return self.callCtxWithin(self.mail.settings.CallTimeout)
 }
@@ -422,7 +423,7 @@ func (self *SidecarMailBook) callCtxWithin(timeout time.Duration) (context.Conte
 	if err := self.mail.callErr(); err != nil {
 		return nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(self.mail.ctx, timeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.mail.ctx, nil, timeout)
 	return ctx, cancel, nil
 }
 
