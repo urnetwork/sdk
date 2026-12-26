@@ -75,6 +75,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -181,6 +184,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -260,6 +266,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -307,6 +316,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -343,6 +355,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -388,6 +403,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -432,6 +450,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -486,6 +507,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -553,6 +577,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -640,6 +667,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -761,6 +791,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
@@ -880,6 +913,9 @@ var accountControllerTable = []accountControllerOpener{
 				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
 				since: func(version int64) (any, int64) {
 					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
 					return snapshot, snapshot.Version
 				},
 				act: func(action string, args accountControllerArgs) (any, error) {
