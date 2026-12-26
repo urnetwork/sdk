@@ -167,7 +167,7 @@ type sidecarBridgeDevice struct {
 	harnesses []sidecarBridgeHarness
 	goApps    []string
 	enclave   *sidecarBridgeCard
-	// this device, with an ur that can publish
+	// this device, which can publish
 	publishes bool
 }
 

@@ -283,7 +283,7 @@ type sidecarBridgeHoldings struct {
 	attached []sidecarBridgeHarness
 	goApps   []sidecarBridgeGoApp
 	cards    []sidecarBridgeCard
-	// ur runs on this device
+	// this device can give its ports public names
 	publishesHere bool
 }
 
@@ -473,8 +473,9 @@ func (self *sidecarBridgeDevice) holds() (*SidecarBridgeHoldList, int) {
 }
 
 // Whether the device's ports can get public names, a SidecarBridgePublishName*
-// value: those of this computer where ur runs on it, and of another of the person's
-// that has a harness, which is there with ur.
+// value: those of this computer where it can, and of another of the person's that
+// has a harness, which is there with ur or a Mac's app. That one is asked, and may
+// say that it gives none.
 func (self *sidecarBridgeDevice) publishNameId() string {
 	switch {
 	case !sidecarTlsSignInReachesOthers:
