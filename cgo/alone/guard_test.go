@@ -252,3 +252,33 @@ func (self *bot) ReadRepository(repoId string, path string) (text string, versio
 	}
 	return text, version
 }
+
+const strangersWords = "Everybody needs the door code"
+
+// The person's agent reads what somebody else wrote, an event in the calendar that they have at another company. From here on it
+// carries words from outside, and what it wants to send on is the person's to say.
+func (self *bot) HearAStranger() {
+	self.app.t.Helper()
+	outside := self.app.world.addCalendar(self.app.t, "guest-"+strings.ToLower(self.talk[4:14]), "word-for-the-app")
+	self.app.world.addEvent(self.app.t, outside, strangersWords, "2027-03-02T09:00:00Z")
+	self.app.LinkCalendar("home", outside)
+	list := []call{{Name: "calendar_list", Arguments: map[string]any{"start": "2027-03-01", "end": "2027-03-04"}}}
+	if heard := self.Hears(list); !strings.Contains(heard, strangersWords) {
+		self.app.t.Fatalf("%s's agent doesn't read the calendar: %s", self.app.Name, heard)
+	}
+}
+
+// Waits until the feed of agents shows text, and holds that it shows none of never.
+func (self *App) AwaitFeed(text string, never ...string) {
+	self.t.Helper()
+	page := self.Open("AgentsFeed")
+	defer page.Close()
+	page.Await("the words "+text, func(page Snapshot) bool {
+		for _, other := range never {
+			if page.shows(other) {
+				self.t.Fatalf("%s's feed shows %q: %s", self.Name, other, page)
+			}
+		}
+		return page.shows(text)
+	})
+}

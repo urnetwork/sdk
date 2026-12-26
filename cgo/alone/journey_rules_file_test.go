@@ -218,3 +218,32 @@ func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 		agent.AwaitScriptEnd()
 	})
 }
+
+// The app ends while the request waits, and its person answers after they are back. Their yes is for that change still: the
+// agent asks nothing twice, and it happens once.
+func TestJourneyANewRuleWaitsThroughARestart(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		agent, repoId := app.startRules()
+		rules := evsWrite(repoId, rulesFile, "Always be brief.\n", 0)
+		agent.Script(turn{After: "say", Has: "Write down your rules", Calls: rules}, waitsForYes())
+		agent.Say("Write down your rules.")
+		agent.AwaitReply("I wait for your yes.")
+		agent.AwaitIdle()
+		app.Restart()
+		app.AwaitOnline()
+		app.Approve(rulesWrite, rulesFile)
+
+		agent.Reopen()
+		agent.requireRules(repoId, nothingThere)
+		agent.Script(
+			turn{After: "say", Has: "You may now", Calls: rules},
+			turn{After: "result", Has: "written", Text: "They are written."},
+		)
+		agent.Say("You may now.")
+		agent.AwaitReply("They are written.")
+		app.requireNoRequest(rulesWrite)
+		agent.requireRules(repoId, "Always be brief.")
+		agent.AwaitScriptEnd()
+	})
+}
