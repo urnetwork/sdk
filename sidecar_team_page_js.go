@@ -143,7 +143,7 @@ func (self *SidecarTeam) Networks() (string, error) {
 			answer.sidecarTeamRefusal = *refusal
 			return sidecarTeamJson(answer)
 		}
-		answer.Ok, answer.Networks, answer.More = true, &result.Networks, result.More
+		answer.Ok, answer.Networks, answer.More, answer.Closed = true, &result.Networks, result.More, result.Closed
 		return sidecarTeamJson(answer)
 	})
 }

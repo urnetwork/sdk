@@ -40,6 +40,8 @@ type TeamRepair struct {
 	ExpireMillis int64
 
 	token string
+	// who asked for it with a sign-in, "" for one that a refused sign-in gave
+	userId string
 }
 
 func (self *TeamRepair) String() string {
@@ -48,6 +50,23 @@ func (self *TeamRepair) String() string {
 
 func (self *TeamRepair) GoString() string {
 	return self.String()
+}
+
+// A repair as the server gives it, with a refusal or to who asked for one
+// (POST /auth/network-switch).
+type teamRepairGiven struct {
+	Token       string    `json:"token"`
+	NetworkId   *Id       `json:"network_id"`
+	NetworkName string    `json:"network_name"`
+	ExpireTime  time.Time `json:"expire_time"`
+}
+
+// Nil for none.
+func (self *teamRepairGiven) repair() *TeamRepair {
+	if self == nil || self.Token == "" {
+		return nil
+	}
+	return &TeamRepair{NetworkName: self.NetworkName, ExpireMillis: self.ExpireTime.UnixMilli(), token: self.Token}
 }
 
 // The Team's refusal in err, and the repair in it, nil for none.
@@ -60,20 +79,13 @@ func teamSsoRefusalOf(err error) (repair *TeamRepair, refused bool) {
 		return nil, false
 	}
 	refusal := struct {
-		Code   string `json:"code"`
-		Repair *struct {
-			Token       string    `json:"token"`
-			NetworkName string    `json:"network_name"`
-			ExpireTime  time.Time `json:"expire_time"`
-		} `json:"repair"`
+		Code   string           `json:"code"`
+		Repair *teamRepairGiven `json:"repair"`
 	}{}
 	if json.Unmarshal(status.Body, &refusal) != nil || refusal.Code != TeamSsoRequiredErrorCode {
 		return nil, false
 	}
-	if given := refusal.Repair; given != nil && given.Token != "" {
-		repair = &TeamRepair{NetworkName: given.NetworkName, ExpireMillis: given.ExpireTime.UnixMilli(), token: given.Token}
-	}
-	return repair, true
+	return refusal.Repair.repair(), true
 }
 
 // Wraps the raw POST of a sign-in of the person's own: the session cap's refusal
@@ -104,19 +116,52 @@ func (self *Api) setTeamRepair(repair *TeamRepair) {
 	self.teamRepair = repair
 }
 
-// The repair that the last refused sign-in gave, nil for none. It ends by itself
-// at ExpireMillis, with the next sign-in, and once it is opened.
+// Keeps the repair that the person of the sign-in askedWith asked for, unless
+// somebody else is signed in by now.
+func (self *Api) setAskedTeamRepair(repair *TeamRepair, askedWith string) bool {
+	self.mutex.Lock()
+	defer self.mutex.Unlock()
+	repair.userId = credentialUserId(askedWith)
+	if repair.userId == "" || repair.userId != credentialUserId(self.networkCredentialWithLock()) {
+		return false
+	}
+	self.teamRepair = repair
+	return true
+}
+
+// The repair as it is now: one that a person asked for ends with their sign-in.
+func (self *Api) currentTeamRepairWithLock() *TeamRepair {
+	if repair := self.teamRepair; repair != nil && repair.userId != "" && repair.userId != credentialUserId(self.networkCredentialWithLock()) {
+		self.teamRepair = nil
+	}
+	return self.teamRepair
+}
+
+// The person a network credential signs in, "" where it names none.
+func credentialUserId(byJwt string) string {
+	claims, ok := unverifiedCredentialClaims(byJwt)
+	if !ok {
+		return ""
+	}
+	userId, _ := claims["user_id"].(string)
+	return userId
+}
+
+// The repair that the last refused sign-in gave, or that the person asked for
+// where they switch networks (SidecarTeamViewController.RepairSignIn), nil for
+// none. It ends by itself at ExpireMillis, with the next sign-in, and once it is
+// opened.
 func (self *Api) GetTeamRepair() *TeamRepair {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	return self.teamRepair
+	return self.currentTeamRepairWithLock()
 }
 
 // Takes the repair, so that one page has it.
 func (self *Api) takeTeamRepair() *TeamRepair {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
-	repair := self.teamRepair
+	repair := self.currentTeamRepairWithLock()
 	self.teamRepair = nil
 	return repair
 }
