@@ -2011,6 +2011,7 @@ export interface SidecarRemovedDeletion {
   login_count: number;
   message_count: number;
   login_names: string[] | null;
+  login_more_count: number;
   review: string;
 }
 

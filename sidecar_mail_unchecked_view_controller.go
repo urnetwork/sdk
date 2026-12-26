@@ -68,9 +68,10 @@ type SidecarRemovedDeletion struct {
 
 	LoginCount   int64 `json:"login_count"`
 	MessageCount int64 `json:"message_count"`
-	// what the first of the logins are called. There can be more, and some without a
-	// name
-	LoginNames *StringList `json:"login_names"`
+	// what the first of the logins are called, and how many more there are: those
+	// past the first 20, and those without a name
+	LoginNames     *StringList `json:"login_names"`
+	LoginMoreCount int64       `json:"login_more_count"`
 
 	// Delete and Keep name it
 	Review string `json:"review"`
@@ -215,6 +216,8 @@ func sidecarRemovedDeletionsOf(reviews []*sidecar.MailUncheckedReview) []*Sideca
 				row.LoginNames.Add(name)
 			}
 		}
+		// as the core counts them, and each name that shows as nothing
+		row.LoginMoreCount = max(0, row.LoginCount-int64(row.LoginNames.Len()))
 		rows = append(rows, row)
 	}
 	return rows

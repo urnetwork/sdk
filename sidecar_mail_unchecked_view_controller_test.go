@@ -8,6 +8,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -33,7 +34,7 @@ type testRemovedDeletions struct {
 func newTestRemovedDeletions() *testRemovedDeletions {
 	return &testRemovedDeletions{
 		reviews: []*sidecar.MailUncheckedReview{
-			{SidecarId: sidecar.Id{0xa1}, Device: "Old\u202e phone", LoginCount: 3, MessageCount: 40, LoginNames: []string{"Bank", "Shop"}, Review: "one"},
+			{SidecarId: sidecar.Id{0xa1}, Device: "Old\u202e phone", LoginCount: 3, MessageCount: 40, LoginNames: []string{"Bank", "Shop"}, LoginMoreCount: 1, Review: "one"},
 			{SidecarId: sidecar.Id{0xa2}, MessageCount: 2, Review: "two"},
 			// nothing that an answer could name
 			{SidecarId: sidecar.Id{0xa3}, LoginCount: 1},
@@ -95,6 +96,26 @@ func openTestRemovedDeletions(ctx context.Context, source *testRemovedDeletions)
 	return view
 }
 
+// Of 21 logins 20 are named and one more is told. A name that shows as nothing counts as one more.
+func TestRemovedDeletionsSayHowManyMoreLogins(t *testing.T) {
+	names := []string{}
+	for i := range 20 {
+		names = append(names, fmt.Sprintf("Shop %d", i))
+	}
+	rows := sidecarRemovedDeletionsOf([]*sidecar.MailUncheckedReview{
+		{SidecarId: sidecar.Id{0xa1}, LoginCount: 21, LoginNames: names, LoginMoreCount: 1, Review: "one"},
+		{SidecarId: sidecar.Id{0xa2}, LoginCount: 21, LoginNames: append([]string{"\u202e"}, names[:19]...), LoginMoreCount: 1, Review: "two"},
+		{SidecarId: sidecar.Id{0xa3}, LoginCount: 20, LoginNames: names, Review: "three"},
+	})
+	told := [][]int64{}
+	for _, row := range rows {
+		told = append(told, []int64{row.LoginCount, int64(row.LoginNames.Len()), row.LoginMoreCount})
+	}
+	if want := [][]int64{{21, 20, 1}, {21, 19, 2}, {20, 20, 0}}; !slices.EqualFunc(told, want, slices.Equal[[]int64]) {
+		t.Fatalf("logins, names and more: %v, not %v", told, want)
+	}
+}
+
 func TestRemovedDeletionsAreAnsweredByThePerson(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		source := newTestRemovedDeletions()
@@ -105,10 +126,10 @@ func TestRemovedDeletionsAreAnsweredByThePerson(t *testing.T) {
 			t.Fatalf("it opens as %+v, %+v", snapshot, snapshot.Read)
 		}
 		phone, unnamed := snapshot.Rows.Get(0), snapshot.Rows.Get(1)
-		if phone.DeviceName != "Old phone" || phone.LoginCount != 3 || phone.MessageCount != 40 || phone.LoginNames.Len() != 2 || phone.ShortId != phone.Key[:8] {
+		if phone.DeviceName != "Old phone" || phone.LoginCount != 3 || phone.MessageCount != 40 || phone.LoginNames.Len() != 2 || phone.LoginMoreCount != 1 || phone.ShortId != phone.Key[:8] {
 			t.Fatalf("the phone's row is %+v", phone)
 		}
-		if unnamed.DeviceName != "" || unnamed.MessageCount != 2 {
+		if unnamed.DeviceName != "" || unnamed.MessageCount != 2 || unnamed.LoginMoreCount != 0 {
 			t.Fatalf("the other row is %+v", unnamed)
 		}
 

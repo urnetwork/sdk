@@ -123,7 +123,7 @@ func TestRemovedDeletionsPageOverTheDaemon(t *testing.T) {
 		}
 	}
 	row := wait("the row", func(snapshot *SidecarRemovedDeletionsSnapshot) bool { return snapshot.Rows.Len() == 1 }).Rows.Get(0)
-	if row.DeviceName != "Old phone" || row.LoginCount != 2 {
+	if row.DeviceName != "Old phone" || row.LoginCount != 2 || row.LoginMoreCount != 2 {
 		t.Fatalf("the row is %+v", row)
 	}
 	view.Delete(row.Key, row.Review)
