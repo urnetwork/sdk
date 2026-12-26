@@ -37,6 +37,8 @@ func (self pageControllerListener) BridgeSignInChanged() { self() }
 
 func (self pageControllerListener) BurnerHomeChanged() { self() }
 
+func (self pageControllerListener) CalendarsViewChanged() { self() }
+
 func (self pageControllerListener) ComputeSpendChanged() { self() }
 
 func (self pageControllerListener) ConnectionsViewChanged() { self() }
@@ -929,6 +931,87 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetSendWhenApproved(args.bool("on"))
 					case "turnOnMailRules":
 						controller.TurnOnMailRules()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"calendars": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"back":          nil,
+			"check":         nil,
+			"chooseAccount": {{"key", pageControllerArgText}},
+			"chooseForm":    {{"form_id", pageControllerArgText}},
+			"chooseFound":   {{"key", pageControllerArgText}},
+			"closeAdd":      nil,
+			"confirmKey":    {{"key_hex", pageControllerArgText}},
+			"dismissNotice": nil,
+			"openAdd":       nil,
+			"refresh":       nil,
+			"remove":        {{"key", pageControllerArgText}},
+			"save":          nil,
+			"setAddDefault": {{"is_default", pageControllerArgBool}},
+			"setAgain":      {{"key", pageControllerArgText}},
+			"setDefault":    {{"key", pageControllerArgText}},
+			"setName":       {{"name", pageControllerArgText}},
+			"setTimeZone":   {{"name", pageControllerArgText}, {"offset_seconds", pageControllerArgInteger}},
+			"showLater":     nil,
+		},
+		frame: map[string]pageControllerParams{
+			"enter": {{"address", pageControllerArgText}, {"username", pageControllerArgText}, {"secret", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenCalendarsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back()
+					case "check":
+						controller.Check()
+					case "chooseAccount":
+						controller.ChooseAccount(args.text("key"))
+					case "chooseForm":
+						controller.ChooseForm(args.text("form_id"))
+					case "chooseFound":
+						controller.ChooseFound(args.text("key"))
+					case "closeAdd":
+						controller.CloseAdd()
+					case "confirmKey":
+						controller.ConfirmKey(args.text("key_hex"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "enter":
+						return controller.Enter(args.text("address"), args.text("username"), args.text("secret")), nil
+					case "openAdd":
+						controller.OpenAdd()
+					case "refresh":
+						controller.Refresh()
+					case "remove":
+						controller.Remove(args.text("key"))
+					case "save":
+						controller.Save()
+					case "setAddDefault":
+						controller.SetAddDefault(args.bool("is_default"))
+					case "setAgain":
+						controller.SetAgain(args.text("key"))
+					case "setDefault":
+						controller.SetDefault(args.text("key"))
+					case "setName":
+						controller.SetName(args.text("name"))
+					case "setTimeZone":
+						controller.SetTimeZone(args.text("name"), int(args.integer("offset_seconds")))
+					case "showLater":
+						controller.ShowLater()
 					}
 					return nil, nil
 				},

@@ -417,6 +417,17 @@
     "unversioned": ["erase", "dismiss"],
     "after_deletion": "it erases what this browser keeps of a network that is gone"
   },
+  "calendars": {
+    "unversioned": ["back", "check", "chooseAccount", "chooseForm", "chooseFound", "closeAdd", "confirmKey", "dismissNotice", "openAdd", "refresh", "remove", "save", "setAddDefault", "setAgain", "setDefault", "setName", "setTimeZone", "showLater"],
+    "left_out": {
+      "setAddress": "the frame's enter takes it with the password, which goes to no other server",
+      "setSecret": "takes what was typed as bytes; the frame's enter is the page's",
+      "setUsername": "the frame's enter takes it with the password"
+    },
+    "frame": {
+      "enter": "a calendar's password and its secret address are the person's alone"
+    }
+  },
   "support": {
     "unversioned": [
       "refresh", "loadOlder", "loadNewer", "showNewest", "setAtNewest", "setFilter", "search", "markSeen",

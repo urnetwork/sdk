@@ -2779,6 +2779,230 @@
       "login_list": "logins"
     }
   },
+  "calendars": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "check": {
+        "params": []
+      },
+      "chooseAccount": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseForm": {
+        "params": [
+          {
+            "name": "form_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseFound": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeAdd": {
+        "params": []
+      },
+      "confirmKey": {
+        "params": [
+          {
+            "name": "key_hex",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismissNotice": {
+        "params": []
+      },
+      "openAdd": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "remove": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "save": {
+        "params": []
+      },
+      "setAddDefault": {
+        "params": [
+          {
+            "name": "is_default",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setAgain": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setDefault": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setName": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setTimeZone": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "offset_seconds",
+            "kind": "integer"
+          }
+        ]
+      },
+      "showLater": {
+        "params": []
+      }
+    },
+    "frame": {
+      "enter": {
+        "params": [
+          {
+            "name": "address",
+            "kind": "text"
+          },
+          {
+            "name": "username",
+            "kind": "text"
+          },
+          {
+            "name": "secret",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "calendars",
+      "calendars.key",
+      "calendars.label",
+      "calendars.calendar",
+      "calendars.host",
+      "calendars.form_id",
+      "calendars.writable",
+      "calendars.is_default",
+      "calendars.state_id",
+      "can_add",
+      "add",
+      "add.step_id",
+      "add.form_ids",
+      "add.form_id",
+      "add.is_set_again",
+      "add.address",
+      "add.username",
+      "add.has_secret",
+      "add.accounts_read",
+      "add.accounts_read.state",
+      "add.accounts_read.stale",
+      "add.accounts_read.can_retry",
+      "add.accounts_read.refreshing",
+      "add.accounts_read.updated_at_millis",
+      "add.accounts_read.error_id",
+      "add.accounts_read.error_device_name",
+      "add.accounts",
+      "add.accounts.key",
+      "add.accounts.label",
+      "add.accounts.account_name",
+      "add.account_key",
+      "add.can_check",
+      "add.checking",
+      "add.error_id",
+      "add.host",
+      "add.hosts",
+      "add.key_hex",
+      "add.found",
+      "add.found.key",
+      "add.found.name",
+      "add.found.writable",
+      "add.found.is_shared",
+      "add.found_key",
+      "add.reach_id",
+      "add.label",
+      "add.label_error_id",
+      "add.can_be_default",
+      "add.is_default",
+      "add.can_save",
+      "events_read",
+      "events_read.state",
+      "events_read.stale",
+      "events_read.can_retry",
+      "events_read.refreshing",
+      "events_read.updated_at_millis",
+      "events_read.error_id",
+      "events_read.error_device_name",
+      "events",
+      "events.key",
+      "events.calendar_label",
+      "events.title",
+      "events.day",
+      "events.last_day",
+      "events.all_day",
+      "events.start_millis",
+      "events.end_millis",
+      "events.repeats",
+      "events.place",
+      "events.organizer",
+      "events.people_count",
+      "events.notes",
+      "events.declined",
+      "day_count",
+      "can_show_later",
+      "showing_later",
+      "truncated",
+      "act_id",
+      "act_key",
+      "notice_id",
+      "notice_name",
+      "notice_error_id"
+    ]
+  },
   "computeSpend": {
     "params": [],
     "actions": {
