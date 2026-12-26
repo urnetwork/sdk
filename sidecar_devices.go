@@ -45,6 +45,9 @@ const (
 	// The request that waits under that id is not the one the call names as shown, or the call names none, or this device
 	// can no longer show all of it: nothing was signed, and GetPending has the request as it is now, with the reason.
 	SidecarCodeApprovalChanged = "APPROVAL_CHANGED"
+	// The device that asked no longer waits for the request, as after its run ended, so approving it would do nothing:
+	// nothing was signed. The item says Retired, and stays listed until it runs out; it can still be denied.
+	SidecarCodeApprovalRetired = "APPROVAL_RETIRED"
 	// This Sidecar decided the item already, or is deciding it: each item takes one decision (§16.8).
 	SidecarCodeApprovalDecided = "APPROVAL_DECIDED"
 	// The item does not take that decision, or this device may not make it: a read_only, ephemeral or tagged device,
@@ -129,6 +132,10 @@ type SidecarDevice struct {
 	AdmittedMillis int64 `json:"admitted_millis,omitempty"`
 	// Its newest leaf change this device shows, in unix milliseconds; 0: none seen.
 	LastChangeMillis int64 `json:"last_change_millis,omitempty"`
+	// Of a removed one whose notes and settings the person kept: they are still being saved, or they weren't kept,
+	// because another removal of it came first. The second is told for 30 days.
+	KeepSaving bool `json:"keep_saving,omitempty"`
+	NotKept    bool `json:"not_kept,omitempty"`
 }
 
 // This member's devices, this one first.

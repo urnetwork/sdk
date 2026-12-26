@@ -92,6 +92,8 @@ type sidecarRevokeOutcome struct {
 	proposalId []byte
 	// The statements are signed and kept, and a post's answer was lost: they go again with the same bytes.
 	pending bool
+	// what was kept of the device's notes and settings, nil where nothing was to be
+	kept *sidecarRevokeKept
 }
 
 // The code a refusal carries (the SidecarCode values), "" for none.
@@ -133,6 +135,8 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, sidecar.ErrApprovalNotShown), errors.Is(err, sidecar.ErrApprovalUnshown),
 		errors.Is(err, sidecar.ErrApprovalDetailSealed), errors.Is(err, sidecar.ErrApprovalListenName):
 		return SidecarCodeApprovalChanged
+	case errors.Is(err, sidecar.ErrApprovalRetired):
+		return SidecarCodeApprovalRetired
 	case sidecar.SidecarAdmissionRefusalId(err) != "":
 		return sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(err))
 	case errors.Is(err, errSidecarApprovalDecision), errors.Is(err, sidecar.ErrSidecarApprovalDecision),
@@ -168,6 +172,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		code string
 	}{
 		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
+		{sidecar.ErrApprovalRetired, SidecarCodeApprovalRetired},
 		{sidecar.ErrApprovalNotShown, SidecarCodeApprovalChanged},
 		{sidecar.ErrApprovalUnshown, SidecarCodeApprovalChanged},
 		{sidecar.ErrApprovalDetailSealed, SidecarCodeApprovalChanged},

@@ -184,6 +184,8 @@ func sidecarApprovalAnswerOf(result *SidecarResult) sidecarApprovalAnswer {
 		switch result.Code {
 		case SidecarCodeApprovalUnknown, SidecarCodeApprovalChanged, SidecarCodeApprovalDecided:
 			outcomeId = SidecarApprovalsOutcomeChanged
+		case SidecarCodeApprovalRetired:
+			outcomeId = SidecarApprovalsOutcomeEnded
 		case SidecarCodeRevokeCancelled:
 			outcomeId = SidecarApprovalsOutcomePresence
 		case SidecarCodeApprovalNotEligible, SidecarCodeApprovalAuthority:
@@ -281,6 +283,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		UseCount:      item.Uses,
 		Template:      item.Template,
 		RefusedText:   sidecarShownText(item.Refused),
+		Retired:       item.Retired,
 		Fields:        NewSidecarApprovalFieldList(),
 		SupportFields: NewSidecarApprovalFieldList(),
 		Reasons:       NewSidecarApprovalNoteList(),

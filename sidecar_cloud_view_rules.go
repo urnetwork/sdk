@@ -79,6 +79,8 @@ const (
 	SidecarCloudErrorTierOff = "CLOUD_TIER_OFF"
 	// this device's key was removed in the cloud's console
 	SidecarCloudErrorAccessRemoved = "CLOUD_ACCESS_REMOVED"
+	// a removed device wrote the machine down, and nobody has checked it since
+	SidecarCloudErrorUnchecked = "CLOUD_UNCHECKED"
 	// the person denied the machine
 	SidecarCloudErrorDenied = "CLOUD_DENIED"
 	// no browser here to sign in with
@@ -174,6 +176,20 @@ type SidecarCloudMachine struct {
 	// delete it. Its state is failed. It is listed from the network's own record, so
 	// it also shows while the cloud can't be read, and goes once Delete went through
 	IsUnfinished bool `json:"is_unfinished"`
+
+	// only a removed device wrote this machine down, and nobody has checked it
+	// since: it may still run and cost money. Its state is failed. Its cloud, region,
+	// account and kind are that device's words, and nothing here can start, stop,
+	// resize or delete it: ConsoleUrl, where it isn't empty, is the cloud's own page
+	// of it, and Forget takes it off the list
+	IsUnchecked bool `json:"is_unchecked"`
+	// the device that wrote it, its name "" where none is known, and when
+	ByDeviceId   string `json:"by_device_id"`
+	ByDeviceName string `json:"by_device_name"`
+	ByTimeMillis int64  `json:"by_time_millis"`
+	// that device had taken it off the list, as after a delete
+	ByDeviceRemoved bool   `json:"by_device_removed"`
+	ConsoleUrl      string `json:"console_url"`
 }
 
 // One cloud as the wizard lists it.

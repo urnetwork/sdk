@@ -29,6 +29,8 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 	a.delivery, b.delivery = nil, nil
 	for _, item := range []*SidecarApprovalItem{&a, &b} {
 		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = "", "", false
+		// the request is the same one, and the core refuses its approval by itself
+		item.Retired = false
 	}
 	return reflect.DeepEqual(&a, &b)
 }
