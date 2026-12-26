@@ -274,6 +274,20 @@ func (self *App) Restart() {
 	self.away(func() {})
 }
 
+// The person quits the app. Nothing of theirs runs until it starts again.
+func (self *App) Quit() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.ur.quit(self.t)
+		return
+	}
+	self.must(&request{Op: "quit"})
+	<-self.process.ended
+	if self.process.err != nil {
+		self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
+	}
+}
+
 // The app ends with no word, as with an empty battery, and is started again.
 func (self *App) Crash() {
 	self.t.Helper()

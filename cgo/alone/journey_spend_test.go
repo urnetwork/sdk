@@ -30,7 +30,7 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 		bot.AwaitReply("That was a short one.")
 		bot.AwaitIdle()
 		if app.ur != nil {
-			app.AwaitUr("the talk among the charges", func() bool { return strings.Contains(app.Ur("compute", "charges"), "chutes") })
+			app.awaitUr("the talk among the charges", func() bool { return strings.Contains(app.Ur("compute", "charges"), "chutes") })
 			bar.requireWhole(bar.Await("the charge in the balance", func(now Snapshot) bool { return 0 < now.Number("used_nano_usd") }), 5*usd)
 			return
 		}

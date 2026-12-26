@@ -194,6 +194,9 @@ var sdkNames = []string{
 	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
 	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
 	"SidecarResultCallback", "SidecarShellViewController",
+	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)
+	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult",
+	"NewDeviceLocalWithDefaults", "SetLogDir", "SetLogDirForProcess", "UploadLogsResult",
 	// what a page answers with, where it isn't a value: a file of a message
 	"SidecarMailFileCallback", "SidecarMailFileCopy",
 	// the platform's key store and prompt
