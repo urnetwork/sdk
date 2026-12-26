@@ -486,3 +486,57 @@ func (self *View) CheckExport(export *Export) {
 	}
 	self.Act("Check", name)
 }
+
+// Whether the storage page lists the repository now, once it was read.
+func (self *App) HasRepository(name string) bool {
+	self.t.Helper()
+	if self.ur != nil {
+		return strings.Contains(self.Ur("repo", "ls"), name)
+	}
+	page := self.Open("Storage")
+	defer page.Close()
+	return hasRepository(page.Await("the repositories", func(page Snapshot) bool {
+		return slices.Contains([]string{"content", "empty"}, page.Text("repositories.read.state")) && page.Text("repositories.read.stale") == "none"
+	}), name)
+}
+
+// A waiting device comes in by the words alone: they are taken, days pass, and they are typed once more.
+func (self *App) comeBack(words []string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.urRecover(words); !strings.Contains(shown, "recovery filed") {
+			self.t.Fatalf("ur doesn't take the code: %s", shown)
+		}
+		self.AfterDays(recoveryDays)
+		self.AwaitUr("let in", func() bool { return strings.Contains(self.urRecover(words), "recovered: this device is admitted") })
+		self.AwaitOnline()
+		return
+	}
+	page := self.openWaiting()
+	page.Await("that a code can be entered", func(page Snapshot) bool { return page.Bool("can_enter_code") })
+	page.EnterWords(words)
+	sent := page.Await("that the code was taken", func(page Snapshot) bool {
+		return slices.Contains([]string{"counts", "counts_by_holder"}, page.Text("code_id")) || page.Text("error_id") != ""
+	})
+	if sent.Text("error_id") != "" {
+		self.t.Fatalf("%s doesn't take the code: %s", self.Name, sent)
+	}
+	page.Close()
+	self.AfterDays(recoveryDays)
+	page = self.openWaiting()
+	page.Await("that the code counts now", func(page Snapshot) bool { return page.Text("state_id") == "let_in" && page.Bool("can_enter_code") })
+	page.EnterWords(words)
+	self.AwaitOnline()
+}
+
+// The person puts the app behind another one, and comes back to it.
+func (self *App) Leave() { self.leave(false) }
+
+func (self *App) Return() { self.leave(true) }
+
+func (self *App) leave(back bool) {
+	self.t.Helper()
+	if self.ur == nil {
+		self.must(&request{Op: "leave", Yes: back})
+	}
+}

@@ -260,6 +260,7 @@ async function enter(credential) {
 }
 
 const views = new Map();
+let away = null;
 const operations = {
   answer: ({view, yes = false}) => {
     asks.get(view)?.(yes);
@@ -366,6 +367,18 @@ const operations = {
       files: [...document.querySelector("#parts").files].map((file) => ({file}))}));
     if (!reply.ok) throw new Error("file_put: " + reply.code);
     return reply.file;
+  },
+  // the person goes to another tab, and back
+  leave: async ({yes = false}) => {
+    if (yes) {
+      await page.bringToFront();
+      await away?.close();
+      away = null;
+    } else {
+      away = await context.newPage();
+      await away.bringToFront();
+    }
+    return true;
   },
   close: async ({view}) => {
     views.delete(view);
