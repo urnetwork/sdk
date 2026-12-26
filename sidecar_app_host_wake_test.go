@@ -5,6 +5,7 @@ package sdk
 // What a woken phone reads, shows and counts as told, around a scripted Sidecar (sidecar_app_host_wake.go).
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -369,6 +370,50 @@ func TestSidecarAppHostReadsAgainPastMailThatWasToldAndRead(t *testing.T) {
 	}
 }
 
+// The notice of a mail that was deleted elsewhere is taken away once, and not where the mail is only out of what was read.
+func TestSidecarAppHostTakesTheNoticeOfADeletedMailAway(t *testing.T) {
+	key := sidecarAppNoticeKey(SidecarWakeNoticeMail, testAppInstance, "one")
+	one, other := sidecarAppWaitingMail{id: "one", timeMillis: 5}, sidecarAppWaitingMail{id: "other", timeMillis: 7, quiet: true}
+	for _, test := range []struct {
+		name string
+		// what the next wake reads, once the mail isn't in it
+		fromMillis int64
+		ends       bool
+	}{
+		{"the whole inbox", 0, true},
+		{"as far back as the mail", 5, true},
+		{"newer mail alone", 7, false},
+		{"mail that can't be read", math.MaxInt64, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+				host.SetNotificationsAllowed(true, true)
+				connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(&sidecarAppWaiting{approvalsWhole: true, mail: []sidecarAppWaitingMail{one}}, false)), []string{"mail one"})
+				without := &sidecarAppWaiting{approvalsWhole: true, mail: []sidecarAppWaitingMail{other}, mailFromMillis: test.fromMillis}
+				want := map[bool][]string{true: {key}, false: {}}[test.ends]
+				connect.AssertEqual(t, slices.Equal(host.wokenTo(without, false).EndedKeys.getAll(), want), true)
+				connect.AssertEqual(t, host.wokenTo(without, false).EndedKeys.Len(), 0)
+			})
+		})
+	}
+}
+
+func TestSidecarAppMailFromMillis(t *testing.T) {
+	messages := []*sidecar.MailInboxMessage{{TimeMillis: 9}, {TimeMillis: 5}}
+	for _, test := range []struct {
+		page       sidecar.MailInboxPage
+		fromMillis int64
+	}{
+		{sidecar.MailInboxPage{Messages: messages}, 0},
+		{sidecar.MailInboxPage{}, 0},
+		{sidecar.MailInboxPage{Messages: messages, NextCursor: "next"}, 6},
+		{sidecar.MailInboxPage{NextCursor: "next"}, math.MaxInt64},
+		{sidecar.MailInboxPage{Messages: messages, Unreadable: 1}, math.MaxInt64},
+	} {
+		connect.AssertEqual(t, sidecarAppMailFromMillis(&test.page), test.fromMillis)
+	}
+}
+
 // This phone receives the mail itself, so the wake lasts until the mail is here, whether or not its notice is wanted.
 func TestSidecarAppHostAWakeForMailLastsUntilItIsHere(t *testing.T) {
 	for _, wanted := range []bool{true, false} {
@@ -494,7 +539,13 @@ func TestSidecarAppPhoneKeepsWhatWasToldWithoutNamingIt(t *testing.T) {
 	for index := range sidecarAppWakeMailMax {
 		record.Mail = append(record.Mail, sidecarAppNoticeKey(SidecarWakeNoticeMail, testAppInstance, string(rune('a'+index))))
 	}
-	record.MailNotices = slices.Clone(record.Mail)
+	for _, key := range record.Mail {
+		record.noticed(key, time.Now().UnixMilli())
+	}
+	// one notice more than are kept
+	record.noticed("mail-0123456789abcdef", 1)
+	connect.AssertEqual(t, len(record.MailNotices), sidecarAppWakeMailMax)
+	connect.AssertEqual(t, record.MailNotices["mail-0123456789abcdef"], int64(0))
 	// the largest one still reads
 	if err := phone.keepTold(testAppInstance, record); err != nil {
 		t.Fatal(err)

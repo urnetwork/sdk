@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"math"
 	"strings"
 	"sync"
 
@@ -40,7 +41,7 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 				list = approvals.readPending()
 			}
 			waiting := sidecarAppWaitingOf(list)
-			waiting.mail = self.waitingMail(ctx, true)
+			waiting.mail, waiting.mailFromMillis = self.waitingMail(ctx, true)
 			if ctx.Err() != nil || list == nil && waiting.mail == nil {
 				return nil
 			}
@@ -66,35 +67,46 @@ func sidecarAppWaitingOf(list *SidecarApprovalList) *sidecarAppWaiting {
 	return waiting
 }
 
-// The inbox's newest mail, nil where it can't be read as it is now. With asks a receiver that this phone is paired with is
+// The inbox's newest mail, nil where it can't be read as it is now, and since when that is all there is. With asks a receiver that this phone is paired with is
 // asked for changes first, and one that is away leaves nothing to tell of.
-func (self *sidecarAppLocal) waitingMail(ctx context.Context, asks bool) []sidecarAppWaitingMail {
-	mail := self.owner.GetMail()
-	if mail == nil || mail.callErr() != nil {
-		return nil
+func (self *sidecarAppLocal) waitingMail(ctx context.Context, asks bool) (mail []sidecarAppWaitingMail, fromMillis int64) {
+	core := self.owner.GetMail()
+	if core == nil || core.callErr() != nil {
+		return nil, 0
 	}
-	backend, err := mail.readBackend()
+	backend, err := core.readBackend()
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	if paired, ok := backend.(sidecarMailWakeBackend); ok && asks {
 		if _, err := paired.wakeRemote(ctx); err != nil {
-			return nil
+			return nil, 0
 		}
 	}
 	settings, ok := backend.(sidecarMailInboxSettingsBackend)
 	if !ok {
-		return nil
+		return nil, 0
 	}
 	preferences, err := settings.inboxSettings(ctx)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	page, err := backend.listMessages(ctx, &sidecarMailListRequest{Limit: sidecarAppWakeMailMax})
 	if err != nil || page == nil {
-		return nil
+		return nil, 0
 	}
-	return sidecarAppWaitingMailOf(page.Messages, preferences)
+	return sidecarAppWaitingMailOf(page.Messages, preferences), sidecarAppMailFromMillis(page)
+}
+
+// Since when page has all that is in the inbox. One with a message that this device can't read yet doesn't say what left it.
+func sidecarAppMailFromMillis(page *sidecar.MailInboxPage) int64 {
+	switch count := len(page.Messages); {
+	case page.Unreadable != 0, page.NextCursor != "" && count == 0:
+		return math.MaxInt64
+	case page.NextCursor != "":
+		return int64(page.Messages[count-1].TimeMillis) + 1
+	}
+	return 0
 }
 
 // An address without preferences has its notifications on, as a burner's names always do.
@@ -151,8 +163,8 @@ func (self *sidecarAppLocal) followWaiting(seen func(waiting *sidecarAppWaiting)
 				return
 			case <-wake:
 			}
-			if mails := self.waitingMail(ctx, false); mails != nil && ctx.Err() == nil {
-				seen(&sidecarAppWaiting{mail: mails})
+			if mail, fromMillis := self.waitingMail(ctx, false); mail != nil && ctx.Err() == nil {
+				seen(&sidecarAppWaiting{mail: mail, mailFromMillis: fromMillis})
 			}
 		}
 	})
