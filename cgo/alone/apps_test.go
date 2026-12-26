@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,7 @@ func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			app := &App{t: t, Name: kind.name, world: openWorld(t), directory: t.TempDir(),
-				program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+				home: newHome(), program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
 			app.start()
 			t.Cleanup(app.end)
 			journey(t, app)
@@ -69,6 +70,8 @@ type App struct {
 	Address   string
 	password  string
 
+	// where they live, which gives them an internet address of their own (newHome)
+	home string
 	// the app's beta build (beta_test.go)
 	testing bool
 
@@ -143,11 +146,18 @@ func (self *process) hasEnded() bool {
 func (self *App) environment() []string {
 	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
 		"URNETWORK_ALONE_PASSED_SECONDS=" + strconv.Itoa(self.world.pass(self.t, 0)*24*60*60), "XDG_RUNTIME_DIR=" + self.directory, "URNETWORK_CONNECT_EXTRA_ROOT_CA_FILE=" + self.world.CaFile, "NODE_EXTRA_CA_CERTS=" + self.world.CaFile}
+	if self.home != "" {
+		names = append(names, "URNETWORK_ALONE_HOME="+self.home)
+	}
 	if self.world.TrustFile != "" {
 		names = append(names, "SSL_CERT_FILE="+self.world.TrustFile)
 	}
 	return names
 }
+
+// A home of one person's own. The server takes only so many sign-ups, sign-ins and purchases a day from one internet address,
+// and the world gives each home another (alone_world_homes_test.go). Two people in one home by chance change nothing.
+func newHome() string { return fmt.Sprintf("%d.%d", 1+mathrand.IntN(254), 1+mathrand.IntN(254)) }
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
 
@@ -209,6 +219,10 @@ func (self *App) start() {
 		running.err = command.Wait()
 		close(running.ended)
 	}()
+	// a person's desktop has the system's prompt; a phone, a Mac and a page bring their own, and ur asks on its terminal
+	if self.Name == "linux" || self.Name == "windows" {
+		self.showUnlocks(running)
+	}
 }
 
 func (self *process) send(request *request) (json.RawMessage, error) {

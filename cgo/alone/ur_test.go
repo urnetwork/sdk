@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -367,7 +368,12 @@ func (self *App) siteClient() *http.Client {
 	if !roots.AppendCertsFromPEM(pem) {
 		self.t.Fatal("the server's certificate can't be read")
 	}
-	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	// from the person's home, as their browser
+	dialer := &net.Dialer{}
+	if self.home != "" {
+		dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP("127." + self.home + ".1")}
+	}
+	return &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: dialer.DialContext, TLSClientConfig: &tls.Config{RootCAs: roots}}}
 }
 
 // One call of our site's own, with the person's sign-in there.

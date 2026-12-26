@@ -8,7 +8,6 @@ package alone
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -161,9 +160,8 @@ func (self *App) decide(action string, decision string, shows []string) {
 	}
 	detail := page.Await("what it asks", open)
 	require(detail.shows, detail)
-	if detail.Bool("detail.asks_unlock") {
-		defer self.showUnlock()()
-	} else {
+	// the system's own prompt stands beside the app (showUnlocks)
+	if !detail.Bool("detail.asks_unlock") {
 		self.awaitApprovalKey()
 	}
 	// the card may have been drawn again since
@@ -215,21 +213,31 @@ func (self *App) awaitApprovalKey() {
 	}
 }
 
-// Shows the system's own prompt for the computer's unlock to an app that leaves it to the system, until hide: polkit's agent
-// on a terminal, for the app's process alone. The person answers it as they answer the app's own.
-func (self *App) showUnlock() (hide func()) {
+// Shows the system's own prompt for the computer's unlock to an app that leaves it to the system, as a person's session does for
+// as long as running runs: polkit's agent on a terminal, for the app's process alone. The person answers it as they answer the
+// app's own.
+func (self *App) showUnlocks(running *process) {
 	self.t.Helper()
 	password := password(self.t)
-	ctx, cancel := context.WithCancel(self.t.Context())
-	agent := exec.CommandContext(ctx, "/usr/bin/pkttyagent", "--process", strconv.Itoa(self.process.command.Process.Pid))
-	screen, err := pty.Start(agent)
+	registered, registers, err := os.Pipe()
 	if err != nil {
-		cancel()
 		self.t.Fatal(err)
 	}
-	done := make(chan struct{})
+	defer registered.Close()
+	agent := exec.Command("/usr/bin/pkttyagent", "--notify-fd", "3", "--process", strconv.Itoa(running.command.Process.Pid))
+	agent.ExtraFiles = []*os.File{registers}
+	screen, err := pty.Start(agent)
+	registers.Close()
+	if err != nil {
+		self.t.Fatal(err)
+	}
 	go func() {
-		defer close(done)
+		<-running.ended
+		agent.Process.Kill()
+		screen.Close()
+		agent.Wait()
+	}()
+	go func() {
 		shown := []byte{}
 		for buffer := make([]byte, 4096); ; {
 			n, err := screen.Read(buffer)
@@ -247,11 +255,10 @@ func (self *App) showUnlock() (hide func()) {
 			}
 		}
 	}()
-	return func() {
-		cancel()
-		screen.Close()
-		agent.Wait()
-		<-done
+	// the agent closes its end once it is registered, or as it ends without
+	registered.SetReadDeadline(time.Now().Add(waitTimeout))
+	if _, err := io.ReadAll(registered); err != nil {
+		self.t.Fatalf("no system prompt stands beside %s: %v", self.Name, err)
 	}
 }
 
