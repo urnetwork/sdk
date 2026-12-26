@@ -7,6 +7,7 @@ package sdk
 // (sidecar_compute_plans_launch_test.go): these are what the page does by itself.
 
 import (
+	"cmp"
 	"context"
 	"testing"
 
@@ -20,9 +21,11 @@ type testEnclaveLaunchPage struct {
 	tiersNeeded      bool
 	accepted         chan struct{}
 	launchErr        error
-	reads            int
-	planned          []sidecarComputeLaunchSpec
-	launched         []any
+	// the hour of what the device would start, where it isn't the chosen seller's
+	planHourNanoUsd int64
+	reads           int
+	planned         []sidecarComputeLaunchSpec
+	launched        []any
 }
 
 func (self *testEnclaveLaunchPage) current() bool { return true }
@@ -79,7 +82,7 @@ func (self *testEnclaveLaunchPage) launchPlan(ctx context.Context, spec sidecarC
 	self.planned = append(self.planned, spec)
 	terms := &sidecarComputeLaunchTerms{
 		enclaveId: "enclave-a", name: spec.name, incarnation: 1, shape: spec.shape, role: spec.role, provider: spec.provider,
-		hourNanoUsd: 6_000_000, reserveMonth: spec.reserve,
+		label: "AP", regionClaim: "Finland", egress: "auto", hourNanoUsd: cmp.Or(self.planHourNanoUsd, 6_000_000), reserveMonth: spec.reserve, disclosureVersion: 3,
 	}
 	if spec.reserve {
 		terms.reserveNanoUsd = 4_320_000_000
@@ -176,17 +179,28 @@ func TestSidecarEnclaveLaunchPageRefusesAnOfferThatWasChanged(t *testing.T) {
 	})
 }
 
-// The passkey's sheet was closed: nothing was started, and the same button is there again.
+// The passkey's sheet was closed: nothing was started, no error is shown, and the choice is
+// there to be reviewed again.
 func TestSidecarEnclaveLaunchPageWithoutThePasskey(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source := &testEnclaveLaunchPage{availableNanoUsd: 50_000_000_000, launchErr: context.Canceled}
+		source := &testEnclaveLaunchPage{availableNanoUsd: 50_000_000_000, launchErr: &sidecarComputeActError{refused: true}}
 		view := openTestEnclaveLaunchPage(t, ownerCtx, source, false)
 		proceedTestEnclaveLaunchPage(t, view, SidecarComputeActReview)
 		snapshot := proceedTestEnclaveLaunchPage(t, view, SidecarComputeActStart)
-		if snapshot.Launch.State == SidecarComputeLaunchStarted || snapshot.Launch.State == SidecarComputeLaunchStarting {
-			t.Fatalf("shown as %s", snapshot.Launch.State)
-		}
+		connect.AssertEqual(t, []any{snapshot.Launch.State, snapshot.Launch.ErrorId, snapshot.Launch.Name}, []any{SidecarComputeLaunchChoosing, SidecarComputeErrorNone, "studio"})
+		connect.AssertEqual(t, []any{snapshot.Button.Act, snapshot.Button.State}, []any{SidecarComputeActReview, SidecarComputeButtonReady})
 		connect.AssertEqual(t, len(source.launched), 1)
+	})
+}
+
+// What the device would start isn't what was chosen: no button starts it.
+func TestSidecarEnclaveLaunchPageStartsNoOtherTerms(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testEnclaveLaunchPage{availableNanoUsd: 50_000_000_000, planHourNanoUsd: 6_000_001}
+		view := openTestEnclaveLaunchPage(t, ownerCtx, source, false)
+		snapshot := proceedTestEnclaveLaunchPage(t, view, SidecarComputeActReview)
+		connect.AssertEqual(t, []any{snapshot.Launch.Terms == nil, snapshot.Launch.ErrorId, snapshot.Button.Act}, []any{true, SidecarComputeErrorTermsChanged, SidecarComputeActReview})
+		connect.AssertEqual(t, len(source.launched), 0)
 	})
 }
 
