@@ -100,6 +100,24 @@ func TestBurnerHomeInANetworkOlderThanMailsRules(t *testing.T) {
 			t.Errorf("while the receiver starts the home is %+v", now)
 		}
 
+		// who has addresses keeps them and their mail, and is told all the same: nothing is written meanwhile, and nobody
+		// is asked for an address
+		for name, book := range map[string]*sidecarDeskBook{"with addresses": testMailBook(), "with none of their own": testMailFirstBook()} {
+			box.do(func() {
+				box.book = book
+				box.status = &sidecarDeskStatus{off: true, turnedOff: true, startsAtMillis: 9000, indexer: SidecarMailIndexerUnknown}
+			})
+			if now = home.act(home.Refresh); now.Body != SidecarBurnerHomeMail || !now.TurnedOff || now.CanWrite || now.CanAddInbox || now.Create != nil || now.StartsAtMillis != 0 {
+				t.Errorf("turned off for the network, %s, the home is %+v", name, now)
+			}
+			box.do(func() {
+				box.status = &sidecarDeskStatus{enabled: true, indexer: SidecarMailIndexerStanding}
+			})
+			if now = home.act(home.Refresh); now.TurnedOff || now.CanWrite != (0 < now.InboxCount) || (now.Create == nil) != now.CanAddInbox {
+				t.Errorf("on again, %s, the home is %+v", name, now)
+			}
+		}
+
 		// with mail off they come before turning it on
 		box.do(func() {
 			box.book = testMailOffBook()
