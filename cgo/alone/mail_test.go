@@ -125,8 +125,10 @@ func (self *App) refusing(page *View, action string, shows string, begin func(),
 // ur's command that needs an approval asks for it where it is typed, after answers: the person's yes is this computer's unlock.
 func (self *App) urApproving(shows string, answers []typed, args ...string) string {
 	self.t.Helper()
-	shown := self.UrAnswering(append(slices.Clone(answers), self.unlocking(true)), args...)
-	if !strings.Contains(shown, shows) {
+	unlock := self.unlocking(true)
+	shown := self.UrAnswering(append(slices.Clone(answers), unlock), args...)
+	// before the yes, not in what the command says of its end
+	if asked, _, _ := strings.Cut(shown, unlock.prompt); !strings.Contains(asked, shows) {
 		self.t.Errorf("ur %s asks and doesn't show %q: %s", strings.Join(args, " "), shows, shown)
 	}
 	return shown
@@ -185,8 +187,16 @@ func (self *App) openMail() (home *View) {
 func (self *App) MakeAddress(name string) string {
 	self.t.Helper()
 	if self.ur != nil {
-		// once for the address, and once for this computer to receive the mail
-		shown := self.UrAnswering([]typed{self.unlocking(true), self.unlocking(true)}, "mail", "address", "add", name)
+		answers := []typed{self.unlocking(true)}
+		if !self.ur.receives {
+			// once more, with the first address, for this computer to receive the mail
+			answers = append(answers, self.unlocking(true))
+		}
+		shown := self.UrAnswering(answers, "mail", "address", "add", name)
+		self.ur.receives = true
+		if strings.Contains(shown, "waits for an approval") {
+			self.t.Errorf("ur sends its person to approve what they approved: %s", shown)
+		}
 		for _, word := range strings.Fields(shown) {
 			if strings.HasPrefix(word, name+"@") {
 				return word
@@ -237,8 +247,10 @@ func (self *App) AllowReceiving() {
 // The key of the category for site, new with its login (B5).
 func (self *App) MakeCategory(site string) (label string, address string) {
 	self.t.Helper()
+	// what the person says yes to is the address' name, which is the site's
+	name, _, _ := strings.Cut(site, ".")
 	if self.ur != nil {
-		shown := self.urApproving(site, nil, "burner", "create", site)
+		shown := self.urApproving(name, nil, "burner", "create", site)
 		for _, word := range strings.Fields(shown) {
 			if _, domain, found := strings.Cut(word, "@"); found {
 				label, _, _ = strings.Cut(domain, ".")
@@ -251,7 +263,7 @@ func (self *App) MakeCategory(site string) (label string, address string) {
 	defer page.Close()
 	page.Act("EditSite", site)
 	page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
-	made := self.approving(page, "alias_create", "", func() { page.Act("Create") }, func(page Snapshot) string {
+	made := self.approving(page, "alias_create", name, func() { page.Act("Create") }, func(page Snapshot) string {
 		if page.Text("created.label") != "" {
 			return "done"
 		}

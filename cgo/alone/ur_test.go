@@ -38,6 +38,8 @@ type urApp struct {
 	network string
 	// all that its commands showed
 	shown string
+	// its person let this computer receive the network's mail, which ur asks with the first address (MakeAddress)
+	receives bool
 }
 
 // The first run is ur's own: its daemon, as its service starts it.
@@ -47,8 +49,11 @@ func (self *App) startUr() {
 		self.ur = &urApp{program: self.program, directory: self.directory}
 	}
 	self.ur.environment = append(self.environment(), "UR_INSTANCE=alone",
-		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory,
-		"SSL_CERT_FILE="+self.world.CaFile)
+		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
+	// ur asks the platform's store alone, also for our server
+	if self.world.TrustFile == "" {
+		self.ur.environment = append(self.ur.environment, "SSL_CERT_FILE="+self.world.CaFile)
+	}
 	log, err := os.OpenFile(self.logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		self.t.Fatal(err)
@@ -184,7 +189,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				break
 			}
 			from += at + len(answers[0].prompt)
-			if strings.HasPrefix(answers[0].prompt, "Password") {
+			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") {
 				typeHidden(screen, answers[0].answer)
 			} else {
 				io.WriteString(screen, answers[0].answer+"\n")
@@ -271,7 +276,9 @@ func (self *urApp) awaitOnline(t *testing.T, networkId string) {
 func (self *urApp) setUp(t *testing.T, networkId string) (words []string) {
 	t.Helper()
 	self.awaitOnline(t, networkId)
-	shown, err := self.enter(t.Context(), []typed{{prompt: "rotate the recovery code?", answer: "y"}}, "keychain", "recovery-rotate")
+	// ur shows a code only to the person who unlocks this computer
+	answers := []typed{{prompt: "rotate the recovery code?", answer: "y"}, {prompt: "Password: ", answer: password(t)}}
+	shown, err := self.enter(t.Context(), answers, "keychain", "recovery-rotate")
 	if err != nil {
 		t.Fatalf("ur makes no recovery code: %v: %s", err, shown)
 	}
@@ -454,7 +461,7 @@ func (self *App) siteAnswerTo(method string, path string, credential string, arg
 	return response.StatusCode, string(answer)
 }
 
-var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nApprove only if the page shows this code:\n\n  (\S+)\n`)
+var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nOr on another terminal of yours, where ur runs: ur approve login \S+\n\nApprove only if it shows this code:\n\n  (\S+)\n`)
 
 // One command that signs the person in by a code. They answer it on another terminal of theirs, which shows the same second
 // code as this one. more is what the command asks after it.
