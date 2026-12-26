@@ -94,7 +94,7 @@
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
-      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave"
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",
@@ -104,10 +104,7 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself",
-      "deleteEnclave": "an enclave is deleted on a device of the person's",
-      "confirmDeleteEnclave": "an enclave is deleted on a device of the person's",
-      "cancelDeleteEnclave": "an enclave is deleted on a device of the person's"
+      "closeChange": "a browser tells the network nothing of itself"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
