@@ -230,7 +230,7 @@ func (self *sidecarOwnFileLinksSource) make(ctx context.Context, args *sidecarFi
 		return nil, err
 	}
 	if own != nil {
-		// the core takes the file, which is the app's own copy of the person's
+		// the core copies the file, and only reads what the person picked
 		share, err := own.Add(ctx, &sidecar.SidecarFileShareArgs{Path: args.path, Name: args.name, Uses: args.uses, Expires: args.expires})
 		if err != nil {
 			return nil, err
