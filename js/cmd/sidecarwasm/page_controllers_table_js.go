@@ -59,6 +59,8 @@ func (self pageControllerListener) HumanInputChanged() { self() }
 
 func (self pageControllerListener) LeftOpenChanged() { self() }
 
+func (self pageControllerListener) LeftOpenNoticeChanged() { self() }
+
 func (self pageControllerListener) MailBlockedChanged() { self() }
 
 func (self pageControllerListener) MailCategoryChanged() { self() }
@@ -1629,6 +1631,31 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SetOther(int(args.integer("part")), args.bool("chosen"), args.text("text"))
 					case "setPractice":
 						controller.SetPractice(args.integer("version"), args.text("practice"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"leftOpenNotice": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"told": {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenLeftOpenNoticeViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "told":
+						controller.Told(args.text("key"))
 					}
 					return nil, nil
 				},
