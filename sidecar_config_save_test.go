@@ -197,6 +197,7 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	}
 	mail := &SidecarMail{ctx: ctx, settings: &sidecarMailSettings{CallTimeout: callTimeout}}
 	mailRemote := &sidecarMailRemoteBackend{remote: remote}
+	mail.backend = mailRemote
 	inMail := func(call func(ctx context.Context) error) func() error {
 		return func() error {
 			return awaited(func(callback connect.ApiCallback[error]) { sidecarMailAnswer(mail, call, callback) })
@@ -272,6 +273,9 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 		}),
 		sidecarControlMethodIndexerDesignate: inMail(func(ctx context.Context) error { return mailRemote.setReceiverEnabled(ctx, true) }),
 		sidecarControlMethodIndexerRetire:    inMail(func(ctx context.Context) error { return mailRemote.setReceiverEnabled(ctx, false) }),
+		sidecarControlMethodIdGroupCreate: func() error {
+			return testScreenRefusal(mail.Book().CreateGroup(`{"local_part":"crew"}`))
+		},
 		sidecarControlMethodStoragePairFinish: func() error {
 			answers := make(chan error, 1)
 			storage.run1(func(err error) { answers <- err }, func(ctx context.Context) error {
