@@ -314,10 +314,16 @@ type sidecarTeamProjectsSource interface {
 // An act that did nothing, or of which no answer came: id is a SidecarTeamProjectError* value.
 type sidecarTeamProjectError struct {
 	id string
+	// what it was made of, nil for none
+	cause error
 }
 
 func (self *sidecarTeamProjectError) Error() string {
 	return "the project's act: " + self.id
+}
+
+func (self *sidecarTeamProjectError) Unwrap() error {
+	return self.cause
 }
 
 // "" for none.
