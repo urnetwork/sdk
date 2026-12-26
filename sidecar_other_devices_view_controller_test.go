@@ -57,7 +57,7 @@ func (self *testOtherDevicesSource) preview(ctx context.Context, device *Sidecar
 	return
 }
 
-func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) (result *SidecarResult) {
+func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte, lossId string) (result *SidecarResult) {
 	if sidecarViewWait(ctx, time.Second) != nil {
 		return nil
 	}
@@ -65,6 +65,9 @@ func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRev
 		texts := []string{plan.PlanId.String()}
 		for _, keyId := range keyIds {
 			texts = append(texts, hex.EncodeToString(keyId))
+		}
+		if lossId != "" {
+			texts = append(texts, "loses "+lossId)
 		}
 		self.revoked = append(self.revoked, strings.Join(texts, " "))
 		result = self.result
@@ -451,6 +454,62 @@ func TestSidecarOtherDevicesCompromise(t *testing.T) {
 	})
 }
 
+// A plan after which files no longer open says how many and from when on it
+// keeps them, and is signed only with its own loss id.
+func TestSidecarOtherDevicesPlanThatLosesFiles(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() {
+			for _, device := range page.source.list {
+				if !device.This {
+					device.KeepsFilesFromMillis = 5000
+				}
+			}
+		})
+		page.Refresh()
+		page.settled()
+		page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+			plan := testRevokePlan(device, ask)
+			if ask.heldAtMillis < 6000 {
+				plan.LostProjectCount, plan.LostVaultCount, plan.LostOtherCount = 3, 1, 2
+				plan.LossId, plan.KeepsFromN, plan.KeepsFromMillis = "ab12", plan.SinceN+1, 6000
+			}
+			return plan
+		}
+		planned := page.planned(SidecarRevokeCompromise, 1000)
+		connect.AssertEqual(t, []int64{planned.LostProjectCount, planned.LostVaultCount, planned.LostOtherCount, planned.KeepsFromMillis}, []int64{3, 1, 2, 6000})
+		connect.AssertEqual(t, planned.LossId, "ab12")
+		connect.AssertEqual(t, planned.CanRevoke, true)
+
+		// an app that knows nothing of it: the core refuses, and the page says why
+		page.source.set(func() {
+			page.source.result = &SidecarResult{Code: SidecarCodeRevokeLosesFiles, Message: SidecarCodeRevokeLosesFiles}
+		})
+		page.Revoke(planned.Version)
+		refused := page.settled().Revocation
+		connect.AssertEqual(t, refused.StepId, SidecarRevokeStepRefused)
+		connect.AssertEqual(t, refused.RefusalId, SidecarCodeRevokeLosesFiles)
+		connect.AssertEqual(t, refused.LossId, "")
+		connect.AssertEqual(t, strings.Contains(page.source.revoked[0], "loses"), false)
+
+		page.Back()
+		connect.AssertEqual(t, page.settled().Revocation.KeepsFromMillis, int64(6000))
+		page.PreviewAgain()
+		planned = page.settled().Revocation
+		page.source.set(func() { page.source.result = &SidecarResult{Ok: true, Value: "9"} })
+		page.RevokeLosing(planned.Version, planned.LossId)
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarRevokeOutcomeDone)
+		connect.AssertEqual(t, strings.HasSuffix(page.source.revoked[1], "loses ab12"), true)
+
+		// a later time keeps them, and the question says from when
+		planned = page.planned(SidecarRevokeCompromise, 6000)
+		connect.AssertEqual(t, planned.LossId, "")
+		page.Back()
+		page.Back()
+		page.Choose(page.key)
+		connect.AssertEqual(t, page.settled().Revocation.KeepsFromMillis, int64(5000))
+	})
+}
+
 // A plan that is not the one asked for never enters the review.
 func TestSidecarRevokePlanFits(t *testing.T) {
 	this := NewId()
@@ -476,6 +535,10 @@ func TestSidecarRevokePlanFits(t *testing.T) {
 		"lost ends more":    {lost, func(plan *SidecarRevokePlan) { plan.Items.Add(void) }},
 		"lost with a start": {lost, func(plan *SidecarRevokePlan) { plan.SinceN = 4 }},
 		"no start":          {compromise, func(plan *SidecarRevokePlan) { plan.SinceN = 0 }},
+		"a loss of nothing": {compromise, func(plan *SidecarRevokePlan) { plan.LossId, plan.KeepsFromN = "ab", 9 }},
+		"a loss without its id": {compromise, func(plan *SidecarRevokePlan) {
+			plan.LostVaultCount, plan.KeepsFromN = 1, 9
+		}},
 		"an effect no one knows": {compromise, func(plan *SidecarRevokePlan) {
 			plan.Items.Add(&SidecarRevokeItem{Effect: "erase", Kind: "grant", Id: []byte{1}})
 		}},

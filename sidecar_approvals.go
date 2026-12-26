@@ -352,7 +352,8 @@ type sidecarApprovalsBackend interface {
 	devices(ctx context.Context) ([]*SidecarDevice, error)
 	// The plan, or a refusal in it.
 	previewRevoke(ctx context.Context, sidecarId sidecar.Id, reason string, lostAt time.Time, sinceN uint64) (*SidecarRevokePlan, error)
-	revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error)
+	// lossId is the plan's, where the person confirmed what it loses.
+	revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, lossId string, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error)
 	// The id of the admission item of a device that waits, which pending lists from then on.
 	openAdmission(ctx context.Context, sidecarId sidecar.Id, memberId sidecar.Id) (sidecar.Id, error)
 }
@@ -828,7 +829,9 @@ func (self *SidecarApprovals) previewRevoke(ctx context.Context, id sidecar.Id, 
 // (D-SDK-30): SignWithPresence over the act's bytes where the plan's Presence is set, then §5.6's statements, each with
 // its countersignature. revokeKeys are the plan's key items the person left selected. The result names the
 // SidecarRevoke's entry, its position in decimal, or authority_pending:<proposal_id> while other AdminSet devices'
-// cosigns are due; Ok with no Value is a revocation signed whose post goes again. Refusals carry §5.6's REVOKE_ codes.
+// cosigns are due; Ok with no Value is a revocation signed whose post goes again. Refusals carry §5.6's REVOKE_ codes:
+// REVOKE_LOSES_FILES for a plan with a LossId, which only the page of the other devices signs
+// (SidecarOtherDevicesViewController.RevokeLosing).
 func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevokeItemList, callback SidecarResultCallback) {
 	trace(func() {
 		var id sidecar.Id
@@ -848,17 +851,17 @@ func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevoke
 			if !named {
 				return sidecarApprovalsResultOf("", cmp.Or(self.callErr(), errSidecarApprovalsArgument))
 			}
-			return self.revoke(ctx, id, keyIds)
+			return self.revoke(ctx, id, keyIds, "")
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }
 
-// See RevokeDevice.
-func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, keyIds [][]byte) *SidecarResult {
+// See RevokeDevice. lossId is the plan's, where the person confirmed what it loses.
+func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, keyIds [][]byte, lossId string) *SidecarResult {
 	if err := self.callErr(); err != nil {
 		return sidecarApprovalsResultOf("", err)
 	}
-	outcome, err := self.backend.revoke(ctx, planId, keyIds, self.signer)
+	outcome, err := self.backend.revoke(ctx, planId, keyIds, lossId, self.signer)
 	self.wakeListeners()
 	return sidecarRevokeResultOf(ctx, outcome, err)
 }
@@ -1130,8 +1133,12 @@ func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, side
 }
 
 // See sidecarApprovalsBackend: the core signs, as the person's confirmation, under the app's presence check.
-func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
-	revocation, err := self.local.RevokeDevicePlan(ctx, planId, revokeKeyIds, sidecar.SidecarActConfirmed,
+func (self *sidecarApprovalsCoreBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, lossId string, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+	choice, err := sidecarRevokeChoiceOf(revokeKeyIds, lossId)
+	if err != nil {
+		return nil, err
+	}
+	revocation, err := self.local.RevokeDeviceChosen(ctx, planId, choice, sidecar.SidecarActConfirmed,
 		sidecarActCheckOf(signer, SidecarPresenceActRevokeDevice, ""))
 	return sidecarRevokeOutcomeOf(revocation), err
 }
@@ -1339,6 +1346,8 @@ type sidecarControlDevice struct {
 	RevokeReason string `json:"revoke_reason,omitempty"`
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
+
+	KeepsFilesFromMs int64 `json:"keeps_files_from_ms,omitempty"`
 }
 
 // devices.list's reply.
@@ -1375,6 +1384,17 @@ type sidecarControlDeviceRevokePlan struct {
 	Items       []*sidecarControlDeviceRevokeItem `json:"items"`
 	Signatures  int                               `json:"signatures"`
 	Presence    bool                              `json:"presence,omitempty"`
+	Loses       *sidecarControlDeviceRevokeLoses  `json:"loses,omitempty"`
+}
+
+// What no device could open any more after a plan, its digest in hex.
+type sidecarControlDeviceRevokeLoses struct {
+	Projects    int    `json:"projects,omitempty"`
+	Vaults      int    `json:"vaults,omitempty"`
+	Others      int    `json:"others,omitempty"`
+	KeepsFromN  uint64 `json:"keeps_from_n"`
+	KeepsFromMs int64  `json:"keeps_from_ms,omitempty"`
+	Digest      string `json:"digest"`
 }
 
 // devices.preview's reply.
@@ -1388,6 +1408,7 @@ type sidecarControlDevicesRevokeParams struct {
 	Network      string   `json:"network,omitempty"`
 	PlanId       *Id      `json:"plan_id"`
 	RevokeKeyIds []string `json:"revoke_key_ids,omitempty"`
+	Loses        string   `json:"loses,omitempty"`
 }
 
 // devices.revoke's reply, and devices.revoke.finish's.
@@ -1629,6 +1650,8 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			RevokeReason:     device.RevokeReason,
 			AdmittedMillis:   device.AdmittedAtMs,
 			LastChangeMillis: device.LastChangeMs,
+
+			KeepsFilesFromMillis: device.KeepsFilesFromMs,
 		})
 	}
 	return devices
@@ -1670,6 +1693,10 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 		Signatures:  int32(plan.Signatures),
 		Presence:    plan.Presence,
 	}
+	if loses := plan.Loses; loses != nil {
+		bound.LostProjectCount, bound.LostVaultCount, bound.LostOtherCount = int64(loses.Projects), int64(loses.Vaults), int64(loses.Others)
+		bound.LossId, bound.KeepsFromN, bound.KeepsFromMillis = loses.Digest, int64(loses.KeepsFromN), loses.KeepsFromMs
+	}
 	for _, item := range plan.Items {
 		if item == nil {
 			continue
@@ -1686,8 +1713,8 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 // See sidecarApprovalsBackend: §5.8's two calls, devices.revoke.begin and devices.revoke.finish, the app signing the
 // act's countersigned bytes between them (sidecar_presence.go); a daemon from before them, which does not know the
 // first, takes the one confirmed devices.revoke, under its own presence prompt.
-func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
-	params := &sidecarControlDevicesRevokeParams{Network: self.network(), PlanId: newId([16]byte(planId))}
+func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, lossId string, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+	params := &sidecarControlDevicesRevokeParams{Network: self.network(), PlanId: newId([16]byte(planId)), Loses: lossId}
 	for _, keyId := range revokeKeyIds {
 		params.RevokeKeyIds = append(params.RevokeKeyIds, hex.EncodeToString(keyId))
 	}

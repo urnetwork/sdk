@@ -55,14 +55,14 @@ func (self *sidecarOtherDevicesCoreSource) preview(ctx context.Context, device *
 }
 
 // See sidecarOtherDevicesViewSource.
-func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult {
+func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte, lossId string) *SidecarResult {
 	approvals := self.owner.GetApprovals()
 	if approvals == nil {
 		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable)
 	}
 	ctx, cancel := context.WithTimeout(ctx, approvals.settings.CallTimeout)
 	defer cancel()
-	return approvals.revoke(ctx, sidecar.Id(plan.PlanId.id), keyIds)
+	return approvals.revoke(ctx, sidecar.Id(plan.PlanId.id), keyIds, lossId)
 }
 
 // See sidecarOtherDevicesViewSource.

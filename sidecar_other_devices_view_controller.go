@@ -195,6 +195,10 @@ type SidecarDeviceRevocation struct {
 	ReasonId string `json:"reason_id"`
 	// compromise: when the person last had it, 0 until they said
 	HeldAtMillis int64 `json:"held_at_millis"`
+	// compromise: files that the device brought in, when its storage moved, stop opening on every device where the person
+	// last had it before this time. A time that nobody chose, such as a picker's first one, is never before it. 0 for a
+	// device that brought in none.
+	KeepsFromMillis int64 `json:"keeps_from_millis"`
 	// they answered all that Preview needs
 	CanPreview bool `json:"can_preview"`
 	// compromise: where the plan starts, and that entry's time; 0 for none known
@@ -210,6 +214,13 @@ type SidecarDeviceRevocation struct {
 	StandsCount int64                 `json:"stands_count"`
 	KeyCount    int64                 `json:"key_count"`
 	KeyOnCount  int64                 `json:"key_on_count"`
+	// what no device opens any more once this plan is signed, for good, as the page shows before it asks; a later time,
+	// from KeepsFromMillis on, keeps it all. RevokeLosing takes LossId; "" for a plan that loses nothing.
+	LostProjectCount int64 `json:"lost_project_count"`
+	LostVaultCount   int64 `json:"lost_vault_count"`
+	// of agents, programs and mail
+	LostOtherCount int64  `json:"lost_other_count"`
+	LossId         string `json:"loss_id"`
 	// how many admins must sign, this device counting once
 	SignatureCount int64 `json:"signature_count"`
 	// it asks for the person's fingerprint or key
@@ -272,8 +283,8 @@ type sidecarOtherDevicesViewSource interface {
 	devices(ctx context.Context) ([]*SidecarDevice, error)
 	// the plan, or the refusal in it
 	preview(ctx context.Context, device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan
-	// signs plan, with the keys named by their ids
-	revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte) *SidecarResult
+	// signs plan, with the keys named by their ids; lossId is the plan's where the person confirmed what it loses
+	revoke(ctx context.Context, plan *SidecarRevokePlan, keyIds [][]byte, lossId string) *SidecarResult
 	// this device has a key to confirm with
 	hasPresence() bool
 }
@@ -358,6 +369,11 @@ func sidecarRevokePlanFits(plan *SidecarRevokePlan, device *SidecarDevice, thisI
 	}
 	if ask.reason == SidecarRevokeLost && plan.SinceN != 0 ||
 		ask.reason == SidecarRevokeCompromise && (plan.SinceN == 0 || ask.sinceN != 0 && plan.SinceN != ask.sinceN) {
+		return false
+	}
+	if plan.LostProjectCount < 0 || plan.LostVaultCount < 0 || plan.LostOtherCount < 0 ||
+		(plan.LossId != "") != (0 < plan.LostProjectCount+plan.LostVaultCount+plan.LostOtherCount) ||
+		plan.LossId != "" && plan.KeepsFromN <= plan.SinceN {
 		return false
 	}
 	idHex := func(id string) string {
@@ -745,6 +761,12 @@ func (self *SidecarOtherDevicesViewController) preview(ask sidecarRevokeAsk) {
 		default:
 			next.step = SidecarRevokeStepPlan
 			next.plan = plan
+			if plan.LossId != "" && next.device.KeepsFilesFromMillis < plan.KeepsFromMillis {
+				// it brought in more since the devices were read
+				device := *next.device
+				device.KeepsFilesFromMillis = plan.KeepsFromMillis
+				next.device = &device
+			}
 			next.rows = sidecarRevokeRowsOf(plan)
 			next.noPresence = plan.Presence && !self.source.hasPresence()
 			self.planRows.set(next.rows)
@@ -817,8 +839,16 @@ func (self *SidecarOtherDevicesViewController) Back() {
 }
 
 // Takes the device away by the plan that the revocation of that version shows.
-// The app confirms it first.
+// The app confirms it first. A plan that loses files is refused with
+// SidecarCodeRevokeLosesFiles, and nothing is signed: see RevokeLosing.
 func (self *SidecarOtherDevicesViewController) Revoke(revocationVersion int64) {
+	self.RevokeLosing(revocationVersion, "")
+}
+
+// Revoke for a plan after which files no longer open on any device: lossId is
+// the revocation's own. An app calls it once the person confirmed the counts it
+// showed, and never for them.
+func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion int64, lossId string) {
 	self.do(func() {
 		state := self.current()
 		if state.revocation == nil || state.revocationVersion != revocationVersion || !state.revocation.canRevoke() {
@@ -839,7 +869,7 @@ func (self *SidecarOtherDevicesViewController) Revoke(revocationVersion int64) {
 			state.setRevocation(&revoking)
 		})
 		sidecarViewSend(self.sidecarView, &self.revokes, func(ctx context.Context) (*SidecarResult, error) {
-			return self.source.revoke(ctx, revocation.plan, keyIds), nil
+			return self.source.revoke(ctx, revocation.plan, keyIds, lossId), nil
 		}, func(result *SidecarResult, err error) {
 			self.revoked(&revocation, result, err)
 		})
@@ -907,6 +937,7 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		Removed:          sidecarRevokedOrdinary(revocation.device),
 		ReasonId:         revocation.ask.reason,
 		HeldAtMillis:     revocation.ask.heldAtMillis,
+		KeepsFromMillis:  revocation.device.KeepsFilesFromMillis,
 		CanPreview:       revocation.step == SidecarRevokeStepReason && revocation.ask.from(0).valid(),
 		SinceN:           revocation.ask.sinceN,
 		Rows:             NewSidecarRevokeRowList(),
@@ -922,6 +953,10 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		shown.SinceAtMillis = plan.SinceMillis
 		shown.SignatureCount = int64(plan.Signatures)
 		shown.AsksPresence = plan.Presence
+		shown.LostProjectCount = plan.LostProjectCount
+		shown.LostVaultCount = plan.LostVaultCount
+		shown.LostOtherCount = plan.LostOtherCount
+		shown.LossId = plan.LossId
 	}
 	for _, row := range revocation.rows {
 		switch row.EffectId {

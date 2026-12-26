@@ -197,6 +197,7 @@ var sidecarRevokeCodes = []string{
 	SidecarCodeRevokeParksSelf,
 	SidecarCodeRevokeStale,
 	SidecarCodeRevokeMoving,
+	SidecarCodeRevokeLosesFiles,
 	SidecarCodeRevokeRefused,
 }
 
@@ -269,6 +270,9 @@ func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 		Signatures:  int32(plan.Signatures),
 		Presence:    plan.Presence,
 	}
+	if plan.Loses != nil {
+		bound.setLoses(plan.Loses)
+	}
 	for _, item := range plan.Items {
 		bound.Items.Add(&SidecarRevokeItem{
 			Effect:   item.Effect,
@@ -279,6 +283,25 @@ func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 		})
 	}
 	return bound
+}
+
+// Names in the plan what no device opens any more after it.
+func (self *SidecarRevokePlan) setLoses(loses *sidecar.DeviceRevokeLoses) {
+	self.LostProjectCount = int64(loses.Projects)
+	self.LostVaultCount = int64(loses.Vaults)
+	self.LostOtherCount = int64(loses.Others)
+	self.LossId = hex.EncodeToString(loses.Digest[:])
+	self.KeepsFromN = int64(loses.KeepsFromN)
+	self.KeepsFromMillis = sidecarMillisOf(loses.KeepsFrom)
+}
+
+// The core's choice of an app's: lossId in its bytes.
+func sidecarRevokeChoiceOf(revokeKeyIds [][]byte, lossId string) (*sidecar.DeviceRevokeChoice, error) {
+	loses, err := hex.DecodeString(lossId)
+	if err != nil {
+		return nil, errSidecarApprovalsArgument
+	}
+	return &sidecar.DeviceRevokeChoice{RevokeKeyIds: revokeKeyIds, Loses: loses}, nil
 }
 
 // What the core's revocation did, nil for none.

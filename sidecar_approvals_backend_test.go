@@ -72,7 +72,7 @@ func (self *testApprovalsBackend) previewRevoke(ctx context.Context, sidecarId s
 	return nil, sidecar.ErrSidecarDevicesPrecondition
 }
 
-func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
+func (self *testApprovalsBackend) revoke(ctx context.Context, planId sidecar.Id, revokeKeyIds [][]byte, lossId string, signer SidecarPresenceSigner) (*sidecarRevokeOutcome, error) {
 	return nil, sidecar.ErrSidecarDevicesPrecondition
 }
 
