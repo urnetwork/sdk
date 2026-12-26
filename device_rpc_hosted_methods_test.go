@@ -23,20 +23,28 @@ import (
 )
 
 // The methods a hosted device refuses: the tools for studying and steering
-// exits, the log upload, the diagnostic answers and a miner's fleet signing. No
-// app of ours calls one on a hosted device.
+// exits, the log upload, the diagnostic answers, a miner's fleet signing, and what
+// sets up forwarding, listed ports and a harness's route on a device of one's own.
+// No app of ours calls one on a hosted device.
 var testingHostedRpcRefusedMethodNames = []string{
 	"DiagnosticManifestJson",
 	"DropExit",
+	"ForwardingCommunity",
+	"ForwardingHandOff",
+	"ForwardingKeys",
+	"ForwardingWitness",
 	"GetControlIpFamilyStatus",
 	"GetProbeResults",
 	"GetSnClientKey",
 	"GetStats",
+	"HarnessRoute",
 	"MigrateExit",
 	"ProbeAllExits",
 	"ProbeSuiteRunning",
+	"RemoveBridgeListedPorts",
 	"ResetReliabilityMetrics",
 	"ResetReliabilitySettings",
+	"SetBridgeListedPorts",
 	"SetReliabilitySettings",
 	"ShuffleExits",
 	"SignSnFleetBinding",
