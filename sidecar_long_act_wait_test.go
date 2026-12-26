@@ -3,11 +3,12 @@
 package sdk
 
 // A person's acts that the paired daemon runs with no bound of its own (sidecar.DaemonMethod's Long and Finishes), and so
-// says nothing of while they wait: an enclave's release and its egress choice, which wait for the person's approval, a
-// command in an enclave, which runs to its end, and a program editor's proposal, which is as long as its model's work. The
-// app gives none of them up, and its other calls go on meanwhile (DESIGN.md §5.8).
+// says nothing of while they wait: an enclave's launch, its start, stop and removal, its release and its egress choice,
+// which wait for the person's approval, a command in an enclave, which runs to its end, and a program editor's proposal,
+// which is as long as its model's work. The app gives none of them up, and its other calls go on meanwhile (DESIGN.md §5.8).
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -37,7 +38,27 @@ func testLongActs(t *testing.T) []*testLongAct {
 	held.Ref = held.HarnessHoldVersion.Ref()
 	list := &sidecar.HarnessReleaseList{Name: testLongActEnclave, EnclaveId: sidecar.NewId(), GuestId: sidecar.NewId(), Incarnation: 1,
 		Version: 1, Egress: "auto", Held: []*sidecar.HarnessHeldVersion{held}}
+	launch := &sidecar.EnclaveLaunchReview{EnclaveId: sidecar.NewId(), MemberId: sidecar.NewId(), Name: testLongActEnclave, Role: "agents",
+		Provider: "cathedral"}
+	launched := `{"enclave_id":"` + launch.EnclaveId.String() + `"}`
+	change := &sidecar.EnclaveLifecycleReview{Name: testLongActEnclave,
+		Target: sidecar.EnclaveLifecycleTarget{EnclaveId: sidecar.NewId(), SidecarId: sidecar.NewId(), Incarnation: 1}}
+	reviewed := func(review any) string {
+		encoded, err := json.Marshal(review)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(encoded)
+	}
 	return []*testLongAct{
+		{name: "Create", method: "enclave.launch", answer: launched, want: launched, run: func(remote *sidecarRemoteBackend) (string, error) {
+			plan := &sidecarEnclaveLaunch{Network: sidecarSupportNetwork(remote), Review: launch,
+				Spec: sidecar.EnclaveLaunchSpec{Name: launch.Name, Role: launch.Role, Provider: launch.Provider}}
+			return newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: remote}).Create(reviewed(plan))
+		}},
+		{name: "Stop", method: "enclave.change", answer: "{}", run: func(remote *sidecarRemoteBackend) (string, error) {
+			return "", newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: remote}).Stop(reviewed(change))
+		}},
 		{name: "Release", method: "enclave.release", answer: "{}", run: func(remote *sidecarRemoteBackend) (string, error) {
 			enclaves := newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: remote})
 			if _, err := enclaves.held.plan(testLongActEnclave, "", func(string, string) (*sidecar.HarnessReleaseList, error) {

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -112,10 +111,10 @@ func testEnclaveController(t *testing.T) (*SidecarEnclaves, *testEnclaveBackend)
 type testEnclaveDaemon struct {
 	*testEnclaveBackend
 	acted   []string
-	bounds  []time.Duration
+	bounded []string
 	opened  int
 	closed  int
-	silent  bool
+	silent  chan struct{}
 	dialErr error
 }
 
@@ -139,10 +138,12 @@ type testEnclaveSession struct {
 }
 
 func (self *testEnclaveSession) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
-	deadline, _ := ctx.Deadline()
 	self.daemon.acted = append(self.daemon.acted, method)
-	self.daemon.bounds = append(self.daemon.bounds, time.Until(deadline))
-	if self.daemon.silent {
+	if _, bounded := ctx.Deadline(); bounded {
+		self.daemon.bounded = append(self.daemon.bounded, method)
+	}
+	if self.daemon.silent != nil {
+		close(self.daemon.silent)
 		<-ctx.Done()
 		return ctx.Err()
 	}
@@ -151,21 +152,24 @@ func (self *testEnclaveSession) call(ctx context.Context, method string, params 
 
 func (self *testEnclaveSession) close() { self.daemon.closed++ }
 
-// A create waits for a person's approval, given on whichever device they have: it outlasts the bound of the app's
-// other calls and holds none of them up, and an approval nobody gave is not told as a daemon that is gone (TIER-1).
+// A create and a removal wait for a person's approval, given on whichever device they have, for as long as it stands: the
+// daemon goes on with them, so the app sets them no bound, holds none of its other calls up meanwhile, and gives them up
+// only as it closes (TIER-1).
 func TestSidecarEnclavesActWaitsForApproval(t *testing.T) {
 	_, backend := testEnclaveController(t)
 	daemon := &testEnclaveDaemon{testEnclaveBackend: backend}
-	controller := newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: daemon})
-	launch := func() error {
+	ctx, closeApp := context.WithCancel(t.Context())
+	defer closeApp()
+	controller := newSidecarEnclaves(&sidecarComputeArgs{ctx: ctx, remote: daemon})
+	planned := func() string {
+		t.Helper()
 		plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = controller.Create(plan)
-		return err
+		return plan
 	}
-	if err := launch(); err != nil {
+	if _, err := controller.Create(planned()); err != nil {
 		t.Fatal(err)
 	}
 	review, err := controller.ChangePlan(backend.id.String(), true)
@@ -178,19 +182,25 @@ func TestSidecarEnclavesActWaitsForApproval(t *testing.T) {
 	if !slices.Equal(daemon.acted, []string{"enclave.launch", "enclave.change"}) || daemon.opened != 2 || daemon.closed != 2 {
 		t.Fatalf("the acts %v opened %d sessions of their own and closed %d", daemon.acted, daemon.opened, daemon.closed)
 	}
-	for index, bound := range daemon.bounds {
-		if bound <= defaultSidecarRemoteSettings().CallTimeout {
-			t.Errorf("%s has %s for the person to answer", daemon.acted[index], bound)
-		}
+	if 0 < len(daemon.bounded) {
+		t.Fatalf("the app gives %v up while the approval stands", daemon.bounded)
 	}
 
-	daemon.silent, controller.settings.ActCallTimeout = true, 20*time.Millisecond
-	if err := launch(); !errors.Is(err, errSidecarEnclaveUnanswered) || errors.Is(err, errSidecarRemoteOffline) {
-		t.Fatalf("an approval nobody gave answered %v", err)
-	}
+	plan := planned()
 	daemon.dialErr = errors.New("no socket")
-	if err := launch(); !errors.Is(err, errSidecarRemoteOffline) || errors.Is(err, errSidecarEnclaveUnanswered) {
+	if _, err := controller.Create(plan); !errors.Is(err, errSidecarRemoteOffline) {
 		t.Fatalf("a daemon that is gone answered %v", err)
+	}
+	daemon.dialErr, daemon.silent = nil, make(chan struct{})
+	ended := make(chan error, 1)
+	go func() {
+		_, err := controller.Create(plan)
+		ended <- err
+	}()
+	<-daemon.silent
+	closeApp()
+	if err := <-ended; err == nil {
+		t.Fatal("a create that the app's close ended read as done")
 	}
 	if daemon.opened != 3 || daemon.closed != 3 {
 		t.Fatalf("%d sessions opened and %d closed", daemon.opened, daemon.closed)

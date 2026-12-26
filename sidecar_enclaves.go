@@ -9,10 +9,8 @@ package sdk
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -22,7 +20,6 @@ import (
 type SidecarEnclaves struct {
 	terminal        *sidecarSshControl
 	args            *sidecarComputeArgs
-	settings        *sidecarEnclavesSettings
 	stateLock       sync.Mutex
 	mailbox         *sidecar.EnclaveMailboxPlan
 	mailboxPlanning bool
@@ -34,36 +31,16 @@ type SidecarEnclaves struct {
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarEnclaves(args *sidecarComputeArgs) *SidecarEnclaves {
-	return &SidecarEnclaves{args: args, settings: defaultSidecarEnclavesSettings()}
+	return &SidecarEnclaves{args: args}
 }
 
-// The enclaves' bounds.
-type sidecarEnclavesSettings struct {
-	// How long a create, start, stop or removal may run on its own control session: 15 minutes. It waits for the
-	// person's approval, which they may give on another device.
-	ActCallTimeout time.Duration
-}
-
-// The defaults, the only place one is set.
-func defaultSidecarEnclavesSettings() *sidecarEnclavesSettings {
-	return &sidecarEnclavesSettings{ActCallTimeout: 15 * time.Minute}
-}
-
-// Nobody answered the act's approval within ActCallTimeout.
-var errSidecarEnclaveUnanswered = errors.New("nobody approved it in time, so nothing changed: ask again when someone can answer")
-
-// One confirmed act of the daemon's. It waits for an approval, so it runs on a control session of its own: the app's
-// other calls neither wait for it nor bound it.
+// One confirmed act of the daemon's, a launch, a start, a stop or a removal, or a launch's key. It waits for the person's
+// approval, which they may give on another device for as long as the approval stands, and the daemon goes on with it after
+// the app is gone. So it runs on a control session of its own with no bound, as ur's does: given up, it would read as
+// nothing changed while a later approval still changed the enclave, and asked again it could launch a second one. The
+// app's other calls neither wait for it nor bound it (DESIGN.md §5.8).
 func (self *SidecarEnclaves) act(ctx context.Context, method string, params any, result any) error {
-	err := sidecarCloudCall(ctx, self.args.remote, self.settings.ActCallTimeout, method, params, true, result)
-	var refusal *sidecarControlError
-	switch {
-	case err == nil || errors.As(err, &refusal) || errors.Is(err, errSidecarRemoteOffline):
-		return err
-	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
-		return errors.Join(errSidecarEnclaveUnanswered, err)
-	}
-	return sidecarSessionEndedErr(self.args.remote, err)
+	return sidecarCallApart(ctx, self.args.remote, method, params, true, result)
 }
 
 // The daemon uses the network selected by this backend. All actions
