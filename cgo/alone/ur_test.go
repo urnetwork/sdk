@@ -187,7 +187,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				break
 			}
 			from += at + len(answers[0].prompt)
-			if strings.HasPrefix(answers[0].prompt, "Password") {
+			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") {
 				typeHidden(screen, answers[0].answer)
 			} else {
 				io.WriteString(screen, answers[0].answer+"\n")
@@ -459,7 +459,7 @@ func (self *App) siteAnswerTo(method string, path string, credential string, arg
 	return response.StatusCode, string(answer)
 }
 
-var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nApprove only if the page shows this code:\n\n  (\S+)\n`)
+var urSignInPrompt = regexp.MustCompile(`and enter the code:\n\n  (\S+)\n\nOr on another terminal of yours, where ur runs: ur approve login \S+\n\nApprove only if it shows this code:\n\n  (\S+)\n`)
 
 // One command that signs the person in by a code. They answer it on another terminal of theirs, which shows the same second
 // code as this one. more is what the command asks after it.
