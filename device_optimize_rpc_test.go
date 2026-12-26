@@ -49,7 +49,8 @@ func TestDeviceRemoteOptimizeStatus(t *testing.T) {
 	if !deviceRemote.waitForSync(15 * time.Second) {
 		t.Fatal("the remote did not sync")
 	}
-	if len(deviceLocal.optimize.listeners.Get()) != 1 {
+	optimize := deviceLocal.optimize.need()
+	if len(optimize.listeners.Get()) != 1 {
 		t.Fatal("the remote's listener did not reach the device")
 	}
 
@@ -57,7 +58,7 @@ func TestDeviceRemoteOptimizeStatus(t *testing.T) {
 		Supported: true, State: OptimizeStateDone, Automatic: true, Progress: 0.25,
 		Result: OptimizeResultRemoved, RemovedCount: 3, TestRunId: 5,
 	}
-	deviceLocal.optimize.publish(want)
+	optimize.publish(want)
 	if heard := listener.until(t, OptimizeStateDone); heard != want {
 		t.Fatalf("heard %+v", heard)
 	}

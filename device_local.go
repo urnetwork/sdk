@@ -2100,7 +2100,7 @@ type DeviceLocal struct {
 	speedCheck *deviceSpeedCheck
 	// tests the exits of each new window and replaces the slow ones
 	// (device_optimize.go). Always set by the constructor
-	optimize *deviceOptimize
+	optimize *deviceOptimizeNotes
 	// Unique IP's requests, pin and status (device_local_unique_exit.go). nil
 	// on a hosted device
 	uniqueExit *deviceUniqueExit
@@ -3136,10 +3136,10 @@ func newDeviceLocalWithOverridesForPlatform(
 
 	// Optimize follows the window from its first change, on a hosted device from
 	// its first listener
-	deviceLocal.optimize = newDeviceOptimize(deviceLocal, defaultOptimizeSettings())
+	deviceLocal.optimize = newDeviceOptimizeNotes(deviceLocal)
 	deviceLocal.speedCheck.changed = deviceLocal.optimize.wake
 	if !deviceLocal.settings.HostedIncompatible {
-		deviceLocal.optimize.start()
+		deviceLocal.optimize.need().start()
 	}
 
 	// the provider extender status, coalesced to one callback per second (F3).

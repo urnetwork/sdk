@@ -531,7 +531,10 @@ func TestOptimizeTapBesideTheMemoryLimit(t *testing.T) {
 // Whether Optimize has a goroutine and a listener on the device.
 func (self *testingOptimizeWindow) optimizeRuns() bool {
 	synctest.Wait()
-	optimize := self.device.optimize
+	optimize := self.device.optimize.made()
+	if optimize == nil {
+		return false
+	}
 	optimize.runLock.Lock()
 	defer optimize.runLock.Unlock()
 	return optimize.running || slices.ContainsFunc(self.device.windowStatusChangeListeners.Get(), func(listener WindowStatusChangeListener) bool {
@@ -539,8 +542,38 @@ func (self *testingOptimizeWindow) optimizeRuns() bool {
 	})
 }
 
-// A process holds many hosted devices. On one that nobody follows nothing of
-// Optimize runs. Its status is right all the same, and a tap starts a run.
+// A process holds many hosted devices. One that nobody asked holds nothing of
+// Optimize but since when its window is full, which tells the first listener's
+// run how late it comes.
+func TestOptimizeIsMadeForTheFirstWhoNeedsIt(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, true, true)
+		time.Sleep(30 * time.Second)
+		if !window.device.GetWindowStatus().Filled {
+			t.Fatal("the window is not full")
+		}
+		window.device.SetAutomaticOptimize(false)
+		window.device.SetAutomaticOptimize(true)
+		if window.device.optimize.made() != nil {
+			t.Fatal("a device that nobody asked has an Optimize")
+		}
+		times := window.device.optimize.timesOf(toOptimizeWindow(window.device.GetWindowStatus()))
+		if times.filledTime.IsZero() || time.Since(times.filledTime) < 10*time.Second {
+			t.Fatalf("it noted %+v", times)
+		}
+
+		listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+		sub := window.device.AddOptimizeStatusChangeListener(listener)
+		defer sub.Close()
+		statuses := listener.follow(t, OptimizeStateDone)
+		if done := statuses[len(statuses)-1]; !done.Automatic || done.Result != OptimizeResultRemoved {
+			t.Fatalf("the first listener's run ended with %+v of %+v", done, statuses)
+		}
+	})
+}
+
+// On a hosted device that nobody follows nothing of Optimize runs. Its status
+// is right all the same, and a tap starts a run.
 func TestOptimizeRestsOnAHostedDevice(t *testing.T) {
 	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
 		window := newTestingOptimizeWindow(t, network, true, true)

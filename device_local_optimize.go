@@ -8,10 +8,10 @@ package sdk
 // (device_local_advanced.go).
 //
 // A process holds many hosted devices, and a run starts by itself on one only
-// while somebody listens to its status. So the goroutine and its listeners
-// exist there only from the first listener or tap until the last listener has
-// gone and no run is left. All a resting device keeps is since when its window
-// is full (noteWindow), and its status is worked out when somebody asks.
+// while somebody listens to its status. Until somebody first listens, taps or
+// asks, such a device has only its deviceOptimizeNotes: since when its window
+// is full. The goroutine and its listeners exist there only from the first
+// listener or tap until the last listener has gone and no run is left.
 
 import (
 	"context"
@@ -84,15 +84,28 @@ const (
 // reports many in a second.
 const optimizeStepInterval = 100 * time.Millisecond
 
+// What every device has of Optimize, and all that one has which nobody asked.
+type deviceOptimizeNotes struct {
+	device *DeviceLocal
+
+	stateLock sync.Mutex
+	// no run starts by itself (SetAutomaticOptimize)
+	automaticOff bool
+	// the latest window's
+	windowTimes optimizeWindowTimes
+	// nil until needed. Then it stays, also at rest: it knows which window had
+	// its run and what the day has left
+	optimize *deviceOptimize
+}
+
 type deviceOptimize struct {
 	device *DeviceLocal
+	notes  *deviceOptimizeNotes
 	core   *optimizeCore
 	// wakes the goroutine: something changed, or somebody tapped
-	monitor *connect.Monitor
-	tapped  atomic.Bool
-	// no run starts by itself (SetAutomaticOptimize)
-	automaticOff atomic.Bool
-	listeners    *connect.CallbackList[OptimizeStatusChangeListener]
+	monitor   *connect.Monitor
+	tapped    atomic.Bool
+	listeners *connect.CallbackList[OptimizeStatusChangeListener]
 
 	// Whether the goroutine runs, which steps the core with no lock. While it
 	// does not, whoever holds runLock may. Taken before stateLock and the
@@ -106,13 +119,75 @@ type deviceOptimize struct {
 	status OptimizeStatus
 	// since when somebody listens, zero for nobody
 	followTime time.Time
-	// the latest window's, for a goroutine that starts later
-	windowTimes optimizeWindowTimes
 }
 
-func newDeviceOptimize(device *DeviceLocal, settings *optimizeSettings) *deviceOptimize {
+func newDeviceOptimizeNotes(device *DeviceLocal) *deviceOptimizeNotes {
+	return &deviceOptimizeNotes{device: device}
+}
+
+// The device's Optimize, made for the first who needs it.
+func (self *deviceOptimizeNotes) need() *deviceOptimize {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.optimize == nil {
+		self.optimize = newDeviceOptimize(self, defaultOptimizeSettings())
+	}
+	return self.optimize
+}
+
+// nil until somebody needed it
+func (self *deviceOptimizeNotes) made() *deviceOptimize {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.optimize
+}
+
+func (self *deviceOptimizeNotes) wake() {
+	if optimize := self.made(); optimize != nil {
+		optimize.wake()
+	}
+}
+
+func (self *deviceOptimizeNotes) setAutomaticOff(automaticOff bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.automaticOff = automaticOff
+}
+
+func (self *deviceOptimizeNotes) isAutomaticOff() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.automaticOff
+}
+
+// Notes since when the window has a choice of exits and is full. The device
+// tells every change of its window status, whether the goroutine runs or not.
+// The exits of a window the profile does not use count too: the status does not
+// tell them apart.
+func (self *deviceOptimizeNotes) noteWindow(windowStatus *WindowStatus) {
+	now := time.Now()
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.windowTimes.note(
+		now, toOptimizeWindow(windowStatus), windowStatus.ProviderStateAdded, optimizeMinProviderCount, windowStatus.Filled,
+	)
+}
+
+// What was noted of the window, nothing for another one.
+func (self *deviceOptimizeNotes) timesOf(window optimizeWindow) optimizeWindowTimes {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if self.windowTimes.window != window {
+		return optimizeWindowTimes{window: window}
+	}
+	return self.windowTimes
+}
+
+func newDeviceOptimize(notes *deviceOptimizeNotes, settings *optimizeSettings) *deviceOptimize {
+	device := notes.device
 	self := &deviceOptimize{
 		device:    device,
+		notes:     notes,
 		monitor:   connect.NewMonitor(),
 		status:    OptimizeStatus{Supported: true, State: OptimizeStateHidden},
 		listeners: connect.NewCallbackList[OptimizeStatusChangeListener](),
@@ -176,29 +251,6 @@ func (self *deviceOptimize) followedSince() time.Time {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.followTime
-}
-
-// Notes since when the window has a choice of exits and is full. The device
-// tells every change of its window status, whether the goroutine runs or not.
-// The exits of a window the profile does not use count too: the status does not
-// tell them apart.
-func (self *deviceOptimize) noteWindow(windowStatus *WindowStatus) {
-	now := time.Now()
-	window := toOptimizeWindow(windowStatus)
-	minCount := self.core.settings.MinProviderCount
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	self.windowTimes.note(now, window, windowStatus.ProviderStateAdded, minCount, windowStatus.Filled)
-}
-
-// What was noted of the window, nothing for another one.
-func (self *deviceOptimize) timesOf(window optimizeWindow) optimizeWindowTimes {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	if self.windowTimes.window != window {
-		return optimizeWindowTimes{window: window}
-	}
-	return self.windowTimes
 }
 
 func toOptimizeWindow(windowStatus *WindowStatus) optimizeWindow {
@@ -328,7 +380,7 @@ func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
 		now:          now,
 		hosted:       device.settings.HostedIncompatible,
 		followTime:   self.followedSince(),
-		automaticOff: self.automaticOff.Load(),
+		automaticOff: self.notes.isAutomaticOff(),
 		replaceCount: optimizeReplaceCount,
 	}
 	facts.memoryReady, facts.memoryOver, facts.memoryFull = device.optimizeMemory(now)
@@ -353,7 +405,7 @@ func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
 	windowStatus := device.readWindowStatus()
 	facts.window = toOptimizeWindow(windowStatus)
 	facts.filled = windowStatus.Filled
-	facts.windowTimes = self.timesOf(facts.window)
+	facts.windowTimes = self.notes.timesOf(facts.window)
 	if contractStatus := device.GetContractStatus(); contractStatus != nil {
 		facts.insufficientBalance = contractStatus.InsufficientBalance
 	}
@@ -455,20 +507,21 @@ func (self *DeviceLocal) GetOptimizeStatus() *OptimizeStatus {
 	if self.optimize == nil {
 		return &OptimizeStatus{State: OptimizeStateHidden}
 	}
-	return self.optimize.get()
+	return self.optimize.need().get()
 }
 
 func (self *DeviceLocal) AddOptimizeStatusChangeListener(listener OptimizeStatusChangeListener) Sub {
 	if self.optimize == nil {
 		return newSub(func() {})
 	}
-	callbackId := self.optimize.addListener(listener)
+	optimize := self.optimize.need()
+	callbackId := optimize.addListener(listener)
 	// a hosted device may start its window's run now
-	self.optimize.start()
+	optimize.start()
 	return newSub(func() {
-		self.optimize.removeListener(callbackId)
+		optimize.removeListener(callbackId)
 		// and rest after the last
-		self.optimize.wake()
+		optimize.wake()
 	})
 }
 
@@ -478,8 +531,9 @@ func (self *DeviceLocal) Optimize() {
 	if self.optimize == nil {
 		return
 	}
-	self.optimize.tapped.Store(true)
-	self.optimize.start()
+	optimize := self.optimize.need()
+	optimize.tapped.Store(true)
+	optimize.start()
 }
 
 // SetAutomaticOptimize turns the runs that start by themselves on or off, for
@@ -488,13 +542,13 @@ func (self *DeviceLocal) SetAutomaticOptimize(automaticOptimize bool) {
 	if self.optimize == nil {
 		return
 	}
-	self.optimize.automaticOff.Store(!automaticOptimize)
+	self.optimize.setAutomaticOff(!automaticOptimize)
 	self.optimize.wake()
 }
 
 // GetAutomaticOptimize is whether runs start by themselves. On until set.
 func (self *DeviceLocal) GetAutomaticOptimize() bool {
-	return self.optimize != nil && !self.optimize.automaticOff.Load()
+	return self.optimize != nil && !self.optimize.isAutomaticOff()
 }
 
 // Whether the destination is one the person chose by provider or device, whose

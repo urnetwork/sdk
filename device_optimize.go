@@ -97,6 +97,9 @@ const (
 	optimizeFastBytesPerSecond = 10 * 1000 * 1000 / 8
 )
 
+// The fewest exits there is a choice between.
+const optimizeMinProviderCount = 2
+
 // The data of the automatic run: at most this much in one run, its second tries
 // and replacements included, and in one day, headers counted; and what it asks
 // of one exit. A run has 18 such downloads, enough for a full window of 12 and
@@ -108,7 +111,7 @@ const (
 )
 
 type optimizeSettings struct {
-	// The fewest exits there is a choice between.
+	// optimizeMinProviderCount
 	MinProviderCount int
 	// A window that never reads full is taken as it stands once it has held
 	// MinProviderCount exits this long. 20 s: past it the window waits for
@@ -189,7 +192,7 @@ func defaultOptimizeSettings() *optimizeSettings {
 	tapDownloadSettings.Meter = defaultSpeedMeterSettings()
 	tapDownloadSettings.Meter.EndsEarly = false
 	return &optimizeSettings{
-		MinProviderCount:          2,
+		MinProviderCount:          optimizeMinProviderCount,
 		FillTimeout:               20 * time.Second,
 		QuietByteCount:            32 * 1024,
 		QuietDuration:             1 * time.Second,
