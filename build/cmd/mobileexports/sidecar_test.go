@@ -162,6 +162,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarSessionsViewController",
 	"SidecarSettingsToConfirmViewController",
 	"SidecarShellViewController",
+	"SidecarOldVersionsViewController",
 	"SidecarSkillGetViewController",
 	"SidecarSkillImportViewController",
 	"SidecarSkillsViewController",

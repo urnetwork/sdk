@@ -115,6 +115,8 @@ func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
 
+func (self pageControllerListener) OldVersionsChanged() { self() }
+
 func (self pageControllerListener) OnFileEditorChanged() { self() }
 
 func (self pageControllerListener) OtherDevicesViewChanged() { self() }
@@ -3257,6 +3259,64 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.SearchPeople(args.text("query"))
 					case "setPrivate":
 						controller.SetPrivate(args.bool("private"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"oldVersions": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"canDelete":    {{"check_key", pageControllerArgText}, {"typed_name", pageControllerArgText}, {"typed_word", pageControllerArgText}},
+			"choose":       {{"chosen_path", pageControllerArgText}, {"is_folder", pageControllerArgBool}},
+			"clearChoice":  nil,
+			"clearDone":    nil,
+			"closePlace":   nil,
+			"delete":       {{"check_key", pageControllerArgText}, {"typed_name", pageControllerArgText}, {"typed_word", pageControllerArgText}},
+			"openFolder":   {{"folder", pageControllerArgText}},
+			"openPlace":    {{"key", pageControllerArgText}},
+			"refresh":      nil,
+			"setWhen":      {{"when_id", pageControllerArgText}},
+			"showMore":     nil,
+			"stopDeletion": {{"key", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenOldVersionsViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "canDelete":
+						return controller.CanDelete(args.text("check_key"), args.text("typed_name"), args.text("typed_word")), nil
+					case "choose":
+						controller.Choose(args.text("chosen_path"), args.bool("is_folder"))
+					case "clearChoice":
+						controller.ClearChoice()
+					case "clearDone":
+						controller.ClearDone()
+					case "closePlace":
+						controller.ClosePlace()
+					case "delete":
+						controller.Delete(args.text("check_key"), args.text("typed_name"), args.text("typed_word"))
+					case "openFolder":
+						controller.OpenFolder(args.text("folder"))
+					case "openPlace":
+						controller.OpenPlace(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "setWhen":
+						controller.SetWhen(args.text("when_id"))
+					case "showMore":
+						controller.ShowMore()
+					case "stopDeletion":
+						controller.StopDeletion(args.text("key"))
 					}
 					return nil, nil
 				},
