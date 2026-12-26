@@ -36,6 +36,8 @@ created by github.com/urnetwork/connect.(*Client).run in goroutine 1
 goroutine 1 [chan receive, 5 minutes]:
 main.main()
 	C:/Users/jane/main.go:12 +0x1d
+/home/jane/transfer.go(0x7f)
+	/home/jane/transfer.go:7 +0x1d
 `
 
 const crashFilesTestGoFault = `fatal error: unexpected signal during runtime execution

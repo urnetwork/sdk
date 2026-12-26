@@ -273,11 +273,12 @@ func isCrashReportFunctionByte(c byte) bool {
 	return isAsciiLetterOrDigit(c) || strings.IndexByte("._-/$*()[]<>,", c) != -1
 }
 
-// A frame of a named function, nil when the name is not one. location is the
-// source file and line, `file:line`, with or without a path.
+// A frame of a named function, nil when the name is not one, as a path of the
+// person's machine: a name has "/" only between the parts of a Go package.
+// location is the source file and line, `file:line`, with or without a path.
 func (self *crashReportSettings) functionFrame(function string, location string) *crashReportFrame {
 	function = crashReportToken(function, self.FunctionNameMaxLength, isCrashReportFunctionByte)
-	if function == "" {
+	if function == "" || strings.HasPrefix(function, "/") {
 		return nil
 	}
 	frame := &crashReportFrame{Function: function}
