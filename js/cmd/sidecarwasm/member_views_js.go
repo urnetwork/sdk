@@ -400,7 +400,16 @@ func pageMessages(ctx context.Context, mail pageViewMail, args map[string]string
 				"snippet": message.Snippet, "seen": message.Seen, "time": message.TimeMillis, "category": message.CategoryLabel})
 		}
 	}
-	return map[string]any{"messages": rows, "cursor": page.NextCursor, "unreadable": page.Unreadable}, nil
+	// what has arrived and is not let in yet, on the first page alone: it opens nothing, so its row says no text
+	waiting := []map[string]any{}
+	for _, message := range page.Waiting {
+		if message != nil {
+			waiting = append(waiting, map[string]any{"id": message.Id, "from": message.From, "subject": message.Subject,
+				"time": message.TimeMillis, "category": message.CategoryLabel})
+		}
+	}
+	return map[string]any{"messages": rows, "cursor": page.NextCursor, "unreadable": page.Unreadable,
+		"waiting": waiting, "waiting_more": page.WaitingMore}, nil
 }
 
 // Search the member's local index only. Do not open any message to fill a
