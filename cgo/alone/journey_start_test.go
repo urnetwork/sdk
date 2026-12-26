@@ -18,6 +18,7 @@ func TestJourneyStartOnPro(t *testing.T) {
 }
 
 func journeyStart(t *testing.T, app *App, plan Plan) {
+	t.Parallel()
 	app.SignUp()
 	if plan != Community {
 		app.Pay(plan)

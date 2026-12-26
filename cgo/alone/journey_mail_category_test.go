@@ -12,6 +12,7 @@ import (
 
 func TestJourneyMakesAMailCategory(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
