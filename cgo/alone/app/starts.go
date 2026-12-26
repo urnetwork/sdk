@@ -1,0 +1,321 @@
+//go:build sidecar_alone
+
+package main
+
+// starts.go -- how each app starts its Sidecar, line by line as the app's own code does it. The source beside a line is
+// that code's; a test compares the two (../starts_test.go). A line without one is not the app's and has to go.
+//
+// Not here, since only the platform has it: the app's screens, its tunnel process, the browser it opens for a sign-in at
+// another company, its cloud key, its Go app engine and its engine for local models.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sdk"
+)
+
+type start struct {
+	// the kind of SidecarAppHost, "" for an app that runs ur's daemon in its own process
+	hostClass   string
+	keepRunning bool
+	// the folder of the app's own that holds its Sidecar's state
+	stateDirectory string
+	// the app's client can't administer the account
+	adminRefused bool
+	// the app runs its device itself, and doesn't hold the tunnel's
+	localDevice bool
+	// the app asks the system for the person's unlock itself
+	personUnlock bool
+}
+
+var starts = map[string]*start{
+	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
+	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true},
+	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
+	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar"},
+	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
+		adminRefused: true, personUnlock: true},
+	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon
+	"windows": {adminRefused: true},
+	// linux app/src/SdkHost.cpp: OpenDaemon
+	"linux": {adminRefused: true},
+}
+
+// The Sidecar as the app holds it.
+type runningSidecar interface {
+	handle() any
+	sidecar() *sdk.Sidecar
+	snapshot() any
+	foreground(on bool)
+	close() error
+}
+
+// The app's process begins: its network space, and where its person is signed in, their device and Sidecar.
+func (self *app) open() error {
+	files := filepath.Join(self.config.Directory, "files")
+	if err := os.MkdirAll(files, 0o700); err != nil {
+		return err
+	}
+	manager := sdk.NewNetworkSpaceManager(files)
+	key := sdk.NewNetworkSpaceKey(self.config.HostName, "main")
+	space := manager.UpdateNetworkSpaceValues(key, &sdk.NetworkSpaceValues{ApiUrl: self.config.ApiUrl, PlatformUrl: self.config.PlatformUrl})
+	if space == nil {
+		return errors.New("no network space")
+	}
+	manager.SetActiveNetworkSpace(space)
+	self.stateLock.Lock()
+	self.space = space
+	self.stateLock.Unlock()
+	local := space.GetAsyncLocalState().GetLocalState()
+	if local.GetByJwt() == "" || local.GetByClientJwt() == "" {
+		return nil
+	}
+	space.GetApi().SetByJwt(local.GetByJwt())
+	return self.signedIn()
+}
+
+type signUpArgs struct {
+	Name        string `json:"name"`
+	NetworkName string `json:"network_name"`
+	Address     string `json:"address"`
+	Password    string `json:"password"`
+}
+
+// The sign-up screen's Continue: a new account, whose code is on its way to the address.
+func (self *app) signUp(args []json.RawMessage) (any, error) {
+	form, err := argument[signUpArgs](args)
+	if err != nil {
+		return nil, err
+	}
+	result, err := awaitApi(func(callback connect.ApiCallback[*sdk.NetworkCreateResult]) {
+		self.space.GetApi().NetworkCreate(&sdk.NetworkCreateArgs{UserName: form.Name, NetworkName: form.NetworkName, UserAuth: form.Address,
+			Password: form.Password, Terms: true, VerifyOtpNumeric: true}, callback)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if result.Error != nil {
+		return nil, errors.New(result.Error.Message)
+	}
+	if result.VerificationRequired == nil || result.Network == nil || result.Network.NetworkId == nil {
+		return nil, errors.New("the new account asks for no code")
+	}
+	return result.Network.NetworkId, nil
+}
+
+type verifyArgs struct {
+	Address string `json:"address"`
+	Code    string `json:"code"`
+}
+
+// The code's screen: the person is signed in, and their device and Sidecar open.
+func (self *app) verify(args []json.RawMessage) error {
+	form, err := argument[verifyArgs](args)
+	if err != nil {
+		return err
+	}
+	api, local := self.space.GetApi(), self.space.GetAsyncLocalState().GetLocalState()
+	verified, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthVerifyResult]) {
+		api.AuthVerify(&sdk.AuthVerifyArgs{UserAuth: form.Address, VerifyCode: form.Code}, callback)
+	})
+	if err != nil {
+		return err
+	}
+	if verified.Error != nil {
+		return errors.New(verified.Error.Message)
+	}
+	if verified.Network == nil || verified.Network.ByJwt == "" {
+		return errors.New("the code signs nobody in")
+	}
+	api.SetByJwt(verified.Network.ByJwt)
+	if err := local.SetByJwt(verified.Network.ByJwt); err != nil {
+		return err
+	}
+	client, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthNetworkClientResult]) {
+		api.AuthNetworkClient(&sdk.AuthNetworkClientArgs{DeviceDescription: "a person's " + self.config.App, DeviceSpec: self.config.App,
+			AdminRefused: self.start.adminRefused}, callback)
+	})
+	if err != nil {
+		return err
+	}
+	if client.Error != nil {
+		return errors.New(client.Error.Message)
+	}
+	if client.ByClientJwt == "" || self.start.adminRefused && !client.AdminRefused {
+		return errors.New("the account gave the app no client it takes")
+	}
+	if err := local.SetByClientJwt(client.ByClientJwt); err != nil {
+		return err
+	}
+	return self.signedIn()
+}
+
+// What an app keeps free for its device: DeviceManager.kt, DEVICE_MEMORY_TARGET_BYTE_COUNT of the default profile.
+const androidDeviceMemoryByteCount = 32 * 1024 * 1024
+
+func (self *app) signedIn() error {
+	api, local := self.space.GetApi(), self.space.GetAsyncLocalState().GetLocalState()
+	var device sdk.Device
+	var err error
+	if self.start.localDevice {
+		device, err = sdk.NewDeviceLocalWithMemoryTarget(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
+			"alone", local.GetInstanceId(), false, nil, androidDeviceMemoryByteCount)
+	} else {
+		device, err = sdk.NewDeviceRemoteWithDefaults(self.space, local.GetByClientJwt(), local.GetInstanceId())
+	}
+	if err != nil {
+		return fmt.Errorf("the device: %w", err)
+	}
+
+	// the shell as a build of ours for our own people has it: the area is open without the server's word
+	shell := api.OpenSidecarShellViewController()
+	shell.SetBuild(true, false)
+	shell.SetDeveloperShell(true)
+	shell.SetForeground(true)
+	shell.Start()
+
+	var running runningSidecar
+	if self.start.hostClass != "" {
+		running, err = self.openHost(shell, device)
+	} else {
+		running, err = openDaemon(api, local, shell)
+	}
+	if err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.device, self.shell, self.running = device, shell, running
+	return nil
+}
+
+// A phone's Sidecar, or the Mac's: in the app's own process.
+type hostSidecar struct {
+	host *sdk.SidecarAppHost
+}
+
+func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Device) (runningSidecar, error) {
+	keys, err := newKeyStore(filepath.Join(self.config.Directory, "keys"))
+	if err != nil {
+		return nil, err
+	}
+	presence, err := newPresenceKeys(filepath.Join(self.config.Directory, "chip"), self.ask)
+	if err != nil {
+		return nil, err
+	}
+	settings := sdk.DefaultSidecarAppHostSettings()
+	settings.StateRoot = filepath.Join(self.config.Directory, self.start.stateDirectory)
+	settings.HostClass = self.start.hostClass
+	settings.KeepRunning = self.start.keepRunning
+	if err := os.MkdirAll(settings.StateRoot, 0o700); err != nil {
+		return nil, err
+	}
+	host := sdk.NewSidecarAppHost(settings, keys, sdk.NewSidecarPresenceKeySigners(presence))
+	host.SetLocale("en")
+	if self.start.personUnlock {
+		host.SetPersonUnlock(presence)
+	}
+	host.SetShell(shell)
+	host.SetDevice(device)
+	host.SetUserUnlocked(true)
+	host.SetForeground(true)
+	return &hostSidecar{host: host}, nil
+}
+
+func (self *hostSidecar) handle() any { return self.host }
+
+func (self *hostSidecar) sidecar() *sdk.Sidecar {
+	return self.host.GetSidecar(self.host.GetSnapshot().SessionId)
+}
+
+func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
+
+func (self *hostSidecar) foreground(on bool) { self.host.SetForeground(on) }
+
+func (self *hostSidecar) close() error {
+	closed := make(resultCallback, 1)
+	self.host.CloseWithCallback(closed)
+	select {
+	case <-closed:
+		return nil
+	case <-time.After(30 * time.Second):
+		return errors.New("the app's Sidecar has not closed")
+	}
+}
+
+// Windows' and Linux's: ur's daemon in the app's own process (in_app.go), or the person's own ur where one runs.
+type daemonSidecar struct {
+	daemon *sdk.SidecarDaemon
+	shell  *sdk.SidecarShellViewController
+	events sdk.Sub
+}
+
+func openDaemon(api *sdk.Api, local *sdk.LocalState, shell *sdk.SidecarShellViewController) (runningSidecar, error) {
+	settings := sdk.DefaultSidecarDaemonSettings()
+	settings.InApp = true
+	running := &daemonSidecar{daemon: api.OpenSidecarDaemon(local, nil, settings), shell: shell}
+	running.events = running.daemon.AddListener(running)
+	running.OnSidecarDaemonChanged()
+	return running, nil
+}
+
+func (self *daemonSidecar) OnSidecarDaemonChanged() {
+	go func() { self.shell.AttachSidecar(self.daemon.GetSidecar()) }()
+}
+
+func (self *daemonSidecar) handle() any { return self.daemon }
+
+func (self *daemonSidecar) sidecar() *sdk.Sidecar { return self.daemon.GetSidecar() }
+
+func (self *daemonSidecar) snapshot() any { return self.daemon.GetSnapshot() }
+
+func (self *daemonSidecar) foreground(on bool) {}
+
+func (self *daemonSidecar) close() error {
+	self.events.Close()
+	self.daemon.Close()
+	if !sdk.CloseSidecarInApp(sdk.SidecarInAppCloseMillis) {
+		return errors.New("the app's daemon has not ended")
+	}
+	return nil
+}
+
+func (self *app) standing() any {
+	self.stateLock.Lock()
+	running := self.running
+	self.stateLock.Unlock()
+	if running == nil {
+		return nil
+	}
+	return running.snapshot()
+}
+
+func (self *app) foreground(on bool) {
+	self.stateLock.Lock()
+	shell, running := self.shell, self.running
+	self.stateLock.Unlock()
+	if running != nil {
+		shell.SetForeground(on)
+		running.foreground(on)
+	}
+}
+
+// The person quits the app.
+func (self *app) quit() error {
+	self.stateLock.Lock()
+	running, shell, device := self.running, self.shell, self.device
+	self.stateLock.Unlock()
+	if running == nil {
+		return nil
+	}
+	err := running.close()
+	shell.Close()
+	device.Close()
+	return err
+}
