@@ -52,7 +52,7 @@ func testingMemoryPassWith(t *testing.T, memory func(speedNet *testingSpeedNet) 
 		gate: &speedStepGate{
 			memory:              func() speedStepMemory { return memory(speedNet) },
 			lowDownloadSettings: settings.AutomaticDownloadSettings,
-			lowPingSettings:     settings.LowPingSettings,
+			lowPingSettings:     settings.StepGateSettings.LowPingSettings,
 			pollInterval:        settings.PollInterval,
 			limitTime:           time.Now().Add(time.Minute),
 			endTime:             time.Now().Add(73 * time.Second),
@@ -221,4 +221,187 @@ func testingCount(values []string, value string) int {
 		}
 	}
 	return count
+}
+
+// The Advanced editor's own test, "Test connected providers", over a phone's
+// window of two. Must run in a bubble.
+type testingAdvancedTest struct {
+	window *testingOptimizeWindow
+	runId  int64
+}
+
+func (self *testingAdvancedTest) start(t *testing.T) {
+	t.Helper()
+	self.runId += 1
+	if runId := self.window.device.TestConnectedProvidersRun(self.runId); runId != self.runId {
+		t.Fatalf("the test runs as %d", runId)
+	}
+}
+
+func (self *testingAdvancedTest) runs() bool {
+	return self.window.device.speedCheck.runningPass() != nil
+}
+
+// Waits for the test's end and returns how long that took.
+func (self *testingAdvancedTest) end(t *testing.T) time.Duration {
+	t.Helper()
+	startTime := time.Now()
+	for self.runs() {
+		if 3*time.Minute < time.Since(startTime) {
+			t.Fatal("the test does not end")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return time.Since(startTime)
+}
+
+// The exits of the window in use as the editor reads them, each of this test.
+func (self *testingAdvancedTest) exits(t *testing.T) []*Exit {
+	t.Helper()
+	exits := []*Exit{}
+	for _, exit := range self.window.device.GetExits().getAll() {
+		if exit.WindowType != WindowTypeQuality || exit.Done {
+			continue
+		}
+		if exit.TestRunId != self.runId {
+			t.Fatalf("an exit of run %d", exit.TestRunId)
+		}
+		exits = append(exits, exit)
+	}
+	if len(exits) != 2 {
+		t.Fatalf("%d exits", len(exits))
+	}
+	return exits
+}
+
+const testingMib = int64(1024 * 1024)
+
+// With the brake engaged the Advanced editor's test takes the small steps of
+// Optimize's tap: small downloads, whose speeds say no more than that an exit is
+// fast. Once the brake has released it is the whole test again.
+func TestAdvancedTestTakesSmallStepsWhileMemoryIsLow(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window, _, set := newTestingPhoneWindow(t, network)
+		test := &testingAdvancedTest{window: window}
+		set(44 * testingMib)
+		test.start(t)
+		test.end(t)
+		if asked := window.speedNet.asked(); !slices.Equal(asked, []int64{optimizeAutomaticExitByteCount, optimizeAutomaticExitByteCount}) {
+			t.Fatalf("asked for %v", asked)
+		}
+		for _, exit := range test.exits(t) {
+			slow := exit.ProviderClientId.toConnectId() == window.slow
+			if exit.TestState != ProviderSpeedStateDone || slow != (exit.TestSpeedBytesPerSecond < optimizeFastBytesPerSecond/2) ||
+				!slow && exit.TestSpeedBytesPerSecond != optimizeFastBytesPerSecond || slow == exit.TestSpeedAtLeast {
+				t.Fatalf("slow %t: %s at %d", slow, exit.TestState, exit.TestSpeedBytesPerSecond)
+			}
+		}
+
+		set(30 * testingMib)
+		for range 60 {
+			if !window.device.speedStepMemory().low {
+				break
+			}
+			// the brake holds a while before it releases
+			time.Sleep(time.Second)
+		}
+		test.start(t)
+		test.end(t)
+		whole := defaultSpeedDownloadSettings().ByteCount
+		if asked := window.speedNet.asked(); !slices.Equal(asked[2:], []int64{whole, whole}) {
+			t.Fatalf("with memory, asked for %v", asked)
+		}
+		for _, exit := range test.exits(t) {
+			if slow := exit.ProviderClientId.toConnectId() == window.slow; slow == (optimizeFastBytesPerSecond < exit.TestSpeedBytesPerSecond) || exit.TestSpeedAtLeast {
+				t.Fatalf("with memory, slow %t at %d, at least %t", slow, exit.TestSpeedBytesPerSecond, exit.TestSpeedAtLeast)
+			}
+		}
+	})
+}
+
+// At the mark nothing of the Advanced editor's test starts, and it goes on once
+// memory has fallen. Without memory it ends in time, and a provider it did not
+// get to waits again: no answer would name it as one to remove.
+func TestAdvancedTestWaitsForMemory(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window, footprint, set := newTestingPhoneWindow(t, network)
+		test := &testingAdvancedTest{window: window}
+		test.start(t)
+		time.Sleep(30 * time.Second)
+		if !test.runs() || len(window.speedNet.asked()) != 0 {
+			t.Fatalf("at the mark: runs %t, asked for %v", test.runs(), window.speedNet.asked())
+		}
+		set(44 * testingMib)
+		test.end(t)
+		for _, exit := range test.exits(t) {
+			if exit.TestState != ProviderSpeedStateDone || exit.TestSpeedBytesPerSecond == 0 {
+				t.Fatalf("%s at %d", exit.TestState, exit.TestSpeedBytesPerSecond)
+			}
+		}
+
+		set(47 * testingMib)
+		askedCount := len(window.speedNet.asked())
+		test.start(t)
+		if duration := test.end(t); duration < 100*time.Second || 120*time.Second <= duration {
+			t.Fatalf("without memory it took %v", duration)
+		}
+		if asked := window.speedNet.asked(); len(asked) != askedCount {
+			t.Fatalf("without memory, asked for %v", asked[askedCount:])
+		}
+		for _, exit := range test.exits(t) {
+			if exit.TestState != ProviderSpeedStateWaiting || exit.TestSampleCount != 0 {
+				t.Fatalf("without memory %s, %d pings", exit.TestState, exit.TestSampleCount)
+			}
+		}
+
+		// the first download takes the memory of the second
+		set(44 * testingMib)
+		more := func() int64 {
+			if askedCount < len(window.speedNet.asked()) {
+				return 3 * testingMib
+			}
+			return 0
+		}
+		footprint.more.Store(&more)
+		test.start(t)
+		test.end(t)
+		if asked := window.speedNet.asked(); len(asked) != askedCount+1 {
+			t.Fatalf("with memory for one, asked for %v", asked[askedCount:])
+		}
+		states := map[string]int{}
+		for _, exit := range test.exits(t) {
+			states[exit.TestState] += 1
+			if exit.TestSampleCount == 0 || (exit.TestState == ProviderSpeedStateDone) != (0 < exit.TestSpeedBytesPerSecond) {
+				t.Fatalf("with memory for one, %s with %d pings at %d", exit.TestState, exit.TestSampleCount, exit.TestSpeedBytesPerSecond)
+			}
+		}
+		if states[ProviderSpeedStateDone] != 1 || states[ProviderSpeedStateWaiting] != 1 {
+			t.Fatalf("with memory for one, %v", states)
+		}
+	})
+}
+
+// Pinged one after the other, exits that do not answer can take longer than the
+// test has. One that got no time of its own waits again; only the one that was
+// asked and did not answer says so.
+func TestAdvancedTestBlamesNoExitItDidNotReach(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window, _, set := newTestingPhoneWindow(t, network)
+		test := &testingAdvancedTest{window: window}
+		set(44 * testingMib)
+		// 15 s for pings: 9 for the first exit, 6 of 9 for the second
+		window.device.speedCheck.settings.PassTimeout = 17 * time.Second
+		for _, providerClientId := range window.providerIds {
+			network.killProvider(providerClientId)
+		}
+		test.start(t)
+		test.end(t)
+		states := map[string]int{}
+		for _, exit := range test.exits(t) {
+			states[exit.TestState] += 1
+		}
+		if states[ProviderSpeedStateNoAnswer] != 1 || states[ProviderSpeedStateWaiting] != 1 {
+			t.Fatalf("the exits read %v", states)
+		}
+	})
 }

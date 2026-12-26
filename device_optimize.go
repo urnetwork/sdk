@@ -164,15 +164,9 @@ type optimizeSettings struct {
 	// The longest a run takes.
 	AutomaticTimeout time.Duration
 	TapTimeout       time.Duration
-	// The pings of a tap's run while memory is low
+	// The steps of a tap's run while memory is low
 	// (device_local_speed_memory.go).
-	LowPingSettings *connect.ExitMeasureSettings
-	// While memory is low, a tap's run starts no step this long before its end,
-	// so that the last one is over in time and the run ends with what it
-	// measured. A second try takes at most 12 s, 6 to connect and 6 to read.
-	LastStepTimeout time.Duration
-	// Its last round of pings is given up this long before its end.
-	EndMargin time.Duration
+	StepGateSettings *speedStepGateSettings
 	// How long the result shows.
 	DoneDuration time.Duration
 	// How often a run is looked at.
@@ -184,11 +178,6 @@ func defaultOptimizeSettings() *optimizeSettings {
 	// a few new exits beside one known to be fast: each stands for itself
 	shortProofSettings.MaxFailedFraction = 0
 	shortProofSettings.SlowLinkExitCount = 0
-	automaticDownloadSettings := defaultSpeedDownloadSettings()
-	automaticDownloadSettings.ByteCount = optimizeAutomaticExitByteCount
-	automaticDownloadSettings.ReadDuration = 1500 * time.Millisecond
-	automaticDownloadSettings.Timeout = 6 * time.Second
-	automaticDownloadSettings.Meter = defaultSpeedMeterSettings()
 	// the Advanced editor's download, that also tells of a pause
 	tapDownloadSettings := defaultSpeedDownloadSettings()
 	tapDownloadSettings.Meter = defaultSpeedMeterSettings()
@@ -210,7 +199,7 @@ func defaultOptimizeSettings() *optimizeSettings {
 		RunByteCount:              optimizeAutomaticRunByteCount,
 		DayByteCount:              optimizeAutomaticDayByteCount,
 		TestedAge:                 1 * time.Hour,
-		AutomaticDownloadSettings: automaticDownloadSettings,
+		AutomaticDownloadSettings: defaultSmallSpeedDownloadSettings(),
 		TapDownloadSettings:       tapDownloadSettings,
 		ProofSettings:             defaultSpeedProofSettings(),
 		ShortProofSettings:        shortProofSettings,
@@ -218,15 +207,9 @@ func defaultOptimizeSettings() *optimizeSettings {
 		ReplaceTimeout:            15 * time.Second,
 		AutomaticTimeout:          60 * time.Second,
 		TapTimeout:                120 * time.Second,
-		LowPingSettings: &connect.ExitMeasureSettings{
-			SampleCount:   3,
-			SampleTimeout: 3 * time.Second,
-			Concurrency:   1,
-		},
-		LastStepTimeout: 15 * time.Second,
-		EndMargin:       2 * time.Second,
-		DoneDuration:    6 * time.Second,
-		PollInterval:    250 * time.Millisecond,
+		StepGateSettings:          defaultSpeedStepGateSettings(),
+		DoneDuration:              6 * time.Second,
+		PollInterval:              250 * time.Millisecond,
 	}
 }
 
@@ -828,20 +811,14 @@ func (self *optimizeCore) startPass(providerClientIds []connect.Id, proof *speed
 		options.downloadSettings = &downloadSettings
 	} else {
 		options.downloadSettings = self.settings.TapDownloadSettings
-		options.gate = &speedStepGate{
-			lowDownloadSettings: self.settings.AutomaticDownloadSettings,
-			lowPingSettings:     self.settings.LowPingSettings,
-			pollInterval:        self.settings.PollInterval,
-			limitTime:           self.lastStepTime(),
-			endTime:             self.run.startTime.Add(self.settings.TapTimeout - self.settings.EndMargin),
-		}
+		options.gate = newSpeedStepGate(self.settings.StepGateSettings, self.run.startTime, self.settings.TapTimeout)
 	}
 	return self.actions.startPass(options)
 }
 
 // When a run that is short of memory starts its last step.
 func (self *optimizeCore) lastStepTime() time.Time {
-	return self.run.startTime.Add(self.settings.TapTimeout - self.settings.LastStepTimeout)
+	return self.run.startTime.Add(self.settings.TapTimeout - self.settings.StepGateSettings.LastStepTimeout)
 }
 
 // Whether the run has to end: its time is over, or the memory for one that

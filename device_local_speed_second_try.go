@@ -147,14 +147,8 @@ func speedProofExits(
 	best := 0.0
 	deliveredCount := 0
 	inconclusive := ""
-	speedDownloadExitsWhile(ctx, measurements, path.pin, path.dial, pass.downloadSettings, path.now, log, pass,
-		func() (*speedDownloadSettings, bool) {
-			low, ok := pass.gate.wait(ctx)
-			if low {
-				return pass.gate.lowDownloadSettings, ok
-			}
-			return pass.downloadSettings, ok
-		},
+	speedDownloadExits(ctx, measurements, path.pin, path.dial, pass.downloadSettings, path.now, log, pass,
+		func() (*speedDownloadSettings, bool) { return pass.nextDownload(ctx) },
 		func(bytesPerSecond float64, measured bool) bool {
 			if measured {
 				deliveredCount += 1
@@ -426,6 +420,7 @@ func speedSecondTryExit(
 	}
 	if low {
 		settings = pass.gate.lowDownloadSettings.forExit(suspect)
+		pass.readsAtMost(settings)
 	}
 	downloadCtx, start := pass.secondDownloadStarting(ctx, providerClientId)
 	if !start {

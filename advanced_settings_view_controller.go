@@ -110,9 +110,11 @@ type AdvancedSpeedRow struct {
 	// its latency in whole milliseconds, once measured
 	HasLatency    bool
 	LatencyMillis int
-	// its speed in whole megabits a second, once measured
-	HasSpeed  bool
-	SpeedMbps int
+	// its speed in whole megabits a second, once measured; with SpeedAtLeast
+	// the apps say "or more" after it: the test read no further
+	HasSpeed     bool
+	SpeedMbps    int
+	SpeedAtLeast bool
 	// slow compared with the rest, once a test is done: RemoveSlowProviders
 	// removes it
 	Slow bool
@@ -844,6 +846,7 @@ func (self *AdvancedSettingsViewController) readSpeed() *advancedSpeedState {
 			State:             result.State,
 			HasLatency:        result.HasLatency,
 			HasSpeed:          result.HasSpeed,
+			SpeedAtLeast:      result.SpeedAtLeast,
 			Slow:              result.Slow,
 			Legacy:            result.Legacy,
 			Removable:         connected,

@@ -583,15 +583,17 @@ func TestAdvancedSettingsSpeedRowsDrawEachState(t *testing.T) {
 		t.Fatalf("the joiner: %+v", row)
 	}
 
+	measured := testingProgressExit(a, 200, ProviderSpeedStateDone, 41.6, 3_000_000)
+	measured.TestSpeedAtLeast = true
 	device.setSteps([][]*Exit{{
-		testingProgressExit(a, 200, ProviderSpeedStateDone, 41.6, 3_000_000),
+		measured,
 		testingProgressExit(b, 200, ProviderSpeedStateNoAnswer, 0, 0),
 	}})
 	snapshot = panel.listener.until(t, "the end of the test", func(snapshot *AdvancedSettingsSnapshot) bool {
 		return !snapshot.SpeedRunning && snapshot.SpeedTested
 	})
 	if row := testingAdvancedRow(snapshot, a); row.Indicator != ProviderSpeedIndicatorNone || row.Tone != ProviderSpeedToneNormal ||
-		!row.HasLatency || row.LatencyMillis != 42 || !row.HasSpeed || row.SpeedMbps != 24 || row.Place != "Somewhere" {
+		!row.HasLatency || row.LatencyMillis != 42 || !row.HasSpeed || row.SpeedMbps != 24 || !row.SpeedAtLeast || row.Place != "Somewhere" {
 		t.Fatalf("a done: %+v", row)
 	}
 	if row := testingAdvancedRow(snapshot, b); row.Indicator != ProviderSpeedIndicatorNone || row.Tone != ProviderSpeedToneWarning || !row.Slow {

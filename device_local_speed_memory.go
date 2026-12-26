@@ -3,9 +3,10 @@ package sdk
 // device_local_speed_memory.go -- the steps of a speed check pass beside a
 // memory limit. The system ends the iOS packet tunnel, and the person's
 // connection with it, when its footprint comes near 50 MiB (memory_brake.go).
-// That is worse than a run of Optimize without a result, so while the memory
-// brake is engaged a run that the person asked for goes on in the smallest
-// steps the test can work with, and an automatic one ends:
+// That is worse than a test without a result, so while the memory brake is
+// engaged a test that the person asked for, Optimize's or the Advanced
+// editor's, goes on in the smallest steps it can work with, and an automatic
+// run of Optimize ends:
 //
 //   - Nothing of it runs beside another part of it: one exit is pinged at a
 //     time, and the second tries (device_local_speed_second_try.go) follow one
@@ -18,6 +19,8 @@ package sdk
 //   - A round of pings can take longer than the run has left: one exit after
 //     the other, 9 s for each that does not answer. It is given up at endTime
 //     and says nothing.
+//   - In the Advanced editor a provider that the pass had no memory for waits
+//     again, as after a stop. It did not fail.
 
 import (
 	"context"
@@ -40,6 +43,47 @@ type speedStepMemory struct {
 	full bool
 	// for the log
 	footprintByteCount ByteCount
+}
+
+type speedStepGateSettings struct {
+	// the download and the pings of a small step
+	LowDownloadSettings *speedDownloadSettings
+	LowPingSettings     *connect.ExitMeasureSettings
+	// How often a step that waits reads the memory.
+	PollInterval time.Duration
+	// While memory is low, no step starts this long before the end of the test,
+	// so that the last one is over in time and the test ends with what it
+	// measured. A second try takes at most 12 s, 6 to connect and 6 to read.
+	LastStepTimeout time.Duration
+	// The last round of pings is given up this long before that end.
+	EndMargin time.Duration
+}
+
+func defaultSpeedStepGateSettings() *speedStepGateSettings {
+	return &speedStepGateSettings{
+		LowDownloadSettings: defaultSmallSpeedDownloadSettings(),
+		LowPingSettings: &connect.ExitMeasureSettings{
+			SampleCount:   3,
+			SampleTimeout: 3 * time.Second,
+			Concurrency:   1,
+		},
+		PollInterval:    250 * time.Millisecond,
+		LastStepTimeout: 15 * time.Second,
+		EndMargin:       2 * time.Second,
+	}
+}
+
+// The gate of a test that started at startTime and is over after timeout,
+// positive. The device gives it the memory to read
+// (DeviceLocal.armSpeedStepGate).
+func newSpeedStepGate(settings *speedStepGateSettings, startTime time.Time, timeout time.Duration) *speedStepGate {
+	return &speedStepGate{
+		lowDownloadSettings: settings.LowDownloadSettings,
+		lowPingSettings:     settings.LowPingSettings,
+		pollInterval:        settings.PollInterval,
+		limitTime:           startTime.Add(timeout - settings.LastStepTimeout),
+		endTime:             startTime.Add(timeout - settings.EndMargin),
+	}
 }
 
 // Asked before each step of a pass. A nil gate, or one that reads no memory,
@@ -88,6 +132,20 @@ func (self *speedStepGate) wait(ctx context.Context) (low bool, ok bool) {
 		case <-time.After(self.pollInterval):
 		}
 	}
+}
+
+// The settings of the pass's next download, once memory allows it. ok is false
+// when none is to start any more.
+func (self *deviceSpeedCheckPass) nextDownload(ctx context.Context) (settings *speedDownloadSettings, ok bool) {
+	low, ok := self.gate.wait(ctx)
+	settings = self.downloadSettings
+	if low {
+		settings = self.gate.lowDownloadSettings
+	}
+	if ok {
+		self.readsAtMost(settings)
+	}
+	return settings, ok
 }
 
 // A round of pings, nil for one that was given up: the exits it did not reach

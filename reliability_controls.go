@@ -551,8 +551,10 @@ type Exit struct {
 	TestLatencyMillis float64
 	TestJitterMillis  float64
 	// The download through the exit in the same check, in bytes per second;
-	// 0 when it did not measure (device_local_speed_download.go).
+	// 0 when it did not measure (device_local_speed_download.go). With
+	// the field after it, it is at least that: the check read no further.
 	TestSpeedBytesPerSecond int64
+	TestSpeedAtLeast        bool
 	// The exit's provider in the latest check, which reports as it goes
 	// (device_local_speed_check.go): its state, a ProviderSpeedState* value, ""
 	// when no check covers it, and when the check started, in Unix

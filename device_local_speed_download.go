@@ -102,6 +102,17 @@ func defaultSpeedDownloadSettings() *speedDownloadSettings {
 	}
 }
 
+// The download of a run that nobody asked for, and of a small step
+// (device_local_speed_memory.go). It ends once it says enough.
+func defaultSmallSpeedDownloadSettings() *speedDownloadSettings {
+	settings := defaultSpeedDownloadSettings()
+	settings.ByteCount = optimizeAutomaticExitByteCount
+	settings.ReadDuration = 1500 * time.Millisecond
+	settings.Timeout = 6 * time.Second
+	settings.Meter = defaultSpeedMeterSettings()
+	return settings
+}
+
 // The synthetic speed address of the exit at index: 198.18.1.1 and on, one
 // per exit, inside the range the providers serve themselves. The probe source
 // (198.18.0.1) is outside it.

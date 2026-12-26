@@ -182,6 +182,9 @@ type ProviderSpeedResult struct {
 	// the test's download speed, in bytes per second, once measured
 	HasSpeed            bool
 	SpeedBytesPerSecond int64
+	// The speed is at least that: the test read no further, as one short of
+	// memory (device_local_speed_memory.go), and the apps say "or more".
+	SpeedAtLeast bool
 	// slow compared with the rest, once a test is done: RemoveSlowProviders
 	// removes it
 	Slow bool
@@ -1101,6 +1104,7 @@ func (self *ProviderSpeedCheckViewController) applyExitsWithLock(exits []*Exit, 
 		row.LatencyMillis = values.LatencyMillis
 		row.HasSpeed = values.HasSpeed
 		row.SpeedBytesPerSecond = values.SpeedBytesPerSecond
+		row.SpeedAtLeast = values.SpeedAtLeast
 		row.testedSpeed = values.testedSpeed
 		row.Legacy = values.Legacy
 		row.speedConnecting = values.speedConnecting
@@ -1175,6 +1179,7 @@ func (self *ProviderSpeedCheckViewController) StopTest() {
 			}
 			row.HasSpeed = false
 			row.SpeedBytesPerSecond = 0
+			row.SpeedAtLeast = false
 			row.testedSpeed = false
 			row.speedConnecting = false
 			row.SpeedProgress = 0
@@ -1292,6 +1297,7 @@ type providerSpeedRowSnapshot struct {
 	latencyMillis       float64
 	hasSpeed            bool
 	speedBytesPerSecond int64
+	speedAtLeast        bool
 	slow                bool
 	latencyProgress     float64
 	speedProgress       float64
@@ -1314,6 +1320,7 @@ func providerSpeedRowsSnapshot(rows []*ProviderSpeedResult) []providerSpeedRowSn
 			latencyMillis:       row.LatencyMillis,
 			hasSpeed:            row.HasSpeed,
 			speedBytesPerSecond: row.SpeedBytesPerSecond,
+			speedAtLeast:        row.SpeedAtLeast,
 			slow:                row.Slow,
 			latencyProgress:     row.LatencyProgress,
 			speedProgress:       row.SpeedProgress,
@@ -1338,6 +1345,7 @@ func addProviderSpeedExit(result *ProviderSpeedResult, exit *Exit, current bool,
 		if result.Legacy {
 			result.HasSpeed = false
 			result.SpeedBytesPerSecond = 0
+			result.SpeedAtLeast = false
 			result.testedSpeed = false
 		}
 	}()
@@ -1353,7 +1361,10 @@ func addProviderSpeedExit(result *ProviderSpeedResult, exit *Exit, current bool,
 		}
 		result.testedSpeed = true
 		result.HasSpeed = true
-		result.SpeedBytesPerSecond = max(result.SpeedBytesPerSecond, exit.TestSpeedBytesPerSecond)
+		if result.SpeedBytesPerSecond < exit.TestSpeedBytesPerSecond {
+			result.SpeedBytesPerSecond = exit.TestSpeedBytesPerSecond
+			result.SpeedAtLeast = exit.TestSpeedAtLeast
+		}
 	} else if goodputFallback && !result.testedSpeed && 0 < exit.GoodputBytesPerSecond {
 		result.HasSpeed = true
 		result.SpeedBytesPerSecond += exit.GoodputBytesPerSecond

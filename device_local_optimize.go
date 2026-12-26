@@ -462,10 +462,6 @@ func (self deviceOptimizeActions) allow() (release func(), allowed bool) {
 }
 
 func (self deviceOptimizeActions) startPass(options speedCheckPassOptions) bool {
-	if options.gate != nil && self.device.steadyMemoryBrake() {
-		options.gate.memory = self.device.speedStepMemory
-		options.gate.log = self.device.log
-	}
 	_, runId := self.device.startSpeedCheckPass(options, func() {})
 	return runId == options.runId
 }
@@ -585,7 +581,16 @@ func (self *DeviceLocal) steadyMemoryBrake() bool {
 	return self.memoryBrake != nil && self.memoryBrake.settings.enabled()
 }
 
-// What a step of a run asks (speedStepGate). Only with a steady brake.
+// Gives the gate of a pass the device's memory to read, on a device with a
+// steady brake.
+func (self *DeviceLocal) armSpeedStepGate(gate *speedStepGate) {
+	if gate != nil && self.steadyMemoryBrake() {
+		gate.memory = self.speedStepMemory
+		gate.log = self.log
+	}
+}
+
+// What a step of a pass asks (speedStepGate). Only with a steady brake.
 func (self *DeviceLocal) speedStepMemory() speedStepMemory {
 	state, _ := self.memoryBrake.snapshot()
 	footprintByteCount, _ := self.memoryBrake.footprint()

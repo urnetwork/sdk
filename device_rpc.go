@@ -10794,6 +10794,7 @@ type ExitRpc struct {
 	TestRunId           int64
 	TestSpeedConnecting bool
 	TestLegacy          bool
+	TestSpeedAtLeast    bool
 }
 
 func newExitRpc(exit *Exit) *ExitRpc {
@@ -10843,6 +10844,7 @@ func newExitRpc(exit *Exit) *ExitRpc {
 		TestRunId:                        exit.TestRunId,
 		TestSpeedConnecting:              exit.TestSpeedConnecting,
 		TestLegacy:                       exit.TestLegacy,
+		TestSpeedAtLeast:                 exit.TestSpeedAtLeast,
 	}
 	if exit.ClientId != nil {
 		exitRpc.ClientId = exit.ClientId.toConnectId()
@@ -10902,6 +10904,7 @@ func (self *ExitRpc) toExit() *Exit {
 		TestRunId:                        self.TestRunId,
 		TestSpeedConnecting:              self.TestSpeedConnecting,
 		TestLegacy:                       self.TestLegacy,
+		TestSpeedAtLeast:                 self.TestSpeedAtLeast,
 	}
 }
 
