@@ -20,6 +20,8 @@ type sidecarHarnessHeldLink struct {
 	// the harness's key, "device:" and the device's sidecar id
 	device   string
 	callerOf func() (*sidecarHarnessCaller, error)
+	// nil, or whether this device may ask for a link at all: before each is opened
+	admits func(ctx context.Context, caller *sidecarHarnessCaller) error
 	// taken by whoever opens the link
 	turn chan struct{}
 
@@ -68,6 +70,11 @@ func (self *sidecarHarnessHeldLink) link(ctx context.Context) (*sidecarHarnessCa
 	caller, err := self.callerOf()
 	if err != nil {
 		return nil, nil, err
+	}
+	if self.admits != nil {
+		if err := self.admits(ctx, caller); err != nil {
+			return caller, nil, err
+		}
 	}
 	life, stop := context.WithCancel(caller.ctx)
 	view = &sidecarManagedHarness{name: self.device, life: life, stop: stop, member: caller.member}
