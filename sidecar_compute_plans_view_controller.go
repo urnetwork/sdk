@@ -67,6 +67,9 @@ type sidecarComputePlansSettings struct {
 	// How long after a payment's answer was lost it can't be made again, however
 	// often it is checked. A store or a bank can take minutes to send a charge.
 	UnknownPaymentHold time.Duration
+	// Whether the service takes pay as you go's change from an app too, and not
+	// from ur.io's page alone (sidecarComputeBuild.paygo).
+	PaygoInApps bool
 }
 
 func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
@@ -100,6 +103,11 @@ type sidecarComputePlansSource interface {
 	request(ctx context.Context, action string) error
 	// Stripe's page where a subscription is ended.
 	managePage(ctx context.Context) (url string, err error)
+	paygo(ctx context.Context) (*sidecarComputePaygoMeter, error)
+	// The page to turn pay as you go on with limits, or with nil turns it off.
+	setPaygo(ctx context.Context, limits *sidecarComputePaygoLimits) (checkoutUrl string, err error)
+	// Pay as you go changed: the balance's page reads again.
+	paygoMoved()
 	notNow(ctx context.Context, action string) error
 	// What keeping the bytes costs, nil when it is too little to say. From
 	// memory.
@@ -280,6 +288,8 @@ type sidecarComputePlansState struct {
 
 	launch sidecarComputeLaunchState
 
+	paygo sidecarComputePaygoState
+
 	suggestion string
 	handoffs   []sidecarComputeHandoff
 }
@@ -348,6 +358,11 @@ type SidecarComputePlansViewController struct {
 	// from start to stop, while a payment may go on by itself
 	follows bool
 
+	paygo sidecarReader[sidecarComputePlansState, *sidecarComputePaygoMeter]
+	// the last pages that opened for it, to turn it on and any other
+	paygoHandoffId     int64
+	paygoPageHandoffId int64
+
 	proofs map[string]*sidecarComputeProof
 
 	enclaveAsks        sidecarViewAsks
@@ -398,10 +413,21 @@ func newSidecarComputePlansViewController(
 		member: source,
 		left: func(state *sidecarComputePlansState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
+			state.paygo = sidecarComputePaygoState{askId: state.paygo.askId + 1}
 		},
 		start: self.start,
 		stop:  self.stop,
 	})
+	self.paygo = sidecarReader[sidecarComputePlansState, *sidecarComputePaygoMeter]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarComputePlansState) *sidecarRead { return &state.paygo.read },
+		read:   source.paygo,
+		set: func(state *sidecarComputePlansState, meter *sidecarComputePaygoMeter) bool {
+			state.paygo.meter = meter
+			return false
+		},
+		done: self.paygoRead,
+	}
 	return self
 }
 
@@ -430,6 +456,9 @@ func (self *SidecarComputePlansViewController) start() {
 	self.waitAgain()
 	self.waitLaunchTiers()
 	state := self.current()
+	if state.paygo.open {
+		self.paygo.ask(false)
+	}
 	enclave := sidecarComputeRoleOf(state.sheet) != ""
 	switch {
 	case enclave:
@@ -490,6 +519,7 @@ func (self *SidecarComputePlansViewController) SetBuild(distribution string, bet
 	self.do(func() {
 		self.change(func(state *sidecarComputePlansState) {
 			state.build = sidecarComputeBuildOf(distribution, beta)
+			state.build.paygoInApps = self.settings.PaygoInApps
 		})
 	})
 }
@@ -539,7 +569,9 @@ func (self *SidecarComputePlansViewController) SetProRenewal(store string, renew
 }
 
 // Opens the page where a renewal is ended, by its market
-// (SidecarComputeProRenewal.Market). It ends nothing by itself.
+// (SidecarComputeProRenewal.Market). It ends nothing by itself. What a card pays
+// for is on the card company's page, and from a store's build on ur.io's
+// (SidecarComputeWebSubscriptionUrl).
 func (self *SidecarComputePlansViewController) ManageRenewal(market string) {
 	setState := func(manageState string) {
 		self.change(func(state *sidecarComputePlansState) {
@@ -557,6 +589,10 @@ func (self *SidecarComputePlansViewController) ManageRenewal(market string) {
 		case sidecarComputeMarketGoogle:
 			open(accountDeletionGooglePlaySubscriptionsUrl)
 		case sidecarComputeMarketStripe:
+			if !self.current().build.opensCardPage() {
+				open(SidecarComputeWebSubscriptionUrl)
+				return
+			}
 			if self.current().manageState == SidecarComputeActionSending {
 				return
 			}
@@ -880,6 +916,9 @@ func (self *sidecarComputePlansState) closeSheet() {
 func (self *SidecarComputePlansViewController) Refresh() {
 	self.do(func() {
 		state := self.current()
+		if state.paygo.open {
+			self.paygo.ask(true)
+		}
 		enclave := sidecarComputeRoleOf(state.sheet) != ""
 		if enclave {
 			self.readEnclaves(true)
@@ -894,6 +933,9 @@ func (self *SidecarComputePlansViewController) Refresh() {
 
 func (self *SidecarComputePlansViewController) changed() {
 	state := self.current()
+	if state.paygo.open {
+		self.paygo.ask(false)
+	}
 	if state.sheet == SidecarComputeSheetNone && !state.purchase.waits() {
 		// nothing shows it
 		return
@@ -2137,7 +2179,7 @@ func (self *SidecarComputePlansViewController) HandoffDone(handoffId int64, kind
 				self.storeRead(store, outcome)
 			}
 		case SidecarComputeHandoffOpenUrl:
-			if outcome != SidecarComputeOutcomeFailed {
+			if outcome != SidecarComputeOutcomeFailed || self.paygoNoBrowser(handoffId) {
 				return
 			}
 			if purchase.state != SidecarComputePurchaseBrowser {

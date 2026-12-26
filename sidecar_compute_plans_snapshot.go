@@ -120,6 +120,9 @@ type SidecarComputePlansSnapshot struct {
 	StorageRetentionNanoUsd int64 `json:"storage_retention_nano_usd"`
 	StorageMonthNanoUsd     int64 `json:"storage_month_nano_usd"`
 
+	// Pay as you go, which T7 opens over the balance with OpenPaygo. Never nil.
+	Paygo *SidecarComputePaygo `json:"paygo"`
+
 	// The first suggestion to show (SidecarComputeSuggestion*). The app keeps it.
 	Suggestion string `json:"suggestion"`
 
@@ -535,6 +538,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Enclaves:       NewSidecarComputeEnclaveRowList(),
 		Shapes:         NewStringList(),
 		Sellers:        NewSidecarComputeSellerRowList(),
+		Paygo:          self.paygoShown(),
 		Suggestion:     self.suggestion,
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),

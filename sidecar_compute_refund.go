@@ -15,7 +15,6 @@ package sdk
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 )
@@ -224,10 +223,7 @@ func sidecarComputeRefundError(err error) error {
 	case "role_required", "credential_refused":
 		return &sidecarComputeActError{id: SidecarComputeErrorMayNotRefund, refused: true}
 	}
-	// what the service refuses before it moves anything. Any other failure may
-	// have come after the balance was lowered, which it then makes good itself
-	refused := http.StatusBadRequest <= refusal.StatusCode && refusal.StatusCode < http.StatusInternalServerError && refusal.StatusCode != http.StatusRequestTimeout ||
-		refusal.StatusCode == http.StatusNotImplemented ||
-		refusal.StatusCode == http.StatusServiceUnavailable && refusal.Code == "unavailable"
-	return &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.Code), refused: refused, retryMillis: refusal.RetryAfterMs}
+	// another failure may have come after the balance was lowered, which the
+	// service then makes good itself
+	return &sidecarComputeActError{id: sidecarComputeErrorIdOf(refusal.Code), refused: refusal.changedNothing(), retryMillis: refusal.RetryAfterMs}
 }

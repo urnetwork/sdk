@@ -469,6 +469,8 @@ func sidecarComputeStripePage(ctx context.Context, api *Api) (string, error) {
 	switch {
 	case err != nil:
 		return "", err
+	case result != nil && result.Error != nil && result.Error.Code == SidecarComputeErrorNoCustomer:
+		return "", &sidecarComputeActError{id: SidecarComputeErrorNoCustomer, refused: true}
 	case result == nil || result.Error != nil:
 		return "", errors.New("no page of the subscriptions")
 	}

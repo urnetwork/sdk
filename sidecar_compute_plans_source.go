@@ -19,6 +19,9 @@ type sidecarComputePlansCoreSource struct {
 	*sidecarNetworkMember
 	compute *SidecarCompute
 	api     *Api
+	// what the person's own sign-in reads and changes, and no device is needed
+	// for: the credits and pay as you go. nil without an Api
+	added *sidecarComputePlansApiSource
 }
 
 func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansSource {
@@ -26,7 +29,11 @@ func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansS
 }
 
 func newSidecarComputePlansCoreSource(owner *Sidecar, api *Api) *sidecarComputePlansCoreSource {
-	return &sidecarComputePlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute(), api: api}
+	self := &sidecarComputePlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute(), api: api}
+	if api != nil {
+		self.added = newSidecarComputePlansApiSource(owner.ctx, api)
+	}
+	return self
 }
 
 func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarComputeCatalog, error) {
@@ -228,6 +235,24 @@ func (self *sidecarComputePlansCoreSource) request(ctx context.Context, action s
 
 func (self *sidecarComputePlansCoreSource) managePage(ctx context.Context) (string, error) {
 	return sidecarComputeStripePage(ctx, self.api)
+}
+
+func (self *sidecarComputePlansCoreSource) paygo(ctx context.Context) (*sidecarComputePaygoMeter, error) {
+	if self.added == nil {
+		return nil, errSidecarComputeNoDevice
+	}
+	return self.added.paygo(ctx)
+}
+
+func (self *sidecarComputePlansCoreSource) setPaygo(ctx context.Context, limits *sidecarComputePaygoLimits) (string, error) {
+	if self.added == nil {
+		return "", &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
+	}
+	return self.added.setPaygo(ctx, limits)
+}
+
+func (self *sidecarComputePlansCoreSource) paygoMoved() {
+	self.compute.beginChange()(true)
 }
 
 func (self *sidecarComputePlansCoreSource) notNow(ctx context.Context, action string) error {

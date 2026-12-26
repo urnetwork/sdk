@@ -376,6 +376,10 @@ type sidecarComputeBuild struct {
 	// a card checkout, a coin and a link to the web are allowed. A store build
 	// has none of them
 	direct bool
+	// it is ur.io's own page
+	page bool
+	// the service takes pay as you go's change from an app too
+	paygoInApps bool
 	// a store's test build, in which nothing can be bought
 	beta bool
 }
@@ -387,9 +391,10 @@ func sidecarComputeBuildOf(distribution string, beta bool) sidecarComputeBuild {
 	case ClientDistributionAppStore:
 		return sidecarComputeBuild{market: sidecarComputeMarketApple, beta: beta}
 	case ClientDistributionMacDirect, ClientDistributionAndroidDirect, ClientDistributionSolanaDapp, ClientDistributionEthosDapp,
-		ClientDistributionWindows, ClientDistributionLinux, ClientDistributionLinuxAppimage, ClientDistributionLinuxFlatpak,
-		ClientDistributionWeb:
+		ClientDistributionWindows, ClientDistributionLinux, ClientDistributionLinuxAppimage, ClientDistributionLinuxFlatpak:
 		return sidecarComputeBuild{market: sidecarComputeMarketStripe, direct: true}
+	case ClientDistributionWeb:
+		return sidecarComputeBuild{market: sidecarComputeMarketStripe, direct: true, page: true}
 	}
 	return sidecarComputeBuild{}
 }
@@ -397,6 +402,12 @@ func sidecarComputeBuildOf(distribution string, beta bool) sidecarComputeBuild {
 // Whether a store sells for this build.
 func (self sidecarComputeBuild) store() bool {
 	return self.market == sidecarComputeMarketGoogle || self.market == sidecarComputeMarketApple
+}
+
+// Whether the card company's own page may open from here. A store's build has no
+// link to it, and what a card pays for is managed on ur.io, as Account does it.
+func (self sidecarComputeBuild) opensCardPage() bool {
+	return self.direct
 }
 
 // Whether a plan of market is changed where this build buys.
