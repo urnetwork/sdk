@@ -50,7 +50,8 @@ func (self *App) requireAddress(address string, there bool) {
 }
 
 // Mail is turned on with the first address, and the person makes one more, a group and a category; what they refuse is never made
-// (DESIGN-UI.md B2, B4, B5, B9, B16; gate.txt rows 8 and 9). What they removed stays gone, and the rest is there, after a restart.
+// (DESIGN-UI.md B2, B4, B5, B9, B16; gate.txt rows 8 and 9). A no ends its one request: they press again for the same address, and
+// their yes to the new one removes it (owner decision 1482). What they removed stays gone, and the rest is there, after a restart.
 func TestJourneyMakesMailAddresses(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
