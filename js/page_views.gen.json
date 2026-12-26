@@ -11953,6 +11953,18 @@
           }
         ]
       },
+      "revokeLosing": {
+        "params": [
+          {
+            "name": "revocation_version",
+            "kind": "integer"
+          },
+          {
+            "name": "loss_id",
+            "kind": "text"
+          }
+        ]
+      },
       "setHeldAt": {
         "params": [
           {
