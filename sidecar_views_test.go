@@ -15,6 +15,7 @@ var _ = []ViewController{
 	(*SidecarConnectionsViewController)(nil),
 	(*SidecarDisclosuresViewController)(nil),
 	(*SidecarOtherDevicesViewController)(nil),
+	(*SidecarRemovedDeletionsViewController)(nil),
 	(*SidecarStorageMoveViewController)(nil),
 	(*SidecarStoragePairingViewController)(nil),
 	(*SidecarStorageViewController)(nil),

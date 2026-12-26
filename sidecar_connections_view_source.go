@@ -231,16 +231,18 @@ func (self *sidecarConnectionsCoreSource) signInRemote(ctx context.Context, remo
 	// a person's time, up to the sign-in's ten minutes: the app's own calls go on meanwhile
 	session := newSidecarRemoteSession(remote)
 	defer session.close()
-	paged, refused := atomic.Bool{}, atomic.Bool{}
+	paged, refused, oldEnded := atomic.Bool{}, atomic.Bool{}, atomic.Bool{}
 	var answer json.RawMessage
 	err := session.callNotified(ctx, sidecar.DaemonMethodConnectionsConnect, params, true, &answer, func(method string, params json.RawMessage) {
 		if method != sidecar.DaemonNotifyConnectionsConnectBrowser {
 			return
 		}
-		// a page to sign in again on comes once the old sign-ins have ended
-		ask.oldEnded.Store(ask.endsOld())
 		page := &sidecar.DaemonConnectionBrowser{}
-		if json.Unmarshal(params, page) != nil || !sidecarPageAddress(page.Url) || paged.Load() {
+		read := json.Unmarshal(params, page) == nil
+		if read && page.OldEnded {
+			oldEnded.Store(true)
+		}
+		if !read || !sidecarPageAddress(page.Url) || paged.Load() {
 			// not a page to send anybody to: the sign-in ends here
 			refused.Store(true)
 			leave()
@@ -250,6 +252,16 @@ func (self *sidecarConnectionsCoreSource) signInRemote(ctx context.Context, remo
 		open := func() bool { return opener.OpenPage(page.Url) }
 		ask.paged(open, open())
 	})
+	ended, err := sidecarSignInAnswered(ask, answer, err, paged.Load(), refused.Load())
+	if oldEnded.Load() {
+		return sidecarOldSignInsEnded(ended, err), nil
+	}
+	return ended, err
+}
+
+// How ask's sign-in ended by the daemon's answer, or by the call's err: paged once it
+// gave a page, refused where that was none to open.
+func sidecarSignInAnswered(ask *sidecarSignInAsk, answer json.RawMessage, err error, paged bool, refused bool) (*sidecarConnectionEnd, error) {
 	if err == nil {
 		connected := &sidecar.DaemonConnectionConnected{}
 		if err = sidecarConnectionsAnswer(answer, connected); err == nil {
@@ -259,14 +271,15 @@ func (self *sidecarConnectionsCoreSource) signInRemote(ctx context.Context, remo
 	}
 	var refusal *sidecarControlError
 	switch {
-	case refused.Load():
+	case refused:
 		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeRefused}, nil
 	case errors.Is(err, errSidecarRemoteNoMethod), sidecarRemoteParamUnknown(err):
 		return &sidecarConnectionEnd{refusalId: SidecarErrorUnsupported}, nil
 	case errors.As(err, &refusal) && !sidecarRemoteUnanswered(err):
 		return &sidecarConnectionEnd{refusalId: sidecar.DaemonConnectionCodeRefused}, nil
-	case !paged.Load():
-		// nobody signed in anywhere yet, so nothing was made
+	case !paged && (!ask.endsOld() || errors.Is(err, errSidecarRemoteNotSent)):
+		// nobody signed in anywhere yet, so nothing was made; a replacement that ur was
+		// asked for may have ended the old sign-ins
 		return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}, nil
 	}
 	return nil, err
@@ -319,21 +332,49 @@ func (self *sidecarConnectionsCoreSource) replaceWith(ctx context.Context, core 
 		replaceArgs.MemberId = &self.memberId
 	}
 	replacing, err := replace.Begin(ctx, replaceArgs)
+	return sidecarReplaceEnded(replacing, err, func(flow *sidecar.ConnectFlow) (*sidecar.DaemonConnectionConnected, error) {
+		return sidecarConnectRun(ctx, flow, host, nil)
+	})
+}
+
+// How a replacement ended that the core began as replacing, or did not for err: with
+// the old sign-ins ended or not, whatever became of the new one, which signIn runs
+// where it has a page.
+func sidecarReplaceEnded(replacing *sidecar.ConnectionReplacing, err error, signIn func(flow *sidecar.ConnectFlow) (*sidecar.DaemonConnectionConnected, error)) (*sidecarConnectionEnd, error) {
 	if err != nil {
-		return nil, err
-	}
-	ask.oldEnded.Store(ask.endsOld())
-	if replacing.Flow == nil {
-		if !replacing.Usable {
-			return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
+		if ended, err := sidecarConnectionRefused(err); err == nil {
+			return ended, nil
 		}
-		return &sidecarConnectionEnd{}, nil
+		// it says where an old sign-in ended, so none did
+		return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}, nil
 	}
-	connected, err := sidecarConnectRun(ctx, replacing.Flow, host, nil)
+	ended, err := func() (*sidecarConnectionEnd, error) {
+		if replacing.Flow == nil {
+			if !replacing.Usable {
+				return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
+			}
+			return &sidecarConnectionEnd{}, nil
+		}
+		connected, err := signIn(replacing.Flow)
+		if err != nil {
+			return sidecarConnectionRefused(err)
+		}
+		return &sidecarConnectionEnd{featuresOff: len(connected.FeaturesOff) != 0}, nil
+	}()
+	if replacing.Ended {
+		return sidecarOldSignInsEnded(ended, err), nil
+	}
+	return ended, err
+}
+
+// How a sign-in ended whose old sign-ins had: ended with that said, and an err that
+// says no more than that it failed as unavailable.
+func sidecarOldSignInsEnded(ended *sidecarConnectionEnd, err error) *sidecarConnectionEnd {
 	if err != nil {
-		return nil, err
+		ended = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}
 	}
-	return &sidecarConnectionEnd{featuresOff: len(connected.FeaturesOff) != 0}, nil
+	ended.oldEnded = true
+	return ended
 }
 
 // This sign-in is not one an account picker answers.

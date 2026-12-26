@@ -149,6 +149,8 @@ func (self pageControllerListener) ProviderKeysViewChanged() { self() }
 
 func (self pageControllerListener) PublishNameViewChanged() { self() }
 
+func (self pageControllerListener) RemovedDeletionsViewChanged() { self() }
+
 func (self pageControllerListener) ReviewerChanged() { self() }
 
 func (self pageControllerListener) RunDeadlineChanged() { self() }
@@ -4727,6 +4729,37 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetPort(args.text("text"))
 					case "stopName":
 						controller.StopName(args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "removedDeletions",
+		params: nil,
+		actions: pageControllerActions{
+			{"dismissNotice", nil},
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRemovedDeletionsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},

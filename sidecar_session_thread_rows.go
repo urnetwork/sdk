@@ -286,6 +286,9 @@ type SidecarThreadToolView struct {
 	// one whose message can't be shown. With it the app leaves Summary out, which
 	// is the message's id
 	Mail *SidecarThreadMail `json:"mail"`
+	// the events that a call was to add to the person's calendar and ur did not, since
+	// no linked calendar takes changes; nil for every other call
+	CalendarNotAdded *SidecarThreadCalendarNotAdded `json:"calendar_not_added"`
 	// a job in the background: why it runs there, how it ended or what failed,
 	// and how long it waited
 	JobId        string `json:"job_id"`
