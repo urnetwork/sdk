@@ -31,6 +31,11 @@ func (self *testingSpeedNet) history() []string {
 // with a minute for its steps. Must run in a bubble.
 func testingMemoryPass(t *testing.T, memory func(speedNet *testingSpeedNet) speedStepMemory) (*testingSpeedNet, *speedCheckPassView) {
 	t.Helper()
+	return testingMemoryPassWith(t, memory, func(speedNet *testingSpeedNet) {})
+}
+
+func testingMemoryPassWith(t *testing.T, memory func(speedNet *testingSpeedNet) speedStepMemory, set func(speedNet *testingSpeedNet)) (*testingSpeedNet, *speedCheckPassView) {
+	t.Helper()
 	exits := []*testingSpeedExitModel{
 		{roundTrip: 10 * time.Millisecond, bitsPerSecond: 100e6},
 		{roundTrip: 20 * time.Millisecond, bitsPerSecond: 1e6},
@@ -39,6 +44,7 @@ func testingMemoryPass(t *testing.T, memory func(speedNet *testingSpeedNet) spee
 		{roundTrip: 50 * time.Millisecond, bitsPerSecond: 50e6, refusedCount: 9},
 	}
 	speedNet := newTestingSpeedNet(t, 300e6, 5*time.Millisecond, exits...)
+	set(speedNet)
 	settings := defaultOptimizeSettings()
 	view := speedNet.pass(speedCheckPassOptions{
 		runId:            1,
@@ -49,6 +55,7 @@ func testingMemoryPass(t *testing.T, memory func(speedNet *testingSpeedNet) spee
 			lowPingSettings:     settings.LowPingSettings,
 			pollInterval:        settings.PollInterval,
 			limitTime:           time.Now().Add(time.Minute),
+			endTime:             time.Now().Add(73 * time.Second),
 		},
 	})
 	return speedNet, view
@@ -163,6 +170,45 @@ func TestSpeedProofLeavesASecondTryWithoutMemory(t *testing.T) {
 		})
 		if proven := testingProvenIds(view); view.inconclusive != "" || !slices.Equal(proven, testingOptimizeIds(4)) {
 			t.Fatalf("proved %v, %q", proven, view.inconclusive)
+		}
+	})
+}
+
+// The last round of pings is given up at the pass's end. What it did not reach
+// is not called silent, and the measured exits count.
+func TestSpeedProofGivesUpItsLastPings(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		speedNet, view := testingMemoryPassWith(t,
+			func(speedNet *testingSpeedNet) speedStepMemory {
+				// an exit that answers no ping is connected to only then
+				secondTry := slices.Contains(speedNet.history(), "dial 5")
+				return speedStepMemory{low: true, full: secondTry && time.Since(start) < 59*time.Second}
+			},
+			func(speedNet *testingSpeedNet) {
+				speedNet.exits[4].silent = true
+				speedNet.silentDuration = 18 * time.Second
+			})
+		if elapsed := time.Since(start); elapsed != 73*time.Second {
+			t.Fatalf("ended after %s", elapsed)
+		}
+		if count := testingCount(speedNet.history(), "ping"); count != 3 {
+			t.Fatalf("%d rounds of pings", count)
+		}
+		if proven := testingProvenIds(view); view.inconclusive != "" || !slices.Equal(proven, testingOptimizeIds(4)) {
+			t.Fatalf("proved %v, %q", proven, view.inconclusive)
+		}
+	})
+}
+
+// A brake that engages during the second try makes its last pings small.
+func TestSpeedProofPingsOneAtATimeOnceMemoryIsLow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		speedNet, view := testingMemoryPass(t, func(speedNet *testingSpeedNet) speedStepMemory {
+			return speedStepMemory{low: 2 <= testingCount(speedNet.history(), "dial 5")}
+		})
+		if !slices.Equal(speedNet.pingConcurrency[1:], []int{4, 1}) || len(testingProvenIds(view)) != 5 {
+			t.Fatalf("pings %v exits at once, proved %v", speedNet.pingConcurrency, testingProvenIds(view))
 		}
 	})
 }

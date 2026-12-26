@@ -166,6 +166,8 @@ type optimizeSettings struct {
 	// so that the last one is over in time and the run ends with what it
 	// measured. A second try takes at most 12 s, 6 to connect and 6 to read.
 	LastStepTimeout time.Duration
+	// Its last round of pings is given up this long before its end.
+	EndMargin time.Duration
 	// How long the result shows.
 	DoneDuration time.Duration
 	// How often a run is looked at.
@@ -217,6 +219,7 @@ func defaultOptimizeSettings() *optimizeSettings {
 			Concurrency:   1,
 		},
 		LastStepTimeout: 15 * time.Second,
+		EndMargin:       2 * time.Second,
 		DoneDuration:    6 * time.Second,
 		PollInterval:    250 * time.Millisecond,
 	}
@@ -825,6 +828,7 @@ func (self *optimizeCore) startPass(providerClientIds []connect.Id, proof *speed
 			lowPingSettings:     self.settings.LowPingSettings,
 			pollInterval:        self.settings.PollInterval,
 			limitTime:           self.lastStepTime(),
+			endTime:             self.run.startTime.Add(self.settings.TapTimeout - self.settings.EndMargin),
 		}
 	}
 	return self.actions.startPass(options)
@@ -1045,11 +1049,20 @@ func (self *optimizeCore) replacing(facts *optimizeFacts) {
 	}
 	run.batchTime = time.Time{}
 
-	// short of memory, a removal and the test of the replacements are steps too.
-	// When the time for steps is over, the worst exit still goes: that gives its
-	// memory back
+	// short of memory, a removal and the test of the replacements are steps too:
+	// the apps open the removed exit's connections again at once, and the window
+	// dials a replacement, before its memory comes back. When the time for steps
+	// is over, the worst exit still goes if there is memory for it
 	last := run.lowMemory && !facts.now.Before(self.lastStepTime())
-	if run.lowMemory && facts.memoryFull && !last && (0 < len(run.queue) || !short && 0 < len(arrived) && 0 < run.removedCount) {
+	if run.lowMemory && facts.memoryFull && (0 < len(run.queue) || !short && 0 < len(arrived) && 0 < run.removedCount) {
+		switch {
+		case !last:
+		case 0 < run.removedCount:
+			self.finish(facts, OptimizeResultRemoved)
+		default:
+			// a slow exit was found and stays
+			self.finish(facts, OptimizeResultFailed)
+		}
 		return
 	}
 	batch := self.nextBatch(facts)

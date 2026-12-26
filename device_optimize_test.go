@@ -1140,29 +1140,40 @@ func TestOptimizeWaitsForMemoryBetweenItsSteps(t *testing.T) {
 	}
 }
 
-// Memory that does not fall ends the run in its time: the worst exit it found
-// still goes, and nothing is tested any more.
+// Memory that does not fall ends the run in its time, with what it did until
+// then: at the mark nothing more is removed or tested.
 func TestOptimizeEndsWithWhatItMeasuredShortOfMemory(t *testing.T) {
 	world := testingOptimizeShortOfMemory(t)
 	start := world.now
 	world.facts.memoryFull = true
-	if result := world.finishRun(); result != OptimizeResultRemoved || world.status.RemovedCount != 2 || world.status.Automatic {
+	if result := world.finishRun(); result != OptimizeResultRemoved || world.status.RemovedCount != 1 || world.status.Automatic {
 		t.Fatalf("ended with %+v", world.status)
 	}
-	world.requireRemoved(testingOptimizeId(2), testingOptimizeId(3))
+	world.requireRemoved(testingOptimizeId(2))
 	if elapsed := world.now.Sub(start); elapsed < 90*time.Second || world.settings.TapTimeout < elapsed || len(world.passes) != 1 {
 		t.Fatalf("ended after %s and %d passes", elapsed, len(world.passes))
 	}
 
-	// a pass that memory ended with only some exits measured, and with none
-	for _, measuredCount := range []int{3, 0} {
+	// a pass that memory ended with only some exits measured, or none, after
+	// the time for steps: the worst one goes only below the mark
+	for _, c := range []struct {
+		measuredCount int
+		memoryFull    bool
+		result        string
+		removed       []connect.Id
+	}{
+		{measuredCount: 3, memoryFull: false, result: OptimizeResultRemoved, removed: []connect.Id{testingOptimizeId(2)}},
+		{measuredCount: 3, memoryFull: true, result: OptimizeResultFailed},
+		{measuredCount: 1, memoryFull: true, result: OptimizeResultNone},
+		{measuredCount: 0, memoryFull: true, result: OptimizeResultFailed},
+	} {
 		world = newTestingOptimizeWorld(t, 5)
 		world.facts.automaticOff = true
-		world.facts.memoryOver, world.facts.memoryFull = true, true
+		world.facts.memoryOver, world.facts.memoryFull = true, c.memoryFull
 		world.passDuration = 106 * time.Second
 		for i, providerClientId := range testingOptimizeIds(5) {
 			switch {
-			case measuredCount <= i:
+			case c.measuredCount <= i:
 				world.views[providerClientId] = testingOptimizeUnproven(40)
 			case i == 1:
 				world.views[providerClientId] = testingOptimizeMeasured(40, 1)
@@ -1170,18 +1181,10 @@ func TestOptimizeEndsWithWhatItMeasuredShortOfMemory(t *testing.T) {
 		}
 		world.advance(1 * time.Second)
 		world.tap()
-		result := world.finishRun()
-		if measuredCount == 0 {
-			if result != OptimizeResultFailed {
-				t.Fatalf("with nothing measured %+v", world.status)
-			}
-			world.requireRemoved()
-			continue
+		if result := world.finishRun(); result != c.result || world.status.RemovedCount != len(c.removed) || len(world.passes) != 1 {
+			t.Fatalf("%+v: ended with %+v after %d passes", c, world.status, len(world.passes))
 		}
-		if result != OptimizeResultRemoved || world.status.RemovedCount != 1 {
-			t.Fatalf("with %d measured %+v", measuredCount, world.status)
-		}
-		world.requireRemoved(testingOptimizeId(2))
+		world.requireRemoved(c.removed...)
 	}
 }
 
