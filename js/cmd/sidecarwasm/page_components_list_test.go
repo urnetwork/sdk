@@ -35,6 +35,7 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 	"sidecar.MailClient":                   {file: "mail_js.go", words: "local.Mail()"},
 	"sidecar.HarnessComponent":             {file: "harness_js.go", words: "local.Harness()"},
 	"sidecar.PageConnect":                  {file: "connect_js.go", words: "NewPageConnect("},
+	"sidecar.SocketComponent":              {file: "sockets_js.go", words: "NewSocketComponent("},
 
 	// the core attaches these itself, on every host
 	"sidecar.SidecarConfigFollower": {core: "the member replica's follower"},
@@ -47,7 +48,6 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 
 	// the page has none of these
 	"sidecar.nativeStoreHeadCheck":     {none: "PageConnect holds the page's witness"},
-	"sidecar.SocketComponent":          {none: "a page listens for nothing (§3.6), and dials over PageConnect's overlay"},
 	"sidecar.TlsComponent":             {none: "a page serves no name, so it holds no certificate"},
 	"cli.urDesktopTls":                 {none: "a page serves no name, so it holds no certificate"},
 	"sidecar.dnsWatchComponent":        {none: "it watches the names a device publishes, and a page publishes none"},
