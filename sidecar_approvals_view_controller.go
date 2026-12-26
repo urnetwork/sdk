@@ -447,6 +447,8 @@ type sidecarApprovalsViewState struct {
 	read   sidecarRead
 	window sidecarWindow[SidecarApprovalRow]
 	cards  map[string]*sidecarApprovalCard
+	// the approval that a notice named, "" for none: it opens as soon as it is read
+	wantedApprovalId string
 
 	open *sidecarApprovalCard
 	// the version of what is shown of it, and its events that go
@@ -483,6 +485,7 @@ func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 // later is shown, and what was compared stays so.
 func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprovalCard) {
 	self.cards = cards
+	self.openWanted()
 	if self.open == nil {
 		return
 	}
@@ -494,6 +497,35 @@ func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprova
 	if self.decidingId == "" {
 		self.close(SidecarApprovalsClosedChanged)
 	}
+}
+
+func (self *sidecarApprovalsViewState) openWanted() {
+	if self.wantedApprovalId == "" || self.decidingId != "" {
+		return
+	}
+	for _, card := range self.cards {
+		if card.detail.ApprovalId == self.wantedApprovalId {
+			self.show(card)
+			return
+		}
+	}
+}
+
+func (self *sidecarApprovalsViewState) show(card *sidecarApprovalCard) {
+	self.wantedApprovalId = ""
+	self.closedId = SidecarApprovalsClosedNone
+	self.open = card
+	self.openVersion += 1
+	self.compared = false
+	self.onIndexes = card.eventIndexes
+}
+
+func (self *sidecarApprovalsViewState) forgetOutcome() {
+	self.outcomeId = SidecarApprovalsOutcomeNone
+	self.outcomeSupport = ""
+	self.outcomeReasonId = ""
+	self.outcomePresenceId = ""
+	self.outcomeUnlockId = ""
 }
 
 func (self *sidecarApprovalsViewState) close(closedId string) {
@@ -591,22 +623,32 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 			return
 		}
 		self.change(func(state *sidecarApprovalsViewState) {
-			state.outcomeId = SidecarApprovalsOutcomeNone
-			state.outcomeSupport = ""
-			state.outcomeReasonId = ""
-			state.outcomePresenceId = ""
-			state.outcomeUnlockId = ""
+			state.forgetOutcome()
 			card := state.cards[key]
 			if card == nil {
 				// it left as the person touched it
 				state.close(SidecarApprovalsClosedChanged)
 				return
 			}
-			state.closedId = SidecarApprovalsClosedNone
-			state.open = card
-			state.openVersion += 1
-			state.compared = false
-			state.onIndexes = card.eventIndexes
+			state.show(card)
+		})
+	})
+}
+
+// Shows the approval a notice named, once it is read: the page may have opened for it. Until then the list stands, and it
+// stays where the approval waits no more, or where the person opened another one meanwhile. Nothing is decided by it.
+func (self *SidecarApprovalsViewController) OpenApproval(approvalId string) {
+	self.do(func() {
+		state := self.current()
+		if state.decidingId != "" || approvalId == "" || state.open != nil && state.open.detail.ApprovalId == approvalId {
+			return
+		}
+		self.change(func(state *sidecarApprovalsViewState) {
+			// what was open leaves first, so that no other request comes under a finger that decides
+			state.forgetOutcome()
+			state.close(SidecarApprovalsClosedNone)
+			state.wantedApprovalId = approvalId
+			state.openWanted()
 		})
 	})
 }
@@ -615,6 +657,7 @@ func (self *SidecarApprovalsViewController) Open(key string) {
 func (self *SidecarApprovalsViewController) CloseDetail() {
 	self.do(func() {
 		self.change(func(state *sidecarApprovalsViewState) {
+			state.wantedApprovalId = ""
 			state.close(SidecarApprovalsClosedNone)
 		})
 	})
