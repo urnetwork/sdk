@@ -155,11 +155,12 @@
       "addModel", "setModelPrice", "setModelWindow", "setLimit", "setNoLimit"
     ],
     "left_out": {
-      "submitKey": "a page never has the key: it is typed in the key origin's own frame",
-      "connect": "it leads to the key's field, which the key origin's frame doesn't have yet",
-      "replace": "it leads to the key's field, which the key origin's frame doesn't have yet",
-      "addAddress": "it leads to the key's field, which the key origin's frame doesn't have yet",
-      "submitAddress": "it leads to the key's field, which the key origin's frame doesn't have yet",
+      "submitKey": "a page never has the key: it is typed in the key origin's own sheet (providerKeySheet)",
+      "canConfirm": "the key origin's own sheet asks it before a key is typed (providerKeySheet)",
+      "connect": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "replace": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "addAddress": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "submitAddress": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
       "setAllowed": "another program of a computer is allowed on that computer"
     }
   },
@@ -549,6 +550,16 @@
     "lists": {
       "scope_list": "scopes",
       "list": "matches"
+    }
+  },
+  "providerKeySheet": {
+    "opener": "OpenProviderKeySheetViewController",
+    "frame_only": "a provider's key is typed in the key origin's own sheet alone, with what it may spend and on what, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the keys as it opens", "clearError": "a sheet that failed is left", "openKey": "the page shows it", "readTerms": "the page shows it",
+      "choose": "the page does it, and the passkey confirms what the core saves", "remove": "the page does it", "checkAgain": "the page does it",
+      "answerChoices": "the page does it, and the passkey confirms what the core saves", "keepKey": "the page does it, and the passkey confirms what the core saves",
+      "setAllowed": "another program of a computer is allowed on that computer"
     }
   },
   "loginSheet": {

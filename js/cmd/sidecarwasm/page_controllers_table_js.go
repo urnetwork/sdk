@@ -4461,6 +4461,87 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:    "providerKeySheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"addAddress", nil},
+			{"addModel", pageControllerParams{{"id", pageControllerArgText}}},
+			{"canConfirm", nil},
+			{"cancel", nil},
+			{"connect", pageControllerParams{{"provider", pageControllerArgText}}},
+			{"moreModels", nil},
+			{"proceed", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"replace", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"setLimit", pageControllerParams{{"amount", pageControllerArgText}}},
+			{"setModel", pageControllerParams{{"id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setModelPrice", pageControllerParams{{"id", pageControllerArgText}, {"input", pageControllerArgText}, {"output", pageControllerArgText}}},
+			{"setModelQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setModelWindow", pageControllerParams{{"id", pageControllerArgText}, {"token_count", pageControllerArgInteger}}},
+			{"setNoLimit", nil},
+			{"submitAddress", pageControllerParams{{"label", pageControllerArgText}, {"address", pageControllerArgText}}},
+			{"submitKey", pageControllerParams{{"key", pageControllerArgBytes}, {"workspace", pageControllerArgText}}},
+			{"tryAgain", nil},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProviderKeySheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addAddress":
+						controller.AddAddress()
+					case "addModel":
+						controller.AddModel(args.text("id"))
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "cancel":
+						controller.Cancel()
+					case "connect":
+						controller.Connect(args.text("provider"))
+					case "moreModels":
+						controller.MoreModels()
+					case "proceed":
+						controller.Proceed(args.text("revision"))
+					case "replace":
+						controller.Replace(args.text("slug"))
+					case "setLimit":
+						controller.SetLimit(args.text("amount"))
+					case "setModel":
+						controller.SetModel(args.text("id"), args.bool("on"))
+					case "setModelPrice":
+						controller.SetModelPrice(args.text("id"), args.text("input"), args.text("output"))
+					case "setModelQuery":
+						controller.SetModelQuery(args.text("query"))
+					case "setModelWindow":
+						controller.SetModelWindow(args.text("id"), args.integer("token_count"))
+					case "setNoLimit":
+						controller.SetNoLimit()
+					case "submitAddress":
+						controller.SubmitAddress(args.text("label"), args.text("address"))
+					case "submitKey":
+						controller.SubmitKey(args.bytes("key"), args.text("workspace"))
+					case "tryAgain":
+						controller.TryAgain()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "providerKeys",
 		params: nil,
 		actions: pageControllerActions{

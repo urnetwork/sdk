@@ -161,7 +161,7 @@ func (self *sidecarProviderKeysCoreSource) acknowledge(ctx context.Context, term
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return sidecarProviderKeyActError(self.owner.AckDisclosureShown(terms.Id, int64(terms.Version), int64(terms.Revision), terms.Locale))
+	return sidecarProviderKeyActError(self.owner.ackDisclosureShown(ctx, terms.Id, int64(terms.Version), int64(terms.Revision), terms.Locale))
 }
 
 func (self *sidecarProviderKeysCoreSource) check(ctx context.Context, draft *sidecar.ProviderKeyDraft) (*sidecar.ProviderKeyCheckView, error) {
