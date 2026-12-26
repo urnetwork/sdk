@@ -59,9 +59,11 @@ func (self *App) StartBot() *bot {
 	return self.NewBot(privateModel)
 }
 
-// Who can read your work: the page is read and accepted, before the first use of a model that isn't on this device.
+// Who can read your work: the page is read and accepted, before the first use of a model that isn't on this device. The proof of a
+// model's hardware is read through the network, so somebody has to provide.
 func (self *App) AcceptTiers() {
 	self.t.Helper()
+	self.world.openWeb(self.t)
 	if self.ur != nil {
 		self.UrAnswering([]typed{{prompt: "or anything else for Not now: ", answer: "y"}}, "models", "tiers", "accept")
 		return
@@ -82,9 +84,18 @@ func (self *App) AcceptTiers() {
 // A new session on model, picked as the person picks it. It starts with the first message.
 func (self *App) NewBot(model string) *bot {
 	self.t.Helper()
+	if model == privateModel {
+		self.world.openWeb(self.t)
+	}
 	talk := newTalk()
 	made := &bot{app: self, talk: talk, model: model, name: "a" + strings.ToLower(talk[4:14])}
 	if self.ur != nil {
+		if model == privateModel {
+			made.model = privateModelWhole
+			if listed := self.Ur("models", "--all"); !strings.Contains(listed, made.model) {
+				self.t.Fatalf("ur lists no %s: %s", made.model, listed)
+			}
+		}
 		made.openTerminal()
 		return made
 	}

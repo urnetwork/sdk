@@ -106,7 +106,7 @@ func TestJourneySpeaksToAnAgentByItsName(t *testing.T) {
 		helper := newTalk() + "helper"
 		name := "counter-" + strings.ToLower(helper[4:10])
 		bot.Script(
-			turn{After: "say", Has: "the leaves", Calls: []call{{Name: "agent_launch", Arguments: map[string]any{"name": name, "model": privateModel, "instructions": "Count the leaves (" + helper + ")"}}}},
+			turn{After: "say", Has: "the leaves", Calls: []call{{Name: "agent_launch", Arguments: map[string]any{"name": name, "model": privateModelWhole, "instructions": "Count the leaves (" + helper + ")"}}}},
 			turn{After: "result", Calls: []call{{Name: "agent_wait", Arguments: map[string]any{"agent": name}}}},
 			turn{After: "result", Has: "There are seven leaves.", Text: "My helper counted seven."},
 		)
