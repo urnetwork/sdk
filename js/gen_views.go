@@ -632,6 +632,8 @@ type %sListener func()
 		if controller.afterDeletion {
 			opens += "afterDeletion: true,\n"
 		}
+		// also one without a parameter: the file screen says no in a browser that isn't enrolled
+		declined := "if controller == nil {\nreturn nil\n}"
 		all := maps.Clone(controller.Actions)
 		maps.Copy(all, controller.Frame)
 		snapshotCall, unchanged := "GetSnapshot()", ""
@@ -640,21 +642,19 @@ type %sListener func()
 			snapshotCall, unchanged = "GetSnapshotSince(version)", "if snapshot == nil {\nreturn nil, version\n}\n"
 		}
 		fmt.Fprintf(&output, `},
-%[6]sopen: func(%[7]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
+%[6]sopen: func(%[8]sowner *sdk.%[2]s, args %[1]sArgs) *%[1]sCalls {
 	controller := owner.%[3]s(%[4]s)
-	if controller == nil {
-		return nil
-	}
+	%[7]s
 	return &%[1]sCalls{
 		lifecycle: controller,
 		listen: func(changed func()) sdk.Sub { return controller.AddListener(%[1]sListener(changed)) },
 		since: func(version int64) (any, int64) {
 			snapshot := controller.%[5]s
-%[8]s			return snapshot, snapshot.Version
+%[9]s			return snapshot, snapshot.Version
 		},
 		act: func(action string, args %[1]sArgs) (any, error) {
 			switch action {
-`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, self.opensWithin, unchanged)
+`, self.prefix, self.owner, controller.opener, goArgs(controller.openerParams), snapshotCall, opens, declined, self.opensWithin, unchanged)
 		for _, name := range slices.Sorted(maps.Keys(all)) {
 			action := all[name]
 			call := fmt.Sprintf("controller.%s(%s)", action.method, goArgs(action.Params))
