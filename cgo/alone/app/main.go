@@ -40,6 +40,8 @@ type Config struct {
 	PlatformUrl string `json:"platform_url"`
 	// the app's beta build (beta.go)
 	Testing bool `json:"testing"`
+	// started by the phone's system and not by the person, so nothing of it shows
+	Behind bool `json:"behind"`
 }
 
 type Request struct {

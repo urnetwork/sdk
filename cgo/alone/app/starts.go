@@ -321,7 +321,7 @@ func (self *app) signedIn() error {
 	shell := api.OpenSidecarShellViewController()
 	shell.AddListener(self)
 	shell.SetBuild(false, self.start.testChannel)
-	shell.SetForeground(true)
+	shell.SetForeground(!self.config.Behind)
 	shell.Start()
 	shell.RefreshAvailability()
 
@@ -382,7 +382,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
-	host.SetForeground(true)
+	host.SetForeground(!self.config.Behind)
 	self.stateLock.Lock()
 	self.host = host
 	self.stateLock.Unlock()
