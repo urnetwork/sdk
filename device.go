@@ -1020,12 +1020,13 @@ type Device interface {
 
 	// Optimize improves the connection's providers in one run: it measures the
 	// latency and the download speed of each connected provider, replaces those
-	// that do not work, do not support the speed test, or are slow beside the
-	// others and not fast by themselves (within 100 ms, at least 10 Mbit/s), and
-	// tests the replacements once. It needs no view controller. It returns without
-	// waiting for the run, on a remote device once the device process has the
-	// call. The run takes up to 2 minutes, and GetOptimizeStatus and its listener
-	// tell how it goes and how it ends (OptimizeStatus).
+	// that do not work, or are slow beside the others and not fast by themselves
+	// (within 100 ms, at least 10 Mbit/s), and tests the replacements once. A
+	// provider that answers no speed test is judged by its latency. It needs no
+	// view controller. It returns without waiting for the run, on a remote device
+	// once the device process has the call. The run takes up to 2 minutes, and
+	// GetOptimizeStatus and its listener tell how it goes and how it ends
+	// (OptimizeStatus).
 	//
 	// It downloads up to 4 MiB through each provider, the replacements too,
 	// which counts as the account's data. It removes no provider when what it

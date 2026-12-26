@@ -661,12 +661,13 @@ func TestOptimizeEndsOnAStop(t *testing.T) {
 }
 
 // The worst goes first, two at a time, the next two only once the replacements
-// of the first are in, and at most half of the tested.
+// of the first are in, and at most half of the tested. An exit without a speed
+// has its place by its latency.
 func TestOptimizeRemovesTheWorstFirst(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 10)
-	// the median stays with the fast
+	// the median stays with the fast: 2.5, 5 and 10 times past it, and silent
 	world.views[testingOptimizeId(1)] = testingOptimizeMeasured(40, 4)
-	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(200)
 	world.views[testingOptimizeId(3)] = testingOptimizeMeasured(40, 1)
 	world.views[testingOptimizeId(4)] = testingOptimizeNoAnswer()
 	world.spares = []connect.Id{testingOptimizeId(11), testingOptimizeId(12), testingOptimizeId(13), testingOptimizeId(14)}
@@ -674,10 +675,7 @@ func TestOptimizeRemovesTheWorstFirst(t *testing.T) {
 	if result := world.finishRun(); result != OptimizeResultRemoved || world.status.RemovedCount != 4 {
 		t.Fatalf("ended with %+v", world.status)
 	}
-	removed := world.removedIds()
-	if len(removed) != 4 || removed[3] != testingOptimizeId(1) || removed[2] != testingOptimizeId(3) {
-		t.Fatalf("removed in the order %v", removed)
-	}
+	world.requireRemoved(testingOptimizeId(4), testingOptimizeId(3), testingOptimizeId(2), testingOptimizeId(1))
 	if between := world.removes[2].time.Sub(world.removes[1].time); between < world.joinDelay {
 		t.Fatalf("the next went %s after, before the replacements were in", between)
 	}
@@ -691,13 +689,51 @@ func TestOptimizeRemovesTheWorstFirst(t *testing.T) {
 func TestOptimizeRemovesAtMostHalf(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 8)
 	for i := 1; i <= 6; i += 1 {
-		world.views[testingOptimizeId(i)] = testingOptimizeLegacy(40)
+		world.views[testingOptimizeId(i)] = testingOptimizeNoAnswer()
 	}
 	world.spares = testingOptimizeIds(40)[20:]
 	world.advance(2 * time.Second)
 	world.finishRun()
 	if len(world.removes) != 4 {
 		t.Fatalf("removed %d of 8", len(world.removes))
+	}
+}
+
+// An exit that does not serve the test stays unless its latency is over 100 ms
+// and over twice the median, its own and that of the others like it counted.
+func TestOptimizeJudgesAnExitWithoutASpeedByItsLatency(t *testing.T) {
+	for _, window := range []struct {
+		latencies []float64
+		removed   []connect.Id
+	}{
+		{latencies: []float64{40}},
+		{latencies: []float64{95}},
+		{latencies: []float64{130}, removed: []connect.Id{testingOptimizeId(1)}},
+		{latencies: []float64{130, 40, 110}, removed: []connect.Id{testingOptimizeId(1), testingOptimizeId(3)}},
+		{latencies: []float64{130, 130, 130}},
+	} {
+		for _, automatic := range []bool{true, false} {
+			world := newTestingOptimizeWorld(t, 5)
+			for i, latencyMillis := range window.latencies {
+				world.views[testingOptimizeId(i+1)] = testingOptimizeLegacy(latencyMillis)
+			}
+			world.spares = testingOptimizeIds(20)[10:]
+			if automatic {
+				world.advance(2 * time.Second)
+			} else {
+				world.facts.automaticOff = true
+				world.step(250 * time.Millisecond)
+				world.tap()
+			}
+			want := OptimizeResultNone
+			if 0 < len(window.removed) {
+				want = OptimizeResultRemoved
+			}
+			if result := world.finishRun(); result != want || world.status.RemovedCount != len(window.removed) {
+				t.Fatalf("%v, automatic=%t: ended with %+v", window.latencies, automatic, world.status)
+			}
+			world.requireRemoved(window.removed...)
+		}
 	}
 }
 
@@ -731,8 +767,8 @@ func TestOptimizeKeepsAnExitThatIsFastByItself(t *testing.T) {
 func TestOptimizeKeepsTheFewest(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 5)
 	world.facts.minKeep = 4
-	world.views[testingOptimizeId(1)] = testingOptimizeLegacy(40)
-	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(1)] = testingOptimizeNoAnswer()
+	world.views[testingOptimizeId(2)] = testingOptimizeNoAnswer()
 	world.advance(2 * time.Second)
 	if result := world.finishRun(); result != OptimizeResultRemoved || world.status.RemovedCount != 1 {
 		t.Fatalf("ended with %+v", world.status)
@@ -747,7 +783,7 @@ func TestOptimizeKeepsTheFewest(t *testing.T) {
 	// at the fewest already: nothing goes
 	world = newTestingOptimizeWorld(t, 4)
 	world.facts.minKeep = 4
-	world.views[testingOptimizeId(1)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(1)] = testingOptimizeNoAnswer()
 	world.advance(2 * time.Second)
 	if result := world.finishRun(); result != OptimizeResultNone {
 		t.Fatalf("ended with %q", result)
@@ -759,7 +795,7 @@ func TestOptimizeKeepsTheFewest(t *testing.T) {
 // and the last one never does.
 func TestOptimizeReplacesOneOfTwo(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 2)
-	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(2)] = testingOptimizeNoAnswer()
 	world.spares = []connect.Id{testingOptimizeId(11)}
 	world.advance(2 * time.Second)
 	if result := world.finishRun(); result != OptimizeResultRemoved || len(world.facts.providerClientIds) != 2 {
@@ -767,10 +803,10 @@ func TestOptimizeReplacesOneOfTwo(t *testing.T) {
 	}
 	world.requireRemoved(testingOptimizeId(2))
 
-	// its replacement does not support the test either, and none follows it
+	// its replacement does not answer either, and none follows it
 	world = newTestingOptimizeWorld(t, 2)
-	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(40)
-	world.views[testingOptimizeId(11)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(2)] = testingOptimizeNoAnswer()
+	world.views[testingOptimizeId(11)] = testingOptimizeNoAnswer()
 	world.spares = []connect.Id{testingOptimizeId(11)}
 	world.advance(2 * time.Second)
 	world.finishRun()
@@ -782,7 +818,7 @@ func TestOptimizeReplacesOneOfTwo(t *testing.T) {
 
 	// no replacement comes: the run waits 15 s and ends, the last one stays
 	world = newTestingOptimizeWorld(t, 2)
-	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(2)] = testingOptimizeNoAnswer()
 	world.advance(2 * time.Second)
 	world.finishRun()
 	if waited := world.now.Sub(world.removes[0].time); waited < 15*time.Second || 16*time.Second < waited {
@@ -813,9 +849,9 @@ func TestOptimizeKeepsBothOfTwoWithoutAGoodOne(t *testing.T) {
 // not.
 func TestOptimizeTestsTheReplacementsOnce(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 5)
-	world.views[testingOptimizeId(1)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(1)] = testingOptimizeNoAnswer()
 	for i := 11; i <= 14; i += 1 {
-		world.views[testingOptimizeId(i)] = testingOptimizeLegacy(40)
+		world.views[testingOptimizeId(i)] = testingOptimizeNoAnswer()
 		world.spares = append(world.spares, testingOptimizeId(i))
 	}
 	world.advance(2 * time.Second)
@@ -852,7 +888,7 @@ func TestOptimizeRemovesNothingUnproven(t *testing.T) {
 	// an exit with nothing proven stays beside one that goes
 	world := newTestingOptimizeWorld(t, 5)
 	world.views[testingOptimizeId(1)] = testingOptimizeUnproven(900)
-	world.views[testingOptimizeId(2)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(2)] = testingOptimizeNoAnswer()
 	world.advance(2 * time.Second)
 	world.finishRun()
 	world.requireRemoved(testingOptimizeId(2))
@@ -1297,7 +1333,7 @@ func TestOptimizeReplacesALeavingExitOnATap(t *testing.T) {
 	world.facts.replacesLate = true
 	world.facts.replaceCount = 1
 	for _, index := range []int{1, 2} {
-		world.views[testingOptimizeId(index)] = testingOptimizeLegacy(40)
+		world.views[testingOptimizeId(index)] = testingOptimizeMeasured(40, 1)
 	}
 	world.spares = testingOptimizeIds(20)[10:]
 	world.advance(2 * time.Second)
@@ -1326,7 +1362,7 @@ func TestOptimizeReplacesALeavingExitOnATap(t *testing.T) {
 	world = newTestingOptimizeWorld(t, 2)
 	world.busy = true
 	world.facts.replacesLate = true
-	world.views[testingOptimizeId(1)] = testingOptimizeLegacy(40)
+	world.views[testingOptimizeId(1)] = testingOptimizeMeasured(40, 1)
 	world.advance(2 * time.Second)
 	world.finishRun()
 	world.advance(10 * time.Second)
@@ -1380,7 +1416,7 @@ func TestOptimizeDoesNotWaitForALateReplacement(t *testing.T) {
 		world.facts.replacesLate = true
 		world.facts.replaceCount = 1
 		for i := 1; i <= 4; i += 1 {
-			world.views[testingOptimizeId(i)] = testingOptimizeLegacy(40)
+			world.views[testingOptimizeId(i)] = testingOptimizeNoAnswer()
 		}
 		world.spares = testingOptimizeIds(20)[10:]
 		return world
@@ -1496,7 +1532,7 @@ func TestOptimizeBoundsTheAutomaticData(t *testing.T) {
 			providerClientId := testingOptimizeId(base + i)
 			world.facts.providerClientIds = append(world.facts.providerClientIds, providerClientId)
 			if i < 5 {
-				world.views[providerClientId] = testingOptimizeLegacy(40)
+				world.views[providerClientId] = testingOptimizeMeasured(40, 1)
 			}
 		}
 		world.views[testingOptimizeId(base+5)] = testingOptimizeNoAnswer()

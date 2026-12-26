@@ -27,8 +27,8 @@ func (self *testingSpeedNet) history() []string {
 	return slices.Clone(self.events)
 }
 
-// A tap's pass over five exits, the last of which does not support the test,
-// with a minute for its steps. Must run in a bubble.
+// A tap's pass over five exits, the last of which is far and does not support
+// the test, with a minute for its steps. Must run in a bubble.
 func testingMemoryPass(t *testing.T, memory func(speedNet *testingSpeedNet) speedStepMemory) (*testingSpeedNet, *speedCheckPassView) {
 	t.Helper()
 	return testingMemoryPassWith(t, memory, func(speedNet *testingSpeedNet) {})
@@ -41,7 +41,7 @@ func testingMemoryPassWith(t *testing.T, memory func(speedNet *testingSpeedNet) 
 		{roundTrip: 20 * time.Millisecond, bitsPerSecond: 1e6},
 		{roundTrip: 30 * time.Millisecond, bitsPerSecond: 50e6},
 		{roundTrip: 40 * time.Millisecond, bitsPerSecond: 50e6},
-		{roundTrip: 50 * time.Millisecond, bitsPerSecond: 50e6, refusedCount: 9},
+		{roundTrip: 120 * time.Millisecond, bitsPerSecond: 50e6, refusedCount: 9},
 	}
 	speedNet := newTestingSpeedNet(t, 300e6, 5*time.Millisecond, exits...)
 	set(speedNet)

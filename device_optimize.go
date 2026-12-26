@@ -1,10 +1,10 @@
 package sdk
 
 // device_optimize.go -- Optimize: one tap, or a new window by itself, tests
-// the connected providers and replaces the slow ones and those that do not
-// support the speed test (owner, 2026-12-26: "the optimize button should run
-// the speed test and remove slow providers in one tap", and "the first connect
-// is a key moment for us to start with a high quality connection").
+// the connected providers and replaces the slow ones (owner, 2026-12-26: "the
+// optimize button should run the speed test and remove slow providers in one
+// tap", and "the first connect is a key moment for us to start with a high
+// quality connection").
 //
 // It lives in the device (DeviceLocal), so it also runs with no screen open: a
 // connection made from a tray, a widget or a shortcut. The apps draw what
@@ -32,9 +32,11 @@ package sdk
 //     download would have read then changes no verdict. When the day has no
 //     data left for a test of every exit, the run asks for pings only and
 //     removes only exits that do not answer.
-//   - An exit goes when it does not work, does not support the test, or is slow
-//     by the shared rules (provider_speed_rules.go) and not fast by itself
-//     (optimizeFastLatencyMillis, optimizeFastBytesPerSecond).
+//   - An exit goes when it does not work, or is slow by the shared rules
+//     (provider_speed_rules.go) and not fast by itself
+//     (optimizeFastLatencyMillis, optimizeFastBytesPerSecond). One that does
+//     not serve the test has no speed to judge, which says nothing of how fast
+//     it is, so its latency alone decides (optimizeSlow).
 //   - At most MaxRemoveFraction of the tested exits go, the worst first, and
 //     never below the connection's fewest providers. In a window of two one may
 //     go while the other has just been measured as fast by itself.
@@ -998,16 +1000,13 @@ func (self *optimizeCore) worst(candidates []connect.Id) []connect.Id {
 	medians := providerSpeedMeasureMedians(slices.Collect(maps.Values(measures)))
 	worst := slices.DeleteFunc(slices.Clone(candidates), func(providerClientId connect.Id) bool {
 		measure := measures[providerClientId]
-		switch {
-		case self.run.pingOnly:
+		if self.run.pingOnly {
 			return measure.state != ProviderSpeedStateNoAnswer
-		case measure.legacy:
-			return false
 		}
-		return optimizeFast(measure) || !measure.slow(medians, speedCheckSlowLatencyFactor, speedCheckSlowSpeedFactor)
+		return !optimizeSlow(measure, medians)
 	})
 	slices.SortFunc(worst, func(a connect.Id, b connect.Id) int {
-		aSlowness, bSlowness := measures[a].slowness(medians), measures[b].slowness(medians)
+		aSlowness, bSlowness := optimizeSlowness(measures[a], medians), optimizeSlowness(measures[b], medians)
 		switch {
 		case bSlowness < aSlowness:
 			return -1
@@ -1018,6 +1017,29 @@ func (self *optimizeCore) worst(candidates []connect.Id) []connect.Id {
 		}
 	})
 	return worst
+}
+
+// Whether the provider is slow enough to go. One that does not serve the test
+// is judged by its latency, against the others' and by itself.
+func optimizeSlow(measure providerSpeedMeasure, medians providerSpeedMedians) bool {
+	if measure.legacy {
+		return optimizeFastLatencyMillis < measure.latencyMillis &&
+			speedCheckSlowLatencyFactor < optimizeSlowness(measure, medians)
+	}
+	return !optimizeFast(measure) && measure.slow(medians, speedCheckSlowLatencyFactor, speedCheckSlowSpeedFactor)
+}
+
+// How far past the rules the provider is (providerSpeedMeasure.slowness). One
+// that does not serve the test ranks by its latency over the median. The shared
+// order puts it before every slow one, for the Advanced editor.
+func optimizeSlowness(measure providerSpeedMeasure, medians providerSpeedMedians) float64 {
+	if !measure.legacy {
+		return measure.slowness(medians)
+	}
+	if !measure.hasLatency || medians.latencyMillis <= 0 {
+		return 0
+	}
+	return measure.latencyMillis / medians.latencyMillis
 }
 
 // Whether the provider works and is fast by itself.

@@ -581,7 +581,7 @@ func TestSpeedProofTakesMostFailedForItsOwnLink(t *testing.T) {
 			exit.bitsPerSecond = 50e6
 		}
 		for i := range failedCount {
-			exits[i].unansweredCount = 9
+			exits[i].cutByteCount = 1
 		}
 		return exits
 	}
