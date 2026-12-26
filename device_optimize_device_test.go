@@ -1,0 +1,393 @@
+package sdk
+
+// Optimize as a developer uses it, with no view controller: a Device, its
+// Optimize and its status listener, on the device itself, over the device rpc,
+// and on a hosted device. The window is a real one over in-process providers,
+// the downloads are the simulated ones of device_local_speed_second_try_test.go
+// and the clock is a bubble's.
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/netip"
+	"slices"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/urnetwork/connect"
+	"github.com/urnetwork/connect/protocol"
+)
+
+// A connected device with a full window of five providers, its four and the one
+// in reserve, one of them slow, and a sixth that can take its place.
+type testingOptimizeWindow struct {
+	network     *testingFixedIpNetwork
+	auth        *testingAuthClientShape
+	device      *DeviceLocal
+	providerIds []connect.Id
+	slow        connect.Id
+	spare       connect.Id
+	setSlow     func(providerClientId connect.Id)
+}
+
+func newTestingOptimizeWindow(t *testing.T, network *testingFixedIpNetwork, hosted bool, automatic bool) *testingOptimizeWindow {
+	t.Helper()
+	// the platform offers a window no provider it has
+	network.offerOnce = true
+	fixture := testingAuthClientShapeSpace(t)
+	settings := DefaultDeviceLocalSettings()
+	settings.AllowProvider = false
+	settings.DisableLogging = true
+	settings.EnableRpc = false
+	settings.HostedIncompatible = hosted
+	settings.GeneratorFunc = func(specs []*connect.ProviderSpec) connect.MultiClientGenerator {
+		return network
+	}
+	device, err := newDeviceLocalWithOverridesForPlatform(
+		fixture.networkSpace, fixture.initialJwt, "optimize", "test", "0",
+		fixture.instanceId, settings, connect.NewId(), false,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := device.CloseAndWait(ctx); err != nil {
+			t.Errorf("device close: %v", err)
+		}
+	})
+	device.SetUpgradeMuxSettings(nil)
+	device.SetAutomaticOptimize(automatic)
+
+	self := &testingOptimizeWindow{network: network, auth: fixture, device: device}
+	exits := []*testingSpeedExitModel{}
+	for i := range 6 {
+		self.providerIds = append(self.providerIds, network.addProvider())
+		testingAnswerDatagrams(network, self.providerIds[i])
+		exits = append(exits, &testingSpeedExitModel{roundTrip: 20 * time.Millisecond})
+	}
+	self.spare = self.providerIds[5]
+	speedNet := newTestingSpeedNet(t, 500e6, 5*time.Millisecond, exits...)
+	for i, exit := range speedNet.exits {
+		exit.providerClientId = self.providerIds[i]
+	}
+	self.setSlow = func(providerClientId connect.Id) {
+		speedNet.stateLock.Lock()
+		defer speedNet.stateLock.Unlock()
+		self.slow = providerClientId
+		for _, exit := range speedNet.exits {
+			exit.bitsPerSecond = 60e6
+			if exit.providerClientId == providerClientId {
+				exit.bitsPerSecond = 1e6
+			}
+		}
+	}
+	self.setSlow(self.providerIds[2])
+	device.speedCheck.testingExitsPath = func(path *speedProofExitsPath) {
+		path.pin, path.dial, path.now = speedNet.pin, speedNet.dial, speedNet.clock
+	}
+
+	device.SetPerformanceProfile(&PerformanceProfile{
+		WindowType: WindowTypeQuality,
+		WindowSize: &WindowSizeSettings{WindowSizeMin: 4, WindowSizeMax: 4, WindowSizeHardMax: 8},
+	})
+	network.setDiscovered(self.providerIds[:5]...)
+	if err := device.SetConnectLocationChecked(&ConnectLocation{
+		ConnectLocationId: &ConnectLocationId{LocationId: NewId()},
+		Name:              "optimize-place",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	device.SetRouteLocal(false)
+	self.waitExits(t, "the window", self.providerIds[:5]...)
+	network.setDiscovered(self.spare)
+	return self
+}
+
+// Sends a datagram of the one connection the test has open. Returns whether the
+// device took it.
+func (self *testingOptimizeWindow) send() bool {
+	packet := tunnelAddressTestDatagram(netip.MustParseAddr(self.device.TunnelLocalAddress()), "download")
+	return self.device.SendPacket(packet, int32(len(packet)))
+}
+
+// The provider sends each datagram back.
+func testingAnswerDatagrams(network *testingFixedIpNetwork, providerClientId connect.Id) {
+	network.stateLock.Lock()
+	defer network.stateLock.Unlock()
+	client := network.clientIdProviders[providerClientId].client
+	client.AddReceiveCallback(func(source connect.TransferPath, frames []*protocol.Frame, peer connect.Peer) {
+		for _, frame := range frames {
+			if frame.MessageType != protocol.MessageType_IpIpPacketToProvider {
+				continue
+			}
+			message, err := connect.FromFrame(frame)
+			if err != nil {
+				continue
+			}
+			ipPath, payload, err := connect.ParseIpPathWithPayload(message.(*protocol.IpPacketToProvider).IpPacket.PacketBytes)
+			if err != nil || ipPath.Protocol != connect.IpProtocolUdp {
+				continue
+			}
+			sourceAddress, _ := netip.AddrFromSlice(ipPath.SourceIp)
+			destinationAddress, _ := netip.AddrFromSlice(ipPath.DestinationIp)
+			answer, err := connect.ToFrame(&protocol.IpPacketFromProvider{IpPacket: &protocol.IpPacket{
+				PacketBytes: tunnelAddressTestUdp(
+					netip.AddrPortFrom(destinationAddress.Unmap(), uint16(ipPath.DestinationPort)),
+					netip.AddrPortFrom(sourceAddress.Unmap(), uint16(ipPath.SourcePort)),
+					payload,
+				),
+			}}, connect.DefaultProtocolVersion)
+			if err == nil {
+				client.SendWithTimeout(answer, source.SourceId, func(error) {}, -1)
+			}
+		}
+	})
+}
+
+// The exit of the provider in the window in use, nil for none. The other window
+// may hold the provider too.
+func (self *testingOptimizeWindow) exit(t *testing.T, providerClientId connect.Id) *connect.ExitInfo {
+	t.Helper()
+	multi, ok := self.device.multiClient()
+	if !ok {
+		t.Fatal("not connected")
+	}
+	for _, exit := range multi.Exits() {
+		if exit.ProviderClientId == providerClientId && exit.WindowType == connect.WindowTypeQuality && !exit.Done {
+			return exit
+		}
+	}
+	return nil
+}
+
+func (self *testingOptimizeWindow) waitExits(t *testing.T, what string, providerClientIds ...connect.Id) {
+	t.Helper()
+	for range 60 {
+		present := func(providerClientId connect.Id) bool { return self.exit(t, providerClientId) != nil }
+		if !slices.ContainsFunc(providerClientIds, func(providerClientId connect.Id) bool { return !present(providerClientId) }) {
+			return
+		}
+		// a device without traffic is held to one exit
+		self.send()
+		time.Sleep(time.Second)
+	}
+	multi, _ := self.device.multiClient()
+	held := []string{}
+	for _, exit := range multi.Exits() {
+		held = append(held, fmt.Sprintf("%v/%d", exit.WindowType, slices.Index(self.providerIds, exit.ProviderClientId)))
+	}
+	t.Fatalf("%s: the providers did not join %v", what, held)
+}
+
+// Follows the listener until want, and returns the statuses on the way.
+func (self *testingOptimizeStatusListener) follow(t *testing.T, want string) []OptimizeStatus {
+	t.Helper()
+	statuses := []OptimizeStatus{}
+	timeout := time.After(5 * time.Minute)
+	for {
+		select {
+		case status := <-self.statuses:
+			statuses = append(statuses, status)
+			if status.State == want {
+				return statuses
+			}
+		case <-timeout:
+			t.Fatalf("no status %q arrived after %+v", want, statuses)
+		}
+	}
+}
+
+// What a developer does with any device. The run ends with the slow provider
+// replaced.
+func (self *testingOptimizeWindow) optimize(t *testing.T, device Device) {
+	t.Helper()
+	listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+	sub := device.AddOptimizeStatusChangeListener(listener)
+	defer sub.Close()
+	if device.GetAutomaticOptimize() {
+		t.Fatal("the switch is on")
+	}
+	for range 60 {
+		if device.GetOptimizeStatus().CanTap {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	if status := device.GetOptimizeStatus(); !status.Supported || status.State != OptimizeStateReady || !status.CanTap {
+		t.Fatalf("before the run %+v", status)
+	}
+
+	device.Optimize()
+	statuses := listener.follow(t, OptimizeStateDone)
+	if done := statuses[len(statuses)-1]; done.Result != OptimizeResultRemoved || done.RemovedCount != 1 || done.Automatic {
+		t.Fatalf("ended with %+v of %+v", done, statuses)
+	}
+	progress := 0.0
+	for _, status := range statuses[:len(statuses)-1] {
+		if status.State == OptimizeStateRunning {
+			if status.Progress < progress || status.Automatic {
+				t.Fatalf("on the way %+v after %f", status, progress)
+			}
+			progress = status.Progress
+		}
+	}
+	if progress < 0.5 {
+		t.Fatalf("the progress told ended at %f", progress)
+	}
+	if self.exit(t, self.slow) != nil {
+		t.Fatal("the slow provider is still connected")
+	}
+	self.waitExits(t, "after the run", slices.DeleteFunc(slices.Clone(self.providerIds), func(providerClientId connect.Id) bool {
+		return providerClientId == self.slow
+	})...)
+	listener.follow(t, OptimizeStateReady)
+}
+
+func TestOptimizeWithoutAViewController(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, false, false)
+		window.optimize(t, window.device)
+	})
+}
+
+// A remote of the device over in-memory streams.
+func testingOptimizeRemote(t *testing.T, window *testingOptimizeWindow, hosted bool) *DeviceRemote {
+	t.Helper()
+	device := window.device
+	dialer := newTestingPipeDeviceRpcDialer(t, func(serverConn net.Conn, serverReverseConn net.Conn) func() {
+		settings := newDeviceLocalRpcSettings(device)
+		settings.DisableHostedIncompatible = hosted
+		server := newDeviceLocalRpc(context.Background(), serverConn, serverReverseConn, device, settings)
+		return func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if err := server.CloseAndWait(ctx); err != nil {
+				t.Error("the device rpc did not join")
+			}
+		}
+	})
+	settings := defaultDeviceRpcSettings()
+	settings.DisableLogging = true
+	settings.DisableHostedIncompatible = hosted
+	app := testingAuthClientShapeSpace(t)
+	deviceRemote, err := newDeviceRemoteWithOverrides(app.networkSpace, window.auth.initialJwt, window.auth.instanceId, settings, connect.NewId(), dialer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := deviceRemote.CloseAndWait(ctx); err != nil {
+			t.Errorf("remote close: %v", err)
+		}
+	})
+	return deviceRemote
+}
+
+// The same over the device rpc, to a device process of the app's own and to a
+// hosted device. The remote's switch reaches the device with its first sync.
+func TestOptimizeWithoutAViewControllerOverTheDeviceRpc(t *testing.T) {
+	for _, hosted := range []bool{false, true} {
+		testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+			window := newTestingOptimizeWindow(t, network, hosted, true)
+			deviceRemote := testingOptimizeRemote(t, window, hosted)
+			deviceRemote.SetAutomaticOptimize(false)
+			if !deviceRemote.waitForSync(time.Minute) {
+				t.Fatal("the remote did not sync")
+			}
+			synctest.Wait()
+			if window.device.GetAutomaticOptimize() {
+				t.Fatalf("hosted %t: the switch did not reach the device", hosted)
+			}
+			window.optimize(t, deviceRemote)
+
+			// the device process ends: nothing shows, and nothing can be asked
+			listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)}
+			sub := deviceRemote.AddOptimizeStatusChangeListener(listener)
+			defer sub.Close()
+			deviceRemote.CloseAndWait(context.Background())
+			listener.follow(t, OptimizeStateHidden)
+			if status := deviceRemote.GetOptimizeStatus(); status.State != OptimizeStateHidden || status.CanTap {
+				t.Fatalf("hosted %t: without a device %+v", hosted, status)
+			}
+		})
+	}
+}
+
+// The person opens a call or a download over the slowest provider. The run
+// that starts by itself leaves it alone: the provider counts as removed and
+// takes nothing new, and stays while the connection carries data.
+func TestOptimizeByItselfCutsNoConnection(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, false, false)
+		answers := make(chan struct{}, 1024)
+		receiveSub := window.device.AddReceivePacket(testingOptimizeReceivePacket(func() { answers <- struct{}{} }))
+		defer receiveSub.Close()
+		exchange := func() {
+			t.Helper()
+			if !window.send() {
+				t.Fatal("the device did not take the packet")
+			}
+			select {
+			case <-answers:
+			case <-time.After(5 * time.Second):
+				t.Fatal("no answer over the connection")
+			}
+		}
+		exchange()
+		slow := testingOptimizeExitOfConnection(t, window)
+		window.device.SetAutomaticOptimize(true)
+
+		var end OptimizeStatus
+		for range 5 * 120 {
+			exchange()
+			time.Sleep(200 * time.Millisecond)
+			if end = *window.device.GetOptimizeStatus(); end.State == OptimizeStateDone {
+				break
+			}
+		}
+		if end.Result != OptimizeResultRemoved || end.RemovedCount != 1 || !end.Automatic {
+			t.Fatalf("after two minutes %+v", end)
+		}
+		for i := range 120 {
+			exchange()
+			time.Sleep(time.Second)
+			if exit := window.exit(t, slow); exit == nil || !exit.Retiring || exit.FlowCount != 1 {
+				t.Fatalf("after %d s the exit is %+v", i, exit)
+			}
+		}
+		window.waitExits(t, "beside the connection", window.spare)
+
+		// the person can still remove it at once
+		window.device.RemoveConnectedProvider(newId(slow))
+		time.Sleep(time.Second)
+		if window.exit(t, slow) != nil {
+			t.Fatal("the removed provider stayed")
+		}
+	})
+}
+
+// The provider the open connection is on, made the slow one before the first
+// test.
+func testingOptimizeExitOfConnection(t *testing.T, window *testingOptimizeWindow) connect.Id {
+	t.Helper()
+	multi, _ := window.device.multiClient()
+	for _, exit := range multi.Exits() {
+		if 0 < exit.FlowCount {
+			window.setSlow(exit.ProviderClientId)
+			return exit.ProviderClientId
+		}
+	}
+	t.Fatal("the connection is on no exit")
+	return connect.Id{}
+}
+
+type testingOptimizeReceivePacket func()
+
+func (self testingOptimizeReceivePacket) ReceivePacket(ipVersion int, ipProtocol int, packet []byte) {
+	self()
+}

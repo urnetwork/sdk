@@ -34,6 +34,7 @@ var hostedDeviceRpcSessionMethodNames = []string{
 // What a page or an app controls the device with.
 var hostedDeviceRpcControlMethodNames = []string{
 	"AddBlockActionOverride",
+	"Optimize",
 	"Reconnect",
 	"RemoveBlockActionOverride",
 	"RemoveConnectedProvider",
@@ -42,6 +43,7 @@ var hostedDeviceRpcControlMethodNames = []string{
 	"RetryClientLimitAfterChange",
 	"RotateUniqueIp",
 	"SetAllowForeground",
+	"SetAutomaticOptimize",
 	"SetBlockActionOverrides",
 	"SetBlockerEnabled",
 	"SetCanPromptIntroFunnel",
@@ -64,6 +66,7 @@ var hostedDeviceRpcReadMethodNames = []string{
 	"EgressSecurityPolicyStats",
 	"GetAllowForeground",
 	"GetAlwaysUseExtenders",
+	"GetAutomaticOptimize",
 	"GetBlockActionOverrides",
 	"GetBlockActions",
 	"GetBlockStats",
@@ -96,6 +99,7 @@ var hostedDeviceRpcReadMethodNames = []string{
 	"GetMeasurementsEnabled",
 	"GetNetworkPeers",
 	"GetOffline",
+	"GetOptimizeStatus",
 	"GetPacketStats",
 	"GetPerformanceProfile",
 	"GetPostQuantumUnavailable",
@@ -163,6 +167,7 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"AddIngressContractStatsChangeListener",
 	"AddNetworkPeersChangeListener",
 	"AddOfflineChangeListener",
+	"AddOptimizeStatusChangeListener",
 	"AddPacketStatsChangeListener",
 	"AddPerformanceProfileChangeListener",
 	"AddPostQuantumUnavailableChangeListener",
@@ -214,6 +219,7 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"RemoveIngressContractStatsChangeListener",
 	"RemoveNetworkPeersChangeListener",
 	"RemoveOfflineChangeListener",
+	"RemoveOptimizeStatusChangeListener",
 	"RemovePacketStatsChangeListener",
 	"RemovePerformanceProfileChangeListener",
 	"RemovePostQuantumUnavailableChangeListener",
@@ -308,6 +314,7 @@ var hostedDeviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMet
 // DeviceRemoteState. The rest of the state is dropped.
 var hostedDeviceRemoteStateFieldNames = map[string]bool{
 	"AllowForeground":                 true,
+	"AutomaticOptimize":               true,
 	"BlockActionOverrides":            true,
 	"BlockerEnabled":                  true,
 	"CanPromptIntroFunnel":            true,
@@ -329,6 +336,7 @@ var hostedDeviceRemoteStateFieldNames = map[string]bool{
 var hostedDeviceToldStateFieldNames = map[string]bool{
 	"AllowForeground":            true,
 	"AlwaysUseExtenders":         true,
+	"AutomaticOptimize":          true,
 	"BlockActionOverrides":       true,
 	"BlockerEnabled":             true,
 	"CanPromptIntroFunnel":       true,

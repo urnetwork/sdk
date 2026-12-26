@@ -161,6 +161,7 @@ var behavioralTypes = map[string]bool{
 	"LoginViewController":                 true,
 	"NetworkNameValidationViewController": true,
 	"NetworkUserViewController":           true,
+	"OptimizeViewController":              true,
 	"PeerViewController":                  true,
 	"PostQuantumIdentityViewController":   true,
 	"ProvideViewController":               true,

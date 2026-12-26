@@ -589,6 +589,7 @@ type DeviceRemote struct {
 	extenderProvideStatusChangeListeners     map[connect.Id]ExtenderProvideStatusChangeListener
 	clientLimitStatusChangeListeners         map[connect.Id]ClientLimitStatusChangeListener
 	exitFilterStatusChangeListeners          map[connect.Id]ExitFilterStatusChangeListener
+	optimizeStatusChangeListeners            map[connect.Id]OptimizeStatusChangeListener
 	provideShareStatusChangeListeners        map[connect.Id]ProvideShareStatusChangeListener
 	hotspotProxyStatusChangeListeners        map[connect.Id]HotspotProxyStatusChangeListener
 	hotspotProxyDevicesChangeListeners       map[connect.Id]HotspotProxyDevicesChangeListener
@@ -705,6 +706,9 @@ type DeviceRemote struct {
 	// the last exit filter status the local device answered or pushed
 	// (device_local_advanced.go)
 	lastExitFilterStatus string
+	// the last Optimize status the local device answered or pushed
+	// (device_local_optimize.go)
+	lastOptimizeStatus *OptimizeStatus
 	// the last provide share status the local device answered or pushed, so
 	// a status read while the rpc is down still shows this month's sharing
 	lastProvideShareStatus *ProvideShareStatus
@@ -922,6 +926,7 @@ func newDeviceRemoteWithOverrides(
 		extenderProvideStatusChangeListeners:     map[connect.Id]ExtenderProvideStatusChangeListener{},
 		clientLimitStatusChangeListeners:         map[connect.Id]ClientLimitStatusChangeListener{},
 		exitFilterStatusChangeListeners:          map[connect.Id]ExitFilterStatusChangeListener{},
+		optimizeStatusChangeListeners:            map[connect.Id]OptimizeStatusChangeListener{},
 		provideShareStatusChangeListeners:        map[connect.Id]ProvideShareStatusChangeListener{},
 		hotspotProxyStatusChangeListeners:        map[connect.Id]HotspotProxyStatusChangeListener{},
 		hotspotProxyDevicesChangeListeners:       map[connect.Id]HotspotProxyDevicesChangeListener{},
@@ -1145,6 +1150,9 @@ func (self *DeviceRemote) keepSyncedOverridesWithLock(syncState DeviceRemoteStat
 		// override is (device_remote_ingress_dns.go)
 		self.state.IngressDns = syncState.IngressDns
 	}
+	if !self.state.AutomaticOptimize.IsSet && syncState.AutomaticOptimize.IsSet {
+		self.state.AutomaticOptimize = syncState.AutomaticOptimize
+	}
 }
 
 // takeSyncRequest for a caller that holds commandLock and stateLock.
@@ -1194,6 +1202,7 @@ func (self *DeviceRemote) takeSyncRequestWithLock() *DeviceRemoteSyncRequest {
 		ExtenderProvideStatusChangeListenerIds:    slices.Collect(maps.Keys(self.extenderProvideStatusChangeListeners)),
 		ClientLimitStatusChangeListenerIds:        slices.Collect(maps.Keys(self.clientLimitStatusChangeListeners)),
 		ExitFilterStatusChangeListenerIds:         slices.Collect(maps.Keys(self.exitFilterStatusChangeListeners)),
+		OptimizeStatusChangeListenerIds:           slices.Collect(maps.Keys(self.optimizeStatusChangeListeners)),
 		ProvideShareStatusChangeListenerIds:       slices.Collect(maps.Keys(self.provideShareStatusChangeListeners)),
 		HotspotProxyStatusChangeListenerIds:       slices.Collect(maps.Keys(self.hotspotProxyStatusChangeListeners)),
 		HotspotProxyDevicesChangeListenerIds:      slices.Collect(maps.Keys(self.hotspotProxyDevicesChangeListeners)),
@@ -3827,6 +3836,108 @@ func (self *DeviceRemote) exitFilterStatusChanged(status string) {
 	}
 }
 
+// The Optimize status mirrors the same way (device_local_optimize.go). An app
+// attached to a device process without it keeps its session, and reads a
+// status that is not Supported. On a hosted device the listener also says that
+// somebody is there, which lets a new window's run start by itself.
+func (self *DeviceRemote) AddOptimizeStatusChangeListener(listener OptimizeStatusChangeListener) Sub {
+	return addCompatibleListener(
+		self,
+		listener,
+		self.optimizeStatusChangeListeners,
+		"DeviceLocalRpc.AddOptimizeStatusChangeListener",
+		"DeviceLocalRpc.RemoveOptimizeStatusChangeListener",
+	)
+}
+
+// What GetOptimizeStatus answers, never nil. With no device process there is
+// nothing to show or ask: an iOS packet tunnel ends with each disconnect, and
+// its last status would go on as if it ran. Must be called with stateLock.
+func (self *DeviceRemote) optimizeStatusWithLock() *OptimizeStatus {
+	switch {
+	case self.lastOptimizeStatus == nil:
+		return &OptimizeStatus{State: OptimizeStateHidden}
+	case !self.remoteConnected:
+		return &OptimizeStatus{Supported: self.lastOptimizeStatus.Supported, State: OptimizeStateHidden}
+	default:
+		status := *self.lastOptimizeStatus
+		return &status
+	}
+}
+
+// Tells the listeners the status after the device process came or went. Of one
+// that came it is told in turn with that process's own reports, so that the
+// last one told is the newest.
+func (self *DeviceRemote) optimizeRemoteChanged(remoteConnected bool) {
+	if remoteConnected {
+		tell := func() func() {
+			self.stateLock.Lock()
+			defer self.stateLock.Unlock()
+			return self.tellOptimizeStatusWithLock()
+		}()
+		if tell != nil {
+			tell()
+		}
+		return
+	}
+	deviceRemoteTellListeners(
+		self,
+		self.optimizeStatusChangeListeners,
+		self.optimizeStatusWithLock,
+		OptimizeStatusChangeListener.OptimizeStatusChanged,
+	)
+}
+
+// See deviceRemoteTellWithLock. Must be called with stateLock.
+func (self *DeviceRemote) tellOptimizeStatusWithLock() func() {
+	return deviceRemoteTellWithLock(
+		self,
+		self.optimizeStatusChangeListeners,
+		self.optimizeStatusWithLock,
+		OptimizeStatusChangeListener.OptimizeStatusChanged,
+	)
+}
+
+// GetOptimizeStatus answers the last Optimize status of the local device,
+// which runs it (on ios that is the packet tunnel extension); its reports and
+// a read in the background refresh it (device_remote_getter_read.go).
+func (self *DeviceRemote) GetOptimizeStatus() *OptimizeStatus {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
+	record := func(status *OptimizeStatus) func() {
+		if status != nil && self.lastOptimizeStatus != nil && *status == *self.lastOptimizeStatus ||
+			status == nil && self.lastOptimizeStatus == nil {
+			return nil
+		}
+		self.lastOptimizeStatus = status
+		return self.tellOptimizeStatusWithLock()
+	}
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetOptimizeStatus",
+		record,
+		func() func() {
+			// an older device process, as after the app alone was updated
+			return record(nil)
+		},
+	)
+	return self.optimizeStatusWithLock()
+}
+
+func (self *DeviceRemote) optimizeStatusChanged(status *OptimizeStatus) {
+	func() {
+		defer self.lockCommand()()
+		self.lastOptimizeStatus = status
+	}()
+	deviceRemoteTellListeners(
+		self,
+		self.optimizeStatusChangeListeners,
+		self.optimizeStatusWithLock,
+		OptimizeStatusChangeListener.OptimizeStatusChanged,
+	)
+}
+
 // The transport quality mirrors the same way, and is compatible for the same
 // reason: an app attached to a device process without the listener keeps its
 // session and degrades to the getter.
@@ -6330,6 +6441,8 @@ func (self *DeviceRemote) remoteChanged(remoteConnected bool) {
 	// (device_remote_hotspot_proxy.go, device_remote_hotspot_proxy_devices.go)
 	self.notifyHotspotProxyStatusChanged()
 	self.notifyHotspotProxyDevicesChanged()
+	// and so does Optimize
+	self.optimizeRemoteChanged(remoteConnected)
 }
 
 func (self *DeviceRemote) AddDeviceRecreatedListener(listener DeviceRecreatedListener) Sub {
@@ -7966,6 +8079,62 @@ func (self *DeviceRemote) StopTestingConnectedProviders() bool {
 	return stopped
 }
 
+// SetAutomaticOptimize turns the device process's automatic runs on or off
+// (DeviceLocal.SetAutomaticOptimize). That process keeps it for its life only,
+// so it stays queued after a successful call and every sync applies it again,
+// as the reliability override is. An older process has none to turn off.
+func (self *DeviceRemote) SetAutomaticOptimize(automaticOptimize bool) {
+	// delivered in the background (device_remote_write_queue.go)
+	deviceRemoteWrite(
+		self,
+		"AutomaticOptimize",
+		func() bool {
+			self.state.AutomaticOptimize.Set(automaticOptimize)
+			return true
+		},
+		func(rpcService *rpcClient, rpcCleanup func()) error {
+			return rpcCallVoidAllowMissingMethod(rpcService, "DeviceLocalRpc.SetAutomaticOptimize", automaticOptimize, rpcCleanup)
+		},
+		func(err error) func() {
+			return nil
+		},
+	)
+}
+
+// GetAutomaticOptimize answers what this remote set, else the last value read
+// from the device process, which a read in the background refreshes, else on.
+func (self *DeviceRemote) GetAutomaticOptimize() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+
+	if self.state.AutomaticOptimize.IsSet {
+		return self.state.AutomaticOptimize.Value
+	}
+	deviceRemoteNewerNoArgGetterReadWithLock(
+		self,
+		"DeviceLocalRpc.GetAutomaticOptimize",
+		func(automaticOptimize bool) func() {
+			self.lastKnownState.AutomaticOptimize.Set(automaticOptimize)
+			return nil
+		},
+		nil,
+	)
+	return self.lastKnownState.AutomaticOptimize.Get(true)
+}
+
+// Optimize asks the device process for a run (DeviceLocal.Optimize). Nothing
+// while disconnected from the device process, or from one that predates it.
+func (self *DeviceRemote) Optimize() {
+	defer self.lockCommandAfterWrites()()
+
+	if self.service == nil {
+		return
+	}
+	_, _ = deviceRemoteRpc(self, func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
+		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.Optimize", rpcCleanup)
+	})
+}
+
 // RotateUniqueIp asks the device process to move its unique exit
 // (DeviceLocal.RotateUniqueIp). False while disconnected from the device
 // process, or from one that predates Unique IP.
@@ -9083,6 +9252,9 @@ type DeviceRemoteState struct {
 	// a no-op (device_remote_ingress_dns.go). A device that predates the field
 	// ignores it.
 	IngressDns deviceRemoteValue[*DeviceRemoteIngressDns]
+	// whether Optimize runs start by themselves, which the device keeps for its
+	// life only: kept queued across syncs too (DeviceRemote.SetAutomaticOptimize)
+	AutomaticOptimize deviceRemoteValue[bool]
 
 	// only last known state
 
@@ -9146,6 +9318,7 @@ func (self *DeviceRemoteState) Merge(update *DeviceRemoteState) {
 	self.ProviderTransportStatus.Merge(update.ProviderTransportStatus)
 	self.ReliabilitySettings.Merge(update.ReliabilitySettings)
 	self.IngressDns.Merge(update.IngressDns)
+	self.AutomaticOptimize.Merge(update.AutomaticOptimize)
 	self.ConnectEnabled.Merge(update.ConnectEnabled)
 	self.ProvideEnabled.Merge(update.ProvideEnabled)
 	self.EgressSecurityPolicyStats.Merge(update.EgressSecurityPolicyStats)
@@ -9197,7 +9370,8 @@ func (self *DeviceRemoteState) hasPendingSyncState() bool {
 		self.TransportSettings.IsSet ||
 		self.ProviderTransportSettings.IsSet ||
 		self.ReliabilitySettings.IsSet ||
-		self.IngressDns.IsSet
+		self.IngressDns.IsSet ||
+		self.AutomaticOptimize.IsSet
 }
 
 /*
@@ -9363,6 +9537,9 @@ type DeviceRemoteSyncRequest struct {
 	// the remote's exit filter status listeners; a device that predates them
 	// ignores the field
 	ExitFilterStatusChangeListenerIds []connect.Id
+	// the remote's Optimize status listeners; a device that predates them
+	// ignores the field
+	OptimizeStatusChangeListenerIds []connect.Id
 	// the remote's provide share status listeners; a device that predates
 	// the share limits ignores them, and the remote reads the getter
 	ProvideShareStatusChangeListenerIds []connect.Id
@@ -11607,6 +11784,7 @@ type DeviceLocalRpc struct {
 	extenderProvideStatusChangeListenerIds     map[connect.Id]bool
 	clientLimitStatusChangeListenerIds         map[connect.Id]bool
 	exitFilterStatusChangeListenerIds          map[connect.Id]bool
+	optimizeStatusChangeListenerIds            map[connect.Id]bool
 	provideShareStatusChangeListenerIds        map[connect.Id]bool
 	hotspotProxyStatusChangeListenerIds        map[connect.Id]bool
 	hotspotProxyDevicesChangeListenerIds       map[connect.Id]bool
@@ -11672,6 +11850,7 @@ type DeviceLocalRpc struct {
 	extenderProvideStatusChangeListenerSub     Sub
 	clientLimitStatusChangeListenerSub         Sub
 	exitFilterStatusChangeListenerSub          Sub
+	optimizeStatusChangeListenerSub            Sub
 	provideShareStatusChangeListenerSub        Sub
 	hotspotProxyStatusChangeListenerSub        Sub
 	hotspotProxyDevicesChangeListenerSub       Sub
@@ -11786,6 +11965,7 @@ func newDeviceLocalRpc(
 		extenderProvideStatusChangeListenerIds:     map[connect.Id]bool{},
 		clientLimitStatusChangeListenerIds:         map[connect.Id]bool{},
 		exitFilterStatusChangeListenerIds:          map[connect.Id]bool{},
+		optimizeStatusChangeListenerIds:            map[connect.Id]bool{},
 		provideShareStatusChangeListenerIds:        map[connect.Id]bool{},
 		hotspotProxyStatusChangeListenerIds:        map[connect.Id]bool{},
 		hotspotProxyDevicesChangeListenerIds:       map[connect.Id]bool{},
@@ -12038,6 +12218,9 @@ func (self *DeviceLocalRpc) closeService() {
 	}
 	for exitFilterStatusChangeListenerId := range self.exitFilterStatusChangeListenerIds {
 		self.removeExitFilterStatusChangeListenerWithLock(exitFilterStatusChangeListenerId)
+	}
+	for optimizeStatusChangeListenerId := range self.optimizeStatusChangeListenerIds {
+		self.removeOptimizeStatusChangeListenerWithLock(optimizeStatusChangeListenerId)
 	}
 	for provideShareStatusChangeListenerId := range self.provideShareStatusChangeListenerIds {
 		self.removeProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
@@ -12352,6 +12535,7 @@ func (self *DeviceLocalRpc) state() DeviceRemoteState {
 	// state: its nil says "nothing in force", not "reset the override" --
 	// see the `DeviceRemoteState.ReliabilitySettings` note
 	state.ReliabilitySettings.Set(self.deviceLocal.GetReliabilitySettings())
+	state.AutomaticOptimize.Set(self.deviceLocal.GetAutomaticOptimize())
 
 	state.ConnectEnabled.Set(self.deviceLocal.GetConnectEnabled())
 	state.ProvideEnabled.Set(self.deviceLocal.GetProvideEnabled())
@@ -12711,6 +12895,9 @@ func (self *DeviceLocalRpc) Sync(
 		// (device_remote_ingress_dns.go)
 		self.deviceLocal.applyIngressDns(state.IngressDns.Value)
 	}
+	if state.AutomaticOptimize.IsSet {
+		self.deviceLocal.SetAutomaticOptimize(state.AutomaticOptimize.Value)
+	}
 
 	// if state.RefreshToken.IsSet {
 	// 	self.deviceLocal.RefreshToken(state.RefreshToken.Value)
@@ -12805,6 +12992,9 @@ func (self *DeviceLocalRpc) Sync(
 	}
 	for _, exitFilterStatusChangeListenerId := range syncRequest.ExitFilterStatusChangeListenerIds {
 		self.addExitFilterStatusChangeListenerWithLock(exitFilterStatusChangeListenerId)
+	}
+	for _, optimizeStatusChangeListenerId := range syncRequest.OptimizeStatusChangeListenerIds {
+		self.addOptimizeStatusChangeListenerWithLock(optimizeStatusChangeListenerId)
 	}
 	for _, provideShareStatusChangeListenerId := range syncRequest.ProvideShareStatusChangeListenerIds {
 		self.addProvideShareStatusChangeListenerWithLock(provideShareStatusChangeListenerId)
@@ -13019,6 +13209,9 @@ func (self *DeviceLocalRpc) SyncReverse(_ RpcNoArg, _ RpcVoid) error {
 	}
 	if self.exitFilterStatusChangeListenerSub != nil {
 		self.exitFilterStatusChangedWithLock(self.deviceLocal.GetExitFilterStatus())
+	}
+	if self.optimizeStatusChangeListenerSub != nil {
+		self.optimizeStatusChangedWithLock(self.deviceLocal.GetOptimizeStatus())
 	}
 	if self.provideShareStatusChangeListenerSub != nil {
 		self.provideShareStatusChangedWithLock(self.deviceLocal.GetProvideShareStatus())
@@ -13394,6 +13587,41 @@ func (self *DeviceLocalRpc) RemoveExitFilterStatusChangeListener(listenerId conn
 	return nil
 }
 
+// AddOptimizeStatusChangeListener forwards the device's Optimize status to the
+// remote listener listenerId.
+func (self *DeviceLocalRpc) AddOptimizeStatusChangeListener(listenerId connect.Id, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.addOptimizeStatusChangeListenerWithLock(listenerId)
+	return nil
+}
+
+// Subscribes to the device once, for the first remote listener.
+func (self *DeviceLocalRpc) addOptimizeStatusChangeListenerWithLock(listenerId connect.Id) {
+	self.optimizeStatusChangeListenerIds[listenerId] = true
+	if self.optimizeStatusChangeListenerSub == nil {
+		self.optimizeStatusChangeListenerSub = self.deviceLocal.AddOptimizeStatusChangeListener(self)
+	}
+}
+
+// Unsubscribes from the device with the last remote listener.
+func (self *DeviceLocalRpc) removeOptimizeStatusChangeListenerWithLock(listenerId connect.Id) {
+	delete(self.optimizeStatusChangeListenerIds, listenerId)
+	if len(self.optimizeStatusChangeListenerIds) == 0 && self.optimizeStatusChangeListenerSub != nil {
+		self.optimizeStatusChangeListenerSub.Close()
+		self.optimizeStatusChangeListenerSub = nil
+	}
+}
+
+// RemoveOptimizeStatusChangeListener stops forwarding to the remote listener
+// listenerId.
+func (self *DeviceLocalRpc) RemoveOptimizeStatusChangeListener(listenerId connect.Id, _ RpcVoid) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.removeOptimizeStatusChangeListenerWithLock(listenerId)
+	return nil
+}
+
 // AddTransportDelayChangeListener forwards the device's transport quality to
 // the remote listener listenerId.
 func (self *DeviceLocalRpc) AddTransportDelayChangeListener(listenerId connect.Id, _ RpcVoid) error {
@@ -13532,6 +13760,18 @@ func (self *DeviceLocalRpc) exitFilterStatusChangedWithLock(exitFilterStatus str
 	self.reverseNotify("DeviceRemoteRpc.ExitFilterStatusChanged", &DeviceRemoteExitFilterStatus{
 		ExitFilterStatus: exitFilterStatus,
 	})
+}
+
+// OptimizeStatusChanged is the device's OptimizeStatusChangeListener.
+func (self *DeviceLocalRpc) OptimizeStatusChanged(status *OptimizeStatus) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.optimizeStatusChangedWithLock(status)
+}
+
+// Enqueues an async, coalescing reverse notification (see sendLoop).
+func (self *DeviceLocalRpc) optimizeStatusChangedWithLock(status *OptimizeStatus) {
+	self.reverseNotify("DeviceRemoteRpc.OptimizeStatusChanged", status)
 }
 
 // TransportDelayChanged is the device's TransportDelayChangeListener.
@@ -14697,6 +14937,25 @@ func (self *DeviceLocalRpc) TestConnectedProvidersRun(runId int64, run *int64) e
 	return nil
 }
 
+// GetAutomaticOptimize answers whether the device starts runs by itself.
+func (self *DeviceLocalRpc) GetAutomaticOptimize(_ RpcNoArg, automaticOptimize *bool) error {
+	*automaticOptimize = self.deviceLocal.GetAutomaticOptimize()
+	return nil
+}
+
+// SetAutomaticOptimize turns the runs that start by themselves on or off.
+func (self *DeviceLocalRpc) SetAutomaticOptimize(automaticOptimize bool, _ RpcVoid) error {
+	self.deviceLocal.SetAutomaticOptimize(automaticOptimize)
+	return nil
+}
+
+// Optimize starts a run, as a tap does. The status tells what comes of it.
+func (self *DeviceLocalRpc) Optimize(_ RpcNoArg, asked *bool) error {
+	self.deviceLocal.Optimize()
+	*asked = true
+	return nil
+}
+
 func (self *DeviceLocalRpc) RotateUniqueIp(_ RpcNoArg, rotated *bool) error {
 	*rotated = self.deviceLocal.RotateUniqueIp()
 	return nil
@@ -15130,6 +15389,12 @@ func (self *DeviceLocalRpc) GetClientLimitStatus(_ RpcNoArg, status **ClientLimi
 // GetExitFilterStatus answers the device's exit filter status.
 func (self *DeviceLocalRpc) GetExitFilterStatus(_ RpcNoArg, status **DeviceRemoteExitFilterStatus) error {
 	*status = &DeviceRemoteExitFilterStatus{ExitFilterStatus: self.deviceLocal.GetExitFilterStatus()}
+	return nil
+}
+
+// GetOptimizeStatus answers what Optimize does on the device.
+func (self *DeviceLocalRpc) GetOptimizeStatus(_ RpcNoArg, status **OptimizeStatus) error {
+	*status = self.deviceLocal.GetOptimizeStatus()
 	return nil
 }
 
@@ -16768,6 +17033,18 @@ func (self *DeviceRemoteRpc) ExitFilterStatusChanged(status *DeviceRemoteExitFil
 	}
 	self.dispatch(func() {
 		self.deviceRemote.exitFilterStatusChanged(status.ExitFilterStatus)
+	})
+	return nil
+}
+
+// OptimizeStatusChanged re-emits an Optimize status the device process pushed,
+// a few times a second while a run goes on, so it logs nothing.
+func (self *DeviceRemoteRpc) OptimizeStatusChanged(status *OptimizeStatus, _ RpcVoid) error {
+	if status == nil {
+		return nil
+	}
+	self.dispatch(func() {
+		self.deviceRemote.optimizeStatusChanged(status)
 	})
 	return nil
 }
