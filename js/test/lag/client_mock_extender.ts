@@ -382,13 +382,6 @@ export interface MockExtenderOptions {
   slowDownloadStream?: { stream: number; pauseMs: number };
   /** refuse every download request of this stream, so it never opens */
   refuseDownloadStream?: number;
-  /**
-   * the download's first byte waits until this many streams have come, so that
-   * each has data in the window however slowly this machine opens them; and
-   * each then keeps its pace however fast the browser reads, so that the
-   * process both ends share gets round to all of them
-   */
-  downloadStartsWith?: number;
   /** upload read rate per stream, bytes per second (default unlimited) */
   uploadBytesPerSecond?: number;
   /**
@@ -506,8 +499,6 @@ interface SessionState {
   loadUsed: boolean;
   downloadFirst?: number;
   downloads: Set<ServerResponse>;
-  /** the first writes of the streams that wait for the others (downloadStartsWith) */
-  downloadsWaiting: Array<() => void>;
   uploadFirst?: number;
   uploads: Set<MockWebSocket>;
   // the upload's series (whole bytes per interval) and when its last
@@ -851,7 +842,6 @@ export async function startMockExtender(options: MockExtenderOptions = {}): Prom
       phase: "idle",
       loadUsed: false,
       downloads: new Set(),
-      downloadsWaiting: [],
       uploads: new Set(),
       uploadSeries: [],
       uploadAt: 0,
@@ -949,20 +939,15 @@ export async function startMockExtender(options: MockExtenderOptions = {}): Prom
       record.downloadBytes += ZEROS.length;
       const slow = options.slowDownloadStream !== undefined && options.slowDownloadStream.stream === stream;
       const pauseMs = slow ? options.slowDownloadStream!.pauseMs : (options.downloadPauseMs ?? 5);
-      // the slow stream keeps its pace however fast the browser reads, and so
-      // does each that waited for the others; the rest write as soon as the
-      // browser has taken the last
-      const paced = slow || options.downloadStartsWith !== undefined;
-      if (res.write(cipher.update(ZEROS)) || paced) {
+      // the slow stream keeps its pace however fast the browser reads; the
+      // others write as soon as the browser has taken the last
+      if (res.write(cipher.update(ZEROS)) || slow) {
         setTimeout(write, pauseMs);
       } else {
         res.once("drain", write);
       }
     };
-    state.downloadsWaiting.push(write);
-    if ((options.downloadStartsWith ?? 1) <= record.downloadStreams) {
-      state.downloadsWaiting.splice(0).forEach((start) => start());
-    }
+    write();
   };
 
   // M6: verify each message against the keystream from its offset; report
