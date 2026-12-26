@@ -16,7 +16,7 @@ const ownKeyModel = "journey-own-1"
 func (self *App) CallModelsDirectly() {
 	self.t.Helper()
 	if self.ur != nil {
-		self.Ur("models", "set", "--egress=device")
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "models", "set", "--egress=device")
 		return
 	}
 	page := self.Open("ModelSettings")
