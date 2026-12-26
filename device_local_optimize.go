@@ -10,8 +10,8 @@ package sdk
 // A process holds many hosted devices, and a run starts by itself on one only
 // while somebody listens to its status. So the goroutine and its listeners
 // exist there only from the first listener or tap until the last listener has
-// gone and no run is left. All a resting device keeps is when its window was
-// full (noteWindow), and its status is worked out when somebody asks.
+// gone and no run is left. All a resting device keeps is since when its window
+// is full (noteWindow), and its status is worked out when somebody asks.
 
 import (
 	"context"
@@ -106,9 +106,8 @@ type deviceOptimize struct {
 	status OptimizeStatus
 	// since when somebody listens, zero for nobody
 	followTime time.Time
-	// the latest window that was full, and since when
-	filledWindow optimizeWindow
-	filledTime   time.Time
+	// the latest window's, for a goroutine that starts later
+	windowTimes optimizeWindowTimes
 }
 
 func newDeviceOptimize(device *DeviceLocal, settings *optimizeSettings) *deviceOptimize {
@@ -179,29 +178,27 @@ func (self *deviceOptimize) followedSince() time.Time {
 	return self.followTime
 }
 
-// Notes since when the window is full. The device tells every change of its
-// window status, whether the goroutine runs or not.
+// Notes since when the window has a choice of exits and is full. The device
+// tells every change of its window status, whether the goroutine runs or not.
+// The exits of a window the profile does not use count too: the status does not
+// tell them apart.
 func (self *deviceOptimize) noteWindow(windowStatus *WindowStatus) {
-	if !windowStatus.Filled {
-		return
-	}
+	now := time.Now()
 	window := toOptimizeWindow(windowStatus)
+	minCount := self.core.settings.MinProviderCount
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.filledTime.IsZero() || self.filledWindow != window {
-		self.filledWindow = window
-		self.filledTime = time.Now()
-	}
+	self.windowTimes.note(now, window, windowStatus.ProviderStateAdded, minCount, windowStatus.Filled)
 }
 
-// When the window was first full, zero when it was not.
-func (self *deviceOptimize) filledSince(window optimizeWindow) time.Time {
+// What was noted of the window, nothing for another one.
+func (self *deviceOptimize) timesOf(window optimizeWindow) optimizeWindowTimes {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	if self.filledWindow != window {
-		return time.Time{}
+	if self.windowTimes.window != window {
+		return optimizeWindowTimes{window: window}
 	}
-	return self.filledTime
+	return self.windowTimes
 }
 
 func toOptimizeWindow(windowStatus *WindowStatus) optimizeWindow {
@@ -356,7 +353,7 @@ func (self *deviceOptimize) facts(now time.Time) *optimizeFacts {
 	windowStatus := device.readWindowStatus()
 	facts.window = toOptimizeWindow(windowStatus)
 	facts.filled = windowStatus.Filled
-	facts.filledTime = self.filledSince(facts.window)
+	facts.windowTimes = self.timesOf(facts.window)
 	if contractStatus := device.GetContractStatus(); contractStatus != nil {
 		facts.insufficientBalance = contractStatus.InsufficientBalance
 	}

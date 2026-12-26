@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -316,6 +317,58 @@ func TestOptimizeWithoutAViewControllerOverTheDeviceRpc(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Listeners come and go and taps arrive all at once on a hosted device, where
+// each may start the goroutine and its end may be the last. It rests in the
+// end, and still follows the next listener.
+func TestOptimizeStartsAndRestsAmongListenersAndTaps(t *testing.T) {
+	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
+		window := newTestingOptimizeWindow(t, network, true, false)
+		device := window.device
+		var wait sync.WaitGroup
+		for i := range 8 {
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				for j := range 40 {
+					switch (i + j) % 4 {
+					case 0:
+						device.Optimize()
+					case 1:
+						if status := device.GetOptimizeStatus(); !status.Supported {
+							t.Error("the status is no longer supported")
+						}
+					default:
+						sub := device.AddOptimizeStatusChangeListener(&testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)})
+						time.Sleep(time.Duration(i*j%7) * 30 * time.Millisecond)
+						sub.Close()
+					}
+					time.Sleep(time.Duration((i+3*j)%5) * 25 * time.Millisecond)
+				}
+			}()
+		}
+		wait.Wait()
+		// at most two runs are left: the one that runs, and a tap after it
+		for range 5 * 60 {
+			if !window.optimizeRuns() {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if window.optimizeRuns() {
+			t.Fatal("it does not rest")
+		}
+		sub := device.AddOptimizeStatusChangeListener(&testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 1024)})
+		if !window.optimizeRuns() {
+			t.Fatal("it does not follow a new listener")
+		}
+		sub.Close()
+		time.Sleep(time.Second)
+		if window.optimizeRuns() {
+			t.Fatal("it does not rest after the last listener")
+		}
+	})
 }
 
 // Whether Optimize has a goroutine and a listener on the device.

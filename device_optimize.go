@@ -211,6 +211,42 @@ type optimizeWindow struct {
 	formGeneration       int64
 }
 
+// Since when a window has had a choice of exits, and has been full; zero when
+// it has not.
+type optimizeWindowTimes struct {
+	window     optimizeWindow
+	choiceTime time.Time
+	filledTime time.Time
+}
+
+// Takes the window's exits and whether it is full. A new window begins anew,
+// and a choice that is lost begins anew when it is back.
+func (self *optimizeWindowTimes) note(now time.Time, window optimizeWindow, count int, minCount int, filled bool) {
+	if self.window != window {
+		*self = optimizeWindowTimes{window: window}
+	}
+	if count < minCount {
+		self.choiceTime = time.Time{}
+	} else if self.choiceTime.IsZero() {
+		self.choiceTime = now
+	}
+	if filled && self.filledTime.IsZero() {
+		self.filledTime = now
+	}
+}
+
+// When the window counts as full, which may be ahead: once it says so, or has
+// had a choice for fillTimeout. Zero when neither is in sight.
+func (self optimizeWindowTimes) fullTime(fillTimeout time.Duration) time.Time {
+	fullTime := self.filledTime
+	if !self.choiceTime.IsZero() {
+		if choiceFullTime := self.choiceTime.Add(fillTimeout); fullTime.IsZero() || choiceFullTime.Before(fullTime) {
+			fullTime = choiceFullTime
+		}
+	}
+	return fullTime
+}
+
 // The device as it stands at one step of the core.
 type optimizeFacts struct {
 	now time.Time
@@ -220,8 +256,8 @@ type optimizeFacts struct {
 	replaceable bool
 	window      optimizeWindow
 	filled      bool
-	// when the window was first full, zero for not yet
-	filledTime time.Time
+	// since when the window has what a run waits for
+	windowTimes optimizeWindowTimes
 	// the providers of the exits that take new connections, each once
 	providerClientIds []connect.Id
 	// the providers that a run by itself took out of new connections and that
@@ -601,7 +637,8 @@ func (self *optimizeCore) pending(facts *optimizeFacts) {
 		if followTime.IsZero() {
 			followTime = now
 		}
-		if !facts.filledTime.IsZero() && settings.UnattendedTimeout <= followTime.Sub(facts.filledTime) {
+		fullTime := facts.windowTimes.fullTime(settings.FillTimeout)
+		if !fullTime.IsZero() && settings.UnattendedTimeout <= followTime.Sub(fullTime) {
 			self.skip("unattended")
 			return
 		}

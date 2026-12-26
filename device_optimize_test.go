@@ -125,6 +125,8 @@ type testingOptimizeWorld struct {
 	status OptimizeStatus
 	// each status that differs from the one before in more than its progress
 	statuses []OptimizeStatus
+	// as the device notes them, whether the core steps or not
+	windowTimes optimizeWindowTimes
 }
 
 func newTestingOptimizeWorld(t testing.TB, providerCount int) *testingOptimizeWorld {
@@ -302,8 +304,10 @@ func (self *testingOptimizeWorld) step(elapsed time.Duration) {
 			self.endPass(false)
 		}
 	}
+	self.windowTimes.note(self.now, self.facts.window, len(self.facts.providerClientIds), self.settings.MinProviderCount, self.facts.filled)
 	facts := self.facts
 	facts.now = self.now
+	facts.windowTimes = self.windowTimes
 	facts.providerClientIds = slices.Clone(facts.providerClientIds)
 	facts.retiringClientIds = slices.Clone(facts.retiringClientIds)
 	if self.pass != nil {
@@ -859,7 +863,6 @@ func TestOptimizeRemovesNothingUnproven(t *testing.T) {
 func TestOptimizeRunsAHostedDeviceOnlyForSomebody(t *testing.T) {
 	world := newTestingOptimizeWorld(t, 3)
 	world.facts.hosted = true
-	world.facts.filledTime = world.now
 	world.advance(40 * time.Second)
 	world.requireRuns(0)
 	world.facts.followTime = world.now
@@ -873,7 +876,6 @@ func TestOptimizeRunsAHostedDeviceOnlyForSomebody(t *testing.T) {
 
 	world = newTestingOptimizeWorld(t, 3)
 	world.facts.hosted = true
-	world.facts.filledTime = world.now
 	world.advance(2 * time.Minute)
 	world.facts.followTime = world.now
 	world.advance(1 * time.Hour)
@@ -883,6 +885,61 @@ func TestOptimizeRunsAHostedDeviceOnlyForSomebody(t *testing.T) {
 	}
 	world.tap()
 	world.requireRuns(1)
+}
+
+// Nor does somebody who comes after ten minutes start one on a window that has
+// had three exits all the while and never said that it is full.
+func TestOptimizeKnowsAnOldHostedWindowThatNeverFilled(t *testing.T) {
+	world := newTestingOptimizeWorld(t, 3)
+	world.facts.hosted = true
+	world.facts.filled = false
+	// the device's goroutine rests, so the core does not step
+	world.windowTimes.note(world.now, world.facts.window, 3, world.settings.MinProviderCount, false)
+	world.now = world.now.Add(10 * time.Minute)
+	world.facts.followTime = world.now
+	world.advance(5 * time.Minute)
+	world.requireRuns(0)
+	if world.status.State != OptimizeStateReady || !world.status.CanTap {
+		t.Fatalf("afterwards %+v", world.status)
+	}
+	world.tap()
+	world.requireRuns(1)
+}
+
+// A new window, and a choice that was lost, are timed anew.
+func TestOptimizeWindowTimes(t *testing.T) {
+	start := time.Date(2030, 1, 2, 12, 0, 0, 0, time.UTC)
+	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
+	first, second := optimizeWindow{connectionGeneration: 1}, optimizeWindow{connectionGeneration: 1, formGeneration: 1}
+	times := optimizeWindowTimes{}
+	for _, c := range []struct {
+		seconds int
+		window  optimizeWindow
+		count   int
+		filled  bool
+		// when it counts as full, -1 for not in sight
+		full int
+	}{
+		{seconds: 0, window: first, count: 1, full: -1},
+		{seconds: 10, window: first, count: 2, full: 30},
+		{seconds: 15, window: first, count: 1, full: -1},
+		{seconds: 20, window: first, count: 3, full: 40},
+		{seconds: 25, window: first, count: 4, filled: true, full: 25},
+		{seconds: 90, window: first, count: 1, full: 25},
+		{seconds: 95, window: first, count: 4, filled: true, full: 25},
+		{seconds: 100, window: second, count: 1, full: -1},
+		{seconds: 110, window: second, count: 3, full: 130},
+		{seconds: 300, window: second, count: 4, filled: true, full: 130},
+	} {
+		times.note(at(c.seconds), c.window, c.count, 2, c.filled)
+		want := time.Time{}
+		if 0 <= c.full {
+			want = at(c.full)
+		}
+		if got := times.fullTime(20 * time.Second); !got.Equal(want) {
+			t.Fatalf("%+v: full at %v, not %v", c, got, want)
+		}
+	}
 }
 
 // With nobody there no run is on its way, so the first tap on a hosted device
@@ -911,7 +968,6 @@ func TestOptimizeRunsAHeldHostedWindowWhole(t *testing.T) {
 	world.requireRuns(0)
 	world.facts.providerClientIds = testingOptimizeIds(3)
 	world.facts.filled = true
-	world.facts.filledTime = world.now
 	world.advance(5 * time.Second)
 	world.requireRuns(1)
 	if len(world.passes[0].providerClientIds) != 3 {
