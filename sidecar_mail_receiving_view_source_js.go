@@ -97,6 +97,7 @@ func (self *sidecarMailReceivingPageSource) read(ctx context.Context) (reading *
 			canReceive:   receiving.CanReceive,
 			elsewhere:    receiving.Others == sidecar.MailOtherReceiversSome,
 			receiverName: receiving.OtherName,
+			takesTurns:   receiving.TakesTurns,
 			running:      receiver.Running,
 			serving:      receiver.Serving,
 			problem:      receiver.Problem != "",
