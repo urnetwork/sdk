@@ -242,14 +242,16 @@ func (self *bot) requests() string {
 	id := int64(0)
 	if json.Unmarshal(ask(&request{Op: "open", Name: "RunRequests"}), &id) == nil {
 		ask(&request{Op: "act", View: id, Name: "SetAgent", Args: []any{self.agentId}})
+		page := Snapshot{}
 		for range 5 {
-			page := Snapshot{}
+			page = Snapshot{}
 			json.Unmarshal(ask(&request{Op: "read", View: id}), &page)
 			if requests := page.List("requests"); len(requests) != 0 {
 				return fmt.Sprint(requests)
 			}
 			time.Sleep(time.Second)
 		}
+		said = append(said, page.String())
 	}
 	return strings.Join(append(said, "nothing"), "; ")
 }
