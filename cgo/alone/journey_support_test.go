@@ -135,7 +135,10 @@ func TestJourneyWritesToSupport(t *testing.T) {
 	})
 }
 
-// S2: a file of the person's goes with the message, and once they took it off again it doesn't.
+// A picture of one grey dot, as the smallest PNG there is.
+const onePixel = "\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x00\x00\x00\x00\x3a\x7e\x9b\x55\x00\x00\x00\x0a\x49\x44\x41\x54\x78\xda\x63\xa8\x07\x00\x00\x81\x00\x80\x7e\x1c\x29\xc7\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82"
+
+// S2: a screenshot of the person's goes with the message, and once they took it off again it doesn't.
 func TestJourneySendsSupportAFile(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -145,22 +148,24 @@ func TestJourneySendsSupportAFile(t *testing.T) {
 		page := app.openSupport()
 		app.readSupportNotice(page)
 		directory := filepath.Join(app.directory, "picked")
-		path, content := filepath.Join(directory, "steps.txt"), "I pressed Create and saw nothing.\n"
+		path, content := filepath.Join(directory, "screenshot-1.png"), onePixel
 		if err := os.MkdirAll(directory, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		without, with := "No file with this "+app.NetworkId, "The steps are in the file "+app.NetworkId
+		without, with := "No picture with this "+app.NetworkId, "The picture shows it "+app.NetworkId
 		if app.Name == "ur" {
 			app.writeToSupport(nil, without)
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "support", "send", with, "--attach="+path)
 		} else {
 			attach := func() {
 				page.Act("OpenAttach")
-				page.Act("SetFileRoot", directory)
-				page.Act("AddFile", "steps.txt", path)
+				if app.Name != "browser" {
+					page.Act("SetFileRoot", directory)
+				}
+				page.Act("AddFile", filepath.Base(path), app.handOver(path))
 				page.Await("the file", func(page Snapshot) bool {
 					return len(page.List("selection.files")) == 1 && page.Bool("selection.files_checked") && !page.Bool("selection_busy")
 				})
@@ -242,7 +247,18 @@ func TestJourneyDeletesAMessageToSupport(t *testing.T) {
 		}
 		app.world.awaitSupport(t, words, func(entries []supportEntry) bool { return len(entries) == 0 })
 		if app.Name == "ur" {
-			t.Fatal("ur says that its record of the message stays until it is erased, and has no command for that")
+			if shown := app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "support", "erase", entry.Id); !strings.Contains(shown, "nothing changed") {
+				t.Fatalf("ur erased its record on a no: %s", shown)
+			}
+			if shown := app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "support", "erase", entry.Id); !strings.Contains(shown, "is erased") {
+				t.Fatalf("ur doesn't erase its record: %s", shown)
+			}
+			app.Restart()
+			app.AwaitOnline()
+			if shown, _ := app.ur.enter(t.Context(), nil, "support", "show", entry.Id); strings.Contains(shown, words) {
+				t.Fatalf("ur still has the message: %s", shown)
+			}
+			return
 		}
 		page.Act("EraseRecord", entry.Id)
 		page.Await("the record to be gone", func(page Snapshot) bool { return page.Text("erasure.state_id") == "done" })

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,8 +72,17 @@ type App struct {
 	// the app's beta build (beta_test.go)
 	testing bool
 
+	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
+	callsLock sync.Mutex
+	calls     []string
+
 	// when the person made this device's approval key (approve_test.go)
 	approvalKey time.Time
+
+	// the phone's system starts the app behind the others (wake_test.go)
+	behind bool
+	// how many wakes the phone has taken
+	wakesSeen int
 
 	world     *World
 	directory string
@@ -120,6 +130,15 @@ type process struct {
 	waiting   map[int64]chan *answer
 }
 
+func (self *process) hasEnded() bool {
+	select {
+	case <-self.ended:
+		return true
+	default:
+		return false
+	}
+}
+
 // The device's own surroundings. Nothing of the machine that runs the test is in them.
 func (self *App) environment() []string {
 	names := []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "HOME=" + self.directory, "TMPDIR=" + self.directory,
@@ -139,7 +158,7 @@ func (self *App) start() {
 		return
 	}
 	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
-		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing})
+		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing, "behind": self.behind})
 	if err != nil {
 		self.t.Fatal(err)
 	}
@@ -229,6 +248,9 @@ func (self *process) send(request *request) (json.RawMessage, error) {
 
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
+	if request.Op == "act" && request.On != "" {
+		self.called(request.On + "." + request.Name)
+	}
 	value, err := self.process.send(request)
 	if err != nil {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
@@ -236,7 +258,18 @@ func (self *App) must(request *request) json.RawMessage {
 	return value
 }
 
+func (self *App) called(call string) {
+	self.callsLock.Lock()
+	defer self.callsLock.Unlock()
+	if !slices.Contains(self.calls, call) {
+		self.calls = append(self.calls, call)
+	}
+}
+
 func (self *App) end() {
+	self.callsLock.Lock()
+	self.t.Logf("calls of %s: %s", self.Name, strings.Join(self.calls, " "))
+	self.callsLock.Unlock()
 	if self.t.Failed() {
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 	}
@@ -351,7 +384,7 @@ func isOnline(standing Snapshot) bool {
 func (self *App) AwaitOnline() {
 	self.t.Helper()
 	if self.ur != nil {
-		self.ur.awaitOnline(self.t)
+		self.ur.awaitOnline(self.t, self.NetworkId)
 		return
 	}
 	self.awaitStanding("to be online", isOnline)

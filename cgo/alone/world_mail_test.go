@@ -42,6 +42,8 @@ type letter struct {
 	FileText string `json:"file_text,omitempty"`
 	// a mailing list, which can be left with one click
 	List string `json:"list,omitempty"`
+	// it only says that it is from the shop: another server sent it, and nothing about it is signed right
+	Forged bool `json:"forged,omitempty"`
 }
 
 type posted struct {
@@ -80,6 +82,20 @@ func (self *World) awaitPosted(t *testing.T, sent *posted, state string) {
 func (self *World) deliver(t *testing.T, letter *letter) {
 	t.Helper()
 	self.awaitPosted(t, self.post(t, letter), "taken")
+}
+
+// The shop has tried, and nobody took the message yet.
+func (self *World) requireWaiting(t *testing.T, sent *posted) {
+	t.Helper()
+	for end := time.Now().Add(waitTimeout); ; time.Sleep(time.Second) {
+		at := askWorld[*posted](t, self, "/mail/sent", url.Values{"id": {sent.id}})
+		if at.State != "sending" || !time.Now().Before(end) {
+			t.Fatalf("the shop's %q should wait there, and is %s after %d tries: %d %s", sent.letter.Subject, at.State, at.Tries, at.Code, at.Text)
+		}
+		if 1 < at.Tries {
+			return
+		}
+	}
 }
 
 // The person's device refuses the shop's mail from now on. What is still taken meanwhile is sent again under the next number: the
@@ -148,6 +164,15 @@ func (self *World) boughtData(t *testing.T, networkId string) {
 func (self *World) left(t *testing.T, list string) int {
 	t.Helper()
 	return askWorld[int](t, self, "/mail/left", url.Values{"list": {list}})
+}
+
+func (self *World) awaitLeft(t *testing.T, list string, count int) {
+	t.Helper()
+	for end := time.Now().Add(waitTimeout); self.left(t, list) != count; time.Sleep(time.Second) {
+		if !time.Now().Before(end) {
+			t.Fatalf("the list %s was asked to stop %d times, and should be %d times", list, self.left(t, list), count)
+		}
+	}
 }
 
 // A record as the app gives it to the person to copy.

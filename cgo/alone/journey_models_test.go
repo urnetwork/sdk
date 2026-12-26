@@ -114,6 +114,7 @@ func TestJourneyPairsAMentor(t *testing.T) {
 		bot.Say("Ask your mentor.")
 		bot.AwaitReply("The door gets dark blue.")
 		bot.AwaitIdle()
+		// the mentor also reads what the agent delivers, which is beside the talk
 		if asks := app.world.heard(t, advice).Asks; len(asks) != 1 || asks[0].Key != app.Address || asks[0].Model != ownKeyModel {
 			t.Fatalf("%s's agent asked somebody else than its mentor: %+v", app.Name, asks)
 		}

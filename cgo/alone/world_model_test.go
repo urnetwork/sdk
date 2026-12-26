@@ -56,6 +56,8 @@ type modelAsk struct {
 
 type modelHeard struct {
 	Asks []modelAsk `json:"asks"`
+	// What the harness asked by itself and no turn was for: a check of the work, or a long talk in short. The model let it go on.
+	Beside []modelAsk `json:"beside"`
 	// turns that nothing has asked for yet
 	Left int `json:"left"`
 }

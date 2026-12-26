@@ -101,13 +101,29 @@ func (self *terminal) Await(text string) {
 	self.AwaitOne(text)
 }
 
+// Waits for text: what shows before it, after what was read before.
+func (self *terminal) AwaitText(text string) string {
+	self.app.t.Helper()
+	from := self.read
+	self.Await(text)
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return strings.ReplaceAll(string(self.shown[from:self.read-len(text)]), "\r\n", "\n")
+}
+
 // The person's line. The terminal shows it too, so what is awaited after it is never a part of it.
 func (self *terminal) Type(line string) {
+	self.app.t.Helper()
+	self.Enter(line)
+	self.Await(line)
+}
+
+// A line that the terminal may keep to itself, as a password.
+func (self *terminal) Enter(line string) {
 	self.app.t.Helper()
 	if _, err := io.WriteString(self.screen, line+"\n"); err != nil {
 		self.app.t.Fatalf("%s: %v", self.name, err)
 	}
-	self.Await(line)
 }
 
 func (self *terminal) AwaitEnd() {
