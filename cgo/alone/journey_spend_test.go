@@ -17,30 +17,23 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "That was a short one."})
-		if app.ur != nil {
-			bot.Say("Say something short.")
-			bot.AwaitReply("That was a short one.")
-			app.AwaitUr("the talk among the charges", func() bool { return strings.Contains(app.Ur("compute", "charges"), "chutes") })
-			if status := app.Ur("compute", "status"); !strings.Contains(status, "$4.") && !strings.Contains(status, "$5.") {
-				t.Fatalf("ur shows no balance: %s", status)
-			}
-			return
-		}
-		name := "SidecarComputeBar"
-		if app.Name == "browser" {
-			name = "ComputeBar"
-		}
-		bar := app.Open(name)
+		bar := app.OpenBalance()
 		defer bar.Close()
-		before := bar.Await("the credits", func(page Snapshot) bool {
-			return page.Bool("shown") && page.Number("available_nano_usd") == float64(5*usd)
+		before := bar.Await("the credits", func(now Snapshot) bool {
+			return now.Bool("shown") && now.Number("available_nano_usd") == float64(5*usd)
 		})
-		if before.Number("used_nano_usd") != 0 || before.Number("used_points")+before.Number("set_aside_points")+before.Number("available_points") != 10_000 {
+		if before.Number("used_nano_usd") != 0 {
 			t.Errorf("%s draws a new balance as %s", app.Name, before)
 		}
+		bar.requireWhole(before, 5*usd)
 		bot.Say("Say something short.")
 		bot.AwaitReply("That was a short one.")
 		bot.AwaitIdle()
+		if app.ur != nil {
+			app.AwaitUr("the talk among the charges", func() bool { return strings.Contains(app.Ur("compute", "charges"), "chutes") })
+			bar.requireWhole(bar.Await("the charge in the balance", func(now Snapshot) bool { return 0 < now.Number("used_nano_usd") }), 5*usd)
+			return
+		}
 		page := app.Open("Compute")
 		defer page.Close()
 		list := page.Await("the credits and the charge", func(shown Snapshot) bool {
@@ -54,10 +47,7 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 		if amount := list.List("credit_rows")[0].Number("amount_nano_usd"); amount != float64(5*usd) {
 			t.Errorf("%s shows credits of %v nano-USD", app.Name, amount)
 		}
-		after := bar.Await("the charge in the bar", func(page Snapshot) bool { return 0 < page.Number("used_nano_usd") })
-		if sum := after.Number("used_nano_usd") + after.Number("set_aside_nano_usd") + after.Number("available_nano_usd"); sum != after.Number("total_nano_usd") || sum != float64(5*usd) {
-			t.Errorf("%s's bar doesn't add up: %s", app.Name, after)
-		}
+		bar.requireWhole(bar.Await("the charge in the bar", func(now Snapshot) bool { return 0 < now.Number("used_nano_usd") }), 5*usd)
 	})
 }
 
