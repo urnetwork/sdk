@@ -100,10 +100,20 @@ func (self *bot) openTerminal() {
 	self.terminal.Await("/help lists the commands.")
 }
 
-// The model picker, opened from the Bot: the row of the model, its page where it has one, and Done.
+// The model of the next session, or of the next message.
 func (self *bot) pick(model string) {
 	self.app.t.Helper()
-	picker := self.app.Open("ModelPicker", "choice", "", "", "", "")
+	chosen := self.app.PickModel(model)
+	self.screen.Act("ChooseModel", chosen)
+	self.screen.Await(model+" for the next message", func(page Snapshot) bool {
+		return page.Text("next.model") == chosen || page.Text("model.name") == chosen
+	})
+}
+
+// The model picker: the row of the model, its page where it has one, and Done. The answer is the model's whole name.
+func (self *App) PickModel(model string) string {
+	self.t.Helper()
+	picker := self.Open("ModelPicker", "choice", "", "", "", "")
 	defer picker.Close()
 	row := Snapshot(nil)
 	is := func(page Snapshot) bool {
@@ -126,12 +136,9 @@ func (self *bot) pick(model string) {
 		end = picker.Await("the choice of "+model, func(page Snapshot) bool { return page.Text("chosen") != "" || page.Text("error_id") != "" })
 	}
 	if end.Text("chosen") == "" {
-		self.app.t.Fatalf("%s doesn't take %s: %s", self.app.Name, model, end)
+		self.t.Fatalf("%s doesn't take %s: %s", self.Name, model, end)
 	}
-	self.screen.Act("ChooseModel", end.Text("chosen"))
-	self.screen.Await(model+" for the next message", func(page Snapshot) bool {
-		return page.Text("next.model") == end.Text("chosen") || page.Text("model.name") == end.Text("chosen")
-	})
+	return end.Text("chosen")
 }
 
 func (self *bot) Script(turns ...turn) {

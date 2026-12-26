@@ -101,6 +101,47 @@ func (self *App) AddOwnKey(name string, address string, key string) {
 	})
 }
 
+// Under the session's model > Add a mentor: the model that its agent may ask from its next run on, "none" for no mentor any more.
+func (self *bot) SetMentor(model string) {
+	app := self.app
+	app.t.Helper()
+	if app.ur != nil {
+		args := []string{"harness", "mentor", model, "--agent=" + self.name}
+		if model != "none" {
+			// the company that reads along is another than the worker's
+			args = append(args, "--acknowledge-label")
+		}
+		app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, args...)
+		return
+	}
+	page := app.Open("AgentMentor", self.agentId)
+	defer page.Close()
+	start := page.Await("the agent's mentor", func(page Snapshot) bool { return page.Text("read.state") == "content" && page.Number("revision") != 0 })
+	page.Act("Choose", int64(start.Number("revision")), model)
+	accepted := map[string]bool{}
+	for {
+		now := page.Await("the mentor "+model+", or what it asks first", func(page Snapshot) bool {
+			return page.Text("mentor") == model || page.Text("review.problem") != "" || page.Bool("review.can_act") ||
+				slices.ContainsFunc(page.List("review.asks"), func(ask Snapshot) bool { return ask.at("disclosure") != nil && !accepted[ask.Text("key")] })
+		})
+		switch {
+		case now.Text("mentor") == model:
+			return
+		case now.Text("review.problem") != "":
+			app.t.Fatalf("%s takes no mentor %s: %s", app.Name, model, now)
+		case now.Bool("review.can_act"):
+			page.Act("Save", int64(now.Number("review.version")))
+			page.Await("the mentor "+model, func(page Snapshot) bool { return page.Text("mentor") == model || page.Text("review.problem") != "" })
+		}
+		for _, ask := range now.List("review.asks") {
+			if ask.at("disclosure") != nil && !accepted[ask.Text("key")] {
+				accepted[ask.Text("key")] = true
+				page.Act("Accept", int64(now.Number("review.version")), ask.Text("key"), true)
+			}
+		}
+	}
+}
+
 // The name under which the picker and ur know the model of the person's own key.
 func (self *App) ownKeyModelName() string {
 	self.t.Helper()
