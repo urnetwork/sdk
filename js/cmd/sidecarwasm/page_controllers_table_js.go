@@ -103,6 +103,8 @@ func (self pageControllerListener) ModelTiersViewChanged() { self() }
 
 func (self pageControllerListener) ModelTuningChanged() { self() }
 
+func (self pageControllerListener) NetworkSharesChanged() { self() }
+
 func (self pageControllerListener) NewCategoryChanged() { self() }
 
 func (self pageControllerListener) NewGroupChanged() { self() }
@@ -2783,6 +2785,84 @@ var pageControllerOpeners = map[string]*pageControllerOpener{
 						controller.StopTuning(args.text("tuning_id"))
 					case "use":
 						controller.Use(args.text("tuning_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	"networkShares": {
+		params: nil,
+		actions: map[string]pageControllerParams{
+			"accept":         {{"revision", pageControllerArgInteger}},
+			"ask":            {{"key", pageControllerArgText}, {"act_id", pageControllerArgText}},
+			"cancelLook":     nil,
+			"cancelReview":   nil,
+			"cancelShare":    nil,
+			"closeInvite":    nil,
+			"confirm":        {{"revision", pageControllerArgInteger}},
+			"dismissNotice":  nil,
+			"makeInvite":     {{"revision", pageControllerArgInteger}},
+			"refresh":        nil,
+			"select":         {{"key", pageControllerArgText}},
+			"setLifetime":    {{"lifetime_id", pageControllerArgText}},
+			"setTarget":      {{"key", pageControllerArgText}, {"on", pageControllerArgBool}},
+			"setTargetQuery": {{"query", pageControllerArgText}},
+			"startShare":     nil,
+			"startShareOf":   {{"key", pageControllerArgText}},
+		},
+		frame: map[string]pageControllerParams{
+			"inviteCode": nil,
+			"look":       {{"code", pageControllerArgText}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenNetworkSharesViewController(nil)
+
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("revision"))
+					case "ask":
+						controller.Ask(args.text("key"), args.text("act_id"))
+					case "cancelLook":
+						controller.CancelLook()
+					case "cancelReview":
+						controller.CancelReview()
+					case "cancelShare":
+						controller.CancelShare()
+					case "closeInvite":
+						controller.CloseInvite()
+					case "confirm":
+						controller.Confirm(args.integer("revision"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "inviteCode":
+						return controller.InviteCode(), nil
+					case "look":
+						controller.Look(args.text("code"))
+					case "makeInvite":
+						controller.MakeInvite(args.integer("revision"))
+					case "refresh":
+						controller.Refresh()
+					case "select":
+						controller.Select(args.text("key"))
+					case "setLifetime":
+						controller.SetLifetime(args.text("lifetime_id"))
+					case "setTarget":
+						controller.SetTarget(args.text("key"), args.bool("on"))
+					case "setTargetQuery":
+						controller.SetTargetQuery(args.text("query"))
+					case "startShare":
+						controller.StartShare()
+					case "startShareOf":
+						controller.StartShareOf(args.text("key"))
 					}
 					return nil, nil
 				},
