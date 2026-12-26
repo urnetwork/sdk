@@ -3,9 +3,9 @@
 package sdk
 
 // A person's acts that the paired daemon runs with no bound of its own (sidecar.DaemonMethod's Long and Finishes), and so
-// says nothing of while they wait: an enclave's release and its egress choice, which wait for the person's approval, and a
-// command in an enclave, which runs to its end. The app gives none of them up, and its other calls go on meanwhile
-// (DESIGN.md §5.8).
+// says nothing of while they wait: an enclave's release and its egress choice, which wait for the person's approval, a
+// command in an enclave, which runs to its end, and a program editor's proposal, which is as long as its model's work. The
+// app gives none of them up, and its other calls go on meanwhile (DESIGN.md §5.8).
 
 import (
 	"testing"
@@ -59,6 +59,11 @@ func testLongActs(t *testing.T) []*testLongAct {
 		{name: "EnclaveBash", method: sidecar.HumanBashMethod, answer: `{"stdout":"built"}`, want: `{"stdout":"built","stderr":"","exit_code":0}`,
 			run: func(remote *sidecarRemoteBackend) (string, error) {
 				return (&Sidecar{ctx: t.Context(), remote: remote}).EnclaveBash(testLongActEnclave, "make")
+			}},
+		{name: "ProposeExport", method: sidecarControlMethodProgramPropose, answer: `{"proposal":"synthetic"}`, want: `{"proposal":"synthetic"}`,
+			run: func(remote *sidecarRemoteBackend) (string, error) {
+				return newSidecarPrograms(&sidecarComputeArgs{ctx: t.Context(), remote: remote}).ProposeExport(sidecar.NewId().String(),
+					`{"goal":"synthetic goal","editor_review":"review"}`)
 			}},
 	}
 }
