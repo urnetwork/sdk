@@ -1,8 +1,8 @@
 {
   "compute": {
     "unversioned": [
-      "clearNotices", "loadNewer", "loadNewerCredits", "loadOlder", "loadOlderCredits", "redeem", "refresh", "setActivityShown", "setAtNewest", "setBuild",
-      "setCreditsAtNewest", "setCreditsShown", "setWindow"
+      "clearNotices", "closeRefund", "loadNewer", "loadNewerCredits", "loadOlder", "loadOlderCredits", "openRefund", "redeem", "refresh", "setActivityShown",
+      "setAtNewest", "setBuild", "setCreditsAtNewest", "setCreditsShown", "setWindow"
     ]
   },
   "computeBar": {

@@ -51,12 +51,15 @@ var accountControllerTable = []accountControllerOpener{
 		actions: accountControllerActions{
 			{"acceptTerms", accountControllerParams{{"version", accountControllerArgText}}},
 			{"clearNotices", nil},
+			{"closeRefund", nil},
 			{"loadNewer", nil},
 			{"loadNewerCredits", nil},
 			{"loadOlder", nil},
 			{"loadOlderCredits", nil},
+			{"openRefund", accountControllerParams{{"key", accountControllerArgText}}},
 			{"redeem", accountControllerParams{{"code", accountControllerArgText}}},
 			{"refresh", nil},
+			{"sendRefund", accountControllerParams{{"revision", accountControllerArgText}}},
 			{"setActivityShown", accountControllerParams{{"shown", accountControllerArgBool}}},
 			{"setAtNewest", accountControllerParams{{"at_newest", accountControllerArgBool}}},
 			{"setBuild", accountControllerParams{{"distribution", accountControllerArgText}, {"beta", accountControllerArgBool}}},
@@ -86,6 +89,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.AcceptTerms(args.text("version"))
 					case "clearNotices":
 						controller.ClearNotices()
+					case "closeRefund":
+						controller.CloseRefund()
 					case "loadNewer":
 						controller.LoadNewer()
 					case "loadNewerCredits":
@@ -94,10 +99,14 @@ var accountControllerTable = []accountControllerOpener{
 						controller.LoadOlder()
 					case "loadOlderCredits":
 						controller.LoadOlderCredits()
+					case "openRefund":
+						controller.OpenRefund(args.text("key"))
 					case "redeem":
 						controller.Redeem(args.text("code"))
 					case "refresh":
 						controller.Refresh()
+					case "sendRefund":
+						controller.SendRefund(args.text("revision"))
 					case "setActivityShown":
 						controller.SetActivityShown(args.bool("shown"))
 					case "setAtNewest":

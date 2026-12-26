@@ -99,6 +99,8 @@ type SidecarComputeViewSnapshot struct {
 	CreditRead *SidecarReadState            `json:"credit_read"`
 	CreditList *SidecarListWindow           `json:"credit_list"`
 	Credits    *SidecarComputeCreditRowList `json:"credit_rows"`
+	// The question whether to give one back (OpenRefund). Never nil.
+	Refund *SidecarComputeRefund `json:"refund"`
 
 	// The web search terms. TermsVersion is AcceptTerms's, "" with no text.
 	TermsRead            *SidecarReadState `json:"terms_read"`
@@ -178,7 +180,7 @@ func (self *sidecarComputeViewState) snapshot(version int64) *SidecarComputeView
 		Days: NewSidecarComputeSpendDayList(), Services: NewSidecarComputeServiceRowList(), Models: NewSidecarComputeSpendRowList(),
 		AgentRead: self.agentRead.snapshot(), Agents: NewSidecarComputeSpendRowList(),
 		ActivityRead: self.activityRead.snapshot(), Charges: NewSidecarComputeChargeRowList(),
-		CreditRead: self.creditRead.snapshot(), Credits: NewSidecarComputeCreditRowList(),
+		CreditRead: self.creditRead.snapshot(), Credits: NewSidecarComputeCreditRowList(), Refund: self.refund(),
 		TermsRead: self.termsRead.snapshot(), AcceptState: self.acceptState, AcceptErrorId: self.acceptErrorId,
 		RedeemState: self.redeemState, RedeemErrorId: self.redeemErrorId,
 	}

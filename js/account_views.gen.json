@@ -13,6 +13,9 @@
       "clearNotices": {
         "params": []
       },
+      "closeRefund": {
+        "params": []
+      },
       "loadNewer": {
         "params": []
       },
@@ -25,6 +28,14 @@
       "loadOlderCredits": {
         "params": []
       },
+      "openRefund": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "redeem": {
         "params": [
           {
@@ -35,6 +46,14 @@
       },
       "refresh": {
         "params": []
+      },
+      "sendRefund": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
       },
       "setActivityShown": {
         "params": [
@@ -279,6 +298,20 @@
       "credit_rows.ended_millis",
       "credit_rows.expired_nano_usd",
       "credit_rows.refunded_nano_usd",
+      "credit_rows.refund_by",
+      "credit_rows.refundable_nano_usd",
+      "credit_rows.refund_until_millis",
+      "refund",
+      "refund.open",
+      "refund.key",
+      "refund.revision",
+      "refund.amount_nano_usd",
+      "refund.stays_nano_usd",
+      "refund.until_millis",
+      "refund.after_nano_usd",
+      "refund.after_known",
+      "refund.state",
+      "refund.error_id",
       "terms_read",
       "terms_read.state",
       "terms_read.stale",
