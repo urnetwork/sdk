@@ -1064,10 +1064,10 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 		status   string
 		finalize string
 	}
-	attempt := proof.attempt
+	attempt, delay := proof.attempt, proof.delay()
 	sidecarViewAsk(self.sidecarView, &proof.asks, func(ctx context.Context) (answer, error) {
 		if 0 < attempt {
-			if err := sidecarViewWait(ctx, time.Duration(PurchaseReportBackoffMillis(int32(attempt-1)))*time.Millisecond); err != nil {
+			if err := sidecarViewWait(ctx, delay); err != nil {
 				return answer{}, err
 			}
 		}
@@ -1107,7 +1107,7 @@ func (self *SidecarTeamPlanViewController) report(proofId string, proof *sidecar
 			if reported.status == PurchaseReportStatusWrongNetwork {
 				code = SidecarComputeErrorPaidOtherNetwork
 			}
-			if !proof.told {
+			if !proof.told || code != SidecarComputeErrorPaidOtherNetwork {
 				self.endPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, &sidecarTeamError{code: code})
 			}
 		}

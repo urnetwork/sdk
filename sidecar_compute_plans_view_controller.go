@@ -2026,15 +2026,34 @@ func (self *SidecarComputePlansViewController) ReportPurchase(api *Api, market s
 	})
 }
 
+// The longest wait between two reports of a purchase that the server doesn't hold yet
+// for its own network.
+const sidecarUnheldReportDelayMax = time.Hour
+
+// How long the next report of the proof waits, after its attempts so far: the
+// contract's waits, 1 s to 5 min, and past them, for one whose person was told that it
+// is another network's, twice the last each time up to sidecarUnheldReportDelayMax.
+func (self *sidecarComputeProof) delay() time.Duration {
+	delay := time.Duration(PurchaseReportBackoffMillis(int32(self.attempt-1))) * time.Millisecond
+	if self.told {
+		for range self.attempt - len(purchaseReportBackoffMillis) {
+			if delay = 2 * delay; sidecarUnheldReportDelayMax <= delay {
+				return sidecarUnheldReportDelayMax
+			}
+		}
+	}
+	return delay
+}
+
 func (self *SidecarComputePlansViewController) report(proofId string, proof *sidecarComputeProof) {
 	type answer struct {
 		status   string
 		finalize string
 	}
-	attempt := proof.attempt
+	attempt, delay := proof.attempt, proof.delay()
 	sidecarViewAsk(self.sidecarView, &proof.asks, func(ctx context.Context) (answer, error) {
 		if 0 < attempt {
-			if err := sidecarViewWait(ctx, time.Duration(PurchaseReportBackoffMillis(int32(attempt-1)))*time.Millisecond); err != nil {
+			if err := sidecarViewWait(ctx, delay); err != nil {
 				return answer{}, err
 			}
 		}
@@ -2084,7 +2103,7 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 				// the next start tells of it: paid for nothing is never kept quiet
 				return
 			}
-			if !proof.told {
+			if !proof.told || refusedId != SidecarComputeErrorPaidOtherNetwork {
 				self.finishPurchase(proof.purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyYes, refusedId)
 			}
 		}
