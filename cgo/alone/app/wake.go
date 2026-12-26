@@ -3,7 +3,7 @@
 package main
 
 // wake.go -- a phone that is woken while its app is closed: the system starts the app behind the others and gives it a wake and the
-// time that it may run (android service/SidecarWakeService.kt, apple App/SidecarWake.swift).
+// time that it may run. The two apps have no such call yet; their files are named here once they do.
 
 import (
 	"encoding/json"
