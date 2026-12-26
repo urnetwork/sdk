@@ -27,6 +27,9 @@ type SidecarPageCloudReturn func(key string, received func(address string)) (sto
 // the page's one way out.
 const sidecarCloudCompares = false
 
+// A making that failed ends its sign-in at Google (sidecar's cloud_gcp_revoke.go).
+const sidecarCloudSignInEndsWithMaking = true
+
 // A cloud's page that waits for the person.
 type sidecarCloudPageSignIn struct {
 	cloudId   string

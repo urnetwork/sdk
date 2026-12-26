@@ -569,6 +569,62 @@ func TestSidecarCloudSetupMakes(t *testing.T) {
 	})
 }
 
+// Google ended the sign-in of a making, or this device has none: going on and deleting
+// sign in first, the same machine goes on, and whoever leaves the sign-in loses nothing.
+func TestSidecarCloudSetupSignsInAgain(t *testing.T) {
+	testCloudSetupPageShown(t, SidecarCloudForAny, "m1", func(t *testing.T, page *testCloudSetupPage) {
+		page.settled()
+		page.source.set(func() { page.source.pageOpens = func() bool { return true } })
+		told := func(stateId string, stepId string, errorId string) *SidecarCloudSetupSnapshot {
+			t.Helper()
+			page.source.steps <- &SidecarCloudMachine{Key: "m1", CloudId: SidecarCloudGoogle, KindId: SidecarCloudKindIndexer, StateId: stateId, StepId: stepId, ErrorId: errorId}
+			return page.settled()
+		}
+		snapshot := told(SidecarCloudMachineFailed, SidecarCloudMakeCreate, SidecarCloudErrorSignInEnded)
+		connect.AssertEqual(t, []any{snapshot.Machine.ErrorId, snapshot.CanTryAgain, snapshot.SignsInFirst}, []any{SidecarCloudErrorSignInEnded, true, true})
+
+		page.TryAgain()
+		page.TryAgain()
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.ActId, snapshot.SignInPageId, snapshot.CanTryAgain}, []any{SidecarCloudSetupActSignIn, SidecarSignInPageOpened, false})
+		page.CancelSignIn()
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.ActId, snapshot.SignInPageId, snapshot.NoticeId, snapshot.SignsInFirst}, []any{"", SidecarSignInPageNone, "", true})
+
+		page.TryAgain()
+		page.settled()
+		page.source.person <- &sidecarCloudRefusal{id: SidecarCloudErrorOtherAccount}
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeErrorId, snapshot.CanTryAgain, snapshot.SignsInFirst}, []any{SidecarCloudErrorOtherAccount, true, true})
+		connect.AssertEqual(t, page.source.called("resume"), []string{"resume m1"})
+
+		page.TryAgain()
+		page.settled()
+		page.source.person <- nil
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.ActId, snapshot.SignInPageId, snapshot.SignsInFirst}, []any{SidecarCloudSetupActCreate, SidecarSignInPageNone, false})
+		connect.AssertEqual(t, page.source.called("resume"), []string{"resume m1", "resume m1"})
+
+		// this device has a key of its own by then, which the sign-in's end doesn't touch
+		snapshot = told(SidecarCloudMachineFailed, SidecarCloudMakeBoot, SidecarCloudErrorEnroll)
+		connect.AssertEqual(t, snapshot.SignsInFirst, false)
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.DeleteMade()
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeErrorId, snapshot.Machine == nil, snapshot.SignsInFirst}, []any{SidecarCloudErrorSignIn, false, true})
+		page.source.set(func() { page.source.actErr, page.source.noBrowser = nil, true })
+		page.DeleteMade()
+		connect.AssertEqual(t, page.settled().NoticeErrorId, SidecarCloudErrorNoBrowser)
+		page.source.set(func() { page.source.noBrowser = false })
+		page.DeleteMade()
+		connect.AssertEqual(t, page.settled().ActId, SidecarCloudSetupActSignIn)
+		page.source.person <- nil
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.Machine == nil, snapshot.SignsInFirst}, []any{SidecarCloudSetupNoticeDeleted, true, false})
+		connect.AssertEqual(t, page.source.called("remove"), []string{"remove m1", "remove m1"})
+	})
+}
+
 // What was refused before anything was made leaves the choices with a new price.
 func TestSidecarCloudSetupRefused(t *testing.T) {
 	testCloudSetupPageShown(t, SidecarCloudForAny, "", func(t *testing.T, page *testCloudSetupPage) {

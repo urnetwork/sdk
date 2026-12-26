@@ -63,6 +63,9 @@ func (self *Sidecar) cloudStoreStatus(ctx context.Context) *SidecarStorageStatus
 // Whether AWS's regions are compared here.
 const sidecarCloudCompares = true
 
+// A sign-in stays in the app's memory after a making that failed, so the next try may do with it.
+const sidecarCloudSignInEndsWithMaking = false
+
 // The app's browser seam for a cloud's sign-in.
 type sidecarCloudAppHost struct {
 	host SidecarConnectHost
