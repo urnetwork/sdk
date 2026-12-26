@@ -1786,6 +1786,115 @@
       "history": "rows"
     }
   },
+  "autoApprovalsSheet": {
+    "params": [
+      {
+        "name": "locale",
+        "kind": "text"
+      }
+    ],
+    "actions": {},
+    "frame": {
+      "refresh": {
+        "params": []
+      },
+      "setMode": {
+        "params": [
+          {
+            "name": "mode_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "turnOn": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      }
+    },
+    "frame_only": true,
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "mode_id",
+      "auto_offered",
+      "auto_elsewhere",
+      "acknowledged",
+      "network_refuses",
+      "today_count",
+      "can_change",
+      "review",
+      "review.version",
+      "review.disclosure",
+      "review.disclosure.version",
+      "review.disclosure.id",
+      "review.disclosure.text_version",
+      "review.disclosure.text_revision",
+      "review.disclosure.locale",
+      "review.disclosure.label_text",
+      "review.disclosure.summary",
+      "review.disclosure.exposed",
+      "review.disclosure.private",
+      "review.disclosure.asks",
+      "review.disclosure.asks_text",
+      "review.disclosure.acknowledged",
+      "review.disclosure.covered",
+      "review.disclosure.changed",
+      "review.can_save",
+      "changing_to_id",
+      "saving",
+      "notice_id",
+      "history_read",
+      "history_read.state",
+      "history_read.stale",
+      "history_read.can_retry",
+      "history_read.refreshing",
+      "history_read.updated_at_millis",
+      "history_read.error_id",
+      "history_read.error_device_name",
+      "history",
+      "history.count",
+      "history.total_count",
+      "history.has_older",
+      "history.has_newer",
+      "history.older",
+      "history.newer",
+      "history.reset",
+      "history.edits",
+      "history.edits.start",
+      "history.edits.removed",
+      "history.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.action_id",
+      "rows.at_millis",
+      "rows.device_id",
+      "rows.device_name",
+      "rows.run_id",
+      "rows.model_text",
+      "rows.score_basis_points",
+      "rows.threshold_basis_points",
+      "rows.input_count",
+      "rows.opens_count",
+      "rows.review_text",
+      "rows.verdict_held",
+      "history_complete"
+    ],
+    "lists": {
+      "history": "rows"
+    }
+  },
   "botRun": {
     "params": [],
     "actions": {
@@ -2022,6 +2131,17 @@
           }
         ]
       },
+      "cancelEnclave": {
+        "params": []
+      },
+      "cancelStopEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "closeEndpoints": {
         "params": []
       },
@@ -2036,6 +2156,14 @@
           }
         ]
       },
+      "confirmStopEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "loadEarlierDevices": {
         "params": []
       },
@@ -2047,6 +2175,14 @@
       },
       "loadMoreEndpoints": {
         "params": []
+      },
+      "makeEnclave": {
+        "params": [
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
       },
       "openDevice": {
         "params": [
@@ -2103,6 +2239,18 @@
           {
             "name": "query",
             "kind": "text"
+          }
+        ]
+      },
+      "stopEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
           }
         ]
       },
@@ -2403,8 +2551,98 @@
       }
     ],
     "actions": {
+      "addInvites": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "addRoute": {
+        "params": [
+          {
+            "name": "prefix",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeSave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmSave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openSave": {
+        "params": []
+      },
       "refresh": {
         "params": []
+      },
+      "removeInvite": {
+        "params": [
+          {
+            "name": "email",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRoute": {
+        "params": [
+          {
+            "name": "prefix",
+            "kind": "text"
+          }
+        ]
+      },
+      "revertEdits": {
+        "params": []
+      },
+      "setAudience": {
+        "params": [
+          {
+            "name": "audience_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRouteMode": {
+        "params": [
+          {
+            "name": "prefix",
+            "kind": "text"
+          },
+          {
+            "name": "mode_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSignInOn": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setVisitorsPay": {
+        "params": [
+          {
+            "name": "pay_id",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -3393,6 +3631,166 @@
       "detail.acknowledged_at_millis",
       "detail.acknowledged_device_name",
       "notice_id"
+    ]
+  },
+  "enclaveLaunch": {
+    "params": [],
+    "actions": {
+      "cancelStart": {
+        "params": []
+      },
+      "chooseEnclave": {
+        "params": [
+          {
+            "name": "enclave_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseSeller": {
+        "params": [
+          {
+            "name": "provider",
+            "kind": "text"
+          }
+        ]
+      },
+      "dismiss": {
+        "params": []
+      },
+      "moreSellers": {
+        "params": []
+      },
+      "open": {
+        "params": [
+          {
+            "name": "sheet",
+            "kind": "text"
+          }
+        ]
+      },
+      "proceed": {
+        "params": [
+          {
+            "name": "offer_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "searchSellers": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setEnclaveName": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setEnclaveShape": {
+        "params": [
+          {
+            "name": "shape",
+            "kind": "text"
+          }
+        ]
+      },
+      "setReserve": {
+        "params": [
+          {
+            "name": "reserve",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "sheet",
+      "button",
+      "button.act",
+      "button.state",
+      "button.reason",
+      "button.offer_id",
+      "button.nano_usd",
+      "button.store_price",
+      "button.charges_now",
+      "button.sign_in_first",
+      "launch",
+      "launch.read",
+      "launch.read.state",
+      "launch.read.stale",
+      "launch.read.can_retry",
+      "launch.read.refreshing",
+      "launch.read.updated_at_millis",
+      "launch.read.error_id",
+      "launch.read.error_device_name",
+      "launch.role",
+      "launch.state",
+      "launch.error_id",
+      "launch.name",
+      "launch.shape",
+      "launch.restart_id",
+      "launch.provider",
+      "launch.provider_name",
+      "launch.reserve",
+      "launch.reserve_nano_usd",
+      "launch.shape_more_nano_usd",
+      "launch.offer_count",
+      "launch.layout",
+      "launch.search",
+      "launch.seller_count",
+      "launch.sellers_reason",
+      "launch.clouds_wait",
+      "launch.terms",
+      "launch.terms.name",
+      "launch.terms.role",
+      "launch.terms.shape",
+      "launch.terms.provider",
+      "launch.terms.provider_name",
+      "launch.terms.label",
+      "launch.terms.region_claim",
+      "launch.terms.egress",
+      "launch.terms.hour_nano_usd",
+      "launch.terms.reserve",
+      "launch.terms.reserve_nano_usd",
+      "launch.terms.restart",
+      "launch.terms.tier_id",
+      "launch.needs_tiers",
+      "enclaves",
+      "enclaves.enclave_id",
+      "enclaves.name",
+      "enclaves.running",
+      "enclaves.tier_id",
+      "enclaves.tier_off",
+      "enclaves.reserved_until_millis",
+      "enclaves.reserve_left_nano_usd",
+      "enclaves.chosen",
+      "shapes",
+      "sellers",
+      "sellers.key",
+      "sellers.provider",
+      "sellers.provider_name",
+      "sellers.label",
+      "sellers.tier_id",
+      "sellers.tier_off",
+      "sellers.region_claim",
+      "sellers.hour_nano_usd",
+      "sellers.reserve_nano_usd",
+      "sellers.more_nano_usd",
+      "sellers.chosen",
+      "sellers.cloud",
+      "sellers.cloud_holder",
+      "sellers.cloud_line"
     ]
   },
   "fileEditor": {
@@ -5651,6 +6049,451 @@
       "review.list": "review.rows"
     }
   },
+  "leftOpenNotice": {
+    "params": [],
+    "actions": {
+      "told": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "notice",
+      "notice.key",
+      "notice.new_count",
+      "notice.waiting_count"
+    ]
+  },
+  "loginSheet": {
+    "params": [],
+    "actions": {},
+    "frame": {
+      "askUnlock": {
+        "params": [
+          {
+            "name": "number",
+            "kind": "integer"
+          }
+        ]
+      },
+      "canUnlock": {
+        "params": [],
+        "answers": true
+      },
+      "closeEnd": {
+        "params": []
+      },
+      "closeLoginForm": {
+        "params": []
+      },
+      "closePasswordRotation": {
+        "params": []
+      },
+      "drawLoginPassword": {
+        "params": []
+      },
+      "editLoginName": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "editLoginNotes": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "editLoginPassword": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "editLoginUsername": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "endLogin": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "hideReveal": {
+        "params": []
+      },
+      "loginNotes": {
+        "params": [],
+        "answers": true
+      },
+      "newPassword": {
+        "params": [],
+        "answers": true
+      },
+      "openLoginForm": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openPasswordRotation": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "redrawPassword": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "reveal": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          },
+          {
+            "name": "secret",
+            "kind": "text"
+          }
+        ]
+      },
+      "revealedText": {
+        "params": [
+          {
+            "name": "number",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "reviewEnd": {
+        "params": [
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "rotatePassword": {
+        "params": [
+          {
+            "name": "old_password_note",
+            "kind": "text"
+          }
+        ]
+      },
+      "saveLogin": {
+        "params": []
+      },
+      "setPasswordRules": {
+        "params": [
+          {
+            "name": "length",
+            "kind": "integer"
+          },
+          {
+            "name": "capital",
+            "kind": "bool"
+          },
+          {
+            "name": "digits",
+            "kind": "bool"
+          },
+          {
+            "name": "symbols",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setTimeZone": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "offset_seconds",
+            "kind": "integer"
+          }
+        ]
+      },
+      "showCategory": {
+        "params": [
+          {
+            "name": "label",
+            "kind": "text"
+          }
+        ]
+      },
+      "showLoginNotes": {
+        "params": []
+      }
+    },
+    "frame_only": true,
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "label",
+      "name",
+      "state",
+      "created_millis",
+      "addresses",
+      "addresses.address",
+      "addresses.label",
+      "addresses.current",
+      "addresses.receives",
+      "addresses.rotated_millis",
+      "addresses.ends_millis",
+      "can_manage",
+      "task",
+      "task.state",
+      "task.approval_id",
+      "task.error_id",
+      "vault_error_id",
+      "login_list",
+      "login_list.count",
+      "login_list.total_count",
+      "login_list.has_older",
+      "login_list.has_newer",
+      "login_list.older",
+      "login_list.newer",
+      "login_list.reset",
+      "login_list.edits",
+      "login_list.edits.start",
+      "login_list.edits.removed",
+      "login_list.edits.added",
+      "logins",
+      "logins.key",
+      "logins.version",
+      "logins.name",
+      "logins.url",
+      "logins.username",
+      "logins.address",
+      "logins.group",
+      "logins.has_password",
+      "logins.has_notes",
+      "logins.has_code",
+      "logins.has_passkey",
+      "logins.can_rotate",
+      "logins.can_end",
+      "logins.updated_millis",
+      "logins.page_key",
+      "login_count",
+      "logins_by_group",
+      "login_days",
+      "login_days.day",
+      "login_days.count",
+      "can_search_logins",
+      "login_query",
+      "can_add_login",
+      "can_edit_logins",
+      "secrets_blocked",
+      "unlock",
+      "unlock.number",
+      "unlock.entry_id",
+      "unlock.name",
+      "unlock.secret",
+      "reveal",
+      "reveal.number",
+      "reveal.entry_id",
+      "reveal.secret",
+      "reveal.read",
+      "reveal.read.state",
+      "reveal.read.stale",
+      "reveal.read.can_retry",
+      "reveal.read.refreshing",
+      "reveal.read.updated_at_millis",
+      "reveal.read.error_id",
+      "reveal.read.error_device_name",
+      "reveal.expires_millis",
+      "form",
+      "form.entry_id",
+      "form.address",
+      "form.name",
+      "form.username",
+      "form.has_password",
+      "form.notes",
+      "form.notes.state",
+      "form.notes.stale",
+      "form.notes.can_retry",
+      "form.notes.refreshing",
+      "form.notes.updated_at_millis",
+      "form.notes.error_id",
+      "form.notes.error_device_name",
+      "form.can_save",
+      "form.task",
+      "form.task.state",
+      "form.task.approval_id",
+      "form.task.error_id",
+      "address_rotation",
+      "address_rotation.can_rotate",
+      "address_rotation.mode_locked",
+      "address_rotation.stop_now",
+      "address_rotation.task",
+      "address_rotation.task.state",
+      "address_rotation.task.approval_id",
+      "address_rotation.task.error_id",
+      "address_rotation.previous_address",
+      "address_rotation.address",
+      "address_rotation.ends_millis",
+      "password_rotation",
+      "password_rotation.entry_id",
+      "password_rotation.name",
+      "password_rotation.drawn",
+      "password_rotation.drawn.state",
+      "password_rotation.drawn.stale",
+      "password_rotation.drawn.can_retry",
+      "password_rotation.drawn.refreshing",
+      "password_rotation.drawn.updated_at_millis",
+      "password_rotation.drawn.error_id",
+      "password_rotation.drawn.error_device_name",
+      "password_rotation.has_password",
+      "password_rotation.draw_number",
+      "password_rotation.length",
+      "password_rotation.capital",
+      "password_rotation.digits",
+      "password_rotation.symbols",
+      "password_rotation.can_draw",
+      "password_rotation.can_rotate",
+      "password_rotation.task",
+      "password_rotation.task.state",
+      "password_rotation.task.approval_id",
+      "password_rotation.task.error_id",
+      "end",
+      "end.entry_id",
+      "end.version",
+      "end.read",
+      "end.read.state",
+      "end.read.stale",
+      "end.read.can_retry",
+      "end.read.refreshing",
+      "end.read.updated_at_millis",
+      "end.read.error_id",
+      "end.read.error_device_name",
+      "end.site",
+      "end.site_url",
+      "end.address",
+      "end.kept_for",
+      "end.list_count",
+      "end.can_end",
+      "end.unsubscribe",
+      "end.burn",
+      "end.delete",
+      "end.unsubscribe_reason_id",
+      "end.task",
+      "end.task.state",
+      "end.task.approval_id",
+      "end.task.error_id",
+      "trash",
+      "trash.key",
+      "trash.version",
+      "trash.name",
+      "trash.address",
+      "trash.ends_millis",
+      "trash.can_put_back",
+      "trash_task",
+      "trash_task.state",
+      "trash_task.approval_id",
+      "trash_task.error_id",
+      "used_entry_id",
+      "used_read",
+      "used_read.state",
+      "used_read.stale",
+      "used_read.can_retry",
+      "used_read.refreshing",
+      "used_read.updated_at_millis",
+      "used_read.error_id",
+      "used_read.error_device_name",
+      "used",
+      "used.domain",
+      "used.first_millis",
+      "used.last_millis",
+      "mail",
+      "mail.key",
+      "mail.version",
+      "mail.sender_name",
+      "mail.sender_address",
+      "mail.sender_initial",
+      "mail.sender_color",
+      "mail.subject",
+      "mail.snippet",
+      "mail.time_millis",
+      "mail.unread",
+      "mail.flagged",
+      "mail.attachment_count",
+      "mail.inbox_name",
+      "mail.label",
+      "mail.code",
+      "mail.code_text",
+      "mail.spam_reason",
+      "mail.spam_percent",
+      "mail.can_not_spam",
+      "mail.unsubscribed_rule_id",
+      "mail_list",
+      "mail_list.count",
+      "mail_list.total_count",
+      "mail_list.has_older",
+      "mail_list.has_newer",
+      "mail_list.older",
+      "mail_list.newer",
+      "mail_list.reset",
+      "mail_list.edits",
+      "mail_list.edits.start",
+      "mail_list.edits.removed",
+      "mail_list.edits.added",
+      "mail_read",
+      "mail_read.state",
+      "mail_read.stale",
+      "mail_read.can_retry",
+      "mail_read.refreshing",
+      "mail_read.updated_at_millis",
+      "mail_read.error_id",
+      "mail_read.error_device_name",
+      "mail_unread",
+      "mail_unread.count",
+      "mail_unread.more"
+    ],
+    "lists": {
+      "login_list": "logins",
+      "mail_list": "mail"
+    }
+  },
   "mailBlocked": {
     "params": [],
     "actions": {
@@ -5794,23 +6637,8 @@
       "closeAddressRotation": {
         "params": []
       },
-      "closeEnd": {
-        "params": []
-      },
       "dismissTask": {
         "params": []
-      },
-      "endLogin": {
-        "params": [
-          {
-            "name": "entry_id",
-            "kind": "text"
-          },
-          {
-            "name": "version",
-            "kind": "integer"
-          }
-        ]
       },
       "hideUses": {
         "params": []
@@ -5831,14 +6659,6 @@
       },
       "refresh": {
         "params": []
-      },
-      "reviewEnd": {
-        "params": [
-          {
-            "name": "entry_id",
-            "kind": "text"
-          }
-        ]
       },
       "rotateAddress": {
         "params": [
@@ -7627,6 +8447,7 @@
       "receiver_name",
       "device_id",
       "away_id",
+      "takes_turns",
       "error_id"
     ]
   },
@@ -9713,8 +10534,19 @@
       "clearFailed": {
         "params": []
       },
+      "closeSend": {
+        "params": []
+      },
       "closeStart": {
         "params": []
+      },
+      "forget": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
       },
       "goBack": {
         "params": [
@@ -9736,11 +10568,51 @@
           }
         ]
       },
+      "openSend": {
+        "params": [
+          {
+            "name": "tuning_id",
+            "kind": "text"
+          }
+        ]
+      },
       "openStart": {
         "params": []
       },
       "refresh": {
         "params": []
+      },
+      "send": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "sendAnyway": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "setSendText": {
+        "params": [
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setWithName": {
+        "params": [
+          {
+            "name": "with_name",
+            "kind": "bool"
+          }
+        ]
       },
       "stopTuning": {
         "params": [
@@ -9804,6 +10676,7 @@
       "go_on_limit",
       "go_on_limit_text",
       "pauses_away",
+      "updated",
       "result",
       "result.tuning_id",
       "result.verdict",
@@ -9827,6 +10700,10 @@
       "result.can_use",
       "result.can_send",
       "result.sent_day",
+      "unfinished",
+      "unfinished.runs",
+      "unfinished.can_send",
+      "unfinished.sent_day",
       "can_open_start",
       "start",
       "start.read",
@@ -16980,6 +17857,30 @@
   "storageMove": {
     "params": [],
     "actions": {
+      "answer": {
+        "params": [
+          {
+            "name": "clash_version",
+            "kind": "integer"
+          },
+          {
+            "name": "choice_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "answerRemovedDevice": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "remove",
+            "kind": "bool"
+          }
+        ]
+      },
       "choose": {
         "params": [
           {
@@ -17011,8 +17912,52 @@
       "lookForTeam": {
         "params": []
       },
+      "pause": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "pauseSession": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "resume": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "startMove": {
+        "params": [
+          {
+            "name": "plan_version",
+            "kind": "integer"
+          },
+          {
+            "name": "place_key",
+            "kind": "text"
+          }
+        ]
+      },
+      "useMobileData": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -18043,6 +18988,36 @@
       "change.failed.wants_allowed",
       "change.failed.unknown",
       "change.departed"
+    ]
+  },
+  "teamMembership": {
+    "params": [],
+    "actions": {
+      "dismiss": {
+        "params": []
+      },
+      "endUnfinished": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "kind_id",
+      "state_id",
+      "member_id",
+      "email",
+      "signature_id",
+      "ended_device_count",
+      "ended_key_count",
+      "key_still_admits",
+      "error_id",
+      "error_message",
+      "presence_id",
+      "link_ready",
+      "link_email",
+      "unfinished_email",
+      "unfinished_role_id",
+      "unfinished_expire_days"
     ]
   },
   "teamPeople": {
@@ -19710,6 +20685,66 @@
       "sign.error_id",
       "sign.error_message",
       "sign.presence_id"
+    ]
+  },
+  "teamSheet": {
+    "params": [
+      {
+        "name": "kind_id",
+        "kind": "text"
+      },
+      {
+        "name": "member_id",
+        "kind": "text"
+      },
+      {
+        "name": "email",
+        "kind": "text"
+      },
+      {
+        "name": "role_id",
+        "kind": "text"
+      },
+      {
+        "name": "expire_days",
+        "kind": "integer"
+      }
+    ],
+    "actions": {},
+    "frame": {
+      "confirm": {
+        "params": [
+          {
+            "name": "digest",
+            "kind": "text"
+          }
+        ]
+      },
+      "handedOver": {
+        "params": []
+      }
+    },
+    "frame_only": true,
+    "fields": [
+      "version",
+      "ready",
+      "kind_id",
+      "error_id",
+      "network_name",
+      "network_id",
+      "email",
+      "email_known",
+      "member_id",
+      "role_id",
+      "expire_days",
+      "let_in",
+      "signatures_needed",
+      "needs_owner",
+      "device_count",
+      "agent_count",
+      "project_count",
+      "digest",
+      "link"
     ]
   },
   "templateChecks": {
