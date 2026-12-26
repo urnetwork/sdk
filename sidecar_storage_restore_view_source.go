@@ -7,7 +7,7 @@ package sdk
 // The core runs one check or restore at a time and keeps what it found, so a page that
 // opens again shows what runs. How a page names the picked folder is the host's:
 //
-//	an app   by its path, or as its own folder seam takes it (SidecarStorage.SetFolders,
+//	an app   by its path, or as its own folder seam takes it (Sidecar.SetStorageFolders,
 //	         the Export's too). A restore goes on without its page
 //	ur.io    by the name the page's holder gave the picked files, which go with the
 //	         page, and a restore that reads them stops then

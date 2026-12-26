@@ -387,6 +387,7 @@ func (self *Sidecar) Storage() *SidecarStorage {
 			storage.phone = self.hostClass != nil && (self.hostClass.name == SidecarHostClassIos || self.hostClass.name == SidecarHostClassAndroid)
 			storage.storeRoot = sidecarStorageStoreRootOf(local, self.settings.StateDir)
 		}
+		storage.folders = self.storageFolders
 		if self.closed {
 			storage.close()
 		}
