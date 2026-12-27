@@ -26,6 +26,7 @@ type testSignOutSidecar struct {
 	args    *sidecar.SidecarLogoutArgs
 	// runs within the sign-out
 	during func()
+	testLosesSidecar
 }
 
 func (self *testSignOutSidecar) LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error) {
