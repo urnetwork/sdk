@@ -39,6 +39,7 @@ type accountStorageMove struct {
 	MigrationId    connect.Id `json:"migration_id"`
 	State          string     `json:"state"`
 	WaitsFor       string     `json:"waits_for"`
+	Home           bool       `json:"home,omitempty"`
 	RepoCount      int64      `json:"repo_count"`
 	MovedRepoCount int64      `json:"moved_repo_count"`
 	ByteCount      int64      `json:"byte_count"`
@@ -111,7 +112,8 @@ func (self *accountStorageMoves) Shown() *accountStorageMove {
 	}
 	var shown *accountStorageMove
 	for _, move := range self.Moves {
-		if move != nil && (shown == nil || rank(move) < rank(shown)) {
+		if move != nil && (shown == nil || rank(move) < rank(shown) ||
+			move.State == accountStorageMoveDone && rank(move) == rank(shown) && shown.HeardAtMs < move.HeardAtMs) {
 			shown = move
 		}
 	}

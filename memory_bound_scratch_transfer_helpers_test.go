@@ -316,8 +316,14 @@ const scratchTransferRouteDepth = 8192
 // closes it, returning every wire left on a route, at cleanup.
 func newScratchTransferPair(t *testing.T) *scratchTransferPair {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
 	settings, memory := scratchTransferIosWindowClientSettings()
+	return newScratchTransferPairOf(t, settings, memory, scratchTransferPeerClientSettings())
+}
+
+// The same pair over the window client's settings, whose budgets are of memory, and the provider's.
+func newScratchTransferPairOf(t *testing.T, settings *connect.ClientSettings, memory *deviceLocalTransferMemory, peerSettings *connect.ClientSettings) *scratchTransferPair {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
 	pair := &scratchTransferPair{
 		t:             t,
 		cancel:        cancel,
@@ -373,7 +379,7 @@ func newScratchTransferPair(t *testing.T) *scratchTransferPair {
 	provideModes := map[protocol.ProvideMode]bool{protocol.ProvideMode_Network: true}
 
 	pair.device = connect.NewClient(ctx, deviceId, deviceOob, settings)
-	pair.peer = connect.NewClient(ctx, peerId, peerOob, scratchTransferPeerClientSettings())
+	pair.peer = connect.NewClient(ctx, peerId, peerOob, peerSettings)
 	for _, side := range []struct {
 		client  *connect.Client
 		out     connect.Route

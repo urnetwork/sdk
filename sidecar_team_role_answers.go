@@ -31,14 +31,21 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 			plan.devices = append(plan.devices, sidecarTeamRoleDevice{id: sidecarTeamAccessIdOf(&device.SidecarId), name: device.Name})
 		}
 	}
-	for _, inbox := range read.Inboxes {
+	plan.losses = sidecarTeamInboxLossesOf(read.Inboxes)
+	return plan, nil
+}
+
+// The shared inboxes and the like whose keys a change of a role or a removal may take along.
+func sidecarTeamInboxLossesOf(inboxes []*sidecar.InboxKeysAnswer) sidecarInboxKeysLosses {
+	var losses sidecarInboxKeysLosses
+	for _, inbox := range inboxes {
 		if inbox != nil {
-			plan.losses = append(plan.losses, SidecarInboxKeysLoss{
+			losses = append(losses, SidecarInboxKeysLoss{
 				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice),
 			})
 		}
 	}
-	return plan, nil
+	return losses
 }
 
 // What the signature on a change of a role did.

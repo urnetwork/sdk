@@ -116,7 +116,9 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 	memberId, deviceId := teamTestSidecarId(t, teamTestOtherMemberId), newId([16]byte(sidecar.NewId()))
 	remote, dialer := openTestPresenceRemote(t, map[string]any{
 		sidecarControlMethodStorageDesignate:      map[string]any{"storage": map[string]any{}},
+		sidecarControlMethodAdminMemberHold:       map[string]any{"hold_id": "held", "statement": []byte("signed")},
 		sidecarControlMethodAdminMemberAct:        map[string]any{"entry_version": 9},
+		sidecarControlMethodAdminMemberStatement:  map[string]any{"statement": []byte("signed")},
 		sidecarControlMethodAdminDelegationRevoke: map[string]any{},
 		"mail.enable":                     map[string]any{"enabled_time_ms": 1},
 		sidecarControlMethodMailDisable:   map[string]any{"permission_stands": false},
@@ -141,8 +143,16 @@ func TestSidecarRemoteSigningActsHaveASessionOfTheirOwn(t *testing.T) {
 			_, err := storage.setStoreIndexer(ctx, deviceId, nil, nil)
 			return err
 		}},
+		{sidecarControlMethodAdminMemberHold, func(ctx context.Context) error {
+			_, err := team.holdMemberRemoval(ctx, memberId, "", false)
+			return err
+		}},
 		{sidecarControlMethodAdminMemberAct, func(ctx context.Context) error {
-			_, err := team.signMemberRevoke(ctx, memberId, "", false)
+			_, err := team.fileMemberRemoval(ctx, &sidecarControlMemberRevokeParams{HoldId: "held"})
+			return err
+		}},
+		{sidecarControlMethodAdminMemberStatement, func(ctx context.Context) error {
+			_, err := team.signMemberAct(ctx, sidecarTeamActSuspend, memberId, nil)
 			return err
 		}},
 		{sidecarControlMethodAdminDelegationRevoke, func(ctx context.Context) error {
@@ -345,9 +355,14 @@ func (self *testPresenceTeamCore) planMemberRevoke(ctx context.Context, memberId
 	return self.testTeamCore.planMemberRevoke(ctx, memberId)
 }
 
-func (self *testPresenceTeamCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
+func (self *testPresenceTeamCore) holdMemberRemoval(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error) {
 	self.bounds.note(ctx, "remove")
-	return self.testTeamCore.signMemberRevoke(ctx, memberId, planId, loseInboxes)
+	return self.testTeamCore.holdMemberRemoval(ctx, memberId, planId, loseInboxes)
+}
+
+func (self *testPresenceTeamCore) signMemberAct(ctx context.Context, act string, memberId sidecar.Id, clientIds []sidecar.Id) ([]byte, error) {
+	self.bounds.note(ctx, act)
+	return self.testTeamCore.signMemberAct(ctx, act, memberId, clientIds)
 }
 
 func (self *testPresenceTeamCore) endPreApproval(ctx context.Context, delegationId []byte) (bool, error) {
@@ -364,6 +379,7 @@ func TestSidecarTeamSignaturesWaitForThePerson(t *testing.T) {
 	}
 	server := newTeamTestServer()
 	server.set("POST /network/member-remove", 0, `{"member_id":"`+teamTestOtherMemberId+`","signature_owed":true}`)
+	server.set("POST /network/member-suspend", 0, `{"member_id":"`+teamTestOtherMemberId+`","suspended":true}`)
 	core := &testPresenceTeamCore{
 		testTeamCore: &testTeamCore{revocation: &sidecarTeamRevocation{EntryVersion: 42}},
 		bounds:       &testPresenceBounds{left: map[string]time.Duration{}},
@@ -374,12 +390,13 @@ func TestSidecarTeamSignaturesWaitForThePerson(t *testing.T) {
 	for name, answer := range map[string]map[string]any{
 		"remove":     answerOf(team.RemoveMember(`{"member_id":"` + teamTestOtherMemberId + `"}`)),
 		"delegation": answerOf(team.RevokeAuthKey(`{"delegation_id":"` + first + `"}`)),
+		"suspend":    answerOf(team.SuspendMember(`{"member_id":"` + teamTestOtherMemberId + `"}`)),
 	} {
 		if answer["ok"] != true {
 			t.Errorf("%s: %v", name, answer)
 		}
 	}
-	core.bounds.check(t, settings.CallTimeout, []string{"remove", "delegation"}, []string{"plan"})
+	core.bounds.check(t, settings.CallTimeout, []string{"remove", "delegation", "suspend"}, []string{"plan"})
 
 	// the People page's own two
 	roles := &testTeamRoleCore{bounds: core.bounds, reply: &sidecarControlTeamRoleReply{Position: 42}}

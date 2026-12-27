@@ -523,6 +523,32 @@ func TestSidecarTeamAccessSaysWhoseEnclaveWaits(t *testing.T) {
 	}
 }
 
+// Whoever signs another admin's removal or change of a role reads which shared inboxes may be lost for everyone with it.
+func TestSidecarTeamAccessNamesWhatAWaitingChangeTakesAlong(t *testing.T) {
+	member, repo := sidecar.NewId(), sidecar.NewId()
+	inboxes := []*sidecar.InboxKeysAnswer{
+		{RepoId: repo, Inbox: SidecarInboxKindAdmin, Keys: SidecarInboxKeysWaiting, Notice: "synthetic\nnotice", Holds: true},
+		nil, {RepoId: repo, Inbox: SidecarInboxKindRecord, Keys: SidecarInboxKeysNobody}, {RepoId: repo, Inbox: SidecarInboxKindMoved, Keys: SidecarInboxKeysUnread},
+	}
+	access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{
+		{ProposalId: "ab", Change: sidecar.TeamAccessChangeMemberRemove, Shown: true, MaySign: true, Digest: "cd", MemberId: &member, Inboxes: inboxes},
+		{ProposalId: "ef", Change: sidecar.TeamAccessChangeMemberRemove, Shown: true, MaySign: true, Digest: "gh", MemberId: &member},
+	}})
+	book := newSidecarTeamAccessBook(access, nil)
+	change := book.change(access.proposals[0], true)
+	kinds := []string{}
+	for _, loss := range change.InboxKeys.getAll() {
+		kinds = append(kinds, loss.KindId)
+	}
+	if first := change.InboxKeys.Get(0); change.ReasonId != "" || !slices.Equal(kinds, []string{SidecarInboxKindAdmin, SidecarInboxKindRecord, SidecarInboxKindMoved}) ||
+		*first != (SidecarInboxKeysLoss{KindId: SidecarInboxKindAdmin, RepoId: repo.String(), KeysId: SidecarInboxKeysWaiting, Holds: true, Notice: "synthetic notice"}) {
+		t.Errorf("the change takes along %q, first %+v, and can't be signed for %q", kinds, first, change.ReasonId)
+	}
+	if none := book.change(access.proposals[1], true); none.InboxKeys == nil || none.InboxKeys.Len() != 0 {
+		t.Errorf("a change that takes nothing along names %+v", none.InboxKeys)
+	}
+}
+
 // A recovery code that waits says whose it is and whether it ends one that counts, and never the code.
 func TestSidecarTeamAccessSaysWhoseCodeWaits(t *testing.T) {
 	member := sidecar.NewId()

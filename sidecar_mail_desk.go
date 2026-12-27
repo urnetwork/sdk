@@ -293,6 +293,17 @@ type SidecarMailNotice struct {
 	NotLearned bool `json:"not_learned"`
 	// the refusal's code, "" for none
 	ErrorId string `json:"error_id"`
+	// a message in Spam that can be reported: AnswerSpamReport takes the person's
+	// answer (sidecar_mail_spam_report_ask.go). Nothing is reported without it.
+	// ReportTo is a SidecarMailReportTo* value
+	AsksReport bool   `json:"asks_report"`
+	ReportTo   string `json:"report_to"`
+	// the person has read what a report sends: where they have not, the app shows it
+	// above the answer
+	ReportNoticeSeen bool `json:"report_notice_seen"`
+	// a SidecarMailReport* state, "" while there is none, and what it waits on
+	ReportState      string `json:"report_state"`
+	ReportApprovalId string `json:"report_approval_id"`
 }
 
 // One change, from when it is made. Immutable: another takes its place as it
@@ -330,6 +341,8 @@ type sidecarMailDeskState struct {
 	notice  *SidecarMailNotice
 	// what takes the notice's change back, nil for nothing
 	undo *sidecarMailChange
+	// the message that the notice asks about (AsksReport)
+	reportId string
 	// the Unsubscribes pressed, one for each message, the last at the end
 	unsubscribes []*SidecarMailUnsubscribe
 	// whether an approval finishes what the person asks for, the zero value until
@@ -351,6 +364,8 @@ type sidecarMailDesk struct {
 	book         *sidecarReader[sidecarMailDeskState, *sidecarDeskBook]
 	unread       *sidecarReader[sidecarMailDeskState, *sidecarDeskUnread]
 	flagSends    sidecarViewSends
+	reportAsks   sidecarViewAsks
+	reportSends  sidecarViewSends
 	changeNumber int64
 	listSends    sidecarViewSends
 	choiceAsks   sidecarViewAsks
@@ -534,7 +549,7 @@ func (self *sidecarMailDesk) undo(number int64) {
 	self.do(func() {
 		state := self.current()
 		undo := state.undo
-		if undo == nil || state.notice == nil || state.notice.Number != number {
+		if undo == nil || state.notice == nil || state.notice.Number != number || !state.notice.CanUndo {
 			return
 		}
 		self.dismissNotice(number)
@@ -574,6 +589,11 @@ func (self *sidecarMailDesk) send(change *sidecarMailChange) {
 		return self.source.setFlags(ctx, made.mail.id, made.flags)
 	}, func(teachFailed int, err error) {
 		self.end(&made, teachFailed, err)
+		if err == nil && !made.undoes && made.flags.verdict == sidecarDeskVerdictSpam {
+			if source, ok := self.source.(sidecarMailSpamReportSource); ok {
+				self.askReport(source, made.number, made.mail.id, false)
+			}
+		}
 	})
 }
 

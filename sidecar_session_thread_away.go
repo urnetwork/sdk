@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -92,12 +93,38 @@ func (self *sidecarThreadState) stopAsking() string {
 	return cmp.Or(self.stopAskingId, SidecarThreadStopAskingOffered)
 }
 
-// Puts the devices' names on the events whose page tells of one. Without them the
-// card has the start of the device's id.
+// The device that a started agent runs on, false for one here or on a cloud computer.
+func (self *sidecarThreadEvent) placeDevice() (sidecar.Id, bool) {
+	text, ok := strings.CutPrefix(self.Where, "device:")
+	if !ok || self.Type != sidecarThreadEventSpawned {
+		return sidecar.Id{}, false
+	}
+	id, err := sidecar.ParseId(text)
+	return id, err == nil
+}
+
+// Where a started agent runs, by the name the person gave it: "" for this device. A
+// device whose name isn't known has the start of its id.
+func (self *sidecarThreadEvent) place() string {
+	if name, ok := strings.CutPrefix(self.Where, "enclave:"); ok {
+		return sidecarThreadWords(name)
+	}
+	id, ok := self.placeDevice()
+	if !ok {
+		return ""
+	}
+	return cmp.Or(self.deviceNames[id], id.String()[:8])
+}
+
+// Puts the devices' names on the events whose page tells of one, and on a started
+// agent's that runs on one. Without them the card has the start of the device's id.
 func (self *SidecarSessionThreadViewController) nameDevices(ctx context.Context, events []*sidecarThreadEvent) {
 	source, ok := self.source.(sidecarThreadDevices)
 	kind := []byte(`"` + SidecarApprovalValueDevice + `"`)
-	tells := func(event *sidecarThreadEvent) bool { return bytes.Contains(event.Page, kind) }
+	tells := func(event *sidecarThreadEvent) bool {
+		_, elsewhere := event.placeDevice()
+		return elsewhere || bytes.Contains(event.Page, kind)
+	}
 	if !ok || !slices.ContainsFunc(events, tells) {
 		return
 	}

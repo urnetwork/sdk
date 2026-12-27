@@ -148,7 +148,7 @@ func readAppHarnessRole(ctx context.Context, device sidecarListenersDevice, netw
 // Only the app binding of the local enrolled sidecar originates SSH.
 // Paired desktops retain the daemon's native roster.
 func bindAppHarnessRoster(ctx context.Context, local *sidecar.Sidecar, device sidecarListenersDevice) func() {
-	links := &sidecar.AppOverlayLinks{Bridge: sidecardevice.MobileBridgeSettings()}
+	links := &sidecar.AppOverlayLinks{Bridge: sidecardevice.AppLinkBridgeSettings()}
 	unbind, err := local.InstallAppSshRoster(ctx, links, func(network, target sidecar.Id, agents bool) (*sidecar.AppSshRoute, error) {
 		return readAppHarnessRole(ctx, device, network, target, agents)
 	}, func(changed func()) func() { return watchAppHarness(device, changed, changed) })

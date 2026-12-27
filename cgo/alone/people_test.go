@@ -456,6 +456,20 @@ func (self *App) SetUpWithCode() (words []string) {
 	if self.ur != nil {
 		return self.setUpUr()
 	}
+	self.setUpWithoutCode()
+	return self.CreateCode()
+}
+
+// The same up to the words, which the person doesn't ask for: they have no code.
+func (self *App) setUpWithoutCode() {
+	self.t.Helper()
+	if self.ur != nil {
+		if network := self.ur.network; network != "" {
+			self.connectUr(network)
+		}
+		self.ur.awaitOnline(self.t, self.NetworkId)
+		return
+	}
 	self.awaitSetUpDue()
 	page := self.Open("SetUp")
 	intro := page.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" })
@@ -466,7 +480,6 @@ func (self *App) SetUpWithCode() (words []string) {
 	page.Await("that a code can be made", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Bool("can_create_code") })
 	page.Close()
 	self.AwaitOnline()
-	return self.CreateCode()
 }
 
 // Makes a recovery code on the page of the code, writes its 12 words down, and waits until the page says that it counts.

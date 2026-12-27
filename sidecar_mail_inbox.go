@@ -41,11 +41,11 @@
 //	                     this device reads the text it shows: {"start", "end"} in UTF-16 units, "url" as written and
 //	                     "host" in ASCII; an address that hides whose it is has none and stays text
 //	Search(json)         {"text", "spam", "trash", "older", "limit"}: the messages a search finds (B3, B4, B5), spam and
-//	                     trash left out unless asked, over the latest months, or with "older" the whole mailbox, which
-//	                     the network's indexer may answer. A device paired with the network's mail receiver searches
-//	                     there, and while that is away over what it kept. Answers {"ok": true, "messages", "complete",
-//	                     "kept"}: each message as a list's with "match", confirmed, near for a typo's or possible;
-//	                     complete, every message searched and named; kept, the receiver was away (GetMailPlace has its
+//	                     trash left out unless asked, over the latest months, or with "older" the whole mailbox. A
+//	                     device paired with the network's mail receiver searches there, and while that is away over
+//	                     what it kept. Answers {"ok": true, "hits", "limited", "left_out", "kept"}: each hit's "id" as
+//	                     a list names it with its sender, subject, snippet and state; limited, there may be more;
+//	                     left_out, what of the mail wasn't searched; kept, the receiver was away (GetMailPlace has its
 //	                     line). A blank text is MAIL_INVALID
 //	Sends(json)          {"open", "cursor", "limit"}: the person's sends and what became of each (QD-1749, QD-1750),
 //	                     newest first: the Sent folder's copies a page at a time, for the outcomes on the copy in Sent
@@ -178,12 +178,13 @@ type sidecarMailInboxPageAnswer struct {
 	WaitingMore bool                        `json:"waiting_more,omitempty"`
 }
 
-// Search's answer, its messages named even when there are none.
+// Search's answer, its hits named even when there are none.
 type sidecarMailInboxSearchAnswer struct {
-	Ok       bool                         `json:"ok"`
-	Messages []*sidecar.MailSearchMessage `json:"messages"`
-	Complete bool                         `json:"complete"`
-	Kept     bool                         `json:"kept,omitempty"`
+	Ok      bool                   `json:"ok"`
+	Hits    []*sidecar.MailFindHit `json:"hits"`
+	Limited bool                   `json:"limited"`
+	LeftOut *sidecar.SearchLeftOut `json:"left_out,omitempty"`
+	Kept    bool                   `json:"kept,omitempty"`
 }
 
 // Sends' answer, its sends named even when there are none.
@@ -493,15 +494,15 @@ func (self *SidecarMailInbox) Search(requestJson string) (string, error) {
 			return "", err
 		}
 		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
-			page, err := backend.searchMessages(ctx, request)
+			result, err := backend.find(ctx, &sidecar.MailFindArgs{
+				Text: request.Text, Spam: request.Spam, Trash: request.Trash, Older: request.Older, Limit: request.Limit,
+			})
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			answer := &sidecarMailInboxSearchAnswer{Ok: true, Messages: page.Messages, Complete: page.Complete, Kept: page.Kept}
-			if answer.Messages == nil {
-				answer.Messages = []*sidecar.MailSearchMessage{}
-			}
-			return answer, true
+			return &sidecarMailInboxSearchAnswer{
+				Ok: true, Hits: append([]*sidecar.MailFindHit{}, result.Hits...), Limited: result.Limited, LeftOut: result.LeftOut, Kept: result.Kept,
+			}, true
 		})
 	})
 }

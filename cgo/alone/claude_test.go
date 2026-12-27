@@ -45,6 +45,8 @@ type claudeKeys struct {
 	// a message of the person's, which it works on until they see its answer
 	Say    string `json:"say,omitempty"`
 	Answer string `json:"answer,omitempty"`
+	// a tool of ur's that it calls in the midst of its turn
+	Tool *call `json:"tool,omitempty"`
 	// the name that it takes among the person's agents, as ur's skill tells it to
 	Name string `json:"name,omitempty"`
 }
@@ -61,6 +63,7 @@ const (
 	claudeRan      = "ran"     // it ran the command in Text
 	claudeRefused  = "refused" // somebody said no to the command
 	claudeAsksHere = "asks"    // it asks for the command at its own window
+	claudeCalled   = "called"  // ur's tool answered it with Text
 	claudeNamed    = "named"   // it goes by the name in Text
 	claudeFailed   = "failed"  // it can't go on, for Text
 )
@@ -84,6 +87,8 @@ type claudeProgram struct {
 	transcript string
 	settings   claudeSettings
 	tools      int
+	// calls a tool of ur's MCP server, and gives its answer as it came
+	callTool func(tool *call) (string, error)
 	// calls a tool of ur's MCP server
 	call func(tool string, arguments map[string]any) (json.RawMessage, error)
 }
@@ -178,6 +183,13 @@ func (self *claudeProgram) run(ctx context.Context, keys io.Reader) error {
 				return err
 			}
 		}
+		if typed.Tool != nil {
+			said, err := self.callTool(typed.Tool)
+			if err != nil {
+				return err
+			}
+			self.show(claudeCalled, said)
+		}
 		if typed.Name != "" {
 			answer, err := self.call(sidecar.AgentToolRegister, map[string]any{"name": typed.Name})
 			if err != nil {
@@ -248,7 +260,7 @@ func (self *claudeProgram) connect(ctx context.Context, command string, args []s
 			}
 		}
 	}()
-	call := func(id int, method string, params map[string]any, result any) error {
+	ask := func(id int, method string, params map[string]any, result any) error {
 		if err := write(map[string]any{"id": id, "method": method, "params": params}); err != nil {
 			return err
 		}
@@ -271,13 +283,13 @@ func (self *claudeProgram) connect(ctx context.Context, command string, args []s
 	}{}, struct {
 		Tools []json.RawMessage `json:"tools"`
 	}{}
-	err = call(1, "initialize", map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{},
+	err = ask(1, "initialize", map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "claude-code", "version": claudeVersion}}, &hello)
 	if err == nil {
 		err = write(map[string]any{"method": "notifications/initialized"})
 	}
 	if err == nil {
-		err = call(2, "tools/list", map[string]any{}, &listed)
+		err = ask(2, "tools/list", map[string]any{}, &listed)
 	}
 	if err == nil && len(listed.Tools) == 0 {
 		err = errors.New("ur's MCP server has no tools")
@@ -288,6 +300,12 @@ func (self *claudeProgram) connect(ctx context.Context, command string, args []s
 		return nil, err
 	}
 	calls := 2
+	self.callTool = func(tool *call) (string, error) {
+		calls++
+		said := json.RawMessage{}
+		err := ask(calls, "tools/call", map[string]any{"name": tool.Name, "arguments": tool.Arguments}, &said)
+		return string(said), err
+	}
 	self.call = func(tool string, arguments map[string]any) (json.RawMessage, error) {
 		calls++
 		said := struct {
@@ -299,7 +317,7 @@ func (self *claudeProgram) connect(ctx context.Context, command string, args []s
 			} `json:"structuredContent"`
 			IsError bool `json:"isError"`
 		}{}
-		if err := call(calls, "tools/call", map[string]any{"name": tool, "arguments": arguments}, &said); err != nil {
+		if err := ask(calls, "tools/call", map[string]any{"name": tool, "arguments": arguments}, &said); err != nil {
 			return nil, err
 		}
 		if said.IsError {
@@ -553,6 +571,22 @@ func (self *claude) press(keys *claudeKeys) {
 func (self *claude) Say(text string) {
 	self.app.t.Helper()
 	self.press(&claudeKeys{Say: text})
+}
+
+// It calls a tool of ur's, and this is the data of the answer.
+func (self *claude) Call(name string, arguments map[string]any) Snapshot {
+	self.app.t.Helper()
+	self.press(&claudeKeys{Tool: &call{Name: name, Arguments: arguments}})
+	said := self.await(claudeCalled).Text
+	answer := struct {
+		StructuredContent struct {
+			Data Snapshot `json:"data"`
+		} `json:"structuredContent"`
+	}{}
+	if err := json.Unmarshal([]byte(said), &answer); err != nil || answer.StructuredContent.Data == nil {
+		self.app.t.Fatalf("ur's %s has no data (%v): %s", name, err, said)
+	}
+	return answer.StructuredContent.Data
 }
 
 // Its answer to the person's own message is there. It goes on with task, which waited for that. Where task hasn't come to the

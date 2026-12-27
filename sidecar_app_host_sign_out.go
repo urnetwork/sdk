@@ -290,8 +290,10 @@ func (self *sidecarAppPhone) dropSignOut(instance string) error {
 }
 
 func (self *sidecarAppPhone) finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error) {
-	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
-		return false, err
+	for _, suffix := range []string{sidecarAppToldSuffix, sidecarAppNoticesSuffix} {
+		if err := self.removeFileBeside(record.instance, suffix); err != nil {
+			return false, err
+		}
 	}
 	if !self.keepsState(record.instance) {
 		return true, nil

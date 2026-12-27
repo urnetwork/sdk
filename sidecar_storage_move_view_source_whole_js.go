@@ -86,8 +86,15 @@ func (self *sidecarStorageMoveWholeSource) act(ctx context.Context, act func(run
 }
 
 // See sidecarStorageMoveViewSource.
-func (self *sidecarStorageMoveWholeSource) look(ctx context.Context) (*SidecarMigration, error) {
-	return self.runner(ctx).lookForTeam(ctx)
+func (self *sidecarStorageMoveWholeSource) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	return self.runner(ctx).look(ctx, directionId)
+}
+
+// See sidecarStorageMoveViewSource.
+func (self *sidecarStorageMoveWholeSource) cancel(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, func(runner *sidecarStorageMoveRunner) (*SidecarMigration, error) {
+		return runner.cancelMove(ctx, migration.MigrationId)
+	})
 }
 
 // See sidecarStorageMoveViewSource. A browser's storage goes to a plan's hosted storage and nowhere else.
