@@ -9,8 +9,8 @@ import (
 )
 
 // What looks for spam, and who is told of it (B18, MAIL-6): the person's filter alone at first. They choose the device's own model, which this
-// device hasn't, so the page says that and keeps the choice for the devices that have one. Reports to URnetwork wait until the person has read
-// what a report sends. All of it stands after a restart, and going back to the filter alone is one tap.
+// device hasn't, so the page says that and keeps the choice for the devices that have one. A report to URnetwork waits until the person has read
+// what one sends. All of it stands after a restart, and going back to the filter alone is one tap.
 func TestJourneyChoosesWhatLooksForSpam(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -50,7 +50,7 @@ func (self *App) requireSpamChoice(id string, reportsWait bool) {
 	page, shown := self.spamPage()
 	defer page.Close()
 	device := slices.IndexFunc(shown.List("choices"), func(choice Snapshot) bool { return choice.Text("id") == "device" })
-	if shown.Text("chosen_id") != id || shown.Bool("reports_wait") != reportsWait || !shown.Bool("reports") || shown.Bool("provider_reports") ||
+	if shown.Text("chosen_id") != id || shown.Bool("reports_wait") != reportsWait || !shown.Bool("has_reports") || !shown.Bool("reports") || shown.Bool("provider_reports") ||
 		device < 0 || shown.List("choices")[device].Text("not_here_id") != "no_model" || shown.List("choices")[device].Bool("selected") != (id == "device") {
 		self.t.Fatalf("%s, %q chosen: %s", self.Name, id, shown)
 	}

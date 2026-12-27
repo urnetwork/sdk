@@ -40,6 +40,9 @@ import (
 const (
 	SidecarMailActReply   = "reply"
 	SidecarMailActForward = "forward"
+	// on a message in Spam, by Change: the notice asks, and AnswerSpamReport reports
+	// (sidecar_mail_spam_report_ask.go). The Change of that notice too
+	SidecarMailActReport = "report"
 )
 
 // Why a message cannot be answered (SidecarMailMessage.ReplyBlocked). Keep these
@@ -464,13 +467,17 @@ func (self *SidecarMailMessageViewController) forgetPictures() {
 func (self *SidecarMailMessageViewController) Change(change string) {
 	self.do(func() {
 		mail := self.current().mail
-		if mail == nil || sidecarDeskFlagsOf(change) == nil {
+		if mail == nil || sidecarDeskFlagsOf(change) == nil && change != SidecarMailActReport {
 			return
 		}
 		offered := func(act *SidecarMailAct) bool {
 			return act.Act == change
 		}
 		if slices.ContainsFunc(sidecarMailBarOf(mail, false), offered) || slices.ContainsFunc(sidecarMailMenuOf(mail), offered) {
+			if change == SidecarMailActReport {
+				self.desk.tapReport(mail.id)
+				return
+			}
 			self.desk.flag(change, mail)
 		}
 	})
@@ -836,6 +843,9 @@ func sidecarMailMenuOf(mail *sidecarDeskMail) []*SidecarMailAct {
 	acts = append(acts, sidecarMailActOf(SidecarMailChangeUnread))
 	if !mail.spam && !mail.sent && !mail.trash {
 		acts = append(acts, sidecarMailActOf(SidecarMailChangeSpam))
+	}
+	if mail.spam && !mail.sent && !mail.trash && !mail.spamReported && mail.category() == "" {
+		acts = append(acts, sidecarMailActOf(SidecarMailActReport))
 	}
 	return acts
 }

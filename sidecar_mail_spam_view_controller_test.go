@@ -4,13 +4,15 @@ package sdk
 
 // sidecar_mail_spam_view_controller_test.go -- Spam in Burner's Mail tools against
 // a mailbox of the test's own: what is chosen and refused, the two switches, and
-// the question before the first report.
+// a report from the notice of a change and from a message in Spam.
 
 import (
 	"context"
 	"fmt"
 	"slices"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 type testMailSpam struct {
@@ -19,16 +21,19 @@ type testMailSpam struct {
 	// why each model is refused, by its id
 	refused  map[string]string
 	writeErr error
-	asks     bool
-	writes   []string
+	// who a report would tell, and what becomes of one
+	asksTo string
+	report sidecarDeskReport
+	writes []string
 }
 
 func newTestMailSpam() *testMailSpam {
 	return &testMailSpam{
 		testMailbox: newTestMailbox(3),
 		refused:     map[string]string{},
+		report:      sidecarDeskReport{stateId: SidecarMailReportSent},
 		spam: sidecarDeskMailSpam{
-			reports: true,
+			hasReports: true, reports: true,
 			models: []*sidecarDeskMailSpamModel{
 				{kindId: SidecarMailSpamKindFilter},
 				{id: SidecarMailSpamModelDevice, kindId: SidecarMailSpamKindDevice, notHereId: SidecarMailSpamModelNotReady},
@@ -90,16 +95,24 @@ func (self *testMailSpam) setMailSpamReports(ctx context.Context, reports *bool,
 	})
 }
 
-func (self *testMailSpam) asksSpamReport(ctx context.Context, id string) bool {
+func (self *testMailSpam) asksSpamReport(ctx context.Context, id string) (*sidecarDeskReportAsk, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.asks
+	return &sidecarDeskReportAsk{to: self.asksTo, noticeSeen: self.spam.reportsRead}, nil
 }
 
-func (self *testMailSpam) answerSpamReport(ctx context.Context, id string, report bool) error {
-	_, err := self.write(fmt.Sprintf("answer %s %t", id, report), func(spam *sidecarDeskMailSpam) {
-		self.asks = false
-	})
+func (self *testMailSpam) reportSpam(ctx context.Context, id string) (*sidecarDeskReport, error) {
+	if _, err := self.write("report "+id, func(spam *sidecarDeskMailSpam) { spam.reportsRead = true }); err != nil {
+		return nil, err
+	}
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	report := self.report
+	return &report, nil
+}
+
+func (self *testMailSpam) readSpamReportNotice(ctx context.Context) error {
+	_, err := self.write("read", func(spam *sidecarDeskMailSpam) { spam.reportsRead = true })
 	return err
 }
 
@@ -225,8 +238,25 @@ func TestMailSpamSetsTheReports(t *testing.T) {
 	})
 }
 
-// The notice of the first spam that would be reported asks, once, and only while it shows.
-func TestMailSpamAsksBeforeTheFirstReport(t *testing.T) {
+// A device that reads its mail through its network's receiver has no switches.
+func TestMailSpamOnAPairedDeviceHasNoSwitches(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		spam := newTestMailSpam()
+		spam.spam.hasReports, spam.spam.reports = false, false
+		view := openTestMailSpam(ctx, spam)
+		defer view.Close()
+		view.SetReports(true)
+		view.SetProviderReports(true)
+		sidecarViewSettle()
+		spam.checkWrites(t)
+		if snapshot := view.GetSnapshot(); snapshot.HasReports || snapshot.CanSetReports || snapshot.Reports || snapshot.ReportsWait {
+			t.Fatalf("it shows %+v", snapshot)
+		}
+	})
+}
+
+// A message marked as spam is reported by nobody but the person, on the notice that offers it, once, and only while it shows.
+func TestMailSpamIsReportedOnlyByATap(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		spam := newTestMailSpam()
 		desk := newSidecarMailDesk(ctx, spam, defaultSidecarMailDeskSettings())
@@ -241,31 +271,110 @@ func TestMailSpamAsksBeforeTheFirstReport(t *testing.T) {
 		}
 
 		desk.flag(SidecarMailChangeSpam, mail(1))
-		if now := notice(); now == nil || now.AsksReport {
-			t.Fatalf("one that isn't reported says %+v", now)
+		if now := notice(); now == nil || now.AsksReport || now.ReportState != "" {
+			t.Fatalf("one with nobody to tell says %+v", now)
 		}
-		spam.do(func() { spam.asks = true })
+		spam.do(func() { spam.asksTo = SidecarMailReportToUrnetwork })
 		desk.flag(SidecarMailChangeArchive, mail(2))
 		if now := notice(); now == nil || now.AsksReport {
 			t.Fatalf("another change says %+v", now)
 		}
 		desk.flag(SidecarMailChangeSpam, mail(3))
 		now := notice()
-		if now == nil || !now.AsksReport || !now.CanUndo {
-			t.Fatalf("one that would be says %+v", now)
+		if now == nil || !now.AsksReport || now.ReportTo != SidecarMailReportToUrnetwork || now.ReportNoticeSeen || !now.CanUndo {
+			t.Fatalf("one that can be reported says %+v", now)
 		}
-		spam.do(func() { spam.writeErr = &sidecarMailRefusal{code: "MAIL_SPAM_CHANGED"} })
+		spam.checkWrites(t)
+
+		// no: the person read what a report sends, and the next is offered without it
 		desk.answerSpamReport(now.Number+1, true)
-		desk.answerSpamReport(now.Number, true)
-		if now = notice(); !now.AsksReport {
-			t.Fatalf("after an answer that failed it says %+v", now)
-		}
-		desk.answerSpamReport(now.Number, true)
 		desk.answerSpamReport(now.Number, false)
-		if now = notice(); now.AsksReport || !now.CanUndo {
-			t.Fatalf("answered it says %+v", now)
+		desk.answerSpamReport(now.Number, true)
+		if now = notice(); now.AsksReport || now.ReportState != "" || !now.CanUndo {
+			t.Fatalf("after no it says %+v", now)
 		}
-		answer := "answer " + testMailId(3) + " true"
-		spam.checkWrites(t, answer, answer)
+		spam.checkWrites(t, "read")
+
+		desk.flag(SidecarMailChangeSpam, mail(4))
+		if now = notice(); !now.AsksReport || !now.ReportNoticeSeen {
+			t.Fatalf("the next one says %+v", now)
+		}
+		spam.do(func() { spam.writeErr = &sidecarMailRefusal{code: "MAIL_UNAVAILABLE"} })
+		desk.answerSpamReport(now.Number, true)
+		if now = notice(); !now.AsksReport || now.ReportState != SidecarMailReportFailed || !now.CanUndo {
+			t.Fatalf("after a report that failed it says %+v", now)
+		}
+		desk.answerSpamReport(now.Number, true)
+		desk.answerSpamReport(now.Number, true)
+		if now = notice(); now.AsksReport || now.ReportState != SidecarMailReportSent || !now.CanUndo {
+			t.Fatalf("reported it says %+v", now)
+		}
+		tap := "report " + testMailId(4)
+		spam.checkWrites(t, tap, tap)
 	})
+}
+
+// Report on a message in Spam asks first, says when there is nobody to tell, and one to a provider waits for the person's approval.
+func TestMailSpamReportOnAMessageInSpam(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		spam := newTestMailSpam()
+		desk := newSidecarMailDesk(ctx, spam, defaultSidecarMailDeskSettings())
+		sub := desk.follow(func() {})
+		defer sub.Close()
+		notice := func() *SidecarMailNotice {
+			sidecarViewSettle()
+			return desk.current().notice
+		}
+		id := testMailId(1)
+		desk.tapReport(id)
+		if now := notice(); now == nil || now.Change != SidecarMailActReport || now.AsksReport || now.ReportState != SidecarMailReportNobody || now.CanUndo {
+			t.Fatalf("with nobody to tell it says %+v", now)
+		}
+		spam.do(func() {
+			spam.asksTo, spam.report = SidecarMailReportToProvider, sidecarDeskReport{stateId: SidecarMailReportWaiting, approvalId: "approval"}
+		})
+		desk.tapReport(id)
+		now := notice()
+		if !now.AsksReport || now.ReportTo != SidecarMailReportToProvider {
+			t.Fatalf("it says %+v", now)
+		}
+		number := now.Number
+		desk.tapReport(id)
+		if now = notice(); now.Number != number {
+			t.Fatal("tapped again it asks anew")
+		}
+		spam.checkWrites(t)
+		desk.answerSpamReport(number, true)
+		if now = notice(); now.AsksReport || now.ReportState != SidecarMailReportWaiting || now.ReportApprovalId != "approval" {
+			t.Fatalf("while the person decides it says %+v", now)
+		}
+		// approved, the same tap sends it
+		spam.do(func() { spam.report = sidecarDeskReport{stateId: SidecarMailReportSent} })
+		desk.tapReport(id)
+		desk.answerSpamReport(notice().Number, true)
+		if now = notice(); now.ReportState != SidecarMailReportSent || now.ReportApprovalId != "" {
+			t.Fatalf("approved it says %+v", now)
+		}
+		spam.checkWrites(t, "report "+id, "report "+id)
+	})
+}
+
+// A state of the core's report is one of the app's.
+func TestMailSpamReportStates(t *testing.T) {
+	approvalId := sidecar.NewId()
+	for _, test := range []struct {
+		result sidecar.MailSpamReportResult
+		report sidecarDeskReport
+	}{
+		{sidecar.MailSpamReportResult{Network: "reported", Provider: "off"}, sidecarDeskReport{stateId: SidecarMailReportSent}},
+		{sidecar.MailSpamReportResult{Network: "not_carried", Provider: "reported"}, sidecarDeskReport{stateId: SidecarMailReportSent}},
+		{sidecar.MailSpamReportResult{Network: "not_carried", Provider: "pending", ApprovalId: &approvalId}, sidecarDeskReport{stateId: SidecarMailReportWaiting, approvalId: approvalId.String()}},
+		{sidecar.MailSpamReportResult{Network: "failed", Provider: "not_carried"}, sidecarDeskReport{stateId: SidecarMailReportFailed}},
+		{sidecar.MailSpamReportResult{Network: "refused", Provider: "not_carried"}, sidecarDeskReport{stateId: SidecarMailReportRefused}},
+		{sidecar.MailSpamReportResult{Network: "off", Provider: "no_provider"}, sidecarDeskReport{stateId: SidecarMailReportNobody}},
+	} {
+		if report := sidecarDeskReportOf(&test.result); *report != test.report {
+			t.Errorf("%+v is %+v", test.result, report)
+		}
+	}
 }

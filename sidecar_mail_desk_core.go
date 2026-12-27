@@ -701,7 +701,7 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 		spam:            message.Spam,
 		spamScore:       int(message.SpamScore),
 		verdict:         message.Verdict,
-		spamReported:    message.SpamReported,
+		spamReported:    message.Reported,
 		tlsLabel:        message.TlsLabel,
 		code:            message.Code,
 	}

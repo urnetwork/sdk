@@ -4,17 +4,17 @@ package sdk
 
 // sidecar_mail_spam_view_controller.go -- Spam in Burner's Mail tools
 // (DESIGN-UI.md B18; DESIGN.md §15.9's mail tools 2 and 3): the model that reads
-// new mail for spam beside the filter, and who is told of what the person marks as
-// spam. Both are the same on all of the person's devices.
+// new mail for spam beside the filter, and whom the person's reports of spam tell.
+// Both are the same on all of the person's devices.
 //
 // A model off this device reads the sender, the subject and the start of each new
 // message, so its row says who can read that, and the app asks before it calls
 // Choose. One whose disclosure the person has not accepted isn't chosen:
 // DisclosureId names what to show, and Choose is pressed again.
 //
-// Reports to URnetwork are on from the start, and none goes out before the person
-// has read what one sends: beside the switch here (ReportsWait), or with the first
-// spam that would be reported (SidecarMailNotice.AsksReport).
+// The switches say whom a report tells, and a report is always a tap of the
+// person's (sidecar_mail_spam_report_ask.go). None goes out before they have read
+// what one sends: beside the switch here (ReportsWait), or with their first report.
 
 import (
 	"context"
@@ -140,12 +140,16 @@ type SidecarMailSpamSnapshot struct {
 	RefusedModelId string `json:"refused_model_id"`
 	RefusedId      string `json:"refused_id"`
 	DisclosureId   string `json:"disclosure_id"`
-	// URnetwork is told of spam that was sent through it
+	// there are switches: none on a device that reads its mail through its network's
+	// receiver, where they are kept
+	HasReports bool `json:"has_reports"`
+	// a report tells URnetwork of spam that was sent through it
 	Reports bool `json:"reports"`
-	// on, and nothing goes out before SetReports says that the person has read what
-	// a report sends
+	// one is on, and the person has not read what a report sends, which SetReports
+	// says they have
 	ReportsWait bool `json:"reports_wait"`
-	// the sender's provider is told of the rest, each by a mail the person approves
+	// a report tells the sender's provider of the rest, each by a mail the person
+	// approves
 	ProviderReports bool `json:"provider_reports"`
 	CanSetReports   bool `json:"can_set_reports"`
 	// a SidecarMailSpamError* value, "" for none
@@ -169,6 +173,7 @@ type sidecarDeskMailSpam struct {
 	refusedId    string
 	disclosureId string
 	models       []*sidecarDeskMailSpamModel
+	hasReports   bool
 	reports      bool
 	reportsRead  bool
 	providers    bool
@@ -262,7 +267,6 @@ func (self *SidecarMailSpamViewController) GetSnapshotSince(version int64) *Side
 		RefusedModelId: now.refusedModelId,
 		RefusedId:      now.refusedId,
 		DisclosureId:   now.disclosureId,
-		CanSetReports:  now.canChange(),
 		ErrorId:        now.errorId,
 	}
 	for _, choice := range now.rows.rows {
@@ -273,8 +277,10 @@ func (self *SidecarMailSpamViewController) GetSnapshotSince(version int64) *Side
 	}
 	if spam := now.spam; spam != nil {
 		snapshot.ChosenId = spam.chosenId
+		snapshot.HasReports = spam.hasReports
+		snapshot.CanSetReports = spam.hasReports && now.canChange()
 		snapshot.Reports = spam.reports
-		snapshot.ReportsWait = spam.reports && !spam.reportsRead
+		snapshot.ReportsWait = (spam.reports || spam.providers) && !spam.reportsRead
 		snapshot.ProviderReports = spam.providers
 	}
 	return snapshot
@@ -304,7 +310,7 @@ func (self *SidecarMailSpamViewController) Choose(id string) {
 // Turns the reports to URnetwork on or off: the person has read what one sends.
 func (self *SidecarMailSpamViewController) SetReports(on bool) {
 	self.do(func() {
-		if state := self.current(); !state.canChange() || state.spam.reportsRead && state.spam.reports == on {
+		if state := self.current(); !state.canChange() || !state.spam.hasReports || state.spam.reportsRead && state.spam.reports == on {
 			return
 		}
 		self.write(nil, func(ctx context.Context) (*sidecarDeskMailSpam, error) {
@@ -316,7 +322,7 @@ func (self *SidecarMailSpamViewController) SetReports(on bool) {
 // Turns the reports to the sender's provider on or off.
 func (self *SidecarMailSpamViewController) SetProviderReports(on bool) {
 	self.do(func() {
-		if state := self.current(); !state.canChange() || state.spam.providers == on {
+		if state := self.current(); !state.canChange() || !state.spam.hasReports || state.spam.providers == on {
 			return
 		}
 		self.write(nil, func(ctx context.Context) (*sidecarDeskMailSpam, error) {
