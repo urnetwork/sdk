@@ -48,12 +48,12 @@ type testTeamSource struct {
 	stateLock sync.Mutex
 	// the Teams whose leaving the source was told of
 	leftTargets []sidecarTeamTarget
-	now       *sidecarTeamFacts
-	readAt    time.Time
-	changed   map[int]func()
-	waiting   map[int]func(count int64)
-	checks    map[int]func(checking *SidecarTeamChecking)
-	nextId    int
+	now         *sidecarTeamFacts
+	readAt      time.Time
+	changed     map[int]func()
+	waiting     map[int]func(count int64)
+	checks      map[int]func(checking *SidecarTeamChecking)
+	nextId      int
 
 	factsCount   int
 	refreshCount int

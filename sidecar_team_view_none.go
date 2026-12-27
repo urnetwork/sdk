@@ -67,7 +67,7 @@ func (self *sidecarTeamNoSource) leaveTeam(ctx context.Context, target sidecarTe
 }
 
 // See sidecarTeamLeaveSource.
-func (self *sidecarTeamNoSource) left(target sidecarTeamTarget) {}
+func (self *sidecarTeamNoSource) teamLeft(target sidecarTeamTarget) {}
 
 func (self *sidecarTeamNoSource) holdSignIn() (release func()) {
 	return func() {}

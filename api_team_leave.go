@@ -99,7 +99,7 @@ func (self *sidecarTeamCoreSource) holdSignIn() (release func()) {
 }
 
 // See sidecarTeamLeaveSource.
-func (self *sidecarTeamCoreSource) left(target sidecarTeamTarget) {
+func (self *sidecarTeamCoreSource) teamLeft(target sidecarTeamTarget) {
 	// as it was before the server's word on it, which is held
 	self.api.leftTeam(self.api.captureNetworkTarget().byJwt, target.networkId, target.networkName)
 }
