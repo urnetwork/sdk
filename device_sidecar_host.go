@@ -102,7 +102,7 @@ func (self *DeviceLocal) NewBridgeLink(ctx context.Context, target connect.Id, s
 	if err != nil {
 		return nil, errors.Join(sidecardevice.ErrBridgeLinkRefused, err)
 	}
-	provideMode, multiClientSettings, err := deviceBridgeLinkSettings(forwarding.bridgeSettings, shareAliases)
+	provideMode, multiClientSettings, err := deviceBridgeLinkSettings(sidecardevice.BridgeLinkBuildSettings(ctx, forwarding.bridgeSettings), shareAliases)
 	if err != nil {
 		return nil, err
 	}

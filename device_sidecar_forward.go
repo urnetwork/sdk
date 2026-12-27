@@ -42,7 +42,7 @@
 //
 // The router (device_sidecar.go) takes each network's block, the first-joined's where two collide, and hosting runs
 // only in the device client's network, the one role whose hook the exit NAT takes. Forwarding runs whenever the VPN
-// component runs under the SDK's release gate (§17.16). Forwarding waits in pending while a previous device
+// component runs (§17.16; device_sidecar_parts.go). Forwarding waits in pending while a previous device
 // holds its directory (AN-35). The settings follow the host class: an Apple extension's compile within 10 MiB
 // under a 30 MiB heap ceiling, Android's within 16 MiB, a desktop service's within 64 MiB (DefaultForwarderSettings).
 //
@@ -320,19 +320,24 @@ func (self *deviceLocalForwardingHost) postureStore(role *deviceLocalForwarding)
 	return &deviceForwardPrefixStore{store: role.sealed, prefix: role.forwarderStore.prefix + deviceForwardPosturePrefix}, &bridgeSettings
 }
 
-// Start with the restored posture when the directory is free. A contended device returns with a pending bridge
-// and starts waiting when its forwarding dependencies are ready.
+// Start with the restored posture when the directory is free. A contended device returns with a pending bridge, or
+// as it was before where no forwarding was ever set up (device_sidecar_forward_plain.go), and starts waiting when its
+// forwarding dependencies are ready. So does one whose directory does not open: no device is refused for it.
 func (self *deviceLocalForwardingHost) restore(owner *deviceLocalBridgeOwner) error {
 	self.owner = owner
 	directory, incumbent, err := self.request.try(owner.ctx)
 	if err != nil {
-		return err
+		if owner.ctx.Err() != nil {
+			return err
+		}
+		self.log.Infof("[forward]the forwarding directory could not be opened\n")
+		return self.restoreWithoutDirectory(owner)
 	}
 	if directory == nil {
 		if prefixes := incumbent.avoid.Load(); prefixes != nil {
 			owner.pendingTunnelExclusions = slices.Clone(*prefixes)
 		}
-		return owner.holdPendingForwarding()
+		return self.restoreWithoutDirectory(owner)
 	}
 	self.stateLock.Lock()
 	self.setDirectoryWithLock(directory)
