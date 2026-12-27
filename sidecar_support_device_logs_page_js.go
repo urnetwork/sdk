@@ -17,6 +17,17 @@ import (
 // The most of the page's lines that go with a message, its newest.
 const sidecarSupportPageLogMaxByteCount = 256 * 1024
 
+type sidecarPageLogsHost string
+
+// See SidecarDeviceLogsHost.
+func (self sidecarPageLogsHost) PrepareDeviceLogs() string { return string(self) }
+
+// The page's own last lines, one a line, for the row "This page's logs": before the first OpenAttach, and again before each
+// ReadDeviceLogs. They are masked before anybody sees them.
+func (self *SidecarSupportViewController) SetPageLogs(lines string) {
+	self.SetDeviceLogsHost(sidecarPageLogsHost(lines))
+}
+
 // See sidecarSupportDeviceLogSource.
 func (self *sidecarSupportCoreSource) deviceLogs(ctx context.Context, appText string) (string, error) {
 	redactor, err := newLogRedactor()

@@ -635,6 +635,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSupportAgents{},
 		sdk.SidecarSupportErasure{},
 		sdk.SidecarSupportUnread{},
+		sdk.SidecarSupportDeviceLogs{},
 		// pending and automatic approvals
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},
