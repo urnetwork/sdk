@@ -255,6 +255,8 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailPicture{},
 		sdk.SidecarMailAttachedFile{},
 		sdk.SidecarMailUnfinished{},
+		sdk.SidecarMailAllowedDomain{},
+		sdk.SidecarMailAllowedSnapshot{},
 		sdk.SidecarMailTrash{},
 		sdk.SidecarMailTrashedLogin{},
 		sdk.SidecarMailLoginEnd{},

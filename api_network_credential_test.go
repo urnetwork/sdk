@@ -1064,6 +1064,14 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamInviteAccept(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsSignIn, func(ctx context.Context, api *Api) error {
+			_, err := api.teamOpenInvites(ctx, credentialTestUserId, api.captureTeamMemberSession())
+			return err
+		}},
+		{"teamInviteRevoke", "POST /network/member-invite-revoke", "/network/member-invite-revoke", sendsSignIn, func(ctx context.Context, api *Api) error {
+			_, err := api.teamInviteRevoke(ctx, []byte("{}"), api.captureTeamMemberSession())
+			return err
+		}},
 		{"teamInviteJoins", "GET /network/member-invite-joins", "/network/member-invite-joins", sendsSignIn, func(ctx context.Context, api *Api) error {
 			_, err := api.teamInviteJoins(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err

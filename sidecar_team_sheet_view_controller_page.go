@@ -8,13 +8,15 @@ package sdk
 //
 //	remove   whose access ends: their role, what the removal signs and ends, by the log that this device verified. The
 //	         address is the policy's where it has one (EmailKnown); else ur.io said it, and the sheet says so
+//	suspend  whose access ends at once while they stay in the Team, which a removal that waits offers
+//	restore  who gets their access back
 //	invite   whom the person invites, as what, for how long
 //	link     the link of the invite made last, a secret: shown and copied here, and gone once the person has it
 //
 // The page names whom it means and what the person wants, which is a proposal: the core reads the log and refuses what
 // this person may not do. Confirm names the digest of all that the sheet showed. It asks for the browser's passkey over
 // that, plans it again, and only then has the page send the one request with its sign-in, which never comes here
-// (sidecar_team_page_requests.go; sidecar's RemoveMember and MakeMemberInvite). What the server or the page answers lets
+// (sidecar_team_page_requests.go; sidecar's RemoveMember, SuspendMember and MakeMemberInvite). What the server or the page answers lets
 // nobody in: that takes the link's secret and an approval (DESIGN §7.5). And every device goes by the signature.
 //
 // The Team's name is the one in this device's own token. What came of the act is kept for the page
@@ -33,9 +35,11 @@ import (
 
 // What a sheet is about (SidecarTeamSheetSnapshot.KindId).
 const (
-	SidecarTeamSheetRemove = "remove"
-	SidecarTeamSheetInvite = "invite"
-	SidecarTeamSheetLink   = "link"
+	SidecarTeamSheetRemove  = "remove"
+	SidecarTeamSheetSuspend = "suspend"
+	SidecarTeamSheetRestore = "restore"
+	SidecarTeamSheetInvite  = "invite"
+	SidecarTeamSheetLink    = "link"
 )
 
 // The host whose /c takes an invite, as the apps' links have it.
@@ -102,7 +106,8 @@ type SidecarTeamSheetViewController struct {
 	reads sidecarViewAsks
 }
 
-// Opens the sheet of kindId: remove takes the person's memberId and the address that the page has of them, "" for none;
+// Opens the sheet of kindId: remove, suspend and restore take the person's memberId and the address that the page has of
+// them, "" for none;
 // invite takes email, roleId and expireDays; link takes nothing. Close it with the sheet. nil for ur.io's page, which
 // reads no invite's link and answers no question of the sheet's.
 func (self *Sidecar) OpenTeamSheetViewController(api *Api, kindId string, memberId string, email string, roleId string, expireDays int64) *SidecarTeamSheetViewController {
@@ -158,7 +163,7 @@ func (self *SidecarTeamSheetViewController) look() {
 func (self *SidecarTeamSheetViewController) tell(step string, outcome *sidecarTeamRemovalOutcome, refusal *sidecarTeamError) {
 	if core, err := self.source.core(); err == nil && self.kindId != SidecarTeamSheetLink {
 		sidecarTeamActsOfPage.say(core, &sidecarTeamPageAct{
-			kind: self.kindId, step: step, memberId: self.memberId, email: self.email, outcome: outcome, err: refusal,
+			kind: self.kindId, step: step, asked: self.current().shown != nil, memberId: self.memberId, email: self.email, outcome: outcome, err: refusal,
 		})
 	}
 }
@@ -190,6 +195,14 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 			sheet.SignaturesNeeded, sheet.NeedsOwner = int64(plan.Signatures), plan.NeedsOwner
 			sheet.DeviceCount, sheet.AgentCount, sheet.ProjectCount = int64(len(plan.DeviceIds)), int64(len(plan.AgentIds)), int64(len(plan.ReposRotating))
 		}
+	case SidecarTeamSheetSuspend, SidecarTeamSheetRestore:
+		suspension, err := sidecarTeamPageSuspensionOf(core, self.memberId, self.email, self.kindId == SidecarTeamSheetSuspend)
+		if err != nil {
+			return nil, err
+		}
+		sheet.KindId, sheet.MemberId, sheet.Digest = self.kindId, self.memberId, suspension.Digest()
+		sheet.Email, sheet.EmailKnown = suspension.Address, suspension.AddressHeld
+		sheet.LetIn, sheet.RoleId = true, sidecarMailRoleWord(suspension.Role)
 	case SidecarTeamSheetInvite:
 		if err := core.CheckMemberInvite(self.ask); err != nil {
 			return nil, err
@@ -260,8 +273,11 @@ func (self *SidecarTeamSheetViewController) confirm(ctx context.Context, digest 
 	if err != nil {
 		return nil, err
 	}
-	if self.kindId == SidecarTeamSheetRemove {
+	switch self.kindId {
+	case SidecarTeamSheetRemove:
 		return self.source.removeDecided(ctx, core, self.memberId, self.email, digest)
+	case SidecarTeamSheetSuspend, SidecarTeamSheetRestore:
+		return nil, self.source.suspendDecided(ctx, core, self.memberId, self.email, self.kindId == SidecarTeamSheetSuspend, digest)
 	}
 	link, err := core.MakeMemberInvite(ctx, self.ask, func(ctx context.Context) (string, time.Time, error) {
 		return self.source.requestInvite(ctx, self.ask)

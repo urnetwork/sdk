@@ -2,7 +2,7 @@
 
 package sdk
 
-// sidecar_team_page_acts.go -- what became of a removal or an invite that a person decided on in the key origin's own
+// sidecar_team_page_acts.go -- what became of what a person decided on in the key origin's own
 // sheet (sidecar_team_sheet_view_controller_page.go), for ur.io's page to say (sidecar_team_membership_view_controller_page.go).
 // The sheet's controllers have a Sidecar of their own (NewSidecarOfPageFrame) and close with the sheet, so it is kept here,
 // for the one core that the Worker runs. The page hears how it went. The link of an invite is a secret for the sheet alone,
@@ -17,14 +17,22 @@ import (
 
 // One act and what came of it.
 type sidecarTeamPageAct struct {
-	// SidecarTeamSheetRemove or SidecarTeamSheetInvite
+	// a SidecarTeamSheet* value, never SidecarTeamSheetLink
 	kind string
 	// SidecarTeamStepSending, SidecarTeamStepDone or SidecarTeamStepFailed
-	step     string
+	step string
+	// the sheet had something to ask
+	asked    bool
 	memberId string
 	email    string
 	outcome  *sidecarTeamRemovalOutcome
 	err      *sidecarTeamError
+}
+
+// Whether this is a removal that did nothing in whose place the person's access can be ended now: the server says that it
+// waits, or this browser couldn't make its plan, so that nothing was asked of anybody.
+func (self *sidecarTeamPageAct) offersSuspension() bool {
+	return self.kind == SidecarTeamSheetRemove && self.err != nil && (self.err.canSuspend || !self.asked && self.err.code == SidecarTeamErrorFailed)
 }
 
 // Safe for concurrent use.

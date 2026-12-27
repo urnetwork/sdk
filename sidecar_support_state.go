@@ -7,7 +7,9 @@
 //	                            paused, was reached or lost, or the person's switches or the network's restrictions
 //	                            changed, on this device or another. Either is null while the core answers an error for
 //	                            it, as State does before the network's verified policy is first read; a state's
-//	                            reached_at_ms is the one its change read, which a later read alone never moves. Local:
+//	                            reached_at_ms is the one its change read, which a later read alone never moves, and
+//	                            unasked is true while an open support wasn't asked for anything yet, as before the
+//	                            person agreed to its notice, so that reached says nothing. Local:
 //	                            the core's state watch (the root's support_state_watch.go); remote: ur daemon's
 //	                            support.state_watch, long-polled on a session of its own, so the backend's call session
 //	                            stays free, until the Sub or the Sidecar closes

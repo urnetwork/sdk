@@ -81,6 +81,8 @@ const (
 	SidecarTeamStepFailed  = "failed"
 	// a waiting device shows another number (SidecarTeamWaitingRequest)
 	SidecarTeamStepMismatch = "mismatch"
+	// whether to refuse a waiting device waits for the person (SidecarTeamWaitingRequest)
+	SidecarTeamStepRefuse = "refuse"
 	// the Team's sign-in can be repaired: the app opens the repair
 	// (Api.OpenTeamRepairViewController)
 	SidecarTeamStepRepair = "repair"

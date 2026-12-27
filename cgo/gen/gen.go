@@ -350,6 +350,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailInbox": true,
 	// Burner's screens' controllers: each holds its state, its reads and its listeners.
 	"SidecarBurnerHomeViewController":    true,
+	"SidecarMailAllowedViewController":   true,
 	"SidecarMailBlockedViewController":   true,
 	"SidecarMailCategoryViewController":  true,
 	"SidecarMailInboxEditViewController": true,

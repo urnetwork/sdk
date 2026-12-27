@@ -48,6 +48,11 @@ func (self *Api) OpenSidecarTeamAddViewController() *SidecarTeamAddViewControlle
 	return newSidecarTeamAddViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self), defaultSidecarTeamAddSettings())
 }
 
+// Opens the Team's open invites.
+func (self *Api) OpenSidecarTeamInvitesViewController() *SidecarTeamInvitesViewController {
+	return newSidecarTeamInvitesViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
+}
+
 // Opens Team > Sign-in.
 func (self *Api) OpenSidecarTeamSignInViewController() *SidecarTeamSignInViewController {
 	return newSidecarTeamSignInViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self), defaultSidecarTeamSignInSettings())
@@ -364,6 +369,10 @@ func (self *sidecarTeamCoreSource) setOwnKeys(ctx context.Context, allowed bool)
 	return errSidecarTeamNotBuilt()
 }
 
+// The browser that made the invite keeps what it has of it in the key origin, where it opens nothing without the server's
+// word.
+func (self *sidecarTeamCoreSource) forgetInvite(ctx context.Context, inviteId *Id) {}
+
 func (self *sidecarTeamCoreSource) listenOwnKeys(changed func()) Sub {
 	return newSub(func() {})
 }
@@ -380,6 +389,11 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 
 // See sidecarTeamWaitingSource.
 func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+	return errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamWaitingSource.
+func (self *sidecarTeamCoreSource) refuse(ctx context.Context, sidecarId string) error {
 	return errSidecarTeamNotBuilt()
 }
 

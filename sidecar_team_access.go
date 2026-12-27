@@ -378,9 +378,12 @@ type sidecarTeamAccessProposal struct {
 	tags           []string
 	compromised    bool
 	replaces       bool
-	roles          []*sidecarTeamAccessRoleChange
-	neededBefore   int64
-	neededAfter    int64
+	// of an enclave
+	enclaveEndsMillis int64
+	enclaveKeySha256  string
+	roles             []*sidecarTeamAccessRoleChange
+	neededBefore      int64
+	neededAfter       int64
 	// the signature of this device is the last it takes
 	completes bool
 	// it makes or removes an Owner, and no Owner has signed, this device's signature

@@ -104,7 +104,10 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself"
+      "closeChange": "a browser tells the network nothing of itself",
+      "deleteEnclave": "an enclave is deleted on a device of the person's",
+      "confirmDeleteEnclave": "an enclave is deleted on a device of the person's",
+      "cancelDeleteEnclave": "an enclave is deleted on a device of the person's"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
@@ -126,6 +129,9 @@
     "frame": {
       "getNameLink": "who has the link of a name for whoever has it opens that name, so the page never has it: the frame copies it at the person's tap"
     }
+  },
+  "mailAllowed": {
+    "unversioned": ["allow", "end", "endMillis", "refresh", "showDomain"]
   },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]
@@ -410,6 +416,9 @@
   },
   "otherDevices": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
+    "left_out": {
+      "revokeLosing": "the passkey's sheet doesn't name yet what is lost with the device"
+    },
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -706,6 +715,7 @@
       "retryOutcomes",
       "send",
       "sendAgain",
+      "sendToAllowed",
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
@@ -755,6 +765,7 @@
       "openStep",
       "openedProvider",
       "protectDomain",
+      "receiveHere",
       "refresh",
       "replaceKey",
       "searchDomains",

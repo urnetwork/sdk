@@ -457,12 +457,8 @@ func (self *sidecarEnclaveLaunchFlow[S]) start() {
 		if readErr != nil {
 			return false, &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
 		}
-		for _, enclave := range enclaves {
-			if enclave.enclaveId == plan.terms.enclaveId && plan.terms.incarnation <= enclave.incarnation && enclave.starting() {
-				return true, nil
-			}
-		}
-		return false, &sidecarComputeActError{id: SidecarComputeErrorUnanswered}
+		err = plan.startedAmong(enclaves)
+		return err == nil, err
 	}, func(started bool, err error) {
 		if errors.Is(err, errSidecarModelTiersNeeded) {
 			self.needTiers(plan)

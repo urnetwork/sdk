@@ -19,6 +19,8 @@ package sdk
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
+//	GET  /network/member-invites         teamOpenInvites(after, session)
+//	POST /network/member-invite-revoke   teamInviteRevoke(body, session)
 //	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
 //	POST /network/member-suspend         teamMemberSuspend

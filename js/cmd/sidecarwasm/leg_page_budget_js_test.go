@@ -1,4 +1,4 @@
-//go:build js && wasm && sidecar_page
+//go:build js && wasm && sidecar_page && sidecar_testhooks
 
 // The person's spending limits over the tabs of ur.io (sidecar DESIGN-COMPUTE §16.4): the ledger is a file of the person's database,
 // which one tab at a time opens (its Web Lock, ur.io's worker.js). A tab that dies between a hold and its payment leaves
@@ -15,11 +15,15 @@ import (
 )
 
 // The ledger of name's database, as the tab that opens it reads it, and the budgets of agentId's calls from deviceId.
-// The tab is never closed: a killed one says no goodbye.
+// The tab is never closed: a killed one says no goodbye. The network is enrolled in the first tab, as in the
+// product before anything asks for its ledger; in a later one its keychain is there already.
 func testOpenTabLedger(t *testing.T, name string, networkId sidecar.Id, deviceId sidecar.Id, agentId sidecar.Id) (*sidecar.BudgetLedger, []*sidecar.ComputeBudget) {
 	t.Helper()
 	_, instance := testOpenPageInstance(t, name)
-	store, err := instance.Store(&networkId).Directory("budget", "budget")
+	if err := sidecar.EnrollTestNetwork(instance, networkId); err != nil {
+		t.Fatal(err)
+	}
+	store, err := instance.Store(&networkId).Directory("budgets", "budgets")
 	if err != nil {
 		t.Fatal(err)
 	}

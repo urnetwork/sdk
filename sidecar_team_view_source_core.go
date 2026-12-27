@@ -8,6 +8,8 @@ package sdk
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 
 	"github.com/urnetwork/connect"
@@ -48,6 +50,11 @@ func (self *sidecarTeamCoreSource) inviteFor(memberId string, requestJson string
 		return self.team.InviteForMemberWithApi(self.api, memberId, requestJson)
 	}
 	return self.team.InviteForMember(memberId, requestJson)
+}
+
+// Erases what this device kept of an invite that the server ended.
+func (self *sidecarTeamCoreSource) forgetInvite(ctx context.Context, inviteId *Id) {
+	_ = self.team.core.forgetInvite(ctx, sidecar.Id(inviteId.id))
 }
 
 // Whether this device's sidecar knows it has no connection.
@@ -182,6 +189,32 @@ func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error
 		}
 	}))
 	return <-answered
+}
+
+// See sidecarTeamWaitingSource.
+func (self *sidecarTeamCoreSource) refuse(ctx context.Context, sidecarId string) error {
+	id, err := ParseId(sidecarId)
+	if err != nil {
+		return &sidecarTeamError{code: SidecarTeamErrorWaitingGone}
+	}
+	return sidecarTeamRefuseError(self.team.core.refuseWaiting(ctx, sidecar.Id(id.id)))
+}
+
+// Why a waiting device was not refused. An answer that was lost may have refused it, and the list says so.
+func sidecarTeamRefuseError(err error) error {
+	var refusal *sidecar.SidecarRefuseError
+	var status *sidecar.SidecarApiError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &refusal) && slices.Contains([]string{SidecarTeamErrorWaitingSettled, SidecarTeamErrorWaitingGone, SidecarTeamErrorWaitingForbidden}, refusal.Code):
+		return &sidecarTeamError{code: refusal.Code}
+	case errors.Is(err, errSidecarTeamNoInvites), errors.Is(err, errSidecarTeamNoCore), errors.As(err, &status) && status.Status < http.StatusInternalServerError:
+		return &sidecarTeamError{code: SidecarTeamErrorFailed}
+	case errors.Is(err, sidecar.ErrSidecarApprovalAuthority):
+		return &sidecarTeamError{code: SidecarTeamErrorWaitingForbidden}
+	}
+	return &sidecarTeamError{code: SidecarTeamErrorUnknown}
 }
 
 // See sidecarTeamWaitingSource.
