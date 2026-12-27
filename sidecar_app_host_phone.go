@@ -410,6 +410,9 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 	if services.localEngine != served.localEngine {
 		self.owner.SetLocalInferenceHost(services.localEngine)
 	}
+	if services.safetyCheck != served.safetyCheck {
+		self.owner.SetSafetyClassifierHost(services.safetyCheck)
+	}
 	if services.locale != served.locale {
 		self.owner.SetDisclosureLocale(services.locale)
 	}

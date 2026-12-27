@@ -59,10 +59,21 @@ type SidecarAutoApprovalReview struct {
 	CanSave bool `json:"can_save"`
 }
 
-// One act the check approved. Immutable.
+// One request the check decided: what it approved, or left to the person. Immutable.
 type SidecarAutoApprovalRow struct {
 	Key     string `json:"key"`
 	Version int64  `json:"version"`
+	// a SidecarAutoApprovalApproved or Asked value
+	OutcomeId string `json:"outcome_id"`
+	// a SidecarAutoApprovalKind* value, and where the request went, "" where the record doesn't say
+	KindId    string `json:"kind_id"`
+	PlaceText string `json:"place_text"`
+	// why it asked: SidecarApprovalNoteCheck* values, as the request's own card says them
+	Reasons *SidecarApprovalNoteList `json:"reasons"`
+	// the person can say that this one should have been asked
+	CanMark bool `json:"can_mark"`
+	// when they did, 0 for not
+	MarkedAtMillis int64 `json:"marked_at_millis"`
 	// the act, as record.proto names it, "" where the record holds no request
 	ActionId string `json:"action_id"`
 	AtMillis int64  `json:"at_millis"`
@@ -122,8 +133,11 @@ type SidecarAutoApprovalsSnapshot struct {
 	Acknowledged bool `json:"acknowledged"`
 	// the network lets the check decide nothing, whatever the mode is
 	NetworkRefuses bool `json:"network_refuses"`
-	// how many this device's check approved today, -1 when not known
-	TodayCount int64 `json:"today_count"`
+	// how many this device's check approved today, and how many it left to the person, -1 when not known
+	TodayCount      int64 `json:"today_count"`
+	TodayAskedCount int64 `json:"today_asked_count"`
+	// the check on this device: said above the modes, before one is chosen
+	Check *SidecarSafetyCheckState `json:"check"`
 	// the mode can be changed now
 	CanChange bool `json:"can_change"`
 	// nil for none
@@ -135,7 +149,7 @@ type SidecarAutoApprovalsSnapshot struct {
 	// which nothing was saved
 	NoticeId string `json:"notice_id"`
 
-	// what was approved automatically
+	// what the check approved, and what it left to the person
 	HistoryRead *SidecarReadState           `json:"history_read"`
 	History     *SidecarListWindow          `json:"history"`
 	Rows        *SidecarAutoApprovalRowList `json:"rows"`
@@ -148,12 +162,13 @@ type sidecarAutoApprovalSettings struct {
 	// the mode as it acts
 	modeId string
 	// the mode that is kept, which is Automatic for a person who chose nothing yet
-	keptId         string
-	autoOffered    bool
-	autoElsewhere  bool
-	acknowledged   bool
-	networkRefuses bool
-	todayCount     int64
+	keptId          string
+	autoOffered     bool
+	autoElsewhere   bool
+	acknowledged    bool
+	networkRefuses  bool
+	todayCount      int64
+	todayAskedCount int64
 }
 
 // A change of the mode as the core prepared it.
@@ -189,6 +204,7 @@ type sidecarAutoApprovalsViewSource interface {
 type sidecarAutoApprovalsViewState struct {
 	read     sidecarRead
 	settings sidecarAutoApprovalSettings
+	check    sidecarSafetyCheck
 
 	changingToId  string
 	saving        bool
@@ -461,6 +477,8 @@ func (self *SidecarAutoApprovalsViewController) GetSnapshotSince(version int64) 
 		Acknowledged:    settings.acknowledged,
 		NetworkRefuses:  settings.networkRefuses,
 		TodayCount:      settings.todayCount,
+		TodayAskedCount: settings.todayAskedCount,
+		Check:           state.check.snapshot(),
 		CanChange:       state.canChange(),
 		ChangingToId:    state.changingToId,
 		Saving:          state.saving,
@@ -470,7 +488,7 @@ func (self *SidecarAutoApprovalsViewController) GetSnapshotSince(version int64) 
 		HistoryComplete: state.historyComplete,
 	}
 	if settings.modeId == "" {
-		snapshot.TodayCount = -1
+		snapshot.TodayCount, snapshot.TodayAskedCount = -1, -1
 	}
 	if state.review != nil {
 		snapshot.Review = &SidecarAutoApprovalReview{

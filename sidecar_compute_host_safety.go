@@ -22,6 +22,20 @@ func init() {
 	sidecarSafetyClassifierHostAdapter = adaptSidecarSafetyClassifierHost
 }
 
+// The check that Automatic approvals run on in this app (§27.5): ONNX Runtime's C library in the app's bundle, driven by
+// the core in the app's own process, so the app writes no code for it but this call. libraryPath is the library's path,
+// or on Android its bare file name, which the app's loader finds in the package. An app that links the library into
+// itself, as the iPhone's does, gives "" and OrtGetApiBase's address. The library is opened when the first request needs
+// it, not here. For the iPhone and iPad, the Android app and the macOS apps; refused on every other platform, whose
+// daemon runs its own. Give it to SidecarAppHost.SetSafetyClassifierHost.
+func NewSidecarSafetyChecker(libraryPath string, ortGetApiBaseAddress int64) (SidecarSafetyClassifierHost, error) {
+	host, err := sidecar.NewSafetyBundledHost(&sidecar.SafetyBundledHostArgs{LibraryPath: libraryPath, ApiBaseAddress: uintptr(ortGetApiBaseAddress)})
+	if err != nil {
+		return nil, err
+	}
+	return host, nil
+}
+
 // Hands host to the local core as its classifier runtime; nil takes the core's away. Called outside every lock, as
 // setSidecarComputeHost calls every adapter.
 func adaptSidecarSafetyClassifierHost(local *sidecar.Sidecar, host SidecarSafetyClassifierHost) {

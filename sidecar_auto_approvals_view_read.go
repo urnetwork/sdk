@@ -18,6 +18,8 @@ func sidecarAutoApprovalRows(history *sidecar.SafetyHistory, names map[sidecar.I
 		}
 		row := &SidecarAutoApprovalRow{
 			Key:                  item.ApprovalId.String(),
+			OutcomeId:            SidecarAutoApprovalApproved,
+			Reasons:              NewSidecarApprovalNoteList(),
 			ActionId:             item.Kind,
 			AtMillis:             item.TimeMillis,
 			DeviceId:             item.Note.DeviceId.String(),
