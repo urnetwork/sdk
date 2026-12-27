@@ -444,7 +444,7 @@ func (self *App) Until(what string, is func() bool) {
 	self.t.Helper()
 	for end := time.Now().Add(waitTimeout); !is(); time.Sleep(5 * time.Second) {
 		if !time.Now().Before(end) {
-			self.t.Fatalf("%s: still not %s", self.Name, what)
+			self.t.Fatalf("%s: still not %s; seen last: %s", self.Name, what, self.lastSeen())
 		}
 	}
 }

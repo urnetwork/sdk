@@ -4,7 +4,8 @@ package alone
 
 // journey_mail_allowed_test.go -- mail to a domain whose mail server can't be authenticated (row mail-allowed of
 // plan/w8/EVERY-APP.md; DESIGN.md §14.4, owner decisions 38 and 436; DESIGN-UI.md B12). It isn't sent, and the app says so. The
-// person allows the domain for some days, sends the message to it again, and ends that before its time.
+// person allows the domain for some days, sends the message to it again, and ends that before its time. On a computer without an
+// approval key its own unlock is the yes (owner decision 1558), and until its end the choice stands among what lasts.
 
 import (
 	"slices"
@@ -55,6 +56,8 @@ func TestJourneyAllowsAMailServerThatCantBeChecked(t *testing.T) {
 			t.Fatalf("the old company gets %q for %q", arrival.Subject, arrival.To)
 		}
 
+		app.TakeBack("mail_server", false)
+		app.requireAllowed(uncheckedDomain)
 		app.EndMailTo(uncheckedDomain)
 		app.requireAllowed("")
 		later := &draft{from: address, to: offer.to, subject: "The other files", text: "Those of 2020 are ready too."}

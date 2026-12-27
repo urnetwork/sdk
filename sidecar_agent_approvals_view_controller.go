@@ -4,7 +4,7 @@ package sdk
 
 // sidecar_agent_approvals_view_controller.go -- what agents ask the person to approve, each whole with its decisions:
 // beside a run (DESIGN-UI.md's T1), at the head of the agents' feed (T5) and on an agent's page (T8). Settings > Pending
-// approvals has every other kind too, and those past the ones shown here.
+// approvals has every other kind too, a teammate's request for a session among them, and those past the ones shown here.
 //
 // A decision is made on the very request that was shown: Decide names its version, and the core compares it again as it
 // decides. It is sent once. One whose answer was lost may have been decided, so it waits for the next read, which says.

@@ -11414,6 +11414,7 @@
       "search_engines.id",
       "search_engines.name",
       "search_engines.usd_per_search",
+      "search_engines.tier_id",
       "search_engines.state_id",
       "allows_every",
       "allowed_count",
@@ -16257,6 +16258,7 @@
       "names.audience_id",
       "names.strangers",
       "names.until_millis",
+      "names.until_ended",
       "names.state_id",
       "names.ended_id",
       "names.limit",
@@ -16309,6 +16311,7 @@
       "form.record_way_id",
       "form.also_host",
       "form.terms_url",
+      "form.terms_version",
       "form.name",
       "form.host",
       "form.name_error_id",
@@ -21744,6 +21747,40 @@
       "unfinished_expire_days"
     ]
   },
+  "teamOwnKeys": {
+    "params": [],
+    "actions": {
+      "closeOwnKeys": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openOwnKeys": {
+        "params": [
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "own_keys",
+      "own_keys.allowed",
+      "own_keys.some",
+      "own_keys.reason_id",
+      "own_keys.change",
+      "own_keys.change.id",
+      "own_keys.change.allowed",
+      "own_keys.change.state_id",
+      "own_keys.change.error_id",
+      "presence_id"
+    ]
+  },
   "teamPeople": {
     "params": [],
     "actions": {
@@ -21800,6 +21837,14 @@
       },
       "refresh": {
         "params": []
+      },
+      "sayListed": {
+        "params": [
+          {
+            "name": "listed",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [

@@ -770,7 +770,33 @@ var testAloneActs = []*testAloneAct{
 			return names
 		},
 	},
+	{
+		// Mail > Settings > Allowed domains, for a domain whose mail server can't be authenticated
+		name: "mail to an unverified server", word: "server",
+		ask: func(ctx context.Context, phone *testAlonePhone, name string) error {
+			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
+				return mail.(sidecarMailAllowedBackend).allowDomain(ctx, name+".example", testAloneAllowedEnd)
+			})
+		},
+		made: func(phone *testAlonePhone) []string {
+			var allowed []*sidecarDeskAllowedDomain
+			if err := testAloneMailDo(phone, func(mail sidecarMailBackend) (err error) {
+				allowed, err = mail.(sidecarMailAllowedBackend).allowedDomains(context.Background())
+				return err
+			}); err != nil {
+				phone.t.Fatal(err)
+			}
+			domains := []string{}
+			for _, domain := range allowed {
+				domains = append(domains, domain.domain)
+			}
+			return domains
+		},
+	},
 }
+
+// Later than any time on a phone's clock here.
+var testAloneAllowedEnd = time.Date(2060, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // The person's own acts in mail on a phone that is all the network has: nothing is made until the person approves it on
 // this phone, it is made once, and never after a refusal, each over the app's end. A refusal ends its own request alone:

@@ -9,7 +9,8 @@ package alone
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"io"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,6 +23,8 @@ import (
 const (
 	ownPlan      = "chatgpt"
 	ownPlanModel = "journey-plan-1"
+	// where the company's sign-in is
+	ownPlanHost = "auth.chatgpt.plan.example"
 	// the name of the plan's asks in what a model heard
 	ownPlanKey = "plan"
 )
@@ -43,22 +46,51 @@ func (self *World) planTakes(t *testing.T, talk string) bool {
 	return self.ask(t, "/plan/login", url.Values{"talk": {talk}}) == "true"
 }
 
-// The person opens address in their browser, which goes on from there.
-func (self *App) openSignInPage(address string) {
-	self.t.Helper()
-	roots := x509.NewCertPool()
-	if pem, err := os.ReadFile(self.world.TrustFile); err != nil || !roots.AppendCertsFromPEM(pem) {
-		self.t.Fatalf("no browser trusts a page here: %v", err)
-	}
-	client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
-	response, err := client.Get(address)
+// The person in their own browser, at the company's page: opening it is their yes there, and it sends them back to the app. See
+// App.Browse.
+func (self *App) signsInForPlan(address string) (back string, done bool) {
+	back, err := self.visitPlanPage(address)
 	if err != nil {
-		self.t.Fatal(err)
+		// the address has the sign-in in it, and an error may name it
+		if failed := (*url.Error)(nil); errors.As(err, &failed) {
+			err = failed.Err
+		}
+		self.t.Errorf("%s: the page of the sign-in: %v", self.Name, err)
+		return "", false
 	}
-	defer response.Body.Close()
-	if said, err := io.ReadAll(response.Body); err != nil || response.StatusCode != http.StatusOK {
-		self.t.Fatalf("the sign-in's page ends with %s: %s (%v)", response.Status, said, err)
+	return back, true
+}
+
+func (self *App) visitPlanPage(address string) (back string, err error) {
+	page, err := url.Parse(address)
+	if err != nil || page.Scheme != "https" || page.Host != ownPlanHost {
+		return "", errors.New("it is not the company's own")
 	}
+	pem, err := os.ReadFile(self.world.TrustFile)
+	if err != nil {
+		return "", err
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return "", errors.New("no browser trusts a page here")
+	}
+	visit := &browserVisit{app: self, client: &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	status, shown, next, err := visit.load(visit.client.Get(address))
+	if err != nil {
+		return "", err
+	}
+	if status != http.StatusFound || next == "" {
+		return "", fmt.Errorf("it answers the person with %d %s", status, shown)
+	}
+	if !strings.HasPrefix(next, "http://127.0.0.1:") {
+		// the system gives it to the app that opened the page
+		return next, nil
+	}
+	if status, shown, _, err = visit.load(visit.client.Get(next)); err == nil && status != http.StatusOK {
+		err = fmt.Errorf("the device answers its own browser with %d %s", status, shown)
+	}
+	return "", err
 }
 
 func planOn(page Snapshot) Snapshot {
@@ -106,7 +138,7 @@ func (self *App) ConnectPlan(yes bool) {
 		opened.Await("[y/N] ")
 		opened.Enter("y")
 		opened.Await("Sign in at ")
-		self.openSignInPage(strings.TrimSpace(opened.AwaitText("\n")))
+		self.signsInForPlan(strings.TrimSpace(opened.AwaitText("\n")))
 		opened.Await("Connected " + ownPlan)
 		opened.AwaitEnd()
 		return
@@ -128,6 +160,8 @@ func (self *App) ConnectPlan(yes bool) {
 		page.Await("the page as it was", func(page Snapshot) bool { return page.at("step") == nil })
 		return
 	}
+	self.Browse = self.signsInForPlan
+	defer func() { self.Browse = nil }()
 	page.Act("Proceed", step.Text("step.revision"))
 	end := page.Await("the plan", func(page Snapshot) bool { return page.Text("error_id") != "" || planOn(page).Text("state") == "active" })
 	if end.Text("error_id") != "" || planOn(end).Text("account") == "" {

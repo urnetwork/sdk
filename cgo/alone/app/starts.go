@@ -6,7 +6,7 @@ package main
 // that code's; a test compares the two (../starts_test.go). A line without one is not the app's and has to go.
 //
 // Not here, since only the platform has it: the app's screens, its tunnel process, its cloud key, its Go app engine and its
-// engine for local models.
+// engine for local models. The person's browser is outside the app: connect.go says which page the app opens in it.
 
 import (
 	"encoding/json"
@@ -357,7 +357,7 @@ func (self *app) signedIn() error {
 	if self.start.hostClass != "" {
 		running, err = self.openHost(shell, device)
 	} else {
-		running = &daemonSidecar{api: api, local: local, shell: shell, browser: &browser{ask: self.ask}}
+		running = &daemonSidecar{api: api, local: local, shell: shell, opener: &pageOpener{app: self}}
 	}
 	if err != nil {
 		return err
@@ -404,10 +404,10 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	}
 	host = sdk.NewSidecarAppHost(settings, keys, sdk.NewSidecarPresenceKeySigners(presence))
 	host.SetLocale("en")
-	host.SetConnectHost(&browser{ask: self.ask})
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
+	host.SetConnectHost(&connectBrowser{app: self})
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
@@ -454,10 +454,11 @@ func (self *hostSidecar) close() error {
 // Windows' and Linux's: ur's daemon in the app's own process (in_app.go), or the person's own ur where one runs. It is there
 // while the shell is open: windows Sidecar/Core/Gate.h, linux sidecar/Host.cpp: SetOpen.
 type daemonSidecar struct {
-	api     *sdk.Api
-	local   *sdk.LocalState
-	shell   *sdk.SidecarShellViewController
-	browser *browser
+	api   *sdk.Api
+	local *sdk.LocalState
+	shell *sdk.SidecarShellViewController
+	// opens a sign-in's page in the person's browser
+	opener *pageOpener
 
 	stateLock sync.Mutex
 	daemon    *sdk.SidecarDaemon
@@ -495,15 +496,14 @@ func (self *daemonSidecar) OnSidecarDaemonChanged() {
 	go func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.daemon == nil {
-			return
+		if self.daemon != nil {
+			sidecar := self.daemon.GetSidecar()
+			if sidecar != nil {
+				// before any page asks whether a sign-in can begin
+				sidecar.SetPageOpener(self.opener)
+			}
+			self.shell.AttachSidecar(sidecar)
 		}
-		sidecar := self.daemon.GetSidecar()
-		if sidecar != nil {
-			// before any page asks whether a sign-in can begin
-			sidecar.SetPageOpener(self.browser)
-		}
-		self.shell.AttachSidecar(sidecar)
 	}()
 }
 

@@ -44,7 +44,7 @@ func (self *App) UntilWithin(within time.Duration, what string, is func() bool) 
 	self.t.Helper()
 	for end := time.Now().Add(within); !is(); time.Sleep(5 * time.Second) {
 		if !time.Now().Before(end) {
-			self.t.Fatalf("%s: after %s still not %s", self.Name, within, what)
+			self.t.Fatalf("%s: after %s still not %s; seen last: %s", self.Name, within, what, self.lastSeen())
 		}
 	}
 }

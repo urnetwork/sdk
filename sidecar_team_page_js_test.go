@@ -8,6 +8,7 @@ package sdk
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -246,4 +247,22 @@ func TestSidecarTeamPageLeavesWithItsApi(t *testing.T) {
 		defer sidecarTeamsOfPage.stateLock.Unlock()
 		return sidecarTeamsOfPage.teams[api] == nil
 	})
+}
+
+// The page's Worker is told whom the server lists and when that was asked, and nothing before it is known.
+func TestSidecarTeamPageSaysWhomTheServerLists(t *testing.T) {
+	_, api := newTestTeamPage(t)
+	team := api.OpenSidecarTeamViewController()
+	defer team.Close()
+	connect.AssertEqual(t, team.ListedMembers(), "")
+	before := time.Now().UnixMilli()
+	team.Start()
+	testTeamPageUntil(t, "the list", func() bool { return team.ListedMembers() != "" })
+	listed := strings.Fields(team.ListedMembers())
+	connect.AssertEqual(t, listed[1:], []string{credentialTestUserId, testTeamPageOtherId})
+	if readMillis, err := strconv.ParseInt(listed[0], 10, 64); err != nil || readMillis < before || time.Now().UnixMilli() < readMillis {
+		t.Errorf("read at %s, asked at %d", listed[0], before)
+	}
+	api.SetByJwt("")
+	testTeamPageUntil(t, "nobody's list", func() bool { return team.ListedMembers() == "" })
 }

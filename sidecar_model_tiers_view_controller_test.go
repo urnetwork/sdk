@@ -45,7 +45,7 @@ func testModelTiersPage() *sidecar.ModelTiersPage {
 				company("inference:local", "", SidecarModelTierCompanyOwnDevice), company("inference:tinfoil", "Tinfoil", SidecarModelTierCompanyModel),
 			}},
 			{Tier: sidecar.ModelTierLight, Text: "The holder of the machine could.", On: true, Companies: []*sidecar.ModelTierCompany{
-				company("inference:chutes", "Chutes", SidecarModelTierCompanyModel),
+				company("inference:chutes", "Chutes", SidecarModelTierCompanyModel), company("search:brave", "Brave", SidecarModelTierCompanySearch),
 			}},
 			{Tier: sidecar.ModelTierNotPrivate, Text: "The company can.", On: true, Companies: []*sidecar.ModelTierCompany{
 				company("inference:engy", "engy", SidecarModelTierCompanyModel), company("search:parallel", "Parallel", SidecarModelTierCompanySearch),
@@ -200,7 +200,7 @@ func TestSidecarModelTiersPage(t *testing.T) {
 			}
 		}
 		connect.AssertEqual(t, shown, []string{
-			"enterprise own_device ", "enterprise model Tinfoil", "light model Chutes",
+			"enterprise own_device ", "enterprise model Tinfoil", "light model Chutes", "light search Brave",
 			"not_private model engy", "not_private search Parallel", "not_private key ",
 		})
 		connect.AssertEqual(t, source.take(), "")

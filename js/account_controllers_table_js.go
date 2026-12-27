@@ -468,6 +468,7 @@ var accountControllerTable = []accountControllerOpener{
 		actions: accountControllerActions{
 			{"closeCharges", accountControllerParams{{"id", accountControllerArgInteger}}},
 			{"confirmCharges", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"listedMembers", nil},
 			{"openCharges", accountControllerParams{{"allowed", accountControllerArgBool}}},
 			{"openNetworks", nil},
 			{"refresh", nil},
@@ -495,6 +496,8 @@ var accountControllerTable = []accountControllerOpener{
 						controller.CloseCharges(args.integer("id"))
 					case "confirmCharges":
 						controller.ConfirmCharges(args.integer("id"))
+					case "listedMembers":
+						return controller.ListedMembers(), nil
 					case "openCharges":
 						controller.OpenCharges(args.bool("allowed"))
 					case "openNetworks":

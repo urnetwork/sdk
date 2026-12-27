@@ -96,16 +96,16 @@ var appStarts = []*appStart{
 		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
 	},
 	{
-		name: "windows' browser", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
-		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "attached_ = ",
-		call:  regexp.MustCompile(`\bsidecar\.(\w+)\(`),
+		name: "windows' sign-in pages", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
+		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "generation_ = view.generation;",
+		call:  regexp.MustCompile(`\bsidecar\.(set\w+)\(`),
 		calls: map[string]string{"setPageOpener": ""},
 	},
 	{
-		name: "linux's browser", path: "linux/app/src/sidecar/Host.cpp",
-		from: "if (!sidecar_ || generation_ != snapshot->generation) {", to: "SetSidecar(",
-		call:  regexp.MustCompile(`\b(\w+)\(sidecar\)`),
-		calls: map[string]string{"OpenSignInPagesOf": ""},
+		name: "linux's sign-in pages", path: "linux/app/src/sidecar/Host.cpp",
+		from: "void OpenSignInPagesOf(const urnet::Sidecar& sidecar) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\b(urnet_sidecar_set_\w+)\(`),
+		calls: map[string]string{"urnet_sidecar_set_page_opener": ""},
 	},
 	{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
@@ -299,6 +299,8 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a phone's wake (wake.go)
 	"SidecarWakeResult",
+	// a private value that the person types for an agent (connect.go)
+	"NewSidecarPrivateInputs", "SidecarHumanInputViewController",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
