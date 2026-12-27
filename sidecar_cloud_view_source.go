@@ -154,11 +154,10 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 	return reading, nil
 }
 
-// See sidecarCloudSetupViewSource. Amazon's console answers by a link that opens
-// the app, which ur's loopback cannot take.
+// See sidecarCloudSetupViewSource.
 func (self *sidecarCloudCoreSource) signInCloudIds() []string {
 	if _, _, ok := self.signInRemote(); ok {
-		return []string{SidecarCloudGoogle}
+		return []string{SidecarCloudAmazon, SidecarCloudGoogle}
 	}
 	if self.owner.cloudSignInHost() != nil {
 		return []string{SidecarCloudAmazon, SidecarCloudGoogle}
@@ -316,7 +315,7 @@ func (self *sidecarCloudCoreSource) price(ctx context.Context, choice SidecarClo
 		planId: plan.PlanId.String(),
 		price: SidecarCloudPrice{
 			MonthlyMicros: plan.MonthlyMicros, MachineMicros: plan.ShapeMicros, DiskMicros: plan.DiskMicros,
-			MachineName: plan.MachineType, ConfidentialId: plan.Confidential, PricedAtMillis: plan.PricedMillis,
+			BootDiskMicros: plan.BootDiskMicros, AddressMicros: plan.AddressMicros, PricesDate: plan.PricesDate, MachineName: plan.MachineType, ConfidentialId: plan.Confidential, PricedAtMillis: plan.PricedMillis,
 		},
 	}, nil
 }
@@ -382,13 +381,6 @@ func (self *sidecarCloudCoreSource) resume(ctx context.Context, key string, tell
 	return self.making(ctx, key, tell, (*SidecarCloudSetup).Resume)
 }
 
-// See sidecarCloudSetupViewSource.
-func (self *sidecarCloudCoreSource) remove(ctx context.Context, key string) error {
-	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
-		setup.Delete(id, false, callback)
-	})
-}
-
 // Runs one act on a machine to its answer.
 func (self *sidecarCloudCoreSource) actOn(ctx context.Context, key string, act func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback)) error {
 	_, err := self.result(ctx, func(setup *SidecarCloudSetup, callback SidecarResultCallback) {
@@ -400,7 +392,7 @@ func (self *sidecarCloudCoreSource) actOn(ctx context.Context, key string, act f
 
 func sidecarCloudMachineOf(resource *SidecarCloudResource) *SidecarCloudMachine {
 	machine := &SidecarCloudMachine{
-		CloudId: resource.Cloud, AccountName: resource.Account, RegionId: resource.Region, KindId: resource.Kind, SizeId: resource.Size,
+		Parts: NewSidecarCloudPartList(), CloudId: resource.Cloud, AccountName: resource.Account, RegionId: resource.Region, KindId: resource.Kind, SizeId: resource.Size,
 		DiskByteCount: resource.DiskByteCount, StateId: resource.State, StepId: resource.Step, ReasonText: sidecarShownText(resource.Reason),
 		HoldsStore: resource.HoldsStore, MonthlyMicros: resource.MonthlyMicros, ErrorId: resource.Code,
 	}
@@ -421,6 +413,10 @@ func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloud
 	if status.Unfinished {
 		machine.IsUnfinished, machine.StateId = true, SidecarCloudMachineFailed
 	}
+	machine.Parts = sidecarCloudPartsOf(status.Parts)
+	if status.Emptied {
+		machine.IsUnfinished, machine.StateId, machine.ErrorId, machine.ErrorText = false, SidecarCloudMachineEmptied, "", ""
+	}
 	if record := status.Record; record != nil && sidecarCloudIsEnclave(record.Kind) {
 		machine.ConfidentialId = sidecar.CloudEnclaveMachine(record.Cloud, record.MachineType)
 		machine.TierId, machine.TierOff = sidecarModelTierIdOf(status.Tier), status.TierOff
@@ -436,6 +432,7 @@ func sidecarCloudMachineOfStatus(status *sidecar.CloudStackStatus) *SidecarCloud
 			}
 		}
 	}
+	machine.EndsIndexer = machine.KindId == SidecarCloudKindIndexerEnclave && !status.Emptied
 	return machine
 }
 
@@ -511,16 +508,12 @@ func (self *sidecarCloudCoreSource) machine(ctx context.Context, key string) (*S
 
 // See sidecarCloudMachinesViewSource.
 func (self *sidecarCloudCoreSource) signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error {
-	if remote, opener, ok := self.signInRemote(); ok {
-		stackId, err := sidecar.ParseId(key)
-		if err != nil {
-			return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
-		}
-		return self.signInToRemote(ctx, remote, opener, stackId, paged)
-	}
 	stackId, err := sidecar.ParseId(key)
 	if err != nil {
 		return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
+	}
+	if remote, opener, ok := self.signInRemote(); ok && !self.isAmazon(ctx, stackId) {
+		return self.signInToRemote(ctx, remote, opener, stackId, paged)
 	}
 	setup, err := self.setup()
 	if err != nil {
@@ -550,20 +543,6 @@ func (self *sidecarCloudCoreSource) stop(ctx context.Context, key string) error 
 func (self *sidecarCloudCoreSource) resize(ctx context.Context, key string, sizeId string, diskGib int64) error {
 	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
 		setup.Resize(id, sizeId, diskGib<<30, callback)
-	})
-}
-
-// See sidecarCloudMachinesViewSource.
-func (self *sidecarCloudCoreSource) delete(ctx context.Context, key string, withStore bool) error {
-	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
-		setup.Delete(id, withStore, callback)
-	})
-}
-
-// See sidecarCloudMachinesViewSource.
-func (self *sidecarCloudCoreSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
-	return self.actOn(ctx, key, func(setup *SidecarCloudSetup, id *Id, callback SidecarResultCallback) {
-		setup.DeleteRemoved(id, withStore, callback)
 	})
 }
 

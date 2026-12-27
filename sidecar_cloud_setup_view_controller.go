@@ -110,6 +110,11 @@ type SidecarCloudPrice struct {
 	MonthlyMicros int64 `json:"monthly_micros"`
 	MachineMicros int64 `json:"machine_micros"`
 	DiskMicros    int64 `json:"disk_micros"`
+	// the machine's own small disk, and its public address
+	BootDiskMicros int64 `json:"boot_disk_micros"`
+	AddressMicros  int64 `json:"address_micros"`
+	// the day of the cloud's prices, as 2026-12-24, "" where the cloud was asked now
+	PricesDate string `json:"prices_date"`
 	// the cloud's name for the machine
 	MachineName string `json:"machine_name"`
 	// tdx or sev-snp for an enclave, which says who vouches for it
@@ -174,6 +179,16 @@ type SidecarCloudSetupSnapshot struct {
 	NoticeId      string `json:"notice_id"`
 	NoticeErrorId string `json:"notice_error_id"`
 	NoticeText    string `json:"notice_text"`
+
+	// why Offers is empty (a SidecarCloudMissing* id), "" where a cloud is offered
+	// for something else than the page was opened for, and before the clouds are read
+	MissingId string `json:"missing_id"`
+	// AWS's console waits for the person, who can hand in its link themselves:
+	// SetConsoleLink. LinkErrorId is console_link after another link
+	CanPasteLink bool   `json:"can_paste_link"`
+	LinkErrorId  string `json:"link_error_id"`
+	// what DeleteMade left in the person's cloud, with NoticeId deleted
+	Left *SidecarCloudPartList `json:"left"`
 }
 
 // What the clouds' read answers.
@@ -235,7 +250,13 @@ type sidecarCloudSetupViewSource interface {
 	resume(ctx context.Context, key string, tell func(machine *SidecarCloudMachine)) error
 	// signs in to the cloud of one that was begun, as signIn
 	signInTo(ctx context.Context, key string, paged func(open func() bool, opened bool)) error
-	remove(ctx context.Context, key string) error
+	// deletes one that was begun, and answers what the cloud kept
+	erase(ctx context.Context, key string, withStore bool, removed bool) (*sidecarCloudErased, error)
+	// hands the sign-in that waits for it the link of AWS's console, false for
+	// another link and where none waits
+	takeConsoleLink(link string) bool
+	// opens that sign-in's page once more
+	openConsoleAgain()
 }
 
 type sidecarCloudSetupViewState struct {
@@ -244,6 +265,8 @@ type sidecarCloudSetupViewState struct {
 	canHoldStore   bool
 	storeByteCount int64
 	unhosted       bool
+	// this build makes nothing in any cloud
+	isTestVersion  bool
 	signInCloudIds []string
 
 	stepId string
@@ -273,6 +296,10 @@ type sidecarCloudSetupViewState struct {
 	machine        *SidecarCloudMachine
 	// what is done next with the machine needs a new sign-in
 	signsInFirst bool
+	// the link handed in was another one
+	linkErrorId string
+	// what the last delete left, until the notice is gone
+	erased *sidecarCloudErased
 
 	noticeId      string
 	noticeErrorId string
@@ -300,7 +327,7 @@ func (self *sidecarCloudSetupViewState) needsTiers() bool {
 }
 
 func (self *sidecarCloudSetupViewState) dropNotice() {
-	self.noticeId, self.noticeErrorId, self.noticeText = "", "", ""
+	self.noticeId, self.noticeErrorId, self.noticeText, self.linkErrorId, self.erased = "", "", "", "", nil
 }
 
 func (self *sidecarCloudSetupViewState) dropRegions() {
@@ -458,6 +485,7 @@ func (self *SidecarCloudSetupViewController) setReading(state *sidecarCloudSetup
 	state.canHoldStore = reading.canHoldStore
 	state.storeByteCount = reading.storeByteCount
 	state.unhosted = reading.unhosted
+	state.isTestVersion = len(reading.listed) == 0
 	return len(state.offers) == 0
 }
 
@@ -1085,12 +1113,12 @@ func (self *SidecarCloudSetupViewController) DeleteMade() {
 			state.dropNotice()
 			state.actId = SidecarCloudSetupActDelete
 		})
-		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
+		sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (*sidecarCloudErased, error) {
 			if err := signIn(ctx, SidecarCloudSetupActDelete); err != nil {
-				return true, err
+				return nil, err
 			}
-			return true, self.source.remove(ctx, machine.Key)
-		}, func(_ bool, err error) {
+			return self.source.erase(ctx, machine.Key, false, false)
+		}, func(erased *sidecarCloudErased, err error) {
 			self.change(func(state *sidecarCloudSetupViewState) {
 				state.actId = ""
 				if err == errSidecarCloudLeft {
@@ -1102,7 +1130,7 @@ func (self *SidecarCloudSetupViewController) DeleteMade() {
 					return
 				}
 				state.machine, state.signsInFirst = nil, false
-				state.noticeId = SidecarCloudSetupNoticeDeleted
+				state.noticeId, state.erased = SidecarCloudSetupNoticeDeleted, erased
 				state.stepId = SidecarCloudSetupPlace
 				if state.kind() == nil {
 					state.stepId = SidecarCloudSetupCloud
@@ -1155,6 +1183,14 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 		NoticeId:      state.noticeId,
 		NoticeErrorId: state.noticeErrorId,
 		NoticeText:    state.noticeText,
+		LinkErrorId:   state.linkErrorId,
+		Left:          NewSidecarCloudPartList(),
+	}
+	if state.erased != nil {
+		snapshot.Left.addAll(state.erased.parts...)
+	}
+	if state.isTestVersion {
+		snapshot.MissingId = SidecarCloudMissingTestVersion
 	}
 	snapshot.Offers.addAll(state.offers...)
 	if state.signIn != nil {
@@ -1177,7 +1213,8 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 	if machine := state.machine; machine != nil {
 		snapshot.Makes.addAll(sidecarCloudMakesOf(machine)...)
 		making := machine.StateId == SidecarCloudMachineCreating
-		snapshot.WaitsForConsole = making && machine.CloudId == SidecarCloudAmazon && machine.StepId == SidecarCloudMakeCreate
+		snapshot.WaitsForConsole = machine.waitsForConsole()
+		snapshot.CanPasteLink = sidecarCloudTakesLinks && snapshot.WaitsForConsole
 		snapshot.WaitsForApproval = making && machine.StepId == SidecarCloudMakeAdmit
 		snapshot.CanTryAgain = machine.StateId == SidecarCloudMachineFailed && state.actId == "" &&
 			machine.ErrorId != SidecarCloudErrorDenied && machine.ErrorId != SidecarCloudErrorEvidence

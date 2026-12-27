@@ -80,7 +80,7 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 				return
 			}
 			if signIn != nil {
-				if err := self.consoleSignIn(ctx, signIn); err != nil {
+				if err := self.consoleSignIn(ctx, stackId, signIn); err != nil {
 					tell(sidecarCloudFailed(resource, err))
 					return
 				}
@@ -127,7 +127,7 @@ func (self *SidecarCloudSetup) createProgress(ctx context.Context, stackId sidec
 }
 
 // Hands a paused AWS creation to the person's browser and returns its answer only to the wizard.
-func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, start *sidecar.CloudSignInStart) error {
+func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, stackId sidecar.Id, start *sidecar.CloudSignInStart) error {
 	if self.owner == nil {
 		return errSidecarCloudNoHost
 	}
@@ -138,7 +138,7 @@ func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, start *sidecar
 	if start.Cloud != sidecar.CloudAws || start.Url == "" || start.SignInId == (sidecar.Id{}) || start.ExpiresMs <= self.now().UnixMilli() {
 		return errSidecarCloudSignInLeft
 	}
-	answer, err := host.openCloudSignIn(ctx, start, false)
+	answer, err := self.openConsole(ctx, host, start, stackId, false)
 	if err != nil {
 		return err
 	}

@@ -106,6 +106,23 @@ type SidecarCloudMachinesSnapshot struct {
 	NoticeId      string `json:"notice_id"`
 	NoticeErrorId string `json:"notice_error_id"`
 	NoticeText    string `json:"notice_text"`
+
+	// what the machine that was deleted left in the person's cloud, with NoticeId
+	// deleted: empty where nothing is. One that Costs may go on costing money, so
+	// its page is to be opened
+	Left *SidecarCloudPartList `json:"left"`
+	// the network still names the deleted machine as its mail computer: an Owner or
+	// Admin takes that back before another one can be set up
+	LeftIndexer bool `json:"left_indexer"`
+	// the machine that is open costs nothing any more and its delete waits:
+	// FinishDelete
+	CanFinishDelete bool `json:"can_finish_delete"`
+	// FinishDelete opens Google's sign-in first
+	FinishSignsIn bool `json:"finish_signs_in"`
+	// the sign-in waits for the link in AWS's console, which a person can hand in
+	// themselves: SetConsoleLink. LinkErrorId is console_link after another link
+	CanPasteLink bool   `json:"can_paste_link"`
+	LinkErrorId  string `json:"link_error_id"`
 }
 
 // Where the controller reads and acts. An error that is not a
@@ -124,10 +141,13 @@ type sidecarCloudMachinesViewSource interface {
 	start(ctx context.Context, key string) error
 	stop(ctx context.Context, key string) error
 	resize(ctx context.Context, key string, sizeId string, diskGib int64) error
-	delete(ctx context.Context, key string, withStore bool) error
-	// takes one off the network's record that the person deleted in the cloud's own
-	// console, where the cloud lets this device in no more
-	deleteRemoved(ctx context.Context, key string, withStore bool) error
+	// deletes a machine, and answers what the cloud kept. removed takes one off the
+	// network's record that the person deleted in the cloud's own console, where the
+	// cloud lets this device in no more
+	erase(ctx context.Context, key string, withStore bool, removed bool) (*sidecarCloudErased, error)
+	// hands the sign-in that waits for it the link of AWS's console, false for
+	// another link and where none waits
+	takeConsoleLink(link string) bool
 	// takes one off the list that only a removed device wrote down, and touches no
 	// cloud
 	forget(ctx context.Context, key string) error
@@ -160,10 +180,14 @@ type sidecarCloudMachinesViewState struct {
 	noticeText    string
 	// the cloud let this device in no more when it was to delete the machine open
 	deleteShutOut bool
+	// what the last delete left, until the notice is gone
+	erased *sidecarCloudErased
+	// the link handed in was another one
+	linkErrorId string
 }
 
 func (self *sidecarCloudMachinesViewState) dropNotice() {
-	self.noticeId, self.noticeErrorId, self.noticeText = "", "", ""
+	self.noticeId, self.noticeErrorId, self.noticeText, self.erased, self.linkErrorId = "", "", "", nil, ""
 }
 
 func (self *sidecarCloudMachinesViewState) dropPrice() {
@@ -512,32 +536,9 @@ func (self *SidecarCloudMachinesViewController) SignInHere(key string) {
 		if self.cancelSignIn != nil {
 			return
 		}
-		// ends when the page closes, not when it is hidden: the browser hides it
-		left, cancel := context.WithCancel(self.ctx)
-		self.cancelSignIn = cancel
-		paged := func(open func() bool, opened bool) {
-			self.do(func() {
-				if left.Err() != nil {
-					return
-				}
-				self.openSignInPage = open
-				self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
-			})
-		}
-		done := func() {
-			cancel()
-			self.cancelSignIn, self.openSignInPage = nil, nil
-			self.change(func(state *sidecarCloudMachinesViewState) { state.signInPageId = SidecarSignInPageNone })
-		}
+		left, paged, done := self.beginSignIn()
 		if !self.actThen(key, SidecarCloudMachineActSignIn, SidecarCloudMachineNoticeSignedIn, func(ctx context.Context) error {
-			ctx, end := context.WithCancel(ctx)
-			defer end()
-			defer context.AfterFunc(left, end)()
-			err := self.source.signInTo(ctx, key, paged)
-			if err != nil && left.Err() != nil {
-				err = errSidecarCloudLeft
-			}
-			return err
+			return self.signInWithin(ctx, left, key, paged)
 		}, done) {
 			done()
 		}
@@ -651,7 +652,7 @@ func (self *SidecarCloudMachinesViewController) Resize(priceVersion int64) {
 // Deletes the machine and its disk. withStore is the person's explicit "Delete
 // the store too", without which one that holds the network's store stands.
 func (self *SidecarCloudMachinesViewController) Delete(key string, withStore bool) {
-	self.do(func() { self.deleteWith(key, withStore, self.source.delete) })
+	self.do(func() { self.deleteWith(key, withStore, false) })
 }
 
 // Takes the machine off the list, once the person says that they deleted it in
@@ -659,12 +660,12 @@ func (self *SidecarCloudMachinesViewController) Delete(key string, withStore boo
 func (self *SidecarCloudMachinesViewController) DeleteRemoved(key string, withStore bool) {
 	self.do(func() {
 		if self.current().deleteShutOut {
-			self.deleteWith(key, withStore, self.source.deleteRemoved)
+			self.deleteWith(key, withStore, true)
 		}
 	})
 }
 
-func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore bool, remove func(ctx context.Context, key string, withStore bool) error) {
+func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore bool, removed bool) {
 	machine := self.current().machine
 	if machine == nil || machine.Key != key || self.current().actId != "" {
 		return
@@ -681,9 +682,7 @@ func (self *SidecarCloudMachinesViewController) deleteWith(key string, withStore
 		})
 		return
 	}
-	self.act(key, SidecarCloudMachineActDelete, SidecarCloudMachineNoticeDeleted, func(ctx context.Context) error {
-		return remove(ctx, key, withStore)
-	})
+	self.erase(key, withStore, removed, false)
 }
 
 // Takes a machine that only a removed device wrote down (IsUnchecked) off the
@@ -733,6 +732,15 @@ func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int
 		NoticeId:         state.noticeId,
 		NoticeErrorId:    state.noticeErrorId,
 		NoticeText:       state.noticeText,
+		Left:             NewSidecarCloudPartList(),
+		CanFinishDelete:  state.machine != nil && state.machine.StateId == SidecarCloudMachineEmptied && state.actId == "",
+		CanPasteLink:     sidecarCloudTakesLinks && state.actId == SidecarCloudMachineActSignIn && state.machine != nil && state.machine.CloudId == SidecarCloudAmazon,
+		LinkErrorId:      state.linkErrorId,
+	}
+	snapshot.FinishSignsIn = snapshot.CanFinishDelete && state.machine.CloudId == SidecarCloudGoogle
+	if state.erased != nil {
+		snapshot.Left.addAll(state.erased.parts...)
+		snapshot.LeftIndexer = state.erased.indexerStands
 	}
 	snapshot.Machines.addAll(state.machines...)
 	for _, machine := range state.machines {
