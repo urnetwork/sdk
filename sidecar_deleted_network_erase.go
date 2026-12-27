@@ -25,7 +25,8 @@ import (
 
 const sidecarControlMethodNetworkEraseUnenrolled = "network.erase_unenrolled"
 
-// Why ur daemon erased nothing, as the Code of EraseDeletedNetwork's result.
+// Why not all is erased, as the Code of EraseDeletedNetwork's result. After each but SidecarErrorErasePending ur daemon
+// erased nothing.
 const (
 	// The server couldn't be asked. It is asked again for a while (EraseDeletedNetwork).
 	SidecarErrorDeletionUnheard = "deletion_unheard"
@@ -33,6 +34,8 @@ const (
 	SidecarErrorAccountStands = "account_stands"
 	// Nobody here has a sign-in to the network to ask with, so what is left of it stays.
 	SidecarErrorDeletionNoSignIn = "deletion_no_sign_in"
+	// The erase has begun and isn't over. It goes on by itself, and what it leaves goes at the next start.
+	SidecarErrorErasePending = "erase_pending"
 )
 
 // How long until the server is asked again, twice as long each time. The last wait is under the longest: about three
@@ -99,6 +102,10 @@ func sidecarEraseResultOf(err error) *SidecarResult {
 		return &SidecarResult{Code: SidecarErrorOtherMember, Message: err.Error()}
 	}
 	result := sidecarResultOf("", err)
+	if errors.Is(sidecarRemoteKnown(err, sidecar.ErrSidecarErasePending), sidecar.ErrSidecarErasePending) {
+		result.Code = SidecarErrorErasePending
+		return result
+	}
 	var refusal *sidecarControlError
 	if errors.As(err, &refusal) {
 		switch refusal.Reason {
