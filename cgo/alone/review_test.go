@@ -104,7 +104,6 @@ func (self *App) DecideHeldDelivery(send bool, shows ...string) {
 	}
 	method := "Refuse"
 	if send {
-		self.awaitApprovalKey()
 		method = "Send"
 	}
 	page.Act(method, held.Text("key"), int64(held.Number("revision")))

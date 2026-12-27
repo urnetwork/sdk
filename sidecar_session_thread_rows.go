@@ -353,11 +353,50 @@ type SidecarThreadSearch struct {
 	NanoUsd   int64                          `json:"nano_usd"`
 	// who answered it, "" for not known, and the privacy tier it had then
 	ProviderName string `json:"provider_name"`
+	// the same as a SidecarModelSearchEngine* value, "" for not known
+	EngineId string `json:"engine_id"`
+	// who should have answered it before that and why they didn't, the first first
+	PassedOver *SidecarThreadSearchPassedList `json:"passed_over"`
 	// a SidecarModelTier* value, "" where nothing says one
 	TierId string `json:"tier_id"`
 	// the disclosure the search names, whose words Disclosures() has; "" for none
 	DisclosureId      string `json:"disclosure_id"`
 	DisclosureVersion int64  `json:"disclosure_version"`
+}
+
+// Why a search went on to the next company (SidecarThreadSearchPassed.ReasonId).
+// Nothing was paid to the one it left.
+const (
+	// it didn't answer, or not whole
+	SidecarThreadSearchPassedUnavailable = "unavailable"
+	// it takes no searches from here now
+	SidecarThreadSearchPassedRefused = "refused"
+	// too many searches at once
+	SidecarThreadSearchPassedRateLimited = "rate_limited"
+	// it asks more than the most that may be paid
+	SidecarThreadSearchPassedPrice = "price"
+	// it asks to be paid at an address that isn't its own
+	SidecarThreadSearchPassedPayee = "payee"
+	// its terms to be paid don't read
+	SidecarThreadSearchPassedOffer = "offer"
+	// URnetwork has turned searches with it off
+	SidecarThreadSearchPassedClosed = "closed"
+)
+
+// A company that a search left for the next.
+type SidecarThreadSearchPassed struct {
+	EngineId     string `json:"engine_id"`
+	ProviderName string `json:"provider_name"`
+	// a SidecarThreadSearchPassed* value; any other is one of a newer daemon
+	ReasonId string `json:"reason_id"`
+}
+
+type SidecarThreadSearchPassedList struct {
+	exportedList[*SidecarThreadSearchPassed]
+}
+
+func NewSidecarThreadSearchPassedList() *SidecarThreadSearchPassedList {
+	return &SidecarThreadSearchPassedList{exportedList: *newExportedList[*SidecarThreadSearchPassed]()}
 }
 
 type SidecarThreadSearchResult struct {

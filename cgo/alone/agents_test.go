@@ -30,7 +30,7 @@ func (self *bot) LaunchHelper() (name string, talk string) {
 	talk = newTalk() + "helper"
 	name = "counter-" + strings.ToLower(talk[4:10])
 	self.Script(
-		turn{After: "say", Has: "the leaves", Calls: []call{{Name: "agent_launch", Arguments: map[string]any{"name": name, "model": privateModel, "instructions": "Count the leaves (" + talk + ")"}}}},
+		turn{After: "say", Has: "the leaves", Calls: []call{{Name: "agent_launch", Arguments: map[string]any{"name": name, "model": privateModelWhole, "instructions": "Count the leaves (" + talk + ")"}}}},
 		turn{After: "result", Calls: []call{{Name: "agent_wait", Arguments: map[string]any{"agent": name}}}},
 		turn{After: "result", Has: "There are seven leaves.", Text: "My helper counted seven."},
 	)

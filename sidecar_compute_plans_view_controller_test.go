@@ -1662,20 +1662,24 @@ func TestSidecarComputeManageRenewal(t *testing.T) {
 	})
 }
 
-// A store's build never opens the card company's page: what a card pays for is
-// managed on ur.io, as Account does it.
+// A store's build opens no page for what a card pays for: neither the card company's
+// nor ur.io's, since one can pay on both.
 func TestSidecarComputeManageRenewalOfACardByBuild(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		for distribution, direct := range testComputeBuilds {
 			source := newTestComputePlansSource(testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe))
 			holder := openTestComputePlans(ownerCtx, t, distribution, source)
 			holder.vc.ManageRenewal(sidecarComputeMarketStripe)
+			holder.vc.ManageRenewal(SidecarComputeMarketElsewhere)
 			sidecarViewSettle()
-			url, asked := SidecarComputeWebSubscriptionUrl, 0
 			if direct {
-				url, asked = "https://billing.example/subscriptions", 1
+				connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")},
+					[]any{distribution, "https://billing.example/subscriptions", 1})
+			} else {
+				snapshot := holder.vc.GetSnapshot()
+				connect.AssertEqual(t, []any{distribution, snapshot.Handoffs.Len(), snapshot.ManageState, source.counted("manage")},
+					[]any{distribution, 0, SidecarComputeActionNone, 0})
 			}
-			connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")}, []any{distribution, url, asked})
 		}
 	})
 }

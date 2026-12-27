@@ -183,11 +183,11 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 	}
 	switch {
 	case self.ur != nil:
-		answer := "n"
+		answers := []typed{{prompt: "[y/N] ", answer: "n"}}
 		if letsIn {
-			answer = "y"
+			answers = self.signs()
 		}
-		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, other.urCommand()...)
+		shown := self.UrAnswering(answers, other.urCommand()...)
 		_, rest, found := strings.Cut(shown, "Approve only if every digit matches:\n")
 		if !found {
 			self.t.Fatalf("ur shows no number to compare: %s", shown)
@@ -211,14 +211,8 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("the page's %s of the device ended with %q (%v)", decision, answered, err)
 		}
 	default:
-		list := self.Open("WaitingDevices")
-		defer list.Close()
-		rows := list.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
-		list.Act("Open", rows[0].Text("key"))
-		opened := list.Await("the device's request", func(page Snapshot) bool { return page.Text("approval_id") != "" || page.Text("error_id") != "" })
-		page := self.Open("TeamWaiting")
+		page := self.openWaitingRequest()
 		defer page.Close()
-		page.Act("OpenDevice", opened.Text("approval_id"), opened.Text("approval_key"))
 		request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
 		compare(strings.Join(request.Texts("request.safety_number"), ""))
 		if !letsIn {
@@ -236,6 +230,58 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("%s doesn't let the device in: %s", self.Name, end)
 		}
 	}
+}
+
+// Whether this app's yes to another device takes the computer's own unlock, and not a key's: ur's, and that of an app whose
+// daemon asks (showUnlocks).
+func (self *App) letsInWithTheUnlock() bool {
+	return slices.Contains([]string{"ur", "windows", "linux"}, self.Name)
+}
+
+// The yes to other without the computer's unlock, as a program gives it that knows no password.
+func (self *App) LetInWithoutTheUnlock(other *App) {
+	self.t.Helper()
+	if self.ur != nil {
+		answers := []typed{{prompt: "[y/N] ", answer: "y"}, self.unlocking(false)}
+		if shown, err := self.ur.enter(self.t.Context(), answers, other.urCommand()...); err == nil {
+			self.t.Fatalf("ur lets %s in without the computer's unlock: %s", other.Name, shown)
+		}
+		return
+	}
+	asked, person := make(chan struct{}, 8), self.Person
+	self.Person = func(ask Ask) bool {
+		if ask.Kind == "unlock" {
+			asked <- struct{}{}
+			return false
+		}
+		return person(ask)
+	}
+	defer func() { self.Person = person }()
+	page := self.openWaitingRequest()
+	defer page.Close()
+	request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
+	page.Act("Approve", request.Number("request.id"))
+	select {
+	case <-asked:
+	case <-time.After(waitTimeout):
+		self.t.Fatalf("%s asks for no unlock before it lets a device in", self.Name)
+	}
+	page.Await("that the request stands as before", func(page Snapshot) bool {
+		return page.Text("request.state_id") == "confirm" && page.Text("request.error_id") == "" && page.Text("approved_id") == ""
+	})
+}
+
+// The page of the one device that waits to be let in here.
+func (self *App) openWaitingRequest() *View {
+	self.t.Helper()
+	list := self.Open("WaitingDevices")
+	defer list.Close()
+	rows := list.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
+	list.Act("Open", rows[0].Text("key"))
+	opened := list.Await("the device's request", func(page Snapshot) bool { return page.Text("approval_id") != "" || page.Text("error_id") != "" })
+	page := self.Open("TeamWaiting")
+	page.Act("OpenDevice", opened.Text("approval_id"), opened.Text("approval_key"))
+	return page
 }
 
 // The person types their 12 words into the page of a waiting device.
@@ -437,7 +483,6 @@ func (self *App) AwaitCode(codeId string) {
 
 func (self *App) createCode(ends string) (words []string) {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		words = self.ur.setUp(self.t, self.NetworkId)
 		self.AwaitCode(ends)

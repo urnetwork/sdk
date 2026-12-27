@@ -8,6 +8,7 @@ package alone
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,10 @@ func journeySetting(t *testing.T, change func(t *testing.T, app *App), holds fun
 
 func (self *App) openToRead(name string, args ...any) *View {
 	self.t.Helper()
+	if name == "Disclosures" && self.Name == "browser" {
+		// the page names its language, the other apps have set it
+		args = []any{"en"}
+	}
 	page := self.Open(name, args...)
 	page.Await(name+" to be read", isRead)
 	return page
@@ -63,7 +68,7 @@ func (self *App) acknowledge(id string) {
 		self.UrAnswering([]typed{{prompt: "Not now: ", answer: "I understand"}}, "disclosures", "ack", id)
 		return
 	}
-	page := self.openToRead("Disclosures", "en")
+	page := self.openToRead("Disclosures")
 	defer page.Close()
 	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
@@ -152,7 +157,7 @@ func TestJourneyKeepsADisclosure(t *testing.T) {
 				t.Fatalf("ur took another answer for the person's: %s", shown)
 			}
 		} else {
-			page := app.openToRead("Disclosures", "en")
+			page := app.openToRead("Disclosures")
 			page.openDisclosure(id)
 			page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 			page.Act("CloseDetail")
@@ -179,7 +184,7 @@ func (self *App) hasAcknowledged(id string) bool {
 		}
 		self.t.Fatalf("ur lists no %s", id)
 	}
-	page := self.openToRead("Disclosures", "en")
+	page := self.openToRead("Disclosures")
 	defer page.Close()
 	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Text("detail.key") != "" })
@@ -511,12 +516,21 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 				return !page.Bool("Loading") && !page.Bool("ListUnavailable") && !page.Bool("SavedUnavailable")
 			})
 			page.Close()
+		case "ComputeSpend":
+			// ur.io has a page for what was spent and added; in the apps it is Bot's Compute
+			if self.Name == "browser" {
+				self.openToRead(name).Close()
+				continue
+			}
+			page := self.Open("Compute")
+			page.Await(name, func(page Snapshot) bool {
+				return slices.Contains([]string{"content", "empty"}, page.Text("spend_read.state")) && slices.Contains([]string{"content", "empty"}, page.Text("credit_read.state"))
+			})
+			page.Close()
 		case "SetUp":
 			page := self.Open(name)
 			page.Await(name, func(page Snapshot) bool { return page.Text("code_id") == "on" })
 			page.Close()
-		case "Disclosures":
-			self.openToRead(name, "en").Close()
 		default:
 			self.openToRead(name).Close()
 		}
