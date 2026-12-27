@@ -12,7 +12,8 @@ import (
 
 // From Pro to Mini. The app says until when Pro stays, what comes then and at what price, and charges nothing. After a restart
 // it still says so. The renewal charges Mini's price once and brings Mini's credits. The App Store changes its own plans, so
-// an iPhone's app opens the person's Apple subscriptions for it and shows what they chose there.
+// an iPhone's app opens the person's Apple subscriptions for it and shows what they chose there. Google Play takes the change from
+// the app.
 func TestJourneyChangesThePlanFromTheNextMonth(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -43,11 +44,13 @@ func TestJourneyChangesThePlanFromTheNextMonth(t *testing.T) {
 		sheet := app.OpenPlans()
 		sheet.OpenChange()
 		inStore := sheet.sellsInStore()
-		if inStore {
+		if app.store() == "apple" {
 			sheet.ChooseInAppleSubscriptions(payment, "mini")
 		} else {
 			sheet.ChangeAtRenewal("mini", "change", 1499)
-			app.requireCharged(1, 2999)
+			if !inStore {
+				app.requireCharged(1, 2999)
+			}
 		}
 		sheet.AwaitNext("pro", "mini")
 		sheet.Close()
@@ -104,7 +107,7 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 		sheet := app.OpenPlans()
 		defer sheet.Close()
 		sheet.OpenChange()
-		if sheet.sellsInStore() {
+		if app.store() == "apple" {
 			sheet.ChooseInAppleSubscriptions(payment, "mini")
 			sheet.AwaitNext("pro", "mini")
 			sheet.ChooseInAppleSubscriptions(payment, "pro")
@@ -120,10 +123,14 @@ func TestJourneyTakesThePlansChangeBack(t *testing.T) {
 		sheet.AwaitNext("mini", "pro")
 		sheet.ChangeAtRenewal("mini", "keep", 1499)
 		sheet.AwaitNext("mini", "")
-		app.requireCharged(1, 1499)
+		if !sheet.sellsInStore() {
+			app.requireCharged(1, 1499)
+		}
 		app.renewCompute(payment)
 		bar.requireStays(10 * usd)
 		sheet.AwaitNext("mini", "")
-		app.requireCharged(2, 2*1499)
+		if !sheet.sellsInStore() {
+			app.requireCharged(2, 2*1499)
+		}
 	})
 }

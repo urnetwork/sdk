@@ -252,12 +252,14 @@ type privateAsk struct {
 	host string
 	// the agent names a value that the person saved, so they only say yes
 	saved bool
+	// the agent names one that they saved for this other host: the app says so, and asks for a value for this one
+	savedFor string
 }
 
 func (self *privateAsk) destination() string { return "https://" + self.host + ":443" }
 
 func (self *privateAsk) standIn() string {
-	if self.saved {
+	if self.saved || self.savedFor != "" {
 		return savedValue(self.name)
 	}
 	return askedValue(self.name)
@@ -269,11 +271,15 @@ func (self *App) awaitPrivateAsk(ask *privateAsk) (page *View, version int64) {
 	page = self.Open("HumanInput")
 	shown := page.Await("what the agent asks for", func(page Snapshot) bool { return page.Text("request_id") != "" })
 	fields := shown.List("fields")
-	if len(fields) != 1 || fields[0].Text("label") != ask.name || fields[0].Bool("saved") != ask.saved || fields[0].Bool("can_save") == ask.saved {
+	if len(fields) != 1 || fields[0].Text("label") != ask.name || fields[0].Bool("saved") != ask.saved ||
+		fields[0].Bool("can_save") != (!ask.saved && ask.savedFor == "") {
 		self.t.Fatalf("%s asks its person for something else than %s: %s", self.Name, ask.name, shown)
 	}
 	if shown.Text("destination") != ask.destination() || !strings.Contains(shown.Text("call"), ask.standIn()) || !shown.Bool("can_submit") {
 		self.t.Fatalf("%s doesn't say where the value goes: %s", self.Name, shown)
+	}
+	if ask.savedFor != "" && !shown.shows(ask.savedFor) {
+		self.t.Fatalf("%s doesn't say that the saved %s is for %s: %s", self.Name, ask.name, ask.savedFor, shown)
 	}
 	return page, int64(shown.Number("request_version"))
 }
@@ -294,7 +300,7 @@ func (self *App) urAnswerPrivate(ask *privateAsk, answers []typed, says string, 
 		shown, err = self.ur.enter(self.t.Context(), answers, append([]string{"secrets", "answer"}, args...)...)
 		return !strings.Contains(shown, "No agent waits for private input.")
 	})
-	if err != nil || !strings.Contains(shown, says) || !strings.Contains(shown, ask.host) || !strings.Contains(shown, ask.standIn()) {
+	if err != nil || !strings.Contains(shown, says) || !strings.Contains(shown, ask.host) || !strings.Contains(shown, ask.standIn()) || !strings.Contains(shown, ask.savedFor) {
 		self.t.Fatalf("ur secrets answer: %v: %s", err, shown)
 	}
 }
@@ -309,7 +315,7 @@ func (self *App) AnswerPrivate(ask *privateAsk, value string, saves bool) {
 			use = "save"
 		}
 		if !ask.saved {
-			answers = []typed{{prompt: "answer later: ", answer: value}, {prompt: "[once/run/save] ", answer: use}}
+			answers = []typed{{prompt: "answer later: ", answer: value}, {prompt: "[once/run", answer: use}}
 		}
 		self.urAnswerPrivate(ask, answers, "Submitted.")
 		return

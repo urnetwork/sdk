@@ -98,7 +98,8 @@ type SidecarStorageLine struct {
 	// {count}, which also chooses the plural
 	Count int64 `json:"count"`
 	// {device} and {name}: written by a person, so text only and isolated. "" for a device
-	// without a name, whose text is remote_harnesses_unnamed
+	// without a name, whose text is remote_harnesses_unnamed. {place} is where the move comes
+	// from (SidecarStorageMove.From)
 	Name string `json:"name"`
 	// {names}, joined as the platform joins a list, each as Name
 	Names *StringList `json:"names"`
