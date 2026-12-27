@@ -235,7 +235,7 @@ type SidecarTeamWaitingRequest struct {
 	// any for an Owner, Admin or IT admin
 	CanRefuse bool `json:"can_refuse"`
 	// what is being sent, or failed, is the refusal and not the approval
-	Refusing     bool   `json:"refusing"`
+	Refusing bool `json:"refusing"`
 	// a SidecarTeamError* value, or a SidecarUnlock* one: this computer was not unlocked for it, and nothing was signed.
 	// A prompt that the person closed is no error, and the request stands as before
 	ErrorId      string `json:"error_id"`
