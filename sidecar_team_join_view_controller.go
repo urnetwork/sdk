@@ -11,8 +11,12 @@ package sdk
 //     Sidecar, and a page has none.
 //   - The server takes an invitation from the person whose verified address it was
 //     made for. The page therefore shows that sign-in before the person joins.
+//   - The page shows what the invitation is for before the person joins: the Team,
+//     the role, who invites and until when (sidecar_team_join_invitation.go). Join
+//     is offered only then.
 //   - An invitation is a secret, and stays the app's: SetInvite says whether it is
-//     one and keeps nothing of it, and Join is given it again. No snapshot has it.
+//     one, reads what it is for and keeps nothing of it, and Join is given it
+//     again. No snapshot has it.
 //   - The answer of a join can be lost. The person can press Join again, since an
 //     invitation makes one membership.
 //   - The Team's sign-in is given once, in the snapshot, and is cleared as the page
@@ -20,6 +24,7 @@ package sdk
 
 import (
 	"context"
+	"crypto/sha256"
 	"strings"
 	"time"
 )
@@ -62,11 +67,14 @@ type SidecarTeamJoinSnapshot struct {
 	HasInvite bool `json:"has_invite"`
 	// SidecarTeamFieldInvalid for text that is none, else ""
 	InviteErrorId string `json:"invite_error_id"`
-	CanJoin       bool   `json:"can_join"`
+	// what it is for, nil until there is one
+	Invitation *SidecarTeamInvitation `json:"invitation"`
+	CanJoin    bool                   `json:"can_join"`
 
 	// SidecarTeamStepEdit, SidecarTeamStepSending, SidecarTeamStepDone or
 	// SidecarTeamStepFailed
-	StateId      string `json:"state_id"`
+	StateId string `json:"state_id"`
+	// a SidecarTeamErrorInvite* value, or any SidecarTeamError* one
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
 	// how long to wait, for SidecarTeamErrorLimited
@@ -98,6 +106,8 @@ type sidecarTeamJoined struct {
 // Where the calls go. Safe for concurrent use.
 type sidecarTeamJoinSource interface {
 	signIn(ctx context.Context) (*sidecarTeamJoinSignIn, error)
+	// What an invitation is for, by the invitation alone.
+	invitation(ctx context.Context, inviteBearer string) (*sidecarTeamInvitation, error)
 	// Joins the Team of the invitation, once.
 	join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error)
 	// The person's sign-in for a Team of theirs.
@@ -116,6 +126,7 @@ type sidecarTeamJoinState struct {
 
 	hasInvite    bool
 	inviteFailed bool
+	invitation   *sidecarTeamInvitation
 	step         string
 	err          *sidecarTeamError
 	joined       *sidecarTeamJoined
@@ -130,6 +141,9 @@ type SidecarTeamJoinViewController struct {
 	// the goroutine's own
 	reader *sidecarReader[sidecarTeamJoinState, *sidecarTeamJoinSignIn]
 	sends  sidecarViewSends
+	// of the invitation: the digest of the one that was read last
+	invitations      sidecarViewAsks
+	invitationSha256 [sha256.Size]byte
 }
 
 // Joining a Team as the person signed in to this Api. Close it with the page.
@@ -152,8 +166,12 @@ func newSidecarTeamJoinViewController(ctx context.Context, source sidecarTeamJoi
 				state.opening.byJwt.clear()
 				state.opening = nil
 			}
+			if state.invitation != nil && state.invitation.stateId == SidecarTeamInvitationReading {
+				// the read ended with the page, and nothing here has the invitation
+				state.invitation = &sidecarTeamInvitation{stateId: SidecarTeamInvitationFailed, err: &sidecarTeamError{code: SidecarTeamErrorFailed}}
+			}
 			if state.read.hidden != "" {
-				state.signIn = nil
+				state.signIn, state.invitation = nil, nil
 			}
 		},
 	})
@@ -194,7 +212,8 @@ func (self *sidecarTeamJoinState) editable() bool {
 // What the person typed, pasted or opened: an invitation, its link, or a message
 // that has either.
 func (self *SidecarTeamJoinViewController) SetInvite(text string) {
-	hasInvite := sidecarTeamInviteOf(text) != ""
+	invite := sidecarTeamInviteOf(text)
+	hasInvite := invite != ""
 	empty := strings.TrimSpace(text) == ""
 	self.do(func() {
 		if !self.current().editable() {
@@ -204,6 +223,7 @@ func (self *SidecarTeamJoinViewController) SetInvite(text string) {
 			state.hasInvite, state.inviteFailed = hasInvite, !hasInvite && !empty
 			state.step, state.err = SidecarTeamStepEdit, nil
 		})
+		self.readInvitation(invite)
 	})
 }
 
@@ -216,7 +236,7 @@ func (self *sidecarTeamJoinState) signInReason() string {
 }
 
 func (self *sidecarTeamJoinState) canJoin() bool {
-	return self.editable() && self.hasInvite && self.signIn != nil && self.signInReason() == ""
+	return self.editable() && self.hasInvite && self.invitation.ready() && self.signIn != nil && self.signInReason() == ""
 }
 
 // Joins with the invitation in text, which SetInvite was given.
@@ -308,6 +328,7 @@ func (self *SidecarTeamJoinViewController) GetSnapshot() *SidecarTeamJoinSnapsho
 		CanJoin:        state.canJoin(),
 		StateId:        state.step,
 	}
+	snapshot.Invitation = state.invitation.snapshot()
 	if state.inviteFailed {
 		snapshot.InviteErrorId = SidecarTeamFieldInvalid
 	}
