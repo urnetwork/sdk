@@ -49,7 +49,11 @@ const (
 	SidecarShellScreenStorage           = "storage"
 	SidecarShellScreenStorageMove       = "storage_move"
 	SidecarShellScreenApproval          = "approval"
-	SidecarShellScreenMailMessage       = "mail_message"
+	// Settings > Pending approvals
+	SidecarShellScreenApprovals = "approvals"
+	// one agent's session in Bot
+	SidecarShellScreenAgent       = "agent"
+	SidecarShellScreenMailMessage = "mail_message"
 	// Account > Team > Repositories (SidecarTeamRowProjects)
 	SidecarShellScreenTeamProjects = "team_projects"
 )
@@ -94,23 +98,25 @@ const (
 	SidecarShellRowLastingApprovals   = "lasting_approvals"
 	SidecarShellRowModelProviders     = "model_providers"
 	SidecarShellRowPrivacy            = "privacy"
-	SidecarShellRowDisclosures        = "disclosures"
-	SidecarShellRowOtherDevices       = "other_devices"
-	SidecarShellRowRecoveryCode       = "recovery_code"
-	SidecarShellRowConnectedServices  = "connected_services"
-	SidecarShellRowCalendars          = "calendars"
-	SidecarShellRowAgents             = "agents"
-	SidecarShellRowModels             = "models"
-	SidecarShellRowMemory             = "memory"
-	SidecarShellRowDefaultMentor      = "default_mentor"
-	SidecarShellRowProvider           = "provider"
-	SidecarShellRowBlockedLocations   = "blocked_locations"
-	SidecarShellRowBalanceCodes       = "balance_codes"
-	SidecarShellRowEmbed              = "embed"
-	SidecarShellRowWidgets            = "widgets"
-	SidecarShellRowExtenders          = "extenders"
-	SidecarShellRowCheckIp            = "check_ip"
-	SidecarShellRowReview             = "review"
+	// what this phone notifies of (SidecarAppHost.OpenNoticeSettingsViewController): the phones' alone
+	SidecarShellRowNotices           = "notices"
+	SidecarShellRowDisclosures       = "disclosures"
+	SidecarShellRowOtherDevices      = "other_devices"
+	SidecarShellRowRecoveryCode      = "recovery_code"
+	SidecarShellRowConnectedServices = "connected_services"
+	SidecarShellRowCalendars         = "calendars"
+	SidecarShellRowAgents            = "agents"
+	SidecarShellRowModels            = "models"
+	SidecarShellRowMemory            = "memory"
+	SidecarShellRowDefaultMentor     = "default_mentor"
+	SidecarShellRowProvider          = "provider"
+	SidecarShellRowBlockedLocations  = "blocked_locations"
+	SidecarShellRowBalanceCodes      = "balance_codes"
+	SidecarShellRowEmbed             = "embed"
+	SidecarShellRowWidgets           = "widgets"
+	SidecarShellRowExtenders         = "extenders"
+	SidecarShellRowCheckIp           = "check_ip"
+	SidecarShellRowReview            = "review"
 	// in no list: a desktop app's one switch is its own, which starts it at the person's sign-in (owner decision 1229)
 	SidecarShellRowKeepRunning = "keep_running"
 	SidecarShellRowSurvey      = "survey"
@@ -170,8 +176,12 @@ const sidecarShellLinkOnboardingPrefix = "onboarding_"
 // The notice of a program that finished opens it: this and the program's id.
 const sidecarShellLinkProgramPrefix = "program:"
 
-// The notices of a wake (SidecarWakeNotice), by their kind: this and the TargetId.
+// The notices of a wake, as SidecarWakeNotice.Link has them: a place, or this and what it is of.
 const (
+	sidecarShellLinkApprovals      = "approvals"
+	sidecarShellLinkInbox          = "inbox"
+	sidecarShellLinkBot            = sidecarShellLinkOpenPrefix + SidecarShellTabBot
+	sidecarShellLinkAgentPrefix    = "agent:"
 	sidecarShellLinkApprovalPrefix = "approval:"
 	sidecarShellLinkMailPrefix     = "mail:"
 	sidecarShellLinkAnswerPrefix   = "answer:"
@@ -367,6 +377,13 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenProgram}, itemId: programId.String(), once: true}
 	}
+	if id, ok := strings.CutPrefix(link, sidecarShellLinkAgentPrefix); ok {
+		agentId, err := ParseId(id)
+		if !open || err != nil {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenAgent}, itemId: agentId.String(), once: true}
+	}
 	if id, ok := strings.CutPrefix(link, sidecarShellLinkApprovalPrefix); ok {
 		approvalId, err := ParseId(id)
 		if !open || err != nil {
@@ -404,6 +421,16 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 			return connect
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenNeedsYou}, once: true}
+	case sidecarShellLinkApprovals:
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenApprovals}, once: true}
+	case sidecarShellLinkInbox:
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBurner}
 	case "support":
 		if !open {
 			return connect
@@ -527,6 +554,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowModelProviders, groupId: SidecarShellGroupApprovals},
 		{id: SidecarShellRowPrivacy, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowDisclosures, groupId: SidecarShellGroupPrivacy},
+		{id: SidecarShellRowNotices, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowOtherDevices, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowRecoveryCode, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowConnectedServices, groupId: SidecarShellGroupDevices},
