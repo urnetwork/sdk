@@ -83,6 +83,12 @@ func sidecarMailReadersOf(provider string) string {
 	return ""
 }
 
+// Whether the app can say who can read the mail of a computer at provider: a seller that it
+// knows, or a cloud of the network's own, where no seller is.
+func sidecarMailReadersKnown(provider string) bool {
+	return sidecarMailReadersOf(provider) != "" || sidecar.EnclaveCloudKnown(provider)
+}
+
 type sidecarIndexerNoticeParams struct {
 	Network string `json:"network,omitempty"`
 	Ask     bool   `json:"ask,omitempty"`
