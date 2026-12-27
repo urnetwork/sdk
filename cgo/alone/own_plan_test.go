@@ -29,15 +29,10 @@ const (
 	ownPlanKey = "plan"
 )
 
-// The talk's plan reaches its limit now, for so many seconds: 0 is a plan that answers. The answer is when it starts again.
-func (self *World) limitPlan(t *testing.T, talk string, seconds int) (resetMillis int64) {
+// The talk's plan is at its limit from now on, or answers again. The company says neither when, as OpenAI doesn't.
+func (self *World) limitPlan(t *testing.T, talk string, limited bool) {
 	t.Helper()
-	answer := self.ask(t, "/plan/limit", url.Values{"talk": {talk}, "seconds": {strconv.Itoa(seconds)}})
-	resetMillis, err := strconv.ParseInt(answer, 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resetMillis
+	self.ask(t, "/plan/limit", url.Values{"talk": {talk}, "limited": {strconv.FormatBool(limited)}})
 }
 
 // Whether the company still takes the login that asked last for the talk.
@@ -111,8 +106,8 @@ func (self *App) openPlansOfOthers() (page *View, row Snapshot) {
 func (self *App) requireNoPlan() {
 	self.t.Helper()
 	if self.ur != nil {
-		if shown := self.Ur("plan", "ls"); strings.Contains(shown, ownPlan) {
-			self.t.Fatalf("ur lists a plan that isn't connected: %s", shown)
+		if shown := self.Ur("plan", "ls"); !strings.Contains(shown, ownPlan+"  not connected") {
+			self.t.Fatalf("ur doesn't list the plan as one that isn't connected: %s", shown)
 		}
 		return
 	}
@@ -120,6 +115,65 @@ func (self *App) requireNoPlan() {
 	defer page.Close()
 	if row.Text("state") != "not_connected" || row.Text("account") != "" {
 		self.t.Fatalf("%s shows a plan that isn't connected: %s", self.Name, row)
+	}
+}
+
+// The plan's login on this device, with whether runs that nobody started may use it.
+func (self *App) requirePlan(background bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		shown := self.Ur("plan", "ls")
+		if strings.Contains(shown, ownPlan+"  not connected") || !strings.Contains(shown, "active") || strings.Contains(shown, "used for runs nobody started") != background {
+			self.t.Fatalf("ur doesn't list the person's plan, or not as they set it: %s", shown)
+		}
+		return
+	}
+	page, _ := self.openPlansOfOthers()
+	defer page.Close()
+	page.Await("the person's plan as they set it", func(page Snapshot) bool {
+		row := planOn(page)
+		return row.Text("state") == "active" && row.Text("account") != "" && row.Bool("background") == background
+	})
+}
+
+// ur.io: the company sends a person back to their own device alone, so the page says to connect in an app, and nobody is
+// sent to the company.
+func (self *App) requirePlanElsewhere() {
+	self.t.Helper()
+	page, row := self.openPlansOfOthers()
+	defer page.Close()
+	if row.Bool("can_connect") || row.Text("connect_error") != "other_device" {
+		self.t.Fatalf("%s doesn't say that the plan is connected in an app: %s", self.Name, row)
+	}
+	page.Act("Connect", ownPlan)
+	if after := page.Await("the page as it was", func(Snapshot) bool { return true }); after.at("step") != nil {
+		self.t.Fatalf("%s starts a sign-in that can't come back: %s", self.Name, after)
+	}
+}
+
+// Whether runs that nobody started, such as a schedule's, may use the plan. On is asked before.
+func (self *App) SetPlanInBackground(on bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		word := map[bool]string{true: "on", false: "off"}[on]
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "plan", "background", ownPlan, word)
+		return
+	}
+	page, _ := self.openPlansOfOthers()
+	defer page.Close()
+	page.Await("the choice", func(page Snapshot) bool { return planOn(page).Bool("can_set_background") })
+	page.Act("SetBackground", ownPlan, on)
+	if on {
+		step := page.Await("the question", func(page Snapshot) bool {
+			return page.Text("step.kind") == "confirm" && page.Text("step.act") == "background" && page.Text("step.revision") != ""
+		})
+		page.Act("Proceed", step.Text("step.revision"))
+	}
+	end := page.Await("the answer", func(page Snapshot) bool {
+		return page.Text("error_id") != "" || page.at("step") == nil && planOn(page).Bool("background") == on
+	})
+	if id := end.Text("error_id"); id != "" {
+		self.t.Fatalf("%s doesn't take the person's answer about their plan: %s", self.Name, id)
 	}
 }
 
@@ -163,13 +217,17 @@ func (self *App) ConnectPlan(yes bool) {
 	self.Browse = self.signsInForPlan
 	defer func() { self.Browse = nil }()
 	page.Act("Proceed", step.Text("step.revision"))
-	end := page.Await("the plan", func(page Snapshot) bool { return page.Text("error_id") != "" || planOn(page).Text("state") == "active" })
-	if end.Text("error_id") != "" || planOn(end).Text("account") == "" {
-		self.t.Fatalf("%s doesn't connect the person's plan: %s", self.Name, end)
+	end := page.Await("the plan", func(page Snapshot) bool {
+		return page.Text("error_id") != "" || planOn(page).Text("state") == "active" && page.Text("step.kind") == "connected"
+	})
+	if end.Text("error_id") != "" || planOn(end).Text("account") == "" || planOn(end).Bool("background") {
+		self.t.Fatalf("%s doesn't connect the person's plan, or lets it be used while they're away: %s", self.Name, end)
 	}
+	page.Act("Proceed", end.Text("step.revision"))
+	page.Await("the page of the plans", func(page Snapshot) bool { return page.at("step") == nil })
 }
 
-// The login ends on every device of the person's and at the company, or stays where they think better of it.
+// The login that this device made ends here and at the company, or stays where they think better of it.
 func (self *App) DisconnectPlan(yes bool) {
 	self.t.Helper()
 	if self.ur != nil {
@@ -205,16 +263,17 @@ func (self *App) DisconnectPlan(yes bool) {
 	}
 }
 
-// The agent says that the plan has reached its limit, and until when, and its person has it wait. Settings show the same.
-func (self *bot) WaitForPlan(resetMillis int64) {
+// The agent says that the plan has reached its limit and that the company gave no time, and its person has it wait. Settings show
+// the same, and offer no other account in its place.
+func (self *bot) WaitForPlan() {
 	app := self.app
 	app.t.Helper()
 	if self.terminal != nil {
 		self.terminal.Await("? Plan limit")
+		self.terminal.Await("gives no reset time")
 		self.terminal.Await("wait until reset")
-		until := "until " + time.UnixMilli(resetMillis).UTC().Format(time.RFC3339)
-		if shown := app.Ur("plan", "ls"); !strings.Contains(shown, until) {
-			app.t.Errorf("ur doesn't say that the plan stands still %s: %s", until, shown)
+		if shown := app.Ur("plan", "ls"); !strings.Contains(shown, "no reset time given, tried again at ") {
+			app.t.Errorf("ur doesn't say that the plan stands still, and that nobody knows until when: %s", shown)
 		}
 		self.terminal.Type("wait until reset")
 		return
@@ -226,15 +285,30 @@ func (self *bot) WaitForPlan(resetMillis int64) {
 	page.Await("the card of the plan's limit", func(page Snapshot) bool {
 		request := page.Row("requests", "purpose", "plan_limit")
 		key = request.Text("key")
-		if key != "" && (request.Text("plan") != ownPlan || int64(request.Number("reset_millis")) != resetMillis) {
-			app.t.Fatalf("%s says of a plan at its limit until %d: %s", app.Name, resetMillis, request)
+		if key != "" && (request.Text("plan") != ownPlan || request.Number("reset_millis") != 0 || request.Number("retry_millis") == 0) {
+			app.t.Fatalf("%s says of a plan at a limit without a time: %s", app.Name, request)
 		}
 		return key != "" && request.Bool("can_answer")
 	})
 	plans, _ := app.openPlansOfOthers()
 	defer plans.Close()
 	plans.Await("the plan at its limit", func(page Snapshot) bool {
-		return planOn(page).Text("state") == "limited" && int64(planOn(page).Number("reset_millis")) == resetMillis
+		row := planOn(page)
+		return row.Text("state") == "limited" && row.Number("reset_millis") == 0 && row.Number("retry_millis") != 0 && !row.Bool("can_use_another")
 	})
 	page.answerRequest(key, "wait_for_reset")
+}
+
+// The person knows that their plan answers again, and has it asked before its time.
+func (self *App) TryPlanAgain() {
+	self.t.Helper()
+	if self.ur != nil {
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "plan", "retry", ownPlan)
+		return
+	}
+	page, _ := self.openPlansOfOthers()
+	defer page.Close()
+	page.Await("a plan to try again", func(page Snapshot) bool { return planOn(page).Bool("can_try_again") })
+	page.Act("TryAgain", ownPlan)
+	page.Await("the plan in use again", func(page Snapshot) bool { return page.at("step") == nil && planOn(page).Text("state") == "active" })
 }

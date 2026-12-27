@@ -154,6 +154,7 @@ var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 	},
 	sidecar.HarnessUiPurposePlanLimit: {
 		sidecar.PlanLimitWait:  SidecarRunChoiceWaitForReset,
+		sidecar.PlanLimitRetry: SidecarRunChoiceRetry,
 		sidecar.PlanLimitLocal: SidecarRunChoiceLocalModel,
 		sidecar.PlanLimitPaid:  SidecarRunChoicePaidModel,
 	},
@@ -248,6 +249,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.message = sidecarAskedText(sidecarMessageBesideCharge(request.Message, facts.MaybeCharged))
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
+	asked.retryMillis, asked.usageUrl = facts.RetryAtMs, sidecar.PlanUsageUrl(facts.Plan)
 	asked.planRevision = int64(facts.PlanRevision)
 	if request.Purpose == sidecar.HarnessUiPurposeSettings {
 		asked.settings = facts.Settings

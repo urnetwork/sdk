@@ -3,14 +3,13 @@
 package sdk
 
 // sidecar_personal_plans_source.go -- the page of the person's plans over
-// Sidecar.Plans, in process or through the daemon (sidecar_plans.go,
-// sidecar_plans_google.go), and the disclosures.
+// Sidecar.Plans, in process or through the daemon (sidecar_plans.go), and the
+// disclosures.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"slices"
 
 	"github.com/urnetwork/sidecar"
@@ -60,55 +59,35 @@ func (self *sidecarPersonalPlansCoreSource) plans(ctx context.Context) (*sidecar
 		return nil, err
 	}
 	for _, login := range plans.logins {
-		if login.plan == SidecarPersonalPlanChatGpt && login.connectError == "" && !self.login.canReturn() {
-			login.connectError = SidecarPersonalPlanErrorNoReturn
+		if login.connectError == "" {
+			login.connectError = self.login.connectErrorOf(login.plan)
 		}
 	}
 	if self.login.hasGateway() {
 		self.addAppsHere(plans, views)
 	}
-	self.nameDevices(plans)
 	tierIds := self.modelTierIds(ctx)
-	for _, plan := range append(slices.Clone(plans.logins), plans.google) {
+	for _, plan := range plans.logins {
 		plan.tierId = tierIds.of(sidecarModelTierFamilyPlan, plan.plan)
 	}
 	return plans, nil
 }
 
-// The switches of this computer, before those another one reports.
+// The switches of this computer.
 func (self *sidecarPersonalPlansCoreSource) addAppsHere(plans *sidecarPersonalPlans, views []*sidecar.PlanView) {
 	for _, login := range plans.logins {
 		i := slices.IndexFunc(views, func(view *sidecar.PlanView) bool { return view.Id == login.plan })
 		if i < 0 {
 			continue
 		}
-		here := []*sidecarPlanAllowed{}
 		for _, app := range sidecarPersonalPlanApps {
 			warning, err := sidecar.PlanGatewayWarning(login.plan, app.harness)
 			if err != nil {
 				continue
 			}
-			here = append(here, &sidecarPlanAllowed{
-				here: true, harness: app.harness, name: app.name, warning: warning, allowed: slices.Contains(views[i].Harnesses, app.harness),
+			login.allowed = append(login.allowed, &sidecarPlanAllowed{
+				harness: app.harness, name: app.name, warning: warning, allowed: slices.Contains(views[i].Harnesses, app.harness),
 			})
-		}
-		login.allowed = append(here, login.allowed...)
-	}
-}
-
-// Names the computers that report their switches, by the person's own list of
-// their devices. One that is not in it stays without a name.
-func (self *sidecarPersonalPlansCoreSource) nameDevices(plans *sidecarPersonalPlans) {
-	var names map[string]string
-	for _, login := range plans.logins {
-		for _, allowed := range login.allowed {
-			if allowed.here {
-				continue
-			}
-			if names == nil {
-				names = self.owner.personalPlanDeviceNames()
-			}
-			allowed.deviceName = names[allowed.deviceId]
 		}
 	}
 }
@@ -116,7 +95,7 @@ func (self *sidecarPersonalPlansCoreSource) nameDevices(plans *sidecarPersonalPl
 // The plans of a whole answer. One that does not hold together is not shown:
 // what it says of a login decides what is ended.
 func sidecarPersonalPlansOf(views []*sidecar.PlanView, disclosures *sidecar.ComputeDisclosureList, grokNotice string) (*sidecarPersonalPlans, error) {
-	plans := &sidecarPersonalPlans{google: &sidecarPersonalPlan{plan: SidecarPersonalPlanGoogle, state: SidecarPersonalPlanNotConnected}}
+	plans := &sidecarPersonalPlans{}
 	byPlan := map[string]*sidecarPersonalPlan{}
 	for _, plan := range []string{SidecarPersonalPlanChatGpt, SidecarPersonalPlanGrok} {
 		login := &sidecarPersonalPlan{plan: plan, state: SidecarPersonalPlanNotConnected}
@@ -132,14 +111,6 @@ func sidecarPersonalPlansOf(views []*sidecar.PlanView, disclosures *sidecar.Comp
 		if view == nil {
 			return nil, errSidecarPersonalPlans
 		}
-		if view.Id == SidecarPersonalPlanGoogle {
-			if offer := sidecarPlanOfferOf(view); offer != nil && !seen[offer.machineId] {
-				seen[offer.machineId] = true
-				plans.offers = append(plans.offers, offer)
-				plans.google.state = SidecarPersonalPlanActive
-			}
-			continue
-		}
 		login := byPlan[view.Id]
 		if login == nil || seen[view.Id] {
 			return nil, errSidecarPersonalPlans
@@ -149,11 +120,16 @@ func sidecarPersonalPlansOf(views []*sidecar.PlanView, disclosures *sidecar.Comp
 			return nil, err
 		}
 	}
-	for _, login := range append(slices.Clone(plans.logins), plans.google) {
+	for _, login := range plans.logins {
 		if err := login.setDisclosure(disclosures); err != nil {
 			return nil, err
 		}
 	}
+	// a plan that the signed list doesn't offer isn't on the page, but for a
+	// login that is still to be ended
+	plans.logins = slices.DeleteFunc(plans.logins, func(login *sidecarPersonalPlan) bool {
+		return !seen[login.plan] || login.state == SidecarPersonalPlanOff && login.account == ""
+	})
 	return plans, nil
 }
 
@@ -163,44 +139,32 @@ func (self *sidecarPersonalPlan) setView(view *sidecar.PlanView) error {
 	switch view.State {
 	case sidecar.ConnectionStateActive:
 		self.state = SidecarPersonalPlanActive
+	case sidecar.PlanStateNone:
+		self.state = SidecarPersonalPlanNotConnected
 	case sidecar.ConnectionStateRejected:
 		self.state = SidecarPersonalPlanRejected
 	case sidecar.ConnectionStateLimited:
 		self.state = SidecarPersonalPlanLimited
-	case sidecar.ConnectionStateOff, sidecar.ConnectionStateSuspended:
-		self.state = SidecarPersonalPlanOff
+	case sidecar.ConnectionStateOff:
+		switch view.Reason {
+		case sidecar.PlanReasonNotEligible:
+			self.state = SidecarPersonalPlanNotEligible
+		case sidecar.PlanReasonCompanyRefused:
+			self.state = SidecarPersonalPlanRefused
+		default:
+			self.state = SidecarPersonalPlanOff
+		}
 	default:
 		return errSidecarPersonalPlans
 	}
-	if (view.Limit != nil) != (view.State == sidecar.ConnectionStateLimited) || view.Limit != nil && (view.Limit.Plan != view.Id || view.Limit.ResetAtMs < 0) {
+	if (view.Limit != nil) != (view.State == sidecar.ConnectionStateLimited) || view.Limit != nil && (view.Limit.Plan != view.Id || view.Limit.ResetAtMs < 0 || view.Limit.RetryAtMs <= 0) {
 		return errSidecarPersonalPlans
 	}
 	if view.Limit != nil {
-		self.resetMillis = view.Limit.ResetAtMs
+		self.resetMillis, self.retryMillis = view.Limit.ResetAtMs, view.Limit.RetryAtMs
 	}
-	if view.Waiting != "" && self.state != SidecarPersonalPlanOff {
-		self.state = SidecarPersonalPlanWaiting
-	}
-	self.account, self.waitAtLimit = sidecarShownText(view.Account), view.WaitAtLimit
-	reported := map[sidecar.Id]bool{}
-	for _, report := range view.Reports {
-		if report.DeviceId == (sidecar.Id{}) || reported[report.DeviceId] {
-			return errSidecarPersonalPlans
-		}
-		reported[report.DeviceId] = true
-		on := 0
-		for _, app := range sidecarPersonalPlanApps {
-			allowed := slices.Contains(report.Harnesses, app.harness)
-			if allowed {
-				on += 1
-			}
-			self.allowed = append(self.allowed, &sidecarPlanAllowed{deviceId: report.DeviceId.String(), harness: app.harness, name: app.name, allowed: allowed})
-		}
-		if on != len(report.Harnesses) {
-			// one that is on and is not shown would be a switch nobody sees
-			return errSidecarPersonalPlans
-		}
-	}
+	self.account, self.knownAccount = sidecarShownText(view.Account), sidecarShownText(view.KnownAccount)
+	self.waitAtLimit, self.background, self.usageUrl = view.WaitAtLimit, view.Background, view.UsageUrl
 	return nil
 }
 
@@ -228,66 +192,6 @@ func (self *sidecarPersonalPlan) setDisclosure(disclosures *sidecar.ComputeDiscl
 	return nil
 }
 
-// What a machine offers, nil for an offer that is not whole: the machine still
-// shows, with nothing said of its models and limits.
-func sidecarPlanOfferOf(view *sidecar.PlanView) *sidecarPlanOffer {
-	managed := view.Managed
-	if managed == nil || view.State != sidecar.ConnectionStateActive || managed.Session != "plan:google" || managed.Harness != "agy" || managed.Kind != "managed" ||
-		managed.Unavailable != "" || managed.MachineId == (sidecar.Id{}) || managed.Account == "" || managed.UpdatedAtMs <= 0 {
-		return nil
-	}
-	offer := &sidecarPlanOffer{
-		machineId: managed.MachineId.String(), machineName: sidecarShownText(managed.ManagedHost), enclave: managed.Enclave,
-		version: sidecarShownText(managed.Version), account: sidecarShownText(managed.Account), plan: sidecarShownText(managed.Plan),
-		credits: managed.Credits, workspace: managed.Workspace, sandbox: managed.SandboxEnabled, updatedMillis: managed.UpdatedAtMs,
-	}
-	if managed.Enclave {
-		offer.incarnation = managed.Incarnation.String()
-	}
-	for _, model := range managed.Models {
-		name := sidecarShownText(model.Name)
-		if model.Id == "" || name == "" {
-			return nil
-		}
-		offer.models = append(offer.models, name)
-	}
-	for _, limit := range managed.Limits {
-		if limit.Group == "" || limit.Window == "" || !(0 <= limit.Left && limit.Left <= 1) {
-			return nil
-		}
-		offer.limits = append(offer.limits, sidecarPlanLimit{
-			group: sidecarShownText(limit.Group), window: sidecarShownText(limit.Window), leftBasisPoints: sidecarPlanLeftOf(limit.Left),
-			resetMillis: limit.Resets.UnixMilli(),
-		})
-	}
-	return offer
-}
-
-// A share in basis points, rounded down: a limit is never shown with more left
-// than it has. A share that is whole in basis points stays so.
-func sidecarPlanLeftOf(left float64) int64 {
-	return int64(math.Floor(left*10000 + 1e-6))
-}
-
-func (self *sidecarPersonalPlansCoreSource) machines(ctx context.Context) ([]*sidecarPlanMachine, error) {
-	views, err := self.login.machineViews(ctx)
-	if err != nil {
-		return nil, sidecarPersonalPlansReadError(err)
-	}
-	machines := []*sidecarPlanMachine{}
-	for _, view := range views {
-		machine := &sidecarPlanMachine{
-			machineId: view.MachineId, name: view.ManagedHost, local: view.Local, enclave: view.Enclave, incarnation: view.Incarnation,
-			state: view.State, version: view.Version, account: view.Account, plan: view.Plan, canSetUp: view.CanSetup, sandbox: view.SandboxEnabled,
-		}
-		if view.Restarted && machine.state == SidecarPlanMachineSignedOut {
-			machine.state = SidecarPlanMachineRestarted
-		}
-		machines = append(machines, machine)
-	}
-	return machines, nil
-}
-
 func (self *sidecarPersonalPlansCoreSource) acknowledge(ctx context.Context, disclosure *sidecarPlanDisclosure) error {
 	if disclosure == nil {
 		return &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorOff}
@@ -298,12 +202,12 @@ func (self *sidecarPersonalPlansCoreSource) acknowledge(ctx context.Context, dis
 	return sidecarPersonalPlanActError(self.owner.AckDisclosureShown(disclosure.id, disclosure.version, disclosure.revision, disclosure.locale))
 }
 
-func (self *sidecarPersonalPlansCoreSource) signIn(ctx context.Context, plan string, replace bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error {
+func (self *sidecarPersonalPlansCoreSource) signIn(ctx context.Context, plan string, another bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	host := self.owner.planConnectHost()
 	opener := self.owner.pageOpenerNow()
-	ask := &sidecarPlanSignIn{plan: plan, replace: replace, accepted: true, memberId: self.memberId}
+	ask := &sidecarPlanSignIn{plan: plan, another: another, accepted: true, memberId: self.memberId}
 	return sidecarPersonalPlanActError(self.login.signinPresented(ctx, ask, func(page *sidecar.PlanPresentation) (string, error) {
 		if page.Url == "" && page.Standing != "" && page.New != "" {
 			agreed, err := show(ctx, &sidecarPersonalPlanPage{account: sidecarShownText(page.Standing), newAccount: sidecarShownText(page.New)})
@@ -342,11 +246,19 @@ func (self *sidecarPersonalPlansCoreSource) signIn(ctx context.Context, plan str
 }
 
 func (self *sidecarPersonalPlansCoreSource) disconnect(ctx context.Context, plan string) error {
-	return sidecarPersonalPlanActError(self.login.change(ctx, plan, false, false))
+	return sidecarPersonalPlanActError(self.login.change(ctx, sidecar.DaemonMethodPlanDisconnect, plan, false))
 }
 
 func (self *sidecarPersonalPlansCoreSource) setLimitWait(ctx context.Context, plan string, wait bool) error {
-	return sidecarPersonalPlanActError(self.login.change(ctx, plan, true, wait))
+	return sidecarPersonalPlanActError(self.login.change(ctx, sidecar.DaemonMethodPlanWait, plan, wait))
+}
+
+func (self *sidecarPersonalPlansCoreSource) setBackground(ctx context.Context, plan string, on bool) error {
+	return sidecarPersonalPlanActError(self.login.change(ctx, sidecar.DaemonMethodPlanBackground, plan, on))
+}
+
+func (self *sidecarPersonalPlansCoreSource) tryAgain(ctx context.Context, plan string) error {
+	return sidecarPersonalPlanActError(self.login.change(ctx, sidecar.DaemonMethodPlanRetry, plan, false))
 }
 
 func (self *sidecarPersonalPlansCoreSource) setAllowed(ctx context.Context, plan string, harness string, allowed bool) error {
@@ -361,35 +273,12 @@ func (self *sidecarPersonalPlansCoreSource) setAllowed(ctx context.Context, plan
 	return sidecarPersonalPlanActError(self.login.setGateway(ctx, plan, harness, allowed, warning))
 }
 
-func (self *sidecarPersonalPlansCoreSource) machineAct(ctx context.Context, act string, machineId string, code string) (string, error) {
-	method := map[string]string{
-		SidecarPlanMachineSignIn:     sidecar.DaemonMethodPlanConnect,
-		SidecarPlanMachineSetup:      sidecar.DaemonMethodPlanSetup,
-		SidecarPlanMachineDisconnect: sidecar.DaemonMethodPlanDisconnect,
-		SidecarPlanMachineSandboxOn:  sidecar.DaemonMethodPlanSandbox,
-		SidecarPlanMachineSandboxOff: sidecar.DaemonMethodPlanSandbox,
-	}[act]
-	if method == "" {
-		return "", &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorRefused}
-	}
-	var sandbox *bool
-	if method == sidecar.DaemonMethodPlanSandbox {
-		on := act == SidecarPlanMachineSandboxOn
-		sandbox = &on
-	}
-	challenge, err := self.login.googlePlanChallenge(ctx, method, machineId, code, sandbox)
-	if err != nil || challenge == nil {
-		return "", sidecarPersonalPlanActError(err)
-	}
-	return challenge.Url, nil
-}
-
 // What an error of a read shows.
 func sidecarPersonalPlansReadError(err error) error {
 	switch {
 	case errors.Is(err, errSidecarRemoteOffline):
 		return &sidecarReadError{offline: true}
-	case errors.Is(err, errSidecarModelsNoCore), errors.Is(err, sidecar.ErrPlanSigninDark), errors.Is(err, sidecar.ErrPlanOff):
+	case errors.Is(err, errSidecarModelsNoCore), errors.Is(err, sidecar.ErrPlanOff):
 		return &sidecarReadError{state: SidecarReadUnavailable}
 	case errors.Is(err, sidecar.ErrPlanSigninRefused):
 		// a tagged, delegated or suspended device is no person's
@@ -407,7 +296,10 @@ func sidecarPersonalPlanActError(err error) error {
 		err error
 		id  string
 	}{
-		{err: sidecar.ErrPlanSigninDark, id: SidecarPersonalPlanErrorNotReleased},
+		{err: sidecar.ErrPlanCompanyRefused, id: SidecarPersonalPlanErrorCompanyRefused},
+		{err: sidecar.ErrPlanNotEligible, id: SidecarPersonalPlanErrorNotEligible},
+		{err: sidecar.ErrPlanNoPermission, id: SidecarPersonalPlanErrorNoPermission},
+		{err: sidecar.ErrPlanAnotherAtLimit, id: SidecarPersonalPlanErrorLimited},
 		{err: sidecar.ErrPlanSigninPlatform, id: SidecarPersonalPlanErrorNoReturn},
 		{err: sidecar.ErrPlanSigninExpired, id: SidecarPersonalPlanErrorExpired},
 		{err: sidecar.ErrPlanSigninLapsed, id: SidecarPersonalPlanErrorExpired},
@@ -417,16 +309,9 @@ func sidecarPersonalPlanActError(err error) error {
 		{err: sidecar.ErrConnectReplaced, id: SidecarPersonalPlanErrorReplaced},
 		{err: sidecar.ErrSidecarOtherMember, id: SidecarPersonalPlanErrorOtherMember},
 		{err: sidecar.ErrPlanNotRevoked, id: SidecarPersonalPlanErrorNotEnded},
-		{err: sidecar.ErrPlanEndNoCopy, id: SidecarPersonalPlanErrorNoCopy},
-		{err: sidecar.ErrPlanWaitingForDevice, id: SidecarPersonalPlanErrorNoCopy},
 		{err: sidecar.ErrPlanOff, id: SidecarPersonalPlanErrorOff},
 		{err: sidecar.ErrPlanNotConnected, id: SidecarPersonalPlanErrorChanged},
 		{err: sidecar.ErrDisclosureChanged, id: SidecarPersonalPlanErrorChanged},
-		{err: sidecar.ErrGooglePlanVersion, id: SidecarPersonalPlanErrorTooOld},
-		{err: sidecar.ErrGooglePlanRestart, id: SidecarPersonalPlanErrorRestarted},
-		{err: sidecar.ErrGooglePlanStopped, id: SidecarPersonalPlanErrorStopped},
-		{err: sidecar.ErrGooglePlanMachine, id: SidecarPersonalPlanErrorChanged},
-		{err: sidecar.ErrPlanTierRefused, id: SidecarPersonalPlanErrorDenied},
 		{err: sidecar.ErrPlanLoginStands, id: SidecarPersonalPlanErrorChanged},
 		{err: sidecar.ErrPlanLoginChanged, id: SidecarPersonalPlanErrorChanged},
 		{err: sidecar.ErrPlanSigninSpent, id: SidecarPersonalPlanErrorExpired},
@@ -471,8 +356,8 @@ func (self *sidecarPersonalPlansListening) PlanLimit(eventJson string) {
 
 func (self *sidecarPersonalPlansListening) SidecarEventReceived(event *SidecarEvent) {
 	switch sidecar.SidecarEventKind(event.Kind) {
-	case sidecar.SidecarEventPlanReplace, sidecar.SidecarEventComputePolicyChanged:
-		// a login that the company takes no more, or other rules for the plans
+	case sidecar.SidecarEventPlanChanged, sidecar.SidecarEventComputePolicyChanged:
+		// a login that changed by itself, or other rules for the plans
 		self.changed()
 	}
 }

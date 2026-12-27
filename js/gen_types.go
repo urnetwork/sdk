@@ -596,7 +596,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarModelProviderMove{},
 		sdk.SidecarModelProviderReview{},
 		sdk.SidecarModelProviderNotice{},
-		// a person's own plans (A6, T61)
+		// a person's own plans (A6)
 		sdk.SidecarPersonalPlansSnapshot{},
 		// a person's own provider keys
 		sdk.SidecarProviderKeysSnapshot{},
@@ -607,9 +607,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProviderKeyUsageRow{},
 		sdk.SidecarProviderKeyStep{},
 		sdk.SidecarPersonalPlanAppRow{},
-		sdk.SidecarPlanLimitRow{},
 		sdk.SidecarLimitText{},
-		sdk.SidecarPlanMachineRow{},
 		sdk.SidecarPersonalPlanRow{},
 		sdk.SidecarPersonalPlanStep{},
 		// the agents' settings (T72)
