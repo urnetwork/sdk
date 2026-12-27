@@ -123,6 +123,13 @@ func (self *App) ConnectService(account *serviceAccount, allows bool) {
 	}
 	page.Act("SetFeatureOn", serviceFeature, true)
 	page.Await("the person's choice", func(page Snapshot) bool { return page.Row("service.features", "id", serviceFeature).Bool("on") })
+	self.signInTo(page, visit)
+}
+
+// Connects the service that the page has open, with what is chosen there.
+func (self *App) signInTo(page *View, visit *browserVisit) {
+	self.t.Helper()
+	account, allows := visit.account, visit.allows
 	page.Act("Connect", serviceId)
 	isOver := func(page Snapshot) bool {
 		return page.Text("notice_id") != "" || visit.over.Load() && page.Text("act_id") == ""
