@@ -176,6 +176,9 @@ type SidecarApprovalItem struct {
 	// or where this device's does not count, which Decisions say.
 	SignatureCount   int32 `json:"signature_count,omitempty"`
 	SignaturesNeeded int32 `json:"signatures_needed,omitempty"`
+	// admission and admission_alarm: the device is a browser, by the mark that it signed itself and that approving gives
+	// it. Before the yes an app says what the code served to it can do (SidecarApprovalNoteDoesAdmitBrowser).
+	Browser bool `json:"browser,omitempty"`
 	// admission of an invited person's first device: the invite this device made, whom approving also lets in; nil for
 	// any other device, and where this one holds no invite that the device proved.
 	Invite *SidecarApprovalInvite `json:"invite,omitempty"`
@@ -970,6 +973,7 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
+			Browser:          coreItem.Browser,
 			RefusalId:        sidecarAdmissionReasonOf(sidecar.SidecarAdmissionRefusalId(coreItem.Refusal)),
 			StopBy:           coreItem.StopBy,
 			Alone:            coreItem.Alone,
@@ -1236,6 +1240,7 @@ type sidecarControlApprovalItem struct {
 
 	SignatureCount   int                   `json:"signature_count,omitempty"`
 	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
+	Browser          bool                  `json:"browser,omitempty"`
 	Invite           *sidecarControlInvite `json:"invite,omitempty"`
 	RefusalId        string                `json:"refusal_id,omitempty"`
 	StopBy           string                `json:"stop_by,omitempty"`
@@ -1548,6 +1553,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
+			Browser:          replyItem.Browser,
 			RefusalId:        sidecarAdmissionReasonOf(replyItem.RefusalId),
 			StopBy:           replyItem.StopBy,
 			Alone:            replyItem.Alone,
