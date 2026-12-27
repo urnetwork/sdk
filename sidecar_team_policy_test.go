@@ -195,7 +195,9 @@ func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 		sidecarControlMethodAclPush:     &sidecar.AclPolicySaveAnswer{EntryVersion: 12},
 
 		sidecarControlMethodAdminMemberPlan:       map[string]any{"member_id": teamTestOtherMemberId, "role": "member", "signatures": 1},
+		sidecarControlMethodAdminMemberHold:       map[string]any{"hold_id": "held", "statement": []byte("signed")},
 		sidecarControlMethodAdminMemberAct:        map[string]any{"entry_version": 14},
+		sidecarControlMethodAdminMemberStatement:  map[string]any{"statement": []byte("signed")},
 		sidecarControlMethodTeamRolesPlan:         &sidecar.SidecarRolePlan{},
 		sidecarControlMethodTeamRolesChangeBegin:  map[string]any{"act_id": sidecar.Id{9}},
 		sidecarControlMethodTeamRolesChangeFinish: map[string]any{"position": 15},
@@ -221,8 +223,15 @@ func TestSidecarTeamNamesItsNetworkToTheDaemon(t *testing.T) {
 			_, err := core.planMemberRevoke(t.Context(), memberId)
 			return err
 		},
-		"signMemberRevoke": func() error {
-			_, err := core.signMemberRevoke(t.Context(), memberId, "", false)
+		"holdMemberRemoval": func() error {
+			held, err := core.holdMemberRemoval(t.Context(), memberId, "", false)
+			if err == nil {
+				_, err = held.file(t.Context())
+			}
+			return err
+		},
+		"signMemberAct": func() error {
+			_, err := core.signMemberAct(t.Context(), sidecarTeamActSuspend, memberId, nil)
 			return err
 		},
 		"planRole": func() error {

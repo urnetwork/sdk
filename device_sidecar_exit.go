@@ -43,7 +43,7 @@ var errDeviceBridgeBrowser = errors.New("a browser device runs no device role: j
 // that order.
 func deviceBridgeRefusal(settings *DeviceLocalSettings, goos string) error {
 	switch {
-	case !settings.enableBridge:
+	case settings.bridgeWithout.bridge:
 		return errDeviceBridgeOff
 	case settings.HostedIncompatible:
 		return errDeviceBridgeHosted

@@ -145,6 +145,10 @@ type SidecarShellSnapshot struct {
 	// with how many of how many and what helps, which each app shows by the rules of its store. nil for not so. It ends
 	// by itself, within a minute once another device disconnects
 	DeviceLimit *SidecarLimitText `json:"device_limit"`
+	// Open "Bring this device's files in" by itself now, over what shows (OpenStorageJoinViewController): this device has
+	// files of its own, the network's storage is found, and nobody opened the page here since. False for good once its
+	// controller has started, also after a restart
+	OpensStorageJoin bool `json:"opens_storage_join"`
 }
 
 // Where a link lands.
@@ -185,6 +189,7 @@ type sidecarShellState struct {
 	areas         []SidecarShellArea
 	bar           sidecarShellBarState
 	sync          SidecarShellSync
+	joinOpens     bool
 	warningId     string
 	// the network needs a newer version
 	standing      sidecarShellStanding
@@ -218,6 +223,8 @@ type sidecarShellOwner interface {
 	bar(ctx context.Context) (sidecarShellBarState, bool)
 	// the same of the status lines
 	sync(ctx context.Context) (SidecarShellSync, bool)
+	// whether the storage's join page is to open by itself, false while it isn't known
+	joinOpens() bool
 	// a SidecarShellWarning* value, none while it isn't known
 	warning() string
 	// what keeps the whole Sidecar from what is new
@@ -415,6 +422,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.areas = nil
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
+			state.joinOpens = false
 			state.warningId = SidecarShellWarningNone
 			state.standing = sidecarShellStanding{}
 		})
@@ -518,11 +526,14 @@ func (self *SidecarShellViewController) readBar() {
 
 // As the bar.
 func (self *SidecarShellViewController) readSync() {
-	if sync, ok := self.owner.sync(self.ctx); ok {
-		self.change(func(state *sidecarShellState) {
+	joinOpens := self.owner.joinOpens()
+	sync, ok := self.owner.sync(self.ctx)
+	self.change(func(state *sidecarShellState) {
+		state.joinOpens = joinOpens
+		if ok {
 			state.sync = sync
-		})
-	}
+		}
+	})
 }
 
 func (self *SidecarShellViewController) readWarning() {
@@ -592,6 +603,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		bar = self.bar
 		sync = self.sync
 		snapshot.WarningId = self.warningId
+		snapshot.OpensStorageJoin = self.joinOpens
 		snapshot.UpdateRequired, snapshot.DeviceLimit = self.standing.updateRequired, self.standing.deviceLimit
 	}
 	snapshot.Bar = bar.snapshot(version)

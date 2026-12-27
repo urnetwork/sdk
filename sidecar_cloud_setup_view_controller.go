@@ -110,7 +110,7 @@ type SidecarCloudPrice struct {
 	MonthlyMicros int64 `json:"monthly_micros"`
 	MachineMicros int64 `json:"machine_micros"`
 	DiskMicros    int64 `json:"disk_micros"`
-	// the machine's own small disk, and its public address
+	// the machine's own disks, and its public address
 	BootDiskMicros int64 `json:"boot_disk_micros"`
 	AddressMicros  int64 `json:"address_micros"`
 	// the day of the cloud's prices, as 2026-12-24, "" where the cloud was asked now

@@ -213,28 +213,34 @@ func TestQuickBurnerFailsClosedWithoutAMint(t *testing.T) {
 	}
 }
 
-// A waiting burner on Community shows the stores its admission view found, and takes the person's word on one's number:
-// not before it enrolled, not once admitted, and not with a code, a missing half or another word beside it. A leg that
-// joins no store answers unavailable.
+// A waiting burner on Community shows the stores its admission view found, and reads one or takes the person's word on it by
+// store_join alone, which the key origin's sheet asks: not by quick_burner, not before it enrolled, not once admitted, and
+// not with a code or another word. A leg that joins no store answers unavailable.
 func TestQuickBurnerTakesTheWordOnItsStore(t *testing.T) {
 	const number = "11111"
 	burner := newTestBurner(t, "", true)
 	answered := []string{}
-	burner.burner.args.AnswerStore = func(number string, decision string) error {
+	store := &StoreJoinView{Number: number, HolderId: "synthetic", Opens: StoreJoinOpensMailbox}
+	burner.burner.args.JoinStore = func(number string, decision string) (*StoreJoinView, error) {
 		if number != "11111" {
-			return errors.New("synthetic unknown number")
+			return nil, errors.New("synthetic unknown number")
 		}
-		answered = append(answered, number+" "+decision)
-		return nil
+		if decision != "" {
+			answered = append(answered, number+" "+decision)
+		}
+		return store, nil
 	}
 	burner.burner.worker.args.Admission = func() *AdmissionView {
 		return &AdmissionView{SidecarId: "synthetic", SafetyNumber: "22222", Stores: []*AdmissionStore{{Number: number, Confirmed: 0 < len(answered)}}}
 	}
 	word := func(request *Request) *Reply {
-		request.Id, request.Operation = "w", OperationQuickBurner
+		request.Id = "w"
+		if request.Operation == "" {
+			request.Operation = OperationStoreJoin
+		}
 		return burner.burner.Handle(t.Context(), request)
 	}
-	if reply := word(&Request{SafetyNumber: number, Decision: QuickBurnerStoreSame}); reply.Code != CodeRefused {
+	if reply := word(&Request{SafetyNumber: number, Decision: StoreJoinSame}); reply.Code != CodeRefused {
 		t.Errorf("a word before the burner enrolled: %+v", reply)
 	}
 	if _, reply := burner.ask(t, "synthetic-one-time-code"); !reply.Ok || len(reply.QuickBurner.Stores) != 1 || reply.QuickBurner.Stores[0].Number != number ||
@@ -242,25 +248,30 @@ func TestQuickBurnerTakesTheWordOnItsStore(t *testing.T) {
 		t.Fatalf("a waiting burner shows %+v", reply.QuickBurner)
 	}
 	for _, request := range []*Request{
-		{SafetyNumber: number}, {Decision: QuickBurnerStoreSame}, {SafetyNumber: number, Decision: "maybe"},
-		{SafetyNumber: number, Decision: QuickBurnerStoreSame, Code: "synthetic-one-time-code"},
-		{SafetyNumber: "33333", Decision: QuickBurnerStoreSame},
+		{}, {Decision: StoreJoinSame}, {SafetyNumber: number, Decision: "maybe"},
+		{SafetyNumber: number, Decision: StoreJoinSame, Code: "synthetic-one-time-code"},
+		{SafetyNumber: "33333", Decision: StoreJoinSame}, {SafetyNumber: "33333"},
+		{Operation: OperationQuickBurner, SafetyNumber: number, Decision: StoreJoinSame}, {Operation: OperationQuickBurner, SafetyNumber: number},
+		{Operation: OperationQuickBurner, Decision: StoreJoinSame},
 	} {
 		if reply := word(request); reply.Ok || reply.Code != CodeInvalid {
 			t.Errorf("%+v: %+v", request, reply)
 		}
 	}
-	if reply := word(&Request{SafetyNumber: number, Decision: QuickBurnerStoreSame}); !reply.Ok || !reply.QuickBurner.Stores[0].Confirmed ||
-		len(answered) != 1 || answered[0] != number+" "+QuickBurnerStoreSame {
+	if reply := word(&Request{SafetyNumber: number}); !reply.Ok || reply.Store != store || len(answered) != 0 {
+		t.Errorf("a store read before the word: %+v, answered %v", reply, answered)
+	}
+	if reply := word(&Request{SafetyNumber: number, Decision: StoreJoinSame}); !reply.Ok || !burner.burner.view().Stores[0].Confirmed ||
+		len(answered) != 1 || answered[0] != number+" "+StoreJoinSame {
 		t.Errorf("the person's word: %+v, answered %v", reply, answered)
 	}
 	mailbox := sidecar.NewId()
 	burner.shared = &mailbox
-	if reply := word(&Request{SafetyNumber: number, Decision: QuickBurnerStoreDifferent}); reply.Code != CodeRefused || len(answered) != 1 {
+	if reply := word(&Request{SafetyNumber: number, Decision: StoreJoinDifferent}); reply.Code != CodeRefused || len(answered) != 1 {
 		t.Errorf("a word once the mailbox is open: %+v, answered %v", reply, answered)
 	}
-	burner.shared, burner.burner.args.AnswerStore = nil, nil
-	if reply := word(&Request{SafetyNumber: number, Decision: QuickBurnerStoreSame}); reply.Code != CodeUnavailable {
+	burner.shared, burner.burner.args.JoinStore = nil, nil
+	if reply := word(&Request{SafetyNumber: number, Decision: StoreJoinSame}); reply.Code != CodeUnavailable {
 		t.Errorf("a leg that joins no store: %+v", reply)
 	}
 }

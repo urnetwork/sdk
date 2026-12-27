@@ -71,6 +71,14 @@ func requireHarnessShared(t *testing.T, giver *App, tool *urApp, guest *App) {
 	const guests = "Sam and Robin"
 	opened, session := giver.claudeFor(guest, tool, "There is cake at four, for everybody in guests.txt.", guests)
 	session.AwaitUnseen()
+	if giver.ur == nil {
+		// what goes to the Team is there to read before the switch; ur asks with it
+		page := session.openOwn()
+		page.Await("the folder whose files are copied", func(page Snapshot) bool {
+			return page.Bool("page.is_copied") && !page.Bool("page.shown") && page.Text("page.folder") == opened.folder
+		})
+		page.Close()
+	}
 	session.Share()
 	session.GiveAway(5, "for the invitation")
 
