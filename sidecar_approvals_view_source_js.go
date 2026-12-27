@@ -112,9 +112,10 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		cards = append(cards, card)
 	}
 	claims, signsOut := core.AdmissionClaims(ctx, items), core.AdmissionSignsOut(ctx, items)
+	signOuts := core.ApprovalSignOuts(ctx, items)
 	for _, item := range items {
 		if item != nil {
-			card := sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId])
+			card := sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId], signOuts[item.ApprovalId])
 			card.detail.addSignsOut(signsOut[item.ApprovalId], names)
 			add(card)
 		}
@@ -153,7 +154,7 @@ func sidecarPendingPageIdText(id *sidecar.Id) string {
 
 // What the network asks of an admin. The page decides an admission, the alarm of one and a recovery's, by its channel's
 // own card (sidecar's PageApprovalChannel), and lets a device in only by a number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
-func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims) *sidecarApprovalCard {
+func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims, signOut string) *sidecarApprovalCard {
 	detail := newSidecarPendingPageDetail(item.Kind)
 	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
 	detail.Key = item.Kind + ":" + detail.ApprovalId
@@ -169,6 +170,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		// the person this browser invited, by its own record: the device proved that it has their invite
 		detail.ClaimedMemberEmail = invite.Email
 	}
+	if invite := item.Invite; invite != nil {
+		detail.setInvited(invite.Email, sidecarMailRoleWord(invite.AdmitRole), invite.MemberStands)
+	}
 	detail.AtMillis = item.RaisedAt.UnixMilli()
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
 	if len(item.ProposalId) != 0 {
@@ -182,7 +186,7 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		meanings = append(meanings, sidecar.ApprovalBrowserMeaning())
 	}
 	offers := func(decision string) bool { return slices.Contains(item.Decisions, decision) }
-	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
+	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine, Refused: item.Refused}
 	meanings = append(meanings, recovery.Meanings()...)
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
@@ -200,6 +204,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	case SidecarApprovalKindRecoveryRebind, SidecarApprovalKindRecoveryUnseen:
 		detail.CanDeny = offers(sidecarApprovalDeny)
 		detail.CanRevoke = offers(sidecarApprovalRevoke)
+	}
+	if detail.CanRevoke {
+		detail.SignOutHintId = signOut
 	}
 	return &sidecarApprovalCard{detail: detail}
 }

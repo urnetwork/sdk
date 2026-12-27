@@ -41,6 +41,13 @@ const ask = (kind, act, subject) => new Promise((resolve) => {
   say({ask: {id: lastAsk, kind, act, subject}});
 });
 
+// A page of another company's that the person goes to by a link of ours: the address that it sends them back to, "" where they left it.
+const browse = (address) => new Promise((resolve) => {
+  lastAsk += 1;
+  asks.set(lastAsk, (yes, back) => resolve(yes && back || ""));
+  say({ask: {id: lastAsk, kind: "browser", act: address}});
+});
+
 mkdirSync(join(config.directory, "profile"), {recursive: true});
 // Chromium has a socket in its folder for passing files, whose path the system takes only up to 108 bytes: a journey's name fills them
 const passing = mkdtempSync("/tmp/page-");
@@ -65,7 +72,9 @@ await context.route(pageOrigin + "/**", (route) => {
   return existsSync(path) && extname(path) === ".js" ? file(route, path) : route.fulfill({status: 404});
 });
 await context.route(keyOrigin + "/**", (route) => {
-  const path = join(parts.key_origin, new URL(route.request().url()).pathname.replace(/\/$/, "/index.html"));
+  // where a connected service sends the person back to, by nginx's rule (mmm/nginx/nginx.conf.j2)
+  const pathname = new URL(route.request().url()).pathname.replace(/^\/(v1\/cloud-return|cb\/[a-z][a-z0-9-]{0,63})$/, "/v1/cloud-return.html");
+  const path = join(parts.key_origin, pathname.replace(/\/$/, "/index.html"));
   if (extname(path) === ".wasm") return route.continue();
   return existsSync(path) ? file(route, path) : route.fulfill({status: 404});
 });
@@ -93,7 +102,12 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 }
 
 const page = await context.newPage();
-page.on("console", (message) => console.error("page:", message.text()));
+// its own last lines, which a message to support can take along
+const pageLines = ["the page opened"];
+page.on("console", (message) => {
+  console.error("page:", message.text());
+  pageLines.push(message.text());
+});
 page.on("pageerror", (error) => console.error("page:", error.message));
 // what the page asked for and didn't get, without what stands behind the ?
 context.on("requestfailed", (request) => console.error("page: no answer:", request.method(), request.url().split("?")[0], request.failure()?.errorText));
@@ -268,10 +282,42 @@ async function enter(credential) {
 
 const views = new Map();
 const screens = [];
+
+// areas/settings/Connections.jsx: the page of the service is a link, which the person opens in a tab of its own. It sends them back
+// to the key origin in that tab, which gives the answer to the page's Worker.
+const visited = new Set();
+const signingIn = new Set();
+async function signsIn(view) {
+  if (signingIn.has(view)) return;
+  signingIn.add(view);
+  try {
+    while (views.has(view)) {
+      const {sign_in_address: address, act_id: acts} = (await request("view_read", {view})).view.snapshot;
+      if (address && !visited.has(address)) {
+        visited.add(address);
+        const back = await browse(address);
+        if (back) {
+          const tab = await context.newPage();
+          await tab.goto(back);
+          await tab.getByText("You can close this page and go on in ur.io.").waitFor();
+          await tab.close();
+        }
+      } else if (!acts) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } catch (error) {
+    // an address of a sign-in has the sign-in in it
+    console.error("the way back from a service:", error.message.split("\n")[0].replace(/\?.*/, ""));
+  } finally {
+    signingIn.delete(view);
+  }
+}
 let away = null;
 const operations = {
-  answer: ({view, yes = false}) => {
-    asks.get(view)?.(yes);
+  answer: ({view, yes = false, args: [back] = []}) => {
+    asks.get(view)?.(yes, back);
     asks.delete(view);
     return true;
   },
@@ -326,6 +372,10 @@ const operations = {
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
     const {view} = await request("view_open", {controller, args: named(controllers[controller].params, given, name)});
     views.set(view.id, controller);
+    if (controller === "support") {
+      // areas/support: the page's own last lines, which the Worker masks
+      await request("view_act", {view: view.id, controller, action: "setPageLogs", args: {lines: pageLines.join("\n")}});
+    }
     // the Worker names a screen by a text of its own, the journeys by a number
     screens.push(view.id);
     return screens.length;
@@ -350,6 +400,7 @@ const operations = {
     const action = controllers[controller]?.actions[camel(name)];
     if (!action) throw new Error(`${controller} has no ${name} in the page`);
     const reply = await request("view_act", {view, controller, action: camel(name), args: named(action.params, args, name)});
+    if (controller === "connections") signsIn(view);
     return reply.value ?? null;
   },
   // team/useMembership.js: a sheet that asks, and the person's yes or no to what stands there
@@ -375,6 +426,24 @@ const operations = {
       await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
     });
     return link;
+  },
+  // the key origin's sheet for an auth key whose devices nobody is asked about: the person fills it in there, and copies the key
+  team_key: async ({args: [{name, role, uses, days}]}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin: keyOrigin});
+    let key = "";
+    await overPage("showSheet", {sheet: "team_key"}, async (dialog, ended) => {
+      await dialog.getByLabel("Role of its devices", {exact: true}).selectOption({label: role});
+      await dialog.getByLabel("Name", {exact: true}).fill(name);
+      await dialog.getByLabel("Devices it lets in", {exact: true}).fill(String(uses));
+      await dialog.getByLabel("Expires", {exact: true}).fill(String(days));
+      await pressIn(dialog.getByRole("button", {name: "Make the key", exact: true}), ended);
+      const made = dialog.locator("code");
+      await made.waitFor();
+      key = await made.textContent();
+      await pressIn(dialog.getByRole("button", {name: "Copy", exact: true}), ended);
+      await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
+    });
+    return key;
   },
   // bridge/PublishNames.jsx: the secret address of a public name, which the page never has and the person copies there
   name_link: async ({view, args: [key]}) => {
@@ -493,7 +562,6 @@ const operations = {
     }
     return true;
   },
-  beta: ({name}) => account.beta(name),
   // the site's shell, by the names that the other apps' has
   shell: async () => {
     await followShell();

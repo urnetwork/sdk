@@ -150,6 +150,8 @@ type SidecarDevice struct {
 	// because another removal of it came first. The second is told for 30 days.
 	KeepSaving bool `json:"keep_saving,omitempty"`
 	NotKept    bool `json:"not_kept,omitempty"`
+	// What let it in, nil where this device can't tell.
+	LetIn *SidecarDeviceLetIn `json:"let_in,omitempty"`
 }
 
 // This member's devices, this one first.
@@ -222,6 +224,8 @@ type SidecarRevokePlan struct {
 	// for none known.
 	KeepsFromN      int64 `json:"keeps_from_n,omitempty"`
 	KeepsFromMillis int64 `json:"keeps_from_millis,omitempty"`
+	// What it does to the device's app: a SidecarSignOutHint* value.
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 	// A refusal: one of the REVOKE_ codes, FAILED_PRECONDITION, UNAVAILABLE or INVALID_ARGUMENT; empty on a plan.
 	Code string `json:"code,omitempty"`
 	// REVOKE_PARKS_SELF: the entry that puts this device in P.

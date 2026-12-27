@@ -58,15 +58,6 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
     shellIs: (on, views) => page.evaluate(([on, views]) => {
       for (const view of views) window.accountViews?.get(view)?.act("setOn", {on});
     }, [on, [...views].filter(([, controller]) => controllers[controller].actions?.setOn).map(([view]) => view)]),
-    // Account > Beta, and the explainer behind Burner and Bot: beta/BetaCard.jsx
-    async beta(act) {
-      await host();
-      const call = {ask: "earlyAccessRequest", leave: "earlyAccessLeave"}[act];
-      if (!call) throw new Error("the card has no " + act);
-      const {error} = await page.evaluate((call) => window.accountHost[call]("sidecar"), call);
-      if (error) throw new Error(`${act}: ${error.code}`);
-      return true;
-    },
     // Account > Settings > Rate URnetwork: screens/Support.jsx, device/useViewControllers.js. The log goes as the page shows it
     async sendFeedback(form) {
       await host();
@@ -119,18 +110,9 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
           opened.act("setGuest", {guest: "no"});
         }
         if (controller === "computePlans") {
-          // areas/compute/usePlans.js: what a payment was left with is kept in the browser, for this person alone
+          // areas/compute/usePlans.js
           opened.act("setBuild", {distribution: "web", beta: false});
-          const person = JSON.parse(atob(window.accountJwt.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).network_id;
-          const kept = JSON.parse(localStorage.getItem("ur_compute_plans") ?? "null");
-          if (kept?.person === person) opened.act("restoreState", {text: kept.text});
           opened.act("setGuest", {guest: "no"});
-          window.accountKeepsPlans = (view, snapshot) => {
-            if (window.accountViews.get(view) !== opened) return;
-            const {ok, value: text} = opened.act("savedState");
-            if (ok && snapshot.keeps_payment) localStorage.setItem("ur_compute_plans", JSON.stringify({person, text}));
-            else if (ok) localStorage.removeItem("ur_compute_plans");
-          };
         }
         // areas/compute/Compute.jsx
         if (controller === "compute") opened.act("setBuild", {distribution: "web", beta: false});
@@ -143,11 +125,7 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
       if (!id) throw new Error("the site's sdk opens no " + controller);
       return id;
     },
-    read: (view) => page.evaluate((view) => {
-      const snapshot = window.accountViews.get(view).getSnapshot();
-      window.accountKeepsPlans?.(view, snapshot);
-      return snapshot;
-    }, view),
+    read: (view) => page.evaluate((view) => window.accountViews.get(view).getSnapshot(), view),
     async act(view, controller, action, args) {
       const {params} = controllers[controller].actions[action] ?? {};
       if (!params) throw new Error(`${controller} has no ${action} in ur.io's sdk`);

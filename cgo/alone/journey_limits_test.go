@@ -7,7 +7,6 @@ package alone
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -19,7 +18,9 @@ const communityDeviceCount = 4
 // up. Of five that are set up, the one that comes last says how many of how many are connected and what helps, and connects by
 // itself once another device is disconnected.
 func TestJourneyIsToldTheLimitOfDevices(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		computers := app.connectAllDevices()
@@ -47,7 +48,9 @@ func TestJourneyIsToldTheLimitOfDevices(t *testing.T) {
 // One computer holds the network's storage for the other devices. Another takes its place while it restarts, and it connects
 // all the same, as the fifth of four, or nobody would reach the storage. No other device does.
 func TestJourneyReachesTheStorageAtTheLimitOfDevices(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		holder := app.connectAllDevices()[0]
@@ -86,6 +89,7 @@ func (self *App) connectAllDevices() (computers []*App) {
 // Community has one public address, and in a network's first days no plan has more. One more is refused after the person's yes,
 // with the limit, how much of it is used and what helps, and it goes up once the first is stopped.
 func TestJourneyIsToldTheLimitOfPublicAddresses(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.SetUp()
@@ -124,33 +128,6 @@ type addressLimit struct {
 	offer string
 	// what ur says of it
 	says string
-}
-
-// The person asks for one more public name and says yes, and it ends at the limit.
-func (self *App) requireAddressLimit(computer *App, port int, name string, limit addressLimit) {
-	self.t.Helper()
-	if self.ur != nil {
-		shown, err := self.ur.enter(self.t.Context(), []typed{self.unlocking(true)}, "bridge", "public-tls", name+":127.0.0.1:"+strconv.Itoa(port), "--audience=public", "--expires=1h")
-		if err == nil || !strings.Contains(shown, "Public addresses in use: 1 of 1. "+limit.says) || strings.Contains(shown, "tls_endpoints") {
-			self.t.Fatalf("ur doesn't say the limit of public addresses (%v): %s", err, shown)
-		}
-		return
-	}
-	names := self.openNames(computer)
-	defer names.Close()
-	host := self.askForName(names, port, name, "public")
-	self.Approve("publish", host)
-	row := names.Await("the name to end", func(page Snapshot) bool {
-		row := page.Row("names", "host", host)
-		return row != nil && (row.Text("state_id") == "ended" || row.Text("state_id") == "open")
-	}).Row("names", "host", host)
-	if row.Text("state_id") != "ended" || row.Text("ended_id") != "limit" {
-		self.t.Fatalf("%s: one name more than the plan has is %s", self.Name, row)
-	}
-	self.requireLimit("the public addresses", row, "limit", Limit{fact: "limit_fact_addresses", help: limit.help, offer: limit.offer, used: 1, limit: 1})
-	if (row.Number("limit.until_millis") != 0) != (limit.offer == "") {
-		self.t.Errorf("%s says that the limit ends at %f", self.Name, row.Number("limit.until_millis"))
-	}
 }
 
 // The sdk's text for a limit (SidecarLimitText), which each app shows in the person's language.

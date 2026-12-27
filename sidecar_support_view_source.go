@@ -36,6 +36,10 @@ type sidecarSupportCoreSource struct {
 	stateLock sync.Mutex
 	// reads the pages and marks their replies: see page
 	reading *SidecarSupport
+	// the device whose process gives its own logs, nil for none
+	logDevice interface {
+		deviceLogText(maxByteCount int64) (string, error)
+	}
 }
 
 func newSidecarSupportCoreSource(owner *Sidecar) *sidecarSupportCoreSource {

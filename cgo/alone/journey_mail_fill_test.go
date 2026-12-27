@@ -35,8 +35,8 @@ type passkeyAnswer struct {
 
 // The person signs in on a site's form with the app as the system's password manager, and makes a passkey there (DESIGN-UI.md B8,
 // 15-MAIL.md §15.8, owner decision 917): the site gets its own login and no other site gets anything, whatever it calls itself.
-// The passkey signs in after a restart too. Only Android asks an app of ours for that: from the others the person copies the
-// login's password, behind the device's unlock.
+// The passkey signs in after a restart too. Android asks the app itself for that, and an iPhone, an iPad and a Mac its AutoFill
+// extension (journey_mail_autofill_test.go): from the others the person copies the login's password, behind the device's unlock.
 func TestJourneyFillsASitesForm(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
@@ -47,6 +47,10 @@ func TestJourneyFillsASitesForm(t *testing.T) {
 		app.MakeAddress("dana")
 		label, address := app.MakeCategory("shop.example")
 		password := app.NewLoginPassword(label)
+		if app.Name == "ios" || app.Name == "mac" {
+			app.fillsByItsExtension(address, password)
+			return
+		}
 		if app.Name != "android" {
 			if shown := app.SeePassword(label); shown != password {
 				t.Fatalf("%s gives its person no password to copy into shop.example's form", app.Name)

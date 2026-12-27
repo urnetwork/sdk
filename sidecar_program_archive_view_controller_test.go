@@ -79,6 +79,8 @@ type testArchiveSource struct {
 	isShare   bool
 	// the editor's provider waits for its disclosure
 	asks bool
+	// the program was imported from another tool
+	imported bool
 	// change what the core answers, by the call
 	change map[string]func(answer map[string]any)
 	errs   map[string]error
@@ -206,6 +208,12 @@ func (self *testArchiveSource) act(ctx context.Context, token string, path strin
 
 func (self *testArchiveSource) isDerivedWithLock() bool {
 	return slices.Contains(self.calls, "review "+testArchiveDerived)
+}
+
+func (self *testArchiveSource) isImport(ctx context.Context, programId string) (bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.imported, self.errs["kind"]
 }
 
 func (self *testArchiveSource) deviceNames(ctx context.Context) map[string]string {
@@ -663,6 +671,67 @@ func TestArchiveAShareForAnyAccountIsAChoiceOfItsOwn(t *testing.T) {
 
 // The history chosen for a smaller program goes out of it as well once it is for
 // any account.
+func TestArchiveTheSharerSaysWhatAnImportDoes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestArchiveSource(true)
+		source.imported = true
+		app := newTestArchiveApp(t, ownerCtx, source)
+		defer app.vc.Close()
+		app.vc.Start()
+		if opened := app.settle(); !opened.TakesDescription || opened.Contents == nil {
+			t.Fatalf("an import that is shared whole takes a description: %t", opened.TakesDescription)
+		}
+		app.vc.SetDescription("  Tidies the inbox  ")
+		if typed := app.settle(); typed.Contents != nil || !typed.Review.CanReview || typed.Description != "  Tidies the inbox  " {
+			t.Errorf("the review from before the words is given up: %s", sidecarTestJson(t, typed))
+		}
+		app.vc.Review()
+		app.settle()
+		said, _ := source.asked[len(source.asked)-1].text("description")
+		connect.AssertEqual(t, "Tidies the inbox", said)
+
+		// one that is too long is not asked with
+		app.vc.SetDescription(strings.Repeat("ä", sidecarProgramDescriptionCharCount+3))
+		if long := app.settle(); long.DescriptionOverCount != 3 || long.Review.CanReview {
+			t.Errorf("%d characters too many, and it can be reviewed: %t", long.DescriptionOverCount, long.Review.CanReview)
+		}
+		app.vc.SetDescription("Short")
+		app.vc.Review()
+		app.settle()
+
+		// history beside it takes none, and what was typed stays for when it is off again
+		app.vc.SetHistory(true)
+		if history := app.settle(); history.TakesDescription || history.Description != "Short" || source.asked[len(source.asked)-1].has("description") {
+			t.Errorf("with history: %s", sidecarTestJson(t, history))
+		}
+		app.vc.SetHistory(false)
+		if whole := app.settle(); !whole.TakesDescription || !source.asked[len(source.asked)-1].has("description") {
+			t.Errorf("without history again: %s", sidecarTestJson(t, whole))
+		}
+	})
+}
+
+func TestArchiveOnlyAnImportTakesTheSharersWords(t *testing.T) {
+	for name, change := range map[string]func(source *testArchiveSource){
+		"it has its own":        func(source *testArchiveSource) {},
+		"its kind isn't known":  func(source *testArchiveSource) { source.imported, source.errs["kind"] = false, errors.New("no") },
+		"a file is not a share": func(source *testArchiveSource) { source.imported, source.isShare = true, false },
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestArchiveSource(true)
+			change(source)
+			app := newTestArchiveApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			app.settle()
+			app.vc.SetDescription("Tidies the inbox")
+			if snapshot := app.settle(); snapshot.TakesDescription || snapshot.Description != "" || snapshot.Contents == nil {
+				t.Errorf("%s: %s", name, sidecarTestJson(t, snapshot))
+			}
+		})
+	}
+}
+
 func TestArchiveAnyAccountTakesTheChosenHistoryOut(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestArchiveSource(true)

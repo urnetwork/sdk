@@ -226,6 +226,9 @@ type SidecarDraft struct {
 	// known, and for a new message. It is no part of the message.
 	ReplySubject string `json:"reply_subject,omitempty"`
 
+	// From is a category's address: only an answer the person writes on the compose
+	// screen has it (sidecar.MailSendArgs.Category)
+	category bool
 	// the draft its files were attached to, and they (sidecar_mail_attach.go)
 	key   string
 	files []*sidecar.MailDraftFile
@@ -392,8 +395,6 @@ func sidecarMailCodeOf(err error) string {
 		return ""
 	case errors.Is(err, sidecar.ErrMailBlockFull):
 		return "MAIL_BLOCK_FULL"
-	case errors.Is(err, sidecar.ErrMailBlockFormat):
-		return "MAIL_BLOCK_FORMAT"
 	case errors.Is(err, sidecar.ErrMailBlockChoice), errors.Is(err, sidecar.ErrMailListRuleInvalid):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailTurnedOff):
@@ -408,8 +409,20 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeBusy
 	case errors.Is(err, sidecar.ErrMailConfigGroupChanged):
 		return sidecarMailCodeGroupChanged
-	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
+	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailDraftFilesTooLarge):
 		return sidecarMailCodeFiles
+	case errors.Is(err, sidecar.ErrMailForwardAddressRefused):
+		return SidecarMailErrorForwardAddress
+	case errors.Is(err, sidecar.ErrMailForwardCodeWrong):
+		return SidecarMailErrorForwardCode
+	case errors.Is(err, sidecar.ErrMailForwardNoCode):
+		return SidecarMailErrorForwardNoCode
+	case errors.Is(err, sidecar.ErrMailForwardBurnerRefused):
+		return SidecarMailErrorForwardSource
+	case errors.Is(err, sidecar.ErrMailForwardNotSent):
+		return SidecarMailErrorForwardNotSent
+	case errors.Is(err, sidecar.ErrMailForwardNone):
+		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailReceiverChoice):
 		return SidecarMailErrorReceiveHere
 	case errors.Is(err, sidecar.ErrSmtpTlsAllowanceFull):
@@ -488,12 +501,18 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrMailForwardAddressRefused, SidecarMailErrorForwardAddress},
+		{sidecar.ErrMailForwardCodeWrong, SidecarMailErrorForwardCode},
+		{sidecar.ErrMailForwardNoCode, SidecarMailErrorForwardNoCode},
+		{sidecar.ErrMailForwardBurnerRefused, SidecarMailErrorForwardSource},
+		{sidecar.ErrMailForwardNotSent, SidecarMailErrorForwardNotSent},
+		{sidecar.ErrMailForwardNone, sidecarMailCodeInvalid},
 		{sidecar.ErrMailReceiverChoice, SidecarMailErrorReceiveHere},
 		{sidecar.ErrSmtpTlsAllowanceFull, SidecarMailErrorAllowedFull},
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
-		{sidecar.ErrMailRemoteSendFiles, sidecarMailCodeFiles},
+		{sidecar.ErrMailDraftFilesTooLarge, sidecarMailCodeFiles},
 		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
@@ -516,7 +535,6 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigBurned, sidecarMailCodeTaken},
 		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
-		{sidecar.ErrMailBlockFormat, "MAIL_BLOCK_FORMAT"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailListRuleInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailListRuleChanged, sidecarMailCodeRuleChanged},

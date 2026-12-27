@@ -37,6 +37,7 @@ import (
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/filedoc"
 )
 
 // What a test adjusts in a local Sidecar. Production passes the zero value.
@@ -244,6 +245,8 @@ type Sidecar struct {
 	storage *SidecarStorage
 	// SetStorageFolders', nil for a host whose folders are paths
 	storageFolders SidecarStorageFolders
+	// ends the use of a phone's given folders, nil for none (sidecar_given_folders.go)
+	removeGivenFolders func()
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn
@@ -299,6 +302,7 @@ func newSidecarLocal(
 
 	coreSettings := sidecar.DefaultSidecarSettings()
 	coreSettings.Instance = settings.Instance
+	coreSettings.FileDocuments = filedoc.NewTools(nil)
 	hostClass, err := applySidecarHostClass(settings, coreSettings)
 	if err != nil {
 		return nil, err
@@ -435,6 +439,7 @@ func newSidecarLocal(
 	}
 	if api := networkSpace.GetApi(); api != nil {
 		self.timeZone = api.GetMailLocaleTimeZone
+		api.setClientRemovalSigner(self)
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
 	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
@@ -462,6 +467,10 @@ func newSidecarLocal(
 	// and a mail address need
 	if _, err := local.AddComponent(local.NewNetworkLabelRefreshComponent(nil)); err != nil {
 		return nil, fmt.Errorf("the network's label: %w", err)
+	}
+	// an Owner's or Admin's app takes a role from somebody who left the group that it follows, as ur daemon does
+	if _, err := local.AddComponent(local.NewDirectoryRolesComponent(nil)); err != nil {
+		return nil, fmt.Errorf("the roles that follow a group: %w", err)
 	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
 	// class runs the CT watch (sidecar_dns_watch.go; QD-1384); a foreground-only class leaves it to the network's daemons
@@ -844,6 +853,11 @@ func (self *Sidecar) Close() {
 		// and every open search ends, its pages with it
 		if search != nil {
 			search.close()
+		}
+		if self.networkSpace != nil {
+			if api := self.networkSpace.GetApi(); api != nil {
+				api.dropClientRemovalSigner(self)
+			}
 		}
 		// and the team's reader stops, no listener hearing it after, and the Api it held is dropped
 		if team != nil {

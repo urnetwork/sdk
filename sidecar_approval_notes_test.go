@@ -567,6 +567,17 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 			t.Errorf("a %s that %q stops isn't the same once its person is known", each.kind, each.stopBy)
 		}
 	}
+	// one that went ahead though it was stopped says what refusing it costs this device, beside the answer that removes the
+	// recovered one
+	for _, isRefused := range []bool{true, false} {
+		unseen := &SidecarApprovalItem{ApprovalId: newId([16]byte(sidecar.NewId())), Kind: SidecarApprovalKindRecoveryUnseen, SidecarId: newId([16]byte(waiting)),
+			RecoveryRefused: isRefused, Decisions: newSidecarDecisionList([]string{SidecarDecisionRevoke, SidecarDecisionDeny})}
+		detail := sidecarApprovalCardOf(unseen, nil).detail
+		notes := testApprovalNoteLines(detail.Meanings)
+		if said := len(notes) == 1 && strings.HasPrefix(notes[0], SidecarApprovalNoteDoesRecoverRefused+"|"); said != isRefused || !said && len(notes) != 0 {
+			t.Errorf("a recovery that this device refuses, %t: %q", isRefused, notes)
+		}
+	}
 	calendar := testApprovalRequest("change it")
 	calendar.Calendar = &SidecarCalendarApprovalCards{Events: NewSidecarCalendarApprovalCardList()}
 	calendar.Calendar.Events.Add(&SidecarCalendarApprovalCard{Title: "Dinner"})

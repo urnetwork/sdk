@@ -33,7 +33,7 @@ const (
 const (
 	SidecarTuningCanBeTuned = ""
 	// it runs in its own program, which the settings don't reach: a model of a
-	// harness, or of a Google AI plan
+	// harness
 	SidecarTuningWhyNotProgram = "program"
 	SidecarTuningWhyNotTools   = "tools"
 	// each call costs, and nobody knows how much. Of a person's own key they can

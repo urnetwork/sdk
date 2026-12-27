@@ -17,6 +17,12 @@ package sdk
 // the page waits, with Cancel and OpenSignInPageAgain, until the sign-in's ten
 // minutes are over.
 //
+// On ur.io no program may open a tab: SignInAddress is a link that the person opens.
+// The service sends that tab back to the key origin, whose sheet then asks for their
+// yes with the passkey, naming the account (sidecar's oauth_page_sign_in.go). A
+// service that ur.io has no client of is signed in to in an app or by ur
+// (SignInElsewhere), and is not among Services.
+//
 // Disconnect shows first what goes with the connection, and ends what was shown.
 // No token is ever in a snapshot.
 //
@@ -152,6 +158,9 @@ type SidecarConnectionRow struct {
 	ConnectedAtMillis int64 `json:"connected_at_millis"`
 	// the last time the service renewed it
 	RefreshedAtMillis int64 `json:"refreshed_at_millis"`
+	// on ur.io: the service is only signed in to in an app or by ur, so no feature is
+	// added here and Reconnect does nothing
+	SignInElsewhere bool `json:"sign_in_elsewhere"`
 }
 
 type SidecarConnectionRowList struct {
@@ -189,6 +198,9 @@ type SidecarConnectService struct {
 	Summary string `json:"summary"`
 	// the disclosure that says it whole
 	DisclosureId string `json:"disclosure_id"`
+
+	// it is known for its connections' names alone: no sign-in to it begins here
+	elsewhere bool
 }
 
 type SidecarConnectServiceList struct {
@@ -238,6 +250,9 @@ type SidecarConnectionsSnapshot struct {
 	ActKey string `json:"act_key"`
 	// a SidecarSignInPage* value
 	SignInPageId string `json:"sign_in_page_id"`
+	// on ur.io the service's page, for a link that the person opens in a tab of its own,
+	// "" while none waits and in every app
+	SignInAddress string `json:"sign_in_address"`
 	// the disclosure to show before the sign-in goes on, "" for none
 	DisclosureId string `json:"disclosure_id"`
 	// nil while none is being ended
@@ -282,6 +297,9 @@ type sidecarSignInAsk struct {
 	// hears of a page that the app's browser was given, or refused, and that open
 	// gives it again: the same sign-in's, never another. On any goroutine
 	paged func(open func() bool, opened bool)
+	// hears of a page that only the person's own press may open, on ur.io. On any
+	// goroutine
+	linked func(address string)
 }
 
 // Whether running it ends the sign-ins there were, at the service.
@@ -375,11 +393,14 @@ type sidecarConnectionsViewState struct {
 	// the service being connected, "" for none, and the features chosen
 	serviceId        string
 	chosenFeatureIds []string
+	// ChooseAsked chose them before the services were read
+	isAsked bool
 
-	actId        string
-	actKey       string
-	signInPageId string
-	disclosureId string
+	actId         string
+	actKey        string
+	signInPageId  string
+	signInAddress string
+	disclosureId  string
 
 	endingKey     string
 	endingLabel   string
@@ -494,6 +515,7 @@ func newSidecarConnectionsViewController(
 		read:   source.services,
 		set: func(state *sidecarConnectionsViewState, answer []*SidecarConnectService) bool {
 			state.services = answer
+			state.fitAsked()
 			self.do(self.showRows)
 			return len(answer) == 0
 		},
@@ -571,6 +593,7 @@ func (self *SidecarConnectionsViewController) showRows() {
 				words[feature.Id] = feature.Words
 			}
 		}
+		row.SignInElsewhere = service != nil && service.elsewhere
 		row.Features = NewSidecarConnectionFeatureList()
 		on := false
 		for _, feature := range connection.features {
@@ -583,7 +606,7 @@ func (self *SidecarConnectionsViewController) showRows() {
 		if row.StateId == SidecarConnectionActive && !on && len(connection.features) != 0 {
 			row.StateId = SidecarConnectionElsewhere
 		}
-		if service != nil && row.StateId == SidecarConnectionActive {
+		if service != nil && !service.elsewhere && row.StateId == SidecarConnectionActive {
 			for _, feature := range service.Features.getAll() {
 				if _, missing := words[feature.Id]; missing {
 					row.Features.Add(&SidecarConnectionFeature{Id: feature.Id, Words: feature.Words, CanAdd: true})
@@ -613,7 +636,7 @@ func (self *SidecarConnectionsViewController) SetAppLinkHeld(held bool) {
 // Opens a service to connect it, with nothing chosen.
 func (self *SidecarConnectionsViewController) ChooseService(serviceId string) {
 	self.do(func() {
-		if sidecarConnectServiceOf(self.current().services, serviceId) == nil {
+		if service := sidecarConnectServiceOf(self.current().services, serviceId); service == nil || service.elsewhere {
 			return
 		}
 		self.change(func(state *sidecarConnectionsViewState) {
@@ -684,7 +707,7 @@ func (self *SidecarConnectionsViewController) AddFeature(key string, featureId s
 // Makes a connection of another device work on this one, by a sign-in.
 func (self *SidecarConnectionsViewController) UseHere(key string) {
 	self.do(func() {
-		if row := self.rowOf(key); row != nil && row.StateId == SidecarConnectionElsewhere {
+		if row := self.rowOf(key); row != nil && row.StateId == SidecarConnectionElsewhere && !row.SignInElsewhere {
 			self.begin(&sidecarSignInAsk{actId: SidecarConnectionActUseHere, key: key, name: row.Label})
 		}
 	})
@@ -693,7 +716,7 @@ func (self *SidecarConnectionsViewController) UseHere(key string) {
 // Signs in again to a connection the service ended.
 func (self *SidecarConnectionsViewController) Reconnect(key string) {
 	self.do(func() {
-		if row := self.rowOf(key); row != nil && row.StateId == SidecarConnectionRejected {
+		if row := self.rowOf(key); row != nil && row.StateId == SidecarConnectionRejected && !row.SignInElsewhere {
 			self.begin(&sidecarSignInAsk{actId: SidecarConnectionActReconnect, key: key, name: row.Label})
 		}
 	})
@@ -810,6 +833,13 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 			self.change(func(state *sidecarConnectionsViewState) { state.signInPageId = sidecarSignInPageOf(opened) })
 		})
 	}
+	ask.linked = func(address string) {
+		self.do(func() {
+			if self.signIn == ask && self.cancelSignIn != nil {
+				self.change(func(state *sidecarConnectionsViewState) { state.signInAddress = address })
+			}
+		})
+	}
 	self.signIn = ask
 	// goes on after the page closes: the connection it makes is the core's to keep, and the next page lists it
 	left, cancel := context.WithCancel(context.Background())
@@ -844,7 +874,7 @@ func (self *SidecarConnectionsViewController) begin(ask *sidecarSignInAsk) {
 // Shows how a sign-in ended. One that the person left says nothing, unless what
 // they had has ended by then.
 func (self *sidecarConnectionsViewState) signInEnded(ask *sidecarSignInAsk, ended *sidecarConnectionEnd, err error) {
-	self.actId, self.actKey, self.signInPageId = "", "", SidecarSignInPageNone
+	self.actId, self.actKey, self.signInPageId, self.signInAddress = "", "", SidecarSignInPageNone, ""
 	self.noticeName = ask.name
 	switch {
 	case err != nil:
@@ -980,6 +1010,7 @@ func (self *SidecarConnectionsViewController) GetSnapshotSince(version int64) *S
 		ActId:         state.actId,
 		ActKey:        state.actKey,
 		SignInPageId:  state.signInPageId,
+		SignInAddress: state.signInAddress,
 		DisclosureId:  state.disclosureId,
 		NoticeId:      state.noticeId,
 		NoticeName:    state.noticeName,
@@ -990,7 +1021,11 @@ func (self *SidecarConnectionsViewController) GetSnapshotSince(version int64) *S
 		Replaces:      sidecarConnectionReplaceListOf(state.replaces),
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
-	snapshot.Services.addAll(state.services...)
+	for _, service := range state.services {
+		if !service.elsewhere {
+			snapshot.Services.Add(service)
+		}
+	}
 	if service := sidecarConnectServiceOf(state.services, state.serviceId); service != nil {
 		open := *service
 		open.Features = NewSidecarConnectionFeatureList()

@@ -8,19 +8,10 @@ package alone
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 )
-
-// Pay as you go as our site answers it to the person signed in there.
-func (self *App) paygoAtSite() (meter Snapshot) {
-	self.t.Helper()
-	self.siteCall(http.MethodGet, "/compute/paygo", self.siteSignIn(), nil, &meter)
-	return meter
-}
 
 // The person sets it on our site. page is the card company's, where it comes on.
 func (self *App) setPaygoAtSite(change map[string]any) (page string) {
@@ -53,18 +44,6 @@ type paygoLimits struct{ below, billAt, cap string }
 func (self paygoLimits) change() map[string]any {
 	nanoUsd := func(dollars string) json.Number { return json.Number(dollars + "000000000") }
 	return map[string]any{"on": true, "threshold_nano_usd": nanoUsd(self.below), "bill_at_nano_usd": nanoUsd(self.billAt), "cap_nano_usd": nanoUsd(self.cap)}
-}
-
-// Our server looks at the network's balance, as it does every minute, and adds credit where the person lets it. Whether it did.
-func (self *App) lookAtBalance() (added bool) {
-	self.t.Helper()
-	return self.world.ask(self.t, "/paygo/look", url.Values{"network_id": {self.NetworkId}}) == "charged"
-}
-
-// The card company bills what was added, once it comes to the amount that the person set.
-func (self *App) billPaygo() {
-	self.t.Helper()
-	self.world.ask(self.t, "/paygo/bill", url.Values{})
 }
 
 func (self *App) requireBalance(nanoUsd int64) {
@@ -257,12 +236,13 @@ func (self *App) walkPaygoInStore(limits paygoLimits) {
 }
 
 func TestJourneyTurnsPayAsYouGoOnAndOff(t *testing.T) {
+	// Alone on its server: it counts the pages that the card company was asked for by anybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
 		app.AwaitOnline()
-		if app.Name == "ios" {
+		if app.sellsInStore() {
 			app.walkPaygoInStore(paygoLimits{below: "5", billAt: "10", cap: "20"})
 			app.requireBalance(0)
 			app.requireCharged(0, 0)
@@ -322,7 +302,7 @@ func TestJourneyTurnsPayAsYouGoOnAndOff(t *testing.T) {
 
 		// the same app as its store has it
 		if app.Name == "android" || app.Name == "mac" {
-			app.AsBetaBuild()
+			app.AsTestBuild()
 			app.AwaitOnline()
 			app.walkPaygoInStore(paygoLimits{below: "5", billAt: "10", cap: "25"})
 			app.requireBalance(0)
@@ -360,6 +340,7 @@ func (self *App) requireOnlyStoreSells() {
 // person's own sign-in to the account buys there. Windows' and Linux's app and ur keep none after a restart: they ask for it
 // first and say why, and without it nothing is bought. The others still have it, and an App Store's plan needs none.
 func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
+	// Alone on its server: it counts the pages that the card company was asked for by anybody.
 	const why = "the server can't tell whose device this is. Sign in to buy: only you can, never an agent."
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
@@ -393,7 +374,7 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 			return
 		}
 
-		if app.Name == "ios" {
+		if app.sellsInStore() {
 			app.requireOnlyStoreSells()
 			sheet := app.OpenPlans()
 			defer sheet.Close()
@@ -427,7 +408,7 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 
 		// the same app as its store has it
 		if app.Name == "android" || app.Name == "mac" {
-			app.AsBetaBuild()
+			app.AsTestBuild()
 			app.AwaitOnline()
 			app.requireOnlyStoreSells()
 			app.requireCharged(1, 1000)

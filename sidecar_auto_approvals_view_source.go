@@ -100,7 +100,7 @@ func (self *sidecarAutoApprovalsCoreSource) settings(ctx context.Context) (sidec
 	approvals := self.owner.AutoApprovals()
 	approvals.saveLock.RLock()
 	defer approvals.saveLock.RUnlock()
-	settings := sidecarAutoApprovalSettings{todayCount: -1}
+	settings := sidecarAutoApprovalSettings{todayCount: -1, todayAskedCount: -1}
 	if proposal, err := self.review(SidecarAutoApprovalAuto); err == nil {
 		settings.modeId, settings.keptId = proposal.priorId, proposal.keptId
 		settings.autoOffered = true
@@ -118,6 +118,9 @@ func (self *sidecarAutoApprovalsCoreSource) settings(ctx context.Context) (sidec
 		settings.networkRefuses = overview.NetworkAllows != nil && !*overview.NetworkAllows
 		if overview.TodayCount != nil {
 			settings.todayCount = int64(*overview.TodayCount)
+		}
+		if overview.TodayAskedCount != nil {
+			settings.todayAskedCount = int64(*overview.TodayAskedCount)
 		}
 	}
 	return settings, nil
@@ -158,4 +161,22 @@ func sidecarAutoApprovalRowsOf(historyJson string, names map[sidecar.Id]string) 
 		return nil, false, err
 	}
 	return sidecarAutoApprovalRows(history, names), history.Complete, nil
+}
+
+// See sidecarAutoApprovalsViewSource.
+func (self *sidecarAutoApprovalsCoreSource) check(ctx context.Context) (sidecarSafetyCheck, error) {
+	return self.owner.AutoApprovals().check(ctx, sidecarControlMethodApprovalsCheck)
+}
+
+// See sidecarAutoApprovalsViewSource.
+func (self *sidecarAutoApprovalsCoreSource) changeCheck(ctx context.Context, get bool) (sidecarSafetyCheck, error) {
+	if get {
+		return self.owner.AutoApprovals().check(ctx, sidecarControlMethodApprovalsCheckGet)
+	}
+	return self.owner.AutoApprovals().check(ctx, sidecarControlMethodApprovalsCheckCancel)
+}
+
+// See sidecarAutoApprovalsViewSource.
+func (self *sidecarAutoApprovalsCoreSource) mark(ctx context.Context, approvalId string) error {
+	return self.owner.AutoApprovals().mark(ctx, approvalId)
 }

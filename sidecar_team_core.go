@@ -34,6 +34,7 @@ import (
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol"
 )
 
 // The bound form of inbox.
@@ -156,12 +157,43 @@ func (self *sidecarTeamLocalCore) planMemberRevoke(ctx context.Context, memberId
 }
 
 // See sidecarTeamCore: confirmed, since the bound call is the person's act in the app's UI (D-CORE-13), with the app's
-// presence signer where the log covers the act. Signed and kept with its post going again is no failure.
-func (self *sidecarTeamLocalCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
-	revocation, err := self.local.SignMemberRevokeWith(ctx, &sidecar.MemberRemoveArgs{
+// presence signer where the log covers the act, which it asks once for both statements.
+func (self *sidecarTeamLocalCore) holdMemberRemoval(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error) {
+	held, err := self.local.HoldMemberRemoval(ctx, &sidecar.MemberRemoveArgs{
 		MemberId: memberId, PlanId: planId, Origin: sidecar.SidecarActConfirmed,
 		Check: sidecarActCheckOf(self.presenceSigner, SidecarPresenceActRemoveMember, ""), LoseInboxes: loseInboxes,
 	})
+	if err != nil {
+		return nil, err
+	}
+	removal := &sidecarTeamHeldRemoval{statement: held.Statement}
+	if held.Files() {
+		removal.file = func(ctx context.Context) (*sidecarTeamRevocation, error) {
+			return self.revocation(held.File(ctx))
+		}
+	}
+	return removal, nil
+}
+
+// The acts of signMemberAct, as the core names them, and what the app's presence signer says of each.
+var sidecarTeamMemberActs = map[string]struct {
+	kind       protocol.MemberActKind
+	presenceId string
+}{
+	sidecarTeamActSuspend:       {protocol.MemberActKind_MEMBER_ACT_KIND_SUSPEND, SidecarPresenceActSuspendMember},
+	sidecarTeamActRestore:       {protocol.MemberActKind_MEMBER_ACT_KIND_RESTORE, SidecarPresenceActRestoreMember},
+	sidecarTeamActRemoveClients: {protocol.MemberActKind_MEMBER_ACT_KIND_REMOVE_CLIENTS, SidecarPresenceActRemoveClients},
+}
+
+// See sidecarTeamCore: confirmed, as holdMemberRemoval is.
+func (self *sidecarTeamLocalCore) signMemberAct(ctx context.Context, act string, memberId sidecar.Id, clientIds []sidecar.Id) ([]byte, error) {
+	signed := sidecarTeamMemberActs[act]
+	subject := &sidecar.MemberActSubject{Kind: signed.kind, MemberId: memberId, ClientIds: clientIds}
+	return self.local.SignMemberAct(ctx, subject, sidecar.SidecarActConfirmed, sidecarActCheckOf(self.presenceSigner, signed.presenceId, ""))
+}
+
+// What filing a MemberRevoke did. Signed and kept with its post going again is no failure.
+func (self *sidecarTeamLocalCore) revocation(revocation *sidecar.MemberRevocation, err error) (*sidecarTeamRevocation, error) {
 	if revocation == nil || err != nil && !errors.Is(err, sidecar.ErrSidecarActPending) {
 		if err == nil {
 			err = sidecar.ErrSidecarActState
@@ -227,6 +259,9 @@ const (
 	sidecarControlMethodAdminMemberPlan = "admin.members.plan"
 	sidecarControlMethodAdminMemberAct  = "admin.members.act"
 	sidecarControlMethodAdminMemberOwed = "admin.members.owed"
+	// what the server asks for: of a removal beside the log's own statement, and of the other acts
+	sidecarControlMethodAdminMemberHold      = "admin.members.hold"
+	sidecarControlMethodAdminMemberStatement = "admin.members.statement"
 	// ur admin delegations revoke's (sidecar/cli/cmd_admin_delegations.go)
 	sidecarControlMethodAdminDelegationRevoke = "admin.delegations.revoke"
 	// the auth keys' names (sidecar/daemon_auth_key_names.go); TestSidecarTeamNamesAuthKeysOverADaemon holds them to it
@@ -244,8 +279,9 @@ type sidecarControlMemberRemovalsOwed struct {
 // admin.auth_keys.names' reply, as DaemonAuthKeyNamesReply names it.
 type sidecarControlAuthKeyNamesReply struct {
 	Names []*struct {
-		AuthKeyId *Id    `json:"auth_key_id"`
-		Name      string `json:"name"`
+		AuthKeyId    *Id    `json:"auth_key_id"`
+		Name         string `json:"name"`
+		DelegationId string `json:"delegation_id"`
 	} `json:"names"`
 }
 
@@ -253,6 +289,8 @@ type sidecarControlAuthKeyNamesReply struct {
 type sidecarControlAuthKeyNameParams struct {
 	AuthKeyId *Id    `json:"auth_key_id"`
 	Name      string `json:"name,omitempty"`
+	// a pre-approved key's Delegation, in hex
+	DelegationId string `json:"delegation_id,omitempty"`
 	// followedNetwork's
 	Network string `json:"network,omitempty"`
 }
@@ -272,8 +310,29 @@ type sidecarControlMemberRevokeParams struct {
 	PlanId string `json:"plan_id,omitempty"`
 	// The act's alone.
 	LoseInboxes bool `json:"lose_inboxes,omitempty"`
+	// The act's alone: what admin.members.hold answered, which the act files.
+	HoldId string `json:"hold_id,omitempty"`
 	// followedNetwork's
 	Network string `json:"network,omitempty"`
+}
+
+// admin.members.hold's reply, as urMemberHoldReply names it.
+type sidecarControlMemberHoldReply struct {
+	HoldId    string `json:"hold_id"`
+	Statement []byte `json:"statement"`
+}
+
+// admin.members.statement's params and reply, as urMemberStatementParams and urMemberStatementReply name them.
+type sidecarControlMemberStatementParams struct {
+	// followedNetwork's
+	Network   string `json:"network,omitempty"`
+	Act       string `json:"act"`
+	MemberId  *Id    `json:"member_id,omitempty"`
+	ClientIds []*Id  `json:"client_ids,omitempty"`
+}
+
+type sidecarControlMemberStatementReply struct {
+	Statement []byte `json:"statement"`
 }
 
 // admin.members.plan's reply, as urMemberRevokePlanReply names it.
@@ -292,8 +351,12 @@ type sidecarControlMemberRevokePlanReply struct {
 }
 
 // See sidecarTeamCore: the names of the head this device last verified.
-func (self *sidecarTeamLocalCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
-	names, _ := self.local.AuthKeyNames()
+func (self *sidecarTeamLocalCore) authKeyNames(ctx context.Context) map[sidecar.Id]sidecarTeamKeyNamed {
+	named, _ := self.local.AuthKeysNamed()
+	names := map[sidecar.Id]sidecarTeamKeyNamed{}
+	for authKeyId, key := range named {
+		names[authKeyId] = sidecarTeamKeyNamed{name: key.Name, delegationId: key.DelegationId}
+	}
 	return names
 }
 
@@ -303,16 +366,16 @@ func (self *sidecarTeamLocalCore) authKeyNameRefusal(ctx context.Context) error 
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamLocalCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
-	return self.local.SetAuthKeyName(ctx, authKeyId, name, sidecar.SidecarActConfirmed)
+func (self *sidecarTeamLocalCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, delegationId []byte, name string) error {
+	return self.local.SetPreApprovedAuthKeyName(ctx, authKeyId, delegationId, name, sidecar.SidecarActConfirmed)
 }
 
 // See sidecarTeamCore: at the newest state this device verified.
-func (self *sidecarTeamLocalCore) preApprovalRefusal(tagIds []sidecar.Id) error {
+func (self *sidecarTeamLocalCore) preApprovalRefusal(ctx context.Context, tagIds []sidecar.Id) error {
 	return self.local.PreApprovalRefusal(tagIds)
 }
 
-// See sidecarTeamCore: confirmed, as signMemberRevoke is, with the app's presence signer where the log covers the act.
+// See sidecarTeamCore: confirmed, as holdMemberRemoval is, with the app's presence signer where the log covers the act.
 func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
 	authKey, err := self.local.PreApproveAuthKey(ctx, args, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
 	if err != nil {
@@ -327,14 +390,12 @@ func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *s
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamLocalCore) preApprovals() []*sidecar.DelegationState {
+func (self *sidecarTeamLocalCore) preApprovals(ctx context.Context) []*sidecar.DelegationState {
 	states, err := self.local.DelegationStates()
 	if err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(states, func(state *sidecar.DelegationState) bool {
-		return len(state.ForwardSidecarId) != 0 || state.EndedAt != 0 || state.AdmissionsLeft == 0
-	})
+	return sidecarTeamLettingIn(states)
 }
 
 // See sidecarTeamCore: confirmed, as preApproveAuthKey is.
@@ -469,16 +530,45 @@ func (self *sidecarTeamRemoteCore) planMemberRevoke(ctx context.Context, memberI
 	return plan, nil
 }
 
-// See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI, on a session of
-// its own: the daemon's own prompt may ask them for a presence check, and the shared session answers the app's other calls
-// meanwhile.
-func (self *sidecarTeamRemoteCore) signMemberRevoke(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
-	reply := &sidecarControlMemberRevokeActReply{}
+// See sidecarTeamCore: the Confirm methods, sent confirmed, the person having confirmed it in the app's UI, each on a
+// session of its own: the daemon's own prompt may ask them for a presence check, and the shared session answers the app's
+// other calls meanwhile. The daemon keeps the MemberRevoke, and signs it anew, asking again, where it no longer has it.
+func (self *sidecarTeamRemoteCore) holdMemberRemoval(ctx context.Context, memberId sidecar.Id, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error) {
 	params := &sidecarControlMemberRevokeParams{MemberId: newId([16]byte(memberId)), PlanId: planId, LoseInboxes: loseInboxes, Network: self.followedNetwork()}
+	hold := &sidecarControlMemberHoldReply{}
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberHold, params, true, hold); err != nil {
+		return nil, sidecarTeamRemoteMemberErr(err)
+	}
+	filed := *params
+	filed.HoldId = hold.HoldId
+	return &sidecarTeamHeldRemoval{statement: hold.Statement, file: func(ctx context.Context) (*sidecarTeamRevocation, error) {
+		return self.fileMemberRemoval(ctx, &filed)
+	}}, nil
+}
+
+// Files the MemberRevoke of params, by what the daemon holds for its HoldId.
+func (self *sidecarTeamRemoteCore) fileMemberRemoval(ctx context.Context, params *sidecarControlMemberRevokeParams) (*sidecarTeamRevocation, error) {
+	reply := &sidecarControlMemberRevokeActReply{}
 	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberAct, params, true, reply); err != nil {
 		return nil, sidecarTeamRemoteMemberErr(err)
 	}
 	return self.waits(ctx, &sidecarTeamRevocation{EntryVersion: reply.EntryVersion, ProposalId: reply.ProposalId, Pending: reply.Pending}), nil
+}
+
+// See sidecarTeamCore: a Confirm method, as holdMemberRemoval's are.
+func (self *sidecarTeamRemoteCore) signMemberAct(ctx context.Context, act string, memberId sidecar.Id, clientIds []sidecar.Id) ([]byte, error) {
+	params := &sidecarControlMemberStatementParams{Network: self.followedNetwork(), Act: act}
+	if memberId != (sidecar.Id{}) {
+		params.MemberId = newId([16]byte(memberId))
+	}
+	for _, clientId := range clientIds {
+		params.ClientIds = append(params.ClientIds, newId([16]byte(clientId)))
+	}
+	reply := &sidecarControlMemberStatementReply{}
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodAdminMemberStatement, params, true, reply); err != nil {
+		return nil, err
+	}
+	return reply.Statement, nil
 }
 
 // See sidecarTeamLocalCore: the same from the daemon's approvals.
@@ -510,7 +600,7 @@ func sidecarTeamRemoteMemberErr(err error) error {
 }
 
 // See sidecarTeamCore: the names of the head the daemon's device last verified.
-func (self *sidecarTeamRemoteCore) authKeyNames(ctx context.Context) map[sidecar.Id]string {
+func (self *sidecarTeamRemoteCore) authKeyNames(ctx context.Context) map[sidecar.Id]sidecarTeamKeyNamed {
 	names, _ := self.readAuthKeyNames(ctx)
 	return names
 }
@@ -522,7 +612,7 @@ func (self *sidecarTeamRemoteCore) authKeyNameRefusal(ctx context.Context) error
 }
 
 // The daemon's list of the names: errSidecarTeamAuthKeyNames from one that has none.
-func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[sidecar.Id]string, error) {
+func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[sidecar.Id]sidecarTeamKeyNamed, error) {
 	reply := &sidecarControlAuthKeyNamesReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodAdminAuthKeyNames, self.networkParams(), false, reply); err != nil {
 		var refusal *sidecarControlError
@@ -531,34 +621,20 @@ func (self *sidecarTeamRemoteCore) readAuthKeyNames(ctx context.Context) (map[si
 		}
 		return nil, err
 	}
-	names := map[sidecar.Id]string{}
+	names := map[sidecar.Id]sidecarTeamKeyNamed{}
 	for _, named := range reply.Names {
 		if named != nil && named.AuthKeyId != nil {
-			names[sidecar.Id(named.AuthKeyId.id)] = named.Name
+			delegationId, _ := hex.DecodeString(named.DelegationId)
+			names[sidecar.Id(named.AuthKeyId.id)] = sidecarTeamKeyNamed{name: named.Name, delegationId: delegationId}
 		}
 	}
 	return names, nil
 }
 
 // See sidecarTeamCore: the Confirm method, sent confirmed, the person having confirmed it in the app's UI.
-func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, name string) error {
-	params := &sidecarControlAuthKeyNameParams{AuthKeyId: newId([16]byte(authKeyId)), Name: name, Network: self.followedNetwork()}
+func (self *sidecarTeamRemoteCore) nameAuthKey(ctx context.Context, authKeyId sidecar.Id, delegationId []byte, name string) error {
+	params := &sidecarControlAuthKeyNameParams{AuthKeyId: newId([16]byte(authKeyId)), Name: name, DelegationId: hex.EncodeToString(delegationId), Network: self.followedNetwork()}
 	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodAdminAuthKeyName, params, nil)
-}
-
-// See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) preApprovalRefusal(tagIds []sidecar.Id) error {
-	return errSidecarTeamPreApproval
-}
-
-// See sidecarTeamCore.
-func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
-	return "", nil, errSidecarTeamPreApproval
-}
-
-// See sidecarTeamCore: ur daemon answers no verified config here.
-func (self *sidecarTeamRemoteCore) preApprovals() []*sidecar.DelegationState {
-	return nil
 }
 
 // See sidecarTeamCore: the Confirm method of ur admin delegations revoke, sent confirmed, as signMemberRevoke's is.
@@ -583,6 +659,11 @@ func (self *Sidecar) Team() *SidecarTeam {
 		return self.team
 	})
 	return team
+}
+
+// See apiClientRemovalSigner.
+func (self *Sidecar) signClientRemoval(ctx context.Context, clientIds []*Id) ([]byte, error) {
+	return self.Team().signClientRemoval(ctx, clientIds)
 }
 
 // Reads a team again at each of events that means it changed; nil for no events.

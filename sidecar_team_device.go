@@ -31,10 +31,13 @@ type sidecarTeamCore interface {
 	signedMembers() (sidecarTeamSignedMembers, bool)
 	// The MemberRevoke's plan at the newest verified state.
 	planMemberRevoke(ctx context.Context, memberId sidecarTeamId) (*sidecarTeamRevokePlan, error)
-	// Signs and posts the MemberRevoke of memberId, the person having confirmed in the app's UI the plan of planId, its
-	// PlanId, and with loseInboxes the loss of the keys its plan holds the removal for. Nothing is signed where the
-	// removal does something else by now.
-	signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamRevocation, error)
+	// Signs the removal of memberId, for the server and for the log, and sends nothing: the person confirmed in the app's
+	// UI the plan of planId, its PlanId, and with loseInboxes the loss of the keys its plan holds the removal for. Nothing
+	// is signed where the removal does something else by now.
+	holdMemberRemoval(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error)
+	// Signs what the server asks for before it does act, a sidecarTeamAct* value, about memberId or about clientIds, the
+	// person having confirmed it in the app's UI.
+	signMemberAct(ctx context.Context, act string, memberId sidecarTeamId, clientIds []sidecarTeamId) ([]byte, error)
 	// Since when the network's K_sock has been overdue to change (DESIGN 9.4's socket_key_overdue), unix milliseconds;
 	// 0 while it is not, or where that can't be read.
 	socketKeyOverdueSinceMs(ctx context.Context) int64
@@ -46,25 +49,32 @@ type sidecarTeamCore interface {
 	sidecarTeamSigningCore
 }
 
+// An auth key as the network's encrypted config names it.
+type sidecarTeamKeyNamed struct {
+	name string
+	// the Delegation that lets a pre-approved key's devices in, nil for any other key
+	delegationId []byte
+}
+
 // The member device's side of the team's auth keys, part of sidecarTeamCore.
 type sidecarTeamKeyCore interface {
 	// The auth keys the network's encrypted config names, none where it could not be read.
-	authKeyNames(ctx context.Context) map[sidecarTeamId]string
+	authKeyNames(ctx context.Context) map[sidecarTeamId]sidecarTeamKeyNamed
 	// Why nameAuthKey could not file a name, nil where it could, asked before the key it is for is made.
 	// errSidecarTeamAuthKeyNames where this backend files none.
 	authKeyNameRefusal(ctx context.Context) error
 	// Names authKeyId in the encrypted config, or removes its name for an empty one, the person having confirmed it in
-	// the app's UI.
-	nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, name string) error
+	// the app's UI. delegationId is a pre-approved key's, by which the devices it lets in show the name, nil for any other.
+	nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, delegationId []byte, name string) error
 	// Why this device could not pre-approve a key of tagIds, nil where it could, asked before the key is made.
 	// errSidecarTeamPreApproval where this backend signs none.
-	preApprovalRefusal(tagIds []sidecarTeamId) error
+	preApprovalRefusal(ctx context.Context, tagIds []sidecarTeamId) error
 	// Signs the Delegation of a key the server made, the person having confirmed it in the app's UI, and answers the key
 	// with its client-only bundle, a secret for the person alone, and the Delegation's id.
 	preApproveAuthKey(ctx context.Context, args *sidecarTeamPreApprovalArgs) (string, []byte, error)
 	// The Delegations that may still admit a device by a copy of their key's bundle, at the newest verified state; none
 	// where this backend reads no verified config.
-	preApprovals() []*sidecarTeamDelegation
+	preApprovals(ctx context.Context) []*sidecarTeamDelegation
 	// Ends a Delegation's admissions (§7.9's DelegationRevoke), the person having confirmed it in the app's UI. True where
 	// it was signed and kept, its post going again.
 	endPreApproval(ctx context.Context, delegationId []byte) (bool, error)
@@ -144,6 +154,22 @@ func sidecarTeamInboxesHeldBy(inboxes []*sidecarTeamRevokeInbox) string {
 	return strings.Join(notices, "; ")
 }
 
+// The acts of signMemberAct, as ur admin's admin.members.statement names them.
+const (
+	sidecarTeamActSuspend       = "suspend"
+	sidecarTeamActRestore       = "restore"
+	sidecarTeamActRemoveClients = "remove_clients"
+)
+
+// A member's removal as this device signed it, which nobody else has seen. Dropping it leaves nothing behind.
+type sidecarTeamHeldRemoval struct {
+	// What the server denies the member by, once and within minutes.
+	statement []byte
+	// Posts and keeps the MemberRevoke, or its proposal, once the server has denied them; nil where the log has nothing to
+	// sign.
+	file func(ctx context.Context) (*sidecarTeamRevocation, error)
+}
+
 // What signing a MemberRevoke did.
 type sidecarTeamRevocation struct {
 	// The authorization log position the MemberRevoke landed at, 0 while it pends.
@@ -188,7 +214,12 @@ func (self *sidecarTeamNoCore) planMemberRevoke(ctx context.Context, memberId si
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamNoCore) holdMemberRemoval(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) signMemberAct(ctx context.Context, act string, memberId sidecarTeamId, clientIds []sidecarTeamId) ([]byte, error) {
 	return nil, errSidecarTeamNoCore
 }
 
@@ -198,7 +229,7 @@ func (self *sidecarTeamNoCore) socketKeyOverdueSinceMs(ctx context.Context) int6
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) authKeyNames(ctx context.Context) map[sidecarTeamId]string {
+func (self *sidecarTeamNoCore) authKeyNames(ctx context.Context) map[sidecarTeamId]sidecarTeamKeyNamed {
 	return nil
 }
 
@@ -208,12 +239,12 @@ func (self *sidecarTeamNoCore) authKeyNameRefusal(ctx context.Context) error {
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, name string) error {
+func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, delegationId []byte, name string) error {
 	return errSidecarTeamNoCore
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) preApprovalRefusal(tagIds []sidecarTeamId) error {
+func (self *sidecarTeamNoCore) preApprovalRefusal(ctx context.Context, tagIds []sidecarTeamId) error {
 	return errSidecarTeamNoCore
 }
 
@@ -223,7 +254,7 @@ func (self *sidecarTeamNoCore) preApproveAuthKey(ctx context.Context, args *side
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) preApprovals() []*sidecarTeamDelegation {
+func (self *sidecarTeamNoCore) preApprovals(ctx context.Context) []*sidecarTeamDelegation {
 	return nil
 }
 

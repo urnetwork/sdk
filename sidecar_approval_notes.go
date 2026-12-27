@@ -208,6 +208,8 @@ const (
 	SidecarApprovalNoteCheckAskedBefore     = "check_asked_before"
 	SidecarApprovalNoteCheckUnavailable     = "check_unavailable"
 	SidecarApprovalNoteCheckNotAcknowledged = "check_not_acknowledged"
+	// the person said of an act in this run, or of one like this, that it should have been asked
+	SidecarApprovalNoteCheckMarked = "check_marked"
 	// A rule or a reason this build does not name, by its number.
 	SidecarApprovalNoteCheckOther = "check_other"
 )

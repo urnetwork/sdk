@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // change sets the setting, after a no where the app asks about it, and holds fails while it isn't so.
@@ -456,12 +457,15 @@ func TestJourneyMakesANewRecoveryCode(t *testing.T) {
 // The pages behind the rows of A1. A row that isn't here has none that this harness can open, and fails.
 var settingsPages = map[string]string{"pending_approvals": "Approvals", "automatic_approvals": "AutoApprovals", "lasting_approvals": "StandingApprovals",
 	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
-	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
+	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "assistants": "Assistants", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
+
+// The rows that a phone's app alone has: a computer's runs on and tells its person itself, and ur.io while its page is open.
+var phoneSettingsPages = map[string]string{"notices": "NoticeSettings"}
 
 // Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
 var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
 	"model_providers": {"models"}, "privacy": {"redactions"}, "disclosures": {"disclosures"}, "other_devices": {"devices"},
-	"connected_services": {"connections", "ls"}, "calendars": {"calendar", "link", "ls"}, "agents": {"harness", "instructions", "show"}, "models": {"models"}, "memory": {"memory", "ls"},
+	"connected_services": {"connections", "ls"}, "calendars": {"calendar", "link", "ls"}, "agents": {"harness", "instructions", "show"}, "assistants": {"assistants"}, "models": {"models"}, "memory": {"memory", "ls"},
 	"default_mentor": {"models", "settings"}}
 
 var accountPages = map[string]string{"compute_balance": "ComputeSpend", "team": "Team", "bridge": "Bridge", "connected_apps": "ConnectedApps", "plans": "PersonalPlans",
@@ -481,10 +485,19 @@ func TestJourneyOpensEverySetting(t *testing.T) {
 			}
 			return
 		}
+		pages := map[string]string{}
+		for row, page := range settingsPages {
+			pages[row] = page
+		}
+		if app.wakePlatform() != "" {
+			for row, page := range phoneSettingsPages {
+				pages[row] = page
+			}
+		}
 		rows := []string{}
 		if app.Name == "browser" {
 			// ur.io lists the rows itself (app/settings), the same that the other apps have
-			for row := range settingsPages {
+			for row := range pages {
 				rows = append(rows, row)
 			}
 		} else {
@@ -498,11 +511,11 @@ func TestJourneyOpensEverySetting(t *testing.T) {
 					}
 				}
 			}
-			if len(rows) != len(settingsPages) {
+			if len(rows) != len(pages) {
 				t.Errorf("%s lists %v", app.Name, rows)
 			}
 		}
-		app.openRows(rows, settingsPages)
+		app.openRows(rows, pages)
 	})
 }
 
@@ -514,8 +527,14 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
-			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
+			for _, command := range [][]string{{"account"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
 				if shown, err := app.ur.enter(t.Context(), nil, command...); err != nil {
+					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
+				}
+			}
+			// this network keeps its own storage, so the server shows its money to the person who signs in for it
+			for _, command := range [][]string{{"compute", "spend"}, {"compute", "charges"}, {"compute", "statement", "--month=" + time.Now().UTC().Format("2006-01")}} {
+				if shown, err := app.UrTryAsPerson(nil, command...); err != nil {
 					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
 				}
 			}
@@ -567,6 +586,10 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 		case "SetUp":
 			page := self.Open(name)
 			page.Await(name, func(page Snapshot) bool { return page.Text("code_id") == "on" })
+			page.Close()
+		case "NoticeSettings":
+			page := self.Open(name)
+			page.Await(name, func(page Snapshot) bool { return len(page.List("rows")) == 4 })
 			page.Close()
 		default:
 			self.openToRead(name).Close()

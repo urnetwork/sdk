@@ -25,11 +25,23 @@ func newSidecarComputeViewSource(owner *Sidecar, api *Api) sidecarComputeViewSou
 	return &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: newSidecarComputePlansCoreSource(owner, api)}
 }
 
+// By the person's own sign-in, which is also told what a refund would give back. An app that holds none, as Windows and
+// Linux after a restart, reads them with the device's word, as it reads the spend.
 func (self *sidecarComputeViewCoreSource) credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {
-	if self.added == nil {
-		return nil, errSidecarComputeNoDevice
+	if self.added != nil && self.api.networkCredential() != "" {
+		return self.added.credits(ctx, cursor)
 	}
-	return self.added.credits(ctx, cursor)
+	now := time.Now()
+	month := sidecarComputeCreditsMonth(cursor, now)
+	word, err := self.compute.credits(ctx, month)
+	if refusal := sidecarComputeRemoteRefusal(word); refusal != nil && refusal.Code == sidecarComputeCodeMayNotSee {
+		return nil, &sidecarReadError{state: SidecarReadNotAllowed}
+	}
+	reply := &sidecarComputeCreditsAnswer{}
+	if err := sidecarComputeReadJson(word, err, reply); err != nil {
+		return nil, err
+	}
+	return reply.page(month, now)
 }
 
 func (self *sidecarComputeViewCoreSource) refund(ctx context.Context, key string, amountNanoUsd int64) (int64, error) {

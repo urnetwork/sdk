@@ -149,6 +149,8 @@ type FileEditorConflict struct {
 	// added is the other's. What could be joined is in both. Empty when they differ in
 	// what can't be seen alone
 	Changes *SidecarDiffLineList `json:"changes"`
+	// the two can be joined by hand: Resolve here is offered. Never for a file that isn't text
+	CanResolve bool `json:"can_resolve"`
 }
 
 // The file screen, without the text. Immutable.
@@ -173,7 +175,9 @@ type FileEditorView struct {
 	Reading bool `json:"reading"`
 
 	// nil until a file opened, and without a conflict
-	File     *FileEditorFile     `json:"file"`
+	File *FileEditorFile `json:"file"`
+	// nil for a file that is plain text
+	Document *FileDocument       `json:"document"`
 	Conflict *FileEditorConflict `json:"conflict"`
 	// rises when the text is not what the person typed: GetText has it then
 	TextRevision int64 `json:"text_revision"`
@@ -225,7 +229,13 @@ func (self *FileEditorViewController) GetView() *FileEditorView {
 	if self.closed || !self.started || self.ctx.Err() != nil {
 		return &FileEditorView{Version: self.version, Closed: true, Coverage: NewStringList(), TextRevision: self.editor.textRevision}
 	}
+	return self.viewNow()
+}
+
+// With the lock held, on a view that is open.
+func (self *FileEditorViewController) viewNow() *FileEditorView {
 	view := self.editor.view(self.version)
+	view.Document = self.documentView()
 	if file := self.editor.Revision; file != nil {
 		hides, ok := self.source.(fileViewGoApps)
 		view.CanBuildGoApp = fileViewIsGoSource(file.Path) && !(ok && hides.hidesGoApps())
@@ -299,7 +309,7 @@ func (self *fileViewEditor) view(version int64) *FileEditorView {
 		view.File.ChangedById, view.File.Writer, view.File.WriterDevice = fileViewChanged(file.ChangedBy, file.Writer, file.WriterDevice)
 	}
 	if conflict := now.Conflict; conflict != nil {
-		view.Conflict = &FileEditorConflict{ChangedAtMillis: 1000 * conflict.ChangedSeconds, Changes: conflict.changes}
+		view.Conflict = &FileEditorConflict{ChangedAtMillis: 1000 * conflict.ChangedSeconds, Changes: conflict.changes, CanResolve: self.document == nil || self.document.isText()}
 		view.Conflict.ChangedById, view.Conflict.Writer, view.Conflict.WriterDevice = fileViewChanged(conflict.ChangedBy, conflict.Writer, conflict.WriterDevice)
 		if conflict.changes == nil {
 			view.Conflict.Changes = NewSidecarDiffLineList()

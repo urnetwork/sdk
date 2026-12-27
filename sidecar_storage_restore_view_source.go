@@ -140,6 +140,9 @@ func sidecarStorageRestoreExportOf(checked *sidecar.StorageRestoreAloneExport) *
 			Ephemeral:      device.Ephemeral,
 			Tagged:         device.Tagged,
 		})
+		if !device.Ephemeral && !device.Tagged {
+			export.SignOutHintId = SidecarSignOutHintEnds
+		}
 	}
 	return export
 }

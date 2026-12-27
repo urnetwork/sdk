@@ -59,7 +59,7 @@ func (self sidecarStandingHears) SidecarEventReceived(event *SidecarEvent) {
 		return
 	}
 	switch sidecar.SidecarEventKind(event.Kind) {
-	case sidecar.SidecarEventState, sidecar.SidecarEventApprovalPending, sidecar.SidecarEventGitHosts:
+	case sidecar.SidecarEventState, sidecar.SidecarEventApprovalPending, sidecar.SidecarEventGitHosts, sidecar.SidecarEventAssistants:
 		self()
 	}
 }
@@ -122,8 +122,7 @@ func (self *sidecarStandingApprovalsCoreSource) read(ctx context.Context) (*side
 func (self *sidecarStandingApprovalsCoreSource) readError(err error) error {
 	switch {
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return errSidecarViewNotBuilt()
+		return errSidecarViewUpdateRequired()
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return errSidecarViewUnavailable
 	case errors.Is(err, sidecar.ErrRecordNotReader):
@@ -248,7 +247,7 @@ func sidecarStandingReadingOf(reading *sidecar.StandingApprovalsReading, agentNa
 
 func sidecarStandingRowOf(approval *sidecar.StandingApproval, agentNames map[string]string) *SidecarStandingApproval {
 	agentId, forAgentId := sidecarStandingIdText(approval.AgentId), sidecarStandingIdText(approval.ForAgentId)
-	return &SidecarStandingApproval{
+	row := &SidecarStandingApproval{
 		Key:                  approval.Id,
 		KindId:               string(approval.Kind),
 		GroupId:              sidecarStandingGroupOf(string(approval.Kind)),
@@ -279,6 +278,12 @@ func sidecarStandingRowOf(approval *sidecar.StandingApproval, agentNames map[str
 		UseLeftCount:       int64(approval.UsesLeft),
 		CloudComputers:     approval.CloudComputers,
 	}
+	if use := approval.Assistant; use != nil {
+		row.ReadsFiles, row.ReadsMail = use.Lets(sidecar.AssistantAreaFiles, false), use.Lets(sidecar.AssistantAreaMail, false)
+		row.ReadsSessions, row.ReadsNetwork = use.Lets(sidecar.AssistantAreaSessions, false), use.Lets(sidecar.AssistantAreaNetwork, false)
+		row.MayChange, row.AssistantSite = use.Change, sidecarViewLine(use.Site)
+	}
+	return row
 }
 
 // The channel of a yes given with the key that a computer holds for its own requests.

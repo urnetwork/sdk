@@ -23,6 +23,7 @@ func (self *bot) opens(asks string, address string, end string) {
 }
 
 func TestJourneyRefusesAnAddress(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent := app.StartBot()
@@ -48,6 +49,7 @@ func TestJourneyRefusesAnAddress(t *testing.T) {
 // An untouched agent reads a page with nobody asked. After it read a stranger's words, the person sees the whole address first, and
 // their yes opens that one address, once.
 func TestJourneyReadsAPageAndOpensAnAddress(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.world.openWeb(t)
@@ -96,6 +98,7 @@ func TestJourneyReadsAPageAndOpensAnAddress(t *testing.T) {
 
 // A no holds: the agent that tries the same once more is refused at once, and its person isn't asked again.
 func TestJourneyARefusedAddressStaysRefused(t *testing.T) {
+	t.Parallel()
 	const address = "https://cakes.example/order?door=4711"
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()

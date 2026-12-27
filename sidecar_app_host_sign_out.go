@@ -192,8 +192,10 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 				})
 				return
 			}
-			role.signOut(record.NetworkId, signOut.review, signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
-				self.update(func() { self.signOutAnsweredWithLock(signOut, result, err) })
+			self.saveFilledBefore(func() {
+				role.signOut(record.NetworkId, signOut.review, signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
+					self.update(func() { self.signOutAnsweredWithLock(signOut, result, err) })
+				})
 			})
 		})
 	}
@@ -290,8 +292,10 @@ func (self *sidecarAppPhone) dropSignOut(instance string) error {
 }
 
 func (self *sidecarAppPhone) finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error) {
-	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
-		return false, err
+	for _, suffix := range []string{sidecarAppToldSuffix, sidecarAppNoticesSuffix} {
+		if err := self.removeFileBeside(record.instance, suffix); err != nil {
+			return false, err
+		}
 	}
 	if !self.keepsState(record.instance) {
 		return true, nil

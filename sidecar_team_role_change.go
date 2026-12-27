@@ -85,6 +85,10 @@ type SidecarTeamRoleChange struct {
 	NeededAfter  int64 `json:"needed_after"`
 	// another change of the admins waits, and this one takes its place
 	ReplacesWaiting bool `json:"replaces_waiting"`
+	// the group at the sign-in provider that the role chosen follows, "" for none, by the
+	// provider's name: whoever has left it loses the role again within minutes. The page says
+	// so before the yes
+	FollowsGroup string `json:"follows_group"`
 	// the person can no longer invite, so the invites they sent end
 	EndsInvites bool `json:"ends_invites"`
 	// what may be lost for good with the role, as SidecarTeamRemoval has it: the
@@ -93,7 +97,10 @@ type SidecarTeamRoleChange struct {
 	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
 	AsksLoseKeys bool                      `json:"asks_lose_keys"`
 	LosesKeys    bool                      `json:"loses_keys"`
-	CanConfirm   bool                      `json:"can_confirm"`
+	// the button that signs works: only once the page says what the change does and the
+	// person said yes to what is lost, and never for a role that gives more to somebody
+	// whose address isn't confirmed
+	CanConfirm bool `json:"can_confirm"`
 
 	// the outcome, a SidecarTeamSignature* value, and when a proposed change ends by
 	// itself
@@ -121,6 +128,7 @@ type sidecarTeamRolePlan struct {
 	replaces         bool
 	devices          []sidecarTeamRoleDevice
 	losses           sidecarInboxKeysLosses
+	followsGroup     string
 }
 
 type sidecarTeamRoleDevice struct {
@@ -347,6 +355,7 @@ func (self *sidecarTeamRoleChange) snapshot() *SidecarTeamRoleChange {
 		}
 		snapshot.SignaturesNeeded, snapshot.NeededBefore, snapshot.NeededAfter = plan.signaturesNeeded, plan.neededBefore, plan.neededAfter
 		snapshot.NeedsOwner, snapshot.ReplacesWaiting = plan.needsOwner, plan.replaces
+		snapshot.FollowsGroup = sidecarViewLine(plan.followsGroup)
 		snapshot.InboxKeys = plan.losses.list()
 		snapshot.AsksLoseKeys, snapshot.LosesKeys, snapshot.CanConfirm = plan.losses.holds(), self.losesKeys, self.confirmable()
 		snapshot.EndsInvites = sidecarTeamRoleHas(self.from, sidecarTeamActInvite) && !sidecarTeamRoleHas(self.asked.role, sidecarTeamActInvite)

@@ -210,6 +210,32 @@ func TestSidecarDisclosuresAcknowledges(t *testing.T) {
 	})
 }
 
+// A screen that names a disclosure opens it in one go: it comes with the first read, once, and not after the person went on.
+func TestSidecarDisclosuresOpensTheOneNamedBeforeItIsRead(t *testing.T) {
+	testDisclosuresShown(t, nil, func(t *testing.T, shown *testDisclosures) {
+		for _, closes := range []bool{false, true} {
+			page := newSidecarDisclosuresViewController(t.Context(), shown.member, shown.source, defaultSidecarViewSettings(), defaultSidecarListSettings())
+			page.OpenDisclosure("inference:local")
+			if closes {
+				page.CloseDetail()
+			}
+			page.Start()
+			sidecarViewSettle()
+			detail := page.GetSnapshot().Detail
+			if closes {
+				connect.AssertEqual(t, detail == nil, true)
+			} else {
+				connect.AssertEqual(t, detail.Text.Id, "inference:local")
+				page.CloseDetail()
+				page.Refresh()
+				sidecarViewSettle()
+				connect.AssertEqual(t, page.GetSnapshot().Detail == nil, true)
+			}
+			page.Close()
+		}
+	})
+}
+
 // The words change while they are open: the new ones show, and a tap under the
 // old ones acknowledges nothing.
 func TestSidecarDisclosuresATapNamesTheTextShown(t *testing.T) {

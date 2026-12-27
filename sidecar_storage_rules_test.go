@@ -61,6 +61,10 @@ func TestSidecarStorageWhere(t *testing.T) {
 			testNetworkStatus(func(status *SidecarStorageStatus) { status.Holder = "\u202efixture\nstore\u202c" }),
 			SidecarStorageWhere{Id: SidecarStorageWhereIndexer, HolderName: "fixture store"},
 		},
+		"a store indexer that nobody asked yet": {
+			testNetworkStatus(func(status *SidecarStorageStatus) { status.HolderUnasked = true }),
+			SidecarStorageWhere{Id: SidecarStorageWhereIndexer, HolderName: "fixture-store", HolderReachable: true},
+		},
 		"a VM in the person's cloud": {
 			testNetworkStatus(func(status *SidecarStorageStatus) {
 				status.HolderCloud, status.HolderAccount = "gcp", "fixture-project"
@@ -148,7 +152,10 @@ func TestSidecarStoragePartAndCaps(t *testing.T) {
 	cache := sidecarStoragePartOf(testNetworkStatus(func(status *SidecarStorageStatus) {
 		status.StoreByteCount, status.CacheByteCount, status.CacheCapByteCount = 10, 5, 2048
 	}))
-	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048, CapChoices: cache.CapChoices, OffersDefault: true})
+	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048, CapChoices: cache.CapChoices, HasUsualCap: true})
+	// its usual size is a choice of a cache alone, and nothing is said of what it leaves out
+	connect.AssertEqual(t, []bool{cache.takesCap(SidecarStorageCapUsual), store.takesCap(SidecarStorageCapUsual), cache.takesCap(-2), store.takesCap(0)}, []bool{true, false, false, true})
+	connect.AssertEqual(t, cache.capEffect(SidecarStorageCapUsual), SidecarStorageCapFits)
 	connect.AssertEqual(t, cache.CapChoices.getAll()[:3], []int64{0, 2048, 1_000_000_000})
 	connect.AssertEqual(t, cache.capEffect(5), SidecarStorageCapLetsGo)
 

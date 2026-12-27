@@ -786,17 +786,13 @@ func TestSidecarPublishNameWhereNothingCanBePublished(t *testing.T) {
 		}
 	})
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source, unavailableId := newSidecarPublishNameSource(&Sidecar{}, &sidecarNetworkMember{}, sidecarBridgeEnclaveKey("an-id"))
-		if source != nil || unavailableId != SidecarPublishNameUnavailableEnclave {
-			t.Fatalf("an enclave: %q", unavailableId)
-		}
-		view := newSidecarPublishNameViewController(ownerCtx, nil, nil, unavailableId, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
+		view := newSidecarPublishNameViewController(ownerCtx, nil, nil, SidecarPublishNameUnavailableNone, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
 		view.Start()
 		view.OpenForm(80)
 		view.Refresh()
 		view.Publish("")
 		sidecarViewSettle()
-		if snapshot := view.GetSnapshot(); snapshot.UnavailableId != SidecarPublishNameUnavailableEnclave || snapshot.Read.State != SidecarReadUnavailable || snapshot.Form != nil {
+		if snapshot := view.GetSnapshot(); snapshot.UnavailableId != SidecarPublishNameUnavailableNone || snapshot.Read.State != SidecarReadUnavailable || snapshot.Form != nil {
 			t.Fatalf("%+v", snapshot)
 		}
 	})
@@ -1052,4 +1048,34 @@ func TestSidecarPublishNameUntilThePersonEndsIt(t *testing.T) {
 			t.Fatalf("%+v", form)
 		}
 	})
+}
+
+// A name that waits after a start of the computer's ur is not open, can be stopped, says what it waits for, and isn't
+// read again as often as one that opens.
+func TestSidecarPublishNameSaysWhatANameWaitsFor(t *testing.T) {
+	state := &sidecarPublishNameState{}
+	for waits, want := range map[string]string{
+		sidecar.TlsNameWaitsNetwork: SidecarPublishNameWaitsNetwork, sidecar.TlsNameWaitsPortClosed: SidecarPublishNameWaitsPortClosed,
+		sidecar.TlsNameWaitsChanged: SidecarPublishNameWaitsChanged, sidecar.TlsNameWaitsPlan: SidecarPublishNameWaitsPlan,
+		sidecar.TlsNameWaitsRules: SidecarPublishNameWaitsRules, sidecar.TlsNameWaitsTaken: SidecarPublishNameWaitsTaken,
+		sidecar.TlsNameWaitsCertificate: SidecarPublishNameWaitsFailed, sidecar.TlsNameWaitsFailed: SidecarPublishNameWaitsFailed,
+		"a newer one": SidecarPublishNameWaitsFailed, "": SidecarPublishNameWaitsFailed,
+	} {
+		waiting := &sidecar.TlsName{Key: "a", Host: "demo.acme.example", Url: "https://demo.acme.example", State: sidecar.TlsNameWaiting, Waits: waits}
+		name := state.nameOf(waiting)
+		if name.StateId != SidecarPublishNameStateWaiting || name.WaitsId != want || name.EndedId != "" || name.Url != "" || name.Limit != nil ||
+			!name.CanStop || name.CanAgain || name.CanForget || !name.UntilEnded {
+			t.Errorf("%q: %+v", waits, name)
+		}
+		if moving := (&sidecarPublishNameState{names: []*sidecar.TlsName{waiting}}).moves(); moving {
+			t.Errorf("%q is read as often as one that opens", waits)
+		}
+	}
+	limited := &sidecar.TlsName{Key: "a", State: sidecar.TlsNameWaiting, Waits: sidecar.TlsNameWaitsPlan, Limit: &sidecar.QuotaRefusal{Limit: 1, Used: 1}}
+	if name := state.nameOf(limited); name.Limit == nil {
+		t.Errorf("%+v", name)
+	}
+	if name := state.nameOf(&sidecar.TlsName{Key: "a", State: sidecar.TlsNameOpen}); name.WaitsId != "" {
+		t.Errorf("%+v", name)
+	}
 }

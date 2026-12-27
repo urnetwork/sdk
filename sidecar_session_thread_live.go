@@ -103,6 +103,7 @@ type sidecarThreadFacts struct {
 	runNanoUsd int64
 	steering   []string
 	followUp   []string
+	queued     []*SidecarQueuedMessage
 	// the rows that wait on the person, oldest first
 	waiting []*SidecarThreadRow
 	waits   []*SidecarThreadWait
@@ -219,6 +220,7 @@ type sidecarThreadLive struct {
 	runNanoUsd    int64
 	steering      []string
 	followUp      []string
+	queued        []*SidecarQueuedMessage
 	// who ran each model of the run, as its last call was checked
 	servedBy         map[string]sidecarThreadServed
 	pendingNanoUsd   int64
@@ -273,7 +275,7 @@ func (self *sidecarThreadLive) begin(start *sidecarThreadStart) {
 	self.running = start.running
 	self.compacting = false
 	self.closed = false
-	self.steering, self.followUp = nil, nil
+	self.steering, self.followUp, self.queued = nil, nil, nil
 	self.waiting, self.waits = nil, nil
 	self.changedRows, self.changedKeys = map[string]*SidecarThreadRow{}, nil
 	self.removedKeys, self.changedCalls = nil, nil
@@ -366,6 +368,7 @@ func (self *sidecarThreadLive) takeWithLock() *sidecarThreadChanges {
 			runNanoUsd: self.runNanoUsd,
 			steering:   self.steering,
 			followUp:   self.followUp,
+			queued:     self.queued,
 			waiting:    self.waiting,
 			waits:      self.waits,
 		},
@@ -516,6 +519,7 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 	case sidecarThreadEventQueue:
 		self.steering = sidecarThreadWordList(event.Steering).getAll()
 		self.followUp = sidecarThreadWordList(event.FollowUp).getAll()
+		self.queued = sidecarThreadQueuedOf(event.Queued)
 	case sidecarThreadEventCompactionStart:
 		self.compacting = true
 		if self.compactingKey == "" {
@@ -567,11 +571,11 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 			self.addEntryWithLock(SidecarThreadReview, event.Entry).Review = event.review
 		}
 	case sidecarThreadEventSpawned, sidecarThreadEventExited:
-		what := SidecarThreadLineSpawned
+		line := &SidecarThreadLineView{What: SidecarThreadLineSpawned, Text: sidecarThreadWords(event.Name), Detail: event.place()}
 		if event.Type == sidecarThreadEventExited {
-			what = SidecarThreadLineExited
+			line.What, line.Detail = SidecarThreadLineExited, ""
 		}
-		self.addLineWithLock(&SidecarThreadLineView{What: what, Text: sidecarThreadWords(event.Name)})
+		self.addLineWithLock(line)
 	case sidecarThreadEventUiRequest:
 		if event.Id != "" && self.waitingWithLock(func(row *SidecarThreadRow) bool {
 			return row.Request != nil && row.Request.RequestId == event.Id
@@ -613,7 +617,7 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 func (self *sidecarThreadLive) settleWithLock() {
 	self.finishWritingWithLock()
 	self.running = false
-	self.steering, self.followUp = nil, nil
+	self.steering, self.followUp, self.queued = nil, nil, nil
 	self.retryKey = ""
 	for _, group := range self.groups {
 		clear(group.openCallIds)
@@ -1016,7 +1020,7 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 		if 0 < len(event.Result) && sidecarThreadDecode(event.Result, &result) {
 			text := sidecarThreadTextOf(result.Content)
 			sidecarThreadSetOutput(row, row.Tool, text)
-			sidecarThreadSetDetails(row.Tool, result.Details)
+			sidecarThreadSetDetails(row.Tool, self.runId, result.Details)
 			self.mails.setMail(row, event.ToolName, event.CommandTool, result.Details)
 		}
 		self.calls[callId].applyTo(row, row.Tool)

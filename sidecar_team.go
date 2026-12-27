@@ -407,8 +407,11 @@ type sidecarTeamAuthKey struct {
 	MaxUses      int      `json:"max_uses"`
 	Ephemeral    bool     `json:"ephemeral,omitempty"`
 	PreApproved  bool     `json:"pre_approved,omitempty"`
-	// The one standing Delegation of the key's tags and expiry, which RevokeAuthKey ends with the key; empty for none.
+	// The standing Delegation that lets its devices in, which RevokeAuthKey ends with the key; empty for none.
 	DelegationId string `json:"delegation_id,omitempty"`
+
+	// the network's config names its Delegation beside its name, whether or not that still stands
+	named bool
 }
 
 // A Delegation that still admits devices without anyone approving them (§7.9).
@@ -447,11 +450,14 @@ type sidecarTeamIdp struct {
 	Providers   *[]*sidecarTeamProvider `json:"providers,omitempty"`
 	More        bool                    `json:"more,omitempty"`
 	// for how many days a sign-in through an IdP gives access, 0 from a server that doesn't say
-	AccessDays int64  `json:"access_days,omitempty"`
-	IdpId      *Id    `json:"idp_id"`
-	Issuer     string `json:"issuer"`
-	ClientId   string `json:"client_id"`
-	ClientAuth string `json:"client_auth"`
+	AccessDays int64 `json:"access_days,omitempty"`
+	// the public halves of the keys the Team signs in to its IdP with, and where the IdP reads them
+	Keys       []*sidecarTeamIdpKey `json:"keys,omitempty"`
+	KeyUrl     string               `json:"key_url,omitempty"`
+	IdpId      *Id                  `json:"idp_id"`
+	Issuer     string               `json:"issuer"`
+	ClientId   string               `json:"client_id"`
+	ClientAuth string               `json:"client_auth"`
 }
 
 // One of the team's IdPs, its public fields alone.
@@ -495,6 +501,8 @@ type sidecarTeamDomain struct {
 	// A verified domain's one-time _acme-challenge CNAME target and the DKIM CNAMEs it owes, from GET /network/dns.
 	AcmeChallengeTarget string                 `json:"acme_challenge_target,omitempty"`
 	DkimCnames          []sidecarTeamDkimCname `json:"dkim_cnames,omitempty"`
+	// The zone that takes the place of those CNAMEs, nil where the network's name servers don't answer it. Never changed.
+	MailZone *sidecarTeamDnsMailZone `json:"mail_zone,omitempty"`
 }
 
 // A part of the state that could not be read, and why.
@@ -580,6 +588,9 @@ func (self *SidecarTeam) close() {
 		defer self.stateLock.Unlock()
 		removeEventListener := self.removeEventListener
 		self.removeEventListener = nil
+		if self.api != nil {
+			self.api.dropClientRemovalSigner(self)
+		}
 		self.api = nil
 		self.apiEpoch += 1
 		self.dropSettingsWithLock()
@@ -606,6 +617,9 @@ func (self *SidecarTeam) SetApi(api *Api) {
 				self.dropSettingsWithLock()
 			}
 			self.api = api
+			if api != nil {
+				api.setClientRemovalSigner(self)
+			}
 		}()
 		self.Refresh()
 	})
@@ -1053,7 +1067,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		}),
 		part(sidecarTeamPartAuthKeys, func() *sidecarTeamRefusal {
 			authKeys, refusal := self.readAuthKeys(ctx, api, credential)
-			state.AuthKeys, state.PreApprovals = authKeys, self.matchPreApprovals(authKeys)
+			state.AuthKeys, state.PreApprovals = authKeys, self.matchPreApprovals(ctx, authKeys)
 			return refusal
 		}),
 		part(sidecarTeamPartDns, func() *sidecarTeamRefusal {
@@ -1362,9 +1376,12 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		if key == nil || key.AuthKeyId == nil {
 			continue
 		}
+		named := names[sidecarTeamId(key.AuthKeyId.id)]
 		authKeys = append(authKeys, &sidecarTeamAuthKey{
 			AuthKeyId:     key.AuthKeyId,
-			Name:          names[sidecarTeamId(key.AuthKeyId.id)],
+			Name:          named.name,
+			DelegationId:  hex.EncodeToString(named.delegationId),
+			named:         len(named.delegationId) != 0,
 			CreatorUserId: key.Creator,
 			Mine:          key.Creator != nil && credential.userId != nil && key.Creator.Cmp(credential.userId) == 0,
 			Tags:          append([]string{}, key.Tags...),
@@ -1379,16 +1396,15 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 	return authKeys, nil
 }
 
-// The Delegations that may still admit a device now, each named on the key it belongs to: a pre-approved one of its tags
-// and expiry, where no other key and no other Delegation has both.
-func (self *SidecarTeam) matchPreApprovals(authKeys []*sidecarTeamAuthKey) []*sidecarTeamPreApproval {
+// How much earlier than its key a Delegation may end: one of a key of the log's longest lifetime ends a margin inside it
+// (sidecar's PreApprovalSettings.LifetimeMargin), by the clock of the device that signed it.
+const sidecarTeamPreApprovalSlack = 30 * time.Minute
+
+// The Delegations that may still admit a device now, each named on the key it belongs to: the one that the key's name says,
+// else a pre-approved one of its tags and expiry, where no other key and no other Delegation has both.
+func (self *SidecarTeam) matchPreApprovals(ctx context.Context, authKeys []*sidecarTeamAuthKey) []*sidecarTeamPreApproval {
 	preApprovals := []*sidecarTeamPreApproval{}
-	reach := func(tags []string, expireMillis int64) string {
-		sorted := slices.Sorted(slices.Values(tags))
-		return fmt.Sprintf("%d %s", expireMillis, strings.Join(sorted, " "))
-	}
-	byReach := map[string][]string{}
-	for _, state := range self.core.preApprovals() {
+	for _, state := range self.core.preApprovals(ctx) {
 		if !self.now().Before(state.NotAfter) {
 			continue
 		}
@@ -1402,21 +1418,53 @@ func (self *SidecarTeam) matchPreApprovals(authKeys []*sidecarTeamAuthKey) []*si
 			preApproval.Tags = append(preApproval.Tags, hex.EncodeToString(tagId.Bytes()))
 		}
 		preApprovals = append(preApprovals, preApproval)
-		key := reach(preApproval.Tags, preApproval.ExpireMillis)
-		byReach[key] = append(byReach[key], preApproval.DelegationId)
 	}
-	keyCounts := map[string]int{}
+	taken := map[string]bool{}
 	for _, authKey := range authKeys {
-		if authKey.PreApproved {
-			keyCounts[reach(authKey.Tags, authKey.ExpireMillis)] += 1
+		// readAuthKeys has it from the key's name, whether or not it still stands
+		if !slices.ContainsFunc(preApprovals, func(preApproval *sidecarTeamPreApproval) bool {
+			return preApproval.DelegationId == authKey.DelegationId
+		}) {
+			authKey.DelegationId = ""
+		}
+		taken[authKey.DelegationId] = true
+	}
+	match := func(slack time.Duration) {
+		of := func(authKey *sidecarTeamAuthKey, preApproval *sidecarTeamPreApproval) bool {
+			early := authKey.ExpireMillis - preApproval.ExpireMillis
+			return authKey.PreApproved && authKey.DelegationId == "" && !authKey.named && !taken[preApproval.DelegationId] && 0 <= early && early <= slack.Milliseconds() &&
+				slices.Equal(slices.Sorted(slices.Values(authKey.Tags)), slices.Sorted(slices.Values(preApproval.Tags)))
+		}
+		found := map[*sidecarTeamAuthKey]string{}
+		for _, authKey := range authKeys {
+			for _, preApproval := range preApprovals {
+				if !of(authKey, preApproval) {
+					continue
+				}
+				if _, more := found[authKey]; more {
+					// two of them could be this key's
+					found[authKey] = ""
+					continue
+				}
+				keyCount := 0
+				for _, other := range authKeys {
+					if of(other, preApproval) {
+						keyCount += 1
+					}
+				}
+				if found[authKey] = preApproval.DelegationId; keyCount != 1 {
+					found[authKey] = ""
+				}
+			}
+		}
+		for authKey, delegationId := range found {
+			if delegationId != "" {
+				authKey.DelegationId, taken[delegationId] = delegationId, true
+			}
 		}
 	}
-	for _, authKey := range authKeys {
-		key := reach(authKey.Tags, authKey.ExpireMillis)
-		if authKey.PreApproved && keyCounts[key] == 1 && len(byReach[key]) == 1 {
-			authKey.DelegationId = byReach[key][0]
-		}
-	}
+	match(0)
+	match(sidecarTeamPreApprovalSlack)
 	return preApprovals
 }
 
@@ -1473,6 +1521,7 @@ func sidecarTeamDomainsOf(verified []sidecarTeamCustomDomain, session map[string
 		domain.Verified = true
 		domain.AcmeChallengeTarget = custom.AcmeChallengeTarget
 		domain.DkimCnames = slices.Clone(custom.DkimCnames)
+		domain.MailZone = custom.MailZone
 	}
 	domains := make([]*sidecarTeamDomain, 0, len(byName))
 	for _, domain := range byName {

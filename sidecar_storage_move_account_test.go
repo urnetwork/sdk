@@ -28,7 +28,7 @@ func TestAccountStorageMovesReadAsTheCore(t *testing.T) {
 					moves = append(moves, &sidecar.StorageServedMove{
 						StorageMoveReport: sidecar.StorageMoveReport{
 							MigrationId: sidecar.NewId(), State: state, WaitsFor: waitsFor,
-							RepoCount: 5, MovedRepoCount: 2, ByteCount: 900, MovedByteCount: 300,
+							Home: len(moves)%4 == 1, RepoCount: 5, MovedRepoCount: 2, ByteCount: 900, MovedByteCount: 300,
 						},
 						ClientId: sidecar.NewId(), DeviceName: fmt.Sprintf("device %d", len(moves)), Phone: len(moves)%2 == 0,
 						HeardAtMs: now.Add(-ago).UnixMilli(), Lost: lost, LostChanges: lost && len(moves)%3 == 0,
@@ -56,7 +56,7 @@ func TestAccountStorageMovesReadAsTheCore(t *testing.T) {
 		}
 		if coreShown != nil {
 			want := &accountStorageMove{
-				MigrationId: connect.Id(coreShown.MigrationId), State: coreShown.State, WaitsFor: string(coreShown.WaitsFor),
+				MigrationId: connect.Id(coreShown.MigrationId), State: coreShown.State, WaitsFor: string(coreShown.WaitsFor), Home: coreShown.Home,
 				RepoCount: coreShown.RepoCount, MovedRepoCount: coreShown.MovedRepoCount,
 				ByteCount: coreShown.ByteCount, MovedByteCount: coreShown.MovedByteCount,
 				ClientId: connect.Id(coreShown.ClientId), DeviceName: coreShown.DeviceName, Phone: coreShown.Phone,

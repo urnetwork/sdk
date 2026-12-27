@@ -197,6 +197,8 @@ build_apple:
 	# note the extension's binding also binds the hotspot proxy (../hotspot), which runs next to the
 	# device in the packet tunnel extension; the app reaches it through the device rpc, so the app's
 	# binding does not link the proxy repo
+	# note the AutoFill extension has a binding of its own, of ../fillkit alone: the system gives it little
+	# memory, so nothing else of the sdk may come along (APPLE_FILL_MEMORY.md)
 	# gomobile sets CGO_CFLAGS and CGO_CXXFLAGS to Apple platform flags.
 	# Pass -Oz through CGO_CPPFLAGS to optimize the generated bindings for size.
 	# Build the pinned Apple binder without the obsolete LLVM bitcode flag.
@@ -233,9 +235,19 @@ build_apple:
 		"github.com/urnetwork/sdk" \
 		"github.com/urnetwork/sdk/hotspot"; \
 	test -d "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
+	"$(GOMOBILE_BIND_RETRY)" gomobile bind \
+		-target ios/arm64,iossimulator/arm64,macos/arm64,macos/amd64 -iosversion 16.0 \
+		-bundleid network.ur \
+		-trimpath \
+		-gcflags "-dwarf=false" \
+		-ldflags "-s -w $(MOBILE_RUNTIME_LDFLAG) -compressdwarf=false -buildid=" \
+		-o "$$BUILD_DIR/URnetworkFillSdk.xcframework" \
+		"github.com/urnetwork/sdk/fillkit"; \
+	test -d "$$BUILD_DIR/URnetworkFillSdk.xcframework"; \
 	./check_apple_size.sh \
 		--sdk "$$BUILD_DIR/URnetworkSdk.xcframework" \
-		--extension-sdk "$$BUILD_DIR/URnetworkExtensionSdk.xcframework"; \
+		--extension-sdk "$$BUILD_DIR/URnetworkExtensionSdk.xcframework" \
+		--fill-sdk "$$BUILD_DIR/URnetworkFillSdk.xcframework"; \
 	rm -rf "$$BUILD_DIR/bin"; \
 	(cd "$$BUILD_DIR" && zip -r URnetworkSdk.xcframework.zip URnetworkSdk.xcframework); \
 	test -s "$$BUILD_DIR/URnetworkSdk.xcframework.zip"; \
@@ -257,7 +269,8 @@ check_mobile_runtime_policy:
 check_apple_size:
 	./check_apple_size.sh \
 		--sdk apple/URnetworkSdk.xcframework \
-		--extension-sdk apple/URnetworkExtensionSdk.xcframework
+		--extension-sdk apple/URnetworkExtensionSdk.xcframework \
+		--fill-sdk apple/URnetworkFillSdk.xcframework
 
 # Build the JavaScript/WASM version of the SDK in the js dir
 build_js:

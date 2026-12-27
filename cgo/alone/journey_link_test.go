@@ -12,7 +12,9 @@ import (
 
 // A link opens its file as often as it says and until it is ended, on the network's own devices, and nowhere else.
 func TestJourneySharesAFileByLink(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()

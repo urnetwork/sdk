@@ -214,7 +214,9 @@ type SidecarTakeoutSnapshot struct {
 	// the word that the person types for Begin and GoOn, "" for none
 	AsksWord string `json:"asks_word"`
 
-	CanBegin  bool `json:"can_begin"`
+	CanBegin bool `json:"can_begin"`
+	// the copy begins by itself at Place once that is looked at and what there is is counted (ChoosePlaceAndBegin)
+	WillBegin bool `json:"will_begin"`
 	CanGoOn   bool `json:"can_go_on"`
 	CanCancel bool `json:"can_cancel"`
 	// a SidecarTakeoutAct* value

@@ -50,13 +50,27 @@ type pageRemovedView struct {
 	// the storage in this browser that nothing was removed for: own without the person's yes, shared or unknown. Nil:
 	// it is all removed
 	Storage *pageRemoveStorageView `json:"storage,omitempty"`
+	// what would be lost for everyone and the person has said no yes to: nothing was removed for it either. Nil for none
+	LostInboxes any `json:"lost_inboxes,omitempty"`
 }
 
 // What remove takes.
 type pageRemoveRequest struct {
 	// the person said yes to losing the storage that only this browser uses
 	DeleteStorage bool `json:"delete_storage"`
+	// what they said yes to losing for everyone
+	LostInboxes []pageLossAgreed `json:"lost_inboxes"`
 }
+
+// An inbox or project whose keys may go, and where the keys stood as the person was told.
+type pageLossAgreed struct {
+	RepoId string `json:"repo_id"`
+	KeysId string `json:"keys_id"`
+}
+
+// Set by leaving_losses_js.go: what a removal would lose for everyone beyond agreed, nil for nothing. Nil in a build whose
+// core reviews no sign-out.
+var pageLosesBeyond func(signsOut pageSignsOut, agreed []pageLossAgreed) (any, error)
 
 // Whose the storage in this browser is, and what is in it. The core's SidecarLogoutStorage, without the ids, which the
 // page has no use for.
@@ -88,7 +102,7 @@ func init() {
 			if raw, ok := stringArgument(args); ok && json.Unmarshal([]byte(raw), request) != nil {
 				return js.Undefined(), errPageCall("remove takes its request as a JSON string")
 			}
-			view, err := worker.remove(worker.ctx, request.DeleteStorage)
+			view, err := worker.remove(worker.ctx, request.DeleteStorage, request.LostInboxes...)
 			if err != nil {
 				return js.Undefined(), errPageCall("the sidecar was not removed")
 			}
@@ -137,18 +151,19 @@ func newPageRemoveStorageView(held *sidecar.SidecarLogoutStorage) *pageRemoveSto
 }
 
 // Signs the open sidecar out of its network, closes it and deletes its storage and its database. Refused where the
-// storage may not go (pageRemovedView.Storage), and then nothing has changed. An error means that something is still
+// storage may not go (pageRemovedView.Storage), or where something is lost for everyone that agreed doesn't name
+// (pageRemovedView.LostInboxes), and then nothing has changed. An error means that something is still
 // there, closed, and another call goes on from that. ErrSidecarClosed where nothing is open, or a quick burner, which
 // keeps nothing.
-func (self *pageWorker) remove(ctx context.Context, deleteStorage bool) (*pageRemovedView, error) {
+func (self *pageWorker) remove(ctx context.Context, deleteStorage bool, agreed ...pageLossAgreed) (*pageRemovedView, error) {
 	self.removeLock.Lock()
 	defer self.removeLock.Unlock()
 	if network := self.current(); network != nil {
 		if network.database == nil {
 			return nil, sidecar.ErrSidecarClosed
 		}
-		view, err := network.signOut(ctx, deleteStorage)
-		if err != nil || view.Storage != nil {
+		view, err := network.signOut(ctx, deleteStorage, agreed)
+		if err != nil || view.Storage != nil || view.LostInboxes != nil {
 			return view, err
 		}
 		self.removal = &pageRemoval{
@@ -178,7 +193,7 @@ func (self *pageWorker) remove(ctx context.Context, deleteStorage bool) (*pageRe
 
 // Signs this browser out as the page's own sign_out does, with the person's word about the storage in it, and answers
 // whether the network still lists it. Refused, it leaves everything as it was. Past that the mark stands.
-func (self *pageNetwork) signOut(ctx context.Context, deleteStorage bool) (*pageRemovedView, error) {
+func (self *pageNetwork) signOut(ctx context.Context, deleteStorage bool, agreed []pageLossAgreed) (*pageRemovedView, error) {
 	enrolled := false
 	for _, record := range self.instance.Networks() {
 		enrolled = enrolled || record.NetworkId == self.networkId
@@ -186,15 +201,24 @@ func (self *pageNetwork) signOut(ctx context.Context, deleteStorage bool) (*page
 	if !enrolled {
 		return &pageRemovedView{}, self.database.put(indexedDbKeysStore, pageRemovingKey, js.ValueOf(true))
 	}
-	signOutCtx, cancel := context.WithTimeout(ctx, removeSignOutTimeout)
-	defer cancel()
-	held, err := pageLogoutStorage(signOutCtx, self.signsOut)
+	storageCtx, storageCancel := context.WithTimeout(ctx, removeSignOutTimeout)
+	defer storageCancel()
+	held, err := pageLogoutStorage(storageCtx, self.signsOut)
 	if err != nil {
 		return nil, err
 	}
 	if !pageMayRemove(held, deleteStorage) {
 		return &pageRemovedView{Storage: newPageRemoveStorageView(held)}, nil
 	}
+	if pageLosesBeyond != nil {
+		lost, err := pageLosesBeyond(self.signsOut, agreed)
+		if err != nil || lost != nil {
+			return &pageRemovedView{LostInboxes: lost}, err
+		}
+	}
+	// the look for another reader takes time of its own
+	signOutCtx, cancel := context.WithTimeout(ctx, removeSignOutTimeout)
+	defer cancel()
 	isRefused := false
 	reply := self.worker.SignOut(signOutCtx, func(ctx context.Context) error {
 		if err := self.Ready(ctx); err != nil {

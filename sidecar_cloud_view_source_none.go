@@ -49,7 +49,7 @@ func (self sidecarCloudNoSource) compares(choice SidecarCloudChoice) bool {
 	return false
 }
 
-func (self sidecarCloudNoSource) regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error) {
+func (self sidecarCloudNoSource) regions(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error) {
 	return nil, errSidecarViewUnavailable
 }
 
@@ -71,10 +71,6 @@ func (self sidecarCloudNoSource) create(ctx context.Context, planId string, tell
 }
 
 func (self sidecarCloudNoSource) resume(ctx context.Context, key string, tell func(machine *SidecarCloudMachine)) error {
-	return errSidecarViewUnavailable
-}
-
-func (self sidecarCloudNoSource) remove(ctx context.Context, key string) error {
 	return errSidecarViewUnavailable
 }
 
@@ -102,12 +98,15 @@ func (self sidecarCloudNoSource) resize(ctx context.Context, key string, sizeId 
 	return errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) delete(ctx context.Context, key string, withStore bool) error {
-	return errSidecarViewUnavailable
+func (self sidecarCloudNoSource) erase(ctx context.Context, key string, withStore bool, removed bool) (*sidecarCloudErased, error) {
+	return nil, errSidecarViewUnavailable
 }
 
-func (self sidecarCloudNoSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
-	return errSidecarViewUnavailable
+func (self sidecarCloudNoSource) takeConsoleLink(link string) bool {
+	return false
+}
+
+func (self sidecarCloudNoSource) openConsoleAgain() {
 }
 
 func (self sidecarCloudNoSource) forget(ctx context.Context, key string) error {

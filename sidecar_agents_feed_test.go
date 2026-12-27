@@ -83,6 +83,29 @@ func TestSidecarFeedHeardIsWhatAReadSays(t *testing.T) {
 	}
 }
 
+func TestSidecarFeedShowsAMessageVerifiedOnceItsSenderIsRead(t *testing.T) {
+	thread := &sidecarFeedThread{id: "t"}
+	unread := testFeedMessage("t", 1, "", "", "Holding.")
+	unread.trust, unread.verified, unread.senderUnread = SidecarAgentTrustUntrusted, false, true
+	verified := testFeedMessage("t", 1, "lint", "", "Holding.")
+	verified.id, verified.trust, verified.verified = unread.id, SidecarAgentTrustMember, true
+	later := testFeedMessage("t", 1, "other", "", "Another text")
+	later.id = unread.id
+	for i, one := range []struct {
+		message  sidecarFeedMessage
+		changes  bool
+		verified bool
+	}{
+		{unread, true, false}, {unread, false, false}, {verified, true, true},
+		// one that was verified stays as it was shown, whatever a later read says
+		{unread, false, true}, {later, false, true},
+	} {
+		if changes := thread.add(one.message, 3); changes != one.changes || len(thread.messages) != 1 || thread.messages[0].verified != one.verified || thread.messages[0].body != "Holding." {
+			t.Errorf("message %d changes the thread: %t, and it holds %+v", i, changes, thread.messages)
+		}
+	}
+}
+
 func TestSidecarFeedThreadKeepsEachMessageOnce(t *testing.T) {
 	thread := &sidecarFeedThread{id: "t"}
 	for i, sequence := range []int64{3, 1, 2, 2, 1} {

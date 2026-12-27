@@ -11,7 +11,11 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -41,10 +45,99 @@ type testingManageDevicesServer struct {
 	removeStatus int
 	// a removal answered as a client the network no longer has
 	removeMissing bool
+	// a removal needs the statement of testingClientRemovalSigner, as of another person's device in a Team
+	removeSigned bool
+	// the most devices that one page looks at, 0 for all
+	scanLimit int
+	// the network is past the size that peers are shown for
+	peersOff bool
+	// the queries of GET /network/clients, in order, and the most devices that
+	// one answer held
+	queries        []url.Values
+	answerMaxCount int
+	// called with each of these queries before it is answered, without the lock
+	beforeAnswer func(query url.Values)
+}
+
+// A page of GET /network/clients with order=recent, as the server answers it
+// (server model/network_client_list_recent.go). The lock is held.
+func (self *testingManageDevicesServer) recentPage(query url.Values) map[string]any {
+	connected := func(client *NetworkClientInfo) bool { return 0 < client.Connections.Len() }
+	place := func(client *NetworkClientInfo) string {
+		part := 1
+		if connected(client) {
+			part = 2
+		}
+		return fmt.Sprintf("%d.%020d.%s", part, client.AuthTime.UnixMilli(), client.ClientId)
+	}
+	lists := func(client *NetworkClientInfo) bool {
+		search := strings.ToLower(query.Get("search"))
+		return (query.Get("show") != "connected" || connected(client)) &&
+			(client.ClientId.String() == search || strings.Contains(strings.ToLower(client.DeviceName), search) ||
+				strings.Contains(strings.ToLower(client.DeviceDescription), search) || strings.Contains(strings.ToLower(client.DeviceSpec), search))
+	}
+	devices := slices.Clone(self.devices)
+	slices.SortFunc(devices, func(a *NetworkClientInfo, b *NetworkClientInfo) int {
+		return strings.Compare(place(b), place(a))
+	})
+	counts := map[string]int{"total": len(devices), "connected": 0, "matching": 0}
+	for _, device := range devices {
+		if connected(device) {
+			counts["connected"] += 1
+		}
+		if lists(device) {
+			counts["matching"] += 1
+		}
+	}
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	cursor := query.Get("cursor")
+	list := NewNetworkClientInfoList()
+	answer := map[string]any{"clients": list}
+	if cursor == "" {
+		answer["counts"] = counts
+		answer["peers_off"] = self.peersOff
+	}
+	scanned := 0
+	last := ""
+	for _, device := range devices {
+		if cursor != "" && cursor <= place(device) {
+			continue
+		}
+		if list.Len() == limit || 0 < self.scanLimit && scanned == self.scanLimit {
+			answer["next_cursor"] = last
+			break
+		}
+		scanned += 1
+		last = place(device)
+		if lists(device) {
+			list.Add(device)
+		}
+	}
+	return answer
+}
+
+func (self *testingManageDevicesServer) sentQueries() []url.Values {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return append([]url.Values{}, self.queries...)
+}
+
+func (self *testingManageDevicesServer) change(do func()) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	do()
 }
 
 func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 	api.setHttpGetRaw(func(_ context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		requestPath, rawQuery, _ := strings.Cut(requestUrl, "?")
+		query, err := url.ParseQuery(rawQuery)
+		if err != nil {
+			t.Errorf("get %s: %v", requestUrl, err)
+		}
+		if self.beforeAnswer != nil && query.Has("order") {
+			self.beforeAnswer(query)
+		}
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.credentials = append(self.credentials, byJwt)
@@ -55,11 +148,22 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		var clients []*NetworkClientInfo
 		var plan *NetworkProxiesPlan
 		var smtpWarning *NetworkProxiesSmtpWarning
-		// a server before pages: the query is not read
-		requestPath, _, _ := strings.Cut(requestUrl, "?")
 		switch {
 		case strings.HasSuffix(requestPath, "/network/clients"):
-			clients = self.devices
+			self.queries = append(self.queries, query)
+			if query.Has("order") {
+				answer := self.recentPage(query)
+				self.answerMaxCount = max(self.answerMaxCount, answer["clients"].(*NetworkClientInfoList).Len())
+				return json.Marshal(answer)
+			}
+			if query.Get("client_id") == "" {
+				t.Errorf("the whole list is read: %s", requestUrl)
+			}
+			for _, device := range self.devices {
+				if device.ClientId.String() == query.Get("client_id") {
+					clients = append(clients, device)
+				}
+			}
 		case strings.HasSuffix(requestPath, "/network/proxies"):
 			clients = self.proxies
 			plan = self.proxiesPlan
@@ -84,6 +188,9 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		var args RemoveNetworkClientArgs
 		if err := json.Unmarshal(body, &args); err != nil {
 			t.Errorf("remove-client body: %v", err)
+		}
+		if self.removeSigned && string(args.Statement) != "signed "+args.ClientId.String() {
+			return json.Marshal(&RemoveNetworkClientResult{Error: &ApiError{Code: apiClientRemovalStatementNeeded, Message: "Sign it on a device."}})
 		}
 		if self.removeMissing {
 			return json.Marshal(&RemoveNetworkClientResult{Error: &ApiError{Message: "Client does not exist."}})

@@ -43,16 +43,13 @@ func TestBridgeLinkCountMaxPerPlatform(t *testing.T) {
 			t.Errorf("%s low memory %t: %d links, %d pin slots", testCase.goos, testCase.lowMemory, bridgeSettings.LinkCountMax,
 				bridgeSettings.PinSlotCount)
 		}
-		if !bridgeSettings.EgressSpecOff || bridgeSettings.PolicyProfile != sidecardevice.BridgePolicyProfileSdkProvider {
+		if bridgeSettings.EgressSpecOff || bridgeSettings.PolicyProfile != sidecardevice.BridgePolicyProfileSdkProvider {
 			t.Errorf("%s: egress off %t, table %v", testCase.goos, bridgeSettings.EgressSpecOff, bridgeSettings.PolicyProfile)
 		}
-		settings.setBridgeReleaseGates(false, false, true)
-		if deviceLocalBridgeSettingsFor(settings, testCase.goos).EgressSpecOff {
-			t.Errorf("%s: the egress gate leaves the spec off when open", testCase.goos)
+		settings.setBridgeReleaseGates(true, true, false)
+		if !deviceLocalBridgeSettingsFor(settings, testCase.goos).EgressSpecOff {
+			t.Errorf("%s: a device built without the egress spec applies it", testCase.goos)
 		}
-	}
-	if DefaultDeviceLocalSettings().enableBridgeEgress {
-		t.Error("the egress spec is on by default")
 	}
 }
 

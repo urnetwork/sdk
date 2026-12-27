@@ -16,6 +16,7 @@ import (
 // (decision 1533). The app then says so in words, its button can't be pressed, and no company is asked for a page. Once
 // there is something to buy, the same page sells it: credit first, and the plans by themselves later.
 func TestJourneySeesThatNothingIsSold(t *testing.T) {
+	// Alone on its server: our team stops the sales here, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.Pay(Pro)
@@ -46,7 +47,7 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 				// each app's words for the reasons: a plan is "Not available yet", and "Credit isn't on sale right now"
 				// (android and ur.io planWords, apple ComputePlanWords.swift, windows and linux PlanWords.cpp)
 				reason := shown.Text("button.reason")
-				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || app.Name == "ios") && reason == "plans_closed"
+				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || app.sellsInStore()) && reason == "plans_closed"
 				if shown.Bool("sales_open") || shown.Text("button.state") != "off" || !closed {
 					t.Errorf("%s shows %q while nothing is sold: %s", app.Name, wanted, shown)
 				}
@@ -75,8 +76,8 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 		}
 		sheet := app.OpenPlans()
 		defer sheet.Close()
-		// the App Store sells plans alone (TestJourneyBuysCredits)
-		if app.Name != "ios" {
+		// a store sells plans alone (TestJourneyBuysCredits)
+		if !app.sellsInStore() {
 			sheet.Choose("", 10)
 			sheet.AwaitRefreshed("credit to buy", func(page Snapshot) bool {
 				return page.Text("button.act") == "buy_credits" && page.Text("button.state") == "ready"
@@ -95,7 +96,9 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 // The smallest compute plan, with its price beside the button. Declined at the bank it is not there and can still be paid on
 // the same page. Paid, its credits come once, though the company says it twice, and it can't be bought a second time.
 func TestJourneyBuysAComputePlan(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
@@ -159,16 +162,18 @@ func TestJourneyBuysAComputePlan(t *testing.T) {
 	})
 }
 
-// Credits by the dollar, on a device that can buy them (DESIGN-UI T65: "Only on a device that can buy credits"). An iPhone's
+// Credits by the dollar, on a device that can buy them (DESIGN-UI T65: "Only on a device that can buy credits"). A store's
 // app offers the plans in their place. A network whose own device holds its storage can buy them too.
 func TestJourneyBuysCredits(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		app.AwaitOnline()
 		bar := app.OpenBalance()
 		defer bar.Close()
-		if app.Name == "ios" {
+		if app.sellsInStore() {
 			sheet := app.OpenPlans()
 			defer sheet.Close()
 			if shown := sheet.Choose("", 10); shown.Text("sheet") == "credits" || shown.Text("button.act") == "buy_credits" {
@@ -216,17 +221,19 @@ func TestJourneyBuysCredits(t *testing.T) {
 }
 
 // DESIGN-COMPUTE 9.12: what is unspent of credits comes back to the card for 30 days, by ur, the apps or support, and never
-// what is spent, nor twice. The App Store gives its own money back, and our server hears of it.
+// what is spent, nor twice. A store gives its own money back, and our server hears of it.
 func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
 		app.AwaitOnline()
 		bar := app.OpenBalance()
 		defer bar.Close()
-		switch app.Name {
-		case "ios":
+		switch {
+		case app.sellsInStore():
 			payment := app.BuyCompute("mini", 0)
 			bar.requireStays(5 * usd)
 			app.Refund(payment)
@@ -236,10 +243,10 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 			if shown := sheet.Choose("mini", 0); shown.Text("current_plan") == "mini" {
 				t.Errorf("%s keeps a plan whose money came back: %s", app.Name, shown)
 			}
-		case "ur":
+		case app.ur != nil:
 			app.BuyCompute("", 10)
 			bar.requireStays(10 * usd)
-			lot := lotPattern.FindStringSubmatch(app.Ur("compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
+			lot := lotPattern.FindStringSubmatch(app.UrAsPerson(nil, "compute", "statement", "--month="+time.Now().UTC().Format("2006-01")))
 			if lot == nil {
 				t.Fatal("ur names no credits to give back")
 			}
@@ -247,9 +254,11 @@ func TestJourneyGetsUnspentCreditsBack(t *testing.T) {
 				t.Errorf("ur gives money back that its person wants to keep: %s", shown)
 			}
 			app.requireCharged(1, 1000)
-			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "refund", lot[1])
+			// a yes, and the person's own sign-in: the server gives nothing back to a computer that a key added
+			refund := append([]typed{urYes}, app.personSigningIn()...)
+			app.UrAnswering(refund, "compute", "refund", lot[1])
 			bar.Await("the balance without the money that came back", func(now Snapshot) bool { return now.Number("available_nano_usd") == 0 })
-			if shown, err := app.ur.enter(t.Context(), []typed{{prompt: "[y/N] ", answer: "y", optional: true}}, "compute", "refund", lot[1]); err == nil {
+			if shown, err := app.ur.enter(t.Context(), refund, "compute", "refund", lot[1]); err == nil {
 				t.Errorf("ur gives the same money back twice: %s", shown)
 			}
 			if taken := app.Charged(); taken.Count != 1 || taken.Refunded != 1000 {

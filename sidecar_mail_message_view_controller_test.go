@@ -332,7 +332,8 @@ func TestMailMessageActs(t *testing.T) {
 		// a copy of what was sent is in no inbox
 		{sidecarDeskMail{sent: true}, true, "reply forward trash", "flag unread"},
 		{sidecarDeskMail{spam: true}, true, "not_spam trash", "flag unread"},
-		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread"},
+		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread report"},
+		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam, spamReported: true}, true, "to_inbox trash", "flag unread"},
 		{sidecarDeskMail{trash: true, spam: true, archived: true}, true, "put_back", "flag unread"},
 	} {
 		text := func(acts []*SidecarMailAct) string {
@@ -350,7 +351,7 @@ func TestMailMessageActs(t *testing.T) {
 		}
 	}
 	for act, leaves := range map[string]bool{
-		SidecarMailActReply: false, SidecarMailActForward: false, SidecarMailChangeFlag: false, SidecarMailChangeUnflag: false,
+		SidecarMailActReply: false, SidecarMailActForward: false, SidecarMailActReport: false, SidecarMailChangeFlag: false, SidecarMailChangeUnflag: false,
 		SidecarMailChangeUnread: true, SidecarMailChangeArchive: true, SidecarMailChangeToInbox: true, SidecarMailChangeTrash: true,
 		SidecarMailChangePutBack: true, SidecarMailChangeSpam: true, SidecarMailChangeNotSpam: true,
 	} {
@@ -379,8 +380,22 @@ func TestMailMessageOfACategory(t *testing.T) {
 		if now.Message.Category != "otter-52" || now.Message.CategoryName != "Corner Shop" {
 			t.Errorf("it is of %q, %q", now.Message.Category, now.Message.CategoryName)
 		}
-		if now.Message.ReplyBlocked != SidecarMailReplyCategory || testMailActs(now.Bar) != "forward archive trash" {
+		if now.Message.ReplyBlocked != SidecarMailReplyOpen || testMailActs(now.Bar) != "reply forward archive trash" {
 			t.Errorf("it offers %s with replies %q", testMailActs(now.Bar), now.Message.ReplyBlocked)
+		}
+		// one that takes no mail now is not answered from
+		for state, blocked := range map[string]string{
+			sidecarDeskCategoryPaused: SidecarMailReplyCategoryPaused, sidecarDeskCategoryBurned: SidecarMailReplyCategoryEnded, sidecarDeskCategoryLive: SidecarMailReplyOpen,
+		} {
+			book := *box.book
+			category := *book.categories[0]
+			category.state = state
+			book.categories = []*sidecarDeskCategory{&category}
+			box.do(func() { box.book = &book })
+			now = message.act(func() { box.tell(true) })
+			if offers := strings.HasPrefix(testMailActs(now.Bar), "reply "); now.Message.ReplyBlocked != blocked || offers != (blocked == SidecarMailReplyOpen) {
+				t.Errorf("a %s one offers %s with replies %q", state, testMailActs(now.Bar), now.Message.ReplyBlocked)
+			}
 		}
 		// a category's sender is refused by its own ways
 		if now.Message.CanBlockSender || now.Unsubscribe.State != SidecarMailUnsubscribeNone || now.Unsubscribe.CanSend {

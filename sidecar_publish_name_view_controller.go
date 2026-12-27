@@ -29,7 +29,8 @@ const (
 	// it runs a version from before this
 	SidecarPublishNameUnavailableOldDevice = "old_device"
 	// it is a phone or a browser, or runs neither ur nor a Mac's app
-	SidecarPublishNameUnavailableNone    = "none"
+	SidecarPublishNameUnavailableNone = "none"
+	// a cloud computer that isn't running, or whose agents' part doesn't answer
 	SidecarPublishNameUnavailableEnclave = "enclave"
 )
 
@@ -40,7 +41,28 @@ const (
 	// approved, and its certificate is on the way
 	SidecarPublishNameStateOpening = "opening"
 	SidecarPublishNameStateOpen    = "open"
+	// it was open before ur or the app started again on the computer, nobody can reach
+	// it now, and it opens by itself: SidecarPublishedName.WaitsId says what it waits for
+	SidecarPublishNameStateWaiting = "waiting"
 	SidecarPublishNameStateEnded   = "ended"
+)
+
+// What a waiting name waits for (SidecarPublishedName.WaitsId).
+const (
+	// the computer to reach the network
+	SidecarPublishNameWaitsNetwork = "network"
+	// a program on the port
+	SidecarPublishNameWaitsPortClosed = "port_closed"
+	// the approved program: another one is on the port, or one that the computer can't
+	// tell from it
+	SidecarPublishNameWaitsChanged = "changed"
+	// the plan, or with SidecarPublishedName.Limit a limit of it
+	SidecarPublishNameWaitsPlan  = "plan"
+	SidecarPublishNameWaitsRules = "rules"
+	// the name: another device has it
+	SidecarPublishNameWaitsTaken = "taken"
+	// it couldn't be opened, and the computer tries again
+	SidecarPublishNameWaitsFailed = "failed"
 )
 
 // Why a name ended, or was never opened (SidecarPublishedName.EndedId).
@@ -56,8 +78,10 @@ const (
 	SidecarPublishNameEndedTaken       = "taken"
 	SidecarPublishNameEndedCertificate = "certificate"
 	// the plan's limit, or a new network's: SidecarPublishedName.Limit says it
-	SidecarPublishNameEndedLimit  = "limit"
-	SidecarPublishNameEndedFailed = "failed"
+	SidecarPublishNameEndedLimit = "limit"
+	// of a cloud computer: its internet access was turned off
+	SidecarPublishNameEndedNoInternet = "no_internet"
+	SidecarPublishNameEndedFailed     = "failed"
 )
 
 // Where the sheet's Publish is (SidecarPublishNameForm.StepId), "" before it.
@@ -80,6 +104,9 @@ const (
 	SidecarPublishNameErrorLimit      = "limit"
 	// whether the computer did it isn't known
 	SidecarPublishNameErrorNotReached = "not_reached"
+	// ErrorId, in the sheet of a cloud computer: it has no internet access
+	// (SidecarBridgeSnapshot.Enclave.Internet), so strangers can't reach it either
+	SidecarPublishNameErrorNoInternet = "no_internet"
 	SidecarPublishNameErrorFailed     = "failed"
 
 	// an own address alone, NameErrorId: this computer has another name with it
@@ -175,11 +202,15 @@ const (
 )
 
 var (
-	sidecarPublishNameStates = []string{SidecarPublishNameStateAsking, SidecarPublishNameStateOpening, SidecarPublishNameStateOpen, SidecarPublishNameStateEnded}
-	sidecarPublishNameEnds   = []string{
+	sidecarPublishNameStates = []string{SidecarPublishNameStateAsking, SidecarPublishNameStateOpening, SidecarPublishNameStateOpen, SidecarPublishNameStateWaiting, SidecarPublishNameStateEnded}
+	sidecarPublishNameWaits  = []string{
+		SidecarPublishNameWaitsNetwork, SidecarPublishNameWaitsPortClosed, SidecarPublishNameWaitsChanged, SidecarPublishNameWaitsPlan,
+		SidecarPublishNameWaitsRules, SidecarPublishNameWaitsTaken, SidecarPublishNameWaitsFailed,
+	}
+	sidecarPublishNameEnds = []string{
 		SidecarPublishNameEndedRestarted, SidecarPublishNameEndedTime, SidecarPublishNameEndedStopped, SidecarPublishNameEndedRefused,
 		SidecarPublishNameEndedUnanswered, SidecarPublishNameEndedChanged, SidecarPublishNameEndedPortClosed, SidecarPublishNameEndedRules,
-		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedLimit, SidecarPublishNameEndedFailed,
+		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedLimit, SidecarPublishNameEndedNoInternet, SidecarPublishNameEndedFailed,
 	}
 	// the nearest first
 	sidecarPublishNameAudiences = []string{
@@ -250,7 +281,10 @@ type SidecarPublishedName struct {
 	// a SidecarPublishNameState* and, for an ended one, a SidecarPublishNameEnded* value
 	StateId string `json:"state_id"`
 	EndedId string `json:"ended_id"`
-	// with SidecarPublishNameEndedLimit: which limit, and what helps
+	// for a waiting one a SidecarPublishNameWaits* value
+	WaitsId string `json:"waits_id"`
+	// with SidecarPublishNameEndedLimit, and with SidecarPublishNameWaitsPlan where it
+	// is a limit, else nil: which limit, and what helps
 	Limit *SidecarLimitText `json:"limit"`
 	// the request to review under Pending approvals, "" for none
 	ApprovalId string `json:"approval_id"`
@@ -367,6 +401,9 @@ type SidecarPublishNameSnapshot struct {
 	UnavailableId string `json:"unavailable_id"`
 	// untrusted; "" for this computer, and for a name not known
 	DeviceName string `json:"device_name"`
+	// a cloud computer of the person's, about which the page and the sheet say one line
+	// more (publish_name_cloud_note)
+	CloudComputer bool `json:"cloud_computer"`
 	// the newest first
 	Names *SidecarPublishedNameList `json:"names"`
 	// nil for no sheet
@@ -439,6 +476,8 @@ func (self *sidecarPublishNameSheet) refuse(problem string) {
 		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorRules
 	case sidecar.TlsNameProblemLimit:
 		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorLimit
+	case sidecar.TlsNameProblemNoInternet:
+		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorNoInternet
 	default:
 		self.stepId, self.errorId = SidecarPublishNameStepFailed, SidecarPublishNameErrorFailed
 	}
@@ -577,7 +616,8 @@ func (self *sidecarPublishNameState) name(key string) *sidecar.TlsName {
 // Whether a name is on its way to another state.
 func (self *sidecarPublishNameState) moves() bool {
 	return slices.ContainsFunc(self.names, func(name *sidecar.TlsName) bool {
-		return name.State != SidecarPublishNameStateOpen && name.State != SidecarPublishNameStateEnded
+		// what waits may do so for days
+		return name.State != SidecarPublishNameStateOpen && name.State != SidecarPublishNameStateWaiting && name.State != SidecarPublishNameStateEnded
 	})
 }
 
@@ -624,6 +664,14 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 		}
 		shown.Url = sidecarPublishNameUrl(name.Host, address)
 		shown.UrlSecret = shown.Url != "" && name.Audience == SidecarBridgeAudienceLink
+	case SidecarPublishNameStateWaiting:
+		shown.WaitsId = name.Waits
+		if !slices.Contains(sidecarPublishNameWaits, shown.WaitsId) {
+			shown.WaitsId = SidecarPublishNameWaitsFailed
+		}
+		if shown.WaitsId == SidecarPublishNameWaitsPlan && name.Limit != nil {
+			shown.Limit = sidecarLimitTextOf(name.Limit, time.Now())
+		}
 	case SidecarPublishNameStateEnded:
 		shown.EndedId = name.Ended
 		if !slices.Contains(sidecarPublishNameEnds, shown.EndedId) {
@@ -692,6 +740,8 @@ type SidecarPublishNameViewController struct {
 	// nil where the person's sign-in isn't at hand: no own domain is offered then
 	zone   sidecarPublishNameZone
 	reader *sidecarReader[sidecarPublishNameState, *sidecarPublishNameAnswer]
+	// see SidecarPublishNameSnapshot.CloudComputer
+	cloudComputer bool
 
 	// for the view's goroutine alone
 	waits       sidecarViewAsks
@@ -721,7 +771,9 @@ func newSidecarPublishNameSource(owner *Sidecar, member *sidecarNetworkMember, d
 	here := owner.GetSidecarId()
 	switch {
 	case strings.HasPrefix(deviceId, sidecarBridgeEnclaveKey("")):
-		return nil, SidecarPublishNameUnavailableEnclave
+		return newSidecarPublishNameEnclave(strings.TrimPrefix(deviceId, sidecarBridgeEnclaveKey("")), func() (*sidecarHarnessCaller, error) {
+			return owner.harnessCaller(member.signedIn)
+		}), ""
 	case here == nil || here.String() != deviceId:
 		return newSidecarPublishNameThere(deviceId, func() (*sidecarHarnessCaller, error) {
 			return owner.harnessCaller(member.signedIn)
@@ -744,6 +796,7 @@ func newSidecarPublishNameViewController(
 	settings *sidecarPublishNameSettings,
 ) *SidecarPublishNameViewController {
 	self := &SidecarPublishNameViewController{settings: settings, source: source, zone: zone}
+	_, self.cloudComputer = source.(*sidecarPublishNameEnclave)
 	opening := sidecarPublishNameState{unavailableId: unavailableId}
 	if unavailableId != "" {
 		opening.read.hidden = SidecarReadUnavailable
@@ -787,7 +840,7 @@ func (self *SidecarPublishNameViewController) GetSnapshot() *SidecarPublishNameS
 	state, version, _ := self.since(0)
 	snapshot := &SidecarPublishNameSnapshot{
 		Version: version, Read: state.read.snapshot(), UnavailableId: state.unavailableId, DeviceName: sidecarViewLine(state.deviceName),
-		Names: &SidecarPublishedNameList{}, Form: self.settings.formOf(state),
+		CloudComputer: self.cloudComputer, Names: &SidecarPublishedNameList{}, Form: self.settings.formOf(state),
 	}
 	for _, name := range state.names {
 		shown := state.nameOf(name)

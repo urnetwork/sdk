@@ -73,7 +73,7 @@ func TestProgramsEditorOverDaemon(t *testing.T) {
 				return nil, err
 			}
 			if review.Program != derived.String() || review.Proposal != "accepted" || review.History ||
-				len(review.Citations) != 0 || len(review.Binary) != 0 || review.Goal != "" {
+				len(review.Citations) != 0 || len(review.Binary) != 0 {
 				return nil, errors.New("the share inherited an earlier selection")
 			}
 			return &sidecar.ProgramShareReview{ReviewId: "share"}, nil

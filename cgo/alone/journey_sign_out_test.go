@@ -11,7 +11,9 @@ import (
 
 // The device has the person's network again once another of their devices let it in, as a new one.
 func TestJourneySignsOutAndInAgain(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -53,6 +55,7 @@ func TestJourneySignsOutAndInAgain(t *testing.T) {
 // The person's only device: signing out says first that nobody could open the storage afterwards but with the words, and the
 // words bring it back.
 func TestJourneySignsTheOnlyDeviceOut(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.Pay(Compute)
@@ -69,7 +72,9 @@ func TestJourneySignsTheOnlyDeviceOut(t *testing.T) {
 
 // On the free plan the storage is on this device alone, and goes with the sign-out only once the person said so apart.
 func TestJourneySignsOutWithItsOwnStorage(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")

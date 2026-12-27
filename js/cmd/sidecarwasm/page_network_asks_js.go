@@ -54,13 +54,22 @@ var pageFrameNetworkNames = map[string]string{
 	// The other half, without which nobody is let in, is drawn here after the answer and never leaves the key origin
 	// (sidecar's SidecarInviter.Link, which refuses an answer that brings one).
 	"team_invite": "the server's half of an invite's link",
-	// Whom it is about, which the page named to the sheet itself, and what the server ended. Who is out of the Team is
-	// decided by the signature that follows, and not by this answer.
-	"team_remove": "a member's id and counts",
-	// Whom it is about, and whether their access is ended now: the page can ask for both by its own sign-in, and the
-	// signed log changes by neither.
-	"team_suspend": "a member's id and a yes or no",
-	"team_restore": "a member's id and a yes or no",
+	// Whom it is about, which the page named to the sheet itself, what this device signed about that, and what the server
+	// ended. The statement is good for this one act, once and for minutes, which the person just said yes to here. Who is
+	// out of the Team is decided by the log's own statement that follows, and not by this answer.
+	"team_remove": "a member's id, the statement for this one act, and counts",
+	// The same, and whether their access is ended now. The signed log changes by neither.
+	"team_suspend": "a member's id, the statement for this one act, and a yes or no",
+	"team_restore": "a member's id, the statement for this one act, and a yes or no",
+	// Which device is ended, that the page named to the sheet itself, and the statement for that alone.
+	"team_client_remove": "a device's id, and the statement for this one act",
+	// The role's tag, the count and the days, and the server's half of an auth key: whoever shows that alone waits for a
+	// person's yes, as with every key that the page makes by its own sign-in. The seeds, by which nobody is asked, are made
+	// here, and the whole key is drawn here alone (sidecar's MakePreApprovedAuthKey). The key names the network's own log, so
+	// another network's half in its place lets nobody in anywhere.
+	"team_key": "the server's half of an auth key",
+	// Which key ends, one that nobody was given.
+	"team_key_end": "an auth key's id",
 }
 
 var errPageNetworkFramed = fmt.Errorf("%w: a sheet of the key origin's has ur.io's page send no such request", sdk.ErrSidecarPageNetworkUnsent)

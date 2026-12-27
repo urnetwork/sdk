@@ -36,6 +36,8 @@ type pageLeavingView struct {
 	ChangeCount int `json:"change_count"`
 	// there may be more than ChangeCount
 	ChangesUnread bool `json:"changes_unread"`
+	// asked with losses, what taking this browser out may lose for everyone (leaving_losses_js.go)
+	Losses *pageLossesView `json:"losses,omitempty"`
 }
 
 // What the reading needs of the core.
@@ -43,6 +45,7 @@ type pageLeavingSidecar interface {
 	LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error)
 	OnlyDevice() sidecar.SidecarOnlyDevice
 	UnsavedChangeCount() (count int, unread bool)
+	pageReviewsLogout
 }
 
 // The reply to browser_leaving.
@@ -88,13 +91,19 @@ func readPageLeaving(ctx context.Context, local pageLeavingSidecar) (*pageLeavin
 func (self *pageLeaving) HandleJson(ctx context.Context, requestJson []byte) []byte {
 	request := &struct {
 		Id string `json:"id"`
+		// read what a removal may lose for everyone too, which can take as long as this browser looks for another reader
+		Losses bool `json:"losses"`
 	}{}
 	reply := &pageLeavingReply{Code: "failed"}
 	if json.Unmarshal(requestJson, request) == nil {
 		reply.Id = request.Id
 		readCtx, cancel := context.WithTimeout(ctx, pageLeavingTimeout)
 		defer cancel()
-		if view, err := readPageLeaving(readCtx, self.local); err == nil {
+		view, err := readPageLeaving(readCtx, self.local)
+		if err == nil && request.Losses {
+			view.Losses, err = readPageLosses(self.local)
+		}
+		if err == nil {
 			reply.Ok, reply.Code, reply.Leaving = true, "", view
 		}
 	}

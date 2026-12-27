@@ -52,6 +52,10 @@ const (
 	SidecarStorageWaitsLocked = "locked"
 )
 
+// What SaveCap and GetCapEffect take for the cap that a cache has by itself on a device of this kind, where
+// SidecarStoragePart.HasUsualCap: "The usual size".
+const SidecarStorageCapUsual = -1
+
 // What follows from a cap below what is used (GetCapEffect).
 const (
 	SidecarStorageCapFits = "fits"
@@ -73,7 +77,8 @@ type SidecarStorageWhere struct {
 	CloudId      string `json:"cloud_id"`
 	AccountName  string `json:"account_name"`
 	// this device holds it
-	HolderThis      bool `json:"holder_this"`
+	HolderThis bool `json:"holder_this"`
+	// false only once the holder's connection is known to be lost: not while nobody asked it yet, as while the app starts
 	HolderReachable bool `json:"holder_reachable"`
 	// a provider's enclave whose balance ran out: when its disk is deleted, 0
 	// for none. Count to it at each draw
@@ -82,9 +87,6 @@ type SidecarStorageWhere struct {
 	GraceId           string `json:"grace_id"`
 	GraceEndsAtMillis int64  `json:"grace_ends_at_millis"`
 }
-
-// SaveCap's count for this kind of device's own default (SidecarStoragePart.OffersDefault).
-const SidecarStorageCapDefault = -1
 
 // This device's part of the storage.
 type SidecarStoragePart struct {
@@ -98,9 +100,9 @@ type SidecarStoragePart struct {
 	DiskFreeByteCount int64 `json:"disk_free_byte_count"`
 	// the caps to choose from (ST4), smallest first: none, whole sizes up to the disk's, and the one it has
 	CapChoices *Int64List `json:"cap_choices"`
-	// the cap may also be left to this kind of device's own default (SidecarStorageCapDefault), which has no size here:
-	// a cache's alone
-	OffersDefault bool `json:"offers_default"`
+	// a cache's, which a person can also set to its usual size (SidecarStorageCapUsual), a choice above the others. Which
+	// size that is isn't known here
+	HasUsualCap bool `json:"has_usual_cap"`
 }
 
 // The quiet sync status (ST2).
@@ -151,7 +153,7 @@ func sidecarStorageWhereOf(status *SidecarStorageStatus) *SidecarStorageWhere {
 	if status == nil {
 		return nil
 	}
-	where := &SidecarStorageWhere{HolderThis: status.HolderThis, HolderReachable: status.HolderReachable || status.HolderThis}
+	where := &SidecarStorageWhere{HolderThis: status.HolderThis, HolderReachable: status.HolderThis || !status.holderAway()}
 	switch status.Mode {
 	case SidecarStorageStoreHosted:
 		where.Id = SidecarStorageWhereHosted
@@ -211,7 +213,7 @@ func sidecarStoragePartOf(status *SidecarStorageStatus) *SidecarStoragePart {
 			DiskFreeByteCount: status.DiskFreeByteCount,
 		}
 	case status.Mode == SidecarStorageStoreNetwork:
-		part = &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount, OffersDefault: true}
+		part = &SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: status.CacheByteCount, CapByteCount: status.CacheCapByteCount, HasUsualCap: true}
 	default:
 		return nil
 	}
@@ -312,7 +314,13 @@ func sidecarStorageFullHolder(status *SidecarStorageStatus) string {
 	return sidecarShownName(status.Holder)
 }
 
-// What follows from a cap of byteCount on part, 0 for no cap.
+// Whether a person may choose byteCount as its cap: 0 for none, and a cache's usual size.
+func (self *SidecarStoragePart) takesCap(byteCount int64) bool {
+	return 0 <= byteCount || byteCount == SidecarStorageCapUsual && self.HasUsualCap
+}
+
+// What follows from a cap of byteCount on part, 0 for no cap. How large a cache's usual size is isn't known here, so no
+// word is said of what would leave.
 func (self *SidecarStoragePart) capEffect(byteCount int64) string {
 	switch {
 	case byteCount <= 0 || self.UsedByteCount < byteCount:

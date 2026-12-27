@@ -305,10 +305,10 @@ func TestSidecarStorageViewSavesTheDefaultCap(t *testing.T) {
 	testStoragePageShown(t, testNetworkReading(nil), func(t *testing.T, page *testStoragePage) {
 		page.settled()
 		page.SaveCap(SidecarStoragePartCache, -2)
-		page.SaveCap(SidecarStoragePartStore, SidecarStorageCapDefault)
+		page.SaveCap(SidecarStoragePartStore, SidecarStorageCapUsual)
 		page.settled()
 		connect.AssertEqual(t, len(page.source.acts), 0)
-		page.SaveCap(SidecarStoragePartCache, SidecarStorageCapDefault)
+		page.SaveCap(SidecarStoragePartCache, SidecarStorageCapUsual)
 		page.settled()
 		connect.AssertEqual(t, page.source.acts, []string{"cap cache -1"})
 	})

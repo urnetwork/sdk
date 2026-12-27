@@ -306,6 +306,10 @@ func sidecarLeftOpenPreviewOf(preview *sidecar.ThreadPreview, names *sidecarLeft
 		shown.digest = ""
 		shown.blockedId = preview.BlockedBy.Id
 		shown.blockedText = sidecarSessionLine(preview.BlockedBy.Text)
+		if deviceId := sidecarLeftOpenDeviceId(preview.BlockedBy.Text); deviceId != "" {
+			// a device that the core knows no name of comes by its id, which no person reads
+			shown.blockedText = names.devices[deviceId]
+		}
 	}
 	rows := &sidecarLeftOpenEffects{names: names}
 	noteCount := 0

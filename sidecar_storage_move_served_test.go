@@ -82,6 +82,23 @@ func TestAMoveIsReadFromOurServersAlone(t *testing.T) {
 			t.Fatalf("%+v", row)
 		}
 
+		// a move home names the device that the storage arrives on, and no other device has a part in it
+		home := testServedMove("moving", "sam-phone")
+		home.Home, home.Phone = true, true
+		servers.set(&sidecar.StorageServedMoves{Moves: []*sidecar.StorageServedMove{done, home}, Log: sidecar.StorageServedLogHosted}, nil)
+		if err := source.refresh(ownerCtx); err != nil {
+			t.Fatal(err)
+		}
+		reading, err = source.reading()
+		if err != nil || len(reading.migrations) != 1 {
+			t.Fatal(reading, err)
+		}
+		migration = reading.migrations[0]
+		if migration.Direction != SidecarStorageMoveDirectionHome || migration.Source != SidecarStorageStoreHosted || migration.Destination != SidecarStorageStoreNetwork ||
+			migration.DestinationName != "sam-phone" || migration.Reason != "" || migration.MovedByteCount != 1000 || len(migration.devices) != 0 || len(migration.places) != 1 || !migration.places[0].Phone {
+			t.Fatalf("%+v", migration)
+		}
+
 		// no answer takes nothing away
 		servers.set(nil, &net.DNSError{IsTimeout: true})
 		var readErr *sidecarReadError
@@ -177,24 +194,24 @@ func TestABrowserSaysWhichDeviceCanMoveTheStorage(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		servers := &testServedMoves{served: &sidecar.StorageServedMoves{Log: sidecar.StorageServedLogDevices, LogDeviceName: "sam-phone"}}
 		source := newSidecarStorageMoveServedSource(servers.read)
-		look, err := source.look(ownerCtx)
+		look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp)
 		if err != nil || look.Driver || look.Blocked != SidecarStorageMoveBlockedDevice || look.BlockedName != "sam-phone" {
 			t.Fatalf("%+v %v", look, err)
 		}
 
 		source.holds = func() bool { return true }
-		if look, err := source.look(ownerCtx); err != nil || look.Blocked != SidecarStorageMoveBlockedRefused || look.BlockedName != "" {
+		if look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp); err != nil || look.Blocked != SidecarStorageMoveBlockedRefused || look.BlockedName != "" {
 			t.Fatalf("the browser's own: %+v %v", look, err)
 		}
 
 		servers.set(&sidecar.StorageServedMoves{Log: sidecar.StorageServedLogHosted}, nil)
-		if look, err := source.look(ownerCtx); look != nil || err != nil {
+		if look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp); look != nil || err != nil {
 			t.Fatalf("it is there: %+v %v", look, err)
 		}
 
 		servers.set(nil, context.DeadlineExceeded)
 		var readErr *sidecarReadError
-		if look, err := source.look(ownerCtx); look != nil || !errors.As(err, &readErr) || !readErr.offline {
+		if look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp); look != nil || !errors.As(err, &readErr) || !readErr.offline {
 			t.Fatalf("%+v %v", look, err)
 		}
 	})

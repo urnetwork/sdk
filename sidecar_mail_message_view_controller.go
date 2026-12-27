@@ -40,6 +40,9 @@ import (
 const (
 	SidecarMailActReply   = "reply"
 	SidecarMailActForward = "forward"
+	// on a message in Spam, by Change: the notice asks, and AnswerSpamReport reports
+	// (sidecar_mail_spam_report_ask.go). The Change of that notice too
+	SidecarMailActReport = "report"
 )
 
 // Why a message cannot be answered (SidecarMailMessage.ReplyBlocked). Keep these
@@ -48,9 +51,11 @@ const (
 	SidecarMailReplyOpen = ""
 	// it landed at no address of the person's to answer from
 	SidecarMailReplyNoAddress = "no_address"
-	// an answer would go out from a category's address, which cannot send yet: from
-	// any other it would tell the sender who the person is
-	SidecarMailReplyCategory = "category"
+	// It came to a category, whose address alone an answer goes out from, since any
+	// other would tell the sender who the person is; and the category takes no mail
+	// now: the person paused it, or deleted it for good
+	SidecarMailReplyCategoryPaused = "category_paused"
+	SidecarMailReplyCategoryEnded  = "category_ended"
 )
 
 // Called when the message changed. Read GetSnapshotSince; the call says nothing
@@ -104,6 +109,10 @@ type SidecarMailMessage struct {
 	// was in whole percent, -1 where that is not known
 	SpamReason  string `json:"spam_reason"`
 	SpamPercent int    `json:"spam_percent"`
+	// the model for SidecarMailSpamModel, "" where its name isn't known, and
+	// whether URnetwork was told of it
+	SpamModelName string `json:"spam_model_name"`
+	SpamReported  bool   `json:"spam_reported"`
 	// a SidecarMailLabel* value, "" for none, and the receiver's words on what it
 	// rests on
 	Label          string `json:"label"`
@@ -460,13 +469,17 @@ func (self *SidecarMailMessageViewController) forgetPictures() {
 func (self *SidecarMailMessageViewController) Change(change string) {
 	self.do(func() {
 		mail := self.current().mail
-		if mail == nil || sidecarDeskFlagsOf(change) == nil {
+		if mail == nil || sidecarDeskFlagsOf(change) == nil && change != SidecarMailActReport {
 			return
 		}
 		offered := func(act *SidecarMailAct) bool {
 			return act.Act == change
 		}
 		if slices.ContainsFunc(sidecarMailBarOf(mail, false), offered) || slices.ContainsFunc(sidecarMailMenuOf(mail), offered) {
+			if change == SidecarMailActReport {
+				self.desk.tapReport(mail.id)
+				return
+			}
 			self.desk.flag(change, mail)
 		}
 	})
@@ -833,6 +846,9 @@ func sidecarMailMenuOf(mail *sidecarDeskMail) []*SidecarMailAct {
 	if !mail.spam && !mail.sent && !mail.trash {
 		acts = append(acts, sidecarMailActOf(SidecarMailChangeSpam))
 	}
+	if mail.spam && !mail.sent && !mail.trash && !mail.spamReported && mail.category() == "" {
+		acts = append(acts, sidecarMailActOf(SidecarMailActReport))
+	}
 	return acts
 }
 
@@ -883,12 +899,10 @@ func (self *sidecarMailMessageState) unsubscribeOf() *SidecarMailUnsubscribe {
 
 func (self *sidecarMailMessageState) replyBlocked() string {
 	switch {
-	case self.mail.category() != "":
-		return SidecarMailReplyCategory
 	case self.message.replyFrom == "":
 		return SidecarMailReplyNoAddress
 	}
-	return SidecarMailReplyOpen
+	return self.book.categoryReplyBlocked(self.mail.category())
 }
 
 // The snapshot but for its version, its content and its files.
@@ -954,6 +968,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 	if message.InSpam {
 		message.SpamReason = mail.spamReason
 		message.SpamPercent = mail.spamPercent()
+		message.SpamModelName, message.SpamReported = mail.spamModel, mail.spamReported
 	}
 	snapshot.Message = message
 	for _, act := range sidecarMailBarOf(mail, message.ReplyBlocked == SidecarMailReplyOpen) {

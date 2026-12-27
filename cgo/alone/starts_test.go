@@ -53,7 +53,8 @@ var appStarts = []*appStart{
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
-			"setLocalInferenceHost": "the engine for local models",
+			"setLocalInferenceHost": "", "setSafetyClassifierHost": "",
+			"setGivenFolderHost": "", "setPhoneTimeZone": "",
 		},
 	},
 	{
@@ -65,22 +66,41 @@ var appStarts = []*appStart{
 			"stateRoot": "root.path", "hostClass": "SdkSidecarHostClassIos|SdkSidecarHostClassDesktop", "keepRunning": "true",
 		},
 		calls: map[string]string{
-			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
-			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
-			"setOffline": "the network's path", "setMetered": "the network's path",
+			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setFill": "", "setCloudKey": "the system's cloud key",
+			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "",
+			"setSafetyClassifier": "",
+			"setOffline":          "the network's path", "setMetered": "the network's path",
 		},
 	},
 	{
 		name: "android's wake", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
 		from: "internal val wakeCore = object : SidecarWakeCore {", to: "\n    }\n",
 		call:  regexp.MustCompile(`\b(?:opener\.|host\?\.)(\w+)\(`),
-		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+		calls: map[string]string{"setNotificationsAllowed": "", "setPhoneTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+	},
+	{
+		name: "android behind another app", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
+		from: "internal val workWindow = SidecarWorkWindow(", to: "\n    )\n",
+		call:  regexp.MustCompile(`\b(\w+Work)\(`),
+		calls: map[string]string{"beginWork": "", "endWork": "a system that gives no time"},
+	},
+	{
+		name: "ios' folders", path: "apple/app/network/Shared/Sidecar/Core/SidecarAppConnection.swift",
+		from: "use = SidecarUse { host.used() }", to: "wakes = SidecarWakes(",
+		call:  regexp.MustCompile(`\bhost\.(set\w+)\(`),
+		calls: map[string]string{"setGivenFolder": ""},
+	},
+	{
+		name: "ios behind another app", path: "apple/app/network/Shared/Sidecar/Core/SidecarWorkTime.swift",
+		from: "func left() {", to: "\n    }\n",
+		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
+		calls: map[string]string{"setPower": "", "getSnapshot": "", "beginWork": "", "endWork": "a system that gives no time"},
 	},
 	{
 		name: "ios' wake", path: "apple/app/network/Shared/Sidecar/Core/SidecarWakes.swift",
 		from: "final class SidecarAppHostWakes: SidecarWakeCore {", to: "\n}\n",
 		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
-		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+		calls: map[string]string{"setNotificationsAllowed": "", "setTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
 	},
 	{
 		name: "windows", path: "windows/app/src/App/SdkHost.cpp",
@@ -90,28 +110,38 @@ var appStarts = []*appStart{
 	},
 	{
 		name: "linux", path: "linux/app/src/SdkHost.cpp",
-		from: "urnet::SidecarDaemon OpenDaemon(", to: "return api.openSidecarDaemon(local, {}, settings);",
-		setting: regexp.MustCompile(`(?m)^\s+settings\.(\w+) = (.*);$`),
-		// the folder of a packaged app's helpers, none in a build tree
-		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
+		from: "void SdkHost::StartDesktopLocked() {", to: "desktop_ = std::move(host);",
+		setting: regexp.MustCompile(`(?m)^\s+settings\.([\w>-]+) = (.*);$`),
+		call:    regexp.MustCompile(`\bhost->(set\w+)\(`),
+		// the folder of a packaged app's helpers, none in a build tree, and the build for debugging
+		settings: map[string]string{"daemon->in_app": "true", "daemon->helper_directory": "helpers", "developer_switch_allowed": "true"},
+		calls:    map[string]string{"setPageOpener": "", "setLocale": "", "setNetworkSpace": ""},
 	},
+	{
+		name: "linux signs out", path: "linux/app/src/SdkHost.cpp",
+		from: "void SdkHost::LogoutNow() {", to: "\n}\n",
+		call:  regexp.MustCompile(`\b(?:desktop_->|localState_->|api_->)(\w+)\(`),
+		calls: map[string]string{"logout": "", "setByJwt": "", "signedOut": ""},
+	},
+	{
+		name: "linux is asked to sign out", path: "linux/app/src/MainWindow.cpp",
+		from: "std::exchange(signOutAsked_, said.signOut) != said.signOut) {", to: "\n  }\n",
+		call:  regexp.MustCompile(`\bhost_\.(\w+)\(\)`),
+		calls: map[string]string{"Logout": ""},
+	},
+
 	{
 		name: "windows' sign-in pages", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
 		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "generation_ = view.generation;",
 		call:  regexp.MustCompile(`\bsidecar\.(set\w+)\(`),
 		calls: map[string]string{"setPageOpener": ""},
 	},
-	{
-		name: "linux's sign-in pages", path: "linux/app/src/sidecar/Host.cpp",
-		from: "void OpenSignInPagesOf(const urnet::Sidecar& sidecar) {", to: "\n}\n",
-		call:  regexp.MustCompile(`\b(urnet_sidecar_set_\w+)\(`),
-		calls: map[string]string{"urnet_sidecar_set_page_opener": ""},
-	},
+
 	{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
 		from: "    init {", to: "\n    }\n",
 		setting:  regexp.MustCompile(`(?m)\bcontroller\.(\w+)\((.*)\)$`),
-		settings: map[string]string{"setBuild": "developerSwitchAllowed, testChannel", "start": ""},
+		settings: map[string]string{"setBuild": "developerSwitchAllowed", "start": ""},
 	},
 	{
 		name: "android's build", path: "android/app/app/build.gradle",
@@ -130,7 +160,7 @@ var appStarts = []*appStart{
 		from: "init?(api: SdkApi) {", to: "\n    }\n",
 		setting: regexp.MustCompile(`(?m)\bshell\.(\w+)\((.*)\)$`),
 		settings: map[string]string{
-			"setBuild": "SidecarShellBuild.hasDeveloperSwitch, testChannel: BetaChannel.testChannelBuild", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
+			"setBuild": "SidecarShellBuild.hasDeveloperSwitch", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
 		},
 	},
 	{
@@ -155,21 +185,14 @@ var appStarts = []*appStart{
 		call:  regexp.MustCompile(`\bshell\.(\w+)\(\)`),
 		calls: map[string]string{"refreshAvailability": ""},
 	},
+
 	{
-		name: "linux's shell", path: "linux/app/src/sidecar/Host.cpp",
-		from: "  bool Ready() {", to: "\n  }\n",
-		setting: regexp.MustCompile(`(?m)^\s+controller_\.(\w+)\((.*)\);$`),
-		settings: map[string]string{
-			"setBuild": "/*developer_switch_allowed=*/true, /*test_channel=*/false|false, false", "setDeveloperShell": "developer_",
-			"setForeground": "shown_", "start": "",
-		},
+		name: "linux in front", path: "linux/app/src/sidecar/Host.cpp",
+		from: "void Host::SetForeground(bool on) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\bdesktop\(\)->(\w+)\(`),
+		calls: map[string]string{"setForeground": ""},
 	},
-	{
-		name: "linux in front", path: "linux/app/src/MainWindow.cpp",
-		from: "    sidecar_->SetShown(windowVisible_);\n", to: "\n    // ...records",
-		call:  regexp.MustCompile(`\bsidecar_->(\w+)\(\)`),
-		calls: map[string]string{"Retry": ""},
-	},
+
 	{
 		name: "android's space", path: "android/app/app/src/main/java/com/bringyour/network/ui/login/NetworkServerSelector.kt",
 		from: "managerLocal.updateNetworkSpace(key) { values ->", to: "\n                }\n",
@@ -215,6 +238,205 @@ var appStarts = []*appStart{
 			"wallet": `"circle"`, "sso_google": "false", "session_only_network_credential": "true",
 		},
 	},
+
+	// what an app sets for its process and its api before anything else: begin and openSpace in app/starts.go
+	{
+		name: "android's process", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "// Publish the applied limit so DeviceLocal", to: "// The mobile network's country, before the network space manager",
+		setting: regexp.MustCompile(`(?m)^\s+Sdk\.(setMemoryLimit|setDnsPresetsHideAdBlocking)\((.*)\)$`),
+		settings: map[string]string{
+			"setMemoryLimit": "sdkMemoryMib * 1024 * 1024", "setDnsPresetsHideAdBlocking": "BuildConfig.BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING",
+		},
+	},
+	{
+		// a phone in a mobile network says its country, one in Wi-Fi none (NetworkCountryReporter.kt); a journey's is at home
+		name: "android's country", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "private val networkCountryReporter = NetworkCountryReporter(", to: "private val networkCountryHandler",
+		setting:  regexp.MustCompile(`(?m)^\s+Sdk\.(setNetworkCountryCode)\((.*)\)$`),
+		settings: map[string]string{"setNetworkCountryCode": "countryCode"},
+	},
+	{
+		// three quarters of what the system gives an app are more than that on any phone since 2015
+		name: "android's memory", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "internal fun processMemoryLimitMib(profile: String): Long =", to: "internal fun effectiveProcessMemoryLimitMib(",
+		setting:  regexp.MustCompile(`(?m)^\s+(if) (.*)$`),
+		settings: map[string]string{"if": "(profile in IOS_MEMORY_AUDIT_PROFILES) 32L else 64L"},
+	},
+	{
+		name: "android's api", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "networkSpaceManagerProvider.setNetworkSpace(networkSpace)", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)^\s+networkSpace\.api\?\.(set\w+)\((.*)\)$`),
+		settings: map[string]string{
+			"setClientInfo": "Sdk.newClientInfoWithDistribution(CLIENT_INFO_DEVICE_TYPE, BuildConfig.VERSION_NAME, BuildConfig.BRINGYOUR_BUNDLE_DISTRIBUTION)",
+			"setMailLocale": "java.util.TimeZone.getDefault().id, deviceLanguages()",
+		},
+	},
+	{
+		name: "android's build for its store", path: "android/app/app/build.gradle",
+		from: "versionNameSuffix '-play'", to: "\n        solana_dapp {\n",
+		setting: regexp.MustCompile(`(?m)"(BRINGYOUR_BUNDLE_DISTRIBUTION|BRINGYOUR_BUNDLE_STORE|BRINGYOUR_BUNDLE_SSO_GOOGLE|BRINGYOUR_BUNDLE_WALLET|BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING)", (.*)$`),
+		settings: map[string]string{
+			"BRINGYOUR_BUNDLE_DISTRIBUTION": `'"play"'`, "BRINGYOUR_BUNDLE_STORE": `'"play"'`, "BRINGYOUR_BUNDLE_SSO_GOOGLE": "'true'",
+			"BRINGYOUR_BUNDLE_WALLET": `'"solana"'`, "BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING": "'false'",
+		},
+	},
+	{
+		name: "android's build from our site", path: "android/app/app/build.gradle",
+		from: "dimension = 'version'", to: "\n        play {\n",
+		setting: regexp.MustCompile(`(?m)"(BRINGYOUR_BUNDLE_STORE|BRINGYOUR_BUNDLE_SSO_GOOGLE|BRINGYOUR_BUNDLE_WALLET|BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING)", (.*)$`),
+		settings: map[string]string{
+			"BRINGYOUR_BUNDLE_STORE": "'null'", "BRINGYOUR_BUNDLE_SSO_GOOGLE": "'true'",
+			"BRINGYOUR_BUNDLE_WALLET": `'"solana"'`, "BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING": "'false'",
+		},
+	},
+	{
+		name: "android's device", path: "android/app/app/src/main/java/com/bringyour/network/DeviceManager.kt",
+		from: "Sdk.defaultDeviceLocalSettingsWithMemoryTarget(DEVICE_MEMORY_TARGET_BYTE_COUNT)", to: "return Sdk.newDeviceLocalWithForwardKeyStore(",
+		setting:  regexp.MustCompile(`(?m)^\s+(\w+) = (.*)$`),
+		settings: map[string]string{"enableRpc": "false", "keyMaterial": "retainedKeyMaterial", "forwardStateDir": "forwarding.stateDirectoryPath"},
+	},
+	{
+		name: "ios' process", path: "apple/app/network/AppDelegate.swift",
+		from: "class AppDelegate: UIResponder, UIApplicationDelegate {", to: "\n    }\n",
+		setting:  regexp.MustCompile(`(?m)^\s+Sdk(Set\w+)\((.*)\)$`),
+		settings: map[string]string{"SetMemoryLimit": "48 * 1024 * 1024", "SetCountryNamer": "LocationListCountryNamer()"},
+	},
+	{
+		name: "mac's process", path: "apple/app/network/AppDelegate.swift",
+		from: "class AppDelegate: NSObject, NSApplicationDelegate {", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)^\s+Sdk(Set\w+)\((.*)\)$`),
+		settings: map[string]string{
+			"SetMemoryLimit": "64 * 1024 * 1024 + SidecarAppConnection.memoryByteCount", "SetCountryNamer": "LocationListCountryNamer()",
+		},
+	},
+	{
+		name: "mac's sidecar's memory", path: "apple/app/network/Shared/Sidecar/Core/SidecarAppConnection.swift",
+		from: "nonisolated static let ", to: "\n\n",
+		setting:  regexp.MustCompile(`(?m)^(memoryByteCount): Int64 = (.*)$`),
+		settings: map[string]string{"memoryByteCount": "128 * 1024 * 1024"},
+	},
+	{
+		name: "ios' and mac's extenders", path: "apple/app/network/Shared/ViewModels/DeviceManager.swift",
+		from: "    func run() -> Prepared {", to: "SdkStorageBackup.exclude(",
+		setting:  regexp.MustCompile(`(?m)\bSdk(Set\w+)\((.*)\)$`),
+		settings: map[string]string{"SetExtenderStoreReadOnly": "true"},
+	},
+	{
+		name: "ios' and mac's api", path: "apple/app/network/Shared/Config/AppClientInfo.swift",
+		from: "static func apply(to api: SdkApi?) {", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)\b(setClientInfo|applyMailLocale)\((.*)\)$`),
+		settings: map[string]string{
+			"setClientInfo": "SdkNewClientInfoWithDistribution(deviceType, bundleAppVersion, buildDistribution)", "applyMailLocale": "to: api",
+		},
+	},
+	{
+		name: "ios' and mac's kind", path: "apple/app/network/Shared/Config/AppClientInfo.swift",
+		from: "static var deviceType: String {", to: "/// This build's distribution.",
+		setting:  regexp.MustCompile(`(?m)^\s+(return) (.*)$`),
+		settings: map[string]string{"return": `"macos"|"ios"|SdkClientDistributionAppStore|SdkClientDistributionMacDirect`},
+	},
+	{
+		name: "windows' process", path: "windows/app/src/App/App.xaml.cpp",
+		from: "void App::OnLaunched(", to: "} catch (",
+		setting:  regexp.MustCompile(`(?m)\burnw::(SdkInit)\((.*)\);$`),
+		settings: map[string]string{"SdkInit": "/*isService=*/false, 64ll * 1024 * 1024"},
+	},
+	{
+		name: "windows' memory", path: "windows/app/src/Common/Sdk.cpp",
+		from: "void SdkInit(bool isService, int64_t memoryLimitBytes) {", to: "\n}\n",
+		setting:  regexp.MustCompile(`(?m)\burnet::(set\w+)\((.*)\);$`),
+		settings: map[string]string{"setLogDir": "logDir", "setMemoryLimit": "memoryLimitBytes"},
+	},
+	{
+		name: "windows' api", path: "windows/app/src/App/SdkHost.cpp",
+		from: "void SdkHost::BindApiLocked() {", to: "\n}\n",
+		setting: regexp.MustCompile(`(?m)\bapi_->(set\w+)\((.*)\);$`),
+		settings: map[string]string{
+			"setClientInfo": "urnet::newClientInfoWithDistribution(kClientDeviceType, appVersion_, kClientDistribution)",
+			"setMailLocale": "LocalTimeZoneId(), DeviceLanguages()",
+		},
+	},
+	{
+		name: "windows' kind", path: "windows/app/src/App/SdkHost.cpp",
+		from: "constexpr const char* kClientDeviceType", to: "}  // namespace",
+		setting:  regexp.MustCompile(`(?m)(kClientDistribution|^) = (.*);$`),
+		settings: map[string]string{"": `"windows"`, "kClientDistribution": "urnet::ClientDistributionWindows"},
+	},
+	{
+		name: "linux's process", path: "linux/app/src/SdkHost.cpp",
+		from: "signOut_.Load();", to: "urnet::newNetworkSpaceManager(",
+		setting:  regexp.MustCompile(`(?m)\burnet::(set\w+)\((.*)\);$`),
+		settings: map[string]string{"setLogDir": "logDir", "setMemoryLimit": "kMemoryLimit"},
+	},
+	{
+		name: "linux's memory", path: "linux/app/src/SdkHost.cpp",
+		from: "constexpr int64_t ", to: "\n\n",
+		setting:  regexp.MustCompile(`(?m)^(?:constexpr int64_t )?(kMemoryLimit) = (.*);$`),
+		settings: map[string]string{"kMemoryLimit": "64ll * 1024 * 1024"},
+	},
+	{
+		name: "linux's api", path: "linux/app/src/SdkHost.cpp",
+		from: "void SdkHost::AdoptSpaceApiLocked() {", to: "\n}\n",
+		setting:  regexp.MustCompile(`(?m)^\s+(ReportClientInfo|api_->set\w+)\((.*)\);$`),
+		settings: map[string]string{"ReportClientInfo": "*api_, kAppVersion", "api_->setMailLocale": "LocalTimeZoneId(), DeviceLanguages()"},
+	},
+	{
+		name: "linux's kind", path: "linux/app/src/NetworkSpaceConfig.hpp",
+		from: "inline constexpr const char* ", to: "inline void ReportClientInfo(",
+		setting:  regexp.MustCompile(`(?m)(kClientInfoDeviceType = |#define UR_DISTRIBUTION )(.*)$`),
+		settings: map[string]string{"kClientInfoDeviceType = ": `"linux";`, "#define UR_DISTRIBUTION ": `"linux"`},
+	},
+}
+
+// Every setting for its whole process that an app's code makes anywhere: "" where app/starts.go makes it too,
+// else why a journey has none. One that isn't here may change what the app does, so a journey would prove another app.
+var processSettings = map[string]string{
+	"setMemoryLimit": "", "setCountryNamer": "", "setDnsPresetsHideAdBlocking": "", "setExtenderStoreReadOnly": "", "setLogDir": "",
+	"setLogDirForProcess": "",
+	// Windows' is said by its service, which is another process than the app
+	"setNetworkCountryCode":          "",
+	"setControlIpFamilyPolicy":       "a developer's switch, off until somebody turns it, as every process says (process_test.go)",
+	"setIosMemoryPolicyForTesting":   "a debug build's",
+	"setMemoryProfileRate":           "a debug build's",
+	"setLogVerbosity":                "a developer's switch",
+	"setEgressInterfaceIndex":        "the VPN's own way around itself, and no VPN is on here",
+	"setSidecarInAppPromptWindow":    "the window that Windows shows its prompt over",
+	"setExtensionStartupTraceHost":   "Apple's tunnel, another process than the app",
+	"setExtensionMemoryReportDevice": "Apple's tunnel, another process than the app",
+}
+
+func TestEveryProcessSettingIsAStarts(t *testing.T) {
+	calls := map[string]*regexp.Regexp{
+		"android": regexp.MustCompile(`\bSdk\.([sS]et[A-Z]\w+)\b`),
+		// the settings of a type (SdkSetPointsLeaderboardPublicResult) are no calls
+		"apple":   regexp.MustCompile(`\bSdk([sS]et[A-Z]\w+)\(`),
+		"windows": regexp.MustCompile(`\burnet::([sS]et[A-Z]\w+)\(`),
+		"linux":   regexp.MustCompile(`\burnet::([sS]et[A-Z]\w+)\(`),
+	}
+	made := map[string]bool{}
+	for repo, call := range calls {
+		eachFile(t, repo, func(path string, test bool, content string) {
+			if test {
+				return
+			}
+			for _, match := range call.FindAllStringSubmatch(content, -1) {
+				name := "s" + match[1][1:]
+				// an argument of a call to our server
+				if strings.HasSuffix(name, "Args") {
+					continue
+				}
+				made[name] = true
+				if _, known := processSettings[name]; !known {
+					t.Errorf("%s: %s sets %s for its whole process, and app/starts.go doesn't", repo, path, name)
+				}
+			}
+		})
+	}
+	for name := range processSettings {
+		if !made[name] {
+			t.Errorf("no app makes the setting %s any more", name)
+		}
+	}
 }
 
 func TestEveryStartIsTheAppsOwn(t *testing.T) {
@@ -276,12 +498,23 @@ var sdkNames = []string{
 	"Api", "AuthLoginArgs", "AuthLoginResult", "AuthLoginWithPasswordArgs", "AuthLoginWithPasswordResult", "AuthNetworkClientArgs",
 	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
-	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult", "Sub",
+	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult",
+	// what a person left on this device: android LeftData.kt, apple LeftData.swift, windows LeftDataPane.cpp, linux account/LeftData.cpp
+	"SidecarLeftDataAsked", "SidecarLeftDataErased", "SidecarLeftDataFailed", "SidecarLeftDataOffer", "SidecarLeftDataOffersUrLogout",
+	"SidecarLeftDataSnapshot", "SidecarLeftDataViewController",
+	// what an app sets for its process and its api, and Android's device with its own store of keys for what it forwards
+	"DefaultDeviceLocalSettingsWithMemoryTarget", "NewClientInfoWithDistribution", "NewDeviceLocalWithForwardKeyStore", "SetCountryNamer",
+	"SetDnsPresetsHideAdBlocking", "SetExtenderStoreReadOnly", "SetMemoryLimit", "SetNetworkCountryCode",
+	// and what of it holds (process.go)
+	"GetControlIpFamilyPolicy", "GetExtenderStoreReadOnly",
+	"SidecarForwardKeyStoreFailed", "SidecarForwardKeyStoreOk",
+	"SidecarForwardSecret", "SidecarForwardSecretAbsent", "SidecarForwardSecretFailed", "SidecarForwardSecretPresent",
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",
 	// the Sidecar, as the app opens it
-	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
-	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
+	"CloseSidecarInApp", "NewSidecarLocalEngine", "NewSidecarSafetyChecker", "DefaultSidecarAppHostSettings", "DefaultSidecarDesktopHostSettings", "NewSidecarAppHost", "NewSidecarDesktopHost",
+	"Sidecar", "SidecarAppHost", "SidecarAppWindowBudgetMillis", "SidecarAppWindowSend", "SidecarDesktopHost", "SidecarSignOutNoticeNone",
+	"SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
 	"SidecarResultCallback", "SidecarShellViewController",
 	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult",
@@ -299,6 +532,12 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a phone's wake (wake.go)
 	"SidecarWakeResult",
+	// a phone's notices, its folders for agents and its sessions behind another app (phone.go)
+	"NewSidecarAppPower", "NewSidecarGivenFolderCheck", "NewSidecarGivenFolderFile", "NewSidecarGivenFolderFiles", "SidecarAppHeatNormal",
+	"SidecarAppWorkNone", "SidecarGivenFolderCheck", "SidecarGivenFolderErrorExists", "SidecarGivenFolderErrorFailed", "SidecarGivenFolderErrorGone",
+	"SidecarGivenFolderErrorNoFile", "SidecarGivenFolderErrorRight", "SidecarGivenFolderFile", "SidecarGivenFolderFiles", "SidecarNotificationsAllowed",
+	// the page Support, whose row for this device's logs asks the app first (rest.go)
+	"SidecarSupportViewController",
 	// a private value that the person types for an agent (connect.go)
 	"NewSidecarPrivateInputs", "SidecarHumanInputViewController",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
@@ -308,18 +547,144 @@ var sdkNames = []string{
 	// the end of a Team, and the API keys (account.go names each app's file)
 	"CreateApiKeyArgs", "CreateApiKeyResult", "DeleteApiKeyArgs", "DeleteApiKeyResult", "Id", "ListApiKeysResult",
 	"SidecarTeamDeletedListener", "SidecarTeamLeftListener",
-	// the beta's card, and what the shell is told of it
-	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
-	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",
+	"SubscriptionBalanceResult",
 	// UR Pro and the compute plans, as each app sells them (buy.go names each app's file)
 	"BuildInlineCheckoutBridgeUrl", "BuildPaySheetUrl", "NewSubscriptionBalanceViewController", "PlanMonthly", "SidecarComputePlansViewController", "SidecarComputeViewController",
 	"StripeCreateCheckoutSessionArgs", "StripeCreateCheckoutSessionResult", "StripeCreateCustomerPortalArgs", "StripeCreateCustomerPortalResult",
 	"StripePaymentSheetArgs", "StripePaymentSheetResult", "StripeRedirectOnCompletionNever", "StripeUiModeEmbedded",
-	"SubscriptionBalanceViewController", "SubscriptionDetailsResult", "VerifyAppleTransactionArgs", "VerifyStorePurchaseResult", "VerifyStripeCheckoutArgs",
+	"SubscriptionBalanceViewController", "SubscriptionDetailsResult", "VerifyAppleTransactionArgs", "VerifyPlayPurchaseArgs", "VerifyStorePurchaseResult", "VerifyStripeCheckoutArgs",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.
 var journeyImports = []string{"bytes", "encoding/json", "fmt", "os", "path/filepath", "slices", "strings", "testing", "time"}
+
+// Journeys share a server beside each other, all apps at once. One that changes something there for everybody has a server
+// of its own, and says what it changes.
+func TestEveryJourneySharesItsServerOrSaysWhyNot(t *testing.T) {
+	journeys, err := filepath.Glob("journey_*_test.go")
+	if err != nil || len(journeys) == 0 {
+		t.Fatalf("no journey is here: %v", err)
+	}
+	found := 0
+	for _, path := range journeys {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, journey := range strings.Split(string(source), "\nfunc TestJourney")[1:] {
+			found += 1
+			name, body, _ := strings.Cut(journey, "(t *testing.T) {\n")
+			body, _, _ = strings.Cut(body, "\n}\n")
+			shares, own := strings.HasPrefix(body, "\tt.Parallel()\n"), strings.HasPrefix(body, "\t// Alone on its server: ")
+			if !shares && !own {
+				t.Errorf("%s: TestJourney%s neither shares its server nor says why it can't", path, name)
+			}
+			if days := strings.Contains(body, "AfterDays("); days && !own {
+				t.Errorf("%s: TestJourney%s lets days pass for everybody", path, name)
+			}
+		}
+	}
+	if found < 100 {
+		t.Fatalf("found %d journeys", found)
+	}
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range files {
+		for _, use := range sharedNames(parseFile(t, path)) {
+			t.Errorf("%s: %s, which Android's two builds share, and the Mac's two: take app.kind", path, use)
+		}
+	}
+}
+
+// Where a file makes a name out of App.Name, or opens a second device by it. Both builds of a phone or computer walk a journey
+// at once on one server, so a domain, a calendar or a list named like that would be two people's, and the second device
+// another build than the first.
+func sharedNames(file *ast.File) (uses []string) {
+	for _, declared := range file.Decls {
+		function, ok := declared.(*ast.FuncDecl)
+		if !ok || function.Body == nil {
+			continue
+		}
+		// what stands for an app here: a receiver, a parameter, also of a function within, or another app that it opened
+		apps := map[string]bool{}
+		ast.Inspect(function, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.Field:
+				if pointer, ok := node.Type.(*ast.StarExpr); ok {
+					if of, ok := pointer.X.(*ast.Ident); ok && of.Name == "App" {
+						for _, name := range node.Names {
+							apps[name.Name] = true
+						}
+					}
+				}
+			case *ast.AssignStmt:
+				for i, value := range node.Rhs {
+					call, ok := value.(*ast.CallExpr)
+					if !ok || len(node.Lhs) != len(node.Rhs) {
+						continue
+					}
+					called, isMethod := call.Fun.(*ast.SelectorExpr)
+					if name, ok := node.Lhs[i].(*ast.Ident); ok && isMethod && called.Sel.Name == "Beside" {
+						apps[name.Name] = true
+					}
+				}
+			}
+			return true
+		})
+		namesApp := func(node ast.Node) (found bool) {
+			ast.Inspect(node, func(node ast.Node) bool {
+				if selector, ok := node.(*ast.SelectorExpr); ok && selector.Sel.Name == "Name" {
+					switch of := selector.X.(type) {
+					case *ast.Ident:
+						found = found || apps[of.Name]
+					case *ast.SelectorExpr:
+						found = found || of.Sel.Name == "app"
+					}
+				}
+				return !found
+			})
+			return found
+		}
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.BinaryExpr:
+				if node.Op == token.ADD && namesApp(node) {
+					uses = append(uses, function.Name.Name+" puts a name together with App.Name")
+					return false
+				}
+			case *ast.CallExpr:
+				if called, ok := node.Fun.(*ast.SelectorExpr); ok && called.Sel.Name == "Beside" && slices.ContainsFunc(node.Args, func(value ast.Expr) bool { return namesApp(value) }) {
+					uses = append(uses, function.Name.Name+" opens a second device by App.Name")
+				}
+			}
+			return true
+		})
+	}
+	return uses
+}
+
+func TestANameThatTwoBuildsShareIsFound(t *testing.T) {
+	const source = `package alone
+func (self *App) list(name string) string { return self.Name + "-" + name }
+func domain(app *App) string { return "dana-" + strings.ToLower(app.Name) + ".example" }
+func again(app *App) *App { return app.Beside(app.Name) }
+func calendar(t *testing.T) { forEachApp(t, func(t *testing.T, app *App) { add("dana-" + app.Name) }) }
+func (self *Bot) path() string { return self.app.Name + "/notes" }
+func other(app *App) string { other := app.Beside("linux"); return other.Name + "-news" }
+func fine(app *App, entry os.DirEntry, file File) string {
+	if app.Name == "ur" { t.Fatalf("%s fails", app.Name) }
+	return app.kind + entry.Name() + file.Name
+}`
+	file, err := parser.ParseFile(token.NewFileSet(), "source.go", source, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if uses := sharedNames(file); len(uses) != 6 || strings.Contains(strings.Join(uses, "\n"), "fine") {
+		t.Fatalf("found %q", uses)
+	}
+}
 
 func TestJourneysInstallNothing(t *testing.T) {
 	journeys, err := filepath.Glob("journey_*_test.go")
@@ -344,6 +709,9 @@ func TestJourneysInstallNothing(t *testing.T) {
 			switch filepath.Base(path) {
 			case "in_app.go":
 				allowed = []string{"github.com/urnetwork/sidecar/cli"}
+			case "fill.go":
+				// the AutoFill extension's own library, which never has the sdk in it
+				allowed = append(allowed, "github.com/urnetwork/sdk/fillkit")
 			case "passed_days.go":
 				// the machine's clock, for the server and every app alike
 				allowed = []string{"github.com/urnetwork/sidecar/sidecartest/passeddays"}

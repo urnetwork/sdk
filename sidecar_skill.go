@@ -13,7 +13,6 @@ package sdk
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"maps"
@@ -310,12 +309,16 @@ func newSidecarSkillReference(object sidecarJsonObject, installed bool) (*sideca
 	licences, licencesRead := fields.wholeObjects("licences")
 	idleStop, _ := fields.count("idle_stop")
 	values.IdleStopMinutes = int(idleStop)
-	setupMinutes, setupMinutesRead := fields.countOrNone("setup_minutes")
-	values.SetupMinutes = int(cmp.Or(setupMinutes, sidecarSkillSetupMinutes))
+	values.SetupMinutes = sidecarSkillSetupMinMinutes
+	if fields.has("setup_minutes") {
+		// values signed before there was such a limit don't say it
+		setupMinutes, _ := fields.count("setup_minutes")
+		values.SetupMinutes = int(setupMinutes)
+	}
 	values.BudgetMonthNanoUsd, _ = fields.count("budget_month")
 	if values.Name == "" || !strings.HasPrefix(values.Source, "https://") || values.Commit == "" || values.Harness == "" || values.Model == "" ||
-		values.Size == "" || values.Egress == "" || values.Repository == "" || idleStop == 0 || values.BudgetMonthNanoUsd == 0 ||
-		!setupMinutesRead || !setupRead || !runtimeRead || !onRead || !offRead || !formatsRead || formats.Len() == 0 || !envRead || !licencesRead {
+		values.Size == "" || values.Egress == "" || values.Repository == "" || idleStop == 0 || values.SetupMinutes == 0 || values.BudgetMonthNanoUsd == 0 ||
+		!setupRead || !runtimeRead || !onRead || !offRead || !formatsRead || formats.Len() == 0 || !envRead || !licencesRead {
 		return nil, false
 	}
 	for _, one := range env {

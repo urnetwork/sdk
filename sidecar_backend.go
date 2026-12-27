@@ -418,6 +418,9 @@ type sidecarControlError struct {
 	DisclosureId string
 	// where the daemon's Sidecar is with its start, a sidecarStart* value
 	Start string
+	// why a program's run did not start, the core's own error, nil for any other
+	// refusal
+	ProgramRun error
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.

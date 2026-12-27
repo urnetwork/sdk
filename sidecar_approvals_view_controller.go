@@ -275,6 +275,16 @@ type SidecarApprovalDetail struct {
 	ClaimedDeviceName  string `json:"claimed_device_name"`
 	ClaimedMemberEmail string `json:"claimed_member_email"`
 	ClaimedMemberMine  bool   `json:"claimed_member_mine"`
+	// the first device of a person whom this device invited, which proved that it has their invite: approving it lets the
+	// person in too. The app says so over Approve ("This also lets <InvitedEmail> into the Team as <GivesRoleId>"),
+	// unless InTeam. By this device's own record of the invite, never by what the request says; false for any other device
+	Invited bool `json:"invited"`
+	// the address as the inviting person typed it
+	InvitedEmail string `json:"invited_email"`
+	// a SidecarTeamRole* value: the role that approving gives, member for an admin role, which is given afterwards
+	GivesRoleId string `json:"gives_role_id"`
+	// they are in the Team already, and approving changes no role
+	InTeam bool `json:"in_team"`
 	// the row's
 	Subject  string `json:"subject"`
 	AtMillis int64  `json:"at_millis"`
@@ -339,6 +349,8 @@ type SidecarApprovalDetail struct {
 	CanApprove    bool `json:"can_approve"`
 	CanDeny       bool `json:"can_deny"`
 	CanRevoke     bool `json:"can_revoke"`
+	// what revoking the device does to its app, a SidecarSignOutHint* value: the question says so under what else it does
+	SignOutHintId string `json:"sign_out_hint_id"`
 	// a request for access: what is asked, and for how long it is given; nil for any other item
 	Access *SidecarApprovalAccess `json:"access"`
 	// a teammate's request for a session: what is asked; nil for any other item
@@ -383,6 +395,9 @@ type SidecarApprovalsSnapshot struct {
 	// why the computer was not unlocked, for SidecarApprovalsOutcomeUnlock: a SidecarUnlock* value. One the person closed is
 	// SidecarUnlockKindQuiet (SidecarUnlockKindOf) and says nothing
 	OutcomeUnlockId string `json:"outcome_unlock_id"`
+	// what the person can do where this computer couldn't ask them, for SidecarApprovalsOutcomeUnlock: SidecarUnlockWay*
+	// values, the nearest first, each a line of its own under the outcome's. Empty where the next try can answer
+	OutcomeUnlockWays *StringList `json:"outcome_unlock_ways"`
 	// for SidecarApprovalsOutcomeLosesFiles: what ChooseAlarm takes, the alarm and its device
 	OutcomeAlarmId   string `json:"outcome_alarm_id"`
 	OutcomeDeviceKey string `json:"outcome_device_key"`
@@ -541,8 +556,16 @@ type sidecarApprovalsViewState struct {
 	outcomeReasonId   string
 	outcomePresenceId string
 	outcomeUnlockId   string
-	outcomeAlarmId    string
-	outcomeDeviceKey  string
+	// another device of the person's can answer what the last decision was about
+	outcomeOtherDevice bool
+	outcomeAlarmId     string
+	outcomeDeviceKey   string
+}
+
+// Whom approving the item lets into the Team, by the invite that this device keeps. They are part of what is decided: an
+// item where one of them changed closes, and no decision on what was shown before is taken.
+func (self *SidecarApprovalDetail) setInvited(email string, givesRoleId string, inTeam bool) {
+	self.Invited, self.InvitedEmail, self.GivesRoleId, self.InTeam = true, sidecarShownText(email), givesRoleId, inTeam
 }
 
 // Without what the request says of its device, which no decision is about, and whether anybody still waits for it: it
@@ -563,11 +586,16 @@ func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	return self
 }
 
-// Whether other asks the person the same. One that they answered on this device meanwhile still is the same request.
+// Whether other, which the person has open, asks them the same. One that they answered on this device meanwhile still is the
+// same request, and so is one whose revoke does to the device's app what they read, or less.
 func (self *SidecarApprovalDetail) asksSame(other *SidecarApprovalDetail) bool {
 	a, b := self.unclaimed(), other.unclaimed()
 	if a.AnswerUnsent != b.AnswerUnsent {
 		a.AnswerUnsent, a.CanApprove, a.CanDeny, a.CanRevoke = b.AnswerUnsent, b.CanApprove, b.CanDeny, b.CanRevoke
+		a.SignOutHintId = b.SignOutHintId
+	}
+	if a.SignOutHintId == SidecarSignOutHintNone || b.SignOutHintId != SidecarSignOutHintNone {
+		a.SignOutHintId = b.SignOutHintId
 	}
 	return reflect.DeepEqual(a, b)
 }
@@ -842,6 +870,7 @@ func (self *SidecarApprovalsViewController) Decide(detailVersion int64, decision
 				state.outcomeReasonId = answer.reasonId
 				state.outcomePresenceId = answer.presenceId
 				state.outcomeUnlockId = answer.unlockId
+				state.outcomeOtherDevice = 0 < len(card.answerDevices.names)
 				state.outcomeAlarmId, state.outcomeDeviceKey = answer.alarmId, answer.deviceKey
 				switch answer.outcomeId {
 				case SidecarApprovalsOutcomeDone, SidecarApprovalsOutcomeCosign, SidecarApprovalsOutcomeChanged, SidecarApprovalsOutcomeUnknown:
@@ -957,6 +986,7 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeReasonId:    state.outcomeReasonId,
 		OutcomePresenceId:  state.outcomePresenceId,
 		OutcomeUnlockId:    state.outcomeUnlockId,
+		OutcomeUnlockWays:  SidecarUnlockWays(state.outcomeUnlockId, state.outcomeOtherDevice),
 		OutcomeAlarmId:     state.outcomeAlarmId,
 		OutcomeDeviceKey:   state.outcomeDeviceKey,
 	}

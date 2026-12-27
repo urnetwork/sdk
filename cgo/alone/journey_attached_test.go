@@ -13,7 +13,9 @@ import (
 // The person's Bot works on their computer with ur. This app shows the computer, the agent there by its name, and whether it
 // works, without the app having begun any of it.
 func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -60,7 +62,9 @@ func (self *App) awaitAgentThere(computer *App, name string, status string) {
 
 // With no session open anywhere, a task for one goes nowhere, and the app says why.
 func TestJourneySendsATaskWithNoSessionOpen(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

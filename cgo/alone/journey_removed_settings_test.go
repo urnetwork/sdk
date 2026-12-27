@@ -27,7 +27,9 @@ func startWithSettingsOfAnother(app *App) (second *App) {
 
 // The person keeps what the device had set, as they are asked before it goes. ur.io can't keep it: there they confirm it after.
 func TestJourneyKeepsWhatARemovedDeviceSet(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		second := startWithSettingsOfAnother(app)
 		app.RemoveOtherWithSettings(second, "keep")
 		second.AwaitRemoved()
@@ -45,6 +47,7 @@ func TestJourneyKeepsWhatARemovedDeviceSet(t *testing.T) {
 
 // They leave it, or the device was stolen and nobody asks: the limit holds all the same, and waits for their word.
 func TestJourneyConfirmsWhatARemovedDeviceSet(t *testing.T) {
+	t.Parallel()
 	for _, stolen := range []bool{false, true} {
 		name := "left"
 		if stolen {
@@ -52,6 +55,7 @@ func TestJourneyConfirmsWhatARemovedDeviceSet(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			forEachApp(t, func(t *testing.T, app *App) {
+				t.Parallel()
 				second := startWithSettingsOfAnother(app)
 				if stolen {
 					app.RemoveOther(second, true)

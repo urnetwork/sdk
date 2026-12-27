@@ -202,6 +202,34 @@ func TestSidecarAgentsFeedShowsWhatIsReadAndHeard(t *testing.T) {
 	})
 }
 
+func TestSidecarAgentsFeedReadsAMessageAgainUntilItsSenderIsRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := &testAgentsFeedSource{answer: []sidecarFeedAgent{testFeedAgent("lint", SidecarAgentStateWorking)}}
+		screen := openTestAgentsFeed(t, ownerCtx, source)
+		screen.Start()
+		screen.asked("agents, threads")
+		verified := testFeedMessage("t", 1, "lint", "", "Holding.")
+		unread := verified
+		unread.fromName, unread.trust, unread.verified, unread.senderUnread = "", SidecarAgentTrustUntrusted, false, true
+		source.heard(unread)
+		if screen.settled(); len(screen.rows.rows) != 2 || screen.rows.rows[1].Verified {
+			t.Errorf("before its sender is read: %s", sidecarTestJson(t, screen.rows.rows))
+		}
+		source.set(func(source *testAgentsFeedSource) {
+			source.inbox = []sidecarFeedThread{{id: "t", messages: []sidecarFeedMessage{verified}}}
+		})
+		source.changed()
+		screen.asked("agents, threads")
+		if screen.settled(); len(screen.rows.rows) != 2 || !screen.rows.rows[1].Verified || screen.rows.rows[1].AgentName != "lint" {
+			t.Errorf("once its sender is read: %s", sidecarTestJson(t, screen.rows.rows))
+		}
+		// with every sender known a change of the agents reads no message again
+		source.changed()
+		screen.asked("agents")
+		screen.Close()
+	})
+}
+
 // A message heard before this device had its sender's card is read again with the agents, and is then the sender's, or
 // is gone where it isn't theirs. Nothing is read again for the others.
 func TestSidecarAgentsFeedReadsAMessageAgainOnceItsSenderIsKnown(t *testing.T) {

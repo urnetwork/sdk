@@ -129,14 +129,6 @@ func generateTypes() ([]byte, error) {
 		sdk.OnboardingClickArgs{},
 		sdk.OnboardingClickResult{},
 		sdk.OnboardingFeedbackTokenResult{},
-		// the beta's early access (early_access.go): the plan field's entry, the
-		// snapshot, and the request and leave calls
-		sdk.EarlyAccessProgram{},
-		sdk.EarlyAccessLinks{},
-		sdk.EarlyAccessSnapshot{},
-		sdk.EarlyAccessArgs{},
-		sdk.EarlyAccessResult{},
-		sdk.EarlyAccessError{},
 		sdk.PriceEquivalent{},
 		sdk.NetworkCreateResultError{},
 		sdk.NetworkCreateResultVerification{},
@@ -337,7 +329,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailRuleSender{},
 		sdk.SidecarMailRulePreview{},
 		sdk.SidecarMailRulesSnapshot{},
-		sdk.SidecarMailRules{},
+		sdk.SidecarMailSpamSnapshot{},
 		sdk.SidecarMailToolsInbox{},
 		sdk.SidecarMailCalendar{},
 		sdk.SidecarMailToolsSnapshot{},
@@ -604,7 +596,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarModelProviderMove{},
 		sdk.SidecarModelProviderReview{},
 		sdk.SidecarModelProviderNotice{},
-		// a person's own plans (A6, T61)
+		// a person's own plans (A6)
 		sdk.SidecarPersonalPlansSnapshot{},
 		// a person's own provider keys
 		sdk.SidecarProviderKeysSnapshot{},
@@ -615,9 +607,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProviderKeyUsageRow{},
 		sdk.SidecarProviderKeyStep{},
 		sdk.SidecarPersonalPlanAppRow{},
-		sdk.SidecarPlanLimitRow{},
 		sdk.SidecarLimitText{},
-		sdk.SidecarPlanMachineRow{},
 		sdk.SidecarPersonalPlanRow{},
 		sdk.SidecarPersonalPlanStep{},
 		// the agents' settings (T72)
@@ -643,6 +633,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSupportAgents{},
 		sdk.SidecarSupportErasure{},
 		sdk.SidecarSupportUnread{},
+		sdk.SidecarSupportDeviceLogs{},
 		// pending and automatic approvals
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},
@@ -737,6 +728,10 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarThreadDiffLine{},
 		sdk.SidecarThreadMail{},
 		sdk.SidecarThreadCalendarNotAdded{},
+		// the events that a call proposed
+		sdk.SidecarCalendarOfferEvent{},
+		sdk.SidecarCalendarOfferFile{},
+		sdk.SidecarCalendarOfferSnapshot{},
 		sdk.SidecarThreadSearch{},
 		sdk.SidecarThreadSearchPassed{},
 		sdk.SidecarThreadSearchResult{},
@@ -1077,9 +1072,6 @@ func goTypeToTypeScript(t reflect.Type) string {
 		case "sdk.ExperimentAssignmentList":
 			// custom json: an object keyed by surface
 			return "Record<string, ExperimentAssignment>"
-		case "sdk.EarlyAccessProgramList":
-			// custom json: an object keyed by program
-			return "Record<string, EarlyAccessProgram>"
 		case "sdk.PointsLeaderboardMe":
 			// custom json: the row's fields with points_leaderboard_public and
 			// ranked beside them

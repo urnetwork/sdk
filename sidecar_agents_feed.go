@@ -198,7 +198,7 @@ type sidecarFeedMessage struct {
 	trust    string
 	// its sender is who it says
 	verified bool
-	// this device couldn't read yet what verifies its sender, so it is read again once the agents changed
+	// what verifies its sender was not read yet: a later read may show it verified
 	senderUnread bool
 	// "" for every agent
 	toName  string
@@ -224,15 +224,19 @@ type sidecarFeedThread struct {
 	droppedCount int
 }
 
-// Whether message was new to the thread, which holds messageCount at the most.
+// Whether message changed the thread, which holds messageCount at the most. One it holds stays as it was first shown,
+// but for one whose sender was not read, which gives way to a read that has the sender.
 func (self *sidecarFeedThread) add(message sidecarFeedMessage, messageCount int) bool {
-	if i := slices.IndexFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == message.id }); 0 <= i && self.messages[i].senderUnread && !message.senderUnread {
-		// its sender is known now
-		self.messages[i] = message
+	if held := slices.IndexFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == message.id }); 0 <= held {
+		if !self.messages[held].senderUnread || message.senderUnread {
+			return false
+		}
+		self.messages[held] = message
+		slices.SortFunc(self.messages, compareSidecarFeedMessages)
 		return true
 	}
 	i, held := slices.BinarySearchFunc(self.messages, message, compareSidecarFeedMessages)
-	if held || slices.ContainsFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == message.id }) {
+	if held {
 		return false
 	}
 	if 0 < self.droppedCount && i == 1 {
@@ -251,11 +255,6 @@ func (self *sidecarFeedThread) add(message sidecarFeedMessage, messageCount int)
 // Takes the message of id away, once what verifies its sender was read and says that it isn't theirs.
 func (self *sidecarFeedThread) refuse(id string) {
 	self.messages = slices.DeleteFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == id && held.senderUnread })
-}
-
-// Whether a message waits for what verifies its sender.
-func (self *sidecarFeedThread) unread() bool {
-	return slices.ContainsFunc(self.messages, func(held sidecarFeedMessage) bool { return held.senderUnread })
 }
 
 func (self *sidecarFeedThread) atMillis() int64 {

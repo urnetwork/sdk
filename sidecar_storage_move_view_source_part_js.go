@@ -40,7 +40,7 @@ func newSidecarStorageMovePageSource(owner *Sidecar) sidecarStorageMoveViewSourc
 	}
 	moves := core.StorageMoves()
 	source := newSidecarStorageMoveServedSource(moves.Served)
-	source.devices, source.planId = moves.ServedDevices, moves.Plan
+	source.devices, source.planId, source.signOut = moves.ServedDevices, moves.Plan, moves.LostSignOut
 	source.holds = func() bool {
 		status := core.StorageStatus()
 		return status.Mode == string(sidecar.StorageModeIsland) && status.HolderThis
@@ -108,9 +108,9 @@ func (self *sidecarStorageMovePartSource) ownMove() *SidecarMigration {
 
 // What would move is this browser's to say only in the other program, which the person has
 // loaded first. A look asks anew.
-func (self *sidecarStorageMovePartSource) look(ctx context.Context) (*SidecarMigration, error) {
-	if !self.moves.NeedsMover() {
-		return self.sidecarStorageMoveServedSource.look(ctx)
+func (self *sidecarStorageMovePartSource) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	if !sidecarMoveIsOwn(directionId) && !self.moves.NeedsMover() {
+		return self.sidecarStorageMoveServedSource.look(ctx, directionId)
 	}
 	offer := self.ownMove()
 	self.setProgram(offer)

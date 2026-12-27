@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -54,7 +55,7 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","invited_role":"admin"}`)
 	joined, err := source.join(ctx, invite)
-	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin || joined.waitingForSeat || joined.here {
+	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin || joined.waitingForSeat || joined.networkId == source.networkId() {
 		t.Fatalf("joined %+v, %v", joined, err)
 	}
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
@@ -84,7 +85,7 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 
 	// the Team that this sign-in is in already
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestNetworkId+`","member_id":"`+teamTestMemberId+`"}`)
-	if joined, err := source.join(ctx, invite); err != nil || !joined.here {
+	if joined, err := source.join(ctx, invite); err != nil || joined.networkId != source.networkId() {
 		t.Fatalf("this Team is %+v, %v", joined, err)
 	}
 }
@@ -149,4 +150,32 @@ func TestSidecarTeamInviteLink(t *testing.T) {
 	connect.AssertEqual(t, link, "https://link.example/c#"+invite+"%23"+testTeamInviteFragment)
 	connect.AssertEqual(t, sidecarTeamInviteOf(link), invite)
 	connect.AssertEqual(t, sidecarTeamWholeInviteOf(link), invite+"#"+testTeamInviteFragment)
+}
+
+// The page's own read of an invitation carries the invitation alone, and no sign-in.
+func TestSidecarTeamInvitationIsReadWithNoSignIn(t *testing.T) {
+	_, api := newTestApi(t, newTeamTestServer())
+	api.SetByJwt(teamTestNetworkJwt(t, credentialTestNetworkId, ""))
+	answer := `{"network_name":"acme","invited_role":"admin","inviter_email":"ada@example.com","expire_time":"2026-12-30T00:00:00Z","accepted":true,"name_changed_ms":7000}`
+	api.setHttpPostRaw(func(ctx context.Context, requestUrl string, requestBody []byte, byJwt string) ([]byte, error) {
+		if requestUrl != api.apiUrl+"/network/member-invite-read" || byJwt != "" || string(requestBody) != `{"invite_bearer":"`+testTeamInvite(7)+`"}` {
+			t.Errorf("sent %s, with a sign-in: %v", requestUrl, byJwt != "")
+		}
+		return []byte(answer), nil
+	})
+	source := &sidecarTeamJoinApiSource{api: api}
+	invitation, err := source.invitation(t.Context(), testTeamInvite(7))
+	if err != nil || invitation.stateId != SidecarTeamInvitationReady || invitation.teamName != "acme" || invitation.role != SidecarTeamRoleAdmin ||
+		invitation.inviterEmail != "ada@example.com" || invitation.expiresMillis != time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC).UnixMilli() || !invitation.accepted ||
+		invitation.snapshot().NameChangedMillis != 7000 {
+		t.Fatalf("%+v: %v", invitation, err)
+	}
+	answer = `{"error":{"message":"The invite is not valid.","code":"invite_invalid"}}`
+	if _, err := source.invitation(t.Context(), testTeamInvite(7)); sidecarTeamErrorOf(err).code != SidecarTeamErrorInviteInvalid {
+		t.Fatalf("refused: %v", err)
+	}
+	answer = `{}`
+	if _, err := source.invitation(t.Context(), testTeamInvite(7)); sidecarTeamErrorOf(err).code != SidecarTeamErrorFailed {
+		t.Fatalf("nothing in the answer: %v", err)
+	}
 }

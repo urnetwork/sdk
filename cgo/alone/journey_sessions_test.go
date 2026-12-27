@@ -16,7 +16,9 @@ import (
 // Two sessions are open on the person's computer, one of them with a helper. Every count of this app says two, then one once
 // the other session has ended. A session of this app's own counts once too, with its helper.
 func TestJourneyCountsTheSessionsOfAHarness(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()

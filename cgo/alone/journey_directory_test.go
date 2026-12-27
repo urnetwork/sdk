@@ -10,7 +10,9 @@ import (
 // and is out of the Team at once. The Owner's app says that the removal waits for a signature, and they sign it. A new token ends
 // the one before it, and once the sync is off no token opens the Team.
 func TestJourneyEndsAccessByTheDirectory(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")

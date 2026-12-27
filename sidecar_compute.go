@@ -484,6 +484,8 @@ type sidecarControlComputeStatementParams struct {
 	Month   string `json:"month"`
 	// What api answered the person's own sign-in for this read; empty for one the daemon sends itself.
 	Answer json.RawMessage `json:"answer,omitempty"`
+	// The credits alone, whole months back from the month.
+	Lots bool `json:"lots,omitempty"`
 }
 
 type sidecarControlComputeSpendParams struct {
@@ -683,6 +685,18 @@ func (self *SidecarCompute) charges(ctx context.Context, cursor string) (string,
 	})
 }
 
+// The credits added up to the end of a month, with the device's own word.
+func (self *SidecarCompute) credits(ctx context.Context, month string) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeStatement, &sidecarControlComputeStatementParams{Network: sidecarSupportNetwork(remote), Month: month, Lots: true}, false)
+	}
+	return sidecarComputeJson(client.StatementLots(ctx, month))
+}
+
 // A one-time card checkout opens in the person's browser. A tier can
 // charge immediately and must go through Subscribe after review.
 func (self *SidecarCompute) Checkout(requestJson string) (string, error) {
@@ -717,7 +731,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 	if remote != nil {
 		var review *sidecar.ComputeTierReview
 		if args.Tier != 0 {
-			review = plans.Review(args.Tier)
+			review = plans.ReviewOf(args)
 			if review == nil {
 				return nil, errSidecarComputeRequest
 			}
@@ -742,7 +756,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 		}
 	} else {
 		if args.Tier != 0 {
-			review := plans.Review(args.Tier)
+			review := plans.ReviewOf(args)
 			network := self.args.local.NetworkId()
 			if review == nil || network == nil || *network != review.NetworkId {
 				return nil, errSidecarComputeRequest

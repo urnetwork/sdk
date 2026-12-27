@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -338,7 +339,7 @@ func (self *App) siteSignIn() (credential string) {
 
 // The person signs in on the terminal, for the one command that asks.
 func (self *App) personSigningIn() []typed {
-	return []typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
+	return []typed{{prompt: "\nSign in: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
 }
 
 // ur connects to network, one of the person's, with a key that it made for itself.
@@ -346,16 +347,6 @@ func (self *App) connectUr(network string) {
 	self.t.Helper()
 	self.Ur("connect", "--token-file="+self.keyForUr(network))
 	self.ur.network = ""
-}
-
-// ur tells a person outside the beta so, and holds no network.
-func (self *App) requireUrOutside() {
-	self.t.Helper()
-	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.network))
-	if err == nil || !strings.Contains(shown, "not in the preview") {
-		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
-	}
-	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
 }
 
 var (
@@ -389,6 +380,16 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
 	}
 	return shown
+}
+
+// Waits for what one command shows, for which the person signs in each time. The server takes a few sign-ins a minute.
+func (self *App) awaitUrAsPerson(what string, is func(shown string) bool, args ...string) {
+	self.t.Helper()
+	for end := time.Now().Add(waitTimeout); !is(self.UrAsPerson(nil, args...)); time.Sleep(20 * time.Second) {
+		if !time.Now().Before(end) {
+			self.t.Fatalf("ur waited for %s", what)
+		}
+	}
 }
 
 // UrAsPerson, for a command that may refuse.
@@ -482,7 +483,12 @@ func (self *App) UrSigningIn(more []typed, args ...string) (shown string) {
 // UrSigningIn, for a command that may refuse what the person asks after it.
 func (self *App) UrTrySigningIn(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
-	return self.ur.enter(self.t.Context(), append([]typed{self.signingIn(args[0])}, more...), append(args, "--device")...)
+	answers := append([]typed{self.signingIn(args[0])}, more...)
+	if args[0] == "login" && slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--invite=") }) {
+		// what the invitation is for, before the sign-in
+		answers = append([]typed{{prompt: "Join this team with your URnetwork sign-in? [y/N] ", answer: "y"}}, answers...)
+	}
+	return self.ur.enter(self.t.Context(), answers, append(args, "--device")...)
 }
 
 // The code that a command shows, and what the person does with it on another terminal: ur says there what is asked and in which

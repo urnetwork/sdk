@@ -282,6 +282,7 @@ const (
 	SidecarApprovalWordProgramNew      = "program_not_trusted"
 	SidecarApprovalWordFromContainer   = "from_container"
 	SidecarApprovalWordFromEnclave     = "from_enclave"
+	SidecarApprovalWordFromAssistant   = "from_assistant"
 	SidecarApprovalWordReadsUnseen     = "reads_unseen"
 	// The same line of a program's request that needs no reason but its schedule.
 	SidecarApprovalWordScheduled = "scheduled"
@@ -427,6 +428,9 @@ const (
 	SidecarApprovalNoteDoesRecoverSigned   = "does_recover_signed"
 	SidecarApprovalNoteDoesRecoverSameCode = "does_recover_same_code"
 	SidecarApprovalNoteDoesRecoverFrom     = "does_recover_from"
+	// One that went ahead though it was stopped, on a device that refuses it: this device follows the network no further
+	// until the recovered one is removed.
+	SidecarApprovalNoteDoesRecoverRefused = "does_recover_refused"
 	// The program's schedule asks, whatever the act is.
 	SidecarApprovalNoteDoesScheduled = "does_scheduled"
 	// Mail: it is sent, an address is made, a list is left, and mail goes to a server that can't prove who it is.
@@ -441,6 +445,8 @@ const (
 	SidecarApprovalNoteDoesSendEnclave  = "does_send_enclave"
 	SidecarApprovalNoteDoesSendMember   = "does_send_member"
 	SidecarApprovalNoteDoesSendDevice   = "does_send_device"
+	SidecarApprovalNoteDoesStartDevice  = "does_start_device"
+	SidecarApprovalNoteDoesStartEnclave = "does_start_enclave"
 	SidecarApprovalNoteDoesAttachedTask = "does_attached_task"
 	SidecarApprovalNoteDoesCallService  = "does_call_service"
 	SidecarApprovalNoteDoesSendReviewed = "does_send_reviewed"
@@ -481,6 +487,7 @@ const (
 	SidecarApprovalNoteDoesGitCloud   = "does_git_cloud"
 	SidecarApprovalNoteDoesGitSession = "does_git_session"
 	SidecarApprovalNoteDoesGitRun     = "does_git_run"
+	SidecarApprovalNoteDoesGitAway    = "does_git_away"
 	// A push to one: that it only adds, or what it takes away there; that it changes what the host runs; and that the
 	// session asked for it before.
 	SidecarApprovalNoteDoesPush           = "does_push"
@@ -489,4 +496,8 @@ const (
 	SidecarApprovalNoteDoesMoveTag        = "does_move_tag"
 	SidecarApprovalNoteDoesHostRuns       = "does_host_runs"
 	SidecarApprovalNoteDoesPushAgain      = "does_push_again"
+
+	// A file in a folder that the person gave their agents: what was in it is gone, or the file is.
+	SidecarApprovalNoteDoesGivenFolderReplace = "does_given_folder_replace"
+	SidecarApprovalNoteDoesGivenFolderDelete  = "does_given_folder_delete"
 )

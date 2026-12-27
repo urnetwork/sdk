@@ -5,7 +5,7 @@ package sdk
 // sidecar_install_state.go -- whether a template, a skill or an import can be
 // installed at all (DESIGN-UI T51, T54 to T59, D-UI-131). A template runs in the
 // enclave of the person's own agents. A skill and an import need an enclave of their
-// own, and nobody provides one yet.
+// own, on a signed image that says it can hold one.
 //
 //   - The core says so, for its own device, or the daemon for the one it holds. No app
 //     decides it, and it goes away without a change in any app.
@@ -82,10 +82,11 @@ func (self *SidecarPrograms) templateInstallState(ctx context.Context) (string, 
 	return SidecarInstallNotYet, nil
 }
 
-// See SidecarInstallNotYet: of a skill, a pack or a file.
+// See SidecarInstallNotYet: of a skill, a pack or a file. Somebody who provides enclaves
+// may still have no image that holds one, and an older daemon doesn't say that it has.
 func (self *SidecarPrograms) importInstallState(ctx context.Context) (string, error) {
 	provider, err := self.enclaveProvider(ctx)
-	if err != nil || !provider.None {
+	if err != nil || provider.Imports {
 		return "", err
 	}
 	return SidecarInstallNotYet, nil

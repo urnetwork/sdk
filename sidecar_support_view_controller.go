@@ -101,10 +101,10 @@ type SidecarSupportAttachments struct {
 	// the snapshot's version: the files are a list
 	Version int64                   `json:"version"`
 	Files   *SidecarSupportFileList `json:"files"`
-	// nothing goes unless it is checked
+	// nothing goes unless it is checked. The files' check is not the device logs', which go while they are in Files
 	FilesChecked  bool `json:"files_checked"`
 	BundleChecked bool `json:"bundle_checked"`
-	// what the checked ones count as: the files as one, the bundle as one
+	// what the checked ones count as: the files as one, the device's logs as one, the bundle as one
 	CheckedCount int `json:"checked_count"`
 }
 
@@ -215,6 +215,8 @@ type SidecarSupportSnapshot struct {
 	FileMaxCount       int                        `json:"file_max_count"`
 	// nil until ReadBundle
 	Bundle *SidecarSupportBundle `json:"bundle"`
+	// the row "This device's logs", nil where the app has none (SetDeviceLogsHost)
+	DeviceLogs *SidecarSupportDeviceLogs `json:"device_logs"`
 
 	Agents *SidecarSupportAgents `json:"agents"`
 	// the items and messages an act is on: each by its Entry or ClientRef
@@ -323,7 +325,10 @@ type sidecarSupportSelection struct {
 
 func (self sidecarSupportSelection) checkedCount() int {
 	count := 0
-	if self.filesChecked && 0 < len(self.files) {
+	if self.filesChecked && self.hasFiles() {
+		count += 1
+	}
+	if self.hasDeviceLogs() {
 		count += 1
 	}
 	if self.bundleChecked {
@@ -392,6 +397,8 @@ type sidecarSupportViewState struct {
 	selectionErrorName string
 	bundle             *SidecarSupportBundle
 	bundleRead         sidecarRead
+	hasDeviceLogs      bool
+	deviceLogs         sidecarSupportDeviceLogsState
 
 	agentsBusy  bool
 	busyIds     []string
@@ -561,12 +568,15 @@ type SidecarSupportViewController struct {
 	wakeAsks     sidecarViewAsks
 	searchAsks   sidecarViewAsks
 	bundleAsks   sidecarViewAsks
-	sentAsks     sidecarViewAsks
-	eraseAsks    sidecarViewAsks
-	sends        sidecarViewSends
-	acts         sidecarViewSends
-	marks        sidecarViewSends
-	checks       sidecarViewSends
+	// the device's logs, and what the app does before they are read
+	deviceLogsAsks sidecarViewAsks
+	deviceLogsHost SidecarDeviceLogsHost
+	sentAsks       sidecarViewAsks
+	eraseAsks      sidecarViewAsks
+	sends          sidecarViewSends
+	acts           sidecarViewSends
+	marks          sidecarViewSends
+	checks         sidecarViewSends
 	// the replies marked read, or being marked, by item
 	seenSeqs map[string]int64
 	// the first and the last row on screen: see SetVisible
@@ -1058,9 +1068,7 @@ func (self *SidecarSupportViewController) Send() {
 			logs:     state.attached.bundleChecked,
 			sentAt:   time.Now(),
 		}
-		if state.attached.filesChecked {
-			message.files = state.attached.files
-		}
+		message.files = state.attached.going()
 		self.send(message)
 	})
 }
@@ -1273,7 +1281,8 @@ func (self *SidecarSupportViewController) Restore(savedJson string) {
 		self.change(func(state *sidecarSupportViewState) {
 			state.setDraft(saved.Text)
 			state.replyEntry = saved.Entry
-			state.attached = sidecarSupportSelection{files: saved.Files, filesChecked: saved.Checked && 0 < len(saved.Files)}
+			state.attached = sidecarSupportSelection{files: saved.Files, filesChecked: saved.Checked}
+			state.attached.filesChecked = saved.Checked && state.attached.hasFiles()
 			state.sending = sending
 			state.sentAtMillis = saved.SentAtMillis
 		})
@@ -1303,6 +1312,9 @@ func (self *SidecarSupportViewController) OpenAttach() {
 		self.change(func(state *sidecarSupportViewState) {
 			state.attachOpen = true
 			state.selection = state.attached
+			if !state.attached.hasDeviceLogs() {
+				state.deviceLogs = sidecarSupportDeviceLogsState{}
+			}
 			state.checkingCount = 0
 			state.selectionErrorId = SidecarSupportFileErrorNone
 			state.selectionErrorName = ""
@@ -1327,6 +1339,7 @@ func (self *SidecarSupportViewController) Attach() {
 func (self *SidecarSupportViewController) closeAttach(attach bool) {
 	self.selectionId += 1
 	self.bundleAsks.drop()
+	self.deviceLogsAsks.drop()
 	self.change(func(state *sidecarSupportViewState) {
 		if attach {
 			state.attached = state.selection
@@ -1337,6 +1350,7 @@ func (self *SidecarSupportViewController) closeAttach(attach bool) {
 		state.selectionErrorId = SidecarSupportFileErrorNone
 		state.selectionErrorName = ""
 		state.bundle = nil
+		state.deviceLogs.stateId, state.deviceLogs.parts = "", nil
 	})
 }
 
@@ -1424,9 +1438,9 @@ func (self *SidecarSupportViewController) RemoveFile(key string) {
 			files := slices.DeleteFunc(slices.Clone(selection.files), func(file SidecarSupportFile) bool { return file.Key == key })
 			if len(files) == 0 {
 				files = nil
-				selection.filesChecked = false
 			}
 			selection.files = files
+			selection.filesChecked = selection.filesChecked && selection.hasFiles()
 		})
 	})
 }
@@ -1434,7 +1448,7 @@ func (self *SidecarSupportViewController) RemoveFile(key string) {
 // The check on the files of the sheet.
 func (self *SidecarSupportViewController) SetFilesChecked(checked bool) {
 	self.changeSelection(func(state *sidecarSupportViewState) {
-		state.selection.filesChecked = checked && 0 < len(state.selection.files)
+		state.selection.filesChecked = checked && state.selection.hasFiles()
 	})
 }
 
@@ -1775,6 +1789,9 @@ func (self *sidecarSupportViewState) snapshot(version int64, held *sidecarWindow
 		bundle := *self.bundle
 		bundle.Read = self.bundleRead.snapshot()
 		snapshot.Bundle = &bundle
+	}
+	if self.hasDeviceLogs {
+		snapshot.DeviceLogs = self.deviceLogsSnapshot(settings)
 	}
 	snapshot.BusyIds.addAll(self.busyIds...)
 	return snapshot

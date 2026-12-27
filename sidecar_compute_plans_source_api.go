@@ -94,7 +94,7 @@ type sidecarComputePlansApiSource struct {
 // Opens the plan sheets over this Api alone: the account's own sign-in is all
 // they need where no Sidecar is set up. It ends with the Api.
 func (self *Api) OpenSidecarComputePlansViewController() *SidecarComputePlansViewController {
-	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansApiSource(self.ctx, self), defaultSidecarComputePlansSettings())
+	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansApiSource(self.ctx, self), newSidecarKeptPurchases(self), defaultSidecarComputePlansSettings())
 }
 
 func newSidecarComputePlansApiSource(ctx context.Context, api *Api) *sidecarComputePlansApiSource {
@@ -203,6 +203,9 @@ type sidecarComputeTiersAnswer struct {
 		Market  string `json:"market"`
 		StartMs int64  `json:"start_ms"`
 		EndMs   int64  `json:"end_ms"`
+		// the plan that the renewal is for where it is another one, and from when
+		NextTier    string `json:"next_tier"`
+		NextStartMs int64  `json:"next_start_ms"`
 	} `json:"period"`
 	OtherPlan *struct {
 		Tier    string `json:"tier"`
@@ -251,6 +254,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 	if period := answer.Period; period != nil {
 		catalog.period = &sidecarComputePeriod{
 			tier: period.Tier, state: period.State, market: period.Market, startMillis: period.StartMs, endMillis: period.EndMs,
+			nextTier: period.NextTier, nextStartMillis: period.NextStartMs,
 		}
 	}
 	if other := answer.OtherPlan; other != nil {

@@ -16,7 +16,7 @@ import (
 
 // The sessions come with the person's own access and request, and every act goes as the person's, a read as nobody's.
 func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
-	ref := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
+	ref, copiedRef := sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}, sidecar.TeamAgentRef{DeviceId: sidecar.NewId(), AgentId: sidecar.NewId()}
 	memberId, requestId, ownId, answerId := sidecar.NewId(), sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
 	given := sidecar.TeamAgentGiven{GrantKey: "a1", Level: sidecar.TeamAgentLevelPrompt, UntilMillis: 9, LimitNanoUsd: 10_000_000_000}
 	answers := map[string]any{
@@ -24,9 +24,10 @@ func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
 			TeamAgentRef: ref, Name: "build\u202e", HarnessName: "ur", DeviceName: "Laptop", MemberId: memberId, MemberName: "ana@example.com", Open: true,
 			Given: &given, Work: sidecar.TeamAgentWorks,
 			Request: &sidecar.TeamAgentRequest{RequestId: requestId, State: sidecar.DirectoryRequestApproved, Level: sidecar.TeamAgentLevelPrompt, LimitNanoUsd: 5, AccessUntilMillis: 9, Mine: true},
-		}}},
+		}, {TeamAgentRef: copiedRef, Name: "docs", HarnessName: "claude", Copied: true, DeviceName: "Desk", Open: true}}},
 		sidecar.DaemonMethodTeamAgentPage: &sidecar.TeamAgentPage{
-			Name: "own", AgentId: ownId, HarnessName: "claude", Here: true, Offered: true, NotShown: sidecar.TeamAgentNotShownHarness,
+			Name: "own", AgentId: ownId, HarnessName: "claude", Here: true, Offered: true, Shown: true, NotShown: sidecar.TeamAgentNotShownClosed,
+			Copied: true, Folder: "/home/me/build", Copy: &sidecar.TeamAgentCopyMade{AgentId: sidecar.NewId(), AtMillis: 5, FileCount: 7, LeftOutCount: 2},
 			Access: []*sidecar.TeamAgentAccess{nil, {TeamAgentGiven: given, MemberId: memberId, MemberName: "ana@example.com", SpentNanoUsd: 1, Works: true}},
 			Answers: []*sidecar.TeamAgentWaitingAnswer{
 				{AnswerId: answerId, AgentName: "own", DeviceName: "Phone", Task: "fix it", Text: "Done", Digest: "d1", UntilMillis: 9},
@@ -61,16 +62,19 @@ func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
 	})
 	source := &sidecarTeamAgentsCoreSource{owner: owner, settings: defaultSidecarTeamAgentsSourceSettings()}
 	reading, err := source.read(t.Context(), "own")
-	if err != nil || len(reading.agents) != 1 || reading.page == nil || !reading.closed || !reading.canChangeRules {
+	if err != nil || len(reading.agents) != 2 || reading.page == nil || !reading.closed || !reading.canChangeRules {
 		t.Fatalf("read %+v, %v", reading, err)
 	}
 	if fact := reading.agents[0]; fact.key != ref.String() || fact.name != "build" || fact.harnessName != "URnetwork" || fact.personName != "ana@example.com" ||
 		fact.given.key != "a1" || fact.given.limitNanoUsd != 10_000_000_000 || fact.request.id != requestId.String() || !fact.request.mine ||
-		fact.stateId(time.UnixMilli(1)) != SidecarTeamAgentAllowed || fact.workId != SidecarAgentWorkWorks {
+		fact.stateId(time.UnixMilli(1)) != SidecarTeamAgentAllowed || fact.workId != SidecarAgentWorkWorks || fact.copied {
 		t.Errorf("a session: %+v", fact)
 	}
+	if fact := reading.agents[1]; fact.harnessName != "Claude Code" || !fact.copied || !fact.row(&sidecarTeamAgentsState{}, time.UnixMilli(1)).IsCopied {
+		t.Errorf("one of another maker's harness: %+v", fact)
+	}
 	page := reading.page
-	if page.agentId != ownId.String() || page.harnessName != "Claude Code" || !page.here || page.showReasonId != SidecarAgentShowHarness || len(page.access) != 1 || len(page.answers) != 3 {
+	if page.agentId != ownId.String() || page.harnessName != "Claude Code" || !page.here || !page.shown || !page.notOpen || !page.copied || page.folder != "/home/me/build" || page.copiedCount != 7 || page.leftOutCount != 2 || len(page.access) != 1 || len(page.answers) != 3 {
 		t.Fatalf("the page: %+v", page)
 	}
 	if access := page.access[0]; access.Key != "a1" || access.LevelId != SidecarAgentLevelPrompt || access.SpentText != sidecarUsdText(10_000_000) || !access.IsWorking {

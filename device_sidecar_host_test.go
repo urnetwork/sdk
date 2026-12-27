@@ -439,9 +439,9 @@ func TestNotAfterCapped(t *testing.T) {
 	}
 }
 
-// A share link's delegation is refused on app hosts, where the forwarding signer holds no share signer yet
-// (BRIDGE-M6-04), so a share link, expired cert or not, opens no contract; so is a delegation of another network,
-// another subject or a target the state in force links to nowhere.
+// A share link's delegation is refused where the share has no usable signer (BRIDGE-M6-04), whatever cert the request
+// brings, so the link opens no contract; so is a delegation of another network, another subject or a target the state in
+// force links to nowhere.
 func TestExpiredShareCertRefused(t *testing.T) {
 	networkId, subject, target := connect.NewId(), connect.NewId(), connect.NewId()
 	now := time.UnixMilli(1800000000000)
@@ -529,7 +529,7 @@ func TestNewShareSignerResignsLiveLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	shareId := connect.NewId()
-	if err := role.resignShares([]connect.Id{shareId}); err != nil {
+	if err := role.sink.ResignShares([]sidecar.Id{sidecar.Id(shareId)}); err != nil {
 		t.Fatal(err)
 	}
 	bridgesLock.Lock()
@@ -549,7 +549,7 @@ func TestNewShareSignerResignsLiveLinks(t *testing.T) {
 	}
 }
 
-// App-device hosting after C16 (BRIDGE-M8-01) requires the hosting gate and a running device role.
+// Every device that runs the role hosts (BRIDGE-M8-01).
 func TestBridgeHostingNeedsTheDeviceRole(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -565,14 +565,10 @@ func TestBridgeHostingNeedsTheDeviceRole(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		settings := DefaultDeviceLocalSettings()
-		settings.setBridgeReleaseGates(true, true, false)
 		testCase.adjust(settings)
 		if hosting := deviceBridgeHostingFor(settings, testCase.goos); hosting != testCase.hosting {
 			t.Errorf("%s: hosting %t", testCase.name, hosting)
 		}
-	}
-	if DefaultDeviceLocalSettings().enableBridgeHosting {
-		t.Error("hosting is on by default")
 	}
 }
 
@@ -595,6 +591,10 @@ func TestBridgeHostingProviderClientRunsC16(t *testing.T) {
 			encryption.ExposeVerifiedPeerClientKey != hosting {
 			t.Errorf("hosting %t: the provider client's mode %v, sticky %t, verified key %t", hosting, encryption.Mode,
 				encryption.StickyRequired, encryption.ExposeVerifiedPeerClientKey)
+		}
+		// a network without a forwarding role serves as it did before there was one
+		if hosting && (encryption.StickyRequiredWhile == nil || encryption.StickyRequiredWhile.Load()) {
+			t.Error("C16 acts on a device whose network has no forwarding role")
 		}
 		if own := device.settings.ClientSettings.EncryptionSettings; own != nil && (own.StickyRequired || own.ExposeVerifiedPeerClientKey) {
 			t.Errorf("hosting %t: the device's own client settings took C16", hosting)
@@ -633,6 +633,10 @@ func TestBridgeHostingRoleRunsTheSdkHostTable(t *testing.T) {
 		}()
 		if held == nil || held.Status().PolicyProfile != want {
 			t.Errorf("hosting %t: the held bridge is %v", hosting, held)
+		}
+		// C16 acts on the provider client from the role on, and never on a device that does not host
+		if on := device.bridgeOwner.hostingOn; (on != nil) != hosting || hosting && !on.Load() {
+			t.Errorf("hosting %t: C16 waits still", hosting)
 		}
 		role, _ := device.forwardingHost().role(networkId, false)
 		if !role.status().Hosting {

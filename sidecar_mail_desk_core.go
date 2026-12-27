@@ -578,7 +578,7 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
 			receiverProblem: status.ReceiverProblem != "" && !status.NotReceiver, receiverApprovalId: status.ReceiverApprovalId, receiverRefused: status.ReceiverRefused,
 			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere, turnedOff: status.TurnedOff,
-			indexer: SidecarMailIndexerUnknown, rules: sidecarDeskRulesOf(status.Rules),
+			indexer: SidecarMailIndexerUnknown, policyLeavesMailOut: status.Rules != nil,
 		}
 		switch {
 		case status.MailIndexerKnown && status.MailIndexer:
@@ -722,6 +722,7 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 		spam:            message.Spam,
 		spamScore:       int(message.SpamScore),
 		verdict:         message.Verdict,
+		spamReported:    message.Reported,
 		tlsLabel:        message.TlsLabel,
 		code:            message.Code,
 	}
@@ -735,6 +736,9 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 	case "":
 	case sidecar.MailInboxSpamReasonVerdict:
 		mail.spamReason = SidecarMailSpamVerdict
+	case sidecar.MailInboxSpamReasonModel:
+		mail.spamReason = SidecarMailSpamModel
+		mail.spamModel = sidecarModelShownName(nil, message.SpamModel)
 	case sidecar.MailInboxSpamReasonSenderCheck:
 		mail.spamReason = SidecarMailSpamSenderCheck
 	case sidecar.MailInboxSpamReasonFilter:

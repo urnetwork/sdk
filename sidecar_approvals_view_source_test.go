@@ -220,6 +220,61 @@ func TestSidecarApprovalsSourceShowsWhatADeviceSays(t *testing.T) {
 	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
 }
 
+// Approving an invited person's first device lets the person in too: by the invite this device keeps, and never by what the
+// request says. All of that is part of what is approved.
+func TestSidecarApprovalsSourceSaysWhomAnAdmissionLetsIn(t *testing.T) {
+	item := testApprovalRequest("")
+	item.Kind = SidecarApprovalKindAdmission
+	item.SafetyNumber = strings.Repeat("0123456789", 6)
+	item.source = sidecarApprovalSourceAuthority
+	// what the request says of whose device it is makes nobody an invited person
+	item.ClaimedMemberEmail = "priya@team-test.example"
+	source, backend := testApprovalsCoreSource(t, item)
+	read := func() *sidecarApprovalCard {
+		t.Helper()
+		cards, err := source.pending(context.Background())
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("read %v, %v", cards, err)
+		}
+		return cards[0]
+	}
+	if detail := read().detail; detail.Invited || detail.InvitedEmail != "" || detail.GivesRoleId != "" || detail.InTeam {
+		t.Fatalf("a claimed address is shown as an invited one: %+v", detail)
+	}
+
+	with := func(email string, role string, stands bool) *SidecarApprovalItem {
+		invited := *item
+		invited.Invite = &SidecarApprovalInvite{Email: email, Role: SidecarTeamRoleAdmin, AdmitRole: role, MemberStands: stands}
+		return &invited
+	}
+	invited := with("priya\u202e@team-test.example", SidecarTeamRoleMember, false)
+	backend.set(invited)
+	shown := read()
+	if detail := shown.detail; !detail.Invited || detail.InvitedEmail != "priya@team-test.example" || detail.GivesRoleId != SidecarTeamRoleMember || detail.InTeam {
+		t.Fatalf("the invited person: %+v", detail)
+	}
+
+	// another person, another role, or one who is in the Team by now: nothing of what was shown is approved
+	for _, changed := range []*SidecarApprovalItem{
+		item, with("other@team-test.example", SidecarTeamRoleMember, false), with("priya@team-test.example", SidecarTeamRoleItAdmin, false),
+		with("priya\u202e@team-test.example", SidecarTeamRoleMember, true),
+	} {
+		backend.set(changed)
+		answer, err := source.decide(context.Background(), shown, SidecarDecisionApprove, nil)
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeChanged)
+		connect.AssertEqual(t, len(backend.decided), 0)
+		state := &sidecarApprovalsViewState{}
+		state.show(shown)
+		state.setCards(map[string]*sidecarApprovalCard{shown.row.Key: read()})
+		connect.AssertEqual(t, state.closedId, SidecarApprovalsClosedChanged)
+	}
+	backend.set(invited)
+	answer, err := source.decide(context.Background(), shown, SidecarDecisionApprove, nil)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
+}
+
 func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
 	item := testApprovalRequest("")
 	item.Action = "calendar_write"
@@ -242,6 +297,22 @@ func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, answer.outcomeId, SidecarApprovalsOutcomeDone)
 	connect.AssertEqual(t, backend.selections, [][]uint32{{0, 2}})
+}
+
+// That the device's app is signed out too stands with the answer that does it,
+// and only of a device that has one.
+func TestSidecarApprovalsSourceSaysThatRevokingSignsOut(t *testing.T) {
+	for _, one := range []struct {
+		decision, hintId, want string
+	}{
+		{SidecarDecisionRevoke, SidecarSignOutHintEnds, SidecarSignOutHintEnds}, {SidecarDecisionRevoke, SidecarSignOutHintUnless, SidecarSignOutHintUnless},
+		{SidecarDecisionRevoke, SidecarSignOutHintNone, SidecarSignOutHintNone}, {SidecarDecisionDeny, SidecarSignOutHintEnds, SidecarSignOutHintNone},
+	} {
+		alarm := testApprovalRequest("")
+		alarm.Kind, alarm.SignOutHintId = SidecarApprovalKindAdmissionAlarm, one.hintId
+		alarm.Decisions = newSidecarDecisionList([]string{one.decision})
+		connect.AssertEqual(t, sidecarApprovalCardsOf([]*SidecarApprovalItem{alarm}, nil)[0].detail.SignOutHintId, one.want)
+	}
 }
 
 // Two items of one id are not a choice between them, one with no id takes no
@@ -345,5 +416,47 @@ func TestSidecarApprovalAnswerNamesWhatTheVaultWaitsFor(t *testing.T) {
 		if answer.outcomeId != check.outcomeId || answer.reasonId != check.reasonId {
 			t.Errorf("%v: %+v", check.err, answer)
 		}
+	}
+}
+
+// An open request stays open while its revoke does to the device's app what the person read, or less, and closes where it
+// now signs out an app that nothing was said of.
+func TestAnOpenApprovalClosesWhereItsRevokeSignsOutMore(t *testing.T) {
+	for _, c := range []struct {
+		open, now string
+		same      bool
+	}{
+		{open: SidecarSignOutHintNone, now: SidecarSignOutHintNone, same: true},
+		{open: SidecarSignOutHintUnless, now: SidecarSignOutHintEnds, same: true},
+		{open: SidecarSignOutHintEnds, now: SidecarSignOutHintUnless, same: true},
+		{open: SidecarSignOutHintEnds, now: SidecarSignOutHintNone, same: true},
+		{open: SidecarSignOutHintNone, now: SidecarSignOutHintEnds, same: false},
+		{open: SidecarSignOutHintNone, now: SidecarSignOutHintUnless, same: false},
+	} {
+		open := &SidecarApprovalDetail{Key: "admission:1", CanRevoke: true, SignOutHintId: c.open}
+		now := &SidecarApprovalDetail{Key: "admission:1", CanRevoke: true, SignOutHintId: c.now}
+		if now.asksSame(open) != c.same {
+			t.Errorf("read %q, now %q: same is %t", c.open, c.now, !c.same)
+		}
+		// answered on this device meanwhile: nothing is offered any more
+		now.showUnsent(true)
+		now.SignOutHintId = SidecarSignOutHintNone
+		if !now.asksSame(open) {
+			t.Errorf("read %q, answered since: another request", c.open)
+		}
+	}
+}
+
+// A decision reads the request again without asking api what its revoke signs out, and is still about the one shown.
+func TestADecisionStandsBesideWhatARevokeSignsOut(t *testing.T) {
+	shown := &SidecarApprovalItem{Kind: SidecarApprovalKindAdmissionAlarm, SafetyNumber: "12345", SignOutHintId: SidecarSignOutHintEnds}
+	now := *shown
+	now.SignOutHintId = SidecarSignOutHintNone
+	if !sidecarApprovalSameShown(shown, &now) {
+		t.Error("the decision is refused as one on another request")
+	}
+	now.SafetyNumber = "54321"
+	if sidecarApprovalSameShown(shown, &now) {
+		t.Error("another device's number is taken for the one shown")
 	}
 }

@@ -158,6 +158,8 @@ type SidecarOtherDeviceRow struct {
 	// first
 	KeepSaving bool `json:"keep_saving"`
 	NotKept    bool `json:"not_kept"`
+	// what let it in, nil where this device can't tell
+	LetIn *SidecarDeviceLetIn `json:"let_in"`
 }
 
 type SidecarOtherDeviceRowList struct {
@@ -255,6 +257,10 @@ type SidecarDeviceRevocation struct {
 	// it already went the ordinary way, and this reports it as lost or stolen:
 	// the page has no question, only since when it was gone
 	Removed bool `json:"removed"`
+	// a SidecarSignOutHint* value: the sentence beside the plan that says what the
+	// removal does to the device's app. None before there is a plan, since it
+	// depends on the person's answer
+	SignOutHintId string `json:"sign_out_hint_id"`
 	// SidecarRevokeLost for a device the person still has, or
 	// SidecarRevokeCompromise for one that is lost or stolen; "" until they
 	// answered, with neither shown as chosen
@@ -328,6 +334,8 @@ type SidecarOtherDevicesSnapshot struct {
 	Read    *SidecarReadState          `json:"read"`
 	List    *SidecarListWindow         `json:"list"`
 	Rows    *SidecarOtherDeviceRowList `json:"rows"`
+	// what let this device in, for a line over the others, nil where it can't tell
+	ThisLetIn *SidecarDeviceLetIn `json:"this_let_in"`
 	// the device that is being taken away, nil for none
 	Revocation *SidecarDeviceRevocation `json:"revocation"`
 	// a SidecarRevokeOutcome* value, and the device it is about
@@ -342,6 +350,9 @@ type SidecarOtherDevicesSnapshot struct {
 	// names: "to set again"
 	OutcomeKeptId   string      `json:"outcome_kept_id"`
 	OutcomeSetAgain *StringList `json:"outcome_set_again"`
+	// the device is out, and our servers refused to sign its app out of URnetwork:
+	// the page says so beside the outcome, by other_device_still_signed_in
+	OutcomeStillSignedIn bool `json:"outcome_still_signed_in"`
 }
 
 // Whether the person still has the device they take away, as far as they said.
@@ -383,9 +394,9 @@ type sidecarOtherDevicesViewSource interface {
 	keep(ctx context.Context, plan *SidecarRevokePlan) (*sidecarRevokeKeep, error)
 	// this device can keep what a removed one wrote
 	canKeep() bool
-	// signs plan as the person chose it. The second is what came of what was
-	// kept, nil where nothing was
-	revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept)
+	// signs plan as the person chose it. The second is what it did, nil where it
+	// did nothing
+	revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeOutcome)
 	// this device has a key to confirm with
 	hasPresence() bool
 	// what removed devices could still sign in to
@@ -406,7 +417,9 @@ var errSidecarOtherDevices = errors.New("the member's devices do not hold togeth
 // The member's devices as they were read: this one, and the others by key.
 type sidecarOtherDevices struct {
 	thisId string
-	byKey  map[string]*SidecarDevice
+	// what let this one in
+	thisLetIn *SidecarDeviceLetIn
+	byKey     map[string]*SidecarDevice
 }
 
 // The devices of a read as rows, without this one. An answer in which this
@@ -423,7 +436,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			return nil, nil, errSidecarOtherDevices
 		}
 		if device.This {
-			others.thisId = key
+			others.thisId, others.thisLetIn = key, device.LetIn
 			continue
 		}
 		copied := *device
@@ -438,6 +451,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			CanRevoke:        device.State != SidecarDeviceRevoked || sidecarRevokedOrdinary(device),
 			KeepSaving:       device.KeepSaving,
 			NotKept:          device.NotKept,
+			LetIn:            device.LetIn,
 		})
 	}
 	if others.thisId == "" {
@@ -687,10 +701,15 @@ type sidecarOtherDevicesViewState struct {
 	replaces     []*SidecarConnectionReplace
 	// what came of keeping what the device wrote, nil for nothing
 	outcomeKept *sidecarRevokeKept
+	// see SidecarOtherDevicesSnapshot.OutcomeStillSignedIn
+	outcomeStillSignedIn bool
 }
 
-func (self *sidecarOtherDevicesViewState) setOutcome(outcomeId string, name string, kept *sidecarRevokeKept) {
-	self.outcomeId, self.outcomeName, self.outcomeKept = outcomeId, name, kept
+func (self *sidecarOtherDevicesViewState) setOutcome(outcomeId string, name string, outcome *sidecarRevokeOutcome) {
+	self.outcomeId, self.outcomeName, self.outcomeKept, self.outcomeStillSignedIn = outcomeId, name, nil, false
+	if outcome != nil {
+		self.outcomeKept, self.outcomeStillSignedIn = outcome.kept, outcome.stillSignedIn
+	}
 }
 
 // Sets what the revocation is now, under a version of its own.
@@ -1139,12 +1158,12 @@ func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion in
 			state.setRevocation(&revoking)
 		})
 		choice := &sidecarRevokeChoice{keyIds: keyIds, isKept: revocation.keep != nil && revocation.keepId == SidecarRevokeKeepAll, lossId: lossId}
-		var kept *sidecarRevokeKept
+		var outcome *sidecarRevokeOutcome
 		sidecarViewSend(self.sidecarView, &self.revokes, func(ctx context.Context) (result *SidecarResult, err error) {
-			result, kept = self.source.revoke(ctx, revocation.plan, choice)
+			result, outcome = self.source.revoke(ctx, revocation.plan, choice)
 			return result, nil
 		}, func(result *SidecarResult, err error) {
-			self.revoked(&revocation, result, kept, err)
+			self.revoked(&revocation, result, outcome, err)
 		})
 	})
 }
@@ -1152,7 +1171,7 @@ func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion in
 // How a result's value begins when other admins must sign too.
 const sidecarRevokeCosignPrefix = "authority_pending:"
 
-func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDeviceRevocationState, result *SidecarResult, kept *sidecarRevokeKept, err error) {
+func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDeviceRevocationState, result *SidecarResult, outcome *sidecarRevokeOutcome, err error) {
 	outcomeId := SidecarRevokeOutcomeNone
 	next := *revocation
 	switch {
@@ -1179,7 +1198,7 @@ func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDevice
 			state.setRevocation(&next)
 			return
 		}
-		state.setOutcome(outcomeId, revocation.name(), kept)
+		state.setOutcome(outcomeId, revocation.name(), outcome)
 		state.setRevocation(nil)
 	})
 	self.list.refresh(false)
@@ -1219,6 +1238,7 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		AnotherCanRevoke: self.others != nil && self.others.anotherCanRevoke(revocation.device),
 	}
 	if revocation.plan != nil {
+		shown.SignOutHintId = revocation.plan.SignOutHintId
 		shown.AsksKeep, shown.KeepId = revocation.asksKeep(), revocation.keepId
 		shown.KeepUnread, shown.KeepElsewhere = revocation.keepUnread, revocation.keepElsewhere
 		if keep := revocation.keep; keep != nil {
@@ -1298,9 +1318,14 @@ func (self *SidecarOtherDevicesViewController) GetSnapshotSince(version int64) *
 
 		OutcomeKeptId:   state.outcomeKept.id(),
 		OutcomeSetAgain: NewStringList(),
+
+		OutcomeStillSignedIn: state.outcomeStillSignedIn,
 	}
 	if state.outcomeKept != nil {
 		snapshot.OutcomeSetAgain.addAll(state.outcomeKept.setAgain...)
+	}
+	if state.others != nil {
+		snapshot.ThisLetIn = state.others.thisLetIn
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

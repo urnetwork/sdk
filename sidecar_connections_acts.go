@@ -34,9 +34,8 @@
 //	Leave(planJson, anyway)  the person's own Leave, confirmed in the app's UI: ends exactly what planJson, LeavePlan's
 //	                         answer as the screen showed it, lists; refused as changed, with nothing ended, where a
 //	                         connection, a login or a link stands that it does not list. JSON {"connections", "plans",
-//	                         "links"} of what came of each; {"refusal": {"code": "not_revoked" | "no_copy"}, "left": {...}}
-//	                         where a login was not ended, for the screen to ask again with anyway or to name the device
-//	                         that can. It ends the person's logins and no membership: an Admin removes a member (DESIGN F9)
+//	                         "links"} of what came of each; {"refusal": {"code": "not_revoked"}, "left": {...}}
+//	                         where a login was not ended, for the screen to ask again with anyway. It ends the person's logins and no membership: an Admin removes a member (DESIGN F9)
 //	Answer(requestId, json)  the person's answer to an agent's connection_request card (the core's oauth_request.go),
 //	                         json {"answer": "connected" | "declined" | "disclosure_required", "label"}: connected names
 //	                         the member's connection that now holds what the card asked, which the core holds it to;
@@ -80,8 +79,6 @@ var (
 	errSidecarConnectNoHost = errors.New("connections: no browser seam: the app sets one with SetConnectHost")
 	// The request's JSON does not read.
 	errSidecarConnectRequest = errors.New("connections: the request does not read")
-	// The browser seam answered no callback: the person left the sign-in.
-	errSidecarConnectLeft = fmt.Errorf("%w: the sign-in's page was left", sidecar.ErrConnectDeclined)
 )
 
 // What a sign-in tells the app, once, when it ends (see the file header).
