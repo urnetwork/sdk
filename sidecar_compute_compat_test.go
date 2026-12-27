@@ -41,7 +41,7 @@ func (self *testLegacyComputeMember) Balance() (string, error) {
 // Begin with the current store products and both old renewal modes disabled.
 func newTestLegacyComputeMember() *testLegacyComputeMember {
 	tiers := &sidecar.ComputeTiers{
-		NetworkPlan: "community", MayBuy: true, SalesOpen: true, Paygo: &sidecar.ComputePaygo{State: "off"},
+		NetworkPlan: "community", MayBuy: true, SalesOpen: true, CreditOpen: true, Paygo: &sidecar.ComputePaygo{State: "off"},
 		PriceList: json.RawMessage(`{"credits":{"step_nano_usd":5000000000,"card_min_nano_usd":5000000000,"card_max_nano_usd":50000000000}}`),
 		Plans:     []*sidecar.ComputePlan{{Plan: "community"}, {Plan: "network_pro"}},
 	}
@@ -104,12 +104,27 @@ func TestLegacyComputePacksMatchCurrentStoreAndMember(t *testing.T) {
 	} {
 		reader := newTestLegacyComputeMember()
 		reader.catalog.MayBuy = gate.mayBuy
-		reader.catalog.SalesOpen = gate.salesOpen
+		reader.catalog.SalesOpen, reader.catalog.CreditOpen = gate.salesOpen, gate.salesOpen
 		raw, err := computecompat.Packs(reader, "stripe")
 		list := &testLegacyComputePackList{}
 		if err != nil || json.Unmarshal([]byte(raw), list) != nil || list.Packs == nil || len(list.Packs) != 0 ||
 			list.Market != "stripe" || list.MayBuy != gate.mayBuy || list.SalesOpen != gate.salesOpen || reader.reads != 1 {
 			t.Fatalf("closed purchase gate %+v returned %s, %v", gate, raw, err)
+		}
+	}
+	// credits without the plans, and the plans without credits
+	for _, creditOpen := range []bool{true, false} {
+		reader := newTestLegacyComputeMember()
+		reader.catalog.SalesOpen, reader.catalog.CreditOpen = !creditOpen, creditOpen
+		raw, err := computecompat.Packs(reader, "stripe")
+		list := &testLegacyComputePackList{}
+		if err != nil || json.Unmarshal([]byte(raw), list) != nil || !list.SalesOpen || len(list.Packs) != 3 {
+			t.Fatalf("credits on sale %t: %s, %v", creditOpen, raw, err)
+		}
+		for _, pack := range list.Packs {
+			if pack.Monthly == creditOpen {
+				t.Fatalf("credits on sale %t, and the menu has %+v", creditOpen, pack)
+			}
 		}
 	}
 }

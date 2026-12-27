@@ -1916,7 +1916,10 @@ func TestSidecarComputeButtonIsNeverOffWithoutAReason(t *testing.T) {
 	catalogs := []*sidecarComputeCatalog{
 		nil, testComputeCatalog(), testComputeCatalog().testPaid("mini", "stripe"), testComputeCatalog().testPaid("ultra", "google_play"),
 		testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.mayBuy = false }),
-		testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false; catalog.credits = nil }),
+		testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) { catalog.salesOpen = false }),
+		testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.salesOpen, catalog.creditOpen, catalog.credits = false, false, nil
+		}),
 	}
 	builds := []sidecarComputeBuild{testComputeDirect, testComputePlay, testComputeApple, {}, sidecarComputeBuildOf(ClientDistributionPlay, true)}
 	purchases := []string{

@@ -22,7 +22,7 @@ func TestSidecarComputeTierPurchaseRights(t *testing.T) {
 	}{
 		{open: true, reason: "may_not_buy"},
 		{buy: false, open: false, reason: "may_not_buy"},
-		{buy: true, reason: "sales_closed"},
+		{buy: true, reason: "plans_closed"},
 		// a plan another store bills stops no payment (COMPUTE §48.6)
 		{buy: true, open: true, store: "app_store"},
 		{buy: true, open: true, store: "google_play"},
