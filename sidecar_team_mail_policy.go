@@ -100,8 +100,11 @@ func (self *sidecarTeamRead) mailPolicyStrategy() *connect.ClientStrategy {
 	}
 	pin := apiHttpPostInstallation{api: api, generation: post.generation, owner: post.owner}
 	configured := self.configured
-	self.configured = func() bool {
-		return configured() && api.httpPostInstallationCurrentWithLock(pin)
+	self.configured = func() *sidecarTeamRefusal {
+		if !api.httpPostInstallationCurrentWithLock(pin) {
+			return teamMemberReadChanged()
+		}
+		return configured()
 	}
 	return post.origin.strategy
 }

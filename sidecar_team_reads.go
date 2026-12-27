@@ -39,6 +39,11 @@ type sidecarTeamNetworksAnswer struct {
 
 // Networks lists the signed-in person's own networks as JSON, or a coded refusal.
 // It reads no administrative directory, switches no network and schedules no refresh.
+//
+// The device's own work holds the locks a read checks for a moment, and the signed config moves on by itself, most of
+// all on a device a team has just let in. Neither says anything of the person, and an app shows them a refusal as a list
+// that failed, so the list is read again within the call's time. What the server answered under a config that moved on is
+// dropped. The sign-in stays the one the call began with: a change of it refuses at once.
 func (self *SidecarTeam) Networks() (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		refuse := func(refusal *sidecarTeamRefusal) (string, error) {
@@ -46,35 +51,61 @@ func (self *SidecarTeam) Networks() (string, error) {
 		}
 		ctx, cancel := self.callCtx()
 		defer cancel()
-		read, refusal := self.openTeamRead(self.currentApi(), "")
+		api := self.currentApi()
+		read, refusal := self.openTeamRead(api, "")
+		for refusal != nil && refusal.unsettled && self.awaitNetworksRead(ctx) {
+			read, refusal = self.openTeamRead(api, "")
+		}
 		if refusal != nil {
 			return refuse(refusal)
 		}
-		var result struct {
-			Networks []*sidecarTeamNetwork `json:"networks"`
-			More     bool                  `json:"more"`
+		encoded, refusal, err := read.networks(ctx)
+		for refusal != nil && refusal.unsettled && self.awaitNetworksRead(ctx) {
+			encoded, refusal, err = read.networks(ctx)
 		}
-		if refusal := read.get(ctx, false, &result); refusal != nil {
-			return refuse(refusal)
-		}
-		if result.Networks == nil {
-			return refuse(teamReadMalformed())
-		}
-		seen := map[[16]byte]bool{}
-		for _, network := range result.Networks {
-			if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
-				!sidecarTeamRoleValid(network.Role) || (network.Tier != "free" && network.Tier != "pro" && network.Tier != "team") {
-				return refuse(teamReadMalformed())
-			}
-			seen[network.NetworkId.id] = true
-		}
-		encoded, err := sidecarTeamJson(&sidecarTeamNetworksAnswer{Version: 1, sidecarTeamRefusal: sidecarTeamRefusal{Ok: true},
-			Networks: &result.Networks, More: result.More})
-		if refusal := read.refusal(ctx, nil); refusal != nil {
+		if refusal != nil {
 			return refuse(refusal)
 		}
 		return encoded, err
 	})
+}
+
+// The pause before the person's networks are read again. False where ctx ends first.
+func (self *SidecarTeam) awaitNetworksRead(ctx context.Context) bool {
+	if self.testingNetworksReadUnsettled != nil {
+		self.testingNetworksReadUnsettled()
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(self.settings.NetworksReadPause):
+		return true
+	}
+}
+
+// One whole read of the person's networks under the config that stands now, encoded, or its refusal.
+func (self *sidecarTeamRead) networks(ctx context.Context) (string, *sidecarTeamRefusal, error) {
+	var result struct {
+		Networks []*sidecarTeamNetwork `json:"networks"`
+		More     bool                  `json:"more"`
+	}
+	if refusal := self.get(ctx, false, &result); refusal != nil {
+		return "", refusal, nil
+	}
+	if result.Networks == nil {
+		return "", teamReadMalformed(), nil
+	}
+	seen := map[[16]byte]bool{}
+	for _, network := range result.Networks {
+		if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
+			!sidecarTeamRoleValid(network.Role) || (network.Tier != "free" && network.Tier != "pro" && network.Tier != "team") {
+			return "", teamReadMalformed(), nil
+		}
+		seen[network.NetworkId.id] = true
+	}
+	encoded, err := sidecarTeamJson(&sidecarTeamNetworksAnswer{Version: 1, sidecarTeamRefusal: sidecarTeamRefusal{Ok: true},
+		Networks: &result.Networks, More: result.More})
+	return encoded, self.refusal(ctx, nil), err
 }
 
 // The configured API and expected enrolled member for one account or team GET.
@@ -132,8 +163,13 @@ func (self *SidecarTeam) openTeamRead(api *Api, expectedJwt string) (*sidecarTea
 		return nil, teamMemberReadChanged()
 	}
 	owner := self.owner
-	if owner == nil || !owner.stateLock.TryLock() {
+	if owner == nil {
 		return nil, teamReadUnavailable()
+	}
+	if !owner.stateLock.TryLock() {
+		refusal := teamReadUnavailable()
+		refusal.unsettled = true
+		return nil, refusal
 	}
 	local, remote, closed := owner.local, owner.remote, owner.closed
 	owner.stateLock.Unlock()
@@ -141,7 +177,13 @@ func (self *SidecarTeam) openTeamRead(api *Api, expectedJwt string) (*sidecarTea
 		return nil, teamMemberReadClosed()
 	}
 	read := &sidecarTeamRead{sidecarTeamMemberRead: &sidecarTeamMemberRead{team: self, local: local}}
-	if !read.captureApi(api) || (expectedJwt != "" && read.session.target.byJwt != expectedJwt) {
+	if !read.captureApi(api) {
+		if read.busy {
+			return nil, teamMemberReadUnsettled()
+		}
+		return nil, teamMemberReadChanged()
+	}
+	if expectedJwt != "" && read.session.target.byJwt != expectedJwt {
 		return nil, teamMemberReadChanged()
 	}
 	read.credential, read.expected = teamReadPerson(read.session.target.byJwt)
@@ -156,12 +198,18 @@ func (self *SidecarTeam) openTeamRead(api *Api, expectedJwt string) (*sidecarTea
 	}
 	// Called only with the SDK owner's lock held. Closing or replacing and
 	// restoring the configured API retires an in-flight read.
-	read.configured = func() bool {
-		if owner.remote != remote || !self.stateLock.TryLock() {
-			return false
+	read.configured = func() *sidecarTeamRefusal {
+		if owner.remote != remote {
+			return teamMemberReadChanged()
+		}
+		if !self.stateLock.TryLock() {
+			return teamMemberReadUnsettled()
 		}
 		defer self.stateLock.Unlock()
-		return self.api == api && self.apiEpoch == epoch
+		if self.api != api || self.apiEpoch != epoch {
+			return teamMemberReadChanged()
+		}
+		return nil
 	}
 	return read, nil
 }

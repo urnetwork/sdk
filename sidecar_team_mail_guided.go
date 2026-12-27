@@ -192,9 +192,11 @@ func (self *SidecarTeam) guidedMailPolicy(expectedId, requestJson string, person
 		return sidecarTeamJson(teamReadUnavailable())
 	}
 	configured := read.configured
-	read.configured = func() bool {
-		current, _ := owner.components[SidecarComponentMail].(*sidecar.MailClient)
-		return current == client && configured()
+	read.configured = func() *sidecarTeamRefusal {
+		if current, _ := owner.components[SidecarComponentMail].(*sidecar.MailClient); current != client {
+			return teamMemberReadChanged()
+		}
+		return configured()
 	}
 	ctx, cancel := self.memberReadContext(read.session.api)
 	defer cancel()
