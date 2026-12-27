@@ -1002,6 +1002,13 @@
       "setAskReason", "setMember", "setQuery", "setShown", "startAsk", "takeBack"
     ]
   },
+  "teamAgents": {
+    "unversioned": [
+      "askEnd", "askGiveUp", "cancelEnd", "closeAsk", "closeUse", "confirmEnd", "dismissNotice", "keepAnswer", "loadMore", "openPage", "openUse",
+      "refresh", "sendAnswer", "sendAsk", "sendTask", "setAskHours", "setAskLevel", "setAskLimit", "setAskReason", "setMember", "setQuery",
+      "setShown", "startAsk", "stopTask", "takeBack"
+    ]
+  },
   "teamAsk": {
     "unversioned": ["ask", "refresh", "setInvite"],
     "before_admission": "it asks for this browser to be let in"

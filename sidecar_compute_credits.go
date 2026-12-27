@@ -4,7 +4,8 @@ package sdk
 
 // sidecar_compute_credits.go -- the credits that were added to the balance
 // (DESIGN-UI T7), newest first: bought, from the plan, a promotion or added by
-// support, with what is left of each. The api answers whole months back until
+// support, with what is left of each; and among them each time in which nothing
+// could spend it and that made it last longer. The api answers whole months back until
 // they are a page's worth (GET /compute/statement?part=lots), so a page's cursor
 // is the month to go on with (sidecar_compute_pages.go).
 //
@@ -14,10 +15,13 @@ package sdk
 // the store, which the person asks there.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"time"
 )
 
@@ -32,6 +36,9 @@ const (
 	SidecarComputeCreditAdjustment = "adjustment"
 	// charged by pay as you go as the balance ran low
 	SidecarComputeCreditPaygo = "paygo"
+	// not a credit: what there was stays valid ExtendedDays longer, for a time in
+	// which nothing could spend it. No money, and the state is ""
+	SidecarComputeCreditExtended = "extended"
 )
 
 // What became of a credit (SidecarComputeCreditRow.State).
@@ -72,6 +79,8 @@ type SidecarComputeCreditRow struct {
 	// set aside. 0 where RefundBy is not the card
 	RefundableNanoUsd int64 `json:"refundable_nano_usd"`
 	RefundUntilMillis int64 `json:"refund_until_millis"`
+	// the days of SidecarComputeCreditExtended, 0 for any other kind
+	ExtendedDays int `json:"extended_days"`
 }
 
 func (self *SidecarComputeCreditRow) rowKey() string {
@@ -98,6 +107,27 @@ func NewSidecarComputeCreditRowList() *SidecarComputeCreditRowList {
 type sidecarComputeCreditsAnswer struct {
 	Lots             []*sidecarComputeLotAnswer `json:"lots"`
 	PreviousLotMonth *string                    `json:"previous_lot_month"`
+	// absent for none, and from a service of before
+	Extensions []*sidecarComputeExtensionAnswer `json:"extensions"`
+}
+
+type sidecarComputeExtensionAnswer struct {
+	DayCount    int   `json:"day_count"`
+	StartTimeMs int64 `json:"start_time_ms"`
+	EndTimeMs   int64 `json:"end_time_ms"`
+}
+
+// The extension as its row, on the day it ended, nil for one that lacks what it
+// must have.
+func (self *sidecarComputeExtensionAnswer) row() *SidecarComputeCreditRow {
+	if self.DayCount <= 0 || self.StartTimeMs <= 0 || self.EndTimeMs < self.StartTimeMs {
+		return nil
+	}
+	return &SidecarComputeCreditRow{
+		// a network has one at a time
+		Key: "extended/" + strconv.FormatInt(self.StartTimeMs, 10), Day: time.UnixMilli(self.EndTimeMs).UTC().Format(time.DateOnly),
+		AddedMillis: self.EndTimeMs, Kind: SidecarComputeCreditExtended, ExtendedDays: self.DayCount,
+	}
 }
 
 type sidecarComputeLotAnswer struct {
@@ -192,6 +222,19 @@ func (self *sidecarComputePlansApiSource) credits(ctx context.Context, cursor st
 		}
 		answer.rows = append(answer.rows, row)
 	}
+	for _, extension := range reply.Extensions {
+		if extension == nil {
+			return nil, errSidecarComputeAnswer
+		}
+		row := extension.row()
+		if row == nil {
+			return nil, errSidecarComputeAnswer
+		}
+		answer.rows = append(answer.rows, row)
+	}
+	slices.SortStableFunc(answer.rows, func(a *SidecarComputeCreditRow, b *SidecarComputeCreditRow) int {
+		return cmp.Compare(b.AddedMillis, a.AddedMillis)
+	})
 	return answer, nil
 }
 

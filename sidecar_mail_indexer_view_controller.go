@@ -381,8 +381,8 @@ type sidecarMailIndexerSettings struct {
 	RefreshInterval time.Duration
 	// Whether an enclave of URnetwork's sellers may be among the ways: the one switch
 	// of it for every app. It is shown only where a seller has one now for this person
-	// (sidecarDeskStoreSetup.seller), which the core says, and says no while its own
-	// switch EnclaveSettings.IndexerMail is off.
+	// (sidecarDeskStoreSetup.seller), which the core says by its own switch
+	// EnclaveSettings.IndexerMail and the seller's machines.
 	SellersOffered bool
 }
 

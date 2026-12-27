@@ -80,6 +80,18 @@ func TestSidecarComputeCreditsOverTheApi(t *testing.T) {
 	if text := string(mustJson(t, answer.rows[0])); strings.Contains(text, "synthetic") || strings.Contains(text, "market") || strings.Contains(text, "stripe") {
 		t.Errorf("a credit says with what it was paid: %s", text)
 	}
+	// a time in which nothing could spend stands among them on the day it ended
+	service.set("GET /compute/statement", 0, `{"lots":[
+		{"lot_id":"b","kind":2,"market":1,"amount_nano_usd":15000000000,"remaining_nano_usd":15000000000,"create_time_ms":1797206400000},
+		{"lot_id":"a","kind":1,"market":1,"amount_nano_usd":5000000000,"remaining_nano_usd":0,"create_time_ms":1796601600000}],
+		"extensions":[{"day_count":3,"start_time_ms":1796688000000,"end_time_ms":1796940000000}],"previous_lot_month":""}`)
+	extended, err := source.credits(context.Background(), "2026-12")
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, []string{extended.rows[0].Key, extended.rows[2].Key}, []string{"b", "a"})
+	connect.AssertEqual(t, *extended.rows[1], SidecarComputeCreditRow{
+		Key: "extended/1796688000000", Day: time.UnixMilli(1796940000000).UTC().Format(time.DateOnly), AddedMillis: 1796940000000,
+		Kind: SidecarComputeCreditExtended, ExtendedDays: 3,
+	})
 	func() {
 		service.stateLock.Lock()
 		defer service.stateLock.Unlock()
@@ -100,6 +112,7 @@ func TestSidecarComputeCreditsOverTheApi(t *testing.T) {
 		{status: http.StatusServiceUnavailable, body: `{"code":"unavailable"}`},
 		// a month that is not before the one asked for would be read for ever
 		{body: `{"lots":[],"previous_lot_month":"2026-12"}`}, {body: `{"lots":[]}`}, {body: `{"lots":[{}],"previous_lot_month":""}`},
+		{body: `{"lots":[],"previous_lot_month":"","extensions":[{"day_count":0,"start_time_ms":1,"end_time_ms":2}]}`},
 	} {
 		service.set("GET /compute/statement", test.status, test.body)
 		_, err := source.credits(context.Background(), "2026-12")
