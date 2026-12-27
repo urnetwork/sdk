@@ -95,6 +95,8 @@ type testProgramSource struct {
 	// the enclaves a run can be asked for
 	placesNow []*SidecarProgramRunPlace
 	placesErr error
+	// closed once the page of the tiers is accepted, nil for never
+	tiers chan struct{}
 
 	pageCount int
 	calls     []string
@@ -239,6 +241,18 @@ func (self *testProgramSource) places(ctx context.Context) ([]*SidecarProgramRun
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.placesNow, self.placesErr
+}
+
+func (self *testProgramSource) waitModelTiers(ctx context.Context) (bool, error) {
+	self.stateLock.Lock()
+	tiers := self.tiers
+	self.stateLock.Unlock()
+	select {
+	case <-tiers:
+		return true, nil
+	case <-ctx.Done():
+		return false, ctx.Err()
+	}
 }
 
 func (self *testProgramSource) run(ctx context.Context, inputs map[string]string, due time.Time, place string) ([]byte, error) {

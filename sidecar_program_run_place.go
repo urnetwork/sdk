@@ -106,6 +106,7 @@ func (self *SidecarProgramViewController) PickPlace(key string) {
 		if !self.canAct() || state.sheet != SidecarProgramSheetRun || key != "" && !slices.ContainsFunc(state.places, func(place *SidecarProgramRunPlace) bool { return place.Key == key }) {
 			return
 		}
+		self.tierWaits.drop()
 		self.change(func(state *sidecarProgramState) {
 			state.placeKey = key
 			if key != "" {

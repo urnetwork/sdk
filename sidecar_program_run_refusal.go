@@ -31,8 +31,6 @@ const (
 	SidecarProgramRunRefusedDisclosure = "disclosure"
 	// Agent asks for tools it may not have, or for too many for Model
 	SidecarProgramRunRefusedTools = "tools"
-	// Agent asks for more than the person allows an agent
-	SidecarProgramRunRefusedBudget = "budget"
 	// it is a skill's import, which is talked to on its own page
 	SidecarProgramRunRefusedImport = "import"
 	// the time it must end by has passed
@@ -61,8 +59,6 @@ const (
 	SidecarProgramRunWayModels = "models"
 	// the disclosure DisclosureId
 	SidecarProgramRunWayDisclosure = "disclosure"
-	// the person's budgets
-	SidecarProgramRunWayBudget = "budget"
 	// a first enclave
 	SidecarProgramRunWayEnclave = "enclave"
 	// the import's own page
@@ -81,6 +77,10 @@ type SidecarProgramRunRefusal struct {
 	Place string `json:"place"`
 	// for its way, "" for any other
 	DisclosureId string `json:"disclosure_id"`
+	// the text is the page of the privacy tiers: show that page over the form, as
+	// everywhere, in place of Disclosures. The refusal goes by itself once the page is
+	// accepted, on any device of the person's, and the run waits for StartRun
+	NeedsTiers bool `json:"needs_tiers"`
 }
 
 // A run that was asked for and never answered: it may have started.
@@ -163,10 +163,9 @@ func newSidecarProgramRunRefusal(err error, page *SidecarProgramPage, due time.T
 	case sidecar.ProgramRunRefusedDisclosure:
 		set(SidecarProgramRunRefusedDisclosure, SidecarProgramRunWayDisclosure, refused.DisclosureId)
 		refusal.DisclosureId = refused.DisclosureId
+		refusal.NeedsTiers = refused.DisclosureId == sidecar.ComputeDisclosureIdModelTiers
 	case sidecar.ProgramRunRefusedTools:
 		set(SidecarProgramRunRefusedTools, modelWay, agent, model)
-	case sidecar.ProgramRunRefusedBudget:
-		set(SidecarProgramRunRefusedBudget, SidecarProgramRunWayBudget, agent)
 	case sidecar.ProgramRunRefusedImport:
 		// the way there is the page's own
 		set(SidecarProgramRunRefusedImport, SidecarProgramRunWayImport, page.ImportName)
@@ -183,4 +182,22 @@ func newSidecarProgramRunRefusal(err error, page *SidecarProgramPage, due time.T
 	}
 	refusal.Agent, refusal.Input, refusal.Model, refusal.Place = agent, input, model, place
 	return refusal
+}
+
+// Takes back a refusal that asks for the page of the privacy tiers once the page is
+// accepted. The form stands as it was, and nothing starts by itself.
+func (self *SidecarProgramViewController) waitTiers() {
+	needs := func() bool {
+		refusal := self.current().refusal
+		return refusal != nil && refusal.NeedsTiers
+	}
+	if !needs() {
+		self.tierWaits.drop()
+		return
+	}
+	sidecarViewAsk(self.sidecarView, &self.tierWaits, self.source.waitModelTiers, func(accepted bool, err error) {
+		if accepted && err == nil && needs() {
+			self.change(func(state *sidecarProgramState) { state.forgetRefusal() })
+		}
+	})
 }

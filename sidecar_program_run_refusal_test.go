@@ -67,12 +67,16 @@ func TestProgramRunRefusalHasASentenceAndAWay(t *testing.T) {
 			with(refusal("failed", ""), func(refusal *SidecarProgramRunRefusal) { refusal.Agent = "writer" })},
 		{"disclosure", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedDisclosure, Agent: "writer", Model: "large", DisclosureId: "models:tiers"}, nil,
 			with(refusal("disclosure", "disclosure"), func(refusal *SidecarProgramRunRefusal) {
-				refusal.Agent, refusal.Model, refusal.DisclosureId = "writer", "large", "models:tiers"
+				refusal.Agent, refusal.Model, refusal.DisclosureId, refusal.NeedsTiers = "writer", "large", "models:tiers", true
+			})},
+		{"disclosure of a company", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedDisclosure, Agent: "writer", Model: "large", DisclosureId: "inference:example"}, nil,
+			with(refusal("disclosure", "disclosure"), func(refusal *SidecarProgramRunRefusal) {
+				refusal.Agent, refusal.Model, refusal.DisclosureId = "writer", "large", "inference:example"
 			})},
 		{"tools", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedTools, Agent: "writer", Model: "large"}, nil,
 			with(refusal("tools", "model"), func(refusal *SidecarProgramRunRefusal) { refusal.Agent, refusal.Model = "writer", "large" })},
-		{"budget", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedBudget, Agent: "writer"}, nil,
-			with(refusal("budget", "budget"), func(refusal *SidecarProgramRunRefusal) { refusal.Agent = "writer" })},
+		{"limits that don't read", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedCeilings, Agent: "writer"}, nil,
+			with(refusal("failed", ""), func(refusal *SidecarProgramRunRefusal) { refusal.Agent = "writer" })},
 		{"place", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedPlace, Place: "build-box"}, places,
 			with(refusal("place", "place"), func(refusal *SidecarProgramRunRefusal) { refusal.Place = "build-box" })},
 		{"a skill's place", sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedSkillPlace, Place: "build-box"}, places,
@@ -245,4 +249,54 @@ func TestProgramPageOfAnImportLeadsToItsOwn(t *testing.T) {
 	connect.AssertEqual(t, []bool{false, false, false, false, false, false, false},
 		[]bool{page.CanRun, page.CanStop, page.CanSchedule, page.CanTrust, page.CanRefine, page.CanRunBy, page.Row.CanStop})
 	connect.AssertEqual(t, "", testProgramPageWith(t, func(page map[string]any) {}).ImportName)
+}
+
+// A run that waits for the page of the privacy tiers: its refusal goes once the page is
+// accepted, also while the program's page was hidden. What the person gave stays, and
+// the run starts only as they ask again.
+func TestProgramRunRefusalEndsWithTheTiersPage(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestProgramSource()
+			source.tiers = make(chan struct{})
+			source.actErr = &sidecar.ProgramRunRefusedError{Code: sidecar.ProgramRunRefusedDisclosure, Agent: "writer", Model: "large", DisclosureId: sidecar.ComputeDisclosureIdModelTiers}
+			app := newTestProgramApp(t, ownerCtx, source)
+			defer app.vc.Close()
+			app.vc.Start()
+			app.settle()
+			app.vc.OpenRun()
+			app.vc.SetInput("topic", "Rivers")
+			app.vc.SetInput("day", "2026-12-24")
+			app.vc.StartRun()
+			snapshot := app.settle()
+			connect.AssertEqual(t, true, snapshot.Refusal != nil && snapshot.Refusal.NeedsTiers && snapshot.Failed == SidecarProgramActRun)
+
+			if hidden {
+				app.vc.Stop()
+				app.settle()
+			}
+			source.set(func(source *testProgramSource) { source.actErr = nil })
+			close(source.tiers)
+			app.settle()
+			if hidden {
+				app.vc.Start()
+			}
+			snapshot = app.settle()
+			connect.AssertEqual(t, true, snapshot.Refusal == nil && snapshot.Failed == "" && snapshot.Sheet == SidecarProgramSheetRun && snapshot.Form.CanStart)
+			connect.AssertEqual(t, "Rivers", snapshot.Form.Inputs.Get(0).Value)
+			run := `run {"day":"2026-12-24","topic":"Rivers"}`
+			runs := func() (count int) {
+				for _, call := range source.called() {
+					if call == run {
+						count += 1
+					}
+				}
+				return count
+			}
+			connect.AssertEqual(t, []any{1, ""}, []any{runs(), snapshot.StartedRunId})
+			app.vc.StartRun()
+			connect.AssertEqual(t, testProgramId(77), app.settle().StartedRunId)
+			connect.AssertEqual(t, 2, runs())
+		})
+	}
 }

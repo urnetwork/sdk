@@ -69,6 +69,8 @@ type sidecarProgramSource interface {
 	setNotifies(ctx context.Context, notifies bool) (bool, error)
 	// the person's enclaves that a run can be asked for now
 	places(ctx context.Context) ([]*SidecarProgramRunPlace, error)
+	// see sidecarModelTiersNeed
+	waitModelTiers(ctx context.Context) (bool, error)
 	// due is zero for the program's own deadline, and place "" for this device. An
 	// answer that never came is errSidecarProgramRunUnsure
 	run(ctx context.Context, inputs map[string]string, due time.Time, place string) ([]byte, error)
@@ -269,6 +271,8 @@ type SidecarProgramViewController struct {
 
 	// the places of the form that is open
 	placeAsks sidecarViewAsks
+	// a refused run waits for the page of the privacy tiers
+	tierWaits sidecarViewAsks
 
 	acts sidecarViewSends
 	// what a favorite sets, while it is being made
@@ -439,6 +443,7 @@ func (self *SidecarProgramViewController) start() {
 		// they were being read as the view was hidden, or changed since
 		self.askPlaces()
 	}
+	self.waitTiers()
 }
 
 func (self *SidecarProgramViewController) follow() {
@@ -739,6 +744,7 @@ func (self *SidecarProgramViewController) readNotices() {
 
 // An act on the page of kind, about key. One at a time, sent once.
 func (self *SidecarProgramViewController) send(kind string, key string, write func(ctx context.Context) error, done func()) {
+	self.tierWaits.drop()
 	self.change(func(state *sidecarProgramState) {
 		state.making = kind
 		state.makingKey = key
@@ -767,6 +773,7 @@ func (self *SidecarProgramViewController) send(kind string, key string, write fu
 				}
 				state.page = self.shownPage(state)
 			})
+			self.waitTiers()
 		}
 		// what it came to is on the page, whether or not the answer came. Hidden, it
 		// is read as the view shows again
@@ -899,6 +906,7 @@ func (self *SidecarProgramViewController) sheetFits() bool {
 }
 
 func (self *SidecarProgramViewController) openSheet(sheet string) {
+	self.tierWaits.drop()
 	self.reviewer.giveUp("")
 	self.change(func(state *sidecarProgramState) {
 		state.sheet = sheet

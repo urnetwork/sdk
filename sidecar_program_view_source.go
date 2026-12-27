@@ -26,6 +26,11 @@ func newSidecarProgramSource(owner *Sidecar, api *Api, programId string) sidecar
 	}
 }
 
+// See sidecarModelTiersNeed.
+func (self *sidecarProgramCoreSource) waitModelTiers(ctx context.Context) (bool, error) {
+	return (&sidecarModelTiersOwner{owner: self.owner}).waitModelTiers(ctx)
+}
+
 func (self *sidecarProgramCoreSource) page(ctx context.Context) ([]byte, error) {
 	return sidecarProgramsAnswer(self.programs.showWithCtx(ctx, self.programId))
 }
