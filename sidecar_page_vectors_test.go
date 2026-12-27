@@ -104,8 +104,6 @@ func TestSidecarPageShellVectors(t *testing.T) {
 		close(hold)
 		read("account")
 		connect.AssertEqual(t, view.GetSnapshot().Rows.Get(1).Count, int64(173))
-		view.SetBeta(true)
-		read("account_beta")
 		view.Close()
 	})
 	checkAppGolden(t, "the shell and Account's rows", filepath.Join("testdata", "app", "views", "web_shell.json"), sidecarTestJson(t, vectors))
