@@ -1105,10 +1105,6 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, cho
 	}
 	outcome, err := self.backend.revoke(ctx, planId, choice, self.signer)
 	self.wakeListeners()
-	var kept *sidecarRevokeKept
-	if outcome != nil {
-		kept = outcome.kept
-	}
 	result := sidecarRevokeResultOf(ctx, outcome, err)
 	if err == nil && outcome != nil && 0 < len(outcome.proposalId) {
 		waiting := self.waitingProposal(ctx, func(waiting *SidecarApprovalItem) bool {
@@ -1118,7 +1114,7 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, cho
 			result.Message = waiting.Text
 		}
 	}
-	return result, kept
+	return result, outcome
 }
 
 // What the person is asked to keep of the plan's device, nil for nothing.
