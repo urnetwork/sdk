@@ -34,7 +34,11 @@ func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (sidecarD
 	if err := ctx.Err(); err != nil {
 		return sidecarDeskStoreSetup{}, err
 	}
-	return sidecarDeskStoreSetupOf(status, result.Ok)
+	setup, err := sidecarDeskStoreSetupOf(status, result.Ok)
+	if err == nil && !setup.own && !setup.allowed {
+		setup.seller = self.owner.Enclaves().offersIndexer(ctx)
+	}
+	return setup, err
 }
 
 // See sidecarMailIndexerSource.

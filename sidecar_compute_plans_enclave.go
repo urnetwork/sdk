@@ -310,16 +310,18 @@ type sidecarComputeLaunchSpec struct {
 
 // What the device would launch, as it read it anew.
 type sidecarComputeLaunchTerms struct {
-	enclaveId         string
-	name              string
-	incarnation       int64
-	shape             string
-	role              string
-	provider          string
-	label             string
-	regionClaim       string
-	egress            string
-	keeper            bool
+	enclaveId   string
+	name        string
+	incarnation int64
+	shape       string
+	role        string
+	provider    string
+	label       string
+	regionClaim string
+	egress      string
+	keeper      bool
+	// who can read the network's mail there, a SidecarMailReaders* value
+	readers           string
 	hourNanoUsd       int64
 	reserveMonth      bool
 	reserveNanoUsd    int64

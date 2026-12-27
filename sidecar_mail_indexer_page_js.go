@@ -17,7 +17,7 @@ import (
 // The mail's source, with the enclaves of this one screen.
 type sidecarMailIndexerPageSource struct {
 	*sidecarMailOwnerSource
-	enclaves *SidecarEnclaves
+	shown *SidecarEnclaves
 }
 
 // The mail indexer (sidecar_mail_indexer_view_controller.go) for the member signed
@@ -28,8 +28,29 @@ func (self *Sidecar) OpenMailIndexerViewController(api *Api, check sidecar.Sidec
 	args := self.computeArgs()
 	args.presence = check
 	return newSidecarMailIndexerViewController(self.ctx, &sidecarMailIndexerPageSource{
-		sidecarMailOwnerSource: source, enclaves: newSidecarEnclaves(args),
+		sidecarMailOwnerSource: source, shown: newSidecarEnclaves(args),
 	}, desk, defaultSidecarMailIndexerSettings())
+}
+
+func (self *sidecarMailOwnerSource) enclaves() *SidecarEnclaves {
+	return newSidecarEnclaves(self.owner.computeArgs())
+}
+
+func (self *sidecarMailOwnerSource) indexerNoticeTold(ctx context.Context) (string, error) {
+	store, own, err := self.sendWhenApprovedStore()
+	if err != nil {
+		return "", err
+	}
+	return sidecarPageIndexerTold{NetworkId: own.NetworkId, SidecarId: own.SidecarId}.read(store)
+}
+
+// See sidecarIndexerNoticeSource.
+func (self *sidecarMailOwnerSource) keepIndexerNoticeTold(ctx context.Context, key string) error {
+	store, own, err := self.sendWhenApprovedStore()
+	if err != nil {
+		return err
+	}
+	return sidecarPageIndexerTold{NetworkId: own.NetworkId, SidecarId: own.SidecarId, Key: key}.keep(store)
 }
 
 // A browser opens no terminal, whose control the enclaves hold (sidecar_ssh.go).
@@ -41,7 +62,11 @@ func (self *sidecarMailIndexerPageSource) canSetUpStore(ctx context.Context) (si
 	if core == nil {
 		return sidecarDeskStoreSetup{}, sidecarMailReadErrorOf(errSidecarMailUnavailable)
 	}
-	return sidecarMailIndexerPageStoreSetup(core)
+	setup, err := sidecarMailIndexerPageStoreSetup(core)
+	if err == nil && !setup.own && !setup.allowed {
+		setup.seller = self.shown.offersIndexer(ctx)
+	}
+	return setup, err
 }
 
 // What the page asks the core of the network's storage.
@@ -68,7 +93,7 @@ func (self *sidecarMailIndexerPageSource) setStore(ctx context.Context, sidecarI
 
 // See sidecarMailIndexerSource.
 func (self *sidecarMailIndexerPageSource) readMachines(ctx context.Context) ([]*sidecarDeskMachine, error) {
-	return sidecarDeskMachinesRead(self.enclaves)
+	return sidecarDeskMachinesRead(self.shown)
 }
 
 func (self *sidecarMailIndexerPageSource) compute() (*sidecar.ComputeClient, error) {
@@ -119,10 +144,10 @@ func (self *sidecarMailIndexerPageSource) setReserve(ctx context.Context, enclav
 
 // See sidecarMailIndexerSource.
 func (self *sidecarMailIndexerPageSource) reviewIndexer(ctx context.Context, act sidecarDeskIndexerAct) (*sidecarDeskIndexerReview, error) {
-	return sidecarDeskIndexerReviewAsk(self.enclaves, act)
+	return sidecarDeskIndexerReviewAsk(self.shown, act)
 }
 
 // See sidecarMailIndexerSource.
 func (self *sidecarMailIndexerPageSource) confirmIndexer(ctx context.Context, review *sidecarDeskIndexerReview) error {
-	return sidecarDeskIndexerConfirm(self.enclaves, review)
+	return sidecarDeskIndexerConfirm(self.shown, review)
 }

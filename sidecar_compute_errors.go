@@ -83,6 +83,12 @@ const (
 	// the network's compute is paused, and nothing that costs starts. The service
 	// never says why: support helps
 	SidecarComputeErrorHold = "hold"
+	// the balance doesn't cover the 30 days that the mail indexer sets aside. Nothing
+	// was started: add credit, or start without them
+	SidecarComputeErrorCreditFirst = "credit_first"
+	// a cloud computer counts as a device, and as many as the plan allows at once
+	// (SidecarComputeLaunch.DeviceLimit) are in use. Nothing was started or paid
+	SidecarComputeErrorDeviceLimit = "device_limit"
 )
 
 // A refusal's code as the sdk or the server names it, as the id an app has
@@ -117,6 +123,9 @@ type sidecarComputeActError struct {
 	// it was not said
 	maxNanoUsd  int64
 	retryMillis int64
+	// all of the plan's devices are in use (SidecarComputeErrorDeviceLimit): how many it
+	// lets connect at once
+	deviceLimit int64
 }
 
 func (self *sidecarComputeActError) Error() string {
