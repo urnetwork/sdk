@@ -37,8 +37,11 @@ const (
 	// enclave_reopen_ending: what runs on it is no longer allowed after EndsAtMillis. Unlock, as enclave_reopen_update,
 	// brings it to the newest
 	SidecarStorageEnclaveEnding = "ending"
-	// enclave_reopen_move_out: the same where nothing can renew it, so the storage has to move to another computer by then
+	// enclave_reopen_move_out: the same where nothing can renew it, so the storage has to move to another computer by then,
+	// or it is lost for good. From 30 days ahead until it is out
 	SidecarStorageEnclaveMoveOut = "move_out"
+	// enclave_reopen_ended: that day is over, and nothing opens the storage any more. Nothing to press
+	SidecarStorageEnclaveEnded = "ended"
 )
 
 // Why the storage stayed closed (SidecarStorageEnclaveSnapshot.ErrorId), beside the SidecarCloudError* ones, of which
@@ -56,9 +59,6 @@ const (
 	SidecarStorageEnclaveErrorDone = "enclave_store_done"
 	SidecarStorageEnclaveErrorLate = "enclave_store_late"
 )
-
-// How long before its end the storage's enclave says so.
-const sidecarStorageEnclaveEndingTime = 7 * 24 * time.Hour
 
 // How long this page waits before it reads again, while something goes on and while nothing does.
 const (
@@ -85,6 +85,9 @@ type SidecarStorageEnclaveSnapshot struct {
 	SignInPageId string `json:"sign_in_page_id"`
 	// when what runs on it is no longer allowed, in unix milliseconds, 0 where nothing says
 	EndsAtMillis int64 `json:"ends_at_millis"`
+	// enclave_reopen_move_out stands under the state's own line too, with its link: the storage is locked, and has to be
+	// moved out by EndsAtMillis. False in SidecarStorageEnclaveMoveOut, whose line it is
+	AlsoMoveOut bool `json:"also_move_out"`
 	// why the last try didn't open it, "" for none: a SidecarStorageEnclaveError* or SidecarCloudError* value, and what
 	// was said with it
 	ErrorId   string `json:"error_id"`
@@ -93,9 +96,9 @@ type SidecarStorageEnclaveSnapshot struct {
 
 // What a backend says of it.
 type sidecarStorageEnclaveReading struct {
-	held, locked, silent, opens, running, renews bool
-	pending, cloudId, key, errorId, errorText    string
-	endsAtMillis                                 int64
+	held, locked, silent, opens, running, renews, endsSoon, ended bool
+	pending, cloudId, key, errorId, errorText                     string
+	endsAtMillis                                                  int64
 }
 
 // Safe for concurrent use.
@@ -174,7 +177,7 @@ func (self *SidecarStorageEnclaveViewController) Refresh() {
 func (self *SidecarStorageEnclaveViewController) Unlock() {
 	self.do(func() {
 		state := self.current()
-		if !sidecarStorageEnclaveCanUnlock(state, time.Now()) {
+		if !sidecarStorageEnclaveCanUnlock(state) {
 			return
 		}
 		key := state.reading.key
@@ -255,12 +258,19 @@ func (self *sidecarStorageEnclaveViewState) refuse(err error) {
 	}
 }
 
-// What the line says at now.
-func sidecarStorageEnclaveStateOf(reading *sidecarStorageEnclaveReading, now time.Time) string {
-	ends := time.UnixMilli(reading.endsAtMillis)
+// Whether the person has to move the storage out by its end. Only on a device that can: anybody else reads at most who has
+// to act.
+func (self *sidecarStorageEnclaveReading) movesOut() bool {
+	return self.held && self.opens && self.endsSoon && !self.renews && !self.ended
+}
+
+// What the line says.
+func sidecarStorageEnclaveStateOf(reading *sidecarStorageEnclaveReading) string {
 	switch {
 	case !reading.held:
 		return SidecarStorageEnclaveNone
+	case reading.ended:
+		return SidecarStorageEnclaveEnded
 	case reading.running && reading.locked:
 		return SidecarStorageEnclaveOpening
 	case reading.locked && !reading.opens:
@@ -273,12 +283,12 @@ func sidecarStorageEnclaveStateOf(reading *sidecarStorageEnclaveReading, now tim
 		return SidecarStorageEnclaveLockedElsewhere
 	case reading.silent:
 		return SidecarStorageEnclaveSilent
-	case reading.endsAtMillis == 0 || now.Add(sidecarStorageEnclaveEndingTime).Before(ends):
-		return SidecarStorageEnclaveNone
-	case reading.renews:
+	case reading.movesOut():
+		return SidecarStorageEnclaveMoveOut
+	case reading.opens && reading.endsSoon && reading.renews:
 		return SidecarStorageEnclaveEnding
 	}
-	return SidecarStorageEnclaveMoveOut
+	return SidecarStorageEnclaveNone
 }
 
 // The core's CloudPendingUnlock: everything else is done, and the storage opens with the person's unlock.
@@ -294,14 +304,14 @@ func (self *sidecarStorageEnclaveViewState) errorOf() (string, string) {
 	return self.reading.errorId, self.reading.errorText
 }
 
-func sidecarStorageEnclaveCanUnlock(state *sidecarStorageEnclaveViewState, now time.Time) bool {
+func sidecarStorageEnclaveCanUnlock(state *sidecarStorageEnclaveViewState) bool {
 	if state.unlocking || state.signingIn || state.reading.key == "" || !state.reading.opens {
 		return false
 	}
 	if errorId, _ := state.errorOf(); sidecarCloudAsksSignIn(errorId) {
 		return false
 	}
-	switch sidecarStorageEnclaveStateOf(&state.reading, now) {
+	switch sidecarStorageEnclaveStateOf(&state.reading) {
 	case SidecarStorageEnclaveLocked, SidecarStorageEnclaveReady, SidecarStorageEnclaveSilent, SidecarStorageEnclaveEnding:
 		return true
 	}
@@ -320,18 +330,19 @@ func sidecarStorageEnclaveRefuses(code string) bool {
 
 func (self *SidecarStorageEnclaveViewController) GetSnapshot() *SidecarStorageEnclaveSnapshot {
 	state, version, _ := self.since(0)
-	return sidecarStorageEnclaveSnapshotOf(state, version, time.Now())
+	return sidecarStorageEnclaveSnapshotOf(state, version)
 }
 
-func sidecarStorageEnclaveSnapshotOf(state *sidecarStorageEnclaveViewState, version int64, now time.Time) *SidecarStorageEnclaveSnapshot {
-	snapshot := &SidecarStorageEnclaveSnapshot{Version: version, StateId: sidecarStorageEnclaveStateOf(&state.reading, now)}
+func sidecarStorageEnclaveSnapshotOf(state *sidecarStorageEnclaveViewState, version int64) *SidecarStorageEnclaveSnapshot {
+	snapshot := &SidecarStorageEnclaveSnapshot{Version: version, StateId: sidecarStorageEnclaveStateOf(&state.reading)}
 	if snapshot.StateId == SidecarStorageEnclaveNone {
 		return snapshot
 	}
 	snapshot.CloudId, snapshot.MachineKey, snapshot.EndsAtMillis = state.reading.cloudId, state.reading.key, state.reading.endsAtMillis
-	snapshot.CanUnlock, snapshot.IsUnlocking = sidecarStorageEnclaveCanUnlock(state, now), state.unlocking
+	snapshot.AlsoMoveOut = state.reading.movesOut() && snapshot.StateId != SidecarStorageEnclaveMoveOut
+	snapshot.CanUnlock, snapshot.IsUnlocking = sidecarStorageEnclaveCanUnlock(state), state.unlocking
 	snapshot.SignInPageId = state.signInPageId
-	if snapshot.StateId != SidecarStorageEnclaveOpening {
+	if snapshot.StateId != SidecarStorageEnclaveOpening && snapshot.StateId != SidecarStorageEnclaveEnded {
 		snapshot.ErrorId, snapshot.ErrorText = state.errorOf()
 		snapshot.NeedsSignIn = state.reading.opens && state.reading.key != "" && sidecarCloudAsksSignIn(snapshot.ErrorId)
 	}

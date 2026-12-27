@@ -9,7 +9,6 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -76,8 +75,6 @@ func testStorageEnclaveLocked() sidecarStorageEnclaveReading {
 
 // What each reading is called, and whether the page offers its button.
 func TestStorageEnclaveStates(t *testing.T) {
-	now := time.UnixMilli(1_900_000_000_000)
-	soon := now.Add(6 * 24 * time.Hour).UnixMilli()
 	for _, one := range []struct {
 		change    func(reading *sidecarStorageEnclaveReading)
 		stateId   string
@@ -95,18 +92,23 @@ func TestStorageEnclaveStates(t *testing.T) {
 			reading.locked, reading.silent, reading.opens = false, true, false
 		}, SidecarStorageEnclaveLockedElsewhere, false},
 		{func(reading *sidecarStorageEnclaveReading) {
-			reading.locked, reading.renews, reading.endsAtMillis = false, true, now.Add(8*24*time.Hour).UnixMilli()
+			reading.locked, reading.endsAtMillis = false, 1_900_000_000_000
 		}, SidecarStorageEnclaveNone, false},
 		{func(reading *sidecarStorageEnclaveReading) {
-			reading.locked, reading.renews, reading.endsAtMillis = false, true, soon
+			reading.locked, reading.renews, reading.endsSoon = false, true, true
 		}, SidecarStorageEnclaveEnding, true},
 		{func(reading *sidecarStorageEnclaveReading) {
-			reading.locked, reading.endsAtMillis = false, soon
+			reading.locked, reading.endsSoon = false, true
 		}, SidecarStorageEnclaveMoveOut, false},
+		{func(reading *sidecarStorageEnclaveReading) {
+			// a colleague's device, which can't move it
+			reading.locked, reading.endsSoon, reading.opens = false, true, false
+		}, SidecarStorageEnclaveNone, false},
+		{func(reading *sidecarStorageEnclaveReading) { reading.endsSoon, reading.ended = true, true }, SidecarStorageEnclaveEnded, false},
 	} {
 		state := &sidecarStorageEnclaveViewState{reading: testStorageEnclaveLocked()}
 		one.change(&state.reading)
-		shown := sidecarStorageEnclaveSnapshotOf(state, 1, now)
+		shown := sidecarStorageEnclaveSnapshotOf(state, 1)
 		if shown.StateId != one.stateId || shown.CanUnlock != one.canUnlock {
 			t.Errorf("%+v is %q, its button %t", state.reading, shown.StateId, shown.CanUnlock)
 		}
@@ -115,8 +117,35 @@ func TestStorageEnclaveStates(t *testing.T) {
 		}
 	}
 	state := &sidecarStorageEnclaveViewState{reading: testStorageEnclaveLocked(), unlocking: true}
-	if shown := sidecarStorageEnclaveSnapshotOf(state, 1, now); shown.CanUnlock || !shown.IsUnlocking {
+	if shown := sidecarStorageEnclaveSnapshotOf(state, 1); shown.CanUnlock || !shown.IsUnlocking {
 		t.Errorf("a second press while the first runs: %+v", shown)
+	}
+}
+
+// Where nothing renews the storage's computer, its last day is said beside every state in which the storage is still to be
+// moved out, and only to a device that can move it.
+func TestStorageEnclaveSaysTheLastDayBesideEveryState(t *testing.T) {
+	const endsAtMillis = int64(1_900_000_000_000)
+	for _, one := range []struct {
+		change func(reading *sidecarStorageEnclaveReading)
+		also   bool
+	}{
+		{func(reading *sidecarStorageEnclaveReading) {}, true},
+		{func(reading *sidecarStorageEnclaveReading) { reading.running = true }, true},
+		{func(reading *sidecarStorageEnclaveReading) { reading.pending = "unlock" }, true},
+		{func(reading *sidecarStorageEnclaveReading) { reading.locked, reading.silent = false, true }, true},
+		{func(reading *sidecarStorageEnclaveReading) { reading.locked = false }, false},
+		{func(reading *sidecarStorageEnclaveReading) { reading.opens = false }, false},
+		{func(reading *sidecarStorageEnclaveReading) { reading.renews = true }, false},
+		{func(reading *sidecarStorageEnclaveReading) { reading.endsSoon = false }, false},
+		{func(reading *sidecarStorageEnclaveReading) { reading.ended = true }, false},
+	} {
+		state := &sidecarStorageEnclaveViewState{reading: testStorageEnclaveLocked()}
+		state.reading.endsSoon, state.reading.endsAtMillis = true, endsAtMillis
+		one.change(&state.reading)
+		if shown := sidecarStorageEnclaveSnapshotOf(state, 1); shown.AlsoMoveOut != one.also || shown.EndsAtMillis != endsAtMillis {
+			t.Errorf("%+v: %+v", state.reading, shown)
+		}
 	}
 }
 
