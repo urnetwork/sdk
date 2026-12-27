@@ -101,8 +101,6 @@ const SidecarTeamAgentRulesClosed = "closed"
 
 // Why a session can't be shown to the team (SidecarTeamAgentPage.ShowReasonId).
 const (
-	// it is in another maker's harness, whose cost no limit can hold
-	SidecarAgentShowHarness = "harness"
 	// the team's rules don't allow asking for sessions
 	SidecarAgentShowClosed = "closed"
 )
@@ -219,6 +217,9 @@ type SidecarTeamAgentUse struct {
 	SentCount int64 `json:"sent_count"`
 	// a SidecarAgentHeld* value, "" for nothing
 	HeldId string `json:"held_id"`
+	// how the tasks are worked on and what bounds them, nil until the session's
+	// device said so
+	Way *SidecarTeamAgentWay `json:"way"`
 	// of the newest task, nil before the first
 	Answer *SidecarTeamAgentAnswer `json:"answer"`
 }
@@ -244,6 +245,11 @@ type SidecarTeamAgentAccess struct {
 	// at the prompt level: what their work cost so far, and the most it may, in dollars
 	SpentText string `json:"spent_text"`
 	LimitText string `json:"limit_text"`
+	// a SidecarAgentBound* value, "" at the look level: at the time bound SpentText
+	// and LimitText are "", and TaskUsedCount of TaskCount tasks were used
+	BoundId       string `json:"bound_id"`
+	TaskUsedCount int64  `json:"task_used_count"`
+	TaskCount     int64  `json:"task_count"`
 	// the session works for them now
 	IsWorking bool `json:"is_working"`
 	IsEnding  bool `json:"is_ending"`
@@ -293,6 +299,15 @@ type SidecarTeamAgentPage struct {
 	CanShow      bool   `json:"can_show"`
 	ShowReasonId string `json:"show_reason_id"`
 	IsChanging   bool   `json:"is_changing"`
+	// for a session of another maker's harness while it is shown or can be: how a
+	// teammate's tasks can be worked on, the one that is picked, and whether another
+	// can be. None for a session of our own harness
+	Ways         *SidecarTeamAgentWayList `json:"ways"`
+	WayId        string                   `json:"way_id"`
+	CanChooseWay bool                     `json:"can_choose_way"`
+	// what the person agreed to doesn't hold any more: no task runs before they
+	// showed the session again
+	WayChanged bool `json:"way_changed"`
 	// for CanManage alone
 	Access  *SidecarTeamAgentAccessList        `json:"access"`
 	Answers *SidecarTeamAgentWaitingAnswerList `json:"answers"`

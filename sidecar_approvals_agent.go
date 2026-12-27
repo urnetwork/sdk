@@ -28,6 +28,9 @@ type SidecarApprovalAgent struct {
 	LevelId string `json:"level_id"`
 	// at the prompt level the most their work may cost, in dollars, else ""
 	LimitText string `json:"limit_text"`
+	// at the prompt level how their tasks are worked on and what bounds them, else
+	// nil. At the time bound LimitText is "": nothing says what the tasks cost
+	Way *SidecarTeamAgentWay `json:"way"`
 	// when the access ends, in unix milliseconds
 	UntilMillis int64  `json:"until_millis"`
 	Reason      string `json:"reason"`
