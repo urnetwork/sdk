@@ -37,7 +37,9 @@ type testOtherDevicesSource struct {
 	leftReads int
 	elsewhere bool
 	kept      *sidecarRevokeKept
-	reads     int
+	// our servers refuse to sign the device's app out
+	stillSignedIn bool
+	reads         int
 }
 
 func (self *testOtherDevicesSource) set(change func()) {
@@ -82,11 +84,12 @@ func (self *testOtherDevicesSource) canKeep() (can bool) {
 	return
 }
 
-func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (result *SidecarResult, kept *sidecarRevokeKept) {
+func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (result *SidecarResult, outcome *sidecarRevokeOutcome) {
 	if sidecarViewWait(ctx, time.Second) != nil {
 		return nil, nil
 	}
 	self.set(func() {
+		outcome = &sidecarRevokeOutcome{stillSignedIn: self.stillSignedIn}
 		texts := []string{plan.PlanId.String()}
 		for _, keyId := range choice.keyIds {
 			texts = append(texts, hex.EncodeToString(keyId))
@@ -96,7 +99,7 @@ func (self *testOtherDevicesSource) revoke(ctx context.Context, plan *SidecarRev
 		}
 		if choice.isKept {
 			texts = append(texts, "keep")
-			kept = self.kept
+			outcome.kept = self.kept
 		}
 		self.revoked = append(self.revoked, strings.Join(texts, " "))
 		result = self.result
@@ -787,6 +790,50 @@ func TestSidecarOtherDevicesPresence(t *testing.T) {
 		page.SetKeyOn("0", true)
 		connect.AssertEqual(t, page.settled().Revocation.KeyOnCount, int64(0))
 	})
+}
+
+// The page says with the plan what the removal does to the device's app, as the
+// plan says it, and nothing before the person answered; and afterwards that it is
+// still signed in, where our servers refused.
+func TestSidecarOtherDevicesSaysThatTheAppIsSignedOut(t *testing.T) {
+	for _, one := range []struct {
+		hintId        string
+		stillSignedIn bool
+	}{{SidecarSignOutHintEnds, false}, {SidecarSignOutHintUnless, true}, {SidecarSignOutHintNone, false}} {
+		testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+			page.source.set(func() {
+				page.source.stillSignedIn = one.stillSignedIn
+				plan := page.source.plan
+				page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+					planned := plan(device, ask)
+					planned.SignOutHintId = one.hintId
+					return planned
+				}
+			})
+			page.Refresh()
+			page.settled()
+			page.Choose(page.key)
+			asked := page.settled().Revocation
+			connect.AssertEqual(t, asked.StepId, SidecarRevokeStepReason)
+			connect.AssertEqual(t, asked.SignOutHintId, SidecarSignOutHintNone)
+			for _, reasonId := range []string{SidecarRevokeLost, SidecarRevokeCompromise} {
+				page.ask(reasonId, 5000, 0)
+				planned := page.settled().Revocation
+				connect.AssertEqual(t, planned.StepId, SidecarRevokeStepPlan)
+				connect.AssertEqual(t, planned.SignOutHintId, one.hintId)
+				if reasonId == SidecarRevokeLost {
+					page.Back()
+					page.settled()
+				}
+			}
+			page.Revoke(page.settled().Revocation.Version)
+			snapshot := page.settled()
+			connect.AssertEqual(t, snapshot.OutcomeId, SidecarRevokeOutcomeDone)
+			connect.AssertEqual(t, snapshot.OutcomeStillSignedIn, one.stillSignedIn)
+			page.DismissOutcome()
+			connect.AssertEqual(t, page.settled().OutcomeStillSignedIn, false)
+		})
+	}
 }
 
 // What the device wrote last is asked for with nothing chosen, and the removal

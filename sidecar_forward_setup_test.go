@@ -194,6 +194,27 @@ func testingForwardingReattach(t *testing.T, networkStatus *BridgeNetworkStatus)
 	}
 }
 
+// Without its device the Sidecar sends nothing, keeps no hand-off, and gives the same device everything again.
+func TestSetForwardingDeviceNilLetsGo(t *testing.T) {
+	forwarding := &sidecarForwarding{}
+	channel := &testingForwardingChannel{unreachable: true}
+	forwarding.device = channel
+	forwarding.sentOnce, forwarding.sentNameZones = true, &sidecar.BridgeNameZones{}
+	handOff := &bridge.ForwardingHandOff{StrictExpMs: time.Now().Add(time.Hour).UnixMilli()}
+	if err := forwarding.deliver(channel, handOff); err == nil || forwarding.pendingHandOff == nil {
+		t.Fatalf("an unreachable component: %v", err)
+	}
+	owner := &Sidecar{forwarding: forwarding}
+	owner.SetForwardingDevice(nil)
+	if forwarding.device != nil || forwarding.pendingHandOff != nil || forwarding.sentOnce || forwarding.sentNameZones != nil {
+		t.Fatalf("something of the component stays: %+v", forwarding)
+	}
+	// a delivery under way as it went keeps nothing
+	if forwarding.deliver(channel, handOff); forwarding.pendingHandOff != nil {
+		t.Fatal("a hand-off waits for no component")
+	}
+}
+
 func (self *testingForwardingChannel) forwardingKeys(networkId connect.Id) (*bridge.ForwardingKeys, error) {
 	return self.keys, nil
 }

@@ -93,7 +93,10 @@ type SidecarTeamRoleChange struct {
 	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
 	AsksLoseKeys bool                      `json:"asks_lose_keys"`
 	LosesKeys    bool                      `json:"loses_keys"`
-	CanConfirm   bool                      `json:"can_confirm"`
+	// the button that signs works: only once the page says what the change does and the
+	// person said yes to what is lost, and never for a role that gives more to somebody
+	// whose address isn't confirmed
+	CanConfirm bool `json:"can_confirm"`
 
 	// the outcome, a SidecarTeamSignature* value, and when a proposed change ends by
 	// itself
@@ -101,10 +104,7 @@ type SidecarTeamRoleChange struct {
 	EndsMillis  int64  `json:"ends_millis"`
 	// SidecarTeamAddressUnconfirmed where the role is not given for that
 	AddressId string `json:"address_id"`
-	// the button that signs works: only once the page says what the change does, and never
-	// for a role that gives more to somebody whose address isn't confirmed
-	CanConfirm bool   `json:"can_confirm"`
-	ErrorId    string `json:"error_id"`
+	ErrorId   string `json:"error_id"`
 	// for the log, never for the page
 	ErrorMessage string `json:"error_message"`
 	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value, "" where it is not
@@ -362,6 +362,5 @@ func (self *sidecarTeamRoleChange) snapshot() *SidecarTeamRoleChange {
 	if snapshot.ErrorId == SidecarTeamErrorAddressUnconfirmed {
 		snapshot.AddressId = SidecarTeamAddressUnconfirmed
 	}
-	snapshot.CanConfirm = self.step == SidecarTeamStepConfirm
 	return snapshot
 }

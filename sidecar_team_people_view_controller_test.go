@@ -726,6 +726,41 @@ func TestSidecarTeamPeopleRemovalIsOffered(t *testing.T) {
 	})
 }
 
+// The person's page ends their access at once and gives it back, each while it is offered, and nothing of it without a connection.
+func TestSidecarTeamPeopleSuspendsFromThePage(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPeopleSource(4)
+		view := openTestTeamPeopleView(t, ownerCtx, source)
+		id := testTeamPersonId(3)
+		view.OpenPerson(id)
+		sidecarViewSettle()
+		if person := view.GetSnapshot().Person; !person.CanSuspend || person.CanRestore {
+			t.Fatalf("the page offers %+v", person)
+		}
+		view.RestorePerson(id)
+		view.SuspendPerson(testTeamPersonId(2))
+		view.SuspendPerson(id)
+		sidecarViewSettle()
+		person := view.GetSnapshot().Person
+		if !slices.Equal(source.suspensions, []string{id + " true"}) || person == nil || !person.Row.Suspended || person.CanSuspend || !person.CanRestore {
+			t.Fatalf("after %v the page is %+v", source.suspensions, person)
+		}
+		view.SuspendPerson(id)
+		view.RestorePerson(id)
+		sidecarViewSettle()
+		if person := view.GetSnapshot().Person; !slices.Equal(source.suspensions, []string{id + " true", id + " false"}) || person.Row.Suspended || !person.CanSuspend {
+			t.Fatalf("after %v the page is %+v", source.suspensions, person)
+		}
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.offline = true }, false)
+		sidecarViewSettle()
+		view.SuspendPerson(id)
+		sidecarViewSettle()
+		if person := view.GetSnapshot().Person; len(source.suspensions) != 2 || person.CanSuspend {
+			t.Fatalf("offline it sent %v: %+v", source.suspensions, person)
+		}
+	})
+}
+
 // A removal that waits says whose removals come first and offers to end the access
 // now, which leaves the person on the list; their page gives it back. A removal
 // refused for another reason, or whose answer was lost, offers nothing, and one
@@ -737,11 +772,12 @@ func TestSidecarTeamPeopleSuspends(t *testing.T) {
 		source.removeErr = &sidecarTeamError{code: SidecarTeamErrorAdminsUnsigned, canSuspend: true, unsignedMemberIds: []string{testTeamPersonId(9)}}
 		view := openTestTeamPeopleView(t, ownerCtx, source)
 		id := testTeamPersonId(3)
-		view.OpenPerson(id)
+		view.OpenPerson(testTeamMemberId)
+		view.SuspendPerson(testTeamMemberId)
 		view.SuspendPerson(id)
 		view.RestorePerson(id)
 		sidecarViewSettle()
-		if len(source.suspensions) != 0 || view.GetSnapshot().Person.CanRestore {
+		if person := view.GetSnapshot().Person; len(source.suspensions) != 0 || person.CanSuspend || person.CanRestore {
 			t.Fatalf("sent %v with nothing offered", source.suspensions)
 		}
 

@@ -36,6 +36,11 @@ func newDeviceLocalForwardingHost(settings *DeviceLocalSettings, networkId conne
 	return nil, nil
 }
 
+// None on js, where a page's files are no process's own.
+func deviceForwardDefaultStorage(settings *DeviceLocalSettings, storagePath string) *DeviceLocalSettings {
+	return settings
+}
+
 func (self *deviceLocalForwardingHost) restore(owner *deviceLocalBridgeOwner) error {
 	return nil
 }

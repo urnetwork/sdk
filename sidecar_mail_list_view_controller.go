@@ -132,6 +132,10 @@ type SidecarMailRow struct {
 	// whole percent, -1 where that is not known
 	SpamReason  string `json:"spam_reason"`
 	SpamPercent int    `json:"spam_percent"`
+	// the model for SidecarMailSpamModel, "" where its name isn't known, and
+	// whether URnetwork was told of it
+	SpamModelName string `json:"spam_model_name"`
+	SpamReported  bool   `json:"spam_reported"`
 	// Not spam is offered: the person did not say themselves that it is (B20)
 	CanNotSpam bool `json:"can_not_spam"`
 	// the person's rule that unsubscribed from its list with this very message, a
@@ -864,6 +868,7 @@ func sidecarMailRowOf(mail *sidecarDeskMail, scope sidecarMailScope, book *sidec
 	if scope.folder == SidecarMailFolderSpam {
 		row.SpamReason = mail.spamReason
 		row.SpamPercent = mail.spamPercent()
+		row.SpamModelName, row.SpamReported = mail.spamModel, mail.spamReported
 		row.CanNotSpam = mail.spam && mail.verdict != sidecarDeskVerdictSpam
 	}
 	return row

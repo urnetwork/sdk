@@ -2,7 +2,8 @@
 
 package sdk
 
-// Whether a phone whose app is closed is woken for an approval and for mail (sidecar.HoldWakeLeases; owner decision 88).
+// Whether a phone whose app is closed is woken for an approval, for mail and for what ended on another device
+// (sidecar.HoldWakeLeases; owner decision 88).
 // evs wakes a phone only for what its own Sidecar leased, so the host has the app's Sidecar lease it once it is online for
 // this sign-in, each time the app comes to the front, and has it end the lease of what the person wants no notifications
 // for. Signing out ends both in the core. An app that doesn't say what it may show holds none, and a desktop's holds none:
@@ -18,12 +19,6 @@ const (
 	sidecarAppWakesAgainMin = time.Minute
 	sidecarAppWakesAgainMax = 30 * time.Minute
 )
-
-// What the app may show notifications for.
-type sidecarAppNotifications struct {
-	approvals bool
-	mail      bool
-}
 
 // Where one session's leases stand.
 type sidecarAppWakes struct {
@@ -43,23 +38,6 @@ func (self *sidecarAppWakes) endWait() {
 	}
 }
 
-// Whether the app may show notifications on this phone for approvals, and for mail, as the OS says it: where it has a
-// switch for each, both have to be on. The app reports it as it starts, each time it comes to the front, and in each wake.
-// What it may not show doesn't wake the closed app. The member's own switches, one for each address, are the core's to read.
-func (self *SidecarAppHost) SetNotificationsAllowed(approvals bool, mail bool) {
-	allowed := sidecarAppNotifications{approvals: approvals, mail: mail}
-	self.update(func() {
-		if self.notificationsAllowed != nil && *self.notificationsAllowed == allowed {
-			return
-		}
-		self.notificationsAllowed = &allowed
-		if session := self.session; session != nil {
-			session.wakes.endWait()
-			session.wakes.againIn = 0
-		}
-	})
-}
-
 // Has the open Sidecar hold what wakes this phone, or end it. The app is in front.
 func (self *SidecarAppHost) followWakesWithLock(session *sidecarAppSession) {
 	wakes := &session.wakes
@@ -74,7 +52,16 @@ func (self *SidecarAppHost) followWakesWithLock(session *sidecarAppSession) {
 	if session.idle || session.core.stateId != SidecarAppHostOnline || wakes.asking || wakes.againCancel != nil {
 		return
 	}
-	allowed := *self.notificationsAllowed
+	instance := session.instance
+	allowed, known := self.wantedNoticesWithLock(instance)
+	if !known {
+		// the person's own switches are read first
+		self.step(func() {
+			self.readTold(instance)
+			self.update(func() {})
+		})
+		return
+	}
 	if wakes.held != nil && *wakes.held == allowed {
 		return
 	}
@@ -92,7 +79,7 @@ func (self *SidecarAppHost) followWakesWithLock(session *sidecarAppSession) {
 					return
 				}
 				wakes.held = nil
-				if allowed == *self.notificationsAllowed {
+				if wanted, _ := self.wantedNoticesWithLock(instance); allowed == wanted {
 					self.wakesLaterWithLock(session)
 				}
 			})

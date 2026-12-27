@@ -280,7 +280,7 @@ func sidecarBridgeCardsOf(summaries []*sidecar.EnclaveSummary, stops bool) []sid
 		card := sidecarBridgeCard{
 			id: summary.EnclaveId.String(), incarnation: int64(summary.Incarnation), name: summary.Name, stateId: stateId,
 			stopCause: summary.StopCause, machine: summary.Shape, providerId: summary.Provider, tierId: sidecarModelTierIdOf(summary.Tier), tierOff: summary.TierOff,
-			hourNanoUsd: max(summary.HourNanoUsd, 0), address: summary.Address, privateName: summary.PrivateName,
+			hourNanoUsd: max(summary.HourNanoUsd, 0), address: summary.Address, privateName: summary.PrivateName, forAgents: summary.Role == "agents",
 		}
 		if summary.SidecarId != nil {
 			card.sidecarId = summary.SidecarId.String()

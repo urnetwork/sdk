@@ -185,7 +185,7 @@ func TestSidecarCloudPagesCompareThroughTheDaemon(t *testing.T) {
 	if !source.compares(choice) {
 		t.Fatal("the page offers no comparison through a daemon")
 	}
-	regions, err := source.regions(t.Context(), choice)
+	regions, err := source.regions(t.Context(), choice, nil)
 	if err != nil || len(regions) != 1 || regions[0].Id != "eu-west-1" || regions[0].HourNanoUsd != 25_200_000 || !regions[0].Preferred {
 		t.Fatalf("the regions through the daemon: %+v, %v", regions, err)
 	}
@@ -207,7 +207,7 @@ func TestSidecarCloudPagesCompareThroughTheDaemon(t *testing.T) {
 		return nil, &sidecarControlError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 	})
 	var unread *sidecarReadError
-	if _, err := older.regions(t.Context(), choice); !errors.As(err, &unread) || unread.state != SidecarReadUnavailable || unread.id != SidecarErrorUnsupported {
+	if _, err := older.regions(t.Context(), choice, nil); !errors.As(err, &unread) || unread.state != SidecarReadUnavailable || unread.id != SidecarErrorUnsupported {
 		t.Errorf("an older daemon's regions: %v", err)
 	}
 }

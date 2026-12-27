@@ -230,6 +230,7 @@ func (self *SidecarAppHost) eraseLeftData(ctx context.Context, networkSpace *Net
 			self.freeWithLock(instance)
 			if whole {
 				self.leftErasedWithLock(instance)
+				self.eraseFillWithLock(instance)
 			}
 		})
 		errs = append(errs, err)

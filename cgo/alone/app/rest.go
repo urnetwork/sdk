@@ -160,3 +160,9 @@ func (self *app) deleteAccount() (any, error) {
 	self.device, self.shell, self.running, self.views = nil, nil, nil, map[int64]reflect.Value{}
 	return result, err
 }
+
+// Every app's part of the row "This device's logs" on its page Support: the lines that an app's other process still holds are
+// written down first. This app has no other process. SupportViewModel.kt, SupportDeviceLogs.swift, SupportScreen.cpp
+type ownLogs struct{}
+
+func (self ownLogs) PrepareDeviceLogs() string { return "" }

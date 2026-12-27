@@ -30,6 +30,8 @@
 //	          starts over the next time. LeaveForeground tells an app that leaves the front meanwhile to ask its OS for
 //	          time, which it gives with SetWindow(SidecarAppWindowSend) and lets go of once SendingMail is false. Only the
 //	          app's own Sidecar runs under it, and none opens for it (sidecar_app_host_front.go).
+//	at work   a session that is at work as the person leaves goes on for as long as the OS and the battery allow:
+//	          sidecar_app_host_work.go
 //
 // It isn't a view controller: it has no screen, and it lives as long as the process does.
 
@@ -225,6 +227,8 @@ type SidecarAppHostSnapshot struct {
 	CoreStateId  string `json:"core_state_id"`
 	CoreReasonId string `json:"core_reason_id"`
 	SidecarId    string `json:"sidecar_id"`
+	// the person's sessions at work here, and whether they go on while the app isn't in front; never nil
+	Work *SidecarAppWork `json:"work"`
 }
 
 // Who is signed in on this phone: a person in a network, and the device client, of which each sign-in makes another. A
@@ -295,6 +299,8 @@ type sidecarAppCore struct {
 	logUnread bool
 	// it is sending a mail outside the network now (MailClient.OutsideSending)
 	sendingMail bool
+	// the person's sessions at work here
+	sessions sidecar.HarnessSessionsAtWork
 	// it ended by itself: a start over was taken back, and the old device opens in another one
 	closed bool
 }
@@ -339,6 +345,7 @@ type sidecarAppServices struct {
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
 	goAppsHidden bool
+	givenFolders SidecarGivenFolderHost
 	localEngine  SidecarLocalInferenceHost
 	safetyCheck  SidecarSafetyClassifierHost
 	locale       string
@@ -372,12 +379,15 @@ type sidecarAppRole interface {
 	// holds what wakes this phone while its app is closed for each that is wanted, ends the rest, and answers whether all of
 	// it was done
 	holdWakes(wanted sidecarAppNotifications, answer func(whole bool))
-	// reads what waits for the person once, nil where it couldn't be read
-	waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting))
+	// reads what waits for the person once, with asksName what is new about their network's name too; nil where it couldn't
+	// be read
+	waiting(ctx context.Context, asksName bool, answer func(waiting *sidecarAppWaiting))
 	// calls seen with what waits as it changes, each time with the approvals or the mail alone, until the answer ends it
 	followWaiting(seen func(waiting *sidecarAppWaiting)) (stop func())
 	// lets a paused one run for one grant of the OS; the answer ends it
 	grant(kindId string, budget time.Duration) (end func())
+	// grant for the sessions at work, those on this phone's own models only with ownModels
+	workOn(budget time.Duration, ownModels bool) (end func())
 	// calls changed at each change of the core's state, until close
 	listen(changed func())
 	// ends it, and answers once its state directory is free
@@ -419,6 +429,9 @@ type sidecarAppPlatform interface {
 	// what is on file of what the person of instance was told, never nil
 	told(instance string) *sidecarAppToldRecord
 	keepTold(instance string, record *sidecarAppToldRecord) error
+	// which notices the person of instance wants, every one where nothing is on file
+	noticeSettings(instance string) sidecarAppNoticeSettings
+	keepNoticeSettings(instance string, settings sidecarAppNoticeSettings) error
 	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
 	// May take as long as it needs
 	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
@@ -654,8 +667,20 @@ type SidecarAppHost struct {
 	// in this process is about, by its key
 	told    map[string]*sidecarAppToldRecord
 	offered map[string]sidecarAppOffer
+	// which notices the person of each state wants, once its file was read, and the phone's clock (sidecar_app_notices.go)
+	noticeSettings  map[string]sidecarAppNoticeSettings
+	noticeListeners *connect.CallbackList[func()]
+	zone            sidecarZone
+	// the sessions that work on while the app isn't in front (sidecar_app_host_work.go)
+	work sidecarAppWorkState
 	// held while told is written down, so an older one never lands on a newer one
 	toldLock sync.Mutex
+
+	// what fills in other apps, nil for none, whether the app has read who is signed in, and the deleted networks of which
+	// nothing waits there (sidecar_app_host_fill.go)
+	fill        *sidecarAppFill
+	accountRead bool
+	fillErased  map[string]bool
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -689,6 +714,10 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 
 		told:    map[string]*sidecarAppToldRecord{},
 		offered: map[string]sidecarAppOffer{},
+
+		noticeSettings:  map[string]sidecarAppNoticeSettings{},
+		noticeListeners: connect.NewCallbackList[func()](),
+		work:            sidecarAppWorkState{power: *NewSidecarAppPower()},
 	}
 	self.snapshot = self.snapshotWithLock()
 	setSidecarSignOutAsker(self, true)
@@ -1053,6 +1082,7 @@ func (self *SidecarAppHost) LowMemory() {
 			self.step(session.role.freeModels)
 		}
 		if !self.foreground {
+			self.pauseWorkWithLock(SidecarAppWorkOs)
 			self.pauseEnded, self.memoryShort = true, true
 		}
 	})
@@ -1071,6 +1101,11 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+}
+
+// What opens the folders of the phone that the person gives to their agents, nil for none (SidecarGivenFolderHost).
+func (self *SidecarAppHost) SetGivenFolderHost(folderHost SidecarGivenFolderHost) {
+	self.serve(func(services *sidecarAppServices) { services.givenFolders = folderHost })
 }
 
 // Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
@@ -1196,6 +1231,7 @@ func (self *SidecarAppHost) update(change func()) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	change()
+	self.followWorkWithLock()
 	self.endSendWindowWithLock()
 	self.endWakesWithLock()
 	self.reconcileWithLock()
@@ -1204,6 +1240,7 @@ func (self *SidecarAppHost) update(change func()) {
 		self.reconcileWithLock()
 	}
 	self.answerWakesWithLock()
+	self.followFillWithLock()
 	self.eraseWithLock()
 	self.followSignOutsWithLock()
 	self.askSignInWithLock()
@@ -1316,11 +1353,12 @@ func (self *SidecarAppHost) wantedWithLock() string {
 	return ""
 }
 
-// Whether the app's Sidecar stays, paused, while the person is away. A window it serves holds it to the window's end.
+// Whether the app's Sidecar stays, paused, while the person is away. A window it serves holds it to the window's end. A
+// search takes its place, but not that of a session at work: the next one comes.
 func (self *SidecarAppHost) pausesWithLock() bool {
 	session := self.session
 	if session == nil || session.kindId != sidecarAppSessionApp || session.role == nil && !session.opening ||
-		self.memoryShort || self.hasWindowWithLock(SidecarAppWindowSearch) {
+		self.memoryShort || self.hasWindowWithLock(SidecarAppWindowSearch) && self.work.stateId != SidecarAppWorkRunning {
 		return false
 	}
 	return !self.pauseEnded || 0 < len(session.grants)
@@ -1564,7 +1602,7 @@ func (self *SidecarAppHost) followWithLock() {
 			self.endSeenWithLock(session)
 		}
 	}
-	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake, SidecarAppWindowSend} {
+	for _, kindId := range []string{SidecarAppWindowFill, SidecarAppWindowWake, SidecarAppWindowSend, sidecarAppWindowWork} {
 		until, open := self.windowWithLock(kindId)
 		held := session.grants[kindId]
 		switch {
@@ -1737,10 +1775,19 @@ func (self *SidecarAppHost) grantWithLock(session *sidecarAppSession, kindId str
 	if budget <= 0 {
 		return
 	}
-	role, grant := session.role, &sidecarAppGrant{until: until}
+	if kindId == sidecarAppWindowWork {
+		// the host ends it, since the app may still give more time (BeginWork)
+		budget = self.work.began.Add(sidecarAppWorkMax).Sub(self.platform.now())
+	}
+	role, grant, ownModels := session.role, &sidecarAppGrant{until: until}, self.work.ownModels
 	session.grants[kindId] = grant
 	self.step(func() {
-		end := role.grant(kindId, budget)
+		var end func()
+		if kindId == sidecarAppWindowWork {
+			end = role.workOn(budget, ownModels)
+		} else {
+			end = role.grant(kindId, budget)
+		}
 		self.update(func() { grant.end = end })
 	})
 }
@@ -1798,9 +1845,13 @@ func (self *SidecarAppHost) freeWithLock(instance string) {
 
 // The snapshot as it is now, with the version of the last one.
 func (self *SidecarAppHost) snapshotWithLock() *SidecarAppHostSnapshot {
-	snapshot := &SidecarAppHostSnapshot{}
+	snapshot := &SidecarAppHostSnapshot{Work: self.workSnapshotWithLock()}
 	if self.snapshot != nil {
 		snapshot.Version = self.snapshot.Version
+		if *snapshot.Work == *self.snapshot.Work {
+			// the snapshots are compared by what this points to
+			snapshot.Work = self.snapshot.Work
+		}
 	}
 	session := self.session
 	for kindId, sessionId := range map[string]*int64{

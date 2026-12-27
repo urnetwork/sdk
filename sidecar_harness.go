@@ -151,6 +151,8 @@ type sidecarHarnessHost struct {
 	foreground bool
 	// A Sidecar-wide background report takes precedence over a Harness screen's report.
 	appBackground bool
+	// the OS lets the app work on after its person left it, and its own models too (sidecar_app_host_work.go)
+	worksOn, ownModelsWorkOn bool
 }
 
 // The app's cache directory.
@@ -163,11 +165,18 @@ func (self *sidecarHarnessHost) Mobile() bool {
 	return self.mobile
 }
 
-// Whether the app is in the foreground now.
+// Whether the app is in the foreground now, or works on.
 func (self *sidecarHarnessHost) Foreground() bool {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.foreground
+	return self.foreground || self.worksOn
+}
+
+// See sidecar.HarnessModelHost.
+func (self *sidecarHarnessHost) OwnModelsRun() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.foreground || self.worksOn && self.ownModelsWorkOn
 }
 
 // The zone the person's phone shows, which Go itself can't read there. A name this build has no rules for is unknown.
@@ -187,6 +196,7 @@ func (self *sidecarHarnessHost) TimeZone() *time.Location {
 }
 
 var _ sidecar.HarnessHost = (*sidecarHarnessHost)(nil)
+var _ sidecar.HarnessModelHost = (*sidecarHarnessHost)(nil)
 var _ sidecar.HarnessZoneHost = (*sidecarHarnessHost)(nil)
 
 // A Harness on args with settingsJson's settings: the Sidecar's own Harness in process, its host set to the app's, or
@@ -662,6 +672,19 @@ func (self *SidecarHarness) setForeground(foreground bool, appReport bool) {
 	}
 	self.host.foreground = foreground && !self.host.appBackground
 	self.host.stateLock.Unlock()
+	if self.harness != nil {
+		self.harness.HostForegroundChanged(self.ctx())
+	}
+}
+
+// Lets the agents go on while the app isn't in front, those on this device's own models only with ownModels, until it is
+// called with false.
+func (self *SidecarHarness) setWorksOn(worksOn bool, ownModels bool) {
+	func() {
+		self.host.stateLock.Lock()
+		defer self.host.stateLock.Unlock()
+		self.host.worksOn, self.host.ownModelsWorkOn = worksOn, ownModels
+	}()
 	if self.harness != nil {
 		self.harness.HostForegroundChanged(self.ctx())
 	}

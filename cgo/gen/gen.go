@@ -370,6 +370,7 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailRecordsViewController":   true,
 	"SidecarMailRulesViewController":     true,
 	"SidecarMailSearchViewController":    true,
+	"SidecarMailSpamViewController":      true,
 	"SidecarMailToolsViewController":     true,
 	"SidecarNewCategoryViewController":   true,
 	"SidecarNewGroupViewController":      true,
@@ -398,6 +399,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarConnectedApps": true,
 	// The public names' sign-in controller (DESIGN-UI BR5) holds the Sidecar's core or daemon and its subscriptions.
 	"SidecarTlsSignIn": true,
+	// Windows' own question for a passkey
+	"SidecarWindowsPasskeys":       true,
+	"SidecarWindowsPasskeyRequest": true,
+	"SidecarWindowsPasskeyReply":   true,
 	// The person's programs (DESIGN-COMPUTE §29.6; PROG-M13-06) hold the Sidecar's core or daemon and their listeners'
 	// watches; later tasks add their pairs to it, which bind as its methods when they land.
 	"SidecarPrograms": true,
@@ -498,9 +503,29 @@ var skipTypes = map[string]string{
 	"SidecarWakeResult":           "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarWakeNotice":           "a phone app's host of its Sidecar (gomobile only)",
 	"SidecarWakeNoticeList":       "a phone app's host of its Sidecar (gomobile only)",
-	"SidecarLeftStorage":          "what other people left on a phone (gomobile only)",
-	"SidecarLeftStorageList":      "what other people left on a phone (gomobile only)",
-	"SidecarLeftStorageCallback":  "what other people left on a phone (gomobile only)",
+	// its sessions behind the screen, and its Settings > Notifications
+	"SidecarAppPower":                     "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppWork":                      "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNotificationsAllowed":         "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeSettingsViewController": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeSettingsSnapshot":       "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeSettingsListener":       "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeRow":                    "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarNoticeRowList":                "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarLeftStorage":                  "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageList":              "what other people left on a phone (gomobile only)",
+	"SidecarLeftStorageCallback":          "what other people left on a phone (gomobile only)",
+	// the folders of a phone that its person gives to their agents (sidecar_given_folders.go), whose setter skipMethods
+	// names with the reason
+	"SidecarGivenFolderHost":            "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderCheck":           "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderFiles":           "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderFile":            "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFoldersViewController": "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFoldersSnapshot":       "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFoldersListener":       "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderRow":             "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarGivenFolderRowList":         "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
 	// a phone's own presence key in its security chip (sidecar_presence_key.go): on a desktop the daemon asks, with the
 	// computer's own authenticator, and the key's page is over the daemon's
 	"SidecarPresenceKeyHost":   "a phone's own presence key (gomobile only)",
@@ -510,6 +535,14 @@ var skipTypes = map[string]string{
 	"SidecarPersonUnlock":       "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockAnswer": "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockPrompt": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	// what Apple's AutoFill extension fills from (sidecar_app_host_fill.go), and the settings page over it. On Windows and
+	// Linux browsers ask the app or ur itself
+	"SidecarFillHost":                   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentity":               "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentityList":           "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewController": "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewListener":   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsSnapshot":       "Apple's AutoFill extension (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -561,10 +594,15 @@ var skipFuncs = map[string]string{
 	// the apple apps' once per connect decision, see skipTypes
 	"NewTunnelConnectOnce": "apple VPN status notifications (gomobile only)",
 	// the phone apps' host of their own Sidecar, see skipTypes
-	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
-	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
-	"SidecarAppWindowBudgetMillis":  "a phone app's host of its Sidecar (gomobile only)",
-	"NewSidecarWakeNoticeList":      "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarAppHost":              "a phone app's host of its Sidecar (gomobile only)",
+	"DefaultSidecarAppHostSettings":  "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarWakeNoticeList":       "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarAppPower":             "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarNotificationsAllowed": "a phone app's host of its Sidecar (gomobile only)",
+	"NewSidecarGivenFolderCheck":     "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"NewSidecarGivenFolderFiles":     "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"NewSidecarGivenFolderFile":      "a folder of a phone that the person gives to their agents; see Sidecar.SetGivenFolderHost",
+	"SidecarAppWindowBudgetMillis":   "a phone app's host of its Sidecar (gomobile only)",
 	// a phone's own presence key, see skipTypes
 	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
 	"NewSidecarPresenceKeySigners":             "a phone's own presence key (gomobile only)",
@@ -622,6 +660,9 @@ var skipMethods = map[string]string{
 	"Sidecar.SetConnectHost":          "the iOS and Android apps' browser seam; desktops take connect's callback on a loopback port (DESIGN-COMPUTE §25.5)",
 	"Sidecar.SetLocalInferenceHost":   "the iOS, macOS and Android apps' LiteRT-LM; desktops run ur daemon's engine process (DESIGN-COMPUTE §6.5)",
 	"Sidecar.SetSafetyClassifierHost": "the iOS, macOS and Android apps' ONNX Runtime; desktops run ur daemon's engine process (DESIGN-COMPUTE §27.5)",
+	// a phone's folders have no path: on a computer an agent has the folders of its session by theirs
+	"Sidecar.SetGivenFolderHost":             "a phone's folder picker for the agents' folders; a computer's are named by path (DESIGN-COMPUTE §16.3)",
+	"Sidecar.OpenGivenFoldersViewController": "a phone's Settings > Agents > Folders on this phone, see Sidecar.SetGivenFolderHost",
 	// a Go app's engine: the phones', the Macs' and ur.io's is a web engine of the app's, and a desktop's is ur's own
 	"Sidecar.SetGoAppEngineHost": "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
 	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
