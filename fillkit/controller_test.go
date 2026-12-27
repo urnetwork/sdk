@@ -406,6 +406,46 @@ func TestAPasskeySignsIn(t *testing.T) {
 	}
 }
 
+// An approval key of ur.io's is neither made nor used: the page says so before any unlock. The passwords for ur.io stay.
+func TestAnApprovalKeyIsNeverBurners(t *testing.T) {
+	world := newTestWorld(t)
+	hash := sha256.Sum256([]byte("synthetic client data"))
+	login := func(id byte, hasPassword bool) *fill.Login {
+		return &fill.Login{
+			Id: fill.Id{id}, Title: "ur.io", Username: "pat", Origins: []string{"https://ur.io"}, HasPassword: hasPassword, Updated: 1,
+			Passkey: &fill.LoginPasskey{RpId: "ur.io", Id: world.passkey.Id, UserHandle: []byte("a handle"), UserName: "pat"},
+			Secrets: &fill.Secrets{Password: "synthetic", PasskeyKey: world.passkey.PrivateKey},
+		}
+	}
+	world.write(&fill.Copy{Made: 1, Logins: []*fill.Login{login(1, true), login(2, false)}})
+
+	register := passkeyRequest(RequestPasskey, "ur.io", hash[:])
+	register.SetPasskeyUser([]byte("h"), "pat")
+	register.AddAlgorithm(fill.PasskeyAlgorithmEs256)
+	chosen := NewRequest(RequestLogin)
+	chosen.SetLogin(fill.Id{1}.String(), FillPasskey)
+	chosen.SetPasskey("ur.io", hash[:])
+	alone := NewRequest(RequestLogins)
+	alone.SetPasskey("sidecar.ur.io", hash[:])
+	for name, request := range map[string]*Request{"a new one": register, "the one above the keyboard": chosen, "a sign-in": alone} {
+		page := world.open(request)
+		if now := page.state(StateApprovalKey); now.Site == "" || now.Unlocking {
+			t.Errorf("%s: %+v", name, now)
+		}
+		page.Cancel()
+		if outcome := page.state(StateDone).Outcome; outcome.KindId != OutcomeCanceled || outcome.ReasonId != CancelUnsupported {
+			t.Errorf("%s ends with %+v", name, outcome)
+		}
+	}
+	if asked := world.key.askedCount(); asked != 0 {
+		t.Errorf("the person was asked to unlock %d times", asked)
+	}
+	now := world.open(passkeyRequest(RequestLogins, "ur.io", hash[:])).until("list", func(now *Snapshot) bool { return 0 < now.Rows.Len() })
+	if now.Rows.Len() != 1 || now.Rows.Get(0).KindId != RowPassword {
+		t.Errorf("ur.io's logins: %q", testRowsOf(now))
+	}
+}
+
 func TestANewPasskeyIsKeptBeforeTheSiteHasIt(t *testing.T) {
 	world := newTestWorld(t)
 	world.writeLogins()

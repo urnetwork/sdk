@@ -169,6 +169,12 @@ func (self *sidecarMailBookPasskeyClientRequest) client() (sidecar.MailPasskeyCl
 	return sidecar.MailPasskeyClient{ClientDataHash: clientDataHash, Challenge: challenge, Origin: self.Origin, UserVerified: self.UserVerified}, nil
 }
 
+// Whether a passkey for rpId is an approval key of ur.io's. It stays with the device's own unlock, so a phone doesn't offer
+// Burner for it, and CreatePasskey and GetPasskeyAssertion refuse it.
+func SidecarPasskeyApproves(rpId string) bool {
+	return sidecar.MailPasskeyApproves(rpId)
+}
+
 // The code of a passkey call's refusal: the passkey's own, else SidecarMail's; a daemon's refusal by the error its
 // text names, as sidecarMailRemoteCodeOf reads the others.
 func sidecarMailPasskeyCodeOf(err error) string {

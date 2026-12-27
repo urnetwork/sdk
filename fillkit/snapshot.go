@@ -22,6 +22,8 @@ const (
 	StateNoSite = "no_site"
 	// The site wants a passkey of a kind that isn't made here.
 	StateUnsupported = "unsupported"
+	// The passkey is an approval key of ur.io's, which stays with the device's own unlock: Burner neither makes nor uses it.
+	StateApprovalKey = "approval_key"
 	// It is over: Outcome says how.
 	StateDone = "done"
 )
