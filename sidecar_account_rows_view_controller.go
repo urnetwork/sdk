@@ -49,8 +49,6 @@ const (
 	SidecarAccountRowConnectedApps  = "connected_apps"
 	SidecarAccountRowPlans          = "plans"
 	SidecarAccountRowStorage        = "storage"
-	// early access to Burner and Bot in a test channel's build (SetBeta)
-	SidecarAccountRowBeta = "beta"
 	// the person's own pages
 	SidecarAccountRowProfile  = "profile"
 	SidecarAccountRowSessions = "sessions"
@@ -143,9 +141,6 @@ func (self *sidecarAccountRowsState) personPages() []sidecarAccountPage {
 // The list in the order of the design (UI-87): the account's rows, then the
 // app's. Team and Bridge lead the sidecar's rows in a team (A3).
 func (self *sidecarAccountRowsState) pages() (account []sidecarAccountPage, app []sidecarAccountPage) {
-	if self.preview {
-		return []sidecarAccountPage{{id: SidecarAccountRowLeaderboard}}, nil
-	}
 	lead := []sidecarAccountPage{{id: SidecarAccountRowLeaderboard}, {id: SidecarAccountRowComputeBalance, areaId: "compute"}}
 	next := []sidecarAccountPage{{id: SidecarAccountRowTeam, areaId: "team"}, {id: SidecarAccountRowBridge, areaId: "bridge"}}
 	if self.team != nil && !self.team.refused && self.team.isTeam {
@@ -156,9 +151,6 @@ func (self *sidecarAccountRowsState) pages() (account []sidecarAccountPage, app 
 		{id: SidecarAccountRowPlans},
 		{id: SidecarAccountRowStorage},
 	})
-	if self.beta {
-		account = append(account, sidecarAccountPage{id: SidecarAccountRowBeta})
-	}
 	if self.appId != SidecarAccountAppWeb {
 		// ur.io/app has its locations in Connect
 		app = append(app, sidecarAccountPage{id: SidecarAccountRowNetwork})
@@ -255,10 +247,7 @@ type sidecarAccountRowsOwner interface {
 }
 
 type sidecarAccountRowsState struct {
-	appId string
-	// the early access preview, whose list is the app's own with one row more
-	preview   bool
-	beta      bool
+	appId     string
 	developer bool
 
 	team         *sidecarAccountTeam
@@ -280,8 +269,6 @@ type SidecarAccountRowsViewController struct {
 	source   sidecarAccountRowsSource
 	settings *sidecarAccountRowsSettings
 	// what the app said, for the list of a person who signed out
-	preview   atomic.Bool
-	beta      atomic.Bool
 	developer atomic.Bool
 
 	// the goroutine's own
@@ -310,7 +297,7 @@ func newSidecarAccountRowsViewController(ctx context.Context, appId string, sour
 	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarAccountRowsState{appId: appId}, sidecarViewHooks[sidecarAccountRowsState]{
 		member: member,
 		left: func(state *sidecarAccountRowsState) {
-			state.preview, state.beta, state.developer = self.preview.Load(), self.beta.Load(), self.developer.Load()
+			state.developer = self.developer.Load()
 		},
 		start: self.start,
 		stop:  self.stop,
@@ -338,27 +325,6 @@ func (self *SidecarAccountRowsViewController) AddListener(listener SidecarAccoun
 // another over the Api there is.
 func (self *SidecarAccountRowsViewController) ReadsApi(api *Api) bool {
 	return api != nil && self.api == api && self.checkMember()
-}
-
-// The early access preview's bar (UI-86), which has no Leaderboard: the list is
-// then that row alone, above the app's list as it was.
-func (self *SidecarAccountRowsViewController) SetPreview(on bool) {
-	self.preview.Store(on)
-	self.do(func() {
-		self.change(func(state *sidecarAccountRowsState) {
-			state.preview = on
-		})
-	})
-}
-
-// Whether the app offers the account early access, which shows Beta.
-func (self *SidecarAccountRowsViewController) SetBeta(on bool) {
-	self.beta.Store(on)
-	self.do(func() {
-		self.change(func(state *sidecarAccountRowsState) {
-			state.beta = on
-		})
-	})
 }
 
 // Whether the app's advanced mode is on, which shows Developer on Windows and
