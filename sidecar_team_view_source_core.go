@@ -182,6 +182,11 @@ func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error
 			answered <- nil
 		case result.Code == SidecarAdmissionChanged:
 			answered <- &sidecarTeamError{code: SidecarTeamErrorChanged}
+		case SidecarUnlockKindOf(result.Code) == SidecarUnlockKindQuiet:
+			answered <- &sidecarTeamError{code: sidecarTeamViewNotUnlocked}
+		case SidecarUnlockKindOf(result.Code) != SidecarUnlockKindNone:
+			// the id says it all
+			answered <- &sidecarTeamError{code: result.Code}
 		case result.Code != "":
 			answered <- &sidecarTeamError{code: result.Code, message: result.Message}
 		default:

@@ -453,6 +453,20 @@ func TestSidecarTeamWaitingStopsAtAChangedDevice(t *testing.T) {
 	})
 }
 
+// A person who closes the prompt for the computer's unlock approved nothing and knows it: the request stands as before.
+func TestSidecarTeamWaitingStandsWithoutTheUnlock(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamWaitingSource(testTeamAdmission(1))
+		source.refusals[testTeamAdmission(1).id] = &sidecarTeamError{code: sidecarTeamViewNotUnlocked}
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		view.Approve(view.request(1).Id)
+		sidecarViewSettle()
+		if request := view.GetSnapshot().Request; len(source.approved) != 1 || request.StateId != SidecarTeamStepConfirm || request.ErrorId != "" || !request.CanApprove {
+			t.Fatalf("approved %v: %s", source.approved, sidecarTestJson(t, request))
+		}
+	})
+}
+
 // A refused approval says why and is not sent again by itself, and a device that
 // somebody else answered says so.
 func TestSidecarTeamWaitingRefusedAndGone(t *testing.T) {

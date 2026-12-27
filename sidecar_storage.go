@@ -57,6 +57,9 @@ import (
 type sidecarStorageSettings struct {
 	// The bound of one act or one read of one part: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// How much longer a pairing's match may take on a computer, where the person is asked to unlock it: 2 min, a
+	// prompt's bound.
+	UnlockTimeout time.Duration
 	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
 	// reads again at once.
 	RefreshMinInterval time.Duration
@@ -71,6 +74,7 @@ type sidecarStorageSettings struct {
 func defaultSidecarStorageSettings() *sidecarStorageSettings {
 	return &sidecarStorageSettings{
 		CallTimeout:         30 * time.Second,
+		UnlockTimeout:       2 * time.Minute,
 		RefreshMinInterval:  1 * time.Second,
 		ExportPollInterval:  1 * time.Second,
 		MessageMaxByteCount: 512,
@@ -346,7 +350,10 @@ func (self *Sidecar) Storage() *SidecarStorage {
 		var backend sidecarStorageBackend
 		switch {
 		case local != nil:
-			backend = &sidecarStorageLocalBackend{sidecarStorageMoveRunner{local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner)}}
+			backend = &sidecarStorageLocalBackend{
+				sidecarStorageMoveRunner: sidecarStorageMoveRunner{local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner)},
+				unlocker:                 self.approvalUnlocker,
+			}
 		case remote != nil:
 			backend = &sidecarStorageRemoteBackend{remote: remote, exportPollInterval: settings.ExportPollInterval, after: time.After}
 		default:
@@ -669,8 +676,13 @@ func (self *SidecarStorage) Pairings() *SidecarPairings {
 
 // Runs call within CallTimeout on a goroutine of its own and answers once.
 func (self *SidecarStorage) run1(call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout, call)
+}
+
+// run1 within timeout, for a call in which the person is asked something on the way.
+func (self *SidecarStorage) runWithin(timeout time.Duration, call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+		ctx, cancel := context.WithTimeout(self.ctx, timeout)
 		defer cancel()
 		trace(func() {
 			_ = call(ctx)

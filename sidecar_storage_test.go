@@ -615,7 +615,7 @@ func TestSidecarStorageLocalIsTheCoresOnceEvsRuns(t *testing.T) {
 		t.Fatalf("a desktop's backup switch: %+v %v", result, err)
 	}
 	// a choice the core does not take is the caller's
-	if _, err := (&sidecarStorageLocalBackend{sidecarStorageMoveRunner{local: local.Core()}}).setCache(context.Background(), "lots", 0); !sidecarStorageIsRefusal(err, SidecarCodeInvalidArgument) {
+	if _, err := (&sidecarStorageLocalBackend{sidecarStorageMoveRunner: sidecarStorageMoveRunner{local: local.Core()}}).setCache(context.Background(), "lots", 0); !sidecarStorageIsRefusal(err, SidecarCodeInvalidArgument) {
 		t.Fatalf("a choice the core does not take: %v", err)
 	}
 	// before enrollment the core holds no migration record: an empty list, never a fault

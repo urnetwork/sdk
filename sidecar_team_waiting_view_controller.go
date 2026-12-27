@@ -217,7 +217,9 @@ type SidecarTeamWaitingRequest struct {
 	// SidecarTeamStepConfirm, SidecarTeamStepSending, SidecarTeamStepFailed, or
 	// SidecarTeamStepMismatch: the device shows another number, and the page only
 	// warns. Nothing was refused, and it still waits
-	StateId      string `json:"state_id"`
+	StateId string `json:"state_id"`
+	// a SidecarTeamError* value, or a SidecarUnlock* one: this computer was not unlocked for it, and nothing was signed.
+	// A prompt that the person closed is no error, and the request stands as before
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
 }
@@ -787,6 +789,9 @@ func (self *SidecarTeamWaitingViewController) approved(sent *sidecarTeamWaitingR
 	if err != nil {
 		failed := *sent
 		failed.step, failed.err = SidecarTeamStepFailed, sidecarTeamErrorOf(err)
+		if failed.err.code == sidecarTeamViewNotUnlocked {
+			failed.step, failed.err = SidecarTeamStepConfirm, nil
+		}
 		self.setRequest(&failed)
 		return
 	}
