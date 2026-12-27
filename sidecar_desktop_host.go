@@ -292,6 +292,15 @@ func (self *SidecarDesktopHost) GetDaemon() *SidecarDaemon {
 	return self.daemon
 }
 
+// The page of the person's own sign-out, with what it takes and what it asks. nil while nothing is open: then a sign-out takes
+// nothing of the Sidecar, and needs no question. It ends with the hold on the daemon.
+func (self *SidecarDesktopHost) OpenSignOutViewController() *SidecarSignOutViewController {
+	if daemon := self.GetDaemon(); daemon != nil {
+		return daemon.OpenSignOutViewController()
+	}
+	return nil
+}
+
 // --- what the app says ---
 
 // The space of the app's server, as the app starts and each time the person takes another; nil for none. The host reads its

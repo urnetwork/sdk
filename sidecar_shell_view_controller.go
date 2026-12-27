@@ -91,7 +91,8 @@ type SidecarShellAreaList struct {
 type SidecarShellBar struct {
 	// the snapshot's version: the skipped repos are a list
 	Version int64 `json:"version"`
-	// none, waiting, outside, moving, skipped or countdown. outside: how much isn't in the store, and not whose or where
+	// none, waiting, outside, moving, skipped, countdown or ends. outside: how much isn't in the store, and not whose or
+	// where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case
 	KindId           string      `json:"kind_id"`
 	RepoCount        int64       `json:"repo_count"`
 	ByteCount        int64       `json:"byte_count"`
@@ -661,7 +662,6 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	if self.kindId == "" || self.kindId == "none" {
 		return bar
 	}
-	bar.KindId = self.kindId
 	bar.RepoCount = self.repoCount
 	bar.ByteCount = self.byteCount
 	bar.MovedByteCount = self.movedByteCount
@@ -670,9 +670,7 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	// shared between snapshots; clipped, so that an app's Add never writes to it
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
 	bar.EndsAtMillis, bar.DaysLeft = self.endsAtMillis, sidecarShellDaysLeft(self.endsAtMillis, time.Now().UnixMilli())
-	if self.kindId == "waiting" && (self.repoCount <= 0 || self.holderName == "" || self.destinationName == "") {
-		bar.KindId = "outside"
-	}
+	bar.KindId = self.saidKindId()
 	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
 	if bar.ActionId != SidecarShellBarActionNone {
 		bar.ScreenId = SidecarShellScreenStorageMove

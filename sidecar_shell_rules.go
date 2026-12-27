@@ -575,6 +575,25 @@ func (self sidecarShellCount) badge() (count int64, over bool) {
 	}
 }
 
+// The kind whose sentence has all that it names: a source may know neither the repos nor the holder.
+func (self *sidecarShellBarState) saidKindId() string {
+	switch self.kindId {
+	case "waiting":
+		if self.repoCount <= 0 || self.holderName == "" || self.destinationName == "" {
+			return "outside"
+		}
+	case "skipped":
+		if len(self.skippedRepoNames) == 0 || self.holderName == "" {
+			return "outside"
+		}
+	case "countdown":
+		if self.holderName == "" {
+			return "ends"
+		}
+	}
+	return self.kindId
+}
+
 // See SidecarShellBar.DaysLeft.
 func sidecarShellDaysLeft(endsAtMillis int64, nowMillis int64) int64 {
 	const dayMillis = 24 * 60 * 60 * 1000
