@@ -1074,7 +1074,7 @@
     "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
   },
   "assistants": {
-    "unversioned": ["askRemove", "askTurnOff", "askTurnOn", "cancelReview", "connect", "dismissNotice", "refresh"]
+    "unversioned": ["askRemove", "askTurnOff", "askTurnOffCloud", "askTurnOn", "askTurnOnCloud", "cancelReview", "connect", "connectCloud", "dismissNotice", "refresh"]
   },
   "directLinks": {
     "unversioned": ["setOn"]
