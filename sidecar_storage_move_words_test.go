@@ -165,4 +165,20 @@ func TestStorageMoveWordsWithoutTheDevice(t *testing.T) {
 	connect.AssertEqual(t, []string{"storage_move_lost_title", "storage_move_lost_body", "storage_move_lost_gone", "storage_move_lost_changes"}, words)
 	connect.AssertEqual(t, true, button.Danger)
 	connect.AssertEqual(t, "storage_move_lost_wait", button.StayWordId)
+
+	// the removal signs the device's app out too, where the core says so
+	for hintId, wordId := range map[string]string{SidecarSignOutHintEnds: "other_device_signs_out", SidecarSignOutHintUnless: "other_device_signs_out_unless"} {
+		signsOut := &SidecarStorageMove{
+			StepId: SidecarStorageMoveStepLost, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
+			NotHere: true, DoneByName: "Desk", HeardAtMillis: 7, SignOutHintId: hintId, WaitsForId: SidecarStorageMoveWaitsForDevice,
+		}
+		testMoveWords(signsOut)
+		words := []string{}
+		for _, button := range signsOut.Buttons.getAll() {
+			for _, line := range button.ConfirmLines.getAll() {
+				words = append(words, line.WordId)
+			}
+		}
+		connect.AssertEqual(t, []string{"storage_move_lost_title", "storage_move_lost_body", wordId, "storage_move_lost_gone"}, words)
+	}
 }

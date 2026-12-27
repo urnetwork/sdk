@@ -92,7 +92,8 @@ const (
 )
 
 // What a removal does to the device's app, beside its Sidecar: SidecarDeviceRevocation's, SidecarApprovalDetail's and
-// SidecarRevokePlan's SignOutHintId. A page says nothing for a value that it doesn't know.
+// SidecarRevokePlan's SignOutHintId, and that of the storage's questions whose yes removes a lost device. A page says
+// nothing for a value that it doesn't know.
 const (
 	// nothing to say: the app stays signed in, is signed out already, or lives on no person's sign-in
 	SidecarSignOutHintNone = ""
