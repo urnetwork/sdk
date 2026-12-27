@@ -350,11 +350,12 @@ type sidecarHarnessTestRuns struct {
 	runs      map[sidecar.Id]*sidecar.RunFile
 	reasons   map[sidecar.Id][]sidecar.RunTaintReason
 	marks     map[sidecar.Id][]string
+	flagged   map[sidecar.Id]bool
 }
 
 func newSidecarHarnessTestRuns() *sidecarHarnessTestRuns {
 	return &sidecarHarnessTestRuns{runs: map[sidecar.Id]*sidecar.RunFile{}, reasons: map[sidecar.Id][]sidecar.RunTaintReason{},
-		marks: map[sidecar.Id][]string{}}
+		marks: map[sidecar.Id][]string{}, flagged: map[sidecar.Id]bool{}}
 }
 
 func (self *sidecarHarnessTestRuns) Create(ctx context.Context, run *sidecar.RunFile) error {
@@ -413,6 +414,19 @@ func (self *sidecarHarnessTestRuns) Marks(runId sidecar.Id) ([]string, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return slices.Clone(self.marks[runId]), nil
+}
+
+func (self *sidecarHarnessTestRuns) FlagAuto(ctx context.Context, runId sidecar.Id) error {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.flagged[runId] = true
+	return nil
+}
+
+func (self *sidecarHarnessTestRuns) AutoFlagged(runId sidecar.Id) (bool, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.flagged[runId], nil
 }
 
 // A world for the sdk Harness: a root Harness over the scripted router, the test journal, the skill and a run store,
@@ -499,6 +513,48 @@ func TestSidecarHarnessPromptEmitsJsonEvents(t *testing.T) {
 	if err := json.Unmarshal([]byte(answer), &state); err != nil || len(state) != 1 || state[0].Agent != agentId || state[0].Name != "helper" ||
 		state[0].Task != "files" || state[0].Model != sidecarHarnessTestModel || state[0].Strength != sidecar.HarnessStrengthStrong || state[0].Tainted {
 		t.Fatalf("the agents: %s", answer)
+	}
+}
+
+// "By 5 pm" on a phone is 5 pm where the person is. Go has no local zone there, so the app's own is the only one.
+func TestSidecarHarnessDeadlineInThePhonesZone(t *testing.T) {
+	zone := ""
+	world := newSidecarHarnessTestWorld(t, nil, true)
+	world.view.host.timeZone = func() string { return zone }
+	agentId, err := world.view.NewAgent(`{"name":"helper","model":"` + sidecarHarnessTestModel + `"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := sidecar.ParseId(agentId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, _ := world.harness.Agent(id)
+	for _, name := range []string{"Asia/Tokyo", "America/Chicago"} {
+		zone = name
+		world.router.script(sidecarHarnessTestText("Done."))
+		if err := agent.Prompt(t.Context(), "Sort my notes by 5 pm", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := agent.WaitForIdle(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		location, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := world.view.Deadline(agentId)
+		var reading sidecar.HarnessDeadline
+		if err != nil || json.Unmarshal([]byte(raw), &reading) != nil {
+			t.Fatalf("the deadline read %s: %v", raw, err)
+		}
+		if due := reading.Due.In(location); reading.Source != sidecar.HarnessDeadlinePerson || due.Format(time.Kitchen) != "5:00PM" {
+			t.Fatalf("by 5 pm in %s became %s, set by %q", name, due, reading.Source)
+		}
+	}
+	world.view.host.timeZone = func() string { return "Nowhere/Unknown" }
+	if world.view.host.TimeZone() != nil {
+		t.Fatal("an unknown zone's name became a zone")
 	}
 }
 

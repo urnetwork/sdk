@@ -156,6 +156,7 @@ func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []
 			note := sidecar.ApprovalBrowserMeaning()
 			admission.browserNoteId, admission.browserNoteText = note.Id, note.Text
 		}
+		admission.signsOut = sidecarTeamSignsOutText(item.signsOut)
 		if invite := item.Invite; invite != nil && invite.InviteId != nil {
 			admission.inviteId, admission.inviteEmail = invite.InviteId.String(), invite.Email
 			admission.inviteExpireMillis, admission.inviteStands = invite.ExpireMillis, invite.MemberStands
@@ -175,20 +176,20 @@ func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []
 
 // See sidecarTeamWaitingSource. It waits for the answer whatever ends meanwhile,
 // since what is signed is signed.
-func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamCoreSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	approvals := self.owner.GetApprovals()
-	approvalId, err := ParseId(id)
+	approvalId, err := ParseId(admission.id)
 	if approvals == nil || err != nil {
 		return &sidecarTeamError{code: sidecarTeamCodeClosed}
 	}
 	answered := make(chan error, 1)
-	approvals.Decide(approvalId, SidecarDecisionApprove, connect.NewApiCallback(func(result *SidecarResult, err error) {
+	approvals.approveSigningOut(approvalId, admission.signedOut(), connect.NewApiCallback(func(result *SidecarResult, err error) {
 		switch {
 		case err != nil || result == nil:
 			answered <- &sidecarTeamError{code: SidecarTeamErrorUnknown}
 		case result.Ok:
 			answered <- nil
-		case result.Code == SidecarAdmissionChanged:
+		case result.Code == SidecarAdmissionChanged, result.Code == SidecarCodeApprovalChanged:
 			answered <- &sidecarTeamError{code: SidecarTeamErrorChanged}
 		case SidecarUnlockKindOf(result.Code) == SidecarUnlockKindQuiet:
 			answered <- &sidecarTeamError{code: sidecarTeamViewNotUnlocked}

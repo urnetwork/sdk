@@ -18,6 +18,22 @@ func apiCredentialNoExtensionCases() []apiCredentialCase {
 	// the agent key calls' cases are with their tests
 	// (api_agent_key_calls_test.go)
 	return append([]apiCredentialCase{
+		// somebody signed in, or not, and never a device
+		{"nameRights", "POST /names/claim", "/names/claim", sendsNetworkIfHeld, func(ctx context.Context, api *Api) error {
+			_, err := (&sidecarNameFormApi{api: api}).rights(ctx, &nameApiRightsArgs{})
+			return err
+		}},
+		{"nameReport", "POST /names/report", "/names/report", sendsNetworkIfHeld, func(ctx context.Context, api *Api) error {
+			return (&sidecarNameFormApi{api: api}).report(ctx, &nameApiReportArgs{})
+		}},
+		{"nameCase", "POST /names/case", "/names/case", sendsNetworkIfHeld, func(ctx context.Context, api *Api) error {
+			_, err := nameApiPost(ctx, api, nameRouteCase, &nameApiCaseArgs{}, &nameApiCaseResult{})
+			return err
+		}},
+		{"nameCaseAct", "POST /names/case-act", "/names/case-act", sendsNetworkIfHeld, func(ctx context.Context, api *Api) error {
+			_, err := nameApiPost(ctx, api, nameRouteCaseAct, &nameApiCaseActArgs{}, &nameApiCaseResult{})
+			return err
+		}},
 		// the Protocol leaderboard: public with optional auth, and the
 		// caller's detail
 		{"SnTop", "GET /sn/top", "/sn/top", sendsCurrent, func(ctx context.Context, api *Api) error {

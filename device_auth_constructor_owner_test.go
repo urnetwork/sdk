@@ -147,3 +147,86 @@ func TestDeviceLocalHeldConstructorCannotReplaceAdminApiLogin(t *testing.T) {
 func TestDeviceRemoteHeldConstructorCannotReplaceAdminApiLogin(t *testing.T) {
 	testingAuthConstructorPublicationOrder(t, true, true)
 }
+
+// A person signs in as the apps do it, over a device of the sign-in before that is still open: the network credential
+// goes on the API and the new client in the store, then the new device is built, while the former one's token refresh
+// lands and the app closes it on a queue of its own. Neither is a newer sign-in, so the new device opens.
+func testingSignInOverServingDevice(t *testing.T, remote bool) {
+	t.Helper()
+	fixture := testingAuthClientShapeSpace(t)
+	fixture.initialJwt = testingStartupClientJwt(t, "former-sign-in", nil)
+	fixture.seedDistinctLogin(t)
+	if remote {
+		fixture.startRemote(t)
+	} else {
+		fixture.startLocal(t)
+	}
+	formerJwt, formerGeneration := fixture.api.authCredentialSnapshot()
+
+	next := &testingAuthClientShape{
+		networkSpace: fixture.networkSpace, localState: fixture.localState, api: fixture.api, instanceId: fixture.instanceId,
+		initialJwt: testingStartupClientJwt(t, "next-sign-in", map[string]any{"iat": testingClientStartupNow - 10}),
+	}
+	if err := fixture.localState.SetByJwt(fixture.adminJwt); err != nil {
+		t.Fatal(err)
+	}
+	fixture.api.SetByJwt(fixture.adminJwt)
+	if err := fixture.localState.SetByClientJwt(next.initialJwt); err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	resume := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(resume)
+	fixture.localState.testingAfterDeviceAuthPrepare = func(*deviceAuthPublicationGate) {
+		close(entered)
+		<-release
+	}
+	done := make(chan testingAuthConstructorResult, 1)
+	go func() { done <- testingBuildReservedDevice(next, remote) }()
+	testingAwaitAuthBoundary(t, entered)
+
+	refreshedJwt := testingStartupClientJwt(t, "former-refresh", map[string]any{"iat": testingClientStartupNow - 50})
+	if fixture.api.setRefreshedByJwt(formerJwt, refreshedJwt, formerGeneration) {
+		t.Error("the former sign-in's refresh landed over the next sign-in")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), testingScaled(5*time.Second))
+	defer cancel()
+	if err := fixture.joinDevice(ctx); err != nil {
+		t.Fatal(err)
+	}
+	resume()
+	var built testingAuthConstructorResult
+	select {
+	case built = <-done:
+	case <-ctx.Done():
+		t.Fatal("the next sign-in's device did not finish opening")
+	}
+	if built.err != nil {
+		t.Fatalf("the next sign-in's device did not open while the former one closed: %v", built.err)
+	}
+	owner := (*deviceAuthPublicationGate)(nil)
+	if remote {
+		owner = built.remote.authPublication
+		defer testingCloseAndJoin(t, "the next sign-in's device", built.remote)
+	} else {
+		owner = built.local.authPublication
+		defer testingCloseAndJoin(t, "the next sign-in's device", built.local)
+	}
+	state, err := fixture.localState.loadAuthState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.ByClientJwt != next.initialJwt || fixture.api.GetByJwt() != next.initialJwt || !fixture.api.deviceOwnsAuth(owner) {
+		t.Error("the next sign-in's device does not hold the sign-in")
+	}
+}
+
+func TestSignInOpensItsLocalDeviceWhileTheFormerOneCloses(t *testing.T) {
+	testingSignInOverServingDevice(t, false)
+}
+
+func TestSignInOpensItsRemoteDeviceWhileTheFormerOneCloses(t *testing.T) {
+	testingSignInOverServingDevice(t, true)
+}

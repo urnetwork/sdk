@@ -69,7 +69,7 @@ func (self *SidecarStorage) takePairings(pairings *sidecarStoragePairings) {
 
 // The devices Start may name: the network's other islands that sockets' list shows online now.
 func (self *SidecarPairings) Candidates(callback SidecarDeviceListCallback) {
-	self.storage.run1(func(ctx context.Context) error {
+	self.storage.run1(sidecarStorageReadFaultOf[SidecarDeviceList](self.storage, callback), func(ctx context.Context) error {
 		pairings, err := self.read(ctx)
 		var list *SidecarDeviceList
 		if err == nil {
@@ -90,7 +90,7 @@ func (self *SidecarPairings) Candidates(callback SidecarDeviceListCallback) {
 
 // This island's pairings, and those ended or retired lately; none on Pro, Team or a network store.
 func (self *SidecarPairings) List(callback SidecarPairingListCallback) {
-	self.storage.run1(func(ctx context.Context) error {
+	self.storage.run1(sidecarStorageReadFaultOf[SidecarPairingList](self.storage, callback), func(ctx context.Context) error {
 		pairings, err := self.read(ctx)
 		var list *SidecarPairingList
 		if err == nil {
@@ -112,7 +112,7 @@ func (self *SidecarPairings) List(callback SidecarPairingListCallback) {
 // closes, in unix milliseconds.
 func (self *SidecarPairings) Open(callback SidecarResultCallback) {
 	storage := self.storage
-	storage.run1(func(ctx context.Context) error {
+	storage.run1(storage.faultOf(callback), func(ctx context.Context) error {
 		pairings, err := storage.backend.openPairing(ctx)
 		value := ""
 		if err == nil {
@@ -133,7 +133,11 @@ func (self *SidecarPairings) Start(peerId *Id, callback SidecarPairingCallback) 
 		self.answerPairing(callback, nil, &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a peer is named"})
 		return
 	}
-	storage.run1(func(ctx context.Context) error {
+	fault := func(err error) {
+		self.answerPairing(callback, nil, err)
+		storage.Refresh()
+	}
+	storage.run1(fault, func(ctx context.Context) error {
 		pairing, err := storage.backend.startPairing(ctx, peerId)
 		self.answerPairing(callback, pairing, err)
 		storage.Refresh()
@@ -179,11 +183,7 @@ func (self *SidecarPairings) Confirm(pairingId *Id, matches bool, callback Sidec
 		storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a pairing is named"})
 		return
 	}
-	timeout := storage.settings.CallTimeout
-	if asker, ok := storage.backend.(sidecarUnlockAsker); ok && matches && asker.asksUnlock() {
-		timeout += storage.settings.UnlockTimeout
-	}
-	storage.runWithin(timeout, func(ctx context.Context) error {
+	storage.runSigned(storage.faultOf(callback), func(ctx context.Context) error {
 		peerId, err := self.peerOf(ctx, pairingId)
 		value := ""
 		if err == nil {
@@ -207,7 +207,7 @@ func (self *SidecarPairings) Unpair(peerId *Id, callback SidecarResultCallback) 
 		storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a peer is named"})
 		return
 	}
-	storage.run1(func(ctx context.Context) error {
+	storage.runSigned(storage.faultOf(callback), func(ctx context.Context) error {
 		storage.answer(callback, "", storage.backend.unpair(ctx, peerId, storage.signer))
 		storage.Refresh()
 		return nil
@@ -236,7 +236,7 @@ func sidecarStoragePairingOfCore(pairing *sidecar.IslandPairing) *SidecarPairing
 	return &SidecarPairing{
 		PairingId: sidecarIdOfValue(pairing.PairingId), PeerId: sidecarIdOfValue(pairing.PeerId), Peer: pairing.DeviceName,
 		State: pairing.State, Number: sidecarStoragePairingNumber(pairing.Number), Confirmed: pairing.Confirmed,
-		PeerConfirmed: pairing.PeerConfirmed, Receiver: pairing.Receiver, UnpairedByPeer: pairing.UnpairedByPeer,
+		PeerConfirmed: pairing.PeerConfirmed, FilingPending: pairing.FilingPending, NotFiled: pairing.NotFiled, NotFiledByPeer: pairing.NotFiledByPeer, Receiver: pairing.Receiver, UnpairedByPeer: pairing.UnpairedByPeer,
 		HandOffPending: pairing.HandOffPending, UnpairNeedsConfirmation: pairing.UnpairNeedsConfirmation,
 		SinceMillis: pairing.SinceMs,
 	}
@@ -321,7 +321,7 @@ func (self *sidecarStorageLocalBackend) startPairing(ctx context.Context, peerId
 	return sidecarStoragePairingOfCore(pairing), nil
 }
 
-// See sidecarUnlockAsker.
+// Whether this computer's person unlocks it for a match: never on a phone, whose key asks.
 func (self *sidecarStorageLocalBackend) asksUnlock() bool {
 	return self.unlocker != nil && self.unlocker() != nil
 }
@@ -365,6 +365,9 @@ type sidecarControlStoragePairing struct {
 	Number                  string `json:"number,omitempty"`
 	Confirmed               bool   `json:"confirmed,omitempty"`
 	PeerConfirmed           bool   `json:"peer_confirmed,omitempty"`
+	FilingPending           bool   `json:"filing_pending,omitempty"`
+	NotFiled                bool   `json:"not_filed,omitempty"`
+	NotFiledByPeer          bool   `json:"not_filed_by_peer,omitempty"`
 	Receiver                bool   `json:"receiver,omitempty"`
 	UnpairedByPeer          bool   `json:"unpaired_by_peer,omitempty"`
 	HandOffPending          bool   `json:"hand_off_pending,omitempty"`
@@ -380,7 +383,7 @@ func (self *sidecarControlStoragePairing) bound() *SidecarPairing {
 	return &SidecarPairing{
 		PairingId: self.PairingId, PeerId: self.PeerId, Peer: self.DeviceName, State: self.State,
 		Number: sidecarStoragePairingNumber(self.Number), Confirmed: self.Confirmed, PeerConfirmed: self.PeerConfirmed,
-		Receiver: self.Receiver, UnpairedByPeer: self.UnpairedByPeer, HandOffPending: self.HandOffPending,
+		FilingPending: self.FilingPending, NotFiled: self.NotFiled, NotFiledByPeer: self.NotFiledByPeer, Receiver: self.Receiver, UnpairedByPeer: self.UnpairedByPeer, HandOffPending: self.HandOffPending,
 		UnpairNeedsConfirmation: self.UnpairNeedsConfirmation, SinceMillis: self.SinceMs,
 	}
 }
@@ -481,11 +484,6 @@ func (self *sidecarStorageRemoteBackend) startPairing(ctx context.Context, peerI
 	return reply.Pairing.bound(), nil
 }
 
-// See sidecarUnlockAsker: ur daemon asks.
-func (self *sidecarStorageRemoteBackend) asksUnlock() bool {
-	return true
-}
-
 // A two-call act's finish: its reply's refusal, or the pairing it names. It has a session of its own, since the daemon
 // may ask the person to unlock the computer before the first call answers, and the app's other calls go on meanwhile.
 func (self *sidecarStorageRemoteBackend) presenceAct(ctx context.Context, beginMethod string, params any, finishMethod string, signer SidecarPresenceSigner) (*sidecarControlStoragePairReply, error) {
@@ -575,6 +573,10 @@ func (self *sidecarStorageState) pairingControls(nowMillis int64) *sidecarStorag
 		case sidecar.IslandPairingPaired:
 			controls.Actions[id] = "unpair"
 		case sidecar.IslandPairingEnded:
+			if pair.NotFiled {
+				// takes the notice away
+				controls.Actions[id] = "unpair"
+			}
 			if !pair.HandOffPending && (pair.UnpairNeedsConfirmation || pair.UnpairedByPeer) {
 				controls.Actions[id] = "unpair"
 			}

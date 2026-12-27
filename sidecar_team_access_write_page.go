@@ -193,7 +193,7 @@ func (self *sidecarTeamAccessPageSource) planRole(ctx context.Context, asked sid
 	if err != nil {
 		return nil, err
 	}
-	read, err := core.PlanRoleChange(memberId, sidecar.TeamAccessRoleOf(asked.role), asked.address)
+	read, err := core.PlanRoleChangeWithKeys(ctx, memberId, sidecar.TeamAccessRoleOf(asked.role), asked.address)
 	if err != nil {
 		return nil, sidecarTeamRoleError(err)
 	}
@@ -205,7 +205,7 @@ func (self *sidecarTeamAccessPageSource) planRole(ctx context.Context, asked sid
 }
 
 // See sidecarTeamRoleSource.
-func (self *sidecarTeamAccessPageSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+func (self *sidecarTeamAccessPageSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error) {
 	core, err := self.core()
 	if err != nil {
 		return nil, err
@@ -216,7 +216,10 @@ func (self *sidecarTeamAccessPageSource) changeRole(ctx context.Context, asked s
 	}
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
-	result, err := core.SignRoleChange(ctx, memberId, sidecar.TeamAccessRoleOf(asked.role), asked.address, digest, sidecar.SidecarActConfirmed, self.presence(ctx))
+	result, err := core.SignRoleChangeWith(ctx, &sidecar.SidecarRoleChangeArgs{
+		MemberId: memberId, Role: sidecar.TeamAccessRoleOf(asked.role), Address: asked.address, Digest: digest, Origin: sidecar.SidecarActConfirmed,
+		Check: self.presence(ctx), LoseInboxes: losesKeys,
+	})
 	if err != nil {
 		return nil, sidecarTeamPageError(err, sidecarTeamSignError)
 	}

@@ -15,6 +15,7 @@ import (
 	"io"
 	"maps"
 	"strings"
+	"sync"
 	"syscall/js"
 	"testing"
 
@@ -44,6 +45,7 @@ func testPageStorageExports(t *testing.T, partByteCount int64, identity *pageRun
 			}
 			return root.(*opfsRoot), nil
 		},
+		roomLock: &sync.Mutex{},
 		export: func(ctx context.Context, folder sidecar.StorageFolder, progress func(sidecar.StorageExportProgress)) (*sidecar.StorageExportResult, error) {
 			if err := write(ctx, folder); err != nil {
 				return nil, err

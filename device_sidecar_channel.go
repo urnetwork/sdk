@@ -1,14 +1,17 @@
 //go:build !sidecar_page
 
 // The device channel (§18.6's Setup and Mirror; D-SDK-1, D-SDK-3, D-SDK-13, D-SDK-32, DP1, owner decision 197;
-// SDK-M8-07): forwarding's three setup calls between the sidecar role and the app's VPN component, and the bridge
+// SDK-M8-07): forwarding's four setup calls between the sidecar role and the app's VPN component, and the bridge
 // status mirror.
 //
 //	keys       ForwardingKeys(networkId): the component's public halves (C0), nothing else
 //	hand-off   ForwardingHandOff(bytes): the sidecar role's hand-off (S6 to C7), which the component checks itself
-//	names      ForwardingNameZones: the zones of the network's private names (device_sidecar_channel_names.go)
+//	names      ForwardingNameZones: the zones the component's names answer under (§12.9) once they differ from the
+//	           hand-off's, since the network's label may land, and its alias change, after a setup, and the labels that
+//	           the network's zone publishes (device_sidecar_channel_names.go)
 //	witness    ForwardingWitness(networkId, pin, fork): the app's witnessed pin, a hint the component's Forwarder
 //	           follows to and judges itself
+
 //	status     GetBridgeStatus and AddBridgeStatusChangeListener: the device role's state with each forwarding role's
 //	           fields, read-only; with them the device client's network's maps and the forwards the component runs,
 //	           each with its ports, target and end, which the sidecar role lists, since the component runs them and
@@ -24,7 +27,8 @@
 // and listed in its method table, so an older peer answers it unknown and DeviceRpcVersion stays 3. No state,
 // delegation or key crosses: the component compiles its own state, signs its own links, and its private keys never
 // leave it, while the sidecar's never enter it (KeysStayPut). Nothing the channel carries can lower a posture: a
-// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), and a listed set
+// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), a zone names no
+// address, the addresses being the component's own compile's, and a listed set
 // moves no posture: the listeners rule admits a flow only from a source the component's own compiled listener rows
 // name, so a set opens nothing those rows do not, and an empty one, or none, admits nothing by the rule.
 //

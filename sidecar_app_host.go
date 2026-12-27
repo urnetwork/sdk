@@ -340,6 +340,7 @@ type sidecarAppServices struct {
 	goAppEngines GoAppEngineHost
 	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
+	safetyCheck  SidecarSafetyClassifierHost
 	locale       string
 }
 
@@ -351,7 +352,7 @@ type sidecarAppRole interface {
 	// counts as a use of its keychain, and opens one that the idle time closed
 	use(answer func(*SidecarResult, error))
 	// signs its device out of the network by what the person agreed to (Sidecar.signOut)
-	signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
+	signOut(networkId string, review string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
 	setForwardingDevice(device Device)
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
@@ -1084,6 +1085,12 @@ func (self *SidecarAppHost) SetGoAppsHidden(hidden bool) {
 // so each Sidecar the host opens has it before a run can ask for it.
 func (self *SidecarAppHost) SetLocalInferenceHost(localEngine SidecarLocalInferenceHost) {
 	self.serve(func(services *sidecarAppServices) { services.localEngine = localEngine })
+}
+
+// What the check of automatic approvals runs on in the app (NewSidecarSafetyChecker), nil for none: every request then asks
+// the person, and the page of Automatic approvals says so. Set as the app starts, beside SetLocalInferenceHost.
+func (self *SidecarAppHost) SetSafetyClassifierHost(safetyCheck SidecarSafetyClassifierHost) {
+	self.serve(func(services *sidecarAppServices) { services.safetyCheck = safetyCheck })
 }
 
 // What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A

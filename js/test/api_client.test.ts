@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { registerTsResolve } from "./ts-resolve.ts";
 
 registerTsResolve();
@@ -90,6 +92,74 @@ test("direct overrun decisions preserve the displayed revision and surface confl
     assert.equal(call.method, "POST");
     assert.equal(call.url, "https://api.example.test/compute/overruns");
     assert.deepEqual(JSON.parse(String(call.body)), choice);
+  }
+});
+
+// A page's fetch answers a redirect that it does not follow with no status and no body: a person reads what came, not "HTTP 0".
+test("a redirect that a page's fetch hides is told as one", async () => {
+  const client = createURNetworkApiClient({
+    baseURL: "https://api.example",
+    token: "synthetic-jwt",
+    fetch: async () => {
+      const hidden = Response.error();
+      Object.defineProperty(hidden, "type", { value: "opaqueredirect" });
+      return hidden;
+    },
+  });
+  await assert.rejects(client.getNetworkUser(), (error: unknown) => {
+    assert.ok(error instanceof URNetworkApiError);
+    assert.match(error.message, /answered with a redirect/);
+    return true;
+  });
+});
+
+// The runtime's own fetch against two local servers: what a redirect's target gets.
+test("a request with a credential or a body follows no redirect, and a public read does", async () => {
+  const reached: string[] = [];
+  const target = createServer((request, response) => {
+    request.resume();
+    reached.push(`${request.method} ${request.url}`);
+    response.end("{}");
+  });
+  const origin = createServer((request, response) => {
+    request.resume();
+    if (request.url?.startsWith("/moved")) {
+      reached.push(`${request.method} ${request.url}`);
+      response.end("{}");
+      return;
+    }
+    const away = request.url?.startsWith("/network") ? "/moved" : `http://127.0.0.1:${(target.address() as AddressInfo).port}/other`;
+    response.writeHead(307, { Location: away }).end();
+  });
+  for (const server of [target, origin]) {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  }
+  try {
+    const client = createURNetworkApiClient({
+      baseURL: `http://127.0.0.1:${(origin.address() as AddressInfo).port}`,
+      token: "synthetic-jwt",
+    });
+    const redirected = (error: unknown) => {
+      assert.ok(error instanceof URNetworkApiError);
+      assert.equal(error.status, 307);
+      assert.match(error.message, /answered with a redirect/);
+      return true;
+    };
+    // a bearer, to the same origin
+    await assert.rejects(client.getNetworkUser(), redirected);
+    // a body with no credential, and one under a key
+    await assert.rejects(client.authLogin({ user_auth: "person@mail.example" }), redirected);
+    await assert.rejects(client.accountCreateApiKey({ name: "n" }, { idempotent: true }), redirected);
+    // a caller's own credential on a public route
+    await assert.rejects(client.privacyTxt({ headers: { authorization: "Basic synthetic" } }), redirected);
+    assert.deepEqual(reached, []);
+    await client.privacyTxt();
+    assert.deepEqual(reached, ["GET /other"]);
+  } finally {
+    for (const server of [origin, target]) {
+      server.closeAllConnections();
+      server.close();
+    }
   }
 });
 

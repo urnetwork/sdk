@@ -20,12 +20,17 @@ type sidecarTeamAcceptAnswer struct {
 	// The role the invite names, which the device that admits the person's first device signs; the membership holds
 	// member until the config gives it.
 	InvitedRole string `json:"invited_role,omitempty"`
-	// Every paid seat is taken: the person has access once one is free or added.
-	WaitingForSeat bool `json:"waiting_for_seat,omitempty"`
+	// Every paid seat is taken: the person has access once one is free, or a person of these roles added one.
+	WaitingForSeat bool     `json:"waiting_for_seat,omitempty"`
+	ApproverRoles  []string `json:"approver_roles,omitempty"`
+	// The invite waits in the app's secret store for the person's device in the team, which asks by it; beside a refusal
+	// that names the team, a member's next device's. False where this Sidecar is the team's own, or where the store did
+	// not take it or the app gave none: the person then opens the link in this app again.
+	InviteKept bool `json:"invite_kept"`
 }
 
 // Joins the team an invite names, with the person's own sign-in (sidecar_team_actions.go's comment). The invite's
-// client-only fragment never leaves this call.
+// client-only fragment goes to the app's secret store alone (sidecar_team_join.go).
 func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
@@ -35,7 +40,8 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return "", err
 		}
 		answer := &sidecarTeamAcceptAnswer{}
-		invite, err := sidecar.ParseMemberInvite(strings.TrimSpace(request.Invite), nil)
+		link := strings.TrimSpace(request.Invite)
+		invite, err := sidecar.ParseMemberInvite(link, nil)
 		request.Invite = ""
 		if err != nil {
 			return self.answer(answer, sidecarTeamRequestRefusal("the invite is malformed"))
@@ -56,6 +62,7 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			MemberId       *Id                    `json:"member_id,omitempty"`
 			InvitedRole    string                 `json:"invited_role,omitempty"`
 			WaitingForSeat bool                   `json:"waiting_for_seat,omitempty"`
+			ApproverRoles  []string               `json:"approver_roles,omitempty"`
 			Error          *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
@@ -66,10 +73,13 @@ func (self *SidecarTeam) AcceptInvite(requestJson string) (string, error) {
 			return self.answer(answer, refusal)
 		}
 		if result.Error != nil {
+			// one who is in the team already has their next device ask by the invite shown last, whose team api names
+			answer.NetworkId, answer.InviteKept = result.NetworkId, self.keepJoin(result.NetworkId, link)
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.NetworkId, answer.MemberId = result.NetworkId, result.MemberId
-		answer.InvitedRole, answer.WaitingForSeat = result.InvitedRole, result.WaitingForSeat
+		answer.InvitedRole, answer.WaitingForSeat, answer.ApproverRoles = result.InvitedRole, result.WaitingForSeat, result.ApproverRoles
+		answer.InviteKept = self.keepJoin(result.NetworkId, link)
 		return self.answer(answer, nil)
 	})
 }

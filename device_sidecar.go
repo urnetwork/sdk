@@ -97,6 +97,10 @@ type deviceBridgeOwned interface {
 	SetLocalAddresses(addresses []netip.Addr)
 	// Signs each live window client of the shares' links again, once a share's signer changed (§17.10).
 	ResignShares(shareIds []connect.Id) error
+	// Tell of a client a contract was refused for and of a link's target whose contract failed, each of which a peer that
+	// took a new client leaves (device.Bridge's); the returned function removes the callback.
+	AddRefusedClientCallback(callback sidecardevice.BridgeRefusedClientFunction) func()
+	AddRefusedTargetCallback(callback sidecardevice.BridgeRefusedTargetFunction) func()
 }
 
 var _ deviceBridgeOwned = (*sidecardevice.Bridge)(nil)
@@ -422,7 +426,7 @@ func (self *deviceLocalBridgeOwner) listenBridgesWithLock() {
 	}
 	for _, role := range self.others {
 		if role.bridge != nil {
-			role.removeChangeCallback = self.listenRoleWithLock(role.bridge)
+			role.removeChangeCallback = self.listenRoleWithLock(role.networkId, role.bridge)
 		}
 	}
 }
@@ -445,15 +449,34 @@ func (self *deviceLocalBridgeOwner) buildWithLock() error {
 
 // Sends bridge's rejects and replies into the tun and hears each of its publishes, as the primary's.
 func (self *deviceLocalBridgeOwner) listenWithLock(bridge deviceBridgeOwned) {
-	self.removeChangeCallback = self.listenRoleWithLock(bridge)
+	self.removeChangeCallback = self.listenRoleWithLock(self.networkId, bridge)
 }
 
-// Sends bridge's rejects and replies into the tun and hears each of its publishes, answering what stops the hearing.
-func (self *deviceLocalBridgeOwner) listenRoleWithLock(bridge deviceBridgeOwned) func() {
+// Sends the rejects and replies of bridge, networkId's role's, into the tun, hears each of its publishes, and has the
+// network's Forwarder read a peer's binding again where bridge refused what a client the peer has replaced would explain
+// (sidecar's DESIGN-DETAILS 12.2.4), answering what stops the hearing.
+func (self *deviceLocalBridgeOwner) listenRoleWithLock(networkId connect.Id, bridge deviceBridgeOwned) func() {
 	bridge.SetReceivePacket(self.receive)
-	return bridge.AddChangeCallback(func() {
-		self.roleChanged(bridge)
-	})
+	removes := []func(){
+		bridge.AddChangeCallback(func() {
+			self.roleChanged(bridge)
+		}),
+	}
+	if forwarding := self.forwarding; forwarding != nil {
+		removes = append(removes,
+			bridge.AddRefusedClientCallback(func(clientId connect.Id, subjectSidecarId connect.Id) {
+				forwarding.readBindingAgain(networkId, subjectSidecarId)
+			}),
+			bridge.AddRefusedTargetCallback(func(targetSidecarId connect.Id) {
+				forwarding.readBindingAgain(networkId, targetSidecarId)
+			}),
+		)
+	}
+	return func() {
+		for _, remove := range removes {
+			remove()
+		}
+	}
 }
 
 // A role's bridge published: while a router is held its table is read again and the device hears the router, else it
@@ -887,6 +910,77 @@ func (self *deviceLocalBridgeOwner) addRole(networkId connect.Id, store sidecard
 	return nil
 }
 
+// Moves networkId's role, the primary's or another, to a bridge over store: built and restored, then readied by ready,
+// before it takes the old one's place on the send route in one hold, and the old one closes after. The role keeps its
+// bridge, store and settings where the new one does not build, ready refuses, or it stands in legacy, which would open
+// what the old one holds.
+func (self *deviceLocalBridgeOwner) moveRole(
+	networkId connect.Id,
+	store sidecardevice.PostureStore,
+	settings *sidecardevice.BridgeSettings,
+	ready func(bridge deviceBridgeOwned) error,
+) error {
+	if self.refusal != nil {
+		return self.refusal
+	}
+	self.operationLock.Lock()
+	defer self.operationLock.Unlock()
+	if self.closed {
+		return errDeviceBridgeClosed
+	}
+	if self.pendingBridge != nil {
+		return errDeviceForwardingDirectoryBusy
+	}
+	var role *deviceLocalBridgeRole
+	if networkId == self.networkId {
+		settings = deviceBridgeHostingSettings(settings, self.hosting)
+	} else {
+		index := slices.IndexFunc(self.others, func(role *deviceLocalBridgeRole) bool { return role.networkId == networkId })
+		if index < 0 {
+			return errDeviceBridgeNetwork
+		}
+		role = self.others[index]
+	}
+	next, err := self.newBridge(self.ctx, store, settings)
+	if err != nil {
+		return err
+	}
+	if self.localAddresses != nil {
+		next.SetLocalAddresses(self.localAddresses)
+	}
+	err = ready(next)
+	if err == nil && next.Status().State == sidecardevice.PostureLegacy {
+		err = errDeviceBridgeLegacy
+	}
+	if err != nil {
+		next.Close()
+		return err
+	}
+	var left deviceBridgeOwned
+	var removeLeft func()
+	if role == nil {
+		left, removeLeft = self.bridge, self.removeChangeCallback
+		self.bridge, self.store, self.settings, self.removeChangeCallback = next, store, settings, nil
+		if self.hold != nil {
+			self.listenWithLock(next)
+		}
+	} else {
+		left, removeLeft = role.bridge, role.removeChangeCallback
+		role.bridge, role.store, role.settings, role.removeChangeCallback = next, store, settings, nil
+		if self.hold != nil {
+			role.removeChangeCallback = self.listenRoleWithLock(networkId, next)
+		}
+	}
+	self.holdWithLock()
+	if removeLeft != nil {
+		removeLeft()
+	}
+	if left != nil {
+		left.Close()
+	}
+	return nil
+}
+
 // Drops networkId's role, closing its bridge: its sidecar's own sign-out wiped it.
 func (self *deviceLocalBridgeOwner) removeRole(networkId connect.Id) {
 	self.operationLock.Lock()
@@ -917,7 +1011,7 @@ func (self *deviceLocalBridgeOwner) buildRoleWithLock(role *deviceLocalBridgeRol
 	}
 	role.bridge = bridge
 	if self.hold != nil {
-		role.removeChangeCallback = self.listenRoleWithLock(bridge)
+		role.removeChangeCallback = self.listenRoleWithLock(role.networkId, bridge)
 	}
 	return nil
 }

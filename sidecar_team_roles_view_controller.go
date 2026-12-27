@@ -38,6 +38,9 @@ type SidecarTeamAccessRolePage struct {
 	Manages *StringList `json:"manages"`
 	// who may give the tag to a device, as the policy writes them
 	Owners *StringList `json:"owners"`
+	// the role can follow a group at the sign-in provider, so the page has the row that
+	// opens SidecarTeamGroupRolesViewController's
+	CanFollow bool `json:"can_follow"`
 	// the first rules that let its holders reach something, of Row.RuleCount
 	Rules *SidecarTeamAccessRuleRowList `json:"rules"`
 }
@@ -187,6 +190,7 @@ func (self *SidecarTeamRolesViewController) show(state *sidecarTeamRolesState) {
 					state.role.Manages = sidecarTeamAccessTexts(book.rightsOf(id).rights)
 				}
 				state.role.Owners = sidecarTeamAccessTexts(role.owners)
+				state.role.CanFollow = role.canFollow()
 				if role.kind == SidecarTeamAccessBuiltIn {
 					for _, manages := range sidecarTeamManages {
 						if sidecarTeamRoleHas(role.name, manages.act) {

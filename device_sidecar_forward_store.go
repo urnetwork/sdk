@@ -12,6 +12,10 @@
 //	  head/<version>-<sha256>, gen/<g>
 //	  setup                                        the ForwardingHandOff without its token
 //	  name-zones                                   the zones the private names answer under, as the app last handed them
+//	  stores                                       once the component moved between a Community network's stores: the
+//	                                               genesis hashes of those it followed, the first's records named as above
+//	  at-<genesis8>-posture/<name>,                another store's posture and Forwarder's records
+//	  at-<genesis8>-genesis, ...
 //
 // A record is replaced whole: temp, fsync, rename and the directory fsynced, so a kill leaves the old record or the new
 // one. Rows stream through the seal in 64 KiB chunks both ways; the Forwarder's writes go through Create, which the
@@ -33,6 +37,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -60,6 +65,8 @@ const (
 	deviceForwardPosturePrefix    = "posture/"
 	deviceForwardSetupName        = "setup"
 	deviceForwardNameZonesName    = "name-zones"
+	deviceForwardStoresName       = "stores"
+	deviceForwardStorePrefix      = "at-"
 	deviceForwardTempPrefix       = ".tmp-"
 )
 
@@ -422,6 +429,9 @@ func (self *deviceForwardPrefixStore) List() ([]string, error) {
 // The Forwarder's records over the sealed store (sidecar.ForwarderBatchStore): its absent is the root's, and a record
 // is held until Commit, then written whole, durably, or through the batch at CreateBatched.
 type deviceForwarderStore struct {
+	// what stands before each record's name on disk: none for the first store the component followed, at-<genesis8>- for
+	// another (deviceForwardStoreNames)
+	prefix string
 	sealed sidecardevice.PostureStore
 	// the same seal under the same root key over files' batched writes (sdkForwardBatchFiles); sealed where nil
 	batched sidecardevice.PostureStore
@@ -440,9 +450,14 @@ func newDeviceForwarderStore(files *sdkForwardFileStore, sealed sidecardevice.Po
 	return &deviceForwarderStore{sealed: sealed, batched: batched, files: files}, nil
 }
 
+// The same store's records of another log, under prefix.
+func (self *deviceForwarderStore) under(prefix string) *deviceForwarderStore {
+	return &deviceForwarderStore{prefix: prefix, sealed: self.sealed, batched: self.batched, files: self.files}
+}
+
 // Streams the record; sidecar.ErrSidecarStoreAbsent only for one never written.
 func (self *deviceForwarderStore) Open(name string) (io.ReadCloser, error) {
-	reader, err := self.sealed.Open(name)
+	reader, err := self.sealed.Open(self.prefix + name)
 	if errors.Is(err, sidecardevice.ErrPostureStoreAbsent) {
 		return nil, fmt.Errorf("%w: %w", sidecar.ErrSidecarStoreAbsent, err)
 	}
@@ -451,6 +466,7 @@ func (self *deviceForwarderStore) Open(name string) (io.ReadCloser, error) {
 
 // A writer that replaces name at Commit, durably.
 func (self *deviceForwarderStore) Create(name string) (sidecar.SidecarStoreWriter, error) {
+	name = self.prefix + name
 	if _, err := self.files.path(name); err != nil {
 		return nil, err
 	}
@@ -459,6 +475,7 @@ func (self *deviceForwarderStore) Create(name string) (sidecar.SidecarStoreWrite
 
 // A writer that replaces name whole at Commit, durable at the next SyncBatch.
 func (self *deviceForwarderStore) CreateBatched(name string) (sidecar.SidecarStoreWriter, error) {
+	name = self.prefix + name
 	if _, err := self.files.path(name); err != nil {
 		return nil, err
 	}
@@ -476,22 +493,83 @@ func (self *deviceForwarderStore) SyncBatch() error {
 
 // Absent is not an error.
 func (self *deviceForwarderStore) Remove(name string) error {
-	return self.sealed.Remove(name)
+	return self.sealed.Remove(self.prefix + name)
 }
 
-// Each record whose name starts with prefix, sorted by name, with what it takes on disk.
+// Each record of this log whose name starts with prefix, sorted by name, with what it takes on disk.
 func (self *deviceForwarderStore) List(prefix string) ([]sidecar.SidecarStoreEntry, error) {
 	names, err := self.sealed.List()
 	if err != nil {
 		return nil, err
 	}
 	entries := []sidecar.SidecarStoreEntry{}
-	for _, name := range names {
+	for _, stored := range names {
+		name, ok := strings.CutPrefix(stored, self.prefix)
+		if !ok || (self.prefix == "" && strings.HasPrefix(name, deviceForwardStorePrefix)) {
+			// another log's
+			continue
+		}
 		if strings.HasPrefix(name, prefix) && !strings.HasPrefix(name, deviceForwardPosturePrefix) {
-			entries = append(entries, sidecar.SidecarStoreEntry{Name: name, ByteCount: self.files.byteCount(name)})
+			entries = append(entries, sidecar.SidecarStoreEntry{Name: name, ByteCount: self.files.byteCount(stored)})
 		}
 	}
 	return entries, nil
+}
+
+// The stores of one network whose logs the component has followed, by their genesis hashes: the stores record, 32 bytes
+// each, absent while there is one. A posture refuses every state off the chain it is anchored to, and a Forwarder every
+// page, so a device that leaves its island for its network's own store, another log, starts a posture and records of that
+// store's beside the ones it leaves, which it finds again if it returns, with their pins and floor (owner decision 816).
+// The first store's records have plain names, as a component has that never left one.
+type deviceForwardStoreNames [][]byte
+
+// What stands before the names of genesisSha256's records, and its floor's item in the key store; false for a store the
+// component never followed.
+func (self deviceForwardStoreNames) of(genesisSha256 []byte) (prefix string, floorItem string, ok bool) {
+	for i, held := range self {
+		if !bytes.Equal(held, genesisSha256) {
+			continue
+		}
+		if i == 0 {
+			return "", deviceForwardFloorItem, true
+		}
+		name := hex.EncodeToString(held[:8])
+		return deviceForwardStorePrefix + name + "-", deviceForwardFloorItem + "." + name, true
+	}
+	return "", "", false
+}
+
+// The names with genesisSha256 among them, refused where another store's short name is the same.
+func (self deviceForwardStoreNames) with(genesisSha256 []byte) (deviceForwardStoreNames, error) {
+	if _, _, ok := self.of(genesisSha256); ok {
+		return self, nil
+	}
+	if len(genesisSha256) != sha256.Size || slices.ContainsFunc(self, func(held []byte) bool { return bytes.Equal(held[:8], genesisSha256[:8]) }) {
+		return nil, errors.New("a store's genesis hash that names no records of its own")
+	}
+	return append(slices.Clone(self), bytes.Clone(genesisSha256)), nil
+}
+
+// Every floor item the names have, the first store's among them.
+func (self deviceForwardStoreNames) floorItems() []string {
+	items := []string{deviceForwardFloorItem}
+	for _, held := range self {
+		if _, item, _ := self.of(held); !slices.Contains(items, item) {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func parseDeviceForwardStoreNames(data []byte) (deviceForwardStoreNames, error) {
+	if len(data) == 0 || len(data)%sha256.Size != 0 {
+		return nil, errors.New("the stores record does not decode")
+	}
+	names := deviceForwardStoreNames{}
+	for held := range slices.Chunk(data, sha256.Size) {
+		names = append(names, bytes.Clone(held))
+	}
+	return names, nil
 }
 
 // One record being written, through the seal of Create or of CreateBatched.

@@ -38,12 +38,18 @@ func (self *Sidecar) EnclaveBash(enclave string, command string) (string, error)
 				return "", sidecar.ErrHumanInputEnclave
 			}
 			params.Network = scope.network
-			if err := args.remote.call(ctx, sidecar.HumanBashMethod, params, false, result); err != nil {
+			reply := &sidecar.DaemonHumanBashReply{}
+			// the command runs to its end or to its own time limit, and is stopped half way where this session ends sooner
+			if err := sidecarCallApart(ctx, args.remote, sidecar.HumanBashMethod, params, false, reply); err != nil {
 				return "", err
 			}
 			if scope != sidecarAutoApprovalsRemoteScopeOf(args.remote) {
 				return "", sidecar.ErrSidecarClosed
 			}
+			if reply.NeedsTerminal {
+				return "", sidecar.ErrHumanBashConfirm
+			}
+			*result = reply.HumanBashResult
 		default:
 			return "", ErrSidecarComputeNotBuilt
 		}

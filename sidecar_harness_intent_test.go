@@ -1,10 +1,13 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && !js && !ios && !android
 
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,6 +78,72 @@ func TestSidecarHarnessQuestionCard(t *testing.T) {
 	var request sidecarControlAnswerQuestionParams
 	if json.Unmarshal(calls[2].params, &request) != nil || request.Agent != agent.String() || request.Run != run || request.Response == nil || request.Response.Id != id || request.Response.Answers[0].Choices[0] != 1 {
 		t.Fatal("lost run or question identity")
+	}
+}
+
+// PAR-13. A look at a run's questions is not a view of the run: once it has
+// answered, the run has no one to ask, though the app's session stands.
+func TestSidecarHarnessQuestionLookLeavesTheRun(t *testing.T) {
+	agent, run, network := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	question := &sidecar.HarnessQuestionRequest{Id: sidecar.NewId(), AgentId: agent, RunId: run, Attended: true}
+	broker := sidecar.NewHarnessUiBroker(&sidecar.HarnessUiBrokerArgs{})
+	var openCount, answeredCount atomic.Int64
+	remote := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		openCount.Add(1)
+		var detach func()
+		return &tool1ControlProbe{
+			invoke: func(_ context.Context, method string, params any, confirmed bool, result any) error {
+				if !confirmed {
+					return errors.New("the person's call was not confirmed")
+				}
+				switch method {
+				case sidecarControlMethodHarnessEvents:
+					if poll := params.(*sidecarControlHarnessEventsParams); poll.Agent != agent.String() || poll.Network != network.String() || poll.WaitMs != 0 {
+						return errors.New("the look asked for another run or waited")
+					}
+					// as the daemon does for the life of the session
+					if detach == nil {
+						detach = broker.AttachPerson(run)
+					}
+					raw, err := json.Marshal(map[string]any{"questions": []*sidecar.HarnessQuestionRequest{question}})
+					if err != nil {
+						return err
+					}
+					return json.Unmarshal(raw, result)
+				case "harness.respond_question":
+					answeredCount.Add(1)
+					return nil
+				}
+				return errors.New("unexpected control method " + method)
+			},
+			stop: func() {
+				openCount.Add(-1)
+				if detach != nil {
+					detach()
+				}
+			},
+		}, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	defer remote.close()
+	remote.stateLock.Lock()
+	remote.networkId = newId([16]byte(network))
+	remote.stateLock.Unlock()
+	view := &SidecarHarness{args: &sidecarComputeArgs{ctx: t.Context(), remote: remote}}
+	answer := `{"id":"` + question.Id.String() + `","answers":[{"question":0,"choices":[0]}]}`
+	for range 2 {
+		raw, err := view.PendingQuestions(agent.String(), run.String())
+		if err != nil || !strings.Contains(raw, question.Id.String()) {
+			t.Fatalf("the look answered %q: %v", raw, err)
+		}
+		if broker.Attached(run) {
+			t.Fatal("the run still counts the person as watching it")
+		}
+		if err := view.RespondQuestion(agent.String(), run.String(), answer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if openCount.Load() != 1 || answeredCount.Load() != 2 {
+		t.Fatalf("%d sessions stand after %d answers, not the app's own one", openCount.Load(), answeredCount.Load())
 	}
 }
 

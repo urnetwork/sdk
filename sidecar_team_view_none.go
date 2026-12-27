@@ -105,7 +105,7 @@ func (self *sidecarTeamNoSource) planRemoval(ctx context.Context, memberId strin
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamNoSource) removePerson(ctx context.Context, memberId string, planId string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 
@@ -125,7 +125,7 @@ func (self *sidecarTeamNoSource) admissions(ctx context.Context) ([]sidecarTeamA
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamNoSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	return errSidecarTeamNotBuilt()
 }
 
@@ -205,7 +205,7 @@ func (self *sidecarTeamNoSource) planRole(ctx context.Context, asked sidecarTeam
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+func (self *sidecarTeamNoSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 
@@ -233,7 +233,11 @@ func (self *sidecarTeamNoSource) keyRoles(ctx context.Context) ([]*sidecarTeamKe
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) end(ctx context.Context, way string, id string) (bool, error) {
+func (self *sidecarTeamNoSource) letsInReason(ctx context.Context) string {
+	return SidecarViewNotBuilt
+}
+
+func (self *sidecarTeamNoSource) end(ctx context.Context, way string, id string, delegationId string) (bool, error) {
 	return false, errSidecarTeamNotBuilt()
 }
 
@@ -267,6 +271,14 @@ func (self *sidecarTeamNoSource) setRequired(ctx context.Context, required bool)
 
 func (self *sidecarTeamNoSource) readmit(ctx context.Context, memberIds []string) (int, error) {
 	return 0, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) makeKey(ctx context.Context, next bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) useKey(ctx context.Context, keyId string) error {
+	return errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) newSyncToken(ctx context.Context) (*sidecarTeamSecret, string, error) {

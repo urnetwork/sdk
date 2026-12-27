@@ -287,6 +287,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarKeptStorageViewController":    true,
 	// Settings, Approvals: what a person approved that lasts
 	"SidecarStandingApprovalsViewController": true,
+	// Outside assistants: this computer's switch, its address and who is let in.
+	"SidecarAssistantsViewController": true,
 	// Team, Projects: what somebody shows to their team, asking for access, and who has it
 	"SidecarTeamProjectsViewController": true,
 	// Team, Shared sessions: what somebody shows to their team, asking for one, using it, and the answers that wait
@@ -371,6 +373,10 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailToolsViewController":     true,
 	"SidecarNewCategoryViewController":   true,
 	"SidecarNewGroupViewController":      true,
+	// Where a person's mail goes on to: its reads and its listeners.
+	"SidecarMailForwardingViewController": true,
+	// The email address of one of the person's agents: its reads and its listeners.
+	"SidecarAgentMailAddressViewController": true,
 	// What removed devices had deleted (DESIGN-UI D-UI-102), which the person answers: its reads and its listeners.
 	"SidecarRemovedDeletionsViewController": true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,

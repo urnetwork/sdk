@@ -331,6 +331,7 @@ func (self *sidecarThreadPageRead) full() bool {
 }
 
 // Takes the rows that are on the side of the page's start that was asked for.
+// Rows that nothing else holds.
 func (self *sidecarThreadPageRead) add(rows ...*SidecarThreadRow) {
 	for _, row := range rows {
 		if self.request.from != nil {
@@ -339,6 +340,7 @@ func (self *sidecarThreadPageRead) add(rows ...*SidecarThreadRow) {
 				continue
 			}
 		}
+		row.nameFiles(self.live.agentId)
 		self.rows = append(self.rows, row)
 	}
 }

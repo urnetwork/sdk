@@ -20,6 +20,8 @@ type SidecarBytes struct {
 	// When its push was signed, in unix milliseconds, and by which sidecar.
 	TimeMillis      int64 `json:"time_millis,omitempty"`
 	SignerSidecarId *Id   `json:"signer_sidecar_id,omitempty"`
+	// The content is this device's own change, which waits for the store's holder: it has no version, time or signer yet.
+	Queued bool `json:"queued,omitempty"`
 	// An EVS_ code, for a refusal that has one.
 	Code string `json:"code,omitempty"`
 	// What went wrong, for a person. Never a token or a key (I-7).

@@ -64,8 +64,17 @@ func startPageHarness(network *pageNetwork) (pageComponent, error) {
 	}
 	return newPageHarnessWithRoster(&sidecar.HarnessPageHostArgs{
 		Harness: harness, Continue: network.local.SessionContinue, Port: pageHarnessEventPort{},
+		// what a lost tab of this browser left unsent is part of the run the next one goes on with
+		File: func(ctx context.Context) error {
+			record, err := network.local.Record()
+			if err != nil {
+				return err
+			}
+			return record.Flush(ctx)
+		},
 		Remote:     network.local.NewPageHarnessRemote(),
 		RemoteList: network.local.RemoteHarnessList, WatchRemote: network.local.WatchRemoteHarnesses,
+		Picker: network.local.InferTaskPicker, SetPick: network.local.SetInferTaskPick,
 	})
 }
 

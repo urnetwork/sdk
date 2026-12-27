@@ -105,7 +105,7 @@ func TestMailVaultRemoteCallsAreConfirmed(t *testing.T) {
 		strings.Contains(entryJson, "a synthetic password") {
 		t.Fatalf("an entry %s, %v", entryJson, err)
 	}
-	if putJson, err := book.PutEntry(`{"title":"a new title","totp":{"secret_base32":"GEZDGNBVGY3TQOJQ","algorithm":"sha256","digits":8,"period":60}}`); err != nil ||
+	if putJson, err := book.PutEntry(`{"title":"a new title","rotate":true,"totp":{"secret_base32":"GEZDGNBVGY3TQOJQ","algorithm":"sha256","digits":8,"period":60}}`); err != nil ||
 		!strings.Contains(putJson, `"ok":true`) {
 		t.Fatalf("a put %s, %v", putJson, err)
 	}
@@ -139,7 +139,7 @@ func TestMailVaultRemoteCallsAreConfirmed(t *testing.T) {
 		// the network rides along where the pairing bound one
 		delete(params, "network")
 		totp, _ := params["totp"].(map[string]any)
-		if len(params) != 2 || params["title"] != "a new title" || totp == nil || totp["algorithm"] != "sha256" ||
+		if len(params) != 3 || params["title"] != "a new title" || params["rotate"] != true || totp == nil || totp["algorithm"] != "sha256" ||
 			totp["digits"] != float64(8) || totp["secret"] != base64.StdEncoding.EncodeToString([]byte("1234567890")) {
 			t.Errorf("the put's params %s", request.Params)
 		}

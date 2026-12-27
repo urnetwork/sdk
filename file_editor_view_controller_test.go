@@ -7,6 +7,8 @@ package sdk
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -62,7 +64,7 @@ func TestFileEditorViewSelection(t *testing.T) {
 	words := fileViewSelect("some words", "local", false)
 	link := fileViewSelect("ur://test.example/docs/a", "local", true)
 	file := fileViewSelect("a.md", "local", false)
-	if words.Query != "some words" || words.AgentId != "local" || link.AgentId != "" || link.Host != "" || file.Path != "a.md" || file.AgentId != "local" {
+	if words.Query != "some words" || words.AgentId != "local" || link.AgentId != "local" || link.Host != "" || file.Path != "a.md" || file.AgentId != "local" {
 		t.Fatal("scope")
 	}
 }
@@ -270,5 +272,102 @@ func TestFileEditorViewMemberBeforeExport(t *testing.T) {
 	view.Export(false)
 	if <-source.leaves != "opened" || source.exports.Load() != 0 || view.GetSnapshot().Json != "{}" {
 		t.Fatal("stale export")
+	}
+}
+
+// A listed picture that no editor takes beside a note that one does. It notes what the screen asks of the core.
+type testFileHandOver struct {
+	*testFileView
+	stateLock sync.Mutex
+	asked     []string
+	exportErr error
+	leaveErr  error
+	other     bool
+}
+
+func (self *testFileHandOver) ask(what string) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.asked = append(self.asked, what)
+}
+
+// What was asked since the last look.
+func (self *testFileHandOver) take() []string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	asked := self.asked
+	self.asked = nil
+	return asked
+}
+
+func (self *testFileHandOver) Card(string) (string, error) {
+	return `{"cards":[{"path":"map.png","hand_over":true,"open_in":"vim","open_on":"laptop"},{"path":"a.md"}]}`, nil
+}
+
+func (self *testFileHandOver) Open(request string) (string, error) {
+	self.ask("open " + request)
+	path := "map.png"
+	if self.other {
+		path = "other.png"
+	}
+	return `{"session_id":"handed","path":"` + path + `","read_only":"Can't be edited here yet","version":"1","state":"opened"}`, nil
+}
+
+func (self *testFileHandOver) Export(id, action string) (string, error) {
+	self.ask(action + " " + id)
+	return "", self.exportErr
+}
+
+func (self *testFileHandOver) Leave(id string) error {
+	self.ask("leave " + id)
+	return self.leaveErr
+}
+
+// Share and Export on the card of a file the editor can't take open it for that alone and leave it, with no editor on
+// screen. Any other card, and a name in a list, offers neither (DESIGN-COMPUTE 39.14).
+func TestFileEditorViewHandsOverFromTheCard(t *testing.T) {
+	source := &testFileHandOver{testFileView: &testFileView{changed: make(chan struct{}, 1)}}
+	view := newFileEditorViewController(t.Context())
+	t.Cleanup(view.Close)
+	if !view.bind(source) {
+		t.Fatal("the screen took no source")
+	}
+	view.AddListener(source)
+	view.Start()
+	view.Show("map.png", "agent", true)
+	source.wait(t, view, func(state *fileViewState) bool { return len(state.Cards) > 0 })
+	idle := func(state *fileViewState) bool { return !state.Busy }
+	const open = `open {"path":"map.png","agent_id":"agent","hand_over":true}`
+	refused, lost := errors.New("the copy could not be made"), errors.New("the record is away")
+	for _, c := range []struct {
+		share               bool
+		exportErr, leaveErr error
+		other               bool
+		asked               []string
+		fails               bool
+	}{
+		{share: true, asked: []string{open, "share handed", "leave handed"}},
+		{asked: []string{open, "export handed", "leave handed"}},
+		{share: true, exportErr: refused, asked: []string{open, "share handed", "leave handed"}, fails: true},
+		{leaveErr: lost, asked: []string{open, "export handed", "leave handed"}, fails: true},
+		{other: true, asked: []string{open, "leave handed"}, fails: true},
+	} {
+		source.exportErr, source.leaveErr, source.other = c.exportErr, c.leaveErr, c.other
+		view.HandOver("map.png", c.share)
+		state := source.wait(t, view, idle)
+		if asked := source.take(); !slices.Equal(asked, c.asked) || state.Failed != c.fails {
+			t.Errorf("a hand-over asked for %q and shows a failure %t, want %q and %t", asked, state.Failed, c.asked, c.fails)
+		}
+		if state.Revision != nil || state.Selection == nil || state.Selection.HandOver || len(state.Cards) == 0 {
+			t.Errorf("a hand-over left the screen at %+v", state)
+		}
+	}
+	view.HandOver("a.md", true)
+	view.HandOver("unlisted.png", true)
+	view.Search("", true)
+	source.wait(t, view, func(state *fileViewState) bool { return !state.Busy && len(state.Cards) > 0 })
+	view.HandOver("map.png", true)
+	if asked := source.take(); len(asked) != 0 {
+		t.Errorf("a card that offers no hand-over asked for %q", asked)
 	}
 }

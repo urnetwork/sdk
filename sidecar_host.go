@@ -69,8 +69,9 @@ func (self *sdkSidecarHost) swapSession(session *sidecarApiSession) *sidecarApiS
 }
 
 // Sets every service url of settings from networkSpace: its api and platform urls, and the other services by the
-// host table's labels in place of the api url's; and the host table's user root (§12.4; QD-1407), under which the
-// core resolves and files network labels, as ur's daemon takes it.
+// host table's labels in place of the api url's, the compute broker's among them where the table names one
+// (DESIGN-COMPUTE §14.2); and the host table's user root (§12.4; QD-1407), under which the core resolves and files
+// network labels, as ur's daemon takes it.
 func applySidecarServiceUrls(networkSpace *NetworkSpace, settings *sidecar.SidecarSettings) error {
 	list, err := sidecar.SidecarHostListV1()
 	if err != nil {
@@ -103,6 +104,10 @@ func applySidecarServiceUrls(networkSpace *NetworkSpace, settings *sidecar.Sidec
 	if err != nil {
 		return err
 	}
+	computeUrl, err := sidecarComputeUrlOf(list, apiUrl, apiLabel)
+	if err != nil {
+		return err
+	}
 	settings.ApiUrl = apiUrl
 	settings.PlatformUrl = networkSpace.GetPlatformUrl()
 	settings.AuthUrl = urls[sidecar.SidecarHostServiceAuth]
@@ -112,13 +117,35 @@ func applySidecarServiceUrls(networkSpace *NetworkSpace, settings *sidecar.Sidec
 	settings.DnsUrl = urls[sidecar.SidecarHostServiceDns]
 	settings.UserRoot = list.UserRoot
 	settings.Tls.CertsResource = certsResource
-	// models, enclaves and web searches run at the broker, which an older host table doesn't name
-	if label, err := list.ServiceLabel(sidecar.SidecarHostServiceCompute); err == nil {
-		if settings.Infer.ComputeServiceUrl, err = sidecarServiceOriginOf(apiUrl, apiLabel, label); err != nil {
-			return err
-		}
+	if settings.Infer != nil {
+		settings.Infer.ComputeServiceUrl = computeUrl
 	}
 	return nil
+}
+
+// The compute broker's url beside apiUrl, as ur's daemon and the page set it, or empty, which leaves remote models,
+// enclaves and web search unavailable and local inference running: where the table names no broker, or the space's
+// urls carry a path, which a broker's url never does.
+func sidecarComputeUrlOf(list *sidecar.SidecarHostList, apiUrl string, apiLabel string) (string, error) {
+	if _, ok := list.ServiceEntry(sidecar.SidecarHostServiceCompute); !ok {
+		return "", nil
+	}
+	label, err := list.ServiceLabel(sidecar.SidecarHostServiceCompute)
+	if err != nil {
+		return "", err
+	}
+	computeUrl, err := sidecarServiceUrlOf(apiUrl, apiLabel, label)
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(computeUrl)
+	if err != nil {
+		return "", err
+	}
+	if parsed.Path != "" && parsed.Path != "/" {
+		return "", nil
+	}
+	return computeUrl, nil
 }
 
 // The label of certs' service audience (§7.8, §13.8): a certificate order's service token names

@@ -582,6 +582,8 @@ func appBotGoldens() []*appBotGolden {
 		{file: "testdata/app/compute/tiers-owner.json", call: `Sidecar.Compute().Tiers()`},
 		{file: "testdata/app/compute/upgrade-cap.json", call: `Sidecar.Compute().Upsell({"action":"enclave","reason":"balance","can_link":true})`},
 		{file: "testdata/app/compute/storage-estimate.json", call: `Sidecar.Compute().StorageEstimate(40000000000)`},
+		{file: "testdata/app/compute/suggestions-first.json", call: `Sidecar.Compute().Suggestions("")`},
+		{file: "testdata/app/compute/suggestions-compute.json", call: `Sidecar.Compute().Suggestions({"burner_used":true})`},
 		{file: "testdata/app/compute/ask-admin.json", call: `Sidecar.Compute().Upsell("model")`},
 		{file: "testdata/app/compute/terms.json", call: `Sidecar.Compute().Terms()`},
 		{file: "testdata/app/compute/spend-by-member.json", call: `Sidecar.Compute().Spend({"by":"member"})`},
@@ -985,6 +987,16 @@ func TestAppComputePlanGoldens(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAppGolden(t, "Hosted file estimate", appBotGoldenFile(t, "storage-estimate.json"), store)
+	first, err := compute.Suggestions("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "First suggestions", appBotGoldenFile(t, "suggestions-first.json"), first)
+	third, err := compute.Suggestions(`{"burner_used":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAppGolden(t, "Suggestions after Burner", appBotGoldenFile(t, "suggestions-compute.json"), third)
 }
 
 // Compute's spend view and a page of charges on the remote backend, each the view the core's labeler names from the
