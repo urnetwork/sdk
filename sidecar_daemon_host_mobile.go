@@ -67,7 +67,7 @@ func (self *sidecarDaemonPhone) left(instance string) (sidecar.SidecarStateLeft,
 }
 
 // See sidecarDaemonHost.
-func (self *sidecarDaemonPhone) eraseLeft(ctx context.Context, instance string) error {
+func (self *sidecarDaemonPhone) eraseLeft(ctx context.Context, instance string, networkIds []sidecar.Id) error {
 	return nil
 }
 

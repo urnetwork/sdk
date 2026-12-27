@@ -492,7 +492,9 @@ func (self *testAppPlatform) left(instance string) (sidecar.SidecarStateLeft, er
 	return self.phone.left(instance)
 }
 
-func (self *testAppPlatform) eraseLeft(instance string) error { return self.phone.eraseLeft(instance) }
+func (self *testAppPlatform) eraseLeft(instance string, networkIds []sidecar.Id) (bool, error) {
+	return self.phone.eraseLeft(instance, networkIds)
+}
 
 // How often it went on with a sign-out.
 func (self *testAppPlatform) finished() (count int) {

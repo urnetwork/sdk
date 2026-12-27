@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,8 +28,12 @@ func TestSidecarDaemonErasesThroughItsOwnUr(t *testing.T) {
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodLeft:
-			return map[string]any{"app_started": appStarted.Load(), "some": some.Load(), "byte_count": 11, "last_used_at_millis": 7}, nil, true
+			return map[string]any{"app_started": appStarted.Load(), "some": some.Load(), "byte_count": 11, "last_used_at_millis": 7,
+				"networks": []map[string]any{{"network_id": testingLeftNetworkId.String(), "network_name": "harbor", "enrolled": true}}}, nil, true
 		case sidecarControlMethodLeftErase:
+			if named := string(request.Params); !strings.Contains(named, testingLeftNetworkId.String()) {
+				t.Errorf("an erase of %s", named)
+			}
 			if !request.UrConfirmed || !appStarted.Load() {
 				t.Error("an erase without the yes, or of another ur")
 			}
@@ -49,14 +54,14 @@ func TestSidecarDaemonErasesThroughItsOwnUr(t *testing.T) {
 		t.Helper()
 		callback := make(testLeftDataCallback, 1)
 		test.hold.LeftData(callback)
-		if left, err := (<-callback)(); err != nil || *left != want {
+		if left, err := (<-callback)(); err != nil || left.Some != want.Some || left.OtherUr != want.OtherUr || left.ByteCount != want.ByteCount || left.LastUsedAtMillis != want.LastUsedAtMillis {
 			t.Fatalf("%s: %+v, %v", when, left, err)
 		}
 	}
 	requireErase := func(when string, want string) {
 		t.Helper()
 		callback, results := testSidecarResultCallback()
-		test.hold.EraseLeftData(callback)
+		test.hold.EraseLeftData(sidecarStringListOf([]string{sidecarLeftId(test.hold.instance(), testingLeftNetworkId.String())}), callback)
 		if result := <-results; result.Ok != (want == "") || result.Code != want {
 			t.Fatalf("%s: %+v", when, *result)
 		}
