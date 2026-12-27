@@ -13,7 +13,7 @@ import (
 func TestJourneySignsOutAndInAgain(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.MakeRepository("recipes")
 		other := app.Beside(app.next())
@@ -55,7 +55,7 @@ func TestJourneySignsOutAndInAgain(t *testing.T) {
 func TestJourneySignsTheOnlyDeviceOut(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		words := app.SetUp()
 		app.MakeRepository("recipes")
 		app.SignOut(false)

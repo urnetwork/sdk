@@ -7,7 +7,7 @@ package alone
 
 import "testing"
 
-// A person who begins on the free plan takes Pro and moves their storage to us. What they store below the included amount
+// A person who begins on the free plan takes a compute plan and moves their storage to us. What they store below the included amount
 // makes the storage part grow, and an hour of it leaves the balance as it was. Above it, the hour takes from the balance what
 // lies above alone, and the storage part stays full.
 func TestJourneyUsesItsPlansStorageFirst(t *testing.T) {
@@ -20,7 +20,7 @@ func TestJourneyUsesItsPlansStorageFirst(t *testing.T) {
 		if free := bar.Await("the credits", func(now Snapshot) bool { return now.Number("available_nano_usd") == float64(5*usd) }); free.Bool("storage_shown") {
 			t.Errorf("%s shows included storage on a plan without any: %s", app.Name, free)
 		}
-		app.Pay(Pro)
+		app.Pay(Compute)
 		moves := bar.Await("the plan's storage before the move", func(now Snapshot) bool { return 0 < now.Number("storage_included_byte_count") })
 		if moves.Number("storage_used_byte_count") != 0 {
 			t.Errorf("%s says that storage on the person's own device uses the plan's: %s", app.Name, moves)

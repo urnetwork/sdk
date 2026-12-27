@@ -13,7 +13,7 @@ import (
 func TestJourneyLetsASecondDeviceIn(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.MakeRepository("recipes")
 
@@ -67,7 +67,7 @@ func TestJourneyLetsNobodyInWithoutTheComputersUnlock(t *testing.T) {
 func TestJourneyTurnsAStrangeDeviceAway(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		second := app.Beside(app.next())
 		second.SignIn(app)
@@ -90,7 +90,7 @@ func TestJourneyRemovesADevice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			forEachApp(t, func(t *testing.T, app *App) {
 				app.SignUp()
-				app.Pay(Pro)
+				app.Pay(Compute)
 				app.SetUp()
 				second := app.Beside(app.next())
 				second.SignIn(app)

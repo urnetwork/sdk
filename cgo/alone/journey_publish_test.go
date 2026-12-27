@@ -15,7 +15,7 @@ import (
 func TestJourneyGivesAPortAName(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
@@ -46,7 +46,7 @@ func TestJourneyGivesAPortAName(t *testing.T) {
 func TestJourneySignsPeopleInToAName(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
@@ -82,7 +82,7 @@ func TestJourneySignsPeopleInToAName(t *testing.T) {
 func TestJourneyChangesANamesRules(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
@@ -124,7 +124,7 @@ func TestJourneyChangesANamesRules(t *testing.T) {
 func TestJourneyGivesALinkToAName(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()

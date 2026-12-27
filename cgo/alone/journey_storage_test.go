@@ -19,7 +19,7 @@ func TestJourneySeesWhatIsStored(t *testing.T) {
 		app.Restart()
 		app.AwaitOnline()
 		app.AwaitStored("island", 1)
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.MoveStorage()
 		app.AwaitStored("hosted", 1)
 		second := app.Beside(app.next())

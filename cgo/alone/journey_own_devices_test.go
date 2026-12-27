@@ -55,7 +55,7 @@ func TestJourneyPairsTwoDevices(t *testing.T) {
 func TestJourneyEndsASignIn(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		second := app.Beside(app.colleague())
 		second.SignIn(app)
