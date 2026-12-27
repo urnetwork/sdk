@@ -2,14 +2,16 @@
 
 // The room for the files of a readable copy that ur.io's page saves (sidecar's takeout.go; sdk's
 // sidecar_takeout_source_js.go). The core writes a copy as ZIP files into a folder, and no page has one that it could write
-// to. So each file is made in this Worker's private file system, beside the store and never in it, and waits there:
+// to. So each file is made in a room of this Worker's own in the browser's private file system, beside the store and never
+// in it, and waits there:
 //
 //	waits   one at a time, in the controller's snapshot (waiting_file). The page takes it with file_take, as a File that
 //	        its browser reads by itself, writes it into the folder that the person picked or saves it as a download, and
 //	        says so (the action fileSaved), which removes it. The core writes on only then
 //	room    for one file, and what the core is making beside it
-//	ends    at a cancel, at a sign-out, when another member is enrolled here, and with the Worker. What an ended Worker
-//	        left goes as the next copy begins
+//	own     another tab's Worker has another room, and nobody takes this one's files. A lock file says that its Worker lives
+//	ends    at a cancel, at a sign-out, when another member is enrolled here, and with the Worker. What a Worker left that
+//	        ended without a word, as with its tab, goes as the next one starts, before anybody asks for a copy
 //	goes on in this Worker alone: the names and sizes of what the page saved are in its memory, and nowhere else
 //
 // What is in these files is plain, and the page gets it. Nothing is written here before the person said yes in the key
@@ -25,6 +27,7 @@ import (
 	"io"
 	"io/fs"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall/js"
 
@@ -35,8 +38,8 @@ import (
 
 const pageTakeoutComponentName = "takeout"
 
-// What a store's directory's name takes for its copy's files.
-const pageTakeoutSuffix = "-takeout"
+// The file of a room that its Worker has open for as long as it lives. The core's files have names of stagedName's.
+const pageTakeoutLockName = "lock"
 
 // How the frame has the name of a file that leaves (the loader's fileNamePattern).
 const pageTakeoutKeyPrefix = "page-file-"
@@ -57,12 +60,20 @@ func init() {
 
 // The files of the network's copy. Safe for concurrent use.
 type pageTakeout struct {
-	ctx         context.Context
-	cancel      context.CancelFunc
-	settings    *pageTakeoutSettings
-	id          string
-	openStaging func() (*opfsRoot, error)
-	callbacks   *sidecar.CallbackList[func()]
+	ctx      context.Context
+	cancel   context.CancelFunc
+	settings *pageTakeoutSettings
+	id       string
+	// the browser's private files of this member, and what the names of the network's rooms begin with
+	disk      *opfsFs
+	prefix    string
+	callbacks *sidecar.CallbackList[func()]
+
+	// held while the room is opened and while it goes
+	roomLock sync.Mutex
+	// nil before the first copy
+	room *opfsRoot
+	held io.Closer
 
 	stateLock sync.Mutex
 	// the copy's folder, nil before the first one
@@ -78,20 +89,75 @@ func startPageTakeout(network *pageNetwork) (pageComponent, error) {
 		return nil, errPageView
 	}
 	disk := newOpfsFs(sidecar.SidecarInstanceForMember(network.networkId, network.memberId), defaultOpfsSettings())
-	return newPageTakeout(network.ctx, defaultPageTakeoutSettings(), func() (*opfsRoot, error) {
-		root, err := disk.OpenStorageRoot(network.networkId.String() + pageTakeoutSuffix)
-		if err != nil {
-			return nil, err
-		}
-		return root.(*opfsRoot), nil
-	}), nil
+	takeout := newPageTakeout(network.ctx, defaultPageTakeoutSettings(), disk, network.networkId.String()+sidecar.StorageTakeoutRoomSuffix)
+	go takeout.sweep()
+	return takeout, nil
 }
 
-func newPageTakeout(ctx context.Context, settings *pageTakeoutSettings, openStaging func() (*opfsRoot, error)) *pageTakeout {
+func newPageTakeout(ctx context.Context, settings *pageTakeoutSettings, disk *opfsFs, prefix string) *pageTakeout {
 	takeoutCtx, cancel := context.WithCancel(ctx)
 	return &pageTakeout{
-		ctx: takeoutCtx, cancel: cancel, settings: settings, id: "page-" + sidecar.NewId().String(), openStaging: openStaging,
+		ctx: takeoutCtx, cancel: cancel, settings: settings, id: sidecar.NewId().String(), disk: disk, prefix: prefix,
 		callbacks: sidecar.NewCallbackList[func()](),
+	}
+}
+
+// Removes the rooms of Workers that ended. One that lives has its lock file open, which the browser gives nobody else.
+func (self *pageTakeout) sweep() {
+	names, err := self.disk.StorageRoots()
+	if err != nil {
+		return
+	}
+	for _, name := range names {
+		if !strings.HasPrefix(name, self.prefix) || name == self.prefix+self.id {
+			continue
+		}
+		func() {
+			root, err := self.disk.OpenStorageRoot(name)
+			if err != nil {
+				return
+			}
+			held, err := root.(*opfsRoot).Lock(pageTakeoutLockName)
+			if err != nil {
+				return
+			}
+			held.Close()
+			self.disk.RemoveStorageRoot(name)
+		}()
+	}
+}
+
+// This Worker's room, made for its first copy.
+func (self *pageTakeout) openRoom() (*opfsRoot, error) {
+	self.roomLock.Lock()
+	defer self.roomLock.Unlock()
+	if err := self.ctx.Err(); err != nil {
+		return nil, err
+	}
+	if self.room != nil {
+		return self.room, nil
+	}
+	root, err := self.disk.OpenStorageRoot(self.prefix + self.id)
+	if err != nil {
+		return nil, err
+	}
+	room := root.(*opfsRoot)
+	held, err := room.Lock(pageTakeoutLockName)
+	if err != nil {
+		return nil, err
+	}
+	self.room, self.held = room, held
+	return room, nil
+}
+
+// Removes this Worker's room with all that is in it. The next copy makes another.
+func (self *pageTakeout) closeRoom() {
+	self.roomLock.Lock()
+	defer self.roomLock.Unlock()
+	if self.room != nil {
+		self.held.Close()
+		self.disk.RemoveStorageRoot(self.prefix + self.id)
+		self.room, self.held = nil, nil
 	}
 }
 
@@ -144,12 +210,14 @@ func (self *pageTakeout) Folder(anew bool) (sidecar.StorageFolder, error) {
 	if last != nil {
 		last.cancel()
 	}
-	staging, err := self.openStaging()
+	staging, err := self.openRoom()
 	if err != nil {
 		return nil, err
 	}
 	// what waited is made again, also by a copy that goes on
-	if err := clearPageStorageExportParts(staging); err != nil {
+	if err := clearPageStorageExportParts(staging, pageTakeoutLockName); err != nil {
+		// as in a browser that cleared it: the person's next press has a new one
+		self.closeRoom()
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(self.ctx)
@@ -240,15 +308,15 @@ func (self *pageTakeout) SignedOut() {
 	self.Close()
 }
 
-// Ends the wait and takes no other copy.
+// Ends the wait, takes no other copy and leaves nothing here.
 func (self *pageTakeout) Close() {
 	self.cancel()
 	if folder := self.current(); folder != nil {
-		// the core's writer goes before what it left
+		// the file that waited goes first
 		folder.handing <- struct{}{}
 		defer func() { <-folder.handing }()
-		clearPageStorageExportParts(folder.staging)
 	}
+	self.closeRoom()
 }
 
 // A file that waits for the page.

@@ -517,6 +517,10 @@ func (self *sidecarTakeoutState) show(snapshot *SidecarTakeoutSnapshot) {
 			if !self.host.noLogins {
 				// a page's copy is at no place that it could name
 				snapshot.Place = copy.PlaceId
+				if snapshot.Place == "" && self.host.partByteCount == 0 {
+					// a computer's daemon gives the path alone
+					snapshot.Place = copy.PlaceName
+				}
 			}
 		}
 	}

@@ -162,7 +162,7 @@ func openTestTakeout(t *testing.T, ownerCtx context.Context) *testTakeoutScreen 
 		},
 		acting: func(source *testTakeoutSource) {
 			source.stands.State = sidecar.TakeoutRunning
-			source.stands.Copy = &sidecar.TakeoutCopy{PlaceId: "/disk", PlaceName: "/disk", PartKind: sidecar.TakeoutPartFiles, DoneByteCount: 30, TotalByteCount: 90}
+			source.stands.Copy = &sidecar.TakeoutCopy{PlaceName: "/disk", PartKind: sidecar.TakeoutPartFiles, DoneByteCount: 30, TotalByteCount: 90}
 		},
 	}}
 	self.SidecarTakeoutViewController = newSidecarTakeoutViewController(ownerCtx, self.source, &testSessionsMember{}, defaultSidecarTakeoutSettings())

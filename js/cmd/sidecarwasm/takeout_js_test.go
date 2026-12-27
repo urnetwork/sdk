@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,32 +23,30 @@ import (
 
 type testPageTakeout struct {
 	*pageTakeout
-	t        *testing.T
-	changes  chan struct{}
-	instance string
+	t       *testing.T
+	changes chan struct{}
 }
 
-func newTestPageTakeout(t *testing.T) *testPageTakeout {
+// A Worker's, on a disk that others may share.
+func newTestPageTakeout(t *testing.T, disk *opfsFs) *testPageTakeout {
 	t.Helper()
-	testFakeOpfs(t)
-	disk := testOpfsFs(t)
 	self := &testPageTakeout{t: t, changes: make(chan struct{}, 100)}
-	self.pageTakeout = newPageTakeout(t.Context(), &pageTakeoutSettings{PartByteCount: 1000}, func() (*opfsRoot, error) {
-		root, err := disk.OpenStorageRoot("network" + pageTakeoutSuffix)
-		if err != nil {
-			return nil, err
-		}
-		self.instance = root.(*opfsRoot).Disk.Instance
-		return root.(*opfsRoot), nil
-	})
+	self.pageTakeout = newPageTakeout(t.Context(), &pageTakeoutSettings{PartByteCount: 1000}, disk, "network"+sidecar.StorageTakeoutRoomSuffix)
 	t.Cleanup(self.Close)
 	t.Cleanup(self.AddCallback(func() { self.changes <- struct{}{} }))
 	return self
 }
 
-// The files that are in the room.
+// The files that are in the room, but its lock.
 func (self *testPageTakeout) left() string {
-	return testFakeOpfs(self.t).Call("files", "store/"+self.instance+"/network"+pageTakeoutSuffix).Call("join", ",").String()
+	files := testFakeOpfs(self.t).Call("files", "store/"+self.disk.Instance+"/"+self.prefix+self.id)
+	left := []string{}
+	for i := range files.Length() {
+		if name := files.Index(i).String(); name != pageTakeoutLockName {
+			left = append(left, name)
+		}
+	}
+	return strings.Join(left, ",")
 }
 
 // The next file that waits, or a failure after a while.
@@ -86,7 +86,8 @@ func (self *testPageTakeout) taken(key string) []byte {
 }
 
 func TestPageTakeoutHandsOneFileAtATime(t *testing.T) {
-	takeout := newTestPageTakeout(t)
+	testFakeOpfs(t)
+	takeout := newTestPageTakeout(t, testOpfsFs(t))
 	folder, err := takeout.Folder(true)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +165,8 @@ func fileNameLike(key string) bool {
 
 // A cancel ends the wait, and what waited goes. The copy goes on here with what the page has, a new one without.
 func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
-	takeout := newTestPageTakeout(t)
+	testFakeOpfs(t)
+	takeout := newTestPageTakeout(t, testOpfsFs(t))
 	folder, err := takeout.Folder(true)
 	if err != nil {
 		t.Fatal(err)
@@ -222,8 +224,8 @@ func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
 	if err := <-last; err == nil {
 		t.Error("it was saved after the sign-out")
 	}
-	if left := takeout.left(); left != "" {
-		t.Errorf("left %q", left)
+	if names, err := takeout.disk.StorageRoots(); err != nil || len(names) != 0 {
+		t.Errorf("left %q, %v", names, err)
 	}
 	if _, err := takeout.Folder(true); err == nil {
 		t.Error("another copy began after the sign-out")
@@ -232,7 +234,8 @@ func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
 
 // The page takes a waiting file by file_take, as it takes every other, and only while its member is admitted.
 func TestPageTakeoutFilesAreTaken(t *testing.T) {
-	takeout := newTestPageTakeout(t)
+	testFakeOpfs(t)
+	takeout := newTestPageTakeout(t, testOpfsFs(t))
 	controllers := newTestPageControllers(t)
 	controllers.takeout = func() *pageTakeout { return takeout.pageTakeout }
 	folder, err := takeout.Folder(true)
@@ -260,5 +263,65 @@ func TestPageTakeoutFilesAreTaken(t *testing.T) {
 	raw, file = controllers.takeFile(request)
 	if reply := testPageFileReply(t, raw); reply.Code != "not_found" || !file.IsNull() {
 		t.Fatalf("saved: %s", raw)
+	}
+}
+
+// Two tabs have a room each. What one left that is gone goes as soon as another Worker starts, with no copy asked for, and
+// the room of one that lives stays, as do the stores beside them.
+func TestPageTakeoutRoomsAreEachWorkersOwn(t *testing.T) {
+	testFakeOpfs(t)
+	disk := testOpfsFs(t)
+	settings := defaultOpfsSettings()
+	settings.HeldTimeout = 0
+	otherDisk := newOpfsFs(disk.Instance, settings)
+	if _, err := disk.OpenStorageRoot("network"); err != nil {
+		t.Fatal(err)
+	}
+	// a tab that was closed with a file waiting: nobody has its lock
+	gone, err := disk.OpenStorageRoot("network" + sidecar.StorageTakeoutRoomSuffix + "gone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := gone.CreateFile("file-1")
+	if err == nil {
+		_, err = plain.WriteAt([]byte("plain"), 0)
+		err = errors.Join(err, plain.Close())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := newTestPageTakeout(t, disk)
+	first.sweep()
+	folder, err := first.Folder(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names, err := disk.StorageRoots(); err != nil || len(names) != 2 || !slices.Contains(names, "network") || !slices.Contains(names, first.prefix+first.id) {
+		t.Fatalf("there are %q, %v", names, err)
+	}
+	written := make(chan error, 1)
+	go func() { written <- testPageStorageExportWrite(folder, "one.zip", []byte("content")) }()
+	key := first.next().Key
+
+	second := newTestPageTakeout(t, otherDisk)
+	second.sweep()
+	if _, err := second.Folder(true); err != nil {
+		t.Fatal(err)
+	}
+	if data := second.taken(key); data != nil || second.Waiting() != nil {
+		t.Error("another tab has the file")
+	}
+	if data := first.taken(key); string(data) != "content" {
+		t.Errorf("the file has %q", data)
+	}
+	first.Saved(key)
+	if err := <-written; err != nil {
+		t.Fatal(err)
+	}
+	second.Close()
+	first.Close()
+	if names, err := disk.StorageRoots(); err != nil || !slices.Equal(names, []string{"network"}) {
+		t.Errorf("left %q, %v", names, err)
 	}
 }

@@ -46,7 +46,11 @@ const (
 	SidecarTakeoutLeftLoginsHere = "logins_here"
 	// the Team's things, which its Owner's copy has
 	SidecarTakeoutLeftTeam = "team"
-	// what couldn't be read, once a copy is done
+	// what others in the Team keep to themselves, and this member could open
+	SidecarTakeoutLeftMembers = "members"
+	// branches that single devices keep to themselves
+	SidecarTakeoutLeftDrafts = "drafts"
+	// what couldn't be read
 	SidecarTakeoutLeftUnread = "unread"
 )
 
