@@ -122,6 +122,7 @@ type SidecarCalendarOfferSnapshot struct {
 
 type sidecarCalendarOfferState struct {
 	read sidecarRead
+	zone sidecarZone
 	// by the event's id, a core's answer each. Replaced whole, never changed
 	idAnswers map[string]string
 	idErrors  map[string]string
@@ -143,7 +144,6 @@ type SidecarCalendarOfferViewController struct {
 	*sidecarView[sidecarCalendarOfferState]
 	source sidecarCalendarOfferSource
 	offers []*sidecar.CalendarOffer
-	zone   *time.Location
 	now    func() time.Time
 
 	// the goroutine's own
@@ -187,18 +187,17 @@ func sidecarCalendarOffersOfText(text string) []*sidecar.CalendarOffer {
 // Opens the card of a thread's row, by its CalendarNotAdded.Offer. The app keeps it while
 // the row is on the screen.
 func (self *Sidecar) OpenCalendarOfferViewController(api *Api, offer string) *SidecarCalendarOfferViewController {
-	return newSidecarCalendarOfferViewController(self.ctx, newSidecarCalendarOfferSource(self, api), offer, time.Local, time.Now, defaultSidecarViewSettings())
+	return newSidecarCalendarOfferViewController(self.ctx, newSidecarCalendarOfferSource(self, api), offer, time.Now, defaultSidecarViewSettings())
 }
 
 func newSidecarCalendarOfferViewController(
 	ownerCtx context.Context,
 	source sidecarCalendarOfferSource,
 	offer string,
-	zone *time.Location,
 	now func() time.Time,
 	settings *sidecarViewSettings,
 ) *SidecarCalendarOfferViewController {
-	self := &SidecarCalendarOfferViewController{source: source, offers: sidecarCalendarOffersOfText(offer), zone: zone, now: now}
+	self := &SidecarCalendarOfferViewController{source: source, offers: sidecarCalendarOffersOfText(offer), now: now}
 	self.sidecarView = newSidecarView(ownerCtx, settings, sidecarCalendarOfferState{}, sidecarViewHooks[sidecarCalendarOfferState]{
 		member: source,
 		left: func(state *sidecarCalendarOfferState) {
@@ -280,8 +279,8 @@ func (self *SidecarCalendarOfferViewController) eventOf(state *sidecarCalendarOf
 		FitsSheet: true, CanAdd: state.canAdd(offer.Uid), CanDecline: state.canDecline(offer.Uid), CanUndo: state.canUndo(offer.Uid), ErrorId: state.idErrors[offer.Uid],
 	}
 	if !event.AllDay {
-		start, end = start.In(self.zone), end.In(self.zone)
 		event.StartMillis, event.EndMillis = start.UnixMilli(), end.UnixMilli()
+		start, end = state.zone.at(event.StartMillis), state.zone.at(event.EndMillis)
 	}
 	event.Day, event.LastDay = start.Format(sidecarCalendarDayLayout), start.Format(sidecarCalendarDayLayout)
 	if start.Before(end) {
@@ -304,6 +303,22 @@ func (self *SidecarCalendarOfferViewController) eventOf(state *sidecarCalendarOf
 		event.Repeats, event.FitsSheet = true, false
 	}
 	return event
+}
+
+// The person's time zone, by its IANA name and its offset from UTC now, which
+// counts where the name is not known. Set it before Start, and as it changes: Day and
+// LastDay are in UTC until then.
+func (self *SidecarCalendarOfferViewController) SetTimeZone(name string, offsetSeconds int) {
+	zone := sidecarZoneOf(name, offsetSeconds)
+	self.do(func() {
+		before := self.current().zone
+		if before.name == zone.name && before.offsetSeconds == zone.offsetSeconds {
+			return
+		}
+		sidecarViewSet(self.sidecarView, func(state *sidecarCalendarOfferState) {
+			state.zone = zone
+		})
+	})
 }
 
 // Reads the answers again: the person's pull or Retry.

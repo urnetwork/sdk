@@ -1050,7 +1050,7 @@
     }
   },
   "calendarOffer": {
-    "unversioned": ["add", "decline", "fileClosed", "fileNotOpened", "fileOpened", "fileSaved", "refresh", "undo"]
+    "unversioned": ["add", "decline", "fileClosed", "fileNotOpened", "fileOpened", "fileSaved", "refresh", "setTimeZone", "undo"]
   },
   "goAppLog": {
     "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]

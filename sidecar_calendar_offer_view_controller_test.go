@@ -106,7 +106,8 @@ func openTestCalendarOffer(t *testing.T, ownerCtx context.Context, source *testC
 	if offer == "" {
 		t.Fatal("the call offers no event")
 	}
-	vc := newSidecarCalendarOfferViewController(ownerCtx, source, offer, time.FixedZone("test", 9*60*60), func() time.Time { return time.Unix(1798000000, 0) }, defaultSidecarViewSettings())
+	vc := newSidecarCalendarOfferViewController(ownerCtx, source, offer, func() time.Time { return time.Unix(1798000000, 0) }, defaultSidecarViewSettings())
+	vc.SetTimeZone("", 9*60*60)
 	vc.Start()
 	return vc
 }
@@ -135,6 +136,14 @@ func TestCalendarOfferAddsAnEvent(t *testing.T) {
 		connect.AssertEqual(t, "2027-01-01", second.LastDay)
 		connect.AssertEqual(t, int64(0), second.StartMillis)
 		connect.AssertEqual(t, false, second.Repeats)
+		// the person travels: an event's day moves with the clock, a whole day stays
+		vc.SetTimeZone("Europe/Berlin", 60*60)
+		sidecarViewSettle()
+		connect.AssertEqual(t, "2026-12-29", vc.GetSnapshot().Events.Get(0).Day)
+		connect.AssertEqual(t, "2026-12-30", vc.GetSnapshot().Events.Get(0).LastDay)
+		connect.AssertEqual(t, "2026-12-30", vc.GetSnapshot().Events.Get(1).Day)
+		vc.SetTimeZone("", 9*60*60)
+		sidecarViewSettle()
 
 		vc.Add(first.Id)
 		sidecarViewSettle()
