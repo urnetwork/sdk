@@ -609,6 +609,16 @@ func (self *sidecarTeamRulesChangeState) drawAddresses(book *sidecarTeamAccessBo
 	return shown
 }
 
+func (self *sidecarTeamAccessBook) warnings(warnings []*sidecarTeamRulesPlanWarning) *SidecarTeamRulesWarningList {
+	list := &SidecarTeamRulesWarningList{}
+	for _, warning := range warnings {
+		drawn := &SidecarTeamRulesWarning{WarningId: warning.id, Hard: warning.hard, Parts: self.parts(warning.texts)}
+		drawn.Subjects, drawn.SubjectCount = self.subjects(warning.memberIds, warning.deviceIds)
+		list.Add(drawn)
+	}
+	return list
+}
+
 // A change as it is drawn. book is nil where the policy isn't read.
 func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *SidecarTeamRulesChange {
 	shown := &SidecarTeamRulesChange{
@@ -648,11 +658,7 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 		}
 	}
 	shown.MoreEffectCount = int64(max(0, plan.effectCount-len(plan.effects)))
-	for _, warning := range plan.warnings {
-		drawn := &SidecarTeamRulesWarning{WarningId: warning.id, Hard: warning.hard, Parts: book.parts(warning.texts)}
-		drawn.Subjects, drawn.SubjectCount = book.subjects(warning.memberIds, warning.deviceIds)
-		shown.Warnings.Add(drawn)
-	}
+	shown.Warnings = book.warnings(plan.warnings)
 	for _, person := range plan.people {
 		shown.People.Add(person)
 	}

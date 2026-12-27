@@ -199,6 +199,13 @@ type SidecarCloudMachine struct {
 	// that device had taken it off the list, as after a delete
 	ByDeviceRemoved bool   `json:"by_device_removed"`
 	ConsoleUrl      string `json:"console_url"`
+
+	// what it consists of in the person's cloud, those that cost money first; empty
+	// for one that nothing was begun for
+	Parts *SidecarCloudPartList `json:"parts"`
+	// it is the network's sealed indexer: its delete ends that too, so that another
+	// one can be set up, and the question says so
+	EndsIndexer bool `json:"ends_indexer"`
 }
 
 // One cloud as the wizard lists it.

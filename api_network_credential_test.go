@@ -499,28 +499,6 @@ func apiCredentialCases() []apiCredentialCase {
 				api.SubscriptionDetails(SubscriptionDetailsCallback(cb))
 			})
 		}},
-		{
-			name:  "EarlyAccessRequest",
-			route: "POST /early-access/request",
-			path:  "/early-access/request",
-			sends: sendsNetwork,
-			call: func(ctx context.Context, api *Api) error {
-				return awaitApiCall(func(cb connect.ApiCallback[*EarlyAccessResult]) {
-					api.EarlyAccessRequest(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, cb)
-				})
-			},
-		},
-		{
-			name:  "EarlyAccessLeave",
-			route: "POST /early-access/leave",
-			path:  "/early-access/leave",
-			sends: sendsNetwork,
-			call: func(ctx context.Context, api *Api) error {
-				return awaitApiCall(func(cb connect.ApiCallback[*EarlyAccessResult]) {
-					api.EarlyAccessLeave(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, cb)
-				})
-			},
-		},
 		{"SubscriptionBalance", "GET /subscription/balance", "/subscription/balance", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionBalanceResult]) { api.SubscriptionBalance(cb) })
 		}},
@@ -1101,6 +1079,14 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamIdpSecret(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamIdpKey", "POST /network/idp-key", "/network/idp-key", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpKey(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpKeyUse", "POST /network/idp-key-use", "/network/idp-key-use", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpKeyUse(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamIdpRemove", "POST /network/idp-remove", "/network/idp-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamIdpRemove(ctx, []byte("{}"))
 			return err
@@ -1168,6 +1154,10 @@ func apiCredentialCases() []apiCredentialCase {
 		// the network's devices for the team's state, GET /network/clients of the App admin class
 		{"teamClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamClients(ctx)
+			return err
+		}},
+		{"teamConnectedClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamConnectedClients(ctx, "")
 			return err
 		}},
 	}, apiCredentialNoExtensionCases()...)
@@ -1350,6 +1340,14 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"GET /abuse/cases",
 		"POST /abuse/appeal",
 		"POST /team-launch/notice",
+		"GET /network/name",
+		"POST /network/name/x-start",
+		"POST /network/name/x-finish",
+		"POST /network/name/claim",
+		"POST /network/name/claim-cancel",
+		"POST /network/name/hand-over",
+		"POST /network/name/object",
+		"POST /network/name/show-handle",
 	}
 	deviceRoutes := []string{
 		"GET /compute/tiers",

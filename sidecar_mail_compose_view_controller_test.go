@@ -269,9 +269,10 @@ func TestMailComposeAnswer(t *testing.T) {
 	})
 }
 
-// From a category's address an answer cannot be sent yet, and one from another
-// would say who the person is. A message sent on goes out from where it landed,
-// but never from there.
+// An answer to a category's mail goes out from that category's address as it is
+// now, and from no other, which would say who the person is; none is written for a
+// category that was paused or deleted for good. A message sent on goes out from
+// where it landed, but never from there.
 func TestMailComposeOfACategorysMail(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		const receipts = "receipts@net.example"
@@ -281,14 +282,46 @@ func TestMailComposeOfACategorysMail(t *testing.T) {
 			mail.address, mail.burnerLabel = "shop@otter-52.net.example", "otter-52"
 		})
 		post.change(0, func(mail *sidecarDeskMail) { mail.address = receipts })
-		answer := newTestMailCompose(t, ctx, post)
-		now := answer.act(answer.Start, func() { answer.Reply(testMailId(2)) }, func() { answer.SetQuoteLine("l") }, answer.typeIn(sidecarMailFieldSubject, "s"), answer.Send)
-		if now.State != SidecarMailComposeStateFromCategory || now.Quote != nil || post.sending() != 0 {
-			t.Errorf("an answer is %+v", now)
+		post.messageOf = func(mail *sidecarDeskMail) *sidecarDeskMessage {
+			return &sidecarDeskMessage{mail: mail, text: "Sale", replyFrom: mail.address}
 		}
-		answer.act(answer.Close)
-		if len(answer.outbox.current().sends) != 0 {
-			t.Error("it was kept")
+		category := &sidecarDeskCategory{label: "otter-52", state: sidecarDeskCategoryPaused, currentAddress: "shop@otter-52.net.example"}
+		post.book.categories = []*sidecarDeskCategory{category}
+		for state, want := range map[string]string{sidecarDeskCategoryPaused: SidecarMailComposeStateCategoryPaused, sidecarDeskCategoryBurned: SidecarMailComposeStateCategoryEnded} {
+			category.state = state
+			blocked := newTestMailCompose(t, ctx, post)
+			now := blocked.act(blocked.Start, func() { blocked.Reply(testMailId(2)) }, func() { blocked.SetQuoteLine("l") }, blocked.typeIn(sidecarMailFieldSubject, "s"), blocked.Send)
+			if now.State != want || now.Quote != nil || post.sending() != 0 {
+				t.Errorf("an answer of a %s one is %+v", state, now)
+			}
+			blocked.act(blocked.Close)
+			if len(blocked.outbox.current().sends) != 0 {
+				t.Error("it was kept")
+			}
+		}
+		category.state = sidecarDeskCategoryLive
+		answer := newTestMailCompose(t, ctx, post)
+		now := answer.act(answer.Start, func() { answer.Reply(testMailId(2)) }, func() { answer.SetQuoteLine("l") })
+		if now.State != SidecarMailComposeStateForm || !now.FromCategory || now.From != "shop@otter-52.net.example" || strings.Join(now.Froms.getAll(), " ") != now.From {
+			t.Fatalf("an answer is %+v", now)
+		}
+		now = answer.act(func() { answer.SetFrom(receipts) }, answer.typeIn(sidecarMailFieldTo, "someone@plain.example"))
+		if now.From != "shop@otter-52.net.example" {
+			t.Errorf("it goes out from %s", now.From)
+		}
+		// the category got another address, which it writes from since
+		renamed := *post.book
+		renamed.categories = []*sidecarDeskCategory{{
+			label: "heron-11", state: sidecarDeskCategoryLive, currentAddress: "shop@heron-11.net.example",
+			history: []*sidecarDeskCategoryAddress{{label: "otter-52", address: "shop@otter-52.net.example"}, {label: "heron-11", address: "shop@heron-11.net.example", current: true}},
+		}}
+		post.do(func() { post.book = &renamed })
+		if now = answer.act(func() { post.tell(true) }); now.From != "shop@heron-11.net.example" || !now.FromCategory {
+			t.Errorf("after it changed its address it goes out from %s", now.From)
+		}
+		answer.act(answer.Send)
+		if sent := post.answer(t, nil).draft; !sent.category || sent.from != "shop@heron-11.net.example" {
+			t.Errorf("what is sent is %+v", sent)
 		}
 		for id, from := range map[int]string{2: "", 3: receipts} {
 			forward := newTestMailCompose(t, ctx, post)
@@ -319,15 +352,15 @@ func TestMailComposeOfAMessageThatIsNotHere(t *testing.T) {
 		if now = waits.act(func() { post.tell(true) }); now.Quote == nil {
 			t.Errorf("after it is there it is %+v", now)
 		}
-		// with its files, which do not go along
+		// with its files, which nothing here can copy: it says so, and does not go without a word
 		post.do(func() {
 			post.messageOf = func(mail *sidecarDeskMail) *sidecarDeskMessage {
 				return &sidecarDeskMessage{mail: mail, files: []*SidecarMailFile{{Name: "a.pdf"}}}
 			}
 		})
 		files := newTestMailCompose(t, ctx, post)
-		if now = files.act(files.Start, func() { files.Forward(testMailId(2)) }, func() { files.SetQuoteLine("Forwarded") }); !now.LeavesFiles {
-			t.Error("it does not say that the files stay")
+		if now = files.act(files.Start, func() { files.Forward(testMailId(2)) }, func() { files.SetQuoteLine("Forwarded") }, files.typeIn(sidecarMailFieldTo, "someone@plain.example")); testMailAttached(now) != "a.pdf missing" || now.CanSend {
+			t.Errorf("its files are %q, can send %t", testMailAttached(now), now.CanSend)
 		}
 	})
 }

@@ -439,9 +439,9 @@ func TestNotAfterCapped(t *testing.T) {
 	}
 }
 
-// A share link's delegation is refused on app hosts, where the forwarding signer holds no share signer yet
-// (BRIDGE-M6-04), so a share link, expired cert or not, opens no contract; so is a delegation of another network,
-// another subject or a target the state in force links to nowhere.
+// A share link's delegation is refused where the share has no usable signer (BRIDGE-M6-04), whatever cert the request
+// brings, so the link opens no contract; so is a delegation of another network, another subject or a target the state in
+// force links to nowhere.
 func TestExpiredShareCertRefused(t *testing.T) {
 	networkId, subject, target := connect.NewId(), connect.NewId(), connect.NewId()
 	now := time.UnixMilli(1800000000000)
@@ -529,7 +529,7 @@ func TestNewShareSignerResignsLiveLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	shareId := connect.NewId()
-	if err := role.resignShares([]connect.Id{shareId}); err != nil {
+	if err := role.sink.ResignShares([]sidecar.Id{sidecar.Id(shareId)}); err != nil {
 		t.Fatal(err)
 	}
 	bridgesLock.Lock()

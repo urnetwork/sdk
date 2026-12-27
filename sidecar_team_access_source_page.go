@@ -156,7 +156,7 @@ func (self *sidecarTeamAccessPageSource) facts() (*sidecarTeamFacts, time.Time) 
 	if row := state.Member(memberId); row != nil {
 		facts.standing.role, facts.standing.roleSigned = sidecarMailRoleWord(row.GetRole()), true
 	}
-	facts.owedMemberIds = self.owedMemberIds(core)
+	facts.owedMemberIds = self.owedMemberIds(core, state)
 	_, stamp := self.owner.teamNames.all()
 	facts.peopleStamp = 1 + state.Pin().GetVersion() + stamp
 	return facts, time.Now()

@@ -128,6 +128,8 @@ type SidecarWaitingSnapshot struct {
 	CodeWordPosition int `json:"code_word_position"`
 	// the phone has no network: it goes on by itself
 	Offline bool `json:"offline"`
+	// the key it was given lets no devices in any more, so somebody has to
+	KeyRefused bool `json:"key_refused"`
 	// 60 digits in three lines, the same as the other device shows; "" while there is none to compare
 	SafetyNumber string `json:"safety_number"`
 	// what a person types on a computer with ur to let this device in, "" while there is no number

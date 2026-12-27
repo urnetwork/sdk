@@ -18,9 +18,9 @@ package sdk
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -76,12 +76,9 @@ func (self *Api) OpenSidecarTeamBillingViewController() *SidecarTeamBillingViewC
 	return newSidecarTeamBillingViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
 }
 
-// How old the Team's list may be that the page's Worker holds to the log.
-const sidecarTeamListedMembersAge = 10 * time.Second
-
-// Whom the server lists in the Team, as ids parted by spaces, for the page's Worker to tell whose removal nobody signed
-// yet: the page passes it on (SidecarTeamPeopleViewController.SayListed). "" for a Team of more than one page, as in the
-// apps, and while the list is not known. One that was read a while ago is read again, and is given once it was.
+// Whom the server lists in the Team, for the page's Worker to tell whose removal nobody signed yet: when the read of the list
+// began, in Unix milliseconds, and the ids, parted by spaces. The page passes it on (SidecarTeamPeopleViewController.SayListed).
+// "" for a Team of more than one page, as in the apps, and while the list is not known.
 func (self *SidecarTeamViewController) ListedMembers() string {
 	source, ok := self.source.(*sidecarTeamCoreSource)
 	if !ok {
@@ -93,15 +90,11 @@ func (self *SidecarTeamViewController) ListedMembers() string {
 	}) {
 		return ""
 	}
-	if age := time.Since(time.UnixMilli(state.ReadMillis)); age < 0 || sidecarTeamListedMembersAge < age {
-		source.refresh()
-		return ""
-	}
-	memberIds := []string{}
+	listed := []string{strconv.FormatInt(state.ReadMillis, 10)}
 	for _, member := range state.Members {
-		memberIds = append(memberIds, member.MemberId.String())
+		listed = append(listed, member.MemberId.String())
 	}
-	return strings.Join(memberIds, " ")
+	return strings.Join(listed, " ")
 }
 
 func errSidecarTeamNotBuilt() error {
@@ -381,6 +374,11 @@ func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeam
 	return nil, errSidecarTeamNotBuilt()
 }
 
+// See sidecarTeamAddSource: only a device of the network signs what lets others in.
+func (self *sidecarTeamCoreSource) letsInReason(ctx context.Context) string {
+	return SidecarTeamNotHere
+}
+
 // See sidecar_team_access_source.go: a key made here is for the person's own
 // devices.
 func (self *sidecarTeamCoreSource) keyTagIds(ctx context.Context, chosen *sidecarTeamKeyRole) ([]string, error) {
@@ -433,7 +431,7 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 }
 
 // See sidecarTeamWaitingSource.
-func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamCoreSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	return errSidecarTeamNotBuilt()
 }
 

@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -78,6 +79,15 @@ func defaultApiListPageSettings() *apiListPageSettings {
 type networkClientsPage struct {
 	Clients    *NetworkClientInfoList `json:"clients"`
 	NextCursor string                 `json:"next_cursor,omitempty"`
+}
+
+// Whether a network has too many devices for the platform to show them to each
+// other live, as the api last read it (readNetworkPeersOff), so a page that
+// opens again asks nothing.
+type networkPeersOffRead struct {
+	networkId connect.Id
+	readTime  time.Time
+	off       bool
 }
 
 // A page of GET /account/points.
