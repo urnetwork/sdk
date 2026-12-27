@@ -74,7 +74,7 @@ type SidecarTeamDomainsViewListener interface {
 type SidecarTeamDomainRecord struct {
 	// a SidecarTeamRecord* value
 	UseId string `json:"use_id"`
-	// TXT or CNAME
+	// TXT, CNAME or NS
 	Type  string `json:"type"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
@@ -97,6 +97,13 @@ type SidecarTeamDomainRow struct {
 	Records *SidecarTeamDomainRecordList `json:"records"`
 	// the records could not be read now, though the domain is listed
 	RecordsUnread bool `json:"records_unread"`
+	// how the names that sign the Team's mail are set: SidecarTeamMailNames or
+	// SidecarTeamMailZone, "" where the domain has no such choice. Records has the ones
+	// of the way chosen, and SetMailWay changes only what is shown here
+	MailWayId  string      `json:"mail_way_id"`
+	MailWayIds *StringList `json:"mail_way_ids"`
+	// the zone is ours at the domain's own name servers, as last looked
+	ZoneSet bool `json:"zone_set"`
 }
 
 type SidecarTeamDomainRowList struct {
@@ -159,6 +166,11 @@ type sidecarTeamDomainFact struct {
 	checkMillis  int64
 	failMillis   int64
 	records      []SidecarTeamDomainRecord
+	// the records of each way to set the names that sign mail (sidecar_team_mail_zone.go).
+	// mailZone is empty where the domain has no such choice
+	mailNames   []SidecarTeamDomainRecord
+	mailZone    []SidecarTeamDomainRecord
+	mailZoneSet bool
 	// the zone, which has the CNAMEs, was not read
 	recordsUnread bool
 }
@@ -204,6 +216,9 @@ type sidecarTeamDomainsState struct {
 	form    *sidecarTeamDomainForm
 	check   *sidecarTeamDomainAct
 	removal *sidecarTeamDomainAct
+	// the way each domain's mail records are shown by, where the person chose one.
+	// Replaced and never changed
+	mailWays map[string]string
 }
 
 // The controller. Safe for concurrent use.
@@ -488,7 +503,7 @@ func (self *SidecarTeamDomainsViewController) GetSnapshotSince(version int64) *S
 		snapshot.Whole, snapshot.HasMore = facts.whole, facts.more
 		snapshot.Full = self.settings.DomainCount <= int64(len(facts.domains))
 		for i := range facts.domains {
-			snapshot.Domains.Add(self.rowOf(&facts.domains[i]))
+			snapshot.Domains.Add(self.rowOf(&facts.domains[i], state.mailWays[facts.domains[i].domain]))
 		}
 	}
 	if form := state.form; form != nil {
@@ -526,7 +541,7 @@ func (self *sidecarTeamDomainsState) domainsRead() *SidecarReadState {
 	return self.facts.partRead(&self.read, act, part, domains.known, len(domains.domains) == 0)
 }
 
-func (self *SidecarTeamDomainsViewController) rowOf(fact *sidecarTeamDomainFact) *SidecarTeamDomainRow {
+func (self *SidecarTeamDomainsViewController) rowOf(fact *sidecarTeamDomainFact, mailWay string) *SidecarTeamDomainRow {
 	row := &SidecarTeamDomainRow{
 		Domain: fact.domain, VerifyMillis: fact.verifyMillis, CheckMillis: fact.checkMillis,
 		Records: &SidecarTeamDomainRecordList{}, RecordsUnread: fact.recordsUnread,
@@ -548,6 +563,7 @@ func (self *SidecarTeamDomainsViewController) rowOf(fact *sidecarTeamDomainFact)
 		record := fact.records[i]
 		row.Records.Add(&record)
 	}
+	fact.showMailWay(row, mailWay)
 	return row
 }
 

@@ -13,3 +13,12 @@ func sidecarIdOfValue(id sidecar.Id) *Id {
 	}
 	return newId([16]byte(id))
 }
+
+// The core's id of id, nil for nil.
+func sidecarCoreIdOf(id *Id) *sidecar.Id {
+	if id == nil {
+		return nil
+	}
+	coreId := sidecar.Id(id.id)
+	return &coreId
+}

@@ -382,6 +382,12 @@ func TestSidecarHarnessClosesOwnedPollBeforeWorkOverflowRetiresFeed(t *testing.T
 			return nil
 		}
 	}
+	// the agent was opened on a session of its own, which ended with the answer
+	select {
+	case <-awaitDial().closed:
+	default:
+		t.Fatal("the agent's opening kept its session")
+	}
 	current := func() *sidecarHarnessListening {
 		view.stateLock.Lock()
 		defer view.stateLock.Unlock()

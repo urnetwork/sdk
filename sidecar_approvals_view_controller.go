@@ -54,6 +54,12 @@ const (
 	SidecarApprovalsOutcomeLosesFiles = "loses_files"
 	// the run that asked had already ended, so an approval would do nothing: nothing was done
 	SidecarApprovalsOutcomeEnded = "ended"
+	// the person answered it on this device, and the answer goes out by itself once the network takes it: until then the
+	// request stays in the list and takes no other answer
+	SidecarApprovalsOutcomeUnsent = "unsent"
+	// nothing was signed: a file of the message was not shown whole yet. The app shows each of the detail's Files that is
+	// not InText (SidecarApprovals.ReadFile) and asks again
+	SidecarApprovalsOutcomeFiles = "files"
 	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
 	// no answer came: it may have been decided, and the list says
@@ -212,6 +218,8 @@ type SidecarApprovalRow struct {
 	Refused bool `json:"refused"`
 	// a request that nobody waits for any more; see SidecarApprovalDetail
 	Retired bool `json:"retired"`
+	// answered here, and the answer has not gone out; see SidecarApprovalDetail
+	AnswerUnsent bool `json:"answer_unsent"`
 	// this device decides it
 	CanDecide bool `json:"can_decide"`
 	// why another of the person's devices decides it; see SidecarApprovalDetail
@@ -298,6 +306,9 @@ type SidecarApprovalDetail struct {
 	// a request that the device which asked no longer waits for, as after its run ended: said over the decisions. An
 	// approval of it does nothing, and comes back as SidecarApprovalsOutcomeEnded; a denial takes it off the list
 	Retired bool `json:"retired"`
+	// the person answered it on this device, and the answer has not gone out yet: it offers nothing, and leaves the list
+	// once the answer went. OutcomeId is SidecarApprovalsOutcomeUnsent then
+	AnswerUnsent bool `json:"answer_unsent"`
 	// its answer needs this device's presence key, and why that can't sign: a SidecarPresenceKey* value. Another of the
 	// person's devices decides it, so this one offers nothing. "" where this one decides
 	ElsewhereId string `json:"elsewhere_id"`
@@ -342,6 +353,9 @@ type SidecarApprovalDetail struct {
 	Access *SidecarApprovalAccess `json:"access"`
 	// a teammate's request for a session: what is asked; nil for any other item
 	Agent *SidecarApprovalAgent `json:"agent"`
+	// a message to support that names files: each of them, nil for any other item. One that is not InText is read whole
+	// with SidecarApprovals.ReadFile as the app shows it. An approval before each was shown is SidecarApprovalsOutcomeFiles
+	Files *SidecarApprovalFiles `json:"files"`
 }
 
 // The page as it is now.
@@ -565,6 +579,15 @@ func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	return self
 }
 
+// Whether other asks the person the same. One that they answered on this device meanwhile still is the same request.
+func (self *SidecarApprovalDetail) asksSame(other *SidecarApprovalDetail) bool {
+	a, b := self.unclaimed(), other.unclaimed()
+	if a.AnswerUnsent != b.AnswerUnsent {
+		a.AnswerUnsent, a.CanApprove, a.CanDeny, a.CanRevoke = b.AnswerUnsent, b.CanApprove, b.CanDeny, b.CanRevoke
+	}
+	return reflect.DeepEqual(a, b)
+}
+
 // The items as they were read. One that is open and is not the same any more
 // closes: what the person reads is what they decide. A device's name that came
 // later is shown, and what was compared stays so.
@@ -575,8 +598,8 @@ func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprova
 		return
 	}
 	now := cards[self.open.row.Key]
-	if now != nil && reflect.DeepEqual(now.detail.unclaimed(), self.open.detail.unclaimed()) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
-		if now.detail.Retired != self.open.detail.Retired {
+	if now != nil && now.detail.asksSame(&self.open.detail) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
+		if now.detail.Retired != self.open.detail.Retired || now.detail.AnswerUnsent != self.open.detail.AnswerUnsent {
 			self.openVersion += 1
 		}
 		self.open = now
@@ -908,6 +931,7 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 	}
 	detail.Access = self.open.detail.Access.copied(self.accessHours, time.Now())
 	detail.Agent = self.open.detail.Agent.copied()
+	detail.Files = self.open.detail.Files.copied()
 	detail.OnCount = int64(len(self.onIndexes))
 	detail.OffersApprove = detail.CanApprove
 	detail.Instead = nil
@@ -951,6 +975,9 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeUnlockId:    state.outcomeUnlockId,
 		OutcomeAlarmId:     state.outcomeAlarmId,
 		OutcomeDeviceKey:   state.outcomeDeviceKey,
+	}
+	if snapshot.OutcomeId == SidecarApprovalsOutcomeNone && snapshot.Detail != nil && snapshot.Detail.AnswerUnsent {
+		snapshot.OutcomeId = SidecarApprovalsOutcomeUnsent
 	}
 	for _, answer := range state.answers {
 		shown := *answer

@@ -113,3 +113,35 @@ func TestPlansGoogleMachineControls(t *testing.T) {
 		}
 	}
 }
+
+// The app over a daemon gives the daemon's own reason for refusing a machine's connection, setup or list, or the list
+// of the plans. Words the daemon does not own never reach the screen.
+func TestPlansGoogleRefusalKeepsItsReason(t *testing.T) {
+	host := sidecar.NewId().String()
+	for _, c := range []struct {
+		message string
+		want    error
+	}{
+		{message: sidecar.ErrPlanSigninDark.Error(), want: sidecar.ErrPlanSigninDark},
+		{message: sidecar.ErrGooglePlanVersion.Error(), want: sidecar.ErrGooglePlanVersion},
+		{message: sidecar.ErrGooglePlanRestart.Error(), want: sidecar.ErrGooglePlanRestart},
+		{message: "a provider text containing a credential", want: sidecar.ErrPlanSigninRefused},
+	} {
+		refusal := &sidecarControlError{Message: c.message}
+		plans := (&Sidecar{remote: newTestModelsDaemon(map[string][]any{
+			sidecar.DaemonMethodPlanConnect: {refusal}, sidecar.DaemonMethodPlanSetup: {refusal}, sidecar.DaemonMethodPlanMachines: {refusal},
+			sidecar.DaemonMethodPlanList: {refusal},
+		})}).Plans()
+		t.Cleanup(plans.close)
+		_, listed := plans.Machines()
+		_, plansListed := plans.List()
+		for action, err := range map[string]error{
+			"Connect": plans.Connect(sidecar.PlanIdGoogle, host), "SetupMachine": plans.SetupMachine(sidecar.PlanIdGoogle, host), "Machines": listed,
+			"List": plansListed,
+		} {
+			if err != c.want {
+				t.Errorf("%s reads the daemon's %q as %v, want %v", action, c.message, err, c.want)
+			}
+		}
+	}
+}

@@ -38,7 +38,7 @@ type Config struct {
 	HostName    string `json:"host_name"`
 	ApiUrl      string `json:"api_url"`
 	PlatformUrl string `json:"platform_url"`
-	// the app's beta build (beta.go)
+	// the app as its store's test build (starts.go)
 	Testing bool `json:"testing"`
 	// started by the phone's system and not by the person, so nothing of it shows
 	Behind bool `json:"behind"`
@@ -291,8 +291,6 @@ func (self *app) do(request *Request) (any, error) {
 		return self.apiKeys()
 	case "delete_api_key":
 		return self.deleteApiKey(request.Args)
-	case "beta":
-		return self.beta(request.Name)
 	case "buy_pro":
 		return self.buyPro()
 	case "report_purchase":

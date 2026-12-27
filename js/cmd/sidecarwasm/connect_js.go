@@ -32,7 +32,10 @@ func init() {
 	registerPageComponent(&pageComponentRegistration{
 		name:      pageConnectPartName,
 		configure: configurePageConnect,
-		start:     startPageConnect,
+		// a quick burner reads its mailbox on a client generation of its own, and takes no overlay. The core's follower
+		// attaches its head witness itself, as it does for any device with no page connect parts (I-16)
+		configureBurner: configurePageConnect,
+		start:           startPageConnect,
 	})
 }
 
@@ -58,7 +61,7 @@ func configurePageConnect(settings *sidecar.SidecarSettings) error {
 	return sidecar.ApplyPageConnect(
 		settings,
 		connect.NewBrowserWebSocketCarrier(defaultPageConnectSettings().carrier),
-		pageFetchTransport{},
+		newPageFetchTransport(defaultPageFetchSettings()),
 	)
 }
 
@@ -101,7 +104,8 @@ func startPageConnect(network *pageNetwork) (pageComponent, error) {
 				return
 			case <-wake:
 			}
-			self.openReplica()
+			// a panic ends this opening alone, and the next event asks again
+			connect.HandleError(self.openReplica)
 		}
 	}()
 	return self, nil

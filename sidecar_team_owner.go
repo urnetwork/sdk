@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -13,8 +14,11 @@ import (
 // then asks, so never call it on an app's main thread.
 // It neither opens the Team directory nor installs the supplied API. The
 // server checks the live role, exact name and membership again on TeamDelete.
-// A lock that another call holds is no answer: the check waits for it, at most
-// the settings' CallTimeout, so call it away from the main thread.
+//
+// An app hears one bool, and on false it takes the Owner's acts off the screen
+// and closes the prompt the person types the team's name in. So a check that
+// met a lock other work holds for a moment, or a config that moved on, does not
+// answer: it is made again from the start, for at most OwnerCheckTimeout.
 func (self *SidecarTeam) IsOwnerForMemberWithApi(api *Api, expectedNetworkId string, expectedMemberId string) bool {
 	owner, _ := traceWithReturn(func() bool {
 		if self == nil || api == nil || api.ctx == nil || api.ctx.Err() != nil || self.ctx.Err() != nil {
@@ -26,39 +30,46 @@ func (self *SidecarTeam) IsOwnerForMemberWithApi(api *Api, expectedNetworkId str
 		}
 		ctx, cancel := self.memberReadContext(api)
 		defer cancel()
+		again, stop := context.WithTimeout(ctx, self.settings.OwnerCheckTimeout)
+		defer stop()
 		for {
-			owner, settled := self.signedOwner(ctx, cancel, api, expectedNetworkId, memberId)
+			owner, settled := self.checkSignedOwner(ctx, api, expectedNetworkId, memberId)
 			if settled {
 				return owner
 			}
-			if sidecarViewWait(ctx, self.settings.OwnerCheckRetryWait) != nil {
+			if self.testingOwnerCheckUnsettled != nil {
+				self.testingOwnerCheckUnsettled()
+			}
+			select {
+			case <-again.Done():
 				return false
+			case <-time.After(self.settings.OwnerCheckPause):
 			}
 		}
 	})
 	return owner
 }
 
-// One look at the signed role. It is not settled when a lock was held or the
-// scope moved before the answer: the next look captures it anew. cancel ends
-// ctx when the credential's store closes.
-func (self *SidecarTeam) signedOwner(ctx context.Context, cancel context.CancelFunc, api *Api, expectedNetworkId string, memberId *Id) (owner bool, settled bool) {
+// One whole check. Not settled, it says nothing of the role, and owner is false.
+func (self *SidecarTeam) checkSignedOwner(ctx context.Context, api *Api, expectedNetworkId string, memberId *Id) (owner bool, settled bool) {
 	read, refusal := self.captureMemberScope(api, memberId, nil)
 	if refusal != nil {
-		return false, !refusal.busy
+		return false, !refusal.unsettled
 	}
 	if read.credential.networkId.String() != expectedNetworkId {
 		return false, true
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	if stop := read.cancelOnStoreClose(cancel); stop != nil {
 		defer stop()
 	}
 	if refusal := read.captureConfig(ctx, memberId); refusal != nil {
-		return false, !refusal.busy
+		return false, !refusal.unsettled
 	}
-	if role, signed := read.signedRole(sidecar.Id(memberId.id)); !signed || role != "owner" {
-		return false, true
+	role, signed := read.signedRole(sidecar.Id(memberId.id))
+	if refusal := read.refusal(ctx, nil); refusal != nil {
+		return false, !refusal.unsettled
 	}
-	current := read.refusal(ctx, nil) == nil
-	return current, current
+	return signed && role == "owner", true
 }

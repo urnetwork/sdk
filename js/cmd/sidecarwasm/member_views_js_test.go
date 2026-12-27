@@ -90,6 +90,7 @@ func TestPageMemberViews(t *testing.T) {
 		left: func() (*pageLeftStorages, error) {
 			return &pageLeftStorages{Storages: []*pageLeftStorage{{ByteCount: 7, LastUsedAtMillis: 1000}}}, leftErr
 		},
+		unsent: func() (int, error) { return 7, nil },
 		sessions: func(_ context.Context, member sidecar.Id, query string) (*pageSessionList, error) {
 			if query == "move" {
 				fixture.current = sidecar.Id{2}
@@ -115,6 +116,8 @@ func TestPageMemberViews(t *testing.T) {
 	leftErr = errors.New("not shared")
 	call(`"op":"app_storage_left"`, "")
 	leftErr = nil
+	// one change in the queue and seven pieces of a chat the browser alone holds
+	call(`"op":"app_storage"`, `"queued":8`)
 	call(`"op":"app_sessions","query":"held words"`, "research")
 	call(`"op":"app_sessions","query":"held words"`, `"incomplete":true`)
 	call(`"op":"app_sessions","query":"move"`, "")
@@ -146,6 +149,40 @@ func TestPageMemberViews(t *testing.T) {
 	call(read, "")
 	fixture.current = sidecar.Id{}
 	call(`"op":"app_storage"`, "")
+}
+
+// The number and the rows of what is left open reach the frame, without a run's id, a file or a question's request, and
+// a review that can't be read is refused, never shown as nothing left.
+func TestPageMemberViewsThreads(t *testing.T) {
+	question := &sidecar.ThreadReviewRow{HarnessThreadView: sidecar.HarnessThreadView{Id: "aa01", Kind: "question", Title: "Pick a day", Next: "pick one",
+		Message: "not shared", Paths: []string{"not shared"}}, SourceRunId: "not shared", SourceAgentId: "not shared", Revision: "not shared",
+		Source: "Run aa09", Device: "not shared", Question: &sidecar.HarnessQuestionRequest{}}
+	work := &sidecar.ThreadReviewRow{HarnessThreadView: sidecar.HarnessThreadView{Id: "aa02", Kind: "work", Title: "Merge it", Repository: "/work/app", Branch: "lamp"},
+		AgeMillis: 9, Amber: true}
+	review := &sidecar.ThreadReview{Cursor: "not shared", Questions: 1, Work: 1, Amber: true, Groups: []sidecar.ThreadReviewGroup{
+		{Kind: "waiting", Name: "Waiting on you", Rows: []*sidecar.ThreadReviewRow{question}},
+		{Kind: "repository", Name: "/work/app", Rows: []*sidecar.ThreadReviewRow{work}},
+	}}
+	var failure error
+	app := &pageViews{
+		member:  func(bool) (sidecar.Id, error) { return sidecar.Id{1}, nil },
+		threads: func(context.Context) (*sidecar.ThreadReview, error) { return review, failure },
+	}
+	call := func(want string) {
+		t.Helper()
+		if reply := string(app.HandleJson(t.Context(), []byte(`{"id":"x","op":"app_threads"}`))); reply != want {
+			t.Errorf("the frame gets %s, not %s", reply, want)
+		}
+	}
+	call(`{"id":"x","ok":true,"view":{"questions":1,"work":1,"problems":0,"amber":true,"groups":[` +
+		`{"kind":"waiting","name":"Waiting on you","rows":[{"id":"aa01","kind":"question","title":"Pick a day","next":"pick one","source":"Run aa09","age_millis":0}]},` +
+		`{"kind":"repository","name":"/work/app","rows":[{"id":"aa02","kind":"work","title":"Merge it","repository":"/work/app","branch":"lamp","age_millis":9,"amber":true}]}]}}`)
+	review = &sidecar.ThreadReview{}
+	call(`{"id":"x","ok":true,"view":{"questions":0,"work":0,"problems":0,"amber":false,"groups":[]}}`)
+	failure = errors.New("not shared")
+	call(`{"id":"x","ok":false,"code":"unavailable"}`)
+	review, failure = nil, nil
+	call(`{"id":"x","ok":false,"code":"unavailable"}`)
 }
 
 // Only the enrolled member device can start these operations.

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime"
 	"slices"
 	"syscall/js"
 	"testing"
@@ -239,6 +240,55 @@ func TestIndexedDbCountsADirectorysFiles(t *testing.T) {
 	}
 }
 
+// A file written in pieces reads back whole, takes no more of the Worker's memory than its own bytes while it waits for
+// its Rename, and keeps none of a piece's memory, which its writer uses again.
+func TestIndexedDbFileOfPieces(t *testing.T) {
+	backend := newIndexedDbStoreBackend(testIndexedDb(t))
+	file, err := backend.CreateTemp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	piece, wanted := make([]byte, 64*1024), []byte{}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for i := range 40 {
+		for at := range piece {
+			piece[at] = byte(i + at*7)
+		}
+		if written, err := file.Write(piece[:len(piece)-i]); err != nil || written != len(piece)-i {
+			t.Fatalf("piece %d wrote %d bytes, %v", i, written, err)
+		}
+	}
+	runtime.ReadMemStats(&after)
+	for i := range 40 {
+		for at := range len(piece) - i {
+			wanted = append(wanted, byte(i+at*7))
+		}
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; uint64(len(wanted))*5/4 < took {
+		t.Errorf("a file of %d bytes took %d", len(wanted), took)
+	}
+	if err := file.Rename("net/a/pieces"); err != nil {
+		t.Fatal(err)
+	}
+	if content, err := testBackendRead(backend, "net/a/pieces"); err != nil || content != string(wanted) {
+		t.Fatalf("a file of %d bytes reads as %d other bytes, %v", len(wanted), len(content), err)
+	}
+	if _, err := file.Write(piece); !errors.Is(err, sidecar.ErrSidecarStoreFailed) {
+		t.Errorf("a renamed file takes a write: %v", err)
+	}
+	empty, err := backend.CreateTemp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := empty.Rename("net/a/empty"); err != nil {
+		t.Fatal(err)
+	}
+	if content, err := testBackendRead(backend, "net/a/empty"); err != nil || content != "" {
+		t.Errorf("an empty file reads %q, %v", content, err)
+	}
+}
+
 // Absent only when the database answers that nothing is there: a read that fails is Failed.
 func TestIndexedDbAbsentIsNeverAFault(t *testing.T) {
 	control := testFakeIndexedDb(t)
@@ -423,6 +473,22 @@ func TestEvictedStoreStartsFresh(t *testing.T) {
 		if testInstanceId(t, control, name) == instanceIds[index] {
 			t.Errorf("network %d's instance survived the eviction", index)
 		}
+	}
+}
+
+// A browser that blocks the origin's storage throws from indexedDB.open. The Worker answers that the network did not
+// open, so the page can say so, and opens it once the person allows storage.
+func TestBlockedStorageDoesNotEndTheWorker(t *testing.T) {
+	control := testFakeIndexedDb(t)
+	name := indexedDbNetworkName(testDatabaseNamePrefix(t), sidecar.NewId())
+	control.Set("blocked", true)
+	defer control.Set("blocked", false)
+	if _, err := openIndexedDb(name); !errors.Is(err, errBrowserCall) {
+		t.Errorf("a blocked database opened: %v", err)
+	}
+	control.Set("blocked", false)
+	if _, err := openIndexedDb(name); err != nil {
+		t.Errorf("the database did not open once storage was allowed: %v", err)
 	}
 }
 

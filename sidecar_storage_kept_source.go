@@ -21,7 +21,7 @@ const (
 type sidecarStorageKeptWireParams struct {
 	Network string      `json:"network,omitempty"`
 	RepoId  *sidecar.Id `json:"repo_id,omitempty"`
-	Keep    bool        `json:"keep,omitempty"`
+	Keep    *bool       `json:"keep,omitempty"`
 }
 
 type sidecarStorageKeptWireReply struct {
@@ -105,7 +105,7 @@ func (self *sidecarStorageKeptCoreSource) keepOffline(ctx context.Context, key s
 		return &SidecarResult{Ok: true}, nil
 	case remote != nil:
 		reply, err := sidecarDaemonCall[sidecarStorageKeptWireReply](ctx, remote, sidecarMethodStorageKeepOffline, false, func(network string) any {
-			return &sidecarStorageKeptWireParams{Network: network, RepoId: &repoId, Keep: keep}
+			return &sidecarStorageKeptWireParams{Network: network, RepoId: &repoId, Keep: &keep}
 		})
 		if err != nil {
 			return nil, err

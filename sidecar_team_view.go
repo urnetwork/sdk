@@ -498,3 +498,9 @@ type sidecarTeamOverviewSource interface {
 	// again.
 	deleteTeam(ctx context.Context, target sidecarTeamTarget) error
 }
+
+// Whether the Team is known to have no free seat: an invitation can be made, and the
+// person joins once there is one.
+func (self *sidecarTeamFacts) seatsFull() bool {
+	return self != nil && self.seatsKnown && self.seatsPaid <= self.seatsUsed
+}

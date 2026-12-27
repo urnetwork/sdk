@@ -344,7 +344,7 @@ suite on exit 1 and goes on when it cannot tell; `check` only reports.
 
 ## Deleting an account or a Team
 
-`Api.NetworkDelete` and the web host's `networkDelete()` always target the signed-in person's account. An active Team member can close their own account. The Team survives. Show a `last_team_owner` refusal with the affected Team name and help assigning another Owner. Keep the account signed in on refusal. The self-account warning controller shows a general subscription caution on a Team sign-in and never offers that Team's billing portal.
+`Api.NetworkDelete` and the web host's `networkDelete()` always target the signed-in person's account. An active Team member can close their own account. The Team survives. Show a `last_team_owner` refusal with the affected Team name and help assigning another Owner. Show the message of a `last_team_idp_owner` refusal alone: other Owners exist, and none of them has signed in through the IdP that the Team requires. Keep the account signed in on refusal. The self-account warning controller shows a general subscription caution on a Team sign-in and never offers that Team's billing portal.
 
 Expose `Api.TeamDelete` and the web host's `teamDelete` only in a separate Team confirmation for an Owner. Pass the Team ID, exact name and member ID captured for that confirmation. Cancel the prompt on any identity, network or membership change. After success refresh the surviving networks. A refusal of one operation must never trigger the other.
 

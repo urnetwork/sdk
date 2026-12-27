@@ -33,6 +33,23 @@ func generatedBindingsFixture(t *testing.T) string {
 	return sourceRoot
 }
 
+// A build with -trimpath, which GOFLAGS may ask for, finds the same sources as
+// any other: its file names are import paths and hold no root.
+func TestSourceRootOfATrimmedBuild(t *testing.T) {
+	trimmed := sourceRoot("github.com/urnetwork/sdk/packaging/main.go")
+	source, err := os.Stat(filepath.Join(trimmed, "packaging", "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, err := os.Stat(filepath.Join(sourceRoot(filepath.Join(trimmed, "packaging", "main.go")), "packaging", "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(source, named) {
+		t.Errorf("a trimmed build's root is %s", trimmed)
+	}
+}
+
 func TestGeneratedBindingsMatchCurrentABI(t *testing.T) {
 	sourceRoot := generatedBindingsFixture(t)
 	for _, name := range generatedBindingPaths {

@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -14,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -671,8 +673,9 @@ func readTestTeamEnrolled(t *testing.T, ctx context.Context, team *SidecarTeam, 
 	}
 }
 
-// The OS backend, whose first commit of keychain.ur after each hold stops at its directory sync, inside the keychain's
-// persistence gate, until the test lets it go.
+// The OS backend, whose first commit after each hold, by the hold's writer and of the file it names, stops at its
+// directory sync until the test lets it go: of keychain.ur inside the keychain's persistence gate, of sidecar.json under
+// the instance's operation lock. The sidecar's own work writes both too, whenever it comes to it, and goes on.
 type testTeamKeychainGate struct {
 	sidecar.SidecarStoreBackend
 	stateLock sync.Mutex
@@ -681,6 +684,10 @@ type testTeamKeychainGate struct {
 
 // One held commit.
 type testTeamKeychainHold struct {
+	// the end of the file's path; empty for keychain.ur's
+	path string
+	// a function the goroutine that writes stands in
+	writer  string
 	entered chan struct{}
 	release chan struct{}
 }
@@ -695,24 +702,42 @@ func newTestTeamKeychainGate(t *testing.T, stateDir string) *testTeamKeychainGat
 }
 
 func (self *testTeamKeychainGate) SyncDirectory(path string) error {
-	if strings.HasSuffix(path, "/keychain.ur") {
+	hold := func() *testTeamKeychainHold {
 		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
 		hold := self.armed
-		self.armed = nil
-		self.stateLock.Unlock()
-		if hold != nil {
-			close(hold.entered)
-			<-hold.release
+		if hold == nil || !strings.HasSuffix(path, cmp.Or(hold.path, "/keychain.ur")) || !testTeamStandsIn(hold.writer) {
+			return nil
 		}
+		self.armed = nil
+		return hold
+	}()
+	if hold != nil {
+		close(hold.entered)
+		<-hold.release
 	}
 	return self.SidecarStoreBackend.SyncDirectory(path)
 }
 
-// Starts write and returns once the gate holds a keychain commit inside the keychain's persistence gate; the answer
+// Whether the calling goroutine stands in function.
+func testTeamStandsIn(function string) bool {
+	stack := make([]byte, 64<<10)
+	return strings.Contains(string(stack[:runtime.Stack(stack, false)]), function)
+}
+
+// Starts write and returns once the gate holds its keychain commit inside the keychain's persistence gate; the answer
 // lets it go, as cleanup does, which then requires the write to have succeeded.
 func (self *testTeamKeychainGate) hold(t *testing.T, ctx context.Context, write func() error) func() {
 	t.Helper()
-	hold := &testTeamKeychainHold{entered: make(chan struct{}), release: make(chan struct{})}
+	return self.holdCommit(t, ctx, "/keychain.ur", write)
+}
+
+// hold for a commit of the file whose path ends in path.
+func (self *testTeamKeychainGate) holdCommit(t *testing.T, ctx context.Context, path string, write func() error) func() {
+	t.Helper()
+	hold := &testTeamKeychainHold{
+		path: path, writer: "(*testTeamKeychainGate).holdCommit", entered: make(chan struct{}), release: make(chan struct{}),
+	}
 	release := sync.OnceFunc(func() { close(hold.release) })
 	self.stateLock.Lock()
 	self.armed = hold
@@ -726,16 +751,16 @@ func (self *testTeamKeychainGate) hold(t *testing.T, ctx context.Context, write 
 		select {
 		case err := <-written:
 			if err != nil {
-				t.Errorf("the held keychain write failed: %v", err)
+				t.Errorf("the held write of %s failed: %v", path, err)
 			}
 		case <-guard.Done():
-			t.Error("the held keychain write never finished")
+			t.Errorf("the held write of %s never finished", path)
 		}
 	})
 	select {
 	case <-hold.entered:
 	case <-ctx.Done():
-		t.Fatal("the keychain write never reached its directory sync")
+		t.Fatalf("the write of %s never reached its directory sync", path)
 	}
 	return release
 }

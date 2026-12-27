@@ -179,7 +179,7 @@ func TestPlansGrokNoticeRequired(t *testing.T) {
 	}
 }
 
-// A listener that reads the three choices, and counts ordinary updates.
+// A listener that reads a limit's choices, and counts ordinary updates.
 type testPlanChanges struct {
 	changes int
 	limits  []string
@@ -194,7 +194,9 @@ func (self *testPlanChanges) PlanLimit(raw string) { self.limits = append(self.l
 // A repeated list cannot duplicate a limit event or select a paid model.
 func TestPlansLimitChoices(t *testing.T) {
 	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
-	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}})
+	daemon := newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}, sidecarControlMethodModelsList: {testModelsListing()},
+	})
 	plans := (&Sidecar{remote: daemon}).Plans()
 	t.Cleanup(plans.close)
 	changes := &testPlanChanges{}
@@ -213,6 +215,131 @@ func TestPlansLimitChoices(t *testing.T) {
 	}
 	if err := plans.SetLimitWait("grok", true); err != nil || changes.changes != 1 || len(daemon.taken("models.set")) != 0 {
 		t.Fatalf("wait %v, %v", err, changes)
+	}
+}
+
+// A choice the device can't carry out isn't offered (DESIGN-COMPUTE 30.9): no local model where it runs none, no paid one
+// where none is priced and available, and to wait alone where its models can't be read.
+func TestPlansLimitOffersOnlyWhatTheDeviceHas(t *testing.T) {
+	remoteOnly, localOnly, neither := testModelsListing(), testModelsListing(), testModelsListing()
+	remoteOnly.Recommended = ""
+	localOnly.Entries[1].Unavailable = "model_refused"
+	neither.Recommended, neither.Entries[1].Remote = "", nil
+	for _, test := range []struct {
+		name   string
+		models any
+		want   []string
+	}{
+		{name: "no local model", models: remoteOnly, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitPaid}},
+		{name: "no paid model", models: localOnly, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitLocal}},
+		{name: "neither", models: neither, want: []string{sidecar.PlanLimitWait}},
+		{name: "no list of models", models: errors.New("the daemon has no list of models"), want: []string{sidecar.PlanLimitWait}},
+	} {
+		views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
+		daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecarControlMethodModelsList: {test.models}})
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		changes := &testPlanChanges{}
+		subscription := plans.AddListener(changes)
+		if _, err := plans.List(); err != nil {
+			t.Fatal(err)
+		}
+		subscription.Close()
+		event := struct {
+			Choices []string `json:"choices"`
+		}{}
+		if len(changes.limits) != 1 || json.Unmarshal([]byte(changes.limits[0]), &event) != nil || !slices.Equal(event.Choices, test.want) {
+			t.Errorf("%s: the limit offers %q, want %q", test.name, changes.limits, test.want)
+		}
+	}
+}
+
+// A daemon beside whose answer about the models something else happens.
+type testPlansReadBeside struct {
+	*testModelsDaemon
+	during func()
+}
+
+func (self *testPlansReadBeside) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if during := self.during; method == sidecarControlMethodModelsList && during != nil {
+		self.during = nil
+		during()
+	}
+	return self.testModelsDaemon.call(ctx, method, params, confirmed, result)
+}
+
+// While the device's models are read for a limit's choices, another list shows that limit moved to a later reset, or
+// gone. The person is told of the limit as it stands and not, after it, of the one that no longer does.
+func TestPlansLimitIsNotToldOnceANewerListMovedIt(t *testing.T) {
+	limited := func(resetAtMs int64) []*sidecar.PlanView {
+		return []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: resetAtMs}}}
+	}
+	for _, test := range []struct {
+		name  string
+		newer []*sidecar.PlanView
+		want  []int64
+	}{
+		{name: "a later reset", newer: limited(84), want: []int64{84}},
+		{name: "no limit", newer: []*sidecar.PlanView{{Id: "grok"}}, want: []int64{}},
+		{name: "the same limit", newer: limited(42), want: []int64{42}},
+	} {
+		daemon := &testPlansReadBeside{testModelsDaemon: newTestModelsDaemon(map[string][]any{
+			sidecar.DaemonMethodPlanList: {limited(42), test.newer}, sidecarControlMethodModelsList: {testModelsListing()},
+		})}
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		changes := &testPlanChanges{}
+		subscription := plans.AddListener(changes)
+		daemon.during = func() {
+			if _, err := plans.List(); err != nil {
+				t.Errorf("%s: the list beside: %v", test.name, err)
+			}
+		}
+		if _, err := plans.List(); err != nil {
+			t.Fatal(err)
+		}
+		subscription.Close()
+		told := []int64{}
+		for _, raw := range changes.limits {
+			event := &sidecar.PlanLimit{}
+			if err := json.Unmarshal([]byte(raw), event); err != nil {
+				t.Fatal(err)
+			}
+			told = append(told, event.ResetAtMs)
+		}
+		if !slices.Equal(told, test.want) {
+			t.Errorf("%s: the person was told of the resets %v, want %v", test.name, told, test.want)
+		}
+	}
+}
+
+// Plans that close while the device's models are read tell nobody that waiting is all there is. Where nobody listens the
+// models aren't read at all, so a list doesn't wait on them.
+func TestPlansLimitIsToldToNobodyOnceClosedOrUnheard(t *testing.T) {
+	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
+	scripts := func() map[string][]any {
+		return map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecarControlMethodModelsList: {errors.New("the call was canceled")}}
+	}
+	daemon := &testPlansReadBeside{testModelsDaemon: newTestModelsDaemon(scripts())}
+	plans := (&Sidecar{remote: daemon}).Plans()
+	t.Cleanup(plans.close)
+	daemon.during = plans.close
+	changes := &testPlanChanges{}
+	defer plans.AddListener(changes).Close()
+	if _, err := plans.List(); err != nil {
+		t.Fatal(err)
+	}
+	if len(daemon.taken(sidecarControlMethodModelsList)) != 1 || len(changes.limits) != 0 {
+		t.Errorf("closed plans told of %q", changes.limits)
+	}
+	unheard := newTestModelsDaemon(scripts())
+	quiet := (&Sidecar{remote: unheard}).Plans()
+	t.Cleanup(quiet.close)
+	if _, err := quiet.List(); err != nil {
+		t.Fatal(err)
+	}
+	if calls := unheard.taken(sidecarControlMethodModelsList); len(calls) != 0 {
+		t.Errorf("a list nobody listens to read the models %d times", len(calls))
 	}
 }
 

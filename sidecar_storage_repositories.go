@@ -85,6 +85,9 @@ type SidecarStorageRepository struct {
 	// "Keep offline" is offered, and is on (SetRepositoryKeptOffline, sidecar_storage_kept.go)
 	CanKeepOffline bool `json:"can_keep_offline"`
 	KeepsOffline   bool `json:"keeps_offline"`
+	// the row "Rules for folders" is there: it is finished, and this person can read it
+	// (OpenRepositoryFoldersViewController)
+	CanOpenFolders bool `json:"can_open_folders"`
 }
 
 type SidecarStorageRepositoryList struct {

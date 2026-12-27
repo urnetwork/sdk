@@ -114,10 +114,11 @@ func newTestTeamInviteWire(t *testing.T, ctx context.Context, owner *testTeamEnr
 }
 
 // WaitStanding can return before the follower announces that the replica is
-// ready. A successful capture can then be followed by a busy proof lock in
-// the invitation. Start the aggregate reader first and require the same
-// signed scope to remain current over a local read interval. Only the local
-// proof can repeat. Each invitation is dispatched once.
+// ready, and that announcement ends a scope captured before it. A read that
+// makes no check again can meet a busy proof lock as well. Start the aggregate
+// reader first and require the same signed scope to remain current over a
+// local read interval. Only the local proof can repeat. Each invitation is
+// dispatched once.
 func awaitTestTeamInviteScope(t *testing.T, ctx context.Context, owner *testTeamEnrolledOwner) {
 	t.Helper()
 	owner.local.Team()
@@ -471,6 +472,112 @@ func TestSidecarTeamMemberInviteFencesHeldResults(t *testing.T) {
 	}
 }
 
+// Other work that holds a lock the invitation's checks read says nothing of the person who invites: here a write of
+// sidecar.json under the instance's operation lock, then a read of the sign-in by the Api's own worker. The invitation
+// makes the check again wherever it met the lock: before anything is sent, at the connection its one POST goes over, and
+// with the reply here, where a refusal would lose the only receipt.
+func TestSidecarTeamMemberInviteOutwaitsOtherWork(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
+	defer cancel()
+	var gate *testTeamKeychainGate
+	owner := newTestTeamEnrolledOwner(t, ctx, func(stateDir string) sidecar.SidecarStoreBackend {
+		gate = newTestTeamKeychainGate(t, stateDir)
+		return gate
+	})
+	inviteId, bearer, response := testTeamInviteReceipt(t)
+	team := owner.local.Team()
+	unsettled := make(chan struct{}, 1)
+	team.testingInviteCheckUnsettled = func() {
+		select {
+		case unsettled <- struct{}{}:
+		default:
+		}
+	}
+	for _, test := range []struct{ work, stage string }{
+		{"sidecar.json", "capture"}, {"sidecar.json", "connection"}, {"sidecar.json", "reply"},
+		{"sign-in", "capture"}, {"sign-in", "connection"}, {"sign-in", "reply"},
+	} {
+		func() {
+			entered, resume := make(chan struct{}), make(chan struct{})
+			enter := sync.OnceFunc(func() { close(entered) })
+			release := sync.OnceFunc(func() { close(resume) })
+			defer release()
+			pause := func(ctx context.Context, stage string) error {
+				if stage != test.stage {
+					return nil
+				}
+				enter()
+				select {
+				case <-resume:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			wire := newTestTeamInviteWire(t, ctx, owner, func(ctx context.Context) error {
+				return pause(ctx, "connection")
+			}, func(writer http.ResponseWriter, _ string) {
+				if pause(ctx, "reply") == nil {
+					writer.Write(response)
+				}
+			})
+			backTestTeamEnrolledApi(t, wire.api, wire.jwt)
+			awaitTestTeamInviteScope(t, ctx, owner)
+			// begins the other work and answers what ends it, safe to call again
+			begin := func() func() {
+				if test.work == "sign-in" {
+					wire.api.mutex.Lock()
+					return sync.OnceFunc(wire.api.mutex.Unlock)
+				}
+				return gate.holdCommit(t, ctx, "sidecar.json", owner.local.instance.AcceptRestored)
+			}
+			end := func() {}
+			defer func() { end() }()
+			var done <-chan testTeamPageReply
+			if test.stage == "capture" {
+				end = begin()
+				done = startTestTeamInvite(team, wire.api, owner.memberId.String())
+			} else {
+				done = startTestTeamInvite(team, wire.api, owner.memberId.String())
+				select {
+				case <-entered:
+				case reply := <-done:
+					answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
+					t.Fatalf("the invite answered %q before its %s", answer.Code, test.stage)
+				case <-ctx.Done():
+					t.Fatalf("the invite never reached its %s", test.stage)
+				}
+				end = begin()
+				// what the invitation met before this stage
+				select {
+				case <-unsettled:
+				default:
+				}
+				release()
+			}
+			select {
+			case <-unsettled:
+			case reply := <-done:
+				answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
+				t.Fatalf("the invite answered %q at its %s while the %s was held (posts=%d)", answer.Code, test.stage, test.work, wire.posts.Load())
+			case <-ctx.Done():
+				t.Fatalf("the invite's %s met no lock while the %s was held", test.stage, test.work)
+			}
+			end()
+			reply := awaitTestSidecarCloseValue(t, done)
+			answer := testTeamInviteAnswer(t, reply.data, reply.err, wire.jwt)
+			if !answer.Ok || answer.InviteId == nil || answer.InviteId.String() != inviteId.String() || answer.Invite != bearer ||
+				wire.posts.Load() != 1 || wire.gets.Load() != 0 {
+				t.Fatalf("with the %s held at its %s the invite answered %q, not its one receipt (posts=%d)", test.work, test.stage, answer.Code, wire.posts.Load())
+			}
+			select {
+			case <-unsettled:
+			default:
+			}
+		}()
+	}
+}
+
 func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), testTeamEnrolledTimeout)
 	defer cancel()
@@ -485,10 +592,10 @@ func TestSidecarTeamMemberInviteClassifiesCurrentVerdicts(t *testing.T) {
 	}{
 		{label: "role", status: http.StatusForbidden, code: sidecarTeamCodeRole},
 		{label: "limited sign-in", status: http.StatusForbidden, code: sidecarTeamCodeSignInAgain},
-		{label: "gateway", status: http.StatusBadGateway, code: sidecarTeamCodeAmbiguousInvite},
-		{label: "missing bearer", code: sidecarTeamCodeAmbiguousInvite},
-		{label: "escaped reflection", code: sidecarTeamCodeAmbiguousInvite},
-		{label: "incomplete", status: http.StatusUnauthorized, code: sidecarTeamCodeAmbiguousInvite},
+		{label: "gateway", status: http.StatusBadGateway, code: sidecarTeamCodeAmbiguous},
+		{label: "missing bearer", code: sidecarTeamCodeAmbiguous},
+		{label: "escaped reflection", code: sidecarTeamCodeAmbiguous},
+		{label: "incomplete", status: http.StatusUnauthorized, code: sidecarTeamCodeAmbiguous},
 		{label: "current rejection", status: http.StatusUnauthorized, code: sidecarTeamCodeSignedOut, ends: true},
 		{label: "rejection callback republishes POST", status: http.StatusUnauthorized, code: sidecarTeamCodeSessionChanged, ends: true, replace: true},
 	} {

@@ -16,26 +16,35 @@ import (
 type sidecarTemplateReviewParams struct {
 	Network   string                               `json:"network,omitempty"`
 	ProgramId *sidecar.Id                          `json:"program_id,omitempty"`
+	Rule      string                               `json:"rule,omitempty"`
 	Change    *sidecar.ProgramTemplateCheckRequest `json:"change,omitempty"`
 }
 
 // Reads the installed checks and the actions available on this device.
 func (self *SidecarPrograms) TemplateChecks(programId string) (string, error) {
-	return self.templateReviewWithCtx(self.ctx(), programId, false)
+	return self.templateReviewWithCtx(self.ctx(), programId, false, "")
 }
 
 // Reads measured results and any compared drafts. No new model work starts.
 func (self *SidecarPrograms) TemplateReport(programId string) (string, error) {
-	return self.templateReviewWithCtx(self.ctx(), programId, true)
+	return self.templateReviewWithCtx(self.ctx(), programId, true, "")
 }
 
-// Either, ended by ctx as well, for a view that closes before the answer.
-func (self *SidecarPrograms) templateReviewWithCtx(ctx context.Context, programId string, report bool) (string, error) {
-	return traceWithReturnError(func() (string, error) { return self.templateReview(ctx, programId, report) })
+// Either, ended by ctx as well, for a view that closes before the answer. A report is of rule alone, "" for the newest.
+func (self *SidecarPrograms) templateReviewWithCtx(ctx context.Context, programId string, report bool, rule string) (string, error) {
+	return traceWithReturnError(func() (string, error) { return self.templateReview(ctx, programId, report, rule) })
+}
+
+// Reads the newest report on one rule, by its name in the view's own list.
+func (self *SidecarPrograms) TemplateRuleReport(programId string, rule string) (string, error) {
+	if rule == "" {
+		return "", errSidecarProgramsRequest
+	}
+	return self.templateReviewWithCtx(self.ctx(), programId, true, rule)
 }
 
 // Only the selected controller's member is eligible.
-func (self *SidecarPrograms) templateReview(ctx context.Context, programId string, report bool) (string, error) {
+func (self *SidecarPrograms) templateReview(ctx context.Context, programId string, report bool, rule string) (string, error) {
 	id, err := sidecarProgramsId(programId)
 	if err != nil {
 		return "", err
@@ -46,7 +55,7 @@ func (self *SidecarPrograms) templateReview(ctx context.Context, programId strin
 			return "", err
 		}
 		if report {
-			return sidecarProgramsJson(standing.TemplateReport(ctx, id))
+			return sidecarProgramsJson(standing.TemplateRuleReport(ctx, id, rule))
 		}
 		return sidecarProgramsJson(standing.TemplateChecks(ctx, id))
 	}
@@ -58,7 +67,7 @@ func (self *SidecarPrograms) templateReview(ctx context.Context, programId strin
 	if report {
 		method = "program.template.report"
 	}
-	request := &sidecarTemplateReviewParams{Network: sidecarSupportNetwork(remote), ProgramId: &id}
+	request := &sidecarTemplateReviewParams{Network: sidecarSupportNetwork(remote), ProgramId: &id, Rule: rule}
 	var reply json.RawMessage
 	if err := remote.call(ctx, method, request, false, &reply); err != nil {
 		return "", err

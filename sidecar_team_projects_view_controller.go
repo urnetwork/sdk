@@ -104,6 +104,8 @@ type SidecarTeamProject struct {
 	// their question can be taken back, on this device; and that runs now
 	CanTakeBack  bool `json:"can_take_back"`
 	IsTakingBack bool `json:"is_taking_back"`
+	// the row "Rules for folders" is there: this person can read it (OpenRepositoryFoldersViewController)
+	CanOpenFolders bool `json:"can_open_folders"`
 }
 
 // The sheet that asks for access to one project.
@@ -529,6 +531,7 @@ func (self *sidecarTeamProjectFact) row(takingBack map[string]bool, now time.Tim
 	row := &SidecarTeamProject{
 		Key: self.repoId, Name: self.name, Description: self.description, MemberId: self.memberId, PersonName: self.personName,
 		AnsweredOnName: self.deviceName, StateId: self.stateId(now), CanAsk: len(self.offers(now)) != 0, Closed: !self.open,
+		CanOpenFolders: self.own || self.mayRead,
 	}
 	switch row.StateId {
 	case SidecarTeamProjectWaiting:
