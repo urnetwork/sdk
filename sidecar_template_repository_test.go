@@ -16,6 +16,7 @@ import (
 // Each of the core's refusals of a repository is one sentence with what it names, the same
 // from this device and through its daemon, and none has a gap.
 func TestTemplateRepositoryProblemHasItsSentence(t *testing.T) {
+	repository := sidecar.NewId().String()
 	for code, want := range map[string]SidecarTemplateRepositoryProblem{
 		sidecar.ProgramTemplateRefusedConnect:        {WayId: "connections"},
 		sidecar.ProgramTemplateRefusedTwoConnections: {WayId: "connections", Name: "work", Other: "home"},
@@ -24,14 +25,14 @@ func TestTemplateRepositoryProblemHasItsSentence(t *testing.T) {
 		sidecar.ProgramTemplateRefusedRead:           {WayId: "connections", Name: "work"},
 		sidecar.ProgramTemplateRefusedHost:           {},
 		sidecar.ProgramTemplateRefusedRenamed:        {Name: "work"},
-		sidecar.ProgramTemplateRefusedEnclave:        {WayId: "access", Name: "work"},
+		sidecar.ProgramTemplateRefusedEnclave:        {WayId: "access", Name: "work", RepositoryKey: repository},
 		sidecar.ProgramTemplateRefusedEmpty:          {},
 		sidecar.ProgramTemplateRefusedLarge:          {},
 		sidecar.ProgramTemplateRefusedName:           {},
 		sidecar.ProgramTemplateRefusedBrowser:        {},
 	} {
 		want.Id = code
-		refused := &sidecar.ProgramTemplateRefusedError{Code: code, Name: "work", Other: "home", Message: "the core's own"}
+		refused := &sidecar.ProgramTemplateRefusedError{Code: code, Name: "work", Other: "home", Message: "the core's own", Repository: repository}
 		// as a daemon answers it
 		encoded, err := json.Marshal(&sidecar.DaemonRpcErrorData{Reason: sidecar.DaemonReasonTemplateRepositoryRefused, TemplateRepository: refused})
 		if err != nil {
@@ -54,6 +55,10 @@ func TestTemplateRepositoryProblemHasItsSentence(t *testing.T) {
 		if (nameless == nil) != (want.Name != "") {
 			t.Errorf("%s without a name is %+v", code, nameless)
 		}
+	}
+	unnamed := newSidecarTemplateRepositoryProblem(&sidecar.ProgramTemplateRefusedError{Code: sidecar.ProgramTemplateRefusedEnclave, Name: "work", Repository: "../work"})
+	if unnamed == nil || unnamed.RepositoryKey != "" {
+		t.Errorf("a repository that has no page is %+v", unnamed)
 	}
 	for name, err := range map[string]error{
 		"another failure": errors.New("lost"), "the provider's": sidecar.ErrProgramTemplateUnavailable, "one that is new": &sidecar.ProgramTemplateRefusedError{Code: "new"},

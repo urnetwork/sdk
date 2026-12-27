@@ -51,6 +51,9 @@ type SidecarTemplateRepositoryProblem struct {
 	// what the sentence names, untrusted; "" where it names none
 	Name  string `json:"name"`
 	Other string `json:"other"`
+	// the way access: the SidecarStorageRepository.Key of its page, "" where that isn't
+	// known, and then the list in Storage is the way
+	RepositoryKey string `json:"repository_key"`
 }
 
 var sidecarTemplateRepositoryWays = map[string]string{
@@ -110,6 +113,11 @@ func newSidecarTemplateRepositoryProblem(err error) *SidecarTemplateRepositoryPr
 	}
 	if 1 < count {
 		problem.Other = sidecarShownText(refused.Other)
+	}
+	if way == SidecarTemplateRepositoryWayAccess {
+		if id, err := sidecar.ParseId(refused.Repository); err == nil && id != (sidecar.Id{}) {
+			problem.RepositoryKey = id.String()
+		}
 	}
 	if 0 < count && problem.Name == "" || 1 < count && problem.Other == "" {
 		// its sentence would have a gap
