@@ -202,6 +202,9 @@ type SidecarTeamRulesChangeItem struct {
 	// a group's name, or a tag's, or an own role's, and whose address
 	Group string `json:"group"`
 	Email string `json:"email"`
+	// of a role: the group at the sign-in provider that it follows from then on, or followed where the change takes it out,
+	// as the provider called it; "" for none
+	FollowsGroup string `json:"follows_group"`
 }
 
 type SidecarTeamRulesChangeItemList struct {
