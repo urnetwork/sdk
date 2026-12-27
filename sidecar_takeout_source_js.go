@@ -23,13 +23,11 @@ type SidecarPageTakeout interface {
 	Id() string
 	// the largest ZIP file
 	PartByteCount() int64
-	// The folder that a copy writes into. anew removes what an earlier copy left there, and forgets its files.
+	// The folder that a copy writes into, a sidecar.TakeoutFolderEnder. anew forgets an earlier copy's files.
 	Folder(anew bool) (sidecar.StorageFolder, error)
 	// The file that waits for the page, nil for none, and that the page saved it.
 	Waiting() *SidecarTakeoutFile
 	Saved(key string)
-	// ends the wait of a copy that was cancelled
-	Cancelled()
 	// calls changed when another file waits, until remove
 	AddCallback(changed func()) (remove func())
 }
@@ -60,12 +58,6 @@ func (self *sidecarTakeoutCoreSource) host() sidecarTakeoutHost {
 func (self *sidecarTakeoutCoreSource) canGoOn(copy *sidecar.TakeoutCopy) bool {
 	files := self.files()
 	return files != nil && files.Id() == copy.PlaceId
-}
-
-func (self *sidecarTakeoutCoreSource) cancelled() {
-	if files := self.files(); files != nil {
-		files.Cancelled()
-	}
 }
 
 func (self *sidecarTakeoutCoreSource) followFiles(ctx context.Context, changed func()) {
@@ -103,12 +95,13 @@ func (self *sidecarTakeoutCoreSource) placeOf(takeout *sidecar.Takeout, dir stri
 	stopped := standing.Copy != nil && standing.Copy.PlaceId == files.Id()
 	folder, err := files.Folder(!stopped)
 	if err != nil {
-		return nil, &sidecarTakeoutRefusal{id: SidecarTakeoutErrorNoRoom}
+		// the Worker ends
+		return nil, &sidecarTakeoutRefusal{id: SidecarTakeoutErrorFailed}
 	}
 	return &sidecar.TakeoutPlace{Folder: folder, Id: files.Id(), Name: name, ArchiveByteCount: files.PartByteCount()}, nil
 }
 
-// Asks in the key origin's own sheet, over the size that the core counted. The page can't answer it, nor word it.
+// Asks in the key origin's own sheet, which names the act and the network. The page can't answer it, nor word it.
 func (self *sidecarTakeoutCoreSource) consent(ctx context.Context, takeout *sidecar.Takeout, ask *sidecarTakeoutAsk, goesOn bool) (sidecar.TakeoutConsent, error) {
 	core, _ := self.owner.viewBackends()
 	if core == nil {

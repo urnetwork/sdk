@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"syscall/js"
 	"testing"
 	"time"
 
@@ -183,7 +184,7 @@ func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
 	}
 	second := write(folder, "two.zip")
 	takeout.next()
-	takeout.Cancelled()
+	folder.(sidecar.TakeoutFolderEnder).CancelCopy()
 	if err := <-second; !errors.Is(err, context.Canceled) {
 		t.Fatalf("the wait ended with %v", err)
 	}
@@ -192,6 +193,11 @@ func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
 	}
 	if _, err := folder.CreateFile("three.zip"); !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled copy writes on: %v", err)
+	}
+	// the core says that the copy has ended, and its room goes with it, not only what waited
+	folder.(sidecar.TakeoutFolderEnder).EndCopy()
+	if names, err := takeout.disk.StorageRoots(); err != nil || len(names) != 0 {
+		t.Errorf("after the end there are %q, %v", names, err)
 	}
 
 	again, err := takeout.Folder(false)
@@ -266,52 +272,38 @@ func TestPageTakeoutFilesAreTaken(t *testing.T) {
 	}
 }
 
-// Two tabs have a room each. What one left that is gone goes as soon as another Worker starts, with no copy asked for, and
-// the room of one that lives stays, as do the stores beside them.
+// Two tabs have a room each, and nobody takes the other's file. Each room goes with its Worker, and the stores beside them
+// stay.
 func TestPageTakeoutRoomsAreEachWorkersOwn(t *testing.T) {
 	testFakeOpfs(t)
 	disk := testOpfsFs(t)
-	settings := defaultOpfsSettings()
-	settings.HeldTimeout = 0
-	otherDisk := newOpfsFs(disk.Instance, settings)
 	if _, err := disk.OpenStorageRoot("network"); err != nil {
 		t.Fatal(err)
 	}
-	// a tab that was closed with a file waiting: nobody has its lock
-	gone, err := disk.OpenStorageRoot("network" + sidecar.StorageTakeoutRoomSuffix + "gone")
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain, err := gone.CreateFile("file-1")
-	if err == nil {
-		_, err = plain.WriteAt([]byte("plain"), 0)
-		err = errors.Join(err, plain.Close())
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	first := newTestPageTakeout(t, disk)
-	first.sweep()
 	folder, err := first.Folder(true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names, err := disk.StorageRoots(); err != nil || len(names) != 2 || !slices.Contains(names, "network") || !slices.Contains(names, first.prefix+first.id) {
-		t.Fatalf("there are %q, %v", names, err)
+	// a place that was picked has no room yet
+	if names, err := disk.StorageRoots(); err != nil || !slices.Equal(names, []string{"network"}) {
+		t.Fatalf("before a file there are %q, %v", names, err)
 	}
 	written := make(chan error, 1)
 	go func() { written <- testPageStorageExportWrite(folder, "one.zip", []byte("content")) }()
 	key := first.next().Key
+	if names, err := disk.StorageRoots(); err != nil || len(names) != 2 || !slices.Contains(names, "network") || !slices.Contains(names, first.prefix+first.id) {
+		t.Fatalf("there are %q, %v", names, err)
+	}
 
-	second := newTestPageTakeout(t, otherDisk)
-	second.sweep()
+	second := newTestPageTakeout(t, newOpfsFs(disk.Instance, defaultOpfsSettings()))
 	if _, err := second.Folder(true); err != nil {
 		t.Fatal(err)
 	}
 	if data := second.taken(key); data != nil || second.Waiting() != nil {
 		t.Error("another tab has the file")
 	}
+	second.Close()
 	if data := first.taken(key); string(data) != "content" {
 		t.Errorf("the file has %q", data)
 	}
@@ -319,9 +311,65 @@ func TestPageTakeoutRoomsAreEachWorkersOwn(t *testing.T) {
 	if err := <-written; err != nil {
 		t.Fatal(err)
 	}
-	second.Close()
 	first.Close()
 	if names, err := disk.StorageRoots(); err != nil || !slices.Equal(names, []string{"network"}) {
 		t.Errorf("left %q, %v", names, err)
+	}
+}
+
+// What a closed tab would leave says nothing: the file on the disk is sealed, with a key that only the Worker has. One that
+// isn't as it was written is refused, and never given in part.
+func TestPageTakeoutFilesAreSealedOnTheDisk(t *testing.T) {
+	testFakeOpfs(t)
+	takeout := newTestPageTakeout(t, testOpfsFs(t))
+	folder, err := takeout.Folder(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := []byte("a line of somebody's mail\n")
+	for _, byteCount := range []int{0, 1, pageTakeoutChunkByteCount - 1, pageTakeoutChunkByteCount, pageTakeoutChunkByteCount + 1, 2*pageTakeoutChunkByteCount + 777} {
+		content := bytes.Repeat(line, byteCount/len(line)+1)[:byteCount]
+		written := make(chan error, 1)
+		go func() { written <- testPageStorageExportWrite(folder, fmt.Sprintf("%d.zip", byteCount), content) }()
+		file := takeout.next()
+		if data := takeout.taken(file.Key); file.ByteCount != int64(byteCount) || !bytes.Equal(data, content) {
+			t.Errorf("%d bytes came back as %d of %d", byteCount, len(data), file.ByteCount)
+		}
+		waiting := takeout.current().waiting
+		sealedFile, err := waiting.staging.BrowserFile(waiting.stagedName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buffer, err := awaitBrowser(sealedFile, "arrayBuffer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sealed, _ := bytesFromJs(buffer)
+		if len(sealed) <= byteCount || bytes.Contains(sealed, []byte("somebody")) {
+			t.Errorf("%d bytes lie on the disk as %d that can be read", byteCount, len(sealed))
+		}
+		blobOf := func(sealed []byte) js.Value { return js.Global().Get("Blob").New([]any{bytesToJs(sealed)}) }
+		changed := bytes.Clone(sealed)
+		changed[len(changed)/2] ^= 1
+		other, err := newPageTakeoutSeal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := waiting.seal.open(blobOf(changed), file.ByteCount); !errors.Is(err, errPageTakeoutSealed) {
+			t.Errorf("a changed file of %d bytes: %v", byteCount, err)
+		}
+		if _, err := waiting.seal.open(blobOf(sealed[:len(sealed)-1]), file.ByteCount); !errors.Is(err, errPageTakeoutSealed) {
+			t.Errorf("a file of %d bytes cut short: %v", byteCount, err)
+		}
+		if _, err := other.open(blobOf(sealed), file.ByteCount); !errors.Is(err, errPageTakeoutSealed) {
+			t.Errorf("another key opens a file of %d bytes: %v", byteCount, err)
+		}
+		takeout.Saved(file.Key)
+		if err := <-written; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := takeout.left(); left != "" {
+		t.Errorf("left %q", left)
 	}
 }
