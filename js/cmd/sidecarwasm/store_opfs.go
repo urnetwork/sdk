@@ -6,7 +6,11 @@
 
 package main
 
-import "github.com/urnetwork/sdk/js/pageworker"
+import (
+	"errors"
+
+	"github.com/urnetwork/sdk/js/pageworker"
+)
 
 type (
 	opfsFs           = pageworker.Disk
@@ -23,17 +27,17 @@ var (
 	defaultOpfsSettings = pageworker.DefaultDiskSettings
 )
 
-// Removes every store that this browser holds for the instance, none of them open.
+// Removes every store that this browser holds for the instance, none of them open. One that another tab still has open keeps
+// none of the others here.
 func removePageStores(instance string) error {
 	stores := newOpfsFs(instance, defaultOpfsSettings())
 	names, err := stores.StorageRoots()
 	if err != nil {
 		return err
 	}
+	var refused error
 	for _, name := range names {
-		if err := stores.RemoveStorageRoot(name); err != nil {
-			return err
-		}
+		refused = errors.Join(refused, stores.RemoveStorageRoot(name))
 	}
-	return nil
+	return refused
 }
