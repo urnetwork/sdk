@@ -259,8 +259,21 @@ func (self *process) send(request *request) (json.RawMessage, error) {
 	}
 }
 
+// What the apps do on pages that need the person's sign-in to the account, beside this device's own.
+var accountOps = map[string]bool{"network_name": true, "rename_network": true, "create_api_key": true, "api_keys": true, "delete_api_key": true,
+	"buy_pro": true, "report_purchase": true, "plan": true, "manage_plan": true, "delete_account": true}
+
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
+	if accountOps[request.Op] && (self.Name == "windows" || self.Name == "linux") {
+		asked, err := self.process.send(accountSignIn(self))
+		if err != nil {
+			self.t.Fatalf("%s: %s: %v", self.Name, request.Op, err)
+		}
+		if string(asked) == "true" {
+			self.called("app.KeepAccountSignIn")
+		}
+	}
 	if request.Op == "act" && request.On != "" {
 		self.called(request.On + "." + request.Name)
 	}
@@ -269,6 +282,11 @@ func (self *App) must(request *request) json.RawMessage {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
 	}
 	return value
+}
+
+// The person's answer where Windows' and Linux's app, which keep no sign-in to the account on disk, ask for it.
+func accountSignIn(app *App) *request {
+	return &request{Op: "account_sign_in", Args: []any{map[string]string{"address": app.Address, "password": app.password}}}
 }
 
 func (self *App) called(call string) {
