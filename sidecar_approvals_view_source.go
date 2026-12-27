@@ -323,6 +323,9 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	if item.Kind == SidecarApprovalKindAdmission {
 		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())
 	}
+	if item.Browser {
+		meanings = append(meanings, sidecar.ApprovalBrowserMeaning())
+	}
 	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(SidecarDecisionDeny), ActivatesAfterMs: item.ActivatesAfterMillis, Mine: item.ClaimedMemberMine}
 	meanings = append(meanings, recovery.Meanings()...)
 	if len(meanings) != 0 {

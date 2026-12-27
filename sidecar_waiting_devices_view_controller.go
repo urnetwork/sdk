@@ -49,6 +49,9 @@ type SidecarWaitingDeviceRow struct {
 	// as the account's list has it, "" for one with no name
 	Name            string `json:"name"`
 	CreatedAtMillis int64  `json:"created_at_millis"`
+	// it calls itself a browser, which the row says. What counts for the yes is what the device signed
+	// (SidecarTeamWaitingRequest.BrowserNoteId)
+	Browser bool `json:"browser"`
 }
 
 type SidecarWaitingDeviceRowList struct {
@@ -292,19 +295,21 @@ func (self *sidecarWaitingDevicesAppSource) named(ctx context.Context) (func(sid
 	}, nil
 }
 
-// The devices of clients that named doesn't know, the newest first. A browser waits for a request of its own kind, and is
-// not one of them.
+// The devices of clients that named doesn't know, the newest first, a browser marked as one. A quick burner is a browser that
+// asks for one mailbox for a while (ur approve burner) and no device to let in: it is left out, and the core opens no
+// request for it either.
 func sidecarWaitingDeviceRowsOf(clients []*NetworkClientInfo, named func(sidecarId sidecar.Id) bool) []*SidecarWaitingDeviceRow {
 	rows := []*SidecarWaitingDeviceRow{}
 	for _, client := range clients {
-		if client == nil || client.SidecarIds == nil || client.DeviceSpec == sidecarBrowserDeviceSpec {
+		if client == nil || client.SidecarIds == nil ||
+			client.DeviceSpec == sidecarBrowserDeviceSpec && client.DeviceDescription == sidecarBurnerDescription {
 			continue
 		}
 		for _, sidecarId := range client.SidecarIds.getAll() {
 			if sidecarId == nil || named(sidecar.Id(sidecarId.id)) {
 				continue
 			}
-			row := &SidecarWaitingDeviceRow{Key: sidecarId.String(), Name: sidecarShownText(sidecarNameOfClient(client))}
+			row := &SidecarWaitingDeviceRow{Key: sidecarId.String(), Name: sidecarShownText(sidecarNameOfClient(client)), Browser: client.DeviceSpec == sidecarBrowserDeviceSpec}
 			if client.CreateTime != nil {
 				row.CreatedAtMillis = client.CreateTime.UnixMilli()
 			}
@@ -317,8 +322,12 @@ func sidecarWaitingDeviceRowsOf(clients []*NetworkClientInfo, named func(sidecar
 	return rows
 }
 
-// What ur.io's browser calls itself when it signs in.
-const sidecarBrowserDeviceSpec = "browser"
+// What ur.io's browser calls itself when it signs in, and what it says a quick burner is, which a person can't rename
+// (mmm/sidecar.ur.io's loader).
+const (
+	sidecarBrowserDeviceSpec = "browser"
+	sidecarBurnerDescription = "Quick burner"
+)
 
 func (self *sidecarWaitingDevicesAppSource) open(ctx context.Context, sidecarId string) (string, error) {
 	approvals := self.owner.GetApprovals()
