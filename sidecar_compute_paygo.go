@@ -61,10 +61,6 @@ const (
 	SidecarComputeWebComputeUrl = "https://ur.io/app/account/compute"
 )
 
-// ur.io's page of the network's subscription. ManageRenewal opens it where the
-// card company's own isn't opened. An app may open it signed in, as Account does.
-const SidecarComputeWebSubscriptionUrl = "https://ur.io/app/subscription"
-
 // SidecarComputePaygoAsk.State, beside SidecarComputeAction*: the card company's
 // page opened, and what is done there counts once the service says so.
 const SidecarComputeActionOpened = "opened"
@@ -74,6 +70,9 @@ type SidecarComputePaygo struct {
 	// T7's row opens it while it is off too. A store's build has nothing to say or
 	// do there then, and shows no row
 	ShowsOff bool `json:"shows_off"`
+	// how it works, what a block costs and the three limits may show. In a store's
+	// build they don't: the state and what was added are all it says
+	ShowsTerms bool `json:"shows_terms"`
 	// from OpenPaygo to ClosePaygo
 	Open bool              `json:"open"`
 	Read *SidecarReadState `json:"read"`
@@ -139,8 +138,8 @@ type SidecarComputePaygoAsk struct {
 // it is set. The one place that says it.
 //
 // The service takes the change from ur.io's page, and from an app where
-// paygoInApps is set; an app of ours names that page where it isn't. A store's
-// build shows the state and never names a place to turn it on. Off sells nothing.
+// paygoInApps is set; an app of ours names that page where it isn't. No setting
+// lets a store's build turn it on or name a place for it. Off sells nothing.
 func (self sidecarComputeBuild) paygo() (turnsOn bool, turnsOff bool, webId string) {
 	switch {
 	case self.page:
@@ -150,7 +149,7 @@ func (self sidecarComputeBuild) paygo() (turnsOn bool, turnsOff bool, webId stri
 	case self.direct:
 		return false, false, SidecarComputeWebCompute
 	case self.store():
-		return false, self.paygoInApps, ""
+		return false, self.paygoInApps && self.storePaygo == sidecarComputeStorePaygoStateAndOff, ""
 	}
 	return false, false, ""
 }
@@ -249,10 +248,10 @@ func (self *sidecarComputePaygoState) clearAsk() {
 func (self *sidecarComputePlansState) paygoShown() *SidecarComputePaygo {
 	paygo := &self.paygo
 	shown := &SidecarComputePaygo{
-		ShowsOff: self.build.direct, Open: paygo.open, Read: paygo.read.snapshot(), PageState: paygo.pageState, PageErrorId: paygo.pageErrorId, Ask: &SidecarComputePaygoAsk{},
+		ShowsOff: self.build.direct, ShowsTerms: self.build.direct, Open: paygo.open, Read: paygo.read.snapshot(), PageState: paygo.pageState, PageErrorId: paygo.pageErrorId, Ask: &SidecarComputePaygoAsk{},
 	}
 	meter := paygo.meter
-	if meter == nil {
+	if meter == nil || !self.build.showsPaygo() {
 		return shown
 	}
 	shown.State, shown.BlockNanoUsd, shown.AddedNanoUsd = meter.state, meter.blockNanoUsd, meter.addedNanoUsd

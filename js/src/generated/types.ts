@@ -5019,6 +5019,7 @@ export interface SidecarComputeHandoff {
 
 export interface SidecarComputePaygo {
   shows_off: boolean;
+  shows_terms: boolean;
   open: boolean;
   read: SidecarReadState | null;
   state: string;

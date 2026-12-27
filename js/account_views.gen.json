@@ -806,6 +806,7 @@
       "storage_month_nano_usd",
       "paygo",
       "paygo.shows_off",
+      "paygo.shows_terms",
       "paygo.open",
       "paygo.read",
       "paygo.read.state",

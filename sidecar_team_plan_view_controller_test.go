@@ -419,10 +419,11 @@ func TestSidecarTeamPlanSaysWhatBecomesOfPro(t *testing.T) {
 			view = openTestTeamPlanView(t, ownerCtx, source, distribution)
 			view.answerStore(map[string]string{testTeamPlanMonthProduct: "9,99 €"})
 			testTeamPlanIs(t, testTeamPlanNotes(view.shown()),
-				"becomes_team 0", "transfer_stops 0", "pro_beside 0 stripe", "pro_beside 0 google", "pro_beside 0 apple")
-			// what a card pays for is managed on ur.io, as Account does it
+				"becomes_team 0", "transfer_stops 0", "pro_beside 0 elsewhere", "pro_beside 0 google", "pro_beside 0 apple")
+			// nothing opens for what a card pays: one can pay on such a page
 			view.ManageRenewal("stripe")
-			connect.AssertEqual(t, view.take(SidecarComputeHandoffOpenUrl).Url, SidecarComputeWebSubscriptionUrl)
+			view.ManageRenewal(SidecarComputeMarketElsewhere)
+			connect.AssertEqual(t, view.shown().Handoffs.Len(), 0)
 			view.Close()
 		}
 	})
@@ -566,7 +567,7 @@ func TestSidecarTeamPlanSaysWhySeatsStay(t *testing.T) {
 		}{
 			{"billed on ur.io", ClientDistributionLinux, testTeamPlanOn("stripe", seats), "", ""},
 			// a store's app sells three seats, and what ur.io bills can still be lowered
-			{"billed on ur.io, in a store's app", ClientDistributionPlay, testTeamPlanOn("stripe", seats), SidecarTeamReasonOnWeb, ""},
+			{"billed on ur.io, in a store's app", ClientDistributionPlay, testTeamPlanOn("stripe", seats), SidecarTeamReasonElsewhere, ""},
 			{"billed by a store", ClientDistributionWindows, testTeamPlanOn("google", sidecarTeamPlanSeats{paid: 3, used: 3, next: 3, least: 3, most: 1000}),
 				SidecarTeamReasonCheckout, SidecarTeamReasonInStore},
 			{"from before seats", ClientDistributionLinux, testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 5, used: 7, next: 5, least: 5, most: 1000, fixed: true}),

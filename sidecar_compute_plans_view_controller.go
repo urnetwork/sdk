@@ -508,8 +508,7 @@ func (self *SidecarComputePlansViewController) SetProRenewal(store string, renew
 
 // Opens the page where a renewal is ended, by its market
 // (SidecarComputeProRenewal.Market). It ends nothing by itself. What a card pays
-// for is on the card company's page, and from a store's build on ur.io's
-// (SidecarComputeWebSubscriptionUrl).
+// for is on the card company's page, which a store's build doesn't open.
 func (self *SidecarComputePlansViewController) ManageRenewal(market string) {
 	setState := func(manageState string) {
 		self.change(func(state *sidecarComputePlansState) {
@@ -527,11 +526,7 @@ func (self *SidecarComputePlansViewController) ManageRenewal(market string) {
 		case sidecarComputeMarketGoogle:
 			open(accountDeletionGooglePlaySubscriptionsUrl)
 		case sidecarComputeMarketStripe:
-			if !self.current().build.opensCardPage() {
-				open(SidecarComputeWebSubscriptionUrl)
-				return
-			}
-			if self.current().manageState == SidecarComputeActionSending {
+			if !self.current().build.opensCardPage() || self.current().manageState == SidecarComputeActionSending {
 				return
 			}
 			setState(SidecarComputeActionSending)
