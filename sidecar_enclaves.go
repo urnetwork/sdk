@@ -251,8 +251,7 @@ func (self *SidecarEnclaves) LaunchPlan(specJson string) (string, error) {
 	})
 }
 
-// The application confirmed the exact new enclave shown by LaunchPlan. One whose review says needs_key, the network's
-// indexer, takes the sign-in of the Owner or Admin the device belongs to, on the Api given to Team().SetApi.
+// The application confirmed the exact new enclave shown by LaunchPlan.
 func (self *SidecarEnclaves) Create(planJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) { return self.launch(planJson, false) })
 }
@@ -286,16 +285,12 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 			return "", err
 		}
 		launchCtx := sidecar.WithEnclavePresence(ctx, self.args.presence)
-		if err := self.launchWithKey(launchCtx, request.Network, review, func(ctx context.Context) error {
-			return launcher.Launch(ctx, request.Spec, *review, sidecar.SidecarActConfirmed)
-		}); err != nil {
+		if err := launcher.Launch(launchCtx, request.Spec, *review, sidecar.SidecarActConfirmed); err != nil {
 			return "", err
 		}
 		result.EnclaveId = review.EnclaveId.String()
 	} else {
-		if err := self.launchWithKey(ctx, request.Network, review, func(ctx context.Context) error {
-			return self.act(ctx, "enclave.launch", request, result)
-		}); err != nil {
+		if err := self.act(ctx, "enclave.launch", request, result); err != nil {
 			return "", err
 		}
 		if result.EnclaveId != review.EnclaveId.String() {
