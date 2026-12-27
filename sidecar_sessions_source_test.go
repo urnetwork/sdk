@@ -82,6 +82,9 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 		{RunId: id(5), ClaimedBy: []string{held}},
 		{RunId: id(6), ClaimKnown: true, ClaimedBy: []string{held, held}},
 		{RunId: id(7), ClaimKnown: true, ClaimedBy: []string{"studio"}, HelperOfRunId: &before},
+		// nothing is left of the one, and something of the other
+		{RunId: id(9), NodeCount: 2, BlobCount: 1, ErasedCount: 3},
+		{RunId: id(10), NodeCount: 2, BlobCount: 1, ErasedCount: 2},
 		{},
 		nil,
 	}}
@@ -89,8 +92,8 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 5 {
-		t.Fatalf("%d runs of seven are named", len(runs))
+	if len(runs) != 6 || runs[5].runId != id(10).String() {
+		t.Fatalf("%d runs of nine are named", len(runs))
 	}
 	first := runs[0]
 	if first.runId != id(1).String() || first.deviceId != id(2).String() || first.continuesRunId != before.String() || first.lastMillis != 5 ||
