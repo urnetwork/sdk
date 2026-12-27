@@ -97,16 +97,50 @@ func sidecarBotModelSeenOf(label sidecar.ComputeLabel) string {
 	return SidecarBotModelSeenUnknown
 }
 
-// The agents that are at work or wait, in all.
-func sidecarBotRunActivityOf(list *sidecar.AgentList) *sidecarBotRunActivity {
-	activity := &sidecarBotRunActivity{}
+// The names of those of states whose session is open elsewhere. One that another device started has that one as its card's
+// parent, and a connected harness's subagent has none.
+func sidecarSubagentNamesOf(states []*sidecar.HarnessAgentState) map[string]bool {
+	names := map[string]bool{}
+	for _, state := range states {
+		if state != nil && state.SessionElsewhere {
+			names[state.Name] = true
+		}
+	}
+	return names
+}
+
+// The sessions with an agent that is at work or waits, in all. states are the agents open here: a connected harness's
+// subagent works in that one's session, which is none of Bot's.
+func sidecarBotRunActivityOf(list *sidecar.AgentList, states []*sidecar.HarnessAgentState) *sidecarBotRunActivity {
+	elsewhere := sidecarSubagentNamesOf(states)
+	personName := string(sidecar.AgentNameMe)
+	agents := []*sidecar.AgentListEntry{}
 	for _, agent := range list.Agents {
-		if agent == nil || agent.Retired != "" || agent.State == "" || agent.State == string(sidecar.AgentStateOffline) {
+		if agent == nil {
 			continue
 		}
-		activity.agentCount += 1
+		if agent.Person {
+			personName = agent.Name
+			continue
+		}
+		agents = append(agents, agent)
+	}
+	sessions := sidecarSessionLeadsOf(agents, func(agent **sidecar.AgentListEntry) (string, string) {
+		if (*agent).Parent == personName {
+			return (*agent).Name, ""
+		}
+		return (*agent).Name, (*agent).Parent
+	})
+	activity := &sidecarBotRunActivity{}
+	active := map[string]bool{}
+	for i, agent := range agents {
+		if agent.Retired != "" || agent.State == "" || agent.State == string(sidecar.AgentStateOffline) || agent.Parent == "" && elsewhere[agent.Name] {
+			continue
+		}
+		active[sessions[i]] = true
 		activity.wait = activity.wait || agent.State == string(sidecar.AgentStateWaiting)
 	}
+	activity.agentCount = int64(len(active))
 	return activity
 }
 

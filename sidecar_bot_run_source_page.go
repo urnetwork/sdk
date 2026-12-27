@@ -102,7 +102,16 @@ func (self *sidecarBotRunPageSource) activity(ctx context.Context) (*sidecarBotR
 	if err != nil {
 		return nil, err
 	}
-	return sidecarBotRunActivityOf(list), nil
+	return sidecarBotRunActivityOf(list, sidecarOpenAgentStates(ctx, self.owner)), nil
+}
+
+// The agents that are open in the page's harness, none where it isn't open.
+func sidecarOpenAgentStates(ctx context.Context, owner *Sidecar) []*sidecar.HarnessAgentState {
+	page, err := sidecarPageHarnessOf(owner)
+	if err != nil {
+		return nil
+	}
+	return page.harness.AgentStates(ctx)
 }
 
 // See sidecarBotRunSource. The Worker's core reads no balance yet.

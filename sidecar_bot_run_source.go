@@ -181,7 +181,15 @@ func (self *sidecarBotRunHarnessSource) activity(ctx context.Context) (*sidecarB
 	if err := json.Unmarshal([]byte(listJson), list); err != nil {
 		return nil, err
 	}
-	return sidecarBotRunActivityOf(list), nil
+	return sidecarBotRunActivityOf(list, sidecarOpenAgentStates(ctx, self.owner)), nil
+}
+
+// The agents that are open in this device's harness, none where it isn't open.
+func sidecarOpenAgentStates(ctx context.Context, owner *Sidecar) []*sidecar.HarnessAgentState {
+	if harness := owner.botHarness(); harness != nil {
+		return harness.agentStates()
+	}
+	return nil
 }
 
 // See sidecarBotRunSource.
