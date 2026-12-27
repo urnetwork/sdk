@@ -292,6 +292,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailIndexerMachine{},
 		sdk.SidecarMailIndexerSearch{},
 		sdk.SidecarMailIndexerReview{},
+		sdk.SidecarMailIndexerNotice{},
 		sdk.SidecarMailIndexerSnapshot{},
 		sdk.SidecarMailRow{},
 		sdk.SidecarMailDay{},
