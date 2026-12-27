@@ -608,6 +608,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProviderKeyStep{},
 		sdk.SidecarPersonalPlanAppRow{},
 		sdk.SidecarPlanLimitRow{},
+		sdk.SidecarLimitText{},
 		sdk.SidecarPlanMachineRow{},
 		sdk.SidecarPersonalPlanRow{},
 		sdk.SidecarPersonalPlanStep{},
