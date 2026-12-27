@@ -91,7 +91,7 @@ type SidecarShellAreaList struct {
 type SidecarShellBar struct {
 	// the snapshot's version: the skipped repos are a list
 	Version int64 `json:"version"`
-	// none, waiting, moving, skipped or countdown
+	// none, waiting, moving, skipped, countdown or plan_end
 	KindId           string      `json:"kind_id"`
 	RepoCount        int64       `json:"repo_count"`
 	ByteCount        int64       `json:"byte_count"`
@@ -104,6 +104,8 @@ type SidecarShellBar struct {
 	// its button, a SidecarShellBarAction* value, and the screen that opens
 	ActionId string `json:"action_id"`
 	ScreenId string `json:"screen_id"`
+	// plan_end: what the bar says, in its order; a tap opens the storage's page. Empty for every other kind
+	Lines *SidecarStorageLineList `json:"lines"`
 }
 
 // The quiet status lines (ST2): at the foot of Burner's lists and Bot's run, in a sidebar's foot and in a menu. They open
@@ -168,8 +170,6 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
-	// this device is a phone
-	phone bool
 }
 
 // What the snapshot is made of.
@@ -655,7 +655,7 @@ func (self *sidecarShellState) rows(rows []sidecarShellRow) *SidecarShellRowList
 }
 
 func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
-	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList()}
+	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList(), Lines: NewSidecarStorageLineList()}
 	if self.kindId == "" || self.kindId == "none" {
 		return bar
 	}
@@ -668,8 +668,12 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	// shared between snapshots; clipped, so that an app's Add never writes to it
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
 	bar.EndsAtMillis = self.endsAtMillis
-	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
-	if bar.ActionId != SidecarShellBarActionNone {
+	bar.ActionId = sidecarShellBarAction(self.kindId)
+	switch {
+	case bar.KindId == sidecarStorageBarPlanEnd:
+		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
+		bar.ScreenId = SidecarShellScreenStorage
+	case bar.ActionId != SidecarShellBarActionNone:
 		bar.ScreenId = SidecarShellScreenStorageMove
 	}
 	return bar

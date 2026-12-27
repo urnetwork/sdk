@@ -390,12 +390,10 @@ func TestSidecarShellBadge(t *testing.T) {
 }
 
 func TestSidecarShellBarAction(t *testing.T) {
-	for kindId, actionIds := range map[string][2]string{
-		// a computer's, and a phone's, which can't move its store
-		"waiting": {"move", "open"}, "countdown": {"move", "open"}, "skipped": {"review", "open"}, "moving": {"open", "open"},
-		"none": {"", ""}, "": {"", ""}, "no_such_kind": {"", ""},
+	for kindId, actionId := range map[string]string{
+		"waiting": "move", "countdown": "move", "skipped": "review", "moving": "open", "plan_end": "open",
+		"none": "", "": "", "no_such_kind": "",
 	} {
-		connect.AssertEqual(t, sidecarShellBarAction(kindId, false), actionIds[0])
-		connect.AssertEqual(t, sidecarShellBarAction(kindId, true), actionIds[1])
+		connect.AssertEqual(t, sidecarShellBarAction(kindId), actionId)
 	}
 }

@@ -393,7 +393,7 @@
   },
   "storageMove": {
     "unversioned": [
-      "answerRemovedDevice", "choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "pause", "pauseSession",
+      "answerRemovedDevice", "cancel", "choose", "choosePlace", "dismissNotice", "loadNewer", "loadOlder", "lookForDevice", "lookForHome", "lookForPro", "lookForTeam", "pause", "pauseSession",
       "refresh", "resume", "useMobileData"
     ]
   },

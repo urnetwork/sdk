@@ -216,7 +216,7 @@ type SidecarStoragePlanEnd struct {
 	// whole days left, 1 on the last one, 0 while no day is set
 	DaysLeft  int64 `json:"days_left"`
 	ByteCount int64 `json:"byte_count"`
-	// the bar above the tabs shows Lines' first two, and opens the storage's page
+	// the bar above the tabs says it too (SidecarShellBar, plan_end)
 	InBar bool `json:"in_bar"`
 
 	Lines   *SidecarStorageLineList   `json:"lines"`
@@ -278,7 +278,7 @@ func (self *sidecarStoragePlanEndRead) at(now time.Time) *SidecarStoragePlanEnd 
 		left := self.deleteTime.Sub(now)
 		if left <= 0 {
 			// the day has come and our servers haven't said that it is done
-			end.DaysLeft = 0
+			end.InBar = true
 			line("storage_end_today", SidecarStorageLineToneCaution)
 			break
 		}
@@ -302,6 +302,36 @@ func (self *sidecarStoragePlanEndRead) at(now time.Time) *SidecarStoragePlanEnd 
 	}
 	button(SidecarStorageActionOpenPlan, "storage_end_renew", false)
 	return end
+}
+
+// What the bar says of it: that the plan has ended, and the day, 0 once it has come.
+func sidecarStoragePlanEndBarLines(deletesAtMillis int64, byteCount int64) []*SidecarStorageLine {
+	day := &SidecarStorageLine{WordId: "storage_end_kept", ToneId: SidecarStorageLineToneCaution, ByteCount: byteCount, AtMillis: deletesAtMillis, Names: NewStringList()}
+	if deletesAtMillis == 0 {
+		day.WordId = "storage_end_today"
+	}
+	return []*SidecarStorageLine{
+		{WordId: "storage_end_title", ToneId: SidecarStorageLineToneTitle, ByteCount: byteCount, Names: NewStringList()}, day,
+	}
+}
+
+// The storage's card of a plan's end from its status, nil for none.
+func sidecarStoragePlanEndOf(status *SidecarStorageStatus, now time.Time) *SidecarStoragePlanEnd {
+	if status == nil || status.PlanEndId == "" {
+		return nil
+	}
+	read := &sidecarStoragePlanEndRead{
+		stateId: status.PlanEndId, chosen: status.PlanEndChosen, byteCount: status.PlanEndByteCount,
+		canMoveHome: status.CanMoveHome, canTakeOut: true,
+	}
+	if status.PlanEndedAtMillis != 0 {
+		read.endTime = time.UnixMilli(status.PlanEndedAtMillis)
+	}
+	if status.PlanEndDeletesAtMillis != 0 {
+		deleteTime := time.UnixMilli(status.PlanEndDeletesAtMillis)
+		read.deleteTime = &deleteTime
+	}
+	return read.at(now)
 }
 
 // Whether it is a move that the person chose, home or between their devices.
@@ -476,8 +506,9 @@ func (self *SidecarStorageMoveViewController) Cancel(key string) {
 }
 
 // Does what a button of the move of key says, for the page that was shown as
-// planVersion. An action that opens a page is the app's, and changes nothing here.
-func (self *SidecarStorageMoveViewController) Press(key string, planVersion int64, actionId string) {
+// planVersion (SidecarStorageMove.PlanVersion). An action that opens a page is the app's,
+// and changes nothing here.
+func (self *SidecarStorageMoveViewController) Press(planVersion int64, key string, actionId string) {
 	switch actionId {
 	case SidecarStorageActionStart:
 		self.StartMove(planVersion, "")
