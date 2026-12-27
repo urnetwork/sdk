@@ -506,6 +506,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarTemplateCheck{},
 		sdk.SidecarTemplatePlan{},
 		sdk.SidecarTemplateReceipt{},
+		sdk.SidecarTemplateRepositoryProblem{},
 		sdk.SidecarTemplateFinding{},
 		sdk.SidecarTemplateCheckRow{},
 		sdk.SidecarTemplateSlowTest{},

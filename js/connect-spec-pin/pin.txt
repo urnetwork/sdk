@@ -5,5 +5,5 @@
 # Written by go run ./tools/connectspecpin update <connect commit> <sidecar
 # commit>; do not edit these files by hand (AUTHZ-CLIENT.md, "The connect spec
 # pin").
-connect 856fc6ebf8e229993b01ed33ad553c2cb809fafc
-sidecar 020c9ba251206f74f19bdac4756178c4688a6a85
+connect d96fc32567c673086c0925eb71d7f7b79d4f3a80
+sidecar 628a6e168b2d7c66b7a69e4988cf5ac71f3716c7

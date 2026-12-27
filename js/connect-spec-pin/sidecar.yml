@@ -250,19 +250,21 @@ paths:
       summary: Check the signed-in network's sidecar availability before enrollment
       description: |
         Report the rollout eligibility and client-facing gates of the network
-        in the signed network JWT. The lookup takes no network selector,
-        creates no client, and changes no enrollment or rollout state.
+        in the signed JWT: the network sign-in's, or that of a device's own
+        client, which some apps alone keep over a restart. The lookup takes
+        no network selector, creates no client, and changes no enrollment or
+        rollout state.
         The deployment must support marked client mints, enrollment and identity
         binding before it reports availability.
         Before stage 2 the network must be on the same preview list the mint
         uses. Stage 2 opens preview eligibility. In either stage, at least
         one component gate must be open for the network to be available.
         Availability is off by default. Until a
-        deployment turns it on, every accepted network sign-in receives
+        deployment turns it on, every accepted sign-in receives
         `gate_closed` and an empty component list in both stages.
       operationId: sidecarAvailability
       security:
-        - NetworkJwtAuth: []
+        - BearerAuth: []
       parameters:
         - name: X-UR-Intended-Network-Id
           in: header
@@ -280,14 +282,20 @@ paths:
         "400":
           description: The intended network header is malformed.
         "401":
-          description: The network JWT is missing, invalid or revoked.
+          description: The JWT is missing, invalid or revoked.
         "403":
-          $ref: "#/components/responses/ClientJwtRefused"
           description: |
-            This route accepts a signed network sign-in JWT only. It refuses
-            client JWTs (including sidecar JWTs), API keys, JWTs carrying
-            API-key provenance, and credentials without the required role. The
-            refusal is plain text.
+            This route accepts a signed network sign-in JWT and the client JWT
+            of a network's own device. It refuses sidecar JWTs, the client JWTs
+            of an Embed network, of a client an agent key opened, of an adopted
+            device and of a child client, API keys, JWTs carrying API-key
+            provenance, and credentials without the required role. The refusal
+            is plain text: the example is a refused client JWT's.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: A client token cannot administer the network. Use the network's root token or an API key.
         "412":
           description: The intended network does not match the bearer credential.
         "503":
@@ -464,6 +472,84 @@ paths:
                   code:
                     type: string
         "409":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+
+  /sidecar/let-in:
+    post:
+      tags:
+        - Devices
+      summary: Say who let a device in
+      description: |
+        For a network whose log is kept in a store of its own, which this
+        server can't read. The server takes the removal of somebody else's
+        device or access only from a device that the network let in, and it
+        knows of that what the network's devices say here. Any other network
+        answers 409 `not_local`.
+
+        A call says one thing:
+
+        - `signed`: a config statement that the caller's sidecar signed
+          (`SidecarAdmit`, an `AuthorityProposal` that carries one, or an
+          `AuthorityCosign` with its `proposal`), which lets another device
+          of a person's in. A device sends it once its own log shows that it
+          took effect. The caller must count as let in, and must be a device
+          of the same person or of an Owner, Admin or IT admin; of an Owner or
+          Admin where the other device is an Owner's or Admin's.
+        - `signed`: the caller's own `KeyRegister` or `KeyRevoke` of a
+          presence key. The server keeps the public key alone.
+        - `stands`: the caller stands in the log, with `began` where it began
+          it. The first Owner's device that says `began` is taken at once. One
+          that no counting device let in is taken once it signed up 7 days ago
+          and its person has had no other device that counts for 7 days: the
+          way back for a person who lost them all.
+
+        Statements of a device that has a live presence key carry that key's
+        countersignature, and a browser's always do. Sending the same again
+        does nothing.
+
+        A refusal answers `{"error", "code"}`: 400 `let_in_invalid`, 403
+        `caller_refused`, 403 `not_let_in` (the caller doesn't count yet), 403
+        `presence`, 403 `forbidden`, 404 `no_subject`, 409 `not_local` and 409
+        `wait` (the 7 days aren't over).
+      operationId: sidecarLetIn
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SidecarLetInArgs"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SidecarLetInResult"
+        "400":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+        "403":
+          description: |
+            The code says why. An agent key is refused with 403 too, with the
+            plain text message of `AgentKeyRefused`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - error
+                  - code
+                properties:
+                  error:
+                    type: string
+                  code:
+                    type: string
+        "404":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+        "409":
+          $ref: "#/components/responses/SidecarIdentityRefused"
+        "503":
           $ref: "#/components/responses/SidecarIdentityRefused"
 
   /sidecar/identity/{sidecarId}:
@@ -774,7 +860,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/QuotaLimits"
+                $ref: "#/components/schemas/SidecarLimitsAnswer"
         "403":
           $ref: "#/components/responses/AgentKeyRefused"
 
@@ -887,6 +973,68 @@ paths:
           description: |
             The caller is not the current client of the sidecar
             `ServiceSettings.scim_signer` names, standing.
+
+            An agent key is refused with 403 too, with the plain text
+            message of `AgentKeyRefused`.
+        "503":
+          description: Teams or the authorization log are not available.
+
+  /sidecar/directory-groups:
+    get:
+      tags:
+        - Devices
+      summary: The groups at the team's sign-in provider, for the devices that give or end a role by them
+      description: |
+        The groups that the team's identity provider told of, by its directory
+        sync or by people's own sign-ins, each with the members in it and
+        those who left it, in `group_id` order, at most `limit` (200 when
+        absent or larger) at a time: `more` says others follow, and `after`
+        reads from the last one. A person of a group who is no member of the
+        team is counted in `outside_count` and not named.
+
+        The server says what the provider told it and gives nobody a role by
+        it. Which role follows which group is in the team's signed access
+        policy, which the server doesn't read. A device of an Owner or Admin
+        gives a role after a person confirmed each member by name, and ends
+        one of somebody who left, by its own signature. So a breached server
+        can have a role ended that follows a group, and can't give one.
+
+        Only the current client token of a standing device of an Owner or
+        Admin reads it, and that of the sidecar that
+        `ServiceSettings.scim_signer` names, by the newest authorization log
+        rows. Every other credential is refused 403. No tier is asked. 503
+        while teams or the authorization log are not available.
+      operationId: sidecarDirectoryGroups
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: udid. The `group_id` to read after.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: The most groups to answer, at most 200.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SidecarDirectoryGroupsResult"
+        "400":
+          description: "`after` is not a group id, or `limit` is not a positive count."
+        "403":
+          description: |
+            The caller is not the current client of a standing device of an
+            Owner or Admin, nor of the sidecar `ServiceSettings.scim_signer`
+            names.
 
             An agent key is refused with 403 too, with the plain text
             message of `AgentKeyRefused`.
@@ -1027,6 +1175,105 @@ paths:
         "503":
           description: The network's state is not available.
 
+  /sidecar/removal-preview:
+    post:
+      tags:
+        - Devices
+      summary: Whether removing a device signs its app out too
+      description: |
+        Says whether the removal of a device of the caller's network would
+        also end the sign-in to URnetwork that the device's app lives on, for
+        the question a person answers before the removal. Nothing is changed,
+        and nothing is told of the sign-in itself.
+
+        A removal leaves the sign-in where another device lives on it that the
+        network's log admits without the removed one. This server may hold no
+        log of the network, so the caller names in `admitted` the devices that
+        its own verified log admits. A removal for `compromise` spares none of
+        them.
+
+        Both answers are false where the removal would be refused here, where
+        the app is signed out already, and for a device that isn't known.
+
+        The caller must be an untagged sidecar's client that is not ephemeral.
+      operationId: sidecarRemovalPreview
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SidecarRemovalPreviewArgs"
+      responses:
+        "200":
+          description: What each kind of removal would do.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SidecarRemovalPreviewResult"
+        "400":
+          description: The body names no device.
+        "401":
+          description: The caller is not a client, or its client is removed.
+        "403":
+          description: The caller is no device that could remove one.
+        "503":
+          description: The network's state is not available.
+
+  /auth/terminal-sign-in:
+    post:
+      tags:
+        - Approvals
+      summary: Sign in for one command of `ur`
+      description: |
+        The person's own sign-in for one command of `ur`, whichever way they
+        sign in. `ur` can't show an identity provider's page or ask a wallet,
+        so the person signs in on the consent page, in a browser of the same
+        computer or of another device, and lets the terminal in there.
+
+        The caller is `ur`'s one-command admin token for this command, under
+        the scope `sign_in` alone. The person allowed it on the consent page,
+        where they had signed in minutes ago and compared the code that their
+        terminal shows. It is bound to that terminal's key and spent here,
+        once. Any other caller is refused with 403.
+
+        The sign-in is to the network that the person was signed in to, and
+        ends after `minutes` with no grace. It is as old as the sign-in that
+        allowed it, so a password reset since then ends it too. It reaches
+        the routes that `ur`'s own commands call and no other, each of which
+        answers 403 with the code `terminal_sign_in`: it can't be renewed,
+        opens no other sign-in and changes no way to sign in.
+
+        The answer holds `error` with a `code`: `used` where the token was
+        spent before, since the answer is given once; `no_access` where the
+        person can't sign in to the network any more; `signed_out` where
+        their password was reset, or they signed out everywhere, after they
+        signed in to allow it; and
+        `team_sso_required` where the team takes its identity provider alone
+        and the person signed in another way.
+      operationId: terminalSignIn
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TerminalSignInArgs"
+      responses:
+        "200":
+          description: The sign-in, or `error` says why there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TerminalSignInResult"
+        "400":
+          description: The body names no minutes from 1 to 60.
+        "401":
+          description: The token doesn't verify, or is for another request.
+        "403":
+          description: The caller is not `ur` with this command allowed.
   /sidecar/waiting-refuse:
     post:
       tags:
@@ -1591,7 +1838,8 @@ paths:
   /network/config/release:
     post:
       x-internal: true
-      tags: [Network]
+      tags:
+        - Storage
       summary: Stop the hosted authorization log for a store that takes it over
       description: |
         The hosted store of a network whose plan keeps its store on its own
@@ -1823,8 +2071,7 @@ paths:
         "403":
           description: |
             Not a sidecar's client token, a plan without network shares (code
-            share_plan), a network whose own devices hold its log (code
-            share_own_storage), or a standing that allows no outbound share (code
+            share_plan), or a standing that allows no outbound share (code
             share_standing).
 
             An agent key is refused with 403 too, with the plain text
@@ -1880,8 +2127,7 @@ paths:
         "403":
           description: |
             Not a sidecar's client token, a plan without network shares (code
-            share_plan), a network whose own devices hold its log (code
-            share_own_storage), or, for a claim, a sharing network whose standing
+            share_plan), or, for a claim, a sharing network whose standing
             allows no outbound share.
 
             An agent key is refused with 403 too, with the plain text
@@ -2010,6 +2256,55 @@ paths:
         "503":
           description: Shares are not available on this server yet, or the network's verified state is not loaded; ask again.
 
+  /network/bridge/share/{shareId}/statement:
+    put:
+      tags:
+        - Approvals
+      summary: File what a network signed of its side of a cross-network share
+      description: |
+        Which of the caller's network's devices have a part in the share now, and
+        until when: a statement that the calling device signs with its identity
+        key. Where a network's own devices hold its log, the server goes by it when
+        two devices connect over the share. It replaces the one before, and goes
+        with the share. It names ids and times alone, never what is shared. Only a
+        device of an Owner or Admin of the caller's network, never an agent's or a
+        worker's. A sidecar's client token only, on the sidecar allowlist.
+      operationId: putNetworkBridgeShareStatement
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/NetworkBridgeShareId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutNetworkShareStatementArgs"
+      responses:
+        "200":
+          description: The statement stands. The same bytes again answer the same.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutNetworkShareStatementResult"
+        "400":
+          description: The share id is invalid.
+        "403":
+          description: |
+            Not a sidecar's client token, or not a device of an Owner or Admin.
+
+            An agent key is refused with 403 too, with the plain text
+            message of `AgentKeyRefused`.
+        "404":
+          description: No such share, or none of the caller's network.
+        "409":
+          description: |
+            With the code `share_statement_refused`: not a statement of the calling
+            device about its network's side of the share as it stands. With
+            `share_statement_old`: one read from a later state is there already.
+        "503":
+          description: Shares are not available on this server, or the network's verified state is not loaded; ask again.
+
   /network/bridge/shares:
     get:
       tags:
@@ -2022,6 +2317,14 @@ paths:
       operationId: getNetworkBridgeShares
       security:
         - BearerAuth: []
+      parameters:
+        - name: statements
+          in: query
+          required: false
+          description: "`false` leaves out what the networks signed of each share."
+          schema:
+            type: boolean
+            default: true
       responses:
         "200":
           description: OK.
@@ -2052,6 +2355,16 @@ paths:
       operationId: networkStorageMoveGet
       security:
         - BearerAuth: []
+      parameters:
+        - name: devices
+          in: query
+          description: |
+            `all` answers with when each device of the account holder was last
+            heard, to a device of theirs alone.
+          required: false
+          schema:
+            type: string
+            enum: [all]
       responses:
         "200":
           description: OK.
@@ -4567,104 +4880,7 @@ paths:
   # application/octet-stream, and each description says which and which scope it
   # takes. Each answers 503 with no body and a `Retry-After` when gkm cannot
   # answer now: its 503 names the causes gkmservice's guard gives every route,
-  # then those its handler adds. The MLS routes are planned, and internal until a
-  # deployment serves them.
-  /gkm/key-packages:
-    servers:
-      - url: https://gkm.bringyour.com
-    post:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Upload KeyPackages
-      description: |
-        A `GkmKeyPackagesRequest`. Up to 128 one-time and 1 last-resort KeyPackage
-        per sidecar, each valid 90 days, refilled below 32. Takes a gkm token
-        holding `r`, `rw` or `admin` on some repo, whose sidecar is the
-        credential's, from a member device admitted and not revoked, parked or
-        suspended. A sidecar's first upload hints `pending` to the writers of each
-        repo it reads.
-      operationId: gkmKeyPackagesUpload
-      security:
-        - ServiceTokenAuth: []
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-      responses:
-        "200":
-          description: Stored.
-        "403":
-          description: Not the credential's sidecar, or not a member device.
-        "429":
-          description: Past the sidecar's count, or queued out by the write budget.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network or
-            to writes, it is draining, the write budget cannot admit the write,
-            or it cannot yet check the token or tell what its verified
-            authorization state or the store holds. No body. The same request
-            goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/key-packages/claim:
-    servers:
-      - url: https://gkm.bringyour.com
-    post:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Claim a KeyPackage
-      description: |
-        A `GkmKeyPackageClaimRequest`, answered by a `GkmKeyPackageClaimReply`. A
-        one-time KeyPackage serves one claim, for a target the newest verified
-        state lists as a reader, and a last-resort one only once no one-time one
-        remains. 10 a minute per claimer and target. Needs `rw`, or in the config
-        and directory groups the `rw` a member device or a sidecar that is not
-        read-only holds there.
-      operationId: gkmKeyPackageClaim
-      security:
-        - ServiceTokenAuth: []
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-      responses:
-        "200":
-          description: The claimed KeyPackage.
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "403":
-          description: Out of scope, or the target is no reader.
-        "404":
-          description: The target holds no KeyPackage.
-        "429":
-          description: Past the rate, or queued out by the write budget.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network or
-            to writes, it is draining, the write budget cannot admit the write,
-            or it cannot yet check the token or tell what its verified
-            authorization state or the store holds. What it cannot tell here
-            includes whether the target reads the group's repo. No body. The
-            same request goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
+  # then those its handler adds.
   /gkm/reader-key:
     servers:
       - url: https://gkm.bringyour.com
@@ -4800,8 +5016,8 @@ paths:
       summary: Create a repo's group
       description: |
         A `GkmGroupCreateRequest`, for a repo that is still `keying`. Writes the
-        GroupForm, then epoch 0, then generation 1, each only if absent, so a
-        retry of equal bytes answers 200 and a crash resumes where it stopped.
+        GroupForm, then generation 1, each only if absent, so a retry of equal
+        bytes answers 200 and a crash resumes where it stopped.
         Needs `admin`.
       operationId: gkmGroupCreate
       security:
@@ -4980,16 +5196,16 @@ paths:
       description: |
         A `GkmGroupReformRequest`: a `Signed` `GroupForm`, purpose `group-form`,
         naming the group it re-forms and the newest generation the re-former
-        holds, with the new group's epoch 0. The form is by a repo admin's
+        holds. The form is by a repo admin's
         device, in an owner-bound kind only the owner's consented device, or a
         network admin's outside those. `POST /gkm/groups` files a new group's
-        first form, and this one the form that re-forms it, after a site loss,
-        for a stalled group or for an IANA renumbering of its suite. Writes the
-        new group's owner marker, then closes the group the form re-forms where
-        gkm holds it, then writes the GroupForm, then epoch 0, each only if
-        absent, so a retry of equal bytes answers 200 and a crash resumes where
-        it stopped. Closing writes the old group's closing marker, the form's
-        bytes, after which that group takes no claim, wrap or commit and serves
+        first form, and this one the form that re-forms it, after a site loss
+        or for a stalled group. Writes the new group's owner marker, then closes
+        the group the form re-forms where gkm holds it, then writes the
+        GroupForm, each only if absent, so a retry of equal bytes answers 200
+        and a crash resumes where it stopped. Closing writes the old group's
+        closing marker, the form's bytes, after which that group takes no claim
+        or wrap and serves
         no generation past the form's. A closing comes to one answer, recorded
         once, which every try of the request follows: it stands and the form is
         filed, unless a claim has moved the old group past the form's
@@ -5030,8 +5246,8 @@ paths:
             new group's id, and nothing is written: the re-former draws another.
             Otherwise the body is one of these: the repo's newest form, when this
             one does not re-form the group that form names or a form of the repo
-            already names its group; the other bytes that hold the form's place
-            or the new group's epoch 0; another re-form's `Signed` `GroupForm`,
+            already names its group; the other bytes that hold the form's
+            place; another re-form's `Signed` `GroupForm`,
             whose closing of the old group stands, is under way, or took over
             this one's as stalled, so the re-former drops its draft and adopts
             that group at its next sync; or the old group's `Signed` `GenRotate`
@@ -5164,8 +5380,8 @@ paths:
     servers:
       - url: https://gkm.bringyour.com
     get:
-      x-internal: true
-      tags: [Other]
+      tags:
+        - Keys
       summary: Read a moving repo's gkm objects
       description: |
         The source's side of a store migration's copy, for a mover that does not
@@ -5177,8 +5393,7 @@ paths:
         answers one object's bytes as stored. The prefixes and keys are the
         repo's own: its GroupForms; a group's objects, where a form of the repo
         and the group's owner marker both name it; and a member's recovery wraps
-        of such a group. A sidecar's KeyPackages, ReaderKey and welcomes are
-        never served.
+        of such a group. A sidecar's ReaderKey is never served.
       operationId: gkmRepoMigrateSource
       security:
         - ServiceTokenAuth: []
@@ -5221,16 +5436,16 @@ paths:
         "400":
           description: A malformed query, or a key or prefix that is not the repo's.
         "403":
-          description: >
+          description: |
             Out of scope, the repo is not moving under this migration, or the
             group is not the repo's.
         "404":
           description: The repo or the object is missing.
         "503":
           description: |
-            gkm cannot answer now, or a write admitted before the repo stopped
-            may still land. No body. The same request goes again after
-            `Retry-After`.
+            gkm cannot answer now: its gate is closed to the token's network, it
+            is draining, or a write admitted before the repo stopped may still
+            land. No body. The same request goes again after `Retry-After`.
           headers:
             Retry-After:
               $ref: "#/components/headers/GkmRetryAfter"
@@ -5252,8 +5467,8 @@ paths:
         The holder checks the exact arrival and body digest and accepts only
         the GroupForm sequences bound by the frozen source's inventory.
         EVS activation verifies the completed GroupForm inventory digest.
-        A sidecar's KeyPackages, ReaderKey and welcomes are no repo's, and each
-        device's upkeep publishes them again.
+        A sidecar's ReaderKey is no repo's, and each device's upkeep publishes
+        it again.
       operationId: gkmRepoMigrate
       security:
         - ServiceTokenAuth: []
@@ -5322,110 +5537,6 @@ paths:
             or it cannot yet check the token or tell what its verified
             authorization state or the store holds. No body. The same request
             goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/groups/{group_id}/epochs:
-    servers:
-      - url: https://gkm.bringyour.com
-    get:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Read a group's epochs
-      description: |
-        A `GkmEpochsReply`: the epoch objects after `after`, in order, with their
-        sizes. An answer stops at gkm's bound, so ask again after its last epoch
-        until none comes. Needs `r`, `rw` or `admin`.
-      operationId: gkmEpochs
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-        - name: after
-          in: query
-          required: true
-          schema:
-            type: integer
-      responses:
-        "200":
-          description: The epochs.
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "403":
-          description: Out of scope.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network, it
-            is draining, or it cannot yet check the token or tell what its
-            verified authorization state or the store holds. No body. The same
-            request goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/groups/{group_id}/epochs/{n}:
-    servers:
-      - url: https://gkm.bringyour.com
-    post:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Commit an epoch
-      description: |
-        A `GkmEpochRequest`. Its commit is a PrivateMessage, or an external
-        commit's PublicMessage, whose `authenticated_data` holds a
-        `GkmCommitHeader`, the only part of it gkm reads. The first commit of an
-        epoch wins, once the epoch before it exists. gkm sees no proposal, so
-        members refuse what its committer may not commit. A group a re-form has
-        closed takes no commit. Takes `r`, `rw` or `admin`, from a member device
-        reading the repo.
-      operationId: gkmEpochCommit
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-        - $ref: "#/components/parameters/GkmEpoch"
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-      responses:
-        "200":
-          description: Committed. A retry of the winning commit answers this too.
-        "403":
-          description: Out of scope, or the header fails the epoch check.
-        "409":
-          description: |
-            Another commit won the epoch: the body is the winner, a
-            `GkmEpochObject`. Or a re-form closed the group, whose closing marker
-            gkm reads just before the commit's write, and nothing is written: the
-            body is the marker, the re-form's `Signed` `GroupForm`, naming the
-            new group. Either way the committer discards its commit.
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "429":
-          description: Past 60 commits an hour, or queued out by the write budget.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network or
-            to writes, it is draining, the write budget cannot admit the write,
-            or it cannot yet check the token or tell what its verified
-            authorization state or the store holds. What it cannot tell here
-            includes a commit's auth pin that the state has not reached yet. No
-            body. The same request goes again after `Retry-After`.
           headers:
             Retry-After:
               $ref: "#/components/headers/GkmRetryAfter"
@@ -5764,13 +5875,13 @@ paths:
       description: |
         A `GkmLadderRequest`: at most 64 `Signed` `GenRotate`s a call, in ascending
         order, each the old group's byte for byte. Open to every re-form, a site
-        loss's, a stalled group's or an IANA renumbering's, but only while the
-        newest GroupForm names the group and before its epoch 1 exists. A repo
+        loss's or a stalled group's, but only while the newest GroupForm names
+        the group. A repo
         re-seeded as deleted takes it in re-seed mode, as it takes the form, and
         a repo arriving under a store migration takes it as it takes the form. gkm
         checks the order, each parent commitment and that no generation passes
         the form's, and skips a claim's time and signer checks. The group takes
-        no commit, wrap or claim until the form's generation is here. Equal
+        no wrap or claim until the form's generation is here. Equal
         bytes answer success, so a retry is safe. Needs `admin`.
       operationId: gkmLadderUpload
       security:
@@ -5799,254 +5910,6 @@ paths:
             to writes, it is draining, the write budget cannot admit the write,
             or it cannot yet check the token or tell what its verified
             authorization state or the store holds. No body. The same request
-            goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/groups/{group_id}/welcome/{n}:
-    servers:
-      - url: https://gkm.bringyour.com
-    post:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Store epoch n's Welcome
-      description: |
-        A `GkmWelcomeRequest`, only after epoch `n`'s object and only by its
-        uploader, so a lost commit's Welcome never exists. Stores the Welcome and
-        a pointer per recipient, and hints `welcome`. Needs `rw`, or in the
-        config and directory groups the `rw` a member device or a sidecar that is
-        not read-only holds there.
-      operationId: gkmWelcomeUpload
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-        - $ref: "#/components/parameters/GkmEpoch"
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-      responses:
-        "200":
-          description: Stored.
-        "403":
-          description: Out of scope, or not epoch `n`'s uploader.
-        "429":
-          description: Queued out by the write budget.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network or
-            to writes, it is draining, the write budget cannot admit the write,
-            or it cannot yet check the token or tell what its verified
-            authorization state or the store holds. What it cannot tell here
-            includes whether each recipient reads the group's repo. No body. The
-            same request goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-    head:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Whether epoch n's Welcome stands
-      description: |
-        Answers whether epoch `n`'s Welcome has been stored, with no body. A
-        writer leaf that took an Add another leaf uploaded asks once, ten
-        minutes after the epoch, and on a 404 removes and adds the joiner again.
-        Needs `rw`, as storing the Welcome does.
-      operationId: gkmWelcomeStands
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-        - $ref: "#/components/parameters/GkmEpoch"
-      responses:
-        "200":
-          description: The Welcome stands.
-        "403":
-          description: Out of scope.
-        "404":
-          description: No Welcome is stored for epoch `n`.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network, it
-            is draining, or it cannot yet check the token or tell what its
-            verified authorization state or the store holds. A store that does
-            not answer is a 503, never a 404, so a leaf removes no joiner on a
-            fault. No body. The same request goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/groups/{group_id}/group-info:
-    servers:
-      - url: https://gkm.bringyour.com
-    get:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Read a group's GroupInfo
-      description: |
-        A `GkmGroupInfoObject`: at most 16 leaves a pointer to the epoch whose
-        object holds the sealed GroupInfo, then probe for later epochs; above, the
-        sealed GroupInfo. One older than `want` also hints `wrap-pending`, every
-        60 s, until a leaf writes the current epoch's. Needs `r`, `rw` or `admin`.
-      operationId: gkmGroupInfo
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-        - name: want
-          in: query
-          required: false
-          description: The epoch the caller needs.
-          schema:
-            type: integer
-      responses:
-        "200":
-          description: The pointer or sealed GroupInfo.
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "403":
-          description: Out of scope.
-        "404":
-          description: The group holds none.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network, it
-            is draining, or it cannot yet check the token or tell what its
-            verified authorization state or the store holds. No body. The same
-            request goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-    post:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Write a group's GroupInfo
-      description: |
-        A `GkmGroupInfoObject`: at most 16 leaves the pointer, rewritten at each
-        Add; above, the sealed GroupInfo a leaf writes on demand, at most once an
-        epoch and never with another commit. Its epoch must rise. Takes `r`, `rw`
-        or `admin`, from a member device reading the repo that is not read-only.
-      operationId: gkmGroupInfoUpload
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-      responses:
-        "200":
-          description: Stored.
-        "403":
-          description: Out of scope.
-        "409":
-          description: Its epoch does not rise.
-        "429":
-          description: Past one an epoch, or queued out by the write budget.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network or
-            to writes, it is draining, the write budget cannot admit the write,
-            or it cannot yet check the token or tell what its verified
-            authorization state or the store holds. No body. The same request
-            goes again after `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/groups/{group_id}/ack:
-    servers:
-      - url: https://gkm.bringyour.com
-    post:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Acknowledge an applied epoch
-      description: |
-        A `GkmAckRequest`, for the caller's own leaf, which retention reads. Soft
-        state, written at most daily. Needs `r`, `rw` or `admin`. The repository
-        must be active at admission and when checked again before a write.
-      operationId: gkmAck
-      security:
-        - ServiceTokenAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GkmGroupId"
-      requestBody:
-        required: true
-        content:
-          application/octet-stream:
-            schema:
-              type: string
-              format: binary
-      responses:
-        "200":
-          description: Taken.
-        "403":
-          description: Out of scope, or the repository is no longer active.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network or
-            to writes, it is draining, or it cannot yet check the token or tell
-            what its verified authorization state, the store or the Redis that
-            keeps acks holds. No body. The same request goes again after
-            `Retry-After`.
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/GkmRetryAfter"
-
-  /gkm/welcomes:
-    servers:
-      - url: https://gkm.bringyour.com
-    get:
-      x-internal: true
-      x-status: planned
-      tags:
-        - Keys
-      summary: Read the caller's Welcomes
-      description: |
-        A `GkmWelcomesReply`: each pending pointer with its Welcome, which no
-        other route serves. Needs `r`, `rw` or `admin` of each Welcome's repo.
-      operationId: gkmWelcomes
-      security:
-        - ServiceTokenAuth: []
-      responses:
-        "200":
-          description: The Welcomes.
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "403":
-          description: Out of scope.
-        "503":
-          description: |
-            gkm cannot answer now: its gate is closed to the token's network, it
-            is draining, or it cannot yet check the token or tell what its
-            verified authorization state or the store holds. What it cannot tell
-            here includes, for each pending Welcome, whether the token reaches
-            its repo and where that repo is placed. No body. The same request
             goes again after `Retry-After`.
           headers:
             Retry-After:
@@ -6920,6 +6783,357 @@ paths:
                 $ref: "#/components/schemas/DnsApiErrorBody"
         "503":
           description: The alias tables, the dns root or the network's standing are not available.
+
+  /network/name:
+    get:
+      tags:
+        - Names and certificates
+      summary: The network's name
+      description: |
+        The name as its network sees it: whether it is bound to an X account or
+        to a decision, the network's own claim, a claim of somebody else on it,
+        an earlier name that went, the address made from it, addresses that
+        end, and the cases in which the network has a side. `can_act` says
+        whether the caller's role may act (Owner or Admin).
+      operationId: networkName
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameResult"
+
+  /network/name/x-start:
+    post:
+      tags:
+        - Names and certificates
+      summary: Begin to prove an X account
+      description: |
+        Begins a sign-in at X for this network's name, bound to the person, the
+        network and this request: the answer's `url` opens in a browser, and only
+        the client that keeps the secret behind `secret_sha256` can finish it, once,
+        within 10 minutes. Nothing is claimed by it. URnetwork reads the account's
+        id, handle, age and whether it is a parody, and keeps no token of X.
+      operationId: networkNameXStart
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameXStartArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameXStartResult"
+
+  /network/name/x-finish:
+    post:
+      tags:
+        - Names and certificates
+      summary: Finish the proof of an X account
+      description: |
+        Reads the X account fresh and answers which network name goes with its
+        handle here, and what claiming it would do now (`outcome`), with the reason
+        where it can't be had. The proof stands for 10 minutes, for the same person
+        and network.
+      operationId: networkNameXFinish
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameXFinishArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameOfferResult"
+
+  /network/name/claim:
+    post:
+      tags:
+        - Names and certificates
+      summary: Take or claim a name
+      description: |
+        Does what the offer said: takes a free name now, or claims one that another
+        network has. That network is told at once and has 7 days to object or to
+        pick another name. A person decides where the design says so. Where the
+        offer changed since it was shown, nothing is done and the new one is
+        answered in `offer`.
+      operationId: networkNameClaim
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameClaimArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameClaimResult"
+
+  /network/name/claim-cancel:
+    post:
+      tags:
+        - Names and certificates
+      summary: Take a claim back
+      description: |
+        Ends the network's own claim while it waits.
+      operationId: networkNameClaimCancel
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameClaimIdArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameDoneResult"
+
+  /network/name/hand-over:
+    post:
+      tags:
+        - Names and certificates
+      summary: Pick another name and let the claimed one go
+      description: |
+        For the network that has a claimed name: renames it now, and the claimed
+        name moves to who claimed it, whose X account is read again first. Mail to
+        an address under it keeps reaching the network until `mail_until_ms`.
+      operationId: networkNameHandOver
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameHandOverArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameHandOverResult"
+
+  /network/name/object:
+    post:
+      tags:
+        - Names and certificates
+      summary: Object to a claim
+      description: |
+        For the network that has the name: nothing moves then until a person at
+        URnetwork decides. Answers the case.
+      operationId: networkNameObject
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameObjectArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameDoneResult"
+
+  /network/name/show-handle:
+    post:
+      tags:
+        - Names and certificates
+      summary: Show the X account beside the name
+      description: |
+        Whether others see the handle that the name is bound to.
+      operationId: networkNameShowHandle
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameShowHandleArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameDoneResult"
+
+  /names/addresses-moved:
+    get:
+      tags:
+        - Names and certificates
+      summary: Addresses that came to another network
+      description: |
+        The addresses made from a network's name that came to another network
+        by a claim, each with since when. A program that fills logins offers
+        none there that was saved before: it was for another site. The list is
+        whole and the same for everybody, so asking says nothing of a person. An
+        answer may be kept for the 5 minutes its `Cache-Control` says.
+      operationId: namesAddressesMoved
+      security: []
+      parameters:
+        - name: after
+          in: query
+          description: The page's start, the last page's `next`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameMovedAddressesResult"
+        "503":
+          description: The dns root is not available.
+
+  /names/claim:
+    post:
+      tags:
+        - Names and certificates
+      summary: Claim a name by right
+      description: |
+        A registered mark, a mark in use, or a person's own name. No account is
+        needed; the case's link goes to `contact_email`. The claim is checked at its
+        source before the network that has the name hears of it, and a person at
+        URnetwork decides. `act_id` makes a repeat count once. A claimant has one
+        open claim on a name: signed in, another is `claim_open`; else the link of
+        the open one is mailed again. Rate limited by network where signed in, and
+        otherwise by address. A device's token or an API key counts as nobody's.
+      operationId: namesClaim
+      security:
+        - BearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameRightsArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameDoneResult"
+
+  /names/report:
+    post:
+      tags:
+        - Names and certificates
+      summary: Report a name
+      description: |
+        Impersonation, phishing, hate or something else about a network's name. A
+        person at URnetwork looks at it. `contact_email`, if given, gets the
+        decision and is deleted then. `act_id` makes a repeat count once. Rate
+        limited by network where signed in, and otherwise by address.
+      operationId: namesReport
+      security:
+        - BearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameReportArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameDoneResult"
+
+  /names/case:
+    post:
+      tags:
+        - Names and certificates
+      summary: Read a case about a name
+      description: |
+        For the sides of a case: the network, by its credential, or somebody
+        without an account, by the key from their mail, which goes in the body and
+        never in a url. Each side reads only what concerns it. A device's token
+        or an API key is no side, and no case is the same answer as one that isn't there.
+      operationId: namesCase
+      security:
+        - BearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameCaseArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameCaseResult"
+
+  /names/case-act:
+    post:
+      tags:
+        - Names and certificates
+      summary: Act in a case about a name
+      description: |
+        `act` is `answer`, `extend` for 7 more days once, `withdraw`, `appeal`
+        within 6 months of the decision, or `take` for a claimant who now has a
+        network. `take` is for the claimant's own network, or for the one that is
+        signed in with `take_key`, which is only in the mail that says the name
+        waits. While the claimant has a network, `case_key` only reads. What was
+        done with it alone is mailed to the claimant. `act_id` makes a repeat
+        count once.
+      operationId: namesCaseAct
+      security:
+        - BearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkNameCaseActArgs"
+      responses:
+        "200":
+          description: Done, or a refusal in `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkNameCaseResult"
 
   /network/dns/alias-release:
     post:
@@ -9112,13 +9326,17 @@ paths:
         §9.10): every charge to an Owner, Billing admin, Admin, Network
         admin, IT admin or Auditor, and a Member only the charges whose
         stored member is theirs, from a person's surface (an untagged member
-        device's sidecar or the network's credential).
+        device's sidecar or the network's credential). On a network that
+        keeps its own storage, every charge to its owner's sign-in and to a
+        device which that sign-in brought; never to a device that an auth
+        key or an API key brought, a tagged or ephemeral one, or a sidecar's
+        own child.
 
-        On Community, where api knows no device of the network, a sidecar's
-        token is refused and the network's credential reads this, or its
-        owner's one-command admin token with the `all` scope, once (`ur`
-        presents it). An admin token takes no query: its JSON body names
-        `network` and the query's fields, as strings.
+        There the token of any other device is refused, and the network's
+        credential reads this, or its owner's one-command admin token with
+        the `all` scope, once (`ur` presents it). An admin token takes no
+        query: its JSON body names `network` and the query's fields, as
+        strings.
       operationId: computeCharges
       security:
         - BearerAuth: []
@@ -9412,10 +9630,11 @@ paths:
         credential, and then to the callers `GET /compute/charges` refuses.
 
         On Community, and on a Pro network whose log is on its own devices,
-        where api knows no device of the network, only its owner's own sign-in
-        reads this: signed in, or once by the one-command
-        admin token `ur` presents with the `all` scope, which takes no query;
-        its JSON body names `network` and the query's fields, as strings.
+        only its owner's own sign-in reads this, no API key, and each device
+        that `GET /compute/charges` answers there: signed in, or once by the
+        one-command admin token `ur` presents with the `all` scope, which
+        takes no query; its JSON body names `network` and the query's fields,
+        as strings.
       operationId: computeSpend
       security:
         - BearerAuth: []
@@ -11848,13 +12067,6 @@ components:
         type: string
       required: true
       description: The group's 16 random bytes, in lowercase hex. URLs carry only ids.
-    GkmEpoch:
-      in: path
-      name: "n"
-      schema:
-        type: integer
-      required: true
-      description: The epoch.
     GkmGeneration:
       in: path
       name: g
@@ -11938,7 +12150,9 @@ components:
       description: |
         A refusal of a sidecar identity route, with its code: `binding_invalid`,
         `sidecar_revoked`, `other_member`, `generation_conflict`,
-        `client_bound` or `team_unpaid`.
+        `client_bound` or `team_unpaid`; and of `POST /sidecar/let-in`:
+        `not_local`, `caller_refused`, `not_let_in`, `wait`, `let_in_invalid`,
+        `presence`, `no_subject` or `forbidden`.
       content:
         application/json:
           schema:
@@ -14127,6 +14341,34 @@ components:
           type: integer
           format: int64
 
+    SidecarLetInArgs:
+      type: object
+      properties:
+        signed:
+          description: |
+            A marshalled `Signed` config statement of the caller's sidecar,
+            base64.
+          type: string
+          format: byte
+        proposal:
+          description: |
+            Beside an `AuthorityCosign` in `signed`: the marshalled `Signed`
+            `AuthorityProposal` that it names, base64.
+          type: string
+          format: byte
+        stands:
+          description: The caller stands in the network's log. Without `signed`.
+          type: boolean
+        began:
+          description: Beside `stands`, whether the caller began the network.
+          type: boolean
+        browser:
+          description: Beside `stands`, whether the caller is a browser.
+          type: boolean
+
+    SidecarLetInResult:
+      type: object
+
     SidecarPushTokenArgs:
       type: object
       required:
@@ -15180,6 +15422,538 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DnsCustomDomain"
+    NetworkNameError:
+      type: object
+      description: |
+        Why an act was refused, in the 200 answer itself. `message` is English,
+        for a program that does not know `code`: `failed`, `changed`, `not_allowed`, `x_off`,
+        `x_cancelled`, `x_failed`, `not_started_here`, `expired`,
+        `name_invalid`, `name_taken`, `name_same`, `settled`,
+        `limit`, `no_case`, `link`, `email`,
+        `missing`, `long`, `too_soon`, `unavailable`.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          description: "In English, for a program that doesn't know the code."
+          type: string
+        retry_at_ms:
+          type: integer
+          format: int64
+    NetworkNameBindingResult:
+      type: object
+      required: [kind, show_handle, since_ms]
+      properties:
+        kind:
+          type: string
+        x_handle:
+          type: string
+        show_handle:
+          type: boolean
+        since_ms:
+          type: integer
+          format: int64
+    NetworkNameClaimView:
+      type: object
+      required: [claim_id, name, state, create_ms]
+      properties:
+        claim_id:
+          type: string
+        name:
+          type: string
+        x_handle:
+          description: "For the claimant alone."
+          type: string
+        state:
+          type: string
+        reason:
+          type: string
+        create_ms:
+          type: integer
+          format: int64
+        move_ms:
+          description: "When the name moves unless its holder objects, 0 where a person decides."
+          type: integer
+          format: int64
+        end_ms:
+          type: integer
+          format: int64
+        case_id:
+          type: string
+        next_name:
+          description: "For the holder alone: the name it gets when it picks none."
+          type: string
+        objected:
+          type: boolean
+    NetworkNameMovedResult:
+      type: object
+      required: [name, move_ms, free_rename]
+      properties:
+        name:
+          type: string
+        move_ms:
+          type: integer
+          format: int64
+        free_rename:
+          type: boolean
+    NetworkNameAddressResult:
+      type: object
+      required: [host, state]
+      properties:
+        host:
+          type: string
+        state:
+          type: string
+        until_ms:
+          type: integer
+          format: int64
+        no_mail:
+          type: boolean
+    NetworkNameCaseRow:
+      type: object
+      required: [case_id, kind, name, state, role, create_ms]
+      properties:
+        case_id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+        role:
+          type: string
+        answer_by_ms:
+          type: integer
+          format: int64
+        create_ms:
+          type: integer
+          format: int64
+    NetworkNameResult:
+      type: object
+      required: [network_name, can_act, x_ready]
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        network_name:
+          type: string
+        can_act:
+          description: "An Owner or Admin, who may change the name."
+          type: boolean
+        x_ready:
+          description: "The server can send people to X."
+          type: boolean
+        label_host:
+          description: "The address that never changes."
+          type: string
+        binding:
+          $ref: "#/components/schemas/NetworkNameBindingResult"
+        claim:
+          $ref: "#/components/schemas/NetworkNameClaimView"
+        notice:
+          $ref: "#/components/schemas/NetworkNameClaimView"
+        moved:
+          $ref: "#/components/schemas/NetworkNameMovedResult"
+        address:
+          $ref: "#/components/schemas/NetworkNameAddressResult"
+        retiring:
+          type: array
+          items:
+            $ref: "#/components/schemas/NetworkNameAddressResult"
+        cases:
+          type: array
+          items:
+            $ref: "#/components/schemas/NetworkNameCaseRow"
+    NetworkNameXStartArgs:
+      type: object
+      required: [platform, secret_sha256, consent, disclosure_version]
+      properties:
+        platform:
+          type: string
+        return_port:
+          description: "`ur` alone: the port on the person's computer that the browser comes back to."
+          type: integer
+          format: int64
+        secret_sha256:
+          description: "SHA-256 in hex of the secret that stays with the app."
+          type: string
+        consent:
+          description: "The person read what X learns and what is kept."
+          type: boolean
+        disclosure_version:
+          type: integer
+          format: int64
+    NetworkNameXStartResult:
+      type: object
+      required: [flow_id, url, state, expire_ms]
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        flow_id:
+          type: string
+        url:
+          type: string
+        state:
+          type: string
+        expire_ms:
+          type: integer
+          format: int64
+    NetworkNameXFinishArgs:
+      type: object
+      required: [flow_id, secret, code]
+      properties:
+        flow_id:
+          type: string
+        secret:
+          type: string
+        code:
+          type: string
+    NetworkNameOfferResult:
+      type: object
+      required: [proof_id, x_handle, name, outcome, expire_ms, current_name]
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        proof_id:
+          type: string
+        x_handle:
+          type: string
+        name:
+          type: string
+        outcome:
+          type: string
+        reason:
+          type: string
+        move_ms:
+          type: integer
+          format: int64
+        retry_at_ms:
+          type: integer
+          format: int64
+        expire_ms:
+          type: integer
+          format: int64
+        current_name:
+          type: string
+        current_host_until_ms:
+          type: integer
+          format: int64
+    NetworkNameClaimArgs:
+      type: object
+      required: [proof_id, name, outcome]
+      properties:
+        proof_id:
+          type: string
+        name:
+          description: "What the person was shown and pressed on."
+          type: string
+        outcome:
+          type: string
+        reason:
+          type: string
+    NetworkNameClaimResult:
+      type: object
+      required: []
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        claim:
+          $ref: "#/components/schemas/NetworkNameClaimView"
+        offer:
+          $ref: "#/components/schemas/NetworkNameOfferResult"
+    NetworkNameClaimIdArgs:
+      type: object
+      required: [claim_id]
+      properties:
+        claim_id:
+          type: string
+    NetworkNameDoneResult:
+      type: object
+      required: []
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        case_id:
+          type: string
+    NetworkNameHandOverArgs:
+      type: object
+      required: [claim_id, name, new_name]
+      properties:
+        claim_id:
+          type: string
+        name:
+          description: "The name that goes, as the person saw it."
+          type: string
+        new_name:
+          type: string
+        check_only:
+          type: boolean
+    NetworkNameHandOverResult:
+      type: object
+      required: [network_name]
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        network_name:
+          type: string
+        mail_until_ms:
+          type: integer
+          format: int64
+    NetworkNameObjectArgs:
+      type: object
+      required: [claim_id, text, disclosure_version]
+      properties:
+        claim_id:
+          type: string
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+        disclosure_version:
+          type: integer
+          format: int64
+    NetworkNameShowHandleArgs:
+      type: object
+      required: [show]
+      properties:
+        show:
+          type: boolean
+    NetworkNameRightsArgs:
+      type: object
+      required: [act_id, name, ground, claimant_name, contact_email, disclosure_version]
+      properties:
+        act_id:
+          type: string
+        name:
+          type: string
+        ground:
+          type: string
+        mark:
+          type: string
+        mark_office:
+          type: string
+        mark_number:
+          type: string
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+        claimant_name:
+          type: string
+        represents:
+          type: string
+        contact_email:
+          type: string
+        locale:
+          type: string
+        disclosure_version:
+          type: integer
+          format: int64
+    NetworkNameReportArgs:
+      type: object
+      required: [act_id, name, category, place, disclosure_version]
+      properties:
+        act_id:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+        place:
+          type: string
+        contact_email:
+          type: string
+        locale:
+          type: string
+        disclosure_version:
+          type: integer
+          format: int64
+    NetworkNameCaseArgs:
+      type: object
+      required: [case_id]
+      properties:
+        case_id:
+          type: string
+        case_key:
+          description: "For somebody with no account here, from the link in their mail."
+          type: string
+        take_key:
+          description: "From the mail that says the name waits. With it the network that is signed in can have the name."
+          type: string
+    NetworkNameCaseEntry:
+      type: object
+      required: [entry_id, time_ms, by, kind]
+      properties:
+        entry_id:
+          type: string
+        time_ms:
+          type: integer
+          format: int64
+        by:
+          type: string
+        kind:
+          type: string
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+    NetworkNameDecisionResult:
+      type: object
+      required: [outcome, reason, time_ms]
+      properties:
+        outcome:
+          type: string
+        reason:
+          type: string
+        time_ms:
+          type: integer
+          format: int64
+        move_ms:
+          description: "When the name moves, 0 where it stays or has moved."
+          type: integer
+          format: int64
+    NetworkNameAppealResult:
+      type: object
+      required: [by, time_ms]
+      properties:
+        by:
+          type: string
+        text:
+          type: string
+        time_ms:
+          type: integer
+          format: int64
+        decision:
+          $ref: "#/components/schemas/NetworkNameDecisionResult"
+    NetworkNameCaseView:
+      type: object
+      required: [case_id, kind, name, role, state, create_ms, can_answer, can_extend, extended, can_appeal, can_withdraw]
+      properties:
+        case_id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        state:
+          type: string
+        ground:
+          type: string
+        mark:
+          type: string
+        mark_office:
+          type: string
+        mark_number:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+        profile_token:
+          type: string
+        create_ms:
+          type: integer
+          format: int64
+        answer_by_ms:
+          type: integer
+          format: int64
+        decide_by_ms:
+          type: integer
+          format: int64
+        appeal_by_ms:
+          type: integer
+          format: int64
+        can_answer:
+          type: boolean
+        can_extend:
+          type: boolean
+        extended:
+          type: boolean
+        can_appeal:
+          type: boolean
+        can_withdraw:
+          type: boolean
+        take_by_ms:
+          type: integer
+          format: int64
+        can_take:
+          type: boolean
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/NetworkNameCaseEntry"
+        decision:
+          $ref: "#/components/schemas/NetworkNameDecisionResult"
+        appeal:
+          $ref: "#/components/schemas/NetworkNameAppealResult"
+    NetworkNameMovedAddress:
+      type: object
+      required: [host, since_ms]
+      properties:
+        host:
+          type: string
+        since_ms:
+          type: integer
+          format: int64
+    NetworkNameMovedAddressesResult:
+      type: object
+      required: [addresses]
+      properties:
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/NetworkNameMovedAddress"
+        next:
+          description: "The next page's after, left out on the last."
+          type: string
+    NetworkNameCaseResult:
+      type: object
+      required: []
+      properties:
+        error:
+          $ref: "#/components/schemas/NetworkNameError"
+        case:
+          $ref: "#/components/schemas/NetworkNameCaseView"
+    NetworkNameCaseActArgs:
+      type: object
+      required: [case_id, act, act_id]
+      properties:
+        case_id:
+          type: string
+        case_key:
+          type: string
+        take_key:
+          type: string
+        act:
+          description: "Answer, extend, appeal, withdraw or take."
+          type: string
+        act_id:
+          description: "The press's own: sent again it does nothing twice."
+          type: string
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+        disclosure_version:
+          type: integer
+          format: int64
     DnsAliasClaimRequest:
       type: object
       required: [name]
@@ -15299,6 +16073,25 @@ components:
         acme_challenge_target:
           description: The name `<acme_token>.acme.<root>`, with no final dot.
           type: string
+        mail_zone:
+          description: |
+            The zone by which the domain hands every signing name over at
+            once, in place of `dkim_cnames`. Absent where the network's name
+            servers don't answer it.
+          type: object
+          required: [name, name_servers]
+          properties:
+            name:
+              description: The zone, with no final dot, which the customer delegates.
+              type: string
+            name_servers:
+              description: The value of each NS record, with no final dot.
+              type: array
+              items:
+                type: string
+            set:
+              description: The last check found the zone here.
+              type: boolean
         dkim_cnames:
           description: The per-selector DKIM CNAMEs the domain owes at this read; absent when it owes none.
           type: array
@@ -16028,6 +16821,122 @@ components:
                 format: date-time
         more:
           type: boolean
+    SidecarLimitsAnswer:
+      allOf:
+        - $ref: "#/components/schemas/QuotaLimits"
+        - type: object
+          properties:
+            restored_since_ms:
+              description: |
+                The server's database was restored from a backup of this time, in
+                unix milliseconds, and may miss what was written since. In a
+                network that keeps its own log a device then posts the removals
+                that it signed since that time to `POST /network/remove-client`
+                again. Absent otherwise.
+              type: integer
+              format: int64
+    SidecarRemovalPreviewArgs:
+      type: object
+      required: [sidecar_id]
+      properties:
+        sidecar_id:
+          type: string
+          description: udid
+        admitted:
+          type: array
+          description: The devices that the caller's verified log admits without it.
+          items:
+            type: string
+            description: udid
+    SidecarRemovalPreviewResult:
+      type: object
+      required: [signs_out, signs_out_compromise]
+      properties:
+        signs_out:
+          type: boolean
+          description: Its removal as a lost device ends the sign-in.
+        signs_out_compromise:
+          type: boolean
+          description: Its removal as one that somebody else used ends it.
+    TerminalSignInArgs:
+      type: object
+      required: [minutes]
+      properties:
+        minutes:
+          description: How long the sign-in lasts, from 1 to 60.
+          type: integer
+    TerminalSignInResult:
+      type: object
+      properties:
+        by_jwt:
+          description: The sign-in, a secret. `ur` keeps it in memory for its one command.
+          type: string
+        network_id:
+          type: string
+          description: udid
+        network_name:
+          type: string
+        end_time:
+          description: When it ends.
+          type: string
+          format: date-time
+        error:
+          type: object
+          required: [message, code]
+          properties:
+            message:
+              type: string
+            code:
+              type: string
+              enum: [used, no_access, signed_out, team_sso_required]
+    SidecarDirectoryGroupsResult:
+      type: object
+      properties:
+        connected:
+          description: A provider or the directory sync is connected.
+          type: boolean
+        sync_on:
+          type: boolean
+        domain:
+          description: A domain that the team has proved, absent for none.
+          type: string
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              group_id:
+                description: udid
+                type: string
+              name:
+                description: As the provider calls it.
+                type: string
+              source:
+                description: sync or sign_in.
+                type: string
+              outside_count:
+                description: How many of its people are no members of the team.
+                type: integer
+                format: int64
+              people:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    member_id:
+                      description: udid
+                      type: string
+                    email:
+                      type: string
+                    in:
+                      description: false for a member who left the group.
+                      type: boolean
+                    since_millis:
+                      description: When the provider said so, ms since the epoch.
+                      type: integer
+                      format: int64
+        more:
+          type: boolean
     SidecarWaitingRefuseArgs:
       type: object
       required: [sidecar_id]
@@ -16637,7 +17546,7 @@ components:
           items:
             $ref: "#/components/schemas/NetworkBridgeShareListItem"
         cut:
-          description: There are more shares, or more granted hosts of one network, than an answer holds.
+          description: There are more shares, or more signed of them, than an answer holds.
           type: boolean
 
     NetworkBridgeShareListItem:
@@ -16682,34 +17591,44 @@ components:
         use_count:
           description: To the sharing network, the uses left of an open invite.
           type: integer
-        granted:
+        given_statement:
           description: |
-            To the invited network, the sharing network's hosts that let it in
-            now, empty for none. Absent while that is not known.
-          type: array
-          items:
-            $ref: "#/components/schemas/NetworkBridgeShareGrantedHost"
+            What the sharing network signed of the share: which of its hosts serve
+            it, and until when. Absent while it said nothing.
+          type: string
+          format: byte
+        taken_statement:
+          description: |
+            To the invited network alone, what it signed itself: which of its
+            devices use the share. Absent while it said nothing.
+          type: string
+          format: byte
         paused:
           description: |
             Why the share carries nothing now, though it stands: the caller's own
-            plan, its own standing, its own devices holding its log, or the other
-            network, whose reason is not told. Absent while it is not paused.
+            plan, its own standing, or the other network, whose reason is not told.
+            Absent while it is not paused.
           type: string
-          enum: [own_plan, own_storage, own_standing, other_network]
+          enum: [own_plan, own_standing, other_network]
 
-    NetworkBridgeShareGrantedHost:
+    PutNetworkShareStatementArgs:
       type: object
       required:
-        - sidecar_id
-        - expires_ms
+        - statement
       properties:
-        sidecar_id:
+        statement:
+          description: The signed statement (sidecar's protocol/bridge/share_statement.proto), at most 128 KiB.
+          type: string
+          format: byte
+
+    PutNetworkShareStatementResult:
+      type: object
+      required:
+        - share_id
+      properties:
+        share_id:
           type: string
           format: uuid
-        expires_ms:
-          description: When its access ends, in milliseconds since the epoch; 0 for never.
-          type: integer
-          format: int64
 
     NetworkBridgeShareResult:
       type: object

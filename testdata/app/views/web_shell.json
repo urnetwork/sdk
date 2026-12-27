@@ -320,8 +320,10 @@
       "destination_name": "",
       "skipped_repo_names": [],
       "ends_at_millis": 0,
+      "days_left": 0,
       "action_id": "",
-      "screen_id": ""
+      "screen_id": "",
+      "lines": []
     },
     "sync": {
       "state_id": "none",
@@ -331,7 +333,9 @@
       "full_here": false
     },
     "warning_id": "",
-    "update_required": false
+    "update_required": false,
+    "device_limit": null,
+    "opens_storage_join": false
   },
   "shell_open": {
     "version": 3,
@@ -466,6 +470,12 @@
         "reason_id": ""
       },
       {
+        "id": "notices",
+        "group_id": "privacy",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
         "id": "other_devices",
         "group_id": "devices",
         "enabled": true,
@@ -491,6 +501,12 @@
       },
       {
         "id": "agents",
+        "group_id": "agents",
+        "enabled": true,
+        "reason_id": ""
+      },
+      {
+        "id": "assistants",
         "group_id": "agents",
         "enabled": true,
         "reason_id": ""
@@ -579,8 +595,10 @@
       "destination_name": "",
       "skipped_repo_names": [],
       "ends_at_millis": 0,
+      "days_left": 0,
       "action_id": "",
-      "screen_id": ""
+      "screen_id": "",
+      "lines": []
     },
     "sync": {
       "state_id": "none",
@@ -590,6 +608,8 @@
       "full_here": false
     },
     "warning_id": "",
-    "update_required": false
+    "update_required": false,
+    "device_limit": null,
+    "opens_storage_join": false
   }
 }
