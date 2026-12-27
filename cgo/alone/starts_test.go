@@ -53,7 +53,7 @@ var appStarts = []*appStart{
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
-			"setLocalInferenceHost": "the engine for local models",
+			"setLocalInferenceHost": "",
 		},
 	},
 	{
@@ -66,7 +66,7 @@ var appStarts = []*appStart{
 		},
 		calls: map[string]string{
 			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
-			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
+			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "",
 			"setOffline": "the network's path", "setMetered": "the network's path",
 		},
 	},
@@ -492,7 +492,7 @@ var sdkNames = []string{
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",
 	// the Sidecar, as the app opens it
-	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDesktopHostSettings", "NewSidecarAppHost", "NewSidecarDesktopHost",
+	"CloseSidecarInApp", "NewSidecarLocalEngine", "DefaultSidecarAppHostSettings", "DefaultSidecarDesktopHostSettings", "NewSidecarAppHost", "NewSidecarDesktopHost",
 	"Sidecar", "SidecarAppHost", "SidecarAppWindowBudgetMillis", "SidecarAppWindowSend", "SidecarDesktopHost", "SidecarSignOutNoticeNone",
 	"SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
 	"SidecarResultCallback", "SidecarShellViewController",

@@ -30,6 +30,9 @@ type leg struct {
 	on, off string
 }
 
+// The engine for models of the device, which these three apps have in their own process.
+const engineOn, engineOff = `|^sidecar/infer_engine_(litert(_unix)?|bundled_litert)\.go$`, `|^sidecar/infer_engine_bundled_none\.go$`
+
 const phoneOn = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine)_other\.go$|` +
 	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_(storage_engines_app|file_links_daemon_none)\.go$`
 
@@ -40,14 +43,14 @@ const phoneOff = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priorit
 
 var legs = map[string]*leg{
 	"android": {goos: "android", tags: []string{"sdk_mobile_bind"},
-		on:  phoneOn + `|^sidecar/(settings_leg|storage_clock)_android\.go$`,
-		off: phoneOff + `|^sidecar/storage_clock_linux\.go$`},
+		on:  phoneOn + `|^sidecar/(settings_leg|storage_clock)_android\.go$` + engineOn,
+		off: phoneOff + `|^sidecar/storage_clock_linux\.go$` + engineOff},
 	"ios": {goos: "ios", tags: []string{"sdk_mobile_bind"},
-		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$`,
-		off: phoneOff},
+		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$` + engineOn,
+		off: phoneOff + engineOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$`,
-		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$`},
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + engineOn,
+		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + engineOff},
 }
 
 // What stays this computer's in every leg, and why.
@@ -58,7 +61,7 @@ var stays = []struct{ files, why string }{
 	{`^sidecar/(git_file_clone|git_stat|storage_fs|storage_clock|infer_download_space|rg_walk_workspace_link_search|state_machine|mcp/restore_ctime|goappengine/memory_free|file_internet_mark|listeners_discover)_(linux|darwin|other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/(file_internet_mark|listeners_discover_netns_(linux|other)|person_home|person_home_other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/harness_\w+_(linux|darwin|other)\.go$`, "how the system starts and measures a program"},
-	{`^sidecar/infer_engine_\w+\.go$`, "the bundled engine is a library of the app's system: here the app has none"},
+	{`^sidecar/infer_engine_\w+\.go$`, "how the system confines the engine and opens a library of another kind"},
 	{`^sidecar/provider_key_roots(_android)?\.go$`, "Android's folder of certificate authorities, which this computer hasn't"},
 	{`^sidecar/(internal/fileevents|macfolders)/`, "a Mac's own folder events"},
 	{`^sdk/(glog|goroutine_stacks|local_route_nat_stats|memory_peak_diag)_\w+\.go$|^sdk/stderr_\w+\.go$`, "the system's log and measures"},

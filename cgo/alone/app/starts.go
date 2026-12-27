@@ -519,6 +519,11 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		host.SetPersonUnlock(presence)
 	}
 	host.SetConnectHost(&connectBrowser{app: self})
+	engine, err := openLocalEngine()
+	if err != nil {
+		return nil, err
+	}
+	host.SetLocalInferenceHost(engine)
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
