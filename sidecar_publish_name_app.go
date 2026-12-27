@@ -52,6 +52,10 @@ func (self *sidecarPublishNameApiZone) ask(ctx context.Context, path string, req
 	if errors.As(err, &status) {
 		return status.StatusCode, status.Body, nil
 	}
+	if errors.Is(err, ErrNetworkCredentialRequired) {
+		// nothing was sent: this app holds no sign-in to the network's account
+		return 0, nil, &sidecarPublishNameActError{id: SidecarPublishNameErrorSignIn}
+	}
 	if err != nil {
 		return 0, nil, err
 	}

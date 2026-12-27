@@ -89,7 +89,8 @@ const (
 	// ErrorId of a name whose address could not be added to the network's zone, or
 	// taken out of it: only an Owner or Admin can
 	SidecarPublishNameErrorRole = "role"
-	// the network's sign-in is asked for again, and the same press works after it
+	// the network's sign-in is missing or asked for again: nothing was changed, and the
+	// same press works after it
 	SidecarPublishNameErrorSignIn = "sign_in"
 	// the plan's DNS entries are used up
 	SidecarPublishNameErrorEntries = "entries"
@@ -149,6 +150,9 @@ const (
 	SidecarPublishNameDomainsNone = "none"
 	// only an Owner or Admin can give a page an own address
 	SidecarPublishNameDomainsRole = "role"
+	// this app has no sign-in to the network's account, or it ended: after a sign-in,
+	// Refresh
+	SidecarPublishNameDomainsSignIn = "sign_in"
 	// they could not be read: Refresh
 	SidecarPublishNameDomainsUnread = "unread"
 	// not read yet

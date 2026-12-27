@@ -371,6 +371,7 @@ func TestSidecarPublishNameWithoutAnOwnDomain(t *testing.T) {
 			SidecarPublishNameDomainsRole: func(zone *testPublishNameZone) {
 				zone.statuses[sidecar.NetworkDnsPath], zone.bodies[sidecar.NetworkDnsPath] = http.StatusForbidden, RolePermissionRefusedMessage
 			},
+			SidecarPublishNameDomainsSignIn: func(zone *testPublishNameZone) { zone.statuses[sidecar.NetworkDnsPath] = http.StatusUnauthorized },
 			SidecarPublishNameDomainsUnread: func(zone *testPublishNameZone) { zone.errs[sidecar.NetworkDnsPath] = errors.New("offline") },
 		} {
 			zone := newTestPublishNameZone()
