@@ -213,7 +213,7 @@ func TestSidecarEraseIsAnsweredAfterTheHoldLetGo(t *testing.T) {
 			default:
 				t.Fatal("the hold kept the Sidecar of a network that ended")
 			}
-			if c.refusal == nil && !result.Ok || c.refusal != nil && (result.Ok || result.Message != c.refusal.Message) {
+			if c.refusal == nil && !result.Ok || c.refusal != nil && (result.Ok || result.Code != SidecarErrorErasePending || result.Message != c.refusal.Message) {
 				t.Fatalf("the person hears %+v", *result)
 			}
 			erases := slices.DeleteFunc(daemon.seen(), func(request testRemoteDaemonRequest) bool { return request.Method != sidecarControlMethodNetworkErase })
@@ -283,6 +283,7 @@ func TestSidecarAsksAgainWhileTheDeletionIsUnheard(t *testing.T) {
 // An app tells the refusals by their codes, and none repeats the sign-in.
 func TestSidecarEraseRefusals(t *testing.T) {
 	person := testErasePerson(t)
+	stillInUse := errors.Join(sidecar.ErrSidecarErasePending, errors.New("a file is still in use"))
 	for _, test := range []struct {
 		refusal error
 		code    string
@@ -290,6 +291,9 @@ func TestSidecarEraseRefusals(t *testing.T) {
 	}{
 		{refusal: &sidecarControlError{Message: "it stands", Reason: SidecarErrorAccountStands}, code: SidecarErrorAccountStands, message: "it stands"},
 		{refusal: &sidecarControlError{Message: "no sign-in", Reason: SidecarErrorDeletionNoSignIn}, code: SidecarErrorDeletionNoSignIn, message: "no sign-in"},
+		// it goes on: the daemon's word for it, and that of a core in this process
+		{refusal: &sidecarControlError{Message: stillInUse.Error()}, code: SidecarErrorErasePending, message: stillInUse.Error()},
+		{refusal: stillInUse, code: SidecarErrorErasePending, message: stillInUse.Error()},
 		{refusal: &sidecarControlError{Message: "busy", Reason: "another"}, message: "busy"},
 		{refusal: errors.New("params the-sign-in do not decode"), message: errSidecarEraseRefused.Error()},
 	} {
