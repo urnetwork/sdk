@@ -1,4 +1,131 @@
 {
+  "applications": {
+    "params": [],
+    "actions": {
+      "closeApplication": {
+        "params": []
+      },
+      "closeEnd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmEnd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "openApplication": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openEnd": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "count",
+      "all_members",
+      "size_id",
+      "query",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.verified",
+      "rows.address",
+      "rows.address_type_id",
+      "rows.site_url",
+      "rows.scope_ids",
+      "rows.allowed_at_millis",
+      "rows.renewed_at_millis",
+      "rows.own",
+      "rows.email",
+      "application_key",
+      "application",
+      "application.key",
+      "application.version",
+      "application.name",
+      "application.verified",
+      "application.address",
+      "application.address_type_id",
+      "application.site_url",
+      "application.scope_ids",
+      "application.allowed_at_millis",
+      "application.renewed_at_millis",
+      "application.own",
+      "application.email",
+      "end",
+      "end.id",
+      "end.key",
+      "end.name",
+      "end.verified",
+      "end.address",
+      "end.own",
+      "end.email",
+      "end.state_id",
+      "end.remaining",
+      "end.remaining.address",
+      "end.remaining.until_millis",
+      "end.mcp_enclave_remains"
+    ]
+  },
   "compute": {
     "params": [],
     "actions": {
