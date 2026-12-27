@@ -6,4 +6,4 @@
 # commit>; do not edit these files by hand (AUTHZ-CLIENT.md, "The connect spec
 # pin").
 connect 1f63d4d8c0b42aacc3864c36792c46f486fea067
-sidecar 5c541e5d651e44ddce0d4b8a772f122925118c16
+sidecar f4ac952377edb1601e91c4cde006fdbf7ed2ff6c

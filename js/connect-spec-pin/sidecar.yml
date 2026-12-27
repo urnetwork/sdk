@@ -13467,6 +13467,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/X402Accept"
+        reason:
+          description: |
+            Which plan rule asks for the payment, as `error.reason` names it
+            in the JSON refusal (`proxy_pro_required`). Absent for a limit.
+          type: string
 
     X402ResourceInfo:
       type: object
