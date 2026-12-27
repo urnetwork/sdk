@@ -110,7 +110,7 @@ type SidecarCloudPrice struct {
 	MonthlyMicros int64 `json:"monthly_micros"`
 	MachineMicros int64 `json:"machine_micros"`
 	DiskMicros    int64 `json:"disk_micros"`
-	// the machine's own small disk, and its public address
+	// the machine's own disks, and its public address
 	BootDiskMicros int64 `json:"boot_disk_micros"`
 	AddressMicros  int64 `json:"address_micros"`
 	// the day of the cloud's prices, as 2026-12-24, "" where the cloud was asked now
@@ -244,7 +244,8 @@ type sidecarCloudSetupViewSource interface {
 	pickProject(ctx context.Context, signInId string, projectId string) (string, error)
 	// whether the regions of a choice can be compared from here
 	compares(choice SidecarCloudChoice) bool
-	regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error)
+	// what the machine costs in each of regionIds, with how far each is where this device can tell
+	regions(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error)
 	price(ctx context.Context, choice SidecarCloudChoice, services []string) (*sidecarCloudPriced, error)
 	// makes what planId priced, telling each step, until the last. The making
 	// itself does not end with ctx
@@ -832,7 +833,9 @@ func (self *SidecarCloudSetupViewController) SetDiskGib(diskGib int64) {
 }
 
 // Reads what the machine costs in each region and how far each is. The cloud
-// sees this device connect to each, which the page says first.
+// sees this device connect to each, which the page says first. On ur.io it reads the
+// prices alone, connects to none and needs no word before it: a page reaches each
+// region by the same way out, which says nothing of the distance.
 func (self *SidecarCloudSetupViewController) CompareRegions() {
 	self.do(func() {
 		state := self.current()
@@ -846,7 +849,7 @@ func (self *SidecarCloudSetupViewController) CompareRegions() {
 			state.regionsRead.begin(true)
 		})
 		sidecarViewAsk(self.sidecarView, &self.compare, func(ctx context.Context) ([]*SidecarCloudRegion, error) {
-			regions, err := self.source.regions(ctx, choice)
+			regions, err := self.source.regions(ctx, choice, regionIds)
 			if err != nil {
 				return nil, err
 			}

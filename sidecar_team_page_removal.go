@@ -39,18 +39,6 @@ func sidecarTeamPageRemovalOf(ctx context.Context, core *sidecar.Sidecar, member
 	return core.PlanMemberRemoval(ctx, id, address)
 }
 
-// What the removal may take along for good, as the apps' reviews of it say that.
-func sidecarTeamPageLossesOf(plan *sidecar.MemberRevokePlan) sidecarInboxKeysLosses {
-	losses := sidecarInboxKeysLosses{}
-	for _, inbox := range plan.Inboxes {
-		losses = append(losses, SidecarInboxKeysLoss{
-			KindId: inbox.Kind(), RepoId: connect.Id(inbox.RepoId).String(), Name: sidecarViewLine(inbox.Name), KeysId: inbox.Keys,
-			Holds: inbox.Holds(), Notice: sidecarViewLine(inbox.Notice()),
-		})
-	}
-	return losses
-}
-
 func sidecarTeamPageMemberId(memberId string) (sidecar.Id, error) {
 	id, err := connect.ParseId(memberId)
 	if err != nil {

@@ -40,6 +40,9 @@ import (
 const (
 	SidecarMailActReply   = "reply"
 	SidecarMailActForward = "forward"
+	// on a message in Spam, by Change: the notice asks, and AnswerSpamReport reports
+	// (sidecar_mail_spam_report_ask.go). The Change of that notice too
+	SidecarMailActReport = "report"
 )
 
 // Why a message cannot be answered (SidecarMailMessage.ReplyBlocked). Keep these
@@ -106,6 +109,10 @@ type SidecarMailMessage struct {
 	// was in whole percent, -1 where that is not known
 	SpamReason  string `json:"spam_reason"`
 	SpamPercent int    `json:"spam_percent"`
+	// the model for SidecarMailSpamModel, "" where its name isn't known, and
+	// whether URnetwork was told of it
+	SpamModelName string `json:"spam_model_name"`
+	SpamReported  bool   `json:"spam_reported"`
 	// a SidecarMailLabel* value, "" for none, and the receiver's words on what it
 	// rests on
 	Label          string `json:"label"`
@@ -462,13 +469,17 @@ func (self *SidecarMailMessageViewController) forgetPictures() {
 func (self *SidecarMailMessageViewController) Change(change string) {
 	self.do(func() {
 		mail := self.current().mail
-		if mail == nil || sidecarDeskFlagsOf(change) == nil {
+		if mail == nil || sidecarDeskFlagsOf(change) == nil && change != SidecarMailActReport {
 			return
 		}
 		offered := func(act *SidecarMailAct) bool {
 			return act.Act == change
 		}
 		if slices.ContainsFunc(sidecarMailBarOf(mail, false), offered) || slices.ContainsFunc(sidecarMailMenuOf(mail), offered) {
+			if change == SidecarMailActReport {
+				self.desk.tapReport(mail.id)
+				return
+			}
 			self.desk.flag(change, mail)
 		}
 	})
@@ -835,6 +846,9 @@ func sidecarMailMenuOf(mail *sidecarDeskMail) []*SidecarMailAct {
 	if !mail.spam && !mail.sent && !mail.trash {
 		acts = append(acts, sidecarMailActOf(SidecarMailChangeSpam))
 	}
+	if mail.spam && !mail.sent && !mail.trash && !mail.spamReported && mail.category() == "" {
+		acts = append(acts, sidecarMailActOf(SidecarMailActReport))
+	}
 	return acts
 }
 
@@ -954,6 +968,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 	if message.InSpam {
 		message.SpamReason = mail.spamReason
 		message.SpamPercent = mail.spamPercent()
+		message.SpamModelName, message.SpamReported = mail.spamModel, mail.spamReported
 	}
 	snapshot.Message = message
 	for _, act := range sidecarMailBarOf(mail, message.ReplyBlocked == SidecarMailReplyOpen) {

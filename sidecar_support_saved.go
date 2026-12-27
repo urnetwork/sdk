@@ -59,6 +59,9 @@ type SidecarSupportFile struct {
 	// its copy
 	Key  string `json:"key"`
 	Path string `json:"path"`
+	// this device's logs, which have a row and a switch of their own (SidecarSupportSnapshot.DeviceLogs): the check on the
+	// files leaves them as they are
+	DeviceLogs bool `json:"device_logs"`
 	// a page's, which keeps it nowhere else: nil for one with a Path
 	held *sidecarSupportHeldFile
 }

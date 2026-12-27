@@ -53,6 +53,8 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+	// who answers a browser on the computer that asks for a login (browsers.go): the app itself, the daemon, "" for nobody
+	browsers string
 }
 
 // The app as its store's test build.
@@ -74,12 +76,12 @@ var starts = map[string]*start{
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
 		distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar", browsers: "app",
 		testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
-	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar"},
+	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar", browsers: "daemon"},
 	// linux app/src/SdkHost.cpp: OpenDaemon, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
-	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon"},
+	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon", browsers: "daemon"},
 }
 
 // The Sidecar as the app holds it.
@@ -381,6 +383,8 @@ func (self *app) signedIn() error {
 // A phone's Sidecar, or the Mac's: in the app's own process.
 type hostSidecar struct {
 	host *sdk.SidecarAppHost
+	// it sleeps behind another app, but for what its system gives it time for (phone.go)
+	phone bool
 }
 
 func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Device) (runningSidecar, error) {
@@ -391,7 +395,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		// the app has one for as long as it runs: the next sign-in goes into it
 		host.SetShell(shell)
 		host.SetDevice(device)
-		return &hostSidecar{host: host}, nil
+		return &hostSidecar{host: host, phone: !self.start.keepRunning}, nil
 	}
 	keys, err := newKeyStore(filepath.Join(self.config.Directory, "keys"))
 	if err != nil {
@@ -413,19 +417,27 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
+	self.serveBrowsers(host)
 	host.SetConnectHost(&connectBrowser{app: self})
+	check, err := openSafetyCheck()
+	if err != nil {
+		return nil, err
+	}
+	host.SetSafetyClassifierHost(check)
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
 	host.SetForeground(!self.config.Behind)
 	if !self.start.keepRunning {
 		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front
-		host.SetNotificationsAllowed(true, true)
+		allowNotices(host)
+		tellTimeZone(host)
+		host.SetGivenFolderHost(phoneFolders{})
 	}
 	self.stateLock.Lock()
 	self.host = host
 	self.stateLock.Unlock()
-	return &hostSidecar{host: host}, nil
+	return &hostSidecar{host: host, phone: !self.start.keepRunning}, nil
 }
 
 func (self *hostSidecar) handle() any { return self.host }
@@ -436,7 +448,12 @@ func (self *hostSidecar) sidecar() *sdk.Sidecar {
 
 func (self *hostSidecar) snapshot() any { return self.host.GetSnapshot() }
 
-func (self *hostSidecar) foreground(on bool) { self.host.SetForeground(on) }
+func (self *hostSidecar) foreground(on bool) {
+	self.host.SetForeground(on)
+	if self.phone && !on {
+		goOnBehind(self.host)
+	}
+}
 
 // The host listens to the shell itself.
 func (self *hostSidecar) shellIs(open bool) {}

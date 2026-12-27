@@ -262,9 +262,6 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			DiskBytes:       storage.DiskBytes,
 			FreeBytes:       storage.FreeBytes,
 			Full:            storage.Full,
-			Format2:         storage.Format2,
-			Format2Purge:    storage.Format2Purge,
-			Format2Drop:     storage.Format2Drop,
 			CacheBytes:      storage.CacheBytes,
 			CacheCapBytes:   storage.CacheCapBytes,
 			Queued:          storage.Queued,
@@ -294,11 +291,22 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			HostedBytes:     storage.HostedBytes,
 			IncludedBytes:   storage.IncludedBytes,
 			CanMoveToHosted: storage.CanMoveToHosted,
+			CanMoveHome:     storage.CanMoveHome,
 			MoveVersion:     storage.MoveVersion,
 			Apart:           storage.Apart,
+			JoinStage:       sidecar.StorageJoinPageStage(storage.JoinStage),
+			JoinHolder:      storage.JoinHolder,
+			JoinHolderKind:  storage.JoinHolderKind,
+			JoinOpens:       storage.JoinOpens,
+			JoinStays:       storage.JoinStays,
+			CopiesOffered:   storage.CopiesOffered,
+			Copies:          storage.Copies,
 			Conflicts:       int(storage.Conflicts),
 			Restored:        storage.Restored,
 			RestoredExport:  timeOf(storage.RestoredMs),
+		}
+		if end := storage.PlanEnd; end != nil {
+			core.Storage.PlanEnd = &sidecar.QuotaPlanEnd{State: end.State, EndTime: end.EndTime, DeleteTime: end.DeleteTime, Chosen: end.Chosen, ByteCount: end.ByteCount}
 		}
 	}
 	return core

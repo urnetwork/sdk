@@ -189,7 +189,6 @@ type sidecarStorageBackend interface {
 	status(ctx context.Context) (*SidecarStorageStatus, error)
 	setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
 	setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
-	setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error)
 	// Keeps repoId offline on this device or stops, where keep is set, and answers whether it is kept.
 	keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error)
 	setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error)
@@ -205,9 +204,11 @@ type sidecarStorageBackend interface {
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
-	// What would move to a plan's hosted storage or why it can't, at sidecarMigrationPartOffer; nil where nothing of the
-	// network's storage is outside it.
-	lookForTeam(ctx context.Context) (*SidecarMigration, error)
+	// What would move in a direction, a SidecarStorageMoveDirection* value, or why it can't, at sidecarMigrationPartOffer;
+	// nil where nothing of the network's storage is to move that way.
+	look(ctx context.Context, directionId string) (*SidecarMigration, error)
+	// Takes back a move that changed nothing, with what was copied.
+	cancelMove(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error)
 	answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error)
@@ -809,28 +810,6 @@ func (self *SidecarStorage) SetCap(byteCount int64, callback SidecarResultCallba
 	}
 	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setCap(ctx, choice, byteCount)
-		if err == nil {
-			self.applyStatus(status)
-		}
-		self.answer(callback, "", err)
-		return nil
-	})
-}
-
-// Whether the store this device holds takes storage format 2 (versioning off for a path, the search index, saved
-// logins, removing history), off until the person who holds it turns it on: their act alone, after the app asked them
-// (storage.format2, confirmed), never an agent's. On alone deletes nothing. purge and drop delete for good, the first
-// what a file with versioning off held before, the second a removed history once its wait ends, so the app's question
-// names each. The call says the whole choice: one that leaves a deletion out turns it off. Off refuses new format-2
-// writes and keeps what is written readable. STORAGE_REFUSED on a hosted network, STORAGE_NOT_DRIVER on a device that
-// does not hold the store.
-func (self *SidecarStorage) SetFormat2(on bool, purge bool, drop bool, callback SidecarResultCallback) {
-	if !on && (purge || drop) {
-		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store deletes replaced or removed content only with storage format 2 on"})
-		return
-	}
-	self.run1(self.faultOf(callback), func(ctx context.Context) error {
-		status, err := self.backend.setFormat2(ctx, sidecarStorageFormat2{on: on, purge: purge, drop: drop})
 		if err == nil {
 			self.applyStatus(status)
 		}

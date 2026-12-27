@@ -17,6 +17,7 @@ type testFoldersSource struct {
 	stateLock sync.Mutex
 	calls     []string
 	reading   sidecarFoldersReading
+	readErr   error
 	names     map[string][]string
 	actErr    error
 	actDelay  time.Duration
@@ -55,6 +56,9 @@ func (self *testFoldersSource) follow(changed func()) Sub {
 func (self *testFoldersSource) read(ctx context.Context, repoId string) (*sidecarFoldersReading, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if self.readErr != nil {
+		return nil, self.readErr
+	}
 	reading := self.reading
 	return &reading, nil
 }
@@ -198,6 +202,26 @@ func TestSidecarRepositoryFoldersSayThatEverybodyReads(t *testing.T) {
 				}
 			}
 		}
+	})
+}
+
+// Before the rules were read, and where the read fails, the page says it too.
+func TestSidecarRepositoryFoldersSayItBeforeTheRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestFolders(t, ownerCtx, testFoldersHeld())
+		says := func(when string, read string) {
+			t.Helper()
+			snapshot := screen.GetSnapshot()
+			if notes := snapshot.NoteIds.getAll(); snapshot.Read.State != read || !slices.Equal(notes, []string{SidecarFoldersNoteReadsAll}) {
+				t.Errorf("%s, %s: %v", when, snapshot.Read.State, notes)
+			}
+		}
+		says("before the read", SidecarReadLoading)
+		screen.shows("")
+		screen.source.set(func(source *testFoldersSource) { source.readErr = &sidecarReadError{state: SidecarReadUnavailable} })
+		screen.OpenPage("other", "Shop")
+		screen.shows("")
+		says("after a failed read", SidecarReadUnavailable)
 	})
 }
 

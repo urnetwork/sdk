@@ -187,12 +187,12 @@ func TestSidecarTeamPageEndsAnothersClient(t *testing.T) {
 func TestSidecarTeamPageRemovalSaysWhatItLoses(t *testing.T) {
 	repoId := sidecar.NewId()
 	plan := &sidecar.MemberRevokePlan{Inboxes: []*sidecar.InboxKeys{{RepoId: repoId, Keys: sidecar.InboxKeysOthers, Moved: true, Name: "a\nproject"}}}
-	losses := sidecarTeamPageLossesOf(plan)
+	losses := sidecarTeamInboxLossesOf(sidecar.InboxKeysAnswersOf(plan.Inboxes))
 	if losses.holds() || len(losses) != 1 || losses[0].KindId != SidecarInboxKindMoved || losses[0].Name != "a project" || losses[0].RepoId != connect.Id(repoId).String() {
 		t.Errorf("what others go on holding: %+v", losses)
 	}
 	plan.Inboxes[0].Keys = sidecar.InboxKeysNobody
-	if losses := sidecarTeamPageLossesOf(plan); !losses.holds() || losses[0].KeysId != SidecarInboxKeysNobody {
+	if losses := sidecarTeamInboxLossesOf(sidecar.InboxKeysAnswersOf(plan.Inboxes)); !losses.holds() || losses[0].KeysId != SidecarInboxKeysNobody {
 		t.Errorf("what nobody holds: %+v", losses)
 	}
 }
@@ -327,7 +327,7 @@ func TestSidecarTeamSheetOfNobody(t *testing.T) {
 	for _, kindId := range []string{SidecarTeamSheetRemove, SidecarTeamSheetSuspend, SidecarTeamSheetRestore, SidecarTeamSheetClient, SidecarTeamSheetInvite, SidecarTeamSheetLink} {
 		sheet := owner.OpenTeamSheetViewController(nil, kindId, connect.NewId().String(), "kim@team.example", SidecarTeamRoleMember, 7, connect.NewId().String(), "the hall's printer")
 		for _, digest := range []string{"", "00"} {
-			if err := sheet.Confirm(digest, true); err == nil {
+			if err := sheet.Confirm(digest); err == nil {
 				t.Errorf("%s: confirmed %q", kindId, digest)
 			}
 		}

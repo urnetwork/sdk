@@ -30,6 +30,9 @@ type leg struct {
 	on, off string
 }
 
+// What automatic approvals run on, which these three apps have in their own process.
+const checkOn, checkOff = `|^sidecar/(infer_engine_classify_ort(_unix)?|safety_bundled_ort)\.go$`, `|^sidecar/safety_bundled_none\.go$`
+
 const phoneOn = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine)_other\.go$|` +
 	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_(storage_engines_app|file_links_daemon_none)\.go$`
 
@@ -40,14 +43,14 @@ const phoneOff = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priorit
 
 var legs = map[string]*leg{
 	"android": {goos: "android", tags: []string{"sdk_mobile_bind"},
-		on:  phoneOn + `|^sidecar/(settings_leg|storage_clock)_android\.go$`,
-		off: phoneOff + `|^sidecar/storage_clock_linux\.go$`},
+		on:  phoneOn + `|^sidecar/(settings_leg|storage_clock)_android\.go$` + checkOn,
+		off: phoneOff + `|^sidecar/storage_clock_linux\.go$` + checkOff},
 	"ios": {goos: "ios", tags: []string{"sdk_mobile_bind"},
-		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$`,
-		off: phoneOff},
+		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$` + checkOn,
+		off: phoneOff + checkOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$`,
-		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$`},
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn,
+		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff},
 }
 
 // What stays this computer's in every leg, and why.

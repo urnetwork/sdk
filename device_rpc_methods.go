@@ -85,6 +85,7 @@ var deviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMethod {
 		"AddWindowStatusChangeListener":                      (*DeviceLocalRpc).AddWindowStatusChangeListener,
 		"AllowHotspotProxyDevice":                            (*DeviceLocalRpc).AllowHotspotProxyDevice,
 		"ApplyExtenderReset":                                 (*DeviceLocalRpc).ApplyExtenderReset,
+		"DeviceLogText":                                      (*DeviceLocalRpc).DeviceLogText,
 		"DiagnosticManifestJson":                             (*DeviceLocalRpc).DiagnosticManifestJson,
 		"DisconnectHotspotProxyDevice":                       (*DeviceLocalRpc).DisconnectHotspotProxyDevice,
 		"DropExit":                                           (*DeviceLocalRpc).DropExit,

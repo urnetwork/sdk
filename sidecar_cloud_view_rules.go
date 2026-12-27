@@ -7,6 +7,7 @@ package sdk
 // and a machine there.
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -314,7 +315,8 @@ func sidecarCloudIdsHold(ids []string) bool {
 type SidecarCloudRegion struct {
 	Id string `json:"id"`
 	// 0 until the regions were compared
-	HourNanoUsd     int64 `json:"hour_nano_usd"`
+	HourNanoUsd int64 `json:"hour_nano_usd"`
+	// 0 beside a price on ur.io too, which can't tell it
 	RoundTripMicros int64 `json:"round_trip_micros"`
 	// the cheapest of those near enough
 	Preferred bool `json:"preferred"`
@@ -340,6 +342,9 @@ func sidecarCloudRegionsOf(regions []*SidecarCloudRegion, offeredIds []string) [
 	if len(regions) != len(offeredIds) || len(regions) == 0 {
 		return nil
 	}
+	if !slices.ContainsFunc(regions, func(region *SidecarCloudRegion) bool { return region == nil || region.RoundTripMicros != 0 }) {
+		return sidecarCloudRegionPricesOf(regions, offeredIds)
+	}
 	ids := []string{}
 	var preferred *SidecarCloudRegion
 	for i, region := range regions {
@@ -356,6 +361,28 @@ func sidecarCloudRegionsOf(regions []*SidecarCloudRegion, offeredIds []string) [
 		return nil
 	}
 	return regions
+}
+
+// The regions with their prices alone, the cheapest first and those without one last, none preferred.
+func sidecarCloudRegionPricesOf(regions []*SidecarCloudRegion, offeredIds []string) []*SidecarCloudRegion {
+	ids := []string{}
+	for _, region := range regions {
+		if !slices.Contains(offeredIds, region.Id) || region.HourNanoUsd < 0 || region.Preferred {
+			return nil
+		}
+		ids = append(ids, region.Id)
+	}
+	if !sidecarCloudIdsHold(ids) || !slices.ContainsFunc(regions, func(region *SidecarCloudRegion) bool { return region.HourNanoUsd != 0 }) {
+		return nil
+	}
+	priced := slices.Clone(regions)
+	slices.SortStableFunc(priced, func(a *SidecarCloudRegion, b *SidecarCloudRegion) int {
+		if (a.HourNanoUsd == 0) != (b.HourNanoUsd == 0) {
+			return cmp.Compare(b.HourNanoUsd, a.HourNanoUsd)
+		}
+		return cmp.Compare(a.HourNanoUsd, b.HourNanoUsd)
+	})
+	return priced
 }
 
 // How a step of making a machine stands (SidecarCloudMake.StateId).

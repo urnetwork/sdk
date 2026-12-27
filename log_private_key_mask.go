@@ -1,5 +1,3 @@
-//go:build !sidecar_page
-
 package sdk
 
 // Masks a private key in PEM, which a log holds over several lines, each of them

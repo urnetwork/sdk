@@ -1984,7 +1984,7 @@ func TestSidecarComputeButtonIsNeverOffWithoutAReason(t *testing.T) {
 			}
 		}
 	}
-	connect.AssertEqual(t, count, 6*5*4*11*3)
+	connect.AssertEqual(t, count, 7*5*4*11*3)
 }
 
 // A handoff that a newer one of its kind replaced is no one's to do: two store

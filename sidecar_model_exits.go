@@ -12,5 +12,5 @@ import (
 
 // Bind lifetime to this instance of the app's core.
 func installSidecarModelExits(ctx context.Context, local *sidecar.Sidecar) error {
-	return sidecar.InstallAppModelExits(ctx, local, sidecardevice.MobileBridgeSettings())
+	return sidecar.InstallAppModelExits(ctx, local, sidecardevice.AppLinkBridgeSettings())
 }
