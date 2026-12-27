@@ -35,7 +35,7 @@ const (
 )
 
 func testComputeApiTiers(miniNanoUsd int64, more string) string {
-	return "{" + fmt.Sprintf(testComputeApiPlans, miniNanoUsd) + `,"network_plan":"team","sales_open":true,"may_buy":true,` + testComputeApiPaygo + more + "}"
+	return "{" + fmt.Sprintf(testComputeApiPlans, miniNanoUsd) + `,"network_plan":"team","sales_open":true,"credit_open":true,"may_buy":true,` + testComputeApiPaygo + more + "}"
 }
 
 // A service that answers each route with a text, and keeps what was asked.
@@ -119,7 +119,10 @@ func TestSidecarComputePromptWithoutTheCore(t *testing.T) {
 	for _, tier := range []string{"", "mini", "pro", "ultra", "other"} {
 		for _, state := range []string{"active", "retry", "ended"} {
 			for _, mayBuy := range []bool{true, false} {
-				for _, salesOpen := range []bool{true, false} {
+				for _, sales := range []sidecarComputeCatalog{
+					{salesOpen: true, creditOpen: true}, {creditOpen: true}, {salesOpen: true}, {},
+					{creditOpen: true, notForSale: SidecarComputeReasonOwnStorage},
+				} {
 					for _, paygo := range []*sidecarComputePaygo{
 						nil,
 						{state: "off", capNanoUsd: 100, blockNanoUsd: 10},
@@ -128,7 +131,8 @@ func TestSidecarComputePromptWithoutTheCore(t *testing.T) {
 						{state: "on"},
 					} {
 						catalogs = append(catalogs, testComputeCatalog().testWith(func(catalog *sidecarComputeCatalog) {
-							catalog.mayBuy, catalog.salesOpen, catalog.paygo = mayBuy, salesOpen, paygo
+							catalog.mayBuy, catalog.paygo = mayBuy, paygo
+							catalog.salesOpen, catalog.creditOpen, catalog.notForSale = sales.salesOpen, sales.creditOpen, sales.notForSale
 							if tier != "" {
 								catalog.period = &sidecarComputePeriod{tier: tier, state: state, market: "stripe", startMillis: 10, endMillis: 25}
 							}
@@ -207,6 +211,8 @@ func TestSidecarComputeApiSubscribe(t *testing.T) {
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorFailed},
 		{name: "refused", plan: "mini", status: http.StatusConflict, answer: `{"code":"sales_closed"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorSalesClosed, refused: true},
+		{name: "no enclave can run yet", plan: "mini", status: http.StatusConflict, answer: `{"code":"plans_closed"}`,
+			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorPlansClosed, refused: true},
 		{name: "its own devices hold its storage", plan: "mini", status: http.StatusConflict, answer: `{"code":"own_storage"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorOwnStorage, refused: true},
 		{name: "beside another store's", tiers: testComputeApiTiers(14_990_000_000, `,"period":{"tier":"mini","state":"active","market":"app_store","start_ms":10,"end_ms":25}`),

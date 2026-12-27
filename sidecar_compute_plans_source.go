@@ -91,7 +91,7 @@ func (self *sidecarComputePlansCoreSource) balance(ctx context.Context) (*sideca
 
 // The core's own rule of which sheet an action needs, on the catalog held.
 func sidecarComputeCorePrompt(catalog *sidecarComputeCatalog, build sidecarComputeBuild, action string, asked bool) sidecarComputePrompt {
-	tiers := &sidecar.ComputeTiers{MayBuy: catalog.mayBuy, SalesOpen: catalog.salesOpen}
+	tiers := &sidecar.ComputeTiers{MayBuy: catalog.mayBuy, SalesOpen: catalog.salesOpen, CreditOpen: catalog.creditOpen, NotForSale: catalog.notForSale}
 	if period := catalog.period; period != nil {
 		tiers.Period = &sidecar.ComputePeriod{Tier: period.tier, State: period.state, Market: period.market, StartMs: period.startMillis, EndMs: period.endMillis}
 	}

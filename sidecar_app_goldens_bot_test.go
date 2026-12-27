@@ -875,7 +875,7 @@ func TestAppComputeGoldens(t *testing.T) {
 	}}
 	indexerDaysLeft := int64(12)
 	balance.IndexerDaysLeft = &indexerDaysLeft
-	tiers := &sidecar.ComputeTiers{SalesOpen: true, NetworkPlan: "team", Paygo: &sidecar.ComputePaygo{State: "off"},
+	tiers := &sidecar.ComputeTiers{SalesOpen: true, CreditOpen: true, NetworkPlan: "team", Paygo: &sidecar.ComputePaygo{State: "off"},
 		Plans: []*sidecar.ComputePlan{
 			{Plan: "community", Name: "Community"}, {Plan: "network_pro", Name: "Pro", MonthNanoUsd: 5_000_000_000, YearNanoUsd: 40_000_000_000},
 			{Plan: "mini", Name: "Compute Mini", Tier: "mini", MonthNanoUsd: 14_990_000_000, ComputeCredits: 5},
@@ -949,7 +949,7 @@ func TestAppComputePlanGoldens(t *testing.T) {
 	}
 	plans = append(plans, &sidecar.ComputePlan{Plan: "team", Name: "Team", MonthNanoUsd: 10_000_000_000, YearNanoUsd: 80_000_000_000})
 	tiers := &sidecar.ComputeTiers{
-		Plans: plans, SalesOpen: true, NetworkPlan: "network_pro", MayBuy: true,
+		Plans: plans, SalesOpen: true, CreditOpen: true, NetworkPlan: "network_pro", MayBuy: true,
 		Period: &sidecar.ComputePeriod{
 			Tier: "mini", State: "active", Market: "google_play",
 			StartMs: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC).UnixMilli(),

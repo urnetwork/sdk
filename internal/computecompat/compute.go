@@ -25,6 +25,7 @@ var errChange = errors.New("compute: use the current plan controls, or manage pa
 type memberTiers struct {
 	NetworkPlan string           `json:"network_plan"`
 	SalesOpen   bool             `json:"sales_open"`
+	CreditOpen  bool             `json:"credit_open"`
 	MayBuy      bool             `json:"may_buy"`
 	PriceList   json.RawMessage  `json:"price_list"`
 	Period      *json.RawMessage `json:"period"`
@@ -149,13 +150,13 @@ func Packs(read Reader, market string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	list := &packList{Market: market, MayBuy: tiers.MayBuy, SalesOpen: tiers.SalesOpen, Packs: []*pack{}}
-	if list.MayBuy && list.SalesOpen {
-		if parsed == stripe {
-			if err := list.cardAmounts(tiers.PriceList); err != nil {
-				return "", err
-			}
+	list := &packList{Market: market, MayBuy: tiers.MayBuy, SalesOpen: tiers.SalesOpen || tiers.CreditOpen, Packs: []*pack{}}
+	if tiers.MayBuy && tiers.CreditOpen && parsed == stripe {
+		if err := list.cardAmounts(tiers.PriceList); err != nil {
+			return "", err
 		}
+	}
+	if tiers.MayBuy && tiers.SalesOpen {
 		for _, plan := range tiers.Plans {
 			tier := tierNumber(plan.Plan)
 			if tier == 0 {

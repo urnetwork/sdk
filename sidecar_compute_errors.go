@@ -28,6 +28,8 @@ const (
 
 	SidecarComputeErrorMayNotBuy   = "may_not_buy"
 	SidecarComputeErrorSalesClosed = "sales_closed"
+	// as SidecarComputeReasonPlansClosed, found after the press
+	SidecarComputeErrorPlansClosed = "plans_closed"
 	// as SidecarComputeReasonOwnStorage, found after the press
 	SidecarComputeErrorOwnStorage  = "own_storage"
 	SidecarComputeErrorOtherStore  = "other_store"
@@ -96,7 +98,7 @@ func sidecarComputeErrorIdOf(code string) string {
 		return SidecarComputeErrorCurrentPlan
 	case "may_not_buy", "role_required", "credential_refused":
 		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
+	case SidecarComputeErrorSalesClosed, SidecarComputeErrorPlansClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
 		SidecarComputeErrorBusy, SidecarComputeErrorGuest, SidecarComputeErrorInvoiceUnpaid,
 		SidecarComputeErrorSignInAgain:
 		return code

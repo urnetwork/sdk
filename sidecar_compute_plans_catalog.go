@@ -140,7 +140,11 @@ type sidecarComputeRequest struct {
 type sidecarComputeCatalog struct {
 	networkId   string
 	networkPlan string
-	salesOpen   bool
+	// whether compute plans are sold to the network, and whether credits are: two
+	// answers of the service's, since an enclave that can't run yet closes the
+	// plans alone
+	salesOpen  bool
+	creditOpen bool
 	// why no plan is sold to this network where others can buy one, "" for none
 	notForSale string
 	// whether whoever is at this device may buy. Where buysSignedIn, the service says
@@ -330,10 +334,10 @@ func (self *sidecarComputeCreditRange) lowered(credits int64) int64 {
 // The most steps a credit range may have. A catalog past it is not one of ours.
 const sidecarComputeCreditStepMaxCount = 100
 
-// Whether credits are sold: with the plans, and also to a network whose own devices
-// hold its storage, since credits need none of it with URnetwork.
-func (self *sidecarComputeCatalog) creditsOpen() bool {
-	return self.salesOpen || self.notForSale == SidecarComputeReasonOwnStorage
+// Whether credits are sold while no compute plan is, since the enclave a plan
+// promises can't run yet. What needs compute leads to credits then.
+func (self *sidecarComputeCatalog) creditsAlone(build sidecarComputeBuild) bool {
+	return !self.salesOpen && self.notForSale == "" && self.creditRange(build, sidecarComputeMethodCard) != nil
 }
 
 // What a store's build has of pay as you go, which our own service bills. None of
@@ -489,8 +493,12 @@ const (
 	// the catalog has no such plan, or none is chosen
 	SidecarComputeReasonNoPlan = "no_plan"
 	// the person may not buy for this network: T66 asks those who may
-	SidecarComputeReasonMayNotBuy   = "may_not_buy"
+	SidecarComputeReasonMayNotBuy = "may_not_buy"
+	// no credits are on sale
 	SidecarComputeReasonSalesClosed = "sales_closed"
+	// no compute plan is on sale yet, whether credits are or not: "Not available
+	// yet", and no date
+	SidecarComputeReasonPlansClosed = "plans_closed"
 	// the network's own devices hold its settings and files, and a plan needs them
 	// with URnetwork, where they can't be moved yet. A Team's page says it too
 	SidecarComputeReasonOwnStorage = "own_storage"
@@ -522,7 +530,7 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 	case !self.salesOpen && self.notForSale == SidecarComputeReasonOwnStorage:
 		return SidecarComputeReasonOwnStorage
 	case !self.salesOpen:
-		return SidecarComputeReasonSalesClosed
+		return SidecarComputeReasonPlansClosed
 	case paid != nil && paid.tier == plan.tier:
 		return SidecarComputeReasonCurrentPlan
 	case build.beta:

@@ -176,7 +176,7 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 		return nil, errSidecarComputeRequest
 	}
 	catalog := &sidecarComputeCatalog{
-		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, notForSale: plans.NotForSale,
+		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, creditOpen: plans.CreditOpen, notForSale: plans.NotForSale,
 		mayBuy: plans.MayBuy || plans.BuysSignedIn, buysSignedIn: plans.BuysSignedIn,
 		origin: plans,
 	}

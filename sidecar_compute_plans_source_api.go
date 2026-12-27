@@ -180,6 +180,7 @@ func (self *sidecarComputePlansApiSource) buyer(shown *sidecarComputeCatalog) st
 // GET /compute/tiers for one who is signed in.
 type sidecarComputeTiersAnswer struct {
 	SalesOpen  *bool  `json:"sales_open"`
+	CreditOpen bool   `json:"credit_open"`
 	NotForSale string `json:"not_for_sale"`
 	MayBuy     *bool  `json:"may_buy"`
 	// no device's token buys for this network
@@ -233,7 +234,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 		return nil, errSidecarComputeAnswer
 	}
 	catalog := &sidecarComputeCatalog{
-		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, notForSale: answer.NotForSale,
+		networkId: self.person.networkId, networkPlan: answer.NetworkPlan, salesOpen: *answer.SalesOpen, creditOpen: answer.CreditOpen, notForSale: answer.NotForSale,
 		mayBuy: *answer.MayBuy || answer.BuysSignedIn, buysSignedIn: answer.BuysSignedIn, accountFirst: answer.BuysSignedIn && !self.holdsAccountSignIn(),
 	}
 	if err := catalog.setPrices(answer.PriceList); err != nil {
