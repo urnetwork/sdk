@@ -377,6 +377,13 @@ func (self *sidecarComputeCatalog) replacement(build sidecarComputeBuild, owned 
 		group = append(group, subscription)
 	}
 	paid := self.paidHere(build)
+	if paid != nil && paid.nextTier != "" && 1 < len(group) {
+		// one subscription, which the store may list by the plan in force and by the one
+		// that takes its place at the renewal
+		group = slices.DeleteFunc(group, func(subscription sidecarComputeStoreOwned) bool {
+			return subscription.productId == "compute."+paid.nextTier+".monthly"
+		})
+	}
 	switch {
 	case 0 < others:
 		return "", "", SidecarComputeErrorStoreOtherNetwork
@@ -401,7 +408,7 @@ func (self *sidecarComputeCatalog) replacement(build sidecarComputeBuild, owned 
 		}
 		return old.productId, SidecarComputeReplaceFullPrice, SidecarComputeErrorNone
 	}
-	if old.productId != "compute."+paid.tier+".monthly" {
+	if old.productId != "compute."+paid.tier+".monthly" && (paid.nextTier == "" || old.productId != "compute."+paid.nextTier+".monthly") {
 		return "", "", SidecarComputeErrorStoreOtherAccount
 	}
 	return old.productId, SidecarComputeReplaceProrated, SidecarComputeErrorNone

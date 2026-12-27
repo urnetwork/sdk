@@ -203,6 +203,9 @@ type sidecarComputeTiersAnswer struct {
 		Market  string `json:"market"`
 		StartMs int64  `json:"start_ms"`
 		EndMs   int64  `json:"end_ms"`
+		// the plan that the renewal is for where it is another one, and from when
+		NextTier    string `json:"next_tier"`
+		NextStartMs int64  `json:"next_start_ms"`
 	} `json:"period"`
 	OtherPlan *struct {
 		Tier    string `json:"tier"`
@@ -251,6 +254,7 @@ func (self *sidecarComputePlansApiSource) tiers(ctx context.Context) (*sidecarCo
 	if period := answer.Period; period != nil {
 		catalog.period = &sidecarComputePeriod{
 			tier: period.Tier, state: period.State, market: period.Market, startMillis: period.StartMs, endMillis: period.EndMs,
+			nextTier: period.NextTier, nextStartMillis: period.NextStartMs,
 		}
 	}
 	if other := answer.OtherPlan; other != nil {

@@ -14,7 +14,7 @@
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "askPaygo", "choose", "chooseAnother", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openPaygo",
+      "advanceSuggestion", "askChange", "askPaygo", "choose", "chooseAnother", "closeChange", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openChange", "openPaygo",
       "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod",
       "setPaygoLimit", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
     ],

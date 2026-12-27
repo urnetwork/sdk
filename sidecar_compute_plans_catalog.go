@@ -68,6 +68,10 @@ type sidecarComputePeriod struct {
 	market      string
 	startMillis int64
 	endMillis   int64
+	// the plan that the renewal is for where it is another one, and from when it holds
+	// (sidecar_compute_change.go)
+	nextTier        string
+	nextStartMillis int64
 }
 
 // A compute plan that another store bills, beside the one in force (COMPUTE

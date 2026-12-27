@@ -30,6 +30,8 @@ type sidecarComputeSaved struct {
 	Payment *sidecarComputeSavedPayment          `json:"payment"`
 	// what the sheets went on from and still look for
 	Earlier []*sidecarComputeSavedEarlier `json:"earlier"`
+	// a change of the plan that a store has
+	Change *sidecarComputeSavedChange `json:"change,omitempty"`
 }
 
 type sidecarComputeSavedEarlier struct {
@@ -94,14 +96,14 @@ func (self *sidecarComputeSavedAmounts) restored() *sidecarComputeAmounts {
 // any thread.
 func (self *SidecarComputePlansViewController) SavedState() string {
 	state := self.current()
-	saved := sidecarComputeSaved{Drafts: state.launch.drafts, Payment: state.savedPayment()}
+	saved := sidecarComputeSaved{Drafts: state.launch.drafts, Payment: state.savedPayment(), Change: state.savedChange()}
 	for _, earlier := range state.earlier {
 		saved.Earlier = append(saved.Earlier, &sidecarComputeSavedEarlier{
 			NetworkId: earlier.networkId, LeftMillis: earlier.leftTime.UnixMilli(), Plan: earlier.plan, Credits: earlier.credits,
 			Method: earlier.method, Page: earlier.page, ExpiresMillis: earlier.expiresMillis, Before: earlier.before.saved(),
 		})
 	}
-	if len(saved.Drafts) == 0 && saved.Payment == nil && len(saved.Earlier) == 0 {
+	if len(saved.Drafts) == 0 && saved.Payment == nil && len(saved.Earlier) == 0 && saved.Change == nil {
 		return ""
 	}
 	encoded, err := json.Marshal(saved)
@@ -114,7 +116,7 @@ func (self *SidecarComputePlansViewController) SavedState() string {
 // Whether a payment was made, may have been, or can still be: the one of the
 // sheets, or one they went on from.
 func (self *sidecarComputePlansState) keepsPayment() bool {
-	return self.purchase.open() || 0 < len(self.earlier)
+	return self.purchase.open() || 0 < len(self.earlier) || self.planChange.store.plan != ""
 }
 
 func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment {
@@ -149,6 +151,7 @@ func (self *SidecarComputePlansViewController) RestoreState(text string) {
 			self.restorePayment(saved.Payment)
 		}
 		self.restoreEarlier(saved.Earlier)
+		self.restoreChange(saved.Change)
 	})
 }
 

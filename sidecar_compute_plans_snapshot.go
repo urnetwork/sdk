@@ -122,6 +122,8 @@ type SidecarComputePlansSnapshot struct {
 
 	// Pay as you go, which T7 opens over the balance with OpenPaygo. Never nil.
 	Paygo *SidecarComputePaygo `json:"paygo"`
+	// Another monthly plan, which T7 opens with OpenChange. Never nil.
+	Change *SidecarComputeChange `json:"change"`
 
 	// The first suggestion to show (SidecarComputeSuggestion*). The app keeps it.
 	Suggestion string `json:"suggestion"`
@@ -382,6 +384,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Shapes:         NewStringList(),
 		Sellers:        NewSidecarComputeSellerRowList(),
 		Paygo:          self.paygoShown(),
+		Change:         self.changeShown(),
 		Suggestion:     self.suggestion,
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),

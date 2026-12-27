@@ -98,6 +98,9 @@ type sidecarComputePlansSource interface {
 	// Opens a checkout for the plan as shown has it. A page with no url is a plan
 	// changed in place, which charges.
 	subscribe(ctx context.Context, shown *sidecarComputeCatalog, plan string) (*sidecarComputePage, error)
+	// Has the plan in force as shown has it renew as plan, and charges nothing. From when
+	// it holds.
+	changeAtRenewal(ctx context.Context, shown *sidecarComputeCatalog, plan string) (startMillis int64, err error)
 	// Opens a checkout page, or a coin's invoice, the other nil. Neither takes a
 	// payment.
 	buyCredits(ctx context.Context, shown *sidecarComputeCatalog, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error)
@@ -254,7 +257,8 @@ type sidecarComputePlansState struct {
 
 	launch sidecarComputeLaunchState
 
-	paygo sidecarComputePaygoState
+	paygo      sidecarComputePaygoState
+	planChange sidecarComputeChangeState
 
 	suggestion string
 	handoffs   []sidecarComputeHandoff
@@ -315,6 +319,12 @@ type SidecarComputePlansViewController struct {
 	paygoHandoffId     int64
 	paygoPageHandoffId int64
 
+	// the question about the plan's change that waits for the store's read, 0 for none,
+	// and the store's sheet that opened for one last
+	changeWaits     int64
+	changeHandoffId int64
+	changeAsks      sidecarViewAsks
+
 	proofs map[string]*sidecarComputeProof
 
 	// the start of an enclave, on its sheet (T67)
@@ -339,6 +349,8 @@ type sidecarComputeProof struct {
 	// reported, until the server holds it for that one
 	told bool
 	asks sidecarViewAsks
+	// it is of a change from the renewal, for which nothing was paid
+	change bool
 }
 
 // Opens the plan sheets. One serves the whole signed-in shell.
@@ -364,6 +376,7 @@ func newSidecarComputePlansViewController(
 		left: func(state *sidecarComputePlansState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 			state.paygo = sidecarComputePaygoState{askId: state.paygo.askId + 1}
+			state.planChange = sidecarComputeChangeState{askId: state.planChange.askId + 1}
 		},
 		start: self.start,
 		stop:  self.stop,
@@ -417,7 +430,10 @@ func (self *SidecarComputePlansViewController) start() {
 	case state.sheet != SidecarComputeSheetNone:
 		self.readStore(false)
 	}
-	if state.sheet != SidecarComputeSheetNone && !enclave || state.purchase.waits() {
+	if state.planChange.open && state.sheet == SidecarComputeSheetNone {
+		self.readStore(false)
+	}
+	if state.sheet != SidecarComputeSheetNone && !enclave || state.purchase.waits() || state.planChange.open || state.planChange.store.plan != "" {
 		self.refresh(false)
 	}
 	self.resume()
@@ -440,6 +456,10 @@ func (self *SidecarComputePlansViewController) stop() {
 		if state.purchase.state == SidecarComputePurchaseChecking && (state.build.store() || guestWaits) {
 			// nothing had opened, so nothing was bought
 			state.purchase = sidecarComputePurchase{}
+		}
+		if state.planChange.state == SidecarComputeActionSending && state.build.store() && state.planChange.store.plan == "" {
+			// the store's sheet had not opened
+			state.planChange.state = SidecarComputeActionNone
 		}
 		state.launch.stop()
 	})
@@ -878,7 +898,7 @@ func (self *SidecarComputePlansViewController) changed() {
 	if state.paygo.open {
 		self.paygo.ask(false)
 	}
-	if state.sheet == SidecarComputeSheetNone && !state.purchase.waits() {
+	if state.sheet == SidecarComputeSheetNone && !state.purchase.waits() && !state.planChange.open {
 		// nothing shows it
 		return
 	}
@@ -995,6 +1015,7 @@ func (self *SidecarComputePlansViewController) setCatalog(catalog *sidecarComput
 			return false
 		})
 	})
+	self.changeRead()
 }
 
 // Says that a payment went through once the catalog or the balance shows it.
@@ -1906,6 +1927,7 @@ func (self *SidecarComputePlansViewController) storeRead(store *sidecarComputeSt
 			state.storePrices = store.prices
 		}
 	})
+	self.changeStoreRead(store, read)
 	purchase := self.current().purchase
 	if !waits || purchase.state != SidecarComputePurchaseChecking {
 		return
@@ -1995,6 +2017,11 @@ func (self *SidecarComputePlansViewController) ReportPurchase(api *Api, market s
 		self.proofs[proofId] = proof
 		state := self.current()
 		purchase := state.purchase
+		if state.changeProof(self.settings) {
+			proof.change = true
+			self.report(proofId, proof)
+			return
+		}
 		plan := ""
 		for _, tier := range sidecarComputeTiers {
 			if productId == "compute."+tier+".monthly" {
@@ -2083,6 +2110,9 @@ func (self *SidecarComputePlansViewController) report(proofId string, proof *sid
 			refusedId = SidecarComputeErrorPaidOtherNetwork
 		default:
 			refusedId = SidecarComputeErrorPaidNotAccepted
+		}
+		if proof.change {
+			self.changeReported(refusedId)
 		}
 		if refusedId != SidecarComputeErrorNone {
 			if proof.purchaseId == 0 {
@@ -2194,6 +2224,9 @@ func (self *SidecarComputePlansViewController) HandoffDone(handoffId int64, kind
 		case SidecarComputeHandoffAccountSignIn:
 			self.accountHandoffDone(outcome)
 		case SidecarComputeHandoffBuyInStore:
+			if self.changeStoreDone(handoffId, outcome) {
+				return
+			}
 			if purchase.state != SidecarComputePurchaseStore {
 				// the proof came first, or the sheet was closed
 				return
