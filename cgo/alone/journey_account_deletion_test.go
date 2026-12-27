@@ -71,10 +71,10 @@ func TestJourneyDeletesTheAccount(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		app.SignUp()
-		app.SetUp()
+		app.startMail()
+		app.MakeAddress("dana")
 		site := "gone-" + app.NetworkId[:8] + ".example"
-		app.makeCategory(site)
+		app.MakeCategory(site)
 		if !app.isTaken() {
 			t.Fatalf("%s doesn't sign its person in", app.Name)
 		}
@@ -105,20 +105,6 @@ func TestJourneyDeletesTheAccount(t *testing.T) {
 			return isRead(home) && home.Number("category_count") == 0 && home.Number("burned_count") == 0
 		})
 	})
-}
-
-func (self *App) makeCategory(site string) {
-	self.t.Helper()
-	if self.ur != nil {
-		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "burner", "create", site)
-		return
-	}
-	page := self.Open("NewCategory")
-	defer page.Close()
-	page.Act("EditSite", site)
-	page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
-	page.Act("Create")
-	page.Await("the category", func(page Snapshot) bool { return page.Text("created.label") != "" })
 }
 
 // The device's files hold nothing that names the account or what its person had: no path with its network, and no text with
