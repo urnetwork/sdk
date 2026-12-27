@@ -38,6 +38,8 @@ const (
 	SidecarRepositoryRefusedName = "name"
 	// the network has no team to show it to
 	SidecarRepositoryRefusedNoTeam = "no_team"
+	// in a browser, whose own sheet asks before the team sees one: nothing was made
+	SidecarRepositoryRefusedNotConfirmed = "not_confirmed"
 	// a team's admin has to make the first private one
 	SidecarRepositoryRefusedDirectory = "directory"
 	// the network's storage has no room
