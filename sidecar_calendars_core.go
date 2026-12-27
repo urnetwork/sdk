@@ -114,7 +114,7 @@ func (self *sidecarCalendarsCoreSource) check(ctx context.Context, request *side
 		err = sidecarCalendarAnswerError(text)
 	}
 	if err != nil {
-		return nil, self.refusedOf(err)
+		return nil, sidecarCalendarRefusedOf(err)
 	}
 	return sidecarCalendarCheckedOf(text)
 }
@@ -173,7 +173,7 @@ func sidecarCalendarReachIdOf(provider string) string {
 
 // See sidecarCalendarsSource.
 func (self *sidecarCalendarsCoreSource) save(ctx context.Context, request *sidecarCalendarLinkRequest) error {
-	return self.refusedOf(self.owner.Calendar().setLink(ctx, request))
+	return sidecarCalendarRefusedOf(self.owner.Calendar().setLink(ctx, request))
 }
 
 // See sidecarCalendarsSource.
@@ -184,18 +184,6 @@ func (self *sidecarCalendarsCoreSource) remove(ctx context.Context, label string
 // See sidecarCalendarsSource.
 func (self *sidecarCalendarsCoreSource) setDefault(ctx context.Context, label string) error {
 	return sidecarCalendarRefusedOf(self.owner.Calendar().SetDefault(label))
-}
-
-// What a check's or a save's refusal comes to here. ur's daemon has a way to the network's private names whenever its
-// bridge stands, so with a daemon such a name only didn't answer.
-func (self *sidecarCalendarsCoreSource) refusedOf(err error) error {
-	err = sidecarCalendarRefusedOf(err)
-	if refused, ok := err.(*sidecarCalendarRefusedError); ok && refused.id == SidecarCalendarErrorPrivateName {
-		if _, remote := self.owner.viewBackends(); remote != nil {
-			return &sidecarCalendarRefusedError{id: SidecarCalendarErrorUnanswered}
-		}
-	}
-	return err
 }
 
 // err as the refusal it is, or as it is where nobody knows what became of the call.
@@ -214,8 +202,6 @@ func sidecarCalendarErrorIdOf(code string) string {
 		return SidecarCalendarErrorRejected
 	case string(sidecar.CalendarCodeAddressRefused), sidecar.DaemonCalendarCodeInvalid:
 		return SidecarCalendarErrorAddress
-	case string(sidecar.CalendarCodePrivateName):
-		return SidecarCalendarErrorPrivateName
 	case string(sidecar.CalendarCodeUnreachable), string(sidecar.CalendarCodeTimeout), string(sidecar.CalendarCodeRateLimited):
 		return SidecarCalendarErrorUnanswered
 	case string(sidecar.CalendarCodeTooLarge):

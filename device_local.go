@@ -1439,33 +1439,9 @@ type DeviceLocalSettings struct {
 	// interval (windowPlatformTransportSettings).
 	HostedIncompatible bool
 
-	// Runs the keyless device role (sidecar §18.6, device_sidecar.go): the
-	// device restores its network's posture from the network space's storage
-	// before its first packet, and past legacy routes each packet through the
-	// role's bridge before the mux. Off by default, which keeps today's
-	// behavior at one nil check per send. A hosted device runs no role whatever
-	// this says (D-SDK-12). The SDK controls this release gate.
-	enableBridge bool
-	// Hosts in the device client's network once the VPN component's forwarding
-	// is set up there (sidecar §17.10, D-BRIDGE-5, §18.6's host row;
-	// BRIDGE-M8-01): the provider client runs C16, the sticky Required latch
-	// with the verified peer key a host checks, and the hosting role's hook on
-	// the exit NAT takes device's sdk host table, which admits a Network flow
-	// only from a verified WindowDelegation over a sealed session and runs
-	// maps, hosted addresses and served prefixes into this device, while the
-	// provider's public role is unchanged. Needs enableBridge, and runs on no
-	// device that runs no role. Off by default: it stays off until the
-	// plaintext an Opportunistic peer has in flight at C16's latch is measured
-	// (owner decision 224).
-	enableBridgeHosting bool
-	// Applies §17.9's egress spec to the device's own route (sidecar §17.9,
-	// D-BRIDGE-13, §18.17; BRIDGE-M8-02): a subject's default route goes to an
-	// approved exit over its forwarding role's link, or under none nowhere.
-	// Off by default, which keeps the device's own route whatever the spec
-	// says, since the VPN component runs the device's IP and port forwarding
-	// alone (owner decision 197) and app devices take the egress spec after
-	// M8 (device_sidecar_egress.go). Needs enableBridge.
-	enableBridgeEgress bool
+	// What of the device role this device is built without: nothing but in a test
+	// (device_sidecar_parts.go).
+	bridgeWithout deviceBridgeParts
 	// Builds the device role's bridge in place of device.NewBridge. Nil builds
 	// the real one.
 	testingNewDeviceBridge deviceBridgeConstructor
@@ -1525,13 +1501,6 @@ type DeviceLocalSettings struct {
 	// field promoted from it) is absent on android/apple. Apps configure the
 	// client through the constructors and the setters on DeviceLocal instead.
 	connect.ClientSettings `json:"-"`
-}
-
-// setBridgeReleaseGates configures the SDK's Go-only bridge switches before construction.
-func (self *DeviceLocalSettings) setBridgeReleaseGates(forwarding, hosting, egress bool) {
-	self.enableBridge = forwarding
-	self.enableBridgeHosting = hosting
-	self.enableBridgeEgress = egress
 }
 
 // compile check that DeviceLocal conforms to Device, device, and ViewControllerManager
@@ -2373,9 +2342,8 @@ func NewDeviceLocal(
 // store crosses the c abi as function pointers. gomobile binds this too, beside the setter.
 //
 // forwardKeyStore is the device's store whatever settings held: nil is no store, and a device with no store, or
-// with no absolute settings.ForwardStateDir, sets no forwarding up (newDeviceLocalForwardingHost). Nor does any
-// device while the SDK's release gate is closed, which calls no store. The
-// caller's settings are left as they were.
+// with no absolute settings.ForwardStateDir, sets no forwarding up (newDeviceLocalForwardingHost). The caller's
+// settings are left as they were.
 func NewDeviceLocalWithForwardKeyStore(
 	networkSpace *NetworkSpace,
 	byJwt string,
@@ -2763,8 +2731,8 @@ func newDeviceLocalWithOverridesForPlatform(
 	moveDecline := newDeviceLocalMoveDecline(settings.MoveDeclineBackgroundOrMetered)
 	// the keyless device role's posture, restored here, synchronously, so what
 	// was in force is in force before the device's first packet (sidecar
-	// §18.6, DP1), and before the tunnel address, which avoids its routes; off,
-	// hosted or of no network, an owner that refuses
+	// §18.6, DP1), and before the tunnel address, which avoids its routes; hosted,
+	// of no network or with no storage, an owner that refuses
 	bridgeOwner, err := newDeviceLocalBridgeOwner(ctx, networkSpace, byJwtNetworkId(byJwt), settings, log)
 	if err != nil {
 		cancel()
@@ -2821,7 +2789,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			settings.DnsPumpHost,
 			transferMemory,
 			moveDecline.hook(),
-			deviceBridgeHosting(settings),
+			bridgeOwner.hostingOn,
 			settings.SchedulerPauseDetector,
 			settings.ProviderFamilyTransportsWhileNotProviding,
 			settings.ProviderCarrierRebuildRetryTimeout,
