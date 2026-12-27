@@ -101,7 +101,13 @@ type storePurchase struct {
 // The person confirms in the store's sheet, with the store account payer. account is the network that the app names.
 func (self *App) PayInAppStore(payer string, productId string, account string, late bool) *storePurchase {
 	self.t.Helper()
-	values := url.Values{"payer": {payer}, "product": {productId}, "account": {account}, "price": {"9990"}}
+	return self.payInStore(payer, &computeOrder{productId: productId, account: account}, late)
+}
+
+// The same for all that the app asked the store's sheet for.
+func (self *App) payInStore(payer string, order *computeOrder, late bool) *storePurchase {
+	self.t.Helper()
+	values := url.Values{"payer": {payer}, "product": {order.productId}, "account": {order.account}, "price": {"9990"}, "replace": {order.replaces}, "mode": {order.replaceMode}}
 	if late {
 		values.Set("late", "yes")
 	}
@@ -408,6 +414,12 @@ func (self *plans) serve(page Snapshot) (opens Snapshot) {
 			for _, tier := range []string{"mini", "pro", "ultra"} {
 				self.page.Act("StoreProduct", id, "compute."+tier+".monthly", "$9.99")
 			}
+			if self.app.store() == "google" {
+				// android ComputeStoreProvider.kt: read, each product of what the store account owns
+				for _, owned := range askWorld[[]*storePurchase](self.app.t, self.app.world, "/buy/google-owned", url.Values{"account": {self.app.NetworkId}}) {
+					self.page.Act("StoreSubscription", id, owned.ProductId, owned.Account, false)
+				}
+			}
 			self.page.Act("HandoffDone", id, kind, "done")
 		case "finish", "acknowledge", "forget":
 			self.app.finishInAppStore(handoff.Text("proof_id"))
@@ -478,7 +490,9 @@ func (self *plans) Choose(plan string, credits int) Snapshot {
 // What a purchase of compute opened: a payment page, or the store's sheet for a product and an account.
 type computeOrder struct {
 	page, productId, account string
-	handoffId                float64
+	// the product whose place it takes in the store, "" for none, and how that is charged
+	replaces, replaceMode string
+	handoffId             float64
 }
 
 // The person presses the button of shown.
@@ -507,6 +521,7 @@ func (self *plans) Press(shown Snapshot) *computeOrder {
 	if order.productId, order.account = opens.Text("product_id"), opens.Text("account_id"); order.account != self.app.NetworkId {
 		self.app.t.Fatalf("%s buys for %q, not for its own network %s", self.app.Name, order.account, self.app.NetworkId)
 	}
+	order.replaces, order.replaceMode = opens.Text("replace_product_id"), opens.Text("replace_mode")
 	return order
 }
 
@@ -516,7 +531,7 @@ func (self *plans) Pay(order *computeOrder) (payment string) {
 	if order.productId == "" {
 		return self.app.PayPage(order.page, false)
 	}
-	purchase := self.app.PayInAppStore(self.payer, order.productId, order.account, false)
+	purchase := self.app.payInStore(self.payer, order, false)
 	self.report(purchase)
 	self.page.Act("HandoffDone", order.handoffId, "buy_in_store", "done")
 	return purchase.Id
