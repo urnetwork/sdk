@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall/js"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sdk"
 )
 
@@ -625,6 +626,42 @@ func jsDeviceRemote(device *sdk.DeviceRemote) js.Value {
 	m["openPostQuantumIdentityViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
 		vc := device.OpenPostQuantumIdentityViewController()
 		return jsPostQuantumIdentityViewController(vc, func() {
+			device.CloseViewController(vc)
+		})
+	})
+	// Optimize (over the device-rpc): one run tests the connected providers and
+	// replaces the slow ones (sdk.Device.Optimize). A hosted device starts a run
+	// by itself only while a page listens to its status
+	m["optimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		// the call waits for the device's answer, which the page's event loop
+		// brings
+		go connect.HandleError(device.Optimize)
+		return js.Null()
+	})
+	m["getOptimizeStatus"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return jsOptimizeStatus(device.GetOptimizeStatus())
+	})
+	m["addOptimizeStatusChangeListener"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		cb, ok := funcArg(args)
+		if !ok {
+			return js.Null()
+		}
+		return jsSub(device.AddOptimizeStatusChangeListener(&jsOptimizeStatusChangeListener{cb}))
+	})
+	m["getAutomaticOptimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		return js.ValueOf(device.GetAutomaticOptimize())
+	})
+	m["setAutomaticOptimize"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		if 0 < len(args) && args[0].Type() == js.TypeBoolean {
+			device.SetAutomaticOptimize(args[0].Bool())
+			device.Sync()
+		}
+		return js.Null()
+	})
+	// the connect screen's Optimize control over that run (optimize.go)
+	m["openOptimizeViewController"] = js.FuncOf(func(this js.Value, args []js.Value) any {
+		vc := device.OpenOptimizeViewController()
+		return jsOptimizeViewController(vc, func() {
 			device.CloseViewController(vc)
 		})
 	})

@@ -10,7 +10,7 @@ const source = (relative: string): string =>
 test("owned WASM close promises do not change caller-supplied transport callbacks", () => {
   const declarations = source("../src/types.ts");
   for (const name of ["ProxyDevice", "DeviceRemote", "ConnectViewController", "ContractDetailsViewController",
-    "ContractViewController", "BlockActionViewController", "LocationsViewController", "DevicesViewController",
+    "ContractViewController", "BlockActionViewController", "OptimizeViewController", "LocationsViewController", "DevicesViewController",
     "PointsLeaderboardViewController", "ProviderLocationsViewController", "PeerViewController",
     "AccountPreferencesViewController", "NetworkUserViewController", "FeedbackViewController", "ReferralCodeViewController",
     "SubscriptionBalanceViewController", "AccountDeletionViewController", "PlanChangeViewController", "TrialQuestionViewController", "AccountHost"]) {
@@ -369,6 +369,45 @@ test("post quantum identity declarations match WASM runtime keys", () => {
   for (const [field, type] of [["clientId", "string"], ["publicKey", "Uint8Array"], ["publicKeyHash", "string"], ["displayHash", "string"], ["groupedHash", "string"]]) {
     assert.match(row, new RegExp(`\\b${field}: ${type};`), field);
     assert.match(runtime, new RegExp(`"${field}":`), field);
+  }
+});
+
+// The connect screen's Optimize control draws the sdk's snapshot as it is, so
+// a page needs every field and state under the same names.
+test("optimize declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const runtime = source("../optimize.go");
+  assert.match(source("../device_remote.go"), /m\["openOptimizeViewController"\] = js.FuncOf\(/);
+  const deviceRemote = declarations.match(/export interface DeviceRemote extends[\s\S]*?\n}/)?.[0] || "";
+  assert.match(deviceRemote, /openOptimizeViewController\(\): OptimizeViewController;/);
+  const controller = declarations.match(/export interface OptimizeViewController \{[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["close", "start", "stop", "getSnapshot", "optimize", "addListener"]) {
+    assert.match(controller, new RegExp(`\\b${method}\\(`), method);
+  }
+  assert.match(runtime, /lifecycle\(m, vc.Start, vc.Stop, closeController\)/);
+  for (const method of ["getSnapshot", "optimize", "addListener"]) {
+    assert.match(runtime, new RegExp(`m\\["${method}"\\] = js.FuncOf\\(`), method);
+  }
+  const snapshot = declarations.match(/export interface OptimizeSnapshot \{[\s\S]*?\n}/)?.[0] || "";
+  for (const field of ["version", "shown", "state", "canTap", "progress", "automatic", "result", "removedCount", "textKey"]) {
+    assert.match(snapshot, new RegExp(`\\b${field}: `), field);
+    assert.match(runtime, new RegExp(`"${field}": `), field);
+  }
+});
+
+// Any program with a device runs Optimize without the control.
+test("the device's own optimize declarations match WASM runtime keys", () => {
+  const declarations = source("../src/types.ts");
+  const deviceRemote = declarations.match(/export interface DeviceRemote extends[\s\S]*?\n}/)?.[0] || "";
+  for (const method of ["optimize", "getOptimizeStatus", "addOptimizeStatusChangeListener", "getAutomaticOptimize", "setAutomaticOptimize"]) {
+    assert.match(deviceRemote, new RegExp(`\\b${method}\\(`), method);
+    assert.match(source("../device_remote.go"), new RegExp(`m\\["${method}"\\] = js.FuncOf\\(`), method);
+  }
+  const status = declarations.match(/export interface OptimizeStatus \{[\s\S]*?\n}/)?.[0] || "";
+  const runtime = source("../optimize.go").match(/func jsOptimizeStatus\([\s\S]*?\n}/)?.[0] || "";
+  for (const field of ["supported", "state", "canTap", "progress", "automatic", "result", "removedCount", "testRunId"]) {
+    assert.match(status, new RegExp(`\\b${field}: `), field);
+    assert.match(runtime, new RegExp(`"${field}": `), field);
   }
 });
 
