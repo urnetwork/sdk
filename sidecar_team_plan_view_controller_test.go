@@ -570,6 +570,13 @@ func TestSidecarTeamPlanSaysWhySeatsStay(t *testing.T) {
 			{"billed on ur.io, in a store's app", ClientDistributionPlay, testTeamPlanOn("stripe", seats), SidecarTeamReasonElsewhere, ""},
 			{"billed by a store", ClientDistributionWindows, testTeamPlanOn("google", sidecarTeamPlanSeats{paid: 3, used: 3, next: 3, least: 3, most: 1000}),
 				SidecarTeamReasonCheckout, SidecarTeamReasonInStore},
+			// one reason alone, which an app then says once
+			{"billed by a store, in its app", ClientDistributionPlay, testTeamPlanOn("google", sidecarTeamPlanSeats{paid: 3, used: 3, next: 3, least: 3, most: 1000}),
+				SidecarTeamReasonInStore, SidecarTeamReasonInStore},
+			{"billed by the other store", ClientDistributionPlay, testTeamPlanOn("apple", sidecarTeamPlanSeats{paid: 3, used: 3, next: 3, least: 3, most: 1000}),
+				SidecarTeamReasonInStore, SidecarTeamReasonInStore},
+			{"billed by neither", ClientDistributionAppStore, testTeamPlanOn("x402", sidecarTeamPlanSeats{paid: 3, used: 3, next: 3, least: 3, most: 1000}),
+				SidecarTeamReasonElsewhere, SidecarTeamReasonElsewhere},
 			{"from before seats", ClientDistributionLinux, testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 5, used: 7, next: 5, least: 5, most: 1000, fixed: true}),
 				SidecarTeamReasonFixed, SidecarTeamReasonFixed},
 			{"a payment is open", ClientDistributionLinux, func(billing *sidecarTeamBilling) {
@@ -583,6 +590,10 @@ func TestSidecarTeamPlanSaysWhySeatsStay(t *testing.T) {
 			page := view.shown()
 			if page.Seats.AddReasonId != each.add || page.Seats.RemoveReasonId != each.remove {
 				t.Fatalf("%s: %q and %q", each.name, page.Seats.AddReasonId, page.Seats.RemoveReasonId)
+			}
+			// the page's button never says another reason than its seats
+			if reason := page.Button.Reason; each.remove != "" && each.add == each.remove && each.add != SidecarTeamReasonFixed && reason != each.add {
+				t.Fatalf("%s: the button says %q", each.name, reason)
 			}
 			view.Close()
 		}
