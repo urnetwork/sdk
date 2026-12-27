@@ -126,6 +126,7 @@ type Api struct {
 	jwtRefreshListeners             *connect.CallbackList[JwtRefreshListener]
 	authLogoutListeners             *connect.CallbackList[AuthLogoutListener]
 	authLogoutEventListeners        *connect.CallbackList[AuthLogoutEventListener]
+	networkEndListeners             *connect.CallbackList[apiNetworkEndListener]
 	clientRefreshIntegrityListeners *connect.CallbackList[ClientRefreshIntegrityListener]
 	tokenManager                    *apiTokenManager
 	networkRenewer                  *apiNetworkCredentialRenewer
@@ -247,6 +248,7 @@ func newApi(
 		jwtRefreshListeners:             connect.NewCallbackList[JwtRefreshListener](),
 		authLogoutListeners:             connect.NewCallbackList[AuthLogoutListener](),
 		authLogoutEventListeners:        connect.NewCallbackList[AuthLogoutEventListener](),
+		networkEndListeners:             connect.NewCallbackList[apiNetworkEndListener](),
 		networkSessionsListeners:        connect.NewCallbackList[NetworkSessionsChangeListener](),
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),

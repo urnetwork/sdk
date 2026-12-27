@@ -98,6 +98,12 @@ func (self *sidecarTeamCoreSource) holdSignIn() (release func()) {
 	return self.api.holdRejectedSignIn()
 }
 
+// See sidecarTeamLeaveSource.
+func (self *sidecarTeamCoreSource) left(target sidecarTeamTarget) {
+	// as it was before the server's word on it, which is held
+	self.api.leftTeam(self.api.captureNetworkTarget().byJwt, target.networkId, target.networkName)
+}
+
 // See sidecarTeamLeaveSource. A membership that ended takes its sign-in with it,
 // so when the server refuses the one that left, the person left. No sign-in, and
 // one of another network or person, can't say: a sign-out is no leaving. The

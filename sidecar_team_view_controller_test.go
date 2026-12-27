@@ -46,6 +46,8 @@ func (self *testTeamMember) leave() {
 // A Team a test sets, and what was asked of it. Safe for concurrent use.
 type testTeamSource struct {
 	stateLock sync.Mutex
+	// the Teams whose leaving the source was told of
+	leftTargets []sidecarTeamTarget
 	now       *sidecarTeamFacts
 	readAt    time.Time
 	changed   map[int]func()

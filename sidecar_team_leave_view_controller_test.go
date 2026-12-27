@@ -36,6 +36,12 @@ func (self *testTeamSource) stillIn(ctx context.Context, target sidecarTeamTarge
 	return self.stillInTeam, self.stillInErr
 }
 
+func (self *testTeamSource) left(target sidecarTeamTarget) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.leftTargets = append(self.leftTargets, target)
+}
+
 func (self *testTeamSource) holdSignIn() (release func()) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
