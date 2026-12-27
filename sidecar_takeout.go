@@ -51,7 +51,8 @@ const (
 )
 
 // Why nothing was done, or why the copy stopped (SidecarTakeoutSnapshot.ErrorId): one of these, or a SidecarUnlock* value,
-// of which SidecarUnlockKindOf says what to do with it. One that an app doesn't know is read as failed.
+// of which SidecarUnlockKindOf says what to do with it; on ur.io also SidecarSaveNoKey, in a browser that holds no passkey.
+// One that an app doesn't know is read as failed.
 const (
 	SidecarTakeoutErrorNone = ""
 	// the folder can't be written to
