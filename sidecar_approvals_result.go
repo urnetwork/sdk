@@ -99,6 +99,8 @@ type sidecarRevokeOutcome struct {
 	proposalId []byte
 	// The statements are signed and kept, and a post's answer was lost: they go again with the same bytes.
 	pending bool
+	// our servers refused to sign the device's app out: see SidecarOtherDevicesSnapshot.OutcomeStillSignedIn
+	stillSignedIn bool
 	// what was kept of the device's notes and settings, nil where nothing was to be
 	kept *sidecarRevokeKept
 }
@@ -282,15 +284,16 @@ func (self *sidecarDeviceRefusalError) Error() string {
 // The core's plan of a revocation, as a person reads it.
 func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 	bound := &SidecarRevokePlan{
-		PlanId:      newId([16]byte(plan.PlanId)),
-		SidecarId:   newId([16]byte(plan.SidecarId)),
-		Name:        plan.Name,
-		Reason:      plan.Reason,
-		SinceN:      int64(plan.SinceN),
-		SinceMillis: sidecarMillisOf(plan.SinceTime),
-		Items:       NewSidecarRevokeItemList(),
-		Signatures:  int32(plan.Signatures),
-		Presence:    plan.Presence,
+		PlanId:        newId([16]byte(plan.PlanId)),
+		SidecarId:     newId([16]byte(plan.SidecarId)),
+		Name:          plan.Name,
+		Reason:        plan.Reason,
+		SinceN:        int64(plan.SinceN),
+		SinceMillis:   sidecarMillisOf(plan.SinceTime),
+		Items:         NewSidecarRevokeItemList(),
+		Signatures:    int32(plan.Signatures),
+		Presence:      plan.Presence,
+		SignOutHintId: plan.SignOut,
 	}
 	if plan.Loses != nil {
 		bound.setLoses(plan.Loses)
@@ -322,7 +325,7 @@ func sidecarRevokeOutcomeOf(revocation *sidecar.DeviceRevocation) *sidecarRevoke
 	if revocation == nil {
 		return nil
 	}
-	outcome := &sidecarRevokeOutcome{proposalId: sidecarBytesOf(revocation.ProposalId), pending: revocation.Pending}
+	outcome := &sidecarRevokeOutcome{proposalId: sidecarBytesOf(revocation.ProposalId), pending: revocation.Pending, stillSignedIn: revocation.StillSignedIn}
 	if revocation.Entry != nil {
 		outcome.position = revocation.Entry.GetVersion()
 	}

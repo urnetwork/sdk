@@ -329,7 +329,7 @@ func newTestTwoCallDaemon(t *testing.T, signer *testPresenceSigner, presence boo
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeCancelled}}, nil, true
 			}
 			self.signed = true
-			return map[string]any{"position": 42, "kept": map[string]any{"memory": true, "config": true, "set_again": []string{"models.tiers"}}}, nil, true
+			return map[string]any{"position": 42, "still_signed_in": true, "kept": map[string]any{"memory": true, "config": true, "set_again": []string{"models.tiers"}}}, nil, true
 		case sidecarControlMethodDevicesRevoke:
 			if !request.UrConfirmed {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "confirmation required"}, true
@@ -494,10 +494,11 @@ func TestRemoteRevokeKeeps(t *testing.T) {
 		if err != nil || left == nil || left.notesAtMillis != 30 || left.settingsAtMillis != 0 {
 			t.Fatalf("what there is to keep: %+v, %v", left, err)
 		}
-		result, kept := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{isKept: isKept})
-		if !result.Ok || (kept != nil) != isKept {
-			t.Fatalf("kept %v: %+v, %+v", isKept, result, kept)
+		result, outcome := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{isKept: isKept})
+		if !result.Ok || outcome == nil || (outcome.kept != nil) != isKept || !outcome.stillSignedIn {
+			t.Fatalf("kept %v: %+v, %+v", isKept, result, outcome)
 		}
+		kept := outcome.kept
 		if isKept && (kept.id() != SidecarRevokeKeptAll || len(kept.setAgain) != 1 || kept.setAgain[0] != SidecarSettingModelsTiers) {
 			t.Errorf("what came of it: %+v", kept)
 		}

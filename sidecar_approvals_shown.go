@@ -37,6 +37,8 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 		item.Retired = false
 		// which browsers it signs out goes with the decision, and the core compares it with those of now
 		item.signsOut = nil
+		// only what is shown asks api for it, and a revoke shows its plan, which says it anew
+		item.SignOutHintId = SidecarSignOutHintNone
 	}
 	return reflect.DeepEqual(&a, &b)
 }

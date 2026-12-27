@@ -349,6 +349,8 @@ type SidecarApprovalDetail struct {
 	CanApprove    bool `json:"can_approve"`
 	CanDeny       bool `json:"can_deny"`
 	CanRevoke     bool `json:"can_revoke"`
+	// what revoking the device does to its app, a SidecarSignOutHint* value: the question says so under what else it does
+	SignOutHintId string `json:"sign_out_hint_id"`
 	// a request for access: what is asked, and for how long it is given; nil for any other item
 	Access *SidecarApprovalAccess `json:"access"`
 	// a teammate's request for a session: what is asked; nil for any other item
@@ -579,11 +581,16 @@ func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	return self
 }
 
-// Whether other asks the person the same. One that they answered on this device meanwhile still is the same request.
+// Whether other, which the person has open, asks them the same. One that they answered on this device meanwhile still is the
+// same request, and so is one whose revoke does to the device's app what they read, or less.
 func (self *SidecarApprovalDetail) asksSame(other *SidecarApprovalDetail) bool {
 	a, b := self.unclaimed(), other.unclaimed()
 	if a.AnswerUnsent != b.AnswerUnsent {
 		a.AnswerUnsent, a.CanApprove, a.CanDeny, a.CanRevoke = b.AnswerUnsent, b.CanApprove, b.CanDeny, b.CanRevoke
+		a.SignOutHintId = b.SignOutHintId
+	}
+	if a.SignOutHintId == SidecarSignOutHintNone || b.SignOutHintId != SidecarSignOutHintNone {
+		a.SignOutHintId = b.SignOutHintId
 	}
 	return reflect.DeepEqual(a, b)
 }
