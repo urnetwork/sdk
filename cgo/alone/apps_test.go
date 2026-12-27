@@ -92,6 +92,8 @@ type App struct {
 	bots []*bot
 	// the app's beta build (beta_test.go)
 	testing bool
+	// the person lets their network's storage stay here as they go to a Team (journey_deleted_from_team_test.go)
+	leavesStorage bool
 
 	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
 	callsLock sync.Mutex

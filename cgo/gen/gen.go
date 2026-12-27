@@ -217,7 +217,9 @@ var behavioralTypes = map[string]bool{
 	// joined with M10's search API (SDK-M10-01).
 	"Sidecar": true,
 	// A desktop app's hold on ur daemon (sidecar_daemon.go): its looks, its listeners and the Sidecar it hands out.
-	"SidecarDaemon":         true,
+	"SidecarDaemon": true,
+	// A desktop app's host of its Sidecar (sidecar_desktop_host.go): the daemon's hold, the shell and one snapshot.
+	"SidecarDesktopHost":    true,
 	"SidecarEvs":            true,
 	"SidecarMail":           true,
 	"SidecarSockets":        true,
@@ -555,6 +557,7 @@ var skipFuncs = map[string]string{
 	// the phone apps' host of their own Sidecar, see skipTypes
 	"NewSidecarAppHost":             "a phone app's host of its Sidecar (gomobile only)",
 	"DefaultSidecarAppHostSettings": "a phone app's host of its Sidecar (gomobile only)",
+	"SidecarAppWindowBudgetMillis":  "a phone app's host of its Sidecar (gomobile only)",
 	"NewSidecarWakeNoticeList":      "a phone app's host of its Sidecar (gomobile only)",
 	// a phone's own presence key, see skipTypes
 	"NewSidecarPresenceKeyAnswer":              "a phone's own presence key (gomobile only)",
