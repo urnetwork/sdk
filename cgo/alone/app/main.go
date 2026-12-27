@@ -68,7 +68,7 @@ type Answer struct {
 // A prompt of the platform's, open until it is answered.
 type Ask struct {
 	Id int64 `json:"id"`
-	// presence, for the presence key, or unlock
+	// presence, for the presence key, unlock, or browser, for a page in the person's browser (connect.go)
 	Kind    string `json:"kind"`
 	Act     string `json:"act"`
 	Subject string `json:"subject"`
@@ -91,7 +91,7 @@ type app struct {
 	lastViewId int64
 	// one look at the shell at a time
 	followLock sync.Mutex
-	asks       map[int64]chan bool
+	asks       map[int64]chan *Request
 	lastAskId  int64
 	ended      teamEnd
 	// the account's plan (buy.go), and the device that it was opened on
@@ -120,7 +120,7 @@ func main() {
 		}
 		start = testing
 	}
-	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan bool{}, ended: make(teamEnd, 1)}
+	app := &app{config: config, start: start, views: map[int64]reflect.Value{}, asks: map[int64]chan *Request{}, ended: make(teamEnd, 1)}
 	if err := app.open(); err != nil {
 		fmt.Fprintln(os.Stderr, "start:", err)
 		os.Exit(2)
@@ -191,9 +191,14 @@ func (self *app) answer(id int64, value any, err error) {
 	self.write(&Answer{Id: id, Value: encoded})
 }
 
-// Shows a prompt of the platform's, and waits for the person.
+// Shows a prompt of the platform's, and waits for the person's yes or no.
 func (self *app) ask(kind string, act string, subject string) bool {
-	answered := make(chan bool, 1)
+	return self.prompt(kind, act, subject).Yes
+}
+
+// Shows a prompt, and waits for the request that answers it.
+func (self *app) prompt(kind string, act string, subject string) *Request {
+	answered := make(chan *Request, 1)
 	self.stateLock.Lock()
 	self.lastAskId += 1
 	id := self.lastAskId
@@ -213,7 +218,7 @@ func (self *app) do(request *Request) (any, error) {
 		if answered == nil {
 			return nil, errors.New("no such prompt")
 		}
-		answered <- request.Yes
+		answered <- request
 		return true, nil
 	case "sign_up":
 		return self.signUp(request.Args)
@@ -256,6 +261,8 @@ func (self *app) do(request *Request) (any, error) {
 			return nil, err
 		}
 		return self.call(target, request.Name, request.Args)
+	case "submit_private":
+		return self.submitPrivate(request)
 	case "close":
 		target, err := self.target(request)
 		if err != nil {

@@ -52,7 +52,7 @@ var appStarts = []*appStart{
 		from: "host = openHost().also {", to: "\n        }\n",
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
-			"setLocale": "", "setConnectHost": "the browser", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
+			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
 			"setLocalInferenceHost": "the engine for local models",
 		},
 	},
@@ -65,7 +65,7 @@ var appStarts = []*appStart{
 			"stateRoot": "root.path", "hostClass": "SdkSidecarHostClassIos|SdkSidecarHostClassDesktop", "keepRunning": "true",
 		},
 		calls: map[string]string{
-			"setLocale": "", "setPersonUnlock": "", "setConnect": "the browser", "setCloudKey": "the system's cloud key",
+			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
 			"setOffline": "the network's path", "setMetered": "the network's path",
 		},
@@ -94,6 +94,18 @@ var appStarts = []*appStart{
 		setting: regexp.MustCompile(`(?m)^\s+settings\.(\w+) = (.*);$`),
 		// the folder of a packaged app's helpers, none in a build tree
 		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
+	},
+	{
+		name: "windows' sign-in pages", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
+		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "generation_ = view.generation;",
+		call:  regexp.MustCompile(`\bsidecar\.(set\w+)\(`),
+		calls: map[string]string{"setPageOpener": ""},
+	},
+	{
+		name: "linux's sign-in pages", path: "linux/app/src/sidecar/Host.cpp",
+		from: "void OpenSignInPagesOf(const urnet::Sidecar& sidecar) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\b(urnet_sidecar_set_\w+)\(`),
+		calls: map[string]string{"urnet_sidecar_set_page_opener": ""},
 	},
 	{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
@@ -287,6 +299,8 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a phone's wake (wake.go)
 	"SidecarWakeResult",
+	// a private value that the person types for an agent (connect.go)
+	"NewSidecarPrivateInputs", "SidecarHumanInputViewController",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
