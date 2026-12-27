@@ -1083,7 +1083,7 @@
     "unversioned": ["allowReaders", "askAgain", "bringStayed", "dismissNotice", "done", "leaveOut", "refresh"]
   },
   "storageBringBack": {
-    "unversioned": ["bring", "cancel", "check", "choose", "chooseAll", "dismissNotice", "done", "giveUp", "open", "refresh"],
+    "unversioned": ["bring", "cancel", "check", "checkCopy", "choose", "chooseAll", "dismissNotice", "done", "giveUp", "open", "refresh"],
     "frame": {
       "open": "the recovery words are typed in the frame's own field"
     }
