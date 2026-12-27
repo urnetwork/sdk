@@ -369,6 +369,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarMailToolsViewController":     true,
 	"SidecarNewCategoryViewController":   true,
 	"SidecarNewGroupViewController":      true,
+	// Where a person's mail goes on to: its reads and its listeners.
+	"SidecarMailForwardingViewController": true,
 	// What removed devices had deleted (DESIGN-UI D-UI-102), which the person answers: its reads and its listeners.
 	"SidecarRemovedDeletionsViewController": true,
 	// The Account and Team screens' view controller (UI-HANDOFF.md section 5.4's sdk-team-surface): the person's Api,
