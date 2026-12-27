@@ -5,8 +5,8 @@ package main
 // starts.go -- how each app starts its Sidecar, line by line as the app's own code does it. The source beside a line is
 // that code's; a test compares the two (../starts_test.go). A line without one is not the app's and has to go.
 //
-// Not here, since only the platform has it: the app's screens, its tunnel process, the browser it opens for a sign-in at
-// another company, its cloud key, its Go app engine and its engine for local models.
+// Not here, since only the platform has it: the app's screens, its tunnel process, its cloud key, its Go app engine and its
+// engine for local models.
 
 import (
 	"encoding/json"
@@ -357,7 +357,7 @@ func (self *app) signedIn() error {
 	if self.start.hostClass != "" {
 		running, err = self.openHost(shell, device)
 	} else {
-		running = &daemonSidecar{api: api, local: local, shell: shell}
+		running = &daemonSidecar{api: api, local: local, shell: shell, browser: &browser{ask: self.ask}}
 	}
 	if err != nil {
 		return err
@@ -404,6 +404,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	}
 	host = sdk.NewSidecarAppHost(settings, keys, sdk.NewSidecarPresenceKeySigners(presence))
 	host.SetLocale("en")
+	host.SetConnectHost(&browser{ask: self.ask})
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
@@ -453,9 +454,10 @@ func (self *hostSidecar) close() error {
 // Windows' and Linux's: ur's daemon in the app's own process (in_app.go), or the person's own ur where one runs. It is there
 // while the shell is open: windows Sidecar/Core/Gate.h, linux sidecar/Host.cpp: SetOpen.
 type daemonSidecar struct {
-	api   *sdk.Api
-	local *sdk.LocalState
-	shell *sdk.SidecarShellViewController
+	api     *sdk.Api
+	local   *sdk.LocalState
+	shell   *sdk.SidecarShellViewController
+	browser *browser
 
 	stateLock sync.Mutex
 	daemon    *sdk.SidecarDaemon
@@ -493,9 +495,15 @@ func (self *daemonSidecar) OnSidecarDaemonChanged() {
 	go func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		if self.daemon != nil {
-			self.shell.AttachSidecar(self.daemon.GetSidecar())
+		if self.daemon == nil {
+			return
 		}
+		sidecar := self.daemon.GetSidecar()
+		if sidecar != nil {
+			// before any page asks whether a sign-in can begin
+			sidecar.SetPageOpener(self.browser)
+		}
+		self.shell.AttachSidecar(sidecar)
 	}()
 }
 
