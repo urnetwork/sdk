@@ -755,26 +755,35 @@ func TestSidecarOtherDevicesPresence(t *testing.T) {
 	})
 }
 
-// The page says that the device's app is signed out too, with the question and
-// with the plan, only of a device whose removal does that; and afterwards that it
-// is still signed in, where our servers refused.
+// The page says with the plan what the removal does to the device's app, as the
+// plan says it, and nothing before the person answered; and afterwards that it is
+// still signed in, where our servers refused.
 func TestSidecarOtherDevicesSaysThatTheAppIsSignedOut(t *testing.T) {
-	for _, one := range []struct{ signsOut, stillSignedIn bool }{{true, false}, {true, true}, {false, false}} {
+	for _, one := range []struct {
+		hintId        string
+		stillSignedIn bool
+	}{{SidecarSignOutHintEnds, false}, {SidecarSignOutHintUnless, true}, {SidecarSignOutHintNone, false}} {
 		testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
 			page.source.set(func() {
-				page.source.list[1].SignsOut, page.source.stillSignedIn = one.signsOut, one.stillSignedIn
+				page.source.stillSignedIn = one.stillSignedIn
+				plan := page.source.plan
+				page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+					planned := plan(device, ask)
+					planned.SignOutHintId = one.hintId
+					return planned
+				}
 			})
 			page.Refresh()
 			page.settled()
 			page.Choose(page.key)
 			asked := page.settled().Revocation
 			connect.AssertEqual(t, asked.StepId, SidecarRevokeStepReason)
-			connect.AssertEqual(t, asked.SignsOut, one.signsOut)
+			connect.AssertEqual(t, asked.SignOutHintId, SidecarSignOutHintNone)
 			for _, reasonId := range []string{SidecarRevokeLost, SidecarRevokeCompromise} {
 				page.ask(reasonId, 5000, 0)
 				planned := page.settled().Revocation
 				connect.AssertEqual(t, planned.StepId, SidecarRevokeStepPlan)
-				connect.AssertEqual(t, planned.SignsOut, one.signsOut)
+				connect.AssertEqual(t, planned.SignOutHintId, one.hintId)
 				if reasonId == SidecarRevokeLost {
 					page.Back()
 					page.settled()

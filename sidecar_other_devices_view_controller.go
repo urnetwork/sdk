@@ -91,6 +91,20 @@ const (
 	SidecarRevokeKeptNot = "not_kept"
 )
 
+// What a removal does to the device's app, beside its Sidecar: SidecarDeviceRevocation's, SidecarApprovalDetail's and
+// SidecarRevokePlan's SignOutHintId. A page says nothing for a value that it doesn't know.
+const (
+	// nothing to say: the app stays signed in, is signed out already, or lives on no person's sign-in
+	SidecarSignOutHintNone = ""
+	// "It's also signed out of URnetwork. Its VPN and providing stop until you sign in there again."
+	// (other_device_signs_out)
+	SidecarSignOutHintEnds = "ends"
+	// our servers didn't say whether the person set up Sidecar on it again: "It's also signed out of URnetwork, unless
+	// you've set up Sidecar there again. Its VPN and providing then stop until you sign in there again."
+	// (other_device_signs_out_unless)
+	SidecarSignOutHintUnless = "unless"
+)
+
 // What stands beside the files a plan loses (SidecarDeviceRevocation.LossHintId).
 const (
 	SidecarRevokeLossHintNone = ""
@@ -236,10 +250,10 @@ type SidecarDeviceRevocation struct {
 	// it already went the ordinary way, and this reports it as lost or stolen:
 	// the page has no question, only since when it was gone
 	Removed bool `json:"removed"`
-	// the removal signs the device's app out of URnetwork too, whatever the person
-	// answers: the page says so with the question and with the plan, by
-	// other_device_signs_out. False for a server and a burner
-	SignsOut bool `json:"signs_out"`
+	// a SidecarSignOutHint* value: the sentence beside the plan that says what the
+	// removal does to the device's app. None before there is a plan, since it
+	// depends on the person's answer
+	SignOutHintId string `json:"sign_out_hint_id"`
 	// SidecarRevokeLost for a device the person still has, or
 	// SidecarRevokeCompromise for one that is lost or stolen; "" until they
 	// answered, with neither shown as chosen
@@ -327,7 +341,7 @@ type SidecarOtherDevicesSnapshot struct {
 	OutcomeKeptId   string      `json:"outcome_kept_id"`
 	OutcomeSetAgain *StringList `json:"outcome_set_again"`
 	// the device is out, and our servers refused to sign its app out of URnetwork:
-	// the person removes it in their account too
+	// the page says so beside the outcome, by other_device_still_signed_in
 	OutcomeStillSignedIn bool `json:"outcome_still_signed_in"`
 }
 
@@ -1177,7 +1191,6 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		DeviceName:       revocation.name(),
 		StepId:           revocation.step,
 		Removed:          sidecarRevokedOrdinary(revocation.device),
-		SignsOut:         revocation.device.SignsOut || revocation.plan != nil && revocation.plan.SignsOut,
 		ReasonId:         revocation.ask.reason,
 		HeldAtMillis:     revocation.ask.heldAtMillis,
 		KeepsFromMillis:  revocation.device.KeepsFilesFromMillis,
@@ -1191,6 +1204,7 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		AnotherCanRevoke: self.others != nil && self.others.anotherCanRevoke(revocation.device),
 	}
 	if revocation.plan != nil {
+		shown.SignOutHintId = revocation.plan.SignOutHintId
 		shown.AsksKeep, shown.KeepId = revocation.asksKeep(), revocation.keepId
 		shown.KeepUnread, shown.KeepElsewhere = revocation.keepUnread, revocation.keepElsewhere
 		if keep := revocation.keep; keep != nil {

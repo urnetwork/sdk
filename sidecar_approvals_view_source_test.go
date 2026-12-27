@@ -176,13 +176,15 @@ func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
 // and only of a device that has one.
 func TestSidecarApprovalsSourceSaysThatRevokingSignsOut(t *testing.T) {
 	for _, one := range []struct {
-		decision       string
-		signsOut, want bool
-	}{{SidecarDecisionRevoke, true, true}, {SidecarDecisionRevoke, false, false}, {SidecarDecisionDeny, true, false}} {
+		decision, hintId, want string
+	}{
+		{SidecarDecisionRevoke, SidecarSignOutHintEnds, SidecarSignOutHintEnds}, {SidecarDecisionRevoke, SidecarSignOutHintUnless, SidecarSignOutHintUnless},
+		{SidecarDecisionRevoke, SidecarSignOutHintNone, SidecarSignOutHintNone}, {SidecarDecisionDeny, SidecarSignOutHintEnds, SidecarSignOutHintNone},
+	} {
 		alarm := testApprovalRequest("")
-		alarm.Kind, alarm.SignsOut = SidecarApprovalKindAdmissionAlarm, one.signsOut
+		alarm.Kind, alarm.SignOutHintId = SidecarApprovalKindAdmissionAlarm, one.hintId
 		alarm.Decisions = newSidecarDecisionList([]string{one.decision})
-		connect.AssertEqual(t, sidecarApprovalCardsOf([]*SidecarApprovalItem{alarm}, nil)[0].detail.SignsOut, one.want)
+		connect.AssertEqual(t, sidecarApprovalCardsOf([]*SidecarApprovalItem{alarm}, nil)[0].detail.SignOutHintId, one.want)
 	}
 }
 

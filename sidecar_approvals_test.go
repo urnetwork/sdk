@@ -920,7 +920,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"DaemonDeviceRefusal":        {`json:"code"`, `json:"position,omitempty"`},
-		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"signs_out,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`, `json:"keeps_files_from_ms,omitempty"`},
+		"DaemonDevice":               {`json:"sidecar_id"`, `json:"name,omitempty"`, `json:"this,omitempty"`, `json:"read_only,omitempty"`, `json:"ephemeral,omitempty"`, `json:"state"`, `json:"admitted_at_ms,omitempty"`, `json:"last_change_ms,omitempty"`, `json:"keeps_files_from_ms,omitempty"`},
 		"DaemonDevicesListParams":    {`json:"network,omitempty"`},
 		"DaemonDevicesListReply":     {`json:"devices"`, `json:"saving,omitempty"`, `json:"not_kept,omitempty"`},
 		"DaemonDevicesKeepParams":    {`json:"network,omitempty"`, `json:"plan_id"`},
@@ -928,7 +928,7 @@ func TestApprovalsControlWireMatchesUr(t *testing.T) {
 		"DaemonDeviceRevokeKept":     {`json:"memory,omitempty"`, `json:"config,omitempty"`, `json:"saving,omitempty"`, `json:"set_again,omitempty"`},
 		"DaemonDeviceRevokeItem":     {`json:"effect"`, `json:"kind"`, `json:"id"`, `json:"name,omitempty"`, `json:"position,omitempty"`},
 		"DaemonDevicesPreviewParams": {`json:"network,omitempty"`, `json:"device"`, `json:"reason"`, `json:"lost_at_ms,omitempty"`, `json:"since_n,omitempty"`, `json:"approval_id,omitempty"`},
-		"DaemonDeviceRevokePlan":     {`json:"plan_id"`, `json:"sidecar_id"`, `json:"name,omitempty"`, `json:"reason"`, `json:"since_n,omitempty"`, `json:"since_time_ms,omitempty"`, `json:"items"`, `json:"signatures"`, `json:"presence,omitempty"`, `json:"loses,omitempty"`, `json:"signs_out,omitempty"`},
+		"DaemonDeviceRevokePlan":     {`json:"plan_id"`, `json:"sidecar_id"`, `json:"name,omitempty"`, `json:"reason"`, `json:"since_n,omitempty"`, `json:"since_time_ms,omitempty"`, `json:"items"`, `json:"signatures"`, `json:"presence,omitempty"`, `json:"loses,omitempty"`, `json:"sign_out,omitempty"`},
 		"DaemonDeviceRevokeLoses":    {`json:"projects,omitempty"`, `json:"vaults,omitempty"`, `json:"others,omitempty"`, `json:"keeps_from_n"`, `json:"keeps_from_ms,omitempty"`, `json:"digest"`},
 		"DaemonDevicesPreviewReply":  {`json:"plan,omitempty"`, `json:"refusal,omitempty"`},
 		"DaemonDevicesRevokeParams":  {`json:"network,omitempty"`, `json:"plan_id"`, `json:"revoke_key_ids,omitempty"`, `json:"keep,omitempty"`, `json:"loses,omitempty"`},

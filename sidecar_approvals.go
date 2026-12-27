@@ -182,8 +182,8 @@ type SidecarApprovalItem struct {
 	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
 	// or one a later core adds; empty where Decisions alone say it.
 	RefusalId string `json:"refusal_id,omitempty"`
-	// its revoke answer signs the device's app out of URnetwork too: see SidecarDevice.SignsOut
-	SignsOut bool `json:"signs_out,omitempty"`
+	// what its revoke answer does to the device's app: a SidecarSignOutHint* value. Read for a page, not for a decision
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 	// recovery_window: who can stop it, "owner" for an Owner or another device of that person, "admin" for an Owner or an
 	// admin, "" from an older core. Whether this device can is Decisions' deny.
 	StopBy string `json:"stop_by,omitempty"`
@@ -947,25 +947,26 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	if err != nil {
 		return nil, err
 	}
-	claims := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}
+	claims, signOuts := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}, map[sidecar.Id]string{}
 	if preview {
 		// what is only shown isn't waited for by a decision
 		claims = self.local.AdmissionClaims(ctx, coreItems)
+		signOuts = self.local.ApprovalSignOuts(ctx, coreItems)
 	}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
 		item := &SidecarApprovalItem{
-			ApprovalId:   newId([16]byte(coreItem.ApprovalId)),
-			Kind:         sidecarApprovalKindOfCore(coreItem.Kind),
-			SidecarId:    sidecarIdOf(coreItem.SidecarId),
-			MemberId:     sidecarIdOf(coreItem.MemberId),
-			ProposalId:   sidecarBytesOf(coreItem.ProposalId),
-			Position:     int64(coreItem.Position),
-			RaisedMillis: sidecarMillisOf(coreItem.RaisedAt),
-			SafetyNumber: coreItem.SafetyNumber,
-			Decisions:    newSidecarDecisionList(coreItem.Decisions),
-			SignsOut:     coreItem.SignsOut,
-			source:       sidecarApprovalSourceAuthority,
+			ApprovalId:    newId([16]byte(coreItem.ApprovalId)),
+			Kind:          sidecarApprovalKindOfCore(coreItem.Kind),
+			SidecarId:     sidecarIdOf(coreItem.SidecarId),
+			MemberId:      sidecarIdOf(coreItem.MemberId),
+			ProposalId:    sidecarBytesOf(coreItem.ProposalId),
+			Position:      int64(coreItem.Position),
+			RaisedMillis:  sidecarMillisOf(coreItem.RaisedAt),
+			SafetyNumber:  coreItem.SafetyNumber,
+			Decisions:     newSidecarDecisionList(coreItem.Decisions),
+			SignOutHintId: signOuts[coreItem.ApprovalId],
+			source:        sidecarApprovalSourceAuthority,
 
 			SignatureCount:   int32(coreItem.SignatureCount),
 			SignaturesNeeded: int32(coreItem.SignaturesNeeded),
@@ -1179,7 +1180,7 @@ func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, side
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) previewAlarm(ctx context.Context, approvalId sidecar.Id) (*SidecarRevokePlan, error) {
-	plan, err := self.local.PreviewApprovalRevoke(approvalId)
+	plan, err := self.local.PreviewApprovalRevoke(ctx, approvalId)
 	if err != nil {
 		return nil, err
 	}
@@ -1232,7 +1233,7 @@ type sidecarControlApprovalItem struct {
 	RaisedMillis int64    `json:"raised_ms,omitempty"`
 	SafetyNumber string   `json:"safety_number,omitempty"`
 	Decisions    []string `json:"decisions"`
-	SignsOut     bool     `json:"signs_out,omitempty"`
+	SignOut      string   `json:"sign_out,omitempty"`
 
 	SignatureCount   int                   `json:"signature_count,omitempty"`
 	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
@@ -1399,7 +1400,6 @@ type sidecarControlDevice struct {
 	This         bool   `json:"this,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
 	Ephemeral    bool   `json:"ephemeral,omitempty"`
-	SignsOut     bool   `json:"signs_out,omitempty"`
 	CanApprove   bool   `json:"can_approve,omitempty"`
 	State        string `json:"state"`
 	RevokeReason string `json:"revoke_reason,omitempty"`
@@ -1449,7 +1449,7 @@ type sidecarControlDeviceRevokePlan struct {
 	Signatures  int                               `json:"signatures"`
 	Presence    bool                              `json:"presence,omitempty"`
 	Loses       *sidecarControlDeviceRevokeLoses  `json:"loses,omitempty"`
-	SignsOut    bool                              `json:"signs_out,omitempty"`
+	SignOut     string                            `json:"sign_out,omitempty"`
 }
 
 // What no device could open any more after a plan, its digest in hex.
@@ -1539,16 +1539,16 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			continue
 		}
 		item := &SidecarApprovalItem{
-			ApprovalId:   sidecarControlIdOf(replyItem.ApprovalId),
-			Kind:         sidecarApprovalKindOfCore(replyItem.Kind),
-			SidecarId:    sidecarControlIdOf(replyItem.SidecarId),
-			MemberId:     sidecarControlIdOf(replyItem.MemberId),
-			Position:     int64(replyItem.Position),
-			RaisedMillis: replyItem.RaisedMillis,
-			SafetyNumber: replyItem.SafetyNumber,
-			Decisions:    newSidecarDecisionList(replyItem.Decisions),
-			SignsOut:     replyItem.SignsOut,
-			source:       sidecarApprovalSourceAuthority,
+			ApprovalId:    sidecarControlIdOf(replyItem.ApprovalId),
+			Kind:          sidecarApprovalKindOfCore(replyItem.Kind),
+			SidecarId:     sidecarControlIdOf(replyItem.SidecarId),
+			MemberId:      sidecarControlIdOf(replyItem.MemberId),
+			Position:      int64(replyItem.Position),
+			RaisedMillis:  replyItem.RaisedMillis,
+			SafetyNumber:  replyItem.SafetyNumber,
+			Decisions:     newSidecarDecisionList(replyItem.Decisions),
+			SignOutHintId: replyItem.SignOut,
+			source:        sidecarApprovalSourceAuthority,
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
@@ -1749,7 +1749,6 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			This:             device.This,
 			ReadOnly:         device.ReadOnly,
 			Ephemeral:        device.Ephemeral,
-			SignsOut:         device.SignsOut,
 			CanApprove:       device.CanApprove,
 			State:            device.State,
 			RevokeReason:     device.RevokeReason,
@@ -1797,16 +1796,16 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 		return nil, errors.New("the daemon answered the preview with no plan")
 	}
 	bound := &SidecarRevokePlan{
-		PlanId:      sidecarControlIdOf(plan.PlanId),
-		SidecarId:   sidecarControlIdOf(plan.SidecarId),
-		Name:        plan.Name,
-		Reason:      plan.Reason,
-		SinceN:      int64(plan.SinceN),
-		SinceMillis: plan.SinceTimeMs,
-		Items:       NewSidecarRevokeItemList(),
-		Signatures:  int32(plan.Signatures),
-		Presence:    plan.Presence,
-		SignsOut:    plan.SignsOut,
+		PlanId:        sidecarControlIdOf(plan.PlanId),
+		SidecarId:     sidecarControlIdOf(plan.SidecarId),
+		Name:          plan.Name,
+		Reason:        plan.Reason,
+		SinceN:        int64(plan.SinceN),
+		SinceMillis:   plan.SinceTimeMs,
+		Items:         NewSidecarRevokeItemList(),
+		Signatures:    int32(plan.Signatures),
+		Presence:      plan.Presence,
+		SignOutHintId: plan.SignOut,
 	}
 	if loses := plan.Loses; loses != nil {
 		bound.LostProjectCount, bound.LostVaultCount, bound.LostOtherCount = int64(loses.Projects), int64(loses.Vaults), int64(loses.Others)

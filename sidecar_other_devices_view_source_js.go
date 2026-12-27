@@ -72,7 +72,7 @@ func (self *sidecarOtherDevicesPageSource) preview(ctx context.Context, device *
 	ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
 	defer cancel()
 	if ask.alarmId != nil {
-		plan, err := core.PreviewApprovalRevoke(sidecar.Id(ask.alarmId.id))
+		plan, err := core.PreviewApprovalRevoke(ctx, sidecar.Id(ask.alarmId.id))
 		if err != nil {
 			return sidecarRevokeRefusalOf(err)
 		}

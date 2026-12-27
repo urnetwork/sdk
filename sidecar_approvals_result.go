@@ -268,16 +268,16 @@ func (self *sidecarDeviceRefusalError) Error() string {
 // The core's plan of a revocation, as a person reads it.
 func sidecarRevokePlanOf(plan *sidecar.DeviceRevokePlan) *SidecarRevokePlan {
 	bound := &SidecarRevokePlan{
-		PlanId:      newId([16]byte(plan.PlanId)),
-		SidecarId:   newId([16]byte(plan.SidecarId)),
-		Name:        plan.Name,
-		Reason:      plan.Reason,
-		SinceN:      int64(plan.SinceN),
-		SinceMillis: sidecarMillisOf(plan.SinceTime),
-		Items:       NewSidecarRevokeItemList(),
-		Signatures:  int32(plan.Signatures),
-		Presence:    plan.Presence,
-		SignsOut:    plan.SignsOut,
+		PlanId:        newId([16]byte(plan.PlanId)),
+		SidecarId:     newId([16]byte(plan.SidecarId)),
+		Name:          plan.Name,
+		Reason:        plan.Reason,
+		SinceN:        int64(plan.SinceN),
+		SinceMillis:   sidecarMillisOf(plan.SinceTime),
+		Items:         NewSidecarRevokeItemList(),
+		Signatures:    int32(plan.Signatures),
+		Presence:      plan.Presence,
+		SignOutHintId: plan.SignOut,
 	}
 	if plan.Loses != nil {
 		bound.setLoses(plan.Loses)

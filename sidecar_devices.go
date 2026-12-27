@@ -126,9 +126,6 @@ type SidecarDevice struct {
 	ReadOnly bool `json:"read_only,omitempty"`
 	// A quick burner.
 	Ephemeral bool `json:"ephemeral,omitempty"`
-	// Its removal signs its app out of URnetwork too: a person's device, no server and no burner. False from a daemon that
-	// doesn't say.
-	SignsOut bool `json:"signs_out,omitempty"`
 	// It can answer this member's approvals (§16.6): the devices to name where this one can't. False from a daemon
 	// that doesn't say.
 	CanApprove bool `json:"can_approve,omitempty"`
@@ -216,8 +213,8 @@ type SidecarRevokePlan struct {
 	// for none known.
 	KeepsFromN      int64 `json:"keeps_from_n,omitempty"`
 	KeepsFromMillis int64 `json:"keeps_from_millis,omitempty"`
-	// See SidecarDevice.SignsOut.
-	SignsOut bool `json:"signs_out,omitempty"`
+	// What it does to the device's app: a SidecarSignOutHint* value.
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 	// A refusal: one of the REVOKE_ codes, FAILED_PRECONDITION, UNAVAILABLE or INVALID_ARGUMENT; empty on a plan.
 	Code string `json:"code,omitempty"`
 	// REVOKE_PARKS_SELF: the entry that puts this device in P.

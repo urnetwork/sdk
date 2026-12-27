@@ -111,10 +111,10 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		card.row = card.detail.row()
 		cards = append(cards, card)
 	}
-	claims := core.AdmissionClaims(ctx, items)
+	claims, signOuts := core.AdmissionClaims(ctx, items), core.ApprovalSignOuts(ctx, items)
 	for _, item := range items {
 		if item != nil {
-			add(sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId]))
+			add(sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId], signOuts[item.ApprovalId]))
 		}
 	}
 	for _, request := range requests {
@@ -151,7 +151,7 @@ func sidecarPendingPageIdText(id *sidecar.Id) string {
 
 // What the network asks of an admin. The page decides an admission, the alarm of one and a recovery's, by its channel's
 // own card (sidecar's PageApprovalChannel), and lets a device in only by a number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
-func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims) *sidecarApprovalCard {
+func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims, signOut string) *sidecarApprovalCard {
 	detail := newSidecarPendingPageDetail(item.Kind)
 	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
 	detail.Key = item.Kind + ":" + detail.ApprovalId
@@ -196,7 +196,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		detail.CanDeny = offers(sidecarApprovalDeny)
 		detail.CanRevoke = offers(sidecarApprovalRevoke)
 	}
-	detail.SignsOut = detail.CanRevoke && item.SignsOut
+	if detail.CanRevoke {
+		detail.SignOutHintId = signOut
+	}
 	return &sidecarApprovalCard{detail: detail}
 }
 
