@@ -247,3 +247,16 @@ func (self *presenceKeys) AskKey(name string, message []byte, words string, answ
 	}()
 	return prompt{}
 }
+
+// The memory of a person's phone or Mac.
+const deviceMemoryByteCount = 8 * 1024 * mib
+
+// The library of the engine for models of the device, which lies in the app's bundle: here beside the program, from ../engine.
+// apple SidecarLocalEngine.swift, android SidecarLocalEngine.kt, whose own process for the engine is a part of the platform.
+func openLocalEngine() (sdk.SidecarLocalInferenceHost, error) {
+	program, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return sdk.NewSidecarLocalEngine(filepath.Join(filepath.Dir(program), "liblitert-lm.so"), deviceMemoryByteCount)
+}
