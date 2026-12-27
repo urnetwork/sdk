@@ -58,6 +58,7 @@ func (self *App) mountUrl(name string) string {
 // The computer's own git, which knows ur as its credential helper and nothing else of the person's.
 func (self *App) ownGit(directory string, args ...string) string {
 	self.t.Helper()
+	self.begin()
 	args = append([]string{"-c", "credential.helper=", "-c", "credential.helper=!'" + self.ur.program + "' git-credential",
 		"-c", "credential.useHttpPath=true", "-c", "user.name=Dana Example", "-c", "user.email=dana@journeys.dev"}, args...)
 	command := exec.CommandContext(self.t.Context(), "git", args...)

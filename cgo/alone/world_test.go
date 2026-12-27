@@ -12,13 +12,19 @@
 package alone
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -44,7 +50,12 @@ type World struct {
 	ControlUrl  string `json:"control_url"`
 	// the authorities that a device's platform trusts, "" where nothing of the internet is there (world_model_test.go)
 	TrustFile string `json:"trust_file"`
+	// what the server writes, beside the file that says where it is
+	logPath string
 }
+
+// One watch for all journeys of this program, and one end.
+var worldWatched, worldGone sync.Once
 
 func openWorld(t *testing.T) *World {
 	t.Helper()
@@ -60,7 +71,52 @@ func openWorld(t *testing.T) *World {
 	if err := json.Unmarshal(encoded, world); err != nil {
 		t.Fatal(err)
 	}
+	world.logPath = filepath.Join(filepath.Dir(path), "log")
+	worldWatched.Do(func() {
+		go func() {
+			for range time.Tick(time.Second) {
+				world.endIfGone()
+			}
+		}()
+	})
 	return world
+}
+
+// Ends this program where our server has ended, and shows how that did: no journey can pass any more, and each of them would only
+// fail for want of the server. A server that is slow still stands.
+func (self *World) endIfGone() {
+	control, err := url.Parse(self.ControlUrl)
+	if err != nil {
+		return
+	}
+	connection, err := net.DialTimeout("tcp", control.Host, time.Second)
+	if err == nil {
+		connection.Close()
+		return
+	}
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		return
+	}
+	worldGone.Do(func() {
+		fmt.Printf("\nthe server ended by itself: the journeys stop here. The end of its log:\n%s\n", serverLogEnd(self.logPath))
+		os.Exit(1)
+	})
+}
+
+// What a server that failed wrote from its failure on, or the end of what it wrote.
+func serverLogEnd(path string) string {
+	text, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	from := max(0, len(text)-8<<10)
+	for _, failure := range []string{"\npanic: ", "\nfatal error: "} {
+		if at := bytes.LastIndex(text, []byte(failure)); 0 <= at {
+			from = at + 1
+			break
+		}
+	}
+	return string(text[from:min(len(text), from+8<<10)])
 }
 
 func (self *World) ask(t *testing.T, path string, values url.Values) string {
@@ -73,6 +129,7 @@ func (self *World) ask(t *testing.T, path string, values url.Values) string {
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
+		self.endIfGone()
 		t.Fatal(err)
 	}
 	defer response.Body.Close()

@@ -33,8 +33,10 @@ type urApp struct {
 	program     string
 	directory   string
 	environment []string
-	daemon      *exec.Cmd
-	ended       chan struct{}
+	// starts its app where nothing has yet, nil for a ur without a daemon of its own
+	begin  func()
+	daemon *exec.Cmd
+	ended  chan struct{}
 	// the network that ur has yet to connect to, "" once it did
 	network string
 	// all that its commands showed
@@ -48,9 +50,6 @@ type urApp struct {
 // The first run is ur's own: its daemon, as its service starts it.
 func (self *App) startUr() {
 	self.t.Helper()
-	if self.ur == nil {
-		self.ur = &urApp{program: self.program, directory: self.directory}
-	}
 	self.ur.environment = append(self.environment(), "UR_INSTANCE=alone",
 		"XDG_STATE_HOME="+self.directory, "XDG_CONFIG_HOME="+self.directory, "XDG_CACHE_HOME="+self.directory)
 	// ur asks the platform's store alone, also for our server
@@ -62,7 +61,9 @@ func (self *App) startUr() {
 		self.t.Fatal(err)
 	}
 	defer log.Close()
-	daemon := self.ur.command(context.Background(), "daemon")
+	// begin waits for this start, so what the start itself runs doesn't ask for one
+	starting := &urApp{program: self.ur.program, directory: self.ur.directory, environment: self.ur.environment}
+	daemon := starting.command(context.Background(), "daemon")
 	daemon.Stdout, daemon.Stderr = log, log
 	if err := daemon.Start(); err != nil {
 		self.t.Fatal(err)
@@ -73,22 +74,31 @@ func (self *App) startUr() {
 		daemon.Wait()
 		close(ended)
 	}()
-	self.ur.awaitStatus(self.t, "its daemon", func(*urStatus) bool { return true })
+	starting.awaitStatus(self.t, "its daemon", func(*urStatus) bool { return true })
+}
+
+func (self *urApp) started() {
+	if self.begin != nil {
+		self.begin()
+	}
 }
 
 func (self *urApp) command(ctx context.Context, args ...string) *exec.Cmd {
+	self.started()
 	command := exec.CommandContext(ctx, self.program, args...)
 	command.Env, command.Dir, command.WaitDelay = self.environment, self.directory, 10*time.Second
 	return command
 }
 
 func (self *urApp) kill() {
+	self.started()
 	self.daemon.Process.Kill()
 	<-self.ended
 }
 
 func (self *urApp) quit(t *testing.T) {
 	t.Helper()
+	self.started()
 	self.daemon.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-self.ended:
@@ -237,6 +247,7 @@ type urStatus struct {
 }
 
 func (self *urApp) status(ctx context.Context) (*urStatus, error) {
+	self.started()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	client, err := sidecar.DialDaemon(ctx, filepath.Join(self.directory, "ur", "alone.sock"), &sidecar.DaemonHello{
@@ -298,6 +309,7 @@ func (self *urApp) setUp(t *testing.T, networkId string) (words []string) {
 // so it connects at the set-up.
 func (self *App) signUpForUr(name string) {
 	self.t.Helper()
+	self.begin()
 	made := struct {
 		Network struct {
 			NetworkId string `json:"network_id"`

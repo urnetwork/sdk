@@ -273,7 +273,7 @@ func (self *bot) requests() string {
 	}
 	said := []string{}
 	ask := func(request *request) json.RawMessage {
-		value, err := self.app.process.send(request)
+		value, err := self.app.process().send(request)
 		if err != nil {
 			said = append(said, err.Error())
 		}

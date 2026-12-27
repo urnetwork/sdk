@@ -42,10 +42,10 @@ var ownProcesses = map[string]ownProcess{
 func (self *App) requireOwnProcess() {
 	self.t.Helper()
 	want, ok := ownProcesses[self.kind]
-	if !ok || !self.process.isAsked.CompareAndSwap(false, true) {
+	if !ok || !self.process().isAsked.CompareAndSwap(false, true) {
 		return
 	}
-	answer, err := self.process.send(&request{Op: "process"})
+	answer, err := self.process().send(&request{Op: "process"})
 	if err != nil {
 		self.t.Fatalf("%s doesn't start: %v", self.kind, err)
 	}

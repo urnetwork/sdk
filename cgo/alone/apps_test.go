@@ -53,16 +53,20 @@ var appKinds = []appKind{
 
 // The app on an empty device with nobody signed in, not started yet. home is where its person lives.
 func (self appKind) on(t *testing.T, world *World, home string) *App {
-	return &App{t: t, Name: self.app, kind: self.name, world: world, directory: t.TempDir(), home: home,
+	app := &App{t: t, Name: self.app, kind: self.name, world: world, directory: t.TempDir(), home: home,
 		program: filepath.Join(os.Getenv(programsEnv), self.program), Person: func(ask Ask) bool { return true }}
+	if self.app == "ur" {
+		app.ur = &urApp{program: app.program, directory: app.directory, begin: app.begin}
+	}
+	return app
 }
 
-// Runs journey in every app, each with an empty device and no account yet.
+// Runs journey in every app, each with an empty device and no account yet. The app starts at the journey's first step in it
+// (begin): t.Parallel() is where a journey waits for its turn, and the apps of all that wait don't fit in a computer's memory.
 func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			app := kind.on(t, openWorld(t), newHome())
-			app.start()
 			t.Cleanup(app.end)
 			journey(t, app)
 		})
@@ -112,8 +116,11 @@ type App struct {
 	world     *World
 	directory string
 	program   string
-	process   *process
-	ur        *urApp
+	// its first start, by begin or by start
+	begun sync.Once
+	// nil until then. Whoever needs the running app asks process().
+	running *process
+	ur      *urApp
 }
 
 // A prompt of the platform's.
@@ -185,7 +192,25 @@ func newHome() string { return fmt.Sprintf("%d.%d", 1+mathrand.IntN(254), 1+math
 
 func (self *App) logPath() string { return filepath.Join(self.directory, "app.log") }
 
+// Starts the app where nothing has yet: at the first step in it.
+func (self *App) begin() {
+	self.t.Helper()
+	self.begun.Do(self.launch)
+}
+
+func (self *App) process() *process {
+	self.t.Helper()
+	self.begin()
+	return self.running
+}
+
 func (self *App) start() {
+	self.t.Helper()
+	self.begun.Do(func() {})
+	self.launch()
+}
+
+func (self *App) launch() {
 	self.t.Helper()
 	if self.Name == "ur" {
 		self.startUr()
@@ -216,7 +241,7 @@ func (self *App) start() {
 		self.t.Fatal(err)
 	}
 	running := &process{command: command, stdin: stdin, ended: make(chan struct{}), waiting: map[int64]chan *answer{}}
-	self.process, self.views = running, nil
+	self.running, self.views = running, nil
 	go func() {
 		lines := bufio.NewReader(stdout)
 		for {
@@ -315,7 +340,7 @@ func (self *App) must(request *request) json.RawMessage {
 	if request.Op == "act" && request.On != "" {
 		self.called(request.On + "." + request.Name)
 	}
-	value, err := self.process.send(request)
+	value, err := self.process().send(request)
 	if err != nil {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
 	}
@@ -327,7 +352,7 @@ const accountSignInKind = "account_sign_in"
 
 func (self *App) signInToAccount() {
 	self.t.Helper()
-	asked, err := self.process.send(accountSignIn(self))
+	asked, err := self.process().send(accountSignIn(self))
 	if err != nil {
 		self.t.Fatalf("%s: the sign-in to the account: %v", self.Name, err)
 	}
@@ -359,22 +384,27 @@ func (self *App) end() {
 			self.t.Logf("what the model was asked: %s", bot.asked())
 		}
 		for _, view := range self.views {
-			page, err := self.process.send(&request{Op: "read", View: view.id})
+			page, err := self.process().send(&request{Op: "read", View: view.id})
 			self.t.Logf("%s shows %v %.4000s", view.name, err, page)
 		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 		self.keepLog()
 	}
 	if self.ur != nil {
-		self.ur.kill()
+		if self.ur.daemon != nil {
+			self.ur.kill()
+		}
 		return
 	}
-	self.kill()
+	if self.running != nil {
+		self.kill()
+	}
 }
 
 // Ends the app at once, with the processes a browser started.
 func (self *App) kill() {
-	self.process.command.Process.Kill()
+	running := self.process()
+	running.command.Process.Kill()
 	commands, _ := filepath.Glob("/proc/[0-9]*/cmdline")
 	for _, path := range commands {
 		line, err := os.ReadFile(path)
@@ -385,7 +415,7 @@ func (self *App) kill() {
 			syscall.Kill(id, syscall.SIGKILL)
 		}
 	}
-	<-self.process.ended
+	<-running.ended
 }
 
 // The app's whole log, where the run asks for those of the journeys that failed.
@@ -427,9 +457,9 @@ func (self *App) Quit() {
 		return
 	}
 	self.must(&request{Op: "quit"})
-	<-self.process.ended
-	if self.process.err != nil {
-		self.t.Fatalf("%s quit with %v", self.Name, self.process.err)
+	<-self.running.ended
+	if self.running.err != nil {
+		self.t.Fatalf("%s quit with %v", self.Name, self.running.err)
 	}
 }
 
