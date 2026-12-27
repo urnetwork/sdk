@@ -1176,6 +1176,8 @@ func (self *sidecarRepositoryFoldersState) snapshot(version int64, settings *sid
 		Branches: NewSidecarFoldersBranchList(), Breaches: NewSidecarFoldersBreachList(), Changes: NewSidecarFoldersChangeList(),
 		OthersWrite: true,
 	}
+	// true of every repository, so it stands there before the rules were read and where they can't be
+	snapshot.NoteIds.Add(SidecarFoldersNoteReadsAll)
 	if self.notice != nil {
 		notice := *self.notice
 		notice.Who = notice.Who.copied()
@@ -1192,7 +1194,6 @@ func (self *sidecarRepositoryFoldersState) snapshot(version int64, settings *sid
 	snapshot.IsSavingOthers = self.runs == SidecarFoldersActOthersOn || self.runs == SidecarFoldersActOthersOff
 	snapshot.RoleChangeId, snapshot.IsUpdatingRole = reading.roleChangeId, self.runs == SidecarFoldersActRoles
 	snapshot.OffersRepository = reading.canMakeRepository
-	snapshot.NoteIds.Add(SidecarFoldersNoteReadsAll)
 	if reading.stateId == SidecarFoldersHeld {
 		snapshot.NoteIds.Add(sidecarFoldersOthersNote(reading.othersWrite))
 	}
