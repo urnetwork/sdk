@@ -344,11 +344,13 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
-	goAppsHidden bool
-	givenFolders SidecarGivenFolderHost
-	localEngine  SidecarLocalInferenceHost
-	safetyCheck  SidecarSafetyClassifierHost
-	locale       string
+	// an app without the Go compiler may download it (SetGoAppEngineHostWithDownload)
+	goAppsDownload bool
+	goAppsHidden   bool
+	givenFolders   SidecarGivenFolderHost
+	localEngine    SidecarLocalInferenceHost
+	safetyCheck    SidecarSafetyClassifierHost
+	locale         string
 }
 
 // One open Sidecar as the host drives it. Nothing here blocks: an answer comes on any thread, once.
@@ -655,7 +657,10 @@ type SidecarAppHost struct {
 	closeCalls []SidecarResultCallback
 
 	// the networks that were deleted, by the instance of the state this phone keeps of them, once their files were read
-	deletions         map[string]*sidecarAppDeletion
+	deletions map[string]*sidecarAppDeletion
+	// where the app keeps purchases, nil until it named its network space
+	// (sidecar_kept_purchases_erase.go)
+	keptPurchases     keptPurchaseStore
 	deletionsRead     bool
 	deletionListeners *connect.CallbackList[func()]
 	// the sign-outs, by the instance of the state (sidecar_app_host_sign_out.go)
@@ -810,6 +815,9 @@ func (self *SidecarAppHost) SetDevice(device Device) {
 		}
 		self.device = device
 	}()
+	if device != nil {
+		go trace(func() { self.followKeptPurchases(device.GetNetworkSpace()) })
+	}
 	self.SignInChanged()
 }
 
@@ -1100,7 +1108,7 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
-	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+	self.serve(func(services *sidecarAppServices) { services.goAppEngines, services.goAppsDownload = engineHost, false })
 }
 
 // What opens the folders of the phone that the person gives to their agents, nil for none (SidecarGivenFolderHost).

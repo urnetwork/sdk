@@ -23,7 +23,8 @@ package sdk
 //   - A Team's seats are changed with a quote first: AskSeats reads what the change
 //     costs, and ConfirmSeats makes the change that was shown, or none.
 //   - A payment is never made twice by the sdk. One whose answer was lost is read
-//     for, and the person decides.
+//     for, and the person decides. This device keeps it before anything opens
+//     (sidecar_team_plan_kept.go), so it is found again when the app ended.
 //
 // The network's new sign-in as its first Owner is kept by the Api. Only a page
 // keeps its own: ByJwt has it, for the page to store. The one it signed in with
@@ -314,6 +315,9 @@ type sidecarTeamPlanSettings struct {
 	// long. Later it is read when the person asks, or comes back to the page
 	FollowInterval time.Duration
 	FollowTimeout  time.Duration
+	// how long a payment is waited for after a restart. One finished later shows in the
+	// plan by itself
+	KeptPaymentAge time.Duration
 }
 
 func defaultSidecarTeamPlanSettings() *sidecarTeamPlanSettings {
@@ -322,19 +326,22 @@ func defaultSidecarTeamPlanSettings() *sidecarTeamPlanSettings {
 		HandoffTimeout: 30 * time.Second,
 		FollowInterval: 5 * time.Second,
 		FollowTimeout:  15 * time.Minute,
+		KeptPaymentAge: 24 * time.Hour,
 	}
 }
 
 // A payment as the page tells it. Compared by value.
 type sidecarTeamPlanPurchase struct {
 	purchaseId int64
-	state      string
-	money      string
-	err        *sidecarTeamError
-	term       string
-	seats      int64
-	url        string
-	startTime  time.Time
+	// its name on this device, the same after a restart (sidecar_kept_purchases.go)
+	keptName  string
+	state     string
+	money     string
+	err       *sidecarTeamError
+	term      string
+	seats     int64
+	url       string
+	startTime time.Time
 }
 
 func (self *sidecarTeamPlanPurchase) running() bool {
@@ -370,6 +377,8 @@ type sidecarTeamSeatChange struct {
 	quote *sidecarTeamSeatQuote
 	err   *sidecarTeamError
 	least int64
+	// it was sent before the app closed, and the next read says what became of it
+	found bool
 }
 
 // What the page is, as the snapshot is made from. Immutable once set.
@@ -401,6 +410,8 @@ type SidecarTeamPlanViewController struct {
 	*sidecarView[sidecarTeamPlanState]
 	settings *sidecarTeamPlanSettings
 	source   sidecarTeamPlanSource
+	// for the view's goroutine
+	purchases *sidecarKeptPurchases
 
 	// the handoffs no app has taken yet
 	handoffLock sync.Mutex
@@ -426,20 +437,22 @@ type SidecarTeamPlanViewController struct {
 // Buying a Team, and its seats, as the person signed in to this Api. Close it with
 // the page.
 func (self *Api) OpenSidecarTeamPlanViewController() *SidecarTeamPlanViewController {
-	return newSidecarTeamPlanViewController(self.ctx, newSidecarTeamPlanApiSource(self), newSidecarAccountRowsMember(self), defaultSidecarTeamPlanSettings())
+	return newSidecarTeamPlanViewController(self.ctx, newSidecarTeamPlanApiSource(self), newSidecarAccountRowsMember(self), newSidecarKeptPurchases(self), defaultSidecarTeamPlanSettings())
 }
 
 func newSidecarTeamPlanViewController(
 	ctx context.Context,
 	source sidecarTeamPlanSource,
 	member sidecarViewMember,
+	purchases *sidecarKeptPurchases,
 	settings *sidecarTeamPlanSettings,
 ) *SidecarTeamPlanViewController {
 	self := &SidecarTeamPlanViewController{
-		settings: settings,
-		source:   source,
-		untaken:  map[int64]bool{},
-		proofs:   map[string]*sidecarComputeProof{},
+		settings:  settings,
+		source:    source,
+		purchases: purchases,
+		untaken:   map[int64]bool{},
+		proofs:    map[string]*sidecarComputeProof{},
 	}
 	self.sidecarView = newSidecarView(ctx, settings.view, sidecarTeamPlanState{
 		term: SidecarTeamTermMonth, change: sidecarTeamSeatChange{step: SidecarTeamStepEdit},
@@ -449,6 +462,8 @@ func newSidecarTeamPlanViewController(
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 		},
 		start: func() {
+			// another window may have begun a payment while this one was hidden
+			self.findKept()
 			self.reader.ask(false)
 			self.readStore(false)
 			// a store's sheet over the app stops the screen, and its proof can come
@@ -472,6 +487,9 @@ func newSidecarTeamPlanViewController(
 				state.billing = nil
 			}
 		},
+		acted: func(state *sidecarTeamPlanState) {
+			self.purchases.keep(self.keptOf(state))
+		},
 	})
 	self.reader = &sidecarReader[sidecarTeamPlanState, *sidecarTeamBilling]{
 		view:   self.sidecarView,
@@ -485,12 +503,14 @@ func newSidecarTeamPlanViewController(
 		},
 		set: func(state *sidecarTeamPlanState, billing *sidecarTeamBilling) bool {
 			state.setBilling(billing)
+			state.settleFoundSeats()
 			return false
 		},
 		done: func(err error) {
 			self.follow()
 		},
 	}
+	self.do(self.findKept)
 	return self
 }
 
@@ -848,7 +868,7 @@ func (self *SidecarTeamPlanViewController) beginPurchase(term string, seats int6
 	self.followAsks.drop()
 	self.change(func(state *sidecarTeamPlanState) {
 		state.purchase = sidecarTeamPlanPurchase{
-			purchaseId: self.purchaseId, state: SidecarComputePurchaseChecking, money: SidecarComputeMoneyNo, term: term, seats: seats, startTime: time.Now(),
+			purchaseId: self.purchaseId, keptName: newSidecarKeptName(sidecarKeptTeamPayment), state: SidecarComputePurchaseChecking, money: SidecarComputeMoneyNo, term: term, seats: seats, startTime: time.Now(),
 		}
 	})
 	return self.purchaseId
@@ -944,16 +964,18 @@ func (self *SidecarTeamPlanViewController) buy(offerId string) {
 			self.endPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, sidecarTeamPlanErrorOf(err))
 			self.reader.ask(false)
 		case store:
-			self.change(func(state *sidecarTeamPlanState) {
-				state.purchase.state = SidecarComputePurchaseStore
-			})
-			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffBuyInStore, productId: bought.productId, accountId: bought.networkId})
+			if self.openPurchase(purchaseId, func(purchase *sidecarTeamPlanPurchase) {
+				purchase.state = SidecarComputePurchaseStore
+			}) {
+				self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffBuyInStore, productId: bought.productId, accountId: bought.networkId})
+			}
 		default:
-			self.change(func(state *sidecarTeamPlanState) {
-				state.purchase.state, state.purchase.url = SidecarComputePurchaseBrowser, bought.url
-			})
-			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: bought.url})
-			self.follow()
+			if self.openPurchase(purchaseId, func(purchase *sidecarTeamPlanPurchase) {
+				purchase.state, purchase.url = SidecarComputePurchaseBrowser, bought.url
+			}) {
+				self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: bought.url})
+				self.follow()
+			}
 		}
 	})
 }
@@ -1361,6 +1383,9 @@ func (self *SidecarTeamPlanViewController) ConfirmSeats(quoteId string) {
 			return
 		}
 		quote := change.quote
+		if !self.holdSeats(quote) {
+			return
+		}
 		self.setChange(sidecarTeamSeatChange{step: SidecarTeamStepSending, seats: quote.Seats, quote: quote})
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
 			return true, self.source.setSeats(ctx, quote)
