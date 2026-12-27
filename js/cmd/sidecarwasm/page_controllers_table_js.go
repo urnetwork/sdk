@@ -3633,6 +3633,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"setDefault", pageControllerParams{{"name", pageControllerArgText}, {"effort", pageControllerArgText}}},
 			{"setResidencyPlace", pageControllerParams{{"place", pageControllerArgText}, {"on", pageControllerArgBool}}},
 			{"setResidencyRule", pageControllerParams{{"rule", pageControllerArgText}}},
+			{"setSearchEngine", pageControllerParams{{"engine", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenModelSettingsViewController(nil)
@@ -3693,6 +3694,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetResidencyPlace(args.text("place"), args.bool("on"))
 					case "setResidencyRule":
 						controller.SetResidencyRule(args.text("rule"))
+					case "setSearchEngine":
+						controller.SetSearchEngine(args.text("engine"))
 					}
 					return nil, nil
 				},

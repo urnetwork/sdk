@@ -5520,6 +5520,11 @@
       "rows.tool.search.results.excerpt",
       "rows.tool.search.nano_usd",
       "rows.tool.search.provider_name",
+      "rows.tool.search.engine_id",
+      "rows.tool.search.passed_over",
+      "rows.tool.search.passed_over.engine_id",
+      "rows.tool.search.passed_over.provider_name",
+      "rows.tool.search.passed_over.reason_id",
       "rows.tool.search.tier_id",
       "rows.tool.search.disclosure_id",
       "rows.tool.search.disclosure_version",
@@ -5743,6 +5748,11 @@
       "waiting.tool.search.results.excerpt",
       "waiting.tool.search.nano_usd",
       "waiting.tool.search.provider_name",
+      "waiting.tool.search.engine_id",
+      "waiting.tool.search.passed_over",
+      "waiting.tool.search.passed_over.engine_id",
+      "waiting.tool.search.passed_over.provider_name",
+      "waiting.tool.search.passed_over.reason_id",
       "waiting.tool.search.tier_id",
       "waiting.tool.search.disclosure_id",
       "waiting.tool.search.disclosure_version",
@@ -10898,6 +10908,14 @@
             "kind": "text"
           }
         ]
+      },
+      "setSearchEngine": {
+        "params": [
+          {
+            "name": "engine",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -10949,6 +10967,12 @@
       "cache_rows.name",
       "cache_rows.full_names",
       "cache_rows.cached_basis_points",
+      "search_engine",
+      "search_engines",
+      "search_engines.id",
+      "search_engines.name",
+      "search_engines.usd_per_search",
+      "search_engines.state_id",
       "allows_every",
       "allowed_count",
       "model_count",
@@ -16759,6 +16783,11 @@
       "rows.tool.search.results.excerpt",
       "rows.tool.search.nano_usd",
       "rows.tool.search.provider_name",
+      "rows.tool.search.engine_id",
+      "rows.tool.search.passed_over",
+      "rows.tool.search.passed_over.engine_id",
+      "rows.tool.search.passed_over.provider_name",
+      "rows.tool.search.passed_over.reason_id",
       "rows.tool.search.tier_id",
       "rows.tool.search.disclosure_id",
       "rows.tool.search.disclosure_version",
@@ -16982,6 +17011,11 @@
       "waiting.tool.search.results.excerpt",
       "waiting.tool.search.nano_usd",
       "waiting.tool.search.provider_name",
+      "waiting.tool.search.engine_id",
+      "waiting.tool.search.passed_over",
+      "waiting.tool.search.passed_over.engine_id",
+      "waiting.tool.search.passed_over.provider_name",
+      "waiting.tool.search.passed_over.reason_id",
       "waiting.tool.search.tier_id",
       "waiting.tool.search.disclosure_id",
       "waiting.tool.search.disclosure_version",
