@@ -35,8 +35,6 @@ func (self *sidecarTakeoutCoreSource) canGoOn(copy *sidecar.TakeoutCopy) bool {
 }
 
 // Nothing of a copy waits for an app.
-func (self *sidecarTakeoutCoreSource) cancelled() {}
-
 func (self *sidecarTakeoutCoreSource) followFiles(ctx context.Context, changed func()) {}
 
 func (self *sidecarTakeoutCoreSource) waiting() *SidecarTakeoutFile {

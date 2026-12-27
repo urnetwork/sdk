@@ -423,6 +423,31 @@ const operations = {
       saved += 1;
     }
   },
+  // storage/takeoutFiles.js: each file of the copy is a download, and the Worker makes the next one once it is saved
+  save_takeout: async ({view, args: [directory]}) => {
+    for (let last = "", saved = 0; ;) {
+      const {state_id: state, act_id: acts, error_id: error, waiting_file: file} = (await request("view_read", {view})).view.snapshot;
+      if (["done", "stopped"].includes(state) || !acts && error) return saved;
+      if (!file || file.key === last) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
+      }
+      const code = await page.evaluate(async ([key, name]) => {
+        const reply = await window.member.request("file_take", {file: key});
+        if (!reply.ok) return reply.code;
+        const link = window.part = document.createElement("a");
+        link.href = URL.createObjectURL(reply.blob);
+        link.download = name;
+        return "";
+      }, [file.key, file.path.split("/").at(-1)]);
+      if (code) throw new Error("the copy's file: " + code);
+      const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => window.part.click())]);
+      await download.saveAs(join(directory, file.path));
+      await request("view_act", {view, controller: "takeout", action: "fileSaved", args: {key: file.key}});
+      last = file.key;
+      saved += 1;
+    }
+  },
   // storage/Restore.jsx, pick: the saved parts that the person picks, by the one name the Worker has for them
   pick_export: async ({args: [paths]}) => {
     await page.evaluate(() => {
