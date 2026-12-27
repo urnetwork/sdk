@@ -6703,7 +6703,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"openNamedPerson", pageControllerParams{{"member_id", pageControllerArgText}, {"email", pageControllerArgText}}},
 			{"openRoleChange", pageControllerParams{{"member_id", pageControllerArgText}}},
 			{"refresh", nil},
-			{"sayListed", pageControllerParams{{"member_ids", pageControllerArgText}}},
+			{"sayListed", pageControllerParams{{"listed", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamPeopleViewController(nil)
@@ -6737,7 +6737,7 @@ var pageControllerTable = []pageControllerOpener{
 					case "refresh":
 						controller.Refresh()
 					case "sayListed":
-						controller.SayListed(args.text("member_ids"))
+						controller.SayListed(args.text("listed"))
 					}
 					return nil, nil
 				},
