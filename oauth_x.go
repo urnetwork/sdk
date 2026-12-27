@@ -18,7 +18,7 @@ package sdk
 // through POST /auth/add-auth. A new account's network name is the X handle:
 // the login result's NetworkName, which the sign-up's network name field
 // starts with. The apps show the button on every build that can run the flow
-// (the static stack, sso_sign_in_methods.go).
+// (sso_sign_in_methods.go).
 
 import (
 	"fmt"

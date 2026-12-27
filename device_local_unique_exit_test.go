@@ -111,6 +111,7 @@ type testingUniqueExit struct {
 
 	stateLock sync.Mutex
 	statuses  []string
+	rotations []string
 }
 
 func newTestingUniqueExit(t *testing.T, pollInterval time.Duration, held bool) *testingUniqueExit {
@@ -137,6 +138,12 @@ func newTestingUniqueExit(t *testing.T, pollInterval time.Duration, held bool) *
 			fixture.stateLock.Lock()
 			defer fixture.stateLock.Unlock()
 			fixture.statuses = append(fixture.statuses, status)
+			return nil
+		},
+		func(rotationState string) func() {
+			fixture.stateLock.Lock()
+			defer fixture.stateLock.Unlock()
+			fixture.rotations = append(fixture.rotations, rotationState)
 			return nil
 		},
 	)

@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -28,14 +29,21 @@ type testingAdvancedSettingsDevice struct {
 	advancedLock     sync.Mutex
 	connectLocation  *ConnectLocation
 	exitFilterStatus string
-	windowType       WindowType
+	rotationState    string
+	// how many rotations were asked for, and whether the device refuses to ask
+	rotations       int
+	rotationRefused bool
+	windowType      WindowType
 	// set, the profile the device has in place of one of windowType alone
 	profile *PerformanceProfile
 	// held, a read of the exit filter status waits until it is released
 	statusHold chan struct{}
+	// a hosted device, which always runs without post-quantum encryption
+	hosted bool
 
 	connectLocationListeners *connect.CallbackList[ConnectLocationChangeListener]
 	exitFilterListeners      *connect.CallbackList[ExitFilterStatusChangeListener]
+	rotationListeners        *connect.CallbackList[UniqueIpRotationStateChangeListener]
 	profileListeners         *connect.CallbackList[PerformanceProfileChangeListener]
 }
 
@@ -46,6 +54,7 @@ func newTestingAdvancedSettingsDevice(providerIds ...*Id) *testingAdvancedSettin
 		windowType:               WindowTypeQuality,
 		connectLocationListeners: connect.NewCallbackList[ConnectLocationChangeListener](),
 		exitFilterListeners:      connect.NewCallbackList[ExitFilterStatusChangeListener](),
+		rotationListeners:        connect.NewCallbackList[UniqueIpRotationStateChangeListener](),
 		profileListeners:         connect.NewCallbackList[PerformanceProfileChangeListener](),
 	}
 }
@@ -103,6 +112,40 @@ func (self *testingAdvancedSettingsDevice) setExitFilterStatus(status string) {
 	}
 }
 
+func (self *testingAdvancedSettingsDevice) RotateUniqueIp() bool {
+	self.advancedLock.Lock()
+	defer self.advancedLock.Unlock()
+	if self.rotationRefused {
+		return false
+	}
+	self.rotations += 1
+	return true
+}
+
+func (self *testingAdvancedSettingsDevice) GetUniqueIpRotationState() string {
+	self.advancedLock.Lock()
+	defer self.advancedLock.Unlock()
+	return self.rotationState
+}
+
+func (self *testingAdvancedSettingsDevice) AddUniqueIpRotationStateChangeListener(listener UniqueIpRotationStateChangeListener) Sub {
+	callbackId := self.rotationListeners.Add(listener)
+	return newSub(func() {
+		self.rotationListeners.Remove(callbackId)
+	})
+}
+
+func (self *testingAdvancedSettingsDevice) setRotationState(state string) {
+	func() {
+		self.advancedLock.Lock()
+		defer self.advancedLock.Unlock()
+		self.rotationState = state
+	}()
+	for _, listener := range self.rotationListeners.Get() {
+		listener.UniqueIpRotationStateChanged(state)
+	}
+}
+
 // Holds every read of the exit filter status until the returned release, which
 // may be called more than once.
 func (self *testingAdvancedSettingsDevice) holdStatusReads() (release func()) {
@@ -138,6 +181,10 @@ func (self *testingAdvancedSettingsDevice) AddPerformanceProfileChangeListener(l
 	})
 }
 
+func (self *testingAdvancedSettingsDevice) postQuantumEncryptionAvailable() bool {
+	return !self.hosted
+}
+
 func (self *testingAdvancedSettingsDevice) setWindowType(windowType WindowType) {
 	func() {
 		self.advancedLock.Lock()
@@ -154,6 +201,7 @@ func (self *testingAdvancedSettingsDevice) setWindowType(windowType WindowType) 
 func (self *testingAdvancedSettingsDevice) subscribedCount() int {
 	return len(self.connectLocationListeners.Get()) +
 		len(self.exitFilterListeners.Get()) +
+		len(self.rotationListeners.Get()) +
 		len(self.profileListeners.Get()) +
 		len(self.listeners.Get()) +
 		len(self.connectListeners.Get())
@@ -583,15 +631,17 @@ func TestAdvancedSettingsSpeedRowsDrawEachState(t *testing.T) {
 		t.Fatalf("the joiner: %+v", row)
 	}
 
+	measured := testingProgressExit(a, 200, ProviderSpeedStateDone, 41.6, 3_000_000)
+	measured.TestSpeedAtLeast = true
 	device.setSteps([][]*Exit{{
-		testingProgressExit(a, 200, ProviderSpeedStateDone, 41.6, 3_000_000),
+		measured,
 		testingProgressExit(b, 200, ProviderSpeedStateNoAnswer, 0, 0),
 	}})
 	snapshot = panel.listener.until(t, "the end of the test", func(snapshot *AdvancedSettingsSnapshot) bool {
 		return !snapshot.SpeedRunning && snapshot.SpeedTested
 	})
 	if row := testingAdvancedRow(snapshot, a); row.Indicator != ProviderSpeedIndicatorNone || row.Tone != ProviderSpeedToneNormal ||
-		!row.HasLatency || row.LatencyMillis != 42 || !row.HasSpeed || row.SpeedMbps != 24 || row.Place != "Somewhere" {
+		!row.HasLatency || row.LatencyMillis != 42 || !row.HasSpeed || row.SpeedMbps != 24 || !row.SpeedAtLeast || row.Place != "Somewhere" {
 		t.Fatalf("a done: %+v", row)
 	}
 	if row := testingAdvancedRow(snapshot, b); row.Indicator != ProviderSpeedIndicatorNone || row.Tone != ProviderSpeedToneWarning || !row.Slow {
@@ -1111,5 +1161,178 @@ func TestAdvancedSettingsSpeedRowsCarryLegacy(t *testing.T) {
 	}
 	if !snapshot.SpeedHasSlowProviders {
 		t.Fatal("nothing for Remove slow and legacy providers")
+	}
+}
+
+// The Advanced editor's post-quantum switch: on by default with no chip, off
+// with the chip after the others, and on again with "Reset to defaults", each
+// one change of the snapshot. The value is the saved profile's, whose other
+// options stay.
+func TestAdvancedSettingsPostQuantumSwitch(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetPerformanceProfile(localState.BuildPerformanceProfile(WindowTypeSpeed, true, true, true)); err != nil {
+		t.Fatal(err)
+	}
+	panel := newTestingAdvancedSettingsOver(t, newTestingAdvancedSettingsDevice(), localState)
+	drawn := panel.load(t)
+	if !drawn.PostQuantumEncryption || !drawn.PostQuantumEncryptionAvailable || len(drawn.Chips.getAll()) != 0 {
+		t.Fatalf("by default: %+v", drawn)
+	}
+
+	panel.vc.SetResidentialOnly(true)
+	drawn = panel.listener.next(t, "residential only")
+	panel.vc.SetPostQuantumEncryption(false)
+	drawn = panel.listener.next(t, "the switch off")
+	if drawn.PostQuantumEncryption || !drawn.PostQuantumEncryptionAvailable {
+		t.Fatalf("the switch off: %+v", drawn)
+	}
+	if kinds := testingSummaryKinds(drawn.Chips); !reflect.DeepEqual(kinds, []string{AdvancedSummaryKindResidentialOnly, AdvancedSummaryKindPostQuantumOff}) {
+		t.Fatalf("the chips with the switch off: %v", kinds)
+	}
+	saved := localState.GetPerformanceProfile()
+	if saved.PostQuantumEncryption || saved.WindowType != WindowTypeSpeed || !saved.AllowDirect || !IsFixedIpPerformanceProfile(saved) {
+		t.Fatalf("the saved profile with the switch off: %+v", saved)
+	}
+
+	panel.vc.ResetToDefaults()
+	drawn = panel.listener.next(t, "the reset")
+	if !drawn.PostQuantumEncryption || drawn.ResidentialOnly || len(drawn.Chips.getAll()) != 0 {
+		t.Fatalf("after the reset: %+v", drawn)
+	}
+	saved = localState.GetPerformanceProfile()
+	if !saved.PostQuantumEncryption || saved.WindowType != WindowTypeSpeed || !saved.AllowDirect || !IsFixedIpPerformanceProfile(saved) {
+		t.Fatalf("the saved profile after the reset: %+v", saved)
+	}
+}
+
+// Someone who turned post-quantum encryption off keeps it off: the panel opens
+// with the switch off and its chip, and opening it writes nothing.
+func TestAdvancedSettingsKeepPostQuantumOff(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeAuto}); err != nil {
+		t.Fatal(err)
+	}
+	panel := newTestingAdvancedSettingsOver(t, newTestingAdvancedSettingsDevice(), localState)
+	for _, snapshot := range []*AdvancedSettingsSnapshot{panel.opened, panel.load(t)} {
+		if snapshot.PostQuantumEncryption || !snapshot.PostQuantumEncryptionAvailable {
+			t.Fatalf("the switch of a saved off: %+v", snapshot)
+		}
+		if kinds := testingSummaryKinds(snapshot.Chips); !reflect.DeepEqual(kinds, []string{AdvancedSummaryKindPostQuantumOff}) {
+			t.Fatalf("the chips of a saved off: %v", kinds)
+		}
+	}
+	if localState.GetPostQuantumEncryption() {
+		t.Fatal("the open turned the saved value on")
+	}
+}
+
+// The switch follows the saved profile, whoever saves it: the local state's
+// own write, and a device that saves its profile and tells of it.
+func TestAdvancedSettingsPostQuantumFollowsTheSavedProfile(t *testing.T) {
+	device := newTestingAdvancedSettingsDevice()
+	panel := newTestingAdvancedSettings(t, device)
+	panel.load(t)
+
+	if err := panel.localState.SetPerformanceProfile(&PerformanceProfile{WindowType: WindowTypeQuality}); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot := panel.listener.next(t, "a profile saved without it"); snapshot.PostQuantumEncryption {
+		t.Fatal("the switch did not follow a saved profile")
+	}
+
+	// written as the device's preference catalog writes it, with no listener
+	// of the local state told
+	profile := &PerformanceProfile{WindowType: WindowTypeQuality, PostQuantumEncryption: true}
+	data, err := encodePerformanceProfileRecord(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeLocalStateFile(filepath.Join(panel.localState.localStorageDir, performanceProfileFileName), data); err != nil {
+		t.Fatal(err)
+	}
+	device.setProfile(profile)
+	if snapshot := panel.listener.next(t, "a profile the device saved"); !snapshot.PostQuantumEncryption {
+		t.Fatal("the switch did not follow the device's profile")
+	}
+}
+
+// With no device, the panel over a space's saved settings, which a desktop app
+// with no session opens: each setting is read and saved, Fixed IP and the
+// carriers' place are the saved ones, and there is nothing to test the speed
+// of.
+func TestAdvancedSettingsWithNoDevice(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	place := testingNewExitPlaces().region
+	if err := localState.SetConnectLocation(place); err != nil {
+		t.Fatal(err)
+	}
+	asks := newTestingCarrierAsks()
+	vc := newAdvancedSettingsViewControllerWith(context.Background(), nil, localState, asks.find, testingSpeedCheckSettings())
+	defer vc.Close()
+	panel := &testingAdvancedSettings{
+		vc:         vc,
+		localState: localState,
+		asks:       asks,
+		listener:   newTestingAdvancedSettingsListener(t),
+	}
+	sub := vc.AddListener(panel.listener)
+	defer sub.Close()
+	opened := vc.GetSnapshot()
+	if !opened.PostQuantumEncryption || !opened.PostQuantumEncryptionAvailable || opened.SpeedConnected || opened.FixedIpBackupEnabled {
+		t.Fatalf("by default: %+v", opened)
+	}
+	// the first read of every source changes nothing the open read
+	panel.waitRefreshes(t, 1)
+	if first := vc.GetSnapshot(); !reflect.DeepEqual(first, opened) {
+		t.Fatalf("the first read: %+v, opened with %+v", first, opened)
+	}
+
+	vc.SetPostQuantumEncryption(false)
+	if drawn := panel.listener.next(t, "the switch off"); drawn.PostQuantumEncryption {
+		t.Fatalf("the switch off: %+v", drawn)
+	}
+	if localState.GetPostQuantumEncryption() {
+		t.Fatal("the switch was not saved")
+	}
+
+	// the drawer's Fixed IP, saved with no device either
+	if _, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeAuto, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if drawn := panel.listener.next(t, "Fixed IP saved"); !drawn.FixedIpBackupEnabled || drawn.PostQuantumEncryption {
+		t.Fatalf("with Fixed IP saved: %+v", drawn)
+	}
+
+	vc.SetCarriersWanted(true)
+	if ask := asks.next(t); !reflect.DeepEqual(ask.args, FindProviderCarriersArgsForLocation(localState.GetConnectLocation())) {
+		t.Fatalf("asked for the carriers of %+v", ask.args)
+	}
+
+	vc.Close()
+	if count := len(localState.performanceProfileListeners.Get()); count != 0 {
+		t.Fatalf("the closed panel left %d listeners on the saved profile", count)
+	}
+}
+
+// A hosted device always runs without post-quantum encryption: its panel has
+// neither the row nor the chip.
+func TestAdvancedSettingsHostedDeviceHasNoPostQuantumRow(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	device := newTestingAdvancedSettingsDevice()
+	device.hosted = true
+	panel := newTestingAdvancedSettingsOver(t, device, localState)
+	if snapshot := panel.load(t); snapshot.PostQuantumEncryptionAvailable || snapshot.PostQuantumEncryption || len(snapshot.Chips.getAll()) != 0 {
+		t.Fatalf("a hosted device's panel: %+v", snapshot)
+	}
+
+	for _, hosted := range []bool{false, true} {
+		local := &DeviceLocal{settings: &DeviceLocalSettings{HostedIncompatible: hosted}}
+		remote := &DeviceRemote{settings: &deviceRpcSettings{DisableHostedIncompatible: hosted}}
+		if local.postQuantumEncryptionAvailable() == hosted || remote.postQuantumEncryptionAvailable() == hosted {
+			t.Fatalf("hosted %t: local %t, remote %t", hosted, local.postQuantumEncryptionAvailable(), remote.postQuantumEncryptionAvailable())
+		}
 	}
 }

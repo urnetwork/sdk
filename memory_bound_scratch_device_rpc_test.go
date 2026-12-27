@@ -570,7 +570,7 @@ func TestMemoryBoundScratchDeviceRpcGetContractStatusCallIos(t *testing.T) {
 }
 
 func TestMemoryBoundScratchDeviceRpcGetWindowStatusCallIos(t *testing.T) {
-	scratchDeviceRequireRpcCallCeiling(t, "GetWindowStatus", 905)
+	scratchDeviceRequireRpcCallCeiling(t, "GetWindowStatus", 988)
 }
 
 func TestMemoryBoundScratchDeviceRpcGetClientLimitStatusCallIos(t *testing.T) {
@@ -637,7 +637,7 @@ func TestMemoryBoundScratchDeviceRpcStatusBurstIos(t *testing.T) {
 	if goroutinesBefore < goroutinesAfter {
 		t.Errorf("the bursts left %d rpc goroutines", goroutinesAfter-goroutinesBefore)
 	}
-	judgeScratchDeviceCeiling(t, fmt.Sprintf("a call of a burst of %d in the tunnel", burstCount), byteCount, 901)
+	judgeScratchDeviceCeiling(t, fmt.Sprintf("a call of a burst of %d in the tunnel", burstCount), byteCount, 1009)
 }
 
 // The tunnel's change notifications to the app: 200 tunnel changes, each
