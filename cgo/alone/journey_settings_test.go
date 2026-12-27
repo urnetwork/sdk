@@ -77,7 +77,8 @@ func (self *App) acknowledge(id string) {
 }
 
 // Approvals: Automatic approvals. A new person is asked every time: the setting stands at automatic, which counts only once they
-// understood its disclosure. Then they turn it off, and on again after a no.
+// understood its disclosure. Ask, as they press it, stays whatever they accept later. Then they turn it on, off, and on again
+// after a no.
 func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 	t.Parallel()
 	const id = "approvals:auto"
@@ -114,17 +115,23 @@ func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 		}
 		page.Act("CancelReview")
 		page.Await("that nothing changed", isAt("ask"))
-		page.Close()
-		app.acknowledge(id)
-		page = app.openToRead("AutoApprovals")
-		page.Await("automatic approvals", isAt("auto"))
-
+		// they press Ask, which is shown already: what they accept later turns nothing on by itself
 		page.Act("SetMode", "ask")
-		page.Await("that the person is asked again", isAt("ask"))
+		app.acknowledge(id)
+		page.Close()
+		page = app.openToRead("AutoApprovals")
+		page.Await("that they are asked, though they accepted how automatic approvals work", func(page Snapshot) bool {
+			return isAt("ask")(page) && page.Bool("acknowledged")
+		})
+
 		ask := func() Snapshot {
 			page.Act("SetMode", "auto")
 			return page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.Bool("review.can_save") })
 		}
+		page.Act("Save", int64(ask().Number("review.version")))
+		page.Await("automatic approvals", isAt("auto"))
+		page.Act("SetMode", "ask")
+		page.Await("that the person is asked again", isAt("ask"))
 		ask()
 		page.Act("CancelReview")
 		page.Await("that nothing changed", isAt("ask"))
