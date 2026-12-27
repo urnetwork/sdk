@@ -4,8 +4,8 @@ package sdk
 
 // Programs() for the apps (sidecar_programs.go; PROG-M13-06; DESIGN-COMPUTE §29.6, §15.3): the accessor is made once
 // and never answers nil; on the local backend List, Show, Stop and Favorite answer the root's ProgramList over fake
-// sources, a program's page carrying its graph with each agent's live state and no instruction text; Run answers
-// not built until PROG-M13-05 lands; on the remote backend the person's acts go confirmed and a refusal keeps its code;
+// sources, a program's page carrying its graph with each agent's live state and no instruction text; Run reaches the
+// Harness and a refusal keeps its code; on the remote backend the person's acts go confirmed and a refusal keeps its code;
 // a listener hears the list as it stands and then each change, never a read that failed; the later tasks' pairs stay
 // listed unbuilt in §15.3's table; and every exported signature is one gomobile binds.
 
