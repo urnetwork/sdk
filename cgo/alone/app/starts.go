@@ -53,6 +53,8 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+	// who answers a browser on the computer that asks for a login (browsers.go): the app itself, the daemon, "" for nobody
+	browsers string
 }
 
 var starts = map[string]*start{
@@ -65,12 +67,12 @@ var starts = map[string]*start{
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
 		distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar", browsers: "app",
 		testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
-	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar"},
+	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar", browsers: "daemon"},
 	// linux app/src/SdkHost.cpp: OpenDaemon, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
-	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon"},
+	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon", browsers: "daemon"},
 }
 
 // The Sidecar as the app holds it.
@@ -407,6 +409,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
+	self.serveBrowsers(host)
 	host.SetConnectHost(&connectBrowser{app: self})
 	host.SetShell(shell)
 	host.SetDevice(device)
