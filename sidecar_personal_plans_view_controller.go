@@ -117,7 +117,8 @@ const (
 	SidecarPersonalPlanErrorOtherMember = "other_member"
 	// the network's rules turned the plan off
 	SidecarPersonalPlanErrorOff = "off"
-	// the login still stands at the company: Disconnect again
+	// the login is gone from this device, and the company could not be told: the
+	// person removes URnetwork in their account's settings there
 	SidecarPersonalPlanErrorNotEnded = "not_ended"
 	SidecarPersonalPlanErrorRefused  = "refused"
 	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
