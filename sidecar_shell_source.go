@@ -22,9 +22,9 @@ type sidecarShellKeep interface {
 }
 
 // Whose shell it is, by the generation of the sign-in, which each sign-in and sign-out moves and a renewal keeps. Where
-// a device's client says who is signed in (api_client_sign_in.go), the account's sign-in comes and goes beside it: the
-// shell goes by the yes that was kept, and the server, which answers the account's sign-in alone, is asked while there is
-// one. Signed out there is none, whatever the generation.
+// a device's client says who is signed in (api_client_sign_in.go), the account's sign-in comes and goes beside it, and the
+// server is asked by the account's while there is one and by the client otherwise. Signed out there is none, whatever the
+// generation.
 func (self *sidecarShellApiSource) signIn() (byJwt string, signInId int64) {
 	signedIn := self.api.signedIn()
 	switch {
@@ -46,10 +46,17 @@ func (self *sidecarShellApiSource) signInId() int64 {
 // See sidecarShellSource. The read is bound to the captured sign-in from here to its answer.
 func (self *sidecarShellApiSource) available(ctx context.Context, signInId int64) (bool, error) {
 	target := self.api.captureNetworkTarget()
-	if target.byJwt == "" || self.signInId() != signInId {
+	if signInId == 0 || self.signInId() != signInId {
 		return false, fmt.Errorf("%w: GET %s", ErrNetworkCredentialRequired, sidecarAvailabilityPath)
 	}
-	result, err := self.api.sidecarAvailabilityFor(ctx, target)
+	var result *SidecarAvailabilityResult
+	var err error
+	if target.byJwt == "" {
+		// signedIn is the client's: with neither sign-in the id is 0
+		result, err = self.api.sidecarAvailabilityForClient(ctx, uint64(-signInId))
+	} else {
+		result, err = self.api.sidecarAvailabilityFor(ctx, target)
+	}
 	if err != nil {
 		return false, err
 	}

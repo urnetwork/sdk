@@ -519,3 +519,79 @@ func TestSidecarPersonUnlockAsksForTheKey(t *testing.T) {
 	// an answer that nobody waits for goes nowhere, as in an app's own tests
 	(&SidecarPersonUnlockAnswer{}).Unlocked()
 }
+
+// A message to support with files, which this computer's own agent wrote: the page names the files its daemon holds, the
+// app reads each from there, and only then does Approve ask for the unlock, naming each file as shown.
+func TestSidecarApprovalsUnlockNamesTheFilesShown(t *testing.T) {
+	daemon, source, _ := newTestUnlockDaemon(t)
+	files := []map[string]any{
+		{"index": 0, "name": "notes.txt", "type": "text", "bytes": 6, "sha256": strings.Repeat("a", 64)},
+		{"index": 1, "name": "screen.png", "type": "png", "bytes": 3, "sha256": strings.Repeat("b", 64)},
+	}
+	answer := daemon.answer
+	daemon.stateLock.Lock()
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		switch request.Method {
+		case sidecarControlMethodApprovalsAppRequests:
+			return map[string]any{"items": []map[string]any{{
+				"approval_id": daemon.asked, "request_sha256": testShownSha256, "entry_id": daemon.asked, "kind": "support_send", "text": "request: support_send",
+				"channel": "unlock", "review": testUnlockReview, "code": testUnlockCode, "decisions": []string{"approve", "deny"}, "files": map[string]any{"files": files},
+			}}}, nil, true
+		case sidecarControlMethodApprovalsFile:
+			params := &sidecar.DaemonApprovalFileParams{}
+			if err := json.Unmarshal(request.Params, params); err != nil || params.ApprovalId != daemon.asked || params.Index < 0 || 1 < params.Index {
+				return nil, &sidecar.DaemonRpcError{Code: 1, Message: "no such file"}, true
+			}
+			reply := map[string]any{"lines": []string{"step 3", "failed"}}
+			if params.Index == 1 {
+				reply = map[string]any{"image": []byte("png")}
+			}
+			for name, value := range files[params.Index] {
+				reply[name] = value
+			}
+			return reply, nil, true
+		}
+		return answer(request)
+	}
+	daemon.stateLock.Unlock()
+
+	cards, err := source.pending(t.Context())
+	if err != nil || len(cards) != 1 || cards[0].detail.Files == nil || cards[0].detail.Files.Files.Len() != 2 || !cards[0].detail.CanApprove {
+		t.Fatalf("the cards: %+v, %v", cards, err)
+	}
+	approvals, asked := source.owner.GetApprovals(), newId([16]byte(daemon.asked))
+	read := func(index int64) *SidecarApprovalFile {
+		t.Helper()
+		file, err := approvals.ReadFile(asked, index)
+		if err != nil {
+			t.Fatalf("file %d: %v", index, err)
+		}
+		return file
+	}
+	connect.AssertEqual(t, read(0).Text, "step 3\nfailed")
+	refused, err := source.decide(t.Context(), cards[0], SidecarDecisionApprove, nil)
+	if err != nil || refused.outcomeId != SidecarApprovalsOutcomeFiles || len(daemon.requests(sidecarControlMethodApprovalsUnlock)) != 0 {
+		t.Fatalf("before the image was shown: %+v, %v", refused, err)
+	}
+	if image := read(1); string(image.Image) != "png" || image.Type != "png" || image.Text != "" {
+		t.Errorf("the image: %+v", image)
+	}
+	approvals.SayFileShown(asked, 0)
+	refused, err = source.decide(t.Context(), cards[0], SidecarDecisionApprove, nil)
+	if err != nil || refused.outcomeId != SidecarApprovalsOutcomeFiles || len(daemon.requests(sidecarControlMethodApprovalsUnlock)) != 0 {
+		t.Fatalf("an image that was read and never drawn: %+v, %v", refused, err)
+	}
+	approvals.SayFileShown(asked, 1)
+	if file, err := approvals.ReadFile(asked, 2); err == nil {
+		t.Errorf("a file the message doesn't have: %+v", file)
+	}
+	done, err := source.decide(t.Context(), cards[0], SidecarDecisionApprove, nil)
+	if err != nil || done.outcomeId != SidecarApprovalsOutcomeDone {
+		t.Fatalf("once each was shown: %+v, %v", done, err)
+	}
+	unlocks, params := daemon.requests(sidecarControlMethodApprovalsUnlock), &sidecar.DaemonApprovalsUnlockParams{}
+	if len(unlocks) != 1 || json.Unmarshal(unlocks[0].Params, params) != nil || params.Review != testUnlockReview ||
+		!slices.Equal(params.FilesShown, []string{strings.Repeat("a", 64), strings.Repeat("b", 64)}) {
+		t.Errorf("approvals.unlock: %+v", unlocks)
+	}
+}

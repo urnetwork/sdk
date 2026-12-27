@@ -211,6 +211,32 @@ func TestSidecarAgentApprovalsAChangedRequestIsAnother(t *testing.T) {
 	})
 }
 
+// An agent's message with a picture takes no approval until the picture was drawn, and is the same request before and after.
+func TestSidecarAgentApprovalsWaitForEachFileToBeSeen(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		message := func(drawn bool) *sidecarAgentApprovalCard {
+			card := testAgentApprovalCard("a", "one", 1000, "to support")
+			card.detail.Files = testApprovalFiles(drawn)
+			return card
+		}
+		screen := openTestAgentApprovals(t, ownerCtx, message(false))
+		waiting := screen.shows("read", "a").Approvals.Get(0)
+		if !waiting.Detail.OffersApprove || waiting.Detail.CanApprove || !waiting.Detail.CanDeny {
+			t.Fatalf("it is %+v", *waiting.Detail)
+		}
+		screen.Decide("a", waiting.Version, "approve")
+		screen.shows("", "a")
+		screen.source.set(func(source *testAgentApprovalsSource) { source.cards = []*sidecarAgentApprovalCard{message(true)} })
+		screen.source.tell()
+		now := screen.shows("read", "a").Approvals.Get(0)
+		if !now.Detail.CanApprove || now.Version == waiting.Version {
+			t.Fatalf("once it was drawn it is %+v", *now.Detail)
+		}
+		screen.Decide("a", now.Version, "approve")
+		screen.shows(`approve a "to support", read`, "")
+	})
+}
+
 // The run that asked ends: the request stays, says that nobody waits for it, and isn't called another one. A tap on what
 // was shown before decides nothing.
 func TestSidecarAgentApprovalsARequestNobodyWaitsForStays(t *testing.T) {

@@ -36,6 +36,9 @@ type SidecarTeamOwnRole struct {
 	// how many addresses its range has, 0 for no range, and what it can have
 	RangeSize  int64      `json:"range_size"`
 	RangeSizes *Int64List `json:"range_sizes"`
+	// the group at the sign-in provider that it follows, as the provider called it, so whoever leaves the group loses the
+	// role; "" for none
+	FollowsGroup string `json:"follows_group"`
 	// it is only in the draft
 	NewMark bool `json:"new_mark"`
 	// what the draft does with it, a SidecarTeamRulesMark* value, "" for nothing
@@ -198,6 +201,9 @@ func (self *SidecarTeamRoleEditViewController) show(state *sidecarTeamRoleEditSt
 	}
 	if entry.role != nil && entry.role.name == entry.fields.name {
 		state.role.Name = sidecarViewLine(entry.fields.name)
+	}
+	if entry.role != nil {
+		state.role.FollowsGroup = sidecarViewLine(entry.role.follows)
 	}
 	state.rightRows, state.rightHolders = state.rightsShown(entry)
 	state.rightsMoved = state.rightsAsked(entry) != nil

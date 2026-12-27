@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 type testApprovalsSource struct {
@@ -357,6 +358,47 @@ func TestSidecarApprovalsViewARequestNobodyWaitsForStaysOpen(t *testing.T) {
 		page.Decide(snapshot.Detail.Version, "approve")
 		connect.AssertEqual(t, page.settled().OutcomeId, SidecarApprovalsOutcomeEnded)
 		connect.AssertEqual(t, page.keys(), []string{"a"})
+	})
+}
+
+// The files of a message to support, the second one a picture that the app drew or didn't.
+func testApprovalFiles(drawn bool) *SidecarApprovalFiles {
+	files := sidecarApprovalFilesOf(&sidecar.SupportFileCards{Files: []*sidecar.SupportFileCard{
+		{Index: 0, Name: "notes.txt", Type: sidecar.ApprovalFileText, Bytes: 6, Sha256: "a", InText: true},
+		{Index: 1, Name: "screen.png", Type: sidecar.ApprovalFilePng, Bytes: 3, Sha256: "b"},
+	}})
+	files.Files.Get(1).Shown = drawn
+	return files
+}
+
+// Approve stays off until the person has seen every file of the message, and Deny doesn't wait. The item stays open as a
+// file is seen, and a tap on what was shown before decides nothing.
+func TestSidecarApprovalsViewWaitsForEachFileToBeSeen(t *testing.T) {
+	message := func(drawn bool) []*sidecarApprovalCard {
+		card := testApprovalCard("a", 1, 1, 0)
+		card.detail.Files = testApprovalFiles(drawn)
+		return []*sidecarApprovalCard{card}
+	}
+	testApprovalsShown(t, message(false), func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		waiting := page.settled().Detail
+		connect.AssertEqual(t, []bool{waiting.OffersApprove, waiting.CanApprove, waiting.CanDeny}, []bool{true, false, true})
+		page.Decide(waiting.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+
+		page.source.say(func() { page.source.cards = message(true) })
+		snapshot := page.settled()
+		if snapshot.Detail == nil || snapshot.ClosedId != SidecarApprovalsClosedNone {
+			t.Fatalf("the item closed: %+v", snapshot)
+		}
+		connect.AssertEqual(t, []bool{snapshot.Detail.CanApprove, snapshot.Detail.Files.Files.Get(1).Shown}, []bool{true, true})
+		page.Decide(waiting.Version, "approve")
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+		page.Decide(snapshot.Detail.Version, "approve")
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarApprovalsOutcomeDone)
+		connect.AssertEqual(t, page.source.decided, []string{"a approve"})
 	})
 }
 
