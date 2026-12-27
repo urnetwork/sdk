@@ -120,7 +120,7 @@ func TestSidecarHarnessRowIsASession(t *testing.T) {
 
 // Agents of other devices that name each other in a circle end the walk too.
 func TestSidecarSessionLeadsEnd(t *testing.T) {
-	leads := sidecarSessionLeadsOf([][2]string{{"a", "b"}, {"b", "a"}, {"c", "c"}, {"d", "c"}}, func(agent *[2]string) (string, string) {
+	leads := sidecar.HarnessSessionLeads([][2]string{{"a", "b"}, {"b", "a"}, {"c", "c"}, {"d", "c"}}, func(agent *[2]string) (string, string) {
 		return agent[0], agent[1]
 	})
 	if len(leads) != 4 || leads[2] != "c" || leads[3] != "c" {
