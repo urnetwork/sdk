@@ -57,6 +57,9 @@ type testMailbox struct {
 	// a cursor that goes nowhere, for the next pages
 	stuck bool
 
+	// the network's mail indexer on a cloud computer
+	indexerNotice testIndexerNotice
+
 	bookReads   int
 	unreadReads int
 	requests    []sidecarDeskMailRequest

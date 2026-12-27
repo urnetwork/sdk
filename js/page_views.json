@@ -492,6 +492,7 @@
       "closeNewInbox",
       "createAddress",
       "createInbox",
+      "dismissIndexerNotice",
       "editName",
       "editNewInbox",
       "loadMoreBurned",
