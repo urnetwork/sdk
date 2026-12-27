@@ -249,13 +249,16 @@ func (self *sidecarStorageMoveRunner) holdsMove(migrationId *Id) bool {
 // A record of this device's as the runner knows it.
 func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *sidecar.SidecarMigration) *SidecarMigration {
 	if record.Home != nil {
-		return self.homeOfCore(record)
+		migration := self.homeOfCore(record)
+		migration.setStays(sidecarMigrationStaysOf(self.local.StorageStays(record)), self.local.StorageStaysDeleteTime(record.Source))
+		return migration
 	}
 	moves := self.local.StorageMoves()
 	view := moves.View(record.MigrationId)
 	migration := sidecarStorageMigrationOfCore(record, true)
 	migration.PartId, migration.InApp = sidecarMigrationPartOf(string(record.Stage), view.LogStep(record.Stage)), true
 	migration.planId = moves.Plan()
+	migration.setStays(sidecarMigrationStaysOf(self.local.StorageStays(record)), nil)
 	migration.WaitsFor, migration.WaitsForName = string(view.WaitsFor), view.WaitsForName
 	migration.CanCancel = record.Cancels()
 	migration.closedName = view.ClosedName
@@ -325,7 +328,8 @@ func (self *sidecarStorageMoveRunner) look(ctx context.Context, directionId stri
 		offer.MigrationId = sidecarIdOfValue(look.MigrationId)
 		offer.Source, offer.SourceName = string(look.Source.Mode), look.Source.Name
 		offer.ByteCount, offer.EstimateMillis = look.ByteCount, look.Estimate.Milliseconds()
-		offer.RepoCount = int64(len(look.Repos))
+		offer.RepoCount, offer.joinsAdmins = int64(len(sidecar.StorageMovingRepos(look.Repos))), look.JoinsAdmins()
+		offer.setStays(sidecarMigrationStaysOf(look.Stays), nil)
 		offer.devices = sidecarMigrationDevicesOf(look.Devices())
 		offer.InApp = true
 	}
@@ -425,7 +429,7 @@ func sidecarStorageMigrationOfCore(record *sidecar.SidecarMigration, driver bool
 			migration.Readmit.Add(&SidecarDevice{SidecarId: sidecarIdOfValue(readmit.SidecarId), State: sidecarStorageDeviceLive})
 		}
 	}
-	for _, repo := range record.Repos {
+	for _, repo := range record.MovingRepos() {
 		if repo == nil {
 			continue
 		}

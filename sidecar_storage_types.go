@@ -140,6 +140,11 @@ type SidecarMigration struct {
 	devices []*sidecarMigrationDevice
 	// the devices that can hold the storage, where the person chooses one
 	places []*sidecarMigrationPlace
+	// whose folders it leaves where they are, when our servers delete those, and whether an
+	// offer that lists no repos makes this device an admin of some
+	stays                []*sidecarMigrationStay
+	staysDeletesAtMillis int64
+	joinsAdmins          bool
 	// the plan that it is offered for, and once it is under way the plan that the network
 	// has, a SidecarStorageMovePlan* value
 	planId string

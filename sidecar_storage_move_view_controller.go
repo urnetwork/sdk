@@ -73,8 +73,6 @@ const (
 	SidecarStorageMoveBlockedUpdate = "update"
 	// BlockedName isn't let into the network, not even paired
 	SidecarStorageMoveBlockedLetIn = "let_in"
-	// BlockedName has to allow this device a part of the storage first
-	SidecarStorageMoveBlockedRepoAdmin = "repo_admin"
 	// this device has no space for what the move keeps here meanwhile, NeedByteCount
 	SidecarStorageMoveBlockedRoom = "room"
 	// another move isn't finished
@@ -310,6 +308,13 @@ type SidecarStorageMove struct {
 	NoRoom        bool  `json:"no_room"`
 	// the start makes the device that moves an admin of repos that only the person's other devices administer, for good
 	JoinsAdmins bool `json:"joins_admins"`
+	// what stays where the storage comes from, as only its owner can move it: other members'
+	// names, the person's own devices that alone can move some of theirs, and those whose
+	// folders no device that is left can move; and when our servers delete it, 0 for no day
+	StaysNames           *StringList `json:"stays_names"`
+	StaysDeviceNames     *StringList `json:"stays_device_names"`
+	StaysLostNames       *StringList `json:"stays_lost_names"`
+	StaysDeletesAtMillis int64       `json:"stays_deletes_at_millis"`
 	// how long the rest should take, 0 when not known
 	RemainingMillis int64 `json:"remaining_millis"`
 
@@ -918,6 +923,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	if sidecarMoveIsOwn(move.DirectionId) {
 		now.setOwn()
 	}
+	now.setStays()
 	now.setClash(repos, int64(len(clashes)))
 	now.setPlan()
 	return now
@@ -1098,6 +1104,8 @@ func (self *sidecarMoveReading) setPlan() {
 			}
 		}
 		count(self.move.HeardAtMillis)
+		self.addStays(add)
+		count(self.move.StaysDeletesAtMillis)
 		add(self.move.DirectionId)
 		add(self.move.BlockedId)
 		add(self.move.DoneByName)

@@ -354,9 +354,11 @@ type sidecarMigrationPlace struct {
 	Browser  bool   `json:"browser,omitempty"`
 	Enclave  bool   `json:"enclave,omitempty"`
 	// the move makes it an admin of what only the person's other devices administer
-	JoinsAdmins bool   `json:"joins_admins,omitempty"`
-	Blocked     string `json:"blocked,omitempty"`
-	HeardAtMs   int64  `json:"heard_at_ms,omitempty"`
+	JoinsAdmins bool `json:"joins_admins,omitempty"`
+	// whose folders stay where they are then
+	Stays     []*sidecarMigrationStay `json:"stays,omitempty"`
+	Blocked   string                  `json:"blocked,omitempty"`
+	HeardAtMs int64                   `json:"heard_at_ms,omitempty"`
 }
 
 func (self *sidecarMigrationPlace) place() *SidecarStorageMovePlace {
@@ -385,6 +387,7 @@ func (self *SidecarMigration) withPlace(key string) *SidecarMigration {
 		}
 		chosen := *self
 		chosen.Destination, chosen.DestinationId, chosen.DestinationName = SidecarStorageStoreNetwork, place.ClientId, place.Name
+		chosen.stays = place.Stays
 		if chosen.Blocked == "" {
 			chosen.Blocked, chosen.BlockedName = place.Blocked, ""
 			if place.Blocked != "" {
