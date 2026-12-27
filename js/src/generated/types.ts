@@ -1328,6 +1328,8 @@ export interface SnHeadResult {
   not_measurable_reason: string;
   claim_prompt: boolean;
   bound: boolean;
+  bound_from_epoch?: number;
+  bound_from_time?: string | null;
   hotkey?: string;
   uid?: number;
   rank?: number;

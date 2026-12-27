@@ -298,6 +298,15 @@ type SnTopRow struct {
 	// prompt the network to claim: measurable, position 200 or better, and no
 	// active claimed fleet. Apps use this flag rather than computing it.
 	ClaimPrompt bool `json:"claim_prompt"`
+	// on the caller's own row, the first epoch of a claimed spot that hasn't
+	// started, and about when that epoch starts; 0 and nil without one, and nil
+	// too while the server doesn't know the time
+	BoundFromEpoch int64 `json:"bound_from_epoch,omitempty"`
+	BoundFromTime  *Time `json:"bound_from_time,omitempty"`
+	// with BoundFromEpoch, one of the SnTopStartsText* values: the text that says
+	// when the spot starts. The sdk decides it as it decodes the row; the server
+	// does not send it.
+	StartsText string `json:"starts_text,omitempty"`
 	// close to the Top 200 line (SnTopCloseToLine): the claim prompt says so.
 	// The sdk decides it from Label and Margin as it decodes the row; the
 	// server does not send it.
@@ -320,6 +329,14 @@ func (self *SnTopRow) UnmarshalJSON(b []byte) error {
 		self.Fleets = NewSnTopFleetList()
 	}
 	self.CloseToLine = SnTopCloseToLine(self.Label, self.Margin)
+	switch {
+	case self.BoundFromEpoch <= 0:
+		self.StartsText = ""
+	case self.BoundFromTime == nil:
+		self.StartsText = SnTopStartsTextUndated
+	default:
+		self.StartsText = SnTopStartsTextDated
+	}
 	return nil
 }
 
@@ -452,10 +469,23 @@ func snTopUrl(apiUrl string, args *SnTopArgs) string {
 	return requestUrl
 }
 
+// The text that says when a claimed spot starts (SnTopRow.StartsText): the id of
+// the string an app shows.
+const (
+	// {epoch} is SnTopRow.BoundFromEpoch. {date} is SnTopRow.BoundFromTime as a
+	// local date with its year and without a time: it is an estimate, and a
+	// binding signed for a wrong epoch can start centuries from now
+	SnTopStartsTextDated = "top200_starts_epoch"
+	// {epoch} alone, while the server doesn't know the time
+	SnTopStartsTextUndated = "top200_starts_epoch_undated"
+)
+
 // The kind of the Earnings Top 200 tile (SnTopTile.Kind).
 const (
-	// no tile: no ranked standing, or neither prompted to claim nor claimed
+	// no tile: no claimed spot, and no ranked standing or no prompt to claim
 	SnTopTileKindNone = "none"
+	// the network claimed a spot that hasn't started: SnTopRow.StartsText
+	SnTopTileKindStarts = "starts"
 	// the server prompts the network to claim (SnTopRow.ClaimPrompt)
 	SnTopTileKindClaim = "claim"
 	// the network holds a claimed fleet, at any position
@@ -464,7 +494,8 @@ const (
 
 // What the Earnings Top 200 tile offers (SnTopTile.Action).
 const (
-	// nothing: no tile, or a claimed tile while fleet binding is closed
+	// nothing: no tile, or a claimed or starting tile while fleet binding is
+	// closed
 	SnTopTileActionNone = "none"
 	// binding open, a claim tile: the claim flow, Claim your spot and Sign
 	// fleet binding, with the warning every claim prompt carries
@@ -472,8 +503,9 @@ const (
 	// binding closed, a claim tile: the note that claiming opens soon, and
 	// nothing that invites registering early (server LEADERTOP.md Q16)
 	SnTopTileActionClaimingSoon = "claiming_soon"
-	// binding open, a claimed tile: Sign fleet binding, which renews the
-	// binding each epoch window and lets new devices join
+	// binding open, a claimed or starting tile: Sign fleet binding, which renews
+	// the binding each epoch window and lets new devices join, and the network's
+	// own claim beside it, which has more devices to bind until the spot starts
 	SnTopTileActionSign = "sign"
 )
 
@@ -496,15 +528,26 @@ type SnTopTile struct {
 	DemotionWarning bool `json:"demotion_warning"`
 }
 
-// The tile for the caller's standing `me` on `snapshot`: none without a ranked
-// row (position 0 is no rank) or with a board that has no snapshot yet. A row
-// the server prompts to claim is a claim tile, whatever fleets it lists: the
-// prompt means no active claimed fleet, so fleets listed beside it are not
-// active any more (apple LEADERTOP.md §12). Else a row with fleets is a claimed
-// tile, at any position, which warns while the spot is at risk. Android and
-// Apple warned only close to the line, Windows and Linux below it too.
+// The tile for the caller's standing `me` on `snapshot`. A claimed spot that
+// hasn't started is a starting tile, ranked or not and before the board's first
+// snapshot too: the claim cost its registration, and nothing else in the app
+// says it is on record. Its rank counts only from the start, so it warns of no
+// line. Else none without a ranked row (position 0 is no rank) or with a board
+// that has no snapshot yet. A row the server prompts to claim is a claim tile,
+// whatever fleets it lists: the prompt means no active claimed fleet, so fleets
+// listed beside it are not active any more (apple LEADERTOP.md §12). Else a row
+// with fleets is a claimed tile, at any position, which warns while the spot is
+// at risk. Android and Apple warned only close to the line, Windows and Linux
+// below it too.
 func snTopTileFor(me *SnTopMe, snapshot *SnTopSnapshot) *SnTopTile {
 	tile := &SnTopTile{Kind: SnTopTileKindNone, Action: SnTopTileActionNone}
+	if me != nil && me.Row != nil && me.Row.StartsText != "" {
+		tile.Kind = SnTopTileKindStarts
+		if snapshot != nil && snapshot.BindingOpen {
+			tile.Action = SnTopTileActionSign
+		}
+		return tile
+	}
 	if me == nil || me.Row == nil || me.Row.Position < 1 || snapshot == nil || snapshot.Id == "" {
 		return tile
 	}

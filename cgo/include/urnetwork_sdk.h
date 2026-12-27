@@ -1258,6 +1258,8 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_TOP_NOT_MEASURABLE_REASON_NOT_IN_COHORT "not_in_cohort"
 #define URNET_SN_TOP_NOT_MEASURABLE_REASON_NOT_PROVIDING "not_providing"
 #define URNET_SN_TOP_NOT_MEASURABLE_REASON_SHARED_EGRESS "shared_egress"
+#define URNET_SN_TOP_STARTS_TEXT_DATED "top200_starts_epoch"
+#define URNET_SN_TOP_STARTS_TEXT_UNDATED "top200_starts_epoch_undated"
 #define URNET_SN_TOP_TILE_ACTION_CLAIM "claim"
 #define URNET_SN_TOP_TILE_ACTION_CLAIMING_SOON "claiming_soon"
 #define URNET_SN_TOP_TILE_ACTION_NONE "none"
@@ -1265,6 +1267,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_SN_TOP_TILE_KIND_CLAIM "claim"
 #define URNET_SN_TOP_TILE_KIND_CLAIMED "claimed"
 #define URNET_SN_TOP_TILE_KIND_NONE "none"
+#define URNET_SN_TOP_TILE_KIND_STARTS "starts"
 #define URNET_SN_TX_TYPE_EIP1559 "eip1559"
 #define URNET_SN_TX_TYPE_LEGACY "legacy"
 #define URNET_SN_WALLET_CONSENT_SCOPE_HOTKEY "hotkey"
@@ -9170,6 +9173,8 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   not_measurable_reason: string
  *   claim_prompt: boolean
  *   bound: boolean
+ *   bound_from_epoch?: number
+ *   bound_from_time?: string (rfc3339) | null
  *   hotkey?: string
  *   uid?: number
  *   rank?: number
@@ -9416,6 +9421,9 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   measurable: boolean
  *   verify_eligible: boolean
  *   claim_prompt: boolean
+ *   bound_from_epoch?: number
+ *   bound_from_time?: string (rfc3339) | null
+ *   starts_text?: string
  *   close_to_line: boolean
  *   is_me: boolean
  *   fleets: SnTopFleetList | null
