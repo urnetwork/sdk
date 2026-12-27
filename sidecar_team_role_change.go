@@ -94,7 +94,10 @@ type SidecarTeamRoleChange struct {
 	EndsMillis  int64  `json:"ends_millis"`
 	// SidecarTeamAddressUnconfirmed where the role is not given for that
 	AddressId string `json:"address_id"`
-	ErrorId   string `json:"error_id"`
+	// the button that signs works: only once the page says what the change does, and never
+	// for a role that gives more to somebody whose address isn't confirmed
+	CanConfirm bool   `json:"can_confirm"`
+	ErrorId    string `json:"error_id"`
 	// for the log, never for the page
 	ErrorMessage string `json:"error_message"`
 	// of SidecarTeamErrorPresence: a SidecarPresenceKey* value, "" where it is not
@@ -317,5 +320,6 @@ func (self *sidecarTeamRoleChange) snapshot() *SidecarTeamRoleChange {
 	if snapshot.ErrorId == SidecarTeamErrorAddressUnconfirmed {
 		snapshot.AddressId = SidecarTeamAddressUnconfirmed
 	}
+	snapshot.CanConfirm = self.step == SidecarTeamStepConfirm
 	return snapshot
 }
