@@ -196,6 +196,9 @@ type SidecarCloudResource struct {
 	Code string `json:"code,omitempty"`
 	// failed: what went wrong, for a person. Never a credential, a token or an invite.
 	Message string `json:"message,omitempty"`
+
+	// creating: Step waits for the person's answer to a request, as an enclave's first one does. Admit says it itself.
+	asks bool
 }
 
 // Answers Resource once.

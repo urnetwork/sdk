@@ -601,6 +601,13 @@ func TestSidecarCloudSetupMakes(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Makes.Get(2).StateId, SidecarCloudMakeFailed)
 		page.TryAgain()
 		page.settled()
+		// an enclave asks before its invite, and AWS's console comes after the yes
+		page.source.steps <- &SidecarCloudMachine{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexerEnclave, StateId: SidecarCloudMachineCreating, StepId: SidecarCloudMakeInvite, asks: true}
+		snapshot = page.settled()
+		connect.AssertEqual(t, snapshot.WaitsForApproval, true)
+		connect.AssertEqual(t, snapshot.WaitsForConsole, false)
+		page.source.steps <- &SidecarCloudMachine{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexerEnclave, StateId: SidecarCloudMachineCreating, StepId: SidecarCloudMakeCreate}
+		connect.AssertEqual(t, page.settled().WaitsForApproval, false)
 		page.source.steps <- &SidecarCloudMachine{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, StateId: SidecarCloudMachineCreating, StepId: SidecarCloudMakeAdmit}
 		connect.AssertEqual(t, page.settled().WaitsForApproval, true)
 		page.source.steps <- &SidecarCloudMachine{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, StateId: SidecarCloudMachineRunning}

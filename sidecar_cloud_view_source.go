@@ -447,7 +447,7 @@ func sidecarCloudMachineOf(resource *SidecarCloudResource) *SidecarCloudMachine 
 	machine := &SidecarCloudMachine{
 		Parts: NewSidecarCloudPartList(), CloudId: resource.Cloud, AccountName: resource.Account, RegionId: resource.Region, KindId: resource.Kind, SizeId: resource.Size,
 		DiskByteCount: resource.DiskByteCount, StateId: resource.State, StepId: resource.Step, ReasonText: sidecarShownText(resource.Reason),
-		HoldsStore: resource.HoldsStore, MonthlyMicros: resource.MonthlyMicros, ErrorId: resource.Code,
+		HoldsStore: resource.HoldsStore, MonthlyMicros: resource.MonthlyMicros, ErrorId: resource.Code, asks: resource.asks,
 	}
 	if resource.ResourceId != nil {
 		machine.Key = resource.ResourceId.String()
