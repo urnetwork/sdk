@@ -118,18 +118,16 @@ func TestMailInboxLocalBackendAnswersTheCore(t *testing.T) {
 }
 
 // The inbox's Search asks its backend what the person asked and answers each message with how it matched, a search that
-// found nothing naming no message, and a refusal its code; a daemon's app sends the same words to mail.search,
+// found nothing naming no message, and a refusal its code; a daemon's app sends the same words to mail.find,
 // unconfirmed.
 func TestMailInboxSearch(t *testing.T) {
 	type found struct {
-		Ok       bool
-		Code     string
-		Complete bool
-		Kept     bool
-		Messages []struct {
-			Id    string
-			Match string
-		}
+		Ok      bool
+		Code    string
+		Limited bool
+		Kept    bool
+		LeftOut *sidecar.SearchLeftOut `json:"left_out"`
+		Hits    []*sidecar.MailFindHit
 	}
 	search := func(inbox *SidecarMailInbox, request string) *found {
 		t.Helper()
@@ -141,19 +139,22 @@ func TestMailInboxSearch(t *testing.T) {
 		return answer
 	}
 	message := testMailInboxMessage(1)
-	page := &sidecar.MailSearchPage{Messages: []*sidecar.MailSearchMessage{{MailInboxMessage: *message, Match: sidecar.MailSearchMatchNear}}, Kept: true}
+	result := &sidecar.MailFindResult{
+		Hits: []*sidecar.MailFindHit{{Id: message.Id, Subject: message.Subject, State: sidecar.SearchNear}}, Limited: true, LeftOut: &sidecar.SearchLeftOut{Text: true}, Kept: true,
+	}
 	backend := newTestMailReadBackend()
-	backend.found = page
+	backend.found = result
 	inbox := newTestSidecarMail(t, backend).Inbox()
 	answer := search(inbox, `{"text":"plnas","trash":true,"older":true,"limit":9}`)
-	if !answer.Ok || !answer.Kept || answer.Complete || len(answer.Messages) != 1 || answer.Messages[0].Id != message.Id || answer.Messages[0].Match != "near" {
+	if !answer.Ok || !answer.Kept || !answer.Limited || answer.LeftOut == nil || !answer.LeftOut.Text ||
+		len(answer.Hits) != 1 || answer.Hits[0].Id != message.Id || answer.Hits[0].State != sidecar.SearchNear {
 		t.Fatalf("the search answered %+v", answer)
 	}
-	if asked := *backend.searches[0]; asked != (sidecarMailSearchRequest{Text: "plnas", Trash: true, Older: true, Limit: 9}) {
+	if asked := *backend.searches[0]; asked.Text != "plnas" || !asked.Trash || asked.Spam || !asked.Older || asked.Limit != 9 || len(asked.RepoIds) != 0 {
 		t.Errorf("the backend was asked %+v", asked)
 	}
-	backend.found = &sidecar.MailSearchPage{Complete: true}
-	if text, err := inbox.Search(`{"text":"nothing"}`); err != nil || !strings.Contains(text, `"messages":[]`) {
+	backend.found = &sidecar.MailFindResult{}
+	if text, err := inbox.Search(`{"text":"nothing"}`); err != nil || !strings.Contains(text, `"hits":[]`) {
 		t.Errorf("a search that found nothing: %s, %v", text, err)
 	}
 	backend.readErr = sidecar.ErrMailClientInvalid
@@ -167,16 +168,16 @@ func TestMailInboxSearch(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
-		return page, nil, request.Method == sidecarControlMethodMailSearch
+		return map[string]any{"hits": result.Hits, "limited": true, "left_out": result.LeftOut}, nil, request.Method == sidecarControlMethodMailFind
 	}
 	daemon.start()
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
-	if answer := search(remote.GetMail().Inbox(), `{"text":"plans","limit":20}`); !answer.Ok || len(answer.Messages) != 1 || answer.Messages[0].Id != message.Id {
+	if answer := search(remote.GetMail().Inbox(), `{"text":"plans","limit":20}`); !answer.Ok || len(answer.Hits) != 1 || answer.Hits[0].Id != message.Id || answer.LeftOut == nil {
 		t.Fatalf("the daemon's search answered %+v", answer)
 	}
 	asked := 0
 	for _, request := range daemon.seen() {
-		if request.Method != sidecarControlMethodMailSearch {
+		if request.Method != sidecarControlMethodMailFind {
 			continue
 		}
 		asked += 1
