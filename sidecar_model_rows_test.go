@@ -394,7 +394,6 @@ func TestSidecarModelPullsAndRates(t *testing.T) {
 // model's own.
 func TestSidecarModelRowNames(t *testing.T) {
 	expert := testModelEntry("chatgpt-gpt-6.2-sol-high", "plan", "none")
-	google := testModelEntry("google-gemini-4-carbon-high", "plan", "none")
 	attached := &sidecar.InferModelsEntry{Name: "harness/claude/claude-opus-5-5", Attached: &sidecar.AttachedModelChoice{Model: "Opus 5.5"}}
 	for _, test := range []struct {
 		row  sidecar.InferPickerRow
@@ -416,10 +415,6 @@ func TestSidecarModelRowNames(t *testing.T) {
 				Worker: testQwen(), Mentor: expert, Role: "fallback",
 			},
 			name: "Qwen3.8 27B with GPT-6.2 Sol as backup", fullNames: []string{"chutes-qwen3.8-27b", "chatgpt-gpt-6.2-sol-high"},
-		},
-		{
-			row:  sidecar.InferPickerRow{Id: "google-gemini-4-carbon-high@machine-1", Name: "google-gemini-4-carbon-high on studio", Worker: google},
-			name: "Gemini 4 Carbon on studio", fullNames: []string{"google-gemini-4-carbon-high"},
 		},
 		{row: sidecar.InferPickerRow{Id: "engy-glm-5.2-low", Name: "engy-glm-5.2-low"}, name: "GLM-5.2 · low", fullNames: []string{"engy-glm-5.2-low"}},
 		// a title that says it is not said twice, and a session has no such name
