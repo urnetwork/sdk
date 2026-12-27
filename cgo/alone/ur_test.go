@@ -129,7 +129,7 @@ func (self *App) UrAnswering(answers []typed, args ...string) string {
 // The question at the end of what a command shows, "" for none. After an answer, shown begins behind the words that it was given to,
 // and the rest of their line is still that question's.
 func unanswered(shown []byte, answered bool) string {
-	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): "} {
+	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): ", "answer later: ", "[once/run/save] "} {
 		if !bytes.HasSuffix(shown, []byte(prompt)) {
 			continue
 		}
@@ -191,7 +191,8 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				break
 			}
 			from += at + len(answers[0].prompt)
-			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") {
+			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") ||
+				strings.HasSuffix(answers[0].prompt, "answer later: ") {
 				typeHidden(screen, answers[0].answer)
 			} else {
 				io.WriteString(screen, answers[0].answer+"\n")
