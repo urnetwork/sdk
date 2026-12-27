@@ -3710,6 +3710,9 @@
           }
         ]
       },
+      "compareRegions": {
+        "params": []
+      },
       "create": {
         "params": [
           {
@@ -4038,6 +4041,18 @@
   "connections": {
     "params": [],
     "actions": {
+      "addFeature": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "feature_id",
+            "kind": "text"
+          }
+        ]
+      },
       "askDisconnect": {
         "params": [
           {
@@ -4045,6 +4060,31 @@
             "kind": "text"
           }
         ]
+      },
+      "cancelSignIn": {
+        "params": []
+      },
+      "chooseService": {
+        "params": [
+          {
+            "name": "service_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "closeService": {
+        "params": []
+      },
+      "connect": {
+        "params": [
+          {
+            "name": "service_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "continueSignIn": {
+        "params": []
       },
       "disconnect": {
         "params": [
@@ -4078,8 +4118,44 @@
       "loadOlder": {
         "params": []
       },
+      "reconnect": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "refresh": {
         "params": []
+      },
+      "replace": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "setFeatureOn": {
+        "params": [
+          {
+            "name": "feature_id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "useHere": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [
@@ -4121,6 +4197,7 @@
       "rows.direct",
       "rows.connected_at_millis",
       "rows.refreshed_at_millis",
+      "rows.sign_in_elsewhere",
       "can_connect",
       "services_read",
       "services_read.state",
@@ -4153,6 +4230,7 @@
       "act_id",
       "act_key",
       "sign_in_page_id",
+      "sign_in_address",
       "disclosure_id",
       "ending",
       "ending.version",

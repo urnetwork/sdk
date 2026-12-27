@@ -1319,6 +1319,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"chooseProject", pageControllerParams{{"project_id", pageControllerArgText}}},
 			{"chooseRegion", pageControllerParams{{"region_id", pageControllerArgText}}},
 			{"chooseSize", pageControllerParams{{"size_id", pageControllerArgText}}},
+			{"compareRegions", nil},
 			{"create", pageControllerParams{{"price_version", pageControllerArgInteger}}},
 			{"deleteMade", nil},
 			{"dismissNotice", nil},
@@ -1365,6 +1366,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.ChooseRegion(args.text("region_id"))
 					case "chooseSize":
 						controller.ChooseSize(args.text("size_id"))
+					case "compareRegions":
+						controller.CompareRegions()
 					case "create":
 						controller.Create(args.integer("price_version"))
 					case "deleteMade":
@@ -1517,14 +1520,24 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "connections",
 		params: nil,
 		actions: pageControllerActions{
+			{"addFeature", pageControllerParams{{"key", pageControllerArgText}, {"feature_id", pageControllerArgText}}},
 			{"askDisconnect", pageControllerParams{{"key", pageControllerArgText}}},
+			{"cancelSignIn", nil},
+			{"chooseService", pageControllerParams{{"service_id", pageControllerArgText}}},
+			{"closeService", nil},
+			{"connect", pageControllerParams{{"service_id", pageControllerArgText}}},
+			{"continueSignIn", nil},
 			{"disconnect", pageControllerParams{{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}}},
 			{"dismissNotice", nil},
 			{"dismissReplace", pageControllerParams{{"key", pageControllerArgText}}},
 			{"keepConnection", nil},
 			{"loadNewer", nil},
 			{"loadOlder", nil},
+			{"reconnect", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
+			{"replace", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setFeatureOn", pageControllerParams{{"feature_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"useHere", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenConnectionsViewController(nil)
@@ -1543,8 +1556,20 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addFeature":
+						controller.AddFeature(args.text("key"), args.text("feature_id"))
 					case "askDisconnect":
 						controller.AskDisconnect(args.text("key"))
+					case "cancelSignIn":
+						controller.CancelSignIn()
+					case "chooseService":
+						controller.ChooseService(args.text("service_id"))
+					case "closeService":
+						controller.CloseService()
+					case "connect":
+						controller.Connect(args.text("service_id"))
+					case "continueSignIn":
+						controller.ContinueSignIn()
 					case "disconnect":
 						controller.Disconnect(args.integer("ending_version"), args.bool("anyway"))
 					case "dismissNotice":
@@ -1557,8 +1582,16 @@ var pageControllerTable = []pageControllerOpener{
 						controller.LoadNewer()
 					case "loadOlder":
 						controller.LoadOlder()
+					case "reconnect":
+						controller.Reconnect(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "replace":
+						controller.Replace(args.text("key"))
+					case "setFeatureOn":
+						controller.SetFeatureOn(args.text("feature_id"), args.bool("on"))
+					case "useHere":
+						controller.UseHere(args.text("key"))
 					}
 					return nil, nil
 				},

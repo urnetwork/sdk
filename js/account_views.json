@@ -44,6 +44,11 @@
       "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
     ]
   },
+  "applications": {
+    "unversioned": [
+      "closeApplication", "closeEnd", "confirmEnd", "loadEarlier", "loadMore", "openApplication", "openEnd", "refresh", "setAtStart", "setQuery"
+    ]
+  },
   "storageMove": {
     "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
     "left_out": {
