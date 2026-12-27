@@ -366,7 +366,7 @@ func sidecarTeamAnswerError(refusal *sidecarTeamRefusal) error {
 	if code == "" {
 		code = SidecarTeamErrorFailed
 	}
-	return &sidecarTeamError{code: code, message: refusal.Message, retryAfterMillis: refusal.RetryAfterMs}
+	return &sidecarTeamError{code: code, message: refusal.Message, retryAfterMillis: refusal.RetryAfterMs, presenceId: refusal.PresenceId}
 }
 
 // Decodes an action's answer into result, whose refusal it returns.

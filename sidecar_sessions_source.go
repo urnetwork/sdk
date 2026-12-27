@@ -98,11 +98,17 @@ func sidecarSessionRunsOf(sizes *sidecar.SessionSizes, err error) ([]sidecarSess
 	}
 	runs := make([]sidecarSessionRun, 0, len(sizes.Runs))
 	for _, size := range sizes.Runs {
-		if run, ok := sidecarSessionRunOf(size); ok {
+		if run, ok := sidecarSessionRunOf(size); ok && !sidecarSessionRunGone(size) {
 			runs = append(runs, run)
 		}
 	}
 	return runs, nil
+}
+
+// Whether nothing is left of a run's messages: what stands is that there were some. It has no name to show, and nothing
+// to open or to go on with.
+func sidecarSessionRunGone(size *sidecar.SessionRunSize) bool {
+	return 0 < size.ErasedCount && size.NodeCount+size.BlobCount <= size.ErasedCount
 }
 
 // One run; false for one with no id. Who holds it is known only as the record's one verified claim says: anything else

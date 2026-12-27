@@ -1575,6 +1575,18 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 	}
 	connect.AssertEqual(t, posts(), []string{"/network/auth-keys " + create, `/network/auth-key-revoke {"auth_key_id":"` + teamTestAuthKeyId + `"}`})
 
+	// the person didn't unlock this device for it: the same, and the answer says why by its id
+	for _, refused := range []*sidecarTeamError{
+		{code: sidecarTeamViewNotUnlocked}, {code: SidecarUnlockNoDisplay}, {code: SidecarTeamErrorPresence, presenceId: SidecarPresenceKeyNoPasscode},
+	} {
+		core.preApproveErr = refused
+		answer := teamTestAnswerOf(t)(team.CreateAuthKey(create))
+		if presenceId, _ := answer["presence_id"].(string); answer["ok"] != false || answer["code"] != refused.code || presenceId != refused.presenceId || answer["auth_key"] != nil {
+			t.Errorf("%s answered %v", refused.code, answer)
+		}
+		connect.AssertEqual(t, len(posts()), 2)
+	}
+
 	// nothing is made where this device could not sign
 	for _, refused := range []struct {
 		err  error
@@ -1591,7 +1603,7 @@ func TestSidecarTeamPreApprovedKeyCarriesItsBundle(t *testing.T) {
 		}
 	}
 	connect.AssertEqual(t, len(posts()), 0)
-	connect.AssertEqual(t, len(core.preApproved), 2)
+	connect.AssertEqual(t, len(core.preApproved), 5)
 }
 
 // The state names the Delegations that still admit a device, each on the key of its tags and expiry where no other has

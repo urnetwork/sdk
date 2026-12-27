@@ -31,6 +31,9 @@ type sidecarPrivacyPageSnapshot struct {
 	// what is flagged in the Team's record, to others and to this person
 	TeamNoticeCount int `json:"team_notice_count"`
 	TeamFlagCount   int `json:"team_flag_count"`
+	// those flagged to this person, and how many follow them
+	TeamFlags         []*sidecarPrivacyPageTeamFlag `json:"team_flags"`
+	TeamFlagMoreCount int                           `json:"team_flag_more_count"`
 	// after a redaction, what it can't reach
 	Unreached   string                      `json:"unreached"`
 	Caveats     []*sidecarPrivacyPageCaveat `json:"caveats"`
@@ -85,6 +88,14 @@ type sidecarPrivacyPageRow struct {
 	Caveats       []*sidecarPrivacyPageCaveat `json:"caveats"`
 }
 
+// See SidecarPrivacyTeamFlag.
+type sidecarPrivacyPageTeamFlag struct {
+	EntryId  string   `json:"entry_id"`
+	LogId    string   `json:"log_id"`
+	Fields   []string `json:"fields"`
+	CanErase bool     `json:"can_erase"`
+}
+
 // See SidecarPrivacyCaveat, whose fields these are.
 type sidecarPrivacyPageCaveat struct {
 	Kind     string `json:"kind"`
@@ -117,12 +128,29 @@ func newSidecarPrivacyPageSnapshot(snapshot *SidecarPrivacySnapshot) *sidecarPri
 		Saved:               sidecarPrivacyPageRows(snapshot.Saved),
 		TeamNoticeCount:     snapshot.TeamNoticeCount,
 		TeamFlagCount:       snapshot.TeamFlagCount,
+		TeamFlags:           sidecarPrivacyPageTeamFlags(snapshot.TeamFlags),
+		TeamFlagMoreCount:   snapshot.TeamFlagMoreCount,
 		Unreached:           snapshot.Unreached,
 		Caveats:             sidecarPrivacyPageCaveats(snapshot.Caveats),
 		ExportCount:         snapshot.ExportCount,
 		NeverLeft:           snapshot.NeverLeft,
 		Preview:             newSidecarPrivacyPagePreview(snapshot.Preview),
 	}
+}
+
+func sidecarPrivacyPageTeamFlags(flags *SidecarPrivacyTeamFlagList) []*sidecarPrivacyPageTeamFlag {
+	rows := []*sidecarPrivacyPageTeamFlag{}
+	if flags == nil {
+		return rows
+	}
+	for _, flag := range flags.getAll() {
+		row := &sidecarPrivacyPageTeamFlag{EntryId: flag.EntryId, LogId: flag.LogId, Fields: []string{}, CanErase: flag.CanErase}
+		if flag.Fields != nil {
+			row.Fields = append(row.Fields, flag.Fields.getAll()...)
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 func newSidecarPrivacyPagePreview(preview *SidecarPrivacyPreview) *sidecarPrivacyPagePreview {
