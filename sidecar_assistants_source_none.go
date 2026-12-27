@@ -28,3 +28,7 @@ func (self sidecarAssistantsNoneSource) turn(ctx context.Context, actId string) 
 func (self sidecarAssistantsNoneSource) remove(ctx context.Context, key string) (string, error) {
 	return SidecarStandingOutcomeDevice, nil
 }
+
+func (self sidecarAssistantsNoneSource) turnCloud(ctx context.Context, key string, actId string) (string, error) {
+	return SidecarAssistantsNoticeRefused, nil
+}

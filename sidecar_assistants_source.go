@@ -17,19 +17,33 @@ type sidecarAssistantsCoreSource struct {
 	owner    *Sidecar
 	standing *sidecarStandingApprovalsCoreSource
 	settings *sidecarStandingSourceSettings
+	clouds   *sidecarAssistantsClouds
 }
 
 // The assistants outside URnetwork of the member signed in to api, and this computer's switch for them. It ends with Close,
 // or with the Sidecar.
 func (self *Sidecar) OpenAssistantsViewController(api *Api) *SidecarAssistantsViewController {
 	settings := defaultSidecarStandingSourceSettings()
-	source := &sidecarAssistantsCoreSource{owner: self, standing: newSidecarStandingApprovalsCoreSource(self, settings), settings: settings}
-	return newSidecarAssistantsViewController(self.ctx, source, newSidecarViewMember(self, api), defaultSidecarViewSettings())
+	member := newSidecarViewMember(self, api)
+	source := &sidecarAssistantsCoreSource{owner: self, standing: newSidecarStandingApprovalsCoreSource(self, settings), settings: settings,
+		clouds: newSidecarAssistantsClouds(func() (*sidecarHarnessCaller, error) { return self.harnessCaller(member) })}
+	return newSidecarAssistantsViewController(self.ctx, source, member, defaultSidecarViewSettings())
 }
 
 // See sidecarAssistantsSource. What changes the lasting approvals changes these, and a computer's switch is an event too.
 func (self *sidecarAssistantsCoreSource) follow(changed func()) Sub {
-	return self.standing.follow(changed)
+	standing, clouds := self.standing.follow(changed), self.clouds.follow()
+	return newSub(func() {
+		standing.Close()
+		clouds.Close()
+	})
+}
+
+// See sidecarAssistantsSource.
+func (self *sidecarAssistantsCoreSource) turnCloud(ctx context.Context, key string, actId string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, self.settings.TakeBackTimeout)
+	defer cancel()
+	return self.clouds.turn(ctx, key, actId)
 }
 
 // One call to either backend: act in this process, or the daemon's method.
@@ -59,6 +73,7 @@ func (self *sidecarAssistantsCoreSource) call(ctx context.Context, method string
 func (self *sidecarAssistantsCoreSource) read(ctx context.Context) (*sidecarAssistantsReading, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.ReadTimeout)
 	defer cancel()
+	clouds := self.clouds.start(ctx)
 	reply, err := self.call(ctx, sidecar.DaemonMethodAssistantsStatus, false, nil)
 	if err != nil {
 		return nil, self.standing.readError(err)
@@ -79,6 +94,7 @@ func (self *sidecarAssistantsCoreSource) read(ctx context.Context) (*sidecarAssi
 			DeviceName: sidecarViewLine(computer.Name), Address: sidecarViewLine(computer.Address), OnAtMillis: computer.OnMs})
 	}
 	standing, err := self.standing.read(ctx)
+	reading.clouds, reading.cloudsUnread = clouds()
 	if err != nil {
 		// this computer's own part stands without it
 		reading.assistantsUnread = true
@@ -99,7 +115,10 @@ func sidecarAssistantsHereOf(status *sidecar.AssistantServerStatus) *SidecarAssi
 	here := &SidecarAssistantsHere{RefusalId: string(status.Refusal), Address: sidecarViewLine(status.Address), WaitingCount: int64(status.Waiting)}
 	switch {
 	case status.Refusal != sidecar.AssistantServes:
-		here.StateId = SidecarAssistantsCantServe
+		// a cloud computer without internet access may still be on, and can be turned off
+		here.StateId, here.CanTurnOff = SidecarAssistantsCantServe, status.On
+	case status.Asked:
+		here.StateId, here.CanTurnOff = SidecarAssistantsAsked, true
 	case status.Unread:
 		here.StateId, here.CanTurnOn = SidecarAssistantsUnread, true
 	case !status.On:
@@ -118,23 +137,40 @@ func sidecarAssistantsHereOf(status *sidecar.AssistantServerStatus) *SidecarAssi
 func (self *sidecarAssistantsCoreSource) turn(ctx context.Context, actId string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.TakeBackTimeout)
 	defer cancel()
-	method, act := sidecar.DaemonMethodAssistantsConnect, (*sidecar.Assistants).Connect
+	act := (*sidecar.Assistants).Connect
 	switch actId {
 	case SidecarAssistantsActTurnOn:
-		method, act = sidecar.DaemonMethodAssistantsTurnOn, (*sidecar.Assistants).TurnOn
+		act = (*sidecar.Assistants).TurnOn
 	case SidecarAssistantsActTurnOff:
-		method, act = sidecar.DaemonMethodAssistantsTurnOff, (*sidecar.Assistants).TurnOff
+		act = (*sidecar.Assistants).TurnOff
 	}
-	reply, err := self.call(ctx, method, true, func(assistants *sidecar.Assistants) (string, error) { return act(assistants, ctx) })
-	switch {
-	case err != nil:
+	reply, err := self.call(ctx, sidecarAssistantsMethod(actId), true, func(assistants *sidecar.Assistants) (string, error) { return act(assistants, ctx) })
+	if err != nil {
 		return "", err
-	case reply.Refused == "":
-		return "", nil
-	case reply.Refused == sidecar.AssistantsRefusedNotKept:
-		return SidecarAssistantsNoticeNotKept, nil
 	}
-	return SidecarAssistantsNoticeRefused, nil
+	return sidecarAssistantsNoticeOf(reply), nil
+}
+
+// The method for an act of the switch, on this computer and on a cloud one.
+func sidecarAssistantsMethod(actId string) string {
+	switch actId {
+	case SidecarAssistantsActTurnOn:
+		return sidecar.DaemonMethodAssistantsTurnOn
+	case SidecarAssistantsActTurnOff:
+		return sidecar.DaemonMethodAssistantsTurnOff
+	}
+	return sidecar.DaemonMethodAssistantsConnect
+}
+
+// What an answer to an act says, "" for done.
+func sidecarAssistantsNoticeOf(reply *sidecar.DaemonAssistantsReply) string {
+	switch reply.Refused {
+	case "":
+		return ""
+	case sidecar.AssistantsRefusedNotKept:
+		return SidecarAssistantsNoticeNotKept
+	}
+	return SidecarAssistantsNoticeRefused
 }
 
 // See sidecarAssistantsSource.
