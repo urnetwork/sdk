@@ -32,7 +32,7 @@ var testTeamAuditServerActions = strings.Fields(`
 	member.add member.leave member.remove member.restore member.suspend member_invite.create
 	member_invite.revoke network.rename sidecar.waiting_refuse team.create
 	scim.deactivate scim.group scim.user_create scim.user_withdraw scim_token.issue scim_token.remove
-	restore.repo_not_reseeded restore.repo_under_reseed abuse.action abuse.lift
+	restore.repo_not_reseeded restore.repo_under_reseed restore.repo_content_lost abuse.action abuse.lift
 	config.tick config.sidecar_revoke config.member_revoke config.admin_set config.member_admit
 	config.role_rights config.role_follow config.role_leave config.sponsor_set config.delegation config.authority_proposal config.authority_cosign
 	mail.disable mail.enable
@@ -64,6 +64,7 @@ func TestTeamAuditWords(t *testing.T) {
 		{"dns.quota_withhold", "released", SidecarTeamAuditRecordsResumed, true},
 		{"tls.custom", "tls_custom_renewal_due", SidecarTeamAuditCertificateDue, true},
 		{"restore.repo_not_reseeded", "listed", SidecarTeamAuditProjectNotRestored, true},
+		{"restore.repo_content_lost", "listed", SidecarTeamAuditProjectPartlyRestored, true},
 		// the result stands beside a word that doesn't say it
 		{"tls.custom", "tls_custom_queue_stalled", SidecarTeamAuditCertificateChanged, false},
 		{"dns.custom_host_add", "weak_mode", SidecarTeamAuditWebNameAdded, false},

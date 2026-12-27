@@ -21,7 +21,7 @@ const (
 const (
 	// small files can't be opened, but aren't deleted; with what to do for a password or a key
 	SidecarOldVersionsStaySmallFiles = "small_files"
-	// a device that keeps full copies keeps the content for now
+	// a device that keeps full copies still has the content until it catches up
 	SidecarOldVersionsStayFullCopies = "full_copies"
 	// the same if there is one: this device can't tell
 	SidecarOldVersionsStayMayFullCopies = "may_full_copies"

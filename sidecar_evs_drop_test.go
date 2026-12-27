@@ -1011,6 +1011,8 @@ func TestSidecarEvsFormat2Codes(t *testing.T) {
 		{err: sidecar.ErrEvsDropList, code: "EVS_DROP_LIST"},
 		{err: fmt.Errorf("read: %w", sidecar.ErrEvsDropped), code: "EVS_DROPPED"},
 		{err: sidecar.ErrEvsCollected, code: "EVS_COLLECTED"},
+		{err: fmt.Errorf("read: %w", sidecar.ErrEvsContentLost), code: "EVS_LOST"},
+		{err: fmt.Errorf("read: %w", sidecar.ErrEvsContentProvisional), code: "EVS_PROVISIONAL"},
 		{err: fmt.Errorf("read: %w", sidecar.ErrEvsErased), code: "EVS_ERASED"},
 		{err: sidecar.ErrEvsVersioningSetting, code: "EVS_VERSIONING"},
 		{err: &sidecar.EvsError{Status: http.StatusConflict, Code: protocol.EvsRefusalCode_EVS_REFUSAL_DROP_CONSENT}, code: "EVS_DROP_CONSENT"},
