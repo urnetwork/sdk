@@ -87,8 +87,6 @@ const (
 	SidecarNetworkSharesBlockedPlan   = "plan"
 	// this network's own devices hold its storage, and sharing needs it with us for now
 	SidecarNetworkSharesBlockedOwnStorage = "own_storage"
-	// it isn't open to this network yet
-	SidecarNetworkSharesBlockedBetaOff = "beta_off"
 )
 
 // What a target is (SidecarNetworkShareTarget.KindId).

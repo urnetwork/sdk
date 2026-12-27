@@ -36,7 +36,6 @@ type SidecarDesktopHostSettings struct {
 	Daemon *SidecarDaemonSettings `json:"daemon,omitempty"`
 	// SidecarShellViewController.SetBuild's
 	DeveloperSwitchAllowed bool `json:"developer_switch_allowed,omitempty"`
-	TestChannel            bool `json:"test_channel,omitempty"`
 }
 
 // The defaults: the services run in the app's own process.
@@ -334,7 +333,7 @@ func (self *SidecarDesktopHost) setSpace(api *Api, localState *LocalState) {
 		shell := self.platform.newShell(api)
 		self.setShell(shell)
 		self.spaceSubs = append(self.spaceSubs, shell.AddListener(sidecarDesktopShellListener(func() { self.do(func() {}) })))
-		shell.SetBuild(self.settings.DeveloperSwitchAllowed, self.settings.TestChannel)
+		shell.SetBuild(self.settings.DeveloperSwitchAllowed)
 		shell.SetForeground(self.foreground)
 		shell.Start()
 		self.readSignIn()

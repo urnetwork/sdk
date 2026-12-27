@@ -50,9 +50,9 @@ type start struct {
 	networkCountryCode string
 	// another process of the app's, its tunnel, writes the space's store of extenders
 	extendersReadOnly bool
-	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
+	// a store's test build, which that store charges nothing for
 	testChannel bool
-	// how the app's beta build reaches the device, "" where there is none
+	// how the app's test build reaches the device, "" where there is none
 	testDistribution string
 	// the app keeps the account's own sign-in for the session only, and after a restart has its client's alone
 	sessionOnly bool
@@ -71,6 +71,15 @@ type start struct {
 const appVersion = "2026.12.27-1"
 
 const mib = 1024 * 1024
+
+// The app as its store's test build.
+func (self start) testing() (*start, error) {
+	if self.testDistribution == "" {
+		return nil, errors.New("the app has no test build")
+	}
+	self.testChannel, self.distribution = true, self.testDistribution
+	return &self, nil
+}
 
 // Each app as people get it. Android's and the Mac's from a store differ from those from our own site in what they sell alone.
 var starts = map[string]*start{
@@ -450,9 +459,6 @@ func (self *app) signedIn() error {
 	defer self.stateLock.Unlock()
 	self.device, self.running = device, running
 	self.ShellChanged()
-	if self.start.testChannel {
-		go self.readBeta()
-	}
 	return nil
 }
 
@@ -461,7 +467,7 @@ func (self *app) signedIn() error {
 func (self *app) openShell() *sdk.SidecarShellViewController {
 	shell := self.space.GetApi().OpenSidecarShellViewController()
 	shell.AddListener(self)
-	shell.SetBuild(false, self.start.testChannel)
+	shell.SetBuild(false)
 	shell.SetForeground(!self.config.Behind)
 	shell.Start()
 	shell.RefreshAvailability()
@@ -597,9 +603,6 @@ func (self *app) foreground(on bool) {
 	switch {
 	case running != nil:
 		running.foreground(on)
-		if on && self.start.testChannel {
-			go self.readBeta()
-		}
 	case self.desktop != nil:
 		self.desktop.SetForeground(on)
 	}

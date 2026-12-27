@@ -299,13 +299,11 @@ func (self *SidecarShellViewController) AddListener(listener SidecarShellListene
 	return self.listen(listener.ShellChanged)
 }
 
-// The build's own facts, once, before Start: whether it has the developer switch, and whether it is a test channel's,
-// where the shell opens for early access's members alone.
-func (self *SidecarShellViewController) SetBuild(developerSwitchAllowed bool, testChannel bool) {
+// The build's own fact, once, before Start: whether it has the developer switch.
+func (self *SidecarShellViewController) SetBuild(developerSwitchAllowed bool) {
 	self.do(func() {
 		self.change(func(state *sidecarShellState) {
-			state.gate.developerAllowed = developerSwitchAllowed && !testChannel
-			state.gate.testChannel = testChannel
+			state.gate.developerAllowed = developerSwitchAllowed
 		})
 		self.askAvailable()
 	})
@@ -320,35 +318,6 @@ func (self *SidecarShellViewController) SetDeveloperShell(on bool) {
 	})
 }
 
-// Names the sign-in held now, for SetBeta; 0 while signed out.
-func (self *SidecarShellViewController) GetSignInId() int64 {
-	return self.source.signInId()
-}
-
-// A test channel's account in early access, a SidecarShellBeta* value, as it was read for the sign-in signInId named
-// when that read began. The app says each one it reads and no other: none is an answer, which closes the shell, and
-// before the first the shell goes by what it remembers. An answer for another sign-in is dropped, so one account's
-// admission never opens another's. Each answer of a member asks again whether the server has the sidecar open for it.
-func (self *SidecarShellViewController) SetBeta(stateId string, signInId int64) {
-	self.do(func() {
-		if signInId == 0 || self.source.signInId() != signInId {
-			return
-		}
-		self.follow(signInId)
-		self.change(func(state *sidecarShellState) {
-			state.gate.beta = stateId
-			// what is no member's is not asked for
-			state.gate.settled = state.gate.settled || !state.gate.asksAvailable()
-		})
-		if gate := self.current().gate; gate.testChannel {
-			if !gate.asksAvailable() {
-				self.source.remember(signInId, false)
-			}
-			self.askAvailable()
-		}
-	})
-}
-
 // Asks whether the server has the sidecar open for the sign-in held now: at each sign-in and sign-out, and as the app
 // comes to the front. The answer in place stays while the same sign-in is asked for again, and one ask is out at a time,
 // so an app says each of its own changes without counting them.
@@ -359,13 +328,7 @@ func (self *SidecarShellViewController) RefreshAvailability() {
 func (self *SidecarShellViewController) askAvailable() {
 	signInId := self.source.signInId()
 	self.follow(signInId)
-	self.change(func(state *sidecarShellState) {
-		if !state.gate.asksAvailable() {
-			// an answer of an earlier admission opens nothing for the next
-			state.gate.available = false
-		}
-	})
-	if signInId == 0 || !self.current().gate.asksAvailable() {
+	if signInId == 0 {
 		self.availableAsks.drop()
 		return
 	}
@@ -397,7 +360,6 @@ func (self *SidecarShellViewController) IsOpen() bool {
 	gate := state.gate
 	if signInId := self.source.signInId(); signInId == 0 || signInId != state.signInId {
 		gate.available = false
-		gate.beta = SidecarShellBetaNone
 	}
 	return gate.open()
 }

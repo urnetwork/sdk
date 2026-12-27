@@ -21,9 +21,7 @@ const desktopSeesTimeout = 30 * time.Second
 
 // As the app starts, before anybody's sign-in is read.
 func (self *app) openDesktop() {
-	settings := sdk.DefaultSidecarDesktopHostSettings()
-	settings.TestChannel = self.start.testChannel
-	self.desktop = sdk.NewSidecarDesktopHost(settings, nil)
+	self.desktop = sdk.NewSidecarDesktopHost(sdk.DefaultSidecarDesktopHostSettings(), nil)
 	self.desktop.AddListener(self)
 	self.desktop.SetPageOpener(&pageOpener{app: self})
 	self.desktop.SetLocale("en")

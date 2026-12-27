@@ -258,15 +258,9 @@ func TestSidecarAccountRowsOfEachApp(t *testing.T) {
 				t.Fatalf("%s, Account's page: %s", each.appId, shown)
 			}
 			view.SetDeveloperOptions(true)
-			view.SetBeta(true)
 			synctest.Wait()
-			if shown := testAccountRows(view); shown != accountRows+", beta"+each.advanced {
-				t.Fatalf("%s in advanced mode with early access: %s", each.appId, shown)
-			}
-			view.SetPreview(true)
-			synctest.Wait()
-			if shown := testAccountRows(view); shown != "leaderboard" {
-				t.Fatalf("%s in the preview: %s", each.appId, shown)
+			if shown := testAccountRows(view); shown != accountRows+each.advanced {
+				t.Fatalf("%s in advanced mode: %s", each.appId, shown)
 			}
 			view.Close()
 		}
