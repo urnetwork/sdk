@@ -53,7 +53,7 @@ var appStarts = []*appStart{
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
 			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
-			"setLocalInferenceHost": "the engine for local models",
+			"setLocalInferenceHost": "the engine for local models", "setGivenFolderHost": "", "setPhoneTimeZone": "",
 		},
 	},
 	{
@@ -74,13 +74,31 @@ var appStarts = []*appStart{
 		name: "android's wake", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
 		from: "internal val wakeCore = object : SidecarWakeCore {", to: "\n    }\n",
 		call:  regexp.MustCompile(`\b(?:opener\.|host\?\.)(\w+)\(`),
-		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+		calls: map[string]string{"setNotificationsAllowed": "", "setPhoneTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+	},
+	{
+		name: "android behind another app", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
+		from: "internal val workWindow = SidecarWorkWindow(", to: "\n    )\n",
+		call:  regexp.MustCompile(`\b(\w+Work)\(`),
+		calls: map[string]string{"beginWork": "", "endWork": "a system that gives no time"},
+	},
+	{
+		name: "ios' folders", path: "apple/app/network/Shared/Sidecar/Core/SidecarAppConnection.swift",
+		from: "use = SidecarUse { host.used() }", to: "wakes = SidecarWakes(",
+		call:  regexp.MustCompile(`\bhost\.(set\w+)\(`),
+		calls: map[string]string{"setGivenFolder": ""},
+	},
+	{
+		name: "ios behind another app", path: "apple/app/network/Shared/Sidecar/Core/SidecarWorkTime.swift",
+		from: "func left() {", to: "\n    }\n",
+		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
+		calls: map[string]string{"setPower": "", "getSnapshot": "", "beginWork": "", "endWork": "a system that gives no time"},
 	},
 	{
 		name: "ios' wake", path: "apple/app/network/Shared/Sidecar/Core/SidecarWakes.swift",
 		from: "final class SidecarAppHostWakes: SidecarWakeCore {", to: "\n}\n",
 		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
-		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+		calls: map[string]string{"setNotificationsAllowed": "", "setTimeZone": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
 	},
 	{
 		name: "windows", path: "windows/app/src/App/SdkHost.cpp",
@@ -512,6 +530,12 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a phone's wake (wake.go)
 	"SidecarWakeResult",
+	// a phone's notices, its folders for agents and its sessions behind another app (phone.go)
+	"NewSidecarAppPower", "NewSidecarGivenFolderCheck", "NewSidecarGivenFolderFile", "NewSidecarGivenFolderFiles", "SidecarAppHeatNormal",
+	"SidecarAppWorkNone", "SidecarGivenFolderCheck", "SidecarGivenFolderErrorExists", "SidecarGivenFolderErrorFailed", "SidecarGivenFolderErrorGone",
+	"SidecarGivenFolderErrorNoFile", "SidecarGivenFolderErrorRight", "SidecarGivenFolderFile", "SidecarGivenFolderFiles", "SidecarNotificationsAllowed",
+	// the page Support, whose row for this device's logs asks the app first (rest.go)
+	"SidecarSupportViewController",
 	// a private value that the person types for an agent (connect.go)
 	"NewSidecarPrivateInputs", "SidecarHumanInputViewController",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of

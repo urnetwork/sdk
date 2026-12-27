@@ -489,4 +489,8 @@ const (
 	SidecarApprovalNoteDoesMoveTag        = "does_move_tag"
 	SidecarApprovalNoteDoesHostRuns       = "does_host_runs"
 	SidecarApprovalNoteDoesPushAgain      = "does_push_again"
+
+	// A file in a folder that the person gave their agents: what was in it is gone, or the file is.
+	SidecarApprovalNoteDoesGivenFolderReplace = "does_given_folder_replace"
+	SidecarApprovalNoteDoesGivenFolderDelete  = "does_given_folder_delete"
 )

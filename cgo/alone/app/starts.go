@@ -492,6 +492,8 @@ type hostSidecar struct {
 	opened *sdk.SidecarShellViewController
 	// start's
 	leftRunningMillis int64
+	// it sleeps behind another app, but for what its system gives it time for (phone.go)
+	phone bool
 }
 
 func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Device) (runningSidecar, error) {
@@ -502,7 +504,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		// the app has one for as long as it runs: the next sign-in goes into it
 		host.SetShell(shell)
 		host.SetDevice(device)
-		return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis}, nil
+		return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis, phone: !self.start.keepRunning}, nil
 	}
 	keys, err := newKeyStore(filepath.Join(self.config.Directory, "keys"))
 	if err != nil {
@@ -531,12 +533,14 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	host.SetForeground(!self.config.Behind)
 	if !self.start.keepRunning {
 		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front
-		host.SetNotificationsAllowed(true, true)
+		allowNotices(host)
+		tellTimeZone(host)
+		host.SetGivenFolderHost(phoneFolders{})
 	}
 	self.stateLock.Lock()
 	self.host = host
 	self.stateLock.Unlock()
-	return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis}, nil
+	return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis, phone: !self.start.keepRunning}, nil
 }
 
 func (self *hostSidecar) handle() any { return self.host }
@@ -557,6 +561,9 @@ func (self *hostSidecar) foreground(on bool) {
 		self.opened.RefreshAvailability()
 	} else if self.host.LeaveForeground() {
 		self.host.SetWindow(sdk.SidecarAppWindowSend, sdk.SidecarAppWindowBudgetMillis(sdk.SidecarAppWindowSend, self.leftRunningMillis))
+	}
+	if self.phone && !on {
+		goOnBehind(self.host)
 	}
 }
 
