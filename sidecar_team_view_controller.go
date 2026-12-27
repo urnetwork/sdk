@@ -232,6 +232,8 @@ type SidecarTeamSnapshot struct {
 	SeatsKnown bool   `json:"seats_known"`
 	SeatsPaid  int64  `json:"seats_paid"`
 	SeatsUsed  int64  `json:"seats_used"`
+	// no seat is free: who is invited joins once there is one
+	SeatsFull bool `json:"seats_full"`
 
 	// how far this device is with the check of the network's log, nil for no check:
 	// until it is through, no role is verified here and nothing can be changed
@@ -839,6 +841,7 @@ func (self *sidecarTeamViewState) setTeam(snapshot *SidecarTeamSnapshot, facts *
 	snapshot.RoleId = standing.shownRole()
 	if standing.sees(sidecarTeamActReadSettings) {
 		snapshot.SeatsKnown, snapshot.SeatsPaid, snapshot.SeatsUsed = facts.seatsKnown, facts.seatsPaid, facts.seatsUsed
+		snapshot.SeatsFull = facts.seatsFull()
 		snapshot.ShowServices = true
 	}
 	snapshot.ShowAdd = standing.sees(sidecarTeamActInvite)
