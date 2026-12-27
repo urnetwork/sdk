@@ -53,8 +53,15 @@ type fileViewRevision struct {
 	Version             string `json:"version"`
 	Text                string `json:"text"`
 	ReadOnly            string `json:"read_only,omitempty"`
+	// of a file that isn't text: its bytes, and what a draft has of it. The document has them once it is open
+	Kind    string `json:"kind,omitempty"`
+	Content []byte `json:"content,omitempty"`
+	Steps   []byte `json:"steps,omitempty"`
+	Edited  []byte `json:"edited,omitempty"`
 	// of a conflict, for the typed view
 	changes *SidecarDiffLineList
+	// the open file, until the editor has it
+	document *fileViewDocument
 }
 
 // The full versioned state the apps draw. Text is unsaved and must never be persisted in a UI state bundle.
@@ -100,6 +107,8 @@ type fileViewDelta struct {
 type fileViewEditor struct {
 	fileViewState
 	buffer fileViewBuffer
+	// nil for plain text
+	document *fileViewDocument
 	// how often the controller, and not the person's typing, changed the text
 	textRevision int64
 	// the line, from 1, that the file is opened at, 0 for where the cursor was
@@ -135,7 +144,12 @@ func (self *fileViewEditor) stateNow() *fileViewState {
 	live := !view.Busy
 	view.Undo = live && view.Editable && len(self.undo) > 0
 	view.Redo = live && view.Editable && len(self.redo) > 0
-	view.CanSave = live && view.Editable && view.Dirty
+	view.CanSave = live && self.isWritable() && view.Dirty
+	if document := self.document; document != nil && !document.isText() {
+		view.Editable = self.canEditDocument()
+		view.Undo = live && self.isWritable() && document.canUndo()
+		view.Redo = live && self.isWritable() && document.canRedo()
+	}
 	view.CanDiscard = live && view.Dirty
 	view.CanExport = live && view.Revision != nil && !view.Dirty && view.Conflict == nil
 	view.CanList = live && view.Selection != nil && !view.Selection.NamesOnly
@@ -143,9 +157,9 @@ func (self *fileViewEditor) stateNow() *fileViewState {
 	return &view
 }
 
-// A conflict becomes editable only when the person chooses Resolve.
+// A conflict becomes editable only when the person chooses Resolve. A file that isn't text has none to type in.
 func (self *fileViewEditor) editable() bool {
-	return self.Revision != nil && self.Revision.ReadOnly == "" && self.Conflict == nil
+	return self.isWritable() && (self.document == nil || self.document.isText())
 }
 
 // Native selections count surrogate pairs as two positions.
@@ -254,6 +268,13 @@ func (self *fileViewEditor) changed() {
 
 // Undo and redo are edits and must reach the draft, too.
 func (self *fileViewEditor) history(forward bool) bool {
+	if document := self.document; document != nil && !document.isText() {
+		if !self.isWritable() || self.Busy || !document.history(forward) {
+			return false
+		}
+		self.changed()
+		return true
+	}
 	from, to := &self.undo, &self.redo
 	if forward {
 		from, to = to, from
@@ -284,6 +305,11 @@ func (self *fileViewEditor) history(forward bool) bool {
 // Literal, case-insensitive matches wrap once. Only the active selection is retained.
 func (self *fileViewEditor) find(query string, advance bool) {
 	self.Query, self.Matches = query, 0
+	self.syncDocument()
+	if self.document != nil && !self.document.showsText() {
+		self.Matches = self.document.find(query, advance)
+		return
+	}
 	if query == "" {
 		return
 	}
@@ -327,6 +353,10 @@ func (self *fileViewEditor) saved(answer *fileViewRevision) bool {
 		self.Conflict = answer
 		return true
 	case "saved", "merged", "copied", "draft_kept", "waiting":
+		if answer.document != nil {
+			answer.document.follow(self.document)
+		}
+		self.document, answer.document = answer.document, nil
 		self.Revision = answer
 		self.Conflict = nil
 		self.resolving, self.pending = false, false

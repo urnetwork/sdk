@@ -33,6 +33,7 @@ import (
 	"github.com/urnetwork/connect"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/filedoc"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
 )
@@ -99,6 +100,7 @@ func newPageSidecar(ctx context.Context, host sidecar.SidecarHost, settings *sid
 		connectSettings.ClientStrategySettings = &gated
 	}
 	settings.Connect = &connectSettings
+	settings.FileDocuments = filedoc.NewTools(nil)
 	local, err := sidecar.NewSidecar(ctx, host, nil, settings)
 	if err != nil {
 		return nil, nil, err

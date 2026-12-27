@@ -7,6 +7,7 @@ package sdk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -29,6 +30,43 @@ type fileViewAccess interface {
 	Discard(string) error
 	Export(string, string) (string, error)
 	ExportTo(string, string) (string, error)
+}
+
+// The same for files that aren't text, whose bytes and steps cross in the place of a text.
+type fileViewDocuments interface {
+	openDocument(requestJson string) (string, error)
+	draftDocument(id string, change *fileViewChange) error
+	saveDocument(id string, change *fileViewChange, choice string) (string, error)
+}
+
+var errFileNoDocuments = errors.New("only text can be changed here")
+
+func fileViewDraft(source fileViewAccess, id string, unsaved *fileViewUnsaved) error {
+	change, err := unsaved.draft()
+	if err != nil {
+		return err
+	}
+	if !change.isDocument {
+		return source.Draft(id, change.text)
+	}
+	if documents, ok := source.(fileViewDocuments); ok {
+		return documents.draftDocument(id, change)
+	}
+	return errFileNoDocuments
+}
+
+func fileViewSave(source fileViewAccess, id string, unsaved *fileViewUnsaved, choice string) (string, error) {
+	change, choice, err := unsaved.save(choice)
+	if err != nil {
+		return "", err
+	}
+	if !change.isDocument {
+		return source.Save(id, change.text, choice)
+	}
+	if documents, ok := source.(fileViewDocuments); ok {
+		return documents.saveDocument(id, change, choice)
+	}
+	return "", errFileNoDocuments
 }
 
 // All inputs are captured before releasing the lock. Only the result touches live editor state.
@@ -61,6 +99,9 @@ type FileEditorViewController struct {
 	textVersion int64
 	textOf      int64
 	listeners   []*fileViewSubscription
+	// where copies for other apps are made, and the one that is out (file_document_elsewhere.go)
+	elsewhereFolder string
+	elsewhere       *fileViewCopy
 }
 
 // Bound to the owner lifetime. The native host attaches before Start.
@@ -223,6 +264,9 @@ func (self *FileEditorViewController) run(source fileViewAccess) {
 				self.editor.Busy = false
 			}
 			apply(&self.editor)
+			if held := self.elsewhere; held != nil && (self.editor.Revision == nil || self.editor.Revision.Path != held.of) {
+				self.dropElsewhere()
+			}
 			if !live {
 				self.editor.pending = false
 				self.started = false
@@ -275,10 +319,11 @@ func (self *FileEditorViewController) release(source fileViewAccess) {
 	editor := self.editor
 	self.editor = fileViewEditor{}
 	self.source = nil
+	self.dropElsewhere()
 	self.stateLock.Unlock()
 	if file := editor.Revision; file != nil {
 		if editor.pending && source.valid() {
-			_ = source.Draft(file.SessionId, editor.buffer.text())
+			_ = fileViewDraft(source, file.SessionId, editor.change())
 		}
 		_ = source.Leave(file.SessionId)
 	}
@@ -472,7 +517,11 @@ func (self *FileEditorViewController) open(target fileViewSelection) {
 // Opens target in place of the session old, "" for none.
 func fileViewOpen(source fileViewAccess, target fileViewSelection, old string) func(*fileViewEditor) {
 	data, _ := json.Marshal(target)
-	raw, err := source.Open(string(data))
+	open := source.Open
+	if documents, ok := source.(fileViewDocuments); ok {
+		open = documents.openDocument
+	}
+	raw, err := open(string(data))
 	file := fileViewReply(raw, "")
 	if err != nil || file == nil {
 		return fileViewFailed(FileEditorActOpen, err)
@@ -486,13 +535,20 @@ func fileViewOpen(source fileViewAccess, target fileViewSelection, old string) f
 	if old != "" && old != file.SessionId {
 		_ = source.Leave(old)
 	}
+	file.openDocument()
 	return func(editor *fileViewEditor) {
+		document := file.document
+		file.document = nil
+		if document != nil && editor.Revision != nil && editor.Revision.Path == file.Path {
+			document.follow(editor.document)
+		}
 		cursor := editor.Cursor
 		if 0 < editor.line {
 			cursor = fileCursor(file.Text[:fileLineStart(file.Text, editor.line)])
 		}
 		*editor = fileViewEditor{
 			fileViewState: fileViewState{Selection: &target, Revision: file, Cursor: cursor, Waiter: file.Waiter, Dirty: file.State == "draft" || file.State == "waiting"},
+			document:      document,
 			textRevision:  editor.textRevision,
 		}
 		editor.reset(file.Text)
@@ -557,14 +613,19 @@ func (self *FileEditorViewController) Save(choice string) {
 	} else if editor.resolving {
 		choice = "resolve"
 	}
-	id, text := editor.Revision.SessionId, editor.buffer.text()
+	id, unsaved := editor.Revision.SessionId, editor.change()
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
-		raw, err := source.Save(id, text, choice)
+		raw, err := fileViewSave(source, id, unsaved, choice)
 		answer := fileViewReply(raw, id)
-		answer.compare(text)
+		if unsaved.change.isDocument {
+			answer.compareDocument(unsaved)
+		} else {
+			answer.compare(unsaved.change.text)
+		}
 		if err != nil || answer == nil {
 			return fileViewFailed(FileEditorActSave, err)
 		}
+		answer.openDocument()
 		return func(editor *fileViewEditor) {
 			if !editor.saved(answer) {
 				editor.fail(FileEditorActSave, nil)
@@ -630,7 +691,7 @@ func (self *FileEditorViewController) Back(discard bool) {
 		self.publish()
 		return
 	}
-	id, text, pending := editor.Revision.SessionId, editor.buffer.text(), editor.pending
+	id, unsaved, pending := editor.Revision.SessionId, editor.change(), editor.pending
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		if discard {
 			if err := source.Discard(id); err != nil {
@@ -638,7 +699,7 @@ func (self *FileEditorViewController) Back(discard bool) {
 			}
 		} else {
 			if pending {
-				if err := source.Draft(id, text); err != nil {
+				if err := fileViewDraft(source, id, unsaved); err != nil {
 					return fileViewFailed(FileEditorActDraft, err)
 				}
 			}
@@ -667,20 +728,24 @@ func (self *FileEditorViewController) checkpoint() {
 		return
 	}
 	id, pending, epoch := editor.Revision.SessionId, editor.pending, editor.editEpoch
-	text := ""
+	var unsaved *fileViewUnsaved
 	if pending || editor.Revision.State == "waiting" {
-		text = editor.buffer.text()
+		unsaved = editor.change()
 	}
 	self.queueWork(fileViewWork{check: true, run: func(source fileViewAccess) func(*fileViewEditor) {
 		var draftErr error
 		if pending {
-			draftErr = source.Draft(id, text)
+			draftErr = fileViewDraft(source, id, unsaved)
 		}
 		var answer *fileViewRevision
 		if source.valid() {
 			if raw, err := source.Status(id); err == nil {
 				answer = fileViewReply(raw, id)
-				answer.compare(text)
+				if unsaved == nil {
+					answer.compare("")
+				} else if !unsaved.change.isDocument {
+					answer.compare(unsaved.change.text)
+				}
 			}
 		}
 		return func(editor *fileViewEditor) {

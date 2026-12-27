@@ -1029,13 +1029,29 @@
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
   "fileEditor": {
-    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
+    "unversioned": [
+      "addDrawing", "addNote", "addRow", "addSheet", "back", "blurPicture", "bringBackPageFile", "changeColumns", "changeRows",
+      "changeTableColumn", "changeTableRow", "checkRow", "checkpoint", "choose", "chooseCell", "chooseSheet", "clearCells", "copied",
+      "copyCells", "copyRows", "cropPicture", "editRow", "editRows", "editTableCell", "export", "fillField", "find", "history",
+      "indentRow", "joinRow", "linkSelection", "markPicture", "moveCell", "openElsewhere", "pasteCells", "putPagePicture",
+      "putPageWords", "readGridRows", "readPageRows", "removeAdded", "removeRow", "removeSheet", "renameSheet", "save", "search",
+      "selectRow", "setCell", "setRowKind", "show", "showLine", "showSource", "styleSelection", "takeFile", "takePicture",
+      "turnPicture", "type"
+    ],
     "left_out": {
+      "bringBack": "a page has no folder: the person picks the changed file (bringBackPageFile)",
       "edit": "the page gives each change as a range",
       "exportTo": "a page writes to no folder",
+      "getFile": "the page takes it as a file (takeFile)",
+      "getGridRows": "the page reads them as text (readGridRows)",
+      "getPageRows": "the page reads them as text (readPageRows)",
+      "getPicture": "the page takes it as a file (takePicture)",
       "getText": "the snapshot has it",
       "getView": "the snapshot has it",
       "namedFiles": "the thread's own",
+      "putPicture": "the page hands it over as a file (putPagePicture)",
+      "putWords": "the page hands them over as a file (putPageWords)",
+      "setElsewhereFolder": "a page has no folder: the copy is a download",
       "showDraft": "no page of ur.io lists drafts"
     }
   },

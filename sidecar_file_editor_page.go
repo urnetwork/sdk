@@ -11,6 +11,7 @@ package sdk
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"sync"
@@ -46,7 +47,7 @@ func (self *FileEditorViewController) pageSnapshotSince(version int64) *fileEdit
 	if self.closed || !self.started || self.ctx.Err() != nil {
 		return &fileEditorPageSnapshot{Version: self.version, View: &FileEditorView{Version: self.version, Closed: true, Coverage: NewStringList(), TextRevision: self.editor.textRevision}}
 	}
-	snapshot := &fileEditorPageSnapshot{Version: self.version, View: self.editor.view(self.version)}
+	snapshot := &fileEditorPageSnapshot{Version: self.version, View: self.viewNow()}
 	if 0 < version && self.textVersion <= version {
 		snapshot.KeepText = true
 	} else {
@@ -180,4 +181,89 @@ func (self *FileEditorViewController) bindPage(files *SidecarFiles, member sidec
 		defer self.stateLock.Unlock()
 		self.publish()
 	})})
+}
+
+// A page downloads the copy for another app, and the person picks the changed file for the way back.
+func (self *fileViewPage) hasElsewhere(folder string) bool { return true }
+
+func (self *fileViewPage) openElsewhere(id string, folder string) (*fileViewCopy, error) {
+	held := &fileViewCopy{}
+	if _, err := self.exportWithHost(id, "open", &fileViewPageElsewhere{host: self.host, held: held}); err != nil {
+		return nil, err
+	}
+	return held, nil
+}
+
+// The page's host, which remembers what it handed out.
+type fileViewPageElsewhere struct {
+	host *fileEditorPageHost
+	held *fileViewCopy
+}
+
+func (self *fileViewPageElsewhere) Share(fileJson string) (string, error) {
+	return "", sidecar.ErrFileExportCanceled
+}
+
+func (self *fileViewPageElsewhere) Export(fileJson string) (string, error) {
+	var packet sidecar.FileExportData
+	if err := json.Unmarshal([]byte(fileJson), &packet); err != nil {
+		return "", err
+	}
+	self.held.sum = sha256.Sum256(packet.Content)
+	return self.host.Export(fileJson)
+}
+
+// The page's files of this view, nil on any other host.
+func (self *FileEditorViewController) pageFiles() *sidecarPageViewFiles {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if source, ok := self.source.(*fileViewPage); ok {
+		return source.host.files
+	}
+	return nil
+}
+
+// Hands a file that the page picked or made to use, once.
+func (self *FileEditorViewController) usePageFile(file string, use func(content []byte)) {
+	files := self.pageFiles()
+	if files == nil {
+		return
+	}
+	content, release, err := files.content(file)
+	if err != nil {
+		return
+	}
+	defer release()
+	use(content)
+}
+
+// Holds content as a file for the page to take, "" for none.
+func (self *FileEditorViewController) pageFileOf(content []byte) string {
+	files := self.pageFiles()
+	if files == nil || len(content) == 0 {
+		return ""
+	}
+	name, err := files.hold(content)
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+func (self *FileEditorViewController) bringBackPageFile(file string) {
+	self.stateLock.Lock()
+	held := self.elsewhere
+	self.stateLock.Unlock()
+	if held != nil {
+		self.usePageFile(file, func(content []byte) { self.bringBack(held, content, nil) })
+	}
+}
+
+// A list as the page reads one.
+func filePageJson(list any) string {
+	data, err := json.Marshal(list)
+	if err != nil {
+		return "[]"
+	}
+	return string(data)
 }
