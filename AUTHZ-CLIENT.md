@@ -235,56 +235,63 @@ server beside the SDK (`../server`):
 ## The connect spec pin
 
 The SDK's js API client (`js/src/generated/openapi.ts` and `client.ts`) is
-generated from one pinned copy of connect's `api/bringyour.yml`, never from a
-connect checkout beside it. A connect merge alone does not change the client
-or the verdict of the checks on it. The pin moves only in an SDK commit (owner
+generated from pinned copies of the two files of the API's spec: connect's
+`api/bringyour.yml` and, for Sidecar's routes, sidecar's `api/sidecar.yml`. It
+is never generated from a checkout beside it. A merge in connect or sidecar
+alone does not change the client or the verdict of the checks on it. The pin moves only in an SDK commit (owner
 decision, 2026-12-21).
 
-- `js/connect-spec-pin/bringyour.yml` is the pin: connect's spec at one
-  connect commit, byte for byte. `js/connect-spec-pin/pin.txt` holds that
-  commit. `tools/connectspecpin` writes both; do not edit either by hand.
+- `js/connect-spec-pin/bringyour.yml` and `sidecar.yml` are the pin: connect's
+  spec at one connect commit and sidecar's at one sidecar commit, byte for
+  byte. `js/connect-spec-pin/pin.txt` holds the two commits.
+  `tools/connectspecpin` writes all three; do not edit any by hand.
+- Of `sidecar.yml` the client takes only the operations marked
+  `x-js-client: true`. A sidecar calls the others with its own credentials,
+  some at hosts of their own.
 - `make generate_openapi` and `make check_openapi` in `js/` (and so
-  `check_generated` in `test.sh`) read the copy, as do the js tests
+  `check_generated` in `test.sh`) read the copies, as do the js tests
   `openapi_drift`, `openapi_public_api` and `generated_freshness`. Each file
-  `gen_openapi.go` writes records the sha256 of the spec it was generated
-  from, so a pin moved or edited without generating again fails
+  `gen_openapi.go` writes records the sha256 of the two specs, one after the
+  other, so a pin moved or edited without generating again fails
   `check_openapi`.
 - The Go wire tests `TestOpenVpnWireMatchesTheConnectSpec` and
-  `TestResidentialLockWireMatchesTheConnectSpec` read the copy too. A field or
+  `TestResidentialLockWireMatchesTheConnectSpec` read connect's copy too. A field or
   value connect's spec gains without the SDK fails them when the pin moves,
   not when connect merges.
 
-To move the pin, run these from the SDK repo. The connect repository must be
-at `../connect` and hold the commit: the tool reads it with `git show`, never
-from its working tree, and never fetches. `-connect <dir>` names another
-connect repository.
+To move the pin, run these from the SDK repo. The connect and sidecar
+repositories must be at `../connect` and `../sidecar` and hold the commits: the
+tool reads them with `git show`, never from a working tree, and never fetches.
+`-connect <dir>` and `-sidecar <dir>` name other repositories. The two specs are
+one API in two files, so take commits that belong together: the tool refuses two
+that share a path.
 
 ```sh
-go run ./tools/connectspecpin check origin/main   # what changed since the pin
-go run ./tools/connectspecpin update <connect commit on main>
+go run ./tools/connectspecpin check origin/main origin/main   # what changed since the pin
+go run ./tools/connectspecpin update <connect commit on main> <sidecar commit on main>
 make -C js generate_openapi check_openapi
 ```
 
 Commit the pin and the generated client together. To review a pin change, run
-`go run ./tools/connectspecpin verify`: it reads the spec again at the pin's
-own commit and exits 1 if the copy differs by a byte.
+`go run ./tools/connectspecpin verify`: it reads each spec again at the pin's
+own commit and exits 1 if a copy differs by a byte.
 
 `check` reports drift, with the exit codes of `tools/serverroutepin check`:
-- 0 when connect's spec at the ref (`HEAD` by default) is the pinned copy;
-- 1 when it differs;
+- 0 when both specs at the refs (`HEAD` by default) are the pinned copies;
+- 1 when one differs;
 - 2 when it cannot tell, for example when the repository lacks the commit.
 
 As with the route tool, these are the built tool's codes; through `go run` any
 failure exits 1. It lists the operations (`METHOD path`, marked when
 `x-internal` leaves them out of the client), the component schemas and the
-other parts of the spec that were added (`+`), removed (`-`) or changed (`~`)
-from the pin to connect.
+other parts of each spec that were added (`+`), removed (`-`) or changed (`~`)
+since the pin.
 
 Right after the route pin, `test.sh` does the same for this pin against the
-connect beside the SDK (`../connect`). `verify` fails the suite when the copy
-is not connect's spec at the pin's commit, byte for byte, and goes on when it
-cannot tell. `check` reports whether connect, at its `HEAD`, has moved past the
-pin; the suite never fails on it, because the js client and its checks read
+connect and the sidecar beside the SDK (`../connect`, `../sidecar`). `verify`
+fails the suite when a copy is not its repository's spec at the pin's commit,
+byte for byte, and goes on when it cannot tell. `check` reports whether either,
+at its `HEAD`, has moved past the pin; the suite never fails on it, because the js client and its checks read
 only the pin.
 
 ## The localizations LOCALES pin
