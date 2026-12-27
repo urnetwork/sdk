@@ -578,7 +578,7 @@ func (self *sidecarMailOwnerSource) readStatus(ctx context.Context) (*sidecarDes
 			enabled: status.Enabled, off: status.NetworkKnown && !status.Enabled, storageFull: status.StorageFull, receiving: status.Receiving, serving: status.Serving,
 			receiverProblem: status.ReceiverProblem != "" && !status.NotReceiver, receiverApprovalId: status.ReceiverApprovalId, receiverRefused: status.ReceiverRefused,
 			receiveEndMillis: status.ReceiveEndTimeMillis, offHere: status.OffHere, turnedOff: status.TurnedOff,
-			indexer: SidecarMailIndexerUnknown, rules: sidecarDeskRulesOf(status.Rules),
+			indexer: SidecarMailIndexerUnknown, policyLeavesMailOut: status.Rules != nil,
 		}
 		switch {
 		case status.MailIndexerKnown && status.MailIndexer:

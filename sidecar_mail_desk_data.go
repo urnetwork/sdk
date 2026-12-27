@@ -223,8 +223,8 @@ type sidecarDeskStatus struct {
 	turnedOff bool
 	// a SidecarMailIndexer* value
 	indexer string
-	// nil where the network's rules let the person have an address
-	rules *sidecarDeskRules
+	// see SidecarBurnerHomeSnapshot.PolicyLeavesMailOut
+	policyLeavesMailOut bool
 	// where the trash isn't emptied as promised, nil where it is
 	trash *sidecarDeskTrash
 }

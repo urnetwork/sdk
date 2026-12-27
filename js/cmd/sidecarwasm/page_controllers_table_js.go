@@ -1082,7 +1082,6 @@ var pageControllerTable = []pageControllerOpener{
 			{"setNewInboxSettings", pageControllerParams{{"display_name", pageControllerArgText}, {"in_all_inboxes", pageControllerArgBool}}},
 			{"setProfileName", pageControllerParams{{"name", pageControllerArgText}}},
 			{"setSendWhenApproved", pageControllerParams{{"on", pageControllerArgBool}}},
-			{"turnOnMailRules", nil},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenBurnerHomeViewController(nil)
@@ -1139,8 +1138,6 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetProfileName(args.text("name"))
 					case "setSendWhenApproved":
 						controller.SetSendWhenApproved(args.bool("on"))
-					case "turnOnMailRules":
-						controller.TurnOnMailRules()
 					}
 					return nil, nil
 				},
