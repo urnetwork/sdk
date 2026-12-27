@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -187,9 +188,21 @@ func TestSidecarTeamPageInviteRequest(t *testing.T) {
 			t.Errorf("%s: asked %s %v", name, network.name, network.body)
 		}
 	}
-	network := &testTeamPageNetwork{status: 200, reply: `{"error":{"code":"limited"}}`}
-	if _, _, err := testTeamPageSource(network).requestInvite(t.Context(), ask); sidecarTeamPagePersonError(err).code != SidecarTeamErrorLimited {
-		t.Errorf("no seat left: %v", err)
+	for name, test := range map[string]struct {
+		status      int
+		reply, code string
+	}{
+		// this route's own refusals have words and no code, and the words don't cross the page
+		"another network":   {http.StatusOK, `{"error":{"message":"You are signed in to another network than the one this invite is for."}}`, SidecarTeamErrorFailed},
+		"their role":        {http.StatusForbidden, "You may invite people as a Member only.", SidecarTeamErrorRole},
+		"no Team":           {http.StatusPaymentRequired, `{"limit_key":"team","upgrade":true}`, SidecarTeamErrorUpgrade},
+		"too many requests": {http.StatusTooManyRequests, `{"retry_after_ms":1500}`, SidecarTeamErrorLimited},
+	} {
+		network := &testTeamPageNetwork{status: test.status, reply: test.reply}
+		bearer, _, err := testTeamPageSource(network).requestInvite(t.Context(), ask)
+		if refusal := sidecarTeamPagePersonError(err); refusal == nil || refusal.code != test.code || refusal.message != "" || bearer != "" {
+			t.Errorf("%s: %q, %+v", name, bearer, refusal)
+		}
 	}
 }
 
@@ -281,6 +294,8 @@ func TestSidecarTeamSheetOfNobody(t *testing.T) {
 type testTeamPagePresence struct{ asked []string }
 
 func (self *testTeamPagePresence) Held() bool { return true }
+
+func (self *testTeamPagePresence) Unlock(ctx context.Context) error { return nil }
 
 func (self *testTeamPagePresence) Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck {
 	self.asked = append(self.asked, save)

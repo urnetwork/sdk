@@ -53,6 +53,11 @@ type SidecarStorageStatus struct {
 	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
 	// counts on with each change of a move to our servers that no other field shows
 	MoveVersion int64 `json:"move_version,omitempty"`
+	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
+	// doesn't
+	Apart string `json:"apart,omitempty"`
+	// the changes made here while the storage's device was away that it didn't take (SidecarStorageConflict)
+	ConflictCount int64 `json:"conflict_count,omitempty"`
 }
 
 // The storage object on the daemon's event wire. The JS and mobile builds
@@ -95,6 +100,8 @@ type sidecarControlEventStorage struct {
 	IncludedBytes   int64  `json:"included_bytes,omitempty"`
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
+	Apart           string `json:"apart,omitempty"`
+	Conflicts       int64  `json:"conflicts,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -140,5 +147,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		IncludedByteCount:  self.IncludedBytes,
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
+		Apart:              self.Apart,
+		ConflictCount:      self.Conflicts,
 	}
 }

@@ -46,6 +46,8 @@ const (
 	CodeErased = "erased"
 	// The server or the log refused this sidecar the read.
 	CodeRefused = "refused"
+	// The person's passkey is being asked for something else on this page: nothing was decided, and they can try again.
+	CodePresenceBusy = "presence_busy"
 	// What came back did not verify: a head below its pin or forking from it, a broken chain, a bad seal or
 	// statement. The page shows nothing of it and says so.
 	CodeUnverified = "unverified"

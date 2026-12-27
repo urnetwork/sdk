@@ -379,7 +379,7 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
@@ -392,6 +392,12 @@
       "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
       "stopDeletion", "delete"
     ]
+  },
+  "storageConflicts": {
+    "unversioned": ["refresh", "compareConflict", "settleConflict", "clearConflictDone"],
+    "left_out": {
+      "saveVersions": "a page has no folder to write into: it shows a text, and a kept copy is a file that opens"
+    }
   },
   "storageMove": {
     "unversioned": [
@@ -416,9 +422,6 @@
   },
   "otherDevices": {
     "unversioned": ["refresh", "loadOlder", "loadNewer", "choose", "chooseAlarm", "answer", "setHeldAt", "preview", "previewAgain", "setKeyOn", "setKeep", "loadMorePlan", "loadPlanBefore", "back", "dismissOutcome"],
-    "left_out": {
-      "revokeLosing": "the passkey's sheet doesn't name yet what is lost with the device"
-    },
     "lists": {"revocation.list": "revocation.rows"}
   },
   "setUp": {
@@ -788,6 +791,14 @@
     "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
+  "removedDeletions": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "left_out": {
+      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
+      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
+      "keep": "the person answers in the app, where they can also delete it"
+    }
+  },
   "mailCleanup": {
     "unversioned": [
       "back",
@@ -862,6 +873,27 @@
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
   },
+  "cloudSetup": {
+    "unversioned": [
+      "refresh", "chooseCloud", "signIn", "openSignInPageAgain", "cancelSignIn", "searchProjects", "chooseProject", "chooseKind", "setStoreOn", "next", "back",
+      "chooseRegion", "chooseSize", "setDiskGib", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade", "dismissNotice"
+    ],
+    "left_out": {
+      "compareRegions": "it reads every region's offers and distances for a table that ur.io has no room for: the region's own price is shown"
+    }
+  },
+  "cloudMachines": {
+    "unversioned": [
+      "refresh", "open", "closeMachine", "setSize", "signInHere", "cancelSignIn", "openSignInPageAgain", "startMachine", "cancelStart", "stopMachine", "delete",
+      "deleteRemoved", "forget", "dismissNotice"
+    ]
+  },
+  "cloudUnfinished": {
+    "unversioned": ["refresh"]
+  },
+  "cloudSignIn": {
+    "unversioned": ["leave"]
+  },
   "enclaveLaunch": {
     "unversioned": [
       "cancelStart", "chooseEnclave", "chooseSeller", "dismiss", "moreSellers", "open", "proceed", "refresh", "searchSellers", "setEnclaveName",
@@ -888,7 +920,7 @@
   },
   "modelSettings": {
     "unversioned": [
-      "refresh", "clearError", "setDefault", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
+      "refresh", "clearError", "setDefault", "setCacheLonger", "setSearchEngine", "setResidencyRule", "setResidencyPlace",
       "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
       "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
     ],

@@ -8,8 +8,9 @@ package main
 // the views' changes, as {presence_step: {session_id, ceremony}}. The page runs it on
 // a press of its own, and answers or cancels it with the presence_* operations; the
 // Worker says {presence_step: {session_id, done}} once the act needs it no more. A
-// step that asks for what every agent will follow says which save it is, for the page
-// to tell the person beside the browser's prompt. No view action carries a proof.
+// step that asks for what every agent will follow says which save it is, and its ceremony
+// who, what and how much, line by line from the core, for the key origin's sheet to say.
+// No view action carries a proof.
 // An act of the frame's own sheet says so (frame): the frame then runs the ceremony
 // itself, beside what the sheet says, and the page hears of it only where the browser
 // can't ask there (sidecar owner decision 1437).
@@ -28,7 +29,12 @@ type pageControllerApprovals interface {
 	PresenceHeld() bool
 	PresenceCheck(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) sidecar.SidecarPresenceCheck
 	Unlock(ctx context.Context, ask func(step *sidecar.PagePresenceStep)) error
+	Press(ctx context.Context, facts []*sidecar.ApprovalLine, ask func(step *sidecar.PagePresenceStep)) error
 }
+
+var errPagePresenceFacts = errors.New("nothing says what this save does")
+
+var errPagePress = errors.New("the key origin's sheet doesn't ask for a press here")
 
 var errPagePresenceFrame = errors.New("a sheet of the key origin's alone asks for an unlock")
 
@@ -51,11 +57,17 @@ func pagePresenceNames(save string) bool {
 		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
 		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete, sidecar.HarnessSaveTeamInvite,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud,
 		pagePresencePrivateInput:
 		return true
 	}
 	return false
+}
+
+// Whether a step of save has to say who, what and how much (sidecar's harness_save_facts.go): each but what the person typed
+// into the key origin's own sheet, which stands there beside the prompt.
+func pagePresenceNeedsFacts(save string) bool {
+	return save != "" && save != pagePresencePrivateInput
 }
 
 type pageControllerPresenceStep struct {
@@ -87,15 +99,26 @@ func (self *pageControllerPresence) Check(ctx context.Context, save string, acce
 		subject = string(runes[:pagePresenceSubjectMaxLength])
 	}
 	sessionId := ""
+	ctx, cancel := context.WithCancelCause(ctx)
 	check := approvals.PresenceCheck(ctx, func(step *sidecar.PagePresenceStep) {
+		if pagePresenceNeedsFacts(save) && (step.Ceremony == nil || len(step.Ceremony.Facts) == 0) {
+			// the sheet couldn't say what this save does, so nobody is asked
+			cancel(errPagePresenceFacts)
+			return
+		}
 		sessionId = step.SessionId
 		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step, Save: save, Subject: subject})
 	})
 	if check == nil {
+		cancel(nil)
 		return nil
 	}
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) {
+		defer cancel(nil)
 		evidence, err := check(message)
+		if cause := context.Cause(ctx); errors.Is(cause, errPagePresenceFacts) {
+			return nil, cause
+		}
 		if sessionId != "" {
 			self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
 			sessionId = ""
@@ -116,6 +139,30 @@ func (self *pageControllerPresence) Unlock(ctx context.Context) error {
 	err = approvals.Unlock(ctx, func(step *sidecar.PagePresenceStep) {
 		sessionId = step.SessionId
 		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step})
+	})
+	if sessionId != "" {
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
+	}
+	return err
+}
+
+// The lines go along as a passkey's do, and the frame says them in the same sheet, whose button asks for no key. A sheet of
+// the frame's own needs no second one.
+func (self *pageControllerPresence) Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error {
+	if self.framed || save == "" || !pagePresenceNames(save) {
+		return errPagePress
+	}
+	if len(facts) == 0 {
+		return errPagePresenceFacts
+	}
+	approvals, err := self.approvals()
+	if err != nil {
+		return err
+	}
+	sessionId := ""
+	err = approvals.Press(ctx, facts, func(step *sidecar.PagePresenceStep) {
+		sessionId = step.SessionId
+		self.postStep(&pageControllerPresenceStep{PagePresenceStep: *step, Save: save})
 	})
 	if sessionId != "" {
 		self.postStep(&pageControllerPresenceStep{PagePresenceStep: sidecar.PagePresenceStep{SessionId: sessionId, Done: true}})
