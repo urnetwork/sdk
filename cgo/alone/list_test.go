@@ -27,7 +27,7 @@ const resultsEnv = "URNETWORK_ALONE_RESULTS"
 
 // The rows that no journey can walk, each one here by the word of who leads the release and with its reason in the list, under
 // "Proved beside the journeys". Its tests there and each app's own have to have passed, so it is unproven without results.
-var besideJourneys = []string{"digest-notice"}
+var besideJourneys = []string{"digest-notice", "mail-deletions"}
 
 // The columns of "The apps' own tests", and each one's repo. ur has none: its journeys are at the real program's terminal.
 var listApps = []struct{ column, repo string }{
