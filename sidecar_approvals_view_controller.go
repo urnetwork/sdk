@@ -330,6 +330,8 @@ type SidecarApprovalDetail struct {
 	CanRevoke     bool `json:"can_revoke"`
 	// a request for access: what is asked, and for how long it is given; nil for any other item
 	Access *SidecarApprovalAccess `json:"access"`
+	// a teammate's request for a session: what is asked; nil for any other item
+	Agent *SidecarApprovalAgent `json:"agent"`
 }
 
 // The page as it is now.
@@ -338,6 +340,11 @@ type SidecarApprovalsSnapshot struct {
 	Read    *SidecarReadState       `json:"read"`
 	List    *SidecarListWindow      `json:"list"`
 	Rows    *SidecarApprovalRowList `json:"rows"`
+	// what the person's own sessions answered teammates, on this device, which goes
+	// out only by their word: a row each over Rows, which opens the session's page
+	// (SidecarTeamAgentsViewController.OpenPage with its AgentName), where it is
+	// decided. Not in List, and there while Rows is empty
+	Answers *SidecarTeamAgentWaitingAnswerList `json:"answers"`
 	// the item that is open, nil for none
 	Detail *SidecarApprovalDetail `json:"detail"`
 	// a SidecarApprovalsClosed* value: why it closed by itself
@@ -388,7 +395,7 @@ func sidecarApprovalRank(kind string) int {
 	switch kind {
 	case SidecarApprovalKindRequest:
 		return 1
-	case SidecarApprovalKindAccessRequest:
+	case SidecarApprovalKindAccessRequest, SidecarApprovalKindAgentRequest:
 		return 2
 	}
 	return 0
@@ -428,6 +435,39 @@ type sidecarApprovalCardSource struct {
 
 	stateLock sync.Mutex
 	cards     []*sidecarApprovalCard
+	answers   []*SidecarTeamAgentWaitingAnswer
+}
+
+// A source that knows the answers of the person's own sessions too (SidecarApprovalsSnapshot.Answers).
+type sidecarApprovalAnswersSource interface {
+	waitingAnswers(ctx context.Context) ([]*SidecarTeamAgentWaitingAnswer, error)
+}
+
+// What a page of the list brings beside its rows.
+type sidecarApprovalFacts struct {
+	cards   map[string]*sidecarApprovalCard
+	answers []*SidecarTeamAgentWaitingAnswer
+}
+
+// Reads the answers that wait. Where they can't be read those of the last time stay, and the approvals are shown all the same.
+func (self *sidecarApprovalCardSource) readAnswers(ctx context.Context) {
+	source, ok := self.source.(sidecarApprovalAnswersSource)
+	if !ok {
+		return
+	}
+	answers, err := source.waitingAnswers(ctx)
+	if err != nil {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.answers = answers
+}
+
+func (self *sidecarApprovalCardSource) keptAnswers() []*SidecarTeamAgentWaitingAnswer {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.answers
 }
 
 func (self *sidecarApprovalCardSource) keep(cards []*sidecarApprovalCard) {
@@ -452,6 +492,7 @@ func (self *sidecarApprovalCardSource) readPage(ctx context.Context, request *si
 			return nil, err
 		}
 		self.keep(cards)
+		self.readAnswers(ctx)
 	}
 	rows := make([]*SidecarApprovalRow, 0, len(cards))
 	byKey := make(map[string]*sidecarApprovalCard, len(cards))
@@ -460,7 +501,7 @@ func (self *sidecarApprovalCardSource) readPage(ctx context.Context, request *si
 		byKey[card.row.Key] = card
 	}
 	page := sidecarPageOf(rows, request, compareSidecarApprovalRows)
-	page.facts = byKey
+	page.facts = &sidecarApprovalFacts{cards: byKey, answers: self.keptAnswers()}
 	return page, nil
 }
 
@@ -468,6 +509,8 @@ type sidecarApprovalsViewState struct {
 	read   sidecarRead
 	window sidecarWindow[SidecarApprovalRow]
 	cards  map[string]*sidecarApprovalCard
+	// what the person's own sessions answered teammates and waits for their word
+	answers []*SidecarTeamAgentWaitingAnswer
 	// the approval that a notice named, "" for none: it opens as soon as it is read
 	wantedApprovalId string
 
@@ -596,7 +639,7 @@ func newSidecarApprovalsViewController(
 		stop:  func() { self.cards.keep(nil) },
 		forget: func(state *sidecarApprovalsViewState) {
 			if state.read.hidden != "" {
-				state.cards = nil
+				state.cards, state.answers = nil, nil
 				state.close(SidecarApprovalsClosedNone)
 			}
 		},
@@ -609,7 +652,9 @@ func newSidecarApprovalsViewController(
 		compare:     compareSidecarApprovalRows,
 		newestFirst: true,
 		setFacts: func(state *sidecarApprovalsViewState, facts any) {
-			state.setCards(facts.(map[string]*sidecarApprovalCard))
+			page := facts.(*sidecarApprovalFacts)
+			state.setCards(page.cards)
+			state.answers = page.answers
 		},
 	})
 	return self
@@ -846,6 +891,7 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 		detail.Events.Add(&shown)
 	}
 	detail.Access = self.open.detail.Access.copied(self.accessHours, time.Now())
+	detail.Agent = self.open.detail.Agent.copied()
 	detail.OnCount = int64(len(self.onIndexes))
 	detail.OffersApprove = detail.CanApprove
 	detail.Instead = nil
@@ -878,6 +924,7 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		Version:            nowVersion,
 		Read:               state.read.snapshot(),
 		Rows:               NewSidecarApprovalRowList(),
+		Answers:            NewSidecarTeamAgentWaitingAnswerList(),
 		Detail:             state.detail(),
 		ClosedId:           state.closedId,
 		DecidingId:         state.decidingId,
@@ -888,6 +935,12 @@ func (self *SidecarApprovalsViewController) GetSnapshotSince(version int64) *Sid
 		OutcomeUnlockId:    state.outcomeUnlockId,
 		OutcomeAlarmId:     state.outcomeAlarmId,
 		OutcomeDeviceKey:   state.outcomeDeviceKey,
+	}
+	for _, answer := range state.answers {
+		shown := *answer
+		// it is decided on its session's page alone
+		shown.CanSend = false
+		snapshot.Answers.Add(&shown)
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

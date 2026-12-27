@@ -232,6 +232,7 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 		}
 	}
 	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
+	detail.showAgent(sidecarApprovalAgentOf(request.TeamAgent))
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title
 	}
@@ -271,4 +272,9 @@ func sidecarPageApprovalPageOf(request *sidecar.SidecarRequestItem) *SidecarAppr
 // See sidecarApprovalsViewSource.
 func (self *sidecarApprovalsPageSource) decide(ctx context.Context, card *sidecarApprovalCard, decision string, eventIndexes []int64) (sidecarApprovalAnswer, error) {
 	return sidecarApprovalAnswer{}, &sidecarReadError{state: SidecarReadUnavailable}
+}
+
+// See sidecarApprovalAnswersSource.
+func (self *sidecarApprovalsPageSource) waitingAnswers(ctx context.Context) ([]*SidecarTeamAgentWaitingAnswer, error) {
+	return self.owner.waitingTeamAgentAnswers(ctx)
 }

@@ -13,8 +13,8 @@ package sdk
 // A desktop app holds none after a restart (api_account_sign_in.go). The sheet then
 // says why it asks (Button.AccountSignInFirst), the press hands the app its account
 // sign-in to open (SidecarComputeHandoffAccountSignIn), and once that is there the
-// payment goes on. Only a press presents the sign-in or asks for it: what the sheets
-// read by themselves, or because an agent ran out of credit, goes with the device's
+// payment goes on. Only a press pays with the sign-in or asks for it. What the sheets
+// read by themselves goes with it where the app holds one, and else with the device's
 // token. A payment in a store's build has none of it: its store asks the person.
 
 import (
