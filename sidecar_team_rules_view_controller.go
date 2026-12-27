@@ -215,6 +215,11 @@ type SidecarTeamAccessChange struct {
 	RightsBefore *StringList                  `json:"rights_before"`
 	RightsAfter  *StringList                  `json:"rights_after"`
 	People       *SidecarTeamRightsPersonList `json:"people"`
+	// of a role that follows a group (SidecarTeamChangeRoleFollow), with RoleName or RoleId:
+	// whether it follows one from then on, and which, as the provider called it: other
+	// people's words
+	Follows     bool   `json:"follows"`
+	FollowGroup string `json:"follow_group"`
 
 	// who signed, how many signatures count, and how many it takes
 	Signers     *SidecarTeamAccessSubjectList `json:"signers"`
@@ -669,6 +674,7 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 	if role := self.roles[sidecarTeamOwnRoleKey(proposal.ownRoleId)]; role != nil {
 		change.RoleName = sidecarViewLine(role.name)
 	}
+	change.Follows, change.FollowGroup = proposal.follows, sidecarViewLine(proposal.followGroup)
 	if proposal.neededBefore != proposal.neededAfter {
 		change.NeededBefore, change.NeededAfter = proposal.neededBefore, proposal.neededAfter
 	}

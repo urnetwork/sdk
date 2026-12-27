@@ -19,9 +19,13 @@ package sdk
 //     taken away by one.
 //   - An Admin's going never lowers how many signatures the Team asks. Where it would,
 //     the person is listed under Leaving and an Owner or Admin decides.
+//   - What a change does step by step, and what of it is signed, is the core's
+//     (sidecar's directory_roles_run.go).
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 )
 
@@ -65,6 +69,16 @@ const (
 	// two groups they are in stand for two built-in roles, and the first one counts
 	SidecarTeamGroupOtherRole = "other_role"
 )
+
+// Why a change was not made (SidecarTeamGroupRolesChange.ErrorId), beside the refusals
+// that a change of a role and of the rules have: the access policy doesn't take it, as
+// where it still names somebody who left the Team. The access rules' page says what.
+const SidecarTeamGroupErrorPolicy = "policy_refused"
+
+// A waiting change: from then on a role follows a group at the provider, so whoever
+// leaves the group loses the role, or it follows none any more
+// (SidecarTeamAccessChange.ChangeId, Follows and FollowGroup).
+const SidecarTeamChangeRoleFollow = "role_follow"
 
 // A group at the provider.
 type SidecarTeamProviderGroup struct {
@@ -174,30 +188,240 @@ type SidecarTeamGroupRolesSnapshot struct {
 	Change         *SidecarTeamGroupRolesChange `json:"change"`
 }
 
+// How many of the waiting and of the leaving people the page lists. One press is about
+// the rows that are shown, and the rest follow once those are done.
+const sidecarTeamGroupPersonRowCount = 200
+
+// A group at the provider, as the core has it.
+type sidecarTeamGroup struct {
+	// as the policy writes it, which names it at the core
+	key          string
+	name         string
+	source       string
+	gone         bool
+	personCount  int64
+	outsideCount int64
+	roleKey      string
+}
+
+// A role that can follow a group.
+type sidecarTeamGroupRole struct {
+	// the page's key, as of SidecarTeamAccessRoleRow
+	key  string
+	kind string
+	name string
+	// the log says that it follows its group
+	signed bool
+}
+
+// Somebody whose group and role differ.
+type sidecarTeamGroupPerson struct {
+	memberId  string
+	email     string
+	group     string
+	groupName string
+	roleKey   string
+	since     int64
+	reason    string
+}
+
+func (self *sidecarTeamGroupPerson) key() string {
+	return self.memberId + " " + self.roleKey
+}
+
+// What the core answers. Immutable.
+type sidecarTeamGroupsRead struct {
+	connected bool
+	syncOn    bool
+	more      bool
+	mayChange bool
+	groups    []*sidecarTeamGroup
+	roles     []*sidecarTeamGroupRole
+	waiting   []*sidecarTeamGroupPerson
+	leaving   []*sidecarTeamGroupPerson
+}
+
+func (self *sidecarTeamGroupsRead) role(key string) *sidecarTeamGroupRole {
+	for _, role := range self.roles {
+		if role.key == key {
+			return role
+		}
+	}
+	return nil
+}
+
+func (self *sidecarTeamGroupsRead) group(key string) *sidecarTeamGroup {
+	for _, group := range self.groups {
+		if group.key == key {
+			return group
+		}
+	}
+	return nil
+}
+
+// How many people wait whom somebody can give the role now.
+func (self *sidecarTeamGroupsRead) givableCount() int64 {
+	count := int64(0)
+	for _, person := range self.waiting {
+		if person.reason == "" {
+			count += 1
+		}
+	}
+	return count
+}
+
+func (self *sidecarTeamGroupRole) choice() *SidecarTeamAccessChoice {
+	choice := &SidecarTeamAccessChoice{Key: self.key, KindId: self.kind}
+	if self.kind == SidecarTeamAccessBuiltIn {
+		choice.RoleId = self.name
+	} else {
+		choice.Name = sidecarViewLine(self.name)
+	}
+	return choice
+}
+
+// What the person asks for.
+type sidecarTeamGroupsAsked struct {
+	act string
+	// follow and unfollow
+	roleKey string
+	group   string
+	// give and take
+	people []*sidecarTeamGroupPerson
+}
+
+// What it does, as the core planned it. Immutable.
+type sidecarTeamGroupsPlan struct {
+	group       string
+	manages     bool
+	lackCount   int64
+	besideCount int64
+	people      []*sidecarTeamGroupPerson
+	neededCount int64
+	// the source's own, which its signature takes
+	planned any
+}
+
+// The provider's groups and the changes of them. Safe for concurrent use.
+type sidecarTeamGroupsSource interface {
+	sidecarTeamSource
+	directoryGroups(ctx context.Context) (*sidecarTeamGroupsRead, error)
+	// signs nothing
+	planGroups(ctx context.Context, asked *sidecarTeamGroupsAsked) (*sidecarTeamGroupsPlan, error)
+	// signs what plan says, step by step, and answers whether any of it waits for others
+	signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (bool, error)
+}
+
+// A change in the state. Immutable.
+type sidecarTeamGroupsChange struct {
+	id    int64
+	asked *sidecarTeamGroupsAsked
+	step  string
+	plan  *sidecarTeamGroupsPlan
+	waits bool
+	err   *sidecarTeamError
+}
+
 type sidecarTeamGroupRolesState struct {
-	read  sidecarRead
-	facts *sidecarTeamFacts
+	read     sidecarRead
+	teamRead sidecarRead
+	facts    *sidecarTeamFacts
+	held     *sidecarTeamGroupsRead
+
+	query string
+	limit int
+	rows  sidecarWindow[SidecarTeamProviderGroup]
+	// the key of the group whose page is open, "" for none
+	groupKey string
+	// the keys of the waiting people that are chosen
+	chosen map[string]bool
+
+	waiting sidecarWindow[SidecarTeamGroupPerson]
+	leaving sidecarWindow[SidecarTeamGroupPerson]
+	change  *sidecarTeamGroupsChange
+}
+
+// Why the person can't change anything here, "" where they can.
+func (self *sidecarTeamGroupRolesState) notChangeable() string {
+	if self.facts == nil || self.facts.refused != nil {
+		return SidecarTeamNotUnread
+	}
+	if reason := self.facts.standing.not(sidecarTeamActManageSignIn); reason != "" {
+		return reason
+	}
+	switch {
+	case self.held == nil:
+		return SidecarTeamNotUnread
+	case !self.held.mayChange:
+		return SidecarTeamNotRole
+	}
+	return ""
+}
+
+func (self *sidecarTeamGroupRolesState) sending() bool {
+	return self.change != nil && self.change.step == SidecarTeamStepSending
 }
 
 // The controller. Safe for concurrent use.
 type SidecarTeamGroupRolesViewController struct {
 	*sidecarView[sidecarTeamGroupRolesState]
+	source sidecarTeamGroupsSource
+
+	// the goroutine's own
+	reading       *sidecarTeamReading[sidecarTeamGroupRolesState]
+	reader        *sidecarReader[sidecarTeamGroupRolesState, *sidecarTeamGroupsRead]
+	pace          sidecarViewPace
+	asks          sidecarViewAsks
+	sends         sidecarViewSends
+	nextId        int64
+	rowKeeper     sidecarRowKeeper[SidecarTeamProviderGroup]
+	waitingKeeper sidecarRowKeeper[SidecarTeamGroupPerson]
+	leavingKeeper sidecarRowKeeper[SidecarTeamGroupPerson]
 }
 
 // The provider's groups and the roles that follow them, for the Team of the person
 // signed in to api. Close it with the screen.
 func (self *Sidecar) OpenTeamGroupRolesViewController(api *Api) *SidecarTeamGroupRolesViewController {
-	return newSidecarTeamGroupRolesViewController(self.ctx, newSidecarViewPersonMember(self, api))
+	return newSidecarTeamGroupRolesViewController(self.ctx, newSidecarTeamViewSource(self, api), newSidecarViewPersonMember(self, api))
 }
 
-func newSidecarTeamGroupRolesViewController(ctx context.Context, member sidecarViewMember) *SidecarTeamGroupRolesViewController {
-	self := &SidecarTeamGroupRolesViewController{}
-	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarTeamGroupRolesState{}, sidecarViewHooks[sidecarTeamGroupRolesState]{
+func newSidecarTeamGroupRolesViewController(ctx context.Context, source sidecarTeamGroupsSource, member sidecarViewMember) *SidecarTeamGroupRolesViewController {
+	self := &SidecarTeamGroupRolesViewController{source: source}
+	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarTeamGroupRolesState{limit: sidecarTeamAccessPageRowCount}, sidecarViewHooks[sidecarTeamGroupRolesState]{
 		member: member,
 		left: func(state *sidecarTeamGroupRolesState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 		},
+		start: func() { self.reading.start() },
+		stop:  func() { self.dropChange() },
 	})
+	self.reader = &sidecarReader[sidecarTeamGroupRolesState, *sidecarTeamGroupsRead]{
+		view:   self.sidecarView,
+		readOf: func(state *sidecarTeamGroupRolesState) *sidecarRead { return &state.read },
+		read: func(ctx context.Context) (*sidecarTeamGroupsRead, error) {
+			read, err := self.source.directoryGroups(ctx)
+			if err != nil {
+				return nil, sidecarTeamReadError(err, false)
+			}
+			return read, nil
+		},
+		set: func(state *sidecarTeamGroupRolesState, read *sidecarTeamGroupsRead) bool {
+			state.held = read
+			self.show(state)
+			return false
+		},
+		done: func(err error) {
+			if err != nil && self.current().read.hidden != "" {
+				self.clear()
+			}
+		},
+	}
+	self.reading = &sidecarTeamReading[sidecarTeamGroupRolesState]{
+		view: self.sidecarView, source: source,
+		readOf:  func(state *sidecarTeamGroupRolesState) *sidecarRead { return &state.teamRead },
+		factsOf: func(state *sidecarTeamGroupRolesState) **sidecarTeamFacts { return &state.facts },
+		moved:   self.moved,
+	}
 	return self
 }
 
@@ -206,41 +430,307 @@ func (self *SidecarTeamGroupRolesViewController) AddListener(listener SidecarTea
 	return self.listen(listener.TeamGroupRolesChanged)
 }
 
+func (self *SidecarTeamGroupRolesViewController) sees(facts *sidecarTeamFacts) bool {
+	return facts != nil && facts.refused == nil && facts.standing.sees(sidecarTeamActManageSignIn)
+}
+
+// The Team was read, or its config moved: the groups are read with it, for who may see
+// them alone.
+func (self *SidecarTeamGroupRolesViewController) moved(facts *sidecarTeamFacts) {
+	if !self.sees(facts) {
+		self.reader.drop()
+		self.clear()
+		self.change(func(state *sidecarTeamGroupRolesState) {
+			state.read = sidecarRead{}
+			if facts.refused == nil {
+				state.read.fail(facts.notSeen(sidecarTeamActManageSignIn), time.Time{})
+			}
+		})
+		return
+	}
+	self.set(func(state *sidecarTeamGroupRolesState) {
+		if state.read.hidden == SidecarReadNotAllowed {
+			state.read = sidecarRead{}
+		}
+	})
+	sidecarViewPaced(self.sidecarView, &self.pace, func() { self.reader.ask(false) })
+}
+
+// Takes everything off the page.
+func (self *SidecarTeamGroupRolesViewController) clear() {
+	self.dropChange()
+	if self.current().held == nil {
+		return
+	}
+	self.set(func(state *sidecarTeamGroupRolesState) { state.held, state.chosen = nil, nil })
+}
+
+// Works out what is shown. On the view's goroutine.
+func (self *SidecarTeamGroupRolesViewController) show(state *sidecarTeamGroupRolesState) {
+	held := state.held
+	if held == nil {
+		held = &sidecarTeamGroupsRead{}
+	}
+	rows, matchCount := []*SidecarTeamProviderGroup{}, 0
+	query := sidecarTeamAccessQuery(state.query)
+	for _, group := range held.groups {
+		if !sidecarTeamAccessFinds(query, group.name) {
+			continue
+		}
+		if matchCount += 1; matchCount <= state.limit {
+			rows = append(rows, held.groupRow(group))
+		}
+	}
+	state.rows = self.rowKeeper.keep(&state.rows, rows, matchCount)
+
+	chosen := map[string]bool{}
+	waiting := []*SidecarTeamGroupPerson{}
+	for _, person := range held.waiting[:min(len(held.waiting), sidecarTeamGroupPersonRowCount)] {
+		row := held.personRow(person)
+		// somebody who can't be given the role any more isn't chosen either
+		if row.Chosen = state.chosen[row.Key] && row.ReasonId == ""; row.Chosen {
+			chosen[row.Key] = true
+		}
+		waiting = append(waiting, row)
+	}
+	state.chosen = chosen
+	state.waiting = self.waitingKeeper.keep(&state.waiting, waiting, len(held.waiting))
+
+	leaving := []*SidecarTeamGroupPerson{}
+	for _, person := range held.leaving[:min(len(held.leaving), sidecarTeamGroupPersonRowCount)] {
+		row := held.personRow(person)
+		// another change of the admins would take the place of the one that waits
+		row.CanTake = state.notChangeable() == "" && row.ReasonId != SidecarTeamGroupWaits
+		leaving = append(leaving, row)
+	}
+	state.leaving = self.leavingKeeper.keep(&state.leaving, leaving, len(held.leaving))
+}
+
+func (self *sidecarTeamGroupsRead) groupRow(group *sidecarTeamGroup) *SidecarTeamProviderGroup {
+	row := &SidecarTeamProviderGroup{
+		Key: group.key, Name: sidecarViewLine(group.name), SourceId: group.source, PersonCount: group.personCount, OutsideCount: group.outsideCount, Gone: group.gone,
+	}
+	if role := self.role(group.roleKey); role != nil {
+		row.Role, row.Unsigned = role.choice(), !role.signed
+	}
+	return row
+}
+
+func (self *sidecarTeamGroupsRead) personRow(person *sidecarTeamGroupPerson) *SidecarTeamGroupPerson {
+	row := &SidecarTeamGroupPerson{
+		Key: person.key(), Email: sidecarViewLine(person.email), Group: sidecarViewLine(person.groupName), SinceMillis: person.since, ReasonId: person.reason,
+	}
+	if role := self.role(person.roleKey); role != nil {
+		row.Role = role.choice()
+	}
+	return row
+}
+
+func (self *SidecarTeamGroupRolesViewController) set(change func(state *sidecarTeamGroupRolesState)) {
+	sidecarViewSet(self.sidecarView, func(state *sidecarTeamGroupRolesState) {
+		change(state)
+		self.show(state)
+	})
+}
+
 // Reads again, as the person asked.
-func (self *SidecarTeamGroupRolesViewController) Refresh() {}
+func (self *SidecarTeamGroupRolesViewController) Refresh() {
+	self.do(self.refresh)
+}
+
+func (self *SidecarTeamGroupRolesViewController) refresh() {
+	if self.sees(self.current().facts) {
+		self.reader.ask(true)
+	}
+	self.reading.refresh()
+}
 
 // The groups whose name has query in it.
-func (self *SidecarTeamGroupRolesViewController) SetQuery(query string) {}
+func (self *SidecarTeamGroupRolesViewController) SetQuery(query string) {
+	self.do(func() {
+		self.set(func(state *sidecarTeamGroupRolesState) {
+			state.query, state.limit = query, sidecarTeamAccessPageRowCount
+		})
+	})
+}
 
 // More groups of the list.
-func (self *SidecarTeamGroupRolesViewController) LoadOlder() {}
+func (self *SidecarTeamGroupRolesViewController) LoadOlder() {
+	self.do(func() {
+		self.set(func(state *sidecarTeamGroupRolesState) {
+			if state.rows.hasOlder {
+				state.limit += sidecarTeamAccessPageRowCount
+			}
+		})
+	})
+}
 
 // Opens a group's page, by its key.
-func (self *SidecarTeamGroupRolesViewController) OpenGroup(key string) {}
+func (self *SidecarTeamGroupRolesViewController) OpenGroup(key string) {
+	self.do(func() {
+		self.dropChange()
+		self.set(func(state *sidecarTeamGroupRolesState) { state.groupKey = key })
+	})
+}
 
-func (self *SidecarTeamGroupRolesViewController) CloseGroup() {}
+func (self *SidecarTeamGroupRolesViewController) CloseGroup() {
+	self.OpenGroup("")
+}
 
 // Asks that the open group's role is the one of that key, "" for none. The change is
 // shown first.
-func (self *SidecarTeamGroupRolesViewController) ChooseRole(roleKey string) {}
+func (self *SidecarTeamGroupRolesViewController) ChooseRole(roleKey string) {
+	self.do(func() {
+		state := self.current()
+		if state.held == nil {
+			return
+		}
+		group := state.held.group(state.groupKey)
+		if group == nil {
+			return
+		}
+		asked := &sidecarTeamGroupsAsked{act: SidecarTeamGroupFollow, roleKey: roleKey, group: group.key}
+		role := state.held.role(roleKey)
+		switch {
+		case roleKey == "" && group.roleKey == "":
+			return
+		case roleKey == "":
+			asked.act, asked.roleKey = SidecarTeamGroupUnfollow, group.roleKey
+		case role == nil || group.gone || group.roleKey == roleKey && role.signed:
+			return
+		}
+		self.openChange(asked)
+	})
+}
 
 // Whether a person who waits is among those that Give is about.
-func (self *SidecarTeamGroupRolesViewController) ChoosePerson(key string, on bool) {}
+func (self *SidecarTeamGroupRolesViewController) ChoosePerson(key string, on bool) {
+	self.do(func() {
+		self.set(func(state *sidecarTeamGroupRolesState) {
+			state.chosen = maps.Clone(state.chosen)
+			state.chosen[key] = on
+		})
+	})
+}
 
 // Every row that has a switch.
-func (self *SidecarTeamGroupRolesViewController) ChooseAll(on bool) {}
+func (self *SidecarTeamGroupRolesViewController) ChooseAll(on bool) {
+	self.do(func() {
+		self.set(func(state *sidecarTeamGroupRolesState) {
+			state.chosen = map[string]bool{}
+			for _, row := range state.waiting.rows {
+				state.chosen[row.Key] = on
+			}
+		})
+	})
+}
 
 // Shows what giving the chosen people their role does.
-func (self *SidecarTeamGroupRolesViewController) OpenGive() {}
+func (self *SidecarTeamGroupRolesViewController) OpenGive() {
+	self.do(func() {
+		state := self.current()
+		if state.held == nil {
+			return
+		}
+		asked := &sidecarTeamGroupsAsked{act: SidecarTeamGroupGive}
+		for _, person := range state.held.waiting {
+			if state.chosen[person.key()] {
+				asked.people = append(asked.people, person)
+			}
+		}
+		if len(asked.people) != 0 {
+			self.openChange(asked)
+		}
+	})
+}
 
 // Shows what taking the role from one who left does, by their key under Leaving.
-func (self *SidecarTeamGroupRolesViewController) OpenTake(key string) {}
+func (self *SidecarTeamGroupRolesViewController) OpenTake(key string) {
+	self.do(func() {
+		state := self.current()
+		if state.held == nil {
+			return
+		}
+		i := slices.IndexFunc(state.held.leaving, func(person *sidecarTeamGroupPerson) bool { return person.key() == key })
+		if 0 <= i && state.held.leaving[i].reason != SidecarTeamGroupWaits {
+			self.openChange(&sidecarTeamGroupsAsked{act: SidecarTeamGroupTake, people: state.held.leaving[i : i+1 : i+1]})
+		}
+	})
+}
+
+func (self *SidecarTeamGroupRolesViewController) setChange(change *sidecarTeamGroupsChange) {
+	self.change(func(state *sidecarTeamGroupRolesState) { state.change = change })
+}
+
+// Works out what asked does, and shows it. In place of a change that is open and not
+// being sent.
+func (self *SidecarTeamGroupRolesViewController) openChange(asked *sidecarTeamGroupsAsked) {
+	if state := self.current(); state.notChangeable() != "" || state.sending() {
+		return
+	}
+	self.asks.drop()
+	self.nextId += 1
+	checking := &sidecarTeamGroupsChange{id: self.nextId, asked: asked, step: SidecarTeamStepChecking}
+	self.setChange(checking)
+	sidecarViewAsk(self.sidecarView, &self.asks, func(ctx context.Context) (*sidecarTeamGroupsPlan, error) {
+		return self.source.planGroups(ctx, asked)
+	}, func(plan *sidecarTeamGroupsPlan, err error) {
+		next := *checking
+		if next.step, next.plan = SidecarTeamStepConfirm, plan; err != nil {
+			next.step, next.plan, next.err = SidecarTeamStepFailed, nil, sidecarTeamErrorOf(err)
+			// what is shown isn't so any more
+			self.reader.ask(false)
+		}
+		self.setChange(&next)
+	})
+}
 
 // Does what is shown, by its Id. It asks for the unlock of this device where the Team's
 // log asks one.
-func (self *SidecarTeamGroupRolesViewController) ConfirmChange(id int64) {}
+func (self *SidecarTeamGroupRolesViewController) ConfirmChange(id int64) {
+	self.do(func() {
+		state := self.current()
+		change := state.change
+		if change == nil || change.id != id || change.step != SidecarTeamStepConfirm || state.notChangeable() != "" {
+			return
+		}
+		sending := *change
+		sending.step = SidecarTeamStepSending
+		self.setChange(&sending)
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
+			return self.source.signGroups(ctx, sending.plan)
+		}, func(waits bool, err error) {
+			if held := self.current().change; held == nil || held.id != id {
+				// the person signed out meanwhile
+				return
+			}
+			next := sending
+			next.step, next.waits = SidecarTeamStepDone, waits
+			if err != nil {
+				// what was made before it stays, and the lists say what is left
+				next.step, next.err = SidecarTeamStepFailed, sidecarTeamErrorOf(err)
+			}
+			self.setChange(&next)
+			self.refresh()
+		})
+	})
+}
 
-func (self *SidecarTeamGroupRolesViewController) CloseChange(id int64) {}
+func (self *SidecarTeamGroupRolesViewController) CloseChange(id int64) {
+	self.do(func() {
+		if change := self.current().change; change != nil && change.id == id {
+			self.dropChange()
+		}
+	})
+}
+
+// Closes a change that is not being sent.
+func (self *SidecarTeamGroupRolesViewController) dropChange() {
+	self.asks.drop()
+	if state := self.current(); state.change != nil && !state.sending() {
+		self.setChange(nil)
+	}
+}
 
 // The snapshot now, whole.
 func (self *SidecarTeamGroupRolesViewController) GetSnapshot() *SidecarTeamGroupRolesSnapshot {
@@ -249,11 +739,67 @@ func (self *SidecarTeamGroupRolesViewController) GetSnapshot() *SidecarTeamGroup
 
 // The snapshot now, its rows whole where they changed since version.
 func (self *SidecarTeamGroupRolesViewController) GetSnapshotSince(version int64) *SidecarTeamGroupRolesSnapshot {
-	_, nowVersion, _ := self.since(version)
-	return &SidecarTeamGroupRolesSnapshot{
-		Version: nowVersion, Read: &SidecarReadState{}, List: &SidecarListWindow{},
-		Groups: &SidecarTeamProviderGroupList{}, Roles: &SidecarTeamAccessChoiceList{},
-		Waiting: &SidecarTeamGroupPersonList{}, Leaving: &SidecarTeamGroupPersonList{},
-		ChangeReasonId: SidecarTeamNotUnread,
+	state, nowVersion, before := self.since(version)
+	var heldRows *sidecarWindow[SidecarTeamProviderGroup]
+	if before != nil {
+		heldRows = &before.rows
 	}
+	groups := &SidecarTeamProviderGroupList{}
+	snapshot := &SidecarTeamGroupRolesSnapshot{
+		Version: nowVersion, Read: sidecarTeamAccessReadState(&state.read, &state.teamRead, state.facts),
+		Query: state.query, List: sidecarListWindowOf(&state.rows, heldRows, groups.Add), Groups: groups, Roles: &SidecarTeamAccessChoiceList{},
+		Waiting: &SidecarTeamGroupPersonList{}, Leaving: &SidecarTeamGroupPersonList{}, HasMore: state.waiting.hasOlder,
+		ChangeReasonId: state.notChangeable(),
+	}
+	for _, row := range state.waiting.rows {
+		snapshot.Waiting.Add(row)
+		if row.Chosen {
+			snapshot.ChosenCount += 1
+		}
+	}
+	for _, row := range state.leaving.rows {
+		snapshot.Leaving.Add(row)
+	}
+	held := state.held
+	if held == nil {
+		return snapshot
+	}
+	snapshot.Connected, snapshot.SignInsOnly = held.connected, held.connected && !held.syncOn
+	snapshot.HasMore = snapshot.HasMore || held.more
+	if group := held.group(state.groupKey); group != nil {
+		snapshot.Group = held.groupRow(group)
+	}
+	for _, role := range held.roles {
+		snapshot.Roles.Add(role.choice())
+	}
+	if state.change != nil {
+		snapshot.Change = held.changeShown(state.change, snapshot.ChangeReasonId)
+	}
+	return snapshot
+}
+
+func (self *sidecarTeamGroupsRead) changeShown(change *sidecarTeamGroupsChange, reasonId string) *SidecarTeamGroupRolesChange {
+	shown := &SidecarTeamGroupRolesChange{
+		Id: change.id, ActId: change.asked.act, StateId: change.step, Waits: change.waits, People: &SidecarTeamGroupPersonList{},
+		CanSend: change.step == SidecarTeamStepConfirm && reasonId == "",
+	}
+	if role := self.role(change.asked.roleKey); role != nil {
+		shown.Role = role.choice()
+	}
+	if group := self.group(change.asked.group); group != nil {
+		shown.Group = sidecarViewLine(group.name)
+	}
+	people := change.asked.people
+	if plan := change.plan; plan != nil {
+		if plan.group != "" {
+			shown.Group = sidecarViewLine(plan.group)
+		}
+		shown.Manages, shown.LackCount, shown.BesideCount, shown.NeededCount = plan.manages, plan.lackCount, plan.besideCount, plan.neededCount
+		people = plan.people
+	}
+	for _, person := range people {
+		shown.People.Add(self.personRow(person))
+	}
+	shown.ErrorId, shown.ErrorMessage = change.err.snapshot()
+	return shown
 }

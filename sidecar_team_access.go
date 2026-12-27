@@ -417,6 +417,9 @@ type sidecarTeamAccessProposal struct {
 	ownerFirst bool
 	// names at its signature what this says it does, "" from an older daemon
 	digest string
+	// of a role that follows a group, or none any more
+	follows     bool
+	followGroup string
 	// of an own role's rights
 	ownRoleId    string
 	rightsBefore []string
