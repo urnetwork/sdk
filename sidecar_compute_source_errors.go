@@ -73,6 +73,13 @@ func sidecarComputeReadJson(word string, err error, reply any) error {
 	return json.Unmarshal([]byte(word), reply)
 }
 
+// Whether the service refused for the pause of the network's compute, as the core
+// says it here or its daemon does.
+func sidecarComputeHeld(err error) bool {
+	var refusal *sidecarControlError
+	return errors.Is(err, sidecar.ErrComputeHold) || errors.As(err, &refusal) && refusal.Reason == sidecar.DaemonReasonComputeHold
+}
+
 // What a read's error tells the sheet.
 func sidecarComputePlansReadError(err error) error {
 	var refusal *sidecarComputeRefusalError
@@ -83,6 +90,8 @@ func sidecarComputePlansReadError(err error) error {
 		return nil
 	case errors.Is(err, errSidecarComputeNoCore), errors.Is(err, ErrSidecarComputeNotBuilt):
 		return &sidecarReadError{state: SidecarReadUnavailable}
+	case sidecarComputeHeld(err):
+		return &sidecarReadError{id: SidecarComputeErrorHold}
 	case errors.As(err, &refusal):
 		return &sidecarReadError{id: sidecarComputeErrorIdOf(refusal.code)}
 	case errors.As(err, &apiErr) && apiErr.Code != "":
@@ -103,6 +112,8 @@ func sidecarComputePlansActError(err error, sent bool) error {
 		return nil
 	case errors.Is(err, errSidecarComputeReviewMoved):
 		return &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
+	case sidecarComputeHeld(err):
+		return &sidecarComputeActError{id: SidecarComputeErrorHold, refused: true}
 	case errors.As(err, &refusal):
 		return &sidecarComputeActError{
 			id: sidecarComputeErrorIdOf(refusal.code), refused: true, maxNanoUsd: refusal.maxNanoUsd, retryMillis: refusal.retryMillis,

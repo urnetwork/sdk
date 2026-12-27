@@ -5,6 +5,7 @@ package sdk
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,14 +30,21 @@ func (self *testAppPhone) leftData(space *NetworkSpace) SidecarLeftData {
 		return *left
 	case <-time.After(testSidecarTimeout):
 		self.t.Fatal("no answer")
-		return SidecarLeftData{}
+		return *newSidecarLeftData()
 	}
 }
 
-func (self *testAppPhone) eraseLeftData(space *NetworkSpace) *SidecarResult {
+// The erase of ids, or of every row that the question names.
+func (self *testAppPhone) eraseLeftData(space *NetworkSpace, ids ...string) *SidecarResult {
 	self.t.Helper()
 	callback, results := testSidecarResultCallback()
-	self.host.EraseLeftData(space, callback)
+	if len(ids) == 0 {
+		left := self.leftData(space)
+		for i := range left.Networks.Len() {
+			ids = append(ids, left.Networks.Get(i).Id)
+		}
+	}
+	self.host.EraseLeftData(space, sidecarStringListOf(ids), callback)
 	select {
 	case result := <-results:
 		return result
@@ -54,7 +62,7 @@ func TestSidecarAppHostErasesWhatEarlierSignInsLeft(t *testing.T) {
 	signedOut := NewAsyncLocalState(t.TempDir())
 	defer signedOut.Close()
 	nobody := &NetworkSpace{asyncLocalState: signedOut}
-	if left := phone.leftData(nobody); left != (SidecarLeftData{}) {
+	if left := phone.leftData(nobody); left.Some || left.Networks.Len() != 0 {
 		t.Fatalf("on a new phone: %+v", left)
 	}
 	first := testAppMemberClaims(testAppMemberId)
@@ -66,10 +74,10 @@ func TestSidecarAppHostErasesWhatEarlierSignInsLeft(t *testing.T) {
 	}
 	refused := func(when string, space *NetworkSpace) {
 		t.Helper()
-		if left := phone.leftData(space); left != (SidecarLeftData{}) {
+		if left := phone.leftData(space); left.Some || left.Networks.Len() != 0 {
 			t.Fatalf("%s: %+v", when, left)
 		}
-		if result := phone.eraseLeftData(space); result.Ok || result.Code != SidecarLeftDataInUse || !kept() {
+		if result := phone.eraseLeftData(space, sidecarLeftId(instance, testAppNetworkId)); result.Ok || result.Code != SidecarLeftDataInUse || !kept() {
 			t.Fatalf("%s: %+v, kept %v", when, *result, kept())
 		}
 	}
@@ -87,14 +95,31 @@ func TestSidecarAppHostErasesWhatEarlierSignInsLeft(t *testing.T) {
 	if err := os.WriteFile(unread, []byte("no state"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if left := phone.leftData(nobody); !left.Some || !kept() {
+	left := phone.leftData(nobody)
+	if !left.Some || left.Networks.Len() != 3 || !kept() {
 		t.Fatalf("with nobody signed in: %+v, kept %v", left, kept())
 	}
+	ids := []string{}
+	for i := range left.Networks.Len() {
+		ids = append(ids, left.Networks.Get(i).Id)
+	}
+	// the first of them is left out, and is all there afterwards
+	mine := sidecarLeftId(instance, testAppNetworkId)
+	others := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == mine })
+	if len(others) != 2 || !slices.Contains(others, sidecarLeftId(strings.Repeat("ab", 16), "")) {
+		t.Fatalf("the question names %v", ids)
+	}
+	if result := phone.eraseLeftData(nobody, others...); !result.Ok || !kept() {
+		t.Fatalf("the erase of the others: %+v, kept %v", *result, kept())
+	}
+	if left := phone.leftData(nobody); left.Networks.Len() != 1 || left.Networks.Get(0).Id != mine {
+		t.Fatalf("after the erase of the others: %+v", left)
+	}
 	for range 2 {
-		if result := phone.eraseLeftData(nobody); !result.Ok {
+		if result := phone.eraseLeftData(nobody, ids...); !result.Ok {
 			t.Fatalf("the erase: %+v", *result)
 		}
-		if left := phone.leftData(nobody); left != (SidecarLeftData{}) || kept() {
+		if left := phone.leftData(nobody); left.Some || left.Networks.Len() != 0 || kept() {
 			t.Fatalf("after the erase: %+v, kept %v", left, kept())
 		}
 	}

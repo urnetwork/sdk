@@ -109,6 +109,11 @@ func (self *sidecarAppUnlocker) host(approver *sidecar.ApprovalApprover) *sideca
 }
 
 // See sidecarApprovalUnlocker.
+func (self *sidecarAppUnlocker) lettingIn(ctx context.Context) context.Context {
+	return sidecarAppUnlockDesk().WithDeviceUnlock(ctx)
+}
+
+// See sidecarApprovalUnlocker.
 func (self *sidecarAppUnlocker) approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32) error {
 	local, _ := self.owner.backends()
 	if local == nil {

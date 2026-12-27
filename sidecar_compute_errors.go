@@ -86,6 +86,9 @@ const (
 	// a cloud computer counts as a device, and as many as the plan allows at once
 	// (SidecarComputeLaunch.DeviceLimit) are in use. Nothing was started or paid
 	SidecarComputeErrorDeviceLimit = "device_limit"
+	// the network's compute is paused, and nothing that costs starts. The service
+	// never says why: support helps
+	SidecarComputeErrorHold = "hold"
 )
 
 // A refusal's code as the sdk or the server names it, as the id an app has

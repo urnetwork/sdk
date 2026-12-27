@@ -66,6 +66,9 @@ const sidecarTeamViewSessionChanged = "session_changed"
 // The route's own id for a request it does not take.
 const sidecarTeamViewRequest = "request"
 
+// The person closed the prompt for this computer's unlock: nothing was signed, and they know it.
+const sidecarTeamViewNotUnlocked = "not_unlocked"
+
 // Why a Team call was refused.
 type sidecarTeamError struct {
 	// a SidecarTeamError* value, or a route's own

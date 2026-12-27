@@ -60,7 +60,7 @@ func contentIs(page Snapshot) bool { return page.Text("read.state") == "content"
 func (self *View) pressing(what string, press func(), is func(page Snapshot) bool) Snapshot {
 	self.app.t.Helper()
 	unready := func(page Snapshot) bool {
-		return slices.ContainsFunc([]string{"task.error_id", "create.result_error_id"}, func(path string) bool { return page.Text(path) == "MAIL_UNAVAILABLE" })
+		return slices.ContainsFunc([]string{"task.error_id", "create.result_error_id", "new_inbox.form.result_error_id"}, func(path string) bool { return page.Text(path) == "MAIL_UNAVAILABLE" })
 	}
 	for end := time.Now().Add(time.Minute); ; time.Sleep(3 * time.Second) {
 		press()
@@ -71,8 +71,27 @@ func (self *View) pressing(what string, press func(), is func(page Snapshot) boo
 	}
 }
 
-// Does act, and where it waits for the person's yes gives it for action and does it once more. begin presses the button, and at
-// reads where that stands: "done", "waiting", or "" for neither yet.
+// Presses the button once more that the person's answer in Approvals was for, as the app tells them to ("After you approve it there,
+// try again."), and again while the page still waits: the answer reaches the act some moments after Approvals took it, and from
+// another device up to half a minute later. A press before that finds the same request and asks for nothing new.
+func (self *View) pressingAnswered(what string, press func(), at func(page Snapshot) string) Snapshot {
+	self.app.t.Helper()
+	for end := time.Now().Add(time.Minute); ; {
+		press()
+		// until the press is taken the page shows the answer of the one before
+		time.Sleep(time.Second)
+		page := self.Await(what, func(page Snapshot) bool { return at(page) != "" })
+		if at(page) != "waiting" {
+			return page
+		}
+		if !time.Now().Before(end) {
+			self.app.t.Fatalf("%s still waits a minute after its person's answer for %s: %s", self.app.Name, what, page)
+		}
+	}
+}
+
+// Does act, which waits for the person's yes: gives it for action and does it once more. begin presses the button, and at reads
+// where that stands: "done", "waiting", or "" for neither yet. The one yes is enough.
 func (self *App) approving(page *View, action string, shows string, begin func(), at func(page Snapshot) string) Snapshot {
 	self.t.Helper()
 	asked := page.pressing("the answer to "+action, begin, func(page Snapshot) bool { return at(page) != "" })
@@ -80,8 +99,12 @@ func (self *App) approving(page *View, action string, shows string, begin func()
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
 	self.Approve(action, shows)
-	begin()
-	return page.Await(action+", once approved", func(page Snapshot) bool { return at(page) == "done" })
+	end := page.pressingAnswered(action+", once approved", begin, at)
+	if at(end) != "done" {
+		self.t.Fatalf("%s doesn't do %s after its person's yes: %s", self.Name, action, end)
+	}
+	self.requireNoRequest(action)
+	return end
 }
 
 // As approving, with the person's no: act, done once more, ends refused.
@@ -92,18 +115,20 @@ func (self *App) refusing(page *View, action string, shows string, begin func(),
 		self.t.Fatalf("%s should ask before %s: %s", self.Name, action, asked)
 	}
 	self.Refuse(action, shows)
-	begin()
-	end := page.Await(action+", once refused", func(page Snapshot) bool { return at(page) == "done" || at(page) == "refused" })
+	end := page.pressingAnswered(action+", once refused", begin, at)
 	if at(end) != "refused" {
 		self.t.Fatalf("%s does %s after its person's no: %s", self.Name, action, end)
 	}
+	self.requireNoRequest(action)
 }
 
 // ur's command that needs an approval asks for it where it is typed, after answers: the person's yes is this computer's unlock.
 func (self *App) urApproving(shows string, answers []typed, args ...string) string {
 	self.t.Helper()
-	shown := self.UrAnswering(append(slices.Clone(answers), self.unlocking(true)), args...)
-	if !strings.Contains(shown, shows) {
+	unlock := self.unlocking(true)
+	shown := self.UrAnswering(append(slices.Clone(answers), unlock), args...)
+	// before the yes, not in what the command says of its end
+	if asked, _, _ := strings.Cut(shown, unlock.prompt); !strings.Contains(asked, shows) {
 		self.t.Errorf("ur %s asks and doesn't show %q: %s", strings.Join(args, " "), shows, shown)
 	}
 	return shown
@@ -131,12 +156,47 @@ func taskAt(page Snapshot, path string) string {
 	return ""
 }
 
-// An address of the person's own, name@ their network's (B2), and mail on with it.
+// Mail is off on a new network. Burner's home says so and leads to its settings, where the person turns it on (B1, B21). ur does it with
+// the first address.
+func (self *App) turnMailOn(home *View) {
+	self.t.Helper()
+	page := self.Open("MailRecords")
+	defer page.Close()
+	page.Await("the switch for mail", func(page Snapshot) bool { return page.Bool("can_turn_on") && !page.Bool("turned_off") })
+	if end := page.pressing("mail on", func() { page.Act("TurnOnMail") }, func(page Snapshot) bool {
+		state := taskAt(page, "task")
+		return state != "" && state != "waiting"
+	}); taskAt(end, "task") != "done" {
+		self.t.Fatalf("%s doesn't turn mail on: %s", self.Name, end)
+	}
+	home.Await("mail as on", func(page Snapshot) bool { return page.Text("body") == "mail" })
+}
+
+// Burner's home with the network's mail on.
+func (self *App) openMail() (home *View) {
+	self.t.Helper()
+	home = self.Open("BurnerHome")
+	if home.Await("where its mail stands", func(page Snapshot) bool { return page.Text("body") != "" }).Text("body") == "off" {
+		self.turnMailOn(home)
+	}
+	return home
+}
+
+// An address of the person's own, name@ their network's: the first in Create your address (B2), and mail on with it, and each other in
+// New inbox (B9).
 func (self *App) MakeAddress(name string) string {
 	self.t.Helper()
 	if self.ur != nil {
-		// once for the address, and once for this computer to receive the mail
-		shown := self.UrAnswering([]typed{self.unlocking(true), self.unlocking(true)}, "mail", "address", "add", name)
+		answers := []typed{self.unlocking(true)}
+		if !self.ur.receives {
+			// once more, with the first address, for this computer to receive the mail
+			answers = append(answers, self.unlocking(true))
+		}
+		shown := self.UrAnswering(answers, "mail", "address", "add", name)
+		self.ur.receives = true
+		if strings.Contains(shown, "waits for an approval") {
+			self.t.Errorf("ur sends its person to approve what they approved: %s", shown)
+		}
 		for _, word := range strings.Fields(shown) {
 			if strings.HasPrefix(word, name+"@") {
 				return word
@@ -144,21 +204,25 @@ func (self *App) MakeAddress(name string) string {
 		}
 		self.t.Fatalf("ur makes no address: %s", shown)
 	}
-	home := self.Open("BurnerHome")
+	home := self.openMail()
 	defer home.Close()
-	home.Await("where its mail stands", func(page Snapshot) bool { return page.Text("body") != "" })
-	home.Act("EditName", name)
-	home.Await("the name", func(page Snapshot) bool { return page.Bool("create.can_create") })
+	form, edit, create := "create", "EditName", "CreateAddress"
+	if home.Await("a form for an address", func(page Snapshot) bool { return page.at("create") != nil || page.Bool("can_add_inbox") }).Bool("can_add_inbox") {
+		form, edit, create = "new_inbox.form", "EditNewInbox", "CreateInbox"
+		home.Act("OpenNewInbox")
+	}
+	home.Act(edit, name)
+	home.Await("the name", func(page Snapshot) bool { return page.Bool(form + ".can_create") })
 	address := ""
-	self.approving(home, "alias_create", name, func() { home.Act("CreateAddress") }, func(page Snapshot) string {
+	self.approving(home, "alias_create", name, func() { home.Act(create) }, func(page Snapshot) string {
 		for _, inbox := range page.List("inboxes") {
 			if strings.HasPrefix(inbox.Text("address"), name+"@") {
 				address = inbox.Text("address")
 				return "done"
 			}
 		}
-		if page.Text("create.result") == "waiting" && !page.Bool("create.creating") {
-			return "waiting"
+		if result := page.Text(form + ".result"); (result == "waiting" || result == "refused") && !page.Bool(form+".creating") {
+			return result
 		}
 		return ""
 	})
@@ -183,8 +247,10 @@ func (self *App) AllowReceiving() {
 // The key of the category for site, new with its login (B5).
 func (self *App) MakeCategory(site string) (label string, address string) {
 	self.t.Helper()
+	// what the person says yes to is the address' name, which is the site's
+	name, _, _ := strings.Cut(site, ".")
 	if self.ur != nil {
-		shown := self.urApproving(site, nil, "burner", "create", site)
+		shown := self.urApproving(name, nil, "burner", "create", site)
 		for _, word := range strings.Fields(shown) {
 			if _, domain, found := strings.Cut(word, "@"); found {
 				label, _, _ = strings.Cut(domain, ".")
@@ -197,7 +263,7 @@ func (self *App) MakeCategory(site string) (label string, address string) {
 	defer page.Close()
 	page.Act("EditSite", site)
 	page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
-	made := self.approving(page, "alias_create", "", func() { page.Act("Create") }, func(page Snapshot) string {
+	made := self.approving(page, "alias_create", name, func() { page.Act("Create") }, func(page Snapshot) string {
 		if page.Text("created.label") != "" {
 			return "done"
 		}
@@ -452,6 +518,19 @@ func (self *App) urSend(draft *draft) []string {
 	return args
 }
 
+// Where the message being written stands: "done" once it left the page, "waiting" for the person, "refused", or "" for none of them.
+func sendingAt(page Snapshot) string {
+	switch {
+	case page.Text("state") == "sent":
+		return "done"
+	case page.Bool("refused"):
+		return "refused"
+	case page.Bool("waiting"):
+		return "waiting"
+	}
+	return ""
+}
+
 // The person sends draft to the internet and says yes. With sendWhenApproved the yes sends it, and without it Send does, pressed
 // again. ur's own way is the first.
 func (self *App) SendApproved(draft *draft, sendWhenApproved bool) {
@@ -468,8 +547,11 @@ func (self *App) SendApproved(draft *draft, sendWhenApproved bool) {
 	})
 	self.Approve("mail_send", shopDomain)
 	if !sendWhenApproved {
-		page.Act("Send")
+		if end := page.pressingAnswered("the message, once approved", func() { page.Act("Send") }, sendingAt); sendingAt(end) != "done" {
+			self.t.Fatalf("%s doesn't send what its person approved: %s", self.Name, end)
+		}
 	}
+	self.requireNoRequest("mail_send")
 	page.Await("it is sent", func(page Snapshot) bool {
 		return page.Text("state") == "sent" && (page.Text("sent.state") == "on_way" || page.Text("sent.state") == "sent")
 	})
@@ -490,12 +572,13 @@ func (self *App) SendRefused(draft *draft, sendWhenApproved bool) {
 	page.Await("it waits for the person", func(page Snapshot) bool { return page.Bool("on_approval") || page.Bool("waiting") })
 	self.Refuse("mail_send", shopDomain)
 	if !sendWhenApproved {
-		page.Act("Send")
+		page.pressingAnswered("the message, once refused", func() { page.Act("Send") }, sendingAt)
 	}
-	end := page.Await("the no", func(page Snapshot) bool { return page.Bool("refused") || page.Text("state") == "sent" })
-	if end.Text("state") == "sent" {
+	end := page.Await("the no", func(page Snapshot) bool { return sendingAt(page) == "refused" || sendingAt(page) == "done" })
+	if sendingAt(end) != "refused" {
 		self.t.Fatalf("%s sends what its person refused: %s", self.Name, end)
 	}
+	self.requireNoRequest("mail_send")
 }
 
 // A page of the category label, with its logins read.
@@ -572,7 +655,6 @@ type loginSeen struct {
 // ur.io: the person opens the login's sheet for purpose, show, rotate or end, and their passkey stands for the unlock.
 func (self *App) loginSheet(purpose string, label string) (seen *loginSeen) {
 	self.t.Helper()
-	self.awaitApprovalKey()
 	page := self.openCategory(label)
 	defer page.Close()
 	login := self.awaitLogin(page)

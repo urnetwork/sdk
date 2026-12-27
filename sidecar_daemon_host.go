@@ -152,8 +152,8 @@ func (self *sidecarDaemonDesktop) left(instance string) (sidecar.SidecarStateLef
 }
 
 // See sidecarDaemonHost.
-func (self *sidecarDaemonDesktop) eraseLeft(ctx context.Context, instance string) error {
-	err := sidecar.EraseSidecarInstanceLeft(ctx, instance, sidecar.SidecarActConfirmed)
+func (self *sidecarDaemonDesktop) eraseLeft(ctx context.Context, instance string, networkIds []sidecar.Id) error {
+	err := sidecar.EraseSidecarInstanceLeft(ctx, instance, networkIds, sidecar.SidecarActConfirmed)
 	if errors.Is(err, sidecar.ErrDaemonRunning) {
 		return errSidecarLeftDataInUse
 	}
