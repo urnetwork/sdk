@@ -2271,6 +2271,7 @@ export interface SidecarMailIndexerSnapshot {
   read: SidecarReadState | null;
   indexer: string;
   ask: string;
+  computer_ask: string;
   options_read: SidecarReadState | null;
   options: SidecarMailIndexerOption[] | null;
   store: SidecarMailStoreOffer | null;
@@ -4927,6 +4928,7 @@ export interface SidecarComputeButton {
   store_price: string;
   charges_now: boolean;
   sign_in_first: boolean;
+  account_sign_in_first: boolean;
 }
 
 export interface SidecarComputePurchase {
@@ -5051,6 +5053,7 @@ export interface SidecarComputeHandoff {
 
 export interface SidecarComputePaygo {
   shows_off: boolean;
+  shows_terms: boolean;
   open: boolean;
   read: SidecarReadState | null;
   state: string;
@@ -5061,8 +5064,10 @@ export interface SidecarComputePaygo {
   cap_nano_usd: number;
   can_turn_on: boolean;
   can_turn_off: boolean;
+  account_sign_in_first: boolean;
   web_id: string;
   reason_id: string;
+  setup_refused_id: string;
   can_open_billing: boolean;
   page_state: string;
   page_error_id: string;

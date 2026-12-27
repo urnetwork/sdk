@@ -43,7 +43,7 @@ const (
 )
 
 // What a store's directory's name takes for its export's parts.
-const pageStorageExportSuffix = "-export"
+const pageStorageExportSuffix = sidecar.StorageExportRoomSuffix
 
 // What a tar takes beside a file's bytes, at most: its header, a long name's records and the padding, and the end of
 // the archive.
@@ -284,7 +284,7 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 	if err != nil {
 		return nil, err
 	}
-	if err := clearPageStorageExportParts(staging); err != nil {
+	if err := clearPageStorageExportParts(staging, ""); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(self.ctx)
@@ -306,7 +306,7 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 		}
 		folder.abandon()
 		// the last part went when the page asked for one more, and what a failure left goes here
-		run.err = errors.Join(err, clearPageStorageExportParts(staging))
+		run.err = errors.Join(err, clearPageStorageExportParts(staging, ""))
 	}()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -314,8 +314,8 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 	return run, nil
 }
 
-// Removes every file of a directory of parts.
-func clearPageStorageExportParts(staging *opfsRoot) error {
+// Removes every file of a directory of parts but keep, "" for none to keep.
+func clearPageStorageExportParts(staging *opfsRoot, keep string) error {
 	names := []string{}
 	directory, err := staging.OpenDirectory(".")
 	if err != nil {
@@ -331,7 +331,9 @@ func clearPageStorageExportParts(staging *opfsRoot) error {
 			return err
 		}
 		for _, entry := range entries {
-			names = append(names, entry.Name)
+			if entry.Name != keep {
+				names = append(names, entry.Name)
+			}
 		}
 	}
 	for _, name := range names {

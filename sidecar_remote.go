@@ -264,6 +264,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			CacheBytes:      storage.CacheBytes,
 			CacheCapBytes:   storage.CacheCapBytes,
 			Queued:          storage.Queued,
+			QueueWaits:      sidecar.EvsQueueWaits(storage.QueueWaits),
 			HolderReachable: storage.HolderReachable,
 			HolderRestored:  storage.HolderRestored,
 			MigrationBytes:  storage.MigrationBytes,

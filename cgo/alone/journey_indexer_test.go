@@ -16,16 +16,16 @@ func (self *App) startHostedMail() (address string) {
 	// before anything reads how old the account is
 	self.world.age(self.t, self.NetworkId, 8)
 	self.world.boughtData(self.t, self.NetworkId)
-	self.Pay(Pro)
+	self.Pay(Compute)
 	self.SetUp()
 	self.AddApprovalKey()
 	self.AwaitOnline()
 	return self.MakeAddress("dana")
 }
 
-// The person rents a computer of ours for their mail. It gets as far as the seller, as every computer does here
+// The person starts an enclave of ours for their network's mail, after its warning. It gets as far as the seller, as every computer does here
 // (journey_computers_test.go).
-func TestJourneyRentsAMailIndexer(t *testing.T) {
+func TestJourneyStartsAnEnclaveForTheNetworksMail(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()

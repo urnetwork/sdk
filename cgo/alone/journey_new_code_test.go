@@ -15,7 +15,7 @@ import (
 func TestJourneyMakesANewCode(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		first := app.SetUp()
 		if app.ur == nil {
 			// a person who leaves before "I wrote them down" changed nothing

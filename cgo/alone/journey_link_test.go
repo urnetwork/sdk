@@ -14,7 +14,7 @@ import (
 func TestJourneySharesAFileByLink(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		second := app.Beside(app.next())
 		second.SignIn(app)
@@ -22,7 +22,7 @@ func TestJourneySharesAFileByLink(t *testing.T) {
 		second.AwaitOnline()
 		stranger := app.Beside(app.colleague())
 		stranger.SignUp()
-		stranger.Pay(Pro)
+		stranger.Pay(Compute)
 		stranger.SetUp()
 
 		letter := bytes.Repeat([]byte("the garden's plan\n"), 10_000)

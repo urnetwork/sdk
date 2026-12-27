@@ -72,15 +72,14 @@ type App struct {
 
 	// where they live, which gives them an internet address of their own (newHome)
 	home string
+	// each agent that the person began, for what it still asks where a journey failed
+	bots []*bot
 	// the app's beta build (beta_test.go)
 	testing bool
 
 	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
 	callsLock sync.Mutex
 	calls     []string
-
-	// when the person made this device's approval key (approve_test.go)
-	approvalKey time.Time
 
 	// the phone's system starts the app behind the others (wake_test.go)
 	behind bool
@@ -260,8 +259,21 @@ func (self *process) send(request *request) (json.RawMessage, error) {
 	}
 }
 
+// What the apps do on pages that need the person's sign-in to the account, beside this device's own.
+var accountOps = map[string]bool{"network_name": true, "rename_network": true, "create_api_key": true, "api_keys": true, "delete_api_key": true,
+	"buy_pro": true, "report_purchase": true, "plan": true, "manage_plan": true, "delete_account": true}
+
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
+	if accountOps[request.Op] && (self.Name == "windows" || self.Name == "linux") {
+		asked, err := self.process.send(accountSignIn(self))
+		if err != nil {
+			self.t.Fatalf("%s: %s: %v", self.Name, request.Op, err)
+		}
+		if string(asked) == "true" {
+			self.called("app.KeepAccountSignIn")
+		}
+	}
 	if request.Op == "act" && request.On != "" {
 		self.called(request.On + "." + request.Name)
 	}
@@ -270,6 +282,11 @@ func (self *App) must(request *request) json.RawMessage {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
 	}
 	return value
+}
+
+// The person's answer where Windows' and Linux's app, which keep no sign-in to the account on disk, ask for it.
+func accountSignIn(app *App) *request {
+	return &request{Op: "account_sign_in", Args: []any{map[string]string{"address": app.Address, "password": app.password}}}
 }
 
 func (self *App) called(call string) {
@@ -285,6 +302,9 @@ func (self *App) end() {
 	self.t.Logf("calls of %s: %s", self.Name, strings.Join(self.calls, " "))
 	self.callsLock.Unlock()
 	if self.t.Failed() {
+		for _, bot := range self.bots {
+			self.t.Logf("what %s's agent waits for: %s", self.Name, bot.requests())
+		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 	}
 	if self.ur != nil {

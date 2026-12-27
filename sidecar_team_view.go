@@ -66,6 +66,9 @@ const sidecarTeamViewSessionChanged = "session_changed"
 // The route's own id for a request it does not take.
 const sidecarTeamViewRequest = "request"
 
+// The person closed the prompt for this computer's unlock: nothing was signed, and they know it.
+const sidecarTeamViewNotUnlocked = "not_unlocked"
+
 // Why a Team call was refused.
 type sidecarTeamError struct {
 	// a SidecarTeamError* value, or a route's own
@@ -288,6 +291,8 @@ func (self *sidecarTeamFacts) keeping(last *sidecarTeamFacts) *sidecarTeamFacts 
 	if keeps(sidecarTeamViewUsage) {
 		kept.tier = last.tier
 		kept.team = kept.team || last.team
+		// the plan came with the usage, and says whether the network is a team
+		kept.standing.personal, kept.standing.planRead = last.standing.personal, last.standing.planRead
 	}
 	if keeps(sidecarTeamViewMembers) {
 		kept.people = last.people

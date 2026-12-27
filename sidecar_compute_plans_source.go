@@ -59,6 +59,7 @@ func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarC
 	if err != nil {
 		return nil, err
 	}
+	catalog.accountFirst = catalog.buysSignedIn && !self.holdsAccountSignIn()
 	catalog.tierIds = self.modelTierIds(ctx)
 	return catalog, nil
 }
@@ -122,8 +123,26 @@ func (self *sidecarComputePlansCoreSource) subscribe(ctx context.Context, shown 
 	if !ok || plans == nil {
 		return nil, sidecarComputePlansActError(errSidecarComputeReviewMoved, false)
 	}
+	buy := self.compute.subscribe
+	if shown.buysSignedIn {
+		person, err := self.person(shown)
+		if err != nil {
+			return nil, err
+		}
+		// the service says of the person whether they may, and the core reads it
+		// again before it buys
+		own := *plans
+		own.MayBuy = true
+		plans = &own
+		buy = func(ctx context.Context, tier sidecar.ComputeTier, reviewed *sidecar.ComputeTierReview) (*sidecar.ComputeCheckout, bool, error) {
+			if reviewed == nil {
+				return nil, false, errSidecarComputeReviewMoved
+			}
+			return person.Checkout(ctx, &sidecar.ComputeCheckoutArgs{Tier: tier}, reviewed)
+		}
+	}
 	finish := self.compute.beginChange()
-	checkout, sent, err := self.compute.subscribe(ctx, tier, plans.Review(tier))
+	checkout, sent, err := buy(ctx, tier, plans.Review(tier))
 	finish(err == nil && checkout.Url == "")
 	if err != nil {
 		return nil, sidecarComputePlansActError(err, sent)
@@ -139,13 +158,47 @@ func sidecarComputePageOf(checkout *sidecar.ComputeCheckout) *sidecarComputePage
 	return page
 }
 
-func (self *sidecarComputePlansCoreSource) buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
+func (self *sidecarComputePlansCoreSource) holdsAccountSignIn() bool {
+	return self.api != nil && self.api.computeAccountSignIn() != ""
+}
+
+// The person who buys with the account's own sign-in for the network of shown.
+func (self *sidecarComputePlansCoreSource) person(shown *sidecarComputeCatalog) (*sidecar.ComputePersonClient, error) {
+	if self.api == nil {
+		return nil, errSidecarComputeAccountSignIn
+	}
+	byJwt := self.api.computeAccountSignIn()
+	networkId, ok := credentialNetworkId(byJwt)
+	if !ok || networkId.String() != shown.networkId {
+		return nil, errSidecarComputeAccountSignIn
+	}
+	send := func(ctx context.Context, method string, path string, body []byte) (int, []byte, error) {
+		return self.api.computeSendAs(ctx, byJwt, method, path, body)
+	}
+	return sidecar.NewComputePersonClient(sidecar.Id(networkId), nil, send), nil
+}
+
+func (self *sidecarComputePlansCoreSource) buyCredits(ctx context.Context, shown *sidecarComputeCatalog, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
 	settings := sidecar.DefaultComputeClientSettings()
 	if !sidecar.ComputeCreditsSold(settings, credits) {
 		return nil, nil, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	}
+	var person *sidecar.ComputePersonClient
+	if shown.buysSignedIn {
+		var err error
+		if person, err = self.person(shown); err != nil {
+			return nil, nil, err
+		}
+	}
 	if method == sidecarComputeMethodCard {
-		checkout, err := self.compute.checkout(ctx, &sidecar.ComputeCheckoutArgs{Credits: credits}, nil)
+		args := &sidecar.ComputeCheckoutArgs{Credits: credits}
+		var checkout *sidecar.ComputeCheckout
+		var err error
+		if person != nil {
+			checkout, _, err = person.Checkout(ctx, args, nil)
+		} else {
+			checkout, err = self.compute.checkout(ctx, args, nil)
+		}
 		if err != nil {
 			return nil, nil, sidecarComputePlansActError(err, true)
 		}
@@ -160,7 +213,9 @@ func (self *sidecarComputePlansCoreSource) buyCredits(ctx context.Context, credi
 		return nil, nil, sidecarComputePlansActError(err, false)
 	}
 	var invoice *sidecar.ComputeInvoice
-	if remote == nil {
+	if person != nil {
+		invoice, err = person.Invoice(ctx, credits, method)
+	} else if remote == nil {
 		invoice, err = client.Invoice(ctx, credits, method)
 	} else {
 		var word string

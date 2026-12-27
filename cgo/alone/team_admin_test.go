@@ -237,7 +237,6 @@ func (self *App) awaitTeamEnd() {
 // A rule by which from may open port on to's devices.
 func (self *App) AddRule(from *App, to *App, port int, note string) {
 	self.t.Helper()
-	self.awaitSigning()
 	ports := "tcp:" + strconv.Itoa(port)
 	if self.ur != nil {
 		self.UrSigningIn(self.signs(), "acl", "rule", "add", "--note="+note, "--src="+from.Address, "--dst="+to.Address, "--allow=dial", "--ports="+ports)

@@ -42,6 +42,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		CacheBytes:      state.CacheBytes,
 		CacheCapBytes:   state.CacheCapBytes,
 		Queued:          state.Queued,
+		QueueWaits:      string(state.QueueWaits),
 		Conflicts:       state.Conflicts,
 		HolderReachable: state.HolderReachable,
 		HolderRestored:  state.HolderRestored,

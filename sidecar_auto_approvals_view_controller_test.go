@@ -52,9 +52,9 @@ func (self *testAutoApprovalsSource) prepare(ctx context.Context, modeId string)
 		return nil, err
 	}
 	self.set(func() {
-		proposal = &sidecarAutoApprovalProposal{priorId: self.mode.modeId, targetId: modeId, proof: self.mode.modeId}
+		proposal = &sidecarAutoApprovalProposal{priorId: self.mode.keptId, keptId: self.mode.keptId, targetId: modeId, proof: self.mode.keptId}
 		if modeId == SidecarAutoApprovalAuto {
-			proposal.disclosure = self.disclosure
+			proposal.priorId, proposal.disclosure = self.mode.modeId, self.disclosure
 		}
 		err = self.settingsErr
 	})
@@ -67,13 +67,13 @@ func (self *testAutoApprovalsSource) save(ctx context.Context, proposal *sidecar
 	}
 	self.set(func() {
 		self.saves = append(self.saves, proposal.targetId)
-		if proposal.proof != self.mode.modeId {
+		if proposal.proof != self.mode.keptId {
 			err = errors.New("the setting changed")
 			return
 		}
 		err = self.saveErr
 		if err == nil || self.savedAnyway {
-			self.mode.modeId = proposal.targetId
+			self.mode.modeId, self.mode.keptId = proposal.targetId, proposal.targetId
 		}
 	})
 	return
@@ -112,7 +112,7 @@ func testAutoApprovalsShown(t *testing.T, source *testAutoApprovalsSource, membe
 
 func testAutoSource(modeId string, acknowledged bool) *testAutoApprovalsSource {
 	return &testAutoApprovalsSource{
-		mode:       sidecarAutoApprovalSettings{modeId: modeId, autoOffered: true, acknowledged: acknowledged, todayCount: 4},
+		mode:       sidecarAutoApprovalSettings{modeId: modeId, keptId: modeId, autoOffered: true, acknowledged: acknowledged, todayCount: 4},
 		disclosure: testAutoDisclosure(acknowledged),
 	}
 }
@@ -141,6 +141,42 @@ func TestSidecarAutoApprovalsViewAskSavesAtOnce(t *testing.T) {
 		settled()
 		connect.AssertEqual(t, len(source.saves), 1)
 		connect.AssertEqual(t, vc.GetSnapshot().Review == nil, true)
+	})
+}
+
+// A new person is asked while Automatic is kept without its disclosure. Ask, as
+// they choose it then, is saved, once: what they acknowledge later turns nothing
+// on.
+func TestSidecarAutoApprovalsViewKeepsAskThatWasShown(t *testing.T) {
+	source := testAutoSource(SidecarAutoApprovalAsk, false)
+	source.mode.keptId = SidecarAutoApprovalAuto
+	testAutoApprovalsShown(t, source, nil, func(t *testing.T, vc *SidecarAutoApprovalsViewController, settled func() *SidecarAutoApprovalsSnapshot) {
+		connect.AssertEqual(t, vc.GetSnapshot().ModeId, SidecarAutoApprovalAsk)
+		vc.SetMode(SidecarAutoApprovalAsk)
+		snapshot := settled()
+		connect.AssertEqual(t, source.saves, []string{SidecarAutoApprovalAsk})
+		connect.AssertEqual(t, source.mode.keptId, SidecarAutoApprovalAsk)
+		connect.AssertEqual(t, snapshot.ModeId, SidecarAutoApprovalAsk)
+		connect.AssertEqual(t, snapshot.CanChange, true)
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarAutoApprovalsNoticeNone)
+
+		// it is what is kept now, so there is nothing to change
+		vc.SetMode(SidecarAutoApprovalAsk)
+		settled()
+		connect.AssertEqual(t, len(source.saves), 1)
+	})
+
+	// Automatic is still reviewed from there, and what is kept elsewhere meanwhile is read again
+	source = testAutoSource(SidecarAutoApprovalAsk, false)
+	source.mode.keptId = SidecarAutoApprovalAuto
+	testAutoApprovalsShown(t, source, nil, func(t *testing.T, vc *SidecarAutoApprovalsViewController, settled func() *SidecarAutoApprovalsSnapshot) {
+		vc.SetMode(SidecarAutoApprovalAuto)
+		connect.AssertEqual(t, settled().Review.CanSave, false)
+		vc.CancelReview()
+		source.set(func() { source.mode.keptId = SidecarAutoApprovalAsk })
+		vc.SetMode(SidecarAutoApprovalAsk)
+		connect.AssertEqual(t, settled().NoticeId, SidecarAutoApprovalsNoticeChanged)
+		connect.AssertEqual(t, len(source.saves), 0)
 	})
 }
 
@@ -197,7 +233,7 @@ func TestSidecarAutoApprovalsViewALeftReviewSavesNothing(t *testing.T) {
 func TestSidecarAutoApprovalsViewAChangedSettingIsReadAgain(t *testing.T) {
 	source := testAutoSource(SidecarAutoApprovalAsk, true)
 	testAutoApprovalsShown(t, source, nil, func(t *testing.T, vc *SidecarAutoApprovalsViewController, settled func() *SidecarAutoApprovalsSnapshot) {
-		source.set(func() { source.mode.modeId = SidecarAutoApprovalAuto })
+		source.set(func() { source.mode.modeId, source.mode.keptId = SidecarAutoApprovalAuto, SidecarAutoApprovalAuto })
 		vc.SetMode(SidecarAutoApprovalAuto)
 		snapshot := settled()
 		connect.AssertEqual(t, snapshot.Review == nil, true)

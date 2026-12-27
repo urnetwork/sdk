@@ -13,7 +13,7 @@ import (
 func TestJourneyLetsASecondDeviceIn(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.MakeRepository("recipes")
 
@@ -39,11 +39,35 @@ func TestJourneyLetsASecondDeviceIn(t *testing.T) {
 	})
 }
 
+// Any program can say yes in the person's place. It can't unlock their computer, so the device stays out (owner decision
+// 1489), until the person themselves lets it in.
+func TestJourneyLetsNobodyInWithoutTheComputersUnlock(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		if !app.letsInWithTheUnlock() {
+			// a phone, a Mac's own app here and the browser answer with their key (TestJourneyLetsASecondDeviceIn)
+			return
+		}
+		app.SignUp()
+		app.Pay(Pro)
+		app.SetUp()
+		second := app.Beside(app.next())
+		second.SignIn(app)
+		number := second.AwaitWaiting()
+		app.LetInWithoutTheUnlock(second)
+		second.Restart()
+		if again := second.AwaitWaiting(); again != number {
+			t.Errorf("%s shows the number %s after its restart, not %s", second.Name, again, number)
+		}
+		app.LetIn(second, number)
+		second.AwaitOnline()
+	})
+}
+
 // The number is another one: the person says so, and the device stays out.
 func TestJourneyTurnsAStrangeDeviceAway(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		second := app.Beside(app.next())
 		second.SignIn(app)
@@ -66,7 +90,7 @@ func TestJourneyRemovesADevice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			forEachApp(t, func(t *testing.T, app *App) {
 				app.SignUp()
-				app.Pay(Pro)
+				app.Pay(Compute)
 				app.SetUp()
 				second := app.Beside(app.next())
 				second.SignIn(app)

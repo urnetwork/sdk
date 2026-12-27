@@ -10,7 +10,7 @@ import "testing"
 // Two devices of one person. The second keeps models in Europe, and the first has that choice too.
 func startWithSettingsOfAnother(app *App) (second *App) {
 	app.SignUp()
-	app.Pay(Pro)
+	app.Pay(Compute)
 	app.SetUp()
 	second = app.Beside(app.next())
 	second.SignIn(app)

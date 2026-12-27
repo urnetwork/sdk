@@ -8,13 +8,11 @@ package alone
 
 import "testing"
 
-// Two people with networks of their own, both on a plan that shares.
+// Two people with networks of their own, each a Team: only a network whose storage is with us shares, and Pro's stays on its
+// own devices (decisions 1365 and 1493).
 func twoNetworks(giver *App, taker *App) {
 	for _, app := range []*App{giver, taker} {
-		app.SignUp()
-		app.Pay(Pro)
-		app.SetUp()
-		app.AddApprovalKey()
+		app.StartTeam()
 	}
 }
 

@@ -482,6 +482,22 @@ func TestSidecarStorageRemotePairingsTakeTwoCallsToSign(t *testing.T) {
 		t.Fatalf("finish %+v, signed %d", finishParams, len(signer.messages))
 	}
 
+	// a computer that wasn't unlocked for the match says why, as an app that holds the core does
+	for reason, code := range map[sidecar.PersonUnlockReason]string{
+		sidecar.PersonUnlockDeclined: sidecar.StorageRefusalNotUnlocked, sidecar.PersonUnlockNoDisplay: sidecar.StorageRefusalNoUnlock,
+		sidecar.PersonUnlockTooMany: sidecar.StorageRefusalRefused,
+	} {
+		daemon.on(sidecar.DaemonMethodStoragePairBegin, &sidecar.DaemonPresenceBeginReply{ActId: &actId})
+		daemon.on(sidecar.DaemonMethodStoragePairFinish, &sidecar.DaemonStoragePairReply{Refusal: &sidecar.DaemonStorageRefusal{
+			Code: sidecar.DaemonRecoveryUnlockPrefix + string(reason), Message: "this computer wasn't unlocked for it",
+		}})
+		locked := newTestEvsCallback[*SidecarResult]()
+		storage.Pairings().Confirm(newId(pairingId), true, locked)
+		if result, err := locked.await(t); err != nil || result.Ok || result.Code != code {
+			t.Errorf("%s: %+v %v", reason, result, err)
+		}
+	}
+
 	// a refused presence check signs nothing: no second call
 	signer.setMode(testPresenceRefuse)
 	daemon.on(sidecar.DaemonMethodStorageUnpairBegin, &sidecar.DaemonPresenceBeginReply{ActId: &actId, Countersigned: []byte("unpair bytes")})

@@ -403,6 +403,9 @@ type sidecarControlError struct {
 	Reason string
 	// the device the reason is about, by its id, "" for none
 	HolderId string
+	// how many devices the plan lets connect at once, for the reason that says they are
+	// all in use
+	Limit int64
 	// the disclosure that is to be accepted first, for the reason that asks for one
 	DisclosureId string
 	// where the daemon's Sidecar is with its start, a sidecarStart* value

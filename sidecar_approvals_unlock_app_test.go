@@ -203,3 +203,55 @@ func TestSidecarAppOwnRequestWithNoRule(t *testing.T) {
 		t.Errorf("the no: %+v, canceled %v", decisions, log.canceled)
 	}
 }
+
+// A Mac's app lets in a device in its own process: a yes signs nothing until the person unlocked, by the prompt that names
+// the device's number, and says why not; a no asks nothing (owner decision 1489).
+func TestSidecarAppLetsInADeviceWithTheUnlock(t *testing.T) {
+	setTestAppUnlock(t, nil)
+	local, authority, api := newTestApprovalsSidecar(t, nil)
+	core, _ := local.backends()
+	local.stateLock.Lock()
+	local.approvalsBackend = &sidecarApprovalsCoreBackend{local: core, deviceNames: local.deviceNames,
+		unlocker: func() sidecarApprovalUnlocker { return &sidecarAppUnlocker{owner: local} }}
+	local.stateLock.Unlock()
+	approvals := local.GetApprovals()
+	if approvals.decideTimeout(SidecarDecisionApprove) != approvals.approveTimeout() || approvals.decideTimeout(SidecarDecisionDeny) != approvals.settings.CallTimeout {
+		t.Error("a yes has no time for the prompt, or a no waits for one")
+	}
+	approvalId, _ := openTestAdmission(t, local, authority)
+	decide := func(decision string, say func(answer *SidecarPersonUnlockAnswer)) (*SidecarResult, *testPersonUnlock) {
+		host := newTestPersonUnlock()
+		sidecarAppUnlockAsker.set(host)
+		results := make(chan *SidecarResult, 1)
+		approvals.Decide(approvalId, decision, connect.NewApiCallback[*SidecarResult](func(result *SidecarResult, err error) {
+			if err != nil {
+				result = &SidecarResult{Message: err.Error()}
+			}
+			results <- result
+		}))
+		if say != nil {
+			testSecretWait(t, "the prompt", host.asks)
+			if posts := api.postCount(); posts != 0 {
+				t.Errorf("%d statements while the person is asked", posts)
+			}
+			say(host.answer)
+		}
+		return <-results, host
+	}
+	result, host := decide(SidecarDecisionApprove, func(answer *SidecarPersonUnlockAnswer) { answer.NotUnlocked(-2) })
+	item := testApprovalItem(approvals.GetPending(), approvalId)
+	if result.Ok || result.Code != SidecarUnlockDeclined || api.postCount() != 0 || item == nil {
+		t.Fatalf("a yes without the unlock: %+v, %d statements", result, api.postCount())
+	}
+	if number := strings.Join(strings.Fields(item.SafetyNumber), ""); len(number) < 10 || !strings.Contains(host.words, number[:5]+" "+number[5:10]) {
+		t.Errorf("the prompt for the number %q says %q", item.SafetyNumber, host.words)
+	}
+	if result, _ = decide(SidecarDecisionApprove, func(answer *SidecarPersonUnlockAnswer) { answer.Unlocked() }); !result.Ok || api.postCount() != 1 {
+		t.Fatalf("a yes with the unlock: %+v, %d statements", result, api.postCount())
+	}
+	approvalId, _ = openTestAdmission(t, local, authority)
+	result, host = decide(SidecarDecisionDeny, nil)
+	if !result.Ok || host.words != "" || api.postCount() != 1 {
+		t.Errorf("a no: %+v, asked %q, %d statements", result, host.words, api.postCount())
+	}
+}

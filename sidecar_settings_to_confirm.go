@@ -51,7 +51,9 @@ const (
 	SidecarSettingModelsAnySeller  = "models.any_seller"
 	SidecarSettingModelsMcpMail    = "models.mcp_mail"
 	SidecarSettingModelsSignInMail = "models.sign_in_mail"
-	SidecarSettingCacheLonger      = "harness.cache_longer"
+	// the one company web searches may ask
+	SidecarSettingModelsSearchEngine = "models.search_engine"
+	SidecarSettingCacheLonger        = "harness.cache_longer"
 	// default_minutes, proposal_cap_minutes and notify_first_pass
 	SidecarSettingDeadlines = "deadline_defaults"
 	// the services whose disclosure was accepted, each with the version of its text

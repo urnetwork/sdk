@@ -36,12 +36,30 @@ const (
 	SidecarModelActAllow     = "allow"
 	SidecarModelActReset     = "reset"
 	SidecarModelActExit      = "exit"
+	SidecarModelActSearch    = "search"
 )
 
 // The longer cache (SidecarModelSettingsSnapshot.CacheLonger).
 const (
 	SidecarModelCacheAuto = "auto"
 	SidecarModelCacheOff  = "off"
+)
+
+// Who web searches may go to (SidecarModelSettingsSnapshot.SearchEngine): Brave
+// first and then Parallel, or one of them alone.
+const (
+	SidecarModelSearchEngineAuto     = sidecar.WebSearchEngineAuto
+	SidecarModelSearchEngineBrave    = sidecar.WebSearchEngineBrave
+	SidecarModelSearchEngineParallel = sidecar.WebSearchEngineParallel
+)
+
+// Why a search engine can't be chosen (SidecarModelSearchEngineRow.StateId), ""
+// where it can.
+const (
+	// the team doesn't allow searches with it
+	SidecarModelSearchEngineTeamOff = "team_off"
+	// it isn't offered at this time
+	SidecarModelSearchEngineNotOffered = "not_offered"
 )
 
 // The tunables of the models settings.
@@ -86,6 +104,8 @@ type sidecarModelCatalog struct {
 	// this device's own model, which runs without a pick or a default
 	own    string
 	shares []*sidecar.InferCacheShare
+	// the search endpoints that are offered, with their prices
+	search []sidecar.InferModelsSearchEntry
 }
 
 // The models being chosen for Allowed models. Immutable.
@@ -179,7 +199,7 @@ func newSidecarModelSettingsViewController(ctx context.Context, source sidecarMo
 			if listing == nil {
 				return nil, errSidecarModelListing
 			}
-			return &sidecarModelCatalog{entries: sidecarModelEntries(listing.Entries), own: listing.Recommended, shares: source.cacheShares(ctx)}, nil
+			return &sidecarModelCatalog{entries: sidecarModelEntries(listing.Entries), own: listing.Recommended, shares: source.cacheShares(ctx), search: listing.Search}, nil
 		},
 		set: func(state *sidecarModelSettingsState, catalog *sidecarModelCatalog) bool {
 			state.catalog = catalog
@@ -346,6 +366,60 @@ func (self *SidecarModelSettingsViewController) SetCacheLonger(mode string) {
 			settings.CacheLonger = mode
 		}, nil)
 	})
+}
+
+// Sets who web searches may go to, a SidecarModelSearchEngine* value of the
+// snapshot's SearchEngines.
+func (self *SidecarModelSettingsViewController) SetSearchEngine(engine string) {
+	self.do(func() {
+		state := self.current()
+		rules := state.rules.open()
+		if rules == nil || engine == rules.SearchEngine || !slices.ContainsFunc(state.searchEngines(rules), func(row *SidecarModelSearchEngineRow) bool {
+			return row.Id == engine && row.StateId == ""
+		}) {
+			return
+		}
+		self.set(SidecarModelActSearch, &sidecar.InferModelsChange{SearchEngine: &engine}, func(settings *sidecar.InferModelsSettings) {
+			settings.SearchEngine = engine
+		}, nil)
+	})
+}
+
+// The choices of the search engine, none where an older daemon says no choice, or
+// where nothing is offered and nothing was chosen.
+func (self *sidecarModelSettingsState) searchEngines(rules *sidecar.InferModelsSettings) []*SidecarModelSearchEngineRow {
+	chosen := rules.SearchEngine
+	if chosen == "" || rules.Unreadable {
+		return nil
+	}
+	prices := map[string]string{}
+	if self.catalog != nil {
+		for _, entry := range self.catalog.search {
+			if _, ok := prices[entry.Provider]; !ok {
+				prices[entry.Provider] = entry.UsdPerSearch.String()
+			}
+		}
+		if len(prices) == 0 && chosen == SidecarModelSearchEngineAuto {
+			return nil
+		}
+	}
+	engines := slices.Clone(sidecar.WebSearchEngines)
+	if chosen != SidecarModelSearchEngineAuto && !slices.Contains(engines, chosen) {
+		// one that a newer app chose
+		engines = append(engines, chosen)
+	}
+	rows := []*SidecarModelSearchEngineRow{{Id: SidecarModelSearchEngineAuto}}
+	for _, engine := range engines {
+		row := &SidecarModelSearchEngineRow{Id: engine, Name: sidecarShownText(sidecarModelProviderName(engine)), UsdPerSearch: prices[engine]}
+		switch _, offered := prices[engine]; {
+		case rules.NetworkSearchEngines != nil && !slices.Contains(rules.NetworkSearchEngines, engine):
+			row.StateId = SidecarModelSearchEngineTeamOff
+		case self.catalog != nil && !offered:
+			row.StateId = SidecarModelSearchEngineNotOffered
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // -- where models may run (T62)

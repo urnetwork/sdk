@@ -8,6 +8,7 @@ package alone
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,10 @@ func journeySetting(t *testing.T, change func(t *testing.T, app *App), holds fun
 
 func (self *App) openToRead(name string, args ...any) *View {
 	self.t.Helper()
+	if name == "Disclosures" && self.Name == "browser" {
+		// the page names its language, the other apps have set it
+		args = []any{"en"}
+	}
 	page := self.Open(name, args...)
 	page.Await(name+" to be read", isRead)
 	return page
@@ -63,7 +68,7 @@ func (self *App) acknowledge(id string) {
 		self.UrAnswering([]typed{{prompt: "Not now: ", answer: "I understand"}}, "disclosures", "ack", id)
 		return
 	}
-	page := self.openToRead("Disclosures", "en")
+	page := self.openToRead("Disclosures")
 	defer page.Close()
 	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
@@ -71,47 +76,77 @@ func (self *App) acknowledge(id string) {
 	page.Await("the person's yes", func(page Snapshot) bool { return 0 < page.Number("detail.acknowledged_at_millis") })
 }
 
-// Approvals: Automatic approvals.
+// Approvals: Automatic approvals. A new person is asked every time: the setting stands at automatic, which counts only once they
+// understood its disclosure. Then they turn it off, and on again after a no.
 func TestJourneyKeepsAutomaticApprovals(t *testing.T) {
 	t.Parallel()
+	const id = "approvals:auto"
+	isAt := func(mode string) func(page Snapshot) bool {
+		return func(page Snapshot) bool {
+			return page.Text("mode_id") == mode && page.at("review") == nil && page.Text("changing_to_id") == "" && !page.Bool("saving")
+		}
+	}
 	journeySetting(t, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			app.acknowledge("approvals:auto")
+			app.requireUrApprovals("auto", false)
+			app.acknowledge(id)
+			app.requireUrApprovals("auto", true)
+			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "approvals", "mode", "ask")
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "n"}}, "approvals", "mode", "auto")
-			if shown := app.Ur("approvals"); !strings.Contains(shown, "Stored approval preference  ask") {
-				t.Fatalf("ur changed the approvals on a no: %s", shown)
-			}
+			app.requireUrApprovals("ask", true)
 			app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "approvals", "mode", "auto")
 			return
 		}
 		page := app.openToRead("AutoApprovals")
-		defer page.Close()
+		defer func() { page.Close() }()
 		if app.Name == "browser" {
 			app.turnsOnAutomaticApprovals(page)
 			return
 		}
+		page.Await("that a new person is asked every time", func(page Snapshot) bool {
+			return isAt("ask")(page) && page.Bool("auto_offered") && page.Bool("can_change")
+		})
+		// it is explained first, and can't be turned on without the person's word to that
+		page.Act("SetMode", "auto")
+		explained := page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.at("review") != nil })
+		if explained.Bool("review.can_save") {
+			t.Fatalf("%s turns automatic approvals on for a person who didn't say that they understood: %s", app.Name, explained)
+		}
+		page.Act("CancelReview")
+		page.Await("that nothing changed", isAt("ask"))
+		page.Close()
+		app.acknowledge(id)
+		page = app.openToRead("AutoApprovals")
+		page.Await("automatic approvals", isAt("auto"))
+
+		page.Act("SetMode", "ask")
+		page.Await("that the person is asked again", isAt("ask"))
 		ask := func() Snapshot {
 			page.Act("SetMode", "auto")
 			return page.Await("the review of automatic approvals", func(page Snapshot) bool { return page.Bool("review.can_save") })
 		}
 		ask()
 		page.Act("CancelReview")
-		if shown := page.Await("no review", func(page Snapshot) bool { return page.Number("review.version") == 0 && !page.Bool("saving") }); shown.Text("mode_id") != "ask" {
-			t.Fatalf("%s changed the approvals on a no: %s", app.Name, shown)
-		}
+		page.Await("that nothing changed", isAt("ask"))
 		page.Act("Save", int64(ask().Number("review.version")))
-		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" && !page.Bool("saving") })
+		page.Await("automatic approvals", isAt("auto"))
 	}, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			if shown := app.Ur("approvals"); !strings.Contains(shown, "Stored approval preference  auto") {
-				t.Fatalf("ur lost the approvals' setting: %s", shown)
-			}
+			app.requireUrApprovals("auto", true)
 			return
 		}
 		page := app.openToRead("AutoApprovals")
 		defer page.Close()
-		page.Await("automatic approvals", func(page Snapshot) bool { return page.Text("mode_id") == "auto" })
+		page.Await("automatic approvals", isAt("auto"))
 	})
+}
+
+func (self *App) requireUrApprovals(mode string, acknowledged bool) {
+	self.t.Helper()
+	shown := self.Ur("approvals")
+	if !strings.Contains(shown, "Stored approval preference  "+mode) || strings.Contains(shown, "not acknowledged") == acknowledged {
+		self.t.Fatalf("ur's approvals aren't at %s, understood: %v: %s", mode, acknowledged, shown)
+	}
 }
 
 // ur.io: the page only lays the key origin's sheet, which has the explanation and takes the passkey (AutoApprovals.jsx and
@@ -152,7 +187,7 @@ func TestJourneyKeepsADisclosure(t *testing.T) {
 				t.Fatalf("ur took another answer for the person's: %s", shown)
 			}
 		} else {
-			page := app.openToRead("Disclosures", "en")
+			page := app.openToRead("Disclosures")
 			page.openDisclosure(id)
 			page.Await(id, func(page Snapshot) bool { return page.Bool("detail.can_acknowledge") })
 			page.Act("CloseDetail")
@@ -179,7 +214,7 @@ func (self *App) hasAcknowledged(id string) bool {
 		}
 		self.t.Fatalf("ur lists no %s", id)
 	}
-	page := self.openToRead("Disclosures", "en")
+	page := self.openToRead("Disclosures")
 	defer page.Close()
 	page.openDisclosure(id)
 	detail := page.Await(id, func(page Snapshot) bool { return page.Text("detail.key") != "" })
@@ -260,7 +295,7 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 			settings := func(answer string, args ...string) string {
 				return app.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, append([]string{"harness", "settings"}, args...)...)
 			}
-			if shown := settings("n", "--when-busy=queue"); !strings.Contains(shown, "Nothing changed") || app.urSetting("When a harness session is busy") == "queue" {
+			if shown := settings("n", "--when-busy=queue"); !strings.Contains(shown, "Nothing changed") || app.urSetting("When a session is busy") == "queue" {
 				t.Fatalf("ur changed the agents' settings on a no: %s", shown)
 			}
 			settings("y", "--when-busy=queue", "--deadline-minutes=45", "--digest=wednesday-07:30")
@@ -284,7 +319,7 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 		saved("the digest", func(page Snapshot) bool { return page.Bool("digest_on") })
 	}, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			for name, want := range map[string]string{"When a harness session is busy": "queue", "A run's deadline where it has none": "45 minutes",
+			for name, want := range map[string]string{"When a session is busy": "queue", "A run's deadline where it has none": "45 minutes",
 				"Weekly digest of what's left open": "Wednesday 07:30"} {
 				if shown := app.urSetting(name); shown != want {
 					t.Errorf("ur has %q for %q, and its person chose %q", shown, name, want)
@@ -511,12 +546,21 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 				return !page.Bool("Loading") && !page.Bool("ListUnavailable") && !page.Bool("SavedUnavailable")
 			})
 			page.Close()
+		case "ComputeSpend":
+			// ur.io has a page for what was spent and added; in the apps it is Bot's Compute
+			if self.Name == "browser" {
+				self.openToRead(name).Close()
+				continue
+			}
+			page := self.Open("Compute")
+			page.Await(name, func(page Snapshot) bool {
+				return slices.Contains([]string{"content", "empty"}, page.Text("spend_read.state")) && slices.Contains([]string{"content", "empty"}, page.Text("credit_read.state"))
+			})
+			page.Close()
 		case "SetUp":
 			page := self.Open(name)
 			page.Await(name, func(page Snapshot) bool { return page.Text("code_id") == "on" })
 			page.Close()
-		case "Disclosures":
-			self.openToRead(name, "en").Close()
 		default:
 			self.openToRead(name).Close()
 		}

@@ -17,7 +17,7 @@ import (
 func TestJourneyComesBackWithTheWords(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		words := app.SetUp()
 		app.MakeRepository("recipes")
 		app.Lose()

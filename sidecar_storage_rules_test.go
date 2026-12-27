@@ -174,6 +174,18 @@ func TestSidecarStorageSync(t *testing.T) {
 			func(status *SidecarStorageStatus) { status.HolderReachable, status.QueuedCount = true, 12 },
 			SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: "fixture-store", QueuedCount: 12},
 		},
+		"changes wait for room": {
+			func(status *SidecarStorageStatus) {
+				status.HolderReachable, status.QueuedCount, status.QueueWaitsId = true, 12, SidecarStorageWaitsFull
+			},
+			SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: "fixture-store", QueuedCount: 12, WaitsId: SidecarStorageWaitsFull},
+		},
+		"it is away, and was full": {
+			func(status *SidecarStorageStatus) {
+				status.QueuedCount, status.QueueWaitsId = 12, SidecarStorageWaitsFull
+			},
+			SidecarStorageSync{StateId: SidecarStorageSyncOffline, HolderName: "fixture-store", QueuedCount: 12},
+		},
 		"it is away with changes": {
 			func(status *SidecarStorageStatus) { status.QueuedCount = 12 },
 			SidecarStorageSync{StateId: SidecarStorageSyncOffline, HolderName: "fixture-store", QueuedCount: 12},

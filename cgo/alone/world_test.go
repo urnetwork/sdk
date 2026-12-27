@@ -92,6 +92,9 @@ type Plan string
 const (
 	Community Plan = "community"
 	Pro       Plan = "pro"
+	// The smallest compute plan, which has Pro in it. Of a person's plans only these keep the storage with us, where a second
+	// device finds it (decisions 1365 and 1493). Its purchase is TestJourneyBuysAComputePlan's, and its credits aren't here.
+	Compute Plan = "compute"
 )
 
 func (self *World) pay(t *testing.T, networkId string, plan Plan) {
