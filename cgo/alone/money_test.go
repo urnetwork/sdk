@@ -377,7 +377,7 @@ func (self *plans) serve(page Snapshot) (opens Snapshot) {
 	for _, handoff := range page.List("handoffs") {
 		kind, id := handoff.Text("kind"), handoff.Number("handoff_id")
 		switch kind {
-		case "read_store", "buy_in_store", "open_url", "finish", "acknowledge", "forget":
+		case "read_store", "buy_in_store", "open_url", "finish", "acknowledge", "forget", accountSignInKind:
 		default:
 			continue
 		}
@@ -393,6 +393,13 @@ func (self *plans) serve(page Snapshot) (opens Snapshot) {
 			self.page.Act("HandoffDone", id, kind, "done")
 		case "finish", "acknowledge", "forget":
 			self.app.finishInAppStore(handoff.Text("proof_id"))
+		case accountSignInKind:
+			outcome := "cancelled"
+			if self.app.Person(Ask{Kind: accountSignInKind}) {
+				self.app.signInToAccount()
+				outcome = "done"
+			}
+			self.page.Act("HandoffDone", id, kind, outcome)
 		default:
 			opens = handoff
 		}
@@ -538,7 +545,12 @@ func (self *App) urBuys(plan string, credits int) (page string) {
 	self.t.Helper()
 	shown := ""
 	if plan == "" {
-		shown = self.Ur("compute", "buy", fmt.Sprint(credits))
+		// a network that keeps its files itself asks who buys, unless the page is open already
+		signingIn := self.personSigningIn()
+		for i := range signingIn {
+			signingIn[i].optional = true
+		}
+		shown = self.UrAnswering(signingIn, "compute", "buy", fmt.Sprint(credits))
 	} else {
 		shown = self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "plan", plan)
 	}
