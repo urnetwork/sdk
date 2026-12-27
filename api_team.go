@@ -38,6 +38,7 @@ package sdk
 //	POST /network/member-readmit         teamMemberReadmit
 //	POST /network/scim-token             teamScimToken
 //	GET  /network/scim-changes           teamScimChanges(after)
+//	GET  /network/domains                teamDomains
 //	POST /network/domain-add             teamDomainAdd
 //	POST /network/domain-verify          teamDomainVerify
 //	POST /network/domain-remove          teamDomainRemove
@@ -337,6 +338,11 @@ func (self *Api) teamScimChanges(ctx context.Context, after string) ([]byte, err
 		query.Set("after", after)
 	}
 	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/scim-changes", self.apiUrl), query))
+}
+
+// GET /network/domains: the network's own domains, verified or waiting, each with its TXT record.
+func (self *Api) teamDomains(ctx context.Context) ([]byte, error) {
+	return self.teamGet(ctx, fmt.Sprintf("%s/network/domains", self.apiUrl))
 }
 
 // POST /network/domain-add {domain}.

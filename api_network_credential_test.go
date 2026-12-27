@@ -1064,11 +1064,11 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamInviteAccept(ctx, []byte("{}"))
 			return err
 		}},
-		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsSignIn, func(ctx context.Context, api *Api) error {
+		{"teamOpenInvites", "GET /network/member-invites", "/network/member-invites", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamOpenInvites(ctx, credentialTestUserId, api.captureTeamMemberSession())
 			return err
 		}},
-		{"teamInviteRevoke", "POST /network/member-invite-revoke", "/network/member-invite-revoke", sendsSignIn, func(ctx context.Context, api *Api) error {
+		{"teamInviteRevoke", "POST /network/member-invite-revoke", "/network/member-invite-revoke", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamInviteRevoke(ctx, []byte("{}"), api.captureTeamMemberSession())
 			return err
 		}},
@@ -1150,6 +1150,10 @@ func apiCredentialCases() []apiCredentialCase {
 		}},
 		{"teamScimChanges", "GET /network/scim-changes", "/network/scim-changes", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamScimChanges(ctx, "")
+			return err
+		}},
+		{"teamDomains", "GET /network/domains", "/network/domains", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamDomains(ctx)
 			return err
 		}},
 		{"teamDomainAdd", "POST /network/domain-add", "/network/domain-add", sendsNetwork, func(ctx context.Context, api *Api) error {

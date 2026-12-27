@@ -10,10 +10,9 @@ package sdk
 //
 //   - Who may read the Team's settings sees every domain. Anyone else in the Team
 //     sees the verified ones, which is said (Whole).
-//   - The person of a personal network is its Owner. The server lists the verified
-//     domains for it, and those added since the app started are beside them: one
-//     that was added before and is not proved yet shows its record once it is
-//     added again.
+//   - The person of a personal network is its Owner, and sees every domain too. A
+//     server without that list names the verified ones, with those added since the
+//     app started beside them.
 //   - Ownership is told by the TXT record alone, and nothing here says that mail
 //     works.
 //   - Removing is confirmed for one domain, and ends with the Team or the role it
@@ -520,6 +519,9 @@ func (self *sidecarTeamDomainsState) domainsRead() *SidecarReadState {
 	act := sidecarTeamActOwnKeys
 	if self.facts != nil && self.facts.standing.personal {
 		act = sidecarTeamActManageDomains
+		if domains.whole || self.facts.unread[sidecarTeamViewDomains] != nil {
+			part = sidecarTeamViewDomains
+		}
 	}
 	return self.facts.partRead(&self.read, act, part, domains.known, len(domains.domains) == 0)
 }

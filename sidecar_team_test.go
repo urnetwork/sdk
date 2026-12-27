@@ -526,6 +526,7 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	server := newTeamTestServer()
 	teamTestServeTeam(server)
 	server.set("GET /network/usage", 0, `{"limits":{"tier":"pro","limits":{},"enforced":false}}`)
+	server.set("GET /network/domains", http.StatusNotFound, "Not found.")
 	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, ""))
 
 	state := teamTestRead(t, team)
@@ -536,10 +537,13 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	connect.AssertEqual(t, len(state.Members), 0)
 	connect.AssertEqual(t, len(state.Devices), 1)
 	connect.AssertEqual(t, teamTestRoutes(server.seen()), []string{
-		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/usage",
+		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/domains", "GET /network/usage",
 	})
+	if len(state.Unavailable) != 0 {
+		t.Errorf("a server without the route left %+v unread", state.Unavailable[0])
+	}
 
-	// the one thing of a team's page that is the person's: the network's own domains, those the zone names
+	// the one thing of a team's page that is the person's: the network's own domains, those the zone names here
 	facts := sidecarTeamFactsOf(state)
 	if facts.standing.not(sidecarTeamActManageDomains) != "" || facts.standing.not(sidecarTeamActInvite) != SidecarTeamNotTeam {
 		t.Errorf("the person of a personal network stands as %+v", facts.standing)
@@ -560,6 +564,54 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	server.set("GET /network/usage", 0, `{"limits":{"tier":"team","limits":{},"enforced":false}}`)
 	if not := sidecarTeamFactsOf(teamTestRead(t, team)).standing.not(sidecarTeamActManageDomains); not != SidecarTeamNotTeam {
 		t.Errorf("a team's sign-in without a membership: %q", not)
+	}
+}
+
+// A personal network's domains are every one the server names, those that wait to be proved with their record among
+// them, and no word that only the proved ones are shown. A read that fails for a moment keeps them and says so, and one
+// that is refused leaves those of the zone.
+func TestSidecarTeamReadsEveryDomainOfAPersonalNetwork(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("GET /network/usage", 0, `{"limits":{"tier":"free","limits":{},"enforced":false}}`)
+	server.set("GET /network/domains", 0, `{"domains":[`+
+		`{"domain":"`+teamTestDomain+`","verified":true,"txt_name":"_urnetwork-challenge.`+teamTestDomain+`","txt_value":"dns-proof-1","verify_time":"2026-11-30T12:00:00Z"},`+
+		`{"domain":"waiting.example","verified":false,"txt_name":"_urnetwork-challenge.waiting.example","txt_value":"dns-proof-2"}]}`)
+	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, ""))
+
+	state := teamTestRead(t, team)
+	facts := sidecarTeamFactsOf(state)
+	domains := facts.domainFacts
+	if !domains.known || !domains.whole || domains.more || len(domains.domains) != 2 {
+		t.Fatalf("the domains are %+v, with %+v unread", domains, state.Unavailable)
+	}
+	for _, domain := range domains.domains {
+		uses := []string{}
+		for _, record := range domain.records {
+			uses = append(uses, record.UseId)
+		}
+		if domain.verified != (domain.domain == teamTestDomain) || !slices.Contains(uses, SidecarTeamRecordOwnership) ||
+			slices.Contains(uses, SidecarTeamRecordCertificate) != domain.verified {
+			t.Errorf("%s: verified %t, with the records %v", domain.domain, domain.verified, uses)
+		}
+	}
+
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests, 0} {
+		// 0: an answer that names no domains
+		server.set("GET /network/domains", status, `{}`)
+		unread := sidecarTeamFactsOf(teamTestRead(t, team))
+		if unread.unread[sidecarTeamViewDomains] == nil || unread.domainFacts.whole {
+			t.Errorf("after %d: %+v, unread %+v", status, unread.domainFacts, unread.unread)
+		}
+		if kept := unread.keeping(facts).domainFacts; !kept.whole || len(kept.domains) != 2 {
+			t.Errorf("after %d the page keeps %+v", status, kept)
+		}
+	}
+	server.set("GET /network/domains", http.StatusForbidden, "Only network owners may read this list of their domains.")
+	refused := sidecarTeamFactsOf(teamTestRead(t, team))
+	kept := refused.keeping(facts).domainFacts
+	if refused.unread[sidecarTeamViewDomains] != nil || kept.whole || len(kept.domains) != 1 || kept.domains[0].domain != teamTestDomain {
+		t.Errorf("refused: %+v, unread %+v", kept, refused.unread)
 	}
 }
 
