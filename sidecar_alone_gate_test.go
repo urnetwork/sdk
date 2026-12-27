@@ -351,7 +351,7 @@ var testAloneKinds = map[sidecar.SidecarActionKind]string{
 	sidecar.SidecarActionAccessRequest:          "",
 	sidecar.SidecarActionPayment:                "no call files it",
 	sidecar.SidecarActionRestore:                "only the daemon's MCP server has the tool",
-	sidecar.SidecarActionMailTlsUnauthenticated: "no call files it",
+	sidecar.SidecarActionMailTlsUnauthenticated: "",
 	sidecar.SidecarActionEnclaveCreate:          "",
 	sidecar.SidecarActionEnclaveEgressDirect:    "no host offers the choice: none implements the core's EnclaveEgressHost, a daemon's no more than an app's",
 	sidecar.SidecarActionComputeBudgetRaise:     "",
