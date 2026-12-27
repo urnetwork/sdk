@@ -938,7 +938,7 @@
   },
   "modelSettings": {
     "unversioned": [
-      "refresh", "clearError", "setDefault", "setCacheLonger", "setResidencyRule", "setResidencyPlace",
+      "refresh", "clearError", "setDefault", "setCacheLonger", "setSearchEngine", "setResidencyRule", "setResidencyPlace",
       "cancelResidency", "saveResidency", "editAllowed", "cancelAllowed", "setAllowed", "setAllowedQuery",
       "loadMoreAllowed", "saveAllowed", "allowEvery", "openReset", "cancelReset", "openExits", "closeExits", "chooseExit"
     ],
