@@ -110,7 +110,7 @@ func TestSidecarWindowsPasskeyCreateFindsItsLogin(t *testing.T) {
 		testWindowsPasskeyLogin(4, "www.example.org", "MO", false),
 	)
 	reply := passkeys.Create(testWindowsPasskeyCreate("shop.example.org", "mo"), "one")
-	if reply.Outcome() != SidecarWindowsPasskeyDone || string(reply.AuthenticatorData()) != "data" || len(source.made) != 0 ||
+	if reply.Outcome() != SidecarWindowsPasskeyDone || reply.AuthenticatorData() != hex.EncodeToString([]byte("data")) || len(source.made) != 0 ||
 		len(source.created) != 1 || source.created[0].EntryId != (sidecar.Id{4}) || source.created[0].Client.UserVerified {
 		t.Fatalf("the site's login of that user did not get it: %q, %+v", reply.Outcome(), source.created)
 	}
@@ -213,7 +213,8 @@ func TestSidecarWindowsPasskeySignIn(t *testing.T) {
 	chooser := &testWindowsPasskeyChooser{choose: 1}
 	reply := passkeys.SignIn(request(), "one", chooser)
 	if reply.Outcome() != SidecarWindowsPasskeyDone || !slices.Equal(chooser.accounts, []string{"mo", "zoe"}) || source.used[0].EntryId != (sidecar.Id{1}) ||
-		string(reply.Signature()) != "signature" || string(reply.UserHandle()) != "user" || !slices.Equal(reply.CredentialId(), source.used[0].AllowCredentialIds[0]) {
+		reply.Signature() != hex.EncodeToString([]byte("signature")) || reply.UserHandle() != hex.EncodeToString([]byte("user")) ||
+		reply.CredentialId() != hex.EncodeToString(source.used[0].AllowCredentialIds[0]) {
 		t.Fatalf("the account that was chosen: %q of %v, %+v", reply.Outcome(), chooser.accounts, source.used)
 	}
 	chooser.accounts = nil
@@ -235,7 +236,7 @@ func TestSidecarWindowsPasskeySignIn(t *testing.T) {
 		t.Errorf("a passkey that went meanwhile: %q", reply.Outcome())
 	}
 	source.unlock = func(ctx context.Context) error { return errors.New("no") }
-	if reply := passkeys.SignIn(request(sidecar.Id{2, 1}), "one", nil); reply.Outcome() != SidecarWindowsPasskeyFailed || reply.Signature() != nil {
+	if reply := passkeys.SignIn(request(sidecar.Id{2, 1}), "one", nil); reply.Outcome() != SidecarWindowsPasskeyFailed || reply.Signature() != "" {
 		t.Errorf("a vault that fails: %q", reply.Outcome())
 	}
 }
