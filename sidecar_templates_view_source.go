@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -34,10 +34,17 @@ func (self *sidecarTemplatesCoreSource) page(ctx context.Context, programId stri
 
 func (self *sidecarTemplatesCoreSource) preview(ctx context.Context, request []byte) ([]byte, error) {
 	encoded, err := self.programs.previewWithCtx(ctx, string(request))
+	if refused := sidecarTemplateRepositoryRefused(err); refused != nil {
+		// the repository's own reason, which the form says beside it
+		return nil, refused
+	}
 	return sidecarInstallAnswer(ctx, self.programs.templateInstallState, false, encoded, err)
 }
 
 func (self *sidecarTemplatesCoreSource) install(ctx context.Context, request []byte) ([]byte, error) {
 	encoded, err := self.programs.Install(string(request))
+	if refused := sidecarTemplateRepositoryRefused(err); refused != nil {
+		return nil, refused
+	}
 	return sidecarInstallAnswer(ctx, self.programs.templateInstallState, true, encoded, err)
 }

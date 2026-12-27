@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 package sdk
 
@@ -13,6 +13,7 @@ type sidecarSkillCoreSource struct {
 	sidecarViewMember
 	sidecarCoreDisclosures
 	programs *SidecarPrograms
+	files    sidecarProgramFiles
 }
 
 func newSidecarSkillCoreSource(owner *Sidecar, api *Api) *sidecarSkillCoreSource {
@@ -20,6 +21,7 @@ func newSidecarSkillCoreSource(owner *Sidecar, api *Api) *sidecarSkillCoreSource
 		sidecarViewMember:      newSidecarViewMember(owner, api),
 		sidecarCoreDisclosures: sidecarCoreDisclosures{owner: owner},
 		programs:               owner.Programs(),
+		files:                  newSidecarProgramFiles(owner),
 	}
 }
 
@@ -64,8 +66,12 @@ func (self *sidecarSkillCoreSource) detect(ctx context.Context, request []byte) 
 }
 
 func (self *sidecarSkillCoreSource) file(ctx context.Context, path string) ([]byte, error) {
-	encoded, err := self.programs.reviewImportWithCtx(ctx, path)
-	return sidecarInstallAnswer(ctx, self.programs.importInstallState, false, encoded, err)
+	encoded, err := self.files.review(ctx, path)
+	return sidecarInstallAnswer(ctx, self.programs.importInstallState, false, string(encoded), err)
+}
+
+func (self *sidecarSkillCoreSource) close() {
+	self.files.close()
 }
 
 func (self *sidecarSkillCoreSource) get(ctx context.Context, request []byte) ([]byte, error) {

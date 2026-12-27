@@ -55,6 +55,9 @@ type SidecarTemplateForm struct {
 	ProgramName string `json:"program_name"`
 	// as it was typed; fixed for a program that has one
 	Repository string `json:"repository"`
+	// why there is no plan for it, nil for none. It goes with the next change of the form
+	// or the next Review
+	RepositoryProblem *SidecarTemplateRepositoryProblem `json:"repository_problem"`
 	// when it runs. TimeZone "" is the enclave's own
 	When *SidecarProgramScheduleForm `json:"when"`
 	// the model that drafts, "" for none; only where Template.CanDraft
@@ -547,18 +550,38 @@ func (self *SidecarTemplatesViewController) readPlan() func(ctx context.Context,
 	}
 	self.pendingId = ""
 	request := self.request()
-	template := self.draft.template
+	draft, template := self.draft, self.draft.template
 	offer := self.offer
+	self.setRepositoryProblem(nil)
 	return func(ctx context.Context, now time.Time) (*sidecarHeldReview[SidecarTemplatePlan], error) {
 		if err := self.checkOffer(ctx, offer); err != nil {
 			return nil, err
 		}
 		encoded, err := self.source.preview(ctx, request.encode())
 		if err != nil {
+			if problem := newSidecarTemplateRepositoryProblem(err); problem != nil {
+				self.do(func() {
+					// each change makes another draft
+					if self.checkMember() && self.draft == draft {
+						self.setRepositoryProblem(problem)
+					}
+				})
+			}
 			return nil, err
 		}
 		return newSidecarTemplatePlan(encoded, template, request, offer)
 	}
+}
+
+func (self *SidecarTemplatesViewController) setRepositoryProblem(problem *SidecarTemplateRepositoryProblem) {
+	if form := self.current().form; form == nil || form.RepositoryProblem == problem {
+		return
+	}
+	self.change(func(state *sidecarTemplatesState) {
+		form := *state.form
+		form.RepositoryProblem = problem
+		state.form = &form
+	})
 }
 
 // Whether the program is still what its page showed.
