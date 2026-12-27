@@ -18,7 +18,8 @@ import (
 
 // Keyed calls whose route documents no key, and why their copies are safe.
 var sdkKeyedCallsWithoutADocumentedKey = map[string]string{
-	"/auth/code-login": "the body's request_id is the key: the server spends a code once for each request id, and answers a repeat with the same session",
+	"/auth/code-login":                  "the body's request_id is the key: the server spends a code once for each request id, and answers a repeat with the same session",
+	"/subscription/stripe/trial-answer": "the subscription the answer names is the key: the server makes one paid plan for it and charges that once, also when two answers come at the same time",
 }
 
 // Functions that make an operation for a call whose path another function
