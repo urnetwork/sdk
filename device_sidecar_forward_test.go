@@ -262,6 +262,62 @@ func TestForwardHandOffAnchorsThePostureAndSurvivesARestart(t *testing.T) {
 	}
 }
 
+// A set handed off becomes current with the compile that shows its Delegation live, which the Forwarder tells the role of,
+// and not a check interval later: a posture has its new state before any status shows its compile, so a look at the
+// status from the sink finds nothing and the role's links would be refused until the next look (4.2.6's C8). The clock
+// stands still, so no interval ends here.
+func TestForwardKeySetIsCurrentWithTheCompileThatShowsIt(t *testing.T) {
+	forward := newTestingForwardDevice(t)
+	forward.clock = newTestingForwardClock(time.Now())
+	built := make(chan *sidecar.ForwarderArgs, 1)
+	device := forward.device(t, func(settings *DeviceLocalSettings) {
+		deps := settings.testingForwardingDeps
+		settings.testingForwardingDeps = func(forwardingDeps *deviceForwardingDeps) {
+			deps(forwardingDeps)
+			forwardingDeps.testingForwarderArgs = func(args *sidecar.ForwarderArgs) { built <- args }
+		}
+	})
+	networkId, vectors := forward.role.vectors.networkId(), forward.role.vectors
+	if err := forward.setUp(t, device, forward.pending(), nil); err != nil {
+		t.Fatal(err)
+	}
+	testingForwardStarted(t, device, networkId)
+	args := <-built
+	role, _ := device.forwardingHost().role(networkId, false)
+	setup, err := role.readSetup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	delegationId, err := sidecar.DelegationId(setup.GetSignedDelegation())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log := vectors.log(1, 6)
+	if err := args.Sink.SetState(vectors.state(t, 6, testingBridgeRules()), &sidecar.BridgeStateLog{Entries: log.Entries, OpenRows: log.OpenRows}); err != nil {
+		t.Fatal(err)
+	}
+	decision := args.Sink.Decision()
+	if decision.State != sidecar.BridgeSinkEnforcing || decision.StatePin.GetVersion() < setup.GetDelegationAt().GetVersion() {
+		t.Fatalf("CONTROL FAILED: after its state the sink reads %+v, the Delegation filed at %v", decision, setup.GetDelegationAt())
+	}
+	if _, _, current := role.keys.Delegation(); current || role.checkPromotion() {
+		t.Fatal("CONTROL FAILED: the set is current with no status that shows the compile")
+	}
+
+	args.Compiled(sidecar.ForwarderStatus{Decision: decision, CompiledPin: decision.StatePin})
+	if _, _, current := role.keys.Delegation(); current {
+		t.Fatal("a compile that shows no Delegation made the set current")
+	}
+	args.Compiled(sidecar.ForwarderStatus{Decision: decision, CompiledPin: decision.StatePin, ForwardDelegationId: delegationId[:]})
+	if current, _, ok := role.keys.Delegation(); !ok || current != delegationId {
+		t.Fatalf("with the compile that shows its Delegation the set is not current: %x, %v", current, ok)
+	}
+	if status := role.status(); status.KeySet != deviceForwardKeySetActive {
+		t.Errorf("the role shows the key set %q", status.KeySet)
+	}
+}
+
 // The zones a component's names answer under come with the hand-off, are kept with it across a restart, and change alone
 // once the network's label lands or its alias moves; the Forwarder running takes each. A hand-off that names none, as an
 // older sidecar role's, starts with none, and after one that named some leaves those answering. Zones before a hand-off,
