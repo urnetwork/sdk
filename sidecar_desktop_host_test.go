@@ -87,7 +87,8 @@ func (self *testingDesktopShellSource) available(ctx context.Context, signInId i
 	return true, nil
 }
 
-func (self *testingDesktopShellSource) remembered(signInId int64) bool          { return true }
+// Nobody was here before: only an answer opens the shell.
+func (self *testingDesktopShellSource) remembered(signInId int64) bool          { return false }
 func (self *testingDesktopShellSource) remember(signInId int64, available bool) {}
 
 type testingDesktopErase struct {

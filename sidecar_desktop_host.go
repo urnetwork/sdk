@@ -589,6 +589,8 @@ func (self *SidecarDesktopHost) followSignIn(ctx context.Context, api *Api) {
 		changed := api.byJwtChanged()
 		self.do(func() {
 			if self.api == api {
+				// whether the network has the sidecar is asked anew for each sign-in, and nobody else says that there is one
+				self.shell.RefreshAvailability()
 				self.readSignIn()
 			}
 		})
