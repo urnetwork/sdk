@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // api_client_removal.go -- the end of a network's device or hosted proxy, for the list that every app has

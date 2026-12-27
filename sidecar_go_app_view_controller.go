@@ -83,6 +83,7 @@ type sidecarGoAppState struct {
 	placesOpen     bool
 	placesRead     sidecarRead
 	places         *sidecarGoAppPlaces
+	placesReviewed *sidecarGoAppReviewed
 	pickedDeviceId string
 
 	makingId         string
@@ -189,6 +190,11 @@ func newSidecarGoAppViewController(
 			return source.places(ctx, key)
 		},
 		set: func(state *sidecarGoAppState, places *sidecarGoAppPlaces) bool {
+			// what was ticked was ticked for something else
+			if !places.shows(state.placesReviewed) {
+				state.keptKeys, state.openPaths = nil, nil
+				state.placesReviewed = newSidecarGoAppReviewed(places.review)
+			}
 			state.places = places
 			if !slices.ContainsFunc(places.places, func(place *sidecarGoAppPlace) bool {
 				return place.deviceId == state.pickedDeviceId && place.canPick()
@@ -475,7 +481,12 @@ func (self *SidecarGoAppViewController) Run() {
 			return
 		}
 		self.made = false
+		if state.placesOpen {
+			// a review stands on one card at a time
+			self.placeReader.drop()
+		}
 		self.change(func(state *sidecarGoAppState) {
+			state.closePlaces()
 			state.makingId, state.makingKey = SidecarGoAppDoRun, ""
 			state.dropError()
 		})
@@ -496,11 +507,7 @@ func (self *SidecarGoAppViewController) readReview(starts bool) {
 		if err != nil {
 			return nil, err
 		}
-		reviewed := &sidecarGoAppReviewed{review: review}
-		for _, change := range review.changes {
-			reviewed.lines = append(reviewed.lines, newSidecarLineDiff(sidecarShownText(change.before), sidecarShownText(change.after)))
-		}
-		return reviewed, nil
+		return newSidecarGoAppReviewed(review), nil
 	}, func(reviewed *sidecarGoAppReviewed, err error) {
 		self.reviewing = false
 		if starts {
@@ -551,7 +558,7 @@ func (self *SidecarGoAppViewController) dropReview() {
 // away.
 func (self *SidecarGoAppViewController) KeepPermission(permissionKey string, kept bool) {
 	self.do(func() {
-		reviewed := self.current().reviewed
+		reviewed := self.current().shownReview()
 		if reviewed == nil || self.current().makingId != "" || !slices.ContainsFunc(reviewed.review.permissions, func(permission *sidecarGoAppPermission) bool {
 			return permission.key == permissionKey
 		}) {
@@ -575,7 +582,7 @@ func sidecarGoAppWith(texts []string, text string, with bool) []string {
 // Shows the lines of a file that changed, or folds them.
 func (self *SidecarGoAppViewController) OpenChange(path string, open bool) {
 	self.do(func() {
-		if self.current().reviewed != nil {
+		if self.current().shownReview() != nil {
 			self.change(func(state *sidecarGoAppState) { state.openPaths = sidecarGoAppWith(state.openPaths, path, open) })
 		}
 	})
@@ -804,15 +811,18 @@ func (self *SidecarGoAppViewController) SetDayBudget(usd string) {
 	})
 }
 
-// Opens the card Keep running on, or closes it.
+// Opens the card Keep running on, or Run on, or closes it. The card before a run
+// here closes with it.
 func (self *SidecarGoAppViewController) OpenPlaces(open bool) {
 	self.do(func() {
 		if self.current().placesOpen == open || open && self.current().actable() == nil {
 			return
 		}
 		self.placeReader.drop()
+		self.dropReview()
 		self.change(func(state *sidecarGoAppState) {
 			state.closePlaces()
+			state.closeReview()
 			state.placesOpen = open
 			state.dropError()
 		})
@@ -823,8 +833,40 @@ func (self *SidecarGoAppViewController) OpenPlaces(open bool) {
 }
 
 func (self *sidecarGoAppState) closePlaces() {
+	if self.placesReviewed != nil {
+		self.keptKeys, self.openPaths = nil, nil
+	}
 	self.placesOpen = false
-	self.placesRead, self.places, self.pickedDeviceId = sidecarRead{}, nil, ""
+	self.placesRead, self.places, self.placesReviewed, self.pickedDeviceId = sidecarRead{}, nil, nil, ""
+}
+
+// What the person sees of the file, on whichever card is open: one at a time has
+// a review.
+func (self *sidecarGoAppState) shownReview() *sidecarGoAppReviewed {
+	if self.placesReviewed != nil {
+		return self.placesReviewed
+	}
+	return self.reviewed
+}
+
+// Whether the card already shows the review of these places.
+func (self *sidecarGoAppPlaces) shows(reviewed *sidecarGoAppReviewed) bool {
+	if self.review == nil || reviewed == nil {
+		return self.review == nil && reviewed == nil
+	}
+	return self.review.digest == reviewed.review.digest
+}
+
+// A review with the lines of what changed worked out, nil for none.
+func newSidecarGoAppReviewed(review *sidecarGoAppReview) *sidecarGoAppReviewed {
+	if review == nil {
+		return nil
+	}
+	reviewed := &sidecarGoAppReviewed{review: review}
+	for _, change := range review.changes {
+		reviewed.lines = append(reviewed.lines, newSidecarLineDiff(sidecarShownText(change.before), sidecarShownText(change.after)))
+	}
+	return reviewed
 }
 
 // Picks the device to keep it running on, one that is on.
@@ -840,8 +882,9 @@ func (self *SidecarGoAppViewController) PickPlace(deviceId string) {
 	})
 }
 
-// Runs the same file on deviceId too, the device that is picked, and lets that
-// device publish the names the card shows. digest is the card's. The card can be
+// Runs the file on deviceId too, the device that is picked, and lets that device
+// publish the names the card shows, and with a review what is ticked there. digest
+// is the card's. In a browser it takes the person's passkey. The card can be
 // closed meanwhile: StartingDeviceId stands until that device runs it, or says
 // why it does not.
 func (self *SidecarGoAppViewController) RunOn(deviceId string, digest string) {
@@ -855,12 +898,16 @@ func (self *SidecarGoAppViewController) RunOn(deviceId string, digest string) {
 			self.moved(SidecarGoAppDoRunOn)
 			return
 		}
+		keptKeys := []string(nil)
+		if state.placesReviewed != nil {
+			keptKeys = state.keptKeys
+		}
 		self.change(func(state *sidecarGoAppState) {
 			state.startingDeviceId = deviceId
 			state.dropError()
 		})
 		self.send(&self.starts, page.app.key, func(ctx context.Context, key string) error {
-			return self.source.runOn(ctx, key, deviceId, digest)
+			return self.source.runOn(ctx, key, deviceId, digest, keptKeys)
 		}, func(err error) {
 			self.change(func(state *sidecarGoAppState) { state.startingDeviceId = "" })
 			if err != nil {

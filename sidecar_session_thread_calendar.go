@@ -7,8 +7,8 @@ package sdk
 // §23.11). The call itself ended well: ur gave the events back to the agent as
 // proposals, so without this its row looks like one that added them.
 //
-// It says what that call came to and no more. Whether the person has added the events
-// in another way since isn't known here, and nothing here adds one.
+// The row says what that call came to. What the person answers to each event, Add or No,
+// is its card's (sidecar_calendar_offer_view_controller.go), which Offer opens.
 
 import (
 	"encoding/json"
@@ -23,11 +23,14 @@ type SidecarThreadCalendarNotAdded struct {
 	// what they are called, in the agent's words. It can be fewer than Count: an event
 	// whose fields made no sense has none
 	Titles *StringList `json:"titles"`
+	// what OpenCalendarOfferViewController takes, for the card with the events; "" where
+	// none of them can be added by hand
+	Offer string `json:"offer"`
 }
 
 // Shows what a finished call to add events did not add, from its own result. Only the
 // calendar's own tool says it, and an older ur that gives no answers shows nothing.
-func sidecarThreadSetCalendar(tool *SidecarThreadToolView, details json.RawMessage) {
+func sidecarThreadSetCalendar(tool *SidecarThreadToolView, runId string, details json.RawMessage) {
 	if tool.Name != sidecar.CalendarToolAdd || tool.State != SidecarThreadToolDone || len(details) == 0 {
 		return
 	}
@@ -56,5 +59,6 @@ func sidecarThreadSetCalendar(tool *SidecarThreadToolView, details json.RawMessa
 			notAdded.Titles.Add(title)
 		}
 	}
+	notAdded.Offer = sidecarCalendarOfferTextOf(runId, tool.CallId, result)
 	tool.CalendarNotAdded = notAdded
 }

@@ -421,6 +421,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			access.devices = append(access.devices, &sidecarTeamAccessDevice{
 				id: sidecarTeamAccessIdOf(&device.SidecarId), memberId: sidecarTeamAccessIdOf(device.MemberId), sponsorId: sidecarTeamAccessIdOf(device.SponsorId),
 				name: device.Name, tags: device.Tags, ephemeral: device.Ephemeral, address: device.Address, state: device.State,
+				letIn: sidecarDeviceLetInOf(device.LetIn),
 			})
 		}
 	}
@@ -507,6 +508,7 @@ func sidecarTeamRightsPlanOf(read *sidecar.SidecarRightsPlan, asked *sidecarTeam
 	return &sidecarTeamRightsPlan{
 		digest: read.Digest, before: read.Before, after: read.After, people: sidecarTeamRightsMovedOf(read.People),
 		signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner, replaces: len(read.Waiting) != 0,
+		followsGroup: read.FollowsGroup,
 	}, nil
 }
 

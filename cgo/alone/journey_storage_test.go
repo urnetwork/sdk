@@ -11,7 +11,9 @@ import (
 // On Community the person sees that this device holds their data, and once they paid and moved it, that we do. A second device
 // sees the same.
 func TestJourneySeesWhatIsStored(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")
@@ -33,7 +35,9 @@ func TestJourneySeesWhatIsStored(t *testing.T) {
 // No device's data goes into a phone's own backup in this release (decision 1122): on Community, where the device holds it all,
 // no app offers one or says that there is one, also after it was opened again, so nobody relies on it.
 func TestJourneyOffersNoBackupOfADevice(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")

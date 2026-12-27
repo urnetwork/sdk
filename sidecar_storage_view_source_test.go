@@ -33,7 +33,7 @@ func refreshTestStorage(t *testing.T, storage *SidecarStorage) {
 	}
 }
 
-// The backup is a phone's own island's, and is said to be on only once the
+// The backup is of the store that this phone holds, and is said to be on only once the
 // phone's backup took it.
 func TestSidecarStorageViewReadsTheBackup(t *testing.T) {
 	backend := newTestStorageBackend()
@@ -50,6 +50,12 @@ func TestSidecarStorageViewReadsTheBackup(t *testing.T) {
 	host.setCode(0)
 	storage.SetBackupHost(host)
 	connect.AssertEqual(t, *sidecarStorageReadingOf(storage.view()).backup, SidecarStorageBackup{On: true, Applied: true})
+
+	// it gives its island to the store indexer it named, and holds it until then
+	storage.applyStatus(&SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "phone", HolderThis: true, Backup: true})
+	connect.AssertEqual(t, sidecarStorageReadingOf(storage.view()).backup.On, true)
+	storage.applyStatus(&SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "phone", HolderThis: true, Backup: true, Clearable: true})
+	connect.AssertEqual(t, sidecarStorageReadingOf(storage.view()).backup == nil, true)
 
 	storage.applyStatus(&SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, Holder: "nas"})
 	reading = sidecarStorageReadingOf(storage.view())

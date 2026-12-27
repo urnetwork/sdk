@@ -17,10 +17,17 @@ import (
 // See sidecarRunRequestsSource.
 type sidecarRunRequestsHarnessSource struct {
 	harness func() (sidecarRunHarness, error)
+	// SidecarConnections.Answer
+	answerConnection func(requestId string, answerJson string) error
 }
 
 func newSidecarRunRequestsSource(owner *Sidecar) sidecarRunRequestsSource {
-	return &sidecarRunRequestsHarnessSource{harness: func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) }}
+	return &sidecarRunRequestsHarnessSource{
+		harness: func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) },
+		answerConnection: func(requestId string, answerJson string) error {
+			return owner.Connections().Answer(requestId, answerJson)
+		},
+	}
 }
 
 // See sidecarRunRequestsSource. A daemon has no list of what waits: it tells the events it still holds to one who
@@ -70,6 +77,9 @@ func (self *sidecarRunRequestsHarnessSource) watch(agentId string, watch *sideca
 
 // See sidecarRunRequestsSource.
 func (self *sidecarRunRequestsHarnessSource) answer(ctx context.Context, id string, answer *sidecarRunRequestAnswer) error {
+	if answer.declinesConnection {
+		return self.declineConnection(ctx, id)
+	}
 	harness, err := self.harness()
 	if err != nil {
 		return err
@@ -154,6 +164,7 @@ var sidecarRunRequestChoices = map[sidecar.HarnessUiPurpose]map[string]string{
 	},
 	sidecar.HarnessUiPurposePlanLimit: {
 		sidecar.PlanLimitWait:  SidecarRunChoiceWaitForReset,
+		sidecar.PlanLimitRetry: SidecarRunChoiceRetry,
 		sidecar.PlanLimitLocal: SidecarRunChoiceLocalModel,
 		sidecar.PlanLimitPaid:  SidecarRunChoicePaidModel,
 	},
@@ -227,6 +238,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 		}
 	case sidecar.HarnessUiConnect:
 		asked.kind = SidecarRunRequestConnect
+		asked.connect = sidecarRunRequestServiceOf(request.Connect)
 	default:
 		return nil
 	}
@@ -248,6 +260,7 @@ func sidecarRunRequestAskedOf(request *sidecar.HarnessUiRequest) *sidecarRunRequ
 	asked.message = sidecarAskedText(sidecarMessageBesideCharge(request.Message, facts.MaybeCharged))
 	asked.plan = facts.Plan
 	asked.resetMillis = facts.ResetAtMs
+	asked.retryMillis, asked.usageUrl = facts.RetryAtMs, sidecar.PlanUsageUrl(facts.Plan)
 	asked.planRevision = int64(facts.PlanRevision)
 	if request.Purpose == sidecar.HarnessUiPurposeSettings {
 		asked.settings = facts.Settings

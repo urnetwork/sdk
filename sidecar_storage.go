@@ -117,9 +117,8 @@ const (
 
 // The sdk's own refusals' words. None names an id or a path (I-13).
 const (
-	sidecarStorageRefusedBackupHost     = "only a phone's island goes into its OS backup"
-	sidecarStorageRefusedExportRunning  = "an export of this network is running into another folder"
-	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but bringing it back over the store this device uses is not built yet"
+	sidecarStorageRefusedBackupHost    = "only a phone's island goes into its OS backup"
+	sidecarStorageRefusedExportRunning = "an export of this network is running into another folder"
 )
 
 var (
@@ -951,8 +950,8 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 // write, STORAGE_EXPORT_INVALID where it fails. On a device that keeps a store of its own or uses the network's, the
 // store of devices that are gone is restored beside it, and Value then says what it waits for, as the status' Restored
 // does: "words", the 12 words RecoverWithCode takes. They bring it into use in the first case, and in the second they
-// open it and its repos wait in Migrations for the person to move them. A copy of the store this device uses answers STORAGE_REFUSED: the core brings none back over a
-// store in use. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
+// open it and its repos wait in Migrations for the person to move them. A copy of the store this device uses is Ok with no Value:
+// it is checked, and the page "Bring files back" (OpenStorageBringBackViewController) shows what of it is missing here. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
 func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	self.stateLock.Lock()
 	folders := self.folders

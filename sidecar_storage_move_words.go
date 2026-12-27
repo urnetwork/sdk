@@ -463,6 +463,7 @@ func (self *sidecarMoveWriter) upOffer() {
 	} else {
 		self.line(word("storage_move_offer_files"), SidecarStorageLineToneNone)
 	}
+	self.names("storage_move_whole_arrival", move.WholeArrivalNames)
 	self.keep()
 	if !pro && 0 < move.IncludedByteCount {
 		self.line("storage_move_offer_included", SidecarStorageLineToneNone).TotalByteCount = move.IncludedByteCount
@@ -582,8 +583,14 @@ func (self *sidecarMoveWriter) goOnWithout() {
 	lines := []*SidecarStorageLine{
 		{WordId: "storage_move_lost_title", ToneId: SidecarStorageLineToneTitle, Name: move.DoneByName},
 		{WordId: "storage_move_lost_body", Name: move.DoneByName, AtMillis: move.HeardAtMillis},
-		{WordId: "storage_move_lost_gone", ToneId: SidecarStorageLineToneCaution, Name: move.DoneByName},
 	}
+	switch move.SignOutHintId {
+	case SidecarSignOutHintEnds:
+		lines = append(lines, &SidecarStorageLine{WordId: "other_device_signs_out"})
+	case SidecarSignOutHintUnless:
+		lines = append(lines, &SidecarStorageLine{WordId: "other_device_signs_out_unless"})
+	}
+	lines = append(lines, &SidecarStorageLine{WordId: "storage_move_lost_gone", ToneId: SidecarStorageLineToneCaution, Name: move.DoneByName})
 	if move.LostChanges {
 		lines = append(lines, &SidecarStorageLine{WordId: "storage_move_lost_changes", AtMillis: move.HeardAtMillis})
 	}

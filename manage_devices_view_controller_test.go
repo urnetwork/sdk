@@ -45,6 +45,8 @@ type testingManageDevicesServer struct {
 	removeStatus int
 	// a removal answered as a client the network no longer has
 	removeMissing bool
+	// a removal needs the statement of testingClientRemovalSigner, as of another person's device in a Team
+	removeSigned bool
 	// the most devices that one page looks at, 0 for all
 	scanLimit int
 	// the network is past the size that peers are shown for
@@ -55,8 +57,6 @@ type testingManageDevicesServer struct {
 	answerMaxCount int
 	// called with each of these queries before it is answered, without the lock
 	beforeAnswer func(query url.Values)
-	// a removal needs the statement of testingClientRemovalSigner, as of another person's device in a Team
-	removeSigned bool
 }
 
 // A page of GET /network/clients with order=recent, as the server answers it

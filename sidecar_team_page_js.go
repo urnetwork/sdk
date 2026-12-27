@@ -124,7 +124,7 @@ func (self *sidecarTeamPageCore) authKeyNameRefusal(ctx context.Context) error {
 }
 
 // See sidecarTeamKeyCore: a page has no key to sign a Delegation with.
-func (self *sidecarTeamPageCore) preApprovalRefusal(tagIds []sidecarTeamId) error {
+func (self *sidecarTeamPageCore) preApprovalRefusal(ctx context.Context, tagIds []sidecarTeamId) error {
 	return errSidecarTeamPreApproval
 }
 

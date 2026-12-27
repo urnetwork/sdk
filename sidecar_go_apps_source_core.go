@@ -27,7 +27,7 @@ type sidecarGoAppsCore interface {
 	Follow(changed func(key string, logOnly bool)) func()
 	Resolve(ctx context.Context, address string) (string, error)
 	Page(ctx context.Context, key string) (*sidecar.GoAppPage, error)
-	Log(ctx context.Context, key string, deviceId *sidecar.Id, search string, beforeSeq uint64, limit int) ([]*sidecar.GoAppLogLine, bool, error)
+	LogPage(ctx context.Context, args *sidecar.GoAppLogArgs) (*sidecar.GoAppLogPage, error)
 	New(ctx context.Context, name string) (string, error)
 	Build(ctx context.Context, key string, addModules bool, agent *sidecar.GoAppAgentRun) error
 	CancelBuild(ctx context.Context, key string) error
@@ -42,7 +42,7 @@ type sidecarGoAppsCore interface {
 	Withdraw(ctx context.Context, key string, permissionKey string) error
 	SetDayBudget(ctx context.Context, key string, nanoUsd int64) error
 	Places(ctx context.Context, key string) (*sidecar.GoAppPlaces, error)
-	RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, check sidecar.SidecarPresenceCheck) error
+	RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, permissionKeys []string, check sidecar.SidecarPresenceCheck) error
 }
 
 type sidecarGoAppsCoreSource struct {
@@ -80,7 +80,7 @@ func sidecarGoAppsReadErrorOf(err error) error {
 	case errors.Is(err, sidecar.ErrGoAppUnavailable):
 		// the person's vault is not open on this device
 		return &sidecarReadError{state: SidecarReadLocked}
-	case errors.Is(err, sidecar.ErrGoAppUnknown), errors.Is(err, sidecar.ErrGoAppLogElsewhere):
+	case errors.Is(err, sidecar.ErrGoAppUnknown), errors.Is(err, sidecar.ErrGoAppLogAway):
 		return &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	return sidecarGoAppsActErrorOf(err)
@@ -157,9 +157,15 @@ func (self *sidecarGoAppsCoreSource) logPage(ctx context.Context, key string, de
 	if err != nil {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
+	// when a device that can't be reached left what was read, 0 for the log as it is
+	asOfMillis := int64(0)
 	read := func(before uint64, limit int) ([]*sidecar.GoAppLogLine, bool, error) {
-		lines, more, err := self.core.Log(ctx, key, device, search, before, limit)
-		return lines, more, sidecarGoAppsReadErrorOf(err)
+		page, err := self.core.LogPage(ctx, &sidecar.GoAppLogArgs{Key: key, DeviceId: device, Search: search, BeforeSeq: before, Limit: limit})
+		if err != nil {
+			return nil, false, sidecarGoAppsReadErrorOf(err)
+		}
+		asOfMillis = page.AsOfMillis
+		return page.Lines, page.More, nil
 	}
 	from := uint64(0)
 	if request.from != nil {
@@ -174,7 +180,7 @@ func (self *sidecarGoAppsCoreSource) logPage(ctx context.Context, key string, de
 		if err != nil {
 			return nil, err
 		}
-		return &sidecarPage[SidecarGoAppLogRow]{rows: sidecarGoAppLogRowsOf(lines), more: more}, nil
+		return &sidecarPage[SidecarGoAppLogRow]{rows: sidecarGoAppLogRowsOf(lines), more: more, facts: asOfMillis}, nil
 	}
 	first := from + 1
 	if request.from == nil || request.inclusive {
@@ -201,7 +207,7 @@ func (self *sidecarGoAppsCoreSource) logPage(ctx context.Context, key string, de
 	}
 	return &sidecarPage[SidecarGoAppLogRow]{
 		rows: sidecarGoAppLogRowsOf(newer[:min(len(newer), request.rowCount)]),
-		more: request.rowCount < len(newer),
+		more: request.rowCount < len(newer), facts: asOfMillis,
 	}, nil
 }
 
@@ -276,7 +282,7 @@ func (self *sidecarGoAppsCoreSource) places(ctx context.Context, key string) (*s
 	return sidecarGoAppPlacesOf(places), nil
 }
 
-func (self *sidecarGoAppsCoreSource) runOn(ctx context.Context, key string, deviceId string, digest string) error {
+func (self *sidecarGoAppsCoreSource) runOn(ctx context.Context, key string, deviceId string, digest string, permissionKeys []string) error {
 	device, err := sidecarGoAppDeviceIdOf(deviceId)
 	if err != nil {
 		return err
@@ -284,7 +290,7 @@ func (self *sidecarGoAppsCoreSource) runOn(ctx context.Context, key string, devi
 	if device == nil {
 		return &sidecarGoAppRefusal{id: SidecarGoAppErrorGone}
 	}
-	return sidecarGoAppsActErrorOf(self.core.RunOn(ctx, key, *device, digest, self.check))
+	return sidecarGoAppsActErrorOf(self.core.RunOn(ctx, key, *device, digest, permissionKeys, self.check))
 }
 
 func sidecarGoAppOf(app *sidecar.GoApp) *sidecarGoApp {
@@ -353,8 +359,8 @@ func sidecarGoAppPageOf(page *sidecar.GoAppPage) *sidecarGoAppPage {
 	}
 	if build := page.Build; build != nil {
 		shown.build = &sidecarGoAppBuild{
-			phaseId: build.Phase, doneCount: build.DoneCount, totalCount: build.TotalCount, toolsByteCount: build.ToolsByteCount, cannotBuildId: build.CannotBuild,
-			missingModules: build.MissingModules, errorText: build.ErrorText, sourceMoved: build.SourceMoved,
+			phaseId: build.Phase, doneCount: build.DoneCount, totalCount: build.TotalCount, toolsByteCount: build.ToolsByteCount, toolsOutsideStore: build.ToolsOutsideStore, cannotBuildId: build.CannotBuild,
+			missingModules: build.MissingModules, errorText: build.ErrorText, toolsErrorId: build.ToolsError, sourceMoved: build.SourceMoved,
 		}
 		for _, fault := range build.Faults {
 			row := &sidecarGoAppFault{path: fault.Path, line: fault.Line, column: fault.Column, message: fault.Message, missingImport: fault.MissingImport}
@@ -396,6 +402,9 @@ func sidecarGoAppReviewOf(review *sidecar.GoAppReview) *sidecarGoAppReview {
 
 func sidecarGoAppPlacesOf(places *sidecar.GoAppPlaces) *sidecarGoAppPlaces {
 	shown := &sidecarGoAppPlaces{digest: places.Digest}
+	if places.Review != nil {
+		shown.review = sidecarGoAppReviewOf(places.Review)
+	}
 	for _, place := range places.Places {
 		shown.places = append(shown.places, &sidecarGoAppPlace{
 			deviceId: place.DeviceId.String(), deviceName: place.DeviceName, placeId: SidecarGoAppPlaceDevice, online: place.Online, running: place.Running,

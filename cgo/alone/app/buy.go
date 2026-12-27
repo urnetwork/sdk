@@ -9,9 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -24,7 +21,7 @@ type openedPurchase struct {
 	Page           string `json:"page"`
 	SessionId      string `json:"session_id"`
 	SubscriptionId string `json:"subscription_id"`
-	// what the App Store is asked for
+	// what the store is asked for
 	ProductId string `json:"product_id"`
 	// the server's code, where it sells nothing
 	Refusal string `json:"refusal"`
@@ -32,11 +29,14 @@ type openedPurchase struct {
 
 // The month of Pro, from the app's plans.
 func (self *app) buyPro() (*openedPurchase, error) {
-	switch self.config.App {
-	case "ios":
+	switch self.start.distribution {
+	case sdk.ClientDistributionAppStore:
 		// apple Shared/ViewModels/AppStoreSubscriptionManager.swift: purchase, the product with the network as its account
 		return &openedPurchase{ProductId: "supporter_monthly_26"}, nil
-	case "windows", "linux":
+	case sdk.ClientDistributionPlay:
+		// android google MainActivity.kt: upgradePlan, the product's plan of a month with the network as its account
+		return &openedPurchase{ProductId: "supporter"}, nil
+	case sdk.ClientDistributionWindows, sdk.ClientDistributionLinux:
 		// windows BalanceSheets.cpp and linux UpgradeSheet.cpp: RequestSession, embedded
 		session, err := awaitApi(func(callback connect.ApiCallback[*sdk.StripeCreateCheckoutSessionResult]) {
 			self.space.GetApi().CreateStripeCheckoutSession(&sdk.StripeCreateCheckoutSessionArgs{ItemId: "pro_monthly", UiMode: sdk.StripeUiModeEmbedded,
@@ -68,6 +68,8 @@ type reportedPurchase struct {
 	SubscriptionId string `json:"subscription_id"`
 	// the App Store's signed transaction
 	Signed string `json:"signed"`
+	// the product, which Google Play's token doesn't say
+	ProductId string `json:"product_id"`
 }
 
 // The page or the store said that it is paid: the app reports it to our server, and answers with the server's word.
@@ -84,7 +86,12 @@ func (self *app) reportPurchase(args []json.RawMessage) (string, error) {
 	// UpgradeSheet.cpp: the plan is read until it is there
 	balance.StartPlanPurchaseConfirmation()
 	result, err := awaitApi(func(callback connect.ApiCallback[*sdk.VerifyStorePurchaseResult]) {
-		if self.config.App == "ios" {
+		switch self.start.distribution {
+		case sdk.ClientDistributionPlay:
+			// android google PurchaseReporter.kt: verifyOnce
+			self.space.GetApi().VerifyPlayPurchase(&sdk.VerifyPlayPurchaseArgs{ProductId: paid.ProductId, PurchaseToken: paid.Signed}, callback)
+			return
+		case sdk.ClientDistributionAppStore:
 			// apple Shared/ViewModels/PurchaseReporter.swift: reportOnce
 			self.space.GetApi().VerifyAppleTransaction(&sdk.VerifyAppleTransactionArgs{SignedTransaction: paid.Signed}, callback)
 			return
@@ -159,10 +166,11 @@ func (self *app) shownPlan(request *Request) (any, error) {
 }
 
 // Manage subscription: the page where the renewal is ended. android SettingsViewModel.kt, apple StripeBillingClient.swift, windows
-// SettingsPage.cpp and linux AccountPage.cpp: OpenCustomerPortal. An App Store's subscription is ended in the App Store.
+// SettingsPage.cpp and linux AccountPage.cpp: OpenCustomerPortal. A store's subscription is ended in the store.
 func (self *app) managePlan() (string, error) {
-	if self.config.App == "ios" {
-		return "", errors.New("the App Store manages it")
+	switch self.start.distribution {
+	case sdk.ClientDistributionAppStore, sdk.ClientDistributionPlay:
+		return "", errors.New("the store manages it")
 	}
 	result, err := awaitApi(func(callback connect.ApiCallback[*sdk.StripeCreateCustomerPortalResult]) {
 		self.space.GetApi().StripeCreateCustomerPortal(&sdk.StripeCreateCustomerPortalArgs{}, callback)
@@ -174,67 +182,4 @@ func (self *app) managePlan() (string, error) {
 		return "", errors.New(result.Error.Code)
 	}
 	return result.Url, nil
-}
-
-// The sheets of compute's plans, which know of a payment on its way. What they were left with is on the disk at each change,
-// for this person alone, and is given back as they open (android PlansViewModel.kt, apple ComputePlansKept.swift, windows and
-// linux Plans.cpp).
-type keptPlans struct {
-	path  string
-	plans *sdk.SidecarComputePlansViewController
-
-	stateLock sync.Mutex
-	written   string
-}
-
-func (self *app) keepPlans(owner *sdk.Sidecar, plans *sdk.SidecarComputePlansViewController) error {
-	person, err := self.plansOwner(owner)
-	if err != nil || person == "" {
-		return err
-	}
-	kept := &keptPlans{path: filepath.Join(self.config.Directory, "compute-plans", person), plans: plans}
-	if state, err := os.ReadFile(kept.path); err == nil {
-		kept.written = string(state)
-		plans.RestoreState(kept.written)
-	}
-	plans.AddListener(kept)
-	return nil
-}
-
-// Whose sheets they are. A desktop app keeps no sign-in of the account on the disk, so it asks its Sidecar for the member,
-// and keeps nothing for nobody (windows Plans.cpp: OpenController; linux SdkHost.cpp has the same member from its device's token).
-func (self *app) plansOwner(owner *sdk.Sidecar) (string, error) {
-	if !self.start.sessionOnly {
-		person, err := self.space.GetAsyncLocalState().GetLocalState().ParseByJwt()
-		if err != nil {
-			return "", err
-		}
-		return person.NetworkId.String(), nil
-	}
-	var enrollment struct {
-		MemberId string `json:"member_id"`
-	}
-	err := json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment)
-	return enrollment.MemberId, err
-}
-
-func (self *keptPlans) ComputePlansChanged() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	state := self.plans.SavedState()
-	if state == self.written {
-		return
-	}
-	self.written = state
-	temporary := self.path + ".new"
-	err := os.MkdirAll(filepath.Dir(self.path), 0o700)
-	if err == nil {
-		err = os.WriteFile(temporary, []byte(state), 0o600)
-	}
-	if err == nil {
-		err = os.Rename(temporary, self.path)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "what the plans' sheets were left with isn't kept:", err)
-	}
 }

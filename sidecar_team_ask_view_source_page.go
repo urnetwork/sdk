@@ -33,7 +33,7 @@ func (self *sidecarTeamAccessPageSource) askDevice(ctx context.Context) (*sideca
 	if err != nil {
 		return nil, sidecarFixedError(&sidecarTeamError{code: SidecarTeamErrorFailed}, err)
 	}
-	return &sidecarTeamAskDevice{letIn: state.LetIn, waits: state.Waits, safetyNumber: state.SafetyNumber}, nil
+	return &sidecarTeamAskDevice{letIn: state.LetIn, waits: state.Waits, safetyNumber: state.SafetyNumber, keyRefused: state.KeyRefused}, nil
 }
 
 // See sidecarTeamAskSource.

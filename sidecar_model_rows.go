@@ -480,9 +480,7 @@ func sidecarModelNameAndEffort(entry *sidecar.InferModelsEntry, name string) str
 // A row's title: its model, a pair's two in the core's words, or a session as
 // the core names it.
 func sidecarModelRowName(row *sidecar.InferPickerRow) string {
-	// a plan's task on a machine names the machine after its id
-	id, _, _ := strings.Cut(row.Id, "@")
-	pair, ok := sidecar.ParsePickerCombination(id)
+	pair, ok := sidecar.ParsePickerCombination(row.Id)
 	words, found := strings.CutPrefix(row.Name, pair.Worker)
 	if !ok || !found || row.Worker != nil && row.Worker.Attached != nil {
 		return sidecarShownText(row.Name)
@@ -500,8 +498,7 @@ func sidecarModelRowFullNames(row *sidecar.InferPickerRow) *StringList {
 		return NewStringList()
 	}
 	title := sidecarModelRowName(row)
-	id, _, _ := strings.Cut(row.Id, "@")
-	pair, ok := sidecar.ParsePickerCombination(id)
+	pair, ok := sidecar.ParsePickerCombination(row.Id)
 	switch {
 	case !ok:
 		return sidecarModelFullNames(title, row.Name)

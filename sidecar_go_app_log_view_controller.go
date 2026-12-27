@@ -5,16 +5,23 @@ package sdk
 // sidecar_go_app_log_view_controller.go -- what a Go app printed, on one device:
 // the end of it on its page, and all of it with a search (DESIGN-UI T76). The
 // newest line is the last. The core keeps the log; the controller holds a window
-// of it, however much is printed.
+// of it, however much is printed. The log of another device comes through the
+// person's vault: it is asked for while the page is shown, and a device that is off
+// has left the end of the log behind (AsOfMillis).
 
 import (
 	"cmp"
 	"context"
 	"sync"
+	"time"
 )
 
 // How many lines the Go app's own page shows of its log.
 const sidecarGoAppLogTailCount = 12
+
+// How often a shown log of another device is read again without news: the device
+// goes on telling while somebody looks.
+const sidecarGoAppLogLookInterval = 45 * time.Second
 
 // Who wrote a line (SidecarGoAppLogRow.StreamId).
 const (
@@ -64,10 +71,13 @@ func NewSidecarGoAppLogRowList() *SidecarGoAppLogRowList {
 type SidecarGoAppLogSnapshot struct {
 	Version int64 `json:"version"`
 	// Empty: it has printed nothing yet, or with a search nothing that holds it.
-	// Unavailable: the log is on a device that can't be asked from here
+	// Unavailable: the log is on a device that is off, and nothing of it was left
+	// behind
 	Read *SidecarReadState `json:"read"`
 	// the device whose log it is, "" for this one
 	DeviceId string `json:"device_id"`
+	// that device is off: this is its log as it was then. 0 for the log as it is
+	AsOfMillis int64 `json:"as_of_millis"`
 
 	// how many of the last rows the Go app's own page shows
 	TailCount int `json:"tail_count"`
@@ -86,6 +96,8 @@ type sidecarGoAppLogState struct {
 	window   sidecarWindow[SidecarGoAppLogRow]
 	deviceId string
 	search   string
+
+	asOfMillis int64
 }
 
 // The pages of one search of one device's log. Safe for concurrent use.
@@ -125,7 +137,8 @@ type SidecarGoAppLogViewController struct {
 	pages *sidecarGoAppLogPages
 
 	// the goroutine's own
-	list *sidecarList[sidecarGoAppLogState, SidecarGoAppLogRow]
+	list  *sidecarList[sidecarGoAppLogState, SidecarGoAppLogRow]
+	looks sidecarViewAsks
 }
 
 // Opens the log of the Go app with key, a row's or its page's,
@@ -157,6 +170,7 @@ func newSidecarGoAppLogViewController(
 				}
 			}))
 			self.list.open()
+			self.look()
 		},
 	})
 	self.list = newSidecarList(self.sidecarView, sidecarListConfig[sidecarGoAppLogState, SidecarGoAppLogRow]{
@@ -167,8 +181,26 @@ func newSidecarGoAppLogViewController(
 		compare: func(a *SidecarGoAppLogRow, b *SidecarGoAppLogRow) int {
 			return cmp.Compare(a.Number, b.Number)
 		},
+		setFacts: func(state *sidecarGoAppLogState, facts any) {
+			state.asOfMillis, _ = facts.(int64)
+		},
 	})
 	return self
+}
+
+// Reads another device's log again now and then while it is shown.
+func (self *SidecarGoAppLogViewController) look() {
+	sidecarViewAsk(self.sidecarView, &self.looks, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, sidecarViewWait(ctx, sidecarGoAppLogLookInterval)
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			return
+		}
+		if self.current().deviceId != "" {
+			self.list.refresh(false)
+		}
+		self.look()
+	})
 }
 
 func (self *SidecarGoAppLogViewController) AddListener(listener SidecarGoAppLogChangeListener) Sub {
@@ -183,9 +215,9 @@ func (self *SidecarGoAppLogViewController) GetSnapshot() *SidecarGoAppLogSnapsho
 func (self *SidecarGoAppLogViewController) GetSnapshotSince(version int64) *SidecarGoAppLogSnapshot {
 	state, nowVersion, held := self.since(version)
 	snapshot := &SidecarGoAppLogSnapshot{
-		Version:   nowVersion,
-		Read:      state.read.snapshot(),
-		DeviceId:  state.deviceId,
+		Version:  nowVersion,
+		Read:     state.read.snapshot(),
+		DeviceId: state.deviceId, AsOfMillis: state.asOfMillis,
 		TailCount: min(sidecarGoAppLogTailCount, len(state.window.rows)),
 		HasMore:   sidecarGoAppLogTailCount < len(state.window.rows) || state.window.hasOlder,
 		CanSearch: sidecarSizeMediumCount < max(state.window.totalCount, len(state.window.rows)) || state.search != "",
@@ -230,7 +262,7 @@ func (self *SidecarGoAppLogViewController) show(deviceId string, search string) 
 	self.change(func(state *sidecarGoAppLogState) {
 		if state.deviceId != deviceId {
 			// another log: none of these rows is of it
-			state.window, state.read = sidecarWindow[SidecarGoAppLogRow]{}, sidecarRead{}
+			state.window, state.read, state.asOfMillis = sidecarWindow[SidecarGoAppLogRow]{}, sidecarRead{}, 0
 		}
 		state.deviceId, state.search = deviceId, search
 	})

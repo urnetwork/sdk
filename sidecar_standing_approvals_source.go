@@ -122,8 +122,7 @@ func (self *sidecarStandingApprovalsCoreSource) read(ctx context.Context) (*side
 func (self *sidecarStandingApprovalsCoreSource) readError(err error) error {
 	switch {
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return errSidecarViewNotBuilt()
+		return errSidecarViewUpdateRequired()
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return errSidecarViewUnavailable
 	case errors.Is(err, sidecar.ErrRecordNotReader):

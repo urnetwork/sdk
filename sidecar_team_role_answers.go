@@ -24,7 +24,7 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 	}
 	plan := &sidecarTeamRolePlan{
 		digest: read.Digest, from: read.Roles[0].Before, signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner,
-		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "",
+		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "", followsGroup: read.FollowsGroup,
 	}
 	for _, device := range policy.Devices {
 		if device != nil && device.MemberId != nil && *device.MemberId == memberId {
@@ -41,7 +41,8 @@ func sidecarTeamInboxLossesOf(inboxes []*sidecar.InboxKeysAnswer) sidecarInboxKe
 	for _, inbox := range inboxes {
 		if inbox != nil {
 			losses = append(losses, SidecarInboxKeysLoss{
-				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice),
+				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), Name: sidecarViewLine(inbox.Name), KeysId: inbox.Keys, Holds: inbox.Holds,
+				Notice: sidecarViewLine(inbox.Notice),
 			})
 		}
 	}

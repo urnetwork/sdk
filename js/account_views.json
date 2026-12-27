@@ -14,9 +14,9 @@
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "askPaygo", "choose", "chooseAnother", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openPaygo",
-      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod",
-      "setPaygoLimit", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+      "advanceSuggestion", "askChange", "askPaygo", "choose", "chooseAnother", "closeChange", "closePaygo", "dismiss", "handoffDone",
+      "manageRenewal", "open", "openBilling", "openChange", "openPaygo", "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed",
+      "refresh", "returned", "setBuild", "setCredits", "setGuest", "setMethod", "setPaygoLimit", "setProRenewal", "setProStore", "takeHandoff"
     ],
     "left_out": {
       "cancelStart": "an enclave is started by a device the network approved",
@@ -103,8 +103,8 @@
   },
   "teamAdd": {
     "unversioned": [
-      "cancelEnd", "closeForm", "confirmEnd", "leaveEmail", "openEnd", "openForm", "refresh", "send", "setEmail", "setEphemeral",
-      "setExpireDays", "setExpireSeconds", "setRole", "setScope", "setUses"
+      "cancelEnd", "closeForm", "confirmEnd", "leaveEmail", "openEnd", "openForm", "refresh", "send", "setEmail", "setEphemeral", "setExpireDays",
+      "setExpireSeconds", "setKeyName", "setPreApproved", "setRole", "setScope", "setUses"
     ],
     "left_out": {
       "setKeyRole": "a key's roles are the tags of the policy, which an approved device has verified"
@@ -123,7 +123,8 @@
   },
   "teamDomains": {
     "unversioned": [
-      "add", "cancelRemoval", "checkNow", "closeAdd", "confirmRemoval", "leaveDomain", "openAdd", "openRemoval", "refresh", "setDomain"
+      "add", "cancelRemoval", "checkNow", "closeAdd", "confirmRemoval", "leaveDomain", "openAdd", "openRemoval", "refresh", "setDomain",
+      "setMailWay"
     ]
   },
   "teamInvites": {
@@ -158,9 +159,8 @@
   "teamSignIn": {
     "unversioned": [
       "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "makeKey",
-      "openConnect", "openNewKey", "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire",
-      "openTurnOff", "openUseKey", "refresh",
-      "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
+      "openConnect", "openNewKey", "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff",
+      "openUseKey", "refresh", "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },
   "teamPlan": {

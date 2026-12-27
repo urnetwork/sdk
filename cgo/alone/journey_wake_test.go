@@ -33,7 +33,7 @@ func TestJourneyHearsOfWhatCameWhileItWasClosed(t *testing.T) {
 		}
 
 		app.Quit()
-		page, site := computer.Open("NewCategory"), "tickets-"+app.Name+".example"
+		page, site := computer.Open("NewCategory"), "tickets-"+app.kind+".example"
 		defer page.Close()
 		page.Act("EditSite", site)
 		page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
@@ -66,7 +66,7 @@ func (self *App) requireNoWakeOnceSignedOut(computer *App) {
 	before := len(self.wakes())
 	page := computer.Open("NewCategory")
 	defer page.Close()
-	page.Act("EditSite", "late-"+self.Name+".example")
+	page.Act("EditSite", "late-"+self.kind+".example")
 	page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
 	page.pressing("the question", func() { page.Act("Create") }, func(page Snapshot) bool { return taskAt(page, "task") == "waiting" })
 	time.Sleep(30 * time.Second)

@@ -19,7 +19,7 @@ func TestJourneyMailToTheirOwnDomain(t *testing.T) {
 		app.startMail()
 		app.MakeAddress("dana")
 		app.AllowReceiving()
-		domain := "dana-" + app.Name + ".example"
+		domain := "dana-" + app.kind + ".example"
 
 		records := app.addDomain(domain)
 		// they set the record later, with the app closed in between
@@ -57,7 +57,7 @@ func TestJourneyAddsADomainWithoutATeam(t *testing.T) {
 		app.SignUp()
 		app.SetUp()
 		app.requireOwnDomainsRow()
-		domain := "own-" + app.Name + ".example"
+		domain := "own-" + app.kind + ".example"
 		records := app.addDomain(domain)
 		app.CheckDomainInVain(domain)
 		app.Restart()

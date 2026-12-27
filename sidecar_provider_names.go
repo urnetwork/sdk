@@ -12,8 +12,6 @@ func sidecarModelProviderName(provider string) string {
 		return "ChatGPT"
 	case "grok":
 		return "Grok"
-	case "google":
-		return "Google AI"
 	case "chutes":
 		return "Chutes"
 	case "saygm":

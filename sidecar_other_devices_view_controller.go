@@ -91,20 +91,6 @@ const (
 	SidecarRevokeKeptNot = "not_kept"
 )
 
-// What a removal does to the device's app, beside its Sidecar: SidecarDeviceRevocation's, SidecarApprovalDetail's and
-// SidecarRevokePlan's SignOutHintId. A page says nothing for a value that it doesn't know.
-const (
-	// nothing to say: the app stays signed in, is signed out already, or lives on no person's sign-in
-	SidecarSignOutHintNone = ""
-	// "It's also signed out of URnetwork. Its VPN and providing stop until you sign in there again."
-	// (other_device_signs_out)
-	SidecarSignOutHintEnds = "ends"
-	// our servers didn't say whether the person set up Sidecar on it again: "It's also signed out of URnetwork, unless
-	// you've set up Sidecar there again. Its VPN and providing then stop until you sign in there again."
-	// (other_device_signs_out_unless)
-	SidecarSignOutHintUnless = "unless"
-)
-
 // What stands beside the files a plan loses (SidecarDeviceRevocation.LossHintId).
 const (
 	SidecarRevokeLossHintNone = ""
@@ -431,7 +417,9 @@ var errSidecarOtherDevices = errors.New("the member's devices do not hold togeth
 // The member's devices as they were read: this one, and the others by key.
 type sidecarOtherDevices struct {
 	thisId string
-	byKey  map[string]*SidecarDevice
+	// what let this one in
+	thisLetIn *SidecarDeviceLetIn
+	byKey     map[string]*SidecarDevice
 }
 
 // The devices of a read as rows, without this one. An answer in which this
@@ -448,7 +436,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			return nil, nil, errSidecarOtherDevices
 		}
 		if device.This {
-			others.thisId = key
+			others.thisId, others.thisLetIn = key, device.LetIn
 			continue
 		}
 		copied := *device
@@ -463,6 +451,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			CanRevoke:        device.State != SidecarDeviceRevoked || sidecarRevokedOrdinary(device),
 			KeepSaving:       device.KeepSaving,
 			NotKept:          device.NotKept,
+			LetIn:            device.LetIn,
 		})
 	}
 	if others.thisId == "" {
@@ -1334,6 +1323,9 @@ func (self *SidecarOtherDevicesViewController) GetSnapshotSince(version int64) *
 	}
 	if state.outcomeKept != nil {
 		snapshot.OutcomeSetAgain.addAll(state.outcomeKept.setAgain...)
+	}
+	if state.others != nil {
+		snapshot.ThisLetIn = state.others.thisLetIn
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

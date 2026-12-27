@@ -84,6 +84,12 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			connect.AssertEqual(t, c.buttons, buttons)
 		})
 	}
+	names := NewStringList()
+	names.Add("photos")
+	up := &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionUp, WholeArrivalNames: names, CanStart: true}
+	if lines, _ := testMoveWords(up); !slices.Contains(lines, "card storage_move_whole_arrival") {
+		t.Errorf("a move up that a folder waits for doesn't say so before the yes: %v", lines)
+	}
 	move := &SidecarStorageMove{StepId: SidecarStorageMoveStepOffer, DirectionId: SidecarStorageMoveDirectionDevice, CanStart: true}
 	testMoveWords(move)
 	if start := move.Buttons.Get(0); start.Enabled {
@@ -157,6 +163,10 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			StepId: SidecarStorageMoveStepMoving, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
 			WaitsForId: SidecarStorageMoveWaitsForCredit, NeedNanoUsd: 1,
 		}, []string{"waiting storage_move_wait_credit"}, []string{"open_credit"}},
+		{"up again, waiting for a plan", &SidecarStorageMove{
+			StepId: SidecarStorageMoveStepMoving, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
+			WaitsForId: SidecarStorageMoveWaitsForPayment, CanCancel: true,
+		}, []string{"waiting storage_move_wait_payment"}, []string{"open_payment", "cancel"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lines, buttons := testMoveWords(c.move)
@@ -193,4 +203,20 @@ func TestStorageMoveWordsWithoutTheDevice(t *testing.T) {
 	connect.AssertEqual(t, []string{"storage_move_lost_title", "storage_move_lost_body", "storage_move_lost_gone", "storage_move_lost_changes"}, words)
 	connect.AssertEqual(t, true, button.Danger)
 	connect.AssertEqual(t, "storage_move_lost_wait", button.StayWordId)
+
+	// the removal signs the device's app out too, where the core says so
+	for hintId, wordId := range map[string]string{SidecarSignOutHintEnds: "other_device_signs_out", SidecarSignOutHintUnless: "other_device_signs_out_unless"} {
+		signsOut := &SidecarStorageMove{
+			StepId: SidecarStorageMoveStepLost, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
+			NotHere: true, DoneByName: "Desk", HeardAtMillis: 7, SignOutHintId: hintId, WaitsForId: SidecarStorageMoveWaitsForDevice,
+		}
+		testMoveWords(signsOut)
+		words := []string{}
+		for _, button := range signsOut.Buttons.getAll() {
+			for _, line := range button.ConfirmLines.getAll() {
+				words = append(words, line.WordId)
+			}
+		}
+		connect.AssertEqual(t, []string{"storage_move_lost_title", "storage_move_lost_body", wordId, "storage_move_lost_gone"}, words)
+	}
 }

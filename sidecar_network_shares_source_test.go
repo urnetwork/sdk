@@ -123,7 +123,7 @@ func TestSidecarNetworkSharesReadOverTheDaemon(t *testing.T) {
 
 	daemon.refused = &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 	var readError *sidecarReadError
-	if _, err := daemon.read(t.Context()); !errors.As(err, &readError) || readError.id != SidecarViewNotBuilt {
+	if _, err := daemon.read(t.Context()); !errors.As(err, &readError) || readError.id != SidecarViewUpdateRequired {
 		t.Errorf("an earlier daemon: %v", err)
 	}
 	unset := newSidecarNetworkSharesCoreSource(&Sidecar{}, defaultSidecarNetworkSharesSourceSettings(), nil)

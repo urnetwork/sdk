@@ -46,6 +46,7 @@ func (self *App) BuyPro() (purchase *proPurchase, payment string, plan Snapshot)
 // A month of Pro. An open page that nobody paid, and a card that the bank refuses, change nothing. Paid, it is there once,
 // however often the company and the app say so, and no second one can be bought beside it. The money back ends it.
 func TestJourneyBuysPro(t *testing.T) {
+	// Alone on its server: it counts the pages that the card company was asked for by anybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.AwaitPlan("the free plan", isFree)
@@ -71,7 +72,7 @@ func TestJourneyBuysPro(t *testing.T) {
 		})
 		store := "stripe"
 		if purchase.ProductId != "" {
-			store = "apple"
+			store = app.store()
 		}
 		if plan.Text("store") != store || !plan.Bool("renews") {
 			t.Errorf("%s says that Pro is billed so: %s", app.Name, plan)
@@ -128,7 +129,9 @@ func TestJourneyBuysPro(t *testing.T) {
 // The next month is paid and moves the end. Then the person ends the renewal: nothing more is charged, and what is paid stays.
 // The App Store's own page ends one there.
 func TestJourneyRenewsAndEndsPro(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		purchase, payment, plan := app.BuyPro()
 		first := app.paidUntil(plan)

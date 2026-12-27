@@ -231,6 +231,7 @@ func (self *SidecarAppHost) readDeletions() {
 			self.deletions[record.instance] = &sidecarAppDeletion{record: record}
 		}
 	}
+	self.step(self.eraseEndedKeptPurchases)
 	self.deletionsChangedWithLock()
 }
 
@@ -269,7 +270,7 @@ func (self *SidecarAppHost) eraseWithLock() {
 		self.busy[instance] += 1
 		record := deletion.record
 		go func() {
-			_, err := traceWithReturnError(func() (any, error) { return nil, self.platform.erase(record) })
+			_, err := traceWithReturnError(func() (any, error) { return nil, self.eraseDeleted(record) })
 			self.update(func() { self.erasedWithLock(deletion, err) })
 		}()
 	}

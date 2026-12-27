@@ -126,16 +126,17 @@ func (self *DeviceStats) UpdateRemoteSend(remoteSendByteCount ByteCount) {
 //
 //gomobile:noexport
 type DeviceStatsRpc struct {
-	ConnectEnabled            bool
-	ConnectStartTime          time.Time
-	ConnectCount              int
-	NetConnectDuration        time.Duration
-	MaxConnectDuration        time.Duration
-	NetRemoteSendByteCount    ByteCount
-	NetRemoteReceiveByteCount ByteCount
+	ConnectEnabled     bool
+	ConnectStartTime   time.Time
+	ConnectCount       int
+	NetConnectDuration time.Duration
+	MaxConnectDuration time.Duration
+	// spelled int64, not ByteCount: gobind sees an alias here and makes Java that doesn't compile
+	NetRemoteSendByteCount    int64
+	NetRemoteReceiveByteCount int64
 
 	SuccessConnectDuration time.Duration
-	SuccessByteCount       ByteCount
+	SuccessByteCount       int64
 }
 
 func newDeviceStatsRpc(stats *DeviceStats) *DeviceStatsRpc {

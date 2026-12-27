@@ -90,7 +90,8 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 	snapshot.CanCancelBuild = free && (page.building() || page.preparing())
 	snapshot.CanRun = free && page.canRun()
 	snapshot.CanStop = !state.stopping && active
-	snapshot.CanRunOn = state.startingDeviceId == "" && app.file != nil && !page.inPage && page.runsHere()
+	snapshot.CanRunOn = free && state.startingDeviceId == "" && app.file != nil
+	snapshot.RunsHere = page.runsHere()
 	snapshot.PrimaryId, snapshot.BuildPrimaryId = page.primaries()
 
 	if build := page.build; build != nil {
@@ -98,6 +99,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		snapshot.Build.DoneCount, snapshot.Build.TotalCount = build.doneCount, build.totalCount
 		snapshot.Build.Preparing = page.preparing()
 		snapshot.Build.ToolsByteCount = max(0, build.toolsByteCount)
+		snapshot.Build.ToolsOutsideStore = build.toolsOutsideStore && 0 < build.toolsByteCount
 		snapshot.Build.AsksTools = state.asksTools()
 		snapshot.Build.CannotBuildId = build.cannotBuildId
 		snapshot.Build.Faulty = 0 < len(build.faults)
@@ -108,6 +110,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 			snapshot.Build.MissingModules.Add(sidecarViewLine(module))
 		}
 		snapshot.Build.ErrorText = sidecarShownText(build.errorText)
+		snapshot.Build.ToolsErrorId = build.toolsErrorId
 	}
 	if app.building && snapshot.Build.PhaseId == SidecarGoAppPhaseNone {
 		// it began, and has not said where it is
@@ -130,7 +133,7 @@ func (self *SidecarGoAppViewController) GetSnapshotSince(version int64) *Sidecar
 		snapshot.Questions.Add(state.questionSnapshot(question, page, self.settings))
 	}
 	if state.reviewed != nil {
-		snapshot.Review = state.reviewSnapshot(page)
+		snapshot.Review = state.reviewSnapshot(page, state.reviewed)
 	}
 	if state.placesOpen {
 		snapshot.Places = state.placesSnapshot(page)
@@ -229,8 +232,8 @@ func (self *sidecarGoAppState) questionSnapshot(question *sidecarGoAppQuestion, 
 	return snapshot
 }
 
-func (self *sidecarGoAppState) reviewSnapshot(page *sidecarGoAppPage) *SidecarGoAppReview {
-	review := self.reviewed.review
+func (self *sidecarGoAppState) reviewSnapshot(page *sidecarGoAppPage, reviewed *sidecarGoAppReviewed) *SidecarGoAppReview {
+	review := reviewed.review
 	snapshot := &SidecarGoAppReview{
 		Digest: review.digest, Areas: NewSidecarGoAppAreaList(), AgentName: sidecarViewLine(page.app.agentName),
 		NeedsBudget: page.dayBudgetNanoUsd == 0 && slices.ContainsFunc(review.areas, sidecarGoAppSpends),
@@ -241,7 +244,7 @@ func (self *sidecarGoAppState) reviewSnapshot(page *sidecarGoAppPage) *SidecarGo
 	}
 	for i, change := range review.changes {
 		row := &SidecarGoAppChange{Path: sidecarViewLine(change.path), KindId: change.kindId}
-		for _, line := range self.reviewed.lines[i].getAll() {
+		for _, line := range reviewed.lines[i].getAll() {
 			switch line.Kind {
 			case SidecarDiffAdded:
 				row.AddedCount += 1
@@ -250,7 +253,7 @@ func (self *sidecarGoAppState) reviewSnapshot(page *sidecarGoAppPage) *SidecarGo
 			}
 		}
 		if slices.Contains(self.openPaths, row.Path) {
-			row.Lines = self.reviewed.lines[i]
+			row.Lines = reviewed.lines[i]
 		}
 		snapshot.Changes.Add(row)
 	}
@@ -264,11 +267,15 @@ func (self *sidecarGoAppState) placesSnapshot(page *sidecarGoAppPage) *SidecarGo
 	snapshot := &SidecarGoAppPlaces{
 		Read: self.placesRead.snapshot(), Places: NewSidecarGoAppPlaceList(), Hosts: NewStringList(),
 		CanRunOn: self.pickedDeviceId != "" && self.startingDeviceId == "", DataHere: page.dataHere, CanMoveData: page.dataHere && page.canMoveData,
+		RunsHere: page.runsHere(),
 	}
 	if self.places == nil {
 		return snapshot
 	}
 	snapshot.Digest = self.places.digest
+	if self.placesReviewed != nil {
+		snapshot.Review = self.reviewSnapshot(page, self.placesReviewed)
+	}
 	for _, place := range self.places.places {
 		snapshot.Places.Add(&SidecarGoAppPlace{
 			DeviceId: place.deviceId, DeviceName: sidecarViewLine(place.deviceName), PlaceId: place.placeId, Online: place.online,

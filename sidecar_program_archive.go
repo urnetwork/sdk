@@ -151,6 +151,8 @@ type SidecarProgramContents struct {
 
 	// for the answer to its act
 	shareId string
+	// of a share of the whole program: it was imported from another tool
+	isImport bool
 }
 
 type sidecarHeldContents = sidecarHeldReview[SidecarProgramContents]

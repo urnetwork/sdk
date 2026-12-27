@@ -1105,10 +1105,6 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, cho
 	}
 	outcome, err := self.backend.revoke(ctx, planId, choice, self.signer)
 	self.wakeListeners()
-	var kept *sidecarRevokeKept
-	if outcome != nil {
-		kept = outcome.kept
-	}
 	result := sidecarRevokeResultOf(ctx, outcome, err)
 	if err == nil && outcome != nil && 0 < len(outcome.proposalId) {
 		waiting := self.waitingProposal(ctx, func(waiting *SidecarApprovalItem) bool {
@@ -1118,7 +1114,7 @@ func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, cho
 			result.Message = waiting.Text
 		}
 	}
-	return result, kept
+	return result, outcome
 }
 
 // What the person is asked to keep of the plan's device, nil for nothing.
@@ -1690,7 +1686,8 @@ type sidecarControlDevice struct {
 	AdmittedAtMs int64  `json:"admitted_at_ms,omitempty"`
 	LastChangeMs int64  `json:"last_change_ms,omitempty"`
 
-	KeepsFilesFromMs int64 `json:"keeps_files_from_ms,omitempty"`
+	KeepsFilesFromMs int64                `json:"keeps_files_from_ms,omitempty"`
+	LetIn            *sidecar.DeviceLetIn `json:"let_in,omitempty"`
 }
 
 // devices.list's reply.
@@ -2095,6 +2092,7 @@ func sidecarDevicesOfControl(replied []*sidecarControlDevice) []*SidecarDevice {
 			LastChangeMillis: device.LastChangeMs,
 
 			KeepsFilesFromMillis: device.KeepsFilesFromMs,
+			LetIn:                sidecarDeviceLetInOf(device.LetIn),
 		})
 	}
 	return devices

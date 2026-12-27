@@ -18,8 +18,8 @@ import (
 func (self *SidecarApprovals) approveSigningOut(approvalId *Id, signsOut *sidecar.SidecarSignsOut, callback SidecarResultCallback) {
 	trace(func() {
 		sidecarApprovalsAnswerWithin(self, self.decideTimeout(SidecarDecisionApprove), func(ctx context.Context) *SidecarResult {
-			value, err := self.decideWithCtx(sidecar.WithSignsOutShown(ctx, signsOut.Ids()), approvalId, SidecarDecisionApprove, nil, nil)
-			return sidecarApprovalsResultIn(ctx, value, err)
+			decided, err := self.decideWithCtx(sidecar.WithSignsOutShown(ctx, signsOut.Ids()), approvalId, SidecarDecisionApprove, nil, nil)
+			return decided.resultIn(ctx, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
 	})
 }

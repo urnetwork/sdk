@@ -128,6 +128,9 @@ type SidecarTeamGroupPerson struct {
 	// the role isn't gone by itself, "" for no cause that is known. A SidecarTeamGroup*
 	// value above
 	ReasonId string `json:"reason_id"`
+	// people who left: the role goes once a device that has its keys is on, and at the latest
+	// then; 0 for one who loses it without that wait
+	KeysUntilMillis int64 `json:"keys_until_millis"`
 	// leaving people: the row has the button, whatever its reason
 	CanTake bool `json:"can_take"`
 }
@@ -161,6 +164,13 @@ type SidecarTeamGroupRolesChange struct {
 	// and aren't in the group. Those keep it: the provider never said that they left
 	LackCount   int64 `json:"lack_count"`
 	BesideCount int64 `json:"beside_count"`
+	// follow: who has the role though the provider took them out of the group earlier. They
+	// lose it as soon as it follows, so the page names them before the yes. One with a
+	// ReasonId keeps it until a person takes it
+	Losing *SidecarTeamGroupPersonList `json:"losing"`
+	// follow: the group is known from sign-ins alone, and a sign-in in which the provider
+	// names no groups counts as one of somebody who is in none: they lose the role
+	BySignIn bool `json:"by_sign_in"`
 	// give and take: whom
 	People *SidecarTeamGroupPersonList `json:"people"`
 	// how many signatures it takes, over 1 it waits for the other Owners and Admins, and
@@ -176,6 +186,13 @@ type SidecarTeamGroupRolesChange struct {
 	Warnings        *SidecarTeamRulesWarningList `json:"warnings"`
 	NeedsUnderstood bool                         `json:"needs_understood"`
 	Understood      bool                         `json:"understood"`
+	// give and take: what it does to the addresses of the Team's devices, as the rules' page has it, nil for nothing
+	Addresses *SidecarTeamAddressMoves `json:"addresses"`
+	// give and take: what may be lost for good with the roles, as SidecarTeamRemoval has it.
+	// SetChangeLosesKeys gives the yes that AsksLoseKeys waits for
+	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
+	AsksLoseKeys bool                      `json:"asks_lose_keys"`
+	LosesKeys    bool                      `json:"loses_keys"`
 
 	CanSend      bool   `json:"can_send"`
 	ErrorId      string `json:"error_id"`
@@ -262,6 +279,7 @@ type sidecarTeamGroupPerson struct {
 	roleKey   string
 	since     int64
 	reason    string
+	keysUntil int64
 }
 
 func (self *sidecarTeamGroupPerson) key() string {
@@ -278,6 +296,9 @@ type sidecarTeamGroupsRead struct {
 	roles     []*sidecarTeamGroupRole
 	waiting   []*sidecarTeamGroupPerson
 	leaving   []*sidecarTeamGroupPerson
+	// by the key of a role that the policy lets follow a group: who loses it as soon as the
+	// log says so too
+	losing map[string][]*sidecarTeamGroupPerson
 }
 
 func (self *sidecarTeamGroupsRead) role(key string) *sidecarTeamGroupRole {
@@ -335,11 +356,17 @@ type sidecarTeamGroupsPlan struct {
 	manages     bool
 	lackCount   int64
 	besideCount int64
+	losing      []*sidecarTeamGroupPerson
+	bySignIn    bool
 	people      []*sidecarTeamGroupPerson
 	neededCount int64
 	// what of the access policy's save to think of twice, and the policy that names whom it is about
 	warnings []*sidecarTeamRulesPlanWarning
 	access   *sidecarTeamAccess
+	// what it does to the addresses of the Team's devices, nil for nothing
+	addresses *sidecarTeamAddressMoves
+	// what may be lost for good with the roles
+	losses sidecarInboxKeysLosses
 	// the source's own, which its signature takes
 	planned any
 }
@@ -356,8 +383,8 @@ type sidecarTeamGroupsSource interface {
 	directoryGroups(ctx context.Context) (*sidecarTeamGroupsRead, error)
 	// signs nothing
 	planGroups(ctx context.Context, asked *sidecarTeamGroupsAsked) (*sidecarTeamGroupsPlan, error)
-	// signs what plan says, step by step
-	signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error)
+	// signs what plan says, step by step. losesKeys is the person's yes to its losses
+	signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan, losesKeys bool) (*sidecarTeamGroupsSigned, error)
 }
 
 // A change in the state. Immutable.
@@ -368,16 +395,22 @@ type sidecarTeamGroupsChange struct {
 	plan  *sidecarTeamGroupsPlan
 	// the person said yes to the warnings that ask one
 	understood bool
-	signed     *sidecarTeamGroupsSigned
-	err        *sidecarTeamError
+	// the person said yes to the keys that go for good
+	losesKeys bool
+	signed    *sidecarTeamGroupsSigned
+	err       *sidecarTeamError
 }
 
 func (self *sidecarTeamGroupsChange) hard() bool {
 	return self.plan != nil && slices.ContainsFunc(self.plan.warnings, func(warning *sidecarTeamRulesPlanWarning) bool { return warning.hard })
 }
 
+func (self *sidecarTeamGroupsChange) asksLoseKeys() bool {
+	return self.plan != nil && self.plan.losses.holds()
+}
+
 func (self *sidecarTeamGroupsChange) canSend() bool {
-	return self.step == SidecarTeamStepConfirm && (self.understood || !self.hard())
+	return self.step == SidecarTeamStepConfirm && (self.understood || !self.hard()) && (self.losesKeys || !self.asksLoseKeys())
 }
 
 type sidecarTeamGroupRolesState struct {
@@ -577,6 +610,7 @@ func (self *sidecarTeamGroupsRead) groupRow(group *sidecarTeamGroup) *SidecarTea
 func (self *sidecarTeamGroupsRead) personRow(person *sidecarTeamGroupPerson) *SidecarTeamGroupPerson {
 	row := &SidecarTeamGroupPerson{
 		Key: person.key(), Email: sidecarViewLine(person.email), Group: sidecarViewLine(person.groupName), SinceMillis: person.since, ReasonId: person.reason,
+		KeysUntilMillis: person.keysUntil,
 	}
 	if role := self.role(person.roleKey); role != nil {
 		row.Role = role.choice()
@@ -756,7 +790,7 @@ func (self *SidecarTeamGroupRolesViewController) ConfirmChange(id int64) {
 		sending.step = SidecarTeamStepSending
 		self.setChange(&sending)
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarTeamGroupsSigned, error) {
-			return self.source.signGroups(ctx, sending.plan)
+			return self.source.signGroups(ctx, sending.plan, sending.losesKeys)
 		}, func(signed *sidecarTeamGroupsSigned, err error) {
 			if held := self.current().change; held == nil || held.id != id {
 				// the person signed out meanwhile
@@ -780,6 +814,17 @@ func (self *SidecarTeamGroupRolesViewController) SetChangeUnderstood(id int64, u
 		if change := self.current().change; change != nil && change.id == id && change.step == SidecarTeamStepConfirm {
 			next := *change
 			next.understood = understood
+			self.setChange(&next)
+		}
+	})
+}
+
+// The person's yes, or its end, to the keys that the change shown loses for good.
+func (self *SidecarTeamGroupRolesViewController) SetChangeLosesKeys(id int64, loses bool) {
+	self.do(func() {
+		if change := self.current().change; change != nil && change.id == id && change.step == SidecarTeamStepConfirm && change.asksLoseKeys() {
+			next := *change
+			next.losesKeys = loses
 			self.setChange(&next)
 		}
 	})
@@ -849,8 +894,9 @@ func (self *SidecarTeamGroupRolesViewController) GetSnapshotSince(version int64)
 
 func (self *sidecarTeamGroupsRead) changeShown(change *sidecarTeamGroupsChange, facts *sidecarTeamFacts, reasonId string) *SidecarTeamGroupRolesChange {
 	shown := &SidecarTeamGroupRolesChange{
-		Id: change.id, ActId: change.asked.act, StateId: change.step, People: &SidecarTeamGroupPersonList{}, Warnings: &SidecarTeamRulesWarningList{},
+		Id: change.id, ActId: change.asked.act, StateId: change.step, People: &SidecarTeamGroupPersonList{}, Losing: &SidecarTeamGroupPersonList{}, Warnings: &SidecarTeamRulesWarningList{},
 		NeedsUnderstood: change.hard(), Understood: change.understood, CanSend: change.canSend() && reasonId == "",
+		InboxKeys: NewSidecarInboxKeysLossList(), AsksLoseKeys: change.asksLoseKeys(), LosesKeys: change.losesKeys,
 	}
 	if signed := change.signed; signed != nil {
 		shown.Waits, shown.Pending = signed.waits, signed.pending
@@ -867,9 +913,14 @@ func (self *sidecarTeamGroupsRead) changeShown(change *sidecarTeamGroupsChange, 
 			shown.Group = sidecarViewLine(plan.group)
 		}
 		shown.Manages, shown.LackCount, shown.BesideCount, shown.NeededCount = plan.manages, plan.lackCount, plan.besideCount, plan.neededCount
-		people = plan.people
-		if len(plan.warnings) != 0 {
-			shown.Warnings = newSidecarTeamAccessBook(plan.access, facts).warnings(plan.warnings)
+		people, shown.InboxKeys = plan.people, plan.losses.list()
+		shown.BySignIn = plan.bySignIn
+		for _, person := range plan.losing {
+			shown.Losing.Add(self.personRow(person))
+		}
+		if len(plan.warnings) != 0 || plan.addresses != nil {
+			book := newSidecarTeamAccessBook(plan.access, facts)
+			shown.Warnings, shown.Addresses = book.warnings(plan.warnings), book.addressMoves(plan.addresses, nil)
 		}
 	}
 	for _, person := range people {

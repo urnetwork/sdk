@@ -118,6 +118,9 @@ func (self *sidecarDaemonDeletedSource) erase(id string, done func(err error)) {
 			self.erasing = false
 			return self.left
 		}()
+		if err == nil {
+			err = eraseSidecarKeptPurchases(self.daemon.localState, []sidecar.Id{sidecar.Id(self.networkId)})
+		}
 		done(err)
 		if left {
 			self.end()
