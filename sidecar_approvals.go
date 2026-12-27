@@ -231,6 +231,8 @@ type SidecarApprovalItem struct {
 	Refused string `json:"refused,omitempty"`
 	// access_request: the request, its reason in its untrusted text.
 	AccessRequest *SidecarAccessRequest `json:"access_request,omitempty"`
+	// request: a teammate's for one of the person's sessions, nil for every other.
+	Agent *SidecarApprovalAgent `json:"agent,omitempty"`
 	// admissions_near_cap: the list a revoke signs, as this device showed it.
 	Cleanup *SidecarCleanupList `json:"cleanup,omitempty"`
 	// request, a calendar write: one card per event with its switch, which DecideRequest approves by index (§23.9).
@@ -1068,6 +1070,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Tainted = request.Render.Tainted
 		item.Retired = request.Retired
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
+		item.Agent = sidecarApprovalAgentOf(request.TeamAgent)
 		if item.Action == sidecarDeliveryReview {
 			card, _ := json.Marshal(request.Delivery)
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
@@ -1351,6 +1354,8 @@ type sidecarControlRequestItem struct {
 	Decisions     []string `json:"decisions"`
 	// A calendar write's cards (daemon_approvals_app.go's DaemonApprovalsAppItem.Calendar).
 	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
+	// A teammate's request for one of the person's sessions (DaemonApprovalsAppItem.TeamAgent).
+	TeamAgent *sidecar.TeamAgentRequestFacts `json:"team_agent,omitempty"`
 }
 
 // approvals.app.requests' reply.
@@ -1602,6 +1607,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Refused:   request.Refused,
 			Decisions: newSidecarDecisionList(request.Decisions),
 			Calendar:  sidecarCalendarCardsOf(request.Calendar),
+			Agent:     sidecarApprovalAgentOf(request.TeamAgent),
 			source:    sidecarApprovalSourceRequest,
 		}
 		item.setUnlock(request.Review, request.Code, request.UnlockRefused, request.Instead)

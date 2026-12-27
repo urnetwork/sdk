@@ -106,7 +106,7 @@ func (self *sidecarApprovalsCoreSource) read(ctx context.Context) (cards []*side
 	devices, _ := approvals.backend.devices(ctx)
 	cards = sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
 	for _, card := range cards {
-		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest {
+		if item := card.proof.(*SidecarApprovalItem); item.Kind == SidecarApprovalKindRequest && item.Agent == nil {
 			card.answerDevices = sidecarAnswerDevicesOf(devices, item.SidecarId)
 		}
 	}
@@ -340,6 +340,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		}
 	}
 	detail.addPage(item.Page, names, item.Refused != "")
+	detail.showAgent(item.Agent.copied())
 	detail.addUnlockRefusal(item)
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
@@ -398,4 +399,9 @@ func (self *SidecarApprovalDetail) addAccess(request *SidecarAccessRequest) {
 		ReplacesAccessId:    request.StandingAccess,
 		ReplacesUntilMillis: request.StandingUntilMillis,
 	}, facts)
+}
+
+// See sidecarApprovalAnswersSource.
+func (self *sidecarApprovalsCoreSource) waitingAnswers(ctx context.Context) ([]*SidecarTeamAgentWaitingAnswer, error) {
+	return self.owner.waitingTeamAgentAnswers(ctx)
 }

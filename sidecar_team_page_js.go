@@ -327,6 +327,10 @@ func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, err
 	return 0, errSidecarViewUnavailable
 }
 
+func (self *sidecarTeamCoreSource) agentCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
+}
+
 func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
 	return 0, errSidecarTeamNotBuilt()
 }
