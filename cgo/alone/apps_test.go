@@ -311,6 +311,7 @@ func (self *App) end() {
 	if self.t.Failed() {
 		for _, bot := range self.bots {
 			self.t.Logf("what %s's agent waits for: %s", self.Name, bot.requests())
+			self.t.Logf("what the model was asked and the script has no turn for: %s", bot.unanswered())
 		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 	}

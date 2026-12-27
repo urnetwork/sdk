@@ -294,6 +294,20 @@ func (self *bot) requests() string {
 	return strings.Join(append(said, "nothing"), "; ")
 }
 
+// What the model was asked and had no turn for, for a journey that has failed.
+func (self *bot) unanswered() string {
+	said := []string{}
+	for _, ask := range self.Heard().Asks {
+		if !ask.Answered {
+			said = append(said, fmt.Sprintf("%s, message %d: %s", ask.Role, ask.Messages, ask.Text[max(0, len(ask.Text)-600):]))
+		}
+	}
+	if len(said) == 0 {
+		return "nothing"
+	}
+	return strings.Join(said, "; ")
+}
+
 // What the chat shows at key, "" for nothing.
 func chatText(page Snapshot, key string) string {
 	for _, text := range page.List("texts") {
