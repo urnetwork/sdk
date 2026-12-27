@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -124,6 +125,41 @@ func TestSidecarComputeCreditsOverTheApi(t *testing.T) {
 		if err == nil || state != test.state {
 			t.Errorf("%d %s: %v, hidden as %q, want %q", test.status, test.body, err, state, test.state)
 		}
+	}
+}
+
+// An app that holds no sign-in to the account, as Windows and Linux after a restart, reads them with its device's word;
+// one that holds it asks the api itself, which then says what a refund would give back.
+func TestSidecarComputeCreditsWithoutTheAccountsSignIn(t *testing.T) {
+	const lots = `{"lots":[{"lot_id":"a","kind":1,"market":1,"amount_nano_usd":5000000000,"remaining_nano_usd":5000000000,"create_time_ms":1797206400000}],"previous_lot_month":"2026-01"}`
+	daemon := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeStatement: json.RawMessage(lots)})
+	compute := newSidecarCompute(&sidecarComputeArgs{remote: daemon})
+	device := &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: &sidecarComputePlansCoreSource{compute: compute}}
+	answer, err := device.credits(context.Background(), "2026-12")
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, len(answer.rows), 1)
+	connect.AssertEqual(t, answer.rows[0].AmountNanoUsd, int64(5_000_000_000))
+	connect.AssertEqual(t, answer.nextCursor, "2026-01")
+	calls := daemon.taken()
+	connect.AssertEqual(t, len(calls), 1)
+	params := &sidecarControlComputeStatementParams{}
+	connect.AssertEqual(t, json.Unmarshal(calls[0].params, params), nil)
+	if calls[0].confirmed || !params.Lots || params.Month != "2026-12" {
+		t.Errorf("the credits are asked for as %+v, confirmed %v", params, calls[0].confirmed)
+	}
+
+	service, api := newTestComputeApi(t)
+	service.set("GET /compute/statement", 0, `{"lots":[],"previous_lot_month":""}`)
+	device.api, device.added = api, newSidecarComputePlansApiSource(context.Background(), api)
+	if answer, err = device.credits(context.Background(), "2026-12"); err != nil || len(answer.rows) != 0 || len(daemon.taken()) != 1 {
+		t.Errorf("the account's sign-in isn't asked: %+v, %v", answer, err)
+	}
+
+	refused := newTestComputeDaemon(map[string]any{sidecarControlMethodComputeStatement: &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "may_not_see"}}})
+	device = &sidecarComputeViewCoreSource{sidecarComputePlansCoreSource: &sidecarComputePlansCoreSource{compute: newSidecarCompute(&sidecarComputeArgs{remote: refused})}}
+	var readError *sidecarReadError
+	if _, err := device.credits(context.Background(), "2026-12"); !errors.As(err, &readError) || readError.state != SidecarReadNotAllowed {
+		t.Errorf("a role that sees its own part alone is told %v", err)
 	}
 }
 

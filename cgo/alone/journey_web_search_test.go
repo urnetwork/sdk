@@ -94,10 +94,12 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 		charges = append(charges, fmt.Sprintf("%s %v %v", strings.ToLower(company), count, nanoUsd))
 	}
 	if self.ur != nil {
-		self.Until("charged for the searches as they were", func() bool {
+		self.awaitUrAsPerson("the charges for the searches as they were", func(shown string) bool {
 			charges = []string{}
-			view, shown := Snapshot{}, self.Ur("compute", "charges", "--json")
-			if err := json.Unmarshal([]byte(shown), &view); err != nil {
+			view := Snapshot{}
+			// behind the sign-in, on the same screen
+			_, listed, _ := strings.Cut(shown, "\n{")
+			if err := json.NewDecoder(strings.NewReader("{" + listed)).Decode(&view); err != nil {
 				self.t.Fatalf("ur compute charges: %v: %s", err, shown)
 			}
 			for _, row := range view.List("charges") {
@@ -106,7 +108,7 @@ func (self *App) searchCharges(is func(charges []string) bool) {
 				}
 			}
 			return is(charges)
-		})
+		}, "compute", "charges", "--json")
 		return
 	}
 	page := self.Open("Compute")

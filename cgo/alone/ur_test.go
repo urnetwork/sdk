@@ -388,6 +388,16 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 	return shown
 }
 
+// Waits for what one command shows, for which the person signs in each time. The server takes a few sign-ins a minute.
+func (self *App) awaitUrAsPerson(what string, is func(shown string) bool, args ...string) {
+	self.t.Helper()
+	for end := time.Now().Add(waitTimeout); !is(self.UrAsPerson(nil, args...)); time.Sleep(20 * time.Second) {
+		if !time.Now().Before(end) {
+			self.t.Fatalf("ur waited for %s", what)
+		}
+	}
+}
+
 // UrAsPerson, for a command that may refuse.
 func (self *App) UrTryAsPerson(more []typed, args ...string) (shown string, err error) {
 	self.t.Helper()
