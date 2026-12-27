@@ -213,6 +213,8 @@ func TestSidecarComputeApiSubscribe(t *testing.T) {
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorSalesClosed, refused: true},
 		{name: "no enclave can run yet", plan: "mini", status: http.StatusConflict, answer: `{"code":"plans_closed"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorPlansClosed, refused: true},
+		{name: "a plan was just paid for on another page", plan: "mini", status: http.StatusConflict, answer: `{"code":"plan_paid"}`,
+			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorPlanPaid, refused: true},
 		{name: "its own devices hold its storage", plan: "mini", status: http.StatusConflict, answer: `{"code":"own_storage"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorOwnStorage, refused: true},
 		{name: "beside another store's", tiers: testComputeApiTiers(14_990_000_000, `,"period":{"tier":"mini","state":"active","market":"app_store","start_ms":10,"end_ms":25}`),
