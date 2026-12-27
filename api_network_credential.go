@@ -239,6 +239,9 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/oauth-client-revoke": apiRouteAccessNetwork,
 	"GET /network/admin-events":         apiRouteAccessNetwork,
 	"POST /network/audit-webhook":       apiRouteAccessNetwork,
+	// a team's open invites, and one of them taken back (§7.5)
+	"GET /network/member-invites":        apiRouteAccessNetwork,
+	"POST /network/member-invite-revoke": apiRouteAccessNetwork,
 	// AN-12's reads: a team's IdP, SCIM, domains and seats for its Owners
 	// and Admins, and the networks the person signs in to, which every role
 	// may read. The server takes no client token, API key or admin token on

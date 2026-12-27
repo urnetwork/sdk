@@ -142,7 +142,7 @@ func (self *sidecarMailRemoteCompletion) sendOnApproval(ctx context.Context, dra
 	result := &sidecar.MailSendResult{SendId: reply.Send.SendId}
 	for _, recipient := range reply.Send.Recipients {
 		if recipient != nil {
-			result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Address: recipient.Address, Outcome: sidecar.MailSendOutcome(recipient.Outcome)})
+			result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Address: recipient.Address, Outcome: sidecar.MailSendOutcome(recipient.Outcome), Limit: recipient.Limit})
 		}
 	}
 	return sidecarMailSubmitted(result)

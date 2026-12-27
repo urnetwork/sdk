@@ -1160,9 +1160,15 @@ func (self *SidecarSessionsViewController) place(read *sidecarSessionsRead, err 
 	if err != nil {
 		// the history was not read, and an agent here that runs this very run is still found
 		scope := self.scope
-		sessions = newSidecarSessions(&scope, newSidecarSessionRuns(nil), "")
+		sessions = newSidecarSessions(&scope, newSidecarSessionRunsOf(nil, true), "")
 	}
 	index := sessions.sessionIndexOf(runId)
+	if index < 0 && err == nil {
+		// a helper's run, which the list leaves out, is opened from its own card
+		scope := self.scope
+		sessions = newSidecarSessions(&scope, newSidecarSessionRunsOf(self.runs.runs, true), "")
+		index = sessions.sessionIndexOf(runId)
+	}
 	if index < 0 {
 		errorId := SidecarSessionErrorNotFound
 		if err != nil {

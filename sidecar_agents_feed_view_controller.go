@@ -230,7 +230,7 @@ type SidecarAgentsFeedSnapshot struct {
 	AgentsRead *SidecarReadState     `json:"agents_read"`
 	AgentList  *SidecarListWindow    `json:"agent_list"`
 	Agents     *SidecarFeedAgentList `json:"agents"`
-	// how many are active, and how many there are that the read did not name
+	// how many sessions are active, however many agents each has, and how many agents there are that the read did not name
 	ActiveCount   int64 `json:"active_count"`
 	UnlistedCount int64 `json:"unlisted_count"`
 	// the offline and the retired ones are shown too, and whether the retired ones could not be read
@@ -994,18 +994,30 @@ func (self *SidecarAgentsFeedViewController) setLiveEnded(liveEnded bool) {
 // The agents that are, set in the state as it changes.
 func (self *SidecarAgentsFeedViewController) agentsCame(state *sidecarAgentsFeedState, agents *sidecarFeedAgents) bool {
 	self.held = agents
-	activeCount := int64(0)
+	sessions := sidecarSessionLeadsOf(agents.agents, func(agent *sidecarFeedAgent) (string, string) {
+		if agent.parentName == agents.personName {
+			return agent.name, ""
+		}
+		return agent.name, agent.parentName
+	})
+	active := map[string]bool{}
+	empty := true
 	for i := range agents.agents {
-		self.hear(&agents.agents[i])
-		if agents.agents[i].active() {
-			activeCount += 1
+		agent := &agents.agents[i]
+		self.hear(agent)
+		if !agent.active() {
+			continue
+		}
+		empty = false
+		if !agent.subagent {
+			active[sessions[i]] = true
 		}
 	}
-	state.activeCount = activeCount
+	state.activeCount = int64(len(active))
 	state.unlistedCount = int64(agents.unlistedCount)
 	// whom the message goes to may have changed with them
 	self.meanDraft(state)
-	return activeCount == 0
+	return empty
 }
 
 // What a read says happened to an agent, beside what was heard before.

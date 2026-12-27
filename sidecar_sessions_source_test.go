@@ -81,7 +81,7 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 		// none of these proves anything
 		{RunId: id(5), ClaimedBy: []string{held}},
 		{RunId: id(6), ClaimKnown: true, ClaimedBy: []string{held, held}},
-		{RunId: id(7), ClaimKnown: true, ClaimedBy: []string{"studio"}},
+		{RunId: id(7), ClaimKnown: true, ClaimedBy: []string{"studio"}, HelperOfRunId: &before},
 		{},
 		nil,
 	}}
@@ -100,6 +100,9 @@ func TestSidecarSessionsSourceReadsRuns(t *testing.T) {
 	// 0 is only what the record does not list
 	if second := runs[1]; !second.claimKnown || second.holder != held || second.lastMillis != 1 {
 		t.Errorf("a held run: %+v", second)
+	}
+	if first.helper || !runs[4].helper {
+		t.Errorf("whose helper a run is: %t, %t", first.helper, runs[4].helper)
 	}
 	for _, run := range runs[2:] {
 		if run.claimKnown || run.holder != "" {

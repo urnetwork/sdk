@@ -125,6 +125,8 @@ type SidecarSendDomain struct {
 	RetryAfterMillis int64 `json:"retry_after_millis,omitempty"`
 	// GetSendResult, deferred: when it is tried again, in unix milliseconds.
 	RetryAtMillis int64 `json:"retry_at_millis,omitempty"`
+	// GetSendResult, deferred at a limit of the plan: which, and what helps; nil for any other wait.
+	Limit *SidecarLimitText `json:"limit,omitempty"`
 	// GetSendResult, refused: the MX's reply code, such as 550; 0 where it gave none.
 	ReplyCode int32 `json:"reply_code,omitempty"`
 	// GetSendResult: the TLS level the send reached, 1 to 4 for §14.4's TL1 to TL4; 0 for none.
@@ -308,6 +310,11 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 			}
 			domain.RetryAfterMillis = retryAfter.Milliseconds()
 			domain.RetryAtMillis = from.Add(retryAfter).UnixMilli()
+			if outcome.Limit != nil {
+				waiting := *outcome.Limit
+				waiting.RetryAfterMs = uint32(min(max(domain.RetryAtMillis-now.UnixMilli(), 0), math.MaxUint32))
+				domain.Limit = sidecarLimitTextOf(&waiting, now)
+			}
 		case SidecarSendOutcomeRefused:
 			domain.ReplyCode = int32(min(outcome.ReplyCode, math.MaxInt32))
 		case SidecarSendOutcomeSent:
@@ -665,16 +672,17 @@ type sidecarControlMailSendResultReply struct {
 
 // One domain of it (sidecar.DaemonMailDomainOutcome): SmtpDomainOutcome in or/'s MailOutcome names and numbers.
 type sidecarControlMailDomainOutcome struct {
-	Domain           string `json:"domain"`
-	Mode             uint32 `json:"mode"`
-	ByteCount        uint64 `json:"byte_count"`
-	CapByteCount     uint64 `json:"cap_byte_count"`
-	Outcome          uint32 `json:"outcome"`
-	ReplyCode        uint32 `json:"reply_code"`
-	RetryAfterMillis int64  `json:"retry_after_ms"`
-	UpdateTimeMillis int64  `json:"update_time_ms"`
-	TlsLevel         uint32 `json:"tls_level"`
-	UploadByteCount  uint64 `json:"upload_byte_count,omitempty"`
+	Domain           string                `json:"domain"`
+	Mode             uint32                `json:"mode"`
+	ByteCount        uint64                `json:"byte_count"`
+	CapByteCount     uint64                `json:"cap_byte_count"`
+	Outcome          uint32                `json:"outcome"`
+	ReplyCode        uint32                `json:"reply_code"`
+	RetryAfterMillis int64                 `json:"retry_after_ms"`
+	UpdateTimeMillis int64                 `json:"update_time_ms"`
+	TlsLevel         uint32                `json:"tls_level"`
+	UploadByteCount  uint64                `json:"upload_byte_count,omitempty"`
+	Limit            *sidecar.QuotaRefusal `json:"limit,omitempty"`
 }
 
 // The core's result the reply carries, its domains in order, an update time of 0 or less unknown.
@@ -694,6 +702,7 @@ func (self *sidecarControlMailSendResultReply) smtpSendResult() *sidecar.SmtpSen
 			RetryAfter:      sidecarControlMillisDuration(domain.RetryAfterMillis),
 			TlsLevel:        sidecar.SmtpTlsLevel(domain.TlsLevel),
 			UploadByteCount: domain.UploadByteCount,
+			Limit:           domain.Limit,
 		}
 		if 0 < domain.UpdateTimeMillis {
 			outcome.UpdateTime = time.UnixMilli(domain.UpdateTimeMillis)
@@ -714,8 +723,9 @@ type sidecarControlMailSendReply struct {
 
 // One recipient's outcome of a send (sidecar.DaemonMailSendRecipient).
 type sidecarControlMailSendRecipient struct {
-	Address string `json:"address"`
-	Outcome string `json:"outcome"`
+	Address string                `json:"address"`
+	Outcome string                `json:"outcome"`
+	Limit   *sidecar.QuotaRefusal `json:"limit,omitempty"`
 }
 
 // millis as a duration: none below 1 ms, and the longest a duration holds past it.

@@ -601,6 +601,24 @@ func TestSidecarTeamAgentsPage(t *testing.T) {
 			t.Fatalf("one that can't be shown: %+v", other)
 		}
 		screen.SetShown(true)
+		screen.shows("", "")
+		// one that isn't open now can't be shown, and nothing is said of it; one that the rules let nobody ask for says so
+		for reasonId, change := range map[string]func(source *testTeamAgentsSource){
+			"":                     func(source *testTeamAgentsSource) { source.page.notOpen = true },
+			SidecarAgentShowClosed: func(source *testTeamAgentsSource) { source.closed = true },
+		} {
+			screen.source.set(func(source *testTeamAgentsSource) {
+				source.page, source.closed = testTeamAgentPage(ana), false
+				change(source)
+			})
+			screen.source.tell()
+			if other := screen.shows("", "").Page; other.CanShow || other.ShowReasonId != reasonId || other.Access.Len() != 1 {
+				t.Fatalf("one that can't be shown now, %q: %+v", reasonId, other)
+			}
+			screen.SetShown(true)
+			screen.shows("", "")
+		}
+		screen.source.set(func(source *testTeamAgentsSource) { source.closed = false })
 		screen.source.set(func(source *testTeamAgentsSource) {
 			elsewhere := testTeamAgentPage(ana)
 			elsewhere.name, elsewhere.here = "far", false

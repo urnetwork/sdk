@@ -48,16 +48,16 @@ func (self *sidecarSessionsPageHarness) deviceId() string {
 // See sidecarSessionsHarness.
 func (self *sidecarSessionsPageHarness) agents() []sidecarSessionAgent {
 	agents := []sidecarSessionAgent{}
-	for _, agent := range self.harness.Agents() {
-		tokens, window := sidecar.HarnessAgentContext(self.ctx, agent)
+	for _, state := range self.harness.AgentStates(self.ctx) {
 		agents = append(agents, sidecarSessionAgent{
-			agentId:       agent.Id().String(),
-			name:          sidecarSessionLine(agent.Name()),
-			runId:         agent.Run().Id().String(),
-			running:       agent.Running(),
-			cutOff:        sidecar.HarnessAgentCutOff(agent),
-			contextTokens: tokens,
-			contextWindow: window,
+			agentId:       state.Agent,
+			name:          sidecarSessionLine(state.Name),
+			runId:         state.Run,
+			running:       state.Running,
+			cutOff:        state.CutOff,
+			contextTokens: state.ContextTokens,
+			contextWindow: state.ContextWindow,
+			helper:        state.Session != "" || state.SessionElsewhere,
 		})
 	}
 	return agents

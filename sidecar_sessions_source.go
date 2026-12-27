@@ -120,6 +120,7 @@ func sidecarSessionRunOf(size *sidecar.SessionRunSize) (sidecarSessionRun, bool)
 	if size.WriterSidecarId != (sidecar.Id{}) {
 		run.deviceId = size.WriterSidecarId.String()
 	}
+	run.helper = size.HelperOfRunId != nil
 	if before := size.ContinuesRunId; before != nil && *before != (sidecar.Id{}) {
 		run.continuesRunId = before.String()
 	}
