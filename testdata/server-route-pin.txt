@@ -3,8 +3,9 @@
 # tab, and its credential class. The sdk's route tests read this pin, not a
 # server checkout. Written by go run ./tools/serverroutepin update <server
 # commit>; do not edit it by hand (AUTHZ-CLIENT.md, "The server route pin").
-server 31119d70711fb19bc3e334db567aaafb10ccc85c
+server f22525e74da2a4f6122a3b9035363a5dd31f147c
 DELETE /mail/direct-mx	Network
+DELETE /network/bridge/share/([^/]+)	Client
 DELETE /scim/v2/([^/]+)/Groups/([^/]+)	Public
 DELETE /scim/v2/([^/]+)/Users/([^/]+)	Public
 GET /\.well-known/jwks\.json	Public
@@ -81,6 +82,7 @@ GET /network/admin-events	Network
 GET /network/auth-keys	Network
 GET /network/blocked-locations	Client
 GET /network/bridge/share/([^/]+)	Client
+GET /network/bridge/shares	Client
 GET /network/client-acl-group	OwnClient
 GET /network/client-data-cap	OwnClient
 GET /network/client-data-caps	Network
@@ -88,11 +90,13 @@ GET /network/client-exit	Client
 GET /network/clients	AppAdmin
 GET /network/config/projection	Client
 GET /network/dns	Network
+GET /network/domains	Network
 GET /network/embed	Network
 GET /network/extender-hint	Public
 GET /network/extender-measurement-cert	Client
 GET /network/geolocation-source-pins	Public
 GET /network/member-invite-joins	Client
+GET /network/member-invites	Network
 GET /network/members	Network
 GET /network/oauth-clients	Network
 GET /network/peers	Client
@@ -244,6 +248,8 @@ POST /auth/password-set	Public
 POST /auth/regenerate-seedphrase	Network
 POST /auth/remove-auth	Network
 POST /auth/sso-discover	Public
+POST /auth/sso-sign-in	Public
+POST /auth/team-repair	Public
 POST /auth/verify	Public
 POST /auth/verify-send	Public
 POST /auth/wallet-challenge	Public
@@ -338,10 +344,14 @@ POST /network/find-provider-carriers	Public
 POST /network/find-provider-locations	Public
 POST /network/find-providers2	Public
 POST /network/idp	Network
+POST /network/idp-remove	Network
+POST /network/idp-secret	Network
 POST /network/member-invite	Network
 POST /network/member-invite-accept	Network
 POST /network/member-invite-join	Client
+POST /network/member-invite-revoke	Network
 POST /network/member-leave	Network
+POST /network/member-readmit	Network
 POST /network/member-remove	Network
 POST /network/member-restore	Network
 POST /network/member-suspend	Network
@@ -367,6 +377,7 @@ POST /network/remove-clients	Network
 POST /network/revoke-other-sessions	Network
 POST /network/revoke-session	Network
 POST /network/scim-token	Network
+POST /network/sso-required	Network
 POST /network/storage/move	Client
 POST /network/team-charges	Network
 POST /network/team-checkout	Network
@@ -432,8 +443,10 @@ POST /services/contact-sales	Public
 POST /sidecar/bind	Client
 POST /sidecar/close	Public
 POST /sidecar/cloud-invite	Client
+POST /sidecar/enclave-invite	Client
 POST /sidecar/hint	Client
 POST /sidecar/push-token	Client
+POST /sidecar/waiting-refuse	Client
 POST /sidecar/wake	Client
 POST /smtp/appeal	Network
 POST /smtp/dkim-keys	Client

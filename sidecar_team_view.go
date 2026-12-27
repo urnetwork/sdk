@@ -232,6 +232,7 @@ const (
 	sidecarTeamViewOauthClients = "oauth_clients"
 	sidecarTeamViewDns          = "dns"
 	sidecarTeamViewSettings     = "team_settings"
+	sidecarTeamViewDomains      = "domains"
 	sidecarTeamViewJoins        = "joins"
 )
 
@@ -313,8 +314,9 @@ func (self *sidecarTeamFacts) keeping(last *sidecarTeamFacts) *sidecarTeamFacts 
 		kept.seatsKnown, kept.seatsPaid, kept.seatsUsed = last.seatsKnown, last.seatsPaid, last.seatsUsed
 		kept.signInFacts = last.signInFacts
 	}
-	if keeps(sidecarTeamViewSettings) && last.domainFacts.whole || keeps(sidecarTeamViewDns) && !self.domainFacts.known {
-		// without the settings the zone has the verified domains alone
+	if (keeps(sidecarTeamViewSettings) || keeps(sidecarTeamViewDomains)) && last.domainFacts.whole ||
+		keeps(sidecarTeamViewDns) && !self.domainFacts.known {
+		// without the read that names them all the zone has the verified domains alone
 		kept.domainFacts = last.domainFacts
 	}
 	if kept.standing.role == "" && keeps(sidecarTeamViewMembers) {

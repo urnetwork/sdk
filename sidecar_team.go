@@ -20,7 +20,8 @@
 //	                          with its code; for a signed Owner or Admin on a local enrollment, also the team's settings
 //	                          from GET /network/team-settings (the IdPs, SCIM on or off, every domain with its TXT
 //	                          record, and the seats paid and used), else the IdP and SCIM as this session's actions left
-//	                          them. It carries no credential: no bearer, key or secret an action answered
+//	                          them; for a network that is no team, every domain with its TXT record from
+//	                          GET /network/domains, for its owner. It carries no credential: no bearer, key or secret an action answered
 //	Refresh()                 reads every part again in the background; the listeners hear a change
 //	AddListener(listener)     OnTeamChanged once a read differs from the one before: after Refresh, an action, a new
 //	                          Api, the Sidecar's member_added, member_removed and approval_pending events, and every
@@ -57,6 +58,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -169,6 +171,8 @@ const (
 	sidecarTeamPartOauthClients = "oauth_clients"
 	sidecarTeamPartDns          = "dns"
 	sidecarTeamPartSettings     = "team_settings"
+	// the own domains of a network that is no team
+	sidecarTeamPartDomains = "domains"
 	// the invited people's requests, for those who may invite
 	sidecarTeamPartJoins = "joins"
 )
@@ -297,11 +301,13 @@ type sidecarTeamState struct {
 	Scim *sidecarTeamScim `json:"scim,omitempty"`
 	// The seats paid and used, the server's counts from the settings read; nil where that is not read, never 0.
 	Seats *sidecarTeamSeats `json:"seats,omitempty"`
-	// The settings read named more domains than it listed.
+	// The read that names every domain named more than it listed.
 	MoreDomains bool `json:"more_domains,omitempty"`
-	// Every domain the settings read names, verified or not, with its TXT record; else the verified domains GET
-	// /network/dns names, with the domains this session added or verified.
-	Domains []*sidecarTeamDomain `json:"domains"`
+	// Every domain the settings read, or a personal network's GET /network/domains, names, verified or not, with its
+	// TXT record, and DomainsWhole says so; else the verified domains GET /network/dns names, with the domains this
+	// session added or verified.
+	Domains      []*sidecarTeamDomain `json:"domains"`
+	DomainsWhole bool                 `json:"domains_whole,omitempty"`
 	// The network's zone, its quota, its custom hosts and its verified domains, as GET /network/dns answers them.
 	Dns         *sidecarTeamDns           `json:"dns,omitempty"`
 	Unavailable []*sidecarTeamUnavailable `json:"unavailable,omitempty"`
@@ -438,7 +444,7 @@ type sidecarTeamDomain struct {
 
 // A part of the state that could not be read, and why.
 type sidecarTeamUnavailable struct {
-	// network, usage, members, devices, auth_keys, oauth_clients, dns, team_settings or joins.
+	// network, usage, members, devices, auth_keys, oauth_clients, dns, domains, team_settings or joins.
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
@@ -971,6 +977,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	}
 	var members *sidecarTeamMembersPage
 	var dns *sidecarTeamDns
+	var domains *teamReadDomains
 	reads := []func(){
 		part(sidecarTeamPartDevices, func() *sidecarTeamRefusal {
 			devices, refusal := self.readDevices(ctx, api)
@@ -1004,6 +1011,12 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 				return refusal
 			}),
 		)
+	} else {
+		reads = append(reads, part(sidecarTeamPartDomains, func() *sidecarTeamRefusal {
+			read, refusal := self.readDomains(ctx, api)
+			domains = read
+			return refusal
+		}))
 	}
 	var group sync.WaitGroup
 	for _, read := range reads {
@@ -1018,6 +1031,9 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		verified = append([]sidecarTeamCustomDomain{}, dns.CustomDomains...)
 	}
 	state.Domains = sidecarTeamDomainsOf(verified, session.domains)
+	if domains != nil && !domains.project(state) {
+		unavailable(sidecarTeamPartDomains, teamReadMalformed())
+	}
 
 	self.readRoles(state, members, credential)
 	if state.Team && sidecarTeamRoleHas(state.Role, sidecarTeamActInvite) {
@@ -1029,7 +1045,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		// without the settings, a refused read shows none of the session's word on the IdP, SCIM or domains either:
 		// the person may no longer be an Owner or Admin
 		withoutSettings := func(target *sidecarTeamState) {
-			target.Idp, target.Scim, target.Seats, target.MoreDomains = nil, nil, nil, false
+			target.Idp, target.Scim, target.Seats, target.MoreDomains, target.DomainsWhole = nil, nil, nil, false, false
 			target.LateMembers, target.LateMembersMore = nil, false
 			target.Domains = sidecarTeamDomainsOf(verified, nil)
 		}
@@ -1106,6 +1122,24 @@ func (self *SidecarTeam) get(ctx context.Context, route func(ctx context.Context
 		return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the answer did not parse"}
 	}
 	return nil
+}
+
+// Every domain of a network that is no team. nil with no refusal where the server has no such route, or lets this
+// sign-in read none: the verified domains of the zone stand then.
+func (self *SidecarTeam) readDomains(ctx context.Context, api *Api) (*teamReadDomains, *sidecarTeamRefusal) {
+	body, err := api.teamDomains(ctx)
+	if err != nil {
+		var status *connect.HttpStatusError
+		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusForbidden) {
+			return nil, nil
+		}
+		return nil, self.refusalOf(err)
+	}
+	read := &teamReadDomains{}
+	if err := json.Unmarshal(body, read); err != nil {
+		return nil, teamReadMalformed()
+	}
+	return read, nil
 }
 
 // A page of GET /network/members, as the server's GetNetworkMembersResult names it.

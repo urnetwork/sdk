@@ -52,9 +52,9 @@ const (
 	// early access to Burner and Bot in a test channel's build (SetBeta)
 	SidecarAccountRowBeta = "beta"
 	// the person's own pages
-	SidecarAccountRowProfile   = "profile"
-	SidecarAccountRowSessions  = "sessions"
-	SidecarAccountRowApiKeys   = "api_keys"
+	SidecarAccountRowProfile  = "profile"
+	SidecarAccountRowSessions = "sessions"
+	SidecarAccountRowApiKeys  = "api_keys"
 	// the own domains of a network that is no team; a team's are in Team
 	SidecarAccountRowDomains   = "domains"
 	SidecarAccountRowReferrals = "referrals"
