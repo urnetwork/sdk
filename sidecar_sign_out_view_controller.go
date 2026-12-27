@@ -116,6 +116,12 @@ type SidecarSignOutSnapshot struct {
 	UnsavedId           string `json:"unsaved_id"`
 	UnsavedSessionCount int    `json:"unsaved_session_count"`
 	UnreadSessionCount  int    `json:"unread_session_count"`
+	// the changes made on this device that the storage doesn't have: those that still
+	// wait for it and those it didn't take. They go with the sign-out. ChangesUnread:
+	// there may be more, since they couldn't be read, or not all, so the page never
+	// says that there are none
+	UnsavedChangeCount int  `json:"unsaved_change_count"`
+	ChangesUnread      bool `json:"changes_unread"`
 	// where the network's storage is and stays, nil where this device holds it or
 	// it isn't known
 	Where *SidecarStorageWhere `json:"where"`
@@ -302,7 +308,8 @@ func (self *sidecarSignOutRead) stepId() string {
 // again. The storage of another device or of the servers isn't lost.
 func (self *sidecarSignOutRead) losesNothing() bool {
 	return self.stepId() == SidecarSignOutStepAsk && self.storage.StateId == SidecarSignOutStorageNone && !self.lastDevice &&
-		self.unsaved != nil && self.unsaved.sessionCount <= 0 && self.unsaved.unreadCount <= 0
+		self.unsaved != nil && self.unsaved.sessionCount <= 0 && self.unsaved.unreadCount <= 0 &&
+		self.unsaved.changeCount <= 0 && !self.unsaved.changesUnread
 }
 
 // The person's yes to signing out, as version showed it. Where this device alone
@@ -392,9 +399,10 @@ func (self *SidecarSignOutViewController) GetSnapshot() *SidecarSignOutSnapshot 
 	if storage == nil {
 		return snapshot
 	}
-	snapshot.UnsavedId = SidecarSignOutUnsavedUnknown
+	snapshot.UnsavedId, snapshot.ChangesUnread = SidecarSignOutUnsavedUnknown, true
 	if unsaved := state.read.unsaved; unsaved != nil {
 		snapshot.UnsavedId, snapshot.UnsavedSessionCount, snapshot.UnreadSessionCount = SidecarSignOutUnsavedKnown, unsaved.sessionCount, unsaved.unreadCount
+		snapshot.UnsavedChangeCount, snapshot.ChangesUnread = unsaved.changeCount, unsaved.changesUnread
 	}
 	if where := state.read.where; where != nil && !where.HolderThis && storage.StateId == SidecarSignOutStorageNone {
 		snapshot.Where = where

@@ -27,6 +27,7 @@ type testStorageConflictsSource struct {
 	taken      *sidecarStorageConflictTaken
 	savedPaths []string
 	actErr     error
+	closed     bool
 	// runs in a choice, before it answers
 	acting func()
 }
@@ -90,11 +91,18 @@ func (self *testStorageConflictsSource) settle(ctx context.Context, queueId side
 	return self.taken, self.actErr
 }
 
-func (self *testStorageConflictsSource) save(ctx context.Context, queueId sidecar.Id, directory string) ([]string, error) {
+func (self *testStorageConflictsSource) save(ctx context.Context, queueId sidecar.Id, directory string) ([]*sidecarStorageConflictFile, error) {
 	self.called("save %s", directory)
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	return self.savedPaths, self.actErr
+	if self.actErr != nil {
+		return nil, self.actErr
+	}
+	return sidecarStorageConflictFilesOf(self.savedPaths), nil
+}
+
+func (self *testStorageConflictsSource) close() {
+	self.set(func(source *testStorageConflictsSource) { source.closed = true })
 }
 
 type testStorageConflictsScreen struct {
@@ -111,7 +119,7 @@ func openTestStorageConflicts(t *testing.T, ownerCtx context.Context) *testStora
 	self.source = &testStorageConflictsSource{
 		found: []*sidecarStorageConflictFound{{
 			queueId: queueId, path: "docs/plan.md", reason: SidecarStorageConflictReasonChanged, takes: []string{"mine", "theirs", "both"},
-			madeMs: 5, byteCount: 12, byAgent: true,
+			madeMs: 5, byteCount: 12, byAgent: true, readable: true,
 			theirs: &sidecarStorageConflictTheirs{version: 7, atMs: 9, deviceName: "nas"},
 		}},
 		contents: map[string]string{"mine": "here", "theirs": "there"},
@@ -158,7 +166,7 @@ func TestSidecarStorageConflictsShow(t *testing.T) {
 		row = screen.shows("mine 0, theirs 7").Rows.Get(0)
 		connect.AssertEqual(t, row.Mine.TextStateId+" "+row.Theirs.TextStateId+row.Mine.Text+row.Theirs.Text, "other other")
 		for err, want := range map[error]string{
-			errSidecarStorageConflictLong: SidecarStorageConflictTextOther, errSidecarViewUnavailable: SidecarStorageConflictTextNone,
+			errSidecarStorageConflictLong: SidecarStorageConflictTextOther, errSidecarViewUnavailable: SidecarStorageConflictTextOther,
 			errors.New("no answer"): SidecarStorageConflictTextFailed,
 		} {
 			screen.source.set(func(source *testStorageConflictsSource) { source.contentErr = err })
@@ -240,7 +248,7 @@ func TestSidecarStorageConflictsOfferWhatIsSafe(t *testing.T) {
 			away := *source.found[0]
 			away.theirs, away.holderOffline, away.path, away.takes = nil, true, "plan.md", []string{"mine", "theirs", "both"}
 			deletes := *source.found[0]
-			deletes.queueId, deletes.removed, deletes.takes = sidecar.NewId(), true, []string{"mine", "theirs"}
+			deletes.queueId, deletes.removed, deletes.readable, deletes.takes = sidecar.NewId(), true, false, []string{"mine", "theirs"}
 			gone := *source.found[0]
 			gone.queueId, gone.theirs = sidecar.NewId(), &sidecarStorageConflictTheirs{}
 			source.found = []*sidecarStorageConflictFound{&away, &deletes, &gone}
@@ -280,15 +288,18 @@ func TestSidecarStorageConflictsOfferWhatIsSafe(t *testing.T) {
 	})
 }
 
-// A change that the storage refused for good says why. It is saved as a file or deleted, and taking a version is no choice.
+// A change that the storage refused for good says why. It is sent again, saved as a file or deleted, and taking a version is
+// no choice.
 func TestSidecarStorageConflictsThatWereRefused(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		screen := openTestStorageConflicts(t, ownerCtx)
 		screen.shows("list")
 		screen.source.set(func(source *testStorageConflictsSource) {
 			refused := *source.found[0]
-			refused.reason, refused.takes, refused.theirs = SidecarStorageConflictReasonNoRoom, []string{"delete"}, nil
+			refused.reason, refused.takes, refused.theirs = SidecarStorageConflictReasonNoRoom, []string{"again", "delete"}, nil
+			refused.readable = true
 			forgotten := refused
+			forgotten.readable, forgotten.takes = false, []string{"delete"}
 			forgotten.queueId, forgotten.reason, forgotten.removed = sidecar.NewId(), "newer", true
 			source.found = []*sidecarStorageConflictFound{&refused, &forgotten}
 			source.savedPaths, source.taken = []string{"/tmp/x/plan.md"}, &sidecarStorageConflictTaken{}
@@ -296,11 +307,11 @@ func TestSidecarStorageConflictsThatWereRefused(t *testing.T) {
 		screen.source.changed()
 		rows := screen.shows("list").Rows
 		refused, forgotten := rows.Get(0), rows.Get(1)
-		if refused.ReasonId != SidecarStorageConflictReasonNoRoom || !refused.CanDelete || !refused.CanSave || refused.TheirsOffline ||
+		if refused.ReasonId != SidecarStorageConflictReasonNoRoom || !refused.CanDelete || !refused.CanTakeAgain || !refused.CanSave || refused.TheirsOffline ||
 			refused.CanTakeMine || refused.CanTakeTheirs || refused.CanTakeBoth {
 			t.Fatalf("the refused one is %+v", refused)
 		}
-		if forgotten.ReasonId != SidecarStorageConflictReasonRefused || !forgotten.CanDelete || forgotten.CanSave {
+		if forgotten.ReasonId != SidecarStorageConflictReasonRefused || !forgotten.CanDelete || forgotten.CanTakeAgain || forgotten.CanSave {
 			t.Fatalf("the refused deletion is %+v", forgotten)
 		}
 		for _, takeId := range []string{SidecarStorageConflictTakeMine, SidecarStorageConflictTakeTheirs, SidecarStorageConflictTakeBoth} {
@@ -322,6 +333,64 @@ func TestSidecarStorageConflictsThatWereRefused(t *testing.T) {
 	})
 }
 
+// Sent again, a refused change leaves the list and waits, and one that met a newer version stays, with both versions to
+// choose from. What is no file has no name, and says what it is.
+func TestSidecarStorageConflictsAreSentAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestStorageConflicts(t, ownerCtx)
+		screen.shows("list")
+		changed := screen.source.found[0]
+		of := func(kind string, path string, reason string) *sidecarStorageConflictFound {
+			return &sidecarStorageConflictFound{
+				queueId: sidecar.NewId(), kind: kind, path: path, reason: reason, takes: []string{"again", "delete"}, madeMs: 1, byteCount: 4, readable: true,
+			}
+		}
+		file, mail := of("file", "docs/plan.md", SidecarStorageConflictReasonNotAllowed), of("mail", "", SidecarStorageConflictReasonContentLost)
+		deposit, later := of("deposit", "", SidecarStorageConflictReasonUncertain), of("a later kind", "", "a later reason")
+		screen.source.set(func(source *testStorageConflictsSource) {
+			source.found = []*sidecarStorageConflictFound{file, mail, deposit, later}
+			source.taken = &sidecarStorageConflictTaken{waits: true}
+		})
+		screen.source.changed()
+		rows := screen.shows("list").Rows
+		for index, want := range []SidecarStorageConflict{
+			{KindId: SidecarStorageConflictKindFile, Name: "plan.md", FolderPath: "docs", ReasonId: SidecarStorageConflictReasonNotAllowed},
+			{KindId: SidecarStorageConflictKindMail, ReasonId: SidecarStorageConflictReasonContentLost},
+			{KindId: SidecarStorageConflictKindDeposit, ReasonId: SidecarStorageConflictReasonUncertain},
+			{KindId: SidecarStorageConflictKindMail, ReasonId: SidecarStorageConflictReasonRefused},
+		} {
+			if row := rows.Get(index); row.KindId != want.KindId || row.Name != want.Name || row.FolderPath != want.FolderPath ||
+				row.ReasonId != want.ReasonId || !row.CanTakeAgain || !row.CanDelete || !row.CanSave || row.CanTakeMine {
+				t.Fatalf("row %d is %+v", index, row)
+			}
+		}
+
+		screen.source.set(func(source *testStorageConflictsSource) {
+			source.acting = func() { source.found = []*sidecarStorageConflictFound{file, deposit, later} }
+		})
+		screen.SettleConflict(mail.queueId.String(), rows.Get(1).VersionKey, SidecarStorageConflictTakeAgain)
+		snapshot := screen.shows("take again unseen, list")
+		if snapshot.Rows.Len() != 3 || snapshot.Done == nil || snapshot.Done.Name != "" || !snapshot.Done.Waits ||
+			snapshot.Done.TakenId != SidecarStorageConflictTakeAgain {
+			t.Fatalf("a message sent again: %+v, %+v", snapshot, snapshot.Done)
+		}
+
+		screen.source.set(func(source *testStorageConflictsSource) {
+			source.actErr = &sidecarStorageConflictRefusal{id: SidecarStorageConflictErrorMoved}
+			source.acting = func() {
+				met := *changed
+				met.queueId = file.queueId
+				source.found = []*sidecarStorageConflictFound{&met, deposit, later}
+			}
+		})
+		screen.SettleConflict(file.queueId.String(), rows.Get(0).VersionKey, SidecarStorageConflictTakeAgain)
+		row := screen.shows("take again unseen, list").Rows.Get(0)
+		if row.Key != file.queueId.String() || row.ReasonId != SidecarStorageConflictReasonChanged || row.Theirs == nil || row.CanTakeAgain || !row.CanTakeMine {
+			t.Fatalf("a file that met a newer version: %+v", row)
+		}
+	})
+}
+
 // Both versions as files change nothing. Their paths, and what the files say, are gone with the screen.
 func TestSidecarStorageConflictsAreSaved(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
@@ -331,7 +400,7 @@ func TestSidecarStorageConflictsAreSaved(t *testing.T) {
 		screen.SaveVersions(screen.key, "/tmp/x")
 		screen.SaveVersions(screen.key, "/tmp/y")
 		row := screen.shows("save /tmp/x").Rows.Get(0)
-		if row.Saving || row.SavedPaths.Len() != 2 || row.ErrorId != "" {
+		if row.Saving || row.SavedPaths.Len() != 2 || row.SavedNames.Len() != 2 || row.SavedNames.Get(1) != "b" || row.ErrorId != "" {
 			t.Fatalf("the row is %+v", row)
 		}
 		screen.source.set(func(source *testStorageConflictsSource) {
@@ -356,5 +425,8 @@ func TestSidecarStorageConflictsAreSaved(t *testing.T) {
 		if snapshot := screen.shows(""); snapshot.Rows.Len() != 0 || snapshot.Read.State != SidecarReadNotAllowed {
 			t.Fatalf("somebody else sees %+v", snapshot)
 		}
+		screen.Close()
+		sidecarViewSettle()
+		screen.source.set(func(source *testStorageConflictsSource) { connect.AssertEqual(t, source.closed, true) })
 	})
 }

@@ -5,7 +5,7 @@ package sdk
 // sidecar_storage_conflicts_view_controller.go -- Account > Storage > Changes that aren't in the storage
 // (sidecar_storage_conflicts.go has what is drawn).
 //
-//	rows      each file once, with why and its versions, read again as their count changes
+//	rows      each file, message and deposit once, with why and its versions, read again as their count changes
 //	compare   the text of both where it is short and this app has the core in itself; else SaveVersions writes both as
 //	          files, which the app opens or shares
 //	settle    the person's choice for one file, by the versions that they were shown: the VersionKey of an older row does
@@ -56,14 +56,18 @@ func (self *sidecarStorageConflictRefusal) Error() string {
 // A file as the core has it.
 type sidecarStorageConflictFound struct {
 	queueId sidecar.Id
-	path    string
-	reason  string
+	// a SidecarStorageConflictKind* value, and the path of a file
+	kind   string
+	path   string
+	reason string
 	// the SidecarStorageConflictTake* values that there are now
 	takes     []string
 	madeMs    int64
 	byteCount int64
 	removed   bool
 	byAgent   bool
+	// this device's version can be written as a file
+	readable bool
 	// nil where it can't be read now, and for a change that was refused
 	theirs        *sidecarStorageConflictTheirs
 	holderOffline bool
@@ -94,7 +98,16 @@ type sidecarStorageConflictsSource interface {
 	// errSidecarStorageConflictLong for one past maxByteCount
 	content(ctx context.Context, queueId sidecar.Id, side string, version uint64, maxByteCount int64) ([]byte, error)
 	settle(ctx context.Context, queueId sidecar.Id, take string, version *uint64) (*sidecarStorageConflictTaken, error)
-	save(ctx context.Context, queueId sidecar.Id, directory string) ([]string, error)
+	// each version there is as a file: in directory, or on ur.io's page where its page takes it
+	save(ctx context.Context, queueId sidecar.Id, directory string) ([]*sidecarStorageConflictFile, error)
+	// the view closed
+	close()
+}
+
+// A version that was written as a file, and the name to show it by.
+type sidecarStorageConflictFile struct {
+	path string
+	name string
 }
 
 // A version's text: under way, shown, or why not.
@@ -109,7 +122,7 @@ type sidecarStorageConflictActs struct {
 	versionKey string
 	mine       sidecarStorageConflictText
 	theirs     sidecarStorageConflictText
-	savedPaths []string
+	saved      []*sidecarStorageConflictFile
 	saving     bool
 	takingId   string
 	errorId    string
@@ -153,6 +166,9 @@ func newSidecarStorageConflictsViewController(
 		stop: func() {
 			self.rows.drop()
 			self.texts.drop()
+			if self.sidecarView.ctx.Err() != nil {
+				self.source.close()
+			}
 		},
 		forget: func(state *sidecarStorageConflictsState) {
 			// what files say isn't kept for a screen that nobody sees
@@ -208,8 +224,8 @@ func (self *SidecarStorageConflictsViewController) Refresh() {
 	self.do(func() { self.rows.ask(true) })
 }
 
-// Reads what both versions of a file say, by its Key, where that is a short text. An app over the daemon can't:
-// SaveVersions writes them as files.
+// Reads what both versions of a file say, by its Key, where that is a short text. An app over the daemon can't
+// (SidecarStorageConflictTextOther): SaveVersions writes them as files.
 func (self *SidecarStorageConflictsViewController) CompareConflict(key string) {
 	self.do(func() {
 		found := self.current().conflict(key)
@@ -222,7 +238,7 @@ func (self *SidecarStorageConflictsViewController) CompareConflict(key string) {
 			}
 			return sidecarStorageConflictText{stateId: SidecarStorageConflictTextReading}
 		}
-		readsMine, readsTheirs := !found.removed, found.theirs != nil && !found.theirs.gone()
+		readsMine, readsTheirs := found.readable, found.theirs != nil && !found.theirs.gone()
 		self.setActs(found, func(acts *sidecarStorageConflictActs) {
 			acts.mine, acts.theirs = reading(readsMine), reading(readsTheirs)
 		})
@@ -252,9 +268,7 @@ func (self *SidecarStorageConflictsViewController) CompareConflict(key string) {
 func (self *SidecarStorageConflictsViewController) text(ctx context.Context, found *sidecarStorageConflictFound, side string, version uint64) sidecarStorageConflictText {
 	content, err := self.source.content(ctx, found.queueId, side, version, self.settings.TextByteCount)
 	switch {
-	case errors.Is(err, errSidecarViewUnavailable):
-		return sidecarStorageConflictText{}
-	case errors.Is(err, errSidecarStorageConflictLong):
+	case errors.Is(err, errSidecarStorageConflictLong), errors.Is(err, errSidecarViewUnavailable):
 		return sidecarStorageConflictText{stateId: SidecarStorageConflictTextOther}
 	case err != nil:
 		return sidecarStorageConflictText{stateId: SidecarStorageConflictTextFailed}
@@ -265,7 +279,8 @@ func (self *SidecarStorageConflictsViewController) text(ctx context.Context, fou
 }
 
 // Writes both versions of a file into directory, a folder of this device that is there, by its Key. Nothing changes in the
-// storage, and no file is replaced. The paths are in SavedPaths.
+// storage, and no file is replaced. The paths are in SavedPaths. ur.io's page has no folder: it gives "", and takes each path
+// with fileTake.
 func (self *SidecarStorageConflictsViewController) SaveVersions(key string, directory string) {
 	self.do(func() {
 		state := self.current()
@@ -274,14 +289,14 @@ func (self *SidecarStorageConflictsViewController) SaveVersions(key string, dire
 			return
 		}
 		self.setActs(found, func(acts *sidecarStorageConflictActs) {
-			acts.saving, acts.savedPaths, acts.errorId = true, nil, SidecarStorageConflictErrorNone
+			acts.saving, acts.saved, acts.errorId = true, nil, SidecarStorageConflictErrorNone
 		})
-		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) ([]string, error) {
+		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) ([]*sidecarStorageConflictFile, error) {
 			return self.source.save(ctx, found.queueId, directory)
-		}, func(savedPaths []string, err error) {
+		}, func(saved []*sidecarStorageConflictFile, err error) {
 			self.setActs(found, func(acts *sidecarStorageConflictActs) {
 				// a file more or less changes nothing, so a lost answer is no more than that
-				acts.saving, acts.savedPaths, acts.errorId = false, savedPaths, sidecarStorageConflictErrorOf(err, SidecarStorageConflictErrorFailed)
+				acts.saving, acts.saved, acts.errorId = false, saved, sidecarStorageConflictErrorOf(err, SidecarStorageConflictErrorFailed)
 			})
 			if err != nil {
 				self.rows.ask(false)
@@ -300,7 +315,7 @@ func (self *SidecarStorageConflictsViewController) SettleConflict(key string, ve
 			return
 		}
 		var version *uint64
-		if found.theirs != nil && takeId != SidecarStorageConflictTakeDelete {
+		if found.theirs != nil && takeId != SidecarStorageConflictTakeDelete && takeId != SidecarStorageConflictTakeAgain {
 			shown := found.theirs.version
 			version = &shown
 		}
@@ -313,7 +328,7 @@ func (self *SidecarStorageConflictsViewController) SettleConflict(key string, ve
 			errorId := sidecarStorageConflictErrorOf(err, SidecarStorageConflictErrorUnsure)
 			self.change(func(state *sidecarStorageConflictsState) {
 				if err == nil && taken != nil {
-					state.done = &SidecarStorageConflictDone{Name: path.Base(found.path), TakenId: takeId, Waits: taken.waits}
+					state.done = &SidecarStorageConflictDone{Name: found.name(), TakenId: takeId, Waits: taken.waits}
 					if takeId == SidecarStorageConflictTakeBoth && taken.path != "" {
 						state.done.CopyName = path.Base(taken.path)
 					}
@@ -347,7 +362,7 @@ func (self *SidecarStorageConflictsViewController) setActs(found *sidecarStorage
 		set(&acts)
 		// what was read of an older version isn't shown beside a newer one
 		if acts.versionKey = now.versionKey(); acts.versionKey != found.versionKey() {
-			acts.mine, acts.theirs, acts.savedPaths = sidecarStorageConflictText{}, sidecarStorageConflictText{}, nil
+			acts.mine, acts.theirs, acts.saved = sidecarStorageConflictText{}, sidecarStorageConflictText{}, nil
 		}
 		next := maps.Clone(state.acts)
 		if next == nil {
@@ -393,14 +408,34 @@ func (self *sidecarStorageConflictFound) offers(takeId string) bool {
 
 // Whether there is a version to write as a file.
 func (self *sidecarStorageConflictFound) saves() bool {
-	return !self.removed || self.theirs != nil && !self.theirs.gone()
+	return self.readable || self.theirs != nil && !self.theirs.gone()
+}
+
+// The file's name, "" for what is no file.
+func (self *sidecarStorageConflictFound) name() string {
+	if self.path == "" {
+		return ""
+	}
+	return path.Base(self.path)
+}
+
+// What the change is of, as the page knows it. A newer core may have others, without a path as all but a file.
+func (self *sidecarStorageConflictFound) kindId() string {
+	switch {
+	case self.kind == SidecarStorageConflictKindDeposit, self.kind == SidecarStorageConflictKindMail:
+		return self.kind
+	case self.path == "":
+		return SidecarStorageConflictKindMail
+	}
+	return SidecarStorageConflictKindFile
 }
 
 // The core's reason as the page knows it. A newer core may have others.
 func sidecarStorageConflictReasonOf(reason string) string {
 	switch reason {
 	case SidecarStorageConflictReasonChanged, SidecarStorageConflictReasonNotAllowed, SidecarStorageConflictReasonRepositoryGone,
-		SidecarStorageConflictReasonNoRoom, SidecarStorageConflictReasonNotStorable, SidecarStorageConflictReasonFailed:
+		SidecarStorageConflictReasonNoRoom, SidecarStorageConflictReasonNotStorable, SidecarStorageConflictReasonFailed,
+		SidecarStorageConflictReasonUncertain, SidecarStorageConflictReasonContentLost:
 		return reason
 	}
 	return SidecarStorageConflictReasonRefused
@@ -446,17 +481,21 @@ func (self *SidecarStorageConflictsViewController) GetSnapshot() *SidecarStorage
 
 func (self *sidecarStorageConflictFound) row(acts sidecarStorageConflictActs) *SidecarStorageConflict {
 	row := &SidecarStorageConflict{
-		Key: self.queueId.String(), VersionKey: self.versionKey(), Name: path.Base(self.path), TheirsOffline: self.theirs == nil && self.holderOffline,
+		Key: self.queueId.String(), KindId: self.kindId(), VersionKey: self.versionKey(), Name: self.name(), TheirsOffline: self.theirs == nil && self.holderOffline,
 		ReasonId: sidecarStorageConflictReasonOf(self.reason), CanTakeMine: self.offers(SidecarStorageConflictTakeMine),
 		CanTakeTheirs: self.offers(SidecarStorageConflictTakeTheirs), CanTakeBoth: self.offers(SidecarStorageConflictTakeBoth),
-		CanDelete: self.offers(SidecarStorageConflictTakeDelete), CanSave: self.saves(),
-		TakingId: acts.takingId, Saving: acts.saving, ErrorId: acts.errorId, SavedPaths: sidecarStringListOf(acts.savedPaths),
+		CanTakeAgain: self.offers(SidecarStorageConflictTakeAgain), CanDelete: self.offers(SidecarStorageConflictTakeDelete), CanSave: self.saves(),
+		TakingId: acts.takingId, Saving: acts.saving, ErrorId: acts.errorId, SavedPaths: NewStringList(), SavedNames: NewStringList(),
 		Mine: &SidecarStorageConflictVersion{
 			Here: true, AtMillis: self.madeMs, ByteCount: self.byteCount, Removed: self.removed, ByAgent: self.byAgent,
 			TextStateId: acts.mine.stateId, Text: acts.mine.text,
 		},
 	}
-	if folder := path.Dir(self.path); folder != "." {
+	for _, file := range acts.saved {
+		row.SavedPaths.Add(file.path)
+		row.SavedNames.Add(file.name)
+	}
+	if folder := path.Dir(self.path); self.path != "" && folder != "." {
 		row.FolderPath = folder
 	}
 	if row.ErrorId == sidecarStorageConflictSettled {

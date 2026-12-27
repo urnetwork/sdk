@@ -4091,6 +4091,8 @@
       "unsaved_id",
       "unsaved_session_count",
       "unread_session_count",
+      "unsaved_change_count",
+      "changes_unread",
       "can_erase"
     ]
   },
@@ -19040,6 +19042,7 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "sync.waits_id",
       "moving",
       "moving.state_id",
       "moving.holder_name",
@@ -19133,6 +19136,18 @@
       "refresh": {
         "params": []
       },
+      "saveVersions": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "directory",
+            "kind": "text"
+          }
+        ]
+      },
       "settleConflict": {
         "params": [
           {
@@ -19162,6 +19177,7 @@
       "read.error_device_name",
       "rows",
       "rows.key",
+      "rows.kind_id",
       "rows.version_key",
       "rows.name",
       "rows.folder_path",
@@ -19189,12 +19205,14 @@
       "rows.can_take_mine",
       "rows.can_take_theirs",
       "rows.can_take_both",
+      "rows.can_take_again",
       "rows.can_delete",
       "rows.can_save",
       "rows.taking_id",
       "rows.saving",
       "rows.error_id",
       "rows.saved_paths",
+      "rows.saved_names",
       "done",
       "done.name",
       "done.taken_id",

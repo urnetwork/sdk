@@ -394,10 +394,7 @@
     ]
   },
   "storageConflicts": {
-    "unversioned": ["refresh", "compareConflict", "settleConflict", "clearConflictDone"],
-    "left_out": {
-      "saveVersions": "a page has no folder to write into: it shows a text, and a kept copy is a file that opens"
-    }
+    "unversioned": ["refresh", "compareConflict", "saveVersions", "settleConflict", "clearConflictDone"]
   },
   "storageMove": {
     "unversioned": [

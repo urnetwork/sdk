@@ -5848,6 +5848,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"clearConflictDone", nil},
 			{"compareConflict", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
+			{"saveVersions", pageControllerParams{{"key", pageControllerArgText}, {"directory", pageControllerArgText}}},
 			{"settleConflict", pageControllerParams{{"key", pageControllerArgText}, {"version_key", pageControllerArgText}, {"take_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -5870,6 +5871,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CompareConflict(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "saveVersions":
+						controller.SaveVersions(args.text("key"), args.text("directory"))
 					case "settleConflict":
 						controller.SettleConflict(args.text("key"), args.text("version_key"), args.text("take_id"))
 					}

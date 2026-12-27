@@ -3,21 +3,35 @@
 package sdk
 
 // sidecar_storage_conflicts.go -- Account > Storage > Changes that aren't in the storage: files that were changed on this
-// device while the device that holds the storage was away, and that changed there too, or that the storage refused for good.
-// What was written here is nowhere else, so it stays until the person decides (sidecar_storage_conflicts_view_controller.go;
-// sidecar DESIGN.md §11.11, DESIGN-UI.md T45, owner decision 1466).
+// device while the device that holds the storage was away, and that changed there too, or that the storage refused for good,
+// and messages and what was left for somebody else that it refused. What was written here is nowhere else, so it stays until
+// the person decides (sidecar_storage_conflicts_view_controller.go; sidecar DESIGN.md §11.11, DESIGN-UI.md T45, owner
+// decisions 1458, 1466 and 1480).
+
+// What a change is of (SidecarStorageConflict.KindId). One that an app doesn't know has no name: it shows as a message.
+const (
+	SidecarStorageConflictKindFile = "file"
+	// a message to send
+	SidecarStorageConflictKindMail = "mail"
+	// something left for somebody else, a message or a file
+	SidecarStorageConflictKindDeposit = "deposit"
+)
 
 // Why a change isn't in the storage (SidecarStorageConflict.ReasonId).
 const (
 	// the file changed there too: the person takes a version
 	SidecarStorageConflictReasonChanged = "changed"
-	// the storage refused it for good: the person saves it as a file (SaveVersions), or deletes it
+	// the storage refused it for good: the person sends it again, saves it as a file (SaveVersions), or deletes it
 	SidecarStorageConflictReasonNotAllowed     = "not_allowed"
 	SidecarStorageConflictReasonRepositoryGone = "repository_gone"
 	SidecarStorageConflictReasonNoRoom         = "no_room"
 	SidecarStorageConflictReasonNotStorable    = "not_storable"
 	// it couldn't be sent, after several tries
 	SidecarStorageConflictReasonFailed = "failed"
+	// it was sent, and whether it arrived can't be told any more: sent again, it may arrive twice, which the page says
+	SidecarStorageConflictReasonUncertain = "uncertain"
+	// what was written didn't read on this device, after several tries
+	SidecarStorageConflictReasonContentLost = "content_lost"
 	// any other
 	SidecarStorageConflictReasonRefused = "refused"
 )
@@ -30,7 +44,10 @@ const (
 	SidecarStorageConflictTakeTheirs = "theirs"
 	// the other stays, and this device's goes beside it as a file of its own
 	SidecarStorageConflictTakeBoth = "both"
-	// a change that the storage refused is deleted here, and can't be brought back
+	// what the storage refused is sent once more. It never goes over a newer version: a file that meets one has two
+	// versions to choose from then
+	SidecarStorageConflictTakeAgain = "again"
+	// what the storage refused is deleted here, and can't be brought back
 	SidecarStorageConflictTakeDelete = "delete"
 )
 
@@ -52,11 +69,11 @@ const (
 
 // What a version says, as far as the page shows it (SidecarStorageConflictVersion.TextStateId).
 const (
-	// not asked for, or not to be had here: SaveVersions writes both as files
+	// not asked for, or nothing to read
 	SidecarStorageConflictTextNone    = ""
 	SidecarStorageConflictTextReading = "reading"
 	SidecarStorageConflictTextShown   = "shown"
-	// it is no text, or a long one
+	// it is no text, or a long one, or this app has none, being over the daemon: SaveVersions writes it as a file
 	SidecarStorageConflictTextOther  = "other"
 	SidecarStorageConflictTextFailed = "failed"
 )
@@ -80,10 +97,12 @@ type SidecarStorageConflictVersion struct {
 	Text        string `json:"text"`
 }
 
-// A file whose change here isn't in the storage.
+// A change made here that isn't in the storage.
 type SidecarStorageConflict struct {
 	// what the calls take
 	Key string `json:"key"`
+	// a SidecarStorageConflictKind* value. All but a file have no Name
+	KindId string `json:"kind_id"`
 	// what the person sees of it: SettleConflict does nothing for an older one
 	VersionKey string `json:"version_key"`
 	Name       string `json:"name"`
@@ -101,6 +120,7 @@ type SidecarStorageConflict struct {
 	CanTakeMine   bool `json:"can_take_mine"`
 	CanTakeTheirs bool `json:"can_take_theirs"`
 	CanTakeBoth   bool `json:"can_take_both"`
+	CanTakeAgain  bool `json:"can_take_again"`
 	CanDelete     bool `json:"can_delete"`
 	// there is a version to write as a file
 	CanSave bool `json:"can_save"`
@@ -112,6 +132,8 @@ type SidecarStorageConflict struct {
 	ErrorId string `json:"error_id"`
 	// the files that SaveVersions made, this device's version first; one that deletes the file, or can't be read, has none
 	SavedPaths *StringList `json:"saved_paths"`
+	// a name for each of SavedPaths, for ur.io's page: it takes each path with fileTake, once, and downloads it by this name
+	SavedNames *StringList `json:"saved_names"`
 }
 
 type SidecarStorageConflictList struct {
@@ -124,7 +146,7 @@ func NewSidecarStorageConflictList() *SidecarStorageConflictList {
 
 // What the last choice did, until ClearConflictDone.
 type SidecarStorageConflictDone struct {
-	// the file that the person chose about
+	// the file that the person chose about, "" for what is no file
 	Name string `json:"name"`
 	// a SidecarStorageConflictTake* value
 	TakenId string `json:"taken_id"`

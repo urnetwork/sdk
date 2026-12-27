@@ -126,7 +126,9 @@ func TestSidecarAppHostAsksBeforeItErasesWhatWasDeletedElsewhere(t *testing.T) {
 		role := host.front("online", "")
 		page := host.deletedPage()
 		connect.AssertEqual(t, page.GetSnapshot().StateId, SidecarDeletedNetworkNone)
-		host.platform.settledSet(func() { host.platform.unsaved = &sidecar.SidecarUnsavedWork{SessionCount: 3, UnreadCount: 1} })
+		host.platform.settledSet(func() {
+			host.platform.unsaved = &sidecar.SidecarUnsavedWork{SessionCount: 3, UnreadCount: 1, ChangeCount: 4}
+		})
 		host.platform.ends(host.device, AuthLogoutCauseNetworkDeleted)
 		host.SetDevice(nil)
 		sidecarViewSettle()
@@ -142,6 +144,7 @@ func TestSidecarAppHostAsksBeforeItErasesWhatWasDeletedElsewhere(t *testing.T) {
 		connect.AssertEqual(t, snapshot.UnsavedId, SidecarDeletedNetworkUnsavedKnown)
 		connect.AssertEqual(t, snapshot.UnsavedSessionCount, 3)
 		connect.AssertEqual(t, snapshot.UnreadSessionCount, 1)
+		connect.AssertEqual(t, snapshot.UnsavedChangeCount, 4)
 		connect.AssertEqual(t, snapshot.CanErase, true)
 		connect.AssertEqual(t, snapshot.StateId, SidecarDeletedNetworkOffer)
 		connect.AssertEqual(t, snapshot.KindId, SidecarDeletedNetworkTeam)
