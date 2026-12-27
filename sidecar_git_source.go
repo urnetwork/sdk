@@ -73,7 +73,7 @@ func (self *sidecarGitHostsSource) git(ctx context.Context) (*sidecarGitReading,
 	})
 	switch {
 	case sidecarGitMissing(err):
-		return nil, errSidecarViewNotBuilt()
+		return nil, errSidecarViewUpdateRequired()
 	case err != nil:
 		return nil, err
 	case reply.Refusal != nil:

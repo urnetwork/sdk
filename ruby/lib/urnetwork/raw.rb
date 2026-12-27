@@ -292,6 +292,8 @@ module URnetwork
       callback :urnet_sidecar_drops_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_erasures_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_event_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_file_erase_preview_cb, [:pointer, :string, :string], :void
+      callback :urnet_sidecar_file_erased_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_file_links_view_cb, [:pointer], :void
       callback :urnet_sidecar_files_cb, [:pointer, :string], :void
       callback :urnet_sidecar_forward_key_store_delete_secret_cb, [:pointer, :string], :int64
@@ -314,11 +316,13 @@ module URnetwork
       callback :urnet_sidecar_key_store_delete_secret_cb, [:pointer, :string], :int64
       callback :urnet_sidecar_key_store_get_secret_cb, [:pointer, :string], :pointer
       callback :urnet_sidecar_key_store_put_secret_cb, [:pointer, :string, :string], :int64
+      callback :urnet_sidecar_left_data_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_left_open_cb, [:pointer], :void
       callback :urnet_sidecar_left_open_notice_cb, [:pointer], :void
       callback :urnet_sidecar_listeners_on_listeners_changed_cb, [:pointer], :void
       callback :urnet_sidecar_listeners_on_ui_request_cb, [:pointer, :string], :void
       callback :urnet_sidecar_lost_keys_view_cb, [:pointer], :void
+      callback :urnet_sidecar_mail_allowed_cb, [:pointer], :void
       callback :urnet_sidecar_mail_approval_cb, [:pointer, :string], :void
       callback :urnet_sidecar_mail_blocked_cb, [:pointer], :void
       callback :urnet_sidecar_mail_book_cb, [:pointer], :void
@@ -354,6 +358,7 @@ module URnetwork
       callback :urnet_sidecar_network_shares_cb, [:pointer], :void
       callback :urnet_sidecar_new_category_cb, [:pointer], :void
       callback :urnet_sidecar_new_group_cb, [:pointer], :void
+      callback :urnet_sidecar_old_versions_cb, [:pointer], :void
       callback :urnet_sidecar_one_time_codes_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_other_device_invalidation_cb, [:pointer], :void
       callback :urnet_sidecar_other_devices_view_cb, [:pointer], :void
@@ -384,6 +389,7 @@ module URnetwork
       callback :urnet_sidecar_publish_name_view_cb, [:pointer], :void
       callback :urnet_sidecar_recovery_result_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_remote_harnesses_cb, [:pointer, :string], :void
+      callback :urnet_sidecar_removed_deletions_view_cb, [:pointer], :void
       callback :urnet_sidecar_repo_change_cb, [:pointer, :string], :void
       callback :urnet_sidecar_result_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_reviewer_cb, [:pointer], :void
@@ -396,6 +402,7 @@ module URnetwork
       callback :urnet_sidecar_send_result_cb, [:pointer, :string, :string], :void
       callback :urnet_sidecar_sessions_cb, [:pointer], :void
       callback :urnet_sidecar_set_up_view_cb, [:pointer], :void
+      callback :urnet_sidecar_settings_to_confirm_cb, [:pointer], :void
       callback :urnet_sidecar_shell_cb, [:pointer], :void
       callback :urnet_sidecar_sign_out_cb, [:pointer], :void
       callback :urnet_sidecar_sign_out_storage_cb, [:pointer, :string, :string], :void
@@ -405,6 +412,7 @@ module URnetwork
       callback :urnet_sidecar_ssh_cb, [:pointer, :string], :void
       callback :urnet_sidecar_standing_approvals_cb, [:pointer], :void
       callback :urnet_sidecar_storage_bar_cb, [:pointer], :void
+      callback :urnet_sidecar_storage_conflicts_cb, [:pointer], :void
       callback :urnet_sidecar_storage_cb, [:pointer], :void
       callback :urnet_sidecar_storage_move_view_cb, [:pointer], :void
       callback :urnet_sidecar_storage_pairing_view_cb, [:pointer], :void
@@ -418,13 +426,16 @@ module URnetwork
       callback :urnet_sidecar_support_state_cb, [:pointer, :string], :void
       callback :urnet_sidecar_support_view_cb, [:pointer], :void
       callback :urnet_sidecar_take_back_view_cb, [:pointer], :void
+      callback :urnet_sidecar_takeout_cb, [:pointer], :void
       callback :urnet_sidecar_team_add_view_cb, [:pointer], :void
+      callback :urnet_sidecar_team_agents_cb, [:pointer], :void
       callback :urnet_sidecar_team_ask_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_audit_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_billing_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_deleted_cb, [:pointer, :string], :void
       callback :urnet_sidecar_team_domains_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_group_view_cb, [:pointer], :void
+      callback :urnet_sidecar_team_invites_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_join_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_leave_view_cb, [:pointer], :void
       callback :urnet_sidecar_team_left_cb, [:pointer, :string], :void
@@ -512,6 +523,8 @@ module URnetwork
       callback :urnet_subscription_plan_change_preview_cb, [:pointer, :string, :string], :void
       callback :urnet_subscription_state_cb, [:pointer], :void
       callback :urnet_system_stop_notice_cb, [:pointer], :void
+      callback :urnet_team_login_view_cb, [:pointer], :void
+      callback :urnet_team_repair_view_cb, [:pointer], :void
       callback :urnet_throughput_cb, [:pointer], :void
       callback :urnet_transport_delay_change_cb, [:pointer, :string], :void
       callback :urnet_transport_settings_change_cb, [:pointer, :string], :void
@@ -736,6 +749,7 @@ module URnetwork
       attach_function :urnet_api_get_referral_network, [:uint64, :urnet_get_referral_network_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_sidecar_availability, [:uint64, :urnet_get_sidecar_availability_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_get_sign_in_methods, [:uint64, :urnet_get_sign_in_methods_cb, :pointer], :void, blocking: true
+      attach_function :urnet_api_get_team_repair, [:uint64], :pointer, blocking: true
       attach_function :urnet_api_get_transfer_stats, [:uint64, :urnet_get_transfer_stats_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_has_account_sign_in_notice, [:uint64], :bool, blocking: true
       attach_function :urnet_api_has_network_credential, [:uint64], :bool, blocking: true
@@ -776,6 +790,8 @@ module URnetwork
       attach_function :urnet_api_open_sidecar_support_form_view_controller, [:uint64, :string], :uint64, blocking: true
       attach_function :urnet_api_open_sidecar_team_join_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_open_sidecar_team_plan_view_controller, [:uint64], :uint64, blocking: true
+      attach_function :urnet_api_open_team_login_view_controller, [:uint64, :string], :uint64, blocking: true
+      attach_function :urnet_api_open_team_repair_view_controller, [:uint64], :uint64, blocking: true
       attach_function :urnet_api_pending_sign_up, [:uint64, :bool], :pointer, blocking: true
       attach_function :urnet_api_redeem_balance_code, [:uint64, :string, :urnet_redeem_balance_code_cb, :pointer], :void, blocking: true
       attach_function :urnet_api_redeem_balance_code_and_classify, [:uint64, :string, :urnet_redeem_balance_code_and_classify_cb, :pointer], :void, blocking: true
@@ -1699,6 +1715,7 @@ module URnetwork
       attach_function :urnet_file_editor_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_file_editor_view_controller_get_text, [:uint64], :pointer, blocking: true
       attach_function :urnet_file_editor_view_controller_get_view, [:uint64], :pointer, blocking: true
+      attach_function :urnet_file_editor_view_controller_hand_over, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_history, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_file_editor_view_controller_named_files, [:uint64, :string, :string], :pointer, blocking: true
       attach_function :urnet_file_editor_view_controller_save, [:uint64, :string], :void, blocking: true
@@ -2256,6 +2273,7 @@ module URnetwork
       attach_function :urnet_sidecar_connections, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_delete_kept_storage, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_delete_kept_storage_by_key, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_device_clock, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_disclosures, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclave_bash, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_enclaves, [:uint64], :uint64, blocking: true
@@ -2332,6 +2350,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_left_open_notice_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_left_open_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_lost_keys_view_controller, [:uint64, :uint64, :bool], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_mail_allowed_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_mail_blocked_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_mail_category_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_mail_cleanup_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -2358,6 +2377,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_network_shares_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_new_category_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_new_group_view_controller, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_old_versions_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_other_device_reader, [:uint64, :uint64, :string, :string, :string, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_open_other_devices_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_personal_disclosure_review, [:uint64, :uint64, :string, :string, :int64, :string, :pointer], :uint64, blocking: true
@@ -2375,6 +2395,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_programs_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_provider_keys_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_publish_name_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_removed_deletions_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_reviewer_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_run_deadline_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_run_plan_view_controller, [:uint64, :uint64, :string, :string], :uint64, blocking: true
@@ -2384,6 +2405,7 @@ module URnetwork
       attach_function :urnet_sidecar_open_session_thread_view_controller, [:uint64, :uint64, :string, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_sessions_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_set_up_view_controller, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_settings_to_confirm_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_skill_copy_view_controller, [:uint64, :uint64, :string, :bool], :uint64, blocking: true
       attach_function :urnet_sidecar_open_skill_file_view_controller, [:uint64, :uint64, :string, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_open_skill_get_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
@@ -2392,18 +2414,22 @@ module URnetwork
       attach_function :urnet_sidecar_open_skills_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_ssh, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_ssh_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_open_standing_approvals_view_controller, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_storage_conflicts_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_move_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_pairing_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_restore_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_storage_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_support_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_take_back_view_controller, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_takeout_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_add_view_controller, [:uint64, :uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_team_agents_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_ask_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_audit_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_billing_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_domains_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_group_view_controller, [:uint64, :uint64, :string], :uint64, blocking: true
+      attach_function :urnet_sidecar_open_team_invites_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_leave_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_people_view_controller, [:uint64, :uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_open_team_projects_view_controller, [:uint64, :uint64], :uint64, blocking: true
@@ -2434,6 +2460,7 @@ module URnetwork
       attach_function :urnet_sidecar_remote_harnesses, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_remove_network_disclosure, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_review_auto_approval_settings, [:uint64, :uint64, :string, :string, :string, :string, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_review_sign_out, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_run_window, [:uint64, :string, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_set_auto_approval_settings_if_current, [:uint64, :uint64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_set_disclosure_locale, [:uint64, :string], :void, blocking: true
@@ -2441,7 +2468,9 @@ module URnetwork
       attach_function :urnet_sidecar_set_forwarding_device, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_set_page_opener, [:uint64, :urnet_sidecar_page_opener_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_set_push_token, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_set_team_join_store, [:uint64, :urnet_sidecar_key_store_delete_secret_cb, :urnet_sidecar_key_store_get_secret_cb, :urnet_sidecar_key_store_put_secret_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_sign_edge_login, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_sign_out_device, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_sign_out_storage, [:uint64, :urnet_sidecar_sign_out_storage_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_start_over_as_new_device, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage, [:uint64], :uint64, blocking: true
@@ -2514,6 +2543,7 @@ module URnetwork
       attach_function :urnet_sidecar_agent_view_controller_add_listener, [:uint64, :urnet_sidecar_agent_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_close_thread, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_agent_view_controller_end, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_open_thread, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_agent_view_controller_retry, [:uint64], :void, blocking: true
@@ -2521,6 +2551,7 @@ module URnetwork
       attach_function :urnet_sidecar_agent_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_agents_add_listener, [:uint64, :urnet_sidecar_agents_on_agents_changed_cb, :urnet_sidecar_agents_on_notification_cb, :urnet_sidecar_agents_on_thread_message_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_agents_broadcast, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_agents_end, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_agents_graph, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_agents_inbox, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_agents_list, [:uint64, :pointer], :pointer, blocking: true
@@ -2555,8 +2586,11 @@ module URnetwork
       attach_function :urnet_sidecar_approvals_decide_request, [:uint64, :string, :string, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_get_devices, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_approvals_get_pending, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_approvals_get_pending_unread, [:uint64], :bool, blocking: true
+      attach_function :urnet_sidecar_approvals_name_device, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_open_device_admission, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_preview_revoke_device, [:uint64, :string, :string, :int64, :int64, :urnet_sidecar_revoke_plan_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_approvals_read_file, [:uint64, :string, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_approvals_review_delivery, [:uint64, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_approvals_revoke_device, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_approvals_view_controller_add_listener, [:uint64, :urnet_sidecar_approvals_view_cb, :pointer], :uint64, blocking: true
@@ -2569,6 +2603,7 @@ module URnetwork
       attach_function :urnet_sidecar_approvals_view_controller_load_newer, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_approvals_view_controller_load_older, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_approvals_view_controller_open, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_approvals_view_controller_open_approval, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_approvals_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_approvals_view_controller_set_access_hours, [:uint64, :int64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_approvals_view_controller_set_at_newest, [:uint64, :bool], :void, blocking: true
@@ -2663,6 +2698,7 @@ module URnetwork
       attach_function :urnet_sidecar_bridge_view_controller_acknowledge_disclosure, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_add_listener, [:uint64, :urnet_sidecar_bridge_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_add_rule, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_bridge_view_controller_cancel_delete_enclave, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_cancel_enclave, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_cancel_stop_enclave, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_close, [:uint64], :void, blocking: true
@@ -2671,8 +2707,10 @@ module URnetwork
       attach_function :urnet_sidecar_bridge_view_controller_close_entry, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_close_use, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_confirm_change, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_bridge_view_controller_confirm_delete_enclave, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_confirm_device, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_confirm_stop_enclave, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_bridge_view_controller_delete_enclave, [:uint64, :string, :int64], :void, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
       attach_function :urnet_sidecar_bridge_view_controller_load_earlier_devices, [:uint64], :void, blocking: true
@@ -2703,6 +2741,7 @@ module URnetwork
       attach_function :urnet_sidecar_burner_home_view_controller_close_new_inbox, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_burner_home_view_controller_create_address, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_burner_home_view_controller_create_inbox, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_burner_home_view_controller_dismiss_indexer_notice, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_burner_home_view_controller_edit_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_burner_home_view_controller_edit_new_inbox, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_burner_home_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
@@ -2767,6 +2806,7 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_machines_view_controller_delete, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_cloud_machines_view_controller_delete_removed, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_cloud_machines_view_controller_dismiss_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_machines_view_controller_forget, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_cloud_machines_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_cloud_machines_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
       attach_function :urnet_sidecar_cloud_machines_view_controller_open, [:uint64, :string], :void, blocking: true
@@ -2784,6 +2824,7 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_setup_delete, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_delete_removed, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_enclave_offers, [:uint64, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_forget, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_plan, [:uint64, :string, :urnet_sidecar_cloud_plan_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_projects, [:uint64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_regions, [:uint64, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
@@ -2796,6 +2837,7 @@ module URnetwork
       attach_function :urnet_sidecar_cloud_setup_start, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_status, [:uint64, :urnet_sidecar_cloud_resource_list_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_stop, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_cloud_setup_update, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_view_controller_add_listener, [:uint64, :urnet_sidecar_cloud_setup_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_cloud_setup_view_controller_back, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_cloud_setup_view_controller_cancel_create, [:uint64], :void, blocking: true
@@ -2834,6 +2876,7 @@ module URnetwork
       attach_function :urnet_sidecar_compute_answer_overrun, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_balance, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_buy_credits, [:uint64, :int64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_charge_mismatches, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_charges, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_checkout, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_not_now, [:uint64, :string, :pointer], :bool, blocking: true
@@ -2844,10 +2887,13 @@ module URnetwork
       attach_function :urnet_sidecar_compute_redeem, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_request, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_compute_reserve, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_set_api, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_spend, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_statement, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_storage_estimate, [:uint64, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_store_purchase, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_subscribe, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_compute_suggestions, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_terms, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_tiers, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_upsell, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -2862,12 +2908,14 @@ module URnetwork
       attach_function :urnet_sidecar_compute_bar_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_add_listener, [:uint64, :urnet_sidecar_compute_plans_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_advance_suggestion, [:uint64, :string, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_ask_paygo, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_cancel_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_choose, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_choose_another, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_choose_enclave, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_choose_seller, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_close_paygo, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_dismiss, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
@@ -2875,7 +2923,10 @@ module URnetwork
       attach_function :urnet_sidecar_compute_plans_view_controller_manage_renewal, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_more_sellers, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_open_billing, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open_enclave, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_open_paygo, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_open_paygo_web, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open_plan, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_open_request, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_pay_again, [:uint64, :int64], :void, blocking: true
@@ -2885,12 +2936,14 @@ module URnetwork
       attach_function :urnet_sidecar_compute_plans_view_controller_restore_state, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_saved_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_search_sellers, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_send_paygo, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_build, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_credits, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_enclave_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_enclave_shape, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_guest, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_method, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_compute_plans_view_controller_set_paygo_limit, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_pro_renewal, [:uint64, :string, :int64], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_pro_store, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_compute_plans_view_controller_set_reserve, [:uint64, :bool], :void, blocking: true
@@ -2953,9 +3006,14 @@ module URnetwork
       attach_function :urnet_sidecar_connections_answer, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_connect, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_disconnect, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_connections_dismiss_replace, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_connections_leave, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_leave_plan, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_list, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_replace, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_services, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_services_with_disclosures, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_connections_to_replace, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_use_here, [:uint64, :string, :urnet_sidecar_connect_cb, :pointer, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_add_feature, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_add_listener, [:uint64, :urnet_sidecar_connections_view_cb, :pointer], :uint64, blocking: true
@@ -2968,6 +3026,7 @@ module URnetwork
       attach_function :urnet_sidecar_connections_view_controller_continue_sign_in, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_disconnect, [:uint64, :int64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_dismiss_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_connections_view_controller_dismiss_replace, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_keep_connection, [:uint64], :void, blocking: true
@@ -2976,6 +3035,7 @@ module URnetwork
       attach_function :urnet_sidecar_connections_view_controller_open_sign_in_page_again, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_reconnect, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_connections_view_controller_replace, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_set_app_link_held, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_set_feature_on, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_connections_view_controller_start, [:uint64], :void, blocking: true
@@ -2983,8 +3043,10 @@ module URnetwork
       attach_function :urnet_sidecar_connections_view_controller_use_here, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_daemon_add_listener, [:uint64, :urnet_sidecar_daemon_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_daemon_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_daemon_erase_left_data, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_daemon_get_sidecar, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_daemon_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_daemon_left_data, [:uint64, :urnet_sidecar_left_data_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_daemon_may_sign_out, [:uint64], :bool, blocking: true
       attach_function :urnet_sidecar_daemon_open_deleted_network_view_controller, [:uint64, :string, :string, :string], :uint64, blocking: true
       attach_function :urnet_sidecar_daemon_open_kept_storage_view_controller, [:uint64], :uint64, blocking: true
@@ -3068,10 +3130,15 @@ module URnetwork
       attach_function :urnet_sidecar_evs_drop_history, [:uint64, :string, :string, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_drop_history_preview, [:uint64, :string, :string, :bool, :urnet_sidecar_drop_preview_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_drops, [:uint64, :string, :urnet_sidecar_drops_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_evs_erase_file, [:uint64, :string, :string, :string, :string, :urnet_sidecar_file_erased_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_erasures, [:uint64, :string, :urnet_sidecar_erasures_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_evs_file_erase_preview, [:uint64, :string, :string, :urnet_sidecar_file_erase_preview_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_history, [:uint64, :string, :string, :urnet_sidecar_history_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_read_head, [:uint64, :string, :string, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_evs_read_version, [:uint64, :string, :string, :int64, :urnet_sidecar_bytes_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_evs_repo_name, [:uint64, :string], :pointer, blocking: true
+      attach_function :urnet_sidecar_evs_set_repo_name, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_evs_verified_since, [:uint64, :string, :string], :int64, blocking: true
       attach_function :urnet_sidecar_evs_write, [:uint64, :string, :string, :pointer, :int32, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_file_links_view_controller_add_listener, [:uint64, :urnet_sidecar_file_links_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_file_links_view_controller_close, [:uint64], :void, blocking: true
@@ -3095,6 +3162,7 @@ module URnetwork
       attach_function :urnet_sidecar_files_file_card, [:uint64, :string, :string], :pointer, blocking: true
       attach_function :urnet_sidecar_files_find, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_leave, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_files_mentions, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_open, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_save, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_files_status, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -3116,6 +3184,7 @@ module URnetwork
       attach_function :urnet_sidecar_git_view_controller_remove_key, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_git_view_controller_remove_repository, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_git_view_controller_set_person, [:uint64, :string, :string, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_git_view_controller_set_repository_cloud_computers, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_git_view_controller_set_repository_key, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_git_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_git_view_controller_stop, [:uint64], :void, blocking: true
@@ -3211,6 +3280,8 @@ module URnetwork
       attach_function :urnet_sidecar_harness_prune, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_prune_plan, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_register_remote_key, [:uint64, :string, :bool, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_harness_remote_models, [:uint64, :string, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_harness_request_management, [:uint64, :string, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_harness_respond_question, [:uint64, :string, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_respond_ui, [:uint64, :string, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_harness_review_first_pass, [:uint64, :string, :string, :int64, :pointer], :pointer, blocking: true
@@ -3382,12 +3453,26 @@ module URnetwork
       attach_function :urnet_sidecar_mail_lost_network, [:uint64, :uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_mark_seen, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_preview_block_sender, [:uint64, :string, :urnet_sidecar_block_batch_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_receive_network_mail_here, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_replace_mail_record_key, [:uint64, :string, :urnet_sidecar_mail_records_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_send, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_send_on_approval, [:uint64, :string, :urnet_sidecar_mail_approval_cb, :pointer, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_set_contact_addresses, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_set_receiver_enabled, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_unblock, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_mail_unsubscribe_on_approval, [:uint64, :string, :urnet_sidecar_mail_approval_cb, :pointer, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_mail_withdraw_approval, [:uint64, :string], :bool, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_add_listener, [:uint64, :urnet_sidecar_mail_allowed_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_allow, [:uint64, :string, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_end, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_end_millis, [:uint64, :int64], :int64, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_show_domain, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_mail_allowed_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_blocked_view_controller_add_listener, [:uint64, :urnet_sidecar_mail_blocked_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_mail_blocked_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_blocked_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
@@ -3407,6 +3492,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_book_check_address, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_codes, [:uint64, :int64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_create_address, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_book_create_admin_inbox, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_create_category, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_create_group, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_book_create_passkey, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -3506,6 +3592,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_compose_view_controller_retry_outcomes, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_compose_view_controller_send, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_compose_view_controller_send_again, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_mail_compose_view_controller_send_to_allowed, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_mail_compose_view_controller_set_from, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_mail_compose_view_controller_set_quote_line, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_mail_compose_view_controller_set_recipient_text, [:uint64, :string, :string, :int64], :void, blocking: true
@@ -3539,6 +3626,12 @@ module URnetwork
       attach_function :urnet_sidecar_mail_inbox_flag, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_list, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_read, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_report_spam, [:uint64, :string, :bool, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_save_attachment, [:uint64, :string, :int64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_search, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_sends, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_set_spam_report_settings, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_mail_inbox_spam_report_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_status, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_mail_inbox_unsubscribe, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -3650,6 +3743,7 @@ module URnetwork
       attach_function :urnet_sidecar_mail_records_view_controller_open_step, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_opened_provider, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_protect_domain, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_mail_records_view_controller_receive_here, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_replace_key, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_mail_records_view_controller_search_domains, [:uint64, :string], :void, blocking: true
@@ -3731,6 +3825,7 @@ module URnetwork
       attach_function :urnet_sidecar_mentor_view_controller_save, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_mentor_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_mentor_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_migrations_approve_settings, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_migrations_list, [:uint64, :urnet_sidecar_migration_list_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_migrations_pause, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_migrations_resolve, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
@@ -3800,6 +3895,7 @@ module URnetwork
       attach_function :urnet_sidecar_model_settings_view_controller_set_default, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_set_residency_place, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_set_residency_rule, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_model_settings_view_controller_set_search_engine, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_settings_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_model_tiers_view_controller_accept, [:uint64, :int64], :void, blocking: true
@@ -3900,6 +3996,23 @@ module URnetwork
       attach_function :urnet_sidecar_new_group_view_controller_set_private, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_new_group_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_new_group_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_add_listener, [:uint64, :urnet_sidecar_old_versions_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_can_delete, [:uint64, :string, :string, :string], :bool, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_choose, [:uint64, :string, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_clear_choice, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_clear_done, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_close_place, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_delete, [:uint64, :string, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_open_folder, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_open_place, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_set_when, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_show_more, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_old_versions_view_controller_stop_deletion, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_other_device_inventory_get_devices, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_other_device_reader_add_invalidation_listener, [:uint64, :urnet_sidecar_other_device_invalidation_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_other_device_reader_close, [:uint64], :void, blocking: true
@@ -3912,6 +4025,7 @@ module URnetwork
       attach_function :urnet_sidecar_other_devices_view_controller_answer, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_back, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_choose, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_other_devices_view_controller_choose_alarm, [:uint64, :string, :string], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_dismiss_outcome, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
@@ -3924,7 +4038,9 @@ module URnetwork
       attach_function :urnet_sidecar_other_devices_view_controller_preview_again, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_revoke, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_other_devices_view_controller_revoke_losing, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_set_held_at, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_other_devices_view_controller_set_keep, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_set_key_on, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_other_devices_view_controller_stop, [:uint64], :void, blocking: true
@@ -4010,7 +4126,9 @@ module URnetwork
       attach_function :urnet_sidecar_privacy_view_controller_erase, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_preview, [:uint64, :int64, :pointer, :int32, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_redact_store, [:uint64, :int64, :int64, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_refresh, [:uint64, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_privacy_view_controller_search_stores, [:uint64, :int64, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_set_search, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_set_section, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_privacy_view_controller_start, [:uint64], :void, blocking: true
@@ -4146,6 +4264,7 @@ module URnetwork
       attach_function :urnet_sidecar_programs_run, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_run_by, [:uint64, :string, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_schedule, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_set_instructions, [:uint64, :string, :string, :string, :string, :bool, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_set_pick, [:uint64, :string, :string, :string, :string, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_set_single_attempt, [:uint64, :string, :string, :bool, :bool, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_share, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -4156,6 +4275,7 @@ module URnetwork
       attach_function :urnet_sidecar_programs_template_checks, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_template_finding, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_template_report, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_programs_template_rule_report, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_templates, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_programs_trust, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_programs_trust_version, [:uint64, :string, :string, :pointer], :bool, blocking: true
@@ -4210,33 +4330,51 @@ module URnetwork
       attach_function :urnet_sidecar_provider_keys_view_controller_submit_key, [:uint64, :pointer, :int32, :string], :void, blocking: true
       attach_function :urnet_sidecar_provider_keys_view_controller_try_again, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_add_listener, [:uint64, :urnet_sidecar_publish_name_view_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_publish_name_view_controller_allow_host, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_publish_name_view_controller_check_records, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_close_form, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_forget_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_publish_name_view_controller_new_link, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_open_again, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_open_form, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_publish, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_set_choice, [:uint64, :string, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_publish_name_view_controller_set_domain, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_set_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_set_port, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_publish_name_view_controller_set_record_way, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_publish_name_view_controller_stop_name, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_redactions_decide, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_display, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_drop, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_erase_saved_secret, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_redactions_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_preview, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_redact, [:uint64, :pointer, :int32, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_redact_stores, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_redactions_saved_secrets, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_redactions_stores, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener, [:uint64, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_add_listener_for_member, [:uint64, :string, :urnet_sidecar_remote_harnesses_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_attach, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_list, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_list_for_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_remote_harnesses_manage, [:uint64, :string, :pointer], :bool, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_add_listener, [:uint64, :urnet_sidecar_removed_deletions_view_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_delete, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_dismiss_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_keep, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_removed_deletions_view_controller_unlocked, [:uint64, :int64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_reviewer_view_controller_accept, [:uint64, :int64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_reviewer_view_controller_add_listener, [:uint64, :urnet_sidecar_reviewer_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_reviewer_view_controller_back, [:uint64], :void, blocking: true
@@ -4354,6 +4492,14 @@ module URnetwork
       attach_function :urnet_sidecar_set_up_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_set_up_view_controller_words, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_set_up_view_controller_wrote_down, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_add_listener, [:uint64, :urnet_sidecar_settings_to_confirm_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_choose, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_confirm, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_retry, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_settings_to_confirm_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_add_listener, [:uint64, :urnet_sidecar_shell_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_attach_sidecar, [:uint64, :uint64], :void, blocking: true
       attach_function :urnet_sidecar_shell_view_controller_close, [:uint64], :void, blocking: true
@@ -4429,6 +4575,7 @@ module URnetwork
       attach_function :urnet_sidecar_socket_listener_get_addr, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_socket_listener_get_grant_expires_millis, [:uint64], :int64, blocking: true
       attach_function :urnet_sidecar_sockets_dial, [:uint64, :string, :int64, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_sockets_dial_paired, [:uint64, :string, :string, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_sockets_listen, [:uint64, :string, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_sockets_listen_expires, [:uint64, :string, :int64, :int64, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_ssh_session_close, [:uint64], :void, blocking: true
@@ -4453,19 +4600,37 @@ module URnetwork
       attach_function :urnet_sidecar_storage_add_listener, [:uint64, :urnet_sidecar_storage_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_bar, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_storage_can_set_up_mail_store, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_confirm_store_join, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_decline_store_join, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_export, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_export_left, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_get_mail_store_receiver, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_get_store_join, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_give_up_import, [:uint64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_import, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_keeps_offline, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_migrations, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_pairings, [:uint64], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_backup, [:uint64, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cache_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_cap, [:uint64, :int64, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_set_format2, [:uint64, :bool, :bool, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_set_keep_offline, [:uint64, :string, :bool, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_mail_store_receiver, [:uint64, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_set_store_indexer, [:uint64, :string, :string, :urnet_sidecar_result_cb, :pointer], :void, blocking: true
       attach_function :urnet_sidecar_storage_state, [:uint64], :pointer, blocking: true
       attach_function :urnet_sidecar_storage_status, [:uint64, :urnet_sidecar_storage_status_cb, :pointer], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_add_listener, [:uint64, :urnet_sidecar_storage_conflicts_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_clear_conflict_done, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_compare_conflict, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_save_versions, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_settle_conflict, [:uint64, :string, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_storage_conflicts_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_storage_move_view_controller_add_listener, [:uint64, :urnet_sidecar_storage_move_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_storage_move_view_controller_answer, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_storage_move_view_controller_answer_removed_device, [:uint64, :string, :bool], :void, blocking: true
@@ -4527,12 +4692,14 @@ module URnetwork
       attach_function :urnet_sidecar_storage_view_controller_resume_export, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_storage_view_controller_save_cap, [:uint64, :string, :int64], :void, blocking: true
       attach_function :urnet_sidecar_storage_view_controller_set_backup_on, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_storage_view_controller_set_repository_kept_offline, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_storage_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_storage_view_controller_start_export, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_storage_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_support_add_listener, [:uint64, :urnet_sidecar_support_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_support_add_notification_listener, [:uint64, :urnet_sidecar_support_notification_cb, :pointer, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_support_add_state_listener, [:uint64, :urnet_sidecar_support_state_cb, :pointer, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_support_automatic_reports, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_conversation, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_delete, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_discard, [:uint64, :string, :pointer], :bool, blocking: true
@@ -4541,8 +4708,10 @@ module URnetwork
       attach_function :urnet_sidecar_support_logs, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_mark_read, [:uint64, :string, :int64, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_new_message, [:uint64], :uint64, blocking: true
+      attach_function :urnet_sidecar_support_preview_automatic_reports, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_resend, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_send, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_support_set_automatic_reports, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_set_settings, [:uint64, :string, :pointer], :bool, blocking: true
       attach_function :urnet_sidecar_support_settings, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_support_state, [:uint64, :pointer], :pointer, blocking: true
@@ -4623,6 +4792,22 @@ module URnetwork
       attach_function :urnet_sidecar_take_back_view_controller_take_back, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_take_back_view_controller_take_back_with_code, [:uint64, :pointer, :int32], :void, blocking: true
       attach_function :urnet_sidecar_take_back_view_controller_take_back_with_pass, [:uint64, :pointer, :int32], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_add_listener, [:uint64, :urnet_sidecar_takeout_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_begin, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_cancel, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_cannot_unlock, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_choose_place, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_clear_done, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_clear_stopped, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_file_saved, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_go_on, [:uint64, :string, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_measure, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_set_logins, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_takeout_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_accept_invite, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_add_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_add_domain, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -4636,6 +4821,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_create_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_create_team, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_device_admission, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_invite, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_invite_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_invite_for_member_with_api, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
@@ -4644,17 +4830,26 @@ module URnetwork
       attach_function :urnet_sidecar_team_members_for_member, [:uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_members_for_member_with_api, [:uint64, :uint64, :string, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_networks, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_plan_policy, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_plan_remove_idp, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_plan_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_policy, [:uint64, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_readmit_members, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_remove_audit_webhook, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_domain, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_remove_idp, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_remove_member, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_repair_sign_in, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_restore_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_revoke_auth_key, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_revoke_oauth_client, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_save_policy, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_scim_changes, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_set_api, [:uint64, :uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_set_idp_secret, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_set_scim_token, [:uint64, :string, :pointer], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_set_sso_required, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_state, [:uint64, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_suspend_member, [:uint64, :string, :pointer], :pointer, blocking: true
       attach_function :urnet_sidecar_team_switch_network, [:uint64, :string, :pointer], :pointer, blocking: true
@@ -4681,6 +4876,36 @@ module URnetwork
       attach_function :urnet_sidecar_team_add_view_controller_set_uses, [:uint64, :int64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_add_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_add_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_add_listener, [:uint64, :urnet_sidecar_team_agents_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_ask_end, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_ask_give_up, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_cancel_end, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_close_ask, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_close_use, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_confirm_end, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_dismiss_notice, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_keep_answer, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_load_more, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_open_page, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_open_use, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_send_answer, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_send_ask, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_send_task, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_ask_hours, [:uint64, :int64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_ask_level, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_ask_limit, [:uint64, :int64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_ask_reason, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_member, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_query, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_set_shown, [:uint64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_start_ask, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_stop_task, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_agents_view_controller_take_back, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_ask_view_controller_add_listener, [:uint64, :urnet_sidecar_team_ask_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_team_ask_view_controller_ask, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_ask_view_controller_close, [:uint64], :void, blocking: true
@@ -4749,6 +4974,16 @@ module URnetwork
       attach_function :urnet_sidecar_team_group_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_group_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_group_view_controller_undo_person, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_add_listener, [:uint64, :urnet_sidecar_team_invites_view_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_cancel_take_back, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_confirm_take_back, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_open_take_back, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_invites_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_join_view_controller_add_listener, [:uint64, :urnet_sidecar_team_join_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_team_join_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_join_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
@@ -4787,6 +5022,8 @@ module URnetwork
       attach_function :urnet_sidecar_team_people_view_controller_restore_person, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_people_view_controller_set_at_newest, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_people_view_controller_set_query, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_people_view_controller_set_removal_loses_keys, [:uint64, :int64, :bool], :void, blocking: true
+      attach_function :urnet_sidecar_team_people_view_controller_set_role_change_loses_keys, [:uint64, :int64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_people_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_people_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_people_view_controller_suspend_person, [:uint64, :string], :void, blocking: true
@@ -4933,9 +5170,12 @@ module URnetwork
       attach_function :urnet_sidecar_team_rules_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_rules_view_controller_undo_rule, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_add_listener, [:uint64, :urnet_sidecar_team_sign_in_view_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_choose_late, [:uint64, :string, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_close_change, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_close_connect, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_close_sync, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_confirm_change, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_confirm_sync, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_connect, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
@@ -4943,12 +5183,18 @@ module URnetwork
       attach_function :urnet_sidecar_team_sign_in_view_controller_leave_issuer, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_open_connect, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_open_new_token, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_open_readmit_all, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_open_readmit_chosen, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_open_remove, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_open_renew, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_open_require, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_open_turn_off, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_set_auth, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_set_client_id, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_set_client_secret, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_set_issuer, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_sign_in_view_controller_set_new_secret, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_sign_in_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_view_controller_add_listener, [:uint64, :urnet_sidecar_team_view_cb, :pointer], :uint64, blocking: true
@@ -4966,6 +5212,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_view_controller_open_networks, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_view_controller_open_own_keys, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_view_controller_repair_sign_in, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_view_controller_set_deletion_name, [:uint64, :int64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_view_controller_start, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_view_controller_stay_here, [:uint64], :void, blocking: true
@@ -4973,6 +5220,7 @@ module URnetwork
       attach_function :urnet_sidecar_team_view_controller_switch_network, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_add_listener, [:uint64, :urnet_sidecar_team_waiting_view_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_approve, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_waiting_view_controller_cancel_refusal, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_close, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_close_request, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
@@ -4980,8 +5228,11 @@ module URnetwork
       attach_function :urnet_sidecar_team_waiting_view_controller_load_newer, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_load_older, [:uint64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_open_device, [:uint64, :string, :string], :void, blocking: true
+      attach_function :urnet_sidecar_team_waiting_view_controller_open_refusal, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_open_request, [:uint64, :string], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_sidecar_team_waiting_view_controller_refuse, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_sidecar_team_waiting_view_controller_say_browser_note_shown, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_say_mismatch, [:uint64, :int64], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_set_at_newest, [:uint64, :bool], :void, blocking: true
       attach_function :urnet_sidecar_team_waiting_view_controller_start, [:uint64], :void, blocking: true
@@ -5184,6 +5435,7 @@ module URnetwork
       attach_function :urnet_subscription_pro_tracker_set_jwt, [:uint64, :string], :bool, blocking: true
       attach_function :urnet_subscription_state_tracker_add_subscription_state_listener, [:uint64, :urnet_subscription_state_cb, :pointer], :uint64, blocking: true
       attach_function :urnet_subscription_state_tracker_asks_before_sign_out, [:uint64], :bool, blocking: true
+      attach_function :urnet_subscription_state_tracker_can_buy_pro, [:uint64], :bool, blocking: true
       attach_function :urnet_subscription_state_tracker_close, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_close_other_plan_notice, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_get_buy_pro_offer, [:uint64, :string], :pointer, blocking: true
@@ -5199,6 +5451,33 @@ module URnetwork
       attach_function :urnet_subscription_state_tracker_refresh, [:uint64], :void, blocking: true
       attach_function :urnet_subscription_state_tracker_trial_reminder_plan, [:uint64, :bool, :string], :pointer, blocking: true
       attach_function :urnet_subscription_state_tracker_update_balance, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_add_listener, [:uint64, :urnet_team_login_view_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_team_login_view_controller_cancel, [:uint64], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_encode, [:uint64], :pointer, blocking: true
+      attach_function :urnet_team_login_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_team_login_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
+      attach_function :urnet_team_login_view_controller_link, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_look, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_open, [:uint64], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_restore, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_return, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_stop, [:uint64], :void, blocking: true
+      attach_function :urnet_team_login_view_controller_take_by_jwt, [:uint64], :pointer, blocking: true
+      attach_function :urnet_team_repair_view_controller_add_listener, [:uint64, :urnet_team_repair_view_cb, :pointer], :uint64, blocking: true
+      attach_function :urnet_team_repair_view_controller_close, [:uint64], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_close_change, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_confirm_change, [:uint64, :int64], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_get_snapshot, [:uint64], :pointer, blocking: true
+      attach_function :urnet_team_repair_view_controller_get_snapshot_since, [:uint64, :int64], :pointer, blocking: true
+      attach_function :urnet_team_repair_view_controller_open_not_require, [:uint64], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_open_remove, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_open_renew, [:uint64, :string], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_refresh, [:uint64], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_set_new_secret, [:uint64, :int64, :string], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_start, [:uint64], :void, blocking: true
+      attach_function :urnet_team_repair_view_controller_stop, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_cancel, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_close, [:uint64], :void, blocking: true
       attach_function :urnet_tunnel_get_done, [:uint64], :bool, blocking: true
@@ -5441,6 +5720,7 @@ module URnetwork
       attach_function :urnet_is_sandbox_purchase_refusal, [:string], :bool, blocking: true
       attach_function :urnet_is_sidecar_in_app, [], :bool, blocking: true
       attach_function :urnet_is_sidecar_in_app_busy, [], :bool, blocking: true
+      attach_function :urnet_is_team_sign_in_return_url, [:string], :bool, blocking: true
       attach_function :urnet_is_valid_payment_reference, [:string], :bool, blocking: true
       attach_function :urnet_is_valid_user_auth_phone, [:string], :bool, blocking: true
       attach_function :urnet_is_x_sign_in_return_url, [:string], :bool, blocking: true

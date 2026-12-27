@@ -220,6 +220,8 @@ type SidecarTeamAccessHolderRow struct {
 	Ephemeral bool   `json:"ephemeral"`
 	// a SidecarTeamAccessDevice* value
 	StateId string `json:"state_id"`
+	// what let the device in, nil for a person and where this device can't tell
+	LetIn *SidecarDeviceLetIn `json:"let_in"`
 }
 
 type SidecarTeamAccessHolderRowList struct {
@@ -372,6 +374,7 @@ type sidecarTeamAccessDevice struct {
 	ephemeral bool
 	address   string
 	state     string
+	letIn     *SidecarDeviceLetIn
 }
 
 // One change that waits for more admins (sidecar_team_rules_view_controller.go).
@@ -427,6 +430,8 @@ type sidecarTeamAccessProposal struct {
 	rightsBefore []string
 	rightsAfter  []string
 	rightsMoved  []*sidecarTeamRightsMoved
+	// what a removal or a change of a role takes along
+	losses sidecarInboxKeysLosses
 }
 
 type sidecarTeamAccessSigner struct {
@@ -588,6 +593,7 @@ func (self *sidecarTeamAccessBook) holders(role *sidecarTeamAccessRole) []*Sidec
 				rows = append(rows, &SidecarTeamAccessHolderRow{
 					Key: device.id, MemberId: memberId, Email: sidecarViewLine(self.emails[memberId]), Me: memberId != "" && memberId == self.memberId, InTeam: true, InForce: true,
 					DeviceId: device.id, DeviceName: sidecarViewLine(device.name), Address: device.address, Ephemeral: device.ephemeral, StateId: device.state,
+					LetIn: device.letIn,
 				})
 			}
 		}

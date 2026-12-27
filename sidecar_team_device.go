@@ -49,25 +49,32 @@ type sidecarTeamCore interface {
 	sidecarTeamSigningCore
 }
 
+// An auth key as the network's encrypted config names it.
+type sidecarTeamKeyNamed struct {
+	name string
+	// the Delegation that lets a pre-approved key's devices in, nil for any other key
+	delegationId []byte
+}
+
 // The member device's side of the team's auth keys, part of sidecarTeamCore.
 type sidecarTeamKeyCore interface {
 	// The auth keys the network's encrypted config names, none where it could not be read.
-	authKeyNames(ctx context.Context) map[sidecarTeamId]string
+	authKeyNames(ctx context.Context) map[sidecarTeamId]sidecarTeamKeyNamed
 	// Why nameAuthKey could not file a name, nil where it could, asked before the key it is for is made.
 	// errSidecarTeamAuthKeyNames where this backend files none.
 	authKeyNameRefusal(ctx context.Context) error
 	// Names authKeyId in the encrypted config, or removes its name for an empty one, the person having confirmed it in
-	// the app's UI.
-	nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, name string) error
+	// the app's UI. delegationId is a pre-approved key's, by which the devices it lets in show the name, nil for any other.
+	nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, delegationId []byte, name string) error
 	// Why this device could not pre-approve a key of tagIds, nil where it could, asked before the key is made.
 	// errSidecarTeamPreApproval where this backend signs none.
-	preApprovalRefusal(tagIds []sidecarTeamId) error
+	preApprovalRefusal(ctx context.Context, tagIds []sidecarTeamId) error
 	// Signs the Delegation of a key the server made, the person having confirmed it in the app's UI, and answers the key
 	// with its client-only bundle, a secret for the person alone, and the Delegation's id.
 	preApproveAuthKey(ctx context.Context, args *sidecarTeamPreApprovalArgs) (string, []byte, error)
 	// The Delegations that may still admit a device by a copy of their key's bundle, at the newest verified state; none
 	// where this backend reads no verified config.
-	preApprovals() []*sidecarTeamDelegation
+	preApprovals(ctx context.Context) []*sidecarTeamDelegation
 	// Ends a Delegation's admissions (§7.9's DelegationRevoke), the person having confirmed it in the app's UI. True where
 	// it was signed and kept, its post going again.
 	endPreApproval(ctx context.Context, delegationId []byte) (bool, error)
@@ -222,7 +229,7 @@ func (self *sidecarTeamNoCore) socketKeyOverdueSinceMs(ctx context.Context) int6
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) authKeyNames(ctx context.Context) map[sidecarTeamId]string {
+func (self *sidecarTeamNoCore) authKeyNames(ctx context.Context) map[sidecarTeamId]sidecarTeamKeyNamed {
 	return nil
 }
 
@@ -232,12 +239,12 @@ func (self *sidecarTeamNoCore) authKeyNameRefusal(ctx context.Context) error {
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, name string) error {
+func (self *sidecarTeamNoCore) nameAuthKey(ctx context.Context, authKeyId sidecarTeamId, delegationId []byte, name string) error {
 	return errSidecarTeamNoCore
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) preApprovalRefusal(tagIds []sidecarTeamId) error {
+func (self *sidecarTeamNoCore) preApprovalRefusal(ctx context.Context, tagIds []sidecarTeamId) error {
 	return errSidecarTeamNoCore
 }
 
@@ -247,7 +254,7 @@ func (self *sidecarTeamNoCore) preApproveAuthKey(ctx context.Context, args *side
 }
 
 // See sidecarTeamKeyCore.
-func (self *sidecarTeamNoCore) preApprovals() []*sidecarTeamDelegation {
+func (self *sidecarTeamNoCore) preApprovals(ctx context.Context) []*sidecarTeamDelegation {
 	return nil
 }
 

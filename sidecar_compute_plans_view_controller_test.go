@@ -59,6 +59,11 @@ type testComputePlansSource struct {
 	paygoDelay   time.Duration
 	paygoChanges []string
 
+	// a change of the plan from its next renewal (sidecar_compute_change_test.go): what
+	// comes of one that arrived, nil for made, and each that was made
+	changeErr error
+	changes   []string
+
 	// this device holds no sign-in of the account's own
 	noAccountSignIn bool
 
@@ -220,6 +225,8 @@ type testComputePlansHolder struct {
 	source *testComputePlansSource
 	app    *sidecarTestApp[SidecarComputePlansSnapshot]
 	calls  chan struct{}
+	// what its device keeps
+	store *testKeptPurchases
 }
 
 func (self *testComputePlansHolder) ComputePlansChanged() {
@@ -235,11 +242,17 @@ func openTestComputePlans(ctx context.Context, t *testing.T, distribution string
 	return reopenTestComputePlans(ctx, t, distribution, source, "")
 }
 
-// Opens it with what the app kept of an earlier one.
+// Opens it after a restart, with a copy of what the device kept of an earlier one (saved).
 func reopenTestComputePlans(ctx context.Context, t *testing.T, distribution string, source *testComputePlansSource, saved string) *testComputePlansHolder {
 	t.Helper()
-	holder := &testComputePlansHolder{t: t, source: source, calls: make(chan struct{}, 1)}
-	holder.vc = newSidecarComputePlansViewController(ctx, source, defaultSidecarComputePlansSettings())
+	return openTestComputePlansOf(ctx, t, distribution, source, newTestKeptPurchases(t, saved), SidecarComputeGuestNo)
+}
+
+// Opens it on the device that keeps store. Two of one store are two windows of an app.
+func openTestComputePlansOf(ctx context.Context, t *testing.T, distribution string, source *testComputePlansSource, store *testKeptPurchases, guest string) *testComputePlansHolder {
+	t.Helper()
+	holder := &testComputePlansHolder{t: t, source: source, calls: make(chan struct{}, 1), store: store}
+	holder.vc = newSidecarComputePlansViewController(ctx, source, store.purchases(), defaultSidecarComputePlansSettings())
 	holder.app = &sidecarTestApp[SidecarComputePlansSnapshot]{
 		t: t, since: holder.vc.GetSnapshotSince,
 		versionOf: func(snapshot *SidecarComputePlansSnapshot) int64 { return snapshot.Version },
@@ -251,12 +264,36 @@ func reopenTestComputePlans(ctx context.Context, t *testing.T, distribution stri
 		holder.app.checkGiven()
 	})
 	holder.vc.SetBuild(distribution, false)
-	holder.vc.SetGuest(SidecarComputeGuestNo)
-	if saved != "" {
-		holder.vc.RestoreState(saved)
-	}
+	holder.vc.SetGuest(guest)
 	holder.vc.Start()
 	return holder
+}
+
+// What the device keeps once the actions so far have run, "" for nothing.
+func (self *testComputePlansHolder) saved() string {
+	self.t.Helper()
+	self.settle()
+	return self.store.saved()
+}
+
+// Whether a payment is among it, also one that the sheets went on from.
+func (self *testComputePlansHolder) keepsPayment() bool {
+	self.t.Helper()
+	return strings.Contains("\n"+self.saved(), "\n"+sidecarKeptComputePayment)
+}
+
+// The payment that waits for its end in saved, nil for none.
+func testKeptPaymentIn(t *testing.T, saved string) *sidecarComputeKeptPayment {
+	t.Helper()
+	for line := range strings.Lines(saved) {
+		_, text, _ := strings.Cut(line, "\t")
+		kept := sidecarComputeKept{}
+		connect.AssertEqual(t, json.Unmarshal([]byte(text), &kept), nil)
+		if kept.Payment != nil {
+			return kept.Payment
+		}
+	}
+	return nil
 }
 
 // Waits for a snapshot that is as wanted, and answers it.
@@ -851,7 +888,7 @@ func TestSidecarComputePaidAndRefusedStaysUntilPayAgain(t *testing.T) {
 			refused(first)
 			first.vc.Proceed("")
 			refused(first)
-			saved := first.vc.SavedState()
+			saved := first.saved()
 			first.vc.Close()
 
 			time.Sleep(40 * 24 * time.Hour)
@@ -868,7 +905,7 @@ func TestSidecarComputePaidAndRefusedStaysUntilPayAgain(t *testing.T) {
 			snapshot := second.ready(SidecarComputeActPlan)
 			connect.AssertEqual(t, []string{snapshot.Purchase.State, snapshot.Button.StorePrice}, []string{SidecarComputePurchaseNone, "mini 9,99 €"})
 			connect.AssertEqual(t, source.acts(), acts)
-			connect.AssertEqual(t, second.savedPayment(), (*sidecarComputeSavedPayment)(nil))
+			connect.AssertEqual(t, second.savedPayment(), (*sidecarComputeKeptPayment)(nil))
 
 			// support put it right meanwhile
 			source.set(func(source *testComputePlansSource) {
@@ -905,7 +942,7 @@ func TestSidecarComputeUnknownPaymentIsHeldTenMinutes(t *testing.T) {
 			time.Sleep(3 * time.Minute)
 		}
 
-		saved := holder.vc.SavedState()
+		saved := holder.saved()
 		restarted := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
 		restarted.onlyChecks(againMillis, false)
 		lostMillis := fmt.Sprintf(`"start_millis":%d`, lostTime.UnixMilli())
@@ -932,7 +969,7 @@ func TestSidecarComputeUnknownPaymentIsHeldTenMinutes(t *testing.T) {
 		time.Sleep(24 * time.Hour)
 		restarted.vc.Open(SidecarComputeSheetPlans, "enclave")
 		restarted.ready(SidecarComputeActPlan)
-		connect.AssertEqual(t, restarted.vc.SavedState(), "")
+		connect.AssertEqual(t, restarted.saved(), "")
 	})
 }
 
@@ -1027,9 +1064,7 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 		acts := source.acts()
 		startOf := func(saved string) int64 {
 			t.Helper()
-			kept := sidecarComputeSaved{}
-			connect.AssertEqual(t, json.Unmarshal([]byte(saved), &kept), nil)
-			return kept.Payment.StartMillis
+			return testKeptPaymentIn(t, saved).StartMillis
 		}
 		// the same, as a device has it whose clock was set back by an hour since
 		setBack := func(saved string) string {
@@ -1060,7 +1095,7 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 			killed := openTestComputePlans(ownerCtx, t, ClientDistributionPlay, source)
 			killed.openStoreSheet()
 			time.Sleep(15 * time.Minute)
-			saved := killed.vc.SavedState()
+			saved := killed.saved()
 			killed.vc.Close()
 			if test.first {
 				saved = setBack(saved)
@@ -1070,7 +1105,7 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 			foundTime := time.Now()
 			first := reopen(saved)
 			first.onlyChecks(testComputeAgainMillis(foundTime), false)
-			saved = first.vc.SavedState()
+			saved = first.saved()
 			connect.AssertEqual(t, startOf(saved), foundTime.UnixMilli())
 			first.vc.Close()
 			if test.second {
@@ -1083,7 +1118,7 @@ func TestSidecarComputeUnknownPaymentCountsFromTheFirstRestart(t *testing.T) {
 			}
 			second := reopen(saved)
 			second.onlyChecks(testComputeAgainMillis(foundTime), false)
-			connect.AssertEqual(t, startOf(second.vc.SavedState()), foundTime.UnixMilli())
+			connect.AssertEqual(t, startOf(second.saved()), foundTime.UnixMilli())
 			time.Sleep(time.Until(foundTime.Add(10*time.Minute - time.Second)))
 			second.vc.Proceed("")
 			synctest.Wait()
@@ -1147,7 +1182,7 @@ func TestSidecarComputePageOutlastsAClockAhead(t *testing.T) {
 				holder.purchase(SidecarComputePurchaseBrowser)
 				pageTime, acts := time.Now(), source.acts()
 				time.Sleep(20 * time.Minute)
-				saved := holder.vc.SavedState()
+				saved := holder.saved()
 				holder.vc.Close()
 				holder = reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
 				// it settles for a minute, so the page is looked at after 59
@@ -1190,7 +1225,7 @@ func TestSidecarComputeExpiredPageIsHeldTenMinutes(t *testing.T) {
 			holder.onlyChecks(againMillis, false)
 
 			time.Sleep(4 * time.Minute)
-			restarted := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, holder.vc.SavedState())
+			restarted := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, holder.saved())
 			restarted.vc.Open(sheet, "enclave")
 			holders := []*testComputePlansHolder{holder, restarted}
 			time.Sleep(time.Until(expireTime.Add(10*time.Minute - time.Second)))
@@ -1210,7 +1245,7 @@ func TestSidecarComputeExpiredPageIsHeldTenMinutes(t *testing.T) {
 				holder.vc.Proceed("")
 				purchase := holder.ready(act).Purchase
 				connect.AssertEqual(t, []any{purchase.State, purchase.MoneyMoved, purchase.CanPayAgain}, []any{SidecarComputePurchaseNotPaid, SidecarComputeMoneyNo, false})
-				connect.AssertEqual(t, holder.savedPayment(), (*sidecarComputeSavedPayment)(nil))
+				connect.AssertEqual(t, holder.savedPayment(), (*sidecarComputeKeptPayment)(nil))
 			}
 			connect.AssertEqual(t, source.acts(), acts)
 		}
@@ -1915,8 +1950,8 @@ func TestSidecarComputeLastSuggestionCountsWhenThePlansShow(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := newTestComputePlansSource(testComputeCatalog())
 		source.tiersErr = errors.New("no plans")
-		holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
-		holder.vc.SetSuggestion(SidecarComputeSuggestionCompute)
+		holder := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source,
+			fmt.Sprintf("suggestion\t{\"suggestion\":%q}\n", SidecarComputeSuggestionCompute))
 		holder.vc.AdvanceSuggestion(SidecarComputeSuggestionCompute, true)
 		snapshot := holder.ready(SidecarComputeActRetry)
 		connect.AssertEqual(t, snapshot.Suggestion, SidecarComputeSuggestionCompute)
@@ -1984,7 +2019,7 @@ func TestSidecarComputeButtonIsNeverOffWithoutAReason(t *testing.T) {
 			}
 		}
 	}
-	connect.AssertEqual(t, count, 6*5*4*11*3)
+	connect.AssertEqual(t, count, 7*5*4*11*3)
 }
 
 // A handoff that a newer one of its kind replaced is no one's to do: two store

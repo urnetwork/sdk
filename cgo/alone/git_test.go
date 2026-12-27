@@ -18,6 +18,9 @@ import (
 
 const gitHost = "git.journeys.dev"
 
+// The host's port that every way out carries, for a cloud computer, which has no connection of its own for port 22.
+const gitCarriedPort = "2222"
+
 // An SSH key that the person has on their computer.
 type ownKey struct {
 	Private     []byte `json:"private"`
@@ -30,6 +33,12 @@ type ownKey struct {
 func (self *World) gitRepository(t *testing.T, path string, text string) (address string) {
 	t.Helper()
 	return "git@" + self.ask(t, "/git/repository", url.Values{"path": {path}, "text": {text}}) + ":" + path
+}
+
+// As gitRepository, by the port that a cloud computer reaches.
+func (self *World) gitRepositoryCarried(t *testing.T, path string, text string) (address string) {
+	t.Helper()
+	return "ssh://git@" + self.ask(t, "/git/repository", url.Values{"path": {path}, "text": {text}}) + ":" + gitCarriedPort + "/" + path
 }
 
 func (self *World) ownKey(t *testing.T, passphrase string) *ownKey {
@@ -105,14 +114,18 @@ func (self *App) SetUpGit(name string, email string, key *ownKey) {
 	}
 }
 
-// The person puts a repository on the list, and answers each question on the way: this device's own connection, since the
-// host is on no other port than 22, and the host's key, once it is the one that the host's page shows.
+// The person puts a repository on the list, and answers each question on the way: this device's own connection, where the
+// address is of the host's port 22, and the host's key, once it is the one that the host's page shows.
 func (self *App) AddRepository(address string) {
 	self.t.Helper()
 	fingerprint := self.world.gitFingerprint(self.t)
 	if self.ur != nil {
-		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}, {prompt: fingerprint, answer: "y"}}, "git-host", "add", gitHost, "--own-connection")
-		if !strings.Contains(shown, "Added "+gitHost) {
+		answers, host := []typed{{prompt: "[y/N] ", answer: "y"}, {prompt: fingerprint, answer: "y"}}, []string{gitHost, "--own-connection"}
+		if strings.HasPrefix(address, "ssh://") {
+			answers, host = answers[1:], []string{gitHost + ":" + gitCarriedPort}
+		}
+		shown := self.UrAnswering(answers, append([]string{"git-host", "add"}, host...)...)
+		if !strings.Contains(shown, "Added "+host[0]) {
 			self.t.Fatalf("ur doesn't add the host: %s", shown)
 		}
 		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "git-host", "allow", address)

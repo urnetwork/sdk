@@ -81,6 +81,10 @@ type sidecarBridgeSettings struct {
 	EnclaveInterval time.Duration
 	// how often the price beside New enclave is asked for while the page is shown
 	OfferInterval time.Duration
+	// how often the enclave whose page is open is asked for its way to the internet:
+	// until it has the chosen one, and after that
+	InternetInterval     time.Duration
+	InternetRestInterval time.Duration
 }
 
 func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
@@ -95,6 +99,9 @@ func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
 		// a machine takes a minute or two to start
 		EnclaveInterval: 2 * time.Second,
 		OfferInterval:   time.Minute,
+		// it takes a choice up within half a minute
+		InternetInterval:     5 * time.Second,
+		InternetRestInterval: time.Minute,
 	}
 }
 
@@ -102,7 +109,7 @@ func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
 // "" for a device that shows nothing of it.
 const (
 	SidecarBridgePublishNameCan = "can"
-	// an enclave of this person's, whose ports can have none
+	// an enclave of this person's that isn't running: its ports have none until it does
 	SidecarBridgePublishNameEnclave = "enclave"
 )
 
@@ -545,6 +552,10 @@ type sidecarBridgeState struct {
 	makesEnclaves bool
 	making        sidecarBridgeMake
 	end           sidecarBridgeEnd
+	// the switches for provider keys, by the enclave's id. Never changed in place
+	keys map[string]sidecarBridgeKeys
+	// by the enclave's id, of those whose page was open. Never changed in place
+	internets map[string]sidecarBridgeInternet
 }
 
 // What the two lists read their pages from, which is set on the view's goroutine
@@ -728,6 +739,16 @@ type SidecarBridgeViewController struct {
 	makeSends sidecarViewSends
 	takeBacks sidecarViewSends
 	ends      sidecarViewSends
+	keysPart  sidecarBridgeKeysPart
+
+	// the enclave that is asked for its internet access, and the one of which a choice
+	// is looked at, "" for none
+	internetId    string
+	checkedId     string
+	internetAsks  sidecarViewAsks
+	internetPlans sidecarViewAsks
+	// by the enclave's id
+	internetSends map[string]*sidecarViewSends
 }
 
 // The endpoints of the network of the person signed in to api. Close it with the
@@ -750,7 +771,7 @@ func (self *SidecarBridgeViewController) publishesHere(publishes bool) {
 }
 
 func newSidecarBridgeViewController(ctx context.Context, source sidecarBridgeSource, member sidecarViewMember, settings *sidecarBridgeSettings) *SidecarBridgeViewController {
-	self := &SidecarBridgeViewController{source: source, settings: settings, pages: &sidecarBridgePages{}}
+	self := &SidecarBridgeViewController{source: source, settings: settings, pages: &sidecarBridgePages{}, internetSends: map[string]*sidecarViewSends{}}
 	self.sidecarView = newSidecarView(ctx, defaultSidecarViewSettings(), sidecarBridgeState{holdings: &sidecarBridgeHoldings{}}, sidecarViewHooks[sidecarBridgeState]{
 		member: member,
 		left: func(state *sidecarBridgeState) {
@@ -914,6 +935,8 @@ func (self *SidecarBridgeViewController) join(base *sidecarBridgeAnswer) {
 		}
 	})
 	self.planRule(false)
+	self.followKeys()
+	self.followInternet()
 	if last != answer {
 		self.devices.open()
 		if self.current().endpointsOpen {
@@ -1209,6 +1232,8 @@ func (self *SidecarBridgeViewController) show(scope sidecarBridgeScope) {
 		}
 	})
 	self.endpoints.openNewest()
+	self.followKeys()
+	self.followInternet()
 }
 
 // Shows a device's endpoints, by the key of its row or its sidecar id. Nothing for a
@@ -1253,6 +1278,8 @@ func (self *SidecarBridgeViewController) CloseEndpoints() {
 	self.do(func() {
 		self.endpoints.asks.drop()
 		self.change((*sidecarBridgeState).closeEndpoints)
+		self.followKeys()
+		self.followInternet()
 	})
 }
 

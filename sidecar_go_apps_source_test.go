@@ -32,6 +32,8 @@ type testGoAppsSource struct {
 	// the log of each device, "" for this one
 	logCounts map[string]int
 	logErr    error
+	// a device that is off left its log behind then
+	logAsOfMillis int64
 
 	readCount     int
 	reviewCount   int
@@ -238,6 +240,7 @@ func (self *testGoAppsSource) logPage(ctx context.Context, key string, deviceId 
 	page, err := source.readPage(ctx, request)
 	if page != nil {
 		self.logGivenCount += len(page.rows)
+		page.facts = self.logAsOfMillis
 	}
 	return page, err
 }
@@ -343,8 +346,8 @@ func (self *testGoAppsSource) places(ctx context.Context, key string) (*sidecarG
 	return self.heldPlaces, self.err
 }
 
-func (self *testGoAppsSource) runOn(ctx context.Context, key string, deviceId string, digest string) error {
-	return self.act(ctx, "run on "+deviceId+" "+digest)
+func (self *testGoAppsSource) runOn(ctx context.Context, key string, deviceId string, digest string, permissionKeys []string) error {
+	return self.act(ctx, strings.TrimSpace("run on "+deviceId+" "+digest+" "+strings.Join(permissionKeys, " ")))
 }
 
 // An app that shows the list of Go apps, with the rows it holds.

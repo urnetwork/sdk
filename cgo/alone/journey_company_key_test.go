@@ -18,7 +18,6 @@ func TestJourneySignsInWithTheTeamsKey(t *testing.T) {
 		t.Parallel()
 		domain := companyDomain(app)
 		app.signUpAt(domain)
-		app.GetIn()
 		app.makeTeam()
 		app.world.serveDomain(t, domain, app.addDomain(domain))
 		app.verifyDomain(domain)

@@ -30,8 +30,7 @@ func (self *App) Beside(name string) *App {
 	if at < 0 {
 		self.t.Fatalf("no app is called %q", name)
 	}
-	other := &App{t: self.t, Name: name, world: self.world, home: self.home, directory: self.t.TempDir(),
-		program: filepath.Join(os.Getenv(programsEnv), appKinds[at].program), Person: func(ask Ask) bool { return true }}
+	other := appKinds[at].on(self.t, self.world, self.home)
 	other.start()
 	self.t.Cleanup(other.end)
 	return other
@@ -39,7 +38,7 @@ func (self *App) Beside(name string) *App {
 
 // The next kind of app. Over all apps, each kind is once the one and once the other of a pair.
 func (self *App) next() string {
-	at := slices.IndexFunc(appKinds, func(kind appKind) bool { return kind.name == self.Name })
+	at := slices.IndexFunc(appKinds, func(kind appKind) bool { return kind.name == self.kind })
 	return appKinds[(at+1)%len(appKinds)].name
 }
 
@@ -96,7 +95,7 @@ func (self *World) pass(t *testing.T, days int) (passed int) {
 }
 
 func isWaiting(standing Snapshot) bool {
-	return standing.Text("state_id") == "waiting" || standing.Bool("waiting") || standing.Text("state") == "waiting"
+	return standing.Text("state_id") == "waiting" || standing.Text("state") == "waiting"
 }
 
 // A device that signed in to a network with another device in it: it waits to be let in, and shows its number.
@@ -126,7 +125,7 @@ func (self *App) AwaitWaiting() (number string) {
 func (self *App) openWaiting() *View {
 	self.t.Helper()
 	standing := self.awaitStanding("to wait", func(standing Snapshot) bool {
-		return isWaiting(standing) || standing.Text("reason") == "not_paired" && standing.Text("busy") == ""
+		return isWaiting(standing) || isNotPaired(standing)
 	})
 	if !isWaiting(standing) {
 		self.must(&request{Op: "act", On: "app", Name: "Pair"})
@@ -435,7 +434,8 @@ func (self *App) AwaitRemoved() {
 		return
 	}
 	self.awaitStanding("to be removed", func(standing Snapshot) bool {
-		return standing.Text("state_id") == "revoked" || standing.Text("reason") == "revoked" || standing.Text("state") == "revoked"
+		return standing.Text("state_id") == "revoked" || standing.Text("reason_id") == "revoked" ||
+			standing.Text("reason") == "revoked" || standing.Text("state") == "revoked"
 	})
 }
 
@@ -456,6 +456,20 @@ func (self *App) SetUpWithCode() (words []string) {
 	if self.ur != nil {
 		return self.setUpUr()
 	}
+	self.setUpWithoutCode()
+	return self.CreateCode()
+}
+
+// The same up to the words, which the person doesn't ask for: they have no code.
+func (self *App) setUpWithoutCode() {
+	self.t.Helper()
+	if self.ur != nil {
+		if network := self.ur.network; network != "" {
+			self.connectUr(network)
+		}
+		self.ur.awaitOnline(self.t, self.NetworkId)
+		return
+	}
 	self.awaitSetUpDue()
 	page := self.Open("SetUp")
 	intro := page.Await("the first page", func(page Snapshot) bool { return page.Text("state_id") == "intro" })
@@ -466,7 +480,6 @@ func (self *App) SetUpWithCode() (words []string) {
 	page.Await("that a code can be made", func(page Snapshot) bool { return page.Text("state_id") == "done" && page.Bool("can_create_code") })
 	page.Close()
 	self.AwaitOnline()
-	return self.CreateCode()
 }
 
 // Makes a recovery code on the page of the code, writes its 12 words down, and waits until the page says that it counts.

@@ -44,6 +44,12 @@ func sidecarTeamGroupsReadOf(read *sidecar.DirectoryRoles) *sidecarTeamGroupsRea
 			})
 		}
 	}
+	made.losing = map[string][]*sidecarTeamGroupPerson{}
+	for _, role := range read.Roles {
+		if role != nil && role.Group != "" {
+			made.losing[keys[role.Key]] = sidecarTeamGroupPeopleOf(read.Losing(role, role.Group), keys)
+		}
+	}
 	made.waiting, made.leaving = sidecarTeamGroupPeopleOf(read.Waiting, keys), sidecarTeamGroupPeopleOf(read.Leaving, keys)
 	return made
 }
@@ -54,7 +60,7 @@ func sidecarTeamGroupPeopleOf(people []*sidecar.DirectoryRolePerson, keys map[st
 		if person != nil {
 			made = append(made, &sidecarTeamGroupPerson{
 				memberId: sidecarTeamAccessIdOf(&person.MemberId), email: person.Email, group: person.Group, groupName: person.GroupName, roleKey: keys[person.RoleKey],
-				since: person.SinceMillis, reason: person.Reason,
+				since: person.SinceMillis, reason: person.Reason, keysUntil: person.KeysUntilMillis,
 			})
 		}
 	}
@@ -103,8 +109,11 @@ func sidecarTeamPlanGroups(ctx context.Context, actor sidecar.DirectoryRolesActo
 		keys[sidecarTeamCoreRoleKey(person.roleKey)] = person.roleKey
 	}
 	plan.people = sidecarTeamGroupPeopleOf(planned.People, keys)
-	if planned.Policy != nil && len(planned.Policy.Warnings) != 0 {
-		plan.warnings = sidecarTeamRulesPlanOf(planned.Policy, nil).warnings
+	plan.losses = sidecarTeamInboxLossesOf(planned.Inboxes)
+	plan.losing, plan.bySignIn = sidecarTeamGroupPeopleOf(planned.Losing, map[string]string{change.RoleKey: asked.roleKey}), planned.BySignIn
+	if planned.Policy != nil && (len(planned.Policy.Warnings) != 0 || planned.Policy.AddressMoves != nil) {
+		policy := sidecarTeamRulesPlanOf(planned.Policy, nil)
+		plan.warnings, plan.addresses = policy.warnings, policy.addresses
 		if plan.access, err = access(ctx); err != nil {
 			return nil, err
 		}
@@ -113,12 +122,12 @@ func sidecarTeamPlanGroups(ctx context.Context, actor sidecar.DirectoryRolesActo
 }
 
 // See sidecarTeamGroupsSource.
-func sidecarTeamSignGroups(ctx context.Context, actor sidecar.DirectoryRolesActor, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
+func sidecarTeamSignGroups(ctx context.Context, actor sidecar.DirectoryRolesActor, plan *sidecarTeamGroupsPlan, losesKeys bool) (*sidecarTeamGroupsSigned, error) {
 	planned, ok := plan.planned.(*sidecar.DirectoryRolesPlan)
 	if !ok {
 		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
 	}
-	signed, err := sidecar.SignDirectoryRoles(ctx, actor, planned)
+	signed, err := sidecar.SignDirectoryRoles(ctx, actor, planned, losesKeys)
 	return &sidecarTeamGroupsSigned{waits: signed.Waits, pending: signed.Pending}, err
 }
 

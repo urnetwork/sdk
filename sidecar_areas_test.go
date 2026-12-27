@@ -83,7 +83,7 @@ func TestSidecarAreasReadBurnerFromTheMailAttachment(t *testing.T) {
 }
 
 // An unenrolled local Sidecar answers every area in AN-25's order, each built one off with the lifecycle as its
-// reason, and storage not_built; the gates are never null.
+// reason; the gates are never null.
 func TestSidecarAreasFollowTheLocalCore(t *testing.T) {
 	world := newTestSidecarWorld(t)
 	settings := DefaultSidecarSettings()
@@ -105,10 +105,6 @@ func TestSidecarAreasFollowTheLocalCore(t *testing.T) {
 		switch {
 		case area.Area != want[i] || area.Gates == nil:
 			t.Fatalf("area %d: %+v in %s", i, area, encoded)
-		case area.Area == "storage":
-			if area.State != "not_built" || area.Reason != "no_accessor" {
-				t.Fatalf("storage: %+v", area)
-			}
 		case area.State != "off" || area.Reason != "unenrolled":
 			t.Fatalf("an unenrolled Sidecar's %s: %+v", area.Area, area)
 		}

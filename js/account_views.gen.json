@@ -1,4 +1,131 @@
 {
+  "applications": {
+    "params": [],
+    "actions": {
+      "closeApplication": {
+        "params": []
+      },
+      "closeEnd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "confirmEnd": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "loadEarlier": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "openApplication": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "openEnd": {
+        "params": []
+      },
+      "refresh": {
+        "params": []
+      },
+      "setAtStart": {
+        "params": [
+          {
+            "name": "at_start",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "count",
+      "all_members",
+      "size_id",
+      "query",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.name",
+      "rows.verified",
+      "rows.address",
+      "rows.address_type_id",
+      "rows.site_url",
+      "rows.scope_ids",
+      "rows.allowed_at_millis",
+      "rows.renewed_at_millis",
+      "rows.own",
+      "rows.email",
+      "application_key",
+      "application",
+      "application.key",
+      "application.version",
+      "application.name",
+      "application.verified",
+      "application.address",
+      "application.address_type_id",
+      "application.site_url",
+      "application.scope_ids",
+      "application.allowed_at_millis",
+      "application.renewed_at_millis",
+      "application.own",
+      "application.email",
+      "end",
+      "end.id",
+      "end.key",
+      "end.name",
+      "end.verified",
+      "end.address",
+      "end.own",
+      "end.email",
+      "end.state_id",
+      "end.remaining",
+      "end.remaining.address",
+      "end.remaining.until_millis",
+      "end.mcp_enclave_remains"
+    ]
+  },
   "compute": {
     "params": [],
     "actions": {
@@ -630,7 +757,9 @@
       "may_buy",
       "sales_open",
       "paid_market",
+      "paid_device_name",
       "paid_end_millis",
+      "paid_ending",
       "pro_renewals",
       "pro_renewals.market",
       "pro_renewals.renew_millis",
@@ -2243,6 +2372,16 @@
       "removal.device_count",
       "removal.agent_count",
       "removal.project_count",
+      "removal.inbox_keys",
+      "removal.inbox_keys.kind_id",
+      "removal.inbox_keys.repo_id",
+      "removal.inbox_keys.name",
+      "removal.inbox_keys.keys_id",
+      "removal.inbox_keys.holds",
+      "removal.inbox_keys.notice",
+      "removal.asks_lose_keys",
+      "removal.loses_keys",
+      "removal.can_confirm",
       "removal.signature_id",
       "removal.ended_device_count",
       "removal.ended_key_count",
@@ -2272,6 +2411,16 @@
       "role_change.needed_after",
       "role_change.replaces_waiting",
       "role_change.ends_invites",
+      "role_change.inbox_keys",
+      "role_change.inbox_keys.kind_id",
+      "role_change.inbox_keys.repo_id",
+      "role_change.inbox_keys.name",
+      "role_change.inbox_keys.keys_id",
+      "role_change.inbox_keys.holds",
+      "role_change.inbox_keys.notice",
+      "role_change.asks_lose_keys",
+      "role_change.loses_keys",
+      "role_change.can_confirm",
       "role_change.signature_id",
       "role_change.ends_millis",
       "role_change.address_id",

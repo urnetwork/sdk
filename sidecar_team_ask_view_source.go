@@ -38,7 +38,7 @@ func (self *sidecarTeamCoreSource) askDevice(ctx context.Context) (*sidecarTeamA
 			return nil, sidecarTeamAskError(err, SidecarTeamErrorFailed)
 		}
 	}
-	return &sidecarTeamAskDevice{letIn: state.LetIn, waits: state.Waits, safetyNumber: state.SafetyNumber}, nil
+	return &sidecarTeamAskDevice{letIn: state.LetIn, waits: state.Waits, safetyNumber: state.SafetyNumber, keyRefused: state.KeyRefused}, nil
 }
 
 // Asks by the invite that the person accepted in this app, where it still waits for this device: the app may have

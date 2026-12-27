@@ -2,23 +2,27 @@
 
 package alone
 
-// journey_own_plan_test.go -- a person who pays a company for a plan already lets their agents use it, from any one app
-// (DESIGN-COMPUTE.md 30). It is red in every app until a release signs in to a plan at all: the owner's check of the companies'
-// terms comes first (sidecar's PlanSettings.SignInOn, QD-1772), and no journey turns that on. What a person sees until then is
-// TestJourneySeesThatNoPlanConnects'. ur.io can't connect ChatGPT by design: a page has no address that its sign-in returns to
-// (30.12), so the browser stays red after that.
+// journey_own_plan_test.go -- a person who pays OpenAI for ChatGPT already lets their agents use that plan, from any one app and
+// on any plan of ours (DESIGN-COMPUTE.md 30; DESIGN-UI.md A6, T23, T61). They sign in on each device by itself, and the login
+// stays there. ur.io can't connect ChatGPT by design (30.12): its row says to connect in an app, and that is its whole journey.
 
 import (
 	"testing"
-	"time"
 )
 
+// The person pays nothing for it here, reads what OpenAI gets to see before it is connected, and is told when the plan is at its
+// limit, though OpenAI doesn't say until when. Nothing is asked meanwhile, and the task goes on once they have it tried again.
 func TestJourneyUsesItsOwnPlan(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
-		app.Pay(Pro)
-		app.SetUp()
+		app.SetUpWithCode()
 		app.AwaitOnline()
+		if app.Name == "browser" {
+			app.requirePlanElsewhere()
+			return
+		}
 		app.AcceptTiers()
 
 		app.requireNoPlan()
@@ -27,25 +31,24 @@ func TestJourneyUsesItsOwnPlan(t *testing.T) {
 		app.ConnectPlan(true)
 
 		bot := app.NewBot(app.modelNameOf(ownPlanModel))
-		app.world.limitPlan(t, bot.talk, 0)
+		app.world.limitPlan(t, bot.talk, false)
 		bot.Script(turn{After: "say", Text: "Your plan opens this."})
 		bot.Say("Who pays for you?")
 		bot.AwaitReply("Your plan opens this.")
 		bot.AwaitIdle()
 
-		// nothing is asked of the company while its limit stands, and the task goes on by itself afterwards
-		reset := app.world.limitPlan(t, bot.talk, 150)
+		// nothing is asked of the company while its limit stands, and the task goes on afterwards
+		app.world.limitPlan(t, bot.talk, true)
 		bot.Script(turn{After: "say", Text: "I am back."})
 		bot.Say("And now?")
-		bot.WaitForPlan(reset)
-		if asks := bot.Heard().Asks; len(asks) != 1 && time.Now().UnixMilli() < reset {
-			t.Errorf("%s asks a plan that is at its limit: %+v", app.Name, asks)
+		bot.WaitForPlan()
+		if asks := bot.Heard().Asks; len(asks) != 1 {
+			t.Errorf("%s goes on with a plan that is at its limit: %+v", app.Name, asks)
 		}
+		app.world.limitPlan(t, bot.talk, false)
+		app.TryPlanAgain()
 		bot.AwaitReply("I am back.")
 		bot.AwaitIdle()
-		if time.Now().UnixMilli() < reset {
-			t.Errorf("%s went on before the plan did", app.Name)
-		}
 		asks := bot.AwaitScriptEnd().Asks
 		if len(asks) != 2 {
 			t.Errorf("%s asked the plan %d times: %+v", app.Name, len(asks), asks)
@@ -68,5 +71,40 @@ func TestJourneyUsesItsOwnPlan(t *testing.T) {
 		if app.world.planTakes(t, bot.talk) {
 			t.Errorf("%s says that the login ended, and the company still takes it", app.Name)
 		}
+	})
+}
+
+// The login is the device's own: the person's second device has none until they sign in there too, what they allow on the one
+// counts for that one, and ending it there leaves the other's. Runs that nobody started may use it only once they said so, and
+// that is still so after a restart.
+func TestJourneyKeepsAPlanOnItsDevice(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.SignUp()
+		app.SetUpWithCode()
+		app.AwaitOnline()
+		if app.Name == "browser" {
+			app.requirePlanElsewhere()
+			return
+		}
+		app.ConnectPlan(true)
+		app.requirePlan(false)
+		app.SetPlanInBackground(true)
+		app.Restart()
+		app.AwaitOnline()
+		app.requirePlan(true)
+
+		second := app.Beside(app.colleague())
+		second.SignIn(app)
+		second.SetUp()
+		second.requireNoPlan()
+		second.ConnectPlan(true)
+		second.requirePlan(false)
+		app.SetPlanInBackground(false)
+		app.requirePlan(false)
+		app.DisconnectPlan(true)
+		app.requireNoPlan()
+		second.requirePlan(false)
 	})
 }

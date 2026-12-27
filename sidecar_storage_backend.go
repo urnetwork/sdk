@@ -34,7 +34,6 @@ const (
 	sidecarControlMethodStorageStatus        = "storage.status"
 	sidecarControlMethodStorageCache         = "storage.cache"
 	sidecarControlMethodStorageCap           = "storage.cap"
-	sidecarControlMethodStorageFormat2       = "storage.format2"
 	sidecarControlMethodStorageDesignate     = "storage.designate"
 	sidecarControlMethodStorageExport        = "storage.export"
 	sidecarControlMethodStorageImport        = "storage.import"
@@ -44,6 +43,8 @@ const (
 	sidecarControlMethodStoragePause         = "storage.pause"
 	sidecarControlMethodStorageResume        = "storage.resume"
 	sidecarControlMethodStorageLookForTeam   = "storage.look_for_team"
+	sidecarControlMethodStorageLookHome      = "storage.look_home"
+	sidecarControlMethodStorageCancelMove    = "storage.cancel_move"
 	sidecarControlMethodStorageGoOnWithout   = "storage.go_on_without"
 	sidecarControlMethodStorageAnswerGone    = "storage.answer_removed_device"
 	sidecarControlMethodStoragePauseSession  = "storage.pause_session"
@@ -96,26 +97,6 @@ type sidecarControlStorageCapParams struct {
 	Cap       string `json:"cap"`
 	ByteCount int64  `json:"byte_count,omitempty"`
 }
-
-// Whether a held store takes storage format 2, and which of its deletions run.
-type sidecarStorageFormat2 struct {
-	on    bool
-	purge bool
-	drop  bool
-}
-
-// storage.format2's params, and what its format2 says.
-type sidecarControlStorageFormat2Params struct {
-	Network string `json:"network,omitempty"`
-	Format2 string `json:"format2"`
-	Purge   bool   `json:"purge,omitempty"`
-	Drop    bool   `json:"drop,omitempty"`
-}
-
-const (
-	sidecarControlStorageFormat2On  = "on"
-	sidecarControlStorageFormat2Off = "off"
-)
 
 // storage.designate's params.
 type sidecarControlStorageDesignateParams struct {
@@ -176,7 +157,7 @@ type sidecarControlStorageExportReply struct {
 	Refusal *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
 }
 
-// storage.import's reply: the check, and the refusal of what is not built, or a refusal of the check.
+// storage.import's reply: the check, or its refusal.
 type sidecarControlStorageImportReply struct {
 	Import   *struct{}                     `json:"import,omitempty"`
 	Restored string                        `json:"restored,omitempty"`
@@ -206,17 +187,6 @@ func (self *sidecarStorageLocalBackend) status(ctx context.Context) (*SidecarSto
 func (self *sidecarStorageLocalBackend) setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	err := self.work(func() error {
 		return self.local.SetStorageCap(choice, byteCount, sidecar.SidecarActConfirmed)
-	})
-	if err != nil {
-		return nil, sidecarStorageLocalErr(err)
-	}
-	return self.status(ctx)
-}
-
-// See sidecarStorageBackend.
-func (self *sidecarStorageLocalBackend) setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error) {
-	err := self.work(func() error {
-		return self.local.SetStorageFormat2(ctx, sidecar.StorageFormat2{On: format2.on, Purge: format2.purge, Drop: format2.drop}, sidecar.SidecarActConfirmed)
 	})
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
@@ -306,9 +276,9 @@ func sidecarStorageLocalFolderOf(dir string, folders SidecarStorageFolders) (sid
 func sidecarStorageExportRefusal(mode string, holder bool) *sidecarStorageRefusal {
 	switch {
 	case mode == sidecarStorageModeHosted:
-		return &sidecarStorageRefusal{code: sidecarStorageRefused, message: "a hosted network's store is URnetwork's: exporting it is not built"}
+		return &sidecarStorageRefusal{code: sidecarStorageRefused, message: "your network's storage is on our servers, so there is no store to export: take everything out instead"}
 	case !holder && mode == sidecarStorageModeIsland:
-		return &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "only the device that holds an island's store exports it"}
+		return &sidecarStorageRefusal{code: sidecarStorageNotDriver, message: "another device holds this storage: export it there"}
 	}
 	return nil
 }
@@ -349,8 +319,7 @@ func (self *sidecarStorageLocalBackend) export(ctx context.Context, dir string, 
 	return ended, nil
 }
 
-// See sidecarStorageBackend: the whole check, then the restore or the refusal of what is not built, as the daemon
-// answers.
+// See sidecarStorageBackend: the whole check, then the restore, or the check of the page "Bring files back", as the daemon does.
 func (self *sidecarStorageLocalBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	folder, err := sidecarStorageLocalFolderOf(dir, folders)
 	if err != nil {
@@ -364,7 +333,8 @@ func (self *sidecarStorageLocalBackend) importExport(ctx context.Context, dir st
 		}
 		defer offer.Reader.Close()
 		if !offer.AnotherLog {
-			return &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedImportNotBuilt}
+			// what of it is missing here is chosen on the page "Bring files back", whose check reads the folder itself
+			return sidecarStorageLocalErr(self.local.ActOnStorageBringBack(ctx, &sidecar.StorageBringBackAct{Act: sidecar.StorageBringBackActCheck, Folder: folder}, sidecar.SidecarActConfirmed))
 		}
 		if err := self.local.StorageRestoreExport(ctx, offer, sidecar.SidecarActConfirmed); err != nil {
 			return sidecarStorageLocalErr(err)
@@ -441,15 +411,6 @@ func (self *sidecarStorageRemoteBackend) status(ctx context.Context) (*SidecarSt
 func (self *sidecarStorageRemoteBackend) setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	params := &sidecarControlStorageCapParams{Network: self.network(), Cap: choice, ByteCount: byteCount}
 	return self.callStatus(ctx, sidecarControlMethodStorageCap, params, true)
-}
-
-// See sidecarStorageBackend.
-func (self *sidecarStorageRemoteBackend) setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error) {
-	params := &sidecarControlStorageFormat2Params{Network: self.network(), Format2: sidecarControlStorageFormat2Off, Purge: format2.purge, Drop: format2.drop}
-	if format2.on {
-		params.Format2 = sidecarControlStorageFormat2On
-	}
-	return self.callStatus(ctx, sidecarControlMethodStorageFormat2, params, true)
 }
 
 // See sidecarStorageBackend.
@@ -534,8 +495,7 @@ func (self *sidecarStorageRemoteBackend) export(ctx context.Context, dir string,
 	}
 }
 
-// See sidecarStorageBackend: a whole check answers what the store it brought back waits for, or the refusal of what is
-// not built; a check's own refusal its code.
+// See sidecarStorageBackend: a whole check answers what the store it brought back waits for; a check's own refusal its code.
 func (self *sidecarStorageRemoteBackend) importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error) {
 	if folders != nil {
 		return "", &sidecarStorageRefusal{code: sidecarStorageFolder, message: sidecarStorageFoldersRemote}

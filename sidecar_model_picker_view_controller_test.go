@@ -292,7 +292,7 @@ func TestSidecarModelPickerShowsWhatCannotBePicked(t *testing.T) {
 		vc.SetShowAll(true)
 		sidecarViewSettle()
 		snapshot := vc.GetSnapshot()
-		connect.AssertEqual(t, snapshot.CanConnectGoogle, true)
+		connect.AssertEqual(t, snapshot.CanConnectPlan, true)
 		refused := testModelRowOf(t, snapshot, "other")
 		connect.AssertEqual(t, refused.CanPick, false)
 		connect.AssertEqual(t, []string{refused.Reason, refused.Tag.State, refused.Tag.Text}, []string{"Not allowed", SidecarModelTagDisabled, "Not allowed"})

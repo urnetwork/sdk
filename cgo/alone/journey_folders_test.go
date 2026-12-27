@@ -13,7 +13,9 @@ import (
 
 // The one whose repository it is makes the rule here, and a colleague's app and agent keep to it.
 func TestJourneyHoldsAColleagueToAFolder(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -24,7 +26,9 @@ func TestJourneyHoldsAColleagueToAFolder(t *testing.T) {
 // The one who is held to a folder is here: they see where they may change files, and what they and their agent do elsewhere
 // is refused with the reason.
 func TestJourneyIsHeldToAFolder(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")

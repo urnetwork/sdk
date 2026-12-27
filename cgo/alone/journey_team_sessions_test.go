@@ -10,7 +10,9 @@ import "testing"
 // A colleague's session is asked for with a limit and an end, given, and used. What it answers is its person's to read first:
 // the one who asked gets exactly what was sent, and of an answer that is kept they learn only that.
 func TestJourneyAsksATeammatesSession(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")
@@ -21,7 +23,9 @@ func TestJourneyAsksATeammatesSession(t *testing.T) {
 // The one whose session it is is here: they show it, give it to a colleague, and read each answer before it goes out. A browser
 // lets nobody in, so its page offers no sharing.
 func TestJourneyGivesATeammateASession(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -73,7 +77,9 @@ func requireSessionShared(t *testing.T, giver *App, guest *App) {
 
 // A no gives nothing. Who may only look gives no task. Who may give tasks gets no command run by them, however they ask.
 func TestJourneyIsRefusedATeammatesSession(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")
@@ -107,6 +113,7 @@ func TestJourneyIsRefusedATeammatesSession(t *testing.T) {
 // The access ends in each way: its giver ends it in the middle of the work, the one who has it gives it up, the day is over, or
 // its limit has no room for another question. In a browser the person is the one who was given it.
 func TestJourneyEndsTheUseOfASession(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		giver, guest := app, app.Beside(app.colleague())
 		if app.Name == "browser" {

@@ -50,10 +50,16 @@ func (self *App) wakes() []*wake {
 // person taps that: what it leads to. In another app the person opens the app.
 func (self *App) AwaitNoticeWhileClosed(kind string) (target string) {
 	self.t.Helper()
+	return self.awaitNotice(kind).Text("target_id")
+}
+
+// As AwaitNoticeWhileClosed, and answers the notice whole; an empty one for an app that none wakes.
+func (self *App) awaitNotice(kind string) Snapshot {
+	self.t.Helper()
 	if self.wakePlatform() == "" {
 		self.start()
 		self.AwaitOnline()
-		return ""
+		return Snapshot{}
 	}
 	seen, last := self.wakesSeen, "none"
 	for end := time.Now().Add(mailTimeout); ; time.Sleep(time.Second) {
@@ -80,7 +86,7 @@ func (self *App) AwaitNoticeWhileClosed(kind string) (target string) {
 				self.wakesSeen = seen
 				self.must(&request{Op: "leave", Yes: true})
 				self.AwaitOnline()
-				return notice.Text("target_id")
+				return notice
 			}
 		}
 		if !time.Now().Before(end) {

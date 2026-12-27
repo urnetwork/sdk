@@ -34,6 +34,9 @@ const (
 	SidecarComputeErrorOwnStorage  = "own_storage"
 	SidecarComputeErrorOtherStore  = "other_store"
 	SidecarComputeErrorCurrentPlan = "current_plan"
+	// a plan was just paid for on another page, another device's or another member's,
+	// so this one was not sold. It shows once its payment is recorded
+	SidecarComputeErrorPlanPaid = "plan_paid"
 	// the network may hold no more credits, or buy no more today
 	SidecarComputeErrorBalanceCap = "balance_cap"
 	SidecarComputeErrorDailyLimit = "daily_limit"
@@ -42,6 +45,10 @@ const (
 	SidecarComputeErrorGuest = "guest_sign_in_required"
 	// whether the network is a guest's could not be read
 	SidecarComputeErrorGuestUnknown = "guest_unknown"
+
+	// this device couldn't write the payment down, so nothing opened and nothing was
+	// charged: its storage is full, or can't be written
+	SidecarComputeErrorNotKept = "not_kept"
 
 	// no browser opened. The page's address is there to copy
 	SidecarComputeErrorNoBrowser = "no_browser"
@@ -75,6 +82,8 @@ const (
 	SidecarComputeErrorInvoiceUnpaid = "invoice_unpaid"
 	// the service takes this from a recent sign-in alone: signing in again helps
 	SidecarComputeErrorSignInAgain = "sign_in_again"
+	// another member's card pays for the plan, who alone changes it
+	SidecarComputeErrorPlanPayer = "plan_payer"
 	// no card paid for anything yet, so the card company has no page for it
 	SidecarComputeErrorNoCustomer = "no_customer"
 
@@ -100,13 +109,17 @@ func sidecarComputeErrorIdOf(code string) string {
 	case "manage_in_store", "store_tier":
 		// a daemon or a service of before the rule that a payment is taken here
 		return SidecarComputeErrorOtherStore
+	case "plan_in_store":
+		return SidecarComputeErrorOtherStore
+	case "plan_moved":
+		return SidecarComputeErrorOfferChanged
 	case "monthly_on":
 		return SidecarComputeErrorCurrentPlan
 	case "may_not_buy", "role_required", "credential_refused":
 		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorPlansClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
+	case SidecarComputeErrorSalesClosed, SidecarComputeErrorPlansClosed, SidecarComputeErrorPlanPaid, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
 		SidecarComputeErrorBusy, SidecarComputeErrorGuest, SidecarComputeErrorInvoiceUnpaid,
-		SidecarComputeErrorSignInAgain:
+		SidecarComputeErrorSignInAgain, SidecarComputeErrorPlanPayer:
 		return code
 	}
 	return SidecarComputeErrorFailed

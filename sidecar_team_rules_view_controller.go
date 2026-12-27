@@ -226,6 +226,11 @@ type SidecarTeamAccessChange struct {
 	// people's words
 	Follows     bool   `json:"follows"`
 	FollowGroup string `json:"follow_group"`
+	// of a removal or a change of a role: the shared inboxes, the Team's record and the
+	// projects that may be lost for everyone with it, as this device sees them. Named
+	// before the person signs. It asks for no yes of its own, since whoever proposed the
+	// change gave that
+	InboxKeys *SidecarInboxKeysLossList `json:"inbox_keys"`
 
 	// who signed, how many signatures count, and how many it takes
 	Signers     *SidecarTeamAccessSubjectList `json:"signers"`
@@ -456,14 +461,19 @@ type SidecarTeamRulesViewController struct {
 	changes      *sidecarTeamRulesChanger[sidecarTeamRulesState]
 	nextEditorId int64
 	signSends    sidecarViewSends
-	nextSignId   int64
+	// the groups that a change to sign is about, read as it is opened
+	groups     sidecarTeamGroupsSource
+	signAsks   sidecarViewAsks
+	nextSignId int64
 }
 
 // The access rules of the Team of the person signed in to api. Close it with the
 // screen.
 func (self *Sidecar) OpenTeamRulesViewController(api *Api) *SidecarTeamRulesViewController {
 	source := newSidecarTeamViewSource(self, api)
-	return newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts)
+	view := newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts)
+	view.groups = source
+	return view
 }
 
 func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAccessSource, writer sidecarTeamRulesWriter, member sidecarViewMember,
@@ -680,7 +690,7 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 		})
 	}
 	change.RightsBefore, change.RightsAfter = sidecarTeamAccessTexts(proposal.rightsBefore), sidecarTeamAccessTexts(proposal.rightsAfter)
-	change.People = self.rightsPeople(proposal.rightsMoved)
+	change.People, change.InboxKeys = self.rightsPeople(proposal.rightsMoved), proposal.losses.list()
 	if role := self.roles[sidecarTeamOwnRoleKey(proposal.ownRoleId)]; role != nil {
 		change.RoleName = sidecarViewLine(role.name)
 	}

@@ -571,11 +571,11 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 			self.addEntryWithLock(SidecarThreadReview, event.Entry).Review = event.review
 		}
 	case sidecarThreadEventSpawned, sidecarThreadEventExited:
-		what := SidecarThreadLineSpawned
+		line := &SidecarThreadLineView{What: SidecarThreadLineSpawned, Text: sidecarThreadWords(event.Name), Detail: event.place()}
 		if event.Type == sidecarThreadEventExited {
-			what = SidecarThreadLineExited
+			line.What, line.Detail = SidecarThreadLineExited, ""
 		}
-		self.addLineWithLock(&SidecarThreadLineView{What: what, Text: sidecarThreadWords(event.Name)})
+		self.addLineWithLock(line)
 	case sidecarThreadEventUiRequest:
 		if event.Id != "" && self.waitingWithLock(func(row *SidecarThreadRow) bool {
 			return row.Request != nil && row.Request.RequestId == event.Id
@@ -1020,7 +1020,7 @@ func (self *sidecarThreadLive) toolWithLock(event *sidecarThreadEvent) {
 		if 0 < len(event.Result) && sidecarThreadDecode(event.Result, &result) {
 			text := sidecarThreadTextOf(result.Content)
 			sidecarThreadSetOutput(row, row.Tool, text)
-			sidecarThreadSetDetails(row.Tool, result.Details)
+			sidecarThreadSetDetails(row.Tool, self.runId, result.Details)
 			self.mails.setMail(row, event.ToolName, event.CommandTool, result.Details)
 		}
 		self.calls[callId].applyTo(row, row.Tool)

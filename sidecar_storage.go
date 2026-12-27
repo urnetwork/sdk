@@ -117,9 +117,8 @@ const (
 
 // The sdk's own refusals' words. None names an id or a path (I-13).
 const (
-	sidecarStorageRefusedBackupHost     = "only a phone's island goes into its OS backup"
-	sidecarStorageRefusedExportRunning  = "an export of this network is running into another folder"
-	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but bringing it back over the store this device uses is not built yet"
+	sidecarStorageRefusedBackupHost    = "only a phone's island goes into its OS backup"
+	sidecarStorageRefusedExportRunning = "an export of this network is running into another folder"
 )
 
 var (
@@ -189,7 +188,6 @@ type sidecarStorageBackend interface {
 	status(ctx context.Context) (*SidecarStorageStatus, error)
 	setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
 	setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
-	setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error)
 	// Keeps repoId offline on this device or stops, where keep is set, and answers whether it is kept.
 	keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error)
 	setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error)
@@ -205,9 +203,11 @@ type sidecarStorageBackend interface {
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	resume(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
-	// What would move to a plan's hosted storage or why it can't, at sidecarMigrationPartOffer; nil where nothing of the
-	// network's storage is outside it.
-	lookForTeam(ctx context.Context) (*SidecarMigration, error)
+	// What would move in a direction, a SidecarStorageMoveDirection* value, or why it can't, at sidecarMigrationPartOffer;
+	// nil where nothing of the network's storage is to move that way.
+	look(ctx context.Context, directionId string) (*SidecarMigration, error)
+	// Takes back a move that changed nothing, with what was copied.
+	cancelMove(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
 	goOnWithout(ctx context.Context, migrationId *Id, leave []*Id) (*SidecarMigration, error)
 	answerRemovedDevice(ctx context.Context, migrationId *Id, remove bool) (*SidecarMigration, error)
@@ -817,28 +817,6 @@ func (self *SidecarStorage) SetCap(byteCount int64, callback SidecarResultCallba
 	})
 }
 
-// Whether the store this device holds takes storage format 2 (versioning off for a path, the search index, saved
-// logins, removing history), off until the person who holds it turns it on: their act alone, after the app asked them
-// (storage.format2, confirmed), never an agent's. On alone deletes nothing. purge and drop delete for good, the first
-// what a file with versioning off held before, the second a removed history once its wait ends, so the app's question
-// names each. The call says the whole choice: one that leaves a deletion out turns it off. Off refuses new format-2
-// writes and keeps what is written readable. STORAGE_REFUSED on a hosted network, STORAGE_NOT_DRIVER on a device that
-// does not hold the store.
-func (self *SidecarStorage) SetFormat2(on bool, purge bool, drop bool, callback SidecarResultCallback) {
-	if !on && (purge || drop) {
-		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store deletes replaced or removed content only with storage format 2 on"})
-		return
-	}
-	self.run1(self.faultOf(callback), func(ctx context.Context) error {
-		status, err := self.backend.setFormat2(ctx, sidecarStorageFormat2{on: on, purge: purge, drop: drop})
-		if err == nil {
-			self.applyStatus(status)
-		}
-		self.answer(callback, "", err)
-		return nil
-	})
-}
-
 // This device's cache of a store another device holds: 0 none, -1 the host class's default; a lower cap evicts clean,
 // unpinned content at once (storage.cache).
 func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultCallback) {
@@ -972,8 +950,8 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 // write, STORAGE_EXPORT_INVALID where it fails. On a device that keeps a store of its own or uses the network's, the
 // store of devices that are gone is restored beside it, and Value then says what it waits for, as the status' Restored
 // does: "words", the 12 words RecoverWithCode takes. They bring it into use in the first case, and in the second they
-// open it and its repos wait in Migrations for the person to move them. A copy of the store this device uses answers STORAGE_REFUSED: the core brings none back over a
-// store in use. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
+// open it and its repos wait in Migrations for the person to move them. A copy of the store this device uses is Ok with no Value:
+// it is checked, and the page "Bring files back" (OpenStorageBringBackViewController) shows what of it is missing here. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
 func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	self.stateLock.Lock()
 	folders := self.folders

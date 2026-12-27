@@ -143,13 +143,21 @@ type testTeamPlanView struct {
 	*SidecarTeamPlanViewController
 	t      *testing.T
 	member *testTeamMember
+	// what its device keeps
+	store *testKeptPurchases
 }
 
 // The page of an app that came by distribution, for a person who can sign in again.
 func openTestTeamPlanView(t *testing.T, ownerCtx context.Context, source *testTeamPlanSource, distribution string) *testTeamPlanView {
 	t.Helper()
-	self := &testTeamPlanView{t: t, member: &testTeamMember{}}
-	self.SidecarTeamPlanViewController = newSidecarTeamPlanViewController(ownerCtx, source, self.member, defaultSidecarTeamPlanSettings())
+	return reopenTestTeamPlanView(t, ownerCtx, source, distribution, newTestKeptPurchases(t, ""))
+}
+
+// The same on the device that keeps store: after a restart, or as another window.
+func reopenTestTeamPlanView(t *testing.T, ownerCtx context.Context, source *testTeamPlanSource, distribution string, store *testKeptPurchases) *testTeamPlanView {
+	t.Helper()
+	self := &testTeamPlanView{t: t, member: &testTeamMember{}, store: store}
+	self.SidecarTeamPlanViewController = newSidecarTeamPlanViewController(ownerCtx, source, self.member, store.purchases(), defaultSidecarTeamPlanSettings())
 	self.AddListener(testTeamPlanListener(func() {
 		self.GetSnapshot()
 	}))

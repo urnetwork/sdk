@@ -23,6 +23,7 @@ type testTeamGroupsSource struct {
 	planOf     func(asked *sidecarTeamGroupsAsked) (*sidecarTeamGroupsPlan, error)
 	asked      []*sidecarTeamGroupsAsked
 	signed     []*sidecarTeamGroupsPlan
+	losesKeys  []bool
 	did        sidecarTeamGroupsSigned
 	signErr    error
 }
@@ -64,13 +65,13 @@ func (self *testTeamGroupsSource) planGroups(ctx context.Context, asked *sidecar
 	return &sidecarTeamGroupsPlan{people: asked.people, neededCount: 1, planned: asked}, nil
 }
 
-func (self *testTeamGroupsSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
+func (self *testTeamGroupsSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan, losesKeys bool) (*sidecarTeamGroupsSigned, error) {
 	if err := self.held(ctx); err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.signed = append(self.signed, plan)
+	self.signed, self.losesKeys = append(self.signed, plan), append(self.losesKeys, losesKeys)
 	return &self.did, self.signErr
 }
 
@@ -353,4 +354,59 @@ func TestSidecarTeamSignInCountsWhoWaits(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Following a group names who left it earlier and loses the role at once, apart from those who keep it, and says where only sign-ins tell the group.
+func TestSidecarTeamGroupRolesFollowNamesWhoLoses(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamGroupsSource()
+		source.planOf = func(asked *sidecarTeamGroupsAsked) (*sidecarTeamGroupsPlan, error) {
+			return &sidecarTeamGroupsPlan{neededCount: 2, besideCount: 1, bySignIn: true, losing: source.groups.leaving, planned: asked}, nil
+		}
+		view := openTestTeamGroupRolesView(t, ownerCtx, source)
+		view.OpenGroup(testTeamGroupKey)
+		view.ChooseRole(SidecarTeamRoleItAdmin)
+		change := view.settled().Change
+		if change == nil || testTeamGroupPersonNames(change.Losing) != "dee eli" || change.BesideCount != 1 || !change.BySignIn || !change.CanSend || change.AsksLoseKeys {
+			t.Fatalf("the sheet is %+v", change)
+		}
+	})
+}
+
+// What would be lost for good with a role needs a yes of its own, which the signature carries, and what is lost without one is only said.
+func TestSidecarTeamGroupRolesAsksForLostKeys(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamGroupsSource()
+		holds := true
+		source.planOf = func(asked *sidecarTeamGroupsAsked) (*sidecarTeamGroupsPlan, error) {
+			return &sidecarTeamGroupsPlan{people: asked.people, neededCount: 1, planned: asked, losses: sidecarInboxKeysLosses{{Holds: holds}}}, nil
+		}
+		view := openTestTeamGroupRolesView(t, ownerCtx, source)
+		view.OpenTake(view.settled().Leaving.Get(0).Key)
+		change := view.settled().Change
+		if change == nil || change.CanSend || !change.AsksLoseKeys || change.LosesKeys || change.InboxKeys.Len() != 1 {
+			t.Fatalf("the sheet is %+v", change)
+		}
+		view.ConfirmChange(change.Id)
+		if view.settled(); len(source.signed) != 0 {
+			t.Fatal("signed without the yes")
+		}
+		view.SetChangeLosesKeys(change.Id+1, true)
+		if view.settled().Change.LosesKeys {
+			t.Fatal("a yes to another question counted")
+		}
+		view.SetChangeLosesKeys(change.Id, true)
+		view.settled()
+		view.ConfirmChange(change.Id)
+		if change = view.settled().Change; change.StateId != SidecarTeamStepDone || !slices.Equal(source.losesKeys, []bool{true}) {
+			t.Fatalf("signed %v, then %+v", source.losesKeys, change)
+		}
+		view.CloseChange(change.Id)
+		source.set(func(*testTeamSource) { holds = false })
+		view.settled()
+		view.OpenTake(view.settled().Leaving.Get(0).Key)
+		if change = view.settled().Change; change == nil || !change.CanSend || change.AsksLoseKeys || change.InboxKeys.Len() != 1 {
+			t.Fatalf("a loss that waits for nothing: %+v", change)
+		}
+	})
 }

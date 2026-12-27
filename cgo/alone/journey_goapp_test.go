@@ -30,7 +30,9 @@ func main() {
 // T13, T73 to T76: made with a name, built and run as it is. Then its source is changed: it is built again, asks again what
 // it may do, runs until its person stops it, and with a fault in it the build says where.
 func TestJourneyMakesAGoApp(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

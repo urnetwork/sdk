@@ -29,6 +29,11 @@ func newSidecarAppPhone(settings *SidecarAppHostSettings, keyStore SidecarKeySto
 	return &sidecarAppPhone{settings: settings, keyStore: keyStore, signers: signers}
 }
 
+// See sidecarAppPlatform. The store that every Sidecar of this app is opened with, so each finds them there.
+func (self *sidecarAppPhone) teamJoins() *sidecarTeamJoins {
+	return newSidecarTeamJoins(newSidecarKeyStoreAdapter(self.keyStore), defaultSidecarTeamJoinsSettings())
+}
+
 // Who the device is signed in as, nil while it holds no credential or its account asks for a new sign-in.
 func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 	account, _ := traceWithReturn(func() *sidecarAppAccount {
@@ -140,7 +145,7 @@ func (self *sidecarAppPhone) open(account *sidecarAppAccount, instance string, k
 	if err != nil {
 		return nil, err
 	}
-	return &sidecarAppLocal{owner: owner}, nil
+	return &sidecarAppLocal{owner: owner, api: account.device.GetApi()}, nil
 }
 
 const sidecarAppEnrolledUnderSuffix = ".enrolled_under"
@@ -242,8 +247,10 @@ func (self *sidecarAppPhone) erase(record sidecarAppDeletedNetwork) error {
 			return err
 		}
 	}
-	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
-		return err
+	for _, suffix := range []string{sidecarAppToldSuffix, sidecarAppNoticesSuffix} {
+		if err := self.removeFileBeside(record.instance, suffix); err != nil {
+			return err
+		}
 	}
 	// the host's own files last: until here the next start of the app would go on with it
 	if err := os.Remove(self.enrolledUnderPath(record.instance)); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -300,7 +307,9 @@ func (self *sidecarAppPhone) after(wait time.Duration, call func()) (cancel func
 // One local Sidecar as the host drives it.
 type sidecarAppLocal struct {
 	owner *Sidecar
-	sub   Sub
+	// the signed-in person's, nil in a test
+	api *Api
+	sub Sub
 	// where a restore from an export stands, nil before listen
 	restore *sidecarAppRestoreWatch
 	// ends followSending
@@ -316,6 +325,9 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
 		core.closed = local.Closed()
+		if harness, err := local.Harness(); err == nil {
+			core.sessions, _ = harness.SessionsAtWork()
+		}
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
 	core.restore = self.restore.waitId()
@@ -404,8 +416,15 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 		// it ends a cloud sign-in that is under way
 		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
 	}
-	if services.goAppEngines != served.goAppEngines {
-		self.owner.SetGoAppEngineHost(services.goAppEngines)
+	if services.goAppEngines != served.goAppEngines || services.goAppsDownload != served.goAppsDownload {
+		if services.goAppsDownload {
+			self.owner.SetGoAppEngineHostWithDownload(services.goAppEngines)
+		} else {
+			self.owner.SetGoAppEngineHost(services.goAppEngines)
+		}
+	}
+	if services.givenFolders != served.givenFolders {
+		self.owner.SetGivenFolderHost(services.givenFolders)
 	}
 	if services.localEngine != served.localEngine {
 		self.owner.SetLocalInferenceHost(services.localEngine)
@@ -464,13 +483,15 @@ func (self *sidecarAppLocal) holdWakes(wanted sidecarAppNotifications, answer fu
 			defer self.owner.localWork.Done()
 			ctx, cancel := context.WithTimeout(self.owner.ctx, sidecarAppHoldWakesTimeout)
 			defer cancel()
-			held, err := local.HoldWakeLeases(ctx, &sidecar.WakeLeasesArgs{Approvals: wanted.approvals, Mail: wanted.mail})
+			held, err := local.HoldWakeLeases(ctx, &sidecar.WakeLeasesArgs{
+				Approvals: wanted.approvals || wanted.security, Mail: wanted.mail, Ends: wanted.finishes,
+			})
 			if err != nil {
 				return false
 			}
 			// a person who has no such thing yet, as before their first agent or address, is asked for again
-			approvals := !wanted.approvals || 0 < held.Approvals.LeasesWanted && len(held.Approvals.Leased) == held.Approvals.LeasesWanted
-			return approvals && (!wanted.mail || held.Mailbox || held.MailOff)
+			approvals := !wanted.approvals && !wanted.security || 0 < held.Approvals.LeasesWanted && len(held.Approvals.Leased) == held.Approvals.LeasesWanted
+			return approvals && (!wanted.mail || held.Mailbox || held.MailOff) && (!wanted.finishes || held.Ends)
 		})
 		answer(whole)
 	}()
@@ -501,6 +522,34 @@ func (self *sidecarAppLocal) grant(kindId string, budget time.Duration) (end fun
 	return func() {}
 }
 
+func (self *sidecarAppLocal) workOn(budget time.Duration, ownModels bool) (end func()) {
+	local, _ := self.owner.backends()
+	if local == nil {
+		return func() {}
+	}
+	// first the models, so that no session comes to its next call before they may answer
+	endModels := func() {}
+	if ownModels {
+		endModels = local.InferLocalWorksOn()
+	}
+	endWindow := self.grant(sidecar.SidecarWindowWork, budget)
+	self.owner.setWorksOn(true, ownModels)
+	return func() {
+		self.owner.setWorksOn(false, false)
+		endModels()
+		endWindow()
+	}
+}
+
+// Lets the sessions of the app's harness go on, or pause.
+func (self *Sidecar) setWorksOn(worksOn bool, ownModels bool) {
+	self.foregroundLock.Lock()
+	defer self.foregroundLock.Unlock()
+	if self.foregroundHarness != nil {
+		self.foregroundHarness.setWorksOn(worksOn, ownModels)
+	}
+}
+
 type sidecarAppEvents struct {
 	changed func()
 }
@@ -523,7 +572,55 @@ func (self *sidecarAppLocal) listen(changed func()) {
 	ctx, cancel := context.WithCancel(self.owner.ctx)
 	self.stopSending = cancel
 	go connect.HandleError(func() { self.followSending(ctx, changed) })
+	go connect.HandleError(func() { self.followSessions(ctx, changed) })
 }
+
+// How often the host hears how far the sessions at work are.
+const sidecarAppSessionsInterval = 5 * time.Second
+
+// Calls changed as a session begins or ends its work, and now and then while one is at it, until ctx ends.
+func (self *sidecarAppLocal) followSessions(ctx context.Context, changed func()) {
+	wake := newSidecarAreasWake()
+	if notify := self.owner.componentsNotify; notify != nil {
+		defer notify.add(wake)()
+	}
+	last := sidecar.HarnessSessionsAtWork{}
+	for {
+		var next <-chan struct{}
+		var again <-chan time.Time
+		if local, _ := self.owner.backends(); local != nil {
+			if harness, err := local.Harness(); err == nil {
+				now := sidecar.HarnessSessionsAtWork{}
+				now, next = harness.SessionsAtWork()
+				if now.Count == 0 {
+					now.StepCount = last.StepCount
+				} else {
+					again = time.After(sidecarAppSessionsInterval)
+				}
+				if now != last {
+					last = now
+					changed()
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-again:
+		case <-next:
+			// what begins or ends together is told together
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(sidecarAppSessionsSettle):
+			}
+		}
+	}
+}
+
+// How long the changes of the sessions at work are gathered.
+const sidecarAppSessionsSettle = 100 * time.Millisecond
 
 // Calls changed as a send outside the network begins and as the last one ends, until ctx ends. The mail that is
 // attached is asked anew at each change of the components.

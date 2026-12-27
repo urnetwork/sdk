@@ -74,7 +74,7 @@ func (self *sidecarOtherDevicesCoreSource) canKeep() bool {
 }
 
 // See sidecarOtherDevicesViewSource.
-func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept) {
+func (self *sidecarOtherDevicesCoreSource) revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeOutcome) {
 	approvals := self.owner.GetApprovals()
 	if approvals == nil {
 		return sidecarApprovalsResultOf("", errSidecarApprovalsUnavailable), nil

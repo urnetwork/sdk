@@ -49,7 +49,7 @@ func (self *webBrowser) host(ctx context.Context) *exec.Cmd {
 	if self.app.ur != nil {
 		return self.app.ur.command(ctx, "native-host", origin)
 	}
-	config, err := json.Marshal(map[string]any{"app": self.app.Name, "directory": self.app.directory})
+	config, err := json.Marshal(map[string]any{"app": self.app.kind, "directory": self.app.directory})
 	if err != nil {
 		self.app.t.Fatal(err)
 	}

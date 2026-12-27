@@ -47,6 +47,9 @@ type testBridgeHolds struct {
 	deletes   []string
 	// what the person's answer to a deletion comes to
 	deleteEnds func(ctx context.Context) (bool, error)
+
+	testBridgeKeys
+	testBridgeInternet
 }
 
 func newTestBridgeHolds() *testBridgeHolds {

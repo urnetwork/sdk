@@ -24,10 +24,14 @@ type testTeamSignInSource struct {
 	// each change of the sign-in sent
 	changes   []string
 	changeErr error
+	// what a provider's removal does, and how often that was asked
+	effect    *sidecarTeamProviderEffect
+	planErr   error
+	planCount int
 }
 
 func newTestTeamSignInSource() *testTeamSignInSource {
-	self := &testTeamSignInSource{testTeamSource: newTestTeamSource(), token: []byte("sync token")}
+	self := &testTeamSignInSource{testTeamSource: newTestTeamSource(), token: []byte("sync token"), effect: &sidecarTeamProviderEffect{}}
 	self.now.signInFacts = sidecarTeamSignInFacts{
 		known: true, requiredKnown: true, required: true, syncKnown: true, syncOn: true,
 		providers: []SidecarTeamProviderRow{{Id: "one", Issuer: "https://login.example", ClientId: "client", AuthId: SidecarTeamAuthClientSecret}},
@@ -66,8 +70,22 @@ func (self *testTeamSignInSource) renewSecret(ctx context.Context, providerId st
 	return self.changed("renew " + providerId + " " + secret.text())
 }
 
-func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) error {
-	return self.changed("remove " + providerId)
+func (self *testTeamSignInSource) planRemoveProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	if err := self.held(ctx); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.planCount += 1
+	if self.planErr != nil {
+		return nil, self.planErr
+	}
+	return self.effect, nil
+}
+
+func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	err := self.changed("remove " + providerId)
+	return self.effect, err
 }
 
 func (self *testTeamSignInSource) setRequired(ctx context.Context, required bool) error {

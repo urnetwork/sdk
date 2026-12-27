@@ -139,6 +139,10 @@ func (self *sidecarStorageMoveRunner) migrations(ctx context.Context) ([]*Sideca
 	}
 	migrations := make([]*SidecarMigration, 0, len(states))
 	for _, state := range states {
+		if state.HolderId == nil && state.Migration.Home != nil {
+			migrations = append(migrations, self.homeOfCore(state.Migration))
+			continue
+		}
 		if state.HolderId == nil && state.Migration.Stage != "" {
 			// the app's own runner drives it
 			migrations = append(migrations, self.moveOfCore(ctx, state.Migration))
@@ -192,6 +196,9 @@ func (self *sidecarStorageMoveRunner) jobAct(act func(jobs *sidecar.StorageMigra
 // See sidecarStorageBackend: the person's act in the app. A move to a plan's hosted storage is the core's own runner's,
 // and every other migration the core's jobs'.
 func (self *sidecarStorageMoveRunner) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
+	if args.clashId == nil && self.holdsHome(args.migrationId) {
+		return self.startHome(ctx, args)
+	}
 	if args.clashId == nil && self.holdsMove(args.migrationId) {
 		return self.startMove(ctx, args)
 	}
@@ -236,17 +243,21 @@ func (self *sidecarStorageMoveRunner) resume(ctx context.Context, migrationId *I
 
 // Whether migrationId is a move of the core's runner, or what was offered of one.
 func (self *sidecarStorageMoveRunner) holdsMove(migrationId *Id) bool {
-	return migrationId != nil && self.local.StorageMoves().Holds(sidecar.Id(migrationId.id))
+	return migrationId != nil && (self.local.StorageMoves().Holds(sidecar.Id(migrationId.id)) || self.holdsHome(migrationId))
 }
 
 // A record of this device's as the runner knows it.
 func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *sidecar.SidecarMigration) *SidecarMigration {
+	if record.Home != nil {
+		return self.homeOfCore(record)
+	}
 	moves := self.local.StorageMoves()
 	view := moves.View(record.MigrationId)
 	migration := sidecarStorageMigrationOfCore(record, true)
 	migration.PartId, migration.InApp = sidecarMigrationPartOf(string(record.Stage), view.LogStep(record.Stage)), true
 	migration.planId = moves.Plan()
 	migration.WaitsFor, migration.WaitsForName = string(view.WaitsFor), view.WaitsForName
+	migration.CanCancel = record.Cancels()
 	migration.closedName = view.ClosedName
 	migration.NeedNanoUsd, migration.Running = view.NeedNanoUsd, view.Active
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
@@ -298,7 +309,10 @@ func (self *sidecarStorageMoveRunner) moveAct(ctx context.Context, act func(move
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageMoveRunner) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
+func (self *sidecarStorageMoveRunner) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	if sidecarMoveIsOwn(directionId) {
+		return self.lookForHome(ctx, directionId)
+	}
 	look, err := self.local.StorageMoves().Look(ctx)
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
