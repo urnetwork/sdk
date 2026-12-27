@@ -3261,8 +3261,8 @@ struct BlockAction {
 	bool Block{};
 	bool Local{};
 	std::optional<std::string> OverrideId;
-	std::optional<BlockOverride> BlockOverride;
-	std::optional<RouteOverride> RouteOverride;
+	std::optional<urnet::BlockOverride> BlockOverride;
+	std::optional<urnet::RouteOverride> RouteOverride;
 	int64_t PacketCount{};
 	int64_t ByteCount{};
 	std::string Reason{};
@@ -3274,8 +3274,8 @@ struct BlockActionOverride {
 	std::optional<std::string> OverrideId;
 	std::optional<StringList> Hosts;
 	std::optional<StringList> AppIds;
-	std::optional<BlockOverride> BlockOverride;
-	std::optional<RouteOverride> RouteOverride;
+	std::optional<urnet::BlockOverride> BlockOverride;
+	std::optional<urnet::RouteOverride> RouteOverride;
 	std::string AppIdKind{};
 	std::string Origin{};
 	int64_t ModifiedTime{};
