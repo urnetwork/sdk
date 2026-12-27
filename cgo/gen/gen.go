@@ -424,7 +424,6 @@ var behavioralTypes = map[string]bool{
 	"SidecarStorageViewController":          true,
 	"SidecarSupportFormViewController":      true,
 	"SidecarSupportViewController":          true,
-	"SidecarUnsentChangesViewController":    true,
 	"SidecarUpdateViewController":           true,
 	// the Linux app's system service (linux_service_view_controller.go)
 	"LinuxServiceViewController": true,

@@ -10,6 +10,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"path/filepath"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -43,6 +45,8 @@ type sidecarStorageConflictsWireParams struct {
 
 type sidecarStorageConflictWire struct {
 	QueueId       sidecar.Id                        `json:"queue_id"`
+	Kind          string                            `json:"kind"`
+	Readable      bool                              `json:"readable,omitempty"`
 	Path          string                            `json:"path"`
 	Reason        string                            `json:"reason"`
 	Choices       []string                          `json:"choices"`
@@ -78,11 +82,15 @@ type sidecarStorageConflictsWireReply struct {
 type sidecarStorageConflictsCoreSource struct {
 	owner    *Sidecar
 	settings *sidecarStorageConflictsSourceSettings
+	// where a page's versions go, nil for a folder of this computer
+	files *sidecarPageViewFiles
 }
 
 // The changes that the member signed in to api made here and that aren't in the storage. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenStorageConflictsViewController(api *Api) *SidecarStorageConflictsViewController {
-	source := &sidecarStorageConflictsCoreSource{owner: self, settings: defaultSidecarStorageConflictsSourceSettings()}
+	source := &sidecarStorageConflictsCoreSource{
+		owner: self, settings: defaultSidecarStorageConflictsSourceSettings(), files: self.storageConflictFiles(),
+	}
 	return newSidecarStorageConflictsViewController(self.ctx, source, newSidecarViewMember(self, api), defaultSidecarStorageConflictsSettings())
 }
 
@@ -172,7 +180,7 @@ func (self *sidecarStorageConflictsCoreSource) conflicts(ctx context.Context) ([
 
 func sidecarStorageConflictFoundOf(conflict *sidecar.SidecarStorageConflict) *sidecarStorageConflictFound {
 	found := &sidecarStorageConflictFound{
-		queueId: conflict.QueueId, path: conflict.Path, reason: conflict.Reason, takes: conflict.Choices,
+		queueId: conflict.QueueId, kind: conflict.Kind, path: conflict.Path, reason: conflict.Reason, takes: conflict.Choices, readable: conflict.Readable,
 		madeMs: conflict.Made.UnixMilli(), byteCount: conflict.Size,
 		removed: conflict.Removed, byAgent: conflict.AgentId != nil,
 	}
@@ -191,7 +199,7 @@ func sidecarStorageConflictFoundOf(conflict *sidecar.SidecarStorageConflict) *si
 
 func sidecarStorageConflictFoundOfDaemon(conflict *sidecarStorageConflictWire) *sidecarStorageConflictFound {
 	found := &sidecarStorageConflictFound{
-		queueId: conflict.QueueId, path: conflict.Path, reason: conflict.Reason, takes: conflict.Choices,
+		queueId: conflict.QueueId, kind: conflict.Kind, path: conflict.Path, reason: conflict.Reason, takes: conflict.Choices, readable: conflict.Readable,
 		madeMs: conflict.MadeMs, byteCount: conflict.ByteCount,
 		removed: conflict.Removed, byAgent: conflict.AgentId != nil, holderOffline: conflict.HolderOffline,
 	}
@@ -243,13 +251,29 @@ func (self *sidecarStorageConflictsCoreSource) settle(ctx context.Context, queue
 	return nil, errSidecarViewUnavailable
 }
 
-func (self *sidecarStorageConflictsCoreSource) save(ctx context.Context, queueId sidecar.Id, directory string) ([]string, error) {
+func (self *sidecarStorageConflictsCoreSource) save(ctx context.Context, queueId sidecar.Id, directory string) ([]*sidecarStorageConflictFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.ActTimeout)
 	defer cancel()
 	switch here, remote := self.owner.viewBackends(); {
+	case here != nil && self.files != nil:
+		saved := []*sidecarStorageConflictFile{}
+		err := here.CopyStorageConflict(ctx, queueId, func(name string, content func(out io.Writer) error) error {
+			written, err := self.files.write(content)
+			if err == nil {
+				saved = append(saved, &sidecarStorageConflictFile{path: written, name: name})
+			}
+			return err
+		})
+		if err != nil {
+			for _, file := range saved {
+				self.files.files.drop(file.path)
+			}
+			return nil, self.refused(nil, err)
+		}
+		return saved, nil
 	case here != nil:
 		saved, err := here.SaveStorageConflict(ctx, queueId, directory)
-		return saved, self.refused(nil, err)
+		return sidecarStorageConflictFilesOf(saved), self.refused(nil, err)
 	case remote != nil:
 		reply, err := self.call(ctx, remote, sidecarMethodStorageConflictsSave, false, sidecarStorageConflictsWireParams{
 			QueueId: &queueId, Dir: directory,
@@ -257,7 +281,21 @@ func (self *sidecarStorageConflictsCoreSource) save(ctx context.Context, queueId
 		if err != nil {
 			return nil, err
 		}
-		return reply.Files, nil
+		return sidecarStorageConflictFilesOf(reply.Files), nil
 	}
 	return nil, errSidecarViewUnavailable
+}
+
+func (self *sidecarStorageConflictsCoreSource) close() {
+	if self.files != nil {
+		self.files.close()
+	}
+}
+
+func sidecarStorageConflictFilesOf(paths []string) []*sidecarStorageConflictFile {
+	files := []*sidecarStorageConflictFile{}
+	for _, path := range paths {
+		files = append(files, &sidecarStorageConflictFile{path: path, name: filepath.Base(path)})
+	}
+	return files
 }

@@ -10,6 +10,9 @@
       "closeThread": {
         "params": []
       },
+      "end": {
+        "params": []
+      },
       "openThread": {
         "params": [
           {
@@ -47,6 +50,7 @@
       "facts.run_id",
       "facts.parent_name",
       "facts.retired",
+      "facts.stopped",
       "facts.trusted",
       "facts.started_at_millis",
       "facts.updated_at_millis",
@@ -77,6 +81,8 @@
       "children.run_id",
       "children.active",
       "children.retired",
+      "children.stopped",
+      "children.can_end",
       "children.trusted",
       "children.updated_at_millis",
       "child_count",
@@ -98,6 +104,11 @@
       "runs.open",
       "run_count",
       "can_message",
+      "can_end",
+      "ending",
+      "end_outcome",
+      "end_stopped_count",
+      "end_retired",
       "open_thread_key",
       "thread_read",
       "thread_read.state",
@@ -987,6 +998,8 @@
       "agents.run_id",
       "agents.active",
       "agents.retired",
+      "agents.stopped",
+      "agents.can_end",
       "agents.trusted",
       "agents.updated_at_millis",
       "active_count",
@@ -1099,6 +1112,8 @@
       "mentions.run_id",
       "mentions.active",
       "mentions.retired",
+      "mentions.stopped",
+      "mentions.can_end",
       "mentions.trusted",
       "mentions.updated_at_millis",
       "mention_count",
@@ -4119,6 +4134,8 @@
       "unsaved_id",
       "unsaved_session_count",
       "unread_session_count",
+      "unsaved_change_count",
+      "changes_unread",
       "can_erase"
     ]
   },
@@ -4829,6 +4846,18 @@
           }
         ]
       },
+      "setRepositoryCloudComputers": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
+      },
       "setRepositoryKey": {
         "params": [
           {
@@ -4894,6 +4923,7 @@
       "repositories.key_key",
       "repositories.key_name",
       "repositories.allowed_at_millis",
+      "repositories.cloud_computers",
       "repositories.blocked_id",
       "unread_count",
       "act_id",
@@ -4967,6 +4997,18 @@
             "kind": "text"
           }
         ]
+      },
+      "setRepositoryCloudComputers": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
       }
     },
     "frame_only": true,
@@ -5022,6 +5064,7 @@
       "repositories.key_key",
       "repositories.key_name",
       "repositories.allowed_at_millis",
+      "repositories.cloud_computers",
       "repositories.blocked_id",
       "unread_count",
       "act_id",
@@ -9042,7 +9085,29 @@
       "trash.since_millis",
       "trash.unerased_count",
       "trash.elsewhere",
-      "trash.device_name"
+      "trash.device_name",
+      "waiting",
+      "waiting.key",
+      "waiting.version",
+      "waiting.sender_name",
+      "waiting.sender_address",
+      "waiting.sender_initial",
+      "waiting.sender_color",
+      "waiting.subject",
+      "waiting.snippet",
+      "waiting.time_millis",
+      "waiting.unread",
+      "waiting.flagged",
+      "waiting.attachment_count",
+      "waiting.inbox_name",
+      "waiting.label",
+      "waiting.code",
+      "waiting.code_text",
+      "waiting.spam_reason",
+      "waiting.spam_percent",
+      "waiting.can_not_spam",
+      "waiting.unsubscribed_rule_id",
+      "waiting_more"
     ]
   },
   "mailMessage": {
@@ -18035,6 +18100,7 @@
       "has_words",
       "code_only",
       "replaces",
+      "code_made_ms",
       "can_create_code",
       "own_store",
       "starter_name",
@@ -19378,6 +19444,10 @@
       "approvals.agent_id",
       "approvals.agent_name",
       "approvals.run_id",
+      "approvals.for_agent_id",
+      "approvals.for_agent_name",
+      "approvals.period_id",
+      "approvals.egress_mode_id",
       "approvals.tainted",
       "approvals.approved_on_device_id",
       "approvals.approved_on_device_name",
@@ -19414,6 +19484,10 @@
       "ended.approval.agent_id",
       "ended.approval.agent_name",
       "ended.approval.run_id",
+      "ended.approval.for_agent_id",
+      "ended.approval.for_agent_name",
+      "ended.approval.period_id",
+      "ended.approval.egress_mode_id",
       "ended.approval.tainted",
       "ended.approval.approved_on_device_id",
       "ended.approval.approved_on_device_name",
@@ -19450,6 +19524,10 @@
       "selected.agent_id",
       "selected.agent_name",
       "selected.run_id",
+      "selected.for_agent_id",
+      "selected.for_agent_name",
+      "selected.period_id",
+      "selected.egress_mode_id",
       "selected.tainted",
       "selected.approved_on_device_id",
       "selected.approved_on_device_name",
@@ -19484,6 +19562,10 @@
       "review.approval.agent_id",
       "review.approval.agent_name",
       "review.approval.run_id",
+      "review.approval.for_agent_id",
+      "review.approval.for_agent_name",
+      "review.approval.period_id",
+      "review.approval.egress_mode_id",
       "review.approval.tainted",
       "review.approval.approved_on_device_id",
       "review.approval.approved_on_device_name",
@@ -19517,6 +19599,10 @@
       "notice.approval.agent_id",
       "notice.approval.agent_name",
       "notice.approval.run_id",
+      "notice.approval.for_agent_id",
+      "notice.approval.for_agent_name",
+      "notice.approval.period_id",
+      "notice.approval.egress_mode_id",
       "notice.approval.tainted",
       "notice.approval.approved_on_device_id",
       "notice.approval.approved_on_device_name",
@@ -19616,6 +19702,7 @@
       "sync.state_id",
       "sync.holder_name",
       "sync.queued_count",
+      "sync.waits_id",
       "moving",
       "moving.state_id",
       "moving.holder_name",
@@ -19709,6 +19796,18 @@
       "refresh": {
         "params": []
       },
+      "saveVersions": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "directory",
+            "kind": "text"
+          }
+        ]
+      },
       "settleConflict": {
         "params": [
           {
@@ -19738,6 +19837,7 @@
       "read.error_device_name",
       "rows",
       "rows.key",
+      "rows.kind_id",
       "rows.version_key",
       "rows.name",
       "rows.folder_path",
@@ -19765,12 +19865,14 @@
       "rows.can_take_mine",
       "rows.can_take_theirs",
       "rows.can_take_both",
+      "rows.can_take_again",
       "rows.can_delete",
       "rows.can_save",
       "rows.taking_id",
       "rows.saving",
       "rows.error_id",
       "rows.saved_paths",
+      "rows.saved_names",
       "done",
       "done.name",
       "done.taken_id",

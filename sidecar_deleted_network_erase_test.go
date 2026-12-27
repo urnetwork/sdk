@@ -389,11 +389,11 @@ func (self testUnsavedCallback) Result(unsaved *SidecarUnsavedWork, err error) {
 
 // What a page says before the person signs out: the numbers as they are, and no zero for a count that failed.
 func TestSidecarReadsUnsavedWork(t *testing.T) {
-	daemon := &testEraseDaemon{paired: testAppNetworkId, unsavedWork: `{"session_count":2,"unread_count":1}`}
+	daemon := &testEraseDaemon{paired: testAppNetworkId, unsavedWork: `{"session_count":2,"unread_count":1,"change_count":3,"changes_unread":true}`}
 	owner := &Sidecar{ctx: t.Context(), remote: daemon}
 	results := make(testUnsavedCallback, 1)
 	owner.ReadUnsavedWork(results)
-	if unsaved := <-results; unsaved == nil || *unsaved != (SidecarUnsavedWork{SessionCount: 2, UnreadCount: 1}) {
+	if unsaved := <-results; unsaved == nil || *unsaved != (SidecarUnsavedWork{SessionCount: 2, UnreadCount: 1, ChangeCount: 3, ChangesUnread: true}) {
 		t.Fatalf("%+v", unsaved)
 	}
 	connect.AssertEqual(t, daemon.calls, []string{`network.unsaved_work {"network":"` + testAppNetworkId + `"}`})

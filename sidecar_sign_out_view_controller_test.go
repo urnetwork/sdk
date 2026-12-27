@@ -128,7 +128,7 @@ func testSignOutOthers(others ...*SidecarSignOutOther) *SidecarSignOutOtherList 
 func TestSidecarSignOutAsksForWhatGoes(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		source := &testSignOutSource{now: testSignOutRead(SidecarSignOutStorageNone)}
-		source.now.unsaved = &sidecarUnsavedSessions{sessionCount: 2, unreadCount: 1}
+		source.now.unsaved = &sidecarUnsavedSessions{sessionCount: 2, unreadCount: 1, changeCount: 3, changesUnread: true}
 		source.now.where = &SidecarStorageWhere{Id: SidecarStorageWhereIndexer, HolderName: "nas"}
 		view := openTestSignOutView(t, ownerCtx, source)
 		connect.AssertEqual(t, view.step(), SidecarSignOutStepNone)
@@ -139,6 +139,8 @@ func TestSidecarSignOutAsksForWhatGoes(t *testing.T) {
 		connect.AssertEqual(t, snapshot.UnsavedId, SidecarSignOutUnsavedKnown)
 		connect.AssertEqual(t, snapshot.UnsavedSessionCount, 2)
 		connect.AssertEqual(t, snapshot.UnreadSessionCount, 1)
+		connect.AssertEqual(t, snapshot.UnsavedChangeCount, 3)
+		connect.AssertEqual(t, snapshot.ChangesUnread, true)
 		connect.AssertEqual(t, snapshot.Where.HolderName, "nas")
 
 		// no yes yet, and a yes for the storage or to an older page is none to this
@@ -430,6 +432,8 @@ func TestSidecarSignOutAsksOnlyWhereSomethingIsLost(t *testing.T) {
 			{now: read(func(read *sidecarSignOutRead) { read.storage.Moving = true }), stepId: SidecarSignOutStepMoving},
 			{now: read(func(read *sidecarSignOutRead) { read.unsaved.sessionCount = 1 }), stepId: SidecarSignOutStepAsk},
 			{now: read(func(read *sidecarSignOutRead) { read.unsaved.unreadCount = 1 }), stepId: SidecarSignOutStepAsk},
+			{now: read(func(read *sidecarSignOutRead) { read.unsaved.changeCount = 1 }), stepId: SidecarSignOutStepAsk},
+			{now: read(func(read *sidecarSignOutRead) { read.unsaved.changesUnread = true }), stepId: SidecarSignOutStepAsk},
 			{now: read(func(read *sidecarSignOutRead) { read.unsaved = nil }), stepId: SidecarSignOutStepAsk},
 			{now: read(func(read *sidecarSignOutRead) { read.lastDevice = true }), stepId: SidecarSignOutStepAsk},
 		} {

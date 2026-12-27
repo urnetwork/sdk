@@ -234,6 +234,7 @@ var pageControllerTable = []pageControllerOpener{
 		params: pageControllerParams{{"name", pageControllerArgText}},
 		actions: pageControllerActions{
 			{"closeThread", nil},
+			{"end", nil},
 			{"openThread", pageControllerParams{{"key", pageControllerArgText}}},
 			{"retry", nil},
 		},
@@ -253,6 +254,8 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "closeThread":
 						controller.CloseThread()
+					case "end":
+						controller.End()
 					case "openThread":
 						controller.OpenThread(args.text("key"))
 					case "retry":
@@ -1833,6 +1836,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"removeKey", pageControllerParams{{"key", pageControllerArgText}}},
 			{"removeRepository", pageControllerParams{{"name", pageControllerArgText}}},
 			{"setPerson", pageControllerParams{{"name", pageControllerArgText}, {"email", pageControllerArgText}, {"makes_address", pageControllerArgBool}}},
+			{"setRepositoryCloudComputers", pageControllerParams{{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}}},
 			{"setRepositoryKey", pageControllerParams{{"name", pageControllerArgText}, {"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1874,6 +1878,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.RemoveRepository(args.text("name"))
 					case "setPerson":
 						controller.SetPerson(args.text("name"), args.text("email"), args.bool("makes_address"))
+					case "setRepositoryCloudComputers":
+						controller.SetRepositoryCloudComputers(args.text("name"), args.bool("allowed"))
 					case "setRepositoryKey":
 						controller.SetRepositoryKey(args.text("name"), args.text("key"))
 					}
@@ -1890,6 +1896,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"bringKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}, {"private_key", pageControllerArgBytes}, {"passphrase", pageControllerArgBytes}}},
 			{"canConfirm", nil},
 			{"makeKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}}},
+			{"setRepositoryCloudComputers", pageControllerParams{{"name", pageControllerArgText}, {"allowed", pageControllerArgBool}}},
 		},
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1915,6 +1922,8 @@ var pageControllerTable = []pageControllerOpener{
 						return controller.CanConfirm(), nil
 					case "makeKey":
 						controller.MakeKey(args.text("replaces_key"), args.text("name"))
+					case "setRepositoryCloudComputers":
+						controller.SetRepositoryCloudComputers(args.text("name"), args.bool("allowed"))
 					}
 					return nil, nil
 				},
@@ -6009,6 +6018,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"clearConflictDone", nil},
 			{"compareConflict", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
+			{"saveVersions", pageControllerParams{{"key", pageControllerArgText}, {"directory", pageControllerArgText}}},
 			{"settleConflict", pageControllerParams{{"key", pageControllerArgText}, {"version_key", pageControllerArgText}, {"take_id", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -6031,6 +6041,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CompareConflict(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "saveVersions":
+						controller.SaveVersions(args.text("key"), args.text("directory"))
 					case "settleConflict":
 						controller.SettleConflict(args.text("key"), args.text("version_key"), args.text("take_id"))
 					}
