@@ -16,7 +16,9 @@ func tellTheTeam(text string) []call {
 }
 
 func TestJourneyAnAgentTellsTheTeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
@@ -69,7 +71,9 @@ func TestJourneyAnAgentTellsTheTeam(t *testing.T) {
 // The words change between what the person looks at and what the agent would send: the agent is stopped and asks for others.
 // What was shown is over, and a yes is for the new words alone.
 func TestJourneyAStoppedAgentsRequestIsOver(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())

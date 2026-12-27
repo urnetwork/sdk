@@ -11,7 +11,9 @@ import (
 )
 
 func TestJourneyLetsASecondDeviceIn(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -42,7 +44,9 @@ func TestJourneyLetsASecondDeviceIn(t *testing.T) {
 // Any program can say yes in the person's place. It can't unlock their computer, so the device stays out (owner decision
 // 1489), until the person themselves lets it in.
 func TestJourneyLetsNobodyInWithoutTheComputersUnlock(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		if !app.letsInWithTheUnlock() {
 			// a phone, a Mac's own app here and the browser answer with their key (TestJourneyLetsASecondDeviceIn)
 			return
@@ -65,7 +69,9 @@ func TestJourneyLetsNobodyInWithoutTheComputersUnlock(t *testing.T) {
 
 // The number is another one: the person says so, and the device stays out.
 func TestJourneyTurnsAStrangeDeviceAway(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -82,6 +88,7 @@ func TestJourneyTurnsAStrangeDeviceAway(t *testing.T) {
 
 // A device that the person still has is taken away, and one that was stolen.
 func TestJourneyRemovesADevice(t *testing.T) {
+	t.Parallel()
 	for _, stolen := range []bool{false, true} {
 		name := "still here"
 		if stolen {
@@ -89,6 +96,7 @@ func TestJourneyRemovesADevice(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 				app.SignUp()
 				app.Pay(Compute)
 				app.SetUp()

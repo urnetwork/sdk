@@ -59,16 +59,26 @@ func requireShare(t *testing.T, giver *App, taker *App, takerEnds bool) {
 }
 
 func TestJourneyGivesAShare(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) { requireShare(t, app, app.Beside(app.colleague()), false) })
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		requireShare(t, app, app.Beside(app.colleague()), false)
+	})
 }
 
 func TestJourneyTakesAShare(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) { requireShare(t, app.Beside(app.colleague()), app, true) })
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		requireShare(t, app.Beside(app.colleague()), app, true)
+	})
 }
 
 // An invite that is withdrawn is worth nothing to who holds its code, and neither is a wrong one.
 func TestJourneyWithdrawsAShare(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		taker := app.Beside(app.colleague())
 		twoNetworks(app, taker)
 		code, _ := app.InviteNetwork()

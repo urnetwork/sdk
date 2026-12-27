@@ -13,6 +13,7 @@ import (
 )
 
 func TestJourneyRestoresFromAnExport(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		words := app.SetUpWithCode()
@@ -96,6 +97,7 @@ func TestJourneyRestoresFromAnExport(t *testing.T) {
 // it could be let in by the restored log, so the restore ends with "Create a new code", and until then the storage serves this
 // device alone (decision 1421).
 func TestJourneyRestoresWithAnotherAttemptOpen(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		words := app.SetUpWithCode()

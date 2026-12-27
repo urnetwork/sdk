@@ -143,7 +143,9 @@ func (self *App) requireSearchCharges(companies ...string) {
 
 // T12: Brave answers a search. It is asked under our own name, and it alone is paid, once.
 func TestJourneySearchesTheWeb(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, bird := app.StartSearchingBot(), newBird()
 		agent.Searches(bird, brave)
@@ -168,7 +170,9 @@ func TestJourneySearchesTheWeb(t *testing.T) {
 // Brave turns the search away: Parallel answers it, the person sees why, and one payment is made in all. Brave isn't asked again by
 // this device, since a no of theirs is one.
 func TestJourneySearchesWhereBraveRefuses(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, bird, next := app.StartSearchingBot(), newBird(), newBird()
 		app.world.haveBrave(t, braveRefuses, bird)
@@ -182,7 +186,9 @@ func TestJourneySearchesWhereBraveRefuses(t *testing.T) {
 
 // Brave doesn't answer once: Parallel does, and the next search goes to Brave again.
 func TestJourneySearchesWhereBraveIsGone(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, bird, next := app.StartSearchingBot(), newBird(), newBird()
 		app.world.haveBrave(t, braveIsGone, bird)
@@ -196,7 +202,9 @@ func TestJourneySearchesWhereBraveIsGone(t *testing.T) {
 
 // Whoever asks for Brave's money at an address that isn't Brave's gets none, and is asked no more.
 func TestJourneyPaysNoStrangerForASearch(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, bird, next := app.StartSearchingBot(), newBird(), newBird()
 		app.world.haveBrave(t, braveIsPaidTo, bird)
@@ -239,7 +247,9 @@ func (self *App) requireSearchEngine(engine string) {
 // T49: the person has Parallel alone search, and Brave hears of none of it, also after a restart. Automatic is Brave first again.
 // And Brave alone is Brave alone: nobody steps in for it.
 func TestJourneyChoosesASearchEngine(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, first, second, third, fourth := app.StartSearchingBot(), newBird(), newBird(), newBird(), newBird()
 		app.requireSearchEngine("auto")
@@ -274,7 +284,9 @@ func TestJourneyChoosesASearchEngine(t *testing.T) {
 // Nothing is searched before a person has read the terms and taken them (decision 1484). ur asks for them where the person
 // searches, and a no there sends nothing.
 func TestJourneyTakesTheTermsOfASearch(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, bird, own := app.StartBot(), newBird(), newBird()
 		if heard := agent.Hears(searchFor(bird)); !strings.Contains(heard, "terms") || strings.Contains(heard, "Searched with") {
@@ -321,7 +333,9 @@ func (self *App) SetNotPrivate(on bool) {
 
 // Whoever searches for us reads the question. So with Not private off nothing is searched, and with it on again it is.
 func TestJourneySearchesNothingWithNotPrivateOff(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent, bird, own := app.StartSearchingBot(), newBird(), newBird()
 		app.SetNotPrivate(false)

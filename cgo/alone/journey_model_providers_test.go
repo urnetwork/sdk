@@ -160,7 +160,9 @@ func (self *bot) retryRefused(page *View, key string) {
 }
 
 func TestJourneyDecidesOnAProviderThatChargedMore(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()

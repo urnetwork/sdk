@@ -28,29 +28,39 @@ import (
 // How long a journey waits for one thing.
 const waitTimeout = 3 * time.Minute
 
-// An app, and the program that stands for it. No app is left out of a journey: one without its program fails.
+// An app as people get it, and the program that stands for it. No app is left out of a journey: one without its program fails.
 type appKind struct {
-	name    string
+	// android and mac are the builds from our own site, android-play and mac-store those that a store sells
+	name string
+	// what a journey calls it, the same for both builds: App.Name
+	app     string
 	program string
 }
 
 var appKinds = []appKind{
-	{name: "ios", program: "app-ios"},
-	{name: "android", program: "app-android"},
-	{name: "mac", program: "app-mac"},
-	{name: "windows", program: "app-desktop"},
-	{name: "linux", program: "app-desktop"},
+	{name: "ios", app: "ios", program: "app-ios"},
+	{name: "android", app: "android", program: "app-android"},
+	{name: "android-play", app: "android", program: "app-android"},
+	{name: "mac", app: "mac", program: "app-mac"},
+	{name: "mac-store", app: "mac", program: "app-mac"},
+	{name: "windows", app: "windows", program: "app-desktop"},
+	{name: "linux", app: "linux", program: "app-desktop"},
 	// the page's Worker in a real Chromium (browser/page.mjs)
-	{name: "browser", program: "app-browser"},
-	{name: "ur", program: "ur"},
+	{name: "browser", app: "browser", program: "app-browser"},
+	{name: "ur", app: "ur", program: "ur"},
+}
+
+// The app on an empty device with nobody signed in, not started yet. home is where its person lives.
+func (self appKind) on(t *testing.T, world *World, home string) *App {
+	return &App{t: t, Name: self.app, kind: self.name, world: world, directory: t.TempDir(), home: home,
+		program: filepath.Join(os.Getenv(programsEnv), self.program), Person: func(ask Ask) bool { return true }}
 }
 
 // Runs journey in every app, each with an empty device and no account yet.
 func forEachApp(t *testing.T, journey func(t *testing.T, app *App)) {
 	for _, kind := range appKinds {
 		t.Run(kind.name, func(t *testing.T) {
-			app := &App{t: t, Name: kind.name, world: openWorld(t), directory: t.TempDir(),
-				home: newHome(), program: filepath.Join(os.Getenv(programsEnv), kind.program), Person: func(ask Ask) bool { return true }}
+			app := kind.on(t, openWorld(t), newHome())
 			app.start()
 			t.Cleanup(app.end)
 			journey(t, app)
@@ -63,6 +73,8 @@ type App struct {
 	t *testing.T
 	// ios, android, mac, windows, linux, browser or ur
 	Name string
+	// its build, one of appKinds' names
+	kind string
 	// Answers a prompt of the platform's: yes, unless a journey sets another person.
 	Person func(ask Ask) bool
 	// The account, once SignUp made it.
@@ -171,7 +183,7 @@ func (self *App) start() {
 		self.startUr()
 		return
 	}
-	config, err := json.Marshal(map[string]any{"app": self.Name, "directory": self.directory, "host_name": self.world.HostName,
+	config, err := json.Marshal(map[string]any{"app": self.Name, "start": self.kind, "directory": self.directory, "host_name": self.world.HostName,
 		"api_url": self.world.ApiUrl, "platform_url": self.world.PlatformUrl, "testing": self.testing, "behind": self.behind})
 	if err != nil {
 		self.t.Fatal(err)

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,8 +37,16 @@ type start struct {
 	personUnlock bool
 	// a folder that the person picks has no path (folders.go)
 	documents bool
-	// how the build reached the device, which decides what it sells
+	// what the app names itself to our server with every request (Api.SetClientInfo), one of the server's device types
+	deviceType string
+	// how the build reached the device, which decides what it sells, and which the server hears with the device type
 	distribution string
+	// who bills for the space's app: play in Android's build for Google Play
+	store string
+	// what the app lets its whole process use (sdk.SetMemoryLimit), before anything of the sdk opens
+	memoryByteCount int64
+	// another process of the app's, its tunnel, writes the space's store of extenders
+	extendersReadOnly bool
 	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
 	testChannel bool
 	// how the app's beta build reaches the device, "" where there is none
@@ -55,22 +64,57 @@ type start struct {
 	fills bool
 }
 
+// The release's name, as each app gives it to the server and to its device.
+const appVersion = "2026.12.27-1"
+
+const mib = 1024 * 1024
+
+// Each app as people get it. Android's and the Mac's from a store differ from those from our own site in what they sell alone.
 var starts = map[string]*start{
 	// android app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt: openHost
 	// and ui/login/NetworkServerSelector.kt: the space of a server that the person names
 	"android": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, wallet: "solana", google: true, documents: true, fills: true,
-		distribution: sdk.ClientDistributionAndroidDirect, testDistribution: sdk.ClientDistributionPlay},
+		deviceType: "android", memoryByteCount: 64 * mib, distribution: sdk.ClientDistributionAndroidDirect, testDistribution: sdk.ClientDistributionPlay},
+	"android-play": {hostClass: sdk.SidecarHostClassAndroid, stateDirectory: "no_backup/sidecar", localDevice: true, wallet: "solana", google: true, documents: true, fills: true,
+		deviceType: "android", memoryByteCount: 64 * mib, distribution: sdk.ClientDistributionPlay, store: "play", testDistribution: sdk.ClientDistributionPlay},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
 	// and ViewModels/DeviceManager.swift: prepare and applyNetworkSpace
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
-		distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
+		deviceType: "ios", memoryByteCount: 48 * mib, extendersReadOnly: true, distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
 		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar",
-		testDistribution: sdk.ClientDistributionAppStore},
+		deviceType: "macos", memoryByteCount: (64 + 128) * mib, extendersReadOnly: true, testDistribution: sdk.ClientDistributionAppStore},
+	"mac-store": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionAppStore, menu: "sidecar",
+		deviceType: "macos", memoryByteCount: (64 + 128) * mib, extendersReadOnly: true, testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
-	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar"},
+	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar",
+		deviceType: "windows", memoryByteCount: 64 * mib},
 	// linux app/src/SdkHost.cpp: OpenDaemon, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
-	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon"},
+	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon",
+		deviceType: "linux", memoryByteCount: 64 * mib},
+}
+
+// What the app sets for its whole process, before anything of the sdk opens. android MainApplication.kt: onCreate, apple
+// AppDelegate.swift: init and DeviceManager.swift: prepare, windows App.xaml.cpp and Common/Sdk.cpp: SdkInit, linux SdkHost.cpp.
+func (self *start) begin() {
+	sdk.SetMemoryLimit(self.memoryByteCount)
+	sdk.SetCountryNamer(countries{})
+	if self.extendersReadOnly {
+		sdk.SetExtenderStoreReadOnly(true)
+	}
+	if self.deviceType == "android" {
+		// each build of Android's shows every DNS preset
+		sdk.SetDnsPresetsHideAdBlocking(false)
+	}
+}
+
+// The countries as the system names them, here in English and only those that a journey looks for: no other is known, and the
+// sdk then goes by the server's names, as it does where a system knows none.
+type countries struct{}
+
+func (countries) CountryName(countryCode string) string {
+	return map[string]string{"de": "Germany", "us": "United States"}[strings.ToLower(countryCode)]
 }
 
 // The Sidecar as the app holds it.
@@ -95,6 +139,7 @@ func (self *app) open() error {
 	if err := self.openLogs(); err != nil {
 		return err
 	}
+	self.start.begin()
 	manager := sdk.NewNetworkSpaceManager(files)
 	if self.start.sealed {
 		vault, err := newVault(filepath.Join(self.config.Directory, "keys"))
@@ -107,11 +152,16 @@ func (self *app) open() error {
 	// what the app's own server picker writes for a server that isn't ours
 	space := manager.UpdateNetworkSpaceValues(key, &sdk.NetworkSpaceValues{NetExposeServerIps: true, NetExposeServerHostNames: true,
 		LinkHostName: self.config.HostName, SessionOnlyNetworkCredential: self.start.sessionOnly, Wallet: self.start.wallet,
-		SsoGoogle: self.start.google, ApiUrl: self.config.ApiUrl, PlatformUrl: self.config.PlatformUrl})
+		SsoGoogle: self.start.google, Store: self.start.store, ApiUrl: self.config.ApiUrl, PlatformUrl: self.config.PlatformUrl})
 	if space == nil {
 		return errors.New("no network space")
 	}
 	manager.SetActiveNetworkSpace(space)
+	// before any request of the space's
+	languages := sdk.NewStringList()
+	languages.Add("en-US")
+	space.GetApi().SetClientInfo(sdk.NewClientInfoWithDistribution(self.start.deviceType, appVersion, self.start.distribution))
+	space.GetApi().SetMailLocale("America/Chicago", languages)
 	self.stateLock.Lock()
 	self.space = space
 	self.stateLock.Unlock()
@@ -327,16 +377,30 @@ func (self *app) renameNetwork(args []json.RawMessage) (refusal string, err erro
 	return "", nil
 }
 
-// What an app keeps free for its device: DeviceManager.kt, DEVICE_MEMORY_TARGET_BYTE_COUNT of the default profile.
-const androidDeviceMemoryByteCount = 32 * 1024 * 1024
+// What the app gives its device: DeviceManager.kt, DEVICE_MEMORY_TARGET_BYTE_COUNT of the default profile, within the process's
+// limit.
+const androidDeviceMemoryByteCount = 64 * mib
+
+// android DeviceManager.kt: createDeviceLocalWithForwarding. The device keeps what it forwards for the person in a folder of its
+// own, whose keys are in the app's key store.
+func (self *app) openPhoneDevice(local *sdk.LocalState) (sdk.Device, error) {
+	keys, err := newForwardKeys(filepath.Join(self.config.Directory, "forward-keys"))
+	if err != nil {
+		return nil, err
+	}
+	settings := sdk.DefaultDeviceLocalSettingsWithMemoryTarget(androidDeviceMemoryByteCount)
+	settings.EnableRpc = false
+	settings.ForwardStateDir = filepath.Join(self.config.Directory, "no_backup", "forward")
+	return sdk.NewDeviceLocalWithForwardKeyStore(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
+		appVersion, local.GetInstanceId(), settings, keys)
+}
 
 func (self *app) signedIn() error {
 	api, local := self.space.GetApi(), self.space.GetAsyncLocalState().GetLocalState()
 	var device sdk.Device
 	var err error
 	if self.start.localDevice {
-		device, err = sdk.NewDeviceLocalWithMemoryTarget(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
-			"alone", local.GetInstanceId(), false, nil, androidDeviceMemoryByteCount)
+		device, err = self.openPhoneDevice(local)
 	} else {
 		device, err = sdk.NewDeviceRemoteWithDefaults(self.space, local.GetByClientJwt(), local.GetInstanceId())
 	}

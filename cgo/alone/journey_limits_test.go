@@ -18,7 +18,9 @@ const communityDeviceCount = 4
 // up. Of five that are set up, the one that comes last says how many of how many are connected and what helps, and connects by
 // itself once another device is disconnected.
 func TestJourneyIsToldTheLimitOfDevices(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		count := communityDeviceCount - 1
@@ -63,6 +65,7 @@ func TestJourneyIsToldTheLimitOfDevices(t *testing.T) {
 // Community has one public address, and in a network's first days no plan has more. One more is refused after the person's yes,
 // with the limit, how much of it is used and what helps, and it goes up once the first is stopped.
 func TestJourneyIsToldTheLimitOfPublicAddresses(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.SetUp()

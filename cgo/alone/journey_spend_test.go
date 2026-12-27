@@ -14,7 +14,9 @@ import (
 // The compute balance under the transfer balance (decision 1424), and what it leads to (T7): the credits that came and what
 // was spent.
 func TestJourneySeesTheComputeBalance(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "That was a short one."})
 		bar := app.OpenBalance()
@@ -54,7 +56,9 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 // The balance is there only while the beta is on for the account (decision 1429): it comes as the person is admitted and goes as
 // they leave, while the app runs, and without it nothing is asked of compute.
 func TestJourneySeesTheBalanceOnlyInTheBeta(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUpOutside()
 		app.world.credit(t, app.NetworkId, 5*usd)
 		app.requireOutside()
@@ -86,7 +90,9 @@ func TestJourneySeesTheBalanceOnlyInTheBeta(t *testing.T) {
 // Kind 21: an agent asks for a higher limit for the day. No changes nothing, and yes is what it then has. On its person's own
 // device it is told where the money went too.
 func TestJourneyRaisesASpendingLimit(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		raise := []call{{Name: "compute_budget_raise", Arguments: map[string]any{"period": "day", "amount_usd": json.Number("7.50"), "reason": "The index is long."}}}

@@ -12,7 +12,9 @@ import (
 )
 
 func TestJourneySeesThatNoPlanConnects(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUpWithCode()
 		for _, plan := range []string{"chatgpt", "grok"} {

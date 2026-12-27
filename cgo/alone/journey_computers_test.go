@@ -46,7 +46,9 @@ func (self *App) awaitSold() soldComputer {
 
 // A network that keeps its own storage is rented none: the app says so, and nothing is asked of the seller.
 func TestJourneyCommunityIsRentedNoComputer(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		app.AwaitOnline()

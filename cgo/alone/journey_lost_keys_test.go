@@ -48,7 +48,9 @@ func (self *View) unlock(words []string) {
 }
 
 func TestJourneyOpensLostKeysWithTheWords(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		words := app.SetUp()
@@ -113,7 +115,9 @@ func TestJourneyOpensLostKeysWithTheWords(t *testing.T) {
 // The person has another device, and starts new on this one: it is let in as any new device. Until then the old one can come
 // back, and after that it can't.
 func TestJourneyStartsNewAfterLostKeys(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		if app.Name == "browser" {
 			startsNewInTheBrowser(t, app)
 			return

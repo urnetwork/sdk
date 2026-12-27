@@ -257,12 +257,13 @@ func (self *App) walkPaygoInStore(limits paygoLimits) {
 }
 
 func TestJourneyTurnsPayAsYouGoOnAndOff(t *testing.T) {
+	// Alone on its server: it counts the pages that the card company was asked for by anybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
 		app.AwaitOnline()
-		if app.Name == "ios" {
+		if app.sellsInStore() {
 			app.walkPaygoInStore(paygoLimits{below: "5", billAt: "10", cap: "20"})
 			app.requireBalance(0)
 			app.requireCharged(0, 0)
@@ -360,6 +361,7 @@ func (self *App) requireOnlyStoreSells() {
 // person's own sign-in to the account buys there. Windows' and Linux's app and ur keep none after a restart: they ask for it
 // first and say why, and without it nothing is bought. The others still have it, and an App Store's plan needs none.
 func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
+	// Alone on its server: it counts the pages that the card company was asked for by anybody.
 	const why = "the server can't tell whose device this is. Sign in to buy: only you can, never an agent."
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
@@ -393,7 +395,7 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 			return
 		}
 
-		if app.Name == "ios" {
+		if app.sellsInStore() {
 			app.requireOnlyStoreSells()
 			sheet := app.OpenPlans()
 			defer sheet.Close()

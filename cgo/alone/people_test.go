@@ -30,8 +30,7 @@ func (self *App) Beside(name string) *App {
 	if at < 0 {
 		self.t.Fatalf("no app is called %q", name)
 	}
-	other := &App{t: self.t, Name: name, world: self.world, home: self.home, directory: self.t.TempDir(),
-		program: filepath.Join(os.Getenv(programsEnv), appKinds[at].program), Person: func(ask Ask) bool { return true }}
+	other := appKinds[at].on(self.t, self.world, self.home)
 	other.start()
 	self.t.Cleanup(other.end)
 	return other
@@ -39,7 +38,7 @@ func (self *App) Beside(name string) *App {
 
 // The next kind of app. Over all apps, each kind is once the one and once the other of a pair.
 func (self *App) next() string {
-	at := slices.IndexFunc(appKinds, func(kind appKind) bool { return kind.name == self.Name })
+	at := slices.IndexFunc(appKinds, func(kind appKind) bool { return kind.name == self.kind })
 	return appKinds[(at+1)%len(appKinds)].name
 }
 

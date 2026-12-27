@@ -368,7 +368,7 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 		}
 		for i, app := range listApps {
 			if len(row.own) != len(listApps) || !slices.ContainsFunc(appKinds, func(kind appKind) bool {
-				return listRepos[kind.name] == app.repo && !list.cannot[row.name+" "+kind.name]
+				return listRepos[kind.app] == app.repo && !list.cannot[row.name+" "+kind.app]
 			}) {
 				continue
 			}

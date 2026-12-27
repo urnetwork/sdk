@@ -20,7 +20,9 @@ func appointment(title string) []call {
 // T69, T70: the person switches the review on. A delivery that doesn't pass is stopped by them, and another one sent anyway,
 // after the approval that it needs in any case.
 func TestJourneyHasADeliveryReviewed(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		outside := app.world.addCalendar(t, "dana-"+app.Name+"-review", "word-for-the-app")
@@ -51,7 +53,9 @@ func TestJourneyHasADeliveryReviewed(t *testing.T) {
 
 // T70: the agent tries again with what the reviewer found, and passes. With the review off, nobody else reads its work.
 func TestJourneyTriesAReviewedDeliveryAgain(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		outside := app.world.addCalendar(t, "dana-"+app.Name+"-again", "word-for-the-app")
@@ -90,7 +94,9 @@ func TestJourneyTriesAReviewedDeliveryAgain(t *testing.T) {
 // T71, kind 31: a program delivers while nobody watches, and its work doesn't pass. It waits for the person, who drops one
 // and sends the other, which then asks for its own approval.
 func TestJourneyDecidesAHeldDelivery(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		outside := app.world.addCalendar(t, "dana-"+app.Name+"-held", "word-for-the-app")

@@ -19,7 +19,9 @@ func companyDomain(app *App) string {
 // Somebody of the company signs in through it: they link their own account once, an admin lets them in, and from then on the
 // company's page is all that they need. An address of no company is offered nothing.
 func TestJourneySignsInThroughTheCompany(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		domain := companyDomain(app)
 		owner := app.Beside(app.colleague())
 		owner.StartCompany(domain)
@@ -60,7 +62,9 @@ func TestJourneySignsInThroughTheCompany(t *testing.T) {
 // The Owner has everybody come in through the company, themselves too, and takes that back. Before they came in that way once
 // themselves they can't, or they would shut themselves out.
 func TestJourneyRequiresTheCompany(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		domain := companyDomain(app)
 		app.StartCompany(domain)
 		name, _, _ := strings.Cut(app.Address, "@")
@@ -90,7 +94,9 @@ func TestJourneyRequiresTheCompany(t *testing.T) {
 
 // The company's provider breaks, and the Team takes nothing else: an Owner whom that keeps out repairs it, and comes in.
 func TestJourneyRepairsTheCompanysSignIn(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		domain := companyDomain(app)
 		owner := app.Beside(app.colleague())
 		of := owner.StartCompany(domain)
@@ -122,7 +128,9 @@ func TestJourneyRepairsTheCompanysSignIn(t *testing.T) {
 // The company's provider has another secret, and nobody comes in through it until an Owner, who is still signed in, gives it to
 // the Team.
 func TestJourneyGivesTheCompanysNewSecret(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		of := app.StartCompany(companyDomain(app))
 		name, _, _ := strings.Cut(app.Address, "@")
 		app.world.hire(t, name, app.Address)
@@ -148,7 +156,9 @@ func TestJourneyGivesTheCompanysNewSecret(t *testing.T) {
 // The Owner removes the provider that the Team took alone. Everybody signs in their own way again, and the company's sign-in is
 // offered to nobody.
 func TestJourneyRemovesTheCompany(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		of := app.StartCompany(companyDomain(app))
 		name, _, _ := strings.Cut(app.Address, "@")
 		app.world.hire(t, name, app.Address)
@@ -177,6 +187,7 @@ func TestJourneyRemovesTheCompany(t *testing.T) {
 // Somebody doesn't come in through the company for longer than their access lasts, and it ends. Then the Team removes the
 // provider: that lets nobody back in by itself. The Owner does, and their device works again.
 func TestJourneyLetsSomebodyBackIn(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		domain := companyDomain(app)
 		of := app.StartCompany(domain)

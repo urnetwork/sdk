@@ -58,7 +58,9 @@ func (self *App) openForTeam(repoId string, name string) *View {
 }
 
 func TestJourneyShowsARepositoryToTheTeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -88,7 +90,9 @@ func TestJourneyShowsARepositoryToTheTeam(t *testing.T) {
 }
 
 func TestJourneyKeepsARepositoryNotForTheTeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")

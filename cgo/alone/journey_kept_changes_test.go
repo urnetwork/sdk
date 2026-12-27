@@ -19,7 +19,9 @@ import (
 // name. The storage can't take the one from here: it says so and keeps it, also through a restart. "Try again" changes nothing while
 // the other file stands, and once that is gone it puts the file where it belongs.
 func TestJourneySendsARefusedChangeAgain(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		holder := app.Beside(app.next())
 		holder.SignUp()
@@ -70,7 +72,9 @@ func TestJourneySendsARefusedChangeAgain(t *testing.T) {
 // While the device with the storage is away, the person writes to a group of theirs, which is deleted there meanwhile. Nobody gets the
 // message any more: the app says so and still has it. They save it, and then delete it here, which a no doesn't do.
 func TestJourneyKeepsAMessageThatWasRefused(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		// ur alone deletes the repository of a group (ur evs delete)
 		holder := app.Beside("ur")

@@ -52,7 +52,9 @@ func (self *App) openCloudSetup() *View {
 }
 
 func TestJourneyOwnCloudAtGoogle(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		app.AwaitOnline()
@@ -78,7 +80,9 @@ func TestJourneyOwnCloudAtGoogle(t *testing.T) {
 }
 
 func TestJourneyOwnCloudAtAws(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		app.AwaitOnline()

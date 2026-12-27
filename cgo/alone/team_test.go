@@ -38,7 +38,7 @@ func (self *App) BuyTeam() {
 	}
 	page := self.Open("SidecarTeamPlan")
 	defer page.Close()
-	if self.Name == "ios" {
+	if self.sellsInStore() {
 		self.answerStore(page)
 	}
 	offer := page.Await("the plan's price and button", func(page Snapshot) bool {
@@ -50,7 +50,7 @@ func (self *App) BuyTeam() {
 	if len(offer.List("terms")) == 0 || len(offer.List("notes")) == 0 {
 		self.t.Errorf("%s doesn't say what a Team costs and what changes: %s", self.Name, offer)
 	}
-	if self.Name == "ios" {
+	if self.sellsInStore() {
 		self.buyInStore(page)
 		return
 	}
@@ -75,7 +75,7 @@ func (self *App) BuyTeam() {
 	}
 }
 
-// What the app asks the App Store or the person, once it asks it.
+// What the app asks the store or the person, once it asks it.
 func (self *App) takeHandoff(page *View, kind string) (handoff Snapshot) {
 	self.t.Helper()
 	page.Await("the app to go on with "+kind, func(page Snapshot) bool {
@@ -89,7 +89,7 @@ func (self *App) takeHandoff(page *View, kind string) (handoff Snapshot) {
 	return handoff
 }
 
-// The App Store tells the app what the Team costs there.
+// The store tells the app what the Team costs there.
 func (self *App) answerStore(page *View) {
 	self.t.Helper()
 	asked := self.takeHandoff(page, "read_store").Number("handoff_id")
@@ -99,7 +99,7 @@ func (self *App) answerStore(page *View) {
 	page.Act("HandoffDone", asked, "read_store", "done")
 }
 
-// The person closes the App Store's sheet, which buys nothing, and then buys there.
+// The person closes the store's sheet, which buys nothing, and then buys there.
 func (self *App) buyInStore(page *View) {
 	self.t.Helper()
 	proceed := func() Snapshot {
@@ -118,19 +118,17 @@ func (self *App) buyInStore(page *View) {
 		self.t.Fatalf("%s buys for %s, not for %s", self.Name, sheet.Text("account_id"), self.NetworkId)
 	}
 	productId := sheet.Text("product_id")
-	bought := askWorld[map[string]string](self.t, self.world, "/app-store/buy", url.Values{"product_id": {productId}, "account_id": {self.NetworkId}})
-	proof, err := json.Marshal(map[string]string{"product_id": productId, "signed_transaction": bought["signed_transaction"]})
-	if err != nil {
-		self.t.Fatal(err)
-	}
-	page.Act("ReportPurchase", "app_store", bought["transaction_id"], productId, string(proof))
+	bought := askWorld[*storePurchase](self.t, self.world, "/app-store/buy",
+		url.Values{"product_id": {productId}, "account_id": {self.NetworkId}, "store": {self.store()}})
+	self.reportToPage(page, bought, map[string]string{"product_id": productId})
 	page.Act("HandoffDone", sheet.Number("handoff_id"), "buy_in_store", "done")
 	// the purchase is finished in the store only once our server has it
-	finish := self.takeHandoff(page, "finish")
-	if finish.Text("proof_id") != bought["transaction_id"] {
+	done := map[string]string{"apple": "finish", "google": "acknowledge"}[self.store()]
+	finish := self.takeHandoff(page, done)
+	if finish.Text("proof_id") != bought.Id {
 		self.t.Fatalf("%s finishes another purchase: %s", self.Name, finish)
 	}
-	page.Act("HandoffDone", finish.Number("handoff_id"), "finish", "done")
+	page.Act("HandoffDone", finish.Number("handoff_id"), done, "done")
 	page.Await("that the Team is on", func(page Snapshot) bool { return page.Text("purchase.state_id") == "done" || page.Bool("plan_on") })
 }
 

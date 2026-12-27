@@ -28,7 +28,9 @@ func (self *bot) writeVersions(repoId string, path string, texts ...string) {
 // A file's old versions are looked at and kept, then deleted in a week, which is stopped, and a folder's go at once. The files
 // stay as they are, and all of it outlives a restart.
 func TestJourneyDeletesOldVersions(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		agent := app.StartBot()
 		app.AddApprovalKey()
@@ -72,7 +74,9 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 
 // What one device deletes in a week, the person sees on their other one and stops there.
 func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		other := app.Beside(app.next())
 		agent := other.StartBot()
@@ -102,7 +106,9 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 // On Community the person's other device holds the storage. While it is away they change three files here, and there they
 // change the same three later. Both versions stand until they choose, also through a restart: this one, the other, or both.
 func TestJourneyDecidesWhereTwoDevicesChangedAFile(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		holder := app.Beside(app.next())
 		holder.SignUp()
@@ -162,7 +168,9 @@ func TestJourneyDecidesWhereTwoDevicesChangedAFile(t *testing.T) {
 // A repository that this device keeps offline opens while the one with the storage is away, also after a restart, and the person
 // ends it again (ST3, D-UI-7).
 func TestJourneyKeepsARepositoryOffline(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		holder := app.Beside(app.next())
 		holder.SignUp()

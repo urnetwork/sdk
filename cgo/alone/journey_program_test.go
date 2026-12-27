@@ -16,7 +16,9 @@ import (
 // T13, T14, T16, kind 28: a link that anyone may open, refused once and then approved. The person's own computer answers it, and one
 // alone is enough for that (decision 1423).
 func TestJourneySharesAProgram(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
@@ -54,7 +56,9 @@ func TestJourneySharesAProgram(t *testing.T) {
 // Decisions 1472 and 1277: on one computer alone its own unlock says yes to a link that lasts, since the person started it. It
 // stands in the list of what lasts, where the same app ends it, and then the link answers nobody.
 func TestJourneyTakesBackALink(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
@@ -83,7 +87,9 @@ func TestJourneyTakesBackALink(t *testing.T) {
 
 // T15, T17, T14: a second person gets the file, reads and trusts it, and runs it. A changed file is asked about again.
 func TestJourneyTakesOverAProgram(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "Water them on Monday."})
 		bot.Say("When do I water the plants?")
@@ -125,7 +131,9 @@ func TestJourneyTakesOverAProgram(t *testing.T) {
 // T18, kind 29: refused; approved and due while the app is open; approved and due while the app is closed, and then run
 // once it is open again.
 func TestJourneySchedulesAProgram(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		bot.Script(turn{After: "say", Text: "Three letters came."})

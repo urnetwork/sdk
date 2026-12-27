@@ -11,7 +11,9 @@ import (
 )
 
 func TestJourneyMakesAMailCategory(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		t.Parallel()
 		app.SignUp()
 		app.SetUp()

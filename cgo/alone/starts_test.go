@@ -203,6 +203,197 @@ var appStarts = []*appStart{
 			"wallet": `"circle"`, "sso_google": "false", "session_only_network_credential": "true",
 		},
 	},
+
+	// what an app sets for its process and its api before anything else: begin and openSpace in app/starts.go
+	{
+		name: "android's process", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "// Publish the applied limit so DeviceLocal", to: "// The mobile network's country, before the network space manager",
+		setting: regexp.MustCompile(`(?m)^\s+Sdk\.(setMemoryLimit|setDnsPresetsHideAdBlocking)\((.*)\)$`),
+		settings: map[string]string{
+			"setMemoryLimit": "sdkMemoryMib * 1024 * 1024", "setDnsPresetsHideAdBlocking": "BuildConfig.BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING",
+		},
+	},
+	{
+		// three quarters of what the system gives an app are more than that on any phone since 2015
+		name: "android's memory", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "internal fun processMemoryLimitMib(profile: String): Long =", to: "internal fun effectiveProcessMemoryLimitMib(",
+		setting:  regexp.MustCompile(`(?m)^\s+(if) (.*)$`),
+		settings: map[string]string{"if": "(profile in IOS_MEMORY_AUDIT_PROFILES) 32L else 64L"},
+	},
+	{
+		name: "android's api", path: "android/app/app/src/main/java/com/bringyour/network/MainApplication.kt",
+		from: "networkSpaceManagerProvider.setNetworkSpace(networkSpace)", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)^\s+networkSpace\.api\?\.(set\w+)\((.*)\)$`),
+		settings: map[string]string{
+			"setClientInfo": "Sdk.newClientInfoWithDistribution(CLIENT_INFO_DEVICE_TYPE, BuildConfig.VERSION_NAME, BuildConfig.BRINGYOUR_BUNDLE_DISTRIBUTION)",
+			"setMailLocale": "java.util.TimeZone.getDefault().id, deviceLanguages()",
+		},
+	},
+	{
+		name: "android's build for its store", path: "android/app/app/build.gradle",
+		from: "versionNameSuffix '-play'", to: "\n        solana_dapp {\n",
+		setting: regexp.MustCompile(`(?m)"(BRINGYOUR_BUNDLE_DISTRIBUTION|BRINGYOUR_BUNDLE_STORE|BRINGYOUR_BUNDLE_SSO_GOOGLE|BRINGYOUR_BUNDLE_WALLET|BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING)", (.*)$`),
+		settings: map[string]string{
+			"BRINGYOUR_BUNDLE_DISTRIBUTION": `'"play"'`, "BRINGYOUR_BUNDLE_STORE": `'"play"'`, "BRINGYOUR_BUNDLE_SSO_GOOGLE": "'true'",
+			"BRINGYOUR_BUNDLE_WALLET": `'"solana"'`, "BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING": "'false'",
+		},
+	},
+	{
+		name: "android's build from our site", path: "android/app/app/build.gradle",
+		from: "dimension = 'version'", to: "\n        play {\n",
+		setting: regexp.MustCompile(`(?m)"(BRINGYOUR_BUNDLE_STORE|BRINGYOUR_BUNDLE_SSO_GOOGLE|BRINGYOUR_BUNDLE_WALLET|BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING)", (.*)$`),
+		settings: map[string]string{
+			"BRINGYOUR_BUNDLE_STORE": "'null'", "BRINGYOUR_BUNDLE_SSO_GOOGLE": "'true'",
+			"BRINGYOUR_BUNDLE_WALLET": `'"solana"'`, "BRINGYOUR_BUNDLE_DNS_PRESETS_HIDE_AD_BLOCKING": "'false'",
+		},
+	},
+	{
+		name: "android's device", path: "android/app/app/src/main/java/com/bringyour/network/DeviceManager.kt",
+		from: "Sdk.defaultDeviceLocalSettingsWithMemoryTarget(DEVICE_MEMORY_TARGET_BYTE_COUNT)", to: "return Sdk.newDeviceLocalWithForwardKeyStore(",
+		setting:  regexp.MustCompile(`(?m)^\s+(\w+) = (.*)$`),
+		settings: map[string]string{"enableRpc": "false", "keyMaterial": "retainedKeyMaterial", "forwardStateDir": "forwarding.stateDirectoryPath"},
+	},
+	{
+		name: "ios' process", path: "apple/app/network/AppDelegate.swift",
+		from: "class AppDelegate: UIResponder, UIApplicationDelegate {", to: "\n    }\n",
+		setting:  regexp.MustCompile(`(?m)^\s+Sdk(Set\w+)\((.*)\)$`),
+		settings: map[string]string{"SetMemoryLimit": "48 * 1024 * 1024", "SetCountryNamer": "LocationListCountryNamer()"},
+	},
+	{
+		name: "mac's process", path: "apple/app/network/AppDelegate.swift",
+		from: "class AppDelegate: NSObject, NSApplicationDelegate {", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)^\s+Sdk(Set\w+)\((.*)\)$`),
+		settings: map[string]string{
+			"SetMemoryLimit": "64 * 1024 * 1024 + SidecarAppConnection.memoryByteCount", "SetCountryNamer": "LocationListCountryNamer()",
+		},
+	},
+	{
+		name: "mac's sidecar's memory", path: "apple/app/network/Shared/Sidecar/Core/SidecarAppConnection.swift",
+		from: "nonisolated static let ", to: "\n\n",
+		setting:  regexp.MustCompile(`(?m)^(memoryByteCount): Int64 = (.*)$`),
+		settings: map[string]string{"memoryByteCount": "128 * 1024 * 1024"},
+	},
+	{
+		name: "ios' and mac's extenders", path: "apple/app/network/Shared/ViewModels/DeviceManager.swift",
+		from: "    func run() -> Prepared {", to: "SdkStorageBackup.exclude(",
+		setting:  regexp.MustCompile(`(?m)\bSdk(Set\w+)\((.*)\)$`),
+		settings: map[string]string{"SetExtenderStoreReadOnly": "true"},
+	},
+	{
+		name: "ios' and mac's api", path: "apple/app/network/Shared/Config/AppClientInfo.swift",
+		from: "static func apply(to api: SdkApi?) {", to: "\n    }\n",
+		setting: regexp.MustCompile(`(?m)\b(setClientInfo|applyMailLocale)\((.*)\)$`),
+		settings: map[string]string{
+			"setClientInfo": "SdkNewClientInfoWithDistribution(deviceType, bundleAppVersion, buildDistribution)", "applyMailLocale": "to: api",
+		},
+	},
+	{
+		name: "ios' and mac's kind", path: "apple/app/network/Shared/Config/AppClientInfo.swift",
+		from: "static var deviceType: String {", to: "/// This build's distribution.",
+		setting:  regexp.MustCompile(`(?m)^\s+(return) (.*)$`),
+		settings: map[string]string{"return": `"macos"|"ios"|SdkClientDistributionAppStore|SdkClientDistributionMacDirect`},
+	},
+	{
+		name: "windows' process", path: "windows/app/src/App/App.xaml.cpp",
+		from: "void App::OnLaunched(", to: "} catch (",
+		setting:  regexp.MustCompile(`(?m)\burnw::(SdkInit)\((.*)\);$`),
+		settings: map[string]string{"SdkInit": "/*isService=*/false, 64ll * 1024 * 1024"},
+	},
+	{
+		name: "windows' memory", path: "windows/app/src/Common/Sdk.cpp",
+		from: "void SdkInit(bool isService, int64_t memoryLimitBytes) {", to: "\n}\n",
+		setting:  regexp.MustCompile(`(?m)\burnet::(set\w+)\((.*)\);$`),
+		settings: map[string]string{"setLogDir": "logDir", "setMemoryLimit": "memoryLimitBytes"},
+	},
+	{
+		name: "windows' api", path: "windows/app/src/App/SdkHost.cpp",
+		from: "void SdkHost::BindApiLocked() {", to: "\n}\n",
+		setting: regexp.MustCompile(`(?m)\bapi_->(set\w+)\((.*)\);$`),
+		settings: map[string]string{
+			"setClientInfo": "urnet::newClientInfoWithDistribution(kClientDeviceType, appVersion_, kClientDistribution)",
+			"setMailLocale": "LocalTimeZoneId(), DeviceLanguages()",
+		},
+	},
+	{
+		name: "windows' kind", path: "windows/app/src/App/SdkHost.cpp",
+		from: "constexpr const char* kClientDeviceType", to: "}  // namespace",
+		setting:  regexp.MustCompile(`(?m)(kClientDistribution|^) = (.*);$`),
+		settings: map[string]string{"": `"windows"`, "kClientDistribution": "urnet::ClientDistributionWindows"},
+	},
+	{
+		name: "linux's process", path: "linux/app/src/SdkHost.cpp",
+		from: "signOut_.Load();", to: "urnet::newNetworkSpaceManager(",
+		setting:  regexp.MustCompile(`(?m)\burnet::(set\w+)\((.*)\);$`),
+		settings: map[string]string{"setLogDir": "logDir", "setMemoryLimit": "kMemoryLimit"},
+	},
+	{
+		name: "linux's memory", path: "linux/app/src/SdkHost.cpp",
+		from: "constexpr int64_t ", to: "\n\n",
+		setting:  regexp.MustCompile(`(?m)^(?:constexpr int64_t )?(kMemoryLimit) = (.*);$`),
+		settings: map[string]string{"kMemoryLimit": "64ll * 1024 * 1024"},
+	},
+	{
+		name: "linux's api", path: "linux/app/src/SdkHost.cpp",
+		from: "void SdkHost::AdoptSpaceApiLocked() {", to: "\n}\n",
+		setting:  regexp.MustCompile(`(?m)^\s+(ReportClientInfo|api_->set\w+)\((.*)\);$`),
+		settings: map[string]string{"ReportClientInfo": "*api_, kAppVersion", "api_->setMailLocale": "LocalTimeZoneId(), DeviceLanguages()"},
+	},
+	{
+		name: "linux's kind", path: "linux/app/src/NetworkSpaceConfig.hpp",
+		from: "inline constexpr const char* ", to: "inline void ReportClientInfo(",
+		setting:  regexp.MustCompile(`(?m)(kClientInfoDeviceType = |#define UR_DISTRIBUTION )(.*)$`),
+		settings: map[string]string{"kClientInfoDeviceType = ": `"linux";`, "#define UR_DISTRIBUTION ": `"linux"`},
+	},
+}
+
+// Every setting for its whole process that an app's code makes anywhere: "" where app/starts.go makes it too,
+// else why a journey has none. One that isn't here may change what the app does, so a journey would prove another app.
+var processSettings = map[string]string{
+	"setMemoryLimit": "", "setCountryNamer": "", "setDnsPresetsHideAdBlocking": "", "setExtenderStoreReadOnly": "", "setLogDir": "",
+	"setLogDirForProcess":            "",
+	"setNetworkCountryCode":          "the mobile network's country, and there is no mobile network here",
+	"setControlIpFamilyPolicy":       "a developer's switch, off until somebody turns it",
+	"setIosMemoryPolicyForTesting":   "a debug build's",
+	"setMemoryProfileRate":           "a debug build's",
+	"setLogVerbosity":                "a developer's switch",
+	"setEgressInterfaceIndex":        "the VPN's own way around itself, and no VPN is on here",
+	"setSidecarInAppPromptWindow":    "the window that Windows shows its prompt over",
+	"setExtensionStartupTraceHost":   "Apple's tunnel, another process than the app",
+	"setExtensionMemoryReportDevice": "Apple's tunnel, another process than the app",
+}
+
+func TestEveryProcessSettingIsAStarts(t *testing.T) {
+	calls := map[string]*regexp.Regexp{
+		"android": regexp.MustCompile(`\bSdk\.([sS]et[A-Z]\w+)\b`),
+		// the settings of a type (SdkSetPointsLeaderboardPublicResult) are no calls
+		"apple":   regexp.MustCompile(`\bSdk([sS]et[A-Z]\w+)\(`),
+		"windows": regexp.MustCompile(`\burnet::([sS]et[A-Z]\w+)\(`),
+		"linux":   regexp.MustCompile(`\burnet::([sS]et[A-Z]\w+)\(`),
+	}
+	made := map[string]bool{}
+	for repo, call := range calls {
+		eachFile(t, repo, func(path string, test bool, content string) {
+			if test {
+				return
+			}
+			for _, match := range call.FindAllStringSubmatch(content, -1) {
+				name := "s" + match[1][1:]
+				// an argument of a call to our server
+				if strings.HasSuffix(name, "Args") {
+					continue
+				}
+				made[name] = true
+				if _, known := processSettings[name]; !known {
+					t.Errorf("%s: %s sets %s for its whole process, and app/starts.go doesn't", repo, path, name)
+				}
+			}
+		})
+	}
+	for name := range processSettings {
+		if !made[name] {
+			t.Errorf("no app makes the setting %s any more", name)
+		}
+	}
 }
 
 func TestEveryStartIsTheAppsOwn(t *testing.T) {
@@ -265,6 +456,12 @@ var sdkNames = []string{
 	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
 	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult", "Sub",
+	// what a person left on this device: android LeftData.kt, apple LeftData.swift, windows LeftDataPane.cpp
+	"SidecarLeftData", "SidecarLeftDataCallback",
+	// what an app sets for its process and its api, and Android's device with its own store of keys for what it forwards
+	"DefaultDeviceLocalSettingsWithMemoryTarget", "NewClientInfoWithDistribution", "NewDeviceLocalWithForwardKeyStore", "SetCountryNamer",
+	"SetDnsPresetsHideAdBlocking", "SetExtenderStoreReadOnly", "SetMemoryLimit", "SidecarForwardKeyStoreFailed", "SidecarForwardKeyStoreOk",
+	"SidecarForwardSecret", "SidecarForwardSecretAbsent", "SidecarForwardSecretFailed", "SidecarForwardSecretPresent",
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",
 	// the Sidecar, as the app opens it
@@ -301,7 +498,7 @@ var sdkNames = []string{
 	"BuildInlineCheckoutBridgeUrl", "BuildPaySheetUrl", "NewSubscriptionBalanceViewController", "PlanMonthly", "SidecarComputePlansViewController", "SidecarComputeViewController",
 	"StripeCreateCheckoutSessionArgs", "StripeCreateCheckoutSessionResult", "StripeCreateCustomerPortalArgs", "StripeCreateCustomerPortalResult",
 	"StripePaymentSheetArgs", "StripePaymentSheetResult", "StripeRedirectOnCompletionNever", "StripeUiModeEmbedded",
-	"SubscriptionBalanceViewController", "SubscriptionDetailsResult", "VerifyAppleTransactionArgs", "VerifyStorePurchaseResult", "VerifyStripeCheckoutArgs",
+	"SubscriptionBalanceViewController", "SubscriptionDetailsResult", "VerifyAppleTransactionArgs", "VerifyPlayPurchaseArgs", "VerifyStorePurchaseResult", "VerifyStripeCheckoutArgs",
 }
 
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.

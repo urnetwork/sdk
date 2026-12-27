@@ -87,7 +87,7 @@ func (self *app) uploadLogs(feedbackId string) (*sdk.UploadLogsResult, error) {
 		// as the app's: windows app/src/Service/TunnelController.cpp, linux app/src/daemon/TunnelHost.cpp, UploadLogsOnDevice
 		local := self.space.GetAsyncLocalState().GetLocalState()
 		service, err := sdk.NewDeviceLocalWithMemoryTarget(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
-			"alone", local.GetInstanceId(), false, nil, serviceMemoryByteCount)
+			appVersion, local.GetInstanceId(), false, nil, serviceMemoryByteCount)
 		if err != nil {
 			return nil, err
 		}

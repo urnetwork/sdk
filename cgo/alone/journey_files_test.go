@@ -17,7 +17,9 @@ func readFile(path string) []call {
 
 // T44: while the person has a change that isn't saved, the agent's own waits. They see who waits, save, and both are there.
 func TestJourneyEditsWhileAnAgentWaits(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Calls: write("guests.txt", "Kim\nLee\n")}, turn{After: "result", Text: "Two guests so far."})
 		bot.Say("Write down who comes.")
@@ -50,7 +52,9 @@ func TestJourneyEditsWhileAnAgentWaits(t *testing.T) {
 // T45: a branch that the agent switches to changes the file which the person has open. Changes in different places are
 // joined; where both changed the same words the person says which stay, and nothing is lost.
 func TestJourneyDecidesWhereTwoEditsMeet(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		letter := "Dear Kim\n\nwe come on Monday.\n\nSam\n"
 		theirs := map[string]string{"joined": strings.Replace(letter, "Sam", "Sam and Lee", 1), "mine": "Hello Kim" + letter[len("Dear Kim"):],
@@ -104,7 +108,9 @@ func TestJourneyDecidesWhereTwoEditsMeet(t *testing.T) {
 // T46: the person looks for a file by a part of its name, sees which there are, and opens one. Words that no file has find
 // nothing.
 func TestJourneyFindsAFile(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Calls: slices.Concat(write("holiday-packing.txt", "Boots and a map\n"), write("holiday-budget.txt", "Two hundred for the train\n"), write("garden.txt", "Ivy\n"))},
@@ -134,7 +140,9 @@ func TestJourneyFindsAFile(t *testing.T) {
 
 // T85: a run ends with a commit that its host doesn't have. The person looks at the push, leaves it, and then sends it.
 func TestJourneySavesWorkThatWasLeft(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		path := bot.name + "/notes"
 		address, key := app.world.gitRepository(t, path, "Bring bread."), app.world.ownKey(t, "")
@@ -171,7 +179,9 @@ func TestJourneySavesWorkThatWasLeft(t *testing.T) {
 
 // T85: work that no host has stays on this device until the person deletes it.
 func TestJourneyDeletesWorkThatWasLeft(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		begin := func(end string) []turn {
 			return []turn{{After: "say", Calls: slices.Concat(write("notes/poem.txt", "The ivy\n"), git("-C", "notes", "init"), git("-C", "notes", "add", "-A"), git("-C", "notes", "commit", "-m", "A poem"))},

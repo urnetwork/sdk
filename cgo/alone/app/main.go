@@ -33,7 +33,9 @@ const configEnv = "URNETWORK_ALONE_APP"
 const callTimeout = 3 * time.Minute
 
 type Config struct {
-	App         string `json:"app"`
+	App string `json:"app"`
+	// the build of it, one of starts
+	Start       string `json:"start"`
 	Directory   string `json:"directory"`
 	HostName    string `json:"host_name"`
 	ApiUrl      string `json:"api_url"`
@@ -107,9 +109,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, configEnv+":", err)
 		os.Exit(2)
 	}
-	start := starts[config.App]
+	start := starts[config.Start]
 	if start == nil {
-		fmt.Fprintln(os.Stderr, "no start for the app", config.App)
+		fmt.Fprintln(os.Stderr, "no start for the app", config.App, config.Start)
 		os.Exit(2)
 	}
 	if config.Testing {
