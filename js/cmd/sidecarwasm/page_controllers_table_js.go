@@ -193,6 +193,8 @@ func (self pageControllerListener) SupportChanged() { self() }
 
 func (self pageControllerListener) TakeoutChanged() { self() }
 
+func (self pageControllerListener) TeamAgentsChanged() { self() }
+
 func (self pageControllerListener) TeamAskChanged() { self() }
 
 func (self pageControllerListener) TeamDeletionChanged() { self() }
@@ -6364,6 +6366,106 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Measure()
 					case "refresh":
 						controller.Refresh()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "teamAgents",
+		params: nil,
+		actions: pageControllerActions{
+			{"askEnd", pageControllerParams{{"access_key", pageControllerArgText}}},
+			{"askGiveUp", pageControllerParams{{"key", pageControllerArgText}}},
+			{"cancelEnd", nil},
+			{"closeAsk", nil},
+			{"closeUse", nil},
+			{"confirmEnd", pageControllerParams{{"end_id", pageControllerArgInteger}}},
+			{"dismissNotice", nil},
+			{"keepAnswer", pageControllerParams{{"id", pageControllerArgText}}},
+			{"loadMore", nil},
+			{"openPage", pageControllerParams{{"name", pageControllerArgText}}},
+			{"openUse", pageControllerParams{{"key", pageControllerArgText}}},
+			{"refresh", nil},
+			{"sendAnswer", pageControllerParams{{"id", pageControllerArgText}}},
+			{"sendAsk", pageControllerParams{{"ask_id", pageControllerArgInteger}}},
+			{"sendTask", pageControllerParams{{"use_id", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"setAskHours", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"hours", pageControllerArgInteger}}},
+			{"setAskLevel", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"level_id", pageControllerArgText}}},
+			{"setAskLimit", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"limit_usd", pageControllerArgInteger}}},
+			{"setAskReason", pageControllerParams{{"ask_id", pageControllerArgInteger}, {"reason", pageControllerArgText}}},
+			{"setMember", pageControllerParams{{"member_id", pageControllerArgText}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setShown", pageControllerParams{{"shown", pageControllerArgBool}}},
+			{"startAsk", pageControllerParams{{"key", pageControllerArgText}}},
+			{"stopTask", pageControllerParams{{"use_id", pageControllerArgInteger}}},
+			{"takeBack", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamAgentsViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "askEnd":
+						controller.AskEnd(args.text("access_key"))
+					case "askGiveUp":
+						controller.AskGiveUp(args.text("key"))
+					case "cancelEnd":
+						controller.CancelEnd()
+					case "closeAsk":
+						controller.CloseAsk()
+					case "closeUse":
+						controller.CloseUse()
+					case "confirmEnd":
+						controller.ConfirmEnd(args.integer("end_id"))
+					case "dismissNotice":
+						controller.DismissNotice()
+					case "keepAnswer":
+						controller.KeepAnswer(args.text("id"))
+					case "loadMore":
+						controller.LoadMore()
+					case "openPage":
+						controller.OpenPage(args.text("name"))
+					case "openUse":
+						controller.OpenUse(args.text("key"))
+					case "refresh":
+						controller.Refresh()
+					case "sendAnswer":
+						controller.SendAnswer(args.text("id"))
+					case "sendAsk":
+						controller.SendAsk(args.integer("ask_id"))
+					case "sendTask":
+						controller.SendTask(args.integer("use_id"), args.text("text"))
+					case "setAskHours":
+						controller.SetAskHours(args.integer("ask_id"), args.integer("hours"))
+					case "setAskLevel":
+						controller.SetAskLevel(args.integer("ask_id"), args.text("level_id"))
+					case "setAskLimit":
+						controller.SetAskLimit(args.integer("ask_id"), args.integer("limit_usd"))
+					case "setAskReason":
+						controller.SetAskReason(args.integer("ask_id"), args.text("reason"))
+					case "setMember":
+						controller.SetMember(args.text("member_id"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "setShown":
+						controller.SetShown(args.bool("shown"))
+					case "startAsk":
+						controller.StartAsk(args.text("key"))
+					case "stopTask":
+						controller.StopTask(args.integer("use_id"))
+					case "takeBack":
+						controller.TakeBack(args.text("key"))
 					}
 					return nil, nil
 				},
