@@ -336,7 +336,7 @@ func (self *sidecarTeamAgentsCoreSource) act(
 var sidecarTeamAgentKnownErrors = []error{
 	sidecar.ErrTeamAgentsNone, sidecar.ErrTeamAgentRules, sidecar.ErrTeamAgentGone, sidecar.ErrTeamAgentClosed, sidecar.ErrTeamAgentRequestLimit,
 	sidecar.ErrTeamAgentElsewhere, sidecar.ErrTeamAgentBusy, sidecar.ErrTeamAgentLevel, sidecar.ErrTeamAgentAnswerBlocked,
-	sidecar.ErrSidecarActPending,
+	sidecar.ErrTeamAgentTaskUnsure, sidecar.ErrSidecarActPending,
 }
 
 // What a screen says of an act's error. unanswered is whether a daemon may have done it without an answer.
@@ -351,6 +351,9 @@ func sidecarTeamAgentActError(err error, unanswered bool) error {
 		id = SidecarTeamAgentErrorRules
 	case errors.Is(err, sidecar.ErrTeamAgentBusy):
 		id = SidecarTeamAgentErrorBusy
+	case errors.Is(err, sidecar.ErrTeamAgentTaskUnsure):
+		// the link broke while it was sent: it is neither done nor failed
+		id = SidecarTeamProjectErrorUnsure
 	case errors.Is(err, sidecar.ErrTeamAgentLevel):
 		id = SidecarTeamAgentErrorLevel
 	case errors.Is(err, sidecar.ErrTeamAgentRequestLimit):

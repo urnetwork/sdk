@@ -149,6 +149,7 @@ func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
 		sidecar.ErrTeamAgentElsewhere.Error():     SidecarTeamProjectErrorElsewhere,
 		sidecar.ErrTeamAgentGone.Error():          SidecarTeamProjectErrorGone,
 		sidecar.ErrTeamAgentAnswerBlocked.Error(): SidecarTeamProjectErrorGone,
+		sidecar.ErrTeamAgentTaskUnsure.Error():    SidecarTeamProjectErrorUnsure,
 		sidecar.ErrTeamAgentsNone.Error():         SidecarTeamProjectErrorOff,
 		sidecar.ErrSidecarActPending.Error():      SidecarTeamProjectErrorUnsure,
 		"something else":                          SidecarTeamProjectErrorFailed,
