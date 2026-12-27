@@ -87,13 +87,15 @@ func sidecarAutoApprovalProposalOf(settingsJson string, modeId string) (*sidecar
 		disclosure.Covered != view.Acknowledged || view.Acknowledged != (disclosure.Acknowledged == disclosure.Version) {
 		return nil, errSidecarAutoApprovalsReview
 	}
+	proposal.priorId = sidecarAutoApprovalModeOf(view.Preference, view.Acknowledged)
 	proposal.disclosure = sidecarDisclosureTextOf(disclosure)
 	return proposal, nil
 }
 
 // See sidecarAutoApprovalsViewSource. The mode comes from a review, which the
-// core makes only for this device's own member. Ask can be reviewed where the
-// policy has no disclosure for Automatic.
+// core makes only for this device's own member. Automatic without its disclosure
+// acknowledged approves nothing, so it is shown as ask. Ask can be reviewed where
+// the policy has no disclosure for Automatic.
 func (self *sidecarAutoApprovalsCoreSource) settings(ctx context.Context) (sidecarAutoApprovalSettings, error) {
 	approvals := self.owner.AutoApprovals()
 	approvals.saveLock.RLock()

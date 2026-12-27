@@ -7,9 +7,8 @@ import {existsSync, readFileSync} from "node:fs";
 export async function accountPages({context, page, parts, config, pageOrigin, signIn, named}) {
   if (!parts.account || !existsSync(parts.account.sdk)) return {};
   const controllers = JSON.parse(readFileSync(parts.account.views, "utf8"));
-  for (const [path, from, contentType] of [["/sdk.wasm", parts.account.sdk, "application/wasm"], ["/wasm_exec.js", parts.account.exec, "text/javascript"]]) {
-    await context.route(pageOrigin + path, (route) => route.fulfill({body: readFileSync(from), contentType}));
-  }
+  await context.route(pageOrigin + "/sdk.wasm", (route) => route.continue());
+  await context.route(pageOrigin + "/wasm_exec.js", (route) => route.fulfill({body: readFileSync(parts.account.exec), contentType: "text/javascript"}));
 
   // one host for a sign-in, and the sign-in after it takes its place
   const host = async () => page.evaluate(async ([apiUrl, platformUrl, byJwt]) => {

@@ -16,8 +16,12 @@ import (
 	"time"
 )
 
-// The private model that our server sells.
-const privateModel = "journey-27b"
+// The private model that our server sells, as an app's pages name it, and by its whole name, which `ur models` lists and an agent
+// asks for: its provider, its name and how much it thinks.
+const (
+	privateModel      = "journey-27b"
+	privateModelWhole = "chutes-journey-27b-low"
+)
 
 // What the model says once.
 type turn struct {

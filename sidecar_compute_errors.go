@@ -80,6 +80,9 @@ const (
 	SidecarComputeErrorTermsChanged = "terms_changed"
 	// the enclave's privacy tier is off, by the person or their network
 	SidecarComputeErrorTierOff = "tier_off"
+	// the network's compute is paused, and nothing that costs starts. The service
+	// never says why: support helps
+	SidecarComputeErrorHold = "hold"
 )
 
 // A refusal's code as the sdk or the server names it, as the id an app has

@@ -39,6 +39,14 @@ const (
 	SidecarAutoApprovalsNoticeCheck = "check"
 )
 
+// The mode as it acts: automatic only with its disclosure acknowledged.
+func sidecarAutoApprovalModeOf(preference string, acknowledged bool) string {
+	if !acknowledged {
+		return SidecarAutoApprovalAsk
+	}
+	return preference
+}
+
 // The change to Automatic that waits for the person.
 type SidecarAutoApprovalReview struct {
 	// Save names it
