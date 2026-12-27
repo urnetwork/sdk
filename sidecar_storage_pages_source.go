@@ -259,6 +259,10 @@ func (self *sidecarStorageCopiesCoreSource) setCopy(ctx context.Context, sidecar
 	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: act, SidecarId: &sidecarId}))
 }
 
+func (self *sidecarStorageCopiesCoreSource) deleteCopy(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{Act: sidecar.StorageCopiesActDelete, SidecarId: &sidecarId}))
+}
+
 func (self *sidecarStorageCopiesCoreSource) takeOver(ctx context.Context, sidecarId sidecar.Id, missingMark string) (*SidecarResult, error) {
 	return sidecarStoragePageResult(self.backend.copiesAct(ctx, &sidecar.StorageCopiesAct{
 		Act: sidecar.StorageCopiesActTakeOver, SidecarId: &sidecarId, MissingMark: missingMark,
