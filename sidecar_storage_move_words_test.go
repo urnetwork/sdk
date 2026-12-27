@@ -91,6 +91,38 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 	}
 }
 
+// A folder that is checked at its destination is named while its source is freed, with where
+// that is: this device, or another one by its name.
+func TestStorageMoveWordsNameTheFolderBeingFreed(t *testing.T) {
+	there := &SidecarStorageMovePlace{Key: "a", Name: "sam-phone", StoreId: SidecarStorageStoreIsland}
+	for _, c := range []struct {
+		name   string
+		from   *SidecarStorageMovePlace
+		state  string
+		wordId string
+	}{
+		{"copied from this device", &SidecarStorageMovePlace{ThisDevice: true, Name: "sam-laptop"}, SidecarStorageMoveRepoMoving, "storage_move_now"},
+		{"freed on this device", &SidecarStorageMovePlace{ThisDevice: true, Name: "sam-laptop"}, SidecarStorageMoveRepoFreeing, "storage_move_freeing_here"},
+		{"freed here, without a name", &SidecarStorageMovePlace{StoreId: SidecarStorageStoreIsland}, SidecarStorageMoveRepoFreeing, "storage_move_freeing_here"},
+		{"freed on another device", there, SidecarStorageMoveRepoFreeing, "storage_move_freeing"},
+		{"freed with us", &SidecarStorageMovePlace{StoreId: SidecarStorageStoreHosted}, SidecarStorageMoveRepoFreeing, "storage_move_freeing"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			move := &SidecarStorageMove{
+				StepId: SidecarStorageMoveStepMoving, DirectionId: SidecarStorageMoveDirectionUp, ReasonId: sidecarMigrationUpgrade,
+				From: c.from, To: &SidecarStorageMovePlace{StoreId: SidecarStorageStoreHosted}, NowRepoName: "notes", NowRepoState: c.state,
+			}
+			lines, _ := testMoveWords(move)
+			connect.AssertEqual(t, "title "+c.wordId, lines[0])
+			connect.AssertEqual(t, "notes", move.Lines.Get(0).Name)
+		})
+	}
+	lines, _ := testMoveWords(&SidecarStorageMove{
+		StepId: SidecarStorageMoveStepMoving, DirectionId: SidecarStorageMoveDirectionUp, NowRepoName: "notes", NowRepoState: SidecarStorageMoveRepoFreeing,
+	})
+	connect.AssertEqual(t, "title storage_move_clearing", lines[0])
+}
+
 // Under way: what is done or waited for, that everything stays where it is until the check,
 // and only what the person can do now.
 func TestStorageMoveWordsUnderWay(t *testing.T) {

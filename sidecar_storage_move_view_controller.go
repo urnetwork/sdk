@@ -217,6 +217,11 @@ type SidecarStorageMovePlace struct {
 	HeardAtMillis int64 `json:"heard_at_millis"`
 }
 
+// Whether it is the device that the app runs on, named or not.
+func (self *SidecarStorageMovePlace) isHere() bool {
+	return self.ThisDevice || self.Name == "" && self.StoreId == SidecarStorageStoreIsland
+}
+
 type SidecarStorageMovePlaceList struct {
 	exportedList[*SidecarStorageMovePlace]
 }
