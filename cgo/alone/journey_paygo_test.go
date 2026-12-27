@@ -331,6 +331,31 @@ func TestJourneyTurnsPayAsYouGoOnAndOff(t *testing.T) {
 	})
 }
 
+// A store's app sells the plans in its store and nothing else: no credits, no sign-in to the account for a payment, and no
+// page where one pays outside of the store. The person closes the store's sheet, so nothing is bought.
+func (self *App) requireOnlyStoreSells() {
+	self.t.Helper()
+	asked := self.pagesAsked()
+	sheet := self.OpenPlans()
+	defer sheet.Close()
+	if shown := sheet.Choose("", 10); shown.Text("sheet") == "credits" || shown.Text("button.act") == "buy_credits" {
+		self.t.Errorf("%s's store app offers credits, which its store doesn't sell: %s", self.Name, shown)
+	}
+	offer := sheet.Choose("mini", 0)
+	if offer.Bool("button.account_sign_in_first") {
+		self.t.Errorf("%s's store app asks for a sign-in that its store's plan doesn't need: %s", self.Name, offer)
+	}
+	order := sheet.Press(offer)
+	if order.page != "" || order.productId != "compute.mini.monthly" {
+		self.t.Fatalf("%s's store app opens %q to pay, and %q in its store", self.Name, order.page, order.productId)
+	}
+	sheet.page.Act("HandoffDone", order.handoffId, "buy_in_store", "cancelled")
+	sheet.Await("that nothing was paid", func(page Snapshot) bool { return page.Text("purchase.state") == "not_paid" })
+	if self.pagesAsked() != asked {
+		self.t.Errorf("%s's store app asks for a page to pay", self.Name)
+	}
+}
+
 // On a network that keeps its files on its own devices our server can't tell a person's device from an agent's, so only the
 // person's own sign-in to the account buys there. Windows' and Linux's app and ur keep none after a restart: they ask for it
 // first and say why, and without it nothing is bought. The others still have it, and an App Store's plan needs none.
@@ -368,18 +393,18 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 			return
 		}
 
-		sheet := app.OpenPlans()
-		defer sheet.Close()
 		if app.Name == "ios" {
-			offer := sheet.Choose("mini", 0)
-			if offer.Bool("button.account_sign_in_first") {
-				t.Errorf("%s asks for a sign-in that its store's plan doesn't need: %s", app.Name, offer)
-			}
-			sheet.Pay(sheet.Press(offer))
+			app.requireOnlyStoreSells()
+			sheet := app.OpenPlans()
+			defer sheet.Close()
+			sheet.Pay(sheet.Press(sheet.Choose("mini", 0)))
 			sheet.AwaitDone("that the plan is paid")
 			app.requireBalance(5 * usd)
+			// by the store, and not by card
+			app.requireCharged(0, 0)
 			return
 		}
+		sheet := app.OpenPlans()
 		offer, asks := sheet.Choose("", 10), app.Name == "windows" || app.Name == "linux"
 		if offer.Bool("button.account_sign_in_first") != asks {
 			t.Errorf("%s says beside the button that a sign-in comes first: %t, not %t: %s", app.Name, !asks, asks, offer)
@@ -398,5 +423,14 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 		sheet.AwaitDone("that the credits are paid")
 		app.requireBalance(10 * usd)
 		app.requireCharged(1, 1000)
+		sheet.Close()
+
+		// the same app as its store has it
+		if app.Name == "android" || app.Name == "mac" {
+			app.AsBetaBuild()
+			app.AwaitOnline()
+			app.requireOnlyStoreSells()
+			app.requireCharged(1, 1000)
+		}
 	})
 }
