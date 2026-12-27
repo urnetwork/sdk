@@ -7,6 +7,7 @@ package sdk
 // and a machine there.
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -199,6 +200,13 @@ type SidecarCloudMachine struct {
 	// that device had taken it off the list, as after a delete
 	ByDeviceRemoved bool   `json:"by_device_removed"`
 	ConsoleUrl      string `json:"console_url"`
+
+	// what it consists of in the person's cloud, those that cost money first; empty
+	// for one that nothing was begun for
+	Parts *SidecarCloudPartList `json:"parts"`
+	// it is the network's sealed indexer: its delete ends that too, so that another
+	// one can be set up, and the question says so
+	EndsIndexer bool `json:"ends_indexer"`
 }
 
 // One cloud as the wizard lists it.
@@ -307,7 +315,8 @@ func sidecarCloudIdsHold(ids []string) bool {
 type SidecarCloudRegion struct {
 	Id string `json:"id"`
 	// 0 until the regions were compared
-	HourNanoUsd     int64 `json:"hour_nano_usd"`
+	HourNanoUsd int64 `json:"hour_nano_usd"`
+	// 0 beside a price on ur.io too, which can't tell it
 	RoundTripMicros int64 `json:"round_trip_micros"`
 	// the cheapest of those near enough
 	Preferred bool `json:"preferred"`
@@ -333,6 +342,9 @@ func sidecarCloudRegionsOf(regions []*SidecarCloudRegion, offeredIds []string) [
 	if len(regions) != len(offeredIds) || len(regions) == 0 {
 		return nil
 	}
+	if !slices.ContainsFunc(regions, func(region *SidecarCloudRegion) bool { return region == nil || region.RoundTripMicros != 0 }) {
+		return sidecarCloudRegionPricesOf(regions, offeredIds)
+	}
 	ids := []string{}
 	var preferred *SidecarCloudRegion
 	for i, region := range regions {
@@ -349,6 +361,28 @@ func sidecarCloudRegionsOf(regions []*SidecarCloudRegion, offeredIds []string) [
 		return nil
 	}
 	return regions
+}
+
+// The regions with their prices alone, the cheapest first and those without one last, none preferred.
+func sidecarCloudRegionPricesOf(regions []*SidecarCloudRegion, offeredIds []string) []*SidecarCloudRegion {
+	ids := []string{}
+	for _, region := range regions {
+		if !slices.Contains(offeredIds, region.Id) || region.HourNanoUsd < 0 || region.Preferred {
+			return nil
+		}
+		ids = append(ids, region.Id)
+	}
+	if !sidecarCloudIdsHold(ids) || !slices.ContainsFunc(regions, func(region *SidecarCloudRegion) bool { return region.HourNanoUsd != 0 }) {
+		return nil
+	}
+	priced := slices.Clone(regions)
+	slices.SortStableFunc(priced, func(a *SidecarCloudRegion, b *SidecarCloudRegion) int {
+		if (a.HourNanoUsd == 0) != (b.HourNanoUsd == 0) {
+			return cmp.Compare(b.HourNanoUsd, a.HourNanoUsd)
+		}
+		return cmp.Compare(a.HourNanoUsd, b.HourNanoUsd)
+	})
+	return priced
 }
 
 // How a step of making a machine stands (SidecarCloudMake.StateId).

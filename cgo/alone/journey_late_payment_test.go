@@ -13,7 +13,9 @@ import (
 // The person pays, the app ends, and our server hears of the payment only later. The app started again knows of it and doesn't
 // sell it a second time as if nothing had been paid. The payment counts once, in whatever order the app and the company tell it.
 func TestJourneyAPaymentArrivesLate(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
@@ -84,8 +86,10 @@ func TestJourneyAPaymentArrivesLate(t *testing.T) {
 // purchase over: that network gets nothing and is told so, and the buyer's gets it once. The apps that sell on the card
 // company's page have no such handing over.
 func TestJourneyAStorePurchaseStaysItsNetworks(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		if app.Name != "ios" {
+		t.Parallel()
+		if !app.sellsInStore() {
 			return
 		}
 		app.SignUp()

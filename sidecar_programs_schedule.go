@@ -75,7 +75,9 @@ func (self *SidecarPrograms) Schedule(reviewId string) (string, error) {
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecar.DaemonProgramScheduleParams{Network: sidecarSupportNetwork(remote), Review: reviewId}
-			if err := remote.call(self.ctx(), sidecar.DaemonMethodProgramSchedule, params, true, &result); err != nil {
+			// it may wait for a key to reach the daemon's log, and goes on without the app: a person told that it failed
+			// would review the schedule anew, whose request is another one to approve
+			if err := sidecarConfigSaveApart(self.ctx(), remote, sidecar.DaemonMethodProgramSchedule, params, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil

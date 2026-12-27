@@ -12,7 +12,13 @@
 //	Overruns(requestJson)   visible charges past their reservations and provider decisions
 //	AnswerOverrun(provider, answer)
 //	                        keep, stop or resume the provider shown in the app
+//	ChargeMismatches()      the charges that disagree with this device's own count, and each one's dispute (§6.7);
+//	                        remote: compute.mismatches
 //	Charges(requestJson)    a page of charges, every id named on this device; remote: compute.charges
+//	Statement(requestJson)  §9.13's statement of a month and its lots, its ids named on this device; remote:
+//	                        compute.statement
+//	SetApi(api)             the app's own Api, whose sign-in api asks for on a network whose log is on its own devices,
+//	                        for every call above and below but Balance (sidecar_compute_sign_in.go)
 //	Subscribe, BuyCredits   a monthly tier, a card checkout or a crypto invoice
 //	StorePurchase(api, market, purchaseJson)
 //	                        a StoreKit transaction or a Play purchase reported through the app's own Api with the
@@ -51,6 +57,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -67,12 +74,15 @@ type SidecarComputeListener interface {
 type sidecarComputeSettings struct {
 	RefreshInterval time.Duration
 	RefreshTimeout  time.Duration
+	// How long one call with the person's own sign-in may take (sidecar_compute_sign_in.go).
+	SignInTimeout time.Duration
 }
 
 func defaultSidecarComputeSettings() *sidecarComputeSettings {
 	return &sidecarComputeSettings{
 		RefreshInterval: 30 * time.Second,
 		RefreshTimeout:  sidecar.DefaultComputeClientSettings().RequestTimeout,
+		SignInTimeout:   sidecar.DefaultComputeClientSettings().RequestTimeout,
 	}
 }
 
@@ -91,12 +101,17 @@ type SidecarCompute struct {
 	watch     *sidecarComputeWatch
 	// hear that the balance moved, and start no watch
 	movedListeners *connect.CallbackList[func()]
-	// Billing permissions can change without moving the account version.
-	balanceRead       uint64
+	// Counts the balance reads in the order they were sent.
+	balanceRead uint64
+	// What the newest answer says of a suspended network's hosted files.
+	storageNotice     sidecarComputeStorageNotice
 	changeEpoch       uint64
 	changing          int
 	providerQuestions map[string]sidecar.ComputeProviderStatus
 	reviews           map[sidecar.ComputeTier]*sidecar.ComputeTierReview
+	// The app's own Api, which holds the person's sign-in, and what api last said that may buy (sidecar_compute_sign_in.go).
+	api         *Api
+	signInRight *sidecarComputeSignInRight
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
@@ -434,9 +449,10 @@ const (
 	sidecarControlMethodComputeRedeem        = "compute.redeem"
 	sidecarControlMethodComputeOverruns      = "compute.overruns"
 	sidecarControlMethodComputeAnswerOverrun = "compute.overruns.answer"
+	sidecarControlMethodComputeMismatches    = "compute.mismatches"
 	sidecarControlMethodComputeCharges       = "compute.charges"
-	sidecarControlMethodComputeSpend         = "compute.spend"
 	sidecarControlMethodComputeStatement     = "compute.statement"
+	sidecarControlMethodComputeSpend         = "compute.spend"
 	sidecarControlMethodComputeBudgetRaise   = "compute.budget.raise"
 )
 
@@ -459,17 +475,24 @@ type sidecarControlComputeRedeemParams struct {
 type sidecarControlComputeChargesParams struct {
 	Network string `json:"network,omitempty"`
 	Cursor  string `json:"cursor,omitempty"`
+	// What api answered the person's own sign-in for this read; empty for one the daemon sends itself.
+	Answer json.RawMessage `json:"answer,omitempty"`
 }
 
 type sidecarControlComputeStatementParams struct {
 	Network string `json:"network,omitempty"`
 	Month   string `json:"month"`
-	Lots    bool   `json:"lots,omitempty"`
+	// What api answered the person's own sign-in for this read; empty for one the daemon sends itself.
+	Answer json.RawMessage `json:"answer,omitempty"`
+	// The credits alone, whole months back from the month.
+	Lots bool `json:"lots,omitempty"`
 }
 
 type sidecarControlComputeSpendParams struct {
 	Network string `json:"network,omitempty"`
 	By      string `json:"by,omitempty"`
+	// What api answered the person's own sign-in for this read; empty for one the daemon sends itself.
+	Answer json.RawMessage `json:"answer,omitempty"`
 }
 
 // The local core's compute client, or the remote backend to call; one of them.
@@ -497,6 +520,13 @@ func sidecarComputeRefusalOf(err error) *sidecarComputeRefusalReply {
 	var apiErr *sidecar.SidecarApiError
 	if errors.As(err, &apiErr) && apiErr.Code != "" {
 		return &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: apiErr.Code, RetryAfterMs: apiErr.RetryAfterMs, MaxNanoUsd: apiErr.MaxNanoUsd}}
+	}
+	// a daemon's, which carries what api answered it
+	var refused *sidecarComputeRefusalError
+	if errors.As(err, &refused) {
+		return &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{
+			Code: refused.code, RetryAfterMs: uint32(min(max(refused.retryMillis, 0), math.MaxUint32)), MaxNanoUsd: refused.maxNanoUsd,
+		}}
 	}
 	return nil
 }
@@ -547,6 +577,7 @@ func (self *SidecarCompute) balance(ctx context.Context) (string, error) {
 		return self.balanceRead, self.changeEpoch
 	}()
 	var answer string
+	var scope sidecarComputeStorageScope
 	available := true
 	if remote != nil {
 		selection := func() sidecarComputeSelection {
@@ -563,16 +594,24 @@ func (self *SidecarCompute) balance(ctx context.Context) (string, error) {
 		}
 		state, _ := remote.state()
 		available = before.network != "" && state == sidecarRemoteStateOnline
+		scope = sidecarComputeStorageScope{sidecarComputeSelection: before, generation: generation}
 	} else {
+		if identity := self.args.local.Identity(); identity != nil {
+			scope.network, scope.generation = identity.NetworkId.String(), identity.Generation
+		}
 		answer, err = sidecarComputeJson(client.BalanceView(ctx))
 	}
 	if err != nil {
 		return "", err
 	}
+	if available {
+		self.observeStorage(scope, read, answer)
+	}
+	answer = self.balanceSignedIn(ctx, answer)
 	current := func() bool {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
-		return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && read == self.balanceRead
+		return available && self.listenerOpenWithLock(self.ctx()) && self.changing == 0 && epoch == self.changeEpoch && self.storageDueWithLock(scope)
 	}()
 	return sidecarComputeStorageWarningJson(answer, self.clock.Now(), current)
 }
@@ -594,15 +633,56 @@ func (self *SidecarCompute) Charges(requestJson string) (string, error) {
 	})
 }
 
+// Statement's request.
+type sidecarComputeStatementRequest struct {
+	// YYYY-MM, a UTC month.
+	Month string `json:"month"`
+}
+
+// A UTC month's statement, JSON (§9.13): its charges by day, kind, model, enclave, member and agent, each row's typed
+// units with its cache writes among them (§50.11), and the lots bought or redeemed, every id named on this device. A
+// month in another form is refused before anything is asked.
+func (self *SidecarCompute) Statement(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarComputeStatementRequest{}
+		if err := sidecarComputeDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if _, err := time.Parse("2006-01", request.Month); err != nil {
+			return "", errSidecarComputeRequest
+		}
+		client, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		return self.readView(self.ctx(), func(ctx context.Context, answer json.RawMessage) (string, error) {
+			if remote != nil {
+				return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeStatement, &sidecarControlComputeStatementParams{
+					Network: sidecarSupportNetwork(remote), Month: request.Month, Answer: answer,
+				}, false)
+			}
+			return sidecarComputeJson(client.Statement(ctx, request.Month))
+		}, func(networkId sidecar.Id) (*sidecar.AdminCommand, error) {
+			return sidecar.ComputeStatementCommand(networkId, request.Month)
+		})
+	})
+}
+
 func (self *SidecarCompute) charges(ctx context.Context, cursor string) (string, error) {
 	client, remote, err := self.backend()
 	if err != nil {
 		return "", err
 	}
-	if remote != nil {
-		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: cursor}, false)
-	}
-	return sidecarComputeJson(client.Charges(ctx, cursor))
+	return self.readView(ctx, func(ctx context.Context, answer json.RawMessage) (string, error) {
+		if remote != nil {
+			return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{
+				Network: sidecarSupportNetwork(remote), Cursor: cursor, Answer: answer,
+			}, false)
+		}
+		return sidecarComputeJson(client.Charges(ctx, cursor))
+	}, func(networkId sidecar.Id) (*sidecar.AdminCommand, error) {
+		return sidecar.ComputeChargesCommand(networkId, cursor)
+	})
 }
 
 // The credits added up to the end of a month, with the device's own word.
@@ -651,7 +731,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 	if remote != nil {
 		var review *sidecar.ComputeTierReview
 		if args.Tier != 0 {
-			review = plans.Review(args.Tier)
+			review = plans.ReviewOf(args)
 			if review == nil {
 				return nil, errSidecarComputeRequest
 			}
@@ -666,15 +746,17 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 			return nil, err
 		}
 		if refusal := sidecarComputeRemoteRefusal(answer); refusal != nil {
-			return nil, sidecarComputeRefusalErrorOf(refusal)
+			checkout, err = self.checkoutSignedIn(ctx, refusal, args)
+		} else {
+			checkout = &sidecar.ComputeCheckout{}
+			err = json.Unmarshal([]byte(answer), checkout)
 		}
-		checkout = &sidecar.ComputeCheckout{}
-		if err := json.Unmarshal([]byte(answer), checkout); err != nil {
-			return nil, err
+		if err != nil {
+			return nil, sidecarComputeErrorOf(err)
 		}
 	} else {
 		if args.Tier != 0 {
-			review := plans.Review(args.Tier)
+			review := plans.ReviewOf(args)
 			network := self.args.local.NetworkId()
 			if review == nil || network == nil || *network != review.NetworkId {
 				return nil, errSidecarComputeRequest
@@ -682,10 +764,10 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 		}
 		checkout, err = client.Checkout(ctx, args)
 		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
-			return nil, sidecarComputeRefusalErrorOf(refusal.Refusal)
+			checkout, err = self.checkoutSignedIn(ctx, refusal.Refusal, args)
 		}
 		if err != nil {
-			return nil, err
+			return nil, sidecarComputeErrorOf(err)
 		}
 	}
 	if checkout.Changed && args.Tier != 0 {
@@ -695,6 +777,23 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 		return nil, fmt.Errorf("%w: the checkout has no url", errSidecarComputeRequest)
 	}
 	return checkout, nil
+}
+
+// The checkout api refused the device, opened with the person's own sign-in where api takes that.
+func (self *SidecarCompute) checkoutSignedIn(ctx context.Context, refusal *sidecarComputeRefusal, args *sidecar.ComputeCheckoutArgs) (*sidecar.ComputeCheckout, error) {
+	body, err := self.actSignedIn(ctx, refusal, "/compute/checkout", args)
+	if err != nil {
+		return nil, err
+	}
+	return sidecar.ReadComputeCheckout(body, args.Tier)
+}
+
+// err for a method that answers no JSON: a refusal's text names its code alone.
+func sidecarComputeErrorOf(err error) error {
+	if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+		return sidecarComputeRefusalErrorOf(refusal.Refusal)
+	}
+	return err
 }
 
 // A promotion code redeemed for this network (§9.11): the person's own act in the app's UI, after they typed the code.
@@ -713,19 +812,37 @@ func (self *SidecarCompute) Redeem(code string) (string, error) {
 		if remote != nil {
 			// the Confirm method, sent confirmed: the person typed the code in the app's UI
 			answer, err := self.remoteJson(remote, sidecarControlMethodComputeRedeem, &sidecarControlComputeRedeemParams{Network: sidecarSupportNetwork(remote), Code: code}, true)
-			changed = err == nil && sidecarComputeRemoteRefusal(answer) == nil
+			if refusal := sidecarComputeRemoteRefusal(answer); err == nil && refusal != nil {
+				redemption, err := self.redeemSignedIn(self.ctx(), refusal, code)
+				changed = err == nil
+				return sidecarComputeJson(redemption, err)
+			}
+			changed = err == nil
 			return answer, err
 		}
 		redemption, err := client.Redeem(self.ctx(), code)
+		if refusal := sidecarComputeRefusalOf(err); refusal != nil {
+			redemption, err = self.redeemSignedIn(self.ctx(), refusal.Refusal, code)
+		}
 		changed = err == nil
 		return sidecarComputeJson(redemption, err)
 	})
 }
 
+// The redemption api refused the device, made with the person's own sign-in where api takes that.
+func (self *SidecarCompute) redeemSignedIn(ctx context.Context, refusal *sidecarComputeRefusal, code string) (*sidecar.ComputeRedemption, error) {
+	body, err := self.actSignedIn(ctx, refusal, "/compute/promo/redeem", map[string]string{"code": code})
+	if err != nil {
+		return nil, err
+	}
+	return sidecar.ReadComputeRedemption(body)
+}
+
 // A raise of an agent's or a gateway grant's budget for a day, a month or a run, filed as kind 21 for the person to
 // approve on an approval-capable device (§16.3): JSON, done once the broker kept the approved raise, approval_pending with
-// the approval's id, or uncertain while it isn't known yet whether the limit was raised. Refused before anything is filed while kind 21's effect is not in this
-// build (BAL-M12-16).
+// the approval's id, or uncertain while it isn't known yet whether the limit was raised. A caller that waits asks again
+// with that id as approval_id, and hears what became of it, a denial too; a request without one asks the person anew once
+// a raise ended or was denied. Refused before anything is filed while kind 21's effect is not in this build (BAL-M12-16).
 func (self *SidecarCompute) RaiseBudget(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		args := &sidecar.ComputeBudgetRaiseArgs{}
@@ -777,8 +894,13 @@ func (self *SidecarCompute) spend(ctx context.Context, by sidecar.ComputeSpendBy
 	if err != nil {
 		return "", err
 	}
-	if remote != nil {
-		reply, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{Network: sidecarSupportNetwork(remote), By: string(by)}, false)
+	return self.readView(ctx, func(ctx context.Context, answer json.RawMessage) (string, error) {
+		if remote == nil {
+			return client.SpendRecentJSON(ctx, by)
+		}
+		reply, err := sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeSpend, &sidecarControlComputeSpendParams{
+			Network: sidecarSupportNetwork(remote), By: string(by), Answer: answer,
+		}, false)
 		if err != nil {
 			return "", err
 		}
@@ -789,8 +911,9 @@ func (self *SidecarCompute) spend(ctx context.Context, by sidecar.ComputeSpendBy
 			return "", errors.New("compute: the paired spend reply contains no usable device view")
 		}
 		return reply, nil
-	}
-	return client.SpendRecentJSON(ctx, by)
+	}, func(networkId sidecar.Id) (*sidecar.AdminCommand, error) {
+		return sidecar.ComputeSpendCommand(networkId, by)
+	})
 }
 
 // The app's Api calls a store purchase's report takes: *Api's, which hold the network's credential.

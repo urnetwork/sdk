@@ -50,7 +50,9 @@ func (self *View) answerRequest(key string, choice string) {
 // they try again. Nothing is asked of the model meanwhile, nothing that was done is done twice, and only what they paid is
 // charged.
 func TestJourneyRunsOutOfMoneyAndGoesOn(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Text: "I begin with the list. ", Hold: true, Calls: []call{{Name: "write", Arguments: map[string]any{"path": "guests.txt", "content": "Ada\nGrace\n"}}}},
@@ -82,7 +84,7 @@ func TestJourneyRunsOutOfMoneyAndGoesOn(t *testing.T) {
 			page, key = bot.awaitOutOfMoney(key)
 		}
 
-		if app.Name == "ios" {
+		if app.sellsInStore() {
 			app.BuyCompute("mini", 0)
 		} else {
 			app.BuyCompute("", 10)
@@ -107,7 +109,7 @@ func TestJourneyRunsOutOfMoneyAndGoesOn(t *testing.T) {
 		if written != 1 {
 			t.Errorf("%s's agent did its step %d times", app.Name, written)
 		}
-		if app.Name != "ios" {
+		if !app.sellsInStore() {
 			app.requireCharged(1, 1000)
 		}
 	})

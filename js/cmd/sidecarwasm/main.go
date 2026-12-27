@@ -62,6 +62,7 @@ const sidecarWasmGlobalName = "urnetworkSidecar"
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	holdPageHeap(defaultPageHeapSettings())
 	publishPageWorker(newPageWorker(ctx))
 	// the Worker lives as long as its page: nothing here returns, so later callbacks find Go running
 	select {}
@@ -152,8 +153,11 @@ type pageNetwork struct {
 	deleted atomic.Bool
 	// a quick burner's, which answers in place of worker; nil for a page Worker
 	burner *sidecarworker.QuickBurner
-	// the parts the leg registers, started once the network opened; none for a quick burner
+	// the parts the leg registers, started once the network opened; for a quick burner, those that name it alone
 	components []*pageComponentEntry
+
+	// held by the export whose parts are in the network's directory for them (storage_export_js.go, storage_acts_js.go)
+	exportRoomLock sync.Mutex
 
 	replicaLock sync.Mutex
 	replica     *sidecar.MemberReplica
@@ -229,10 +233,13 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 	if err := applyPageServiceUrls(settings, config.Urls); err != nil {
 		return nil, err
 	}
-	if !config.Burner {
-		if err := configurePageComponents(pageComponentRegistrations, settings); err != nil {
+	memberDevice := config.MemberDevice && !config.Burner && pageLegName == "sidecar_page"
+	if config.Burner {
+		if err := configurePageBurnerComponents(pageComponentRegistrations, settings); err != nil {
 			return nil, err
 		}
+	} else if err := configurePageComponents(pageComponentRegistrations, settings, memberDevice); err != nil {
+		return nil, err
 	}
 	// §18.4's browsers row: the page Worker keeps 128 MiB of search cache in its own store, the burner its buckets in
 	// memory (SDK-M10-04)
@@ -271,7 +278,6 @@ func (self *pageWorker) open(config *pageOpenConfig) (*pageStatusView, error) {
 			hostNetworkId = &networkId
 		}
 	}
-	memberDevice := config.MemberDevice && pageLegName == "sidecar_page"
 	applyPageStore(settings, sidecar.SidecarInstanceForMember(networkId, memberId), memberDevice)
 	if memberDevice {
 		applyPageCloud(settings, database)

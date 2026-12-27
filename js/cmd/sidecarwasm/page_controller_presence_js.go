@@ -57,8 +57,8 @@ func pagePresenceNames(save string) bool {
 		sidecar.HarnessSaveParallel, sidecar.HarnessSaveDeadline, sidecar.HarnessSaveMentor, sidecar.HarnessSaveReviewer,
 		sidecar.HarnessSaveProgram, sidecar.HarnessSaveModels, sidecar.HarnessSaveSettings, sidecar.HarnessSaveDisclosure, sidecar.HarnessSavePolicy,
 		sidecar.HarnessSaveAccessRule, sidecar.HarnessSaveAccessRules, sidecar.HarnessSaveTeamChange, sidecar.HarnessSaveTeamRoles, sidecar.HarnessSaveTeamDelete, sidecar.HarnessSaveTeamInvite,
-		sidecar.HarnessSaveTeamRepository, sidecar.HarnessSaveTeamOwnKeys, sidecar.HarnessSaveEnclaveDelete,
-		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveProviderKey, sidecar.HarnessSaveGitHost, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud, sidecar.HarnessSaveTakeout,
+		sidecar.HarnessSaveTeamRepository, sidecar.HarnessSaveTeamOwnKeys,
+		sidecar.HarnessSaveGoAppPublish, sidecar.HarnessSaveGoAppRunOn, sidecar.HarnessSaveGoAppBudget, sidecar.HarnessSaveProviderKey, sidecar.HarnessSaveGitHost, sidecar.HarnessSaveConnection, sidecar.HarnessSaveNetworkShare, sidecar.HarnessSaveOldVersions, sidecar.HarnessSaveApprovals, sidecar.HarnessSaveOwnCloud, sidecar.HarnessSaveTakeout,
 		pagePresencePrivateInput:
 		return true
 	}

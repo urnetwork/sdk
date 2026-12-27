@@ -27,11 +27,23 @@ type SidecarEnclaves struct {
 	keeper          sidecarEnclavePending[sidecar.EnclaveKeeperReview]
 	egress          sidecarEnclavePending[sidecar.EnclaveEgressReview]
 	held            sidecarEnclavePending[sidecar.HarnessReleaseList]
+	// has the person answer the request of their act on the screen itself, nil where the
+	// approvals' own cards ask them
+	askPerson sidecar.EnclaveAsk
 }
 
 // The wrapper over args. It runs under the Sidecar's stateLock, so it only builds.
 func newSidecarEnclaves(args *sidecarComputeArgs) *SidecarEnclaves {
 	return &SidecarEnclaves{args: args}
+}
+
+// One confirmed act of the daemon's, a launch, a start, a stop or a removal, or a launch's key. It waits for the person's
+// approval, which they may give on another device for as long as the approval stands, and the daemon goes on with it after
+// the app is gone. So it runs on a control session of its own with no bound, as ur's does: given up, it would read as
+// nothing changed while a later approval still changed the enclave, and asked again it could launch a second one. The
+// app's other calls neither wait for it nor bound it (DESIGN.md §5.8).
+func (self *SidecarEnclaves) act(ctx context.Context, method string, params any, result any) error {
+	return sidecarCallApart(ctx, self.args.remote, method, params, true, result)
 }
 
 // The daemon uses the network selected by this backend. All actions
@@ -239,7 +251,8 @@ func (self *SidecarEnclaves) LaunchPlan(specJson string) (string, error) {
 	})
 }
 
-// The application confirmed the exact new enclave shown by LaunchPlan.
+// The application confirmed the exact new enclave shown by LaunchPlan. One whose review says needs_key, the network's
+// indexer, takes the sign-in of the Owner or Admin the device belongs to, on the Api given to Team().SetApi.
 func (self *SidecarEnclaves) Create(planJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) { return self.launch(planJson, false) })
 }
@@ -272,12 +285,17 @@ func (self *SidecarEnclaves) launch(planJson string, start bool) (string, error)
 		if err != nil {
 			return "", err
 		}
-		if err := launcher.Launch(sidecar.WithEnclavePresence(ctx, self.args.presence), request.Spec, *review, sidecar.SidecarActConfirmed); err != nil {
+		launchCtx := sidecar.WithEnclavePresence(ctx, self.args.presence)
+		if err := self.launchWithKey(launchCtx, request.Network, review, func(ctx context.Context) error {
+			return launcher.Launch(ctx, request.Spec, *review, sidecar.SidecarActConfirmed)
+		}); err != nil {
 			return "", err
 		}
 		result.EnclaveId = review.EnclaveId.String()
 	} else {
-		if err := self.act(ctx, "enclave.launch", request, result); err != nil {
+		if err := self.launchWithKey(ctx, request.Network, review, func(ctx context.Context) error {
+			return self.act(ctx, "enclave.launch", request, result)
+		}); err != nil {
 			return "", err
 		}
 		if result.EnclaveId != review.EnclaveId.String() {
@@ -355,19 +373,6 @@ func (self *SidecarEnclaves) change(reviewJson string, remove bool) error {
 	}
 	request := &sidecarEnclaveChange{Network: sidecarSupportNetwork(self.args.remote), EnclaveId: review.Target.EnclaveId, Remove: remove, Review: review}
 	return self.act(ctx, "enclave.change", request, &struct{}{})
-}
-
-// Has the daemon do what the person confirmed. It waits for their approval, and for
-// the machine after that, so it has a session of its own: the app's other calls go on
-// meanwhile, the approval's among them.
-func (self *SidecarEnclaves) act(ctx context.Context, method string, params any, result any) error {
-	// a page has no daemon, so its own build holds no such session
-	if remote, ok := self.args.remote.(interface {
-		callOnOwnSession(ctx context.Context, method string, params any, reply any) error
-	}); ok {
-		return remote.callOnOwnSession(ctx, method, params, result)
-	}
-	return self.args.remote.call(ctx, method, params, true, result)
 }
 
 // Preview the exact personal mailbox and reader. A conflicting concurrent

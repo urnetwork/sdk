@@ -444,9 +444,7 @@ func (self *sidecarModelSettingsState) pickRow(rules *sidecar.InferModelsSetting
 		row.Local, row.Unavailable, row.TierId = self.local(name), self.gone(name), self.tierId(name)
 		return row
 	}
-	// a managed plan's task is a model on a machine, and is not in a pair
-	name, _, _ := strings.Cut(row.Key, "@")
-	pair, ok := sidecar.ParsePickerCombination(name)
+	pair, ok := sidecar.ParsePickerCombination(row.Key)
 	if !ok {
 		row.Worker, row.Unavailable = sidecarModelShownName(nil, row.Key), true
 		return row

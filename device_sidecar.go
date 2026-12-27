@@ -5,8 +5,8 @@
 // so it names no root type and imports only sidecar/device and protocol/bridge of the sidecar module; the seam is
 // unexported, so no connect or netip type reaches a binding.
 //
-//	off      The SDK's release gate is closed by default. No store is opened, every bridge call refuses, and a send
-//	         costs one nil check
+//	off      a device with no storage of its own, or built without the role in a test: no store is opened, every bridge
+//	         call refuses, and a send costs one nil check
 //	hosted   a HostedIncompatible device builds no bridge and refuses every bridge call (D-SDK-12), and so does a
 //	         browser's (D-BRIDGE-11, device_sidecar_exit.go)
 //	legacy   no sidecar role has enrolled for the device's network here: no device.Bridge, today's route
@@ -97,6 +97,10 @@ type deviceBridgeOwned interface {
 	SetLocalAddresses(addresses []netip.Addr)
 	// Signs each live window client of the shares' links again, once a share's signer changed (§17.10).
 	ResignShares(shareIds []connect.Id) error
+	// Tell of a client a contract was refused for and of a link's target whose contract failed, each of which a peer that
+	// took a new client leaves (device.Bridge's); the returned function removes the callback.
+	AddRefusedClientCallback(callback sidecardevice.BridgeRefusedClientFunction) func()
+	AddRefusedTargetCallback(callback sidecardevice.BridgeRefusedTargetFunction) func()
 }
 
 var _ deviceBridgeOwned = (*sidecardevice.Bridge)(nil)
@@ -153,24 +157,25 @@ func (self *deviceBridgeLinkHost) NewBridgeLink(ctx context.Context, target conn
 
 // Why a device runs no device role, or refuses a bridge call.
 var (
-	errDeviceBridgeOff                = errors.New("the device role is off: DeviceLocalSettings.EnableBridge is false")
+	errDeviceBridgeOff                = errors.New("the device was built without the device role")
 	errDeviceBridgeHosted             = errors.New("a hosted device runs no device role (D-SDK-12)")
 	errDeviceBridgeNoNetwork          = errors.New("the device role needs the network of the device's client, and its credential names none")
+	errDeviceBridgeStorage            = errors.New("the device role keeps its state under the network space's storage path, and this device's has none")
 	errDeviceBridgeNetwork            = errors.New("a Pending for another network than the device's client")
 	errDeviceBridgeLegacy             = errors.New("the device role is legacy: a state or a delta needs a Pending first")
 	errDeviceBridgeClosed             = errors.New("the device is closed")
 	errDeviceForwardingTunnelConflict = errors.New("the current tunnel address overlaps restored forwarding")
 )
 
-// Whether a device built on settings hosts in its device client's network (BRIDGE-M8-01). Hosting requires the
-// SDK's hosting gate and a running device role.
+// Whether a device built on settings hosts in its device client's network (BRIDGE-M8-01): every one that runs a device
+// role.
 func deviceBridgeHosting(settings *DeviceLocalSettings) bool {
 	return deviceBridgeHostingFor(settings, runtime.GOOS)
 }
 
 // deviceBridgeHosting for a device of goos.
 func deviceBridgeHostingFor(settings *DeviceLocalSettings, goos string) bool {
-	return settings.enableBridgeHosting && deviceBridgeRefusal(settings, goos) == nil
+	return !settings.bridgeWithout.hosting && deviceBridgeRefusal(settings, goos) == nil
 }
 
 // The settings of the bridge the device client's network's forwarding role restores into the primary (usePrimaryStore),
@@ -187,7 +192,7 @@ func deviceBridgeHostingSettings(settings *sidecardevice.BridgeSettings, hosting
 }
 
 // The device role's bridge settings for a device's: §17's desktop values or a phone's, LinkCountMax per platform and
-// the egress spec controlled by the SDK's egress gate (device_sidecar_egress.go); the sdk exit NAT's table until C16, so an
+// the egress spec (device_sidecar_egress.go); the sdk exit NAT's table until C16, so an
 // app device hosts, serves and maps nothing (D-SDK-3) until its device client's network's forwarding role restores a
 // host's (deviceBridgeHostingSettings). No signer and no binding fetch: each forwarding role's settings add its own
 // (device_sidecar_host.go), so a bridge no role's settings built builds no link.
@@ -241,7 +246,9 @@ type deviceLocalBridgeOwner struct {
 
 	operationLock sync.Mutex
 	// A generic pending bridge while the forwarding directory is held by another device.
-	pendingBridge           deviceBridgeOwned
+	pendingBridge deviceBridgeOwned
+	// the same wait on a device where no forwarding was ever set up, which holds no bridge for it
+	waitsPlain              bool
 	pendingTunnelExclusions []netip.Prefix
 	// past legacy, the bridge; nil in legacy, off and once closed
 	bridge               deviceBridgeOwned
@@ -265,14 +272,17 @@ type deviceLocalBridgeOwner struct {
 	linkHost *deviceBridgeLinkHost
 	// whether the device hosts in its client's network once that network's forwarding role takes the primary
 	// (deviceBridgeHosting)
-	hosting                   bool
+	hosting bool
+	// whether it hosts now, which C16 on the provider client waits for (applyDeviceBridgeHostingEncryption): true from
+	// before the host's table takes its first packet until after its last; nil on a device that never hosts
+	hostingOn                 *atomic.Bool
 	experimentalTunnelAddress bool
 }
 
 // The device role of a device built on settings for the network networkIdText names, its posture restored from the
 // network space's storage before this returns. A device waiting for forwarding storage starts pending. A device
-// that runs none, being off, hosted or of no network, gets an owner that refuses every call; one that runs one with
-// no absolute storage path is refused, since a posture it could not keep would come back legacy after a restart.
+// that runs none, being hosted or of no network, gets an owner that refuses every call, and so does one with no
+// absolute storage path: a posture it could not keep would come back legacy after a restart, so it takes none.
 func newDeviceLocalBridgeOwner(
 	ctx context.Context,
 	networkSpace *NetworkSpace,
@@ -288,6 +298,9 @@ func newDeviceLocalBridgeOwner(
 		linkHost:                  &deviceBridgeLinkHost{},
 		hosting:                   deviceBridgeHosting(settings),
 		experimentalTunnelAddress: settings.UseExperimentalTunnelAddress,
+	}
+	if self.hosting {
+		self.hostingOn = &atomic.Bool{}
 	}
 	if self.newBridge == nil {
 		linkHost := self.linkHost
@@ -310,16 +323,19 @@ func newDeviceLocalBridgeOwner(
 	self.networkId = networkId
 	store, err := newSdkPostureStore(networkSpace.storagePath, networkId)
 	if err != nil {
-		return nil, err
+		self.refusal = errDeviceBridgeStorage
+		return self, nil
 	}
 	self.store = store
-	self.forwarding, err = newDeviceLocalForwardingHost(settings, networkId, self.settings, log)
-	if err != nil {
-		return nil, err
-	}
-	if self.forwarding == nil {
+	self.forwarding, err = newDeviceLocalForwardingHost(deviceForwardDefaultStorage(settings, networkSpace.storagePath), networkId, self.settings, log)
+	switch {
+	case err != nil:
+		// what the directory holds cannot be read, so nothing bridged leaves this device; the VPN runs
+		log.Infof("[forward]the forwarding directory could not be read\n")
+		err = self.holdPendingForwarding()
+	case self.forwarding == nil:
 		err = self.restore()
-	} else {
+	default:
 		err = self.forwarding.restore(self)
 	}
 	if err != nil {
@@ -368,7 +384,7 @@ func (self *deviceLocalBridgeOwner) forwardingRestoreOwner() *deviceLocalBridgeO
 
 func (self *deviceLocalBridgeOwner) adoptForwardingRestore(restored *deviceLocalBridgeOwner, tunnelAddress netip.Addr) error {
 	self.operationLock.Lock()
-	if self.closed || self.ctx.Err() != nil || self.pendingBridge == nil {
+	if self.closed || self.ctx.Err() != nil || self.pendingBridge == nil && !self.waitsPlain {
 		self.operationLock.Unlock()
 		return errDeviceBridgeClosed
 	}
@@ -384,6 +400,7 @@ func (self *deviceLocalBridgeOwner) adoptForwardingRestore(restored *deviceLocal
 	}
 	pending := self.pendingBridge
 	self.pendingBridge = nil
+	self.waitsPlain = false
 	self.pendingTunnelExclusions = nil
 	self.store, self.settings, self.joinOrder = restored.store, restored.settings, restored.joinOrder
 	self.bridge, self.others = restored.bridge, restored.others
@@ -391,7 +408,9 @@ func (self *deviceLocalBridgeOwner) adoptForwardingRestore(restored *deviceLocal
 	self.listenBridgesWithLock()
 	self.holdWithLock()
 	self.operationLock.Unlock()
-	pending.Close()
+	if pending != nil {
+		pending.Close()
+	}
 	return nil
 }
 
@@ -422,7 +441,7 @@ func (self *deviceLocalBridgeOwner) listenBridgesWithLock() {
 	}
 	for _, role := range self.others {
 		if role.bridge != nil {
-			role.removeChangeCallback = self.listenRoleWithLock(role.bridge)
+			role.removeChangeCallback = self.listenRoleWithLock(role.networkId, role.bridge)
 		}
 	}
 }
@@ -445,15 +464,34 @@ func (self *deviceLocalBridgeOwner) buildWithLock() error {
 
 // Sends bridge's rejects and replies into the tun and hears each of its publishes, as the primary's.
 func (self *deviceLocalBridgeOwner) listenWithLock(bridge deviceBridgeOwned) {
-	self.removeChangeCallback = self.listenRoleWithLock(bridge)
+	self.removeChangeCallback = self.listenRoleWithLock(self.networkId, bridge)
 }
 
-// Sends bridge's rejects and replies into the tun and hears each of its publishes, answering what stops the hearing.
-func (self *deviceLocalBridgeOwner) listenRoleWithLock(bridge deviceBridgeOwned) func() {
+// Sends the rejects and replies of bridge, networkId's role's, into the tun, hears each of its publishes, and has the
+// network's Forwarder read a peer's binding again where bridge refused what a client the peer has replaced would explain
+// (sidecar's DESIGN-DETAILS 12.2.4), answering what stops the hearing.
+func (self *deviceLocalBridgeOwner) listenRoleWithLock(networkId connect.Id, bridge deviceBridgeOwned) func() {
 	bridge.SetReceivePacket(self.receive)
-	return bridge.AddChangeCallback(func() {
-		self.roleChanged(bridge)
-	})
+	removes := []func(){
+		bridge.AddChangeCallback(func() {
+			self.roleChanged(bridge)
+		}),
+	}
+	if forwarding := self.forwarding; forwarding != nil {
+		removes = append(removes,
+			bridge.AddRefusedClientCallback(func(clientId connect.Id, subjectSidecarId connect.Id) {
+				forwarding.readBindingAgain(networkId, subjectSidecarId)
+			}),
+			bridge.AddRefusedTargetCallback(func(targetSidecarId connect.Id) {
+				forwarding.readBindingAgain(networkId, targetSidecarId)
+			}),
+		)
+	}
+	return func() {
+		for _, remove := range removes {
+			remove()
+		}
+	}
 }
 
 // A role's bridge published: while a router is held its table is read again and the device hears the router, else it
@@ -537,8 +575,15 @@ func (self *deviceLocalBridgeOwner) holdWithLock() {
 		router.refresh()
 		held = router
 	}
+	hosts := self.bridge != nil && self.settings.PolicyProfile == sidecardevice.BridgePolicyProfileSdkHost
+	if hosts && self.hostingOn != nil {
+		self.hostingOn.Store(true)
+	}
 	if self.hold != nil {
 		self.hold(held)
+	}
+	if !hosts && self.hostingOn != nil {
+		self.hostingOn.Store(false)
 	}
 }
 
@@ -887,6 +932,77 @@ func (self *deviceLocalBridgeOwner) addRole(networkId connect.Id, store sidecard
 	return nil
 }
 
+// Moves networkId's role, the primary's or another, to a bridge over store: built and restored, then readied by ready,
+// before it takes the old one's place on the send route in one hold, and the old one closes after. The role keeps its
+// bridge, store and settings where the new one does not build, ready refuses, or it stands in legacy, which would open
+// what the old one holds.
+func (self *deviceLocalBridgeOwner) moveRole(
+	networkId connect.Id,
+	store sidecardevice.PostureStore,
+	settings *sidecardevice.BridgeSettings,
+	ready func(bridge deviceBridgeOwned) error,
+) error {
+	if self.refusal != nil {
+		return self.refusal
+	}
+	self.operationLock.Lock()
+	defer self.operationLock.Unlock()
+	if self.closed {
+		return errDeviceBridgeClosed
+	}
+	if self.pendingBridge != nil {
+		return errDeviceForwardingDirectoryBusy
+	}
+	var role *deviceLocalBridgeRole
+	if networkId == self.networkId {
+		settings = deviceBridgeHostingSettings(settings, self.hosting)
+	} else {
+		index := slices.IndexFunc(self.others, func(role *deviceLocalBridgeRole) bool { return role.networkId == networkId })
+		if index < 0 {
+			return errDeviceBridgeNetwork
+		}
+		role = self.others[index]
+	}
+	next, err := self.newBridge(self.ctx, store, settings)
+	if err != nil {
+		return err
+	}
+	if self.localAddresses != nil {
+		next.SetLocalAddresses(self.localAddresses)
+	}
+	err = ready(next)
+	if err == nil && next.Status().State == sidecardevice.PostureLegacy {
+		err = errDeviceBridgeLegacy
+	}
+	if err != nil {
+		next.Close()
+		return err
+	}
+	var left deviceBridgeOwned
+	var removeLeft func()
+	if role == nil {
+		left, removeLeft = self.bridge, self.removeChangeCallback
+		self.bridge, self.store, self.settings, self.removeChangeCallback = next, store, settings, nil
+		if self.hold != nil {
+			self.listenWithLock(next)
+		}
+	} else {
+		left, removeLeft = role.bridge, role.removeChangeCallback
+		role.bridge, role.store, role.settings, role.removeChangeCallback = next, store, settings, nil
+		if self.hold != nil {
+			role.removeChangeCallback = self.listenRoleWithLock(networkId, next)
+		}
+	}
+	self.holdWithLock()
+	if removeLeft != nil {
+		removeLeft()
+	}
+	if left != nil {
+		left.Close()
+	}
+	return nil
+}
+
 // Drops networkId's role, closing its bridge: its sidecar's own sign-out wiped it.
 func (self *deviceLocalBridgeOwner) removeRole(networkId connect.Id) {
 	self.operationLock.Lock()
@@ -917,7 +1033,7 @@ func (self *deviceLocalBridgeOwner) buildRoleWithLock(role *deviceLocalBridgeRol
 	}
 	role.bridge = bridge
 	if self.hold != nil {
-		role.removeChangeCallback = self.listenRoleWithLock(bridge)
+		role.removeChangeCallback = self.listenRoleWithLock(role.networkId, bridge)
 	}
 	return nil
 }

@@ -96,6 +96,41 @@ func TestSidecarThreadOneAnswerIsItsTextAndItsStatus(t *testing.T) {
 	}
 }
 
+// An answer names its files once it is written, for the person to open: a path in the agent's folder only where there is
+// an agent. What the person wrote and what the model thought name none.
+func TestSidecarThreadAnAnswerNamesItsFiles(t *testing.T) {
+	const answer = "See `notes/one.md` and ur://network/repo/file.txt, then notes/one.md again."
+	begun := []string{
+		`{"type":"message_start","message":{"role":"user","content":"Read notes/two.md","personMessage":true}}`,
+		`{"type":"message_start","message":{"role":"assistant","content":[]}}`,
+		`{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"notes/three.md"}}`,
+		fmt.Sprintf(`{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":%q}}`, answer),
+	}
+	for agentId, wanted := range map[string][]string{
+		sidecarTestThreadAgentId: {"notes/one.md", "ur://network/repo/file.txt"},
+		"":                       {"ur://network/repo/file.txt"},
+	} {
+		live := newSidecarThreadLive(defaultSidecarThreadSettings())
+		live.begin(&sidecarThreadStart{agentId: agentId, runId: sidecarTestThreadRunId})
+		for _, row := range foldSidecarThreadOn(live, begun...).rows {
+			if row.Files != nil {
+				t.Errorf("a text that isn't a finished answer names %q", row.Files.getAll())
+			}
+		}
+		ended := foldSidecarThreadOn(live, fmt.Sprintf(`{"type":"message_end","message":{"role":"assistant","content":[
+			{"type":"thinking","thinking":"notes/three.md"},{"type":"text","text":%q}]}}`, answer))
+		named := [][]string{}
+		for _, row := range ended.rows {
+			if row.Files != nil {
+				named = append(named, row.Files.getAll())
+			}
+		}
+		if len(named) != 1 || !slices.Equal(named[0], wanted) {
+			t.Errorf("for the agent %q the answer names %q, want %q", agentId, named, wanted)
+		}
+	}
+}
+
 // A teammate's text is told from the person's own by its name, without the lines that the core sets around it for the model.
 // One that says of itself to be both, or that isn't fenced, stays another person's text.
 func TestSidecarThreadATeammatesTextIsTheirs(t *testing.T) {

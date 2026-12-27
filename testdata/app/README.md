@@ -100,6 +100,8 @@
 | `compute/tiers-owner.json` | `Sidecar.Compute().Tiers()` | Active Compute Mini with a monthly Play subscription, verified cpu-1 sellers and pay as you go at its monthly cap. |
 | `compute/upgrade-cap.json` | `Sidecar.Compute().Upsell({"action":"enclave","reason":"balance","can_link":true})` | The next plan for an enclave that cannot reserve its month and a link to raise the monthly cap. |
 | `compute/storage-estimate.json` | `Sidecar.Compute().StorageEstimate(40000000000)` | The retention reserve and monthly cost before adding 40 GB. |
+| `compute/suggestions-first.json` | `Sidecar.Compute().Suggestions("")` | The first screens before the person did anything: Set up Burner, then Try Bot on this device, with no plan or price. |
+| `compute/suggestions-compute.json` | `Sidecar.Compute().Suggestions({"burner_used":true})` | Once Burner or Bot was used: the third card alone, with the action whose sheet Upsell chooses. |
 | `compute/ask-admin.json` | `Sidecar.Compute().Upsell("model")` | A member who needs a remote model can request Compute Pro. |
 | `compute/terms.json` | `Sidecar.Compute().Terms()` | The web search clause published at version 3 and accepted at version 2 by one member. |
 | `compute/spend-by-member.json` | `Sidecar.Compute().Spend({"by":"member"})` | The spend view by member over a three-day window: an inference line with its member's row named and a search line with a refund, the holds apart, the window's bounds and the services without charge. |

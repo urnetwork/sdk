@@ -40,6 +40,8 @@ type sidecarTeamSignInSettings struct {
 	IssuerByteCount   int
 	ClientIdByteCount int
 	SecretByteCount   int
+	// how long the question before a switch to a key says that it is new
+	KeyFreshDuration time.Duration
 }
 
 func defaultSidecarTeamSignInSettings() *sidecarTeamSignInSettings {
@@ -49,6 +51,8 @@ func defaultSidecarTeamSignInSettings() *sidecarTeamSignInSettings {
 		// far more than any provider gives, so that a file pasted by mistake is
 		// not sent
 		SecretByteCount: 4096,
+		// longer than the time a provider may keep what it read at the address
+		KeyFreshDuration: 24 * time.Hour,
 	}
 }
 
@@ -88,6 +92,9 @@ type SidecarTeamProviderForm struct {
 	// the app clears its field
 	NeedsSecret bool `json:"needs_secret"`
 	HasSecret   bool `json:"has_secret"`
+	// the method takes the Team's key: the form shows SidecarTeamSignInSnapshot.Keys
+	// under it, and sends once there is a key in use
+	NeedsKey bool `json:"needs_key"`
 	// "" where it is fine or not typed yet, else a SidecarTeamField* value
 	IssuerErrorId string `json:"issuer_error_id"`
 	CanSend       bool   `json:"can_send"`
@@ -138,6 +145,9 @@ type SidecarTeamSignInSnapshot struct {
 	HasMoreLate  bool                       `json:"has_more_late"`
 	LateReasonId string                     `json:"late_reason_id"`
 
+	// what the Team signs in to its provider with, for the method that takes a key
+	Keys *SidecarTeamSignInKeys `json:"keys"`
+
 	// the directory sync, where that is known
 	SyncKnown bool   `json:"sync_known"`
 	SyncOn    bool   `json:"sync_on"`
@@ -145,8 +155,10 @@ type SidecarTeamSignInSnapshot struct {
 
 	// why connecting and the sync's changes are not offered, "" where they are
 	ChangeReasonId string `json:"change_reason_id"`
-	// why the provider's groups are not mapped to roles
-	GroupsReasonId string `json:"groups_reason_id"`
+	// why the page of groups and roles can't be opened, "" where it can, and how many
+	// people wait there to get their role
+	GroupsReasonId     string `json:"groups_reason_id"`
+	GroupsWaitingCount int64  `json:"groups_waiting_count"`
 
 	Form   *SidecarTeamProviderForm `json:"form"`
 	Sync   *SidecarTeamSyncChange   `json:"sync"`
@@ -163,6 +175,8 @@ type sidecarTeamSignInFacts struct {
 	accessDays    int64
 	late          []SidecarTeamLatePerson
 	moreLate      bool
+	keys          []SidecarTeamSignInKey
+	keyUrl        string
 	syncKnown     bool
 	syncOn        bool
 	syncUrl       string
@@ -218,6 +232,10 @@ type sidecarTeamSignInState struct {
 	change *sidecarTeamSignInChange
 	// the people outside who are chosen, by member id
 	chosen map[string]bool
+
+	// how many people wait for the role of their group, 0 while that isn't known
+	groupsRead    sidecarRead
+	groupsWaiting int64
 }
 
 // The controller. Safe for concurrent use.
@@ -227,9 +245,13 @@ type SidecarTeamSignInViewController struct {
 	settings *sidecarTeamSignInSettings
 
 	// the goroutine's own
-	reading *sidecarTeamReading[sidecarTeamSignInState]
-	sends   sidecarViewSends
-	nextId  int64
+	reading      *sidecarTeamReading[sidecarTeamSignInState]
+	sends        sidecarViewSends
+	nextId       int64
+	groupsReader *sidecarReader[sidecarTeamSignInState, int64]
+	groupsPace   sidecarViewPace
+	// what a removal would do
+	plans sidecarViewAsks
 }
 
 // The sign-in of the Team of the person signed in to api. Close it with the
@@ -245,7 +267,11 @@ func newSidecarTeamSignInViewController(ctx context.Context, source sidecarTeamS
 		left: func(state *sidecarTeamSignInState) {
 			state.read.fail(sidecarTeamReadError(errSidecarViewLeft, false), time.Time{})
 		},
-		start: func() { self.reading.start() },
+		start: func() {
+			self.reading.start()
+			// a read that ended with the screen before is made again
+			self.planRemoval()
+		},
 		// no secret outlives its screen, and the rest of the form does
 		forget: func(state *sidecarTeamSignInState) {
 			if state.form != nil && state.form.step != SidecarTeamStepSending {
@@ -266,6 +292,9 @@ func newSidecarTeamSignInViewController(ctx context.Context, source sidecarTeamS
 		readOf:  func(state *sidecarTeamSignInState) *sidecarRead { return &state.read },
 		factsOf: func(state *sidecarTeamSignInState) **sidecarTeamFacts { return &state.facts },
 		moved:   self.factsMoved,
+	}
+	if groups, held := source.(sidecarTeamGroupsSource); held {
+		self.groupsReader = newSidecarTeamGroupsWaitingReader(self.sidecarView, groups)
 	}
 	return self
 }
@@ -307,6 +336,7 @@ func (self *SidecarTeamSignInViewController) factsMoved(facts *sidecarTeamFacts)
 			state.change = nil
 		}
 	})
+	self.countGroups(facts.refused == nil && facts.standing.sees(sidecarTeamGroupRolesActRead))
 }
 
 // Why the sign-in cannot be changed now, "" where it can.
@@ -435,7 +465,7 @@ func (self *SidecarTeamSignInViewController) Connect(id int64) {
 	self.do(func() {
 		state := self.current()
 		form := state.form
-		if form == nil || form.id != id || !form.editable() || state.notChangeable() != "" || form.target != state.facts.target() || !form.asked.whole(self.settings) {
+		if form == nil || form.id != id || !form.editable() || state.notChangeable() != "" || form.target != state.facts.target() || !form.asked.whole(self.settings) || !state.signsBy(form.asked.auth) {
 			return
 		}
 		sending := *form
@@ -560,9 +590,10 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		Read:           state.signInRead(),
 		Providers:      &SidecarTeamProviderRowList{},
 		ChangeReasonId: state.notChangeable(),
-		GroupsReasonId: SidecarViewNotBuilt,
+		GroupsReasonId: state.groupsReason(),
 		Late:           sidecarTeamLatePersonListOf(state.latePeople()),
 		LateReasonId:   state.notReadmittable(),
+		Keys:           state.keysSnapshot(),
 	}
 	if state.facts != nil && state.facts.refused == nil && state.facts.standing.sees(sidecarTeamActReadSettings) {
 		facts := &state.facts.signInFacts
@@ -573,6 +604,7 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		snapshot.HasMore = facts.more
 		snapshot.RequiredKnown, snapshot.Required = facts.requiredKnown, facts.required
 		snapshot.SyncKnown, snapshot.SyncOn, snapshot.SyncUrl = facts.syncKnown, facts.syncOn, facts.syncUrl
+		snapshot.GroupsWaitingCount = state.groupsWaiting
 		snapshot.HasMoreLate = facts.moreLate
 		snapshot.AccessDays = facts.accessDays
 		snapshot.TellsDays = 0 < facts.accessDays && 0 < len(facts.providers) && facts.syncKnown && !facts.syncOn
@@ -581,13 +613,14 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		snapshot.Form = &SidecarTeamProviderForm{
 			Id: form.id, StateId: form.step, Issuer: form.asked.issuer, ClientId: form.asked.clientId, AuthId: form.asked.auth, Auths: NewStringList(),
 			NeedsSecret: form.asked.auth == SidecarTeamAuthClientSecret, HasSecret: 0 < form.asked.secretByteCount,
+			NeedsKey: form.asked.auth == SidecarTeamAuthPrivateKeyJwt,
 		}
 		snapshot.Form.Auths.addAll(SidecarTeamAuthClientSecret, SidecarTeamAuthPrivateKeyJwt)
 		snapshot.Form.ErrorId, snapshot.Form.ErrorMessage = form.err.snapshot()
 		if form.touched && !self.settings.issuerGood(strings.TrimSpace(form.asked.issuer)) {
 			snapshot.Form.IssuerErrorId = SidecarTeamFieldInvalid
 		}
-		if form.editable() && form.asked.whole(self.settings) {
+		if form.editable() && form.asked.whole(self.settings) && state.signsBy(form.asked.auth) {
 			snapshot.Form.SendReasonId = snapshot.ChangeReasonId
 			snapshot.Form.CanSend = snapshot.ChangeReasonId == ""
 		}

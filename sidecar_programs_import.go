@@ -28,6 +28,7 @@ const (
 	sidecarControlMethodProgramImport       = "program.import"
 	sidecarControlMethodProgramTrustReview  = "program.trust.review"
 	sidecarControlMethodProgramTrust        = "program.trust"
+	sidecarControlMethodProgramInstructions = "program.instructions"
 )
 
 // program.import.review's params, as the daemon reads them.
@@ -48,6 +49,15 @@ type sidecarControlProgramTrustParams struct {
 	Network string `json:"network,omitempty"`
 	Program string `json:"program"`
 	Version string `json:"version,omitempty"`
+}
+
+// program.instructions' params, as the daemon reads them.
+type sidecarControlProgramInstructionsParams struct {
+	Network      string  `json:"network,omitempty"`
+	Program      string  `json:"program"`
+	Version      string  `json:"version"`
+	Agent        string  `json:"agent,omitempty"`
+	Instructions *string `json:"instructions"`
 }
 
 // The local core's import reviews, or the remote backend to call; one of them.
@@ -109,7 +119,9 @@ func (self *SidecarPrograms) Import(reviewId string, choicesJson string) (string
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramImportParams{Network: sidecarSupportNetwork(remote), Review: reviewId, Models: choices.Models}
-			if err := remote.call(self.ctx(), sidecarControlMethodProgramImport, params, true, &result); err != nil {
+			// it may wait for a key to reach the daemon's log, and goes on without the app: a second program would be the
+			// answer to a person told that this one failed
+			if err := sidecarConfigSaveApart(self.ctx(), remote, sidecarControlMethodProgramImport, params, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
@@ -165,6 +177,43 @@ func (self *SidecarPrograms) TrustVersion(programId string, version string) erro
 func (self *SidecarPrograms) Trust(programId string) error {
 	return traceWithError(func() error {
 		return self.trust(programId, nil)
+	})
+}
+
+// SetInstructions saves the text the person wrote for one of the program's agents, "" for its entry agent, over exactly
+// the version ReviewTrust showed. The answer is ProgramInstructionsResult as JSON: reapprove says that the program has a
+// schedule, whose approval this edit voided. A program that changed since is refused, and calls for another review.
+func (self *SidecarPrograms) SetInstructions(programId string, version string, agent string, instructions string, confirmed bool) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		if !confirmed {
+			return "", sidecar.ErrProgramConfirmationRequired
+		}
+		id, err := sidecarProgramsId(programId)
+		if err != nil {
+			return "", err
+		}
+		read, err := sidecarProgramsId(version)
+		if err != nil {
+			return "", err
+		}
+		list, remote, err := self.backend()
+		if err != nil {
+			return "", err
+		}
+		if remote == nil {
+			return sidecarProgramsJson(list.SetInstructions(self.ctx(), id,
+				&sidecar.ProgramInstructionsChange{Version: read, Agent: agent, Instructions: instructions}, true))
+		}
+		params := &sidecarControlProgramInstructionsParams{Network: sidecarSupportNetwork(remote), Program: id.String(), Version: read.String(),
+			Agent: agent, Instructions: &instructions}
+		result := &sidecar.ProgramInstructionsResult{}
+		if err := remote.call(self.ctx(), sidecarControlMethodProgramInstructions, params, true, result); err != nil {
+			return "", err
+		}
+		if result.ProgramId != id || result.Version == (sidecar.Id{}) || result.Changed == (result.Version == read) {
+			return "", errSidecarProgramsRequest
+		}
+		return sidecarProgramsJson(result, nil)
 	})
 }
 

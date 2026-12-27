@@ -2034,8 +2034,8 @@ export interface Sidecar {
 }
 
 /**
- * The extension decides nothing and revokes no device: getPending lists nothing, decide answers APPROVAL_NOT_ELIGIBLE,
- * and previewRevokeDevice and revokeDevice answer REVOKE_NOT_CAPABLE (D-SDK-30).
+ * The extension decides nothing and names and revokes no device: getPending lists nothing, decide and nameDevice answer
+ * APPROVAL_NOT_ELIGIBLE, and previewRevokeDevice and revokeDevice answer REVOKE_NOT_CAPABLE (D-SDK-30).
  */
 export interface SidecarApprovals {
   getPending(): unknown[];
@@ -2043,6 +2043,7 @@ export interface SidecarApprovals {
   decide(approvalId: string, decision: string, callback: (result: SidecarResult) => void): void;
   /** null: unknown, never none. */
   getDevices(): SidecarDevice[] | null;
+  nameDevice(sidecarId: string, name: string, callback: (result: SidecarResult) => void): void;
   previewRevokeDevice(sidecarId: string, reason: string, lostAtMillis: number, sinceN: number, callback: (plan: SidecarRevokePlan) => void): void;
   revokeDevice(planId: string, revokeKeys: SidecarRevokeItem[], callback: (result: SidecarResult) => void): void;
 }

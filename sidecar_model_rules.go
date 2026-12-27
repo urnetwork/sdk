@@ -272,8 +272,6 @@ const (
 
 	// the settings' name for every provider together
 	sidecarModelEveryProvider = "default"
-	// a plan whose calls only leave from the machine it runs on
-	sidecarModelGooglePlan = "google"
 )
 
 // The kind and the country or name of an exit as the settings write it.

@@ -31,6 +31,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,6 +129,9 @@ const (
 	SidecarTeamRulesWarnEveryone = "everyone"
 	// people may ask, and Parts, who would approve, are nobody
 	SidecarTeamRulesWarnApprover = "nobody_approves"
+	// Subjects get a role that follows a group at the sign-in provider, which Parts names:
+	// whoever of them has left the group loses the role again within minutes
+	SidecarTeamRulesWarnFollows = "follows_group"
 )
 
 // Why a change can't be saved here (SidecarTeamRulesChange.ErrorId), beside
@@ -269,6 +273,49 @@ type SidecarTeamRulesPersonList struct {
 	exportedList[*SidecarTeamRulesPerson]
 }
 
+// Whether the addresses of a Team's devices move with their roles
+// (SidecarTeamAddressMoves.StateId), as the core names it.
+const (
+	// a device whose role changes takes an address in the new one's range
+	SidecarTeamAddressesMove = "on"
+	// this save turns that on, for good
+	SidecarTeamAddressesTurnOn = "ready"
+	// every device keeps its address until the devices in Updates are updated
+	SidecarTeamAddressesStay = "waiting"
+)
+
+// A device whose address lies elsewhere by the changed roles.
+type SidecarTeamAddressMove struct {
+	Device *SidecarTeamAccessSubject `json:"device"`
+	// the address that it leaves
+	Address string `json:"address"`
+	// whose range it belongs in: a built-in role's SidecarTeamRole* value or an own
+	// role's name, and both "" for a device that belongs in no role's
+	RoleId string `json:"role_id"`
+	Role   string `json:"role"`
+	Range  string `json:"range"`
+	// it keeps its address for now: no address is free there, or it changed its own
+	// too often of late
+	Waits bool `json:"waits"`
+}
+
+type SidecarTeamAddressMoveList struct {
+	exportedList[*SidecarTeamAddressMove]
+}
+
+// What a save that changes a role does to the addresses of the Team's devices. A
+// device that moves connects again.
+type SidecarTeamAddressMoves struct {
+	// a SidecarTeamAddresses* value
+	StateId string `json:"state_id"`
+	// while all of them stay, the first devices to update, and whether there are more
+	Updates     *SidecarTeamAccessSubjectList `json:"updates"`
+	MoreUpdates bool                          `json:"more_updates"`
+	// the first devices whose address lies elsewhere, and how many there are
+	Moves     *SidecarTeamAddressMoveList `json:"moves"`
+	MoveCount int64                       `json:"move_count"`
+}
+
 // A change of the rules that is shown.
 type SidecarTeamRulesChange struct {
 	Id int64 `json:"id"`
@@ -304,6 +351,8 @@ type SidecarTeamRulesChange struct {
 	People *SidecarTeamRulesPersonList `json:"people"`
 	// how many repos other devices may read afterwards
 	RepoCount int64 `json:"repo_count"`
+	// what it does to the addresses of the Team's devices, nil where it changes no role
+	Addresses *SidecarTeamAddressMoves `json:"addresses"`
 	// why it can't be saved as it is
 	Problems *SidecarTeamRuleProblemList      `json:"problems"`
 	Failed   *SidecarTeamRulesFailedCheckList `json:"failed"`
@@ -342,9 +391,28 @@ type sidecarTeamRulesPlan struct {
 	effectCount int
 	warnings    []*sidecarTeamRulesPlanWarning
 	repoCount   int64
+	addresses   *sidecarTeamAddressMoves
 	// the exact text of each rule that the edits add or change, once it is saved, by
 	// the edit's serial
 	texts map[int64]string
+}
+
+type sidecarTeamAddressMoves struct {
+	stateId     string
+	updateIds   []string
+	moreUpdates bool
+	moves       []*sidecarTeamAddressMove
+	moveCount   int
+}
+
+type sidecarTeamAddressMove struct {
+	deviceId string
+	address  string
+	// a built-in role's id, or an own role's
+	builtIn      string
+	roleId       string
+	addressRange string
+	waits        bool
 }
 
 // A problem of the edit at a place among those sent, -1 for none of them.
@@ -515,6 +583,52 @@ func (self *sidecarTeamAccessBook) leftOut(record sidecarTeamLeftOut) *SidecarTe
 	return &SidecarTeamLeftOut{RecordId: record.record, Signer: self.subject(record.memberId, record.deviceId)}
 }
 
+// What the change does to addresses, nil for nothing. An own role is named as the
+// change has it, else as the policy in force does.
+func (self *sidecarTeamRulesChangeState) drawAddresses(book *sidecarTeamAccessBook) *SidecarTeamAddressMoves {
+	names := map[string]string{}
+	for _, edit := range self.edits {
+		if edit.own != nil && edit.own.name != "" {
+			names[edit.own.id] = edit.own.name
+		}
+	}
+	return book.addressMoves(self.plan.addresses, names)
+}
+
+// changed has the names that a change gives own roles, by their ids.
+func (self *sidecarTeamAccessBook) addressMoves(addresses *sidecarTeamAddressMoves, changed map[string]string) *SidecarTeamAddressMoves {
+	if addresses == nil {
+		return nil
+	}
+	names := map[string]string{}
+	for _, role := range self.sidecarTeamAccess.ownRoles {
+		names[role.id] = role.name
+	}
+	maps.Copy(names, changed)
+	shown := &SidecarTeamAddressMoves{
+		StateId: addresses.stateId, MoreUpdates: addresses.moreUpdates || sidecarTeamRulesSubjectCount < len(addresses.updateIds),
+		Moves: &SidecarTeamAddressMoveList{}, MoveCount: int64(addresses.moveCount),
+	}
+	shown.Updates, _ = self.subjects(nil, addresses.updateIds)
+	for _, move := range addresses.moves {
+		shown.Moves.Add(&SidecarTeamAddressMove{
+			Device: self.subject("", move.deviceId), Address: move.address, RoleId: move.builtIn, Role: sidecarViewLine(names[move.roleId]),
+			Range: move.addressRange, Waits: move.waits,
+		})
+	}
+	return shown
+}
+
+func (self *sidecarTeamAccessBook) warnings(warnings []*sidecarTeamRulesPlanWarning) *SidecarTeamRulesWarningList {
+	list := &SidecarTeamRulesWarningList{}
+	for _, warning := range warnings {
+		drawn := &SidecarTeamRulesWarning{WarningId: warning.id, Hard: warning.hard, Parts: self.parts(warning.texts)}
+		drawn.Subjects, drawn.SubjectCount = self.subjects(warning.memberIds, warning.deviceIds)
+		list.Add(drawn)
+	}
+	return list
+}
+
 // A change as it is drawn. book is nil where the policy isn't read.
 func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *SidecarTeamRulesChange {
 	shown := &SidecarTeamRulesChange{
@@ -554,15 +668,11 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 		}
 	}
 	shown.MoreEffectCount = int64(max(0, plan.effectCount-len(plan.effects)))
-	for _, warning := range plan.warnings {
-		drawn := &SidecarTeamRulesWarning{WarningId: warning.id, Hard: warning.hard, Parts: book.parts(warning.texts)}
-		drawn.Subjects, drawn.SubjectCount = book.subjects(warning.memberIds, warning.deviceIds)
-		shown.Warnings.Add(drawn)
-	}
+	shown.Warnings = book.warnings(plan.warnings)
 	for _, person := range plan.people {
 		shown.People.Add(person)
 	}
-	shown.RepoCount = plan.repoCount
+	shown.RepoCount, shown.Addresses = plan.repoCount, self.drawAddresses(book)
 	entries := []*sidecarTeamRuleEntry{}
 	if len(plan.problems) != 0 {
 		entries, _ = self.draft.lay(book.sidecarTeamAccess.rules)

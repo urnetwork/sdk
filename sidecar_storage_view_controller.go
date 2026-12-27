@@ -86,6 +86,17 @@ type SidecarStorageSnapshot struct {
 	Moving *SidecarStorageMoving `json:"moving"`
 	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
 	ApartId string `json:"apart_id"`
+	// this device has a storage of its own beside its network's: where bringing it in stands, a SidecarStorageJoin* value,
+	// whose row opens OpenStorageJoinViewController; "" for none. The row's line names what holds the network's storage: a
+	// SidecarStorageHolder* value for the kind, and its name, "" for our servers
+	JoinStateId      string `json:"join_state_id"`
+	JoinHolderKindId string `json:"join_holder_kind_id"`
+	JoinHolderName   string `json:"join_holder_name"`
+	// "Bring files back" opens OpenStorageBringBackViewController
+	CanBringBack bool `json:"can_bring_back"`
+	// "Full copies" opens OpenStorageCopiesViewController, with how many there are. 0: "Your files are on one device only."
+	CanKeepCopies bool  `json:"can_keep_copies"`
+	CopyCount     int64 `json:"copy_count"`
 	// the changes made here that aren't in the storage, whose row opens the list of them (OpenStorageConflictsViewController)
 	ConflictCount int64 `json:"conflict_count"`
 	// why the storage that this device is to hold isn't open, a SidecarStorageNotOpen* value, "" while it is and where it
@@ -98,6 +109,14 @@ type SidecarStorageSnapshot struct {
 	// the plan includes storage with our servers and this person's is on their own
 	// device: "Move to URnetwork" opens the move's page, which calls LookForPro
 	CanMoveToHosted bool `json:"can_move_to_hosted"`
+	// our servers have the network's storage and it can go home: "Move to this device"
+	// opens the move's page, which calls LookForHome
+	CanMoveHome bool `json:"can_move_home"`
+	// this Owner's storage is on one of their devices: "Move to another device" opens
+	// the move's page, which calls LookForDevice
+	CanMoveToDevice bool `json:"can_move_to_device"`
+	// the card at the top of the page after a plan's end, nil for none
+	PlanEnd *SidecarStoragePlanEnd `json:"plan_end"`
 	// "Storage full on nas", "" while it is not
 	FullHolderName string `json:"full_holder_name"`
 	// nil where this device's store goes into no backup
@@ -314,11 +333,11 @@ func (self *SidecarStorageViewController) GetCapEffect(byteCount int64) string {
 }
 
 // Saves the cap of this device's part, the SidecarStoragePart* it was chosen
-// for; 0 is no cap.
+// for; 0 is no cap, and SidecarStorageCapUsual a cache's usual size.
 func (self *SidecarStorageViewController) SaveCap(partId string, byteCount int64) {
 	self.do(func() {
 		part := sidecarStoragePartOf(self.current().reading.status)
-		if part == nil || part.Id != partId || byteCount < 0 || byteCount == part.CapByteCount {
+		if part == nil || part.Id != partId || !part.takesCap(byteCount) || byteCount == part.CapByteCount {
 			return
 		}
 		self.act(SidecarStorageActCap, func(ctx context.Context) (*SidecarResult, error) {
@@ -462,8 +481,14 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.KeysMissing = status.BackupRecovery
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
-		snapshot.CanMoveToHosted = status.CanMoveToHosted
+		snapshot.CanMoveToHosted, snapshot.CanMoveHome = status.CanMoveToHosted, status.CanMoveHome
+		snapshot.PlanEnd = sidecarStoragePlanEndOf(status, time.Now())
+		snapshot.JoinStateId = sidecarStorageJoinStateOf(status.JoinStage, status.JoinStays)
+		snapshot.JoinHolderKindId, snapshot.JoinHolderName = status.JoinHolderKind, status.JoinHolderName
+		snapshot.CanBringBack = status.Mode != "" && !status.HolderRestored
+		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && state.owns, status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
+		snapshot.CanMoveToDevice = snapshot.CanChooseIndexer
 	}
 	return snapshot
 }

@@ -18,3 +18,29 @@ type sidecarTeamRouteError struct {
 	CanSuspend        bool  `json:"can_suspend,omitempty"`
 	UnsignedMemberIds []*Id `json:"unsigned_member_ids,omitempty"`
 }
+
+// What the server says of a device's statement on a person or on others' devices (server's model/network_member_act_model.go),
+// by the ids that the apps have words for. Nothing was done but with statement_used, of which nobody knows.
+var sidecarTeamStatementCodes = map[string]string{
+	"statement_needed":   SidecarTeamErrorFailed,
+	"statement_invalid":  SidecarTeamErrorFailed,
+	"statement_other":    SidecarTeamErrorChanged,
+	"statement_late":     SidecarTeamErrorChanged,
+	"statement_device":   SidecarTeamNotHere,
+	"statement_presence": SidecarTeamErrorPresence,
+	"statement_right":    SidecarTeamErrorRole,
+	"statement_used":     SidecarTeamErrorUnknown,
+}
+
+// The limit that a route's refusal names (sidecarTeamLimitOf).
+type sidecarTeamLimit struct {
+	key          string
+	limit        int64
+	retryAfterMs int64
+	// a plan or credit would lift it
+	upgrade bool
+	// key is one that this build knows
+	known bool
+	// key, limit and the wait in English, "" where this build has no words for them
+	sentence string
+}

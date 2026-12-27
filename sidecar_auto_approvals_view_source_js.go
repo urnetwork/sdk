@@ -84,7 +84,7 @@ func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidec
 	if err != nil {
 		return sidecarAutoApprovalSettings{}, err
 	}
-	settings := sidecarAutoApprovalSettings{autoElsewhere: true, todayCount: -1}
+	settings := sidecarAutoApprovalSettings{autoElsewhere: true, todayCount: -1, todayAskedCount: -1}
 	if overview, err := core.SafetyApprovalOverview(ctx); err == nil {
 		settings.modeId, settings.keptId = sidecarAutoApprovalModeOf(overview.Preference, overview.Acknowledged), overview.Preference
 		settings.autoOffered = overview.DisclosureVersion != 0
@@ -164,4 +164,35 @@ func (self *sidecarAutoApprovalsPageSource) history(ctx context.Context) ([]*Sid
 		names[device.SidecarId] = sidecarShownText(device.Name)
 	}
 	return sidecarAutoApprovalRows(history, names), history.Complete, nil
+}
+
+// See sidecarAutoApprovalsViewSource. No check runs in a browser, and the core says so.
+func (self *sidecarAutoApprovalsPageSource) check(ctx context.Context) (sidecarSafetyCheck, error) {
+	core, err := self.core()
+	if err != nil {
+		return sidecarSafetyCheck{}, err
+	}
+	check, err := core.SafetyCheck(ctx)
+	if err != nil {
+		return sidecarSafetyCheck{}, err
+	}
+	return sidecarSafetyCheckOf(check), nil
+}
+
+// See sidecarAutoApprovalsViewSource. There are no files to bring.
+func (self *sidecarAutoApprovalsPageSource) changeCheck(ctx context.Context, get bool) (sidecarSafetyCheck, error) {
+	return self.check(ctx)
+}
+
+// See sidecarAutoApprovalsViewSource. A mark only narrows, so the page saves it without the key origin.
+func (self *sidecarAutoApprovalsPageSource) mark(ctx context.Context, approvalId string) error {
+	core, err := self.core()
+	if err != nil {
+		return err
+	}
+	id, err := sidecar.ParseId(approvalId)
+	if err != nil {
+		return err
+	}
+	return core.MarkSafetyApproval(ctx, &sidecar.MemberHarnessConfigUpdateArgs{Origin: sidecar.SidecarActConfirmed}, id)
 }

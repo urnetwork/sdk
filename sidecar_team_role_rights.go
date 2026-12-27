@@ -130,6 +130,8 @@ type SidecarTeamRightsChange struct {
 	SignaturesNeeded int64 `json:"signatures_needed"`
 	// an Owner has to sign too, and none has with this person's signature counted
 	NeedsOwner bool `json:"needs_owner"`
+	// as SidecarTeamRoleChange has it, where the change gives somebody something
+	FollowsGroup string `json:"follows_group"`
 	// another change of this role's rights waits: whichever is complete first ends the
 	// other
 	ReplacesWaiting bool `json:"replaces_waiting"`
@@ -188,6 +190,7 @@ type sidecarTeamRightsPlan struct {
 	signaturesNeeded int64
 	needsOwner       bool
 	replaces         bool
+	followsGroup     string
 }
 
 // What turning own roles on does.
@@ -243,7 +246,10 @@ func (self *sidecarTeamAccessBook) rightHolders(entry *sidecarTeamOwnRoleEntry) 
 			MemberId: memberId, Email: sidecarViewLine(email), Me: memberId == self.memberId, InRole: inRole, On: on, Chosen: on,
 			HasAccessOnly: inRole && !on && len(rights.rights) != 0, AddressId: self.addressId(memberId, email),
 		}
-		if self.deviceCounts[memberId] == 0 {
+		switch {
+		case holder.AddressId != "":
+			holder.ReasonId = SidecarTeamErrorAddressUnconfirmed
+		case self.deviceCounts[memberId] == 0:
 			holder.ReasonId = SidecarTeamRightNoDevice
 		}
 		holders = append(holders, holder)
@@ -367,6 +373,7 @@ func (self *sidecarTeamRightsChangeState) snapshot(book *sidecarTeamAccessBook) 
 	if plan := self.plan; plan != nil {
 		snapshot.RightsBefore, snapshot.RightsAfter = sidecarTeamAccessTexts(plan.before), sidecarTeamAccessTexts(plan.after)
 		snapshot.SignaturesNeeded, snapshot.NeedsOwner, snapshot.ReplacesWaiting = plan.signaturesNeeded, plan.needsOwner, plan.replaces
+		snapshot.FollowsGroup = sidecarViewLine(plan.followsGroup)
 		if book != nil {
 			snapshot.People = book.rightsPeople(plan.people)
 		}

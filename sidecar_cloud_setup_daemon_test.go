@@ -35,6 +35,7 @@ func TestCloudSetupControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodCloudSignInBegin: sidecar.DaemonMethodCloudSignInBegin,
 		sidecarControlMethodCloudSignInEnd:   sidecar.DaemonMethodCloudSignInEnd,
 		sidecarControlMethodCloudCreate:      sidecar.DaemonMethodCloudCreate,
+		sidecarControlMethodCloudUpdate:      sidecar.DaemonMethodCloudUpdate,
 		sidecarControlMethodCloudStart:       sidecar.DaemonMethodCloudStart,
 		sidecarControlMethodCloudStop:        sidecar.DaemonMethodCloudStop,
 		sidecarControlMethodCloudResize:      sidecar.DaemonMethodCloudResize,
@@ -47,7 +48,7 @@ func TestCloudSetupControlWireMatchesTheDaemon(t *testing.T) {
 	}
 	acts := map[string]bool{
 		sidecarControlMethodCloudCreate: true, sidecarControlMethodCloudStart: true, sidecarControlMethodCloudStop: true,
-		sidecarControlMethodCloudResize: true, sidecarControlMethodCloudDelete: true,
+		sidecarControlMethodCloudResize: true, sidecarControlMethodCloudDelete: true, sidecarControlMethodCloudUpdate: true,
 	}
 	served := map[string]bool{}
 	for _, method := range sidecar.DaemonCloudMethods(&sidecar.DaemonCloudBackends{}) {
@@ -651,6 +652,7 @@ func TestSidecarCloudSetupActsConfirmed(t *testing.T) {
 	}{
 		{method: sidecarControlMethodCloudStop, params: &sidecarControlCloudStackParams{StackId: &stackId}},
 		{method: sidecarControlMethodCloudStart, params: &sidecarControlCloudStackParams{StackId: &stackId}},
+		{method: sidecarControlMethodCloudUpdate, params: &sidecarControlCloudStackParams{StackId: &stackId}},
 		{method: sidecarControlMethodCloudResize, params: &sidecarControlCloudResizeParams{StackId: stackId, Shape: "cpu-4"}},
 		{method: sidecarControlMethodCloudDelete, params: &sidecarControlCloudDeleteParams{StackId: stackId}},
 		{method: sidecarControlMethodCloudCreate, params: &sidecarControlCloudCreateParams{CloudCreateParams: sidecar.CloudCreateParams{
@@ -675,6 +677,10 @@ func TestSidecarCloudSetupActsConfirmed(t *testing.T) {
 
 	// the app's acts go confirmed and are taken
 	resourceId := sidecarIdOfValue(stackId)
+	// a plain cloud indexer has no image update, which reaches the app as the wizard's own refusal
+	if result := testCloudResult(t, func(callback SidecarResultCallback) { remote.Update(resourceId, callback) }); result.Ok || result.Code != sidecar.CloudCodeNotOffered {
+		t.Fatalf("Update of a plain indexer: %+v", result)
+	}
 	if result := testCloudResult(t, func(callback SidecarResultCallback) { remote.Stop(resourceId, callback) }); !result.Ok {
 		t.Fatalf("Stop: %+v", result)
 	}

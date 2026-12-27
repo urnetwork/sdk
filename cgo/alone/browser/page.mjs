@@ -93,7 +93,12 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 }
 
 const page = await context.newPage();
-page.on("console", (message) => console.error("page:", message.text()));
+// its own last lines, which a message to support can take along
+const pageLines = ["the page opened"];
+page.on("console", (message) => {
+  console.error("page:", message.text());
+  pageLines.push(message.text());
+});
 page.on("pageerror", (error) => console.error("page:", error.message));
 // what the page asked for and didn't get, without what stands behind the ?
 context.on("requestfailed", (request) => console.error("page: no answer:", request.method(), request.url().split("?")[0], request.failure()?.errorText));
@@ -326,6 +331,10 @@ const operations = {
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
     const {view} = await request("view_open", {controller, args: named(controllers[controller].params, given, name)});
     views.set(view.id, controller);
+    if (controller === "support") {
+      // areas/support: the page's own last lines, which the Worker masks
+      await request("view_act", {view: view.id, controller, action: "setPageLogs", args: {lines: pageLines.join("\n")}});
+    }
     // the Worker names a screen by a text of its own, the journeys by a number
     screens.push(view.id);
     return screens.length;
@@ -493,7 +502,6 @@ const operations = {
     }
     return true;
   },
-  beta: ({name}) => account.beta(name),
   // the site's shell, by the names that the other apps' has
   shell: async () => {
     await followShell();

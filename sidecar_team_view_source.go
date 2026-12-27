@@ -195,10 +195,25 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 		}
 		facts.oauthClients = counted(sidecarTeamPartOauthClients, len(state.OauthClients), false)
 	}
+	lettingIn := map[string]*sidecarTeamPreApproval{}
+	for _, preApproval := range state.PreApprovals {
+		if preApproval != nil {
+			lettingIn[preApproval.DelegationId] = preApproval
+		}
+	}
+	letsIn := func(name string, tagIds []string, delegationId string) sidecarTeamKeyLetsIn {
+		made := sidecarTeamKeyLetsIn{name: name, tagIds: tagIds}
+		if preApproval := lettingIn[delegationId]; preApproval != nil {
+			made.delegationId, made.admitsUntilMillis, made.letInLeft = delegationId, preApproval.ExpireMillis, int64(preApproval.AdmissionsLeft)
+		}
+		return made
+	}
+	keyed := map[string]bool{}
 	for _, key := range state.AuthKeys {
 		if key == nil || key.AuthKeyId == nil {
 			continue
 		}
+		keyed[key.DelegationId] = true
 		facts.authKeyFacts = append(facts.authKeyFacts, sidecarTeamAuthKeyFact{
 			id:           key.AuthKeyId.String(),
 			mine:         key.Mine,
@@ -209,6 +224,20 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 			ephemeral:    key.Ephemeral,
 			preApproved:  key.PreApproved,
 			tagCount:     int64(len(key.Tags)),
+
+			sidecarTeamKeyLetsIn: letsIn(key.Name, key.Tags, key.DelegationId),
+		})
+	}
+	for _, preApproval := range state.PreApprovals {
+		if preApproval == nil || keyed[preApproval.DelegationId] || !facts.authKeys.known {
+			// without the server's list nobody can say whose it is
+			continue
+		}
+		only := letsIn("", preApproval.Tags, preApproval.DelegationId)
+		only.onlyAdmits = true
+		facts.authKeyFacts = append(facts.authKeyFacts, sidecarTeamAuthKeyFact{
+			id: sidecarTeamOnlyAdmitsKey + preApproval.DelegationId, preApproved: true, expireMillis: preApproval.ExpireMillis, tagCount: int64(len(preApproval.Tags)),
+			sidecarTeamKeyLetsIn: only,
 		})
 	}
 	// the person's own first, then the newest
@@ -256,6 +285,7 @@ func sidecarTeamSignInFactsOf(state *sidecarTeamState) sidecarTeamSignInFacts {
 			facts.requiredKnown, facts.required = true, *idp.SsoRequired
 		}
 		facts.more, facts.accessDays = idp.More, idp.AccessDays
+		facts.keys, facts.keyUrl = sidecarTeamKeyFactsOf(idp.Keys), idp.KeyUrl
 		if idp.Providers != nil {
 			for _, provider := range *idp.Providers {
 				if provider != nil && provider.IdpId != nil {
@@ -304,7 +334,13 @@ func sidecarTeamDomainFactsOf(state *sidecarTeamState, zoneRead bool) sidecarTea
 			})
 		}
 		for _, cname := range domain.DkimCnames {
-			fact.records = append(fact.records, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailSigning, Type: "CNAME", Name: cname.Name, Value: cname.Target})
+			fact.mailNames = append(fact.mailNames, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailSigning, Type: "CNAME", Name: cname.Name, Value: cname.Target})
+		}
+		if zone := domain.MailZone; zone != nil {
+			fact.mailZoneSet = zone.Set
+			for _, nameServer := range zone.NameServers {
+				fact.mailZone = append(fact.mailZone, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailZone, Type: "NS", Name: zone.Name, Value: nameServer})
+			}
 		}
 		facts.domains = append(facts.domains, fact)
 	}
@@ -519,7 +555,24 @@ func (self *sidecarTeamCoreSource) planRemoval(ctx context.Context, memberId str
 		deviceIds:      sidecarTeamIdTexts(plan.DeviceIds),
 		agentIds:       sidecarTeamIdTexts(plan.AgentIds),
 		repoIds:        sidecarTeamIdTexts(plan.ReposRotating),
+		losses:         sidecarInboxKeysLossesOf(plan.Inboxes),
 	}, nil
+}
+
+// What a plan loses, as the controllers show it.
+func sidecarInboxKeysLossesOf(inboxes []*sidecarTeamRevokeInbox) sidecarInboxKeysLosses {
+	var losses sidecarInboxKeysLosses
+	for _, inbox := range inboxes {
+		if inbox == nil {
+			continue
+		}
+		loss := SidecarInboxKeysLoss{KindId: inbox.Inbox, KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice)}
+		if inbox.RepoId != nil {
+			loss.RepoId = inbox.RepoId.String()
+		}
+		losses = append(losses, loss)
+	}
+	return losses
 }
 
 // The ids as text, in order.
@@ -537,7 +590,7 @@ func sidecarTeamIdTexts(ids []*Id) []string {
 // The refusal of a write: a transport that failed says nothing of whether the
 // server did it.
 func sidecarTeamWriteError(err error) error {
-	if refusal := sidecarTeamErrorOf(err); refusal != nil && refusal.code == SidecarTeamErrorFailed {
+	if refusal := sidecarTeamErrorOf(err); refusal != nil && (refusal.code == SidecarTeamErrorFailed || refusal.code == sidecarTeamCodeAmbiguous) {
 		return &sidecarTeamError{code: SidecarTeamErrorUnknown, message: refusal.message}
 	}
 	return err
@@ -552,7 +605,7 @@ func (self *sidecarTeamCoreSource) bound() error {
 }
 
 // See sidecarTeamPeopleSource.
-func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string, planId string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.bound(); err != nil {
 		return nil, err
 	}
@@ -562,9 +615,10 @@ func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId st
 	}
 	answer := &sidecarTeamRemoveAnswer{}
 	err := self.call(self.team.RemoveMember, &struct {
-		MemberId string `json:"member_id"`
-		PlanId   string `json:"plan_id,omitempty"`
-	}{MemberId: memberId, PlanId: planId}, answer)
+		MemberId    string `json:"member_id"`
+		PlanId      string `json:"plan_id,omitempty"`
+		LoseInboxes bool   `json:"lose_inboxes,omitempty"`
+	}{MemberId: memberId, PlanId: planId, LoseInboxes: losesKeys}, answer)
 	if !answer.Denied && !answer.DeniedAlready {
 		return nil, sidecarTeamWaitsError(answer, sidecarTeamWriteError(err))
 	}
@@ -643,16 +697,27 @@ func (self *sidecarTeamCoreSource) add(ctx context.Context, asked *sidecarTeamAs
 	if err != nil {
 		return nil, err
 	}
-	answer := &sidecarTeamAuthKeyAnswer{}
+	answer := &sidecarTeamKeyMadeAnswer{}
 	if err := self.call(self.team.CreateAuthKey, &struct {
 		DurationSeconds int64    `json:"duration_seconds"`
 		MaxUses         int64    `json:"max_uses"`
 		Tags            []string `json:"tags,omitempty"`
 		Ephemeral       bool     `json:"ephemeral,omitempty"`
-	}{DurationSeconds: asked.expireSeconds, MaxUses: asked.uses, Tags: tagIds, Ephemeral: asked.ephemeral}, answer); err != nil {
+		PreApproved     bool     `json:"pre_approved,omitempty"`
+		Name            string   `json:"name,omitempty"`
+	}{DurationSeconds: asked.expireSeconds, MaxUses: asked.uses, Tags: tagIds, Ephemeral: asked.ephemeral, PreApproved: asked.preApproved, Name: asked.keyName}, answer); err != nil {
 		return nil, sidecarTeamWriteError(err)
 	}
-	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.AuthKey)), expireMillis: answer.ExpireMillis}, nil
+	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.AuthKey)), expireMillis: answer.ExpireMillis, nameUnsaved: answer.NameUnsaved != ""}, nil
+}
+
+// CreateAuthKey's answer, as the page reads it.
+type sidecarTeamKeyMadeAnswer struct {
+	sidecarTeamRefusal
+	AuthKey      string `json:"auth_key,omitempty"`
+	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// why the key has no name though one was asked for
+	NameUnsaved string `json:"name_unsaved,omitempty"`
 }
 
 // An invitation from the person's membership. It is sent once, whatever refused
@@ -679,7 +744,7 @@ func (self *sidecarTeamCoreSource) addInvite(ctx context.Context, asked *sidecar
 }
 
 // See sidecarTeamAddSource.
-func (self *sidecarTeamCoreSource) end(ctx context.Context, way string, id string) (bool, error) {
+func (self *sidecarTeamCoreSource) end(ctx context.Context, way string, id string, delegationId string) (bool, error) {
 	if err := self.bound(); err != nil {
 		return false, err
 	}
@@ -690,8 +755,9 @@ func (self *sidecarTeamCoreSource) end(ctx context.Context, way string, id strin
 	}
 	answer := &sidecarTeamAuthKeyRevokeAnswer{}
 	err := self.call(self.team.RevokeAuthKey, &struct {
-		AuthKeyId string `json:"auth_key_id"`
-	}{AuthKeyId: id}, answer)
+		AuthKeyId    string `json:"auth_key_id,omitempty"`
+		DelegationId string `json:"delegation_id,omitempty"`
+	}{AuthKeyId: id, DelegationId: delegationId}, answer)
 	return answer.BundleStillAdmits, sidecarTeamWriteError(err)
 }
 
@@ -754,13 +820,35 @@ func (self *sidecarTeamCoreSource) renewSecret(ctx context.Context, providerId s
 }
 
 // See sidecarTeamSignInChanger.
-func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) error {
+func (self *sidecarTeamCoreSource) planRemoveProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	return self.providerRemoval(self.team.PlanRemoveIdp, providerId)
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	effect, err := self.providerRemoval(self.team.RemoveIdp, providerId)
+	return effect, sidecarTeamWriteError(err)
+}
+
+func (self *sidecarTeamCoreSource) providerRemoval(call func(requestJson string) (string, error), providerId string) (*sidecarTeamProviderEffect, error) {
 	if err := self.bound(); err != nil {
-		return err
+		return nil, err
 	}
-	return sidecarTeamWriteError(self.call(self.team.RemoveIdp, &struct {
+	answer := &sidecarTeamIdpRemoveAnswer{}
+	if err := self.call(call, &struct {
 		IdpId string `json:"idp_id"`
-	}{IdpId: providerId}, &sidecarTeamIdpChangeAnswer{}))
+	}{IdpId: providerId}, answer); err != nil {
+		return nil, err
+	}
+	effect := &sidecarTeamProviderEffect{
+		openCount: int64(answer.OpenCount), boundedCount: int64(answer.BoundedCount), overCount: int64(answer.OverCount), endsSync: answer.ScimRemoved,
+	}
+	for _, member := range answer.Members {
+		if member != nil && member.Access == sidecarTeamIdpAccessOpen && member.MemberId != nil {
+			effect.open = append(effect.open, SidecarTeamOpenPerson{MemberId: member.MemberId.String(), Email: sidecarViewLine(member.Email), RoleId: member.Role})
+		}
+	}
+	return effect, nil
 }
 
 // See sidecarTeamSignInChanger.

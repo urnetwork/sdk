@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"syscall/js"
 
+	"github.com/urnetwork/connect"
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk/js/sidecarworker"
@@ -135,20 +136,27 @@ func (self errPageCall) Error() string {
 	return string(self)
 }
 
+// The rejection of a call whose failure has no message of its own.
+const errPageCallFailed = errPageCall("the page Worker's call failed")
+
 // A Promise that run settles from a goroutine: resolved with its value, or rejected with an Error carrying the fixed
-// message of an errPageCall and a generic one for anything else. The Promise constructor calls its executor at once,
-// so the executor's callback is released as soon as the Promise exists.
+// message of an errPageCall and a generic one for anything else, a panic too. The Promise constructor calls its executor
+// at once, so the executor's callback is released as soon as the Promise exists.
 func newBrowserPromise(run func() (js.Value, error)) js.Value {
 	executor := js.FuncOf(func(this js.Value, args []js.Value) any {
 		resolve, reject := args[0], args[1]
 		go func() {
-			value, err := run()
+			value, err := js.Undefined(), error(errPageCallFailed)
+			// a panic fails this call alone, where it would end the program every other call of the page needs
+			connect.HandleError(func() {
+				value, err = run()
+			})
 			if err != nil {
-				message := "the page Worker's call failed"
-				if call, ok := err.(errPageCall); ok {
-					message = string(call)
+				call, ok := err.(errPageCall)
+				if !ok {
+					call = errPageCallFailed
 				}
-				reject.Invoke(js.Global().Get("Error").New(message))
+				reject.Invoke(js.Global().Get("Error").New(string(call)))
 				return
 			}
 			resolve.Invoke(value)

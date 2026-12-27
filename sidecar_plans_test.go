@@ -38,6 +38,8 @@ func (self *testPlansHost) Authorize(string) (string, error) {
 type testPlansRemote struct {
 	*testModelsDaemon
 	requests []string
+	// whether each was for an account this device does not know
+	another []bool
 }
 
 // Use the same fixture as an independent control session.
@@ -50,7 +52,7 @@ func (self *testPlansRemote) planSignin(ctx context.Context, method string, args
 	if args.Network != self.network() || args.Id == "grok" && !args.NoticeAccepted {
 		return sidecar.ErrPlanSigninRefused
 	}
-	self.requests = append(self.requests, method)
+	self.requests, self.another = append(self.requests, method), append(self.another, args.Another)
 	page := &sidecar.PlanPresentation{Id: args.Id, Url: "https://company.example/authorize"}
 	if args.Id == "grok" {
 		page.UserCode = "FAKE-CODE"
@@ -61,7 +63,7 @@ func (self *testPlansRemote) planSignin(ctx context.Context, method string, args
 
 // Local and remote readers return the same named-field projection.
 func TestPlansListJson(t *testing.T) {
-	views := []*sidecar.PlanView{{Id: "chatgpt", Account: "Person", State: sidecar.ConnectionStateActive, Exit: "device", Waiting: sidecar.ErrPlanWaitingForDevice.Error(), Harnesses: []string{"codex"}}}
+	views := []*sidecar.PlanView{{Id: "chatgpt", Account: "Person", State: sidecar.ConnectionStateActive, Exit: "device", UsageUrl: "https://company.example/usage", Harnesses: []string{"codex"}}}
 	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}})
 	remote := (&Sidecar{remote: daemon}).Plans()
 	local := (&Sidecar{}).Plans()
@@ -73,7 +75,7 @@ func TestPlansListJson(t *testing.T) {
 	}
 	expected, err := local.listWithRead(func(context.Context) ([]*sidecar.PlanView, error) { return views, nil })
 	calls := daemon.taken(sidecar.DaemonMethodPlanList)
-	if err != nil || actual != expected || !strings.Contains(actual, "Waiting for another") || len(calls) != 1 || calls[0].confirmed {
+	if err != nil || actual != expected || !strings.Contains(actual, "company.example/usage") || len(calls) != 1 || calls[0].confirmed {
 		t.Fatalf("list %q, %q, %v", actual, expected, err)
 	}
 	unopened := newTestSidecarWorld(t).open(t)
@@ -82,7 +84,7 @@ func TestPlansListJson(t *testing.T) {
 	}
 }
 
-// Sign-in and replacement use the same installed system browser.
+// Both sign-ins use the same installed system browser, and one says that it is for another account.
 func TestPlansConnectThroughFakeHost(t *testing.T) {
 	daemon := &testPlansRemote{testModelsDaemon: newTestModelsDaemon(nil)}
 	sdk := &Sidecar{remote: daemon}
@@ -90,19 +92,21 @@ func TestPlansConnectThroughFakeHost(t *testing.T) {
 	sdk.SetConnectHost(host)
 	plans := sdk.Plans()
 	t.Cleanup(plans.close)
-	if err := plans.Connect("chatgpt", ""); err != nil || host.page.Id != "chatgpt" {
+	if err := plans.Connect("chatgpt"); err != nil || host.page.Id != "chatgpt" {
 		t.Fatalf("connect %v, %v", host.page, err)
 	}
-	if err := plans.Replace("chatgpt"); err != nil || !slices.Equal(daemon.requests, []string{"plan.connect", "plan.replace"}) {
-		t.Fatalf("replace %v, %v", daemon.requests, err)
+	if err := plans.ConnectAnother("chatgpt"); err != nil || !slices.Equal(daemon.requests, []string{"plan.connect", "plan.connect"}) || !slices.Equal(daemon.another, []bool{false, true}) {
+		t.Fatalf("another account %v %v, %v", daemon.requests, daemon.another, err)
 	}
-	if err := plans.Connect("chatgpt", "another machine"); !errors.Is(err, sidecar.ErrPlanSigninPlatform) {
-		t.Fatalf("redirected browser %v", err)
+	for _, id := range []string{"google", "claude", ""} {
+		if err := plans.Connect(id); !errors.Is(err, sidecar.ErrPlanSigninRefused) || len(daemon.requests) != 2 {
+			t.Fatalf("a plan that is none, %q: %v", id, err)
+		}
 	}
 }
 
-// Every phone build has the one return address, which the core takes, and it is
-// offered once the app can open a page; no other build has one.
+// Every phone build has the one address its own page goes on to, once the core on
+// the phone took the company's answer; no other build has one.
 func TestPlansPhoneReturnAddress(t *testing.T) {
 	for _, build := range []struct{ goos, scheme string }{
 		{"android", "network.ur"}, {"ios", "network.ur"}, {"darwin", ""}, {"windows", ""}, {"linux", ""}, {"js", ""},
@@ -111,52 +115,35 @@ func TestPlansPhoneReturnAddress(t *testing.T) {
 			t.Errorf("%s: %q", build.goos, scheme)
 		}
 	}
-	sdk := &Sidecar{}
-	plans := sdk.Plans()
-	t.Cleanup(plans.close)
-	sdk.SetConnectHost(&testPlansHost{})
-	if plans.canReturn() {
-		t.Fatal("this build has no phone's address")
-	}
-	plans.scheme = sidecarPlanAppScheme("android")
-	if !plans.canReturn() {
-		t.Fatal("a phone that can open a page")
-	}
-	sdk.SetConnectHost(nil)
-	if plans.canReturn() {
-		t.Fatal("a phone that can open none")
-	}
 }
 
-// A computer's app that runs its core itself, as the Mac's does, has no daemon:
-// the core takes the page's answer on its own loopback. So the app only has to
-// open the page. Without that nothing is offered, nor on a phone without its
-// address, nor in a page.
-func TestPlansDesktopReturnsToItsOwnCore(t *testing.T) {
-	for goos, want := range map[string]bool{"darwin": true, "windows": true, "linux": true, "ios": false, "android": false, "js": false} {
+// Every app that runs its core itself takes the page's answer on its own
+// loopback, a phone's too. So the app only has to open the page. Without that
+// nothing is offered, nor in a page, which says to connect elsewhere.
+func TestPlansReturnToTheirOwnCore(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": true, "windows": true, "linux": true, "ios": true, "android": true, "js": false} {
 		if sidecarPlanLoopsBack(goos) != want {
 			t.Errorf("%s: %t", goos, !want)
-		}
-		if want && sidecarPlanAppScheme(goos) != "" {
-			t.Errorf("%s: the core refuses a computer's sign-in that names a scheme", goos)
 		}
 	}
 	owner := newTestEnrolledSidecar(t)
 	plans := owner.Plans()
-	plans.scheme, plans.loopsBack = sidecarPlanAppScheme("darwin"), sidecarPlanLoopsBack("darwin")
 	if plans.args.local == nil || plans.args.remote != nil {
 		t.Fatal("this app doesn't run its core itself")
 	}
-	if plans.canReturn() {
+	if plans.canReturn() || plans.connectErrorOf("chatgpt") != SidecarPersonalPlanErrorNoReturn || plans.connectErrorOf("grok") != "" {
 		t.Fatal("an app that can open no page")
 	}
 	owner.SetConnectHost(&testPlansHost{})
-	if !plans.canReturn() {
-		t.Fatal("a computer's own core, whose app opens the page")
+	for _, goos := range []string{"darwin", "ios", "android"} {
+		plans.scheme, plans.loopsBack = sidecarPlanAppScheme(goos), sidecarPlanLoopsBack(goos)
+		if !plans.canReturn() || plans.connectErrorOf("chatgpt") != "" {
+			t.Fatalf("%s: its own core, whose app opens the page", goos)
+		}
 	}
-	plans.scheme, plans.loopsBack = "", sidecarPlanLoopsBack("ios")
-	if plans.canReturn() {
-		t.Fatal("a phone without its address")
+	plans.scheme, plans.loopsBack = "", sidecarPlanLoopsBack("js")
+	if plans.canReturn() || plans.connectErrorOf("chatgpt") != SidecarPersonalPlanErrorOtherDevice || plans.connectErrorOf("grok") != "" {
+		t.Fatal("a page")
 	}
 }
 
@@ -167,19 +154,19 @@ func TestPlansGrokNoticeRequired(t *testing.T) {
 	plans := (&Sidecar{remote: daemon, connectHost: host}).Plans()
 	t.Cleanup(plans.close)
 	var notice *sidecar.PlanNoticeRequiredError
-	if !errors.As(plans.Connect("grok", ""), &notice) || plans.GrokNotice() != notice.Text || len(daemon.requests) != 0 {
+	if !errors.As(plans.Connect("grok"), &notice) || plans.GrokNotice() != notice.Text || len(daemon.requests) != 0 {
 		t.Fatal("a silent Grok connect")
 	}
 	plans.AcceptGrokNotice()
-	if err := plans.Connect("grok", ""); err != nil || host.page.UserCode != "FAKE-CODE" {
+	if err := plans.Connect("grok"); err != nil || host.page.UserCode != "FAKE-CODE" {
 		t.Fatalf("Grok presentation %v, %v", host.page, err)
 	}
-	if !errors.As(plans.Replace("grok"), &notice) || len(daemon.requests) != 1 {
+	if !errors.As(plans.ConnectAnother("grok"), &notice) || len(daemon.requests) != 1 {
 		t.Fatal("reused an acknowledgment")
 	}
 }
 
-// A listener that reads the three choices, and counts ordinary updates.
+// A listener that reads a limit's choices, and counts ordinary updates.
 type testPlanChanges struct {
 	changes int
 	limits  []string
@@ -193,8 +180,11 @@ func (self *testPlanChanges) PlanLimit(raw string) { self.limits = append(self.l
 
 // A repeated list cannot duplicate a limit event or select a paid model.
 func TestPlansLimitChoices(t *testing.T) {
-	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42}}}
-	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}})
+	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", RetryAtMs: 42}}}
+	daemon := newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodPlanList: {views}, sidecar.DaemonMethodPlanWait: {struct{}{}}, sidecar.DaemonMethodPlanBackground: {struct{}{}},
+		sidecar.DaemonMethodPlanRetry: {struct{}{}}, sidecarControlMethodModelsList: {testModelsListing()},
+	})
 	plans := (&Sidecar{remote: daemon}).Plans()
 	t.Cleanup(plans.close)
 	changes := &testPlanChanges{}
@@ -208,11 +198,149 @@ func TestPlansLimitChoices(t *testing.T) {
 		Choices []string `json:"choices"`
 	}
 	if len(changes.limits) != 1 || json.Unmarshal([]byte(changes.limits[0]), &event) != nil ||
-		!slices.Equal(event.Choices, []string{sidecar.PlanLimitWait, sidecar.PlanLimitLocal, sidecar.PlanLimitPaid}) {
+		!slices.Equal(event.Choices, []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry, sidecar.PlanLimitLocal, sidecar.PlanLimitPaid}) {
 		t.Fatalf("limits %v", changes.limits)
 	}
 	if err := plans.SetLimitWait("grok", true); err != nil || changes.changes != 1 || len(daemon.taken("models.set")) != 0 {
 		t.Fatalf("wait %v, %v", err, changes)
+	}
+	// the person's other answers are confirmed calls that name the plan
+	if err := errors.Join(plans.SetBackground("grok", true), plans.TryAgain("grok")); err != nil || changes.changes != 3 {
+		t.Fatalf("background and again: %v, %v", err, changes)
+	}
+	for method, on := range map[string]bool{sidecar.DaemonMethodPlanBackground: true, sidecar.DaemonMethodPlanRetry: false} {
+		params := &sidecar.DaemonPlanParams{}
+		if calls := daemon.taken(method); len(calls) != 1 || !calls[0].confirmed || json.Unmarshal(calls[0].params, params) != nil || params.Id != "grok" || params.On != on {
+			t.Fatalf("%s: %v %+v", method, calls, params)
+		}
+	}
+	if err := plans.SetBackground("google", true); !errors.Is(err, sidecar.ErrPlanSigninRefused) {
+		t.Fatalf("a plan that is none: %v", err)
+	}
+}
+
+// A choice the device can't carry out isn't offered (DESIGN-COMPUTE 30.9): no local model where it runs none, no paid one
+// where none is priced and available, and to wait or to ask the company again where its models can't be read.
+func TestPlansLimitOffersOnlyWhatTheDeviceHas(t *testing.T) {
+	remoteOnly, localOnly, neither := testModelsListing(), testModelsListing(), testModelsListing()
+	remoteOnly.Recommended = ""
+	localOnly.Entries[1].Unavailable = "model_refused"
+	neither.Recommended, neither.Entries[1].Remote = "", nil
+	for _, test := range []struct {
+		name   string
+		models any
+		want   []string
+	}{
+		{name: "no local model", models: remoteOnly, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry, sidecar.PlanLimitPaid}},
+		{name: "no paid model", models: localOnly, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry, sidecar.PlanLimitLocal}},
+		{name: "neither", models: neither, want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry}},
+		{name: "no list of models", models: errors.New("the daemon has no list of models"), want: []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry}},
+	} {
+		views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42, RetryAtMs: 42}}}
+		daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecarControlMethodModelsList: {test.models}})
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		changes := &testPlanChanges{}
+		subscription := plans.AddListener(changes)
+		if _, err := plans.List(); err != nil {
+			t.Fatal(err)
+		}
+		subscription.Close()
+		event := struct {
+			Choices []string `json:"choices"`
+		}{}
+		if len(changes.limits) != 1 || json.Unmarshal([]byte(changes.limits[0]), &event) != nil || !slices.Equal(event.Choices, test.want) {
+			t.Errorf("%s: the limit offers %q, want %q", test.name, changes.limits, test.want)
+		}
+	}
+}
+
+// A daemon beside whose answer about the models something else happens.
+type testPlansReadBeside struct {
+	*testModelsDaemon
+	during func()
+}
+
+func (self *testPlansReadBeside) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if during := self.during; method == sidecarControlMethodModelsList && during != nil {
+		self.during = nil
+		during()
+	}
+	return self.testModelsDaemon.call(ctx, method, params, confirmed, result)
+}
+
+// While the device's models are read for a limit's choices, another list shows that limit moved to a later reset, or
+// gone. The person is told of the limit as it stands and not, after it, of the one that no longer does.
+func TestPlansLimitIsNotToldOnceANewerListMovedIt(t *testing.T) {
+	limited := func(resetAtMs int64) []*sidecar.PlanView {
+		return []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: resetAtMs, RetryAtMs: resetAtMs}}}
+	}
+	for _, test := range []struct {
+		name  string
+		newer []*sidecar.PlanView
+		want  []int64
+	}{
+		{name: "a later reset", newer: limited(84), want: []int64{84}},
+		{name: "no limit", newer: []*sidecar.PlanView{{Id: "grok"}}, want: []int64{}},
+		{name: "the same limit", newer: limited(42), want: []int64{42}},
+	} {
+		daemon := &testPlansReadBeside{testModelsDaemon: newTestModelsDaemon(map[string][]any{
+			sidecar.DaemonMethodPlanList: {limited(42), test.newer}, sidecarControlMethodModelsList: {testModelsListing()},
+		})}
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		changes := &testPlanChanges{}
+		subscription := plans.AddListener(changes)
+		daemon.during = func() {
+			if _, err := plans.List(); err != nil {
+				t.Errorf("%s: the list beside: %v", test.name, err)
+			}
+		}
+		if _, err := plans.List(); err != nil {
+			t.Fatal(err)
+		}
+		subscription.Close()
+		told := []int64{}
+		for _, raw := range changes.limits {
+			event := &sidecar.PlanLimit{}
+			if err := json.Unmarshal([]byte(raw), event); err != nil {
+				t.Fatal(err)
+			}
+			told = append(told, event.ResetAtMs)
+		}
+		if !slices.Equal(told, test.want) {
+			t.Errorf("%s: the person was told of the resets %v, want %v", test.name, told, test.want)
+		}
+	}
+}
+
+// Plans that close while the device's models are read tell nobody that waiting is all there is. Where nobody listens the
+// models aren't read at all, so a list doesn't wait on them.
+func TestPlansLimitIsToldToNobodyOnceClosedOrUnheard(t *testing.T) {
+	views := []*sidecar.PlanView{{Id: "grok", Limit: &sidecar.PlanLimit{Plan: "grok", ResetAtMs: 42, RetryAtMs: 42}}}
+	scripts := func() map[string][]any {
+		return map[string][]any{sidecar.DaemonMethodPlanList: {views}, sidecarControlMethodModelsList: {errors.New("the call was canceled")}}
+	}
+	daemon := &testPlansReadBeside{testModelsDaemon: newTestModelsDaemon(scripts())}
+	plans := (&Sidecar{remote: daemon}).Plans()
+	t.Cleanup(plans.close)
+	daemon.during = plans.close
+	changes := &testPlanChanges{}
+	defer plans.AddListener(changes).Close()
+	if _, err := plans.List(); err != nil {
+		t.Fatal(err)
+	}
+	if len(daemon.taken(sidecarControlMethodModelsList)) != 1 || len(changes.limits) != 0 {
+		t.Errorf("closed plans told of %q", changes.limits)
+	}
+	unheard := newTestModelsDaemon(scripts())
+	quiet := (&Sidecar{remote: unheard}).Plans()
+	t.Cleanup(quiet.close)
+	if _, err := quiet.List(); err != nil {
+		t.Fatal(err)
+	}
+	if calls := unheard.taken(sidecarControlMethodModelsList); len(calls) != 0 {
+		t.Errorf("a list nobody listens to read the models %d times", len(calls))
 	}
 }
 
@@ -239,7 +367,7 @@ func TestPlansNoTokenInAnyAnswer(t *testing.T) {
 	if raw, err := plans.List(); raw != "" || err == nil || strings.Contains(err.Error(), "fixture-secret") {
 		t.Fatalf("daemon error passed %s, %v", raw, err)
 	}
-	if err := plans.Connect("chatgpt", ""); err == nil || strings.Contains(err.Error(), "fixture-secret") {
+	if err := plans.Connect("chatgpt"); err == nil || strings.Contains(err.Error(), "fixture-secret") {
 		t.Fatalf("host error passed %v", err)
 	}
 }
@@ -276,7 +404,7 @@ func TestPlansCancelSignIn(t *testing.T) {
 	}
 	result := make(chan error, 1)
 	plans.AcceptGrokNotice()
-	go func() { result <- plans.Connect("grok", "") }()
+	go func() { result <- plans.Connect("grok") }()
 	select {
 	case <-daemon.started:
 	case err := <-result:
@@ -285,7 +413,7 @@ func TestPlansCancelSignIn(t *testing.T) {
 	if err := plans.CancelSignIn("chatgpt"); err != nil {
 		t.Fatal(err)
 	}
-	if err := plans.Replace("chatgpt"); !errors.Is(err, sidecar.ErrPlanSigninRefused) {
+	if err := plans.ConnectAnother("chatgpt"); !errors.Is(err, sidecar.ErrPlanSigninRefused) {
 		t.Fatalf("overlapping sign-in %v", err)
 	}
 	if err := plans.CancelSignIn("grok"); err != nil {
@@ -295,10 +423,10 @@ func TestPlansCancelSignIn(t *testing.T) {
 		t.Fatalf("poll did not cancel %v", err)
 	}
 	var notice *sidecar.PlanNoticeRequiredError
-	if !errors.As(plans.Connect("grok", ""), &notice) {
+	if !errors.As(plans.Connect("grok"), &notice) {
 		t.Fatal("reused a cancelled notice")
 	}
-	go func() { result <- plans.Replace("chatgpt") }()
+	go func() { result <- plans.ConnectAnother("chatgpt") }()
 	select {
 	case <-daemon.started:
 	case err := <-result:
@@ -331,7 +459,7 @@ func TestPlansCancelBrowser(t *testing.T) {
 	plans := (&Sidecar{remote: daemon, connectHost: host}).Plans()
 	host.plans = plans
 	t.Cleanup(plans.close)
-	if err := plans.Connect("chatgpt", ""); !errors.Is(err, context.Canceled) {
+	if err := plans.Connect("chatgpt"); !errors.Is(err, context.Canceled) {
 		t.Fatalf("late callback %v", err)
 	}
 }

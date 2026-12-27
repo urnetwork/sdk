@@ -126,6 +126,7 @@ func TestPeerViewControllerFilter(t *testing.T) {
 // A device whose network peers a test hands over, counting its reads.
 type testingPeersDevice struct {
 	Device
+	api          *Api
 	networkPeers *NetworkPeers
 	readCount    int
 	// runs inside each read, before it answers the peers as they were
@@ -139,6 +140,8 @@ func newTestingPeersDevice(networkPeers *NetworkPeers) *testingPeersDevice {
 		listeners:    connect.NewCallbackList[NetworkPeersChangeListener](),
 	}
 }
+
+func (self *testingPeersDevice) GetApi() *Api { return self.api }
 
 func (self *testingPeersDevice) GetNetworkPeers() *NetworkPeers {
 	self.readCount += 1

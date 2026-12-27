@@ -20,8 +20,10 @@ package sdk
 //   - Send waits until every file is copied. One that is not when the screen or the
 //     app closes is Missing when the message is opened again: the person takes it
 //     off or attaches it once more, and until then nothing sends the message.
-//   - A device that is paired with the one that has the mail sends no files yet:
-//     FilesOnReceiver.
+//   - A device that is paired with the one that has the mail keeps them as that one
+//     does, and brings them to it when the message is sent.
+//   - The files of a message sent on are attached as the person's own are
+//     (sidecar_mail_forward_files.go).
 //
 // Nothing here is logged.
 
@@ -46,8 +48,7 @@ const (
 	SidecarMailAttachFailed = "file_failed"
 )
 
-// A file of the message is not on this device as it was attached, or this device
-// sends none: nothing was sent (SidecarMailComposeSnapshot.ErrorId).
+// A file of the message is not on this device as it was attached: nothing was sent (SidecarMailComposeSnapshot.ErrorId).
 const SidecarMailErrorFiles = "MAIL_FILES"
 
 // A file that goes with the message. Never logged.
@@ -63,9 +64,10 @@ type SidecarMailAttachedFile struct {
 	ByteCount int64  `json:"byte_count"`
 	// it is still being copied: only Id and Name are known
 	Reading bool `json:"reading"`
-	// It is not attached: the message was closed while it was being copied. Only Id
-	// and Name are known, and the message does not go until it is taken off
-	// (RemoveFile) or a file of its name is attached
+	// It is not attached: the message was closed while it was being copied, or one of
+	// the message sent on could not be copied. Only Id and Name are known, and the
+	// message does not go until it is taken off (RemoveFile), a file of its name is
+	// attached, or CopyFilesAgain brought it
 	Missing bool `json:"missing"`
 }
 
@@ -107,6 +109,8 @@ type sidecarMailAttaching struct {
 	removed bool
 	// the app is still copying it (ExpectCopy)
 	expected bool
+	// it is one of the message sent on, and no word of the person's
+	ofMessage bool
 }
 
 func sidecarMailFilesEqual(a []*sidecar.MailDraftFile, b []*sidecar.MailDraftFile) bool {
@@ -241,7 +245,16 @@ func (self *SidecarMailComposeViewController) readAttaching(attaching *sidecarMa
 	// attached, refused, taken off, or the screen closed
 	context.AfterFunc(attaching.ctx, done)
 	key := self.key
-	self.outbox.holdFiles(key)
+	self.copyAttaching(attaching, func(ctx context.Context) (*sidecar.MailDraftFile, error) {
+		return source.attachFile(ctx, key, attaching.given, path)
+	}, done)
+}
+
+// Runs attach for the file's row, after those before it. done as attach's.
+func (self *SidecarMailComposeViewController) copyAttaching(
+	attaching *sidecarMailAttaching, attach func(ctx context.Context) (*sidecar.MailDraftFile, error), done func(),
+) {
+	self.outbox.holdFiles(self.key)
 	sidecarViewSend(self.sidecarView, &self.attaches, func(ctx context.Context) (*sidecar.MailDraftFile, error) {
 		ctx, cancel := context.WithTimeout(ctx, self.settings.AttachTimeout)
 		// a system removes no file that is still open
@@ -251,7 +264,7 @@ func (self *SidecarMailComposeViewController) readAttaching(attaching *sidecarMa
 		if err := attaching.ctx.Err(); err != nil {
 			return nil, err
 		}
-		return source.attachFile(ctx, key, attaching.given, path)
+		return attach(ctx)
 	}, func(file *sidecar.MailDraftFile, err error) {
 		self.attached(attaching, file, err)
 		self.workOut()
@@ -278,22 +291,30 @@ func (self *SidecarMailComposeViewController) attached(attaching *sidecarMailAtt
 		}
 	case errors.Is(err, errSidecarViewLeft):
 		// the draft has its name
-	case err != nil && !self.showing:
+	case err != nil && !self.showing && !attaching.ofMessage:
 		// nobody was there to read why: it is missing when the message opens again
 		self.edit(func(form *sidecarMailForm) {
 			form.missing = append(slices.Clone(form.missing), attaching.name)
 		})
 		self.keepNow()
 	case err != nil:
+		if attaching.ofMessage {
+			// it does not stay behind without the person's word
+			self.missMessageFile(attaching.name)
+		}
 		self.attachErrorId, self.attachErrorName = SidecarMailAttachFailed, attaching.name
 		if errors.Is(err, errSidecarMailFilesTooLarge) {
 			self.attachErrorId = SidecarMailAttachTooLarge
 		}
 		self.keepNow()
 	default:
-		self.edit(func(form *sidecarMailForm) {
+		add := func(form *sidecarMailForm) {
 			form.files = append(slices.Clone(form.files), file)
-		})
+		}
+		if attaching.ofMessage {
+			self.beginWith(add)
+		}
+		self.edit(add)
 		self.keepNow()
 	}
 }
@@ -335,18 +356,9 @@ func (self *SidecarMailComposeViewController) RemoveFile(id string) {
 	})
 }
 
-// The device that has the mail, where that is another: only it can send files.
-func (self *SidecarMailComposeViewController) filesPlace() *sidecarDeskPlace {
-	if book := self.desk.current().book; book != nil && book.place != nil &&
-		(book.place.mode == sidecarDeskPlacePaired || book.place.mode == sidecarDeskPlaceElsewhere) {
-		return book.place
-	}
-	return nil
-}
-
 func (self *SidecarMailComposeViewController) canAttach() bool {
 	_, ok := self.source.(sidecarMailAttachSource)
-	return ok && self.form != nil && !self.locked() && self.filesPlace() == nil
+	return ok && self.form != nil && !self.locked()
 }
 
 func (self *SidecarMailComposeViewController) showFiles(snapshot *SidecarMailComposeSnapshot) {
@@ -368,10 +380,7 @@ func (self *SidecarMailComposeViewController) showFiles(snapshot *SidecarMailCom
 		snapshot.Files.Add(&SidecarMailAttachedFile{Id: sidecarMailMissingId(at, name), Name: name, Kind: SidecarMailFileOther, Missing: true})
 	}
 	snapshot.CanAttach = self.canAttach()
-	if place := self.filesPlace(); place != nil {
-		snapshot.FilesOnReceiver = true
-		snapshot.Receiver = sidecarMailLine(place.receiver)
-	}
+	snapshot.CanCopyFilesAgain = self.canCopyFilesAgain()
 	snapshot.FileMaxCount = limits.FileMaxCount
 	snapshot.FilesMaxByteCount = limits.FilesMaxByteCount
 	snapshot.AttachErrorId, snapshot.AttachErrorName = self.attachErrorId, self.attachErrorName

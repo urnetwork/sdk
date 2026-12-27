@@ -146,7 +146,7 @@ func TestDropStatesView(t *testing.T) {
 	for _, drop := range view.Drops {
 		states = append(states, drop.State)
 	}
-	if !slices.Equal(states, []string{"pending", "cancelled", "executing", "done", "done", "refused", "unknown", "pending", "pending"}) {
+	if !slices.Equal(states, []string{"pending", "cancelled", "executing", "done", "executing", "refused", "unknown", "pending", "pending"}) {
 		t.Errorf("states %q", states)
 	}
 	first := view.Drops[0]

@@ -10,7 +10,8 @@
 // nothing into the state directory until the instance has opened, so a sidecar whose key store is locked or failed
 // creates nothing there, as the key store's rule asks (sidecar_keystore_test.go); what it held meanwhile, the app's
 // start among it, goes to disk with its times once the instance opens, and a sidecar closed before that writes none.
-// One that cannot open leaves the app without one: the support log is never a reason to stop work (§28.14).
+// A disk with no room for it is tried again each SupportSettings.OpenRetryInterval, as ur daemon's ring does. One that
+// cannot open leaves the app without one: the support log is never a reason to stop work (§28.14).
 
 package sdk
 
@@ -34,6 +35,7 @@ type sidecarSupportLog struct {
 	stateLock                        sync.Mutex
 	taken, dropped, changed, refused int64
 	flushInterval                    time.Duration
+	openRetryInterval                time.Duration
 	closed                           bool
 	log                              *sidecar.SupportLog
 	clock                            sidecar.Clock
@@ -62,7 +64,10 @@ func openSidecarSupportLog(stateDir string, coreSettings *sidecar.SidecarSetting
 	}
 	coreSettings.SupportLog = log
 	log.Event(sidecar.SupportLogCodeAppStarted, sidecar.SupportLogFieldRelease(Version))
-	return &sidecarSupportLog{log: log, clock: clock, flushInterval: coreSettings.Support.FlushInterval, started: clock.Now(), writing: make(chan struct{})}
+	return &sidecarSupportLog{
+		log: log, clock: clock, flushInterval: coreSettings.Support.FlushInterval,
+		openRetryInterval: coreSettings.Support.OpenRetryInterval, started: clock.Now(), writing: make(chan struct{}),
+	}
 }
 
 // Starts the ring's writes once instance is open: at once where it is, else when it opens, until ctx ends. A no-op on
@@ -75,6 +80,7 @@ func (self *sidecarSupportLog) startWhenOpen(ctx context.Context, instance *side
 	self.instanceState(state)
 	go connect.HandleError(func() {
 		flush := self.clock.After(self.flushInterval)
+		retry := self.clock.After(self.openRetryInterval)
 		for {
 			select {
 			case <-ctx.Done():
@@ -82,6 +88,17 @@ func (self *sidecarSupportLog) startWhenOpen(ctx context.Context, instance *side
 			case <-flush:
 				self.flushCounts()
 				flush = self.clock.After(self.flushInterval)
+			case <-retry:
+				// a ring its disk had no room for when the instance opened holds what the app tells it meanwhile
+				if state == sidecar.SidecarInstanceOpen {
+					self.start()
+				}
+				select {
+				case <-self.writing:
+					retry = nil
+				default:
+					retry = self.clock.After(self.openRetryInterval)
+				}
 			case <-changed:
 				previous := state
 				state, changed = instance.State()

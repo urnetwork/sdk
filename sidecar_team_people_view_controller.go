@@ -32,6 +32,10 @@ const (
 	SidecarTeamSignaturePending = "pending"
 )
 
+// A removal that was refused before anything was done, since keys would be lost for good that its review didn't show
+// (SidecarTeamRemoval.ErrorId): opened again, it shows them, and takes the person's yes to it.
+const SidecarTeamErrorInboxKeys = "inbox_keys"
+
 // Why the person's own row offers no removal (SidecarTeamPerson.RemoveReasonId).
 const SidecarTeamNotMe = "me"
 
@@ -53,7 +57,10 @@ type SidecarTeamPerson struct {
 	// changing their role is offered; else why it is not, or "role" as above
 	// (sidecar_team_role_change.go)
 	RoleReasonId string `json:"role_reason_id"`
-	// their access was ended and may be given back here (RestorePerson)
+	// their access can be ended here at once while they stay a member, or was and
+	// may be given back (SuspendPerson and RestorePerson). Neither: the page shows
+	// nothing about it, as RemoveReasonId says why
+	CanSuspend bool `json:"can_suspend"`
 	CanRestore bool `json:"can_restore"`
 }
 
@@ -79,6 +86,13 @@ type SidecarTeamRemoval struct {
 	DeviceCount  int64 `json:"device_count"`
 	AgentCount   int64 `json:"agent_count"`
 	ProjectCount int64 `json:"project_count"`
+	// what may be lost for good with the person's devices, each shown before the
+	// removal. Where one of them Holds, AsksLoseKeys: the removal waits for a yes of
+	// its own, which SetRemovalLosesKeys gives, and CanConfirm is false until then
+	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
+	AsksLoseKeys bool                      `json:"asks_lose_keys"`
+	LosesKeys    bool                      `json:"loses_keys"`
+	CanConfirm   bool                      `json:"can_confirm"`
 
 	// the outcome, once done, or failed with signature_owed
 	SignatureId string `json:"signature_id"`
@@ -132,6 +146,17 @@ type sidecarTeamRemovalPlan struct {
 	deviceIds      []string
 	agentIds       []string
 	repoIds        []string
+	losses         sidecarInboxKeysLosses
+}
+
+// Whether the plan does what shown said, and loses nothing more.
+func (self *sidecarTeamRemovalPlan) does(shown *sidecarTeamRemovalPlan) bool {
+	if self == nil || shown == nil {
+		return self == shown
+	}
+	now, was := *self, *shown
+	now.losses, was.losses = nil, nil
+	return reflect.DeepEqual(&now, &was) && self.losses.within(shown.losses)
 }
 
 // What a removal did.
@@ -151,9 +176,10 @@ type sidecarTeamPeopleSource interface {
 	// One page of the Team's people, a checked one.
 	people(ctx context.Context, after string) (*sidecarTeamPeoplePage, error)
 	planRemoval(ctx context.Context, memberId string) (*sidecarTeamRemovalPlan, error)
-	// Removes a person as the plan of planId says. An outcome comes with an error
-	// where the denial stands and the signature does not.
-	removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error)
+	// Removes a person as the plan of planId says, with losesKeys though keys are
+	// lost for good. An outcome comes with an error where the denial stands and the
+	// signature does not.
+	removePerson(ctx context.Context, memberId string, planId string, losesKeys bool) (*sidecarTeamRemovalOutcome, error)
 }
 
 // A removal in the state. Immutable.
@@ -163,8 +189,10 @@ type sidecarTeamRemoval struct {
 	email    string
 	step     string
 	plan     *sidecarTeamRemovalPlan
-	outcome  *sidecarTeamRemovalOutcome
-	err      *sidecarTeamError
+	// the person's yes to the keys that the plan loses
+	losesKeys bool
+	outcome   *sidecarTeamRemovalOutcome
+	err       *sidecarTeamError
 }
 
 type sidecarTeamPeopleState struct {
@@ -480,13 +508,33 @@ func (self *SidecarTeamPeopleViewController) CancelRemoval(id int64) {
 	})
 }
 
+// The person's yes, or its end, to the keys that the removal of id loses for good
+// (SidecarTeamRemoval.AsksLoseKeys).
+func (self *SidecarTeamPeopleViewController) SetRemovalLosesKeys(id int64, loses bool) {
+	self.do(func() {
+		removal := self.current().removal
+		if removal == nil || removal.id != id || removal.step != SidecarTeamStepConfirm || !removal.plan.losses.holds() || removal.losesKeys == loses {
+			return
+		}
+		next := *removal
+		next.losesKeys = loses
+		self.setRemoval(&next)
+	})
+}
+
+// Whether its plan is confirmed as it stands: what it loses for good has a yes of
+// its own.
+func (self *sidecarTeamRemoval) confirmable() bool {
+	return self.step == SidecarTeamStepConfirm && (self.losesKeys || !self.plan.losses.holds())
+}
+
 // Removes the person of the removal id, whose plan the person saw. The plan is
 // made again first: one that differs is not sent, and the outcome says so
 // (SidecarTeamErrorChanged).
 func (self *SidecarTeamPeopleViewController) ConfirmRemoval(id int64) {
 	self.do(func() {
 		state := self.current()
-		if state.removal == nil || state.removal.id != id || state.removal.step != SidecarTeamStepConfirm ||
+		if state.removal == nil || state.removal.id != id || !state.removal.confirmable() ||
 			state.notRemovable(state.removal.memberId) != "" {
 			return
 		}
@@ -498,10 +546,10 @@ func (self *SidecarTeamPeopleViewController) ConfirmRemoval(id int64) {
 			if err != nil {
 				return nil, err
 			}
-			if !reflect.DeepEqual(plan, sending.plan) {
+			if !plan.does(sending.plan) {
 				return nil, &sidecarTeamError{code: SidecarTeamErrorChanged}
 			}
-			return self.source.removePerson(ctx, sending.memberId, sending.plan.planId)
+			return self.source.removePerson(ctx, sending.memberId, sending.plan.planId, sending.losesKeys)
 		}, func(outcome *sidecarTeamRemovalOutcome, err error) {
 			next := sending
 			next.step, next.outcome = SidecarTeamStepDone, outcome
@@ -547,7 +595,7 @@ func (self *SidecarTeamPeopleViewController) GetSnapshotSince(version int64) *Si
 	}
 	if state.person != nil {
 		row := state.personRow()
-		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row), CanRestore: state.restorable(row)}
+		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row), CanSuspend: state.endable(row), CanRestore: state.restorable(row)}
 	}
 	if state.removal != nil {
 		snapshot.Removal = state.removal.snapshot()
@@ -579,6 +627,7 @@ func (self *sidecarTeamRemoval) snapshot() *SidecarTeamRemoval {
 		SignatureId: SidecarTeamSignatureNone,
 
 		UnsignedMemberIds: NewStringList(),
+		InboxKeys:         NewSidecarInboxKeysLossList(),
 	}
 	if self.err != nil {
 		snapshot.UnsignedMemberIds.addAll(self.err.unsignedMemberIds...)
@@ -589,6 +638,8 @@ func (self *sidecarTeamRemoval) snapshot() *SidecarTeamRemoval {
 		snapshot.DeviceCount = int64(len(plan.deviceIds))
 		snapshot.AgentCount = int64(len(plan.agentIds))
 		snapshot.ProjectCount = int64(len(plan.repoIds))
+		snapshot.InboxKeys = plan.losses.list()
+		snapshot.AsksLoseKeys, snapshot.LosesKeys, snapshot.CanConfirm = plan.losses.holds(), self.losesKeys, self.confirmable()
 	}
 	if outcome := self.outcome; outcome != nil {
 		snapshot.SignatureId = outcome.signature

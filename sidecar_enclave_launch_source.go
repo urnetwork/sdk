@@ -219,6 +219,8 @@ func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalo
 	if period := plans.Period; period != nil {
 		catalog.period = &sidecarComputePeriod{
 			tier: period.Tier, state: period.State, market: period.Market, startMillis: period.StartMs, endMillis: period.EndMs,
+			nextTier: period.NextTier, nextStartMillis: period.NextStartMs,
+			storeDevice: sidecarViewLine(period.StoreDevice),
 		}
 	}
 	if other := plans.OtherPlan; other != nil {

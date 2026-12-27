@@ -67,9 +67,17 @@ const (
 	// NAME=value on each line
 	SidecarSkillFieldEnv        = "env"
 	SidecarSkillFieldRepository = "repo"
-	// minutes, and USD a month
-	SidecarSkillFieldIdleStop = "idle_stop"
-	SidecarSkillFieldBudget   = "budget_month"
+	// minutes without work, and of setup, and USD a month
+	SidecarSkillFieldIdleStop     = "idle_stop"
+	SidecarSkillFieldSetupMinutes = "setup_minutes"
+	SidecarSkillFieldBudget       = "budget_month"
+)
+
+// The least and the most minutes a setup is given; the least is also what one has that says none
+// (sidecar.ProgramImportSettings).
+const (
+	sidecarSkillSetupMinMinutes = 20
+	sidecarSkillSetupMaxMinutes = 60
 )
 
 const (
@@ -378,6 +386,7 @@ func (self *SidecarSkillGetViewController) fieldsOfCopy(values *SidecarSkillValu
 		{SidecarSkillFieldEnv, ""},
 		{SidecarSkillFieldRepository, "ask"},
 		{SidecarSkillFieldIdleStop, strconv.Itoa(values.IdleStopMinutes)},
+		{SidecarSkillFieldSetupMinutes, strconv.Itoa(values.SetupMinutes)},
 		{SidecarSkillFieldBudget, sidecarUsdText(values.BudgetMonthNanoUsd)},
 	})
 }
@@ -398,6 +407,7 @@ func (self *SidecarSkillGetViewController) fieldsOfPreview(values *SidecarSkillV
 		{SidecarSkillFieldEnv, strings.Join(env, "\n")},
 		{SidecarSkillFieldRepository, values.Repository},
 		{SidecarSkillFieldIdleStop, strconv.Itoa(values.IdleStopMinutes)},
+		{SidecarSkillFieldSetupMinutes, strconv.Itoa(values.SetupMinutes)},
 		{SidecarSkillFieldBudget, sidecarUsdText(values.BudgetMonthNanoUsd)},
 	})
 }
@@ -454,6 +464,9 @@ func (self *SidecarSkillGetViewController) optionOf(key string, text string) (an
 	case SidecarSkillFieldIdleStop:
 		minutes, err := strconv.ParseUint(strings.TrimSpace(text), 10, 31)
 		return minutes, err == nil && 0 < minutes
+	case SidecarSkillFieldSetupMinutes:
+		minutes, err := strconv.ParseUint(strings.TrimSpace(text), 10, 31)
+		return minutes, err == nil && sidecarSkillSetupMinMinutes <= minutes && minutes <= sidecarSkillSetupMaxMinutes
 	case SidecarSkillFieldBudget:
 		return parseSidecarUsd(text)
 	}

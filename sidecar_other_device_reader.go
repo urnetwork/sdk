@@ -350,6 +350,7 @@ func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error
 				LastChangeMillis: sidecarMillisOf(row.LastChange),
 
 				KeepsFilesFromMillis: sidecarMillisOf(row.KeepsFilesFrom),
+				LetIn:                sidecarDeviceLetInOf(row.LetIn),
 			})
 		}
 		if !self.reader.publish(self.inventory.Current) {

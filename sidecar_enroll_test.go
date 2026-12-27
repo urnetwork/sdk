@@ -9,9 +9,11 @@ package sdk
 // and the core's; the platform is a closed loopback port, so nothing leaves the machine.
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -120,6 +122,13 @@ func TestEnrollWithDeviceHandsTheSessionTheCoreSigner(t *testing.T) {
 	if mint.path != "/network/auth-client" || mint.authorization != "Bearer "+deviceToken {
 		t.Fatalf("the mint: %s on %q", mint.path, mint.authorization)
 	}
+	// the mint names the ClientKey the child binds, so a repeat after a lost answer is the same child's
+	var minted struct {
+		ClientPublicKey []byte `json:"client_public_key"`
+	}
+	if json.Unmarshal(mint.body, &minted) != nil || !bytes.Equal(minted.ClientPublicKey, identity.ClientPublicKey) {
+		t.Fatal("the mint does not name the sidecar's own ClientKey")
+	}
 	// the generation handed the core's signer to the session: its first refresh carries the ClientKey's proof
 	refresh := deviceServer.await(t, "/auth/refresh")
 	requireDpopTestProof(t, refresh.proof, identity.ClientPublicKey, http.MethodGet, deviceApi.apiUrl+"/auth/refresh", child)
@@ -181,6 +190,61 @@ func TestEnrollWithDeviceKeepsNothingFromARefusedMint(t *testing.T) {
 		t.Fatalf("the state after a refused enrollment: %s", state)
 	}
 
+}
+
+// The tap after one whose bind got no answer goes on with the child that tap minted, which no mint answers again: the
+// session takes that child's token all the same, and refreshes on it, rather than run with no token at all.
+func TestEnrollWithDeviceAfterALostBindHoldsTheChildsToken(t *testing.T) {
+	world := newTestSidecarWorld(t)
+	var lost atomic.Bool
+	lost.Store(true)
+	coreServer := httptest.NewServer(newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch {
+		case request.path == "/sidecar/bind" && lost.Load():
+			return http.StatusBadGateway, map[string]any{}
+		case request.path == "/sidecar/bind":
+			return http.StatusOK, map[string]int64{"generation": 1}
+		}
+		return http.StatusNotFound, map[string]string{"error": "not found"}
+	}))
+	t.Cleanup(coreServer.Close)
+	childClientId := sidecar.NewId()
+	child := testSidecarChildToken(t, credentialTestNetworkId, childClientId.String(), 0)
+	var mintCount atomic.Int64
+	deviceServer := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		switch request.path {
+		case "/network/auth-client":
+			mintCount.Add(1)
+			return http.StatusOK, map[string]any{"by_client_jwt": child, "client_id": childClientId.String(), "admin_refused": true, "strict_exp": true}
+		case "/auth/refresh":
+			return http.StatusOK, map[string]string{"by_jwt": child}
+		}
+		return http.StatusNotFound, map[string]string{"error": "not found"}
+	})
+	ctx, deviceApi := newTestApi(t, deviceServer)
+	deviceApi.SetByJwt(dpopTestClientToken(t))
+	local := openTestEnrollingSidecar(t, world, coreServer.URL)
+
+	if _, err := local.enrollWithDeviceApi(ctx, deviceApi); err == nil {
+		t.Fatal("an enrollment whose bind got no answer succeeded")
+	}
+	if local.host.TokenSource() != nil {
+		t.Fatal("the enrollment that kept nothing left its session with the host")
+	}
+	lost.Store(false)
+	if _, err := local.enrollWithDeviceApi(ctx, deviceApi); err != nil {
+		t.Fatal(err)
+	}
+	if identity := local.Core().Identity(); identity == nil || identity.ClientId != childClientId || mintCount.Load() != 1 {
+		t.Fatalf("the enrollment ended on %+v after %d mints", identity, mintCount.Load())
+	}
+	source := local.host.TokenSource()
+	if source == nil {
+		t.Fatal("the host holds no session")
+	}
+	if byJwt, err := source.ByJwt(); err != nil || byJwt != child {
+		t.Fatalf("the session holds the child's token: %t, %v", byJwt == child, err)
+	}
 }
 
 type testSidecarEnrollmentDevice struct {

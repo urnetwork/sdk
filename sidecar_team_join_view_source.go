@@ -37,6 +37,12 @@ func (self *sidecarTeamJoinApiSource) signIn(ctx context.Context) (*sidecarTeamJ
 	return sidecarTeamJoinSignInOf(answer.NetworkUser), nil
 }
 
+// See sidecarTeamJoinSource.
+func (self *sidecarTeamJoinApiSource) networkId() string {
+	networkId, _, _ := networkCredentialIdentity(self.api.GetByJwt())
+	return networkId
+}
+
 // The addresses that user signs in with, the account's own first.
 func sidecarTeamJoinSignInOf(user *NetworkUser) *sidecarTeamJoinSignIn {
 	signIn := &sidecarTeamJoinSignIn{networkName: sidecarViewLine(user.NetworkName)}
@@ -122,6 +128,9 @@ func (self *sidecarTeamJoinApiSource) join(ctx context.Context, inviteBearer str
 		return nil, err
 	}
 	switch {
+	case result.Error != nil && result.NetworkId != nil:
+		// the server names the Team to a person who is in it, and to nobody else
+		return &sidecarTeamJoined{networkId: result.NetworkId.String(), wasMember: true}, result.Error.err()
 	case result.Error != nil:
 		return nil, result.Error.err()
 	case result.NetworkId == nil:

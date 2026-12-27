@@ -177,8 +177,7 @@ func (self *sidecarNetworkSharesCoreSource) read(ctx context.Context) (*sidecarN
 func (self *sidecarNetworkSharesCoreSource) readError(err error) error {
 	switch {
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return errSidecarViewNotBuilt()
+		return errSidecarViewUpdateRequired()
 	case errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return errSidecarViewUnavailable
 	case self.owner.GetState() == sidecarRemoteStateOffline:
@@ -195,8 +194,6 @@ func sidecarNetworkSharesBlockedOf(blocked string) string {
 		return SidecarNetworkSharesBlockedNotAdmin
 	case sidecar.BridgeSharesBlockedPlan:
 		return SidecarNetworkSharesBlockedPlan
-	case sidecar.BridgeSharesBlockedOwnStorage:
-		return SidecarNetworkSharesBlockedOwnStorage
 	}
 	// this device, and a reason of a later daemon
 	return SidecarNetworkSharesBlockedDevice
@@ -209,6 +206,7 @@ func sidecarNetworkShareOf(standing *sidecar.BridgeShareStanding) *SidecarNetwor
 		NetworkName: sidecarViewLine(standing.NetworkName), NetworkId: sidecarNetworkShareIdText(standing.NetworkId),
 		Targets: NewSidecarNetworkShareTargetList(), EndsAtMillis: standing.EndsMs, InviteEndsAtMillis: standing.InviteEndsMs,
 		CheckNumber: standing.KeyFingerprint, ActIds: NewStringList(),
+		StorageDeviceName: sidecarViewLine(standing.StorageDeviceName), needsPerson: standing.NeedsPerson,
 	}
 	if standing.Given {
 		share.SideId = SidecarNetworkShareSideGiven
@@ -593,8 +591,8 @@ func sidecarNetworkShareRefusedOf(reason string) string {
 		return SidecarNetworkShareOutcomePlan
 	case sidecar.BridgeShareRefusedStanding:
 		return SidecarNetworkShareOutcomeStanding
-	case sidecar.BridgeShareRefusedOwnStorage:
-		return SidecarNetworkShareOutcomeOwnStorage
+	case sidecar.BridgeShareRefusedStorageAway:
+		return SidecarNetworkShareOutcomeStorageOffline
 	case sidecar.BridgeShareRefusedNotAllowed:
 		return SidecarNetworkShareOutcomeNotAllowed
 	case sidecar.BridgeShareRefusedOffline:

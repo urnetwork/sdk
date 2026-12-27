@@ -36,12 +36,13 @@ const (
 type sidecarControlProgramShareReviewParams struct {
 	Network   string   `json:"network,omitempty"`
 	Program   string   `json:"program"`
-	Goal      string   `json:"goal,omitempty"`
 	History   bool     `json:"history,omitempty"`
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
 	Binary    []string `json:"binary,omitempty"`
-	Audience  string   `json:"audience,omitempty"`
+	// What the person says of an import on its page.
+	Description string `json:"description,omitempty"`
+	Audience    string `json:"audience,omitempty"`
 }
 
 // program.share.narrow's params, as the daemon reads them.
@@ -66,13 +67,14 @@ type sidecarControlProgramUnshareParams struct {
 
 // ReviewShare's options.
 type sidecarProgramsShareOptions struct {
-	// Unreviewed goal text cannot grant permission to run the editor.
-	Goal string `json:"goal,omitempty"`
 	// History and binary parts require separate choices on the archive sheet.
 	History   bool     `json:"history,omitempty"`
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
 	Binary    []string `json:"binary,omitempty"`
+	// What the person typed on the Share page of an import, which has no description of its own: anyone with the link
+	// sees it. Refused for any other program.
+	Description string `json:"description,omitempty"`
 	// A SidecarShare* audience, the network's members for "".
 	Audience string `json:"audience,omitempty"`
 }
@@ -89,8 +91,8 @@ func (self *SidecarPrograms) shareBackend() (*sidecar.ProgramShares, sidecarBack
 	return nil, nil, errSidecarProgramsNoCore
 }
 
-// Reviews the program's share, options JSON (proposal, history, citations, binary and audience, "" for none): the sheet with its review
-// id, JSON (sidecar.ProgramShareReview). Nothing is written.
+// Reviews the program's share, options JSON (proposal, history, citations, binary, an import's description and audience, ""
+// for none): the sheet with its review id, JSON (sidecar.ProgramShareReview). Nothing is written.
 func (self *SidecarPrograms) ReviewShare(programId string, optionsJson string) (string, error) {
 	return self.reviewShareWithCtx(self.ctx(), programId, optionsJson)
 }
@@ -115,14 +117,16 @@ func (self *SidecarPrograms) reviewShareWithCtx(ctx context.Context, programId s
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramShareReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
-				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}
+				History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary,
+				Description: options.Description, Audience: options.Audience}
 			if err := remote.call(ctx, sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(shares.Review(ctx, &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
-			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}, true))
+		return sidecarProgramsJson(shares.Review(ctx, &sidecar.ProgramShareArgs{ProgramId: id,
+			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary,
+			Description: options.Description, Audience: options.Audience}, true))
 	})
 }
 

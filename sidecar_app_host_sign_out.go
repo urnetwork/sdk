@@ -46,6 +46,7 @@ type sidecarAppSignOut struct {
 	asked bool
 	// the core was asked
 	begun                 bool
+	review                string
 	deleteStorage         bool
 	keepUnreadableStorage bool
 	waiting               []func(result *SidecarResult, err error)
@@ -55,9 +56,10 @@ type sidecarAppSignOut struct {
 }
 
 // Signs this phone out of the network of the person signed in, with the arguments and the answers of Sidecar.signOut, and
-// SidecarSignOutNotOpen. After Ok the app signs out of itself; what is still here goes by itself. Ok with nothing done
+// SidecarSignOutNotOpen. review is that of Sidecar.ReviewSignOut, which the person has confirmed, and "" where there was none
+// to be had: SidecarSignOutChanged where another one stands by now. After Ok the app signs out of itself; what is still here goes by itself. Ok with nothing done
 // where this phone has nothing of theirs.
-func (self *SidecarAppHost) SignOut(deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
+func (self *SidecarAppHost) SignOut(review string, deleteStorage bool, keepUnreadableStorage bool, callback SidecarResultCallback) {
 	answer := func(result *SidecarResult, err error) {
 		if callback != nil {
 			callback.Result(result, err)
@@ -75,7 +77,7 @@ func (self *SidecarAppHost) SignOut(deleteStorage bool, keepUnreadableStorage bo
 		case signOut == nil || signOut.record.ClientId != account.clientId:
 			signOut = &sidecarAppSignOut{
 				record: sidecarAppSignOutRecord{NetworkId: account.networkId.String(), ClientId: account.clientId, instance: instance},
-				asked:  true, deleteStorage: deleteStorage, keepUnreadableStorage: keepUnreadableStorage,
+				asked:  true, review: review, deleteStorage: deleteStorage, keepUnreadableStorage: keepUnreadableStorage,
 			}
 			self.signOuts[instance] = signOut
 		case !signOut.asked:
@@ -190,8 +192,10 @@ func (self *SidecarAppHost) beginSignOutWithLock(signOut *sidecarAppSignOut) {
 				})
 				return
 			}
-			role.signOut(record.NetworkId, signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
-				self.update(func() { self.signOutAnsweredWithLock(signOut, result, err) })
+			self.saveFilledBefore(func() {
+				role.signOut(record.NetworkId, signOut.review, signOut.deleteStorage, signOut.keepUnreadableStorage, func(result *SidecarResult, err error) {
+					self.update(func() { self.signOutAnsweredWithLock(signOut, result, err) })
+				})
 			})
 		})
 	}
@@ -288,8 +292,10 @@ func (self *sidecarAppPhone) dropSignOut(instance string) error {
 }
 
 func (self *sidecarAppPhone) finishSignOut(record sidecarAppSignOutRecord) (ended bool, err error) {
-	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
-		return false, err
+	for _, suffix := range []string{sidecarAppToldSuffix, sidecarAppNoticesSuffix} {
+		if err := self.removeFileBeside(record.instance, suffix); err != nil {
+			return false, err
+		}
 	}
 	if !self.keepsState(record.instance) {
 		return true, nil

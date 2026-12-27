@@ -16,12 +16,24 @@ type testEgressBackend struct {
 	*testKeeperBackend
 	missing    bool
 	substitute bool
+	// what a change comes to
+	changeErr error
 }
 
 // The preview and action share the real wire types and no network resource.
 func (self *testEgressBackend) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
 	if method == "enclave.resolve" {
 		return self.testKeeperBackend.call(ctx, method, params, confirmed, result)
+	}
+	if method == "enclave.egress_status" {
+		asked, ok := params.(*sidecarEnclaveEgressStatusParams)
+		if !ok || asked.Network != self.network() || asked.EnclaveId != self.id || confirmed {
+			return sidecar.ErrEnclaveSettingsConflict
+		}
+		*result.(*sidecar.EnclaveEgressStatus) = sidecar.EnclaveEgressStatus{
+			EnclaveId: self.id, Name: "studio", Incarnation: 1, Chosen: sidecar.EnclaveEgressAuto, Held: &sidecar.EnclaveEgressReport{Mode: sidecar.EnclaveEgressAuto},
+		}
+		return nil
 	}
 	request, ok := params.(*sidecarEnclaveChoice[sidecar.EnclaveEgressReview])
 	if !ok || request.Network != self.network() || request.EnclaveId != self.id || request.Choice != "direct" ||
@@ -43,6 +55,9 @@ func (self *testEgressBackend) call(ctx context.Context, method string, params a
 	if confirmed {
 		if *request.Review != review {
 			return sidecar.ErrEnclaveSettingsConflict
+		}
+		if self.changeErr != nil {
+			return self.changeErr
 		}
 		self.changes++
 		return nil

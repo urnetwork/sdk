@@ -87,7 +87,7 @@ func (self *app) uploadLogs(feedbackId string) (*sdk.UploadLogsResult, error) {
 		// as the app's: windows app/src/Service/TunnelController.cpp, linux app/src/daemon/TunnelHost.cpp, UploadLogsOnDevice
 		local := self.space.GetAsyncLocalState().GetLocalState()
 		service, err := sdk.NewDeviceLocalWithMemoryTarget(self.space, local.GetByClientJwt(), "a person's "+self.config.App, self.config.App,
-			"alone", local.GetInstanceId(), false, nil, serviceMemoryByteCount)
+			appVersion, local.GetInstanceId(), false, nil, serviceMemoryByteCount)
 		if err != nil {
 			return nil, err
 		}
@@ -120,8 +120,8 @@ func (self *app) isTaken(args []json.RawMessage) (any, error) {
 }
 
 // Delete, once the person confirmed it: the server deletes the account, then the device what it keeps of it, and the app
-// signs out. Android's MainApplication.kt and apple's DeletedNetwork.swift: eraseDeletedNetwork, then logout. Windows'
-// AppController.cpp and linux' MainWindow.cpp: on_erase_deleted, then logout.
+// signs out. Android's MainApplication.kt and apple's DeletedNetwork.swift: eraseDeletedNetwork, then logout. The desktops' host
+// hears of the deletion itself, erases, and asks for the sign-out (desktop_host.go).
 func (self *app) deleteAccount() (any, error) {
 	self.stateLock.Lock()
 	api, signedIn := self.space.GetApi(), self.running
@@ -136,14 +136,12 @@ func (self *app) deleteAccount() (any, error) {
 	if deleted.Error != nil {
 		return nil, errors.New(deleted.Error.Message)
 	}
-	erased := make(resultCallback, 1)
-	if running, ok := signedIn.(*hostSidecar); ok {
-		running.host.EraseDeletedNetwork(deleted.DeletedNetworkId, erased)
-	} else if owner := signedIn.sidecar(); owner != nil {
-		owner.EraseDeletedNetwork(api, deleted.DeletedNetworkId, erased)
-	} else {
-		return nil, errors.New("the app has no Sidecar to erase")
+	running, ok := signedIn.(*hostSidecar)
+	if !ok {
+		return self.awaitDeletedSignOut()
 	}
+	erased := make(resultCallback, 1)
+	running.host.EraseDeletedNetwork(deleted.DeletedNetworkId, erased)
 	var result *sdk.SidecarResult
 	select {
 	case result = <-erased:
@@ -157,6 +155,12 @@ func (self *app) deleteAccount() (any, error) {
 	err = self.quit()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.device, self.shell, self.running, self.views = nil, nil, nil, map[int64]reflect.Value{}
+	self.device, self.running, self.views = nil, nil, map[int64]reflect.Value{}
 	return result, err
 }
+
+// Every app's part of the row "This device's logs" on its page Support: the lines that an app's other process still holds are
+// written down first. This app has no other process. SupportViewModel.kt, SupportDeviceLogs.swift, SupportScreen.cpp
+type ownLogs struct{}
+
+func (self ownLogs) PrepareDeviceLogs() string { return "" }

@@ -91,6 +91,20 @@ const (
 	SidecarRevokeKeptNot = "not_kept"
 )
 
+// What a removal does to the device's app, beside its Sidecar: SidecarDeviceRevocation's, SidecarApprovalDetail's and
+// SidecarRevokePlan's SignOutHintId. A page says nothing for a value that it doesn't know.
+const (
+	// nothing to say: the app stays signed in, is signed out already, or lives on no person's sign-in
+	SidecarSignOutHintNone = ""
+	// "It's also signed out of URnetwork. Its VPN and providing stop until you sign in there again."
+	// (other_device_signs_out)
+	SidecarSignOutHintEnds = "ends"
+	// our servers didn't say whether the person set up Sidecar on it again: "It's also signed out of URnetwork, unless
+	// you've set up Sidecar there again. Its VPN and providing then stop until you sign in there again."
+	// (other_device_signs_out_unless)
+	SidecarSignOutHintUnless = "unless"
+)
+
 // What stands beside the files a plan loses (SidecarDeviceRevocation.LossHintId).
 const (
 	SidecarRevokeLossHintNone = ""
@@ -105,16 +119,31 @@ const (
 
 // What a line of a plan does (SidecarRevokeRow.EffectId), in the order shown.
 const (
-	SidecarRevokeEffectVoid   = "void"
-	SidecarRevokeEffectPark   = "park"
+	SidecarRevokeEffectVoid = "void"
+	SidecarRevokeEffectPark = "park"
+	// what may be lost for good with the device: the keys of a shared inbox, or
+	// what the device moved into a project (SidecarRevokeKind*). The removal is not
+	// held for it: revoking says yes to it
+	SidecarRevokeEffectLose   = "lose"
 	SidecarRevokeEffectReseal = "reseal"
 	SidecarRevokeEffectStands = "stands"
 	SidecarRevokeEffectKey    = "key"
 )
 
+// What a line of SidecarRevokeEffectLose is about (SidecarRevokeRow.KindId).
+const (
+	SidecarRevokeKindInbox = "inbox"
+	SidecarRevokeKindMoved = "moved"
+)
+
+// The kinds of a line that says that something already stands so. A lost
+// device's plan has these alone, what may be lost with it and its keys.
+var sidecarRevokeStandsKindIds = []string{"revocation", "cloud_access", "cloud_sign_in"}
+
 var sidecarRevokeEffectIds = []string{
 	SidecarRevokeEffectVoid,
 	SidecarRevokeEffectPark,
+	SidecarRevokeEffectLose,
 	SidecarRevokeEffectReseal,
 	SidecarRevokeEffectStands,
 	SidecarRevokeEffectKey,
@@ -143,6 +172,8 @@ type SidecarOtherDeviceRow struct {
 	// first
 	KeepSaving bool `json:"keep_saving"`
 	NotKept    bool `json:"not_kept"`
+	// what let it in, nil where this device can't tell
+	LetIn *SidecarDeviceLetIn `json:"let_in"`
 }
 
 type SidecarOtherDeviceRowList struct {
@@ -192,6 +223,10 @@ type SidecarRevokeRow struct {
 	Name   string `json:"name"`
 	// its id in hex, for one with no name
 	IdText string `json:"id_text"`
+	// of SidecarRevokeEffectLose: which shared inbox it is, a SidecarInboxKind* value,
+	// and where its keys stand without the device, a SidecarInboxKeys* value
+	InboxId string `json:"inbox_id"`
+	KeysId  string `json:"keys_id"`
 	// a key that is removed with the device when On, which SetKeyOn changes
 	CanChoose bool `json:"can_choose"`
 	On        bool `json:"on"`
@@ -236,6 +271,10 @@ type SidecarDeviceRevocation struct {
 	// it already went the ordinary way, and this reports it as lost or stolen:
 	// the page has no question, only since when it was gone
 	Removed bool `json:"removed"`
+	// a SidecarSignOutHint* value: the sentence beside the plan that says what the
+	// removal does to the device's app. None before there is a plan, since it
+	// depends on the person's answer
+	SignOutHintId string `json:"sign_out_hint_id"`
 	// SidecarRevokeLost for a device the person still has, or
 	// SidecarRevokeCompromise for one that is lost or stolen; "" until they
 	// answered, with neither shown as chosen
@@ -257,6 +296,7 @@ type SidecarDeviceRevocation struct {
 	Rows        *SidecarRevokeRowList `json:"rows"`
 	VoidCount   int64                 `json:"void_count"`
 	ParkCount   int64                 `json:"park_count"`
+	LoseCount   int64                 `json:"lose_count"`
 	ResealCount int64                 `json:"reseal_count"`
 	StandsCount int64                 `json:"stands_count"`
 	KeyCount    int64                 `json:"key_count"`
@@ -308,6 +348,8 @@ type SidecarOtherDevicesSnapshot struct {
 	Read    *SidecarReadState          `json:"read"`
 	List    *SidecarListWindow         `json:"list"`
 	Rows    *SidecarOtherDeviceRowList `json:"rows"`
+	// what let this device in, for a line over the others, nil where it can't tell
+	ThisLetIn *SidecarDeviceLetIn `json:"this_let_in"`
 	// the device that is being taken away, nil for none
 	Revocation *SidecarDeviceRevocation `json:"revocation"`
 	// a SidecarRevokeOutcome* value, and the device it is about
@@ -322,6 +364,9 @@ type SidecarOtherDevicesSnapshot struct {
 	// names: "to set again"
 	OutcomeKeptId   string      `json:"outcome_kept_id"`
 	OutcomeSetAgain *StringList `json:"outcome_set_again"`
+	// the device is out, and our servers refused to sign its app out of URnetwork:
+	// the page says so beside the outcome, by other_device_still_signed_in
+	OutcomeStillSignedIn bool `json:"outcome_still_signed_in"`
 }
 
 // Whether the person still has the device they take away, as far as they said.
@@ -363,9 +408,9 @@ type sidecarOtherDevicesViewSource interface {
 	keep(ctx context.Context, plan *SidecarRevokePlan) (*sidecarRevokeKeep, error)
 	// this device can keep what a removed one wrote
 	canKeep() bool
-	// signs plan as the person chose it. The second is what came of what was
-	// kept, nil where nothing was
-	revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept)
+	// signs plan as the person chose it. The second is what it did, nil where it
+	// did nothing
+	revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeOutcome)
 	// this device has a key to confirm with
 	hasPresence() bool
 	// what removed devices could still sign in to
@@ -386,7 +431,9 @@ var errSidecarOtherDevices = errors.New("the member's devices do not hold togeth
 // The member's devices as they were read: this one, and the others by key.
 type sidecarOtherDevices struct {
 	thisId string
-	byKey  map[string]*SidecarDevice
+	// what let this one in
+	thisLetIn *SidecarDeviceLetIn
+	byKey     map[string]*SidecarDevice
 }
 
 // The devices of a read as rows, without this one. An answer in which this
@@ -403,7 +450,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			return nil, nil, errSidecarOtherDevices
 		}
 		if device.This {
-			others.thisId = key
+			others.thisId, others.thisLetIn = key, device.LetIn
 			continue
 		}
 		copied := *device
@@ -418,6 +465,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			CanRevoke:        device.State != SidecarDeviceRevoked || sidecarRevokedOrdinary(device),
 			KeepSaving:       device.KeepSaving,
 			NotKept:          device.NotKept,
+			LetIn:            device.LetIn,
 		})
 	}
 	if others.thisId == "" {
@@ -483,8 +531,12 @@ func sidecarRevokePlanFits(plan *SidecarRevokePlan, device *SidecarDevice, thisI
 		case item.Effect == SidecarRevokeEffectPark && item.Kind == "device" && itemId == idHex(thisId):
 			return false
 		}
+		if item.Effect == SidecarRevokeEffectLose {
+			// it says what goes with the device, and ends nothing else
+			continue
+		}
 		if ask.reason == SidecarRevokeLost &&
-			(item.Effect != SidecarRevokeEffectStands || item.Kind != "revocation" || itemId != idHex(device.SidecarId.String())) {
+			(item.Effect != SidecarRevokeEffectStands || !slices.Contains(sidecarRevokeStandsKindIds, item.Kind) || itemId != idHex(device.SidecarId.String())) {
 			// a lost device ends alone
 			return false
 		}
@@ -508,7 +560,7 @@ func sidecarRevokeRowsOf(plan *SidecarRevokePlan) []*SidecarRevokeRow {
 	rows := make([]*SidecarRevokeRow, 0, len(items))
 	for i, item := range items {
 		chosen := item.Effect == SidecarRevokeEffectKey && plan.Presence
-		rows = append(rows, &SidecarRevokeRow{
+		row := &SidecarRevokeRow{
 			Key:       strconv.Itoa(i),
 			EffectId:  item.Effect,
 			KindId:    item.Kind,
@@ -517,9 +569,26 @@ func sidecarRevokeRowsOf(plan *SidecarRevokePlan) []*SidecarRevokeRow {
 			CanChoose: chosen,
 			On:        chosen,
 			place:     i,
-		})
+		}
+		row.showLoss()
+		rows = append(rows, row)
 	}
 	return rows
+}
+
+// Takes apart what the core's name of a line that may be lost says: an inbox's
+// kind and its keys, or the keys and the project's name.
+func (self *SidecarRevokeRow) showLoss() {
+	if self.EffectId != SidecarRevokeEffectLose {
+		return
+	}
+	first, rest, _ := strings.Cut(self.Name, " ")
+	switch self.KindId {
+	case SidecarRevokeKindInbox:
+		self.InboxId, self.KeysId, self.Name = first, rest, ""
+	case SidecarRevokeKindMoved:
+		self.InboxId, self.KeysId, self.Name = SidecarInboxKindMoved, first, rest
+	}
 }
 
 // The devices as their list's source. Safe for concurrent use.
@@ -646,10 +715,15 @@ type sidecarOtherDevicesViewState struct {
 	replaces     []*SidecarConnectionReplace
 	// what came of keeping what the device wrote, nil for nothing
 	outcomeKept *sidecarRevokeKept
+	// see SidecarOtherDevicesSnapshot.OutcomeStillSignedIn
+	outcomeStillSignedIn bool
 }
 
-func (self *sidecarOtherDevicesViewState) setOutcome(outcomeId string, name string, kept *sidecarRevokeKept) {
-	self.outcomeId, self.outcomeName, self.outcomeKept = outcomeId, name, kept
+func (self *sidecarOtherDevicesViewState) setOutcome(outcomeId string, name string, outcome *sidecarRevokeOutcome) {
+	self.outcomeId, self.outcomeName, self.outcomeKept, self.outcomeStillSignedIn = outcomeId, name, nil, false
+	if outcome != nil {
+		self.outcomeKept, self.outcomeStillSignedIn = outcome.kept, outcome.stillSignedIn
+	}
 }
 
 // Sets what the revocation is now, under a version of its own.
@@ -1098,12 +1172,12 @@ func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion in
 			state.setRevocation(&revoking)
 		})
 		choice := &sidecarRevokeChoice{keyIds: keyIds, isKept: revocation.keep != nil && revocation.keepId == SidecarRevokeKeepAll, lossId: lossId}
-		var kept *sidecarRevokeKept
+		var outcome *sidecarRevokeOutcome
 		sidecarViewSend(self.sidecarView, &self.revokes, func(ctx context.Context) (result *SidecarResult, err error) {
-			result, kept = self.source.revoke(ctx, revocation.plan, choice)
+			result, outcome = self.source.revoke(ctx, revocation.plan, choice)
 			return result, nil
 		}, func(result *SidecarResult, err error) {
-			self.revoked(&revocation, result, kept, err)
+			self.revoked(&revocation, result, outcome, err)
 		})
 	})
 }
@@ -1111,7 +1185,7 @@ func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion in
 // How a result's value begins when other admins must sign too.
 const sidecarRevokeCosignPrefix = "authority_pending:"
 
-func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDeviceRevocationState, result *SidecarResult, kept *sidecarRevokeKept, err error) {
+func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDeviceRevocationState, result *SidecarResult, outcome *sidecarRevokeOutcome, err error) {
 	outcomeId := SidecarRevokeOutcomeNone
 	next := *revocation
 	switch {
@@ -1138,7 +1212,7 @@ func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDevice
 			state.setRevocation(&next)
 			return
 		}
-		state.setOutcome(outcomeId, revocation.name(), kept)
+		state.setOutcome(outcomeId, revocation.name(), outcome)
 		state.setRevocation(nil)
 	})
 	self.list.refresh(false)
@@ -1178,6 +1252,7 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		AnotherCanRevoke: self.others != nil && self.others.anotherCanRevoke(revocation.device),
 	}
 	if revocation.plan != nil {
+		shown.SignOutHintId = revocation.plan.SignOutHintId
 		shown.AsksKeep, shown.KeepId = revocation.asksKeep(), revocation.keepId
 		shown.KeepUnread, shown.KeepElsewhere = revocation.keepUnread, revocation.keepElsewhere
 		if keep := revocation.keep; keep != nil {
@@ -1212,6 +1287,8 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 			shown.VoidCount += 1
 		case SidecarRevokeEffectPark:
 			shown.ParkCount += 1
+		case SidecarRevokeEffectLose:
+			shown.LoseCount += 1
 		case SidecarRevokeEffectReseal:
 			shown.ResealCount += 1
 		case SidecarRevokeEffectStands:
@@ -1255,9 +1332,14 @@ func (self *SidecarOtherDevicesViewController) GetSnapshotSince(version int64) *
 
 		OutcomeKeptId:   state.outcomeKept.id(),
 		OutcomeSetAgain: NewStringList(),
+
+		OutcomeStillSignedIn: state.outcomeStillSignedIn,
 	}
 	if state.outcomeKept != nil {
 		snapshot.OutcomeSetAgain.addAll(state.outcomeKept.setAgain...)
+	}
+	if state.others != nil {
+		snapshot.ThisLetIn = state.others.thisLetIn
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot

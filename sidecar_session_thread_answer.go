@@ -44,11 +44,14 @@ func (self *SidecarSessionThreadViewController) readAnswerDevices() {
 
 // A row that waits, as the snapshot has it.
 func (self *sidecarThreadState) waitingRowOf(row *SidecarThreadRow) *SidecarThreadRow {
-	if len(self.answerDevices.names) == 0 || !sidecarThreadAnswersOnDevice(row) {
+	isUnsent, namesDevices := self.isUnsent(row), 0 < len(self.answerDevices.names) && sidecarThreadAnswersOnDevice(row)
+	if !isUnsent && !namesDevices {
 		return row
 	}
 	shown, approval := row.copied(), *row.Approval
-	approval.AnswerDevices, approval.AnswerDevicesMore = self.answerDevices.list(), self.answerDevices.more
+	if approval.AnswerUnsent = isUnsent; namesDevices {
+		approval.AnswerDevices, approval.AnswerDevicesMore = self.answerDevices.list(), self.answerDevices.more
+	}
 	shown.Approval = &approval
 	return shown
 }

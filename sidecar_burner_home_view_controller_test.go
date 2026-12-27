@@ -46,8 +46,6 @@ type testMailHome struct {
 	profileReads int
 
 	// what turning mail's rules on answers, once a value comes where it waits
-	rulesErr  error
-	rulesWait chan struct{}
 }
 
 func newTestMailHome(count int) *testMailHome {
@@ -68,25 +66,6 @@ func (self *testMailHome) readStatus(ctx context.Context) (*sidecarDeskStatus, e
 		return nil, self.statusErr
 	}
 	return self.status, nil
-}
-
-func (self *testMailHome) turnOnMailRules(ctx context.Context) error {
-	var wait chan struct{}
-	self.do(func() {
-		self.asked = append(self.asked, "rules")
-		wait = self.rulesWait
-	})
-	if wait != nil {
-		<-wait
-	}
-	self.lock.Lock()
-	defer self.lock.Unlock()
-	if self.rulesErr == nil {
-		status := *self.status
-		status.rules = nil
-		self.status = &status
-	}
-	return self.rulesErr
 }
 
 func (self *testMailHome) readProfileName(ctx context.Context) (string, error) {

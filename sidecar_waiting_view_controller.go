@@ -128,6 +128,8 @@ type SidecarWaitingSnapshot struct {
 	CodeWordPosition int `json:"code_word_position"`
 	// the phone has no network: it goes on by itself
 	Offline bool `json:"offline"`
+	// the key it was given lets no devices in any more, so somebody has to
+	KeyRefused bool `json:"key_refused"`
 	// 60 digits in three lines, the same as the other device shows; "" while there is none to compare
 	SafetyNumber string `json:"safety_number"`
 	// what a person types on a computer with ur to let this device in, "" while there is no number
@@ -504,7 +506,7 @@ func (self *SidecarWaitingViewController) GetSnapshot() *SidecarWaitingSnapshot 
 	if snapshot.SafetyNumber = sidecarSafetyNumberLines(state.read.safetyNumber); snapshot.SafetyNumber != "" {
 		snapshot.UrCommand = "ur approve device " + state.read.sidecarId
 	}
-	snapshot.HasOldDevice = state.read.hasOldDevice
+	snapshot.HasOldDevice, snapshot.KeyRefused = state.read.hasOldDevice, state.read.waiting.KeyRefused
 	snapshot.ById = sidecarWaitingById(state.read.waiting.Admission)
 	if admission := state.read.waiting.Admission; admission != nil {
 		snapshot.CodeWaitHours, snapshot.CodeNeedsAdmin = int(admission.CodeWait/time.Hour), admission.CodeNeeded

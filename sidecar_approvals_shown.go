@@ -10,7 +10,9 @@ package sdk
 // comparison is refused there.
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"reflect"
 	"slices"
@@ -33,6 +35,10 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 		item.accessUntilMillis = 0
 		// the request is the same one, and the core refuses its approval by itself
 		item.Retired = false
+		// which browsers it signs out goes with the decision, and the core compares it with those of now
+		item.signsOut = nil
+		// only what is shown asks api for it, and a revoke shows its plan, which says it anew
+		item.SignOutHintId = SidecarSignOutHintNone
 	}
 	return reflect.DeepEqual(&a, &b)
 }
@@ -52,7 +58,10 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 		card.issued = nil
 		delivery = &card
 	}
-	value, err := self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
+	if shown.source == sidecarApprovalSourceAuthority {
+		ctx = sidecar.WithSignsOutShown(ctx, shown.signsOut.Ids())
+	}
+	decided, err := self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
 		if !sidecarApprovalSameShown(shown, item) {
 			// what was shown waits no more
 			return errSidecarApprovalUnknown
@@ -61,11 +70,28 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 		item.accessUntilMillis = shown.accessUntilMillis
 		return nil
 	})
-	return sidecarApprovalsResultIn(ctx, value, err)
+	return decided.resultIn(ctx, err)
+}
+
+// What a decision answers: its result's Value, and what it did and what waits
+// for others' signatures, in words, "" where it is only made.
+type sidecarApprovalDecided struct {
+	value string
+	text  string
+}
+
+// The result of a decision's call with ctx.
+func (self sidecarApprovalDecided) resultIn(ctx context.Context, err error) *SidecarResult {
+	result := sidecarApprovalsResultIn(ctx, self.value, err)
+	if result.Ok && self.text != "" {
+		result.Message = self.text
+	}
+	return result
 }
 
 // Decides the one pending item of id that check takes; delivery is the card a
-// delivery's review was shown as, nil for any other item.
+// delivery's review was shown as, nil for any other item. An approval of a
+// message that names files needs each of them shown first (filesShownOf).
 func (self *SidecarApprovals) decideItem(
 	ctx context.Context,
 	id sidecar.Id,
@@ -73,67 +99,111 @@ func (self *SidecarApprovals) decideItem(
 	selected []uint32,
 	delivery *sidecarDeliveryCard,
 	check func(item *SidecarApprovalItem) error,
-) (value string, err error) {
+) (sidecarApprovalDecided, error) {
+	none := sidecarApprovalDecided{}
 	if err := self.callErr(); err != nil {
-		return "", err
+		return none, err
 	}
 	if !self.claim(id) {
-		return "", errSidecarApprovalDecided
+		return none, errSidecarApprovalDecided
 	}
 	decided := false
 	defer func() {
 		self.release(id, decided)
 		self.wakeListeners()
 	}()
-	item, err := self.pendingItem(ctx, id)
+	item, items, err := self.pendingItem(ctx, id)
 	if err == nil {
 		err = check(item)
 	}
 	if err != nil {
-		return "", err
+		return none, err
 	}
 	if delivery != nil || item.Action == sidecarDeliveryReview {
 		if selected != nil || delivery == nil || !delivery.matches(item, decision, self) {
-			return "", errSidecarApprovalDecision
+			return none, errSidecarApprovalDecision
 		}
 	}
 	if item.Decisions == nil || !item.Decisions.Contains(decision) {
-		return "", errSidecarApprovalDecision
+		return none, errSidecarApprovalDecision
 	}
 	if selected != nil {
 		// a selection is a calendar write's, each index one of its cards
 		if item.Calendar == nil || item.Calendar.Events == nil {
-			return "", errSidecarApprovalEvents
+			return none, errSidecarApprovalEvents
 		}
 		if slices.ContainsFunc(selected, func(index uint32) bool { return int64(item.Calendar.Events.Len()) <= int64(index) }) {
-			return "", errSidecarApprovalEvents
+			return none, errSidecarApprovalEvents
 		}
 	}
-	value, err = self.backend.decide(ctx, item, decision, selected, self.signer)
+	if decision == SidecarDecisionApprove {
+		if item.filesShown, err = self.filesShownOf(id, item); err != nil {
+			return none, err
+		}
+	}
+	value, err := self.backend.decide(ctx, item, decision, selected, self.signer)
 	// a statement signed and kept is a decision made, whatever its post's answer
 	decided = err == nil || errors.Is(err, sidecar.ErrSidecarActPending)
-	return value, err
+	if err == nil && decision == SidecarDecisionRevoke && item.source == sidecarApprovalSourceAuthority && item.SidecarId != nil {
+		// an AdminSet member's device is revoked once others signed too
+		waiting := self.waitingProposal(ctx, func(waiting *SidecarApprovalItem) bool {
+			return waiting.SidecarId != nil && waiting.SidecarId.id == item.SidecarId.id &&
+				// one that waited before this answer is another act about the device, as an earlier revocation of it
+				!slices.ContainsFunc(items, func(before *SidecarApprovalItem) bool {
+					return before.Kind == SidecarApprovalKindProposal && bytes.Equal(before.ProposalId, waiting.ProposalId)
+				})
+		})
+		if waiting != nil {
+			return sidecarApprovalDecided{value: sidecarAuthorityPendingPrefix + hex.EncodeToString(waiting.ProposalId), text: waiting.Text}, nil
+		}
+	}
+	return sidecarApprovalDecided{value: value, text: item.decidedText}, err
 }
 
-// The one item of id that waits now. Two of an id are never a choice.
-func (self *SidecarApprovals) pendingItem(ctx context.Context, id sidecar.Id) (*SidecarApprovalItem, error) {
+// The act that match takes among those this device signed that wait for other
+// Owners or Admins: its item says for whom it waits and until when. Nil for
+// none, and where the list can't be read now.
+func (self *SidecarApprovals) waitingProposal(ctx context.Context, match func(waiting *SidecarApprovalItem) bool) *SidecarApprovalItem {
 	pending, err := self.backend.pending(ctx, false)
 	if err != nil {
-		return nil, err
+		return nil
+	}
+	for _, item := range pending.items {
+		// an act without a proposal waits for this device's own read of the log, not for others
+		if item.Kind == SidecarApprovalKindProposal && item.Outcome == sidecar.SidecarProposalWaiting && 0 < len(item.ProposalId) && match(item) {
+			return item
+		}
+	}
+	return nil
+}
+
+// The one item of id that waits now, and all that were read with it. Two of an
+// id are never a choice, and one that this device's person answered already,
+// whose answer has yet to go out, takes no other.
+func (self *SidecarApprovals) pendingItem(ctx context.Context, id sidecar.Id) (*SidecarApprovalItem, []*SidecarApprovalItem, error) {
+	pending, err := self.backend.pending(ctx, false)
+	if err != nil {
+		return nil, nil, err
 	}
 	var item *SidecarApprovalItem
 	for _, each := range pending.items {
 		if each.ApprovalId != nil && sidecar.Id(each.ApprovalId.id) == id {
 			if item != nil {
-				return nil, errSidecarApprovalUnknown
+				return nil, nil, errSidecarApprovalUnknown
 			}
 			item = each
 		}
 	}
-	if item == nil {
-		return nil, errSidecarApprovalUnknown
+	switch {
+	case item == nil && len(pending.unread) != 0:
+		// it may wait still: nothing is signed, and the person may try again
+		return nil, nil, errSidecarApprovalsUnread
+	case item == nil:
+		return nil, nil, errSidecarApprovalUnknown
+	case item.AnswerUnsent:
+		return nil, nil, sidecar.ErrSidecarApprovalAnswered
 	}
-	return item, nil
+	return item, pending.items, nil
 }
 
 // Whether this Sidecar decided the item of id.

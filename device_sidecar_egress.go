@@ -49,6 +49,6 @@ func deviceLocalBridgeSettingsFor(settings *DeviceLocalSettings, goos string) *s
 	if goos == "ios" {
 		bridgeSettings.LinkCountMax = 0
 	}
-	bridgeSettings.EgressSpecOff = !settings.enableBridgeEgress
+	bridgeSettings.EgressSpecOff = settings.bridgeWithout.egress
 	return bridgeSettings
 }

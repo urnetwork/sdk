@@ -875,13 +875,9 @@ func (self *sidecarModelSettingsState) exitOpen(choice sidecar.ModelEgressChoice
 		sidecarModelExitListed(self.exitsProvider, kind)
 }
 
-// Whether a way is one of a provider's: a Google AI plan calls from the machine
-// it runs on, this device or an enclave, and a provider key from no enclave.
+// Whether a way is one of a provider's: a provider key calls from no enclave.
 func sidecarModelExitListed(provider string, kind string) bool {
-	if sidecar.ProviderKeySlug(provider) {
-		return kind != SidecarModelExitEnclave
-	}
-	return provider != sidecarModelGooglePlan || kind == SidecarModelExitDevice || kind == SidecarModelExitEnclave
+	return kind != SidecarModelExitEnclave || !sidecar.ProviderKeySlug(provider)
 }
 
 // Chooses how the calls leave, by a SidecarModelExitRow.Key of the open page.

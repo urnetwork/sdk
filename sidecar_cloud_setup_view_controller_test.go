@@ -35,6 +35,8 @@ type testCloudSource struct {
 	heldErr   error
 	// what an act answers
 	actErr error
+	// what a delete leaves
+	erased sidecarCloudErased
 	calls  []string
 	// a browser that is open, and a making, each ended by the test
 	person chan error
@@ -116,7 +118,7 @@ func (self *testCloudSource) compares(choice SidecarCloudChoice) bool {
 	return choice.CloudId == SidecarCloudAmazon
 }
 
-func (self *testCloudSource) regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error) {
+func (self *testCloudSource) regions(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error) {
 	if err := self.call("regions %s %d", choice.SizeId, choice.DiskGib); err != nil {
 		return nil, err
 	}
@@ -158,10 +160,6 @@ func (self *testCloudSource) create(ctx context.Context, planId string, tell fun
 func (self *testCloudSource) resume(ctx context.Context, key string, tell func(machine *SidecarCloudMachine)) error {
 	self.call("resume %s", key)
 	return self.making(ctx, tell)
-}
-
-func (self *testCloudSource) remove(ctx context.Context, key string) error {
-	return self.call("remove %s", key)
 }
 
 func (self *testCloudSource) machines(ctx context.Context) (machines []*SidecarCloudMachine, err error) {
@@ -212,12 +210,26 @@ func (self *testCloudSource) resize(ctx context.Context, key string, sizeId stri
 	return self.call("resize %s %s %d", key, sizeId, diskGib)
 }
 
-func (self *testCloudSource) delete(ctx context.Context, key string, withStore bool) error {
-	return self.call("delete %s %t", key, withStore)
+func (self *testCloudSource) erase(ctx context.Context, key string, withStore bool, removed bool) (*sidecarCloudErased, error) {
+	name := "delete"
+	if removed {
+		name = "deleteRemoved"
+	}
+	if err := self.call("%s %s %t", name, key, withStore); err != nil {
+		return nil, err
+	}
+	var erased sidecarCloudErased
+	self.set(func() { erased = self.erased })
+	return &erased, nil
 }
 
-func (self *testCloudSource) deleteRemoved(ctx context.Context, key string, withStore bool) error {
-	return self.call("deleteRemoved %s %t", key, withStore)
+func (self *testCloudSource) takeConsoleLink(link string) bool {
+	self.call("link %s", link)
+	return link == "ur://cloud/aws#right"
+}
+
+func (self *testCloudSource) openConsoleAgain() {
+	self.call("console")
 }
 
 func (self *testCloudSource) forget(ctx context.Context, key string) error {
@@ -591,7 +603,7 @@ func TestSidecarCloudSetupMakes(t *testing.T) {
 		connect.AssertEqual(t, snapshot.StepId, SidecarCloudSetupDone)
 		connect.AssertEqual(t, snapshot.Machine.MonthlyMicros, int64(5))
 		connect.AssertEqual(t, snapshot.ActId, "")
-		connect.AssertEqual(t, page.source.called("create", "resume", "remove"), []string{"create plan us-east-2 10", "resume m1"})
+		connect.AssertEqual(t, page.source.called("create", "resume", "delete"), []string{"create plan us-east-2 10", "resume m1"})
 	})
 }
 
@@ -647,7 +659,7 @@ func TestSidecarCloudSetupSignsInAgain(t *testing.T) {
 		page.source.person <- nil
 		snapshot = page.settled()
 		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.Machine == nil, snapshot.SignsInFirst}, []any{SidecarCloudSetupNoticeDeleted, true, false})
-		connect.AssertEqual(t, page.source.called("remove"), []string{"remove m1", "remove m1"})
+		connect.AssertEqual(t, page.source.called("delete"), []string{"delete m1 false", "delete m1 false"})
 	})
 }
 
@@ -672,7 +684,7 @@ func TestSidecarCloudSetupRefused(t *testing.T) {
 		page.DeleteMade()
 		page.DeleteMade()
 		snapshot = page.settled()
-		connect.AssertEqual(t, page.source.called("remove"), []string{"remove m2"})
+		connect.AssertEqual(t, page.source.called("delete"), []string{"delete m2 false"})
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudSetupNoticeDeleted)
 		connect.AssertEqual(t, snapshot.StepId, SidecarCloudSetupPlace)
 		connect.AssertEqual(t, snapshot.Price != nil, true)

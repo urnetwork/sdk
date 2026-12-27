@@ -38,10 +38,13 @@ func (self *SidecarHarness) ChangeDeadline(agentId, runId, changeJson string) (s
 
 // Person actions always take the confirmed path. Tools have no binding to this method.
 func (self *SidecarHarness) deadlineAction(params *sidecar.HarnessDeadlineParams) (string, error) {
-	var clock *sidecar.HarnessDeadline
-	if self.harness == nil {
+	clock := &sidecar.HarnessDeadline{}
+	if known, err := self.managedAct(params.Agent, "ur_deadline", params, clock); known {
+		if err != nil {
+			return "", err
+		}
+	} else if self.harness == nil {
 		params.Network = self.network()
-		clock = &sidecar.HarnessDeadline{}
 		if err := self.remote().call(self.ctx(), "harness.deadline", params, true, clock); err != nil {
 			return "", err
 		}
@@ -94,10 +97,13 @@ func (self *SidecarHarness) runCard(params *sidecar.HarnessDeadlineParams) (stri
 
 // The card of exactly params' agent and, where it names one, its run.
 func (self *SidecarHarness) runCardOf(params *sidecar.HarnessDeadlineParams) (*sidecar.HarnessRunCard, error) {
-	var card *sidecar.HarnessRunCard
-	if self.harness == nil {
+	card := &sidecar.HarnessRunCard{}
+	if known, err := self.managedAct(params.Agent, "ur_deadline", params, card); known {
+		if err != nil {
+			return nil, err
+		}
+	} else if self.harness == nil {
 		params.Network = self.network()
-		card = &sidecar.HarnessRunCard{}
 		err := sidecarRemoteKnown(self.remote().call(self.ctx(), "harness.deadline", params, true, card),
 			sidecar.ErrHarnessNotPrompted, sidecar.ErrHarnessAgentUnknown)
 		if errors.Is(err, sidecar.ErrHarnessAgentUnknown) {
@@ -144,7 +150,7 @@ func (self *SidecarHarness) SetDeadlineDefaults(vault, beforeJson, nextJson stri
 			return errSidecarHarnessNoCore
 		}
 		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, BeforeDeadline: &before, Deadline: &next}
-		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		return self.setPreferences(request)
 	})
 }
 
@@ -170,7 +176,7 @@ func (self *SidecarHarness) SetParallelDefaults(vault, beforeJson, nextJson stri
 			return errSidecarHarnessNoCore
 		}
 		request := &sidecar.HarnessInstructionsSetParams{Network: self.network(), VaultId: id, BeforeParallel: &before, Parallel: &next}
-		return self.remote().call(self.ctx(), sidecar.HarnessDaemonMethodInstructionsSet, request, true, &json.RawMessage{})
+		return self.setPreferences(request)
 	})
 }
 

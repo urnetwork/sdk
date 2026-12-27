@@ -53,12 +53,13 @@ func (self *sidecarMailCoreBackend) otherReceivers(ctx context.Context) (sidecar
 }
 
 // See sidecarMailOffBackend: the person's act in the app, so the call is a
-// confirmed one. An absent reply never confirms it.
+// confirmed one, on a session of its own, since the daemon's write may wait for a
+// key's log. An absent reply never confirms it.
 func (self *sidecarMailRemoteBackend) turnOffMail(ctx context.Context) error {
 	var reply *struct {
 		PermissionStands bool `json:"permission_stands"`
 	}
-	if err := self.remote.call(ctx, sidecarControlMethodMailDisable, &sidecarControlMailParams{Network: self.network()}, true, &reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailDisable, &sidecarControlMailParams{Network: self.network()}, true, &reply); err != nil {
 		return sidecarMailRemoteErr(err, "turn mail off through its daemon")
 	}
 	if reply == nil {

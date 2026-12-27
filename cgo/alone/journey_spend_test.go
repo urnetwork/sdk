@@ -14,7 +14,9 @@ import (
 // The compute balance under the transfer balance (decision 1424), and what it leads to (T7): the credits that came and what
 // was spent.
 func TestJourneySeesTheComputeBalance(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "That was a short one."})
 		bar := app.OpenBalance()
@@ -52,42 +54,29 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 	})
 }
 
-// The balance is there only while the beta is on for the account (decision 1429): it comes as the person is admitted and goes as
-// they leave, while the app runs, and without it nothing is asked of compute.
-func TestJourneySeesTheBalanceOnlyInTheBeta(t *testing.T) {
+// A new account sees its balance once its device is set up, while the app runs.
+func TestJourneySeesTheBalance(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		app.SignUpOutside()
+		t.Parallel()
+		app.SignUp()
 		app.world.credit(t, app.NetworkId, 5*usd)
-		app.requireOutside()
 		bar := app.OpenBalance()
 		defer bar.Close()
-		if asked := bar.requireNone(); asked != 0 {
-			t.Errorf("%s asked compute %d times for an account outside the beta", app.Name, asked)
-		}
-
-		app.GetIn()
 		app.SetUp()
 		app.AwaitOnline()
 		bar.Await("the balance", func(now Snapshot) bool {
 			return now.Bool("shown") && now.Number("available_nano_usd") == float64(5*usd)
 		})
-		if app.ur != nil {
-			return
-		}
-
-		app.LeaveBeta()
-		app.awaitOutside()
-		asked := bar.requireNone()
-		if more := bar.requireNone(); more != asked {
-			t.Errorf("%s asks compute on after its person left the beta: %v", app.Name, app.world.computeAsked(t, app.NetworkId))
-		}
 	})
 }
 
 // Kind 21: an agent asks for a higher limit for the day. No changes nothing, and yes is what it then has. On its person's own
 // device it is told where the money went too.
 func TestJourneyRaisesASpendingLimit(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		raise := []call{{Name: "compute_budget_raise", Arguments: map[string]any{"period": "day", "amount_usd": json.Number("7.50"), "reason": "The index is long."}}}

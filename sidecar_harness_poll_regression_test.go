@@ -14,25 +14,6 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// An in-memory transport. Pairing, sockets, providers and credentials are not needed.
-type tool1ControlProbe struct {
-	invoke func(ctx context.Context, method string, params any, confirmed bool, result any) error
-	stop   func()
-	closed sync.Once
-}
-
-func (self *tool1ControlProbe) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
-	return self.invoke(ctx, method, params, confirmed, result)
-}
-
-func (self *tool1ControlProbe) close() {
-	self.closed.Do(func() {
-		if self.stop != nil {
-			self.stop()
-		}
-	})
-}
-
 func tool1AwaitProbe[T any](t *testing.T, ctx context.Context, signal <-chan T, phase string) T {
 	t.Helper()
 	select {
@@ -174,7 +155,16 @@ func TestSidecarHarnessDeclineWhileRemoteEventPollIsHeld(t *testing.T) {
 	if err != nil || agent != agentId.String() {
 		t.Fatalf("could not open fixture agent (%v)", err)
 	}
-	foreground := tool1AwaitProbe(t, ctx, opened, "foreground open")
+	openSession := tool1AwaitProbe(t, ctx, opened, "agent open")
+	// the session the app's other calls share, by one of them
+	if err := remote.call(ctx, sidecarControlMethodHarnessAgent, &sidecarControlHarnessAgentParams{Network: networkId.String()}, true,
+		&sidecarControlHarnessAgentReply{}); err != nil {
+		t.Fatal(err)
+	}
+	foreground := tool1AwaitProbe(t, ctx, opened, "foreground act")
+	if openSession == foreground {
+		t.Fatal("the agent's opening held the app's other calls up")
+	}
 	events := make(tool1HarnessProbeListener, 4)
 	listener := view.AddListener(events)
 	defer listener.Close()

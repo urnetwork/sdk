@@ -87,6 +87,8 @@ var mobileSidecarHandleTypes = []string{
 	// Files().Find searches the authorized files on the selected network.
 	"SidecarFiles",
 	// The privacy list and private input dialog, including its write-only fields.
+	"SidecarQuickLoginViewController",
+	"SidecarPasskeyUseViewController",
 	"SidecarRedactions",
 	"SidecarPrivacyViewController",
 	"SidecarHumanInputViewController",
@@ -111,6 +113,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarBotRunViewController",
 	"SidecarBridgeSignInViewController",
 	"SidecarBridgeViewController",
+	"SidecarBrowsersViewController",
 	"SidecarBurnerHomeViewController",
 	"SidecarCloudMachinesViewController",
 	"SidecarCloudSetupViewController",
@@ -183,6 +186,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarTeamJoinViewController",
 	"SidecarTeamPeopleViewController",
 	"SidecarTeamPlanViewController",
+	"SidecarRepositoryFoldersViewController",
 	"SidecarTeamProjectsViewController",
 	"SidecarTeamGroupViewController",
 	"SidecarTeamRoleEditViewController",
@@ -215,9 +219,11 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarCloudUnfinishedViewController",
 	"SidecarPersonUnlockAnswer",
 	"SidecarStandingApprovalsViewController",
+	"SidecarAssistantsViewController",
 	"SidecarUpdateViewController",
 	"SidecarTeamGroupViewController",
 	"SidecarMailRulesViewController",
+	"SidecarMailSpamViewController",
 	"SidecarModelTiersViewController",
 	"SidecarComputeBarViewController",
 	"SidecarCalendarsViewController",
@@ -225,6 +231,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarLeftOpenNoticeViewController",
 	"SidecarNetworkSharesViewController",
 	"SidecarPublishNameViewController",
+	// what Apple's AutoFill extension fills from
+	"SidecarFillSettingsViewController",
 }
 
 // The sdk's package functions that open a Sidecar.

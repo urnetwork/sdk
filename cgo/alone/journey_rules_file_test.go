@@ -38,6 +38,7 @@ func (self *bot) requireRules(repoId string, has string) (version int) {
 
 // Kind 10, the no: left alone it waits, refused it never happens, and the same thing isn't asked again.
 func TestJourneyRefusesNewRules(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
@@ -66,6 +67,7 @@ func TestJourneyRefusesNewRules(t *testing.T) {
 
 // Kinds 10 and 11, the yes: each is for the one change that was shown.
 func TestJourneyAllowsNewRules(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
@@ -109,6 +111,7 @@ func TestJourneyAllowsNewRules(t *testing.T) {
 
 // An agent can't say yes for its person: not by the command, not in a shell, and not by saying that they did.
 func TestJourneyAnAgentCantAllowItself(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
@@ -155,6 +158,7 @@ func TestJourneyAnAgentCantAllowItself(t *testing.T) {
 
 // The person says yes on their other device while this one shows the request: here it is over, and it happens once.
 func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
@@ -178,6 +182,7 @@ func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
 // Two changes of one file wait. The yes to the first moves the file, so the second is no longer what the person was shown:
 // their yes to it does nothing, and it is asked anew.
 func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()
@@ -219,6 +224,7 @@ func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 // The app ends while the request waits, and its person answers after they are back. Their yes is for that change still: the
 // agent asks nothing twice, and it happens once.
 func TestJourneyANewRuleWaitsThroughARestart(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		agent, repoId := app.startRules()

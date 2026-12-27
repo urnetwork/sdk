@@ -68,6 +68,12 @@ type sidecarComputePeriod struct {
 	market      string
 	startMillis int64
 	endMillis   int64
+	// the plan that the renewal is for where it is another one, and from when it holds
+	// (sidecar_compute_change.go)
+	nextTier        string
+	nextStartMillis int64
+	// a store's plan: the device whose app reported the purchase, "" where this device can't name it
+	storeDevice string
 }
 
 // A compute plan that another store bills, beside the one in force (COMPUTE
@@ -517,8 +523,17 @@ const (
 	SidecarComputeReasonNoPrice = "no_price"
 )
 
+// Whether the plan is the one in force and was cancelled on Stripe, so choosing
+// it again here takes the cancellation back: it renews at its price, and nothing
+// is charged now (COMPUTE §48.6). A store takes it back in its own settings.
+func (self *sidecarComputeCatalog) renewsAgain(build sidecarComputeBuild, planId string) bool {
+	paid := self.paidHere(build)
+	return paid != nil && paid.tier == planId && paid.state == sidecarComputePeriodEnding && paid.market == sidecarComputeMarketStripe
+}
+
 // Why the plan can't be bought here now, "" when it can. A plan another store
-// bills stops nothing (takesOver).
+// bills stops nothing (takesOver), and one that was cancelled can be chosen again
+// (renewsAgain).
 func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId string) string {
 	plan := self.plan(planId)
 	paid := self.paid()
@@ -531,7 +546,7 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 		return SidecarComputeReasonOwnStorage
 	case !self.salesOpen:
 		return SidecarComputeReasonPlansClosed
-	case paid != nil && paid.tier == plan.tier:
+	case paid != nil && paid.tier == plan.tier && !self.renewsAgain(build, planId):
 		return SidecarComputeReasonCurrentPlan
 	case build.beta:
 		return SidecarComputeReasonBetaBuild
@@ -547,7 +562,7 @@ func (self *sidecarComputeCatalog) planReason(build sidecarComputeBuild, planId 
 			return SidecarComputeReasonNoPlan
 		case current.monthNanoUsd == 0:
 			return SidecarComputeReasonNoPrice
-		case plan.monthNanoUsd <= current.monthNanoUsd:
+		case plan != current && plan.monthNanoUsd <= current.monthNanoUsd:
 			return SidecarComputeReasonSmallerPlan
 		}
 	}

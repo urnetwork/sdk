@@ -198,6 +198,8 @@ func (self *App) urShares(side string) (shares []Snapshot) {
 			ShareId string `json:"share_id"`
 			Given   bool   `json:"given"`
 			State   string `json:"state"`
+			Reason  string `json:"reason"`
+			Storage string `json:"storage_device_name"`
 			Number  string `json:"key_fingerprint"`
 			Targets []struct {
 				Here string `json:"here"`
@@ -216,7 +218,9 @@ func (self *App) urShares(side string) (shares []Snapshot) {
 		for _, target := range share.Targets {
 			targets = append(targets, map[string]any{"here_address": target.Here})
 		}
-		shares = append(shares, Snapshot{"key": share.ShareId, "state_id": share.State, "check_number": share.Number, "targets": targets})
+		shares = append(shares, Snapshot{
+			"key": share.ShareId, "state_id": share.State, "reason_id": share.Reason, "storage_device_name": share.Storage, "check_number": share.Number, "targets": targets,
+		})
 	}
 	return shares
 }
@@ -260,6 +264,9 @@ func (self *App) ActOnShare(side string, act string, answer bool) {
 	})
 	page.Act("Ask", key, act)
 	asks := page.Await("the question", func(page Snapshot) bool { return page.Text("review.act_id") == act && !page.Bool("review.is_reading") })
+	if learn := map[string]string{"turn_on": "turn_on", "use": "use"}[act]; asks.Text("review.servers_learn_id") != learn {
+		self.t.Errorf("%s doesn't say what our servers learn by %s: %s", self.Name, act, asks)
+	}
 	if act == "turn_on" && (asks.Text("review.lifetime_id") != "week" || len(asks.List("review.share.targets")) == 0 || asks.Text("review.share.check_number") == "") {
 		self.t.Errorf("%s doesn't say for how long, what and with which number: %s", self.Name, asks)
 	}
@@ -293,5 +300,40 @@ func (self *App) urActOnShare(side string, act string, answer bool) {
 	shown := self.UrAnswering(self.signs(), "bridge", command, shares[0].Text("key"))
 	if act == "turn_on" && (!strings.Contains(shown, shares[0].Text("check_number")) || !strings.Contains(shown, "Activate this share for ")) {
 		self.t.Errorf("ur doesn't say for how long and with which number: %s", shown)
+	}
+}
+
+// Waits until this app lists no share on side.
+func (self *App) AwaitNoShare(side string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.Until("without the share that ended", func() bool { return len(self.urShares(side)) == 0 })
+		return
+	}
+	page := self.openShares()
+	defer page.Close()
+	page.Await("that the ended share is gone", func(page Snapshot) bool { return len(page.List(side)) == 0 })
+}
+
+// While the device that holds the storage is off, a new share is refused with that as the reason, and no code is made.
+func (self *App) RequireShareNeedsTheStorage() {
+	self.t.Helper()
+	if self.ur != nil {
+		shown, err := self.ur.enter(self.t.Context(), self.signs(), "bridge", "invite", self.sidecarId()+"=192.168.78.0/24")
+		if err == nil || urSharePattern.MatchString(shown) || !strings.Contains(shown, "storage") {
+			self.t.Fatalf("ur doesn't say that the storage is away: %v: %s", err, shown)
+		}
+		return
+	}
+	page := self.openShares()
+	defer page.Close()
+	page.Act("StartShare")
+	key := page.Await("what can be shared", func(page Snapshot) bool { return len(page.List("draft.candidates")) != 0 }).List("draft.candidates")[0].Text("key")
+	page.Act("SetTarget", key, true)
+	draft := page.Await("that it can be made", func(page Snapshot) bool { return page.Bool("draft.can_make") })
+	page.Act("MakeInvite", draft.Number("draft.revision"))
+	said := page.Await("why there is no code", func(page Snapshot) bool { return page.at("invite") != nil || page.Text("notice.outcome_id") != "" })
+	if said.at("invite") != nil || said.Text("notice.outcome_id") != "storage_offline" {
+		self.t.Fatalf("%s doesn't say that the storage is away: %s", self.Name, said)
 	}
 }

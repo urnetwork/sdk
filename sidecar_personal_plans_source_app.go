@@ -23,19 +23,3 @@ func (self *Sidecar) personalPlanDisclosures(ctx context.Context) (*sidecar.Comp
 	}
 	return disclosures, nil
 }
-
-// The names of the person's own devices by id.
-func (self *Sidecar) personalPlanDeviceNames() map[string]string {
-	names := map[string]string{}
-	approvals := self.GetApprovals()
-	if approvals == nil {
-		return names
-	}
-	if devices := approvals.GetDevices(); devices != nil {
-		for i := range devices.Len() {
-			device := devices.Get(i)
-			names[device.SidecarId.IdStr] = sidecarShownText(device.Name)
-		}
-	}
-	return names
-}

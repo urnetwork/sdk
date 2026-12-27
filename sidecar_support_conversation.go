@@ -42,6 +42,8 @@
 //	                           daemon's
 //	Settings()                 the person's switches and the network's restrictions; remote: support.settings
 //	SetSettings(settingsJson)  sets the person's switches from the app's UI; remote: the Confirm method support.set
+//	AutomaticReports(), SetAutomaticReports(requestJson), PreviewAutomaticReports(code)
+//	                           the person's grants of automatic failure reports (sidecar_support_auto.go)
 //	AddListener(listener)      support_update's enumerated fields, which taint nothing (§28.9); remote: support.watch
 //	                           long-polled on a session of its own, so the backend's call session stays free, until the
 //	                           Sub or the Sidecar closes; and a change of Settings as an update of type settings with
@@ -160,7 +162,15 @@ type sidecarControlSupportParams struct {
 	SecretConfirmed bool                         `json:"secret_confirmed,omitempty"`
 	Agents          string                       `json:"agents,omitempty"`
 	AgentLogs       string                       `json:"agent_logs,omitempty"`
-	// support.state_watch: the revision the caller last read, 0 for none
+	// support.auto_preview: one of the support log's codes; support.auto_set: on or off, one agent by name, the days,
+	// and the network's indexer enclave in place of the person's own
+	Code    string `json:"code,omitempty"`
+	Auto    string `json:"auto,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	Days    int    `json:"days,omitempty"`
+	Indexer bool   `json:"indexer,omitempty"`
+	// support.state_watch: the revision the caller last read, 0 for none; support.watch: the one its last reply named, 0
+	// to begin now
 	Revision uint64 `json:"revision,omitempty"`
 	// support.page: the cursor the page before answered, empty for the first page, and the most items, 0 for the core's
 	// SupportSettings.PageItemCount
@@ -212,7 +222,8 @@ type sidecarControlSupportListReply struct {
 
 // support.watch's reply, as urSupportWatchReply names it.
 type sidecarControlSupportWatchReply struct {
-	Updates []*sidecarControlSupportWatchLine `json:"updates"`
+	Updates  []*sidecarControlSupportWatchLine `json:"updates"`
+	Revision uint64                            `json:"revision,omitempty"`
 }
 
 // One update of support.watch's, as urSupportWatchLine names it.
@@ -591,19 +602,23 @@ func (self *SidecarSupport) Settings() (string, error) {
 	})
 }
 
-// on or off, as support.set takes a switch.
-func sidecarSupportSwitch(value bool) string {
-	if value {
+// on or off, as support.set takes a switch, and "" for one the person left as it stands.
+func sidecarSupportSwitch(value *bool) string {
+	switch {
+	case value == nil:
+		return ""
+	case *value:
 		return "on"
 	}
 	return "off"
 }
 
-// Sets the person's support key: their own act in the app's UI.
+// Sets the person's support key: their own act in the app's UI. A switch settingsJson leaves out stays as the person
+// last set it on any device of theirs, so an app names the one the person moved and no other, whose value here may be old.
 func (self *SidecarSupport) SetSettings(settingsJson string) error {
 	_, err := traceWithReturnError(func() (bool, error) {
-		key := &sidecar.SupportPersonKey{}
-		if err := json.Unmarshal([]byte(settingsJson), key); err != nil {
+		change := &sidecar.SupportPersonChange{}
+		if err := json.Unmarshal([]byte(settingsJson), change); err != nil {
 			return false, err
 		}
 		client, remote, err := self.backend()
@@ -612,12 +627,13 @@ func (self *SidecarSupport) SetSettings(settingsJson string) error {
 		}
 		if remote != nil {
 			params := &sidecarControlSupportParams{
-				Network: sidecarSupportNetwork(remote), Agents: sidecarSupportSwitch(key.Agents), AgentLogs: sidecarSupportSwitch(key.AgentLogs),
+				Network: sidecarSupportNetwork(remote), Agents: sidecarSupportSwitch(change.Agents), AgentLogs: sidecarSupportSwitch(change.AgentLogs),
 			}
 			// the person's own act in the app's UI, as support.set asks
 			return true, remote.call(self.ctx(), sidecarControlMethodSupportSet, params, true, &sidecar.SupportPersonKey{})
 		}
-		return true, client.SetPersonKey(key)
+		_, err = client.ChangePersonKey(change)
+		return err == nil, err
 	})
 	return err
 }
@@ -684,6 +700,8 @@ func (self *SidecarSupport) watchRemote(ctx context.Context, remote sidecarBacke
 		dialOwn(ctx context.Context) (sidecarControlChannel, error)
 	})
 	failureCount := 0
+	// what the daemon's last answer reached, so an update told between two calls is in the next
+	revision := uint64(0)
 	for ctx.Err() == nil {
 		if 0 < failureCount {
 			wait := self.settings.WatchRetryMinInterval
@@ -699,7 +717,7 @@ func (self *SidecarSupport) watchRemote(ctx context.Context, remote sidecarBacke
 		}
 		callCtx, cancel := context.WithTimeout(ctx, self.settings.WatchCallTimeout)
 		reply := &sidecarControlSupportWatchReply{}
-		params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote)}
+		params := &sidecarControlSupportParams{Network: sidecarSupportNetwork(remote), Revision: revision}
 		var err error
 		if !ownSession {
 			err = remote.call(callCtx, sidecarControlMethodSupportWatch, params, false, reply)
@@ -725,7 +743,7 @@ func (self *SidecarSupport) watchRemote(ctx context.Context, remote sidecarBacke
 			failureCount += 1
 			continue
 		}
-		failureCount = 0
+		failureCount, revision = 0, reply.Revision
 		for _, line := range reply.Updates {
 			if line != nil && line.Update != nil && ctx.Err() == nil {
 				tell(line.Update)

@@ -13,7 +13,9 @@ import (
 
 // T86: nothing leaves the device before the person has read who can read it. Then the same message goes on.
 func TestJourneyReadsWhoReadsAlong(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
@@ -57,7 +59,9 @@ func TestJourneyReadsWhoReadsAlong(t *testing.T) {
 // T60, T4, T24: a company's model under the person's own key, by this device's own connection. The company's service gets that key and
 // no other, and the talk costs the network's balance nothing.
 func TestJourneyUsesAKeyOfItsOwn(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Pro)
 		app.SetUp()
@@ -81,7 +85,9 @@ func TestJourneyUsesAKeyOfItsOwn(t *testing.T) {
 // T28, T31: the person's own stronger model is the mentor of a session whose agent runs on a cheaper one. The agent asks it, and
 // asks nobody once the person has taken it away.
 func TestJourneyPairsAMentor(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		key, host := app.world.providerKey(t, app.Address)
 		app.CallModelsDirectly()
@@ -133,7 +139,9 @@ func TestJourneyPairsAMentor(t *testing.T) {
 
 // T4: a model on this device is offered where the device can run one. Where it can't, the row stands there and says why.
 func TestJourneyLooksForALocalModel(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		app.AwaitOnline()

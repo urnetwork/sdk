@@ -62,8 +62,8 @@ func TestProgramsShareWireMatchesTheDaemon(t *testing.T) {
 		}
 	}
 	review := &sidecar.DaemonProgramShareReviewParams{}
-	strict("review", &sidecarControlProgramShareReviewParams{Network: "n", Program: "p", Goal: "g", History: true, Audience: "anyone"}, review)
-	if review.Network != "n" || review.Program != "p" || review.Goal != "g" || !review.History || review.Audience != "anyone" {
+	strict("review", &sidecarControlProgramShareReviewParams{Network: "n", Program: "p", History: true, Audience: "anyone", Description: "d"}, review)
+	if review.Network != "n" || review.Program != "p" || !review.History || review.Audience != "anyone" || review.Description != "d" {
 		t.Errorf("review's params read %+v", review)
 	}
 	share := &sidecar.DaemonProgramShareParams{}
@@ -108,13 +108,10 @@ func TestProgramsShareOverDaemon(t *testing.T) {
 			}
 			audiences = append(audiences, review.Audience)
 			if review.History {
-				return nil, sidecar.ErrProgramExportHistoryUnbuilt
-			}
-			if review.Goal != "" {
-				return nil, sidecar.ErrProgramShareGoalUnbuilt
+				return nil, sidecar.ErrProgramExportHistoryUnavailable
 			}
 			return &sidecar.ProgramShareReview{ReviewId: "synthetic-review", ProgramId: program, ShareId: "synthetic-share",
-				Link: "https://programs-abcdefgh.example.test/synthetic-share"}, nil
+				Link: "https://programs-abcdefgh.example.test/synthetic-share", Description: review.Description}, nil
 		case sidecar.DaemonMethodProgramShare:
 			share := &sidecar.DaemonProgramShareParams{}
 			if err := decoder.Decode(share); err != nil {
@@ -154,12 +151,14 @@ func TestProgramsShareOverDaemon(t *testing.T) {
 	if err := json.Unmarshal([]byte(sheetJson), sheet); err != nil || sheet.ReviewId != "synthetic-review" {
 		t.Fatalf("the sheet: %s, %v", sheetJson, err)
 	}
-	for options, want := range map[string]error{
-		`{"history":true}`: sidecar.ErrProgramExportHistoryUnbuilt,
-		`{"goal":"x"}`:     sidecar.ErrProgramShareGoalUnbuilt,
-	} {
-		if _, err := remote.ReviewShare(program.String(), options); err == nil || err.Error() != want.Error() {
-			t.Errorf("%s kept no code: %v", options, err)
+	if _, err := remote.ReviewShare(program.String(), `{"history":true}`); err == nil || err.Error() != sidecar.ErrProgramExportHistoryUnavailable.Error() {
+		t.Errorf("a history that couldn't be read kept no code: %v", err)
+		described, err := remote.ReviewShare(program.String(), `{"description":"Folds our sheets."}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(described), sheet); err != nil || sheet.Description != "Folds our sheets." {
+			t.Fatalf("the described sheet: %s, %v", described, err)
 		}
 	}
 	for _, approvedNow := range []bool{false, true} {
@@ -203,6 +202,8 @@ func TestProgramsShareOverDaemon(t *testing.T) {
 		func() error { _, err := remote.ReviewShare(program.String(), `{"audience":"x"}`); return err },
 		func() error { _, err := remote.Share(""); return err },
 		func() error { _, err := remote.ReviewShare(program.String(), `{"who":"anyone"}`); return err },
+		// a piece is shared as a proposal of its own, never by a sentence sent beside the program
+		func() error { _, err := remote.ReviewShare(program.String(), `{"goal":"x"}`); return err },
 		func() error { return remote.NarrowShare("") },
 		func() error { return remote.Unshare("") },
 		func() error { return remote.UnshareAll("not an id") },

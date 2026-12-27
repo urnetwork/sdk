@@ -23,13 +23,16 @@ type fileViewSelection struct {
 	NamesOnly bool   `json:"names_only,omitempty"`
 	// the names alone, while the words are typed
 	Typing bool `json:"typing,omitempty"`
+	// Opens a file the editor can't take for Share and Export alone. No selection on screen has it.
+	HandOver bool `json:"hand_over,omitempty"`
 }
 
-// The caller supplies the current workspace. A repository URL is independent of it.
+// The caller supplies the current session. A repository URL means the same file in every session, and the session it is
+// opened from still holds the open and the save.
 func fileViewSelect(words, agent string, exact bool) fileViewSelection {
 	value := strings.TrimSpace(words)
 	if strings.HasPrefix(value, "ur://") {
-		return fileViewSelection{Path: value}
+		return fileViewSelection{Path: value, AgentId: agent}
 	}
 	dot := strings.LastIndexByte(value, '.')
 	if exact || strings.Contains(value, "/") || dot >= 0 && dot < len(value)-1 && strings.IndexFunc(value, unicode.IsSpace) < 0 {
@@ -60,6 +63,13 @@ type fileViewRevision struct {
 	Edited  []byte `json:"edited,omitempty"`
 	// of a conflict, for the typed view
 	changes *SidecarDiffLineList
+	// What a save made: the file's name, its version there and how much changed.
+	Name          string   `json:"name,omitempty"`
+	Location      string   `json:"location,omitempty"`
+	VersionNumber uint64   `json:"version_number,omitempty"`
+	AddedCount    int      `json:"added_count,omitempty"`
+	RemovedCount  int      `json:"removed_count,omitempty"`
+	Told          []string `json:"told,omitempty"`
 	// the open file, until the editor has it
 	document *fileViewDocument
 }

@@ -10,7 +10,9 @@ import (
 // "Tell me when it finishes" (DESIGN-UI.md T14, Q-UI-99): off until the person turns it on. An end that the system never got to
 // show, for the app was closed first, is told after the next start, and one that was shown is not told again.
 func TestJourneyIsToldWhenAProgramEnds(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(turn{After: "say", Text: "Three letters came."})
 		bot.Say("How many letters came?")

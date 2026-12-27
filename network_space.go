@@ -280,8 +280,11 @@ type NetworkSpace struct {
 	// the DoH settings in force instead of the ones here, which a bootstrap
 	// DoH change replaces (see derivedClientStrategySettings).
 	clientStrategySettings *connect.ClientStrategySettings
-	asyncLocalState        *AsyncLocalState
-	api                    *Api
+	// The strategies that dial as this space does and take its changes
+	// (network_space_strategy.go).
+	strategyFollowers spaceStrategyFollowers
+	asyncLocalState   *AsyncLocalState
+	api               *Api
 	// the space's dial logger, carried so the manager's one-time control ip
 	// family restore lands on the same log as the dials it governs
 	log connect.Logger
@@ -502,7 +505,7 @@ func (self *NetworkSpace) applyControlDohValues(values *NetworkSpaceValues) bool
 		return changed
 	}
 	current := self.valuesCopy()
-	self.clientStrategy.SetInternalDohSettings(spaceControlDohSettings(&current))
+	self.setInternalDohSettings(&current)
 	self.ingressDnsChanged(ingressDns, ingressDnsRevision)
 	return true
 }
@@ -522,7 +525,7 @@ func (self *NetworkSpace) applyVlessValues(values *NetworkSpaceValues) bool {
 	if !changed || closed {
 		return changed
 	}
-	self.clientStrategy.SetVlessConfigs(spaceVlessConfigs(self.valuesCopy().Vless))
+	self.setVlessConfigs(spaceVlessConfigs(self.valuesCopy().Vless))
 	return true
 }
 
@@ -1097,6 +1100,9 @@ func newNetworkSpaceWithConnectSettingsAndApiAlt(
 		// the other-plan notice the user closed stays closed after a restart
 		// (local_state_other_plan.go)
 		api.setClosedOtherPlanNoticeStore(asyncLocalState.localState)
+		// a payment under way is found again after a restart
+		// (local_state_kept_purchases.go)
+		api.setKeptPurchaseStore(asyncLocalState.localState.keptPurchases())
 	}
 	// the account's always use extenders setting is in force on the space's
 	// strategy from its start, for the app's own api calls as much as for a
@@ -1427,7 +1433,7 @@ func (self *NetworkSpace) restartExtenderNetwork(resetId string) {
 			extenderIpSecrets[ip] = current.NetExtender.Secret
 		}
 	}
-	self.clientStrategy.SetCustomExtenders(extenderIpSecrets)
+	self.setCustomExtenders(extenderIpSecrets)
 
 	if self.extenderDirectory != nil {
 		role := extenderRole(extenderGossipMode(self.asyncLocalState))

@@ -60,7 +60,6 @@ func newTestPageMove(t *testing.T) *testPageMove {
 	api.SetPersonalOwner(self.networkId, memberId)
 	settings := enginenet.DefaultEnginesSettings()
 	settings.FollowBeforeExchange = true
-	settings.EvsInstanceFormat = sidecar.EvsRepoFormat2
 	self.engines = enginenet.NewEngines(t, net, settings)
 	self.engines.OpenNetwork(self.networkId)
 	self.instance, err = net.StartInstance("browser", &sidecartest.TestInstanceArgs{

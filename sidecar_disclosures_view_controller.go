@@ -316,6 +316,9 @@ type SidecarDisclosuresViewController struct {
 	list  *sidecarList[sidecarDisclosuresViewState, SidecarDisclosureRow]
 	opens sidecarViewSends
 	acks  sidecarViewSends
+	// the key of the disclosure that a screen named before it was read, "" for none: it opens once it is, unless the
+	// person opened another or closed it first
+	wantedKey string
 }
 
 func newSidecarDisclosuresViewController(
@@ -376,6 +379,11 @@ func newSidecarDisclosuresViewController(
 				state.follow(sidecarDisclosureItemOf(state.items, state.opened.key()))
 			}
 		},
+		answeredRows: func() {
+			if self.wantedKey != "" {
+				self.open(self.wantedKey)
+			}
+		},
 	})
 	return self
 }
@@ -412,37 +420,45 @@ func (self *SidecarDisclosuresViewController) LoadNewer() {
 // Opens the disclosure of key whole. That the person opened their own ends its
 // changed mark.
 func (self *SidecarDisclosuresViewController) Open(key string) {
-	self.do(func() {
-		item := sidecarDisclosureItemOf(self.current().items, key)
-		if item == nil {
-			return
-		}
-		self.change(func(state *sidecarDisclosuresViewState) {
-			state.noticeId = SidecarDisclosuresNoticeNone
-			state.opened = item
-			state.openedVersion += 1
-		})
-		if item.groupId != SidecarDisclosureGroupPerson || !item.text.Changed {
-			return
-		}
-		read := self.reads.person
-		sidecarViewSend(self.sidecarView, &self.opens, func(ctx context.Context) (bool, error) {
-			return true, self.source.opened(ctx, read, item.text)
-		}, func(marked bool, err error) {
-			// a mark that stays ends the next time
-			self.list.refresh(false)
-		})
+	self.do(func() { self.open(key) })
+}
+
+func (self *SidecarDisclosuresViewController) open(key string) {
+	item := sidecarDisclosureItemOf(self.current().items, key)
+	if item == nil {
+		return
+	}
+	self.wantedKey = ""
+	self.change(func(state *sidecarDisclosuresViewState) {
+		state.noticeId = SidecarDisclosuresNoticeNone
+		state.opened = item
+		state.openedVersion += 1
+	})
+	if item.groupId != SidecarDisclosureGroupPerson || !item.text.Changed {
+		return
+	}
+	read := self.reads.person
+	sidecarViewSend(self.sidecarView, &self.opens, func(ctx context.Context) (bool, error) {
+		return true, self.source.opened(ctx, read, item.text)
+	}, func(marked bool, err error) {
+		// a mark that stays ends the next time
+		self.list.refresh(false)
 	})
 }
 
 // Opens the disclosure of a DisclosureId, for a screen that names one: the
-// person's own.
+// person's own. It may be called before Start: the disclosure opens as soon as it
+// is read.
 func (self *SidecarDisclosuresViewController) OpenDisclosure(disclosureId string) {
-	self.Open(SidecarDisclosureGroupPerson + "/" + disclosureId)
+	self.do(func() {
+		self.wantedKey = SidecarDisclosureGroupPerson + "/" + disclosureId
+		self.open(self.wantedKey)
+	})
 }
 
 func (self *SidecarDisclosuresViewController) CloseDetail() {
 	self.do(func() {
+		self.wantedKey = ""
 		self.change(func(state *sidecarDisclosuresViewState) {
 			state.opened = nil
 			state.noticeId = SidecarDisclosuresNoticeNone

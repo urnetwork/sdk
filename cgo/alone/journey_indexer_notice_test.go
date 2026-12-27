@@ -14,7 +14,6 @@ package alone
 //     that its own Owner is told of it, isn't shown.
 
 import (
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -25,30 +24,6 @@ type colleagueTeam struct {
 	world     *World
 	NetworkId string `json:"network_id"`
 	Owner     string `json:"owner"`
-}
-
-func (self *World) colleagueTeam(t *testing.T) *colleagueTeam {
-	t.Helper()
-	team := &colleagueTeam{world: self}
-	self.tell(t, "/colleague/team", url.Values{}, team)
-	return team
-}
-
-// The Owner invites this person and lets their device in, by the number that it shows.
-func (self *colleagueTeam) takeIn(app *App) {
-	app.t.Helper()
-	of := url.Values{"network_id": {self.NetworkId}}
-	of.Set("address", app.Address)
-	app.Join(self.world.ask(app.t, "/colleague/invite", of), &App{NetworkId: self.NetworkId})
-	of.Set("number", app.AwaitWaiting())
-	self.world.ask(app.t, "/colleague/let-in", of)
-	app.AwaitOnline()
-}
-
-// The Owner sets the Team's mail up on a cloud computer.
-func (self *colleagueTeam) startIndexer(app *App) (enclaveId string) {
-	app.t.Helper()
-	return self.world.ask(app.t, "/colleague/start-indexer", url.Values{"network_id": {self.NetworkId}})
 }
 
 const urIndexerNotice = "a cloud computer receives this network's mail"

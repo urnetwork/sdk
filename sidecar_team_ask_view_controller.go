@@ -53,6 +53,8 @@ type SidecarTeamAskSnapshot struct {
 	Read *SidecarReadState `json:"read"`
 	// SidecarTeamAskNone, SidecarTeamAskWaits or SidecarTeamAskIn, "" until read
 	DeviceId string `json:"device_id"`
+	// the key it was given lets no devices in any more, so somebody has to
+	KeyRefused bool `json:"key_refused"`
 	// this device's own: 12 groups of 5 digits, for three lines of four; none
 	// until it is known
 	SafetyNumber *StringList `json:"safety_number"`
@@ -76,6 +78,8 @@ type sidecarTeamAskDevice struct {
 	letIn        bool
 	waits        bool
 	safetyNumber string
+	// the auth key that it came with lets no devices in any more
+	keyRefused bool
 }
 
 // Where the calls go. Safe for concurrent use.
@@ -282,6 +286,7 @@ func (self *SidecarTeamAskViewController) GetSnapshot() *SidecarTeamAskSnapshot 
 	}
 	snapshot.ErrorId, snapshot.ErrorMessage = state.err.snapshot()
 	if state.device != nil {
+		snapshot.KeyRefused = state.device.keyRefused && !state.device.letIn
 		snapshot.SafetyNumber.addAll(sidecarSafetyNumberGroups(state.device.safetyNumber)...)
 		switch {
 		case state.device.letIn:

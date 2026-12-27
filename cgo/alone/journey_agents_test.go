@@ -28,7 +28,9 @@ func paintingPlan(walls string, doors string) call {
 // T25, T26, T27, T33: the person sees what the agent understood, its steps with the single items of one, and how far it is;
 // they say when the run is due.
 func TestJourneyFollowsThePlan(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Has: "the house", Calls: []call{paintingPlan("doing", "todo"), {Name: "work_items", Arguments: map[string]any{"step": "walls", "items": []map[string]any{
@@ -83,7 +85,9 @@ func TestJourneyFollowsThePlan(t *testing.T) {
 
 // T25: the later work goes in the order that the person gives it.
 func TestJourneyOrdersThePlan(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		bot.Script(
 			turn{After: "say", Calls: []call{paintingPlan("doing", "todo")}},
@@ -100,7 +104,9 @@ func TestJourneyOrdersThePlan(t *testing.T) {
 
 // T5, T6, T8: an agent starts another one. The person sees both and which started the other, and speaks to it by its name.
 func TestJourneySpeaksToAnAgentByItsName(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		name, helper := bot.LaunchHelper()
 		feed := app.OpenFeed()
@@ -125,7 +131,9 @@ func TestJourneySpeaksToAnAgentByItsName(t *testing.T) {
 // T5, T8: the person ends an agent of theirs for good on the device that it works on, and it leaves their lists. No other
 // agent can do that.
 func TestJourneyEndsAnAgent(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		name, _ := bot.LaunchHelper()
 		feed := app.OpenFeed()
@@ -145,7 +153,9 @@ func TestJourneyEndsAnAgent(t *testing.T) {
 // T35, T36, T37: a run leaves two questions and a problem for its person. They drop a question and take it back, say that the
 // problem is gone, and answer the other question after a restart: the same agent goes on with it.
 func TestJourneyFinishesWhatIsLeftOpen(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		wall, hedge, ladder := "Which wall gets the ivy?", "When is the hedge cut?", "There is no ladder"
 		bot.Script(
@@ -195,7 +205,9 @@ func TestJourneyFinishesWhatIsLeftOpen(t *testing.T) {
 // T35, T36, T37, kind 32: a run leaves two branches. Their person sees what a merge does and approves it; the other one is dropped with what
 // it holds, and comes back.
 func TestJourneyFinishesABranchThatWasLeft(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		app.AddApprovalKey()
 		leave := func(branch string, title string, content string) []call {

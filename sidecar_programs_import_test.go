@@ -24,6 +24,7 @@ func TestProgramsImportWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodProgramImport:       sidecar.DaemonMethodProgramImport,
 		sidecarControlMethodProgramTrustReview:  sidecar.DaemonMethodProgramTrustReview,
 		sidecarControlMethodProgramTrust:        sidecar.DaemonMethodProgramTrust,
+		sidecarControlMethodProgramInstructions: sidecar.DaemonMethodProgramInstructions,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -43,7 +44,8 @@ func TestProgramsImportWireMatchesTheDaemon(t *testing.T) {
 			t.Errorf("%s is a Confirm method", method.Name)
 		}
 	}
-	for _, name := range []string{sidecarControlMethodProgramImportReview, sidecarControlMethodProgramImport, sidecarControlMethodProgramTrustReview, sidecarControlMethodProgramTrust} {
+	for _, name := range []string{sidecarControlMethodProgramImportReview, sidecarControlMethodProgramImport, sidecarControlMethodProgramTrustReview, sidecarControlMethodProgramTrust,
+		sidecarControlMethodProgramInstructions} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
 		}
@@ -74,6 +76,12 @@ func TestProgramsImportWireMatchesTheDaemon(t *testing.T) {
 	strict("trust", &sidecarControlProgramTrustParams{Network: "n", Program: "p"}, trust)
 	if trust.Program != "p" || trust.Version != "" {
 		t.Errorf("trust's params read %+v", trust)
+	}
+	text := "Two paragraphs."
+	edit := &sidecar.DaemonProgramInstructionsParams{}
+	strict("edit", &sidecarControlProgramInstructionsParams{Network: "n", Program: "p", Version: "v", Agent: "checker", Instructions: &text}, edit)
+	if edit.Network != "n" || edit.Program != "p" || edit.Version != "v" || edit.Agent != "checker" || edit.Instructions == nil || *edit.Instructions != text {
+		t.Errorf("edit's params read %+v", edit)
 	}
 }
 
@@ -216,6 +224,63 @@ func TestProgramsTrustReviewedVersion(t *testing.T) {
 	}
 	if len(world.puts) != 2 || !world.puts[1].Program.Trusted || *world.puts[1].Replaces != current.Version {
 		t.Fatal("trust did not cover the exact version read")
+	}
+}
+
+// The person's edit is saved over the version they read, from the app's own core and over ur daemon alike. Unconfirmed,
+// malformed or over another version it writes nothing, and a daemon that answers for another program is not believed.
+func TestProgramsSetInstructions(t *testing.T) {
+	world := newTestProgramsWorld()
+	program := world.program("Weekly report", "entry", "checker")
+	list, err := world.list()
+	if err != nil {
+		t.Fatal(err)
+	}
+	answerFor := program.Id
+	daemon := newTestingListenersDaemon(nil)
+	daemon.handle = func(ctx context.Context, name string, params json.RawMessage, confirmed bool) (any, error) {
+		decoder := json.NewDecoder(bytes.NewReader(params))
+		decoder.DisallowUnknownFields()
+		var edit sidecar.DaemonProgramInstructionsParams
+		if err := decoder.Decode(&edit); err != nil || name != sidecar.DaemonMethodProgramInstructions || edit.Program != program.Id.String() || edit.Instructions == nil {
+			return nil, sidecar.ErrProgramInvalid
+		}
+		version, err := sidecar.ParseId(edit.Version)
+		if err != nil {
+			return nil, err
+		}
+		result, err := list.SetInstructions(ctx, program.Id, &sidecar.ProgramInstructionsChange{Version: version, Agent: edit.Agent, Instructions: *edit.Instructions}, confirmed)
+		if err == nil {
+			result.ProgramId = answerFor
+		}
+		return result, err
+	}
+	for name, programs := range map[string]*SidecarPrograms{"core": world.wrapper(), "daemon": newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})} {
+		puts := len(world.puts)
+		read := world.versions[0].EntryId.String()
+		if _, err := programs.SetInstructions(program.Id.String(), read, "", "New.", false); !errors.Is(err, sidecar.ErrProgramConfirmationRequired) {
+			t.Fatalf("%s: unconfirmed: %v", name, err)
+		}
+		if _, err := programs.SetInstructions(program.Id.String(), "", "", "New.", true); !errors.Is(err, errSidecarProgramsRequest) {
+			t.Fatalf("%s: no version: %v", name, err)
+		}
+		if _, err := programs.SetInstructions(program.Id.String(), sidecar.NewId().String(), "", "New.", true); err == nil || len(world.puts) != puts {
+			t.Fatalf("%s: another version was edited", name)
+		}
+		raw, err := programs.SetInstructions(program.Id.String(), read, "checker", "Check it from the "+name+".", true)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var result sidecar.ProgramInstructionsResult
+		if err := json.Unmarshal([]byte(raw), &result); err != nil || !result.Changed || result.ProgramId != program.Id || result.Version != world.versions[0].EntryId ||
+			len(world.puts) != puts+1 || world.puts[puts].Program.Agents[1].Spec.Instructions != "Check it from the "+name+"." {
+			t.Fatalf("%s: the edit answered %s", name, raw)
+		}
+	}
+	answerFor = sidecar.NewId()
+	programs := newSidecarPrograms(&sidecarComputeArgs{ctx: context.Background(), remote: daemon})
+	if raw, err := programs.SetInstructions(program.Id.String(), world.versions[0].EntryId.String(), "", "Another.", true); !errors.Is(err, errSidecarProgramsRequest) || raw != "" {
+		t.Fatalf("an answer for another program: %q %v", raw, err)
 	}
 }
 

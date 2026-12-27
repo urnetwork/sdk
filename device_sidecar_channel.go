@@ -1,14 +1,17 @@
 //go:build !sidecar_page
 
 // The device channel (§18.6's Setup and Mirror; D-SDK-1, D-SDK-3, D-SDK-13, D-SDK-32, DP1, owner decision 197;
-// SDK-M8-07): forwarding's three setup calls between the sidecar role and the app's VPN component, and the bridge
+// SDK-M8-07): forwarding's four setup calls between the sidecar role and the app's VPN component, and the bridge
 // status mirror.
 //
 //	keys       ForwardingKeys(networkId): the component's public halves (C0), nothing else
 //	hand-off   ForwardingHandOff(bytes): the sidecar role's hand-off (S6 to C7), which the component checks itself
-//	names      ForwardingNameZones: the zones of the network's private names (device_sidecar_channel_names.go)
+//	names      ForwardingNameZones: the zones the component's names answer under (§12.9) once they differ from the
+//	           hand-off's, since the network's label may land, and its alias change, after a setup, and the labels that
+//	           the network's zone publishes (device_sidecar_channel_names.go)
 //	witness    ForwardingWitness(networkId, pin, fork): the app's witnessed pin, a hint the component's Forwarder
 //	           follows to and judges itself
+
 //	status     GetBridgeStatus and AddBridgeStatusChangeListener: the device role's state with each forwarding role's
 //	           fields, read-only; with them the device client's network's maps and the forwards the component runs,
 //	           each with its ports, target and end, which the sidecar role lists, since the component runs them and
@@ -24,7 +27,8 @@
 // and listed in its method table, so an older peer answers it unknown and DeviceRpcVersion stays 3. No state,
 // delegation or key crosses: the component compiles its own state, signs its own links, and its private keys never
 // leave it, while the sidecar's never enter it (KeysStayPut). Nothing the channel carries can lower a posture: a
-// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), and a listed set
+// witness is a hint, a status is read-only, a hand-off the component did not verify is refused (DP1), a zone names no
+// address, the addresses being the component's own compile's, and a listed set
 // moves no posture: the listeners rule admits a flow only from a source the component's own compiled listener rows
 // name, so a set opens nothing those rows do not, and an empty one, or none, admits nothing by the rule.
 //
@@ -1117,33 +1121,35 @@ func NewBridgeRouteList() *BridgeRouteList {
 
 // The prefixes the tun owner routes into the tun (§18.6, D-BRIDGE-12): the held bridge's, or the router's over every
 // forwarding role; per-peer /32s while SetBridgeLocalAddresses has given none; empty in legacy. Its listener is
-// AddBridgeStatusChangeListener's.
+// AddBridgeRoutesChangeListener's (device_bridge_routes.go).
 func (self *DeviceLocal) GetBridgeRoutes() *BridgeRouteList {
-	routes := NewBridgeRouteList()
-	for _, prefix := range self.bridgeRoutesSnapshot() {
-		routes.Add(&BridgeRoute{Prefix: prefix.String()})
-	}
-	return routes
+	return bridgeRouteListOf(self.bridgeRoutesSnapshot())
 }
 
 // The tun owner's interface, gateway and resolver addresses from the platform's routes and DNS settings, on each path
 // change (§18.6, §17.4), which every role's routes carve; nil or empty where enumeration is restricted, which keeps
-// per-peer /32s. An address that does not parse is dropped.
+// per-peer /32s, also after addresses that were known. An address that does not parse is dropped, and a list of which
+// none parses is empty.
 func (self *DeviceLocal) SetBridgeLocalAddresses(addresses *StringList) {
 	trace(func() {
 		if self.hostedIncompatibleGuarded("SetBridgeLocalAddresses") || self.bridgeOwner == nil {
 			return
 		}
-		parsed := []netip.Addr{}
-		if addresses != nil {
-			for _, address := range addresses.getAll() {
-				if addr, err := netip.ParseAddr(address); err == nil {
-					parsed = append(parsed, addr.Unmap())
-				}
-			}
-		}
-		self.bridgeOwner.setLocalAddresses(parsed)
+		self.bridgeOwner.setLocalAddresses(bridgeLocalAddressesOf(addresses))
 	})
+}
+
+// The addresses as a bridge takes them, where nil is not known and an empty list is known and none: nil for none.
+func bridgeLocalAddressesOf(addresses *StringList) (parsed []netip.Addr) {
+	if addresses == nil {
+		return nil
+	}
+	for _, address := range addresses.getAll() {
+		if addr, err := netip.ParseAddr(address); err == nil {
+			parsed = append(parsed, addr.Unmap())
+		}
+	}
+	return parsed
 }
 
 // Whether an app mints its device client acl_enforcing now (§18.6's Rules, AuthNetworkClientArgs.AclEnforcing): once

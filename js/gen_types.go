@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -128,14 +129,6 @@ func generateTypes() ([]byte, error) {
 		sdk.OnboardingClickArgs{},
 		sdk.OnboardingClickResult{},
 		sdk.OnboardingFeedbackTokenResult{},
-		// the beta's early access (early_access.go): the plan field's entry, the
-		// snapshot, and the request and leave calls
-		sdk.EarlyAccessProgram{},
-		sdk.EarlyAccessLinks{},
-		sdk.EarlyAccessSnapshot{},
-		sdk.EarlyAccessArgs{},
-		sdk.EarlyAccessResult{},
-		sdk.EarlyAccessError{},
 		sdk.PriceEquivalent{},
 		sdk.NetworkCreateResultError{},
 		sdk.NetworkCreateResultVerification{},
@@ -230,6 +223,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarResult{},
 		sdk.SidecarEvent{},
 		sdk.SidecarErasure{},
+		sdk.SidecarErasureHolder{},
 		sdk.SidecarStorageStatus{},
 		sdk.SidecarDevice{},
 		sdk.SidecarRevokePlan{},
@@ -335,7 +329,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailRuleSender{},
 		sdk.SidecarMailRulePreview{},
 		sdk.SidecarMailRulesSnapshot{},
-		sdk.SidecarMailRules{},
+		sdk.SidecarMailSpamSnapshot{},
 		sdk.SidecarMailToolsInbox{},
 		sdk.SidecarMailCalendar{},
 		sdk.SidecarMailToolsSnapshot{},
@@ -344,6 +338,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSearchQuery{},
 		sdk.SidecarSearchHit{},
 		sdk.SidecarSearchProgress{},
+		sdk.SidecarSearchExclusion{},
 		sdk.SidecarSearchStatus{},
 		sdk.SidecarIndexer{},
 		// SidecarEvs's format 2 answers (sidecar §18.5's drop calls, SDK-M10-05): a path's version row with its state and
@@ -353,9 +348,14 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarDropLineage{},
 		sdk.SidecarDrop{},
 		sdk.SidecarDrops{},
+		// and a file's erasure (sidecar §11.12): its preview, its answer, and a repo's erasures
+		sdk.SidecarFileErasePreview{},
+		sdk.SidecarFileErased{},
+		sdk.SidecarErasures{},
 		// Storage() (sidecar §18.5; owner decision 816): a migration with its repos and clashes, and a pairing
 		sdk.SidecarMigration{},
 		sdk.SidecarMigrationRepo{},
+		sdk.SidecarMigrationReviewItem{},
 		sdk.SidecarMigrationClash{},
 		sdk.SidecarPairing{},
 		// what the sidecar screens' controllers share in their snapshots, then each controller's own
@@ -596,7 +596,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarModelProviderMove{},
 		sdk.SidecarModelProviderReview{},
 		sdk.SidecarModelProviderNotice{},
-		// a person's own plans (A6, T61)
+		// a person's own plans (A6)
 		sdk.SidecarPersonalPlansSnapshot{},
 		// a person's own provider keys
 		sdk.SidecarProviderKeysSnapshot{},
@@ -607,9 +607,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProviderKeyUsageRow{},
 		sdk.SidecarProviderKeyStep{},
 		sdk.SidecarPersonalPlanAppRow{},
-		sdk.SidecarPlanLimitRow{},
 		sdk.SidecarLimitText{},
-		sdk.SidecarPlanMachineRow{},
 		sdk.SidecarPersonalPlanRow{},
 		sdk.SidecarPersonalPlanStep{},
 		// the agents' settings (T72)
@@ -635,10 +633,13 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSupportAgents{},
 		sdk.SidecarSupportErasure{},
 		sdk.SidecarSupportUnread{},
+		sdk.SidecarSupportDeviceLogs{},
 		// pending and automatic approvals
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},
 		sdk.SidecarApprovalDetail{},
+		sdk.SidecarApprovalFiles{},
+		sdk.SidecarApprovalFileCard{},
 		sdk.SidecarApprovalAccess{},
 		sdk.SidecarApprovalField{},
 		sdk.SidecarApprovalEvent{},
@@ -727,6 +728,10 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarThreadDiffLine{},
 		sdk.SidecarThreadMail{},
 		sdk.SidecarThreadCalendarNotAdded{},
+		// the events that a call proposed
+		sdk.SidecarCalendarOfferEvent{},
+		sdk.SidecarCalendarOfferFile{},
+		sdk.SidecarCalendarOfferSnapshot{},
 		sdk.SidecarThreadSearch{},
 		sdk.SidecarThreadSearchPassed{},
 		sdk.SidecarThreadSearchResult{},
@@ -856,7 +861,30 @@ func generateTypes() ([]byte, error) {
 		return nil, fmt.Errorf("types that a field names and the list lacks: %s", strings.Join(slices.Sorted(maps.Keys(undeclared)), ", "))
 	}
 
+	if names := undeclaredTypeNames(output.String()); 0 < len(names) {
+		return nil, fmt.Errorf("fields name types this generator does not emit: %s; list the structs, or give a list its case", strings.Join(names, ", "))
+	}
 	return []byte(output.String()), nil
+}
+
+// A field's line as generateTypeScriptInterface writes it, its type in the group.
+var fieldTypePattern = regexp.MustCompile(`(?m)^  \w+\??: (.+);$`)
+
+// A type's name in a field's type: every one is capitalized, TypeScript's own Record among them.
+var typeNamePattern = regexp.MustCompile(`\b[A-Z]\w*`)
+
+// The types the fields of generated name that it does not declare, which no TypeScript build takes. A Go list whose
+// case goTypeToTypeScript lacks is one, since the default names its struct.
+func undeclaredTypeNames(generated string) []string {
+	names := []string{}
+	for _, field := range fieldTypePattern.FindAllStringSubmatch(generated, -1) {
+		for _, name := range typeNamePattern.FindAllString(field[1], -1) {
+			if name != "Record" && !strings.Contains(generated, "export interface "+name+" {") && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
 }
 
 func generateTypeScriptInterface(v interface{}) (string, error) {
@@ -1023,22 +1051,27 @@ func goTypeToTypeScript(t reflect.Type) string {
 			return "SidecarRevokeItem[]"
 		case "sdk.SidecarSendDomainList":
 			return "SidecarSendDomain[]"
+		case "sdk.SidecarErasureList":
+			return "SidecarErasure[]"
+		case "sdk.SidecarErasureHolderList":
+			return "SidecarErasureHolder[]"
 		case "sdk.SidecarSearchHitList":
 			return "SidecarSearchHit[]"
+		case "sdk.SidecarSearchExclusionList":
+			return "SidecarSearchExclusion[]"
 		case "sdk.SidecarDropLineageList":
 			return "SidecarDropLineage[]"
 		case "sdk.SidecarDropList":
 			return "SidecarDrop[]"
 		case "sdk.SidecarMigrationRepoList":
 			return "SidecarMigrationRepo[]"
+		case "sdk.SidecarMigrationReviewItemList":
+			return "SidecarMigrationReviewItem[]"
 		case "sdk.SidecarMigrationClashList":
 			return "SidecarMigrationClash[]"
 		case "sdk.ExperimentAssignmentList":
 			// custom json: an object keyed by surface
 			return "Record<string, ExperimentAssignment>"
-		case "sdk.EarlyAccessProgramList":
-			// custom json: an object keyed by program
-			return "Record<string, EarlyAccessProgram>"
 		case "sdk.PointsLeaderboardMe":
 			// custom json: the row's fields with points_leaderboard_public and
 			// ranked beside them

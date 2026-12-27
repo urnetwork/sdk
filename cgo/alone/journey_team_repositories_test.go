@@ -11,7 +11,9 @@ import "testing"
 
 // A person of a Team makes a repository of their own, an Owner as well as a plain Member, and nobody else sees it.
 func TestJourneyKeepsARepositoryInATeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")
@@ -30,7 +32,9 @@ func TestJourneyKeepsARepositoryInATeam(t *testing.T) {
 // The one who shows a repository answers here. Its name is all that the Team has until then: a no gives nothing, a yes lets the
 // one who asked read it, and nothing is left once it is ended.
 func TestJourneySharesARepository(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -40,7 +44,9 @@ func TestJourneySharesARepository(t *testing.T) {
 
 // The one who asks is here. They take a request back too, and one that waits is still there after a restart.
 func TestJourneyAsksForARepository(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")

@@ -3,17 +3,23 @@
 package alone
 
 // journey_share_test.go -- journey F: a share with another network, from each app on both sides (owner decision 1434,
-// plan/PORTING-SHARE-NET.md; DESIGN.md §17.9). Not here: that the target is reached through the share, and a share that
-// pauses because the key's device is away.
+// plan/PORTING-SHARE-NET.md; DESIGN.md §17.9), wherever each network's storage is (1593). Not here: that the target is
+// reached through the share, and a share that pauses because the key's device is away.
 
 import "testing"
 
-// Two people with networks of their own, each a Team: only a network whose storage is with us shares, and Pro's stays on its
-// own devices (decisions 1365 and 1493).
+// Two people with networks of their own, each a Team, whose storage is with us.
 func twoNetworks(giver *App, taker *App) {
 	for _, app := range []*App{giver, taker} {
 		app.StartTeam()
 	}
+}
+
+// A network on the free plan: this device holds its storage, and our servers never have it.
+func startAtHome(app *App) {
+	app.SignUp()
+	app.SetUpWithCode()
+	app.AddApprovalKey()
 }
 
 // Invite, accept, turn on once the two numbers are compared, use on this device: each is somebody's yes, and a no before it
@@ -21,6 +27,12 @@ func twoNetworks(giver *App, taker *App) {
 func requireShare(t *testing.T, giver *App, taker *App, takerEnds bool) {
 	t.Helper()
 	twoNetworks(giver, taker)
+	requireShareBetween(t, giver, taker, takerEnds)
+}
+
+// requireShare between two networks that are set up.
+func requireShareBetween(t *testing.T, giver *App, taker *App, takerEnds bool) {
+	t.Helper()
 	code, target := giver.InviteNetwork()
 	taker.TurnShareDown(giver, code, target)
 	giver.AwaitShare("given", "invited")
@@ -59,16 +71,26 @@ func requireShare(t *testing.T, giver *App, taker *App, takerEnds bool) {
 }
 
 func TestJourneyGivesAShare(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) { requireShare(t, app, app.Beside(app.colleague()), false) })
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		requireShare(t, app, app.Beside(app.colleague()), false)
+	})
 }
 
 func TestJourneyTakesAShare(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) { requireShare(t, app.Beside(app.colleague()), app, true) })
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		requireShare(t, app.Beside(app.colleague()), app, true)
+	})
 }
 
 // An invite that is withdrawn is worth nothing to who holds its code, and neither is a wrong one.
 func TestJourneyWithdrawsAShare(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		taker := app.Beside(app.colleague())
 		twoNetworks(app, taker)
 		code, _ := app.InviteNetwork()
@@ -78,5 +100,66 @@ func TestJourneyWithdrawsAShare(t *testing.T) {
 		for _, useless := range []string{code, "not-a-code"} {
 			taker.LookInVain(useless)
 		}
+	})
+}
+
+// A person on the free plan shares from storage on their own device with a Team, whose storage is with us.
+func TestJourneyGivesAShareFromHome(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		taker := app.Beside(app.colleague())
+		startAtHome(app)
+		taker.StartTeam()
+		requireShareBetween(t, app, taker, true)
+	})
+}
+
+// A Team shares with a person on the free plan, who takes it with storage on their own device.
+func TestJourneyTakesAShareAtHome(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		giver := app.Beside(app.colleague())
+		giver.StartTeam()
+		startAtHome(app)
+		requireShareBetween(t, giver, app, false)
+	})
+}
+
+// Two people on the free plan share with each other: our servers have the storage of neither.
+func TestJourneySharesFromHomeToHome(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		taker := app.Beside(app.colleague())
+		startAtHome(app)
+		startAtHome(taker)
+		requireShareBetween(t, app, taker, false)
+	})
+}
+
+// A share ends for both while the device that holds the giver's storage is off. The line stays until that device is back, and
+// says which one it is; an invite needs that device, and says so.
+func TestJourneyEndsAShareWithTheStorageAway(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		holder, taker := app.Beside(app.colleague()), app.Beside(app.colleague())
+		startAtHome(holder)
+		app.SignIn(holder)
+		holder.LetIn(app, app.AwaitWaiting())
+		app.AwaitOnline()
+		app.AddApprovalKey()
+		startAtHome(taker)
+
+		code, target := app.InviteNetwork()
+		taker.AcceptShare(app, code, target)
+		app.AwaitShare("given", "accepted")
+		app.ActOnShare("given", "turn_on", true)
+		taker.AwaitShare("taken", "ready")
+
+		holder.Quit()
+		app.RequireShareNeedsTheStorage()
+		app.ActOnShare("given", "end", true)
+		if ended := app.AwaitShare("given", "ended"); ended.Text("reason_id") != "ended_here" || ended.Text("storage_device_name") == "" {
+			t.Errorf("%s doesn't say what the ended share waits for: %s", app.Name, ended)
+		}
+		taker.AwaitShare("taken", "ended")
+		holder.start()
+		holder.AwaitOnline()
+		app.AwaitNoShare("given")
 	})
 }

@@ -78,7 +78,8 @@ const (
 	SidecarThreadLineFailed = "failed"
 	// the call is made again: attempt First of Second
 	SidecarThreadLineRetrying = "retrying"
-	// an agent it started, or that ended: Text is its name
+	// an agent it started, or that ended: Text is its name. Detail is the name of
+	// the device or the cloud computer that a started one runs on, "" for this one
 	SidecarThreadLineSpawned = "spawned"
 	SidecarThreadLineExited  = "exited"
 	// the plan's limit was reached: Text is the plan, First when it ends in
@@ -179,6 +180,10 @@ type SidecarThreadRow struct {
 	Untrusted bool `json:"untrusted"`
 	// a SidecarThreadGone* reason for a row with no text, else ""
 	Gone string `json:"gone"`
+	// the files that a finished answer names, in its order and each once, for
+	// FileEditorViewController's Show; nil for none. Untrusted: the text stays
+	// text, and a person opens one by a row of its own
+	Files *StringList `json:"files"`
 
 	// the one its Kind names; the others are nil
 	Tool     *SidecarThreadToolView     `json:"tool"`
@@ -484,6 +489,8 @@ type SidecarThreadApprovalView struct {
 	// person's devices. Empty where none is known, and then no device is named
 	AnswerDevices     *StringList `json:"answer_devices"`
 	AnswerDevicesMore bool        `json:"answer_devices_more"`
+	// the person answered it on this device, and the answer goes out once it can. Say so, and offer no answer
+	AnswerUnsent bool `json:"answer_unsent"`
 	// "" while it waits, else approved, denied, expired, cancelled or resolved
 	State string `json:"state"`
 	// this device's own check decided it, not the person, and what it noted
@@ -904,6 +911,24 @@ func sidecarThreadLinkOf(address string) string {
 }
 
 // A row's own copy to change, since a row that was handed on never changes.
+// Fills Files. A path that is no ur:// link is in the agent's folder, and with no
+// agent it has no place.
+func (self *SidecarThreadRow) nameFiles(agentId string) {
+	self.Files = nil
+	if self.Kind != SidecarThreadAnswer || self.Writing {
+		return
+	}
+	files := NewStringList()
+	for _, path := range FileMentions(self.text.from(0), fileNamedCount).getAll() {
+		if fileMentionHasPlace(path, agentId) {
+			files.Add(path)
+		}
+	}
+	if 0 < files.Len() {
+		self.Files = files
+	}
+}
+
 func (self *SidecarThreadRow) copied() *SidecarThreadRow {
 	row := *self
 	return &row

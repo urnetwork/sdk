@@ -32,6 +32,10 @@ type testMailReadBackend struct {
 	flagRefs   [][]sidecar.MailMessageRef
 	flagged    []*sidecar.MailInboxFlags
 	unreadRead int
+	found      *sidecar.MailFindResult
+	searches   []*sidecar.MailFindArgs
+	sends      *sidecar.MailSendPage
+	sendAsks   []*sidecarMailSendsRequest
 	hint       *testMailHint
 }
 
@@ -138,6 +142,20 @@ func (self *testMailReadBackend) readLoadedPicture(ctx context.Context, ref side
 
 func (self *testMailReadBackend) readSentFile(ctx context.Context, ref sidecar.MailMessageRef, number int, out io.Writer) error {
 	return sidecar.ErrMailClientInvalid
+}
+
+func (self *testMailReadBackend) find(ctx context.Context, args *sidecar.MailFindArgs) (*sidecar.MailFindResult, error) {
+	self.readLock.Lock()
+	defer self.readLock.Unlock()
+	self.searches = append(self.searches, args)
+	return self.found, self.readErr
+}
+
+func (self *testMailReadBackend) listSends(ctx context.Context, request *sidecarMailSendsRequest) (*sidecar.MailSendPage, error) {
+	self.readLock.Lock()
+	defer self.readLock.Unlock()
+	self.sendAsks = append(self.sendAsks, request)
+	return self.sends, self.readErr
 }
 
 func (self *testMailReadBackend) setFlags(ctx context.Context, refs []sidecar.MailMessageRef, flags *sidecar.MailInboxFlags) (*sidecar.MailInboxFlagsResult, error) {
@@ -332,6 +350,17 @@ func TestMailInboxReadAnswersTheMessage(t *testing.T) {
 	}
 	if len(backend.reads) != 1 || backend.reads[0].String() != testMailInboxMessage(1).Id {
 		t.Errorf("the backend read %v", backend.reads)
+	}
+	if len(answer.Links) != 0 {
+		t.Errorf("a text with no address has %d links", len(answer.Links))
+	}
+	backend.setRead(func() {
+		backend.message.Text = "Ring me \U0001F600 https://b\u00fccher.example/list or https://bank.example@other.example/"
+	})
+	linked := testMailInboxAnswerer(t)(mail.Inbox().Read(testMailInboxMessage(1).Id))
+	if len(linked.Links) != 1 || linked.Links[0].Host != "xn--bcher-kva.example" || linked.Links[0].Url != "https://b\u00fccher.example/list" ||
+		linked.Links[0].Start != 11 || linked.Links[0].End != 38 {
+		t.Errorf("the links of a text with two addresses: %+v", linked.Links)
 	}
 	if refused := testMailInboxAnswerer(t)(mail.Inbox().Read("202611")); refused.Ok || refused.Code != sidecarMailCodeInvalid {
 		t.Errorf("an id out of shape %+v", refused)

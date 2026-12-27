@@ -66,7 +66,7 @@ func (self *serviceHeard) sent(host string) (bodies []string) {
 // The person has an account at the service, with one order in it.
 func (self *World) serviceAccount(t *testing.T, app *App, item string) *serviceAccount {
 	t.Helper()
-	name := "dana-" + app.Name + "-" + strings.ToLower(newTalk()[4:12])
+	name := "dana-" + app.kind + "-" + strings.ToLower(newTalk()[4:12])
 	account := askWorld[serviceAccount](t, self, "/service/account", url.Values{"account": {name}, "item": {item}})
 	account.name = name
 	return &account

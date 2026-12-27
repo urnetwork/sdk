@@ -74,7 +74,7 @@ func (self *sidecarApprovalsCoreSource) follow(ctx context.Context, changed func
 }
 
 // See sidecarApprovalsViewSource. What was decided here is left out while the
-// core still lists it. A device's name is of this member's own devices; when
+// core still lists it, but for an answer that the core says has not gone out. A device's name is of this member's own devices; when
 // they cannot be read there are no names. With nothing to show while the
 // agents' requests couldn't be read, that is the answer, not an empty list.
 func (self *sidecarApprovalsCoreSource) pending(ctx context.Context) ([]*sidecarApprovalCard, error) {
@@ -98,13 +98,13 @@ func (self *sidecarApprovalsCoreSource) read(ctx context.Context) (cards []*side
 	defer cancel()
 	pending := self.takeTold()
 	if pending == nil {
-		if pending, err = approvals.backend.pending(ctx, true); err != nil {
+		if pending, _, err = approvals.readItems(ctx); err != nil {
 			return nil, nil, err
 		}
 		approvals.bindDeliveries(pending.items)
 	}
 	items := slices.DeleteFunc(pending.items, func(item *SidecarApprovalItem) bool {
-		return item.ApprovalId != nil && approvals.isDecided(sidecar.Id(item.ApprovalId.id))
+		return item.ApprovalId != nil && !item.AnswerUnsent && approvals.isDecided(sidecar.Id(item.ApprovalId.id))
 	})
 	devices, _ := approvals.backend.devices(ctx)
 	cards = sidecarApprovalCardsOf(items, sidecarDeviceNamesOf(devices))
@@ -139,7 +139,7 @@ func (self *sidecarApprovalCard) elsewhere(statusId string) {
 	}
 	self.row.ElsewhereId, self.detail.ElsewhereId = statusId, statusId
 	self.row.CanDecide = false
-	self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke = false, false, false
+	self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke, self.detail.SignOutHintId = false, false, false, SidecarSignOutHintNone
 }
 
 // The names of this member's own devices, none where they cannot be read.
@@ -178,6 +178,11 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 		given := *item
 		given.accessUntilMillis = sidecarAccessUntil(card.accessHours, time.Now())
 		item = &given
+	}
+	if decision == SidecarDecisionApprove && item.ApprovalId != nil {
+		if _, err := approvals.filesShownOf(sidecar.Id(item.ApprovalId.id), item); err != nil {
+			return sidecarApprovalAnswer{outcomeId: SidecarApprovalsOutcomeFiles}, nil
+		}
 	}
 	answer := sidecarApprovalAnswerOf(approvals.decideShown(ctx, item, decision, selected))
 	if answer.outcomeId == SidecarApprovalsOutcomeLosesFiles && item.ApprovalId != nil && item.SidecarId != nil {
@@ -251,7 +256,7 @@ func sidecarApprovalCardsOf(items []*SidecarApprovalItem, names map[sidecar.Id]s
 		card.detail.Key = card.row.Key
 		if item.ApprovalId == nil || counts[sidecar.Id(item.ApprovalId.id)] != 1 {
 			card.row.CanDecide = false
-			card.detail.CanApprove, card.detail.CanDeny, card.detail.CanRevoke = false, false, false
+			card.detail.CanApprove, card.detail.CanDeny, card.detail.CanRevoke, card.detail.SignOutHintId = false, false, false, SidecarSignOutHintNone
 		}
 		cards = append(cards, card)
 	}
@@ -315,6 +320,9 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		UnlockCode: item.Code,
 		AsksKey:    item.AsksKey,
 	}
+	if detail.CanRevoke {
+		detail.SignOutHintId = item.SignOutHintId
+	}
 	if (item.Kind == SidecarApprovalKindAdmission || item.Kind == SidecarApprovalKindAdmissionAlarm) && detail.SafetyNumber == "" {
 		// a device is let in only by a number the person compared
 		detail.CanApprove = false
@@ -334,6 +342,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
 	}
+	detail.addSignsOut(item.signsOut, names)
 
 	card := &sidecarApprovalCard{proof: item}
 	if len(item.ProposalId) != 0 {
@@ -350,6 +359,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	}
 	detail.addPage(item.Page, names, item.Refused != "")
 	detail.showAgent(item.Agent.copied())
+	detail.showFiles(item.Files.copied())
 	detail.addUnlockRefusal(item)
 	if item.Cleanup != nil {
 		detail.AsksPresence = item.Cleanup.Presence
@@ -363,11 +373,12 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		}
 	} else if item.Kind == SidecarApprovalKindAdmissionsNearCap {
 		// the list a revocation signs could not be shown
-		detail.CanRevoke = false
+		detail.CanRevoke, detail.SignOutHintId = false, SidecarSignOutHintNone
 	}
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title
 	}
+	detail.showUnsent(item.AnswerUnsent)
 	card.detail = detail
 	card.row = detail.row()
 	return card

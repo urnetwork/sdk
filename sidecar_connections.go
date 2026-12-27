@@ -1,7 +1,8 @@
 //go:build !ios_extension && !js
 
-// The member's connected services for the apps (DESIGN-COMPUTE §15.3, §25). The core, in this process or in `ur
-// daemon`, verifies the device's admission and consent before it reads the member's connection metadata.
+// The member's connected services for the apps (DESIGN-COMPUTE §15.3, §25). The core verifies the device's admission and
+// consent before it reads the member's connection metadata: in this process, or in the `ur daemon` the app is on, which
+// answers the same shapes (sidecar_connections_remote.go).
 
 package sdk
 
@@ -50,7 +51,8 @@ func (self *SidecarConnections) Services() (string, error) {
 		}
 		if remote != nil {
 			return readSidecarConnectionMetadata(self, func(ctx context.Context) ([]json.RawMessage, error) {
-				return sidecarConnectionsRemoteServices(ctx, remote)
+				return sidecarConnectionsRemoteRead[json.RawMessage](ctx, remote, sidecar.DaemonMethodConnectionsServices,
+					&sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)})
 			})
 		}
 		return readSidecarConnectionMetadata(self, local.ConnectionServices)
@@ -80,36 +82,36 @@ var sidecarConnectionsReadErrors = []error{
 	sidecar.ErrComputeComponentUnavailable,
 }
 
-// One read over the daemon, its rows and its refusal the ones the core gives in process.
+// One read over the daemon, its rows and its refusal the ones the core gives in process: a method answers a refusal as an
+// error or as a code.
 func sidecarConnectionsRemoteRead[T any](ctx context.Context, remote sidecarBackend, method string, params any) ([]T, error) {
-	var rows []T
-	if err := sidecarRemoteCall(ctx, remote, method, params, false, &rows); err != nil {
+	var answer json.RawMessage
+	if err := sidecarRemoteCall(ctx, remote, method, params, false, &answer); err != nil {
 		return nil, sidecarRemoteKnown(err, sidecarConnectionsReadErrors...)
+	}
+	rows := []T{}
+	refusal, err := readSidecarConnectionsReply(answer, &rows)
+	if err != nil {
+		return nil, err
+	}
+	if refusal != nil {
+		return nil, sidecarConnectionsReadRefused(refusal)
 	}
 	return rows, nil
 }
 
-// connections.services, which answers a refusal as a code where the other reads answer an error.
-func sidecarConnectionsRemoteServices(ctx context.Context, remote sidecarBackend) ([]json.RawMessage, error) {
-	var answer json.RawMessage
-	params := &sidecar.DaemonConnectionsParams{Network: sidecarSupportNetwork(remote)}
-	if err := sidecarRemoteCall(ctx, remote, sidecar.DaemonMethodConnectionsServices, params, false, &answer); err != nil {
-		return nil, err
-	}
-	reply := &sidecar.DaemonConnectionRefusalReply{}
-	if json.Unmarshal(answer, reply) == nil && reply.Refusal != nil {
-		for _, known := range sidecarConnectionsReadErrors {
-			if sidecar.ConnectionRefusalCode(known) == reply.Refusal.Code {
-				return nil, known
-			}
+// The error of a read's refusal: the core's own of its code, and ErrConnectionRefused under a code that names none.
+func sidecarConnectionsReadRefused(refusal *sidecar.DaemonConnectionRefusalReply) error {
+	for _, known := range sidecarConnectionsReadErrors {
+		if sidecar.ConnectionRefusalCode(known) == refusal.Refusal.Code {
+			return known
 		}
-		return nil, sidecar.ErrConnectionRefused
 	}
-	rows := []json.RawMessage{}
-	if err := json.Unmarshal(answer, &rows); err != nil {
-		return nil, err
+	err := sidecarConnectionsRefused(refusal)
+	if refused, ok := err.(*sidecarConnectionsRefusalError); ok && refused.cause == nil {
+		refused.cause = sidecar.ErrConnectionRefused
 	}
-	return rows, nil
+	return err
 }
 
 // Reads the member's connection statuses under the owner's lifetime guard.
@@ -119,5 +121,16 @@ func (self *SidecarConnections) listWithRead(read func(context.Context) ([]sidec
 
 // readSidecarMetadata over the connections' own lifetime.
 func readSidecarConnectionMetadata[T any](connections *SidecarConnections, read func(context.Context) ([]T, error)) (string, error) {
-	return readSidecarMetadata(connections.owner, connections.args.ctx, read)
+	return readSidecarMetadata(connections.owner, connections.args.ctx, func(ctx context.Context) ([]T, error) {
+		return settledSidecarConnectionRead(ctx, connections.args.local, read)
+	})
+}
+
+// A read of the app's own core, again while the network's state moves under it. An app paired with a daemon has no core:
+// its read is one call, which the daemon answers.
+func settledSidecarConnectionRead[T any](ctx context.Context, local *sidecar.Sidecar, read func(context.Context) (T, error)) (T, error) {
+	if local == nil {
+		return read(ctx)
+	}
+	return sidecar.SettledConnectionRead(ctx, local, read)
 }

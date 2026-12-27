@@ -32,8 +32,13 @@ type SidecarComputePlansSnapshot struct {
 	// The compute plan being paid for: the market that renews it (stripe,
 	// app_store, google_play, or SidecarComputeMarketElsewhere) and when its month
 	// ends. "" and 0 for none.
-	PaidMarket    string `json:"paid_market"`
-	PaidEndMillis int64  `json:"paid_end_millis"`
+	PaidMarket string `json:"paid_market"`
+	// Where that market is a store: the device that the plan is changed on, by the
+	// name this device knows it by. "" where it can't name one.
+	PaidDeviceName string `json:"paid_device_name"`
+	PaidEndMillis  int64  `json:"paid_end_millis"`
+	// Its renewal is off: it ends then, and doesn't renew.
+	PaidEnding bool `json:"paid_ending"`
 
 	// UR Pro's renewals that go on beside the compute plan, which includes Pro.
 	// None before a compute plan is paid for. ManageRenewal opens where one is
@@ -81,10 +86,6 @@ type SidecarComputePlansSnapshot struct {
 	// A payment page that was left for another choice can still be paid. Said
 	// above the choices: it is to be closed, since paying there still counts.
 	PageLeft bool `json:"page_left"`
-	// SavedState holds a payment that was made, may have been, or can still be. An
-	// app with a store for each of its windows keeps the text for all of them, over
-	// a restart, for as long as this is so.
-	KeepsPayment bool `json:"keeps_payment"`
 
 	// Credits to buy, in dollars, and what is on sale with the method.
 	Credits        int64 `json:"credits"`
@@ -122,8 +123,10 @@ type SidecarComputePlansSnapshot struct {
 
 	// Pay as you go, which T7 opens over the balance with OpenPaygo. Never nil.
 	Paygo *SidecarComputePaygo `json:"paygo"`
+	// Another monthly plan, which T7 opens with OpenChange. Never nil.
+	Change *SidecarComputeChange `json:"change"`
 
-	// The first suggestion to show (SidecarComputeSuggestion*). The app keeps it.
+	// The first suggestion to show (SidecarComputeSuggestion*).
 	Suggestion string `json:"suggestion"`
 
 	// What the app is asked to do, the first first.
@@ -369,7 +372,6 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		},
 		PaymentOnly:    self.paymentOnly(),
 		PageLeft:       self.pageLeft && self.sells() && !self.paymentOnly(),
-		KeepsPayment:   self.keepsPayment(),
 		Credits:        self.credits,
 		CreditsLowered: self.creditsLowered,
 		CreditsMethod:  self.method,
@@ -382,6 +384,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		Shapes:         NewStringList(),
 		Sellers:        NewSidecarComputeSellerRowList(),
 		Paygo:          self.paygoShown(),
+		Change:         self.changeShown(),
 		Suggestion:     self.suggestion,
 		Invoice:        self.invoice.shown(self.expired),
 		Handoffs:       NewSidecarComputeHandoffList(),
@@ -445,7 +448,9 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	}
 	if paid := catalog.paid(); paid != nil {
 		snapshot.PaidMarket = self.build.marketShown(paid.market)
+		snapshot.PaidDeviceName = paid.storeDevice
 		snapshot.PaidEndMillis = paid.endMillis
+		snapshot.PaidEnding = paid.state == sidecarComputePeriodEnding
 	}
 	for _, renewal := range catalog.proRenewals(self.proRenewals) {
 		snapshot.ProRenewals.Add(&SidecarComputeProRenewal{Market: self.build.marketShown(renewal.market), RenewMillis: renewal.renewMillis})

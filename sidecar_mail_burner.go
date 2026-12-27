@@ -459,10 +459,11 @@ type sidecarControlMailCodesReply struct {
 }
 
 // See sidecarMailBackend: burner.create, unconfirmed: the daemon's gate holds it for I-8, answered with the approval it
-// waits on; a burner whose vault entry was not written comes with no_vault_entry.
+// waits on; a burner whose vault entry was not written comes with no_vault_entry. On a session of its own, as a send is and
+// as each of burner's writes below, since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) createBurner(ctx context.Context, site string) (*sidecarMailBurnerCreated, error) {
 	reply := &sidecarControlBurnerReply{}
-	if err := self.remote.call(ctx, sidecarControlMethodBurnerCreate, &sidecarControlBurnerParams{Network: self.network(), Site: site}, false, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerCreate, &sidecarControlBurnerParams{Network: self.network(), Site: site}, false, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "make burners through its daemon")
 	}
 	if reply.ApprovalId != nil {
@@ -480,7 +481,7 @@ func (self *sidecarMailRemoteBackend) createBurner(ctx context.Context, site str
 // app's UI.
 func (self *sidecarMailRemoteBackend) burn(ctx context.Context, address string) error {
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address}
-	if err := self.remote.call(ctx, sidecarControlMethodBurnerBurn, params, true, &sidecarControlBurnerReply{}); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerBurn, params, true, &sidecarControlBurnerReply{}); err != nil {
 		return sidecarMailRemoteErr(err, "burn burners through its daemon")
 	}
 	return nil
@@ -489,7 +490,7 @@ func (self *sidecarMailRemoteBackend) burn(ctx context.Context, address string) 
 // See sidecarMailBackend: burner.pause, local, and a Confirm method: a paused address refuses the person's mail.
 func (self *sidecarMailRemoteBackend) pauseBurner(ctx context.Context, address string, paused bool) error {
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, Paused: paused}
-	if err := self.remote.call(ctx, sidecarControlMethodBurnerPause, params, true, &sidecarControlBurnerReply{}); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerPause, params, true, &sidecarControlBurnerReply{}); err != nil {
 		return sidecarMailRemoteErr(err, "pause burners through its daemon")
 	}
 	return nil
@@ -519,7 +520,7 @@ func (self *sidecarMailRemoteBackend) burners(ctx context.Context) ([]*sidecarMa
 func (self *sidecarMailRemoteBackend) rotateBurner(ctx context.Context, address string, stopNow bool) (*sidecarMailBurnerRotated, error) {
 	reply := &sidecarControlBurnerReply{}
 	params := &sidecarControlBurnerParams{Network: self.network(), Burner: address, StopNow: stopNow}
-	if err := self.remote.call(ctx, sidecarControlMethodBurnerRotate, params, true, reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodBurnerRotate, params, true, reply); err != nil {
 		return nil, sidecarMailRemoteErr(err, "rotate burners through its daemon")
 	}
 	if reply.ApprovalId != nil {

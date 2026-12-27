@@ -334,6 +334,9 @@ func (self *FileEditorViewController) ready() bool {
 	return self.started && !self.closed && self.ctx.Err() == nil && self.source != nil && !self.editor.Busy
 }
 
+// The core answered for another file than the card's.
+var errFileViewMismatch = errors.New("the file changed since its card")
+
 // A failed observation preserves the previous authorized state. It says what
 // failed, a FileEditorAct* value.
 func fileViewFailed(act string, err error) func(*fileViewEditor) {
@@ -670,6 +673,55 @@ func (self *FileEditorViewController) export(send func(source fileViewAccess, id
 	id := editor.Revision.SessionId
 	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
 		err := send(source, id)
+		return func(editor *fileViewEditor) {
+			if err != nil {
+				editor.fail(FileEditorActExport, err)
+			}
+		}
+	}})
+}
+
+// Shares or exports a file the editor can't take from its card on screen, whose bytes go whole (DESIGN-COMPUTE §39.14).
+// The session opened for it shows no editor and ends with the picker. A card that offers no such act does nothing.
+func (self *FileEditorViewController) HandOver(path string, share bool) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	editor := &self.editor
+	if !self.ready() || editor.Selection == nil || editor.Selection.NamesOnly || editor.Revision != nil || path == "" {
+		return
+	}
+	type fileCard struct {
+		Path     string `json:"path"`
+		HandOver bool   `json:"hand_over"`
+	}
+	var result struct {
+		Cards []fileCard `json:"cards"`
+	}
+	if json.Unmarshal(editor.Cards, &result) != nil || !slices.Contains(result.Cards, fileCard{Path: path, HandOver: true}) {
+		return
+	}
+	target := *editor.Selection
+	target.Path, target.Query, target.DraftId, target.HandOver = path, "", "", true
+	data, _ := json.Marshal(target)
+	action := "export"
+	if share {
+		action = "share"
+	}
+	self.queueWork(fileViewWork{run: func(source fileViewAccess) func(*fileViewEditor) {
+		raw, err := source.Open(string(data))
+		file := fileViewReply(raw, "")
+		if err != nil || file == nil {
+			return fileViewFailed(FileEditorActExport, err)
+		}
+		if file.Path == path && file.Version != "" {
+			_, err = source.Export(file.SessionId, action)
+		} else {
+			err = errFileViewMismatch
+		}
+		// leaving tries once more to record a copy that left, so what it answers counts too
+		if leaveErr := source.Leave(file.SessionId); err == nil {
+			err = leaveErr
+		}
 		return func(editor *fileViewEditor) {
 			if err != nil {
 				editor.fail(FileEditorActExport, err)

@@ -101,8 +101,6 @@ const SidecarTeamAgentRulesClosed = "closed"
 
 // Why a session can't be shown to the team (SidecarTeamAgentPage.ShowReasonId).
 const (
-	// it is in another maker's harness, whose cost no limit can hold
-	SidecarAgentShowHarness = "harness"
 	// the team's rules don't allow asking for sessions
 	SidecarAgentShowClosed = "closed"
 )
@@ -150,6 +148,9 @@ type SidecarTeamAgent struct {
 	GroupKey    string `json:"group_key"`
 	HarnessName string `json:"harness_name"`
 	DeviceName  string `json:"device_name"`
+	// it is in another maker's harness: what somebody else asks for is worked on in
+	// a copy of it, by our own
+	IsCopied bool `json:"is_copied"`
 	// whose it is: the address, "" where the network has none
 	MemberId   string `json:"member_id"`
 	PersonName string `json:"person_name"`
@@ -293,6 +294,17 @@ type SidecarTeamAgentPage struct {
 	CanShow      bool   `json:"can_show"`
 	ShowReasonId string `json:"show_reason_id"`
 	IsChanging   bool   `json:"is_changing"`
+	// the session is in another maker's harness: what a teammate asks for is worked
+	// on in a copy of it, by our own
+	IsCopied bool `json:"is_copied"`
+	// for such a one, on its own device alone: the folder whose tracked files a copy
+	// gets, "" where none is known and no file is copied. Its person reads which it is
+	// before they show the session
+	Folder string `json:"folder"`
+	// while such a one is shown: how many files the copy got, and how many were left
+	// out: too large, too many or with a secret that this device knows
+	CopiedFileCount  int64 `json:"copied_file_count"`
+	LeftOutFileCount int64 `json:"left_out_file_count"`
 	// for CanManage alone
 	Access  *SidecarTeamAgentAccessList        `json:"access"`
 	Answers *SidecarTeamAgentWaitingAnswerList `json:"answers"`
@@ -416,6 +428,7 @@ type sidecarTeamAgentFact struct {
 	name        string
 	deviceId    string
 	harnessName string
+	copied      bool
 	deviceName  string
 	memberId    string
 	personName  string
@@ -451,11 +464,15 @@ type sidecarTeamAgentPageFact struct {
 	deviceName  string
 	offered     bool
 	shown       bool
+	// what is worked on for others is a copy of it, whose files it gets, and what that got
+	copied       bool
+	folder       string
+	copiedCount  int64
+	leftOutCount int64
 	// its harness doesn't have it open now: who has access and what waits stand all the same
-	notOpen      bool
-	showReasonId string
-	access       []*SidecarTeamAgentAccess
-	answers      []*SidecarTeamAgentWaitingAnswer
+	notOpen bool
+	access  []*SidecarTeamAgentAccess
+	answers []*SidecarTeamAgentWaitingAnswer
 }
 
 type sidecarTeamAgentsReading struct {
@@ -788,7 +805,7 @@ func (self *sidecarTeamAgentFact) stateId(now time.Time) string {
 func (self *sidecarTeamAgentFact) row(state *sidecarTeamAgentsState, now time.Time) *SidecarTeamAgent {
 	row := &SidecarTeamAgent{
 		Key: self.key, AgentId: self.agentId, Name: self.name, GroupKey: self.deviceId + "/" + self.harnessName, HarnessName: self.harnessName,
-		DeviceName: self.deviceName, MemberId: self.memberId, PersonName: self.personName,
+		DeviceName: self.deviceName, IsCopied: self.copied, MemberId: self.memberId, PersonName: self.personName,
 		StateId: self.stateId(now), CanAsk: len(self.offers(state.closed, now)) != 0, Closed: !self.own && !self.open,
 		// what stands can be used also while a request for more waits
 		CanOpen: !self.own && self.given.stands(now),
@@ -1255,7 +1272,7 @@ func (self *SidecarTeamAgentsViewController) SetShown(shown bool) {
 
 // It can be shown, or is. closed is whether the team's rules allow nobody to ask for one.
 func (self *sidecarTeamAgentPageFact) canShow(closed bool) bool {
-	return self.here && self.offered && (self.shown || !self.notOpen && self.showReasonId == "" && !closed)
+	return self.here && self.offered && (self.shown || !self.notOpen && !closed)
 }
 
 // Asks before the access of accessKey, to the own session that is open, ends.
@@ -1490,15 +1507,14 @@ func (self *sidecarTeamAgentsState) pageSnapshot(now time.Time) *SidecarTeamAgen
 	default:
 		page.AgentId, page.IsChanging = self.page.agentId, self.changing[self.page.agentId]
 		page.HarnessName, page.CanManage, page.AnsweredOnName, page.Shown = self.page.harnessName, self.page.here, self.page.deviceName, self.page.shown
-		if page.CanShow = self.page.canShow(self.closed); self.page.here && self.page.offered && !page.CanShow {
-			switch {
-			case self.page.showReasonId != "":
-				page.ShowReasonId = self.page.showReasonId
-			case self.closed:
-				page.ShowReasonId = SidecarAgentShowClosed
-			}
+		if page.CanShow = self.page.canShow(self.closed); self.page.here && self.page.offered && !page.CanShow && self.closed {
+			page.ShowReasonId = SidecarAgentShowClosed
+		}
+		if page.IsCopied = self.page.copied; page.IsCopied && page.Shown {
+			page.CopiedFileCount, page.LeftOutFileCount = self.page.copiedCount, self.page.leftOutCount
 		}
 		if self.page.here {
+			page.Folder = self.page.folder
 			for _, access := range self.page.access {
 				page.Access.Add(access.copied(self.ending))
 			}

@@ -24,10 +24,14 @@ type testTeamSignInSource struct {
 	// each change of the sign-in sent
 	changes   []string
 	changeErr error
+	// what a provider's removal does, and how often that was asked
+	effect    *sidecarTeamProviderEffect
+	planErr   error
+	planCount int
 }
 
 func newTestTeamSignInSource() *testTeamSignInSource {
-	self := &testTeamSignInSource{testTeamSource: newTestTeamSource(), token: []byte("sync token")}
+	self := &testTeamSignInSource{testTeamSource: newTestTeamSource(), token: []byte("sync token"), effect: &sidecarTeamProviderEffect{}}
 	self.now.signInFacts = sidecarTeamSignInFacts{
 		known: true, requiredKnown: true, required: true, syncKnown: true, syncOn: true,
 		providers: []SidecarTeamProviderRow{{Id: "one", Issuer: "https://login.example", ClientId: "client", AuthId: SidecarTeamAuthClientSecret}},
@@ -66,8 +70,22 @@ func (self *testTeamSignInSource) renewSecret(ctx context.Context, providerId st
 	return self.changed("renew " + providerId + " " + secret.text())
 }
 
-func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) error {
-	return self.changed("remove " + providerId)
+func (self *testTeamSignInSource) planRemoveProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	if err := self.held(ctx); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.planCount += 1
+	if self.planErr != nil {
+		return nil, self.planErr
+	}
+	return self.effect, nil
+}
+
+func (self *testTeamSignInSource) removeProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	err := self.changed("remove " + providerId)
+	return self.effect, err
 }
 
 func (self *testTeamSignInSource) setRequired(ctx context.Context, required bool) error {
@@ -76,6 +94,14 @@ func (self *testTeamSignInSource) setRequired(ctx context.Context, required bool
 
 func (self *testTeamSignInSource) readmit(ctx context.Context, memberIds []string) (int, error) {
 	return len(memberIds), self.changed("readmit " + strings.Join(memberIds, " "))
+}
+
+func (self *testTeamSignInSource) makeKey(ctx context.Context, next bool) error {
+	return self.changed("make key, next " + strconv.FormatBool(next))
+}
+
+func (self *testTeamSignInSource) useKey(ctx context.Context, keyId string) error {
+	return self.changed("use key " + keyId)
 }
 
 func (self *testTeamSignInSource) turnSyncOff(ctx context.Context) error {
@@ -135,8 +161,8 @@ func TestSidecarTeamSignInForEachRole(t *testing.T) {
 			view.OpenConnect()
 			view.OpenNewToken()
 			snapshot := view.settled()
-			if snapshot.Read.State != want.state || snapshot.ChangeReasonId != want.reason || snapshot.GroupsReasonId != SidecarViewNotBuilt {
-				t.Fatalf("%s: %+v, %q", role, snapshot.Read, snapshot.ChangeReasonId)
+			if snapshot.Read.State != want.state || snapshot.ChangeReasonId != want.reason || (snapshot.GroupsReasonId == "") != (want.state == SidecarReadContent) {
+				t.Fatalf("%s: %+v, %q, %q", role, snapshot.Read, snapshot.ChangeReasonId, snapshot.GroupsReasonId)
 			}
 			if (snapshot.Providers.Len() == 1) != (want.state == SidecarReadContent) || (snapshot.Form != nil) != (want.reason == "") || (snapshot.Sync != nil) != (want.reason == "") {
 				t.Fatalf("%s sees %+v", role, snapshot)
@@ -228,6 +254,9 @@ func TestSidecarTeamSignInConnects(t *testing.T) {
 			t.Fatalf("refused: %+v after %v", form, source.connected)
 		}
 		source.set(func(*testTeamSource) { source.connectErr = nil })
+		source.move(func(facts *sidecarTeamFacts) {
+			facts.signInFacts.keys = []SidecarTeamSignInKey{{Id: "key", StateId: SidecarTeamKeyUsed}}
+		}, false)
 		view.SetAuth(id, "future")
 		view.SetAuth(id, SidecarTeamAuthPrivateKeyJwt)
 		if form := view.settled().Form; form.NeedsSecret || !form.CanSend {

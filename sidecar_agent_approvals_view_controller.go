@@ -99,6 +99,9 @@ type SidecarAgentApprovalsSnapshot struct {
 	WaitingCount int64 `json:"waiting_count"`
 	// how many of them this device may decide
 	DecidableCount int64 `json:"decidable_count"`
+	// the last read lacked requests, as while a device catches up with what hundreds of runs write: the page says that it
+	// still reads, over what is shown, and never that nothing waits. The next read goes on where that one stopped
+	RequestsUnread bool `json:"requests_unread"`
 }
 
 type SidecarAgentApprovalsListener interface {
@@ -126,6 +129,11 @@ func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool
 	detail := other.detail
 	// that nobody waits any more is said beside the same request
 	detail.Retired = self.detail.Retired
+	if detail.AnswerUnsent != self.detail.AnswerUnsent {
+		// and so is that the person answered it on this device
+		detail.AnswerUnsent, detail.CanApprove, detail.CanDeny, detail.CanRevoke =
+			self.detail.AnswerUnsent, self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke
+	}
 	return self.agentId == other.agentId && self.runId == other.runId && self.reviewRunId == other.reviewRunId &&
 		self.review.encoding() == other.review.encoding() && self.tainted == other.tainted && self.answerDevices.equal(other.answerDevices) &&
 		reflect.DeepEqual(&self.detail, &detail)
@@ -139,6 +147,11 @@ type sidecarAgentApprovalsSource interface {
 	pending(ctx context.Context) ([]*sidecarAgentApprovalCard, error)
 	// decides the request card shows, and no other. An error is an answer that did not come
 	decide(ctx context.Context, card *sidecarAgentApprovalCard, decision string) (sidecarApprovalAnswer, error)
+}
+
+// A source that knows whether its last read lacked requests (SidecarAgentApprovalsSnapshot.RequestsUnread).
+type sidecarAgentApprovalsUnreadSource interface {
+	requestsUnread() bool
 }
 
 // A request and where its decision stands. Immutable: a change is another value.
@@ -161,6 +174,8 @@ type sidecarAgentApprovalsState struct {
 	agentId string
 	// every agent's, the newest first
 	entries []*sidecarAgentApprovalEntry
+	// see SidecarAgentApprovalsSnapshot
+	requestsUnread bool
 }
 
 // The requests' controller. Safe for concurrent use.
@@ -214,9 +229,11 @@ func newSidecarAgentApprovalsViewController(
 			return len(state.entries) == 0
 		},
 		done: func(err error) {
+			unread, ok := source.(sidecarAgentApprovalsUnreadSource)
 			self.change(func(state *sidecarAgentApprovalsState) {
+				state.requestsUnread = ok && unread.requestsUnread()
 				if state.read.hidden != "" {
-					state.entries = nil
+					state.entries, state.requestsUnread = nil, false
 				}
 			})
 		},
@@ -235,6 +252,8 @@ func (self *SidecarAgentApprovalsViewController) GetSnapshot() *SidecarAgentAppr
 		Read:      state.read.snapshot(),
 		AgentId:   state.agentId,
 		Approvals: NewSidecarAgentApprovalList(),
+
+		RequestsUnread: state.requestsUnread,
 	}
 	for _, entry := range state.entries {
 		if state.agentId != "" && state.agentId != entry.card.agentId {
@@ -281,6 +300,7 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 		detail.Events.Add(&shown)
 	}
 	detail.OnCount = int64(detail.Events.Len())
+	detail.Files = self.card.detail.Files.copied()
 	detail.Instead = nil
 	if !detail.CanApprove {
 		detail.Instead = self.card.detail.Instead.copied()
@@ -288,7 +308,13 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	isFree := self.decidingId == "" && self.card.reviewRunId == ""
 	detail.CanApprove = detail.CanApprove && isFree
 	detail.CanDeny = detail.CanDeny && isFree
-	detail.CanRevoke = false
+	detail.CanRevoke, detail.SignOutHintId = false, SidecarSignOutHintNone
+	if detail.AnswerUnsent {
+		// what came of an earlier try is over
+		unsent := *self
+		unsent.outcomeId, unsent.outcomeSupport, unsent.reasonId, unsent.presenceId, unsent.unlockId = SidecarApprovalsOutcomeUnsent, "", "", "", ""
+		self = &unsent
+	}
 	return &SidecarAgentApproval{
 		Key:                self.card.key(),
 		Version:            self.version,
@@ -454,7 +480,9 @@ func (self *SidecarAgentApprovalsViewController) merged(held []*sidecarAgentAppr
 		if self.decided[key] {
 			// the core still has it: it was decided since
 			isDecided[key] = true
-			continue
+			if !card.detail.AnswerUnsent {
+				continue
+			}
 		}
 		entry := heldOf[key]
 		switch {
@@ -469,7 +497,7 @@ func (self *SidecarAgentApprovalsViewController) merged(held []*sidecarAgentAppr
 			entry = &next
 		default:
 			next := *entry
-			if next.card.detail.Retired != card.detail.Retired {
+			if next.card.detail.Retired != card.detail.Retired || next.card.detail.AnswerUnsent != card.detail.AnswerUnsent {
 				next.version = self.nextVersion()
 			}
 			next.card = card

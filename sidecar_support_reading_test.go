@@ -917,20 +917,19 @@ func TestSidecarSupportConversationKeepsLegacyRequestForms(t *testing.T) {
 
 // The page's and the mark's methods and params are the ones ur's daemon names.
 func TestSupportReadingWireMatchesUr(t *testing.T) {
-	cliDirectory := filepath.Join("..", "sidecar", "cli")
-	cli := testSidecarDeclarations(t, filepath.Join(cliDirectory, "cmd_support_conversation.go"))
+	daemon := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "support_daemon.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodSupportReading:  "urMethodSupportReading",
-		sidecarControlMethodSupportPage:     "urMethodSupportPage",
-		sidecarControlMethodSupportMarkRead: "urMethodSupportMarkRead",
+		sidecarControlMethodSupportReading:  "DaemonMethodSupportReadingScope",
+		sidecarControlMethodSupportPage:     "DaemonMethodSupportPage",
+		sidecarControlMethodSupportMarkRead: "DaemonMethodSupportMarkRead",
 	} {
-		if !strings.Contains(cli[name], strconv.Quote(own)) {
-			t.Errorf("%s is not %q: %s", name, own, cli[name])
+		if !strings.Contains(daemon[name], strconv.Quote(own)) {
+			t.Errorf("%s is not %q: %s", name, own, daemon[name])
 		}
 	}
 	for _, field := range []string{`json:"after,omitempty"`, `json:"limit,omitempty"`, `json:"seq,omitempty"`, `json:"sidecar_id,omitempty"`, `json:"generation,omitempty"`, `json:"member_id,omitzero"`, `json:"reading_scope,omitempty"`} {
-		if !strings.Contains(cli["urSupportParams"], field) {
-			t.Errorf("urSupportParams lacks %s", field)
+		if !strings.Contains(daemon["DaemonSupportParams"], field) {
+			t.Errorf("DaemonSupportParams lacks %s", field)
 		}
 	}
 }

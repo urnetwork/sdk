@@ -37,6 +37,9 @@ type Api struct {
 
 	clientStrategy *connect.ClientStrategy
 
+	// the app's Sidecar, for a Team's removals (api_client_removal.go); guarded by mutex
+	clientRemovalSigner apiClientRemovalSigner
+
 	// what the last refused sign-in gave (api_team_sign_in.go); guarded by mutex
 	teamRepair *TeamRepair
 
@@ -47,6 +50,8 @@ type Api struct {
 
 	// the versions of the reliability windows it answers (GetNetworkReliability)
 	reliabilityWindowVersions snapshotVersions
+
+	peersOffRead atomic.Pointer[networkPeersOffRead]
 
 	// Serializes credential mutations and non-streaming transport publications
 	// without holding mutex across I/O. Never held during callback delivery or joins.
@@ -126,6 +131,8 @@ type Api struct {
 	jwtRefreshListeners             *connect.CallbackList[JwtRefreshListener]
 	authLogoutListeners             *connect.CallbackList[AuthLogoutListener]
 	authLogoutEventListeners        *connect.CallbackList[AuthLogoutEventListener]
+	networkEndListeners             *connect.CallbackList[apiNetworkEndListener]
+	teamPlanListeners               *connect.CallbackList[apiTeamPlanListener]
 	clientRefreshIntegrityListeners *connect.CallbackList[ClientRefreshIntegrityListener]
 	tokenManager                    *apiTokenManager
 	networkRenewer                  *apiNetworkCredentialRenewer
@@ -145,6 +152,9 @@ type Api struct {
 	// the LocalState that keeps the other-plan notice the user closed
 	// (local_state_other_plan.go); guarded by mutex
 	closedOtherPlanNoticeStore *LocalState
+	// where the purchases that are under way are kept (local_state_kept_purchases.go),
+	// nil for nowhere; guarded by mutex
+	keptPurchases keptPurchaseStore
 	// the operations whose POSTs carry an idempotency key: one per call of a
 	// keyed route, which the app makes for each action it starts; inside the
 	// call, a request whose outcome is unknown is retried with the call's key
@@ -247,6 +257,8 @@ func newApi(
 		jwtRefreshListeners:             connect.NewCallbackList[JwtRefreshListener](),
 		authLogoutListeners:             connect.NewCallbackList[AuthLogoutListener](),
 		authLogoutEventListeners:        connect.NewCallbackList[AuthLogoutEventListener](),
+		networkEndListeners:             connect.NewCallbackList[apiNetworkEndListener](),
+		teamPlanListeners:               connect.NewCallbackList[apiTeamPlanListener](),
 		networkSessionsListeners:        connect.NewCallbackList[NetworkSessionsChangeListener](),
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
@@ -678,7 +690,9 @@ type ApiError struct {
 	// else empty
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
-	// Account deletion's last_team_owner names the Team to hand over.
+	// Account deletion's last_team_owner names the Team to hand over, and
+	// last_team_idp_owner the Team whose IdP no other Owner has signed in
+	// through, which another Owner alone does not help: show its message alone.
 	TeamNetworkId   string `json:"team_network_id,omitempty"`
 	TeamNetworkName string `json:"team_network_name,omitempty"`
 }
@@ -1669,22 +1683,26 @@ func (self *Api) GetNetworkClient(clientId *Id, callback GetNetworkClientsCallba
 			callback.Result(nil, errors.New("missing client id"))
 			return
 		}
-		query := url.Values{}
-		query.Set("client_id", clientId.String())
-		result, err := connect.HttpGetWithRawFunction(
-			self.ctx,
-			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
-			self.GetByJwt(),
-			&NetworkClientsResult{},
-			connect.NewNoopApiCallback[*NetworkClientsResult](),
-		)
-		if err != nil {
-			callback.Result(nil, err)
-			return
-		}
-		callback.Result(networkClientsResultFor(result, clientId), nil)
+		callback.Result(self.readNetworkClient(self.ctx, clientId, self.GetByJwt()))
 	})
+}
+
+// GetNetworkClient's read, with byJwt.
+func (self *Api) readNetworkClient(ctx context.Context, clientId *Id, byJwt string) (*NetworkClientsResult, error) {
+	query := url.Values{}
+	query.Set("client_id", clientId.String())
+	result, err := connect.HttpGetWithRawFunction(
+		ctx,
+		self.getHttpGetRaw(),
+		fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
+		byJwt,
+		&NetworkClientsResult{},
+		connect.NewNoopApiCallback[*NetworkClientsResult](),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return networkClientsResultFor(result, clientId), nil
 }
 
 type DeviceSetNameCallback connect.ApiCallback[*DeviceSetNameResult]
@@ -2466,12 +2484,6 @@ type SubscriptionBalanceResult struct {
 	// platform each reached, for the in-app re-engagement copy
 	// (ReengageInApp.SetPlan); nil from an older server.
 	ReengageHighlights *ReengageHighlightList `json:"reengage_highlights,omitempty"`
-
-	// ----- the beta's early access (early_access.go) -----
-	// the caller's entry per early access program (state, place in line,
-	// pause, a member's links); nil when no program is open and from an
-	// older server. Read it through GetEarlyAccess or NewEarlyAccessSnapshot
-	EarlyAccess *EarlyAccessProgramList `json:"early_access,omitempty"`
 
 	// ----- crypto payments (crypto_pay_api.go) -----
 	// CryptoAssets are the coins the network can pay in now and what each
@@ -4959,6 +4971,9 @@ func (self *Api) GetNetworkRedeemedBalanceCodes(callback GetNetworkRedeemedBalan
 
 type RemoveNetworkClientArgs struct {
 	ClientId *Id `json:"client_id"`
+	// In a Team, for a client that isn't the caller's own: what a device of theirs signed for this removal alone
+	// (api_client_removal.go).
+	Statement []byte `json:"statement,omitempty"`
 }
 
 type RemoveNetworkClientResult struct {
