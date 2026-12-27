@@ -213,6 +213,8 @@ func TestSidecarComputeApiSubscribe(t *testing.T) {
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorSalesClosed, refused: true},
 		{name: "no enclave can run yet", plan: "mini", status: http.StatusConflict, answer: `{"code":"plans_closed"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorPlansClosed, refused: true},
+		{name: "a plan was just paid for on another page", plan: "mini", status: http.StatusConflict, answer: `{"code":"plan_paid"}`,
+			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorPlanPaid, refused: true},
 		{name: "its own devices hold its storage", plan: "mini", status: http.StatusConflict, answer: `{"code":"own_storage"}`,
 			sent: []string{`/compute/checkout {"tier":1}`}, errorId: SidecarComputeErrorOwnStorage, refused: true},
 		{name: "beside another store's", tiers: testComputeApiTiers(14_990_000_000, `,"period":{"tier":"mini","state":"active","market":"app_store","start_ms":10,"end_ms":25}`),
@@ -420,9 +422,10 @@ func TestSidecarComputePlansOverTheAccount(t *testing.T) {
 	service, api := newTestComputeApi(t)
 	service.set("GET /compute/balance", 0, `{"available_nano_usd":0,"balance_nano_usd":0,"state":"active","version":1}`)
 	service.set("POST /compute/checkout", 0, testComputeApiPage)
+	api.setKeptPurchaseStore(newTestKeptPurchases(t, ""))
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	vc := newSidecarComputePlansViewController(ctx, newSidecarComputePlansApiSource(ctx, api), defaultSidecarComputePlansSettings())
+	vc := newSidecarComputePlansViewController(ctx, newSidecarComputePlansApiSource(ctx, api), newSidecarKeptPurchases(api), defaultSidecarComputePlansSettings())
 	defer vc.Close()
 	await := func(what string, wanted func(snapshot *SidecarComputePlansSnapshot) bool) *SidecarComputePlansSnapshot {
 		t.Helper()

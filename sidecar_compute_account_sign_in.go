@@ -85,8 +85,8 @@ func (self *SidecarComputePlansViewController) askAccount(purchaseId int64, erro
 		purchase.money = SidecarComputeMoneyNo
 		purchase.errorId = errorId
 		purchase.signedIn = false
-		// one sign-in is for one of the two
-		state.paygo.wants = ""
+		// one sign-in is for one thing
+		state.paygo.wants, state.planChange.wants = "", ""
 	})
 	if told {
 		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffAccountSignIn})
@@ -129,6 +129,7 @@ func (self *SidecarComputePlansViewController) accountHandoffDone(outcome string
 			})
 		}
 	}
+	self.changeAccountDone(done)
 	if state.purchase.state != SidecarComputePurchaseAccountSignIn {
 		return
 	}
@@ -156,7 +157,7 @@ func (self *SidecarComputePlansViewController) askPaygoAccount(wants string) {
 	again := self.current().paygo.signInAgain
 	self.change(func(state *sidecarComputePlansState) {
 		state.paygo.clearAsk()
-		state.paygo.wants = wants
+		state.paygo.wants, state.planChange.wants = wants, ""
 		if state.purchase.state == SidecarComputePurchaseAccountSignIn {
 			state.clearPurchase()
 		}

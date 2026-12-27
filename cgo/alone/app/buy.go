@@ -9,9 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/urnetwork/connect"
@@ -185,67 +182,4 @@ func (self *app) managePlan() (string, error) {
 		return "", errors.New(result.Error.Code)
 	}
 	return result.Url, nil
-}
-
-// The sheets of compute's plans, which know of a payment on its way. What they were left with is on the disk at each change,
-// for this person alone, and is given back as they open (android PlansViewModel.kt, apple ComputePlansKept.swift, windows and
-// linux Plans.cpp).
-type keptPlans struct {
-	path  string
-	plans *sdk.SidecarComputePlansViewController
-
-	stateLock sync.Mutex
-	written   string
-}
-
-func (self *app) keepPlans(owner *sdk.Sidecar, plans *sdk.SidecarComputePlansViewController) error {
-	person, err := self.plansOwner(owner)
-	if err != nil || person == "" {
-		return err
-	}
-	kept := &keptPlans{path: filepath.Join(self.config.Directory, "compute-plans", person), plans: plans}
-	if state, err := os.ReadFile(kept.path); err == nil {
-		kept.written = string(state)
-		plans.RestoreState(kept.written)
-	}
-	plans.AddListener(kept)
-	return nil
-}
-
-// Whose sheets they are. A desktop app keeps no sign-in of the account on the disk, so it asks its Sidecar for the member,
-// and keeps nothing for nobody (windows Plans.cpp: OpenController; linux SdkHost.cpp has the same member from its device's token).
-func (self *app) plansOwner(owner *sdk.Sidecar) (string, error) {
-	if !self.start.sessionOnly {
-		person, err := self.space.GetAsyncLocalState().GetLocalState().ParseByJwt()
-		if err != nil {
-			return "", err
-		}
-		return person.NetworkId.String(), nil
-	}
-	var enrollment struct {
-		MemberId string `json:"member_id"`
-	}
-	err := json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment)
-	return enrollment.MemberId, err
-}
-
-func (self *keptPlans) ComputePlansChanged() {
-	self.stateLock.Lock()
-	defer self.stateLock.Unlock()
-	state := self.plans.SavedState()
-	if state == self.written {
-		return
-	}
-	self.written = state
-	temporary := self.path + ".new"
-	err := os.MkdirAll(filepath.Dir(self.path), 0o700)
-	if err == nil {
-		err = os.WriteFile(temporary, []byte(state), 0o600)
-	}
-	if err == nil {
-		err = os.Rename(temporary, self.path)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "what the plans' sheets were left with isn't kept:", err)
-	}
 }

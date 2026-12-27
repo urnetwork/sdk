@@ -97,7 +97,9 @@ type app struct {
 	device    sdk.Device
 	running   runningSidecar
 	// a phone's or the Mac's, from its first sign-in to the app's end
-	host       *sdk.SidecarAppHost
+	host *sdk.SidecarAppHost
+	// what an iPhone and a Mac have for filling in other apps (fill.go)
+	autoFill   *fillHost
 	views      map[int64]reflect.Value
 	lastViewId int64
 	// one look at the shell at a time
@@ -318,6 +320,10 @@ func (self *app) do(request *Request) (any, error) {
 		return true, nil
 	case "wake":
 		return self.wake(request.Args)
+	case "fill":
+		return self.fill(request.Args)
+	case "fill_suggestions":
+		return self.fillSuggestions()
 	}
 	return nil, fmt.Errorf("no operation %q", request.Op)
 }
@@ -445,13 +451,6 @@ func (self *app) openView(request *Request) (any, error) {
 			// android PlansViewModel.kt, apple ComputePlansController.swift, windows and linux Plans.cpp
 			plans.SetBuild(self.start.distribution, self.start.testChannel)
 			plans.SetGuest(sdk.SidecarComputeGuestNo)
-			owner, ok := target.Interface().(*sdk.Sidecar)
-			if !ok {
-				return nil, fmt.Errorf("%s opens the plans, and has no Sidecar", place)
-			}
-			if err := self.keepPlans(owner, plans); err != nil {
-				return nil, err
-			}
 		}
 		if compute, ok := out[0].Interface().(*sdk.SidecarComputeViewController); ok {
 			// android BalanceViewModel.kt, apple ComputeBalanceController.swift, windows BalanceScreen.cpp, linux ComputeScreen.cpp

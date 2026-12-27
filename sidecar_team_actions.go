@@ -143,6 +143,9 @@ func (self *SidecarTeam) routeRefusal(routeError *sidecarTeamRouteError) *sideca
 	if code == "" {
 		code = sidecarTeamCodeRefused
 	}
+	if said := sidecarTeamStatementCodes[code]; said != "" {
+		code = said
+	}
 	return &sidecarTeamRefusal{Code: code, Message: self.boundedMessage(routeError.Message)}
 }
 

@@ -41,7 +41,8 @@ func sidecarTeamInboxLossesOf(inboxes []*sidecar.InboxKeysAnswer) sidecarInboxKe
 	for _, inbox := range inboxes {
 		if inbox != nil {
 			losses = append(losses, SidecarInboxKeysLoss{
-				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice),
+				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), Name: sidecarViewLine(inbox.Name), KeysId: inbox.Keys, Holds: inbox.Holds,
+				Notice: sidecarViewLine(inbox.Notice),
 			})
 		}
 	}

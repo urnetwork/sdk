@@ -133,8 +133,6 @@ const (
 	SidecarGoAppErrorNotAllowed = "not_allowed"
 	// the file needs a newer app than this one
 	SidecarGoAppErrorNewerApp = "newer_app"
-	// a page in a browser cannot publish, and nothing can be kept running there
-	SidecarGoAppErrorPage = "page"
 	// it went wrong, with the reason in the text
 	SidecarGoAppErrorFailed = "failed"
 )
@@ -317,6 +315,8 @@ type sidecarGoAppBuild struct {
 	// what the first build here brings before it starts, 0 for nothing, and below
 	// 0 while that is not known
 	toolsByteCount int64
+	// past the store of this app
+	toolsOutsideStore bool
 	// why nothing can be built here, a SidecarGoAppCannotBuild* value, "" while it
 	// can or that is not known
 	cannotBuildId string
@@ -328,6 +328,8 @@ type sidecarGoAppBuild struct {
 	missingModules []string
 	// it ended for another reason, untrusted
 	errorText string
+	// that was the compiler's download: a SidecarGoAppToolsError* value
+	toolsErrorId string
 	// the source is not what the file that is there was built from
 	sourceMoved bool
 }
@@ -401,6 +403,8 @@ type sidecarGoAppPlaces struct {
 	places []*sidecarGoAppPlace
 	// what that device would publish, asked for on the same card
 	hosts []string
+	// what the person sees before a file runs that never has, nil for one that has
+	review *sidecarGoAppReview
 }
 
 type sidecarGoAppPlace struct {
@@ -461,8 +465,9 @@ type sidecarGoAppsSource interface {
 	withdraw(ctx context.Context, key string, permissionKey string) error
 	setDayBudget(ctx context.Context, key string, nanoUsd int64) error
 	places(ctx context.Context, key string) (*sidecarGoAppPlaces, error)
-	// Runs the same file on another device too, which may publish the same names.
-	// It answers once that device runs it, or with why it does not. Until then its
-	// run there is SidecarGoAppStateWaiting
-	runOn(ctx context.Context, key string, deviceId string, digest string) error
+	// Runs the file on another device too, which may publish the names it publishes
+	// here, and keeps the permissions of these keys among those of the places'
+	// review. It answers once that device runs it, or with why it does not. Until
+	// then its run there is SidecarGoAppStateWaiting
+	runOn(ctx context.Context, key string, deviceId string, digest string, permissionKeys []string) error
 }

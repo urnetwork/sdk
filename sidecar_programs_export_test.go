@@ -87,7 +87,7 @@ func TestProgramsExportOverDaemon(t *testing.T) {
 				return nil, err
 			}
 			if review.History {
-				return nil, sidecar.ErrProgramExportHistoryUnbuilt
+				return nil, sidecar.ErrProgramExportHistoryUnavailable
 			}
 			return &sidecar.ProgramExportReview{ReviewId: "synthetic-review", ProgramId: program, Kind: sidecar.ProgramKindPrompt,
 				Agents: []sidecar.ProgramExportSheetAgent{{Name: "drafter", Model: "model-a"}}, Removed: []sidecar.ProgramExportRemoved{}}, nil
@@ -113,7 +113,7 @@ func TestProgramsExportOverDaemon(t *testing.T) {
 		t.Fatalf("the sheet: %s, %v", sheetJson, err)
 	}
 	if _, err := remote.ReviewExport(program.String(), `{"history":true}`); err == nil ||
-		err.Error() != sidecar.ErrProgramExportHistoryUnbuilt.Error() {
+		err.Error() != sidecar.ErrProgramExportHistoryUnavailable.Error() {
 		t.Fatalf("a history review kept no code: %v", err)
 	}
 	resultJson, err := remote.Export(sheet.ReviewId, "/synthetic/weekly.agentx")

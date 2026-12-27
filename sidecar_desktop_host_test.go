@@ -657,6 +657,16 @@ func TestSidecarDesktopHostGoesOnAtTheNextStart(t *testing.T) {
 	if err := test.localState.setSidecarDeletedNetworks(records); err != nil {
 		t.Fatal(err)
 	}
+	// a payment under way of each, and a colleague's
+	kept := test.localState.keptPurchases()
+	for _, owner := range []keptPurchaseOwner{
+		{networkId: testingDesktopOwn, userId: testingDesktopUser}, {networkId: testingDesktopOwn, userId: testKeptUserId},
+		{networkId: testingDesktopTeam, userId: testingDesktopUser}, {networkId: third, userId: testingDesktopUser},
+	} {
+		if ok, err := kept.swap(owner, "compute-1", "", keptPurchase{text: `{"member_id":""}`}); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
 
 	test.open()
 	test.eventually("the confirmed one goes", func() bool { return !test.keeps(testingDesktopOwn) })
@@ -667,6 +677,18 @@ func TestSidecarDesktopHostGoesOnAtTheNextStart(t *testing.T) {
 		left := test.records()
 		return len(left) == 1 && left[0] == records[1]
 	})
+	owners := []keptPurchaseOwner{}
+	if err := kept.erase(func(owner keptPurchaseOwner, _ string, _ keptPurchaseHead) bool {
+		owners = append(owners, owner)
+		return false
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(owners) != 2 || slices.ContainsFunc(owners, func(owner keptPurchaseOwner) bool {
+		return owner.networkId == third || owner.networkId == testingDesktopOwn && owner.userId == testingDesktopUser
+	}) {
+		t.Fatalf("payments are kept of %+v", owners)
+	}
 	test.eventually("the services stop", func() bool { return !test.services.isInApp() })
 	if !test.keeps(testingDesktopTeam) || test.host.GetSnapshot().SignOutId != 0 {
 		t.Fatal("nobody confirmed the Team's")
