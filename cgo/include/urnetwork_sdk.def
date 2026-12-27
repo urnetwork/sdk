@@ -2524,7 +2524,6 @@ EXPORTS
 	urnet_sidecar_storage_set_backup
 	urnet_sidecar_storage_set_cache_cap
 	urnet_sidecar_storage_set_cap
-	urnet_sidecar_storage_set_format2
 	urnet_sidecar_storage_set_keep_offline
 	urnet_sidecar_storage_set_mail_store_receiver
 	urnet_sidecar_storage_set_store_indexer

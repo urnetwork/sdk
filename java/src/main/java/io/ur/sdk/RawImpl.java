@@ -2201,7 +2201,6 @@ public final class RawImpl implements Raw {
     void urnet_sidecar_storage_set_backup(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_set_cache_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_set_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
-    void urnet_sidecar_storage_set_format2(long a0, byte a1, byte a2, byte a3, Raw.urnet_sidecar_result_cb a4, Pointer a5);
     void urnet_sidecar_storage_set_keep_offline(long a0, String a1, byte a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
     void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3);
     void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4);
@@ -5053,7 +5052,6 @@ public final class RawImpl implements Raw {
   public void urnet_sidecar_storage_set_backup(long a0, byte a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_backup(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_set_cache_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_cache_cap(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_set_cap(long a0, long a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_cap(a0, a1, a2, a3); }
-  public void urnet_sidecar_storage_set_format2(long a0, byte a1, byte a2, byte a3, Raw.urnet_sidecar_result_cb a4, Pointer a5) { part7.urnet_sidecar_storage_set_format2(a0, a1, a2, a3, a4, a5); }
   public void urnet_sidecar_storage_set_keep_offline(long a0, String a1, byte a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part7.urnet_sidecar_storage_set_keep_offline(a0, a1, a2, a3, a4); }
   public void urnet_sidecar_storage_set_mail_store_receiver(long a0, String a1, Raw.urnet_sidecar_result_cb a2, Pointer a3) { part7.urnet_sidecar_storage_set_mail_store_receiver(a0, a1, a2, a3); }
   public void urnet_sidecar_storage_set_store_indexer(long a0, String a1, String a2, Raw.urnet_sidecar_result_cb a3, Pointer a4) { part7.urnet_sidecar_storage_set_store_indexer(a0, a1, a2, a3, a4); }

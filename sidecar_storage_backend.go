@@ -33,7 +33,6 @@ const (
 	sidecarControlMethodStorageCache        = "storage.cache"
 	sidecarControlMethodStorageKeep         = "storage.keep"
 	sidecarControlMethodStorageCap          = "storage.cap"
-	sidecarControlMethodStorageFormat2      = "storage.format2"
 	sidecarControlMethodStorageDesignate    = "storage.designate"
 	sidecarControlMethodStorageExport       = "storage.export"
 	sidecarControlMethodStorageImport       = "storage.import"
@@ -95,26 +94,6 @@ type sidecarControlStorageCapParams struct {
 	Cap       string `json:"cap"`
 	ByteCount int64  `json:"byte_count,omitempty"`
 }
-
-// Whether a held store takes storage format 2, and which of its deletions run.
-type sidecarStorageFormat2 struct {
-	on    bool
-	purge bool
-	drop  bool
-}
-
-// storage.format2's params, and what its format2 says.
-type sidecarControlStorageFormat2Params struct {
-	Network string `json:"network,omitempty"`
-	Format2 string `json:"format2"`
-	Purge   bool   `json:"purge,omitempty"`
-	Drop    bool   `json:"drop,omitempty"`
-}
-
-const (
-	sidecarControlStorageFormat2On  = "on"
-	sidecarControlStorageFormat2Off = "off"
-)
 
 // storage.designate's params.
 type sidecarControlStorageDesignateParams struct {
@@ -233,17 +212,6 @@ func (self *sidecarStorageLocalBackend) status(ctx context.Context) (*SidecarSto
 func (self *sidecarStorageLocalBackend) setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	err := self.work(func() error {
 		return self.local.SetStorageCap(choice, byteCount, sidecar.SidecarActConfirmed)
-	})
-	if err != nil {
-		return nil, sidecarStorageLocalErr(err)
-	}
-	return self.status(ctx)
-}
-
-// See sidecarStorageBackend.
-func (self *sidecarStorageLocalBackend) setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error) {
-	err := self.work(func() error {
-		return self.local.SetStorageFormat2(ctx, sidecar.StorageFormat2{On: format2.on, Purge: format2.purge, Drop: format2.drop}, sidecar.SidecarActConfirmed)
 	})
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)
@@ -477,15 +445,6 @@ func (self *sidecarStorageRemoteBackend) status(ctx context.Context) (*SidecarSt
 func (self *sidecarStorageRemoteBackend) setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error) {
 	params := &sidecarControlStorageCapParams{Network: self.network(), Cap: choice, ByteCount: byteCount}
 	return self.callStatus(ctx, sidecarControlMethodStorageCap, params, true)
-}
-
-// See sidecarStorageBackend.
-func (self *sidecarStorageRemoteBackend) setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error) {
-	params := &sidecarControlStorageFormat2Params{Network: self.network(), Format2: sidecarControlStorageFormat2Off, Purge: format2.purge, Drop: format2.drop}
-	if format2.on {
-		params.Format2 = sidecarControlStorageFormat2On
-	}
-	return self.callStatus(ctx, sidecarControlMethodStorageFormat2, params, true)
 }
 
 // See sidecarStorageBackend.

@@ -51,9 +51,8 @@ func newTestIslandApi(networkId sidecar.Id, childId sidecar.Id, childToken strin
 	routes.Handle("GET /sidecar/limits", newTestSessionServer(func(request testSessionRequest) (int, any) {
 		return http.StatusOK, &sidecar.QuotaLimits{Tier: "free", Limits: map[string]int64{}}
 	}))
-	// format 2 is open in api's own stores, which an island's store does not follow
 	routes.Handle("GET /sidecar/sync/core", newTestSessionServer(func(request testSessionRequest) (int, any) {
-		return http.StatusOK, map[string]any{"version": "1", "gates": []string{sidecar.EvsFormat2GateName}, "min_secure_version": 0, "revoked": false}
+		return http.StatusOK, map[string]any{"version": "1", "gates": []string{}, "min_secure_version": 0, "revoked": false}
 	}))
 	self.Handler = http.HandlerFunc(func(reply http.ResponseWriter, request *http.Request) {
 		_, pattern := routes.Handler(request)
@@ -202,9 +201,6 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 	core := phone.Core()
 	phone.GetSearch().SetConditions(true, true, false)
 	phone.GetSearch().SetForeground(true)
-	requireTestIslandResult(t, ctx, "turn on storage format 2", func(callback SidecarResultCallback) {
-		phone.Storage().SetFormat2(true, false, false, callback)
-	})
 	repo := requireTestIslandResult(t, ctx, "create a repo", func(callback SidecarResultCallback) {
 		phone.GetEvs().CreateRepo("general", "notes", false, callback)
 	})
@@ -229,11 +225,10 @@ func testSdkIslandFindsItsOwnNote(t *testing.T, hostClass string) {
 		if 0 < len(hits) {
 			return
 		}
-		admitted, known := core.EvsClient().Format2Gate()
 		noteRepoId := sidecar.Id(repoId.Bytes())
 		status, err := core.GetSearchStatus(&noteRepoId)
-		said = fmt.Sprintf("%d hits, %+v, of the note's repo %s, whose index is %+v (%v), with format 2 admitted %t, known %t",
-			len(hits), progress, noteRepoId, status, err, admitted, known)
+		said = fmt.Sprintf("%d hits, %+v, of the note's repo %s, whose index is %+v (%v)",
+			len(hits), progress, noteRepoId, status, err)
 		select {
 		case <-time.After(100 * time.Millisecond):
 		case <-ctx.Done():
