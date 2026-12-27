@@ -128,6 +128,9 @@ type SidecarTeamGroupPerson struct {
 	// the role isn't gone by itself, "" for no cause that is known. A SidecarTeamGroup*
 	// value above
 	ReasonId string `json:"reason_id"`
+	// people who left: the role goes once a device that has its keys is on, and at the latest
+	// then; 0 for one who loses it without that wait
+	KeysUntilMillis int64 `json:"keys_until_millis"`
 	// leaving people: the row has the button, whatever its reason
 	CanTake bool `json:"can_take"`
 }
@@ -276,6 +279,7 @@ type sidecarTeamGroupPerson struct {
 	roleKey   string
 	since     int64
 	reason    string
+	keysUntil int64
 }
 
 func (self *sidecarTeamGroupPerson) key() string {
@@ -606,6 +610,7 @@ func (self *sidecarTeamGroupsRead) groupRow(group *sidecarTeamGroup) *SidecarTea
 func (self *sidecarTeamGroupsRead) personRow(person *sidecarTeamGroupPerson) *SidecarTeamGroupPerson {
 	row := &SidecarTeamGroupPerson{
 		Key: person.key(), Email: sidecarViewLine(person.email), Group: sidecarViewLine(person.groupName), SinceMillis: person.since, ReasonId: person.reason,
+		KeysUntilMillis: person.keysUntil,
 	}
 	if role := self.role(person.roleKey); role != nil {
 		row.Role = role.choice()
