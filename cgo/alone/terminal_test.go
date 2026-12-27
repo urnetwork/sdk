@@ -65,6 +65,13 @@ func (self *terminal) unread() string {
 	return strings.ReplaceAll(string(self.shown[self.read:]), "\r\n", "\n")
 }
 
+// All that it has shown.
+func (self *terminal) all() string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return strings.ReplaceAll(string(self.shown), "\r\n", "\n")
+}
+
 // Waits until one of texts shows after what was read before, and gives it.
 func (self *terminal) AwaitOne(texts ...string) string {
 	self.app.t.Helper()

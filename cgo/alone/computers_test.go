@@ -184,10 +184,6 @@ func (self *newComputer) Start() {
 		self.terminal.Type("y")
 		return
 	}
-	if self.app.Name == "browser" {
-		// the passkey is asked for with the button itself
-		self.app.awaitApprovalKey()
-	}
 	review := self.page.Await("the last button", func(page Snapshot) bool {
 		return page.Text("button.act") == "start" && page.Text("button.state") == "ready"
 	})

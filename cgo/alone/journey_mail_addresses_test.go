@@ -100,8 +100,7 @@ func TestJourneyMakesAnAddressWhenApproved(t *testing.T) {
 			app.requireAddress(app.MakeAddress("dana"), true)
 			return
 		}
-		home := app.Open("BurnerHome")
-		home.Await("where its mail stands", func(page Snapshot) bool { return page.Text("body") != "" })
+		home := app.openMail()
 		home.Act("SetSendWhenApproved", true)
 		ask := func(name string) {
 			home.Act("EditName", name)
@@ -163,7 +162,8 @@ func (self *App) RefuseCategory(site string) {
 		defer page.Close()
 		page.Act("EditSite", site)
 		page.Await("Create", func(page Snapshot) bool { return page.Bool("can_create") })
-		self.refusing(page, "alias_create", "", func() { page.Act("Create") }, func(page Snapshot) string {
+		name, _, _ := strings.Cut(site, ".")
+		self.refusing(page, "alias_create", name, func() { page.Act("Create") }, func(page Snapshot) string {
 			if page.Text("created.label") != "" {
 				return "done"
 			}

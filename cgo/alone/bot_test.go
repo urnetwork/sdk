@@ -7,11 +7,13 @@ package alone
 // the app, its agent and its tools make of it is real.
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type bot struct {
@@ -59,9 +61,11 @@ func (self *App) StartBot() *bot {
 	return self.NewBot(privateModel)
 }
 
-// Who can read your work: the page is read and accepted, before the first use of a model that isn't on this device.
+// Who can read your work: the page is read and accepted, before the first use of a model that isn't on this device. The proof of a
+// model's hardware is read through the network, so somebody has to provide.
 func (self *App) AcceptTiers() {
 	self.t.Helper()
+	self.world.openWeb(self.t)
 	if self.ur != nil {
 		self.UrAnswering([]typed{{prompt: "or anything else for Not now: ", answer: "y"}}, "models", "tiers", "accept")
 		return
@@ -82,9 +86,19 @@ func (self *App) AcceptTiers() {
 // A new session on model, picked as the person picks it. It starts with the first message.
 func (self *App) NewBot(model string) *bot {
 	self.t.Helper()
+	if model == privateModel {
+		self.world.openWeb(self.t)
+	}
 	talk := newTalk()
 	made := &bot{app: self, talk: talk, model: model, name: "a" + strings.ToLower(talk[4:14])}
+	self.bots = append(self.bots, made)
 	if self.ur != nil {
+		if model == privateModel {
+			made.model = privateModelWhole
+			if listed := self.Ur("models", "--all"); !strings.Contains(listed, made.model) {
+				self.t.Fatalf("ur lists no %s: %s", made.model, listed)
+			}
+		}
 		made.openTerminal()
 		return made
 	}
@@ -210,6 +224,36 @@ func (self *bot) follow(agentId string) {
 		self.thread.Close()
 	}
 	self.agentId, self.thread = agentId, self.app.Open("SessionThread", agentId, "")
+}
+
+// What the agent asks of its person, for a journey that has failed: an app that has ended says so, and nothing fails here.
+func (self *bot) requests() string {
+	if self.terminal != nil || self.agentId == "" {
+		return "it hasn't started, or its terminal has it"
+	}
+	said := []string{}
+	ask := func(request *request) json.RawMessage {
+		value, err := self.app.process.send(request)
+		if err != nil {
+			said = append(said, err.Error())
+		}
+		return value
+	}
+	id := int64(0)
+	if json.Unmarshal(ask(&request{Op: "open", Name: "RunRequests"}), &id) == nil {
+		ask(&request{Op: "act", View: id, Name: "SetAgent", Args: []any{self.agentId}})
+		page := Snapshot{}
+		for range 5 {
+			page = Snapshot{}
+			json.Unmarshal(ask(&request{Op: "read", View: id}), &page)
+			if requests := page.List("requests"); len(requests) != 0 {
+				return fmt.Sprint(requests)
+			}
+			time.Sleep(time.Second)
+		}
+		said = append(said, page.String())
+	}
+	return strings.Join(append(said, "nothing"), "; ")
 }
 
 // What the chat shows at key, "" for nothing.

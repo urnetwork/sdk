@@ -437,7 +437,6 @@ func (self *App) AwaitCode(codeId string) {
 
 func (self *App) createCode(ends string) (words []string) {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		words = self.ur.setUp(self.t, self.NetworkId)
 		self.AwaitCode(ends)
