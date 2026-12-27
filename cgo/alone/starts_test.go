@@ -265,6 +265,8 @@ var sdkNames = []string{
 	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
 	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult", "Sub",
+	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
+	"AccountSignInKept",
 	// the Sidecar, as the app opens it
 	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
 	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
