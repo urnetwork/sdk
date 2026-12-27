@@ -215,6 +215,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarCloudUnfinishedViewController",
 	"SidecarPersonUnlockAnswer",
 	"SidecarStandingApprovalsViewController",
+	"SidecarAssistantsViewController",
 	"SidecarUpdateViewController",
 	"SidecarTeamGroupViewController",
 	"SidecarMailRulesViewController",

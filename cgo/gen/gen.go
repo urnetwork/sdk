@@ -285,6 +285,8 @@ var behavioralTypes = map[string]bool{
 	"SidecarKeptStorageViewController":    true,
 	// Settings, Approvals: what a person approved that lasts
 	"SidecarStandingApprovalsViewController": true,
+	// Outside assistants: this computer's switch, its address and who is let in.
+	"SidecarAssistantsViewController": true,
 	// Team, Projects: what somebody shows to their team, asking for access, and who has it
 	"SidecarTeamProjectsViewController": true,
 	// Team, Shared sessions: what somebody shows to their team, asking for one, using it, and the answers that wait

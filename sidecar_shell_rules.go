@@ -88,6 +88,7 @@ const (
 	SidecarShellRowConnectedServices  = "connected_services"
 	SidecarShellRowCalendars          = "calendars"
 	SidecarShellRowAgents             = "agents"
+	SidecarShellRowAssistants         = "assistants"
 	SidecarShellRowModels             = "models"
 	SidecarShellRowMemory             = "memory"
 	SidecarShellRowDefaultMentor      = "default_mentor"
@@ -484,6 +485,7 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowConnectedServices, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowCalendars, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowAgents, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowAssistants, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowModels, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowMemory, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowDefaultMentor, groupId: SidecarShellGroupAgents},
