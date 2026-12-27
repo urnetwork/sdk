@@ -431,7 +431,7 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 }
 
 // See sidecarTeamWaitingSource.
-func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamCoreSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	return errSidecarTeamNotBuilt()
 }
 
