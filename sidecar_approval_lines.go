@@ -481,6 +481,7 @@ const (
 	SidecarApprovalNoteDoesGitCloud   = "does_git_cloud"
 	SidecarApprovalNoteDoesGitSession = "does_git_session"
 	SidecarApprovalNoteDoesGitRun     = "does_git_run"
+	SidecarApprovalNoteDoesGitAway    = "does_git_away"
 	// A push to one: that it only adds, or what it takes away there; that it changes what the host runs; and that the
 	// session asked for it before.
 	SidecarApprovalNoteDoesPush           = "does_push"

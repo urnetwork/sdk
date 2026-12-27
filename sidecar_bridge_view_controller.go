@@ -102,7 +102,7 @@ func defaultSidecarBridgeSettings() *sidecarBridgeSettings {
 // "" for a device that shows nothing of it.
 const (
 	SidecarBridgePublishNameCan = "can"
-	// an enclave of this person's, whose ports can have none
+	// an enclave of this person's that isn't running: its ports have none until it does
 	SidecarBridgePublishNameEnclave = "enclave"
 )
 
