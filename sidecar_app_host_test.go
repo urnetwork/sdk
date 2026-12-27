@@ -270,6 +270,11 @@ func (self *testAppRole) grant(kindId string, budget time.Duration) func() {
 	return func() { self.call("end-" + kindId) }
 }
 
+func (self *testAppRole) workOn(budget time.Duration, ownModels bool) func() {
+	self.call(fmt.Sprintf("work:%v:%t", budget, ownModels))
+	return func() { self.call("end-work") }
+}
+
 func (self *testAppRole) listen(changed func()) {
 	self.platform.set(func() { self.changed = changed })
 }

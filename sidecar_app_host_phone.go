@@ -318,6 +318,9 @@ func (self *sidecarAppLocal) core() sidecarAppCore {
 		status := local.Status()
 		core.stateId, core.reasonId, core.idle = string(status.State), string(status.Reason), status.IdleLocked
 		core.closed = local.Closed()
+		if harness, err := local.Harness(); err == nil {
+			core.sessions, _ = harness.SessionsAtWork()
+		}
 	}
 	core.waiting, core.waitingBy = self.owner.waitsToBeLetIn()
 	core.restore = self.restore.waitId()
@@ -502,6 +505,34 @@ func (self *sidecarAppLocal) grant(kindId string, budget time.Duration) (end fun
 	return func() {}
 }
 
+func (self *sidecarAppLocal) workOn(budget time.Duration, ownModels bool) (end func()) {
+	local, _ := self.owner.backends()
+	if local == nil {
+		return func() {}
+	}
+	// first the models, so that no session comes to its next call before they may answer
+	endModels := func() {}
+	if ownModels {
+		endModels = local.InferLocalWorksOn()
+	}
+	endWindow := self.grant(sidecar.SidecarWindowWork, budget)
+	self.owner.setWorksOn(true, ownModels)
+	return func() {
+		self.owner.setWorksOn(false, false)
+		endModels()
+		endWindow()
+	}
+}
+
+// Lets the sessions of the app's harness go on, or pause.
+func (self *Sidecar) setWorksOn(worksOn bool, ownModels bool) {
+	self.foregroundLock.Lock()
+	defer self.foregroundLock.Unlock()
+	if self.foregroundHarness != nil {
+		self.foregroundHarness.setWorksOn(worksOn, ownModels)
+	}
+}
+
 type sidecarAppEvents struct {
 	changed func()
 }
@@ -524,7 +555,55 @@ func (self *sidecarAppLocal) listen(changed func()) {
 	ctx, cancel := context.WithCancel(self.owner.ctx)
 	self.stopSending = cancel
 	go connect.HandleError(func() { self.followSending(ctx, changed) })
+	go connect.HandleError(func() { self.followSessions(ctx, changed) })
 }
+
+// How often the host hears how far the sessions at work are.
+const sidecarAppSessionsInterval = 5 * time.Second
+
+// Calls changed as a session begins or ends its work, and now and then while one is at it, until ctx ends.
+func (self *sidecarAppLocal) followSessions(ctx context.Context, changed func()) {
+	wake := newSidecarAreasWake()
+	if notify := self.owner.componentsNotify; notify != nil {
+		defer notify.add(wake)()
+	}
+	last := sidecar.HarnessSessionsAtWork{}
+	for {
+		var next <-chan struct{}
+		var again <-chan time.Time
+		if local, _ := self.owner.backends(); local != nil {
+			if harness, err := local.Harness(); err == nil {
+				now := sidecar.HarnessSessionsAtWork{}
+				now, next = harness.SessionsAtWork()
+				if now.Count == 0 {
+					now.StepCount = last.StepCount
+				} else {
+					again = time.After(sidecarAppSessionsInterval)
+				}
+				if now != last {
+					last = now
+					changed()
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		case <-again:
+		case <-next:
+			// what begins or ends together is told together
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(sidecarAppSessionsSettle):
+			}
+		}
+	}
+}
+
+// How long the changes of the sessions at work are gathered.
+const sidecarAppSessionsSettle = 100 * time.Millisecond
 
 // Calls changed as a send outside the network begins and as the last one ends, until ctx ends. The mail that is
 // attached is asked anew at each change of the components.
