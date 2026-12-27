@@ -183,7 +183,7 @@ func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
 	}
 	second := write(folder, "two.zip")
 	takeout.next()
-	takeout.Cancelled()
+	folder.(sidecar.TakeoutFolderEnder).CancelCopy()
 	if err := <-second; !errors.Is(err, context.Canceled) {
 		t.Fatalf("the wait ended with %v", err)
 	}
@@ -192,6 +192,11 @@ func TestPageTakeoutGoesOnAfterACancel(t *testing.T) {
 	}
 	if _, err := folder.CreateFile("three.zip"); !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled copy writes on: %v", err)
+	}
+	// the core says that the copy has ended, and its room goes with it, not only what waited
+	folder.(sidecar.TakeoutFolderEnder).EndCopy()
+	if names, err := takeout.disk.StorageRoots(); err != nil || len(names) != 0 {
+		t.Errorf("after the end there are %q, %v", names, err)
 	}
 
 	again, err := takeout.Folder(false)
@@ -297,12 +302,16 @@ func TestPageTakeoutRoomsAreEachWorkersOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names, err := disk.StorageRoots(); err != nil || len(names) != 2 || !slices.Contains(names, "network") || !slices.Contains(names, first.prefix+first.id) {
-		t.Fatalf("there are %q, %v", names, err)
+	// a place that was picked has no room yet
+	if names, err := disk.StorageRoots(); err != nil || !slices.Equal(names, []string{"network"}) {
+		t.Fatalf("before a file there are %q, %v", names, err)
 	}
 	written := make(chan error, 1)
 	go func() { written <- testPageStorageExportWrite(folder, "one.zip", []byte("content")) }()
 	key := first.next().Key
+	if names, err := disk.StorageRoots(); err != nil || len(names) != 2 || !slices.Contains(names, "network") || !slices.Contains(names, first.prefix+first.id) {
+		t.Fatalf("there are %q, %v", names, err)
+	}
 
 	second := newTestPageTakeout(t, otherDisk)
 	second.sweep()

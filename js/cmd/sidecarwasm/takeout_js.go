@@ -8,10 +8,11 @@
 //	waits   one at a time, in the controller's snapshot (waiting_file). The page takes it with file_take, as a File that
 //	        its browser reads by itself, writes it into the folder that the person picked or saves it as a download, and
 //	        says so (the action fileSaved), which removes it. The core writes on only then
-//	room    for one file, and what the core is making beside it
+//	room    for one file, and what the core is making beside it. It is there from a copy's first file until the copy ends
 //	own     another tab's Worker has another room, and nobody takes this one's files. A lock file says that its Worker lives
-//	ends    at a cancel, at a sign-out, when another member is enrolled here, and with the Worker. What a Worker left that
-//	        ended without a word, as with its tab, goes as the next one starts, before anybody asks for a copy
+//	ends    with the copy, however that ends: whole, cancelled, at a sign-out or a lock, which the core tells the folder
+//	        (sidecar's TakeoutFolderEnder), and with the Worker. What a Worker left that ended without a word, as with its
+//	        tab, goes as this member's next one starts here, before anybody asks for a copy
 //	goes on in this Worker alone: the names and sizes of what the page saved are in its memory, and nowhere else
 //
 // What is in these files is plain, and the page gets it. Nothing is written here before the person said yes in the key
@@ -71,8 +72,9 @@ type pageTakeout struct {
 
 	// held while the room is opened and while it goes
 	roomLock sync.Mutex
-	// nil before the first copy
+	// nil where no copy runs, or none has a file yet
 	room *opfsRoot
+	// the room's lock, nil for one that is on its way out
 	held io.Closer
 
 	stateLock sync.Mutex
@@ -127,14 +129,14 @@ func (self *pageTakeout) sweep() {
 	}
 }
 
-// This Worker's room, made for its first copy.
+// This Worker's room, made for a copy's first file.
 func (self *pageTakeout) openRoom() (*opfsRoot, error) {
 	self.roomLock.Lock()
 	defer self.roomLock.Unlock()
 	if err := self.ctx.Err(); err != nil {
 		return nil, err
 	}
-	if self.room != nil {
+	if self.held != nil {
 		return self.room, nil
 	}
 	root, err := self.disk.OpenStorageRoot(self.prefix + self.id)
@@ -146,18 +148,25 @@ func (self *pageTakeout) openRoom() (*opfsRoot, error) {
 	if err != nil {
 		return nil, err
 	}
+	// of a copy whose room couldn't go
+	if err := clearPageStorageExportParts(room, pageTakeoutLockName); err != nil {
+		held.Close()
+		return nil, err
+	}
 	self.room, self.held = room, held
 	return room, nil
 }
 
-// Removes this Worker's room with all that is in it. The next copy makes another.
+// Removes this Worker's room with all that is in it. One with a file still open goes at the next call, as the copy ends.
 func (self *pageTakeout) closeRoom() {
 	self.roomLock.Lock()
 	defer self.roomLock.Unlock()
-	if self.room != nil {
+	if self.held != nil {
 		self.held.Close()
-		self.disk.RemoveStorageRoot(self.prefix + self.id)
-		self.room, self.held = nil, nil
+		self.held = nil
+	}
+	if self.room != nil && self.disk.RemoveStorageRoot(self.prefix+self.id) == nil {
+		self.room = nil
 	}
 }
 
@@ -210,18 +219,9 @@ func (self *pageTakeout) Folder(anew bool) (sidecar.StorageFolder, error) {
 	if last != nil {
 		last.cancel()
 	}
-	staging, err := self.openRoom()
-	if err != nil {
-		return nil, err
-	}
 	// what waited is made again, also by a copy that goes on
-	if err := clearPageStorageExportParts(staging, pageTakeoutLockName); err != nil {
-		// as in a browser that cleared it: the person's next press has a new one
-		self.closeRoom()
-		return nil, err
-	}
 	ctx, cancel := context.WithCancel(self.ctx)
-	folder := &pageTakeoutFolder{takeout: self, ctx: ctx, cancel: cancel, staging: staging, handing: make(chan struct{}, 1), given: map[string]*pageTakeoutGiven{}}
+	folder := &pageTakeoutFolder{takeout: self, ctx: ctx, cancel: cancel, handing: make(chan struct{}, 1), given: map[string]*pageTakeoutGiven{}}
 	if last != nil && !anew {
 		folder.given = last.givenFiles()
 	}
@@ -274,13 +274,6 @@ func (self *pageTakeout) Saved(key string) {
 	}
 }
 
-// See sdk.SidecarPageTakeout.
-func (self *pageTakeout) Cancelled() {
-	if folder := self.current(); folder != nil {
-		folder.cancel()
-	}
-}
-
 // The file that waits under key, as the browser's own File: nothing of it goes through this program's memory. It can be
 // taken again until it is saved.
 func (self *pageTakeout) take(key string) (js.Value, bool, error) {
@@ -288,18 +281,18 @@ func (self *pageTakeout) take(key string) (js.Value, bool, error) {
 	if folder == nil {
 		return js.Null(), false, nil
 	}
-	stagedName := func() string {
+	waiting := func() *pageTakeoutWaiting {
 		folder.stateLock.Lock()
 		defer folder.stateLock.Unlock()
 		if folder.waiting == nil || folder.waiting.file.Key != key {
-			return ""
+			return nil
 		}
-		return folder.waiting.stagedName
+		return folder.waiting
 	}()
-	if stagedName == "" {
+	if waiting == nil {
 		return js.Null(), false, nil
 	}
-	file, err := folder.staging.BrowserFile(stagedName)
+	file, err := waiting.staging.BrowserFile(waiting.stagedName)
 	return file, true, err
 }
 
@@ -322,6 +315,7 @@ func (self *pageTakeout) Close() {
 // A file that waits for the page.
 type pageTakeoutWaiting struct {
 	file       sdk.SidecarTakeoutFile
+	staging    *opfsRoot
 	stagedName string
 	saved      chan struct{}
 	isSaved    bool
@@ -338,7 +332,6 @@ type pageTakeoutFolder struct {
 	takeout *pageTakeout
 	ctx     context.Context
 	cancel  context.CancelFunc
-	staging *opfsRoot
 	// held while a file waits: one at a time
 	handing chan struct{}
 
@@ -348,7 +341,21 @@ type pageTakeoutFolder struct {
 	given map[string]*pageTakeoutGiven
 }
 
-var _ sidecar.StorageFolder = (*pageTakeoutFolder)(nil)
+var (
+	_ sidecar.StorageFolder      = (*pageTakeoutFolder)(nil)
+	_ sidecar.TakeoutFolderEnder = (*pageTakeoutFolder)(nil)
+)
+
+// See sidecar.TakeoutFolderEnder.
+func (self *pageTakeoutFolder) CancelCopy() {
+	self.cancel()
+}
+
+// See sidecar.TakeoutFolderEnder. What the page has is still known, for a copy that goes on.
+func (self *pageTakeoutFolder) EndCopy() {
+	self.cancel()
+	self.takeout.closeRoom()
+}
 
 func (self *pageTakeoutFolder) givenFiles() map[string]*pageTakeoutGiven {
 	self.stateLock.Lock()
@@ -365,12 +372,16 @@ func (self *pageTakeoutFolder) CreateFile(name string) (sidecar.StorageFolderWri
 	if err := self.ctx.Err(); err != nil {
 		return nil, err
 	}
-	stagedName := self.takeout.stagedName()
-	file, err := self.staging.CreateFile(stagedName)
+	staging, err := self.takeout.openRoom()
 	if err != nil {
 		return nil, err
 	}
-	return &pageTakeoutWriter{folder: self, name: name, stagedName: stagedName, file: file}, nil
+	stagedName := self.takeout.stagedName()
+	file, err := staging.CreateFile(stagedName)
+	if err != nil {
+		return nil, err
+	}
+	return &pageTakeoutWriter{folder: self, name: name, staging: staging, stagedName: stagedName, file: file}, nil
 }
 
 // What the page has, by its size alone: its bytes are nowhere here any more.
@@ -396,8 +407,8 @@ func (self *pageTakeoutFolder) ListFiles(prefix string, visit func(name string, 
 	return nil
 }
 
-// Gives a whole file to the page, and returns once the page saved it.
-func (self *pageTakeoutFolder) handOver(name string, stagedName string, byteCount int64) error {
+// Gives a whole file to the page, and returns once the page saved it, or once the copy is cancelled.
+func (self *pageTakeoutFolder) handOver(name string, staging *opfsRoot, stagedName string, byteCount int64) error {
 	select {
 	case self.handing <- struct{}{}:
 	case <-self.ctx.Done():
@@ -418,6 +429,7 @@ func (self *pageTakeoutFolder) handOver(name string, stagedName string, byteCoun
 		}
 		self.waiting = &pageTakeoutWaiting{
 			file:       sdk.SidecarTakeoutFile{Key: pageTakeoutKeyPrefix + hex.EncodeToString(key), Path: name, Number: number, ByteCount: byteCount},
+			staging:    staging,
 			stagedName: stagedName,
 			saved:      make(chan struct{}),
 		}
@@ -457,6 +469,7 @@ func (self pageTakeoutGone) Close() error {
 type pageTakeoutWriter struct {
 	folder     *pageTakeoutFolder
 	name       string
+	staging    *opfsRoot
 	stagedName string
 	file       sidecar.StorageFile
 	byteCount  int64
@@ -484,9 +497,9 @@ func (self *pageTakeoutWriter) Commit() error {
 	err := self.file.Sync()
 	err = errors.Join(err, self.file.Close())
 	if err == nil {
-		err = self.folder.handOver(self.name, self.stagedName, self.byteCount)
+		err = self.folder.handOver(self.name, self.staging, self.stagedName, self.byteCount)
 	}
-	return errors.Join(err, self.folder.staging.Remove(self.stagedName))
+	return errors.Join(err, self.staging.Remove(self.stagedName))
 }
 
 // Discards the file. After Commit it does nothing.
@@ -494,6 +507,6 @@ func (self *pageTakeoutWriter) Abort() {
 	if !self.isEnded {
 		self.isEnded = true
 		self.file.Close()
-		self.folder.staging.Remove(self.stagedName)
+		self.staging.Remove(self.stagedName)
 	}
 }
