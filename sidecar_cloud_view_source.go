@@ -6,6 +6,7 @@ package sdk
 // CloudSetup(), on its core or its daemon.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -259,14 +260,21 @@ func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCl
 }
 
 // See sidecarCloudSetupViewSource. The core or the app's daemon compares AWS's
-// enclaves, each from the device it runs on, which a browser's page can't.
+// enclaves, each from the device it runs on. ur.io's page reads the prices alone, of
+// every machine.
 func (self *sidecarCloudCoreSource) compares(choice SidecarCloudChoice) bool {
 	core, remote := self.owner.viewBackends()
-	return sidecarCloudCompares && (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
+	if !sidecarCloudCompares {
+		return core != nil && choice.SizeId != ""
+	}
+	return (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
 }
 
 // See sidecarCloudSetupViewSource.
-func (self *sidecarCloudCoreSource) regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error) {
+func (self *sidecarCloudCoreSource) regions(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error) {
+	if !sidecarCloudCompares {
+		return self.regionPrices(ctx, choice, regionIds)
+	}
 	setup, err := self.setup()
 	if err != nil {
 		return nil, err
@@ -297,6 +305,46 @@ func (self *sidecarCloudCoreSource) regions(ctx context.Context, choice SidecarC
 		})
 	}
 	return regions, nil
+}
+
+// How many regions are priced beside each other.
+const sidecarCloudPricedAtOnce = 4
+
+// The hours of a month in a price: the clouds' own basis for one, as in the core.
+const sidecarCloudMonthHours = 730
+
+// What choice costs in each of regionIds, by the same read as the price of the one that is chosen. A region that has none
+// keeps 0. The error where none has one.
+func (self *sidecarCloudCoreSource) regionPrices(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error) {
+	regions := make([]*SidecarCloudRegion, len(regionIds))
+	errs := make([]error, len(regionIds))
+	slots := make(chan struct{}, sidecarCloudPricedAtOnce)
+	done := sync.WaitGroup{}
+	for i, id := range regionIds {
+		regions[i] = &SidecarCloudRegion{Id: id}
+		done.Add(1)
+		slots <- struct{}{}
+		go connect.HandleError(func() {
+			defer done.Done()
+			defer func() { <-slots }()
+			there := choice
+			there.RegionId = id
+			priced, err := self.price(ctx, there, nil)
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			regions[i].HourNanoUsd = (priced.price.MonthlyMicros*1000 + sidecarCloudMonthHours - 1) / sidecarCloudMonthHours
+		})
+	}
+	done.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(regions, func(region *SidecarCloudRegion) bool { return region.HourNanoUsd != 0 }) {
+		return regions, nil
+	}
+	return nil, cmp.Or(errors.Join(errs...), error(errSidecarViewUnavailable))
 }
 
 // See sidecarCloudSetupViewSource.

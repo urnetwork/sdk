@@ -116,7 +116,7 @@ func (self *testCloudSource) compares(choice SidecarCloudChoice) bool {
 	return choice.CloudId == SidecarCloudAmazon
 }
 
-func (self *testCloudSource) regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error) {
+func (self *testCloudSource) regions(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error) {
 	if err := self.call("regions %s %d", choice.SizeId, choice.DiskGib); err != nil {
 		return nil, err
 	}

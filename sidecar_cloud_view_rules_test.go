@@ -115,6 +115,18 @@ func TestSidecarCloudRegions(t *testing.T) {
 	far[1].RoundTripMicros, far[1].Preferred = 50_001, false
 	connect.AssertEqual(t, len(sidecarCloudRegionsOf(far, offeredIds)), 2)
 
+	// ur.io has the prices alone: the cheapest first, one that isn't known last, and none preferred
+	priced := sidecarCloudRegionsOf([]*SidecarCloudRegion{{Id: "a", HourNanoUsd: 3}, {Id: "b"}, {Id: "c", HourNanoUsd: 2}}, []string{"a", "b", "c"})
+	ids := ""
+	for _, region := range priced {
+		ids += region.Id
+	}
+	connect.AssertEqual(t, ids, "cab")
+	if sidecarCloudRegionsOf([]*SidecarCloudRegion{{Id: "a"}, {Id: "b"}}, offeredIds) != nil ||
+		sidecarCloudRegionsOf([]*SidecarCloudRegion{{Id: "a", HourNanoUsd: 1, Preferred: true}, {Id: "b", HourNanoUsd: 2}}, offeredIds) != nil {
+		t.Error("regions without a price, or one preferred with no distance known, were shown")
+	}
+
 	for name, change := range map[string]func(regions []*SidecarCloudRegion) []*SidecarCloudRegion{
 		"one is missing": func(regions []*SidecarCloudRegion) []*SidecarCloudRegion { return regions[:1] },
 		"another region": func(regions []*SidecarCloudRegion) []*SidecarCloudRegion { regions[0].Id = "c"; return regions },

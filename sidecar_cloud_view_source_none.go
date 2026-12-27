@@ -49,7 +49,7 @@ func (self sidecarCloudNoSource) compares(choice SidecarCloudChoice) bool {
 	return false
 }
 
-func (self sidecarCloudNoSource) regions(ctx context.Context, choice SidecarCloudChoice) ([]*SidecarCloudRegion, error) {
+func (self sidecarCloudNoSource) regions(ctx context.Context, choice SidecarCloudChoice, regionIds []string) ([]*SidecarCloudRegion, error) {
 	return nil, errSidecarViewUnavailable
 }
 
