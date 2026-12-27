@@ -1042,18 +1042,15 @@
   "goApp": {
     "unversioned": [
       "addModules", "allowTools", "build", "cancelBuild", "cancelRun", "dismissError", "dismissTools", "findFaults",
-      "keepPermission", "loadMoreFaults", "openChange", "refresh", "run", "setDayBudget", "stopGoApp",
-      "withdraw"
+      "keepPermission", "keepRunning", "loadMoreFaults", "openChange", "openPlaces", "pickPlace", "refresh", "run",
+      "setDayBudget", "stopGoApp", "withdraw"
     ],
-    "left_out": {
-      "keepRunning": "a page keeps nothing running on another device (T77)",
-      "openPlaces": "a page keeps nothing running on another device (T77)",
-      "pickPlace": "a page keeps nothing running on another device (T77)",
-      "runOn": "a page keeps nothing running on another device (T77)"
-    },
     "lists": {
       "faults.list": "faults.rows"
     }
+  },
+  "calendarOffer": {
+    "unversioned": ["add", "decline", "fileClosed", "fileNotOpened", "fileOpened", "fileSaved", "refresh", "undo"]
   },
   "goAppLog": {
     "unversioned": ["loadNewer", "loadOlder", "openNewest", "refresh", "setAtNewest", "setDevice", "setSearch"]
