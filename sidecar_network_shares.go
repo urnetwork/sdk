@@ -208,6 +208,8 @@ type SidecarNetworkShare struct {
 	ActIds *StringList `json:"act_ids"`
 	// one of them runs
 	IsActing bool `json:"is_acting"`
+	// with ended_here: what is left of its end asks for the person once more, so the end is offered again
+	needsPerson bool
 }
 
 type SidecarNetworkShareList struct {
