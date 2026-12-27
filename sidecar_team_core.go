@@ -174,7 +174,13 @@ type sidecarTeamRemoteCore struct {
 const (
 	sidecarControlMethodAdminMemberPlan = "admin.members.plan"
 	sidecarControlMethodAdminMemberAct  = "admin.members.act"
+	sidecarControlMethodAdminMemberOwed = "admin.members.owed"
 )
+
+// admin.members.owed's params and reply, as urMemberRemovalsOwed names them.
+type sidecarControlMemberRemovalsOwed struct {
+	MemberIds []sidecar.Id `json:"member_ids"`
+}
 
 // admin.members.plan's and admin.members.act's params, as urMemberRevokeParams names them; the daemon reads params
 // strictly.
@@ -233,9 +239,19 @@ func (self *sidecarTeamRemoteCore) followedNetworkId() (connect.Id, bool) {
 	return connect.Id(networkId.id), true
 }
 
-// See sidecarTeamCore: the daemon answers no verified config's members here.
+// See sidecarTeamCore: the daemon answers no verified config's members here, but whose removal is owed (removalsOwed).
 func (self *sidecarTeamRemoteCore) signedMembers() (sidecarTeamSignedMembers, bool) {
 	return nil, false
+}
+
+// See sidecarTeamOwedCore.
+func (self *sidecarTeamRemoteCore) removalsOwed(ctx context.Context, serverMemberIds []sidecar.Id) ([]sidecar.Id, error) {
+	reply := &sidecarControlMemberRemovalsOwed{}
+	if err := self.remote.call(ctx, sidecarControlMethodAdminMemberOwed, &sidecarControlMemberRemovalsOwed{MemberIds: serverMemberIds}, false, reply); err != nil {
+		return nil, err
+	}
+	// it says nothing of whom the server lists
+	return slices.DeleteFunc(reply.MemberIds, func(memberId sidecar.Id) bool { return slices.Contains(serverMemberIds, memberId) }), nil
 }
 
 // See sidecarTeamCore.

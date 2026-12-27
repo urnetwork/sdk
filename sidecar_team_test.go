@@ -1551,6 +1551,48 @@ func TestSidecarTeamAnswersClosedOnceClosed(t *testing.T) {
 	sub.Close()
 }
 
+// A core over a daemon: it has no signed members, and says whose removal nobody signed.
+type testTeamOwedCore struct {
+	*testTeamCore
+	owed  []sidecar.Id
+	err   error
+	asked [][]sidecar.Id
+}
+
+func (self *testTeamOwedCore) removalsOwed(ctx context.Context, serverMemberIds []sidecar.Id) ([]sidecar.Id, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.asked = append(self.asked, serverMemberIds)
+	return self.owed, self.err
+}
+
+// An app over a daemon says whose removal waits for a signature too, by the server's whole list, and reads the rest of the Team
+// where the daemon can't say it.
+func TestSidecarTeamAsksTheDaemonForTheRemovalsOwed(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamOwedCore{
+		testTeamCore: &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true},
+		owed:         []sidecar.Id{teamTestSidecarId(t, teamTestOwedMemberId)},
+	}
+	team, _, _ := newTestTeamWithApi(t, server, core, teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId))
+	state := teamTestRead(t, team)
+	connect.AssertEqual(t, len(state.RemovalsOwed), 1)
+	connect.AssertEqual(t, state.RemovalsOwed[0].String(), teamTestOwedMemberId)
+	listed := []sidecar.Id{teamTestSidecarId(t, teamTestMemberId), teamTestSidecarId(t, teamTestOtherMemberId)}
+	func() {
+		core.stateLock.Lock()
+		defer core.stateLock.Unlock()
+		if len(core.asked) == 0 || !slices.Equal(core.asked[0], listed) {
+			t.Errorf("the daemon was asked with %v", core.asked)
+		}
+		core.owed, core.err = nil, errSidecarRemoteNoMethod
+	}()
+	state = teamTestRead(t, team)
+	connect.AssertEqual(t, len(state.RemovalsOwed), 0)
+	connect.AssertEqual(t, len(state.Members), 2)
+}
+
 // On the remote backend the plan is the daemon's admin.members.plan, unconfirmed, and the MemberRevoke its Confirm
 // method admin.members.act, sent confirmed, each naming the member alone.
 func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
@@ -1591,6 +1633,17 @@ func TestSidecarTeamRemoteCoreCallsTheDaemonsMemberMethods(t *testing.T) {
 	connect.AssertEqual(t, string(calls[0].params), `{"member_id":"`+teamTestOtherMemberId+`"}`)
 	connect.AssertEqual(t, string(calls[1].params), `{"member_id":"`+teamTestOtherMemberId+`","plan_id":"shown"}`)
 
+	// whom the server lists is no removal, whatever the daemon says
+	daemon.replies[sidecarControlMethodAdminMemberOwed] = map[string]any{"member_ids": []string{teamTestOwedMemberId, teamTestOtherMemberId}}
+	owed, err := core.removalsOwed(context.Background(), []sidecar.Id{memberId})
+	if err != nil || !slices.Equal(owed, []sidecar.Id{teamTestSidecarId(t, teamTestOwedMemberId)}) {
+		t.Errorf("owed: %v, %v", owed, err)
+	}
+	calls = daemon.taken()
+	connect.AssertEqual(t, len(calls), 1)
+	connect.AssertEqual(t, calls[0].confirmed, false)
+	connect.AssertEqual(t, string(calls[0].params), `{"member_ids":["`+teamTestOtherMemberId+`"]}`)
+
 	daemon.refusal = &sidecarControlError{Code: sidecarControlCodeFailedPrecondition, Message: "the presence check failed"}
 	if _, err := core.signMemberRevoke(context.Background(), memberId, plan.PlanId); err == nil {
 		t.Error("a refusal signed")
@@ -1606,6 +1659,7 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 	for own, name := range map[string]string{
 		sidecarControlMethodAdminMemberPlan: "urMethodAdminMemberPlan",
 		sidecarControlMethodAdminMemberAct:  "urMethodAdminMemberAct",
+		sidecarControlMethodAdminMemberOwed: "urMethodAdminMemberOwed",
 	} {
 		if !strings.Contains(cli[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, cli[name])
@@ -1614,6 +1668,7 @@ func TestSidecarTeamRemoteMemberMethodsMatchUr(t *testing.T) {
 	for declaration, fields := range map[string][]string{
 		"urMemberRevokeParams":    {`json:"member_id"`, `json:"plan_id,omitempty"`},
 		"urMemberRevokePlanReply": {`json:"member_id"`, `json:"plan_id"`, `json:"role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"device_ids"`, `json:"agent_ids"`, `json:"repos_rotating"`},
+		"urMemberRemovalsOwed":    {`json:"member_ids"`},
 		"urMemberRevokeActReply":  {`json:"entry_version,omitempty"`, `json:"proposal_id,omitempty"`, `json:"pending,omitempty"`},
 	} {
 		for _, field := range fields {
