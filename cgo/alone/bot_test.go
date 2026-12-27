@@ -205,6 +205,8 @@ func plansFirst(turns []turn) []turn {
 const (
 	approvedAndRan = "it was approved and ran"
 	refusedByThem  = "did not run"
+	// a change of a file that the person had open, once they saved it
+	savedAndRan = "the editor released the file and the checked write ran"
 )
 
 // What the model says while a call of its waits for the person's yes.
