@@ -453,7 +453,6 @@ const (
 	sidecarControlMethodComputeCharges       = "compute.charges"
 	sidecarControlMethodComputeStatement     = "compute.statement"
 	sidecarControlMethodComputeSpend         = "compute.spend"
-	sidecarControlMethodComputeStatement     = "compute.statement"
 	sidecarControlMethodComputeBudgetRaise   = "compute.budget.raise"
 )
 
@@ -485,12 +484,8 @@ type sidecarControlComputeStatementParams struct {
 	Month   string `json:"month"`
 	// What api answered the person's own sign-in for this read; empty for one the daemon sends itself.
 	Answer json.RawMessage `json:"answer,omitempty"`
-}
-
-type sidecarControlComputeStatementParams struct {
-	Network string `json:"network,omitempty"`
-	Month   string `json:"month"`
-	Lots    bool   `json:"lots,omitempty"`
+	// The credits alone, whole months back from the month.
+	Lots bool `json:"lots,omitempty"`
 }
 
 type sidecarControlComputeSpendParams struct {
