@@ -37,6 +37,12 @@ type sidecarTeamCore interface {
 	sidecarTeamInviteCore
 }
 
+// A core that reads no verified config itself, and asks for the removals that nobody signed: the daemon's.
+type sidecarTeamOwedCore interface {
+	// As unsignedRemovals.
+	removalsOwed(ctx context.Context, serverMemberIds []sidecarTeamId) ([]sidecarTeamId, error)
+}
+
 // The members of one verified config state.
 type sidecarTeamSignedMembers interface {
 	// The role the state signs for memberId, as GET /network/members names roles; false for a member it does not hold.
