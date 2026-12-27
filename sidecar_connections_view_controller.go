@@ -393,6 +393,8 @@ type sidecarConnectionsViewState struct {
 	// the service being connected, "" for none, and the features chosen
 	serviceId        string
 	chosenFeatureIds []string
+	// ChooseAsked chose them before the services were read
+	isAsked bool
 
 	actId         string
 	actKey        string
@@ -513,6 +515,7 @@ func newSidecarConnectionsViewController(
 		read:   source.services,
 		set: func(state *sidecarConnectionsViewState, answer []*SidecarConnectService) bool {
 			state.services = answer
+			state.fitAsked()
 			self.do(self.showRows)
 			return len(answer) == 0
 		},
