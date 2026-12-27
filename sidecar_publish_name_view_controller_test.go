@@ -36,6 +36,9 @@ type testPublishNameComputer struct {
 	problems map[string]string
 	// an ask for this method waits until it ends
 	holds map[string]chan struct{}
+	// the terms that an own address needs, and whether it is from before those
+	terms string
+	old   bool
 }
 
 func newTestPublishNameComputer() *testPublishNameComputer {
@@ -110,6 +113,9 @@ func (self *testPublishNameComputer) answerWithLock(method string, content []byt
 		if choices.Name == "" {
 			choices.Name = choices.Service
 		}
+		if params.OwnHost != "" && !self.old && choices.Problem == "" {
+			choices.OwnHost, choices.Terms, choices.Name = params.OwnHost, self.terms, strings.ReplaceAll(params.OwnHost, ".", "-")
+		}
 		choices.Host = choices.Name + choices.HostSuffix
 		if choices.Problem != sidecar.TlsNameProblemRules {
 			choices.Audiences, choices.LongestMs = []string{"members", "link", "public", "of a newer ur"}, self.longest.Milliseconds()
@@ -126,6 +132,9 @@ func (self *testPublishNameComputer) answerWithLock(method string, content []byt
 		name := &sidecar.TlsName{
 			Key: fmt.Sprintf("name-%d", len(self.names)), Name: params.Name, Host: host, Url: "https://" + host, Port: params.Port, Service: params.Service,
 			Audience: params.Audience, ExpiresMs: params.ExpiresMs, State: sidecar.TlsNameAsking, ApprovalId: &approvalId,
+		}
+		if params.OwnHost != "" {
+			name.Own = &sidecar.TlsNameOwn{Host: params.OwnHost, Domain: params.OwnDomain, Mode: params.OwnMode}
 		}
 		self.names = slices.Insert(self.names, 0, name)
 		return &sidecar.TlsNamePublished{Name: name}
@@ -188,8 +197,13 @@ type testPublishNameView struct {
 
 func openTestPublishNameView(t *testing.T, ownerCtx context.Context, computer *testPublishNameComputer) *testPublishNameView {
 	t.Helper()
+	return openTestPublishNameViewBeside(t, ownerCtx, computer, nil)
+}
+
+func openTestPublishNameViewBeside(t *testing.T, ownerCtx context.Context, computer *testPublishNameComputer, zone sidecarPublishNameZone) *testPublishNameView {
+	t.Helper()
 	self := &testPublishNameView{t: t, computer: computer, member: &sidecarTestMember{}}
-	self.SidecarPublishNameViewController = newSidecarPublishNameViewController(ownerCtx, computer, "", self.member, defaultSidecarPublishNameSettings())
+	self.SidecarPublishNameViewController = newSidecarPublishNameViewController(ownerCtx, computer, zone, "", self.member, defaultSidecarPublishNameSettings())
 	self.AddListener(testPublishNameListener(func() {}))
 	self.Start()
 	sidecarViewSettle()
@@ -476,7 +490,7 @@ func (self *testPublishNameElsewhere) ask(ctx context.Context, method string, pa
 func TestSidecarPublishNameTakesNoAnswerFromElsewhere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		computer := &testPublishNameElsewhere{newTestPublishNameComputer()}
-		view := newSidecarPublishNameViewController(ownerCtx, computer, "", &sidecarTestMember{}, defaultSidecarPublishNameSettings())
+		view := newSidecarPublishNameViewController(ownerCtx, computer, nil, "", &sidecarTestMember{}, defaultSidecarPublishNameSettings())
 		view.Start()
 		view.OpenForm(5173)
 		sidecarViewSettle()
@@ -700,7 +714,7 @@ func TestSidecarPublishNameKeepsALinkApart(t *testing.T) {
 		settings := defaultSidecarPublishNameSettings()
 		settings.LinkApart = true
 		member := &sidecarTestMember{}
-		view := newSidecarPublishNameViewController(ownerCtx, computer, "", member, settings)
+		view := newSidecarPublishNameViewController(ownerCtx, computer, nil, "", member, settings)
 		view.Start()
 		sidecarViewSettle()
 		names := view.GetSnapshot().Names
@@ -776,7 +790,7 @@ func TestSidecarPublishNameWhereNothingCanBePublished(t *testing.T) {
 		if source != nil || unavailableId != SidecarPublishNameUnavailableEnclave {
 			t.Fatalf("an enclave: %q", unavailableId)
 		}
-		view := newSidecarPublishNameViewController(ownerCtx, nil, unavailableId, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
+		view := newSidecarPublishNameViewController(ownerCtx, nil, nil, unavailableId, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
 		view.Start()
 		view.OpenForm(80)
 		view.Refresh()

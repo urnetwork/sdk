@@ -16240,6 +16240,7 @@
       "form.record_way_id",
       "form.also_host",
       "form.terms_url",
+      "form.terms_version",
       "form.name",
       "form.host",
       "form.name_error_id",
