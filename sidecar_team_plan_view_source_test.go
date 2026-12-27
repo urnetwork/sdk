@@ -43,6 +43,11 @@ func TestSidecarTeamPlanReachesItsRoutes(t *testing.T) {
 	// a Team from before the seats keeps its own amount, whatever its seats
 	billing.seats.fixed = true
 	connect.AssertEqual(t, billing.storageByteCount(4), int64(0))
+	server.set("GET /network/team-billing", 0, `{"team":true,"subscriptions":[{"market":"stripe","term":"month","seats":2,"ended":true},{"market":"apple","term":"month","seats":3,"renews":true}],"seats":{"paid":5}}`)
+	billing, err = source.billing(ctx)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, []bool{billing.billed(), billing.sellsFurther()}, []bool{true, true})
+	connect.AssertEqual(t, billing.billedSeats(), int64(3))
 	server.set("GET /network/team-billing", 0, `{"team":false,"subscriptions":[],"payment_due":false,"not_for_sale":"own_storage"}`)
 	billing, err = source.billing(ctx)
 	connect.AssertEqual(t, err, nil)
