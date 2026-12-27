@@ -94,7 +94,7 @@ type sidecarComputePlansApiSource struct {
 // Opens the plan sheets over this Api alone: the account's own sign-in is all
 // they need where no Sidecar is set up. It ends with the Api.
 func (self *Api) OpenSidecarComputePlansViewController() *SidecarComputePlansViewController {
-	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansApiSource(self.ctx, self), defaultSidecarComputePlansSettings())
+	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansApiSource(self.ctx, self), newSidecarKeptPurchases(self), defaultSidecarComputePlansSettings())
 }
 
 func newSidecarComputePlansApiSource(ctx context.Context, api *Api) *sidecarComputePlansApiSource {

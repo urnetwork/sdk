@@ -2,49 +2,51 @@
 
 package sdk
 
-// sidecar_compute_plans_saved.go -- what an app keeps of the plan sheets while
-// it is closed: what was typed and chosen for an enclave, and a payment on its
-// way. A phone closes the sidecar while the browser or a wallet is in front of
-// the app, so without this a person would come back from paying to a sheet that
-// knows nothing of it.
+// sidecar_compute_plans_kept.go -- what this device keeps of the plan sheets over the
+// app's end: what was chosen for an enclave, the suggestion that comes next, and a payment
+// on its way (sidecar_kept_purchases.go). A phone closes the sidecar, and the app with it,
+// while the browser or a wallet is in front of it, so without this a person would come back
+// from paying to a sheet that knows nothing of it, and could pay twice.
 //
-// The app keeps the text on the device, for this member alone, and reads
-// nothing in it. A store's proof is never in it: the app has that on its own
-// (ReportPurchase). Nothing is charged from what comes back. A payment on its way
-// is only waited for, and an address or a page is checked again before it shows.
-// One that took money and did not go through stays until the person says to pay
-// again.
-// One that waited for a guest's sign-in opens once more after it, while the
-// person is still about it. One that the sheets went on from is still looked for,
-// for its day.
+// Nothing is charged from what comes back. A payment on its way is only waited for, and an
+// address or a page is checked again before it shows. One that took money and did not go
+// through stays until the person says to pay again. One that waited for a guest's sign-in
+// opens once more after it, while the person is still about it, in one window alone. One
+// that the sheets went on from is still looked for, for its day. A store's proof is never
+// in it: the app has that on its own (ReportPurchase).
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 )
 
-type sidecarComputeSaved struct {
-	// T67's choices, by the kind of enclave
-	Drafts  map[string]sidecarComputeLaunchDraft `json:"drafts"`
-	Payment *sidecarComputeSavedPayment          `json:"payment"`
+// One thing kept: one of the fields after the head.
+type sidecarComputeKept struct {
+	keptPurchaseHead
+	Payment *sidecarComputeKeptPayment `json:"payment,omitempty"`
 	// what the sheets went on from and still look for
-	Earlier []*sidecarComputeSavedEarlier `json:"earlier"`
+	Earlier *sidecarComputeKeptEarlier `json:"earlier,omitempty"`
+	// T67's choices, by the kind of enclave
+	Drafts     map[string]sidecarComputeLaunchDraft `json:"drafts,omitempty"`
+	Suggestion string                               `json:"suggestion,omitempty"`
 }
 
-type sidecarComputeSavedEarlier struct {
+type sidecarComputeKeptEarlier struct {
 	NetworkId  string `json:"network_id"`
 	LeftMillis int64  `json:"left_millis"`
 	Plan       string `json:"plan"`
 	Credits    int64  `json:"credits"`
 	Method     string `json:"method"`
 	// its checkout page takes money until then, 0 for always
-	Page          bool                        `json:"page"`
-	ExpiresMillis int64                       `json:"expires_millis"`
-	Before        *sidecarComputeSavedAmounts `json:"before"`
+	Page          bool                       `json:"page"`
+	ExpiresMillis int64                      `json:"expires_millis"`
+	Before        *sidecarComputeKeptAmounts `json:"before"`
 }
 
-type sidecarComputeSavedPayment struct {
+type sidecarComputeKeptPayment struct {
 	NetworkId   string `json:"network_id"`
 	StartMillis int64  `json:"start_millis"`
 	State       string `json:"state"`
@@ -63,162 +65,278 @@ type sidecarComputeSavedPayment struct {
 	Invoice       *SidecarComputeInvoice `json:"invoice"`
 	ExpiresMillis int64                  `json:"expires_millis"`
 	// the balance before the credits, nil when it was not read
-	Before *sidecarComputeSavedAmounts `json:"before"`
+	Before *sidecarComputeKeptAmounts `json:"before"`
 	// the sheet it was made from, and the one to go back to once it is paid
 	Sheet       string `json:"sheet"`
 	Action      string `json:"action"`
 	ReturnSheet string `json:"return_sheet"`
 }
 
-type sidecarComputeSavedAmounts struct {
+type sidecarComputeKeptAmounts struct {
 	BalanceNanoUsd     int64 `json:"balance_nano_usd"`
 	CreditExpireMillis int64 `json:"credit_expire_millis"`
 }
 
-func (self *sidecarComputeAmounts) saved() *sidecarComputeSavedAmounts {
+func (self *sidecarComputeAmounts) kept() *sidecarComputeKeptAmounts {
 	if self == nil {
 		return nil
 	}
-	return &sidecarComputeSavedAmounts{BalanceNanoUsd: self.balanceNanoUsd, CreditExpireMillis: self.creditExpireMillis}
+	return &sidecarComputeKeptAmounts{BalanceNanoUsd: self.balanceNanoUsd, CreditExpireMillis: self.creditExpireMillis}
 }
 
-func (self *sidecarComputeSavedAmounts) restored() *sidecarComputeAmounts {
+func (self *sidecarComputeKeptAmounts) restored() *sidecarComputeAmounts {
 	if self == nil {
 		return nil
 	}
 	return &sidecarComputeAmounts{balanceNanoUsd: self.BalanceNanoUsd, creditExpireMillis: self.CreditExpireMillis}
 }
 
-// What the app keeps over a restart, for RestoreState, "" for nothing. Kept at
-// each change: the same text comes until something of it moved. From memory, on
-// any thread.
-func (self *SidecarComputePlansViewController) SavedState() string {
-	state := self.current()
-	saved := sidecarComputeSaved{Drafts: state.launch.drafts, Payment: state.savedPayment()}
-	for _, earlier := range state.earlier {
-		saved.Earlier = append(saved.Earlier, &sidecarComputeSavedEarlier{
-			NetworkId: earlier.networkId, LeftMillis: earlier.leftTime.UnixMilli(), Plan: earlier.plan, Credits: earlier.credits,
-			Method: earlier.method, Page: earlier.page, ExpiresMillis: earlier.expiresMillis, Before: earlier.before.saved(),
+// All that is kept of state, by name.
+func (self *SidecarComputePlansViewController) keptOf(state *sidecarComputePlansState) map[string]keptPurchase {
+	kept := map[string]keptPurchase{}
+	if self.purchases == nil {
+		return kept
+	}
+	if 0 < len(state.launch.drafts) {
+		draft := newSidecarKeptPurchase(&sidecarComputeKept{keptPurchaseHead: self.purchases.head(0, 0), Drafts: state.launch.drafts})
+		draft.draft = true
+		kept[sidecarKeptDraft] = draft
+	}
+	switch state.suggestion {
+	case SidecarComputeSuggestionNone, SidecarComputeSuggestionBurner:
+		// where everybody begins
+	default:
+		suggestion := newSidecarKeptPurchase(&sidecarComputeKept{keptPurchaseHead: self.purchases.head(0, 0), Suggestion: state.suggestion})
+		suggestion.draft = true
+		kept[sidecarKeptSuggestion] = suggestion
+	}
+	for i := range state.earlier {
+		earlier := &state.earlier[i]
+		leftMillis := earlier.leftTime.UnixMilli()
+		kept[earlier.keptName] = newSidecarKeptPurchase(&sidecarComputeKept{
+			keptPurchaseHead: self.purchases.head(leftMillis, self.settings.KeptPaymentAge),
+			Earlier: &sidecarComputeKeptEarlier{
+				NetworkId: earlier.networkId, LeftMillis: leftMillis, Plan: earlier.plan, Credits: earlier.credits,
+				Method: earlier.method, Page: earlier.page, ExpiresMillis: earlier.expiresMillis, Before: earlier.before.kept(),
+			},
 		})
 	}
-	if len(saved.Drafts) == 0 && saved.Payment == nil && len(saved.Earlier) == 0 {
-		return ""
+	if purchase := &state.purchase; purchase.open() || purchase.state == SidecarComputePurchaseSignIn {
+		kept[purchase.keptName] = self.keptPayment(state)
 	}
-	encoded, err := json.Marshal(saved)
-	if err != nil {
-		return ""
-	}
-	return string(encoded)
+	return kept
 }
 
-// Whether a payment was made, may have been, or can still be: the one of the
-// sheets, or one they went on from.
-func (self *sidecarComputePlansState) keepsPayment() bool {
-	return self.purchase.open() || 0 < len(self.earlier)
-}
-
-func (self *sidecarComputePlansState) savedPayment() *sidecarComputeSavedPayment {
-	purchase := &self.purchase
-	if !purchase.open() && purchase.state != SidecarComputePurchaseSignIn {
-		return nil
+// The payment of state, as it is kept.
+func (self *SidecarComputePlansViewController) keptPayment(state *sidecarComputePlansState) keptPurchase {
+	purchase := &state.purchase
+	age := self.settings.KeptPaymentAge
+	switch {
+	case purchase.state == SidecarComputePurchaseSignIn:
+		age = self.settings.KeptSheetAge
+	case purchase.money != SidecarComputeMoneyNo && purchase.state != SidecarComputePurchaseStorePending && purchase.state != SidecarComputePurchaseCrediting:
+		// one that took money, or may have, is not forgotten for being old
+		age = 0
 	}
-	payment := &sidecarComputeSavedPayment{
-		NetworkId: purchase.networkId, StartMillis: purchase.startTime.UnixMilli(), State: purchase.state, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
-		PageEnded: purchase.pageEnded,
-		Plan:      purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
-		Url: purchase.url, Invoice: self.invoice.shown(false), ExpiresMillis: self.expiresMillis, Before: self.before.saved(),
-		Sheet: self.sheet, Action: self.action, ReturnSheet: self.launch.returnSheet,
-	}
+	startMillis := purchase.startTime.UnixMilli()
+	payment := newSidecarKeptPurchase(&sidecarComputeKept{
+		keptPurchaseHead: self.purchases.head(startMillis, age),
+		Payment: &sidecarComputeKeptPayment{
+			NetworkId: purchase.networkId, StartMillis: startMillis, State: purchase.state, MoneyMoved: purchase.money, ErrorId: purchase.errorId,
+			PageEnded: purchase.pageEnded,
+			Plan:      purchase.plan, Credits: purchase.credits, Method: purchase.method, OfferId: purchase.offerId,
+			Url: purchase.url, Invoice: state.invoice.shown(false), ExpiresMillis: state.expiresMillis, Before: state.before.kept(),
+			Sheet: state.sheet, Action: state.action, ReturnSheet: state.launch.returnSheet,
+		},
+	})
+	payment.tab = purchase.state == SidecarComputePurchaseSignIn
 	return payment
 }
 
-// Takes back what SavedState gave for this member, before Start. Anything else
-// is ignored.
-func (self *SidecarComputePlansViewController) RestoreState(text string) {
-	saved := sidecarComputeSaved{}
-	if json.Unmarshal([]byte(text), &saved) != nil {
-		return
+// Moves the payment, when it is still the one shown, to where it can take money, once
+// this device keeps it: what takes the money opens after this, and not when it is false.
+// Then the sheet says why, or shows the payment that another window has under way.
+func (self *SidecarComputePlansViewController) openPurchase(purchaseId int64, move func(state *sidecarComputePlansState, purchase *sidecarComputePurchase)) bool {
+	next := *self.current()
+	if purchaseId == 0 || next.purchase.purchaseId != purchaseId {
+		return false
 	}
-	self.do(func() {
-		if 0 < len(saved.Drafts) && len(self.current().launch.drafts) == 0 {
-			self.change(func(state *sidecarComputePlansState) {
-				state.launch.drafts = saved.Drafts
-			})
+	move(&next, &next.purchase)
+	payment := keptPurchase{}
+	if self.purchases != nil {
+		payment = self.keptPayment(&next)
+	}
+	held, err := self.purchases.hold(next.purchase.keptName, sidecarKeptComputePayment, payment, func(text string) bool {
+		other := &sidecarComputeKept{}
+		if json.Unmarshal([]byte(text), other) != nil || other.Payment == nil || other.Payment.State == SidecarComputePurchaseSignIn {
+			return false
 		}
-		if saved.Payment != nil {
-			self.restorePayment(saved.Payment)
-		}
-		self.restoreEarlier(saved.Earlier)
+		_, ok := self.restored(other.Payment)
+		return ok
 	})
+	switch {
+	case err != nil:
+		self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorNotKept)
+		return false
+	case !held:
+		self.change((*sidecarComputePlansState).clearPurchase)
+		self.showKept()
+		return false
+	}
+	self.movePurchase(purchaseId, move)
+	return true
 }
 
-func (self *SidecarComputePlansViewController) restoreEarlier(saved []*sidecarComputeSavedEarlier) {
-	if 0 < len(self.current().earlier) {
-		return
+// Has the open sheet tell of the payment that another window has under way.
+func (self *SidecarComputePlansViewController) showKept() {
+	self.findKept()
+	self.change(func(state *sidecarComputePlansState) {
+		if state.sheet != SidecarComputeSheetNone && sidecarComputeRoleOf(state.sheet) == "" && state.purchase.state != SidecarComputePurchaseNone {
+			state.openPayment()
+			if state.purchase.unsettled() {
+				state.sheet = state.purchase.sheet()
+			}
+		}
+	})
+	self.waitExpire()
+	self.waitAgain()
+	self.refresh(false)
+}
+
+// Takes back what this device keeps for the person and this controller doesn't have. A
+// payment beside the one shown stays where it is, and is found before the next one opens.
+func (self *SidecarComputePlansViewController) findKept() {
+	found, err := self.purchases.found()
+	type keptPayment struct {
+		name    string
+		text    string
+		payment *sidecarComputeKeptPayment
 	}
-	now := time.Now()
-	restored := []sidecarComputeEarlier{}
-	for _, earlier := range saved {
-		if earlier == nil {
+	payments := []keptPayment{}
+	earlier := []sidecarComputeEarlier{}
+	drafts, suggestion := map[string]sidecarComputeLaunchDraft(nil), SidecarComputeSuggestionBurner
+	for name, text := range found {
+		kept := &sidecarComputeKept{}
+		if !sidecarKeptIsCompute(name) {
 			continue
 		}
-		// a clock set back counts from now
-		age := max(0, now.Sub(time.UnixMilli(earlier.LeftMillis)))
-		restored = append(restored, sidecarComputeEarlier{
-			plan: earlier.Plan, credits: earlier.Credits, method: earlier.Method, networkId: earlier.NetworkId,
-			before: earlier.Before.restored(), page: earlier.Page, expiresMillis: earlier.ExpiresMillis, leftTime: now.Add(-age),
-		})
+		if json.Unmarshal([]byte(text), kept) != nil {
+			self.purchases.drop(name)
+			continue
+		}
+		switch {
+		case name == sidecarKeptDraft:
+			drafts = kept.Drafts
+			self.purchases.take(name, text)
+		case name == sidecarKeptSuggestion:
+			suggestion = kept.Suggestion
+			self.purchases.take(name, text)
+		case kept.Payment != nil:
+			payments = append(payments, keptPayment{name: name, text: text, payment: kept.Payment})
+		case kept.Earlier != nil:
+			earlier = append(earlier, kept.Earlier.restored(name))
+			self.purchases.take(name, text)
+		default:
+			self.purchases.drop(name)
+		}
 	}
-	if 0 < len(restored) {
-		self.change(func(state *sidecarComputePlansState) {
-			state.earlier = restored
-		})
+	slices.SortFunc(earlier, func(a sidecarComputeEarlier, b sidecarComputeEarlier) int { return a.leftTime.Compare(b.leftTime) })
+	self.change(func(state *sidecarComputePlansState) {
+		if len(state.launch.drafts) == 0 && 0 < len(drafts) {
+			state.launch.drafts = drafts
+		}
+		if state.suggestion == SidecarComputeSuggestionNone && err == nil {
+			switch suggestion {
+			case SidecarComputeSuggestionBot, SidecarComputeSuggestionCompute, SidecarComputeSuggestionDone:
+				state.suggestion = suggestion
+			default:
+				state.suggestion = SidecarComputeSuggestionBurner
+			}
+		}
+		if 0 < len(earlier) {
+			state.earlier = append(slices.Clone(state.earlier), earlier...)
+		}
+	})
+	// the last one that was begun
+	slices.SortFunc(payments, func(a keptPayment, b keptPayment) int {
+		return cmp.Compare(b.payment.StartMillis, a.payment.StartMillis)
+	})
+	for _, kept := range payments {
+		restored, ok := self.restored(kept.payment)
+		switch {
+		case !ok:
+			self.purchases.drop(kept.name)
+		case self.current().purchase.state == SidecarComputePurchaseNone:
+			self.purchases.take(kept.name, kept.text)
+			self.restorePayment(kept.name, kept.payment, restored)
+		}
 	}
 }
 
-func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarComputeSavedPayment) {
-	state := self.current()
-	if state.purchase.state != SidecarComputePurchaseNone || state.sheet != SidecarComputeSheetNone {
-		return
+// Whether what is kept under name is the plan sheets'.
+func sidecarKeptIsCompute(name string) bool {
+	return name == sidecarKeptDraft || name == sidecarKeptSuggestion || strings.HasPrefix(name, sidecarKeptComputePayment)
+}
+
+func (self *sidecarComputeKeptEarlier) restored(name string) sidecarComputeEarlier {
+	now := time.Now()
+	// a clock set back counts from now
+	age := max(0, now.Sub(time.UnixMilli(self.LeftMillis)))
+	return sidecarComputeEarlier{
+		keptName: name, plan: self.Plan, credits: self.Credits, method: self.Method, networkId: self.NetworkId,
+		before: self.Before.restored(), page: self.Page, expiresMillis: self.ExpiresMillis, leftTime: now.Add(-age),
 	}
+}
+
+// A kept payment as it goes on.
+type sidecarComputeRestored struct {
+	purchase sidecarComputePurchase
+	invoice  *sidecarComputeInvoice
+	// it was begun so shortly before that its sheet opens again
+	recent bool
+}
+
+// What payment goes on as, false for one that says nothing any more.
+func (self *SidecarComputePlansViewController) restored(payment *sidecarComputeKeptPayment) (restored sidecarComputeRestored, ok bool) {
 	now := time.Now()
 	age := now.Sub(time.UnixMilli(payment.StartMillis))
 	// a clock set back can't say how long ago it was: it counts from now, which is
 	// later, so what is waited for is never waited for less
 	ageKnown := 0 <= age
 	age = max(age, 0)
+	restored.recent = ageKnown && age <= self.settings.KeptSheetAge
 	// one that took money, or may have, is not forgotten for being old
-	kept := false
-	purchase := sidecarComputePurchase{
+	stays := false
+	purchase := &restored.purchase
+	*purchase = sidecarComputePurchase{
 		state: payment.State, money: payment.MoneyMoved, plan: payment.Plan, credits: payment.Credits, method: payment.Method,
 		networkId: payment.NetworkId, startTime: now.Add(-age), offerId: payment.OfferId,
 	}
-	var invoice *sidecarComputeInvoice
 	switch payment.State {
 	case SidecarComputePurchaseBrowser:
 		if !sidecarComputeUrlOpens(payment.Url) {
-			return
+			return restored, false
 		}
 		purchase.url = payment.Url
 	case SidecarComputePurchaseInvoice:
-		if invoice = payment.Invoice.restored(); invoice == nil {
-			return
+		if restored.invoice = payment.Invoice.restored(); restored.invoice == nil {
+			return restored, false
 		}
 	case SidecarComputePurchaseStorePending, SidecarComputePurchaseCrediting:
 	case SidecarComputePurchaseSignIn:
-		if !ageKnown || self.settings.SavedSheetAge < age || payment.MoneyMoved != SidecarComputeMoneyNo || payment.NetworkId == "" || payment.OfferId == "" ||
+		if !restored.recent || payment.MoneyMoved != SidecarComputeMoneyNo || payment.NetworkId == "" || payment.OfferId == "" ||
 			(payment.Plan == "") == (payment.Credits <= 0) {
-			return
+			return restored, false
 		}
 	case SidecarComputePurchaseChecking, SidecarComputePurchaseStore, SidecarComputePurchaseFailed:
-		kept = true
+		stays = true
 		switch {
 		case payment.MoneyMoved == SidecarComputeMoneyUnknown:
 			purchase.state, purchase.errorId = SidecarComputePurchaseFailed, SidecarComputeErrorUnanswered
 			if payment.State != SidecarComputePurchaseFailed {
 				// the app closed before the answer came, and no one knows how long
 				// the store went on: it counts from when it is first found open,
-				// which SavedState keeps
+				// which is kept
 				purchase.startTime = now
 			} else {
 				purchase.pageEnded = payment.PageEnded
@@ -229,19 +347,21 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 				purchase.errorId = payment.ErrorId
 			}
 		default:
-			return
+			return restored, false
 		}
 	default:
-		return
+		return restored, false
 	}
-	if !kept && self.settings.SavedPaymentAge < age {
-		return
-	}
+	return restored, stays || age <= self.settings.KeptPaymentAge
+}
+
+func (self *SidecarComputePlansViewController) restorePayment(name string, payment *sidecarComputeKeptPayment, restored sidecarComputeRestored) {
 	self.purchaseId += 1
-	purchase.purchaseId = self.purchaseId
+	purchase := restored.purchase
+	purchase.keptName, purchase.purchaseId = name, self.purchaseId
 	self.change(func(state *sidecarComputePlansState) {
 		state.purchase = purchase
-		state.invoice = invoice
+		state.invoice = restored.invoice
 		state.expiresMillis = payment.ExpiresMillis
 		state.before = payment.Before.restored()
 		switch payment.Sheet {
@@ -249,7 +369,7 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 		default:
 			return
 		}
-		if !ageKnown || self.settings.SavedSheetAge < age || !slices.Contains(sidecarComputeActions, payment.Action) {
+		if !restored.recent || state.sheet != SidecarComputeSheetNone || !slices.Contains(sidecarComputeActions, payment.Action) {
 			return
 		}
 		state.sheet, state.action, state.chosen = payment.Sheet, payment.Action, payment.Plan
@@ -262,7 +382,7 @@ func (self *SidecarComputePlansViewController) restorePayment(payment *sidecarCo
 	})
 }
 
-// The invoice as a snapshot and SavedState have it, nil for none.
+// The invoice as a snapshot and what is kept have it, nil for none.
 func (self *sidecarComputeInvoice) shown(expired bool) *SidecarComputeInvoice {
 	if self == nil {
 		return nil

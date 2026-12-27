@@ -11,7 +11,8 @@ package sdk
 // account's, and a start is the page's own core's.
 //
 // No seller is chosen for the person. What was typed and chosen is kept while a
-// payment is made, and over a restart by the app (SavedState). A start is sent
+// payment is made, and over a restart by this device
+// (sidecar_compute_plans_kept.go). A start is sent
 // once: after a lost answer the enclaves are read, and never started again.
 
 import (
