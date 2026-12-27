@@ -888,12 +888,15 @@ var pageControllerTable = []pageControllerOpener{
 		params: nil,
 		actions: pageControllerActions{
 			{"addRule", pageControllerParams{{"id", pageControllerArgText}}},
+			{"cancelDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"cancelEnclave", nil},
 			{"cancelStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"closeEndpoints", nil},
 			{"closeEntry", nil},
 			{"closeUse", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"confirmDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"confirmStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"deleteEnclave", pageControllerParams{{"id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
 			{"loadEarlierDevices", nil},
 			{"loadEarlierEndpoints", nil},
 			{"loadMoreDevices", nil},
@@ -929,6 +932,8 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "addRule":
 						controller.AddRule(args.text("id"))
+					case "cancelDeleteEnclave":
+						controller.CancelDeleteEnclave(args.text("id"))
 					case "cancelEnclave":
 						controller.CancelEnclave()
 					case "cancelStopEnclave":
@@ -939,8 +944,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseEntry()
 					case "closeUse":
 						controller.CloseUse(args.integer("id"))
+					case "confirmDeleteEnclave":
+						controller.ConfirmDeleteEnclave(args.text("id"))
 					case "confirmStopEnclave":
 						controller.ConfirmStopEnclave(args.text("id"))
+					case "deleteEnclave":
+						controller.DeleteEnclave(args.text("id"), args.integer("version"))
 					case "loadEarlierDevices":
 						controller.LoadEarlierDevices()
 					case "loadEarlierEndpoints":
@@ -1811,9 +1820,18 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "git",
 		params: nil,
 		actions: pageControllerActions{
+			{"addHost", pageControllerParams{{"host", pageControllerArgText}}},
+			{"addRepository", pageControllerParams{{"address", pageControllerArgText}, {"key", pageControllerArgText}}},
 			{"cancelAsk", nil},
+			{"chooseKey", pageControllerParams{{"key", pageControllerArgText}}},
+			{"confirmHost", pageControllerParams{{"fingerprint", pageControllerArgText}}},
 			{"dismissNotice", nil},
 			{"refresh", nil},
+			{"removeHost", pageControllerParams{{"name", pageControllerArgText}}},
+			{"removeKey", pageControllerParams{{"key", pageControllerArgText}}},
+			{"removeRepository", pageControllerParams{{"name", pageControllerArgText}}},
+			{"setPerson", pageControllerParams{{"name", pageControllerArgText}, {"email", pageControllerArgText}, {"makes_address", pageControllerArgBool}}},
+			{"setRepositoryKey", pageControllerParams{{"name", pageControllerArgText}, {"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenGitViewController(nil)
@@ -1832,12 +1850,69 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addHost":
+						controller.AddHost(args.text("host"))
+					case "addRepository":
+						controller.AddRepository(args.text("address"), args.text("key"))
 					case "cancelAsk":
 						controller.CancelAsk()
+					case "chooseKey":
+						controller.ChooseKey(args.text("key"))
+					case "confirmHost":
+						controller.ConfirmHost(args.text("fingerprint"))
 					case "dismissNotice":
 						controller.DismissNotice()
 					case "refresh":
 						controller.Refresh()
+					case "removeHost":
+						controller.RemoveHost(args.text("name"))
+					case "removeKey":
+						controller.RemoveKey(args.text("key"))
+					case "removeRepository":
+						controller.RemoveRepository(args.text("name"))
+					case "setPerson":
+						controller.SetPerson(args.text("name"), args.text("email"), args.bool("makes_address"))
+					case "setRepositoryKey":
+						controller.SetRepositoryKey(args.text("name"), args.text("key"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:    "gitKeySheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"bringKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}, {"private_key", pageControllerArgBytes}, {"passphrase", pageControllerArgBytes}}},
+			{"canConfirm", nil},
+			{"makeKey", pageControllerParams{{"replaces_key", pageControllerArgText}, {"name", pageControllerArgText}}},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenGitKeySheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "bringKey":
+						controller.BringKey(args.text("replaces_key"), args.text("name"), args.bytes("private_key"), args.bytes("passphrase"))
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "makeKey":
+						controller.MakeKey(args.text("replaces_key"), args.text("name"))
 					}
 					return nil, nil
 				},
@@ -4808,6 +4883,87 @@ var pageControllerTable = []pageControllerOpener{
 						controller.SetSearch(args.text("search"))
 					case "stopProgram":
 						controller.StopProgram(args.text("program_id"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:    "providerKeySheet",
+		params:  nil,
+		actions: pageControllerActions{},
+		frame: pageControllerActions{
+			{"addAddress", nil},
+			{"addModel", pageControllerParams{{"id", pageControllerArgText}}},
+			{"canConfirm", nil},
+			{"cancel", nil},
+			{"connect", pageControllerParams{{"provider", pageControllerArgText}}},
+			{"moreModels", nil},
+			{"proceed", pageControllerParams{{"revision", pageControllerArgText}}},
+			{"replace", pageControllerParams{{"slug", pageControllerArgText}}},
+			{"setLimit", pageControllerParams{{"amount", pageControllerArgText}}},
+			{"setModel", pageControllerParams{{"id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"setModelPrice", pageControllerParams{{"id", pageControllerArgText}, {"input", pageControllerArgText}, {"output", pageControllerArgText}}},
+			{"setModelQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"setModelWindow", pageControllerParams{{"id", pageControllerArgText}, {"token_count", pageControllerArgInteger}}},
+			{"setNoLimit", nil},
+			{"submitAddress", pageControllerParams{{"label", pageControllerArgText}, {"address", pageControllerArgText}}},
+			{"submitKey", pageControllerParams{{"key", pageControllerArgBytes}, {"workspace", pageControllerArgText}}},
+			{"tryAgain", nil},
+		},
+		frameOnly: true,
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenProviderKeySheetViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "addAddress":
+						controller.AddAddress()
+					case "addModel":
+						controller.AddModel(args.text("id"))
+					case "canConfirm":
+						return controller.CanConfirm(), nil
+					case "cancel":
+						controller.Cancel()
+					case "connect":
+						controller.Connect(args.text("provider"))
+					case "moreModels":
+						controller.MoreModels()
+					case "proceed":
+						controller.Proceed(args.text("revision"))
+					case "replace":
+						controller.Replace(args.text("slug"))
+					case "setLimit":
+						controller.SetLimit(args.text("amount"))
+					case "setModel":
+						controller.SetModel(args.text("id"), args.bool("on"))
+					case "setModelPrice":
+						controller.SetModelPrice(args.text("id"), args.text("input"), args.text("output"))
+					case "setModelQuery":
+						controller.SetModelQuery(args.text("query"))
+					case "setModelWindow":
+						controller.SetModelWindow(args.text("id"), args.integer("token_count"))
+					case "setNoLimit":
+						controller.SetNoLimit()
+					case "submitAddress":
+						controller.SubmitAddress(args.text("label"), args.text("address"))
+					case "submitKey":
+						controller.SubmitKey(args.bytes("key"), args.text("workspace"))
+					case "tryAgain":
+						controller.TryAgain()
 					}
 					return nil, nil
 				},

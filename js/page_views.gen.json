@@ -2178,6 +2178,14 @@
           }
         ]
       },
+      "cancelDeleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelEnclave": {
         "params": []
       },
@@ -2203,11 +2211,31 @@
           }
         ]
       },
+      "confirmDeleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
       "confirmStopEnclave": {
         "params": [
           {
             "name": "id",
             "kind": "text"
+          }
+        ]
+      },
+      "deleteEnclave": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "version",
+            "kind": "integer"
           }
         ]
       },
@@ -4715,16 +4743,232 @@
   "git": {
     "params": [],
     "actions": {
+      "addHost": {
+        "params": [
+          {
+            "name": "host",
+            "kind": "text"
+          }
+        ]
+      },
+      "addRepository": {
+        "params": [
+          {
+            "name": "address",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "cancelAsk": {
         "params": []
+      },
+      "chooseKey": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "confirmHost": {
+        "params": [
+          {
+            "name": "fingerprint",
+            "kind": "text"
+          }
+        ]
       },
       "dismissNotice": {
         "params": []
       },
       "refresh": {
         "params": []
+      },
+      "removeHost": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeKey": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "removeRepository": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
+      "setPerson": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "email",
+            "kind": "text"
+          },
+          {
+            "name": "makes_address",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setRepositoryKey": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       }
     },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "off_id",
+      "can_change",
+      "person",
+      "person.name",
+      "person.email",
+      "suggested",
+      "suggested.name",
+      "suggested.email",
+      "address_id",
+      "ask_person_id",
+      "keys",
+      "keys.key",
+      "keys.name",
+      "keys.unread",
+      "keys.public_line",
+      "keys.fingerprint",
+      "keys.fingerprint.type_name",
+      "keys.fingerprint.text",
+      "keys.brought",
+      "keys.saved_at_millis",
+      "keys.here",
+      "keys.former_device_names",
+      "keys.repository_names",
+      "keys.host_names",
+      "hosts",
+      "hosts.name",
+      "hosts.known",
+      "hosts.keys_page_url",
+      "hosts.fingerprints",
+      "hosts.fingerprints.type_name",
+      "hosts.fingerprints.text",
+      "hosts.confirmed_at_millis",
+      "hosts.needs_own_connection",
+      "hosts.own_connection",
+      "hosts.repository_names",
+      "repositories",
+      "repositories.name",
+      "repositories.address",
+      "repositories.host_name",
+      "repositories.key_key",
+      "repositories.key_name",
+      "repositories.allowed_at_millis",
+      "repositories.blocked_id",
+      "unread_count",
+      "act_id",
+      "act_key",
+      "ask",
+      "ask.id",
+      "ask.host_name",
+      "ask.repository_name",
+      "ask.fingerprint",
+      "ask.fingerprint.type_name",
+      "ask.fingerprint.text",
+      "notice_id",
+      "notice_name",
+      "notice_host_name",
+      "refusal_id",
+      "notice_fingerprint",
+      "notice_fingerprint.type_name",
+      "notice_fingerprint.text",
+      "new_key",
+      "new_key.key",
+      "new_key.name",
+      "new_key.unread",
+      "new_key.public_line",
+      "new_key.fingerprint",
+      "new_key.fingerprint.type_name",
+      "new_key.fingerprint.text",
+      "new_key.brought",
+      "new_key.saved_at_millis",
+      "new_key.here",
+      "new_key.former_device_names",
+      "new_key.repository_names",
+      "new_key.host_names"
+    ]
+  },
+  "gitKeySheet": {
+    "params": [],
+    "actions": {},
+    "frame": {
+      "bringKey": {
+        "params": [
+          {
+            "name": "replaces_key",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "private_key",
+            "kind": "bytes"
+          },
+          {
+            "name": "passphrase",
+            "kind": "bytes"
+          }
+        ]
+      },
+      "canConfirm": {
+        "params": [],
+        "answers": true
+      },
+      "makeKey": {
+        "params": [
+          {
+            "name": "replaces_key",
+            "kind": "text"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "frame_only": true,
     "fields": [
       "version",
       "read",
@@ -15016,6 +15260,302 @@
       "external.place.running_count",
       "partial",
       "status_failed"
+    ]
+  },
+  "providerKeySheet": {
+    "params": [],
+    "actions": {},
+    "frame": {
+      "addAddress": {
+        "params": []
+      },
+      "addModel": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          }
+        ]
+      },
+      "canConfirm": {
+        "params": [],
+        "answers": true
+      },
+      "cancel": {
+        "params": []
+      },
+      "connect": {
+        "params": [
+          {
+            "name": "provider",
+            "kind": "text"
+          }
+        ]
+      },
+      "moreModels": {
+        "params": []
+      },
+      "proceed": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "text"
+          }
+        ]
+      },
+      "replace": {
+        "params": [
+          {
+            "name": "slug",
+            "kind": "text"
+          }
+        ]
+      },
+      "setLimit": {
+        "params": [
+          {
+            "name": "amount",
+            "kind": "text"
+          }
+        ]
+      },
+      "setModel": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setModelPrice": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "input",
+            "kind": "text"
+          },
+          {
+            "name": "output",
+            "kind": "text"
+          }
+        ]
+      },
+      "setModelQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "setModelWindow": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "text"
+          },
+          {
+            "name": "token_count",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setNoLimit": {
+        "params": []
+      },
+      "submitAddress": {
+        "params": [
+          {
+            "name": "label",
+            "kind": "text"
+          },
+          {
+            "name": "address",
+            "kind": "text"
+          }
+        ]
+      },
+      "submitKey": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "bytes"
+          },
+          {
+            "name": "workspace",
+            "kind": "text"
+          }
+        ]
+      },
+      "tryAgain": {
+        "params": []
+      }
+    },
+    "frame_only": true,
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "keys",
+      "keys.key",
+      "keys.provider",
+      "keys.name",
+      "keys.tier_id",
+      "keys.address",
+      "keys.state",
+      "keys.notices",
+      "keys.revision",
+      "keys.no_limit",
+      "keys.limit_nano_usd",
+      "keys.spent_known",
+      "keys.spent_nano_usd",
+      "keys.spent_basis_points",
+      "keys.unsettled_nano_usd",
+      "keys.ends_millis",
+      "keys.model_count",
+      "keys.unpriced_count",
+      "keys.unconfirmed_no_limit",
+      "keys.unconfirmed_limit_nano_usd",
+      "keys.unconfirmed_model_count",
+      "keys.former_device_count",
+      "keys.key_page_url",
+      "keys.can_connect",
+      "keys.can_replace",
+      "keys.can_remove",
+      "keys.can_choose",
+      "keys.can_check",
+      "can_add_address",
+      "address_max_count",
+      "model_max_count",
+      "page",
+      "page.row",
+      "page.row.key",
+      "page.row.provider",
+      "page.row.name",
+      "page.row.tier_id",
+      "page.row.address",
+      "page.row.state",
+      "page.row.notices",
+      "page.row.revision",
+      "page.row.no_limit",
+      "page.row.limit_nano_usd",
+      "page.row.spent_known",
+      "page.row.spent_nano_usd",
+      "page.row.spent_basis_points",
+      "page.row.unsettled_nano_usd",
+      "page.row.ends_millis",
+      "page.row.model_count",
+      "page.row.unpriced_count",
+      "page.row.unconfirmed_no_limit",
+      "page.row.unconfirmed_limit_nano_usd",
+      "page.row.unconfirmed_model_count",
+      "page.row.former_device_count",
+      "page.row.key_page_url",
+      "page.row.can_connect",
+      "page.row.can_replace",
+      "page.row.can_remove",
+      "page.row.can_choose",
+      "page.row.can_check",
+      "page.models",
+      "page.models.key",
+      "page.models.title",
+      "page.models.window_token_count",
+      "page.models.window_assumed",
+      "page.models.price_known",
+      "page.models.input_nano_usd",
+      "page.models.output_nano_usd",
+      "page.models.price_is_persons",
+      "page.models.input_text",
+      "page.models.output_text",
+      "page.models.chosen",
+      "page.models.can_choose",
+      "page.apps",
+      "page.apps.key",
+      "page.apps.device_name",
+      "page.apps.here",
+      "page.apps.harness",
+      "page.apps.name",
+      "page.apps.allowed",
+      "page.apps.can_allow",
+      "page.usage_read",
+      "page.usage_read.state",
+      "page.usage_read.stale",
+      "page.usage_read.can_retry",
+      "page.usage_read.refreshing",
+      "page.usage_read.updated_at_millis",
+      "page.usage_read.error_id",
+      "page.usage_read.error_device_name",
+      "page.usage",
+      "page.usage.key",
+      "page.usage.name",
+      "page.usage.month_nano_usd",
+      "page.usage.month_input_tokens",
+      "page.usage.month_output_tokens",
+      "page.usage.all_time_nano_usd",
+      "page.usage.all_time_input_tokens",
+      "page.usage.all_time_output_tokens",
+      "page.usage.not_reported_call_count",
+      "step",
+      "step.revision",
+      "step.kind",
+      "step.act",
+      "step.provider",
+      "step.name",
+      "step.address",
+      "step.host",
+      "step.changed",
+      "step.text",
+      "step.exposed_lines",
+      "step.private_lines",
+      "step.key_page_url",
+      "step.needs_workspace",
+      "step.key_again",
+      "step.list_state",
+      "step.models",
+      "step.models.key",
+      "step.models.title",
+      "step.models.window_token_count",
+      "step.models.window_assumed",
+      "step.models.price_known",
+      "step.models.input_nano_usd",
+      "step.models.output_nano_usd",
+      "step.models.price_is_persons",
+      "step.models.input_text",
+      "step.models.output_text",
+      "step.models.chosen",
+      "step.models.can_choose",
+      "step.model_count",
+      "step.more_models",
+      "step.chosen_count",
+      "step.unpriced_count",
+      "step.no_limit",
+      "step.limit_nano_usd",
+      "step.limit_text",
+      "step.can_save",
+      "step.unchecked",
+      "step.open",
+      "step.error_id",
+      "step.other_name",
+      "step.provider_text",
+      "error_act",
+      "error_key",
+      "error_id",
+      "provider_text",
+      "removed_name",
+      "removed_key_page_url"
     ]
   },
   "providerKeys": {

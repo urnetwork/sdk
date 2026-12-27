@@ -681,12 +681,16 @@ func (self *sidecarMailDeskState) ended(number int64) bool {
 // while one is out, and after an answer that ends it, this does nothing.
 func (self *sidecarMailDesk) unsubscribe(id string) {
 	self.do(func() {
-		if unsubscribe := self.current().unsubscribeOf(id); unsubscribe != nil && !unsubscribe.CanSend {
-			return
+		approvalId := ""
+		if unsubscribe := self.current().unsubscribeOf(id); unsubscribe != nil {
+			if !unsubscribe.CanSend {
+				return
+			}
+			approvalId = unsubscribe.ApprovalId
 		}
 		self.setUnsubscribe(sidecarMailUnsubscribeOf(id, SidecarMailUnsubscribeSending, nil))
 		sidecarViewSend(self.sidecarView, &self.listSends, func(ctx context.Context) (string, error) {
-			return self.source.unsubscribe(ctx, id)
+			return self.source.unsubscribe(sidecarMailPressed(ctx, approvalId), id)
 		}, func(state string, err error) {
 			self.setUnsubscribe(sidecarMailUnsubscribeOf(id, state, err))
 		})

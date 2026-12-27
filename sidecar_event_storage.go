@@ -51,6 +51,8 @@ type SidecarStorageStatus struct {
 	IncludedByteCount int64 `json:"included_byte_count,omitempty"`
 	// the plan includes storage with our servers, and the network's is still on its own devices
 	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
+	// files that were changed here while the holder was away and didn't get there: the person decides on each (OpenUnsentChangesViewController)
+	UnsentCount int32 `json:"unsent_count,omitempty"`
 	// counts on with each change of a move to our servers that no other field shows
 	MoveVersion int64 `json:"move_version,omitempty"`
 	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
@@ -86,6 +88,7 @@ type sidecarControlEventStorage struct {
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	Conflicts       int    `json:"conflicts,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
@@ -101,7 +104,6 @@ type sidecarControlEventStorage struct {
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
 	Apart           string `json:"apart,omitempty"`
-	Conflicts       int64  `json:"conflicts,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -132,6 +134,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		UnsentCount:        int32(min(max(self.Conflicts, 0), math.MaxInt32)),
 		HolderReachable:    self.HolderReachable,
 		HolderRestored:     self.HolderRestored,
 		MigrationPending:   self.MigrationBytes > 0,
@@ -148,6 +151,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
-		ConflictCount:      self.Conflicts,
+		// the same count as UnsentCount, by the name that the other page's controller reads
+		ConflictCount: int64(self.Conflicts),
 	}
 }

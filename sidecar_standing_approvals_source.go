@@ -138,16 +138,16 @@ func (self *sidecarStandingApprovalsCoreSource) readError(err error) error {
 func (self *sidecarStandingApprovalsCoreSource) takeBack(ctx context.Context, key string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.TakeBackTimeout)
 	defer cancel()
-	refused, untold := "", false
+	refused, untold, asks := "", false, false
 	var err error
 	switch core, remote := self.owner.viewBackends(); {
 	case core != nil:
 		var approvals *sidecar.StandingApprovals
 		var taken *sidecar.StandingApprovalTakenBack
 		if approvals, err = core.StandingApprovals(); err == nil {
-			taken, err = approvals.TakeBack(ctx, key, sidecar.SidecarActConfirmed, sidecarStandingCheckOf(ctx, self.owner))
+			taken, err = approvals.TakeBack(sidecar.WithPersonStart(ctx, sidecar.SidecarActionEgressChange), key, sidecar.SidecarActConfirmed, sidecarStandingCheckOf(ctx, self.owner))
 		}
-		untold = taken != nil && taken.Untold
+		untold, asks = taken != nil && taken.Untold, taken != nil && taken.AsksId != nil
 		if refused = sidecar.StandingApprovalRefusalOf(err); refused != "" {
 			err = nil
 		}
@@ -160,7 +160,7 @@ func (self *sidecarStandingApprovalsCoreSource) takeBack(ctx context.Context, ke
 			if refused = reply.Refused; refused == "" && reply.TakenBack == nil {
 				err = errors.New("the daemon didn't say what was taken back")
 			}
-			untold = reply.TakenBack != nil && reply.TakenBack.Untold
+			untold, asks = reply.TakenBack != nil && reply.TakenBack.Untold, reply.TakenBack != nil && reply.TakenBack.AsksId != nil
 		}
 	default:
 		return SidecarStandingOutcomeDevice, nil
@@ -170,6 +170,8 @@ func (self *sidecarStandingApprovalsCoreSource) takeBack(ctx context.Context, ke
 		return sidecarStandingOutcomeOf(err)
 	case refused != "":
 		return sidecarStandingRefusedOf(refused), nil
+	case asks:
+		return SidecarStandingOutcomeAsks, nil
 	case untold:
 		return SidecarStandingOutcomeDoneUntold, nil
 	}
@@ -245,7 +247,7 @@ func sidecarStandingReadingOf(reading *sidecar.StandingApprovalsReading, agentNa
 }
 
 func sidecarStandingRowOf(approval *sidecar.StandingApproval, agentNames map[string]string) *SidecarStandingApproval {
-	agentId := sidecarStandingIdText(approval.AgentId)
+	agentId, forAgentId := sidecarStandingIdText(approval.AgentId), sidecarStandingIdText(approval.ForAgentId)
 	return &SidecarStandingApproval{
 		Key:                  approval.Id,
 		KindId:               string(approval.Kind),
@@ -262,6 +264,10 @@ func sidecarStandingRowOf(approval *sidecar.StandingApproval, agentNames map[str
 		AgentId:              agentId,
 		AgentName:            sidecarViewLine(agentNames[agentId]),
 		RunId:                sidecarStandingIdText(approval.RunId),
+		ForAgentId:           forAgentId,
+		ForAgentName:         sidecarViewLine(agentNames[forAgentId]),
+		PeriodId:             approval.Period,
+		EgressModeId:         approval.EgressMode,
 		Tainted:              approval.Tainted,
 		ApprovedOnDeviceId:   sidecarStandingIdText(approval.ApprovedOn),
 		ApprovedOnDeviceName: sidecarViewLine(approval.ApprovedOnName),

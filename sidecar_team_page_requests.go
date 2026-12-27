@@ -53,6 +53,8 @@ func (self *sidecarTeamAccessPageSource) askServer(ctx context.Context, name str
 	defer cancel()
 	status, reply, err := network.Ask(askCtx, name, body)
 	switch {
+	case errors.Is(err, ErrSidecarPageNetworkUnsent):
+		return &sidecarTeamError{code: SidecarTeamErrorFailed}
 	case err != nil:
 		return fmt.Errorf("%w: %w", sidecar.ErrMemberAnswerUnknown, err)
 	case http.StatusBadRequest <= status && status < http.StatusInternalServerError, status == http.StatusServiceUnavailable:

@@ -74,6 +74,29 @@ func TestJourneyInvitesAndRemovesAPerson(t *testing.T) {
 	})
 }
 
+// TM2 and decision 1452: an invitation that nobody took yet is listed in each app and can be taken back, and its link lets nobody
+// in from then on. A no leaves it. The same person joins by the next one, which is then no longer open.
+func TestJourneyTakesAnInvitationBack(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.StartTeam()
+		member := app.Beside(app.colleague())
+		member.SignUp()
+		first := app.Invite(member.Address, "member")
+		app.TakeInvitationBack(member.Address, "member", first, false)
+		app.Restart()
+		app.AwaitOnline()
+		app.TakeInvitationBack(member.Address, "member", first, true)
+		app.AwaitNoInvitation(member.Address)
+		member.JoinInVain(first)
+
+		member.Join(app.Invite(member.Address, "member"), app)
+		app.AwaitNoInvitation(member.Address)
+		app.LetIn(member, member.AwaitWaiting())
+		member.AwaitOnline()
+		app.AwaitRole(member, "member")
+	})
+}
+
 // TM1, TM6: the Owner gives a colleague a role and takes it back, and the colleague's own app says what they are. The one
 // Owner can't stop being it, and can be removed by nobody.
 func TestJourneyChangesARole(t *testing.T) {

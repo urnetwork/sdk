@@ -82,6 +82,8 @@ type SidecarStorageSnapshot struct {
 	Part *SidecarStoragePart `json:"part"`
 	// nil while nothing waits, and while Moving says more
 	Sync *SidecarStorageSync `json:"sync"`
+	// "2 changes made here aren't in the storage": the row that opens them (OpenUnsentChangesViewController), only while it isn't 0
+	UnsentCount int64 `json:"unsent_count"`
 	// nil while this device's storage doesn't move
 	Moving *SidecarStorageMoving `json:"moving"`
 	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
@@ -460,6 +462,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.WhereNotKnown = status.Mode == ""
 		snapshot.JoinedAfterStartOver = reading.joined && snapshot.Where != nil && snapshot.Where.HolderName != "" && !snapshot.Where.HolderThis
 		snapshot.KeysMissing = status.BackupRecovery
+		snapshot.UnsentCount = int64(status.UnsentCount)
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
 		snapshot.CanMoveToHosted = status.CanMoveToHosted

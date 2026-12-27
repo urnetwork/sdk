@@ -140,6 +140,8 @@ func TestSidecarGitOverTheDaemon(t *testing.T) {
 		func() (*sidecarGitEnd, error) { return source.removeHost(ctx, "git.example") },
 		func() (*sidecarGitEnd, error) { return source.allowRepository(ctx, testGitAddress, "") },
 		func() (*sidecarGitEnd, error) { return source.allowRepository(ctx, testGitAddress, keyId.String()) },
+		func() (*sidecarGitEnd, error) { return source.setRepositoryCloud(ctx, testGitAddress, true) },
+		func() (*sidecarGitEnd, error) { return source.setRepositoryCloud(ctx, testGitAddress, false) },
 		func() (*sidecarGitEnd, error) { return source.removeRepository(ctx, testGitName) },
 	} {
 		end, err := call()
@@ -159,6 +161,8 @@ func TestSidecarGitOverTheDaemon(t *testing.T) {
 		`host.rm confirmed {"host":"git.example"}`,
 		`repository.allow confirmed {"address":"` + testGitAddress + `"}`,
 		`repository.allow confirmed {"address":"` + testGitAddress + `","key_id":"` + keyId.String() + `"}`,
+		`repository.allow confirmed {"address":"` + testGitAddress + `","cloud_computers":true}`,
+		`repository.allow confirmed {"address":"` + testGitAddress + `","cloud_computers":false}`,
 		`repository.rm confirmed {"repository":"` + testGitName + `"}`,
 	})
 	connect.AssertEqual(t, ends[1].key == madeId.String() && ends[1].reading != nil, true)
@@ -174,7 +178,7 @@ func TestSidecarGitOverTheDaemon(t *testing.T) {
 		sidecar.GitHostCodeName, sidecar.GitHostCodeNetwork, sidecar.GitHostCodeNoKey, sidecar.GitHostCodeNotEnrolled,
 		sidecar.GitHostCodeNotFound, sidecar.GitHostCodeOff, sidecar.GitHostCodeOwnConnection, sidecar.GitHostCodeOwnOff,
 		sidecar.GitHostCodeOwnUnneeded, sidecar.GitHostCodePolicyUnread, sidecar.GitHostCodeUnavailable, sidecar.GitHostCodeUnreachable,
-		sidecar.GitHostCodeWhichKey, sidecar.GitHostCodeWrongPassphrase,
+		sidecar.GitHostCodeWhichKey, sidecar.GitHostCodeWrongPassphrase, sidecar.GitHostCodeOwnNever,
 	} {
 		refusal = code
 		if end, err := source.allowRepository(ctx, testGitAddress, ""); err != nil || end.refusalId != code || end.repositoryName != testGitName {

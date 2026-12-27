@@ -189,7 +189,7 @@ func (self *SidecarThreads) request(ctx context.Context, method string, p *sidec
 	}
 	switch method {
 	case sidecar.ThreadDaemonApply:
-		return "", h.ApplyThread(ctx, p.Choice, p.Digest, sidecar.SidecarActConfirmed)
+		return "", h.ApplyThread(sidecar.WithPersonStart(ctx, sidecar.SidecarActionThreadsFinish), p.Choice, p.Digest, sidecar.SidecarActConfirmed)
 	case sidecar.ThreadDaemonWeekly:
 		return "", h.SetThreadWeekly(p.Weekly, sidecar.SidecarActConfirmed)
 	case sidecar.ThreadDaemonRevoke:
