@@ -121,8 +121,8 @@ func TestAppleBindsLinkTheMinimumStackStart(t *testing.T) {
 	}
 	linked := regexp.MustCompile(`-X=runtime\.godebugDefault=([^ "]*)`)
 	matches := linked.FindAllStringSubmatch(string(output), -1)
-	if len(matches) != 2 {
-		t.Fatalf("build_apple links %d runtime defaults, want one for each of its 2 binds:\n%s", len(matches), output)
+	if len(matches) != 3 {
+		t.Fatalf("build_apple links %d runtime defaults, want one for each of its 3 binds:\n%s", len(matches), output)
 	}
 	for _, match := range matches {
 		if match[1] != "memprofilerate=0,adaptivestackstart=0" {
