@@ -12,6 +12,7 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -70,15 +71,44 @@ func TestSidecarUpdateFromTheDaemonOfTheFollowedNetwork(t *testing.T) {
 	}
 }
 
+// The daemon's word that the network's number of connected devices holds this computer off, for the network the app
+// follows alone, and none from a daemon that doesn't know it.
+func TestSidecarStandingSaysTheDeviceLimitOfTheFollowedNetwork(t *testing.T) {
+	const here, other = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
+	const limit = `"device_limit":{"limit_key":"concurrent_clients","limit":4,"used":4,"upgrade":true}`
+	for _, vector := range []struct {
+		name  string
+		reply string
+		want  bool
+	}{
+		{"held off", `{"networks":[{"network_id":"` + other + `"},{"network_id":"` + here + `",` + limit + `}]}`, true},
+		{"another network's is", `{"networks":[{"network_id":"` + other + `",` + limit + `},{"network_id":"` + here + `"}]}`, false},
+		{"an older daemon", `{"update_required":false}`, false},
+	} {
+		source := &sidecarUpdateOwnerSource{owner: &Sidecar{ctx: t.Context(), remote: &testUpdateDaemon{paired: here, reply: vector.reply}}}
+		standing, err := source.standing(t.Context())
+		if err != nil || (standing.deviceLimit != nil) != vector.want {
+			t.Fatalf("%s: %+v, %v", vector.name, standing, err)
+		}
+		if !vector.want {
+			continue
+		}
+		if text := sidecarLimitTextOf(standing.deviceLimit, time.Now()); text.FactKey != "limit_fact_devices" || text.HelpKey != "limit_help_disconnect" ||
+			text.OfferKey != "limit_help_disconnect_plan" || text.Used != 4 || text.Limit != 4 {
+			t.Errorf("%s reads %+v", vector.name, text)
+		}
+	}
+}
+
 // The events that may move the answer, and no other, have it read again.
 func TestSidecarUpdateHearsTheHoldBeginAndEnd(t *testing.T) {
 	heard := 0
 	hears := &sidecarUpdateHears{changed: func() { heard += 1 }}
-	for _, kind := range []string{string(sidecar.SidecarEventUpgradeRequired), string(sidecar.SidecarEventState), string(sidecar.SidecarEventOnlyDevice), "head_alarm"} {
+	for _, kind := range []string{string(sidecar.SidecarEventUpgradeRequired), string(sidecar.SidecarEventState), string(sidecar.SidecarEventDeviceLimit), string(sidecar.SidecarEventOnlyDevice), "head_alarm"} {
 		hears.SidecarEventReceived(&SidecarEvent{Kind: kind})
 	}
 	hears.SidecarEventReceived(nil)
-	if heard != 2 {
+	if heard != 3 {
 		t.Errorf("%d events had it read again", heard)
 	}
 }

@@ -578,17 +578,6 @@ const (
 	SidecarMailSizeGigabyte = "gigabyte"
 )
 
-// A size as a person reads it: bytes and kilobytes whole, megabytes and gigabytes
-// to a tenth. The app writes the number and the unit in the person's language.
-type SidecarMailSize struct {
-	// the number, ten times over
-	Tenths int64 `json:"tenths"`
-	// how many digits it shows after the point: 0 or 1
-	FractionDigitCount int `json:"fraction_digit_count"`
-	// a SidecarMailSize* unit
-	Unit string `json:"unit"`
-}
-
 // What a send uploads, which the core gives in whole MB.
 func sidecarMailUploadOf(byteCount int64) *SidecarMailSize {
 	size := sidecarMailSizeOf(byteCount, true)
