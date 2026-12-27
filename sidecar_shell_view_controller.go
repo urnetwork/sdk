@@ -651,7 +651,7 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	bar.KindId = self.saidKindId()
 	bar.ActionId = sidecarShellBarAction(self.kindId)
 	switch {
-	case bar.KindId == sidecarStorageBarPlanEnd:
+	case bar.KindId == "plan_end":
 		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
 		bar.ScreenId = SidecarShellScreenStorage
 	case bar.ActionId != SidecarShellBarActionNone:

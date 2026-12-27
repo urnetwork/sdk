@@ -179,8 +179,7 @@ func (self *sidecarTeamProjectsCoreSource) read(ctx context.Context, pageId stri
 func (self *sidecarTeamProjectsCoreSource) readError(err error) error {
 	switch {
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return errSidecarViewNotBuilt()
+		return errSidecarViewUpdateRequired()
 	case errors.Is(err, sidecar.ErrDirectoryNone), errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return errSidecarViewUnavailable
 	case self.owner.GetState() == sidecarRemoteStateOffline:

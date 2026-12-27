@@ -544,3 +544,11 @@ func (self *SidecarStorageMoveViewController) Press(planVersion int64, key strin
 		self.GoOnWithout(planVersion)
 	}
 }
+
+// Unix milliseconds, 0 for the zero time.
+func sidecarMillisOf(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}

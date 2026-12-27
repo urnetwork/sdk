@@ -611,7 +611,7 @@ func sidecarShellDaysLeft(endsAtMillis int64, nowMillis int64) int64 {
 // The migration bar's action for its kind (ST1): the design's Move, Open and Review, on a phone too.
 func sidecarShellBarAction(kindId string) string {
 	switch kindId {
-	case sidecarStorageBarPlanEnd:
+	case "plan_end":
 		return SidecarShellBarActionOpen
 	case "waiting", "countdown":
 		return SidecarShellBarActionMove
