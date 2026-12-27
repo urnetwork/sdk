@@ -980,8 +980,11 @@
       "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
     ]
   },
+  "teamOwnKeys": {
+    "unversioned": ["closeOwnKeys", "openOwnKeys"]
+  },
   "teamPeople": {
-    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh"],
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh", "sayListed"],
     "left_out": {
       "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
       "closeSuspension": "the key origin's own sheet asks for it (teamSheet)",

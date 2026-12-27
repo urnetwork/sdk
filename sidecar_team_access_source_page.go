@@ -26,6 +26,8 @@ type sidecarTeamAccessPageSource struct {
 	owner *Sidecar
 	// hears the person ask for a new look
 	asked *connect.CallbackList[func()]
+	// whom the server lists, as the page says it
+	listed sidecarTeamPageListed
 }
 
 func newSidecarTeamViewSource(owner *Sidecar, api *Api) *sidecarTeamAccessPageSource {
@@ -154,7 +156,7 @@ func (self *sidecarTeamAccessPageSource) facts() (*sidecarTeamFacts, time.Time) 
 	if row := state.Member(memberId); row != nil {
 		facts.standing.role, facts.standing.roleSigned = sidecarMailRoleWord(row.GetRole()), true
 	}
-	facts.owedMemberIds = sidecarTeamPageOwed(core)
+	facts.owedMemberIds = self.owedMemberIds(core)
 	_, stamp := self.owner.teamNames.all()
 	facts.peopleStamp = 1 + state.Pin().GetVersion() + stamp
 	return facts, time.Now()
