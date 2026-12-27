@@ -48,7 +48,8 @@ type SidecarTeamSignInChange struct {
 	Id int64 `json:"id"`
 	// a SidecarTeamSignIn* value
 	ActId string `json:"act_id"`
-	// SidecarTeamStepConfirm, and on
+	// SidecarTeamStepConfirm, and on; a removal begins at SidecarTeamStepChecking,
+	// while what it does is read
 	StateId string `json:"state_id"`
 	// renew and remove: which provider
 	ProviderId string `json:"provider_id"`
@@ -60,6 +61,9 @@ type SidecarTeamSignInChange struct {
 	// remove: it is the Team's only provider, so nobody has to sign in through it
 	// from then on
 	EndsRequired bool `json:"ends_required"`
+	// remove: what it does to the people's access, to read before it is confirmed,
+	// and once it is done what it did, nil until that is known
+	Effect *SidecarTeamProviderEffect `json:"effect"`
 	// readmit: whom, and once it is done how many of them were let in
 	People     *SidecarTeamLatePersonList `json:"people"`
 	LetInCount int64                      `json:"let_in_count"`
@@ -78,7 +82,10 @@ type sidecarTeamSignInChange struct {
 	providerId   string
 	issuer       string
 	endsRequired bool
-	secret       *sidecarTeamSecret
+	effect       *sidecarTeamProviderEffect
+	// where the send of a removal puts what it did, read once it ended
+	made   *sidecarTeamProviderEffect
+	secret *sidecarTeamSecret
 	// of the secret, 0 for none
 	secretByteCount int
 	people          []SidecarTeamLatePerson
@@ -113,21 +120,22 @@ func (self *sidecarTeamSignInChange) withSecret(clientSecret string) *sidecarTea
 	return &next
 }
 
-// Whether the person can still confirm it.
+// Whether the person can still confirm it, now or once it is checked.
 func (self *sidecarTeamSignInChange) open() bool {
-	return self.step == SidecarTeamStepConfirm || self.step == SidecarTeamStepFailed && self.act == SidecarTeamSignInRenew &&
+	return self.step == SidecarTeamStepConfirm || self.step == SidecarTeamStepChecking || self.step == SidecarTeamStepFailed && self.act == SidecarTeamSignInRenew &&
 		self.err != nil && self.err.code != SidecarTeamErrorUnknown
 }
 
 // Whether it is whole, so that a press sends it.
 func (self *sidecarTeamSignInChange) whole(settings *sidecarTeamSignInSettings) bool {
-	return self.open() && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
+	return self.open() && self.step != SidecarTeamStepChecking && (self.act != SidecarTeamSignInRemove || self.effect != nil) && (self.act != SidecarTeamSignInRenew || 0 < self.secretByteCount && self.secretByteCount <= settings.SecretByteCount)
 }
 
 // The change as it is sent.
 func (self *sidecarTeamSignInChange) sending() *sidecarTeamSignInChange {
 	next := *self
 	next.step, next.err = SidecarTeamStepSending, nil
+	next.made = &sidecarTeamProviderEffect{}
 	return &next
 }
 
@@ -137,6 +145,8 @@ func (self *sidecarTeamSignInChange) sent(letInCount int, err error) *sidecarTea
 	next.step, next.letInCount, next.err = SidecarTeamStepDone, letInCount, sidecarTeamErrorOf(err)
 	if err != nil {
 		next.step = SidecarTeamStepFailed
+	} else if self.act == SidecarTeamSignInRemove {
+		next.effect = self.made
 	}
 	return &next
 }
@@ -146,6 +156,7 @@ func (self *sidecarTeamSignInChange) snapshot(settings *sidecarTeamSignInSetting
 	change := &SidecarTeamSignInChange{
 		Id: self.id, ActId: self.act, StateId: self.step, ProviderId: self.providerId, Issuer: self.issuer,
 		NeedsSecret: self.act == SidecarTeamSignInRenew, HasSecret: 0 < self.secretByteCount, EndsRequired: self.endsRequired,
+		Effect: self.effect.snapshot(),
 		People: sidecarTeamLatePersonListOf(self.people), LetInCount: int64(self.letInCount), CanSend: notNow == "" && self.whole(settings),
 	}
 	change.ErrorId, change.ErrorMessage = self.err.snapshot()
@@ -164,7 +175,9 @@ func sidecarTeamLatePersonListOf(people []SidecarTeamLatePerson) *SidecarTeamLat
 // Makes a change of a Team's sign-in with its source. How many people it let in.
 type sidecarTeamSignInChanger interface {
 	renewSecret(ctx context.Context, providerId string, secret *sidecarTeamSecret) error
-	removeProvider(ctx context.Context, providerId string) error
+	// What the removal of the provider would do, and the removal, which says what it did.
+	planRemoveProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error)
+	removeProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error)
 	setRequired(ctx context.Context, required bool) error
 	readmit(ctx context.Context, memberIds []string) (int, error)
 }
@@ -176,7 +189,11 @@ func (self *sidecarTeamSignInChange) send(ctx context.Context, changer sidecarTe
 		defer self.secret.clear()
 		return 0, changer.renewSecret(ctx, self.providerId, self.secret)
 	case SidecarTeamSignInRemove:
-		return 0, changer.removeProvider(ctx, self.providerId)
+		effect, err := self.sendRemoval(ctx, changer)
+		if err == nil {
+			*self.made = *effect
+		}
+		return 0, err
 	case SidecarTeamSignInRequire, SidecarTeamSignInNotRequire:
 		return 0, changer.setRequired(ctx, self.act == SidecarTeamSignInRequire)
 	case SidecarTeamSignInReadmit:
@@ -256,6 +273,7 @@ func (self *SidecarTeamSignInViewController) openChange(act string, fill func(st
 		self.nextId += 1
 		change.id = self.nextId
 		self.setChange(change)
+		self.planRemoval()
 	})
 }
 
@@ -290,11 +308,12 @@ func (self *SidecarTeamSignInViewController) OpenRenew(providerId string) {
 	})
 }
 
-// Asks whether to remove a provider.
+// Asks whether to remove a provider, with what that does to the people's access.
 func (self *SidecarTeamSignInViewController) OpenRemove(providerId string) {
 	self.openChange(SidecarTeamSignInRemove, func(state *sidecarTeamSignInState, change *sidecarTeamSignInChange) bool {
 		facts := &state.facts.signInFacts
 		change.endsRequired = len(facts.providers) == 1 && !facts.more && facts.required
+		change.step = SidecarTeamStepChecking
 		return change.names(state, providerId) != nil
 	})
 }

@@ -772,13 +772,35 @@ func (self *sidecarTeamCoreSource) renewSecret(ctx context.Context, providerId s
 }
 
 // See sidecarTeamSignInChanger.
-func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) error {
+func (self *sidecarTeamCoreSource) planRemoveProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	return self.providerRemoval(self.team.PlanRemoveIdp, providerId)
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) (*sidecarTeamProviderEffect, error) {
+	effect, err := self.providerRemoval(self.team.RemoveIdp, providerId)
+	return effect, sidecarTeamWriteError(err)
+}
+
+func (self *sidecarTeamCoreSource) providerRemoval(call func(requestJson string) (string, error), providerId string) (*sidecarTeamProviderEffect, error) {
 	if err := self.bound(); err != nil {
-		return err
+		return nil, err
 	}
-	return sidecarTeamWriteError(self.call(self.team.RemoveIdp, &struct {
+	answer := &sidecarTeamIdpRemoveAnswer{}
+	if err := self.call(call, &struct {
 		IdpId string `json:"idp_id"`
-	}{IdpId: providerId}, &sidecarTeamIdpChangeAnswer{}))
+	}{IdpId: providerId}, answer); err != nil {
+		return nil, err
+	}
+	effect := &sidecarTeamProviderEffect{
+		openCount: int64(answer.OpenCount), boundedCount: int64(answer.BoundedCount), overCount: int64(answer.OverCount), endsSync: answer.ScimRemoved,
+	}
+	for _, member := range answer.Members {
+		if member != nil && member.Access == sidecarTeamIdpAccessOpen && member.MemberId != nil {
+			effect.open = append(effect.open, SidecarTeamOpenPerson{MemberId: member.MemberId.String(), Email: sidecarViewLine(member.Email), RoleId: member.Role})
+		}
+	}
+	return effect, nil
 }
 
 // See sidecarTeamSignInChanger.

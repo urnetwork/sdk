@@ -109,6 +109,9 @@ type sidecarTeamIdpRemoveMember struct {
 	ReauthDeadlineMillis int64 `json:"reauth_deadline_millis"`
 }
 
+// The access that no deadline ends any more (sidecarTeamIdpRemoveMember.Access).
+const sidecarTeamIdpAccessOpen = "open"
+
 // PlanRemoveIdp's and RemoveIdp's answer.
 type sidecarTeamIdpRemoveAnswer struct {
 	sidecarTeamRefusal
