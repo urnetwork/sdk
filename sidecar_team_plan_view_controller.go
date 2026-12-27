@@ -62,7 +62,7 @@ const (
 	SidecarTeamReasonOn = "on"
 	// in a store's app: no store bills the seats, and it says no more than that
 	SidecarTeamReasonElsewhere = "elsewhere"
-	// they are bought with the button, as ur.io bills none yet
+	// they are bought with the button, as ur.io bills none yet, or none any more
 	SidecarTeamReasonCheckout = "checkout"
 	// the plan is from before seats were sold, and they follow its members
 	SidecarTeamReasonFixed = "fixed"
@@ -128,7 +128,8 @@ type SidecarTeamPlanTerm struct {
 	// SidecarTeamTermMonth or SidecarTeamTermYear
 	TermId string `json:"term_id"`
 	Chosen bool   `json:"chosen"`
-	// the seats the first price is for, together
+	// the seats the first price is for, together. 0 where a store bills the first
+	// seats, and only further ones are bought here
 	FirstSeats int64 `json:"first_seats"`
 	// the store's own words for its price, "" where no store sells it here. Shown as
 	// they are, with no other price beside them
@@ -607,14 +608,14 @@ func (self *sidecarTeamPlanState) setBilling(billing *sidecarTeamBilling) {
 	}
 }
 
-// Whether the plan is on with at least seats of them.
+// Whether the plan is on with at least seats of them, not counting those that run out.
 func (self *sidecarTeamBilling) has(seats int64) bool {
-	return self.on() && self.seats != nil && (self.seats.fixed || seats <= self.seats.paid)
+	return self.billed() && self.seats != nil && (self.seats.fixed || seats <= self.billedSeats())
 }
 
 // Whether ur.io would sell further seats alone: the first are billed elsewhere.
 func (self *sidecarTeamBilling) sellsFurther() bool {
-	return self.on() && self.seats != nil && !self.seats.fixed && self.billedBy("stripe") == nil
+	return self.billed() && self.seats != nil && !self.seats.fixed && self.billedBy("stripe") == nil
 }
 
 // Why seats that ur.io's checkout doesn't bill stay as they are. A store's build says
@@ -650,7 +651,7 @@ func (self *sidecarTeamPlanState) buyRange() (least int64, most int64) {
 	if seats := billing.seats; seats != nil {
 		least, most = max(least, seats.used), max(seats.most, least)
 		if billing.sellsFurther() {
-			least = max(least, seats.paid+1)
+			least = max(least, billing.billedSeats()+1)
 		}
 	} else {
 		// a network that is no team yet: the person alone
@@ -682,7 +683,7 @@ func (self *sidecarTeamPlanSeats) needed() int64 {
 func (self *sidecarTeamPlanState) webNanoUsd(offer *sidecarTeamWebOffer, seats int64) int64 {
 	first, further := offer.firstSeatCents, max(0, seats-self.billing.firstSeats)
 	if self.billing.sellsFurther() {
-		first, further = 0, max(0, seats-self.billing.seats.paid)
+		first, further = 0, max(0, seats-self.billing.billedSeats())
 	}
 	return sidecarTeamNanoUsd(first + further*offer.seatCents)
 }
@@ -701,7 +702,7 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 	}
 	act := SidecarComputeActPlan
 	billing := self.billing
-	if billing != nil && billing.on() {
+	if billing != nil && billing.billed() {
 		act = SidecarTeamActSeats
 	}
 	// what is being paid comes before what could be bought
@@ -721,9 +722,9 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 		return sidecarComputeButton{act: SidecarComputeActRetry, state: SidecarComputeButtonReady}
 	case billing == nil:
 		return off(act, SidecarComputeReasonLoading)
-	case billing.on() && !billing.sellsFurther():
+	case billing.billed() && !billing.sellsFurther():
 		return none(SidecarTeamReasonOn)
-	case billing.on() && self.build.store():
+	case billing.billed() && self.build.store():
 		return none(self.billedReason())
 	case billing.notForSale == SidecarComputeReasonOwnStorage && !billing.move:
 		return none(SidecarComputeReasonOwnStorage)
@@ -786,7 +787,7 @@ func (self *sidecarTeamBilling) offerNote() string {
 
 func (self *sidecarTeamPlanState) notes() (notes []*SidecarTeamPlanNote) {
 	billing := self.billing
-	if billing == nil || billing.on() {
+	if billing == nil || billing.billed() {
 		return nil
 	}
 	if button := self.button(); button.offerId == "" && self.purchase.state == SidecarComputePurchaseNone {
@@ -1285,7 +1286,7 @@ func (self *sidecarTeamPlanState) addReason() string {
 	switch {
 	case billing == nil || billing.seats == nil:
 		return SidecarTeamReasonUnread
-	case !billing.on():
+	case !billing.billed():
 		return SidecarTeamReasonCheckout
 	case billing.seats.fixed:
 		return SidecarTeamReasonFixed
@@ -1311,6 +1312,8 @@ func (self *sidecarTeamPlanState) removeReason() string {
 	switch {
 	case billing == nil || billing.seats == nil || !billing.on():
 		return SidecarTeamReasonUnread
+	case !billing.billed():
+		return SidecarTeamReasonCheckout
 	case billing.seats.fixed:
 		return SidecarTeamReasonFixed
 	case billing.sellsFurther():
@@ -1484,7 +1487,8 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 // The terms that can be bought here now, in the order they are shown.
 func (self *sidecarTeamPlanState) addTerms(snapshot *SidecarTeamPlanSnapshot) {
 	billing := self.billing
-	if billing.on() && (!billing.sellsFurther() || self.build.store()) || self.build.market == "" || self.build.beta && self.build.store() {
+	further := billing.sellsFurther()
+	if billing.billed() && (!further || self.build.store()) || self.build.market == "" || self.build.beta && self.build.store() {
 		return
 	}
 	for _, term := range []string{SidecarTeamTermMonth, SidecarTeamTermYear} {
@@ -1501,6 +1505,9 @@ func (self *sidecarTeamPlanState) addTerms(snapshot *SidecarTeamPlanSnapshot) {
 				continue
 			}
 			row.FirstSeatsNanoUsd, row.SeatNanoUsd = sidecarTeamNanoUsd(offer.firstSeatCents), sidecarTeamNanoUsd(offer.seatCents)
+			if further {
+				row.FirstSeats, row.FirstSeatsNanoUsd = 0, 0
+			}
 			row.NanoUsd = self.webNanoUsd(offer, self.buySeats())
 		}
 		snapshot.Terms.Add(row)

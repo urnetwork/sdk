@@ -621,6 +621,8 @@ func TestSidecarTeamPlanBuysFurtherSeatsBesideAStore(t *testing.T) {
 		connect.AssertEqual(t, page.BuySeats, int64(5))
 		connect.AssertEqual(t, page.Button.NanoUsd, int64(20_000_000_000))
 		connect.AssertEqual(t, page.Notes.Len(), 0)
+		// it names no price of seats that the store sold
+		connect.AssertEqual(t, []int64{page.Terms.Get(0).FirstSeats, page.Terms.Get(0).FirstSeatsNanoUsd}, []int64{0, 0})
 		view.Proceed(page.Button.OfferId)
 		view.take(SidecarComputeHandoffOpenUrl)
 		testTeamPlanIs(t, source.made(), "checkout month 5")
@@ -628,6 +630,53 @@ func TestSidecarTeamPlanBuysFurtherSeatsBesideAStore(t *testing.T) {
 		connect.AssertEqual(t, view.shown().Purchase.StateId, SidecarComputePurchaseBrowser)
 		source.set(testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 5, used: 5, next: 5, least: 5, most: 1000}))
 		connect.AssertEqual(t, view.shown().Purchase.StateId, SidecarComputePurchaseDone)
+	})
+}
+
+// A plan that the service ended gives its seats to the end of the paid time. It is sold
+// again meanwhile, whole, and the seats that run out don't show the new payment. One that
+// was only turned off is not: ur.io still bills it.
+func TestSidecarTeamPlanBuysAnEndedPlanAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPlanSource()
+		runsOut := func(ended bool) func(billing *sidecarTeamBilling) {
+			return func(billing *sidecarTeamBilling) {
+				testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 4, used: 4, next: 0, least: 4, most: 1000})(billing)
+				billing.subscriptions[0].renews, billing.subscriptions[0].ended = false, ended
+			}
+		}
+		source.set(runsOut(false))
+		view := openTestTeamPlanView(t, ownerCtx, source, ClientDistributionLinux)
+		defer view.Close()
+		page := view.shown()
+		connect.AssertEqual(t, []string{page.Button.Act, page.Button.Reason}, []string{"", SidecarTeamReasonOn})
+		connect.AssertEqual(t, []int{page.Terms.Len(), page.Notes.Len()}, []int{0, 0})
+
+		source.set(runsOut(true))
+		view.Refresh()
+		page = view.shown()
+		connect.AssertEqual(t, page.PlanOn, true)
+		connect.AssertEqual(t, page.Subscriptions.Get(0).Renews, false)
+		connect.AssertEqual(t, page.Button.Act, SidecarComputeActPlan)
+		connect.AssertEqual(t, page.Button.State, SidecarComputeButtonReady)
+		connect.AssertEqual(t, []int64{page.BuySeatsLeast, page.BuySeats}, []int64{4, 4})
+		connect.AssertEqual(t, page.Terms.Get(0).FirstSeats, int64(3))
+		connect.AssertEqual(t, page.Button.NanoUsd, page.Terms.Get(0).FirstSeatsNanoUsd+page.Terms.Get(0).SeatNanoUsd)
+		connect.AssertEqual(t, page.Notes.Get(0).NoteId, SidecarTeamNoteTransferBilled)
+		connect.AssertEqual(t, []string{page.Seats.AddReasonId, page.Seats.RemoveReasonId}, []string{SidecarTeamReasonCheckout, SidecarTeamReasonCheckout})
+		view.Proceed(page.Button.OfferId)
+		view.take(SidecarComputeHandoffOpenUrl)
+		testTeamPlanIs(t, source.made(), "checkout month 4")
+		view.Refresh()
+		connect.AssertEqual(t, view.shown().Purchase.StateId, SidecarComputePurchaseBrowser)
+		source.set(func(billing *sidecarTeamBilling) {
+			billing.subscriptions = append(billing.subscriptions, sidecarTeamSubscription{market: "stripe", term: SidecarTeamTermMonth, seats: 4, nextSeats: 4, renews: true})
+			billing.seats = &sidecarTeamPlanSeats{paid: 8, used: 4, next: 4, least: 4, most: 1000}
+		})
+		view.Refresh()
+		page = view.shown()
+		connect.AssertEqual(t, page.Purchase.StateId, SidecarComputePurchaseDone)
+		connect.AssertEqual(t, []string{page.Button.Act, page.Button.Reason}, []string{"", SidecarTeamReasonOn})
 	})
 }
 
