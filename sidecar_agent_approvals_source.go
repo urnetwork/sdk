@@ -6,11 +6,14 @@ package sdk
 
 import (
 	"context"
+	"sync/atomic"
 )
 
 // See sidecarAgentApprovalsSource.
 type sidecarAgentApprovalsCoreSource struct {
 	*sidecarApprovalsCoreSource
+	// see sidecarAgentApprovalsUnreadSource
+	unread atomic.Bool
 }
 
 // What the member's agents ask this device to approve. It ends with Close, or with the Sidecar.
@@ -25,11 +28,18 @@ func (self *sidecarAgentApprovalsCoreSource) pending(ctx context.Context) ([]*si
 	if err != nil {
 		return nil, err
 	}
+	self.unread.Store(requestsErr != nil)
 	requests := sidecarAgentApprovalCardsOf(cards)
 	if len(requests) == 0 && requestsErr != nil {
 		return nil, requestsErr
 	}
 	return requests, nil
+}
+
+// See sidecarAgentApprovalsUnreadSource. While the requests can't be read the approvals' own reader keeps those of its last
+// whole read.
+func (self *sidecarAgentApprovalsCoreSource) requestsUnread() bool {
+	return self.unread.Load()
 }
 
 // The agents' requests among cards. Each is keyed by its bare approval id, as a run's thread names it. A request without

@@ -159,6 +159,38 @@ func TestSidecarComputePlanEndedPeriod(t *testing.T) {
 	connect.AssertEqual(t, ended("app_store").takesOver(testComputeDirect) == nil, true)
 }
 
+// A plan that was cancelled on Stripe is chosen again where Stripe sells, and
+// renews. One that renews is not, nor one that a store has to renew; a smaller
+// plan still waits. A larger plan is shown before it.
+func TestSidecarComputeCancelledPlanIsChosenAgain(t *testing.T) {
+	paid := func(tier string, market string, state string) *sidecarComputeCatalog {
+		catalog := testComputeCatalog().testPaid(tier, market)
+		catalog.period.state = state
+		return catalog
+	}
+	for i, test := range []struct {
+		catalog   *sidecarComputeCatalog
+		build     sidecarComputeBuild
+		plan      string
+		reason    string
+		suggested string
+	}{
+		{catalog: paid("pro", "stripe", "ending"), build: testComputeDirect, plan: "pro", suggested: "ultra"},
+		{catalog: paid("ultra", "stripe", "ending"), build: testComputeDirect, plan: "ultra", suggested: "ultra"},
+		{catalog: paid("pro", "stripe", "ending"), build: testComputeDirect, plan: "mini", reason: SidecarComputeReasonSmallerPlan, suggested: "ultra"},
+		{catalog: paid("pro", "stripe", "active"), build: testComputeDirect, plan: "pro", reason: SidecarComputeReasonCurrentPlan, suggested: "ultra"},
+		{catalog: paid("pro", "stripe", "ending"), build: testComputePlay, plan: "pro", reason: SidecarComputeReasonCurrentPlan, suggested: "ultra"},
+		{catalog: paid("pro", "google_play", "ending"), build: testComputePlay, plan: "pro", reason: SidecarComputeReasonCurrentPlan, suggested: "ultra"},
+	} {
+		if reason := test.catalog.planReason(test.build, test.plan); reason != test.reason {
+			t.Errorf("case %d: the reason is %q, want %q", i, reason, test.reason)
+		}
+		if suggested := test.catalog.suggested(test.build, ""); suggested != test.suggested {
+			t.Errorf("case %d: %q is shown first, want %q", i, suggested, test.suggested)
+		}
+	}
+}
+
 // A plan bought where another store bills the one in force takes over from it.
 // What is said before the payment is that plan, its store and its days, and who
 // ends its renewal: the service, or the person in the App Store. The new plan
@@ -570,4 +602,13 @@ func TestSidecarComputeCatalogOfTheCoresAnswer(t *testing.T) {
 	connect.AssertEqual(t, *catalog.creditRange(testComputeDirect, "card"), sidecarComputeCreditRange{min: 5, max: 500, step: 5})
 	connect.AssertEqual(t, catalog.shapeMonths[0].monthNanoUsd, int64(4_380_000_000))
 	connect.AssertEqual(t, catalog.sellers[0].reserveNanoUsd, int64(4_320_000_000))
+
+	// a store's plan is changed on the device that bought it, by the name the core verified
+	connect.AssertEqual(t, catalog.paid().storeDevice, "")
+	plans.Period.StoreDevice = "Dana's\nphone"
+	if catalog, err = sidecarComputeCatalogOf(plans); err != nil {
+		t.Fatal(err)
+	}
+	state := &sidecarComputePlansState{catalog: catalog, build: testComputeDirect}
+	connect.AssertEqual(t, state.snapshot(1).PaidDeviceName, "Dana's phone")
 }

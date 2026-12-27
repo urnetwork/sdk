@@ -184,7 +184,8 @@ type testForegroundMailDispatchContext struct {
 	resume  chan struct{}
 }
 
-func (self *testForegroundMailDispatchContext) Deadline() (time.Time, bool) {
+// A mail call's worker asks for it as it bounds its work (sidecar.WithRequestTimeout), before it asks the backend.
+func (self *testForegroundMailDispatchContext) Err() error {
 	select {
 	case self.started <- struct{}{}:
 	default:
@@ -193,7 +194,7 @@ func (self *testForegroundMailDispatchContext) Deadline() (time.Time, bool) {
 	case <-self.resume:
 	case <-self.Context.Done():
 	}
-	return self.Context.Deadline()
+	return self.Context.Err()
 }
 
 // A signed child can reopen the existing store for a fill. Native callbacks keep their original grant through
@@ -269,14 +270,15 @@ func TestSdkSidecarForegroundEnrolledColdFillAttachesMailWithinGrant(t *testing.
 	if mail == nil || cold.GetEvs() == nil || cold.GetPaused() {
 		t.Fatal("the open OS window did not expose its enrolled Mail and EVS wrappers")
 	}
-	dispatch := &testForegroundMailDispatchContext{
-		Context: mail.ctx, started: make(chan struct{}, 2), resume: make(chan struct{}),
-	}
 	mailSettings := *mail.settings
 	// The fixture's answer wait ends before the worker timeout can stand in for the first grant's expiry.
 	mailSettings.CallTimeout = 2 * testSidecarTimeout
-	mail = newSidecarMail(dispatch, mail.backend, &mailSettings)
+	mail = newSidecarMail(mail.ctx, mail.backend, &mailSettings)
 	defer mail.close()
+	dispatch := &testForegroundMailDispatchContext{
+		Context: mail.ctx, started: make(chan struct{}, 2), resume: make(chan struct{}),
+	}
+	mail.ctx = dispatch
 	listed := newTestEvsCallback[*SidecarVaultEntries]()
 	coded := newTestEvsCallback[*SidecarOneTimeCodes]()
 	mail.GetVaultEntries(listed)

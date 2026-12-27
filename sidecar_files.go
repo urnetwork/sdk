@@ -29,14 +29,19 @@ func (self *Sidecar) Files() *SidecarFiles {
 // gaps as one page. A query cannot enable inclusion on the caller's behalf.
 func (self *SidecarFiles) Find(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		var args sidecar.FileFindArgs
-		if err := sidecarComputeDecode(requestJson, &args); err != nil || args.Untrusted != "" && args.Untrusted != "withhold" || args.Pattern == "" && args.Query == "" {
+		var request struct {
+			sidecar.FileFindArgs
+			More bool `json:"more,omitempty"`
+		}
+		err := sidecarComputeDecode(requestJson, &request)
+		args := request.FileFindArgs
+		args.More = request.More
+		if err != nil || args.Untrusted != "" && args.Untrusted != "withhold" || args.Pattern == "" && args.Query == "" {
 			return "", errors.New("invalid file query")
 		}
 		owner := self.owner
 		local, remote := owner.backends()
 		var answer *sidecar.FileFindResult
-		var err error
 		switch {
 		case local != nil:
 			// the app's own search is the person's, their mail with it

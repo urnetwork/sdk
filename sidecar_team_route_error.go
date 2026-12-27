@@ -18,3 +18,16 @@ type sidecarTeamRouteError struct {
 	CanSuspend        bool  `json:"can_suspend,omitempty"`
 	UnsignedMemberIds []*Id `json:"unsigned_member_ids,omitempty"`
 }
+
+// The limit that a route's refusal names (sidecarTeamLimitOf).
+type sidecarTeamLimit struct {
+	key          string
+	limit        int64
+	retryAfterMs int64
+	// a plan or credit would lift it
+	upgrade bool
+	// key is one that this build knows
+	known bool
+	// key, limit and the wait in English, "" where this build has no words for them
+	sentence string
+}

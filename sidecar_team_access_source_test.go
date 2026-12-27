@@ -396,6 +396,32 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
 }
 
+// What a save does to the addresses of the Team's devices reaches the page: a role by its id, a built-in one by its name,
+// and a save that changes no role says nothing of them.
+func TestSidecarTeamRulesPlanHasTheAddressMoves(t *testing.T) {
+	roleId, updateId := sidecar.Id{8}, sidecar.Id{9}
+	plan := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{AddressMoves: &sidecar.TeamAddressMovesAnswer{
+		State: sidecar.TeamAddressMovesWaiting, Devices: []sidecar.Id{updateId}, DevicesMore: true, MovingCount: 4,
+		Moving: []*sidecar.TeamAddressMoveAnswer{
+			{SidecarId: sidecar.Id{1}, Address: "100.80.1.1", Role: "role:" + roleId.String(), Range: "100.80.16.0/24", Waits: true},
+			{SidecarId: sidecar.Id{2}, Address: "100.80.1.2", Role: sidecar.TeamAccessRoleBuiltIn + ":" + SidecarTeamRoleAuditor, Range: "100.80.17.0/24"},
+			{SidecarId: sidecar.Id{3}, Address: "100.80.16.9"},
+		},
+	}}, nil)
+	connect.AssertEqual(t, plan.addresses, &sidecarTeamAddressMoves{
+		stateId: SidecarTeamAddressesStay, updateIds: []string{updateId.String()}, moreUpdates: true, moveCount: 4,
+		moves: []*sidecarTeamAddressMove{
+			{deviceId: sidecar.Id{1}.String(), address: "100.80.1.1", roleId: roleId.String(), addressRange: "100.80.16.0/24", waits: true},
+			{deviceId: sidecar.Id{2}.String(), address: "100.80.1.2", builtIn: SidecarTeamRoleAuditor, addressRange: "100.80.17.0/24"},
+			{deviceId: sidecar.Id{3}.String(), address: "100.80.16.9"},
+		},
+	})
+	connect.AssertEqual(t, []string{sidecar.TeamAddressMovesOn, sidecar.TeamAddressMovesReady}, []string{SidecarTeamAddressesMove, SidecarTeamAddressesTurnOn})
+	if plan = sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{}, nil); plan.addresses != nil {
+		t.Errorf("a save of no role has the moves %+v", plan.addresses)
+	}
+}
+
 // A Team of more people than the server lists at once is read to its last page, once each: the pages name everybody that
 // a rule or a role can be given to. A page that can't be read leaves those after it unnamed, and the rest stands.
 func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {

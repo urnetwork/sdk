@@ -2,7 +2,8 @@
 // cmd/sidecarwasm's Go tests of the sidecar_page leg's gate, run as wasm in Node with a fake api whose answers name a
 // group or none. The Worker enrolls only once an answer named X25519MLKEM768, its probe carrying nothing of the
 // Worker's; another group answers update_browser and a missing one unavailable, with no mint; a later answer naming
-// another group stops the network; and the client generation and C4's carrier wait for the gate.
+// another group stops the network; the client generation and C4's carrier wait for the gate; and behind it the Worker
+// fetches the compute policy from its own origin.
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runSidecarWasmGoTests} from "./sidecarwasm_go_tests.ts";
@@ -15,7 +16,9 @@ const names = [
   "TestPageWorkerStopsAtALaterOlderGroup",
   "TestPageCarrierAndGenerationWaitForTheGroup",
   "TestPageSidecarIsBehindTheGate",
+  "TestPageWithNoConfiguredPlatformIsBehindTheGate",
   "TestPageConnectStrategyChecksTheTlsGroup",
+  "TestPageFetchesThePolicyFromItsOwnOrigin",
 ];
 
 test("on the sidecar_page leg the page Worker signs, seals and opens nothing until an answer named X25519MLKEM768", {timeout: 900000}, () => {

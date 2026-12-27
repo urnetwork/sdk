@@ -148,14 +148,14 @@ func TestSidecarTeamPageOffersNoRemovalAndSendsNone(t *testing.T) {
 	source := newSidecarTeamViewSource(nil, api)
 	for _, err := range []error{
 		func() error { _, err := source.planRemoval(t.Context(), testTeamPageOtherId); return err }(),
-		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, ""); return err }(),
+		func() error { _, err := source.removePerson(t.Context(), testTeamPageOtherId, "", false); return err }(),
 		source.approve(t.Context(), testTeamPageOtherId),
 		func() error {
 			_, err := source.planRole(t.Context(), sidecarTeamRoleAsked{memberId: testTeamPageOtherId, role: SidecarTeamRoleAdmin})
 			return err
 		}(),
 		func() error {
-			_, err := source.changeRole(t.Context(), sidecarTeamRoleAsked{memberId: testTeamPageOtherId, role: SidecarTeamRoleAdmin}, "ab")
+			_, err := source.changeRole(t.Context(), sidecarTeamRoleAsked{memberId: testTeamPageOtherId, role: SidecarTeamRoleAdmin}, "ab", false)
 			return err
 		}(),
 		func() error {

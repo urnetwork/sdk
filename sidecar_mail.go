@@ -72,6 +72,9 @@ type sidecarMailSettings struct {
 	// The bound of one call that answers through a callback: 30 s, a confirmed designation's signing and filing
 	// included.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that signs a statement and may stop for one:
+	// 2 min, past the 60 s ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of GetAliases and GetReceiverCoverage, which answer on the caller's thread: 10 s.
 	ReadTimeout time.Duration
 	// How often the book, while a listener is held, reads its state to tell a change another device made
@@ -98,6 +101,7 @@ type sidecarMailSettings struct {
 func defaultSidecarMailSettings() *sidecarMailSettings {
 	return &sidecarMailSettings{
 		CallTimeout:          30 * time.Second,
+		PresenceTimeout:      2 * time.Minute,
 		ReadTimeout:          10 * time.Second,
 		BookRefreshInterval:  30 * time.Second,
 		InboxRefreshInterval: 30 * time.Second,
@@ -109,8 +113,8 @@ func defaultSidecarMailSettings() *sidecarMailSettings {
 
 // The refusal codes of SidecarMail's results (the file's comment). A format value: apps read them.
 const (
-	// The Sidecar closed, the call's context ended, no daemon answered, or this host's core or daemon has no such
-	// call yet.
+	// The Sidecar closed, the call's context ended, no daemon answered, this host's core or daemon has no such call
+	// yet, or this device waits for the mail's keys.
 	sidecarMailCodeUnavailable = "MAIL_UNAVAILABLE"
 	// The daemon was busy before it started anything: nothing was sent or made, and the same again may work.
 	sidecarMailCodeBusy = "MAIL_BUSY"
@@ -322,7 +326,8 @@ type SidecarMail struct {
 
 // A SidecarMail on backend until ctx ends or close.
 func newSidecarMail(ctx context.Context, backend sidecarMailBackend, settings *sidecarMailSettings) *SidecarMail {
-	cancelCtx, cancel := context.WithCancel(ctx)
+	// whoever calls it waits for the answer at this app
+	cancelCtx, cancel := context.WithCancel(sidecar.WithHolderWait(ctx))
 	return &SidecarMail{
 		ctx:      cancelCtx,
 		cancel:   cancel,
@@ -339,9 +344,19 @@ func (self *SidecarMail) close() {
 // Runs call on a goroutine of its own within CallTimeout and answers callback once with what it answers, or with
 // call's panic as the error.
 func sidecarMailAnswer[T any](self *SidecarMail, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
+	sidecarMailAnswerWithin(self, self.settings.CallTimeout, call, callback)
+}
+
+// The time of an act that signs signatures statements, each of which may stop for the person's presence check.
+func (self *SidecarMail) signTimeout(signatures int) time.Duration {
+	return time.Duration(max(1, signatures)) * (self.settings.CallTimeout + self.settings.PresenceTimeout)
+}
+
+// sidecarMailAnswer within timeout of the call's own work (sidecar_config_save.go).
+func sidecarMailAnswerWithin[T any](self *SidecarMail, timeout time.Duration, call func(ctx context.Context) T, callback connect.ApiCallback[T]) {
 	go func() {
 		result, err := traceWithReturnError(func() (T, error) {
-			ctx, cancel := context.WithTimeout(self.ctx, self.settings.CallTimeout)
+			ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 			defer cancel()
 			return call(ctx), nil
 		})
@@ -377,6 +392,8 @@ func sidecarMailCodeOf(err error) string {
 		return ""
 	case errors.Is(err, sidecar.ErrMailBlockFull):
 		return "MAIL_BLOCK_FULL"
+	case errors.Is(err, sidecar.ErrMailBlockFormat):
+		return "MAIL_BLOCK_FORMAT"
 	case errors.Is(err, sidecar.ErrMailBlockChoice), errors.Is(err, sidecar.ErrMailListRuleInvalid):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailTurnedOff):
@@ -409,6 +426,8 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, errSidecarRemoteOffline), errors.Is(err, errSidecarRemoteClosed),
 		errors.Is(err, sidecar.ErrMailUnbound), errors.Is(err, sidecar.ErrMailSendUnavailable),
+		// the repo's key is not here yet: a device just admitted waits for another of its person's to send it
+		errors.Is(err, sidecar.ErrGkmUnavailable),
 		errors.Is(err, sidecar.ErrApprovalNoLookup), errors.As(err, &notLanded), errors.Is(err, errSidecarMailReadEmpty):
 		return sidecarMailCodeUnavailable
 	case errors.Is(err, errSidecarMailReceiverLocal):
@@ -478,6 +497,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMemberTeamScopeBusy, sidecarMailCodeBusy},
 		{sidecar.ErrMailSendUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailUnbound, sidecarMailCodeUnavailable},
+		{sidecar.ErrGkmUnavailable, sidecarMailCodeUnavailable},
 		{sidecar.ErrApprovalNoLookup, sidecarMailCodeUnavailable},
 		{sidecar.ErrMailConfigNoGrant, SidecarMailErrorNotAllowed},
 		// ahead of ErrMailConfigUnseated, which it comes with
@@ -496,6 +516,7 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrMailConfigBurned, sidecarMailCodeTaken},
 		{sidecar.ErrMailConfigRotated, sidecarMailCodeTaken},
 		{sidecar.ErrMailBlockFull, "MAIL_BLOCK_FULL"},
+		{sidecar.ErrMailBlockFormat, "MAIL_BLOCK_FORMAT"},
 		{sidecar.ErrMailBlockChoice, sidecarMailCodeInvalid},
 		{sidecar.ErrMailListRuleInvalid, sidecarMailCodeInvalid},
 		{sidecar.ErrMailListRuleChanged, sidecarMailCodeRuleChanged},
@@ -915,21 +936,12 @@ func (self *sidecarMailRemoteBackend) ownCall(ctx context.Context) (call func(ct
 // See sidecarMailBackend: ur daemon's mail.send on the pairing's network (the file's comment), sent unconfirmed: I-8's
 // approval is the daemon's gate's, which no word of the app's stands in for. A send the gate holds answers
 // *sidecar.ApprovalPendingError, approval_pending:<id> to the app, and one that went its send_id; a null answer, or one
-// naming neither, is none.
+// naming neither, is none. The daemon's write may wait for a key's log, so the call has a session of its own, bounded by
+// its caller's CallTimeout of the daemon's own work (sidecar_config_save.go): given up while the daemon still sends, a
+// message would be sent again by the person.
 func (self *sidecarMailRemoteBackend) send(ctx context.Context, draft *SidecarDraft) (string, error) {
 	var reply *sidecarControlMailSendReply
-	call := func(ctx context.Context, method string, params any, reply any) error {
-		return self.remote.call(ctx, method, params, false, reply)
-	}
-	if 0 < len(draft.files) {
-		own, leave, err := self.ownCall(ctx)
-		if err != nil {
-			return "", sidecarMailRemoteErr(err, "send mail through its daemon")
-		}
-		defer leave()
-		call = own
-	}
-	if err := call(ctx, sidecarControlMethodMailSend, sidecarControlMailDraftOf(self.network(), draft), &reply); err != nil {
+	if err := sidecarCallApart(ctx, self.remote, sidecarControlMethodMailSend, sidecarControlMailDraftOf(self.network(), draft), false, &reply); err != nil {
 		return "", sidecarMailRemoteErr(err, "send mail through its daemon")
 	}
 	switch {
@@ -957,9 +969,9 @@ func (self *sidecarMailRemoteBackend) setReceiverEnabled(ctx context.Context, en
 	scope := int32(protocol.IndexerScope_INDEXER_SCOPE_MEMBER)
 	if enabled {
 		params := &sidecarControlIndexerParams{Scope: scope, Services: []int32{int32(protocol.IndexerService_INDEXER_SERVICE_MAIL)}}
-		return self.remote.call(ctx, sidecarControlMethodIndexerDesignate, params, true, nil)
+		return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerDesignate, params, nil)
 	}
-	return self.remote.call(ctx, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, true, nil)
+	return sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodIndexerRetire, &sidecarControlIndexerParams{Scope: scope}, nil)
 }
 
 // mail.coverage's params and reply, as cli's daemon_mail.go names them.
@@ -994,14 +1006,15 @@ func (self *sidecarMailRemoteBackend) inboxSettings(ctx context.Context) (map[st
 	return preferences, nil
 }
 
-// The daemon's confirmed change to one inbox, with explicit false values preserved.
+// The daemon's confirmed change to one inbox, with explicit false values preserved. On a session of its own, as a send is,
+// since the daemon's request may wait for a key's log.
 func (self *sidecarMailRemoteBackend) setInboxSettings(ctx context.Context, update *sidecar.MailInboxPreferenceUpdate) error {
 	selection, err := self.inboxSettingsSelection(ctx)
 	if err != nil {
 		return err
 	}
 	params := &sidecarControlInboxSettingsParams{Network: selection.network, MailInboxPreferenceUpdate: *update}
-	err = self.remote.call(ctx, sidecarControlMethodInboxSettingsSet, params, true, nil)
+	err = sidecarCallApart(ctx, self.remote, sidecarControlMethodInboxSettingsSet, params, true, nil)
 	if selection != self.networkSelection() {
 		return errSidecarMailUnavailable
 	}

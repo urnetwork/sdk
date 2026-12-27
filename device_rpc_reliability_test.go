@@ -607,6 +607,94 @@ func TestDeviceRemoteReliabilityBridge(t *testing.T) {
 	connect.AssertNotEqual(t, deviceRemote.GetReliabilityMetrics(), nil)
 }
 
+// A read the device answers while a write of the settings is on its way, with
+// the settings from before that write, does not put them back: the getter
+// answers the write from the call on. A controls screen that reads after it
+// writes would otherwise show the old value until the write's rpc ended. The
+// test holds the write's rpc before it reaches the device, and lets a whole
+// read pass it.
+func TestDeviceRemoteReliabilitySettingsAnswerAWriteOnItsWay(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	networkSpace, byJwt, err := testing_newNetworkSpace(t, ctx)
+	connect.AssertEqual(t, err, nil)
+
+	clientId := connect.NewId()
+	instanceId := NewId()
+
+	deviceLocal := testingNewReliabilityDeviceLocal(t, networkSpace, byJwt, instanceId, clientId)
+	defer testingCloseAndJoin(t, "deviceLocal", deviceLocal)
+
+	deviceRemote, err := newDeviceRemoteWithOverrides(
+		networkSpace,
+		byJwt,
+		instanceId,
+		defaultDeviceRpcSettings(),
+		clientId,
+		testing_deviceRpcDialerDefault(),
+	)
+	connect.AssertEqual(t, err, nil)
+	defer testingCloseAndJoin(t, "deviceRemote", deviceRemote)
+
+	deviceLocal.SetConnectLocation(testingReliabilityConnectLocation("reliability write on its way"))
+	testingReliabilityWaitFor(t, "remote reads the local effective settings", func() bool {
+		return deviceRemote.GetReliabilitySettings() != nil
+	})
+	defaultSettings := deviceLocal.GetReliabilitySettings()
+	connect.AssertNotEqual(t, defaultSettings, nil)
+	override := cloneReliabilitySettings(defaultSettings)
+	override.HeartbeatIntervalMillis = 123456
+
+	delivering := make(chan struct{})
+	deliver := make(chan struct{})
+	release := sync.OnceFunc(func() {
+		close(deliver)
+	})
+	defer release()
+	func() {
+		// the writer takes no write while the test holds the command lock
+		deviceRemote.commandLock.Lock()
+		defer deviceRemote.commandLock.Unlock()
+		deviceRemote.SetReliabilitySettings(override)
+
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		if len(deviceRemote.writes.queue) != 1 {
+			t.Fatalf("%d writes are queued, want the settings' one", len(deviceRemote.writes.queue))
+		}
+		write := deviceRemote.writes.queue[0]
+		call := write.call
+		write.call = func(rpcService *rpcClient, rpcCleanup func()) error {
+			close(delivering)
+			<-deliver
+			return call(rpcService, rpcCleanup)
+		}
+	}()
+	select {
+	case <-delivering:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the writer did not take the write")
+	}
+
+	// this call answers the write and starts a read, which the device answers
+	// with the settings still in force there
+	connect.AssertEqual(t, deviceRemote.GetReliabilitySettings(), override)
+	testingReliabilityWaitFor(t, "the read that passed the write ends", func() bool {
+		deviceRemote.stateLock.Lock()
+		defer deviceRemote.stateLock.Unlock()
+		_, reading := deviceRemote.backgroundKeyAgains["DeviceLocalRpc.GetReliabilitySettings"]
+		return !reading
+	})
+	connect.AssertEqual(t, deviceLocal.GetReliabilitySettings(), defaultSettings)
+	connect.AssertEqual(t, deviceRemote.GetReliabilitySettings(), override)
+
+	release()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
+	connect.AssertEqual(t, deviceLocal.GetReliabilitySettings(), override)
+	connect.AssertEqual(t, deviceRemote.GetReliabilitySettings(), override)
+}
+
 // testingReliabilityActionLogger captures the connect-side `[rel]` action
 // lines. Every dev action logs one (see `RemoteUserNatMultiClient.logAction`),
 // which is the only observable the action bridges have: the DeviceLocal

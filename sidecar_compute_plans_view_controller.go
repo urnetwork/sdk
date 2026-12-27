@@ -657,13 +657,14 @@ func (self *SidecarComputePlansViewController) resolve(state *sidecarComputePlan
 }
 
 // The plan to show first: the one named when it can be bought, else the
-// smallest that can, else the named one with its reason.
+// smallest that can and isn't the one in force, else the named one with its
+// reason.
 func (self *sidecarComputeCatalog) suggested(build sidecarComputeBuild, named string) string {
 	if self.planReason(build, named) == SidecarComputeReasonNone {
 		return named
 	}
 	for _, tier := range sidecarComputeTiers {
-		if self.planReason(build, tier) == SidecarComputeReasonNone {
+		if self.planReason(build, tier) == SidecarComputeReasonNone && !self.renewsAgain(build, tier) {
 			return tier
 		}
 	}
@@ -1424,7 +1425,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 		}
 		button.storePrice = price
 	} else {
-		button.chargesNow = self.catalog.paidHere(self.build) != nil
+		button.chargesNow = self.catalog.paidHere(self.build) != nil && !self.catalog.renewsAgain(self.build, self.chosen)
 	}
 	button.offerId = self.catalog.planOfferId(self.chosen, button.storePrice)
 	button.signInFirst, button.accountSignInFirst = self.guest == SidecarComputeGuestYes, self.accountFirst()
@@ -1636,8 +1637,14 @@ func (self *SidecarComputePlansViewController) payPlan(purchaseId int64, plan st
 	shown := self.current().catalog
 	// a plan that renews here is changed at once and charged for, where a first
 	// one, or one that takes over from another store's, is paid on a page that
-	// opens
-	inPlace := shown.paidHere(self.current().build) != nil
+	// opens. One that was cancelled renews again and takes no money now, so it
+	// can be asked again when no answer comes
+	renews := shown.renewsAgain(self.current().build, plan)
+	inPlace := shown.paidHere(self.current().build) != nil && !renews
+	paidMoney := SidecarComputeMoneyYes
+	if renews {
+		paidMoney = SidecarComputeMoneyNo
+	}
 	if inPlace {
 		// until it answers, no one knows
 		self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
@@ -1651,7 +1658,7 @@ func (self *SidecarComputePlansViewController) payPlan(purchaseId int64, plan st
 		case err == nil && page.url != "":
 			self.openPage(purchaseId, page)
 		case err == nil:
-			self.finishPurchase(purchaseId, SidecarComputePurchaseDone, SidecarComputeMoneyYes, SidecarComputeErrorNone)
+			self.finishPurchase(purchaseId, SidecarComputePurchaseDone, paidMoney, SidecarComputeErrorNone)
 			self.refresh(false)
 		case self.refusedGuest(purchaseId, err), self.refusedAccount(purchaseId, err):
 		default:

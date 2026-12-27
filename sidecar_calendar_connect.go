@@ -14,11 +14,11 @@
 //	                         {"code"}}); the app then calls CheckLink with {"form", "connection": the label it names}
 //
 // Refused before anything is read: a request that does not read, a form other than google and microsoft, or a
-// connection named beside a new one's fields (errSidecarCalendarRequest); then as Connections' acts refuse, with no local
-// core or no browser seam; then a connection of that label that is not of the form's service, or none, no_connection.
-// Each act is the person's in the app's UI, as Connections' are. A remote backend answers ErrSidecarComputeNotBuilt, as
-// Connections' acts do: on a desktop with a daemon the person runs ur connect. Nothing here runs in the VPN extension.
-// Safe for concurrent use.
+// connection named beside a new one's fields (errSidecarCalendarRequest); then as Connections' acts refuse, with no core
+// or no browser seam; then a connection of that label that is not of the form's service, or none, no_connection.
+// Each act is the person's in the app's UI, as Connections' are. An app on a desktop's daemon reads the connection there,
+// and the daemon runs the sign-in, as Connections' acts are run (sidecar_connections_remote.go). Nothing here runs in the
+// VPN extension. Safe for concurrent use.
 
 package sdk
 
@@ -75,11 +75,19 @@ func (self *SidecarCalendar) Connect(requestJson string, listener SidecarConnect
 			return connections.Connect(string(data), listener)
 		}
 		// an existing connection: refused as AddFeature refuses before anything is read, then held to the form's service
-		local, _, err := connections.signIn()
-		if err != nil {
-			return err
+		var view *sidecar.ConnectionView
+		if remote := connections.remote(); remote != nil {
+			if connections.host() == nil {
+				return errSidecarConnectNoHost
+			}
+			view, err = sidecarRemoteConnectionView(self.ctx(), remote, request.Connection)
+		} else {
+			local, _, signInErr := connections.signIn()
+			if signInErr != nil {
+				return signInErr
+			}
+			view, err = sidecarConnectionView(self.ctx(), local, request.Connection)
 		}
-		view, err := local.ConnectionViewByLabel(self.ctx(), request.Connection)
 		if errors.Is(err, sidecar.ErrConnectionNotFound) || (err == nil && (view == nil || view.Service != string(request.Form))) {
 			return &sidecarCalendarRefusalError{code: sidecar.DaemonCalendarCodeNoConnection}
 		}

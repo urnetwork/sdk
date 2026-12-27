@@ -426,6 +426,13 @@ func sidecarPersonalPlanActError(err error) error {
 		{err: sidecar.ErrGooglePlanRestart, id: SidecarPersonalPlanErrorRestarted},
 		{err: sidecar.ErrGooglePlanStopped, id: SidecarPersonalPlanErrorStopped},
 		{err: sidecar.ErrGooglePlanMachine, id: SidecarPersonalPlanErrorChanged},
+		{err: sidecar.ErrPlanTierRefused, id: SidecarPersonalPlanErrorDenied},
+		{err: sidecar.ErrPlanLoginStands, id: SidecarPersonalPlanErrorChanged},
+		{err: sidecar.ErrPlanLoginChanged, id: SidecarPersonalPlanErrorChanged},
+		{err: sidecar.ErrPlanSigninSpent, id: SidecarPersonalPlanErrorExpired},
+		{err: sidecar.ErrPlanAccountMismatch, id: SidecarPersonalPlanErrorRefused},
+		{err: sidecar.ErrPlanDiscovery, id: SidecarPersonalPlanErrorRefused},
+		{err: sidecar.ErrPlanSigninRedirect, id: SidecarPersonalPlanErrorRefused},
 		{err: sidecar.ErrPlanSigninRefused, id: SidecarPersonalPlanErrorRefused},
 	} {
 		if errors.Is(err, told.err) {

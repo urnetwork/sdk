@@ -112,6 +112,18 @@ build_linux_arm64:
 	rm -f build/linux/arm64/libURnetworkSdk.h && \
 	cp include/urnetwork_sdk.h include/urnetwork_sdk.hpp build/linux/arm64/;
 
+# type check for linux, by the linux libraries' own compilers. The package is
+# cgo throughout: with CGO_ENABLED=0 go vet finds no file of it to check
+.PHONY: vet_linux vet_linux_amd64 vet_linux_arm64
+vet_linux: vet_linux_amd64 vet_linux_arm64
+vet_linux_amd64:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin" && \
+	CGO_ENABLED=1 GOOS=linux GOARCH=amd64 CC="$(LINUX_AMD64_CC)" go vet . ./abitest
+
+vet_linux_arm64:
+	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin" && \
+	CGO_ENABLED=1 GOOS=linux GOARCH=arm64 CC="$(LINUX_ARM64_CC)" go vet . ./abitest
+
 # host (macOS) library, for local development and the smoke test
 build_host:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin" && \

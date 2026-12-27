@@ -217,7 +217,7 @@ func (self *SidecarMailBook) passkeyAct(changes bool, action func(ctx context.Co
 	if _, asks := self.mail.backend.(sidecarMailSecretBackend); asks {
 		// the person takes longer than a call
 		cancel()
-		ctx, cancel = context.WithTimeout(self.mail.ctx, sidecarMailRevealTimeout)
+		ctx, cancel = sidecar.WithRequestTimeout(self.mail.ctx, nil, sidecarMailRevealTimeout)
 	}
 	defer cancel()
 	var check func() error
@@ -428,7 +428,8 @@ func (self *sidecarMailRemoteBackend) passkeyScope(memberId sidecar.Id) (*sideca
 	return self.mailScope(sidecarViewPerson{networkId: networkId, memberId: memberId})
 }
 
-// See sidecarMailPasskeyBackend: mail.vault.passkey.create, for which ur asks the person.
+// See sidecarMailPasskeyBackend: mail.vault.passkey.create, for which ur asks the person. The daemon's write may wait for a
+// key's log, and says so, which holds the bound too.
 func (self *sidecarMailRemoteBackend) createPasskey(ctx context.Context, memberId sidecar.Id, args *sidecar.MailPasskeyCreateArgs) (*sidecar.MailPasskeyRegistration, error) {
 	scope, err := self.passkeyScope(memberId)
 	if err != nil {

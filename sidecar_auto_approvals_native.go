@@ -158,9 +158,8 @@ func (self *SidecarAutoApprovals) SetSettings(settingsJson string) error {
 			if err != nil {
 				return err
 			}
-			var result json.RawMessage
-			return remote.call(self.ctx, sidecarControlMethodApprovalsMode,
-				&sidecarControlApprovalsModeParams{Network: sidecarSupportNetwork(remote), Mode: mode}, true, &result)
+			return sidecarSaveApart(self.ctx, remote, sidecarControlMethodApprovalsMode,
+				&sidecarControlApprovalsModeParams{Network: sidecarSupportNetwork(remote), Mode: mode})
 		}
 		return local.SetSafetyApprovalSettings(self.ctx, &sidecar.MemberHarnessConfigUpdateArgs{
 			Origin: sidecar.SidecarActConfirmed,

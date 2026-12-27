@@ -13,7 +13,10 @@
 //	Status             §5.4's SidecarStorageState as SidecarStorageStatus (storage.status)
 //	SetCap             this device's cap on the store it holds: 0 none (storage.cap, confirmed)
 //	SetCacheCap        the cache of a store another device holds: 0 none, -1 the host class's default (storage.cache)
-//	SetStoreIndexer    an Owner's designation of the network's store indexer (storage.designate, confirmed)
+//	SetKeepOffline     whether that cache keeps a repo offline, evicting nothing of it, and KeepsOffline, whether it
+//	                   does (storage.keep_offline)
+//	SetStoreIndexer    an Owner's designation of the network's store indexer, or with neither id its removal
+//	                   (storage.designate, confirmed)
 //	Export             the held store, sealed, into a folder; resumable; Value the bytes written (storage.export)
 //	Import             checks an export's manifest (storage.import, confirmed)
 //	SetFolders         the app host's folder seam for Export and Import (§18.7's storage hosts)
@@ -29,12 +32,11 @@
 // an answer, SidecarResult{Ok: false, Code: STORAGE_..., Message}; an error is a fault: a closed Sidecar, a daemon
 // that does not answer, a store that cannot be read. Nothing here logs a path, a name or an id (I-13).
 //
-// Incomplete: the local backend's migration acts (sidecar_storage_migrations.go) and a store indexer's removal
-// (SetStoreIndexer with neither id) answer UNAVAILABLE and STORAGE_REFUSED. A phone's build links the storage engines and
-// holds its own island (sidecar_storage_engines.go). The core's storage component asks api for the limits at each
-// generation on this sdk's other hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
-// restricted sessions and grace notices follow it. D-SDK-36's browser islands are a note only (M13a), and the js leg
-// has no Storage() yet.
+// A phone, or a desktop app's own Sidecar, holds its own island on Community with no store indexer, through the engines
+// this sdk hands the core (sidecar_storage_engines.go), and never the network store. The core's storage component asks api for the
+// limits at each generation on this sdk's hosts too (QD-1887), so an app knows its tier as a daemon does: its history,
+// restricted sessions and grace notices follow it. The js leg has no Storage(): D-SDK-36's browser island is
+// js/cmd/sidecarwasm's own.
 
 package sdk
 
@@ -42,6 +44,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strconv"
 	"sync"
@@ -57,9 +60,9 @@ import (
 type sidecarStorageSettings struct {
 	// The bound of one act or one read of one part: 30 s, a control call's bound.
 	CallTimeout time.Duration
-	// How much longer a pairing's match may take on a computer, where the person is asked to unlock it: 2 min, a
-	// prompt's bound.
-	UnlockTimeout time.Duration
+	// The person's time for a presence check, or to unlock a computer for a pairing's match, beside CallTimeout, in an act
+	// that may stop for one: 2 min, past the 60 s ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The least time from one read's end to the next, so a burst of storage events reads once: 1 s. Non-positive
 	// reads again at once.
 	RefreshMinInterval time.Duration
@@ -74,7 +77,7 @@ type sidecarStorageSettings struct {
 func defaultSidecarStorageSettings() *sidecarStorageSettings {
 	return &sidecarStorageSettings{
 		CallTimeout:         30 * time.Second,
-		UnlockTimeout:       2 * time.Minute,
+		PresenceTimeout:     2 * time.Minute,
 		RefreshMinInterval:  1 * time.Second,
 		ExportPollInterval:  1 * time.Second,
 		MessageMaxByteCount: 512,
@@ -115,9 +118,8 @@ const (
 // The sdk's own refusals' words. None names an id or a path (I-13).
 const (
 	sidecarStorageRefusedBackupHost     = "only a phone's island goes into its OS backup"
-	sidecarStorageRefusedIndexerRemove  = "removing the store indexer is not built yet"
 	sidecarStorageRefusedExportRunning  = "an export of this network is running into another folder"
-	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but importing it as a migration source is not built yet"
+	sidecarStorageRefusedImportNotBuilt = "the export checked whole, but bringing it back over the store this device uses is not built yet"
 )
 
 var (
@@ -187,11 +189,18 @@ type sidecarStorageBackend interface {
 	status(ctx context.Context) (*SidecarStorageStatus, error)
 	setCap(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
 	setCache(ctx context.Context, choice string, byteCount int64) (*SidecarStorageStatus, error)
+	setFormat2(ctx context.Context, format2 sidecarStorageFormat2) (*SidecarStorageStatus, error)
+	// Keeps repoId offline on this device or stops, where keep is set, and answers whether it is kept.
+	keepOffline(ctx context.Context, repoId *Id, keep *bool) (bool, error)
 	setBackup(ctx context.Context, enabled bool) (*SidecarStorageStatus, error)
 	setStoreIndexer(ctx context.Context, sidecarId *Id, enclaveId *Id, signer SidecarPresenceSigner) (*SidecarStorageStatus, error)
 	// Runs the export to its end, progress called as it moves; folders, where set, opens dir.
 	export(ctx context.Context, dir string, folders SidecarStorageFolders, progress func(*sidecarStorageExport)) (*sidecarStorageExport, error)
-	importCheck(ctx context.Context, dir string, folders SidecarStorageFolders) error
+	importExport(ctx context.Context, dir string, folders SidecarStorageFolders) (string, error)
+	giveUpImport(ctx context.Context) error
+	// Writes what a store that left this device never got into a new folder in dir, and answers that folder, "" with
+	// nothing to write.
+	exportLeft(ctx context.Context, dir string) (sidecarStorageLeft, error)
 	migrations(ctx context.Context) ([]*SidecarMigration, error)
 	migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error)
 	pause(ctx context.Context, migrationId *Id) (*SidecarMigration, error)
@@ -351,8 +360,11 @@ func (self *Sidecar) Storage() *SidecarStorage {
 		switch {
 		case local != nil:
 			backend = &sidecarStorageLocalBackend{
-				sidecarStorageMoveRunner: sidecarStorageMoveRunner{local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner)},
-				unlocker:                 self.approvalUnlocker,
+				sidecarStorageMoveRunner: sidecarStorageMoveRunner{
+					local: local, beginWork: self.beginStorageWork, check: sidecarPresenceCheckOf(self.presenceSigner),
+					jobs: sidecar.NewStorageMigrationJobs(self.ctx, self.beginStorageWork),
+				},
+				unlocker: self.approvalUnlocker,
 			}
 		case remote != nil:
 			backend = &sidecarStorageRemoteBackend{remote: remote, exportPollInterval: settings.ExportPollInterval, after: time.After}
@@ -413,7 +425,9 @@ func (self *SidecarStorage) run() {
 		case <-self.wake:
 		case <-started:
 		}
-		started = self.read().through(self.ctx)
+		// a read that panics changes nothing, and the next one goes on
+		started = nil
+		trace(func() { started = self.read().through(self.ctx) })
 		if 0 < self.settings.RefreshMinInterval {
 			select {
 			case <-self.ctx.Done():
@@ -449,20 +463,20 @@ func (self *SidecarStorage) read() *sidecarViewStart {
 }
 
 // Reads every part: the status first, since the others' refusals depend on its mode. Answers what puts it in the state,
-// and what failed. A part's own refusal is no failure.
+// and what failed. A part's own refusal is no failure, and one whose read panics is unavailable, as one whose read fails.
 func (self *SidecarStorage) readParts(ctx context.Context) (apply func(), failure error) {
 	ctx, cancel := context.WithTimeout(ctx, self.settings.CallTimeout)
 	defer cancel()
 	unavailable := []*sidecarStorageUnavailable{}
-	status, err := self.backend.status(ctx)
+	status, err := traceWithReturnError(func() (*SidecarStorageStatus, error) { return self.backend.status(ctx) })
 	if err != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartStatus, err))
 	}
-	migrations, migrationsErr := self.backend.migrations(ctx)
+	migrations, migrationsErr := traceWithReturnError(func() ([]*SidecarMigration, error) { return self.backend.migrations(ctx) })
 	if migrationsErr != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartMigrations, migrationsErr))
 	}
-	pairings, pairingsErr := self.backend.pairings(ctx)
+	pairings, pairingsErr := traceWithReturnError(func() (*sidecarStoragePairings, error) { return self.backend.pairings(ctx) })
 	if pairingsErr != nil {
 		unavailable = append(unavailable, self.unavailableOf(sidecarStoragePartPairings, pairingsErr))
 	}
@@ -506,12 +520,19 @@ func (self *SidecarStorage) applyParts(owner bool, status *SidecarStorageStatus,
 	self.applyBackup()
 }
 
-// The clash ids of migrations, each to its migration.
+// What Resolve may name, each to its migration: the clash ids of migrations, and the repos of one whose review waits.
 func sidecarStorageClashMigrations(migrations []*SidecarMigration) map[[16]byte][16]byte {
 	clashes := map[[16]byte][16]byte{}
 	for _, migration := range migrations {
 		if migration.MigrationId == nil || migration.Clashes == nil {
 			continue
+		}
+		if migration.NeedsReview && !migration.Reviewed && migration.Repos != nil {
+			for _, repo := range migration.Repos.getAll() {
+				if repo != nil && repo.RepoId != nil {
+					clashes[repo.RepoId.id] = migration.MigrationId.id
+				}
+			}
 		}
 		for _, clash := range migration.Clashes.getAll() {
 			if clash != nil && clash.ClashId != nil {
@@ -674,20 +695,46 @@ func (self *SidecarStorage) Pairings() *SidecarPairings {
 	return self.pairingsView
 }
 
-// Runs call within CallTimeout on a goroutine of its own and answers once.
-func (self *SidecarStorage) run1(call func(ctx context.Context) error) {
-	self.runWithin(self.settings.CallTimeout, call)
+// Runs call within CallTimeout, away from the caller. call answers the app's callback itself and returns nil. One that
+// panics has answered nothing, so fault answers with the panic: an app that waits for an answer always gets one.
+func (self *SidecarStorage) run1(fault func(err error), call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout, fault, call)
 }
 
-// run1 within timeout, for a call in which the person is asked something on the way.
-func (self *SidecarStorage) runWithin(timeout time.Duration, call func(ctx context.Context) error) {
+// run1 for an act that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarStorage) runSigned(fault func(err error), call func(ctx context.Context) error) {
+	self.runWithin(self.settings.CallTimeout+self.settings.PresenceTimeout, fault, call)
+}
+
+// See run1: timeout is of the act's own work (sidecar_config_save.go).
+func (self *SidecarStorage) runWithin(timeout time.Duration, fault func(err error), call func(ctx context.Context) error) {
 	go func() {
-		ctx, cancel := context.WithTimeout(self.ctx, timeout)
+		ctx, cancel := sidecar.WithRequestTimeout(self.ctx, nil, timeout)
 		defer cancel()
-		trace(func() {
-			_ = call(ctx)
-		})
+		if err := traceWithError(func() error { return call(ctx) }); err != nil {
+			trace(func() {
+				fault(err)
+			})
+		}
 	}()
+}
+
+// run1's fault for an act: err as callback's answer. The act may have gone before it panicked, so the state is read
+// again, as after any other answer. A read's fault reads nothing again: a screen that asks at each change would go round.
+func (self *SidecarStorage) faultOf(callback SidecarResultCallback) func(err error) {
+	return func(err error) {
+		self.answer(callback, "", err)
+		self.Refresh()
+	}
+}
+
+// run1's fault for a typed read: err as callback's answer, nil for no callback.
+func sidecarStorageReadFaultOf[T any](storage *SidecarStorage, callback interface{ Result(result *T, err error) }) func(err error) {
+	return func(err error) {
+		if callback != nil {
+			callback.Result(nil, storage.errOf(err))
+		}
+	}
 }
 
 // Answers callback once with err's result: a refusal as an answer, Ok for none, a fault as the error. value is the
@@ -732,7 +779,7 @@ func (self *SidecarStorage) errOf(err error) error {
 
 // The network's storage now (storage.status). Its answer also takes the state's place.
 func (self *SidecarStorage) Status(callback SidecarStorageStatusCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(sidecarStorageReadFaultOf[SidecarStorageStatus](self, callback), func(ctx context.Context) error {
 		status, err := self.backend.status(ctx)
 		if err == nil {
 			self.applyStatus(status)
@@ -760,8 +807,30 @@ func (self *SidecarStorage) SetCap(byteCount int64, callback SidecarResultCallba
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a cap is 0 for none or a positive byte count"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setCap(ctx, choice, byteCount)
+		if err == nil {
+			self.applyStatus(status)
+		}
+		self.answer(callback, "", err)
+		return nil
+	})
+}
+
+// Whether the store this device holds takes storage format 2 (versioning off for a path, the search index, saved
+// logins, removing history), off until the person who holds it turns it on: their act alone, after the app asked them
+// (storage.format2, confirmed), never an agent's. On alone deletes nothing. purge and drop delete for good, the first
+// what a file with versioning off held before, the second a removed history once its wait ends, so the app's question
+// names each. The call says the whole choice: one that leaves a deletion out turns it off. Off refuses new format-2
+// writes and keeps what is written readable. STORAGE_REFUSED on a hosted network, STORAGE_NOT_DRIVER on a device that
+// does not hold the store.
+func (self *SidecarStorage) SetFormat2(on bool, purge bool, drop bool, callback SidecarResultCallback) {
+	if !on && (purge || drop) {
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store deletes replaced or removed content only with storage format 2 on"})
+		return
+	}
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
+		status, err := self.backend.setFormat2(ctx, sidecarStorageFormat2{on: on, purge: purge, drop: drop})
 		if err == nil {
 			self.applyStatus(status)
 		}
@@ -783,7 +852,7 @@ func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultC
 		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a cache cap is 0 for none, -1 for the default or a positive byte count"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setCache(ctx, choice, byteCount)
 		if err == nil {
 			self.applyStatus(status)
@@ -793,20 +862,43 @@ func (self *SidecarStorage) SetCacheCap(byteCount int64, callback SidecarResultC
 	})
 }
 
-// An Owner's designation of the network's store indexer, the person's act in the app's UI (storage.designate,
-// confirmed): sidecarId a ur daemon this device's store admits, or enclaveId the network's indexer enclave; exactly one.
-// With neither, the store indexer's removal, which is not built: STORAGE_REFUSED. STORAGE_REFUSED for any subject the
-// signer refuses before anything is signed.
-func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callback SidecarResultCallback) {
-	switch {
-	case sidecarId != nil && enclaveId != nil:
-		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
-		return
-	case sidecarId == nil && enclaveId == nil:
-		self.answer(callback, "", &sidecarStorageRefusal{code: sidecarStorageRefused, message: sidecarStorageRefusedIndexerRemove})
+// Keeps a repo offline on this device, or stops, at once: this device's cache of a store another device holds never
+// evicts it (storage.keep_offline). STORAGE_REFUSED where this device caches no other device's store, or knows no such repo.
+func (self *SidecarStorage) SetKeepOffline(repoId *Id, keep bool, callback SidecarResultCallback) {
+	self.keepOffline(repoId, &keep, callback)
+}
+
+// Whether this device keeps a repo offline (SetKeepOffline): the result's Value is "true" or "false".
+func (self *SidecarStorage) KeepsOffline(repoId *Id, callback SidecarResultCallback) {
+	self.keepOffline(repoId, nil, callback)
+}
+
+// See SetKeepOffline and KeepsOffline, whose keep is nil.
+func (self *SidecarStorage) keepOffline(repoId *Id, keep *bool, callback SidecarResultCallback) {
+	if repoId == nil {
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "name a repo"})
 		return
 	}
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
+		kept, err := self.backend.keepOffline(ctx, repoId, keep)
+		self.answer(callback, strconv.FormatBool(kept), err)
+		return nil
+	})
+}
+
+// An Owner's designation of the network's store indexer, the person's act in the app's UI (storage.designate,
+// confirmed): sidecarId a ur daemon this device's store admits, or enclaveId the network's indexer enclave; exactly one.
+// With neither, the store indexer's removal: the network's store goes back into the own storage of the computer this
+// app's ur daemon runs on, wherever it is held now. That records a migration of reason store_removed, whose Notice says
+// what moves, what each other device keeps and loses and what stays readable; nothing is signed or moved before
+// Migrations().Start. An app that holds its Sidecar itself, as a phone does, is refused: it holds no network's store.
+// STORAGE_REFUSED for any subject the signer refuses before anything is signed.
+func (self *SidecarStorage) SetStoreIndexer(sidecarId *Id, enclaveId *Id, callback SidecarResultCallback) {
+	if sidecarId != nil && enclaveId != nil {
+		self.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a store indexer is a daemon or the indexer enclave, not both"})
+		return
+	}
+	self.runSigned(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setStoreIndexer(ctx, sidecarId, enclaveId, self.signer)
 		if err == nil {
 			self.applyStatus(status)
@@ -838,12 +930,15 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 			return
 		}
 		self.update(func(*sidecarStorageState) {})
-		result, err := self.backend.export(self.ctx, dir, folders, func(progress *sidecarStorageExport) {
-			self.update(func(*sidecarStorageState) {
-				self.export = &sidecarStorageExport{
-					State: progress.State, ObjectCount: progress.ObjectCount, ByteCount: progress.ByteCount,
-					WrittenByteCount: progress.WrittenByteCount, KeptByteCount: progress.KeptByteCount, dir: dir,
-				}
+		// a panic is an export that failed, so the next one may run and the caller hears of this one
+		result, err := traceWithReturnError(func() (*sidecarStorageExport, error) {
+			return self.backend.export(self.ctx, dir, folders, func(progress *sidecarStorageExport) {
+				self.update(func(*sidecarStorageState) {
+					self.export = &sidecarStorageExport{
+						State: progress.State, ObjectCount: progress.ObjectCount, ByteCount: progress.ByteCount,
+						WrittenByteCount: progress.WrittenByteCount, KeptByteCount: progress.KeptByteCount, dir: dir,
+					}
+				})
 			})
 		})
 		self.update(func(*sidecarStorageState) {
@@ -873,15 +968,71 @@ func (self *SidecarStorage) Export(dir string, callback SidecarResultCallback) {
 	}()
 }
 
-// Checks an export's manifest in dir, writing nothing (storage.import, confirmed): the person's act. Listing it as a
-// migration source is not built in the core (storage_import.go), so a whole check answers STORAGE_REFUSED saying so,
-// as the daemon does, and one that fails its check STORAGE_EXPORT_INVALID.
+// Brings the export in dir back (storage.import, confirmed): the person's act. The export is checked whole before any
+// write, STORAGE_EXPORT_INVALID where it fails. On a device that keeps a store of its own or uses the network's, the
+// store of devices that are gone is restored beside it, and Value then says what it waits for, as the status' Restored
+// does: "words", the 12 words RecoverWithCode takes. They bring it into use in the first case, and in the second they
+// open it and its repos wait in Migrations for the person to move them. A copy of the store this device uses answers STORAGE_REFUSED: the core brings none back over a
+// store in use. It takes as long as the export is large; one interrupted goes on at the next Import of the same export.
 func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 	self.stateLock.Lock()
 	folders := self.folders
 	self.stateLock.Unlock()
-	self.run1(func(ctx context.Context) error {
-		self.answer(callback, "", self.backend.importCheck(ctx, dir, folders))
+	go trace(func() {
+		// a panic is answered as the fault it is
+		restored, err := traceWithReturnError(func() (string, error) {
+			return self.backend.importExport(self.ctx, dir, folders)
+		})
+		self.answer(callback, restored, err)
+	})
+}
+
+// Writes what this device made for a store that left it, and its own cannot take in, into a new folder in dir, an
+// absolute one of this device's (storage.left.export, confirmed): the person's act, for text leaves the sealed store. The
+// status' LeftCount says how much there is. The result's Value is the folder made, "" with nothing to write; its
+// index.jsonl names each change, message, git push and record entry. Nothing on this device changes. Where some could not
+// be read, the result is Ok with a Message that says how many are not in the folder.
+func (self *SidecarStorage) ExportLeft(dir string, callback SidecarResultCallback) {
+	go trace(func() {
+		// a panic is answered as the fault it is
+		left, err := traceWithReturnError(func() (sidecarStorageLeft, error) {
+			return self.backend.exportLeft(self.ctx, dir)
+		})
+		result, err := self.resultOf(left.dir, err)
+		if err == nil && result.Ok {
+			result.Message = left.message()
+		}
+		if callback != nil {
+			trace(func() {
+				callback.Result(result, err)
+			})
+		}
+	})
+}
+
+// What an export of a left store wrote: the folder made, "" with nothing to write, and how many items could not be read
+// and so are not in it.
+type sidecarStorageLeft struct {
+	dir       string
+	unwritten int
+}
+
+// What of it the person has to know, "" where all of it is there.
+func (self sidecarStorageLeft) message() string {
+	switch {
+	case self.unwritten <= 0:
+		return ""
+	case self.unwritten == 1:
+		return "1 item could not be read and is not in the folder. Its index.jsonl says why."
+	}
+	return fmt.Sprintf("%d items could not be read and are not in the folder. Its index.jsonl says why.", self.unwritten)
+}
+
+// Gives up the store Import brought back, until the 12 words took it into use: its copy on this device is deleted and
+// the export stays as it is (storage.import with give_up, confirmed).
+func (self *SidecarStorage) GiveUpImport(callback SidecarResultCallback) {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
+		self.answer(callback, "", self.backend.giveUpImport(ctx))
 		return nil
 	})
 }
@@ -890,7 +1041,7 @@ func (self *SidecarStorage) Import(dir string, callback SidecarResultCallback) {
 // in the app's UI, kept in §5.9's storage.state; the backup host applies it to the island's directory. STORAGE_REFUSED
 // on any other host, and on a phone whose store is not its own island.
 func (self *SidecarStorage) SetBackup(enabled bool, callback SidecarResultCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		status, err := self.backend.setBackup(ctx, enabled)
 		if err == nil {
 			self.applyStatus(status)

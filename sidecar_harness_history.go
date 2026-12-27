@@ -93,8 +93,9 @@ func (self *sidecarHarnessRemoteHistory) Continue(ctx context.Context, spec *sid
 	defer self.harness.endRemoteAgentPublication(publication)
 	continued := &sidecar.SessionContinued{}
 	params := &sidecarControlHarnessContinueParams{Network: self.harness.network(), SessionContinueSpec: *spec}
-	// the app calls it from the person's Switch: their confirmed act (D-CORE-13)
-	if err := self.harness.remote().call(ctx, sidecarControlMethodHarnessContinue, params, true, continued); err != nil {
+	// the app calls it from the person's Switch: their confirmed act (D-CORE-13). It may wait for a key to reach the
+	// daemon's log, and goes on without the app: asked again, it starts a second run
+	if err := sidecarConfigSaveApart(ctx, self.harness.remote(), sidecarControlMethodHarnessContinue, params, continued); err != nil {
 		return nil, sidecarRemoteKnown(err, sidecarSessionContinueErrors...)
 	}
 	if spec.Enclave != "" {

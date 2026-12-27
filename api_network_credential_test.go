@@ -410,6 +410,11 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.ComputeBalanceSyncWithContext(ctx)
 			return err
 		}},
+		// computeSignInFor's read of whether api takes the owner's sign-in, sent with the refused client token
+		{"computeSignInFor", "GET /compute/tiers", "/compute/tiers", sendsCurrent, func(ctx context.Context, api *Api) error {
+			_, err := api.getHttpGetRaw()(ctx, api.apiUrl+"/compute/tiers", api.GetByJwt())
+			return err
+		}},
 		{"ComputeCheckout", "POST /compute/checkout", "/compute/checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) {
 				api.ComputeCheckout(&ComputeApiArgs{Json: `{"credits":10}`}, cb)
@@ -1101,7 +1106,7 @@ func apiCredentialCases() []apiCredentialCase {
 			return err
 		}},
 		{"teamSsoRequired", "POST /network/sso-required", "/network/sso-required", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.teamSsoRequired(ctx, []byte("{}"))
+			_, err := api.teamSsoRequired(ctx, []byte(`{"required":true}`))
 			return err
 		}},
 		{"teamMemberReadmit", "POST /network/member-readmit", "/network/member-readmit", sendsNetwork, func(ctx context.Context, api *Api) error {
@@ -1354,6 +1359,7 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /mail/records/check",
 		"POST /mail/records/repair",
 		"POST /mail/enable",
+		"POST /mail/disable",
 		"GET /mail/status",
 		"GET /smtp/status",
 		"GET /abuse/status",

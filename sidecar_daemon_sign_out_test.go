@@ -56,6 +56,7 @@ type testingSignOutDaemon struct {
 	unsaved  int
 	logout   func() (refusal error, drops bool)
 	logouts  []sidecarControlLogoutParams
+	review   sidecarControlLogoutReviewReply
 }
 
 func newTestingSignOutDaemon(t *testing.T, inApp bool) *testingSignOutDaemon {
@@ -70,6 +71,7 @@ func newTestingSignOutDaemon(t *testing.T, inApp bool) *testingSignOutDaemon {
 	self := &testingSignOutDaemon{
 		testingSidecarDaemon: test, host: &testingSignOutHost{testingSidecarDaemonHost: test.host},
 		enrolled: true, storage: sidecar.SidecarLogoutStorage{State: sidecar.SidecarLogoutStorageNone},
+		review: sidecarControlLogoutReviewReply{ReviewSha256: "ab"},
 	}
 	self.host.inApp.Store(inApp)
 	test.hold.host = self.host
@@ -89,6 +91,9 @@ func newTestingSignOutDaemon(t *testing.T, inApp bool) *testingSignOutDaemon {
 		case sidecarControlMethodLogoutStorage:
 			storage := self.storage
 			return &storage, nil, true
+		case sidecarControlMethodLogoutReview:
+			review := self.review
+			return &review, nil, true
 		case sidecarControlMethodNetworkUnsaved:
 			return map[string]any{"session_count": self.unsaved}, nil, true
 		case sidecarControlMethodLogout:
@@ -214,8 +219,56 @@ func TestSidecarDaemonSignOutThatLosesNothingAsksNothing(t *testing.T) {
 	}
 	test.eventually("the services stop", func() bool { return test.host.stops.Load() == 1 })
 	test.locked(func() {
-		if len(test.logouts) != 1 || test.logouts[0].DeleteStorage {
+		if len(test.logouts) != 1 || test.logouts[0].DeleteStorage || test.logouts[0].ReviewSha256 != "ab" {
 			t.Errorf("signed out with %+v", test.logouts)
+		}
+	})
+}
+
+// The computer leaves by the review the person was shown: by a newer one unasked where it takes no more, and where it
+// takes more they are asked again, with the shared inbox that goes along named.
+func TestSidecarDaemonSignOutHoldsToWhatWasShown(t *testing.T) {
+	test := newTestingSignOutDaemon(t, true)
+	defer test.close()
+	test.review.Queued = 1
+	stale := func(next sidecarControlLogoutReviewReply) func() (error, bool) {
+		return func() (error, bool) {
+			test.review, test.logout = next, nil
+			return sidecar.ErrSidecarLogoutReviewStale, false
+		}
+	}
+	repoId := newId([16]byte(sidecar.NewId()))
+	test.logout = stale(sidecarControlLogoutReviewReply{ReviewSha256: "cd", InboxRows: []*sidecarTeamRevokeInbox{
+		{RepoId: repoId, Inbox: SidecarInboxKindGroup, Keys: SidecarInboxKeysUnhanded, Notice: "Nobody else has its keys."},
+	}})
+	test.daemon.start()
+	test.hold.start()
+	test.view.AskIfAnythingIsLost()
+	asked := test.untilStep(SidecarSignOutStepAsk, "")
+	if asked.LostInboxes.Len() != 0 || asked.LossesUnread {
+		t.Errorf("the question says %+v", asked)
+	}
+	test.view.SignOut(asked.Version)
+	test.eventually("the inbox is asked about", func() bool {
+		asked = test.view.GetSnapshot()
+		return asked.StepId == SidecarSignOutStepAsk && asked.LostInboxes.Len() == 1
+	})
+	if loss := asked.LostInboxes.Get(0); *loss != (SidecarInboxKeysLoss{
+		KindId: SidecarInboxKindGroup, RepoId: repoId.String(), KeysId: SidecarInboxKeysUnhanded, Notice: "Nobody else has its keys.",
+	}) {
+		t.Errorf("the inbox: %+v", loss)
+	}
+	// somebody has read it meanwhile
+	test.locked(func() { test.logout = stale(sidecarControlLogoutReviewReply{ReviewSha256: "ef"}) })
+	test.view.SignOut(asked.Version)
+	test.untilDone()
+	test.locked(func() {
+		reviews := []string{}
+		for _, logout := range test.logouts {
+			reviews = append(reviews, logout.ReviewSha256)
+		}
+		if !slices.Equal(reviews, []string{"ab", "cd", "ef"}) {
+			t.Errorf("signed out by %q", reviews)
 		}
 	})
 }
@@ -314,7 +367,7 @@ func TestSidecarDaemonSignOutIsThePersonsWhoWasAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	source.person = sidecarPerson{networkId: connect.NewId(), memberId: connect.NewId()}
-	result, err := source.signOut(t.Context(), false, false)
+	result, err := source.signOut(t.Context(), nil, false, false)
 	if err != nil || result.Ok || result.Code != SidecarSignOutAsksUnknown || test.called(sidecarControlMethodLogout) {
 		t.Errorf("answered %+v, %v", result, err)
 	}

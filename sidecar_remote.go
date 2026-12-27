@@ -251,6 +251,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			HolderCloud:     storage.HolderCloud,
 			HolderAccount:   storage.HolderAccount,
 			GraceKind:       storage.GraceKind,
+			GraceReason:     storage.GraceReason,
 			GraceEnd:        timeOf(storage.GraceEndMs),
 			GraceWarning:    timeOf(storage.GraceWarningMs),
 			Clearable:       storage.Clearable,
@@ -261,12 +262,27 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			DiskBytes:       storage.DiskBytes,
 			FreeBytes:       storage.FreeBytes,
 			Full:            storage.Full,
+			Format2:         storage.Format2,
+			Format2Purge:    storage.Format2Purge,
+			Format2Drop:     storage.Format2Drop,
 			CacheBytes:      storage.CacheBytes,
 			CacheCapBytes:   storage.CacheCapBytes,
 			Queued:          storage.Queued,
 			QueueWaits:      sidecar.EvsQueueWaits(storage.QueueWaits),
+			Left:            storage.Left,
+			Refused:         storage.Refused,
+			RefusedRepo:     storage.RefusedRepo,
+			RefusedPath:     storage.RefusedPath,
+			RefusedCode:     storage.RefusedCode,
+			MovingRepo:      storage.MovingRepo,
+			MovingWait:      storage.MovingWait,
+			ImportExport:    timeOf(storage.ImportExportMs),
+			ImportKept:      storage.ImportKept,
+			ImportUnkept:    storage.ImportUnkept,
+			NotOpen:         storage.NotOpen,
 			HolderReachable: storage.HolderReachable,
 			HolderRestored:  storage.HolderRestored,
+			HolderUnasked:   storage.HolderUnasked,
 			MigrationBytes:  storage.MigrationBytes,
 			Migrations:      storage.Migrations,
 			Migration:       storage.Migration,
@@ -281,6 +297,8 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			MoveVersion:     storage.MoveVersion,
 			Apart:           storage.Apart,
 			Conflicts:       int(storage.Conflicts),
+			Restored:        storage.Restored,
+			RestoredExport:  timeOf(storage.RestoredMs),
 		}
 	}
 	return core
@@ -314,7 +332,7 @@ func (self *Sidecar) pairWithDeviceJwt(ctx context.Context, remote sidecarBacken
 	if err != nil {
 		return "", err
 	}
-	child, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+	child, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, nil)
 	if err != nil {
 		return "", err
 	}
@@ -456,6 +474,8 @@ type sidecarForwardingWitness struct {
 	Refused *bridge.AuthPin
 	// Why a setup is due, a sidecar.ForwardingSetupReason's text; empty when none is.
 	SetupDue string
+	// The zones the component's names answer under, empty before the network's label is known or from an older daemon.
+	NameZones []string
 }
 
 // Relays forwarding's witness hint from the daemon. Go only: SDK-M8-07 hands it to the VPN component.
@@ -476,5 +496,5 @@ func (self *Sidecar) relayForwardingWitness(ctx context.Context) (*sidecarForwar
 	if err != nil {
 		return nil, err
 	}
-	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, Refused: refused, SetupDue: reply.SetupDue}, nil
+	return &sidecarForwardingWitness{Pin: pin, Witnessed: reply.Witnessed, Fork: reply.Fork, Refused: refused, SetupDue: reply.SetupDue, NameZones: reply.NameZones}, nil
 }

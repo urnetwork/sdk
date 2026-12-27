@@ -9,6 +9,8 @@ package sdk
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -25,6 +27,7 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodHarnessClose:       sidecar.HarnessDaemonMethodClose,
 		sidecarControlMethodHarnessModelSwitch: sidecar.HarnessDaemonMethodModelSwitch,
 		sidecarControlMethodHarnessWorkEarlier: sidecar.HarnessDaemonMethodWorkEarlier,
+		"harness.compact":                      sidecar.HarnessDaemonMethodCompact,
 		sidecarHarnessModePrompt:               sidecar.HarnessPromptModePrompt,
 		sidecarHarnessModeSteer:                sidecar.HarnessPromptModeSteer,
 		sidecarHarnessModeFollowUp:             sidecar.HarnessPromptModeFollowUp,
@@ -47,6 +50,25 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	}
 	agent := &sidecar.HarnessAgentParams{}
 	strict("harness.agent", &sidecarControlHarnessAgentParams{Network: "n", Agent: "a", Name: "helper", Model: "m"}, agent)
+	spec := &sidecarHarnessAgentSpec{}
+	if err := sidecarComputeDecode(`{"model":"m","tools":["read"],"instructions":"Only read.","budget":{"run":0.25}}`, spec); err != nil {
+		t.Fatal(err)
+	}
+	narrowed, opened := &sidecar.HarnessAgentParams{}, func() *sidecarControlHarnessAgentParams {
+		params, err := spec.remoteParams("n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return params
+	}()
+	strict("harness.agent", opened, narrowed)
+	if !slices.Equal(narrowed.Tools, []string{"read"}) || narrowed.Instructions != "Only read." || narrowed.RunBudgetUsd != "0.25" {
+		t.Errorf("the app's agent opens with %+v", narrowed)
+	}
+	spec.Budget.Day = 1
+	if _, err := spec.remoteParams("n"); !errors.Is(err, errSidecarHarnessRequest) {
+		t.Errorf("a day's budget, which the daemon does not take, was dropped: %v", err)
+	}
 	prompt := &sidecar.HarnessPromptParams{}
 	strict("harness.prompt", &sidecarControlHarnessPromptParams{Network: "n", Agent: "a", Text: "hi", Mode: sidecarHarnessModeSteer}, prompt)
 	events := &sidecar.HarnessEventsParams{}
@@ -66,6 +88,11 @@ func TestSidecarHarnessControlWireMatchesTheDaemon(t *testing.T) {
 	strict("harness.work.earlier", &sidecarControlHarnessWorkEarlierParams{Network: "n", Agent: sidecar.NewId(), Run: runId, Before: 3}, earlier)
 	if earlier.Run != runId || earlier.Before != 3 {
 		t.Errorf("the daemon reads %+v", earlier)
+	}
+	compact := &sidecar.HarnessCompactParams{}
+	strict("harness.compact", &sidecar.HarnessCompactParams{Network: "n", Agent: "a", Instructions: "Keep the totals."}, compact)
+	if compact.Agent != "a" || compact.Instructions != "Keep the totals." {
+		t.Errorf("the daemon reads %+v", compact)
 	}
 	modelSwitch := &sidecar.HarnessModelSwitchParams{}
 	strict("harness.model_switch", &sidecarControlHarnessModelSwitchParams{Network: "n", Agent: "a", Model: "m", Confirm: true}, modelSwitch)

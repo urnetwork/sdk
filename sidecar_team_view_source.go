@@ -519,7 +519,24 @@ func (self *sidecarTeamCoreSource) planRemoval(ctx context.Context, memberId str
 		deviceIds:      sidecarTeamIdTexts(plan.DeviceIds),
 		agentIds:       sidecarTeamIdTexts(plan.AgentIds),
 		repoIds:        sidecarTeamIdTexts(plan.ReposRotating),
+		losses:         sidecarInboxKeysLossesOf(plan.Inboxes),
 	}, nil
+}
+
+// What a plan loses, as the controllers show it.
+func sidecarInboxKeysLossesOf(inboxes []*sidecarTeamRevokeInbox) sidecarInboxKeysLosses {
+	var losses sidecarInboxKeysLosses
+	for _, inbox := range inboxes {
+		if inbox == nil {
+			continue
+		}
+		loss := SidecarInboxKeysLoss{KindId: inbox.Inbox, KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice)}
+		if inbox.RepoId != nil {
+			loss.RepoId = inbox.RepoId.String()
+		}
+		losses = append(losses, loss)
+	}
+	return losses
 }
 
 // The ids as text, in order.
@@ -537,7 +554,7 @@ func sidecarTeamIdTexts(ids []*Id) []string {
 // The refusal of a write: a transport that failed says nothing of whether the
 // server did it.
 func sidecarTeamWriteError(err error) error {
-	if refusal := sidecarTeamErrorOf(err); refusal != nil && refusal.code == SidecarTeamErrorFailed {
+	if refusal := sidecarTeamErrorOf(err); refusal != nil && (refusal.code == SidecarTeamErrorFailed || refusal.code == sidecarTeamCodeAmbiguous) {
 		return &sidecarTeamError{code: SidecarTeamErrorUnknown, message: refusal.message}
 	}
 	return err
@@ -552,7 +569,7 @@ func (self *sidecarTeamCoreSource) bound() error {
 }
 
 // See sidecarTeamPeopleSource.
-func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId string, planId string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.bound(); err != nil {
 		return nil, err
 	}
@@ -562,9 +579,10 @@ func (self *sidecarTeamCoreSource) removePerson(ctx context.Context, memberId st
 	}
 	answer := &sidecarTeamRemoveAnswer{}
 	err := self.call(self.team.RemoveMember, &struct {
-		MemberId string `json:"member_id"`
-		PlanId   string `json:"plan_id,omitempty"`
-	}{MemberId: memberId, PlanId: planId}, answer)
+		MemberId    string `json:"member_id"`
+		PlanId      string `json:"plan_id,omitempty"`
+		LoseInboxes bool   `json:"lose_inboxes,omitempty"`
+	}{MemberId: memberId, PlanId: planId, LoseInboxes: losesKeys}, answer)
 	if !answer.Denied && !answer.DeniedAlready {
 		return nil, sidecarTeamWaitsError(answer, sidecarTeamWriteError(err))
 	}

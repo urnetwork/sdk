@@ -23,8 +23,8 @@ import (
 // One event. A field is set only for the kinds its comment names; the rest are zero. json in the C ABI and js.
 type SidecarEvent struct {
 	// The core's kind: state, approval_pending, member_added, member_removed, key_changed, refused, admission_alarm,
-	// recovery_rebind, recovery_window, recovery_unseen, admissions_near_cap, head_alarm, index_mismatch,
-	// index_malformed, search_alarm, history_drop, access_request, access_decided, directory_erasure, erasure,
+	// recovery_rebind, recovery_window, recovery_unseen, admissions_near_cap, head_alarm, socket_key_overdue,
+	// index_mismatch, index_malformed, search_alarm, history_drop, access_request, access_decided, directory_erasure, erasure,
 	// mail_send, evs_conflict, evs_alarm, evs_gap, credential_store, record_alarm, bridge_alarm, dns_alarm, ct_alarm,
 	// mail_receiver_alarm, storage, upgrade_required, disclosure_changed, and any a later component adds.
 	Kind string `json:"kind"`
@@ -69,12 +69,13 @@ type SidecarEvent struct {
 	// approval_pending.
 	ApprovalId *Id `json:"approval_id,omitempty"`
 	// head_alarm: fork, withheld, unverified or unwitnessed (§6.4), or rollback, a push reset that presented a durable
-	// topic below the version this device holds (§6.8; owner decision 300).
+	// topic below the version this device holds (§6.8; owner decision 300), or a network's log whose holder names a tip
+	// below this device's pin (§6.4, §7.9).
 	HeadAlarm string `json:"head_alarm,omitempty"`
-	// head_alarm: this device's pin, or for rollback the TopicVersion held; recovery_rebind at a void: the AuthPin
+	// head_alarm: this device's pin, or for rollback of a push topic the TopicVersion held; recovery_rebind at a void: the AuthPin
 	// keychain.wrap was sealed at; key_changed: the SHA-256 of the foreign key gkm served, where it names one.
 	FirstEvidence []byte `json:"first_evidence,omitempty"`
-	// head_alarm: the peer's or api's pin, or for rollback the TopicVersion offered; recovery_rebind at a void: the
+	// head_alarm: the peer's or api's pin, or for rollback of a push topic the TopicVersion offered; recovery_rebind at a void: the
 	// AuthPin it was re-sealed at.
 	SecondEvidence []byte `json:"second_evidence,omitempty"`
 	// erasure.
@@ -134,6 +135,39 @@ type SidecarErasure struct {
 	NextTryMillis int64 `json:"next_try_millis,omitempty"`
 	// The bound on its finish, in unix milliseconds; 0 below the limit.
 	FinishMillis int64 `json:"finish_millis,omitempty"`
+	// What Erasures alone fills in, an event leaving it out: a file's erasure names the file, as this device names it;
+	// when it was erased, in unix milliseconds, and by which device.
+	Path            string `json:"path,omitempty"`
+	ErasedAtMillis  int64  `json:"erased_at_millis,omitempty"`
+	EraserSidecarId *Id    `json:"eraser_sidecar_id,omitempty"`
+	// Whether Holders was worked out: false while what it rests on could not be read.
+	HoldersKnown bool `json:"holders_known,omitempty"`
+	// Each device that could read what was erased and is not known to have synced since. Shown beside
+	// SidecarErasures.UnknownCopies, since no list of devices names a copy made outside UR.
+	Holders *SidecarErasureHolderList `json:"holders,omitempty"`
+}
+
+// A device that may still hold a copy of what an erasure destroyed (§11.12's holders row). json in the C ABI and js.
+type SidecarErasureHolder struct {
+	SidecarId *Id `json:"sidecar_id"`
+	// Whose device, nil when the network's log no longer names one.
+	MemberId *Id `json:"member_id,omitempty"`
+	// The newest moment it is known to have been in sync, in unix milliseconds; 0 when none is known.
+	LastSyncMillis int64 `json:"last_sync_millis,omitempty"`
+	// It lost its access since, so it does not sync again.
+	Removed bool `json:"removed,omitempty"`
+}
+
+// An erasure's holders.
+type SidecarErasureHolderList struct {
+	exportedList[*SidecarErasureHolder]
+}
+
+// An empty list.
+func NewSidecarErasureHolderList() *SidecarErasureHolderList {
+	return &SidecarErasureHolderList{
+		exportedList: *newExportedList[*SidecarErasureHolder](),
+	}
 }
 
 // App-implemented: called on a Go thread with each event, in order.
@@ -162,6 +196,8 @@ type sidecarDispatchItem struct {
 	// made in the same network or another network's after a pairing: its generations start anew, so the floor starts
 	// again at its own (D-SDK-14)
 	fresh bool
+	// an event of the sdk's own, of the generation now
+	own bool
 }
 
 // One Sidecar's delivery of its core's events to its app listeners. Safe for concurrent use.
@@ -206,6 +242,19 @@ func (self *sidecarEventDispatch) offer(event sidecar.SidecarEvent) {
 	self.offerItem(sidecarDispatchItem{event: &event})
 }
 
+// The local core's callback. The core delivers in order and drops an older generation's event itself, and its count
+// starts again for the new device after a start over or a sign-out, so each of its events is the generation now: held to
+// the lost device's count, the new one's would reach no listener until its own passed it.
+func (self *sidecarEventDispatch) offerCore(event sidecar.SidecarEvent) {
+	self.offerItem(sidecarDispatchItem{event: &event, fresh: true})
+}
+
+// offer of an event this sdk raises itself, which no core stamped: it takes the generation of the event delivered
+// before it.
+func (self *sidecarEventDispatch) offerOwn(event sidecar.SidecarEvent) {
+	self.offerItem(sidecarDispatchItem{event: &event, own: true})
+}
+
 // offer of the first event of a sidecar the remote backend did not follow before (sidecarDispatchItem.fresh).
 func (self *sidecarEventDispatch) offerFresh(event sidecar.SidecarEvent) {
 	self.offerItem(sidecarDispatchItem{event: &event, fresh: true})
@@ -228,6 +277,9 @@ func (self *sidecarEventDispatch) run() {
 		case <-self.ctx.Done():
 			return
 		case item := <-self.events:
+			if item.own {
+				item.event.Generation = self.newestGeneration
+			}
 			self.deliver(item.event, item.fresh)
 		}
 	}

@@ -387,6 +387,8 @@ export function installFakeIndexedDb(target) {
     openFault: null,
     // the next indexedDB.deleteDatabase fails with this error name, then the fault clears
     deleteFault: null,
+    // the browser blocks the origin's storage: indexedDB.open throws SecurityError and answers no request
+    blocked: false,
 
     takeFault(kind) {
       const name = kind === "read" ? this.readFault : this.writeFault;
@@ -430,6 +432,7 @@ export function installFakeIndexedDb(target) {
 
   const factory = {
     open(name, asked = undefined) {
+      if (control.blocked) throw new FakeDomException("SecurityError");
       const request = new FakeRequest(null);
       request.onupgradeneeded = null;
       request.onblocked = null;

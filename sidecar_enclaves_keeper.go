@@ -11,7 +11,9 @@ import "github.com/urnetwork/sidecar"
 type sidecarEnclaveKeeper = sidecarEnclaveChoice[sidecar.EnclaveKeeperReview]
 
 // The display includes restart restrictions, the unchanged current
-// commitment if known, and the monthly default on a future start.
+// commitment and a month's price if known, and the monthly default on a
+// future start. Where the device can't be the keeper, eligible is false and
+// refusal says why and what to do.
 func (self *SidecarEnclaves) KeeperPlan(name string, sidecarId string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		return self.keeper.plan(name, sidecarId, self.keeperReview, func(review *sidecar.EnclaveKeeperReview) bool {
