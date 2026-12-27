@@ -340,6 +340,7 @@ type sidecarAppServices struct {
 	goAppEngines GoAppEngineHost
 	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
+	safetyCheck  SidecarSafetyClassifierHost
 	locale       string
 }
 
@@ -1084,6 +1085,12 @@ func (self *SidecarAppHost) SetGoAppsHidden(hidden bool) {
 // so each Sidecar the host opens has it before a run can ask for it.
 func (self *SidecarAppHost) SetLocalInferenceHost(localEngine SidecarLocalInferenceHost) {
 	self.serve(func(services *sidecarAppServices) { services.localEngine = localEngine })
+}
+
+// What the check of automatic approvals runs on in the app (NewSidecarSafetyChecker), nil for none: every request then asks
+// the person, and the page of Automatic approvals says so. Set as the app starts, beside SetLocalInferenceHost.
+func (self *SidecarAppHost) SetSafetyClassifierHost(safetyCheck SidecarSafetyClassifierHost) {
+	self.serve(func(services *sidecarAppServices) { services.safetyCheck = safetyCheck })
 }
 
 // What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A
