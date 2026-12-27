@@ -22,17 +22,7 @@ func TestJourneySendsARefusedChangeAgain(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder := app.Beside(app.next())
-		holder.SignUp()
-		holder.SetUpWithCode()
-		app.world.credit(t, holder.NetworkId, 5*usd)
-		holder.AcceptTiers()
-		holder.MakeRepository("house")
-		repoId := holder.RepositoryId("house")
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
-		app.AcceptTiers()
+		holder, repoId := app.joinHouse()
 
 		const folder, path, text = "recipes", "recipes/bread.txt", "Flour, salt and water."
 		there, here := holder.NewBot(privateModel), app.NewBot(privateModel)
@@ -87,8 +77,10 @@ func TestJourneyKeepsAMessageThatWasRefused(t *testing.T) {
 		if len(made) != 1 {
 			t.Fatalf("a group made the repositories %q", made)
 		}
+		holder.keepStorage()
 		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
+		app.setUpWithoutCode()
+		app.JoinStorage(holder)
 		app.AwaitOnline()
 		app.Until("listing the group", func() bool { return slices.Contains(app.addresses(), group) })
 

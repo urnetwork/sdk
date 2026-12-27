@@ -36,6 +36,17 @@ func (self *App) computerOfTheirs() *App {
 	return computer
 }
 
+// The same with no plan: each device begins with a storage of its own, so the computer keeps the network's and this one joins it.
+func (self *App) computerAtHome() *App {
+	self.t.Helper()
+	if self.hasPorts() {
+		return self
+	}
+	computer := self.StorageOnAComputer()
+	self.JoinStorage(computer)
+	return computer
+}
+
 // Gives port of computer, a computer of the person's, a public name for an hour, and says yes to it. Answers its address.
 func (self *App) PublishPort(computer *App, port int, name string, audience string) (address string) {
 	self.t.Helper()

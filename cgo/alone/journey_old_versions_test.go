@@ -107,17 +107,7 @@ func TestJourneyDecidesWhereTwoDevicesChangedAFile(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder := app.Beside(app.next())
-		holder.SignUp()
-		holder.SetUpWithCode()
-		app.world.credit(t, holder.NetworkId, 5*usd)
-		holder.AcceptTiers()
-		holder.MakeRepository("house")
-		repoId := holder.RepositoryId("house")
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
-		app.AcceptTiers()
+		holder, repoId := app.joinHouse()
 
 		names := []string{"mine.txt", "theirs.txt", "both.txt"}
 		there, here, versions := holder.NewBot(privateModel), app.NewBot(privateModel), map[string]int{}
@@ -168,18 +158,8 @@ func TestJourneyKeepsARepositoryOffline(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		holder := app.Beside(app.next())
-		holder.SignUp()
-		holder.SetUpWithCode()
-		app.world.credit(t, holder.NetworkId, 5*usd)
-		holder.AcceptTiers()
-		holder.MakeRepository("house")
-		repoId := holder.RepositoryId("house")
+		holder, repoId := app.joinHouse()
 		holder.NewBot(privateModel).writeVersions(repoId, "keys.txt", "Under the mat.")
-		app.SignIn(holder)
-		holder.LetIn(app, app.AwaitWaiting())
-		app.AwaitOnline()
-		app.AcceptTiers()
 		app.AwaitRepository("house")
 
 		app.KeepOffline("house", repoId, true)
