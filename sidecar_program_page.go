@@ -323,6 +323,10 @@ type SidecarProgramPage struct {
 	UpdateIsProposal bool   `json:"update_is_proposal"`
 	CanSetDrafts     bool   `json:"can_set_drafts"`
 
+	// the name that a skill's import is opened by (OpenSkillImportViewController), ""
+	// for any other program. It has no run of this page's: it is talked to there
+	ImportName string `json:"import_name"`
+
 	// a part of the page could not be read
 	Partial bool `json:"partial"`
 
@@ -406,6 +410,11 @@ func newSidecarProgramPage(encoded []byte, programId string, now time.Time) *Sid
 	page.CanRefine = page.IsOwner && refineRead && sidecarProgramRefines
 	// an older daemon does not say whether a run ends. One with a deadline does
 	page.CanRunBy = page.CanRun && !object.has("item_deadline_seconds") && !object.flag("open_ended") && (object.has("open_ended") || 0 < page.DeadlineSeconds)
+
+	if kind, _ := program.text("kind"); kind == "import" {
+		page.ImportName = program.plainText("name")
+		page.CanRun, page.CanStop, page.CanSchedule, page.CanTrust, page.CanRefine, page.CanRunBy = false, false, false, false, false, false
+	}
 
 	if offer := newSidecarTemplateOffer(object, programId, false); offer != nil {
 		page.UpdateVersion = offer.version

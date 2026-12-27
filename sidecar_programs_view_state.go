@@ -313,9 +313,10 @@ func newSidecarProgramRow(object sidecarJsonObject, section string) *SidecarProg
 	row.NextRunAtMillis, _ = schedule.millis("next_run")
 	row.SchedulePaused = schedule.flag("paused")
 	row.ProblemCount, _ = object.count("problem_count")
-	row.CanStop = 0 < agentsRunning
-	// a program of a skill repo runs where it was installed and has no schedule
+	// a program of a skill repo runs where it was installed, so nothing of it is stopped
+	// here, and has no schedule
 	importKind, _ := object.text("kind")
+	row.CanStop = 0 < agentsRunning && importKind != "import"
 	row.CanSchedule = object.flag("trusted") && importKind != "import"
 
 	// as the core orders each section

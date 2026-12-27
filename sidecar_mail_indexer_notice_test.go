@@ -1,3 +1,5 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
 package sdk
 
 // The notice of the cloud computer that receives the network's mail: every member has

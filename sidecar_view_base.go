@@ -118,6 +118,9 @@ type sidecarSharedViewHooks[S any] struct {
 	// clears: inside Stop and Close, before they return, and again after the
 	// actions made before them have run.
 	forget func(state S)
+	// Keep on the device what must outlive the app, of the state as an action left it.
+	// On the goroutine after each action, until the view has left.
+	acted func(state S)
 }
 
 // A state given to an app, by its version.
@@ -310,6 +313,7 @@ func (self *sidecarSharedView[S]) run() {
 		}()
 		for _, action := range actions {
 			connect.HandleError(action)
+			self.actionDone()
 		}
 		if 0 < len(actions) {
 			continue
@@ -319,6 +323,20 @@ func (self *sidecarSharedView[S]) run() {
 		}
 		// Close notifies, and the owner's end closes
 		<-notify
+	}
+}
+
+func (self *sidecarSharedView[S]) actionDone() {
+	if self.hooks.acted == nil {
+		return
+	}
+	state, left := func() (S, bool) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.state, self.left
+	}()
+	if !left {
+		connect.HandleError(func() { self.hooks.acted(state) })
 	}
 }
 

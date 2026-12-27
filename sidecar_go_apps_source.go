@@ -88,6 +88,6 @@ func (self sidecarGoAppsNoSource) places(ctx context.Context, key string) (*side
 	return nil, errSidecarViewNotBuilt()
 }
 
-func (self sidecarGoAppsNoSource) runOn(ctx context.Context, key string, deviceId string, digest string) error {
+func (self sidecarGoAppsNoSource) runOn(ctx context.Context, key string, deviceId string, digest string, permissionKeys []string) error {
 	return errSidecarViewNotBuilt()
 }

@@ -98,7 +98,10 @@ func (self *testGoAppsDaemonBackend) answer(ctx context.Context, method string, 
 		reply.Key, err = core.Resolve(ctx, testGoAppsParams(params, func(params *sidecar.DaemonGoAppsResolveParams) bool { return params.Network == "net" }).Address)
 	case sidecar.DaemonMethodGoAppsLog:
 		read := testGoAppsParams(params, func(params *sidecar.DaemonGoAppsLogParams) bool { return params.Network == "net" })
-		reply.Lines, reply.More, err = core.Log(ctx, read.Key, read.DeviceId, read.Search, read.BeforeSeq, read.Limit)
+		page := &sidecar.GoAppLogPage{}
+		if page, err = core.LogPage(ctx, &sidecar.GoAppLogArgs{Key: read.Key, DeviceId: read.DeviceId, Search: read.Search, BeforeSeq: read.BeforeSeq, Limit: read.Limit}); err == nil {
+			reply.Lines, reply.More, reply.AsOfMillis = page.Lines, page.More, page.AsOfMillis
+		}
 	case sidecar.DaemonMethodGoAppsNew:
 		reply.Key, err = core.New(ctx, testGoAppsParams(params, func(params *sidecar.DaemonGoAppsNewParams) bool { return params.Network == "net" }).Name)
 	case sidecar.DaemonMethodGoAppsBuild:
@@ -144,7 +147,7 @@ func (self *testGoAppsDaemonBackend) answer(ctx context.Context, method string, 
 			self.waitCount -= 1
 			return &sidecar.DaemonGoAppsReply{Waiting: true}, nil
 		}
-		err = core.RunOn(ctx, read.Key, read.DeviceId, read.Digest, nil)
+		err = core.RunOn(ctx, read.Key, read.DeviceId, read.Digest, read.PermissionKeys, nil)
 	default:
 		err = fmt.Errorf("no method %s", method)
 	}
@@ -217,13 +220,13 @@ func TestGoAppsOfADaemonAreAskedAsTheCoresOwn(t *testing.T) {
 		source.build(ctx, "k", true), source.cancelBuild(ctx, "k"), source.run(ctx, "k", "reviewed", []string{"p1"}),
 		source.answer(ctx, "k", "q2", "published", &sidecarGoAppAnswer{accessId: SidecarGoAppAccessAllow, audienceId: "members", durationMillis: 3}),
 		source.stop(ctx, "k", ""), source.stop(ctx, "k", nas), source.keep(ctx, "k", ""), source.withdraw(ctx, "k", "p1"),
-		source.setDayBudget(ctx, "k", 4), source.runOn(ctx, "k", nas, "places"),
+		source.setDayBudget(ctx, "k", 4), source.runOn(ctx, "k", nas, "places", []string{"p1"}),
 	} {
 		connect.AssertEqual(t, nil, err)
 	}
 	connect.AssertEqual(t, []string{
 		"new notes", "kept", "prepare k", "remove kept", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
-		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places",
+		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places [p1]",
 	}, core.asked)
 	// the device that took long was asked for until it ran it
 	connect.AssertEqual(t, []string{

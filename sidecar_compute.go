@@ -731,7 +731,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 	if remote != nil {
 		var review *sidecar.ComputeTierReview
 		if args.Tier != 0 {
-			review = plans.Review(args.Tier)
+			review = plans.ReviewOf(args)
 			if review == nil {
 				return nil, errSidecarComputeRequest
 			}
@@ -756,7 +756,7 @@ func (self *SidecarCompute) checkout(ctx context.Context, args *sidecar.ComputeC
 		}
 	} else {
 		if args.Tier != 0 {
-			review := plans.Review(args.Tier)
+			review := plans.ReviewOf(args)
 			network := self.args.local.NetworkId()
 			if review == nil || network == nil || *network != review.NetworkId {
 				return nil, errSidecarComputeRequest

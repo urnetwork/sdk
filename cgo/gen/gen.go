@@ -535,6 +535,14 @@ var skipTypes = map[string]string{
 	"SidecarPersonUnlock":       "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockAnswer": "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockPrompt": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	// what Apple's AutoFill extension fills from (sidecar_app_host_fill.go), and the settings page over it. On Windows and
+	// Linux browsers ask the app or ur itself
+	"SidecarFillHost":                   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentity":               "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentityList":           "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewController": "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewListener":   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsSnapshot":       "Apple's AutoFill extension (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
@@ -656,7 +664,9 @@ var skipMethods = map[string]string{
 	"Sidecar.SetGivenFolderHost":             "a phone's folder picker for the agents' folders; a computer's are named by path (DESIGN-COMPUTE §16.3)",
 	"Sidecar.OpenGivenFoldersViewController": "a phone's Settings > Agents > Folders on this phone, see Sidecar.SetGivenFolderHost",
 	// a Go app's engine: the phones', the Macs' and ur.io's is a web engine of the app's, and a desktop's is ur's own
-	"Sidecar.SetGoAppEngineHost": "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
+	"Sidecar.SetGoAppEngineHost":             "the iOS, macOS and Android apps' web engines; Windows and Linux run Go apps in the core's own engine (DESIGN-COMPUTE §58.4)",
+	"Sidecar.SetGoAppEngineHostWithDownload": "the Android app's from F-Droid and our own page, which downloads the Go compiler; Windows and Linux carry it (DESIGN-COMPUTE §58.3)",
+	"Sidecar.GoToolchainPackPath":            "where the Android app's web engine reads the downloaded Go compiler; Windows and Linux carry it (DESIGN-COMPUTE §58.3)",
 	// The storage hosts' seams (sidecar §18.7's storage hosts): a phone's folder picker and its island's OS backup,
 	// whose answers no c callback carries; a desktop app reaches its daemon's folders by path and holds no island.
 	"Sidecar.SetStorageFolders":    "a phone's folder picker, before its store is open too; desktops name a folder by path (sidecar §18.7's storage hosts)",
