@@ -41,6 +41,8 @@ const (
 	SidecarStorageCopyFull = "full"
 	// "Some of it doesn't read and is fetched again"
 	SidecarStorageCopyDamaged = "damaged"
+	// "Has changes that your network's storage doesn't have, so it stays as it is"
+	SidecarStorageCopyAhead = "ahead"
 	// "Being deleted on desk"
 	SidecarStorageCopyLeaving = "leaving"
 )
@@ -59,6 +61,8 @@ const (
 	SidecarStorageCopyActionAdd = "add"
 	// "Remove copy", which the app confirms first
 	SidecarStorageCopyActionRemove = "remove"
+	// "Delete this copy", which the app confirms first: this device's own, which has changes that the storage doesn't
+	SidecarStorageCopyActionDelete = "delete"
 	// "Use this copy": AskTakeOver, whose question the page shows
 	SidecarStorageCopyActionTakeOver = "take_over"
 	// "Remove nas": RemoveLost, no row's
@@ -96,7 +100,7 @@ type SidecarStorageCopyRow struct {
 	HeardAtMillis int64 `json:"heard_at_millis"`
 	// a SidecarStorageCopyAction* value
 	ActionId string `json:"action_id"`
-	// beside "Use this copy", which goes first
+	// beside "Use this copy" and "Delete this copy", which go first
 	CanRemove bool `json:"can_remove"`
 }
 
@@ -175,6 +179,7 @@ type sidecarStorageCopiesSource interface {
 	sidecarStorageAskedSource[sidecar.StorageCopies]
 	// The app's presence prompt can wait
 	setCopy(ctx context.Context, sidecarId sidecar.Id, on bool) (*SidecarResult, error)
+	deleteCopy(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error)
 	// missingMark is that of the question the person said yes to
 	takeOver(ctx context.Context, sidecarId sidecar.Id, missingMark string) (*SidecarResult, error)
 }
@@ -264,6 +269,11 @@ func (self *SidecarStorageCopiesViewController) Remove(key string) {
 	self.row(key, SidecarStorageCopyActionRemove, func(copy *sidecar.StorageCopy) bool { return copy.CanRemove }, func(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
 		return self.source.setCopy(ctx, sidecarId, false)
 	})
+}
+
+// This device's copy is deleted, though it has changes that the network's storage doesn't. The app confirms it first.
+func (self *SidecarStorageCopiesViewController) Delete(key string) {
+	self.row(key, SidecarStorageCopyActionDelete, func(copy *sidecar.StorageCopy) bool { return copy.CanDelete }, self.source.deleteCopy)
 }
 
 // Opens the question whether the copy of the row takes the lost holder's place: TakeOverQuestion, with what isn't in it.
@@ -405,10 +415,12 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 			row.ActionId = SidecarStorageCopyActionAdd
 		case copy.CanTakeOver:
 			row.ActionId = SidecarStorageCopyActionTakeOver
+		case copy.CanDelete:
+			row.ActionId = SidecarStorageCopyActionDelete
 		case copy.CanRemove:
 			row.ActionId = SidecarStorageCopyActionRemove
 		}
-		if copy.CurrentAtMs != 0 && copy.State != sidecar.StorageCopyLeaving {
+		if copy.CurrentAtMs != 0 && copy.State != sidecar.StorageCopyLeaving && copy.State != sidecar.StorageCopyAhead {
 			snapshot.CopyCount += 1
 		}
 		if reading.TakeOverId != nil && *reading.TakeOverId == copy.SidecarId {

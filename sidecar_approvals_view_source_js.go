@@ -186,7 +186,7 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		meanings = append(meanings, sidecar.ApprovalBrowserMeaning())
 	}
 	offers := func(decision string) bool { return slices.Contains(item.Decisions, decision) }
-	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
+	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine, Refused: item.Refused}
 	meanings = append(meanings, recovery.Meanings()...)
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
