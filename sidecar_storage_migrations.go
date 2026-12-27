@@ -303,6 +303,7 @@ type sidecarControlStorageMigration struct {
 	HolderPhone       bool                      `json:"holder_phone,omitempty"`
 	Lost              bool                      `json:"lost,omitempty"`
 	LostChanges       bool                      `json:"lost_changes,omitempty"`
+	SignOut           string                    `json:"sign_out,omitempty"`
 	Devices           []*sidecarMigrationDevice `json:"devices,omitempty"`
 	InApp             bool                      `json:"in_app,omitempty"`
 }
@@ -489,6 +490,7 @@ func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigratio
 	migration.IncludedByteCount, migration.MonthNanoUsd, migration.NeedNanoUsd = self.IncludedByteCount, self.MonthNanoUsd, self.NeedNanoUsd
 	migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
 	migration.HeardMillis, migration.Lost, migration.LostChanges = self.HeardAtMs, self.Lost, self.LostChanges
+	migration.SignOutHintId = self.SignOut
 	if self.Holder != nil {
 		// another device's part, as our servers have it: nothing is asked of it from here
 		migration.HeldElsewhere, migration.Driver = false, false

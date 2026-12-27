@@ -413,6 +413,9 @@ type SidecarStorageMove struct {
 	NeedNanoUsd int64 `json:"need_nano_usd"`
 	// lost: changes to the network could be missing too, and not files alone
 	LostChanges bool `json:"lost_changes"`
+	// lost: what the device's removal does to its app, a SidecarSignOutHint* value. The
+	// button's ConfirmLines say it
+	SignOutHintId string `json:"sign_out_hint_id"`
 
 	// home, device and enclave: Cancel takes it back, and nothing has changed
 	CanCancel bool `json:"can_cancel"`
@@ -966,7 +969,7 @@ func (self *sidecarMoveReading) setTeam() {
 		self.devices = append(self.devices, row)
 	}
 	move.NeedNanoUsd = sidecarNanoUsdInCents(migration.NeedNanoUsd)
-	move.LostChanges = migration.LostChanges
+	move.LostChanges, move.SignOutHintId = migration.LostChanges, migration.SignOutHintId
 	if migration.DriverName != "" {
 		move.DoneByName = sidecarShownName(migration.DriverName)
 		move.DoneByPhone = migration.DriverPhone
@@ -1099,6 +1102,7 @@ func (self *sidecarMoveReading) setPlan() {
 		if self.move.LostChanges {
 			add("changes")
 		}
+		add(self.move.SignOutHintId)
 	}
 	for _, row := range self.rows {
 		add(row.Key)

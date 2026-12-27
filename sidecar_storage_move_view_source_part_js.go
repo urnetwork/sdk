@@ -40,7 +40,7 @@ func newSidecarStorageMovePageSource(owner *Sidecar) sidecarStorageMoveViewSourc
 	}
 	moves := core.StorageMoves()
 	source := newSidecarStorageMoveServedSource(moves.Served)
-	source.devices, source.planId = moves.ServedDevices, moves.Plan
+	source.devices, source.planId, source.signOut = moves.ServedDevices, moves.Plan, moves.LostSignOut
 	source.holds = func() bool {
 		status := core.StorageStatus()
 		return status.Mode == string(sidecar.StorageModeIsland) && status.HolderThis
