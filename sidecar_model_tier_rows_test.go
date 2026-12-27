@@ -119,6 +119,8 @@ func TestSidecarThreadSearchHasItsTier(t *testing.T) {
 	}
 	said := search(`,"tier":"not_private","disclosure":{"id":"search:parallel","version":3}`)
 	connect.AssertEqual(t, []string{said.TierId, said.ProviderName}, []string{SidecarModelTierNotPrivate, sidecarModelProviderName("parallel")})
+	light := search(`,"engine":"brave","tier":"light","disclosure":{"id":"search:brave","version":1}`)
+	connect.AssertEqual(t, []string{light.TierId, light.ProviderName}, []string{SidecarModelTierLight, "Brave"})
 	older := search("")
 	connect.AssertEqual(t, []string{older.TierId, older.ProviderName}, []string{"", ""})
 }

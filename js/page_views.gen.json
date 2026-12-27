@@ -11413,6 +11413,7 @@
       "search_engines.id",
       "search_engines.name",
       "search_engines.usd_per_search",
+      "search_engines.tier_id",
       "search_engines.state_id",
       "allows_every",
       "allowed_count",

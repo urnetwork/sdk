@@ -246,7 +246,9 @@ type SidecarModelSearchEngineRow struct {
 	Name string `json:"name"`
 	// the lowest price of a search in USD, an exact decimal number, "" for not known
 	UsdPerSearch string `json:"usd_per_search"`
-	// why it can't be chosen, a SidecarModelSearchEngineTeamOff or NotOffered; "" where it can
+	// its privacy tier, a SidecarModelTier* value, "" where nothing says one
+	TierId string `json:"tier_id"`
+	// why it can't be chosen, a SidecarModelSearchEngineTeamOff, NotOffered or TierOff; "" where it can
 	StateId string `json:"state_id"`
 }
 
