@@ -103,6 +103,7 @@ func TestDeviceRemoteOptimizeWithAnOlderProcess(t *testing.T) {
 	process := &testingOptimizeDeviceProcess{status: OptimizeStatus{Supported: true, State: OptimizeStateReady, CanTap: true}}
 	testExtenderProvideDeviceProcess(t, deviceRemote, process)
 	deviceRemote.Optimize()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if process.tapCount.Load() != 1 {
 		t.Fatalf("%d taps arrived", process.tapCount.Load())
 	}
@@ -112,6 +113,7 @@ func TestDeviceRemoteOptimizeWithAnOlderProcess(t *testing.T) {
 
 	testExtenderProvideDeviceProcess(t, deviceRemote, &testingNoOptimizeDeviceProcess{})
 	deviceRemote.Optimize()
+	testingDeviceRemoteWritesDelivered(t, deviceRemote)
 	if status := testingDeviceRemoteGetAfterRead(t, deviceRemote, deviceRemote.GetOptimizeStatus); status.Supported || status.State != OptimizeStateHidden {
 		t.Fatalf("with an older process %+v", status)
 	}

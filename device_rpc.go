@@ -8192,21 +8192,20 @@ func (self *DeviceRemote) GetAutomaticOptimize() bool {
 // Optimize asks the device process for a run (DeviceLocal.Optimize). Nothing
 // while disconnected from the device process, or from one that predates it.
 func (self *DeviceRemote) Optimize() {
-	optimize := func(rpcService *rpcClient, rpcCleanup func()) (bool, error) {
-		return rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.Optimize", rpcCleanup)
+	optimize := func(rpcService *rpcClient, rpcCleanup func()) error {
+		_, err := rpcCallNoArgAllowMissingMethod[bool](rpcService, "DeviceLocalRpc.Optimize", rpcCleanup)
+		return err
 	}
-	if self.settings.BrowserStateOnly {
-		self.browserAction(func(rpcService *rpcClient, rpcCleanup func()) {
-			_, _ = optimize(rpcService, rpcCleanup)
-		})
+	if !self.settings.BrowserStateOnly {
+		// delivered in the background, after the writes made before it, and
+		// dropped when the rpc is down (device_remote_write_queue.go)
+		deviceRemoteWrite(self, "", nil, optimize, nil)
 		return
 	}
-	defer self.lockCommandAfterWrites()()
 
-	if self.service == nil {
-		return
-	}
-	_, _ = deviceRemoteRpc(self, optimize)
+	self.browserAction(func(rpcService *rpcClient, rpcCleanup func()) {
+		_ = optimize(rpcService, rpcCleanup)
+	})
 }
 
 // RotateUniqueIp asks the device process to move its unique exit
