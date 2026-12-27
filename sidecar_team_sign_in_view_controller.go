@@ -40,6 +40,8 @@ type sidecarTeamSignInSettings struct {
 	IssuerByteCount   int
 	ClientIdByteCount int
 	SecretByteCount   int
+	// how long the question before a switch to a key says that it is new
+	KeyFreshDuration time.Duration
 }
 
 func defaultSidecarTeamSignInSettings() *sidecarTeamSignInSettings {
@@ -49,6 +51,8 @@ func defaultSidecarTeamSignInSettings() *sidecarTeamSignInSettings {
 		// far more than any provider gives, so that a file pasted by mistake is
 		// not sent
 		SecretByteCount: 4096,
+		// longer than the time a provider may keep what it read at the address
+		KeyFreshDuration: 24 * time.Hour,
 	}
 }
 
@@ -88,6 +92,9 @@ type SidecarTeamProviderForm struct {
 	// the app clears its field
 	NeedsSecret bool `json:"needs_secret"`
 	HasSecret   bool `json:"has_secret"`
+	// the method takes the Team's key: the form shows SidecarTeamSignInSnapshot.Keys
+	// under it, and sends once there is a key in use
+	NeedsKey bool `json:"needs_key"`
 	// "" where it is fine or not typed yet, else a SidecarTeamField* value
 	IssuerErrorId string `json:"issuer_error_id"`
 	CanSend       bool   `json:"can_send"`
@@ -138,6 +145,9 @@ type SidecarTeamSignInSnapshot struct {
 	HasMoreLate  bool                       `json:"has_more_late"`
 	LateReasonId string                     `json:"late_reason_id"`
 
+	// what the Team signs in to its provider with, for the method that takes a key
+	Keys *SidecarTeamSignInKeys `json:"keys"`
+
 	// the directory sync, where that is known
 	SyncKnown bool   `json:"sync_known"`
 	SyncOn    bool   `json:"sync_on"`
@@ -165,6 +175,8 @@ type sidecarTeamSignInFacts struct {
 	accessDays    int64
 	late          []SidecarTeamLatePerson
 	moreLate      bool
+	keys          []SidecarTeamSignInKey
+	keyUrl        string
 	syncKnown     bool
 	syncOn        bool
 	syncUrl       string
@@ -447,7 +459,7 @@ func (self *SidecarTeamSignInViewController) Connect(id int64) {
 	self.do(func() {
 		state := self.current()
 		form := state.form
-		if form == nil || form.id != id || !form.editable() || state.notChangeable() != "" || form.target != state.facts.target() || !form.asked.whole(self.settings) {
+		if form == nil || form.id != id || !form.editable() || state.notChangeable() != "" || form.target != state.facts.target() || !form.asked.whole(self.settings) || !state.signsBy(form.asked.auth) {
 			return
 		}
 		sending := *form
@@ -575,6 +587,7 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		GroupsReasonId: state.groupsReason(),
 		Late:           sidecarTeamLatePersonListOf(state.latePeople()),
 		LateReasonId:   state.notReadmittable(),
+		Keys:           state.keysSnapshot(),
 	}
 	if state.facts != nil && state.facts.refused == nil && state.facts.standing.sees(sidecarTeamActReadSettings) {
 		facts := &state.facts.signInFacts
@@ -594,13 +607,14 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		snapshot.Form = &SidecarTeamProviderForm{
 			Id: form.id, StateId: form.step, Issuer: form.asked.issuer, ClientId: form.asked.clientId, AuthId: form.asked.auth, Auths: NewStringList(),
 			NeedsSecret: form.asked.auth == SidecarTeamAuthClientSecret, HasSecret: 0 < form.asked.secretByteCount,
+			NeedsKey: form.asked.auth == SidecarTeamAuthPrivateKeyJwt,
 		}
 		snapshot.Form.Auths.addAll(SidecarTeamAuthClientSecret, SidecarTeamAuthPrivateKeyJwt)
 		snapshot.Form.ErrorId, snapshot.Form.ErrorMessage = form.err.snapshot()
 		if form.touched && !self.settings.issuerGood(strings.TrimSpace(form.asked.issuer)) {
 			snapshot.Form.IssuerErrorId = SidecarTeamFieldInvalid
 		}
-		if form.editable() && form.asked.whole(self.settings) {
+		if form.editable() && form.asked.whole(self.settings) && state.signsBy(form.asked.auth) {
 			snapshot.Form.SendReasonId = snapshot.ChangeReasonId
 			snapshot.Form.CanSend = snapshot.ChangeReasonId == ""
 		}

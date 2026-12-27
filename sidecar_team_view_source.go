@@ -258,6 +258,7 @@ func sidecarTeamSignInFactsOf(state *sidecarTeamState) sidecarTeamSignInFacts {
 			facts.requiredKnown, facts.required = true, *idp.SsoRequired
 		}
 		facts.more, facts.accessDays = idp.More, idp.AccessDays
+		facts.keys, facts.keyUrl = sidecarTeamKeyFactsOf(idp.Keys), idp.KeyUrl
 		if idp.Providers != nil {
 			for _, provider := range *idp.Providers {
 				if provider != nil && provider.IdpId != nil {

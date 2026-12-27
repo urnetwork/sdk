@@ -84,6 +84,9 @@ const (
 	SidecarTeamAuditProviderAdded         = "provider_added"
 	SidecarTeamAuditProviderSecretChanged = "provider_secret_changed"
 	SidecarTeamAuditProviderRemoved       = "provider_removed"
+	// the key the Team signs in to its provider with: made, and switched to
+	SidecarTeamAuditProviderKeyMade = "provider_key_made"
+	SidecarTeamAuditProviderKeyUsed = "provider_key_used"
 	// only the provider's sign-in is taken, and other ways are taken again
 	SidecarTeamAuditSignInRequired    = "sign_in_required"
 	SidecarTeamAuditSignInNotRequired = "sign_in_not_required"
@@ -210,6 +213,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"idp.add":              SidecarTeamAuditProviderAdded,
 	"idp.secret":           SidecarTeamAuditProviderSecretChanged,
 	"idp.remove":           SidecarTeamAuditProviderRemoved,
+	"idp.key_make":         SidecarTeamAuditProviderKeyMade,
+	"idp.key_use":          SidecarTeamAuditProviderKeyUsed,
 	"sso_required.on":      SidecarTeamAuditSignInRequired,
 	"sso_required.off":     SidecarTeamAuditSignInNotRequired,
 	"idp.repair_sign_in":   SidecarTeamAuditSignInRepaired,

@@ -66,10 +66,9 @@ const (
 	ManageDevicesErrorSignInRequired = "sign_in_required"
 	// the list could not be loaded; Refresh tries again
 	ManageDevicesErrorLoadFailed = "load_failed"
-	// the network has more devices than the sdk keeps in one list, so the
-	// load refused them whole (ApiErrorKindListTooLong), and a list shown
-	// before stays as it was; Refresh reads again, and refuses the same while
-	// the devices are that many
+	// the network has more devices than the sdk keeps in one list
+	// (ApiErrorKindListTooLong). A list in pages is never refused so, and the
+	// devices page no longer says it
 	ManageDevicesErrorListTooLong = "list_too_long"
 	// the removal failed and the device is still listed; RemoveDevice may
 	// try again
@@ -107,8 +106,29 @@ func NewManagedDeviceList() *ManagedDeviceList {
 
 // ManageDevicesSnapshot is one readout of the controller.
 type ManageDevicesSnapshot struct {
-	// this device first, then connected ones, then by the time last seen
+	// this device first, then connected ones, then by the time last seen: the
+	// window of the list that is loaded (manage_devices_pages.go)
 	Devices *ManagedDeviceList
+	// the search as it was typed, and the ManageDevicesFilter* shown
+	Search   string
+	FilterId string
+	// the page shows its search field and its filters: the network has more
+	// devices than fit a screen, or one of the two is set
+	ShowsSearch bool
+	// more rows follow the last one, and rows were dropped before the first
+	// one; rows of either side are being loaded
+	HasMore     bool
+	HasBefore   bool
+	LoadingMore bool
+	// the devices and hosted proxies of the network, those connected, and those
+	// that match the search and the filter; with CountsMore each can be more,
+	// since the server counts no further
+	TotalCount     int
+	ConnectedCount int
+	MatchCount     int
+	CountsMore     bool
+	// why Devices is empty, a ManageDevicesEmpty* value
+	EmptyId string
 	// the list loaded at least once
 	Loaded bool
 	// a load is in flight

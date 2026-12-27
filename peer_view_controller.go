@@ -38,6 +38,8 @@ type PeerViewController struct {
 	peers     *NetworkPeerList
 	// count of ALL connected peers, before the provide filter
 	connectedCount int
+	// the platform lists no peers of a network of this size
+	listOff bool
 	// the device handed over its peers, so the opening read is no longer current
 	networkPeersHeard bool
 	// the listeners heard of the peers at least once
@@ -148,6 +150,17 @@ func (self *PeerViewController) GetConnectedCount() int {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	return self.connectedCount
+}
+
+// GetListOff is whether the network has too many devices for the platform to
+// list its peers live. GetPeers and the counts are empty then, and say nothing
+// of who is online: the app shows a row that opens the devices page in the
+// list's place (ManageDevicesViewController). The peers' listeners hear of a
+// change of this too.
+func (self *PeerViewController) GetListOff() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.listOff
 }
 
 func (self *PeerViewController) AddPeersListener(listener PeersListener) Sub {
