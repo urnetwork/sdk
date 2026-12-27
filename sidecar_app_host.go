@@ -418,6 +418,9 @@ type sidecarAppPlatform interface {
 	// what is on file of what the person of instance was told, never nil
 	told(instance string) *sidecarAppToldRecord
 	keepTold(instance string, record *sidecarAppToldRecord) error
+	// which notices the person of instance wants, every one where nothing is on file
+	noticeSettings(instance string) sidecarAppNoticeSettings
+	keepNoticeSettings(instance string, settings sidecarAppNoticeSettings) error
 	// the storage in every state here but the one in the place except, by its files alone; partial where one doesn't read.
 	// May take as long as it needs
 	leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error)
@@ -653,6 +656,10 @@ type SidecarAppHost struct {
 	// in this process is about, by its key
 	told    map[string]*sidecarAppToldRecord
 	offered map[string]sidecarAppOffer
+	// which notices the person of each state wants, once its file was read, and the phone's clock (sidecar_app_notices.go)
+	noticeSettings  map[string]sidecarAppNoticeSettings
+	noticeListeners *connect.CallbackList[func()]
+	zone            sidecarZone
 	// held while told is written down, so an older one never lands on a newer one
 	toldLock sync.Mutex
 }
@@ -688,6 +695,9 @@ func newSidecarAppHost(settings *SidecarAppHostSettings, platform sidecarAppPlat
 
 		told:    map[string]*sidecarAppToldRecord{},
 		offered: map[string]sidecarAppOffer{},
+
+		noticeSettings:  map[string]sidecarAppNoticeSettings{},
+		noticeListeners: connect.NewCallbackList[func()](),
 	}
 	self.snapshot = self.snapshotWithLock()
 	setSidecarSignOutAsker(self, true)

@@ -181,6 +181,7 @@ const sidecarShellLinkProgramPrefix = "program:"
 const (
 	sidecarShellLinkApprovals = "approvals"
 	sidecarShellLinkInbox     = "inbox"
+	sidecarShellLinkNeedsYou  = "needs_you"
 	sidecarShellLinkBot       = sidecarShellLinkOpenPrefix + SidecarShellTabBot
 	// then the device, the agent and the run, with / between them
 	sidecarShellLinkSessionPrefix  = "session:"
@@ -432,7 +433,7 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	case "subscription":
 		// the trial's reminder: Settings, where the plan row shows the trial
 		return account(SidecarShellScreenSettings)
-	case "needs_you":
+	case sidecarShellLinkNeedsYou:
 		if !open {
 			return connect
 		}

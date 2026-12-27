@@ -242,8 +242,10 @@ func (self *sidecarAppPhone) erase(record sidecarAppDeletedNetwork) error {
 			return err
 		}
 	}
-	if err := self.removeFileBeside(record.instance, sidecarAppToldSuffix); err != nil {
-		return err
+	for _, suffix := range []string{sidecarAppToldSuffix, sidecarAppNoticesSuffix} {
+		if err := self.removeFileBeside(record.instance, suffix); err != nil {
+			return err
+		}
 	}
 	// the host's own files last: until here the next start of the app would go on with it
 	if err := os.Remove(self.enrolledUnderPath(record.instance)); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -461,13 +463,15 @@ func (self *sidecarAppLocal) holdWakes(wanted sidecarAppNotifications, answer fu
 			defer self.owner.localWork.Done()
 			ctx, cancel := context.WithTimeout(self.owner.ctx, sidecarAppHoldWakesTimeout)
 			defer cancel()
-			held, err := local.HoldWakeLeases(ctx, &sidecar.WakeLeasesArgs{Approvals: wanted.approvals, Mail: wanted.mail})
+			held, err := local.HoldWakeLeases(ctx, &sidecar.WakeLeasesArgs{
+				Approvals: wanted.approvals || wanted.security, Mail: wanted.mail, Ends: wanted.finishes,
+			})
 			if err != nil {
 				return false
 			}
 			// a person who has no such thing yet, as before their first agent or address, is asked for again
-			approvals := !wanted.approvals || 0 < held.Approvals.LeasesWanted && len(held.Approvals.Leased) == held.Approvals.LeasesWanted
-			return approvals && (!wanted.mail || held.Mailbox || held.MailOff)
+			approvals := !wanted.approvals && !wanted.security || 0 < held.Approvals.LeasesWanted && len(held.Approvals.Leased) == held.Approvals.LeasesWanted
+			return approvals && (!wanted.mail || held.Mailbox || held.MailOff) && (!wanted.finishes || held.Ends)
 		})
 		answer(whole)
 	}()

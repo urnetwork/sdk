@@ -234,6 +234,7 @@ func (self *testAppRole) setMetered(metered bool) {
 func (self *testAppRole) holdWakes(wanted sidecarAppNotifications, answer func(whole bool)) {
 	self.call(map[sidecarAppNotifications]string{
 		{approvals: true, mail: true}: "hold-wakes", {approvals: true}: "hold-approvals", {mail: true}: "hold-mail", {}: "end-wakes",
+		{finishes: true}: "hold-finishes", {security: true}: "hold-security",
 	}[wanted])
 	self.platform.set(func() { self.holds = append(self.holds, answer) })
 }
@@ -480,6 +481,14 @@ func (self *testAppPlatform) told(instance string) *sidecarAppToldRecord {
 
 func (self *testAppPlatform) keepTold(instance string, record *sidecarAppToldRecord) error {
 	return self.phone.keepTold(instance, record)
+}
+
+func (self *testAppPlatform) noticeSettings(instance string) sidecarAppNoticeSettings {
+	return self.phone.noticeSettings(instance)
+}
+
+func (self *testAppPlatform) keepNoticeSettings(instance string, settings sidecarAppNoticeSettings) error {
+	return self.phone.keepNoticeSettings(instance, settings)
 }
 
 func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateStorage, bool, error) {
