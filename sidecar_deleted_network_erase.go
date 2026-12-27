@@ -164,7 +164,9 @@ func (self *Sidecar) eraseDeletedNetwork(person sidecarDeletionPerson) error {
 	case core != nil:
 		return eraseSidecarCoreNetwork(self.ctx, core, person)
 	case remote != nil:
-		return eraseSidecarDaemonNetwork(self.ctx, remote, person)
+		return withSidecarEraseCalls(self.ctx, remote, func(ctx context.Context, call sidecarEraseCall) error {
+			return eraseSidecarDaemonNetwork(ctx, call, person)
+		})
 	}
 	return errSidecarNoDeletedNetwork
 }
@@ -188,10 +190,10 @@ func eraseSidecarCoreNetwork(ctx context.Context, core *sidecar.Sidecar, person 
 	return core.EraseDeletedNetwork(ctx, person.networkId, sidecar.SidecarActConfirmed, false)
 }
 
-func eraseSidecarDaemonNetwork(ctx context.Context, remote sidecarBackend, person sidecarDeletionPerson) error {
+func eraseSidecarDaemonNetwork(ctx context.Context, call sidecarEraseCall, person sidecarDeletionPerson) error {
 	networkId := person.networkId.String()
 	status := &sidecarControlStatus{}
-	if err := remote.call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
+	if err := call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {
 		return err
 	}
 	for _, network := range status.Networks {
@@ -199,24 +201,24 @@ func eraseSidecarDaemonNetwork(ctx context.Context, remote sidecarBackend, perso
 			continue
 		}
 		enrollment := &sidecar.SidecarEnrollment{}
-		if err := remote.call(ctx, sidecarControlMethodEnrollment, &sidecarControlNetworkParams{Network: networkId}, false, enrollment); err != nil {
+		if err := call(ctx, sidecarControlMethodEnrollment, &sidecarControlNetworkParams{Network: networkId}, false, enrollment); err != nil {
 			return err
 		}
 		if !person.owns(enrollment) {
 			return errSidecarErasesOther
 		}
-		return person.callErase(ctx, remote, sidecarControlMethodNetworkErase, &sidecarEraseParams{Network: networkId, DeletedNetworkId: networkId, ByJwt: person.byJwt})
+		return person.callErase(ctx, call, sidecarControlMethodNetworkErase, &sidecarEraseParams{Network: networkId, DeletedNetworkId: networkId, ByJwt: person.byJwt})
 	}
 	if person.team {
 		// as in eraseSidecarCoreNetwork
 		return nil
 	}
-	return person.callErase(ctx, remote, sidecarControlMethodNetworkEraseUnenrolled, &sidecarEraseUnenrolledParams{DeletedNetworkId: networkId, ByJwt: person.byJwt})
+	return person.callErase(ctx, call, sidecarControlMethodNetworkEraseUnenrolled, &sidecarEraseUnenrolledParams{DeletedNetworkId: networkId, ByJwt: person.byJwt})
 }
 
-// callSidecarErase with the person's sign-in in params, which no refusal repeats.
-func (self *sidecarDeletionPerson) callErase(ctx context.Context, remote sidecarBackend, method string, params any) error {
-	err := callSidecarErase(ctx, remote, method, params)
+// The confirmed call with the person's sign-in in params, which no refusal repeats.
+func (self *sidecarDeletionPerson) callErase(ctx context.Context, call sidecarEraseCall, method string, params any) error {
+	err := call(ctx, method, params, true, nil)
 	if err != nil && strings.Contains(err.Error(), self.byJwt) {
 		return errSidecarEraseRefused
 	}
