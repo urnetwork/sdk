@@ -819,6 +819,17 @@ func (self *memoryBrake) sample() ByteCount {
 	return byteCount
 }
 
+// The footprint now, for a reader that is not the brake; false when the host
+// gives none. Records nothing.
+func (self *memoryBrake) footprint() (ByteCount, bool) {
+	source := self.source.Load()
+	if source == nil {
+		return 0, false
+	}
+	byteCount := source.source.PhysicalFootprintByteCount()
+	return max(0, byteCount), 0 < byteCount
+}
+
 // Applies one footprint sample against the steady lines. Runs on the
 // brake's goroutine.
 func (self *memoryBrake) observe(now time.Time, byteCount ByteCount) {

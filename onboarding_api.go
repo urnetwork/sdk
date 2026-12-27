@@ -444,14 +444,16 @@ type StripePaymentSheetArgs struct {
 	StorefrontCountry string `json:"storefront_country,omitempty"`
 	// the Stripe API version the mobile SDK requires for its ephemeral key
 	StripeVersion string `json:"stripe_version,omitempty"`
+	// charges the yearly plan now, without its free trial (StripeSkipTrialButton)
+	SkipTrial bool `json:"skip_trial,omitempty"`
 }
 
 type StripePaymentSheetResult struct {
 	CustomerId         string `json:"customer_id,omitempty"`
 	EphemeralKeySecret string `json:"ephemeral_key_secret,omitempty"`
-	// the yearly plan (with its trial) confirms a SetupIntent; the monthly plan
-	// (no trial) confirms the first invoice's PaymentIntent. IntentType says
-	// which secret is set.
+	// a yearly plan with its trial confirms a SetupIntent; a plan without one (the
+	// monthly plan, or SkipTrial) confirms the first invoice's PaymentIntent.
+	// IntentType says which secret is set.
 	SetupIntentClientSecret   string `json:"setup_intent_client_secret,omitempty"`
 	PaymentIntentClientSecret string `json:"payment_intent_client_secret,omitempty"`
 	IntentType                string `json:"intent_type,omitempty"`
@@ -505,6 +507,12 @@ type StripePricesResult struct {
 	// a server before 2026-12-08 does not send it. The monthly plan has none.
 	// Plan surfaces read it through StripeYearlyTrialDays.
 	YearlyTrialDays int `json:"yearly_trial_days"`
+	// the account had its one free trial, at any store; YearlyTrialDays is then
+	// 0. Plan surfaces read it through StripeTrialNoteKey.
+	YearlyTrialUsed bool `json:"yearly_trial_used"`
+	// the server takes SkipTrial; a server from before it starts the trial whatever
+	// is asked. Plan surfaces read it through StripeSkipTrialButton.
+	YearlySkipTrial bool `json:"yearly_skip_trial"`
 	// the welcome-offer coupon, when the caller's offer is redeemable (yearly only)
 	OnboardingCouponId string           `json:"onboarding_coupon_id,omitempty"`
 	OfferEligible      bool             `json:"offer_eligible"`

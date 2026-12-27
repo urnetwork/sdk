@@ -13,13 +13,35 @@ import (
 // Preparation captures token bytes and in-process authority without publishing.
 // A local constructor also supplies its prepared pin store before commit.
 type deviceAuthStartup struct {
-	localState      *LocalState
-	peerKeyPinStore *boundedPeerClientKeyPinStore
-	state           persistedLocalAuthState
-	localGeneration uint64
-	apiGeneration   uint64
-	byJwt           string
-	instanceId      string
+	localState        *LocalState
+	peerKeyPinStore   *boundedPeerClientKeyPinStore
+	state             persistedLocalAuthState
+	localGeneration   uint64
+	localRenewalCount uint64
+	apiGeneration     uint64
+	byJwt             string
+	instanceId        string
+}
+
+// Whether state, read now, is still the sign-in the preparation read: equal to
+// it, but for the network credential when this process renewed it since
+// (LocalState.replaceNetworkByJwt). A renewal keeps the client credential, the
+// instance and the device owner. Any other change supersedes the preparation:
+// an equal sign-in too, and another process's renewal, whose token this
+// process's API does not have. Each stored change adds one to the durable
+// Generation, so it tells whether these renewals are all that was stored.
+// Callers hold the LocalState's authStateLock.
+func (self *deviceAuthStartup) sameSignInWithLock(state persistedLocalAuthState) bool {
+	renewals := self.localState.networkRenewalCount - self.localRenewalCount
+	if self.localState.deviceAuthGeneration-self.localGeneration != renewals {
+		return false
+	}
+	prepared := self.state
+	if 0 < renewals && validateRenewedNetworkJwt(prepared.ByJwt, state.ByJwt) == nil {
+		prepared.ByJwt = state.ByJwt
+		prepared.Generation += renewals
+	}
+	return sameAuthState(state, prepared)
 }
 
 // Reads one coherent preparation under auth-mutation -> LocalState -> Api.
@@ -48,6 +70,7 @@ func (self *Api) prepareDeviceAuth(
 			prepared.byJwt = selected
 			prepared.instanceId = instanceId.String()
 			prepared.localGeneration = localState.deviceAuthGeneration
+			prepared.localRenewalCount = localState.networkRenewalCount
 		}
 		self.mutex.Lock()
 		apiGeneration := self.deviceAuthGeneration
@@ -136,10 +159,11 @@ func (self *Api) publishDeviceOwner(
 		if err != nil {
 			return err
 		}
-		if !sameAuthState(state, prepared.state) || localState.deviceAuthGeneration != prepared.localGeneration {
+		if !prepared.sameSignInWithLock(state) {
 			return errors.New("device auth startup was superseded in local storage")
 		}
-		// the same sign-in, read now: a notice dismissed since is not taken up
+		// the same sign-in, read now: a notice dismissed since is not taken up,
+		// and a renewed network credential is not put back
 		prepared.state = state
 	}
 	self.mutex.Lock()
