@@ -550,7 +550,14 @@ func (self *sidecarMoveWriter) now() {
 	case SidecarStorageMoveRepoMoving:
 		self.device("storage_move_now", SidecarStorageLineToneTitle, self.move.NowRepoName)
 	case SidecarStorageMoveRepoFreeing:
-		self.line("storage_move_clearing", SidecarStorageLineToneTitle)
+		switch {
+		case self.move.From == nil:
+			self.line("storage_move_clearing", SidecarStorageLineToneTitle)
+		case self.move.From.isHere():
+			self.device("storage_move_freeing_here", SidecarStorageLineToneTitle, self.move.NowRepoName)
+		default:
+			self.device("storage_move_freeing", SidecarStorageLineToneTitle, self.move.NowRepoName)
+		}
 	default:
 		self.line("storage_move_copying", SidecarStorageLineToneTitle)
 	}
