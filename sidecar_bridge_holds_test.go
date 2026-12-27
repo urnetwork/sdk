@@ -742,7 +742,7 @@ func TestSidecarBridgeDeletesTheEnclaveThatWasShown(t *testing.T) {
 		{name: "running", losesWork: true, card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveRunning, canStop: true}},
 		{name: "doesn't answer", losesWork: true, card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveUnknown, canStop: true}},
 		{name: "stopped", card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveStopped}},
-		{name: "failed later", card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveFailed}},
+		{name: "failed later", losesWork: true, card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveFailed}},
 		{name: "never started", card: sidecarBridgeCard{stateId: SidecarBridgeEnclaveFailed}},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

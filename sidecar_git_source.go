@@ -205,10 +205,19 @@ func (self *sidecarGitHostsSource) allowRepository(ctx context.Context, text str
 		params.KeyId = &keyId
 	}
 	return self.change(ctx, sidecar.DaemonMethodGitHostsRepositoryAllow, true, text, func(setup *sidecar.GitHostSetup, reply *sidecar.DaemonGitHostsReply) error {
-		return setup.AllowAddress(ctx, true, text, keyId)
+		return setup.AllowAddress(ctx, true, text, keyId, nil)
 	}, func(network string) any {
 		params.Network = network
 		return params
+	})
+}
+
+// See sidecarGitSource.
+func (self *sidecarGitHostsSource) setRepositoryCloud(ctx context.Context, address string, allowed bool) (*sidecarGitEnd, error) {
+	return self.change(ctx, sidecar.DaemonMethodGitHostsRepositoryAllow, true, address, func(setup *sidecar.GitHostSetup, reply *sidecar.DaemonGitHostsReply) error {
+		return setup.AllowAddress(ctx, true, address, sidecar.Id{}, &allowed)
+	}, func(network string) any {
+		return &sidecar.DaemonGitHostsRepositoryParams{Network: network, Address: address, CloudComputers: &allowed}
 	})
 }
 
@@ -383,6 +392,7 @@ func sidecarGitReadingOf(view *sidecar.GitHostSetupView) *sidecarGitReading {
 			HostName:        sidecarShownName(repository.Host),
 			KeyKey:          repository.KeyId.String(),
 			AllowedAtMillis: repository.AllowedMs,
+			CloudComputers:  repository.CloudComputers,
 		}
 		key, host := reading.key(row.KeyKey), reading.host(row.HostName)
 		if key != nil {

@@ -214,6 +214,9 @@ type testMailInboxDecoded struct {
 	Messages   []*sidecar.MailInboxMessage `json:"messages"`
 	NextCursor string                      `json:"next_cursor"`
 	Unreadable int                         `json:"unreadable"`
+	Waiting    []*sidecar.MailInboxMessage `json:"waiting"`
+	// what a page says of more
+	WaitingMore bool `json:"waiting_more"`
 }
 
 // What decodes one answer in t, taking a call's two results as they come.

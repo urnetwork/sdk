@@ -8,6 +8,7 @@ package sidecarworker
 // enrollment's confirmation a digest, and an answer names its credential and client data.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -36,6 +37,7 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 		{Id: "status", Operation: OperationPresenceStatus},
 		{Id: "enroll", Operation: OperationPresenceEnroll, Confirmation: digest},
 		answer(&Request{Id: "answer", Operation: OperationPresenceAnswer}),
+		{Id: "press", Operation: OperationPresenceAnswer, PresenceSessionId: sessionId, Pressed: true},
 		{Id: "cancel", Operation: OperationPresenceCancel, PresenceSessionId: sessionId},
 	}
 	for _, request := range shaped {
@@ -53,6 +55,12 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 		{Id: "enroll-safety", Operation: OperationPresenceEnroll, Confirmation: digest, SafetyNumber: "12345"},
 		{Id: "enroll-session", Operation: OperationPresenceEnroll, Confirmation: digest, PresenceSessionId: sessionId},
 		answer(&Request{Id: "answer-approval", Operation: OperationPresenceAnswer, ApprovalId: sidecar.NewId().String()}),
+		answer(&Request{Id: "press-answer", Operation: OperationPresenceAnswer, Pressed: true}),
+		{Id: "press-bare", Operation: OperationPresenceAnswer, Pressed: true},
+		{Id: "cancel-press", Operation: OperationPresenceCancel, PresenceSessionId: sessionId, Pressed: true},
+		{Id: "enroll-press", Operation: OperationPresenceEnroll, Confirmation: digest, Pressed: true},
+		{Id: "decide-press", Operation: OperationApprovalDecide, ApprovalId: sidecar.NewId().String(), Decision: sidecar.SidecarDecisionApprove,
+			Confirmation: digest, Pressed: true},
 		{Id: "answer-empty", Operation: OperationPresenceAnswer, PresenceSessionId: sessionId},
 		{Id: "answer-session", Operation: OperationPresenceAnswer, PresenceSessionId: "not-an-id", CredentialId: []byte("c"),
 			ClientDataJson: []byte("{}")},
@@ -74,5 +82,22 @@ func TestPresenceOperationsKeepToTheirShapes(t *testing.T) {
 	plain := newTestWorkerWorld(t, nil)
 	if reply := testReplyOf(t, plain.worker, &Request{Id: "plain", Operation: OperationPresenceStatus}); reply.Code != CodeUnknownOperation {
 		t.Fatalf("presence_status off the member page: %+v", reply)
+	}
+}
+
+// A passkey that is asked for something else already is no missing right: the page says to finish that first.
+func TestABusyPasskeyIsNoRefusal(t *testing.T) {
+	for _, one := range []struct {
+		err  error
+		code string
+	}{
+		{sidecar.ErrPagePresenceBusy, CodePresenceBusy},
+		{sidecar.ErrPagePresenceAnswer, CodeRefused},
+		{sidecar.ErrSidecarApprovalNotEligible, CodeRefused},
+		{sidecar.ErrSidecarApprovalUnknown, CodeNotFound},
+	} {
+		if reply := pageApprovalRefusal("a", fmt.Errorf("deciding: %w", one.err)); reply.Ok || reply.Code != one.code {
+			t.Errorf("%v answers %+v", one.err, reply)
+		}
 	}
 }

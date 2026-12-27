@@ -16,6 +16,8 @@ import (
 type testPagePresence struct {
 	isAbsent bool
 	asked    []string
+	// a press's answer
+	pressed error
 }
 
 func (self *testPagePresence) Held() bool { return !self.isAbsent }
@@ -27,6 +29,14 @@ func (self *testPagePresence) Check(ctx context.Context, save string, accepts st
 		self.asked = append(self.asked, save)
 		return &bridge.WebAuthnEvidence{}, nil
 	}
+}
+
+func (self *testPagePresence) Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error {
+	self.asked = append(self.asked, save+" press")
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return self.pressed
 }
 
 // A save on ur.io's page that would turn automatic approvals on has no check there, so the core refuses it. The key

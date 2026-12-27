@@ -105,7 +105,7 @@ func sidecarConnectionRefused(err error) (*sidecarConnectionEnd, error) {
 		return nil, err
 	}
 	refusal := reply.Refusal
-	ended := &sidecarConnectionEnd{refusalId: refusal.Code, text: refusal.Message, disclosureId: refusal.Disclosure}
+	ended := &sidecarConnectionEnd{refusalId: refusal.Code, text: refusal.Message, disclosureId: refusal.Disclosure, oldEnded: reply.OldEnded}
 	if reply.Disconnected != nil {
 		ended.providerPageUrl = sidecarProviderPageOf(reply.Disconnected.Pages)
 	}

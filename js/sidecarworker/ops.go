@@ -137,6 +137,9 @@ type Request struct {
 	ClientDataJson    []byte `json:"client_data_json,omitempty"`
 	AuthenticatorData []byte `json:"authenticator_data,omitempty"`
 	Signature         []byte `json:"signature,omitempty"`
+	// presence_answer's alone, in place of the browser's fields: the person's press, for a step that takes no key. It is no
+	// operation of its own, so that whatever holds a page off an answer holds it off this one.
+	Pressed bool `json:"pressed,omitempty"`
 }
 
 // A request from its JSON, refusing a field this package does not know.
@@ -282,7 +285,7 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		refuse(request.Confirmation != "", self.confirmation || self.presenceConfirmation) ||
 		refuse(request.SafetyNumber != "", self.confirmation) || refuse(request.PresenceSessionId != "", self.presenceSession) ||
 		refuse(request.CredentialId != nil || request.PublicKeySpki != nil || request.ClientDataJson != nil ||
-			request.AuthenticatorData != nil || request.Signature != nil, self.presenceAnswer) {
+			request.AuthenticatorData != nil || request.Signature != nil || request.Pressed, self.presenceAnswer) {
 		return nil, errors.New("a field this operation does not take")
 	}
 	if self.repoId {
@@ -422,7 +425,11 @@ func (self requestShape) fields(request *Request, settings *WorkerSettings) (*re
 		}
 		fields.presenceSessionId = request.PresenceSessionId
 	}
-	if self.presenceAnswer && (len(request.CredentialId) == 0 || len(request.ClientDataJson) == 0) {
+	if self.presenceAnswer && request.Pressed {
+		if request.CredentialId != nil || request.PublicKeySpki != nil || request.ClientDataJson != nil || request.AuthenticatorData != nil || request.Signature != nil {
+			return nil, errors.New("a press names no credential")
+		}
+	} else if self.presenceAnswer && (len(request.CredentialId) == 0 || len(request.ClientDataJson) == 0) {
 		return nil, errors.New("a presence answer names its credential and client data")
 	}
 	return fields, nil
@@ -599,6 +606,10 @@ func runPageApprovalOperation(worker *Worker, ctx context.Context, request *Requ
 	case OperationPresenceEnroll:
 		reply.PresenceStep, err = channel.EnrollPresence(ctx, request.Confirmation)
 	case OperationPresenceAnswer:
+		if request.Pressed {
+			reply.PresenceStep, err = channel.PressPresence(ctx, fields.presenceSessionId)
+			break
+		}
 		reply.PresenceStep, err = channel.AnswerPresence(ctx, fields.presenceSessionId, sidecar.PagePresenceAnswer{
 			CredentialId: request.CredentialId, PublicKeySpki: request.PublicKeySpki, ClientDataJson: request.ClientDataJson,
 			AuthenticatorData: request.AuthenticatorData, Signature: request.Signature})
@@ -620,8 +631,9 @@ func pageApprovalRefusal(id string, err error) *Reply {
 		return refusalReply(id, CodeLosesFiles)
 	case errors.Is(err, sidecar.ErrSidecarApprovalUnknown), errors.Is(err, sidecar.ErrPagePresenceSession):
 		return refusalReply(id, CodeNotFound)
-	case errors.Is(err, sidecar.ErrPagePresenceBusy), errors.Is(err, sidecar.ErrPagePresenceAnswer),
-		errors.Is(err, sidecar.ErrApprovalOwnRequest), errors.Is(err, sidecar.ErrApprovalRetired):
+	case errors.Is(err, sidecar.ErrPagePresenceBusy):
+		return refusalReply(id, CodePresenceBusy)
+	case errors.Is(err, sidecar.ErrPagePresenceAnswer), errors.Is(err, sidecar.ErrApprovalOwnRequest), errors.Is(err, sidecar.ErrApprovalRetired):
 		return refusalReply(id, CodeRefused)
 	case errors.Is(err, sidecar.ErrSidecarApprovalDecision), errors.Is(err, sidecar.ErrBrowserAdmissionConfirmation),
 		errors.Is(err, sidecar.ErrApprovalSelected):

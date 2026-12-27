@@ -85,6 +85,10 @@ type sidecarDeskMailPage struct {
 	cursor string
 	// the messages passed over that this device cannot read
 	unreadableCount int
+	// of the newest page: what has arrived and is not let in yet, newest first,
+	// at most a page of it, and whether more waits
+	waiting     []*sidecarDeskMail
+	waitingMore bool
 }
 
 // What a list of mail reads.
@@ -141,6 +145,10 @@ type sidecarMailPagesNote struct {
 	paused bool
 	// some of the mail here cannot be read on this device
 	unreadable bool
+	// what waited to be let in as the newest page was last read, and whether more
+	// did
+	waiting     []*sidecarDeskMail
+	waitingMore bool
 }
 
 // The facts of a page, for the list's setFacts.
@@ -307,14 +315,22 @@ func (self *sidecarMailPages) readMail(ctx context.Context, cursor string, limit
 		return nil, &sidecarReadError{}
 	}
 	if self.scope.group() {
+		isOwn := func(mail *sidecarDeskMail) bool {
+			return mail.repoId != "" && strings.EqualFold(mail.repoId, self.scope.repoId) && strings.EqualFold(mail.address, self.scope.address)
+		}
 		own := *page
-		own.mails = nil
+		own.mails, own.waiting = nil, nil
 		for _, mail := range page.mails {
 			switch {
 			case mail.repoId == "":
 				own.unreadableCount += 1
-			case strings.EqualFold(mail.repoId, self.scope.repoId) && strings.EqualFold(mail.address, self.scope.address):
+			case isOwn(mail):
 				own.mails = append(own.mails, mail)
+			}
+		}
+		for _, mail := range page.waiting {
+			if isOwn(mail) {
+				own.waiting = append(own.waiting, mail)
 			}
 		}
 		page = &own
@@ -326,6 +342,10 @@ func (self *sidecarMailPages) readMail(ctx context.Context, cursor string, limit
 	}
 	if mark, ok := sidecarMailMarkOfCursor(cursor); ok {
 		self.markWithLock(mark)
+	}
+	if cursor == "" && (1 < limit || len(page.waiting) == 0) {
+		// a read of one message (readAfresh) names one of those that wait at most
+		self.said.waiting, self.said.waitingMore = page.waiting, page.waitingMore
 	}
 	return page, nil
 }

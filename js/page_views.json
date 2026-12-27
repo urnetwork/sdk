@@ -94,7 +94,7 @@
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
-      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave"
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",
@@ -104,10 +104,7 @@
       "setPortHidden": "a browser tells the network nothing of itself",
       "setPortLabel": "a browser tells the network nothing of itself",
       "confirmChange": "a browser tells the network nothing of itself",
-      "closeChange": "a browser tells the network nothing of itself",
-      "deleteEnclave": "an enclave is deleted on a device of the person's",
-      "confirmDeleteEnclave": "an enclave is deleted on a device of the person's",
-      "cancelDeleteEnclave": "an enclave is deleted on a device of the person's"
+      "closeChange": "a browser tells the network nothing of itself"
     },
     "lists": {"devices": "device_rows", "endpoints": "endpoint_rows"}
   },
@@ -258,7 +255,7 @@
     }
   },
   "agent": {
-    "unversioned": ["retry", "openThread", "closeThread"]
+    "unversioned": ["retry", "openThread", "closeThread", "end"]
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
@@ -374,7 +371,7 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
@@ -387,6 +384,18 @@
       "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
       "stopDeletion", "delete"
     ]
+  },
+  "storageConflicts": {
+    "unversioned": ["refresh", "compareConflict", "settleConflict", "clearConflictDone"],
+    "left_out": {
+      "saveVersions": "a page has no folder to write into: it shows a text, and a kept copy is a file that opens"
+    }
+  },
+  "unsentChanges": {
+    "unversioned": ["closePreview", "dismissAnswer", "loadMore", "preview", "refresh", "saveFile", "take"],
+    "left_out": {
+      "saveTo": "a page writes to no folder: saveFile"
+    }
   },
   "storageMove": {
     "unversioned": [
@@ -800,6 +809,14 @@
     "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
+  "removedDeletions": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "left_out": {
+      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
+      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
+      "keep": "the person answers in the app, where they can also delete it"
+    }
+  },
   "mailCleanup": {
     "unversioned": [
       "back",
@@ -873,6 +890,27 @@
   },
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
+  },
+  "cloudSetup": {
+    "unversioned": [
+      "refresh", "chooseCloud", "signIn", "openSignInPageAgain", "cancelSignIn", "searchProjects", "chooseProject", "chooseKind", "setStoreOn", "next", "back",
+      "chooseRegion", "chooseSize", "setDiskGib", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade", "dismissNotice"
+    ],
+    "left_out": {
+      "compareRegions": "it reads every region's offers and distances for a table that ur.io has no room for: the region's own price is shown"
+    }
+  },
+  "cloudMachines": {
+    "unversioned": [
+      "refresh", "open", "closeMachine", "setSize", "signInHere", "cancelSignIn", "openSignInPageAgain", "startMachine", "cancelStart", "stopMachine", "delete",
+      "deleteRemoved", "forget", "dismissNotice"
+    ]
+  },
+  "cloudUnfinished": {
+    "unversioned": ["refresh"]
+  },
+  "cloudSignIn": {
+    "unversioned": ["leave"]
   },
   "enclaveLaunch": {
     "unversioned": [

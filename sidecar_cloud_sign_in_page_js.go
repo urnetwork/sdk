@@ -41,9 +41,13 @@ type SidecarCloudSignInViewController struct {
 
 // Opens the cloud's page that waits for the person, whichever controller asked for it.
 func (self *Sidecar) OpenCloudSignInViewController(api *Api) *SidecarCloudSignInViewController {
-	view := &SidecarCloudSignInViewController{signIns: &self.cloudSignIns}
-	view.sidecarView = newSidecarView(self.ctx, defaultSidecarViewSettings(), sidecarCloudSignInViewState{}, sidecarViewHooks[sidecarCloudSignInViewState]{
-		member: newSidecarViewMember(self, api),
+	return newSidecarCloudSignInViewController(self.ctx, newSidecarViewMember(self, api), &self.cloudSignIns, defaultSidecarViewSettings())
+}
+
+func newSidecarCloudSignInViewController(ownerCtx context.Context, member sidecarViewMember, signIns *sidecarCloudPageSignIns, settings *sidecarViewSettings) *SidecarCloudSignInViewController {
+	view := &SidecarCloudSignInViewController{signIns: signIns}
+	view.sidecarView = newSidecarView(ownerCtx, settings, sidecarCloudSignInViewState{}, sidecarViewHooks[sidecarCloudSignInViewState]{
+		member: member,
 		left:   func(state *sidecarCloudSignInViewState) { *state = sidecarCloudSignInViewState{} },
 		start:  view.follow,
 	})

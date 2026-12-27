@@ -362,6 +362,18 @@ func (self *SidecarCloudSetup) ctx() context.Context {
 	return context.Background()
 }
 
+// The context of an act whose answer goes to receiver: the Sidecar's, with the screen of the view that sent it, so that
+// closing the screen ends a question the act asks there (sidecarViewOpenCtx).
+func (self *SidecarCloudSetup) actCtx(receiver any) context.Context {
+	ctx := self.ctx()
+	if sender, ok := receiver.(interface{ sentOn() context.Context }); ok {
+		if view := sender.sentOn().Value(sidecarViewOpenKey{}); view != nil {
+			return context.WithValue(ctx, sidecarViewOpenKey{}, view)
+		}
+	}
+	return ctx
+}
+
 // The local wizard, made at its first use over the key host as it stands, or the remote backend to call; one of them.
 func (self *SidecarCloudSetup) backend() (*sidecar.CloudWizard, sidecarBackend, error) {
 	self.stateLock.Lock()
@@ -408,8 +420,12 @@ func sidecarCloudCall(ctx context.Context, remote sidecarBackend, timeout time.D
 	return channel.call(callCtx, method, params, confirmed, result)
 }
 
-// The CLOUD_ code of err: the engine's CloudError, or the daemon's refusal, whose text starts with it. "" for none.
+// The CLOUD_ code of err: the engine's CloudError, or the daemon's refusal, whose text starts with it. In ur.io's page also
+// why the person's yes is missing (sidecarCloudKeyReason). "" for none.
 func sidecarCloudCodeOf(err error) string {
+	if reason := sidecarCloudKeyReason(err); reason != "" {
+		return reason
+	}
 	if code := sidecar.CloudErrorCode(err); code != "" {
 		return code
 	}
@@ -736,7 +752,7 @@ func (self *SidecarCloudSetup) listenForCreate(stackId sidecar.Id, planned *side
 		})
 		return
 	}
-	ctx, cancel := context.WithCancel(self.ctx())
+	ctx, cancel := context.WithCancel(self.actCtx(listener))
 	create := &sidecarCloudCreate{cancel: cancel}
 	opened := func() bool {
 		self.stateLock.Lock()
@@ -962,7 +978,7 @@ func (self *SidecarCloudSetup) act(resourceId *Id, check error, callback Sidecar
 				var reply json.RawMessage
 				return sidecarCloudResultOf("", sidecarCloudCall(self.ctx(), remote, self.settings.ActCallTimeout, method, params, true, &reply)), nil
 			}
-			return sidecarCloudResultOf("", local(self.ctx(), wizard, stackId)), nil
+			return sidecarCloudResultOf("", local(self.actCtx(callback), wizard, stackId)), nil
 		})
 		if callback != nil {
 			callback.Result(result, err)

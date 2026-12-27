@@ -1861,6 +1861,8 @@ func (self *LocalState) logoutWithLock() error {
 // every build and the mobile builds carry no connect/extender.
 const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 
+const sidecarLeftFileName = ".sidecar_left"
+
 // What a sign-out keeps of a space's local state: all of the extender state
 // (owner, 2026-10-05: a sign-out leaves extender state alone, including what
 // was entered under the old account; local accounts on a device are trusted to
@@ -1884,6 +1886,10 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 // Also the app's appearance (.appearance, local_state_appearance.go): a
 // device-level display preference that identifies nobody, which the sign-in
 // screens draw with.
+//
+// And that this app once held an ur of its own on a Mac (.sidecar_left,
+// sidecar_left_data_ur.go), which says neither whose nor of what network: the
+// signed-out app asks that ur what is left only where it ever had one.
 func keptAcrossSignOut(name string) bool {
 	switch name {
 	case appearanceFileName,
@@ -1894,7 +1900,8 @@ func keptAcrossSignOut(name string) bool {
 		extenderNetworkKeysFileName,
 		provideExtenderFileName,
 		measurementsEnabledFileName,
-		extenderMeasurementKeyFileName:
+		extenderMeasurementKeyFileName,
+		sidecarLeftFileName:
 		return true
 	default:
 		return false

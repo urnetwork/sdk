@@ -67,6 +67,9 @@ const (
 	SidecarCloudErrorNotReleased = "CLOUD_NOT_RELEASED"
 	// this device is not signed in to that cloud
 	SidecarCloudErrorSignIn = "CLOUD_SIGN_IN"
+	// Google ended the sign-in before what it was for was done, as it does with all of them once a set-up on another device
+	// is over. Nothing was lost: signing in again goes on
+	SidecarCloudErrorSignInEnded = "CLOUD_SIGN_IN_ENDED"
 	// the network's store is on it: move or export it first
 	SidecarCloudErrorHoldsStore = "CLOUD_HOLDS_STORE"
 	// the machine did not join in time
