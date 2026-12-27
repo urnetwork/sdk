@@ -42,6 +42,11 @@ func (self sidecarShellNoOwner) sync(ctx context.Context) (SidecarShellSync, boo
 	return SidecarShellSync{}, false
 }
 
+// See sidecarShellOwner: the small page has no storage of its own. Account > Storage opens the page there.
+func (self sidecarShellNoOwner) joinOpens() bool {
+	return false
+}
+
 // See sidecarShellOwner.
 func (self sidecarShellNoOwner) warning() string {
 	return SidecarShellWarningNone

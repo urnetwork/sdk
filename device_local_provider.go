@@ -281,7 +281,7 @@ func newDeviceLocalProviderWithOverrides(
 	transferMemory *deviceLocalTransferMemory,
 	moveDecline func() bool,
 	// the device hosts in its client's network (DeviceLocalSettings.EnableBridgeHosting): the client runs C16
-	bridgeHosting bool,
+	bridgeHosting *atomic.Bool,
 	schedulerPauseDetector *connect.SchedulerPauseDetector,
 	familyTransportsWhileNotProviding bool,
 	carrierRebuildRetryTimeout time.Duration,
@@ -1762,12 +1762,14 @@ func cloneDeviceClientSettings(settings *connect.ClientSettings) *connect.Client
 // C16 on the provider client of a device that hosts (sidecar §4.6's C16, §17.6, D-BRIDGE-5; BRIDGE-M8-01): the sticky
 // Required latch, so a peer that has sealed carries no plaintext application frame either way for the life of its
 // contract and a host's replies to it are sealed too, and the verified peer key the hook's Sealed row and its principal
-// check read. Opportunistic stays for the provider's public role, so a peer that never seals is served as today. With
-// hosting off nothing changes.
-func applyDeviceBridgeHostingEncryption(encryptionSettings *connect.EncryptionSettings, hosting bool) {
-	if !hosting || encryptionSettings == nil {
+// check read. Opportunistic stays for the provider's public role, so a peer that never seals is served as today. Both
+// act only while hosting is true, from the network's first forwarding role on, so the provider of a network without
+// Sidecar serves as it did before there was one; nil hosting is a provider that never hosts.
+func applyDeviceBridgeHostingEncryption(encryptionSettings *connect.EncryptionSettings, hosting *atomic.Bool) {
+	if hosting == nil || encryptionSettings == nil {
 		return
 	}
+	encryptionSettings.StickyRequiredWhile = hosting
 	encryptionSettings.StickyRequired = true
 	encryptionSettings.ExposeVerifiedPeerClientKey = true
 }

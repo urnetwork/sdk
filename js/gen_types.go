@@ -329,7 +329,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarMailRuleSender{},
 		sdk.SidecarMailRulePreview{},
 		sdk.SidecarMailRulesSnapshot{},
-		sdk.SidecarMailRules{},
+		sdk.SidecarMailSpamSnapshot{},
 		sdk.SidecarMailToolsInbox{},
 		sdk.SidecarMailCalendar{},
 		sdk.SidecarMailToolsSnapshot{},
@@ -596,7 +596,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarModelProviderMove{},
 		sdk.SidecarModelProviderReview{},
 		sdk.SidecarModelProviderNotice{},
-		// a person's own plans (A6, T61)
+		// a person's own plans (A6)
 		sdk.SidecarPersonalPlansSnapshot{},
 		// a person's own provider keys
 		sdk.SidecarProviderKeysSnapshot{},
@@ -607,9 +607,7 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarProviderKeyUsageRow{},
 		sdk.SidecarProviderKeyStep{},
 		sdk.SidecarPersonalPlanAppRow{},
-		sdk.SidecarPlanLimitRow{},
 		sdk.SidecarLimitText{},
-		sdk.SidecarPlanMachineRow{},
 		sdk.SidecarPersonalPlanRow{},
 		sdk.SidecarPersonalPlanStep{},
 		// the agents' settings (T72)
@@ -635,10 +633,13 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarSupportAgents{},
 		sdk.SidecarSupportErasure{},
 		sdk.SidecarSupportUnread{},
+		sdk.SidecarSupportDeviceLogs{},
 		// pending and automatic approvals
 		sdk.SidecarApprovalsSnapshot{},
 		sdk.SidecarApprovalRow{},
 		sdk.SidecarApprovalDetail{},
+		sdk.SidecarApprovalFiles{},
+		sdk.SidecarApprovalFileCard{},
 		sdk.SidecarApprovalAccess{},
 		sdk.SidecarApprovalField{},
 		sdk.SidecarApprovalEvent{},
@@ -727,6 +728,10 @@ func generateTypes() ([]byte, error) {
 		sdk.SidecarThreadDiffLine{},
 		sdk.SidecarThreadMail{},
 		sdk.SidecarThreadCalendarNotAdded{},
+		// the events that a call proposed
+		sdk.SidecarCalendarOfferEvent{},
+		sdk.SidecarCalendarOfferFile{},
+		sdk.SidecarCalendarOfferSnapshot{},
 		sdk.SidecarThreadSearch{},
 		sdk.SidecarThreadSearchPassed{},
 		sdk.SidecarThreadSearchResult{},

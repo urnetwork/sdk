@@ -30,8 +30,8 @@ func defaultPageStoreSettings() *pageStoreSettings {
 func init() {
 	pageWaitingStores = (*pageNetwork).waitingStores
 	pageKeepsNoIsland = (*pageNetwork).keepsNoIsland
-	pageAnswerStore = func(network *pageNetwork, number string, decision string) error {
-		return answerPageStore(network.local, number, decision)
+	pageJoinStore = func(network *pageNetwork, number string, decision string) (*sidecarworker.StoreJoinView, error) {
+		return joinPageStore(network.local, number, decision, sidecarworker.StoreJoinOpensMailbox)
 	}
 }
 

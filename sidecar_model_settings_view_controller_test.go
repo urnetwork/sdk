@@ -623,7 +623,6 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{}))
 		source.listings[""].Entries = append(source.listings[""].Entries,
 			testModelEntry("chatgpt-gpt-6-high", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "chatgpt" }),
-			testModelEntry("google-gemini", "plan", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "google" }),
 			testModelEntry("workkey-model-7", "key", "none", func(entry *sidecar.InferModelsEntry) { entry.Provider = "workkey" }))
 		vc, _ := openTestModelSettings(ownerCtx, t, source)
 		exits := func() map[string][]any {
@@ -639,7 +638,6 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 			"nearai":     {SidecarModelExitAuto, "", false, false, true},
 			"openrouter": {SidecarModelExitAuto, "", false, false, false},
 			"chatgpt":    {SidecarModelExitDevice, "", false, true, false},
-			"google":     {SidecarModelExitDevice, "", false, true, false},
 			// a person's own key as their plan
 			"workkey": {SidecarModelExitDevice, "", false, false, false},
 		})
@@ -657,9 +655,7 @@ func TestSidecarModelSettingsExitsInForce(t *testing.T) {
 			"nearai":     {SidecarModelExitAuto, "de", false, false, true},
 			"openrouter": {SidecarModelExitNamed, "office", true, false, false},
 			"chatgpt":    {SidecarModelExitAuto, "de", false, true, false},
-			// a Google AI plan calls from the machine it runs on alone
-			"google":  {SidecarModelExitDevice, "", false, true, false},
-			"workkey": {SidecarModelExitAuto, "de", false, false, false},
+			"workkey":    {SidecarModelExitAuto, "de", false, false, false},
 		})
 	})
 }
@@ -716,11 +712,11 @@ func TestSidecarModelSettingsChooseExit(t *testing.T) {
 		connect.AssertEqual(t, source.settingsRead.Egress, map[string]sidecar.ModelEgress{"default": "device", "openrouter": "auto:de"})
 		connect.AssertEqual(t, len(source.changes), 3)
 
-		// a Google AI plan is not offered an exit it can't take
-		vc.OpenExits("google", "")
+		// a person's own key is not offered an exit it can't take
+		vc.OpenExits("workkey", "")
 		sidecarViewSettle()
-		connect.AssertEqual(t, vc.GetSnapshot().ExitsPage.Rows.Len(), 2)
-		vc.ChooseExit("auto:de")
+		connect.AssertEqual(t, vc.GetSnapshot().ExitsPage.Rows.Len(), 5)
+		vc.ChooseExit("enclave:box")
 		vc.CloseExits()
 		sidecarViewSettle()
 		connect.AssertEqual(t, len(source.changes), 3)

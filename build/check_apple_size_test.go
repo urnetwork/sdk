@@ -139,6 +139,7 @@ func TestAppleSizePreservesOtherCeilingsAndExplicitOverride(t *testing.T) {
 	}{
 		{name: "full_sdk_unchanged", flag: "--sdk", bytes: 1, ceiling: "100663296"},
 		{name: "extension_sdk_unchanged", flag: "--extension-sdk", bytes: 1, ceiling: "96468992"},
+		{name: "fill_sdk", flag: "--fill-sdk", bytes: 1, ceiling: "16777216"},
 		{name: "explicit_extension_override", flag: "--extension", bytes: 8, ceiling: "8",
 			override: map[string]string{"URNETWORK_IOS_EXTENSION_MAX_BYTE_COUNT": "8"}},
 		{name: "explicit_override_is_enforced", flag: "--extension", bytes: 9, ceiling: "8", fails: true,
@@ -217,6 +218,7 @@ func TestAppleSizeRejectsABinaryThatLostMethodPruning(t *testing.T) {
 	}{
 		{name: "sdk", flag: "--sdk"},
 		{name: "extension_sdk", flag: "--extension-sdk"},
+		{name: "fill_sdk", flag: "--fill-sdk"},
 		{name: "extension", flag: "--extension", bundle: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

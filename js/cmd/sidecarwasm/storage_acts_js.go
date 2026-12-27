@@ -5,15 +5,16 @@
 //
 //	app_storage_cap      this browser's cap on the island it holds, bytes or none: the person's confirmed act
 //	app_storage_cache    the cache of a store another device holds: bytes, none or default
-//	app_storage_join     the person compared the number this browser shows for its network's store with the one a device of
-//	                     that store shows: the same joins it once that store admits this browser, another declines it. The
-//	                     number names the store, so no holder's identity reaches the page
+//	store_join           the store that shows a number, and with it the person's word: they compared the number with the one
+//	                     that a device of that store shows, and the same joins it once that store admits this browser,
+//	                     another declines it. Both are the key origin's document's alone, whose sheet names the holder
+//	                     (sidecarworker's store_join.go): no holder's identity reaches the page
 //	storageExport        app_storage_export's request and the page's MessagePort: the island's sealed files into the folder
 //	                     the person picked, or as tar parts (storage_folder_js.go), one export at a time
 //	storageImport        app_storage_import's request and the files the person picked: the export checked whole, writing
 //	                     nothing, as every device checks one (sidecar's StorageImport)
 //
-// Each act needs this browser's admission with full rights, read again at each. app_storage_join alone is also a waiting
+// Each act needs this browser's admission with full rights, read again at each. store_join alone is also a waiting
 // browser's, whose network keeps its store on another device: nothing admits it before the person compared that store's
 // number (D-SOCK-18), the answer only chooses the store to follow, and that store's device admits it by a signature of
 // its own. A browser island does not pair (D-SDK-40),
@@ -58,7 +59,7 @@ var (
 	pageStorageActFields = map[string][]string{
 		"app_storage_cap":   {"cap", "byte_count", "confirmed"},
 		"app_storage_cache": {"cache", "byte_count"},
-		"app_storage_join":  {"number", "decision", "confirmed"},
+		"store_join":        {"safety_number", "decision"},
 	}
 	pageStorageFileActFields = map[string][]string{
 		"app_storage_export": {"into"},
@@ -251,7 +252,7 @@ func (self *pageStorageActs) request(raw []byte, operations map[string][]string)
 	if !ok {
 		return args, sidecarworker.CodeInvalid
 	}
-	if member, err := self.member(true); (err != nil || member == (sidecar.Id{})) && (args["op"] != "app_storage_join" || !self.waiting()) {
+	if member, err := self.member(true); (err != nil || member == (sidecar.Id{})) && (args["op"] != sidecarworker.OperationStoreJoin || !self.waiting()) {
 		return args, sidecarworker.CodeUnavailable
 	}
 	return args, ""
@@ -260,10 +261,18 @@ func (self *pageStorageActs) request(raw []byte, operations map[string][]string)
 // One of the acts that carry no files.
 func (self *pageStorageActs) HandleJson(ctx context.Context, raw []byte) []byte {
 	args, code := self.request(raw, pageStorageActFields)
-	if code == "" {
-		if err := self.act(args); err != nil {
-			code = pageStorageCode(err)
+	if code != "" {
+		return pageStorageReply(args["id"], code, nil)
+	}
+	if args["op"] == sidecarworker.OperationStoreJoin {
+		store, err := joinPageStore(self.core, args["safety_number"], args["decision"], sidecarworker.StoreJoinOpensNetwork)
+		if err != nil {
+			return pageStorageReply(args["id"], pageStorageCode(err), nil)
 		}
+		return pageStorageReply(args["id"], "", store)
+	}
+	if err := self.act(args); err != nil {
+		code = pageStorageCode(err)
 	}
 	return pageStorageReply(args["id"], code, nil)
 }
@@ -286,10 +295,7 @@ func (self *pageStorageActs) act(args map[string]string) error {
 		}
 		return self.core.SetStorageCap(args["cap"], byteCount, sidecar.SidecarActConfirmed)
 	}
-	if args["confirmed"] != "yes" || args["number"] == "" {
-		return sidecar.ErrStorageJoinUnknown
-	}
-	return answerPageStore(self.core, args["number"], args["decision"])
+	return sidecar.ErrStorageChoice
 }
 
 // The part of the core that joins a store.
@@ -299,20 +305,29 @@ type pageStoreJoiner interface {
 	DeclineStoreJoin(holderId sidecar.Id, origin sidecar.SidecarActOrigin) error
 }
 
-// The person's word on the store that shows number, among those core found, verified and still offers.
-func answerPageStore(core pageStoreJoiner, number string, decision string) error {
+// The store that shows number, among those core found, verified and still offers, once it took the person's word on it: ""
+// only reads it. opens is what a yes opens to this browser.
+func joinPageStore(core pageStoreJoiner, number string, decision string, opens string) (*sidecarworker.StoreJoinView, error) {
 	for _, candidate := range core.StoreJoinStatus().Candidates {
 		if number == "" || !candidate.Verified || candidate.Declined || candidate.SafetyNumber != number {
 			continue
 		}
+		err := error(nil)
 		switch decision {
-		case sidecarworker.QuickBurnerStoreSame:
-			return core.ConfirmStoreJoin(candidate.HolderId, number, sidecar.SidecarActConfirmed)
-		case sidecarworker.QuickBurnerStoreDifferent:
-			return core.DeclineStoreJoin(candidate.HolderId, sidecar.SidecarActConfirmed)
+		case "":
+		case sidecarworker.StoreJoinSame:
+			err = core.ConfirmStoreJoin(candidate.HolderId, number, sidecar.SidecarActConfirmed)
+		case sidecarworker.StoreJoinDifferent:
+			err = core.DeclineStoreJoin(candidate.HolderId, sidecar.SidecarActConfirmed)
+		default:
+			err = sidecar.ErrStorageJoinUnknown
 		}
+		if err != nil {
+			return nil, err
+		}
+		return sidecarworker.NewStoreJoinView(candidate, opens), nil
 	}
-	return sidecar.ErrStorageJoinUnknown
+	return nil, sidecar.ErrStorageJoinUnknown
 }
 
 // An export as the page shows it, once whole or as it goes.

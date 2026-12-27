@@ -108,6 +108,7 @@ type sidecarThreadEvent struct {
 	ErrorMessage string                 `json:"errorMessage"`
 	Steering     []string               `json:"steering"`
 	FollowUp     []string               `json:"followUp"`
+	Queued       []*sidecarThreadQueued `json:"queued"`
 	Success      bool                   `json:"success"`
 	Attempt      int64                  `json:"attempt"`
 	MaxAttempts  int64                  `json:"maxAttempts"`
@@ -124,8 +125,8 @@ type sidecarThreadEvent struct {
 	Text       string `json:"text"`
 	// the core's page of the request
 	Page json.RawMessage `json:"page"`
-	// the names of the devices that the page tells of
-	// (sidecar_session_thread_away.go), nil for none
+	// the names of the devices that the page tells of, or that a started agent
+	// runs on (sidecar_session_thread_away.go), nil for none
 	deviceNames map[sidecar.Id]string
 	Tainted     bool     `json:"tainted"`
 	Evidence    []string `json:"evidence"`
@@ -160,7 +161,9 @@ type sidecarThreadEvent struct {
 	RunNanoUsd    int64               `json:"runNanoUsd"`
 	TurnMeter     *sidecarThreadMeter `json:"turnMeter"`
 	Name          string              `json:"name"`
-	Cut           struct {
+	// where a started agent runs: local, "device:" and an id, or "enclave:" and a name
+	Where string `json:"where"`
+	Cut   struct {
 		Step string `json:"step"`
 		Why  string `json:"why"`
 	} `json:"cut"`
@@ -422,8 +425,8 @@ func sidecarThreadToolOf(callId string, name string, commandTool string, argumen
 
 // What a finished call's result shows beside its text: an edit's diff, what a web
 // search found, or the events that no calendar took.
-func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessage) {
-	sidecarThreadSetCalendar(tool, details)
+func sidecarThreadSetDetails(tool *SidecarThreadToolView, runId string, details json.RawMessage) {
+	sidecarThreadSetCalendar(tool, runId, details)
 	value := struct {
 		Kind       string                       `json:"kind"`
 		Need       string                       `json:"need"`

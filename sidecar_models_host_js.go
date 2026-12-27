@@ -54,15 +54,15 @@ func (self *sidecarPageModelsHost) listen(changed func(), pulled func(status *si
 	})
 }
 
-// What this browser can go on with at a limit, by the list of models of the core in the page's Worker: to wait alone
-// where that can't be read.
+// What this browser can go on with at a limit, by the list of models of the core in the page's Worker: to wait or
+// to ask the company again where that can't be read.
 func (self *SidecarPlans) limitChoices() []string {
 	if self.args.local == nil {
-		return []string{sidecar.PlanLimitWait}
+		return []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry}
 	}
 	listing, err := self.args.local.InferModels(self.ctx, nil, nil)
 	if err != nil {
-		return []string{sidecar.PlanLimitWait}
+		return []string{sidecar.PlanLimitWait, sidecar.PlanLimitRetry}
 	}
 	return listing.PlanLimitChoices()
 }

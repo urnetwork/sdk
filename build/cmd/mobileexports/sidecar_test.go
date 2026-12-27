@@ -223,6 +223,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarUpdateViewController",
 	"SidecarTeamGroupViewController",
 	"SidecarMailRulesViewController",
+	"SidecarMailSpamViewController",
 	"SidecarModelTiersViewController",
 	"SidecarComputeBarViewController",
 	"SidecarCalendarsViewController",
@@ -230,6 +231,8 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarLeftOpenNoticeViewController",
 	"SidecarNetworkSharesViewController",
 	"SidecarPublishNameViewController",
+	// what Apple's AutoFill extension fills from
+	"SidecarFillSettingsViewController",
 }
 
 // The sdk's package functions that open a Sidecar.

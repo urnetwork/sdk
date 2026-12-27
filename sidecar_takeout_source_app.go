@@ -76,8 +76,7 @@ func (self *sidecarTakeoutCoreSource) call(ctx context.Context, method string, c
 	reply, err := sidecarDaemonCall[sidecar.DaemonTakeoutReply](ctx, remote, method, confirmed, paramsOf)
 	switch {
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return nil, errSidecarViewNotBuilt()
+		return nil, errSidecarViewUpdateRequired()
 	case err != nil:
 		if self.owner.GetState() == sidecarRemoteStateOffline {
 			return nil, &sidecarReadError{offline: true, cause: err}

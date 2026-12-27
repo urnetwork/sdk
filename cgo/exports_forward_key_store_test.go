@@ -3,10 +3,9 @@
 // urnet_new_device_local_with_forward_key_store as three C functions and a user_data, and the library calls them
 // through the adapter the export builds. The C side is abitest's store, written as a C host writes one.
 //
-// The device role is dark behind DeviceLocalSettings.EnableBridge, which is Go only and has no json, so a device
-// built through the abi runs no forwarding role yet and its store takes no call: the first test is the callbacks'
-// round trip through the adapter, the second the export. What a device with the gate open does with its store is
-// the sdk's test (device_sidecar_forward_keystore_test.go).
+// The second test's network space keeps no files, so its devices run no device role and their store takes no call: the
+// first test is the callbacks' round trip through the adapter, the second the export. What a device does with its store
+// is the sdk's test (device_sidecar_forward_keystore_test.go).
 package main
 
 import (
@@ -90,8 +89,8 @@ func TestForwardKeyStoreCallbacksRoundTripThroughTheAbi(t *testing.T) {
 
 // A c host builds a device with its forwarding key store: the settings json, with the component's directory in it,
 // then the three functions and their user_data. The device builds with the store, with no store (NULL functions),
-// and from a NULL settings json; json that does not decode builds none. The device role's gate has no json, so no
-// device built here runs a forwarding role, and the store takes no call.
+// and from a NULL settings json; json that does not decode builds none. The network space keeps no files, so no device
+// built here runs a forwarding role, and the store takes no call.
 func TestNewDeviceLocalWithForwardKeyStoreThroughTheAbi(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

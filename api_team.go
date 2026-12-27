@@ -258,17 +258,19 @@ func (self *Api) teamInviteJoins(ctx context.Context, after string, session *api
 	return session.send(ctx, teamRequestUrl(fmt.Sprintf("%s/network/member-invite-joins", self.apiUrl), query), nil)
 }
 
-// POST /network/member-remove {member_id}: the server's denial at once, the MemberRevoke owed to an admin device.
+// POST /network/member-remove {member_id, statement}: the server's denial at once, the MemberRevoke owed to an admin
+// device. statement is a device's of the caller for this act alone, as in the two below, since a sign-in alone does none of
+// them.
 func (self *Api) teamMemberRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-remove", self.apiUrl), requestBody)
 }
 
-// POST /network/member-suspend {member_id}: the member's access ends at once and the membership stays.
+// POST /network/member-suspend {member_id, statement}: the member's access ends at once and the membership stays.
 func (self *Api) teamMemberSuspend(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-suspend", self.apiUrl), requestBody)
 }
 
-// POST /network/member-restore {member_id}: a suspended member's access back.
+// POST /network/member-restore {member_id, statement}: a suspended member's access back.
 func (self *Api) teamMemberRestore(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/member-restore", self.apiUrl), requestBody)
 }

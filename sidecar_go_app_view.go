@@ -33,6 +33,15 @@ const (
 	SidecarGoAppCannotBuildTools = "no_tools"
 )
 
+// Why the compiler's download came to nothing (SidecarGoAppBuild.ToolsErrorId). Build
+// again goes on where it stopped.
+const (
+	SidecarGoAppToolsErrorNoSpace = "tools_no_space"
+	SidecarGoAppToolsErrorOffline = "tools_offline"
+	// what came isn't the file that this app expects: nothing of it is kept
+	SidecarGoAppToolsErrorWrong = "tools_wrong"
+)
+
 // Where it runs, or last ran.
 type SidecarGoAppRun struct {
 	DeviceId string `json:"device_id"`
@@ -188,6 +197,9 @@ type SidecarGoAppBuild struct {
 	// the first build here downloads so much before it starts, 0 for nothing or
 	// for a size that is not known yet, and until it is known CanBuild is false
 	ToolsByteCount int64 `json:"tools_byte_count"`
+	// it comes from URnetwork, past the store that this app came from, which hasn't
+	// checked it: the question says so, and its No is as easy to reach as its Yes
+	ToolsOutsideStore bool `json:"tools_outside_store"`
 	// the person asked for a build, and it waits for their yes to that download:
 	// AllowTools with the size that was shown, or DismissTools
 	AsksTools bool `json:"asks_tools"`
@@ -205,6 +217,9 @@ type SidecarGoAppBuild struct {
 	MissingModules *StringList `json:"missing_modules"`
 	// for another reason, untrusted, "" for none
 	ErrorText string `json:"error_text"`
+	// that reason is the compiler's download: a SidecarGoAppToolsError* value, whose
+	// own sentence stands in ErrorText's place. "" for another
+	ToolsErrorId string `json:"tools_error_id"`
 }
 
 // The file that was built last. It stays when a later build fails.
@@ -399,15 +414,22 @@ func NewSidecarGoAppPlaceList() *SidecarGoAppPlaceList {
 	}
 }
 
-// The card Keep running on. RunOn names Digest.
+// The card Keep running on, or Run on where it doesn't run here. RunOn names Digest.
 type SidecarGoAppPlaces struct {
 	// Empty: none of the person's computers runs ur
 	Read   *SidecarReadState      `json:"read"`
 	Digest string                 `json:"digest"`
 	Places *SidecarGoAppPlaceList `json:"places"`
 	// what the device that is picked may publish then too, untrusted
-	Hosts    *StringList `json:"hosts"`
-	CanRunOn bool        `json:"can_run_on"`
+	Hosts *StringList `json:"hosts"`
+	// the file has never run: what the card before a run shows, on this card, with
+	// KeepPermission and OpenChange for it. RunOn is the yes to it too. nil for a
+	// file that has run before
+	Review   *SidecarGoAppReview `json:"review"`
+	CanRunOn bool                `json:"can_run_on"`
+	// it runs on this device, and goes on here too: Keep running on is the card's
+	// name then, and Run on otherwise
+	RunsHere bool `json:"runs_here"`
 	// the Go app's data stays on this device, which is off with this app
 	DataHere bool `json:"data_here"`
 	// and Move storage leads on from here (ST7)
@@ -458,6 +480,9 @@ type SidecarGoAppSnapshot struct {
 	CanRun         bool   `json:"can_run"`
 	CanStop        bool   `json:"can_stop"`
 	CanRunOn       bool   `json:"can_run_on"`
+	// it runs on this device: that row is Keep running on, and Run on another device
+	// otherwise
+	RunsHere bool `json:"runs_here"`
 
 	Build *SidecarGoAppBuild `json:"build"`
 	// nil until one was built

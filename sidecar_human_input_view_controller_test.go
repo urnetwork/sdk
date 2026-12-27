@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,6 +289,46 @@ func TestSidecarHumanInputUnverified(t *testing.T) {
 	}
 	if next := view.GetSnapshot(); next.Unverified || next.Call != "behind" {
 		t.Fatalf("after it the dialog shows %+v", next)
+	}
+}
+
+// A field says where the person's value of the same name goes, on the field that asks for a new one alone.
+func TestSidecarHumanInputNamesWhereASavedValueGoes(t *testing.T) {
+	source := &sidecarInputDialogs{ctx: t.Context(), listeners: connect.NewCallbackList[func()]()}
+	view := (&Sidecar{host: &sdkSidecarHost{human: source}}).OpenHumanInputViewController()
+	defer view.Close()
+	shown := make(chan *SidecarHumanInputSnapshot, 1)
+	sub := view.AddListener(testSidecarInputListener(func() {
+		if current := view.GetSnapshot(); current.CanSubmit {
+			select {
+			case shown <- current:
+			default:
+			}
+		}
+	}))
+	defer sub.Close()
+	view.Start()
+	ended := make(chan error, 1)
+	go func() {
+		answer, err := source.prompt(t.Context(), &sidecar.HumanInputRequest{RequestId: sidecar.NewId(), Destination: sidecar.HumanDestination{Origin: "https://demo.example:443"},
+			NotAfterMs: time.Now().Add(time.Hour).UnixMilli(), Fields: []sidecar.HumanInputField{{Kind: "password", Label: "Registry"}, {Label: "Registry", Saved: true}, {Kind: "token", Label: "Other"}},
+			SavedFor: map[string]string{"Registry": "https://mirror.example:443\u202e"}})
+		clearSidecarPrivateInputs(answer)
+		ended <- err
+	}()
+	current := <-shown
+	savedFor := []string{}
+	for _, field := range current.Fields.getAll() {
+		savedFor = append(savedFor, field.SavedFor)
+	}
+	if want := []string{sidecar.ApprovalUntrustedText("https://mirror.example:443\u202e"), "", ""}; !slices.Equal(savedFor, want) || strings.Contains(savedFor[0], "\u202e") {
+		t.Errorf("the fields' values are saved for %q", savedFor)
+	}
+	if err := view.Decline(current.RequestVersion); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ended; !errors.Is(err, sidecar.ErrHumanInputDeclined) {
+		t.Errorf("declined, and it ended with %v", err)
 	}
 }
 

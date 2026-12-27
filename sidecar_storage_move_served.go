@@ -21,7 +21,7 @@ import (
 // says of the network's files.
 func sidecarMigrationOfServed(move *sidecarServedMove, files string, now time.Time) *SidecarMigration {
 	state, partId, waitsFor := move.Shown(now, files)
-	return &SidecarMigration{
+	migration := &SidecarMigration{
 		MigrationId: sidecarIdOfValue(move.MigrationId), Reason: sidecarMigrationUpgrade, State: string(state),
 		Source: SidecarStorageStoreNetwork, SourceName: move.DeviceName, Destination: SidecarStorageStoreHosted,
 		Choices: NewSidecarDeviceList(), Repos: NewSidecarMigrationRepoList(), Clashes: NewSidecarMigrationClashList(), Readmit: NewSidecarDeviceList(),
@@ -31,6 +31,15 @@ func sidecarMigrationOfServed(move *sidecarServedMove, files string, now time.Ti
 		DriverName: move.DeviceName, DriverPhone: move.Phone, HeardMillis: move.HeardAtMs,
 		Lost: move.Lost, LostChanges: move.LostChanges,
 	}
+	if move.Home {
+		migration.Reason, migration.Direction = "", SidecarStorageMoveDirectionHome
+		migration.Source, migration.SourceName, migration.Destination = SidecarStorageStoreHosted, "", SidecarStorageStoreNetwork
+		migration.places = []*sidecarMigrationPlace{{
+			ClientId: sidecarIdOfValue(move.ClientId), Name: move.DeviceName, Phone: move.Phone, HeardAtMs: move.HeardAtMs,
+		}}
+		migration = migration.withPlace(migration.places[0].ClientId.String())
+	}
+	return migration
 }
 
 // The move that a page shows which has no part in it, of our servers' answer; nil for
@@ -43,7 +52,9 @@ func sidecarMigrationElsewhereOf(served *sidecarServedMoves, devices []*sidecarS
 	migration := sidecarMigrationOfServed(move, served.Files, now)
 	migration.planId = planId
 	migration.NeedNanoUsd = served.NeedNanoUsd
-	migration.devices = sidecarMigrationDevicesOf(devices)
+	if !move.Home {
+		migration.devices = sidecarMigrationDevicesOf(devices)
+	}
 	return migration
 }
 
@@ -207,9 +218,13 @@ func (self *sidecarStorageMoveServedSource) refresh(ctx context.Context) error {
 	return err
 }
 
-// The device that holds the storage moves it, and the person goes there.
-func (self *sidecarStorageMoveServedSource) look(ctx context.Context) (*SidecarMigration, error) {
+// The device that holds the storage moves it, and the person goes there. A page that holds no storage itself takes none
+// home and names no other device.
+func (self *sidecarStorageMoveServedSource) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
 	served, err := self.ask(ctx)
+	if err == nil && sidecarMoveIsOwn(directionId) {
+		return sidecarMoveServedOwn(served, directionId), nil
+	}
 	if err != nil || served.Log != sidecarServedLogDevices {
 		return nil, err
 	}
@@ -251,6 +266,10 @@ func (self *sidecarStorageMoveServedSource) start(ctx context.Context, migration
 }
 
 func (self *sidecarStorageMoveServedSource) answer(ctx context.Context, clash *SidecarMigrationClash, choiceId string) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self *sidecarStorageMoveServedSource) cancel(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return nil, errSidecarViewUnavailable
 }
 

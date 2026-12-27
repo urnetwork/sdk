@@ -196,6 +196,9 @@ type SidecarBotRunModel struct {
 	Seen string `json:"seen"`
 	// its pill (a SidecarModelTier* value), "" where the list says none, such as a model on this device
 	TierId string `json:"tier_id"`
+	// the company whose plan of the person's own answers, such as "ChatGPT", "" where none does. The app says so beside
+	// the model's name (plans_using)
+	PlanName string `json:"plan_name"`
 	// a SidecarBotHold* value, and the model on this device that can be used instead, "" for none
 	HoldReason string `json:"hold_reason"`
 	LocalModel string `json:"local_model"`
@@ -321,6 +324,9 @@ type SidecarBotRunSnapshot struct {
 	Compact     *SidecarBotRunCompact     `json:"compact"`
 	Open        *SidecarBotRunOpen        `json:"open"`
 	FirstPass   *SidecarBotRunFirstPass   `json:"first_pass"`
+
+	// what became of StopJob and TakeBack (sidecar_run_acts.go)
+	Acts *SidecarRunActs `json:"acts"`
 }
 
 type SidecarBotRunListener interface {
@@ -507,6 +513,7 @@ type sidecarBotRunState struct {
 	compact     *sidecarBotRunCompactState
 	open        SidecarBotRunOpen
 	firstPasses []SidecarBotRunFirstPass
+	acts        sidecarRunActsState
 }
 
 type sidecarBotRunCompactState struct {
@@ -547,6 +554,7 @@ type SidecarBotRunViewController struct {
 	sends        sidecarViewSends
 	// a turn is stopped, and a context compacted, while a message is on its way
 	stops        sidecarViewSends
+	acts         sidecarViewSends
 	isStopping   bool
 	compacts     sidecarViewSends
 	isCompacting bool
@@ -677,6 +685,7 @@ func (self *SidecarBotRunViewController) GetSnapshot() *SidecarBotRunSnapshot {
 		CanGoOn:            state.canGoOn(),
 		SendingMode:        state.sendingMode,
 		Compact:            state.shownCompact(),
+		Acts:               state.acts.snapshot(),
 	}
 	if state.balance != nil {
 		snapshot.BalanceNanoUsd = *state.balance
@@ -814,6 +823,7 @@ func (self *sidecarBotRunState) shownModel() *SidecarBotRunModel {
 		if entry.listed != nil {
 			shown.TierId = sidecarModelTierIdOf(entry.listed.Tier)
 			shown.StopCharged = entry.listed.Kind == sidecar.InferCatalogKindTee
+			shown.PlanName = sidecarPlanNameOf(entry.listed)
 		}
 	}
 	if shown.HoldReason != SidecarBotHoldNone && self.modelsCurrent {
@@ -985,6 +995,7 @@ func (self *SidecarBotRunViewController) show(agentId string) {
 		state.notice = SidecarBotRunNotice{}
 		state.change = nil
 		state.compact = nil
+		state.acts.leave()
 		if agentId != "" {
 			// they were for the session that started
 			state.next = SidecarBotRunNext{TaskId: state.next.TaskId}

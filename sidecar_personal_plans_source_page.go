@@ -4,9 +4,10 @@ package sdk
 
 // sidecar_personal_plans_source_page.go -- the plans' page of ur.io, over the page's own
 // core. The Worker's plan host (sidecar.NewPlanPageHost) lets that core open a login, and
-// its requests leave through the network. A browser has no address that ChatGPT's page
-// can come back to and no gateway for other apps (DESIGN-COMPUTE 30.12), so
-// SidecarPlans says neither is here.
+// its requests leave through the network. ChatGPT's sign-in returns to an address of the
+// person's own computer, which a web page has not, and OpenAI lets only apps on the
+// person's device use a plan; there is no gateway for other apps either
+// (DESIGN-COMPUTE 30.12). SidecarPlans says so.
 
 import (
 	"context"
@@ -39,19 +40,4 @@ func (self *Sidecar) personalPlanDisclosures(ctx context.Context) (*sidecar.Comp
 		return nil, errSidecarModelsNoCore
 	}
 	return core.ComputeDisclosures(ctx, self.disclosureMemoryOf().localeNow())
-}
-
-// The names of the person's own devices by id.
-func (self *Sidecar) personalPlanDeviceNames() map[string]string {
-	names := map[string]string{}
-	core, _ := self.viewBackends()
-	if core == nil {
-		return names
-	}
-	// without them a device stays without a name
-	devices, _ := core.Devices()
-	for _, device := range devices {
-		names[device.SidecarId.String()] = sidecarShownText(device.Name)
-	}
-	return names
 }

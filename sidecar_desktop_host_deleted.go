@@ -98,7 +98,12 @@ func (self *SidecarDesktopHost) readDeletions() {
 	self.deletions.space = &sidecarDesktopDeletedSpace{ctx: ctx, cancel: cancel, daemon: self.quiet, tuning: self.tuning}
 	for _, record := range self.localState.sidecarDeletedNetworks() {
 		person := record.person()
-		if person.networkId == (sidecar.Id{}) || self.signIn != nil && sidecar.Id(self.signIn.networkId) == person.networkId || self.deletions.space.keepsNothing(person.networkId) {
+		if person.networkId == (sidecar.Id{}) || self.signIn != nil && sidecar.Id(self.signIn.networkId) == person.networkId {
+			continue
+		}
+		if self.deletions.space.keepsNothing(person.networkId) &&
+			// the app may have ended before the purchases went too
+			(!record.Confirmed || eraseSidecarKeptPurchasesOfPerson(self.localState, person) == nil) {
 			continue
 		}
 		deletion := &sidecarDesktopDeletion{record: record, person: person}
@@ -422,14 +427,14 @@ func (self *sidecarDesktopDeletedSpace) erase(ctx context.Context, person sideca
 	}
 	for wait := self.tuning.RetryWait; ; wait *= 2 {
 		_, err := traceWithReturnError(func() (any, error) { return nil, self.eraseOnce(ctx, person) })
-		answer(err)
+		answer(self.erasedOf(person, err))
 		if sidecarDesktopErasePending(err) {
 			for end := time.Now().Add(self.tuning.PendingWait); time.Now().Before(end); {
 				if !waits(self.tuning.PendingLook) {
 					return
 				}
 				if self.keepsNothing(person.networkId) {
-					answer(nil)
+					answer(self.erasedOf(person, nil))
 					return
 				}
 			}
@@ -439,6 +444,18 @@ func (self *sidecarDesktopDeletedSpace) erase(ctx context.Context, person sideca
 			return
 		}
 	}
+}
+
+// What a try that came to err comes to with the purchases that the app keeps: they go once nothing of person's is here, before
+// it leaves the file.
+func (self *sidecarDesktopDeletedSpace) erasedOf(person sidecarDeletionPerson, err error) error {
+	if err != nil && !errors.Is(err, errSidecarErasesOther) {
+		return err
+	}
+	if keptErr := eraseSidecarKeptPurchasesOfPerson(self.daemon.localState, person); keptErr != nil {
+		return keptErr
+	}
+	return err
 }
 
 func (self *sidecarDesktopDeletedSpace) eraseOnce(ctx context.Context, person sidecarDeletionPerson) error {

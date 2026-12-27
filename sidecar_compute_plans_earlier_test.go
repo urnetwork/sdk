@@ -7,7 +7,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -37,14 +36,10 @@ func (self *testComputePlansSource) testAddCredits(credits int64) {
 	self.amounts = &sidecarComputeAmounts{balanceNanoUsd: self.amounts.balanceNanoUsd + sidecarComputeCreditsNanoUsd(credits)}
 }
 
-// What an app keeps of the payment on the sheet, nil for none.
-func (self *testComputePlansHolder) savedPayment() *sidecarComputeSavedPayment {
+// What the device keeps of the payment on the sheet, nil for none.
+func (self *testComputePlansHolder) savedPayment() *sidecarComputeKeptPayment {
 	self.t.Helper()
-	saved := sidecarComputeSaved{}
-	if text := self.vc.SavedState(); text != "" {
-		connect.AssertEqual(self.t, json.Unmarshal([]byte(text), &saved), nil)
-	}
-	return saved.Payment
+	return testKeptPaymentIn(self.t, self.saved())
 }
 
 // Opens a page for the first plan, or for 500 credits.
@@ -77,7 +72,7 @@ func TestSidecarComputePaymentHeardOfLateIsTold(t *testing.T) {
 				expireTime, act := holder.openLateCheckout(late.sheet)
 				holder.endCheckout(expireTime, act)
 				acts := source.acts()
-				connect.AssertEqual(t, holder.savedPayment(), (*sidecarComputeSavedPayment)(nil))
+				connect.AssertEqual(t, holder.savedPayment(), (*sidecarComputeKeptPayment)(nil))
 
 				time.Sleep(time.Until(expireTime.Add(11 * time.Minute)))
 				source.set(late.paid)
@@ -92,7 +87,7 @@ func TestSidecarComputePaymentHeardOfLateIsTold(t *testing.T) {
 					connect.AssertEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseNone)
 					holder.vc.Open(late.sheet, "model")
 				case "restarted":
-					saved := holder.vc.SavedState()
+					saved := holder.saved()
 					holder.vc.Close()
 					holder = reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
 					holder.vc.Open(late.sheet, "enclave")
@@ -100,7 +95,7 @@ func TestSidecarComputePaymentHeardOfLateIsTold(t *testing.T) {
 				purchase := holder.purchase(SidecarComputePurchaseDone).Purchase
 				connect.AssertEqual(t, []any{purchase.MoneyMoved, purchase.Plan, purchase.Credits, purchase.PageOpen}, []any{SidecarComputeMoneyUnknown, late.plan, late.credits, false})
 				connect.AssertEqual(t, source.acts(), acts)
-				connect.AssertEqual(t, holder.vc.SavedState(), "")
+				connect.AssertEqual(t, holder.saved(), "")
 				holder.vc.Dismiss()
 				holder.vc.Open(late.sheet, "enclave")
 				sidecarViewSettle()
@@ -193,7 +188,7 @@ func TestSidecarComputeSecondPageIsWarnedOf(t *testing.T) {
 
 				source.set(late.paid)
 				if restarts {
-					saved := holder.vc.SavedState()
+					saved := holder.saved()
 					holder.vc.Close()
 					holder = reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
 				} else {
@@ -247,7 +242,7 @@ func TestSidecarComputeAnotherChoiceReadsThePaymentFirst(t *testing.T) {
 				snapshot := holder.vc.GetSnapshot()
 				connect.AssertEqual(t, []any{snapshot.PaymentOnly, snapshot.PageLeft, snapshot.Button.Act, snapshot.Purchase.ChooseAnother},
 					[]any{true, false, SidecarComputeActPage, SidecarComputeButtonReady})
-				connect.AssertEqual(t, snapshot.KeepsPayment, true)
+				connect.AssertEqual(t, holder.keepsPayment(), true)
 				told := func() *SidecarComputePlansSnapshot {
 					t.Helper()
 					snapshot := holder.purchase(SidecarComputePurchaseDone)
@@ -260,7 +255,8 @@ func TestSidecarComputeAnotherChoiceReadsThePaymentFirst(t *testing.T) {
 				if heard == "before the press" {
 					source.set(late.paid)
 					holder.vc.ChooseAnother(snapshot.Purchase.PurchaseId)
-					connect.AssertEqual(t, told().KeepsPayment, false)
+					told()
+					connect.AssertEqual(t, holder.keepsPayment(), false)
 					connect.AssertEqual(t, source.acts(), acts)
 					holder.vc.Close()
 					continue
@@ -403,14 +399,14 @@ func TestSidecarComputeOpenPageIsKnownAfterARestart(t *testing.T) {
 				if leaves {
 					first.chooseAnother()
 				}
-				saved := first.vc.SavedState()
+				saved := first.saved()
 				first.vc.Close()
 
 				time.Sleep(10 * time.Hour)
 				second := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, saved)
 				// what was saved is taken on the controller's own goroutine
 				synctest.Wait()
-				connect.AssertEqual(t, second.vc.GetSnapshot().KeepsPayment, true)
+				connect.AssertEqual(t, second.keepsPayment(), true)
 				open := func(paymentOnly bool, pageLeft bool) {
 					t.Helper()
 					second.vc.Dismiss()
@@ -569,7 +565,7 @@ func TestSidecarComputeEarlierPaymentIsForgotten(t *testing.T) {
 			}
 			holder.vc.Refresh()
 			sidecarViewSettle()
-			connect.AssertEqual(t, holder.vc.SavedState(), "")
+			connect.AssertEqual(t, holder.saved(), "")
 			connect.AssertNotEqual(t, holder.vc.GetSnapshot().Purchase.State, SidecarComputePurchaseDone)
 		}
 

@@ -548,7 +548,7 @@ func TestStorageActsAreThePersons(t *testing.T) {
 	core := testActsIsland()
 	core.joins = &sidecar.StorageJoinStatus{Stage: sidecar.StorageJoinCompare, Candidates: []*sidecar.StorageJoinCandidate{
 		{HolderId: sidecar.Id{4}, Verified: true, SafetyNumber: "11111"},
-		{HolderId: sidecar.Id{5}, Verified: true, SafetyNumber: "22222"},
+		{HolderId: sidecar.Id{5}, Verified: true, SafetyNumber: "22222", Hosted: true},
 		{HolderId: sidecar.Id{6}, SafetyNumber: "33333"},
 	}}
 	acts := testActs(t, core, 1024*1024)
@@ -572,11 +572,18 @@ func TestStorageActsAreThePersons(t *testing.T) {
 	call(`"op":"app_storage_cap","cap":"bytes","byte_count":"5e3","confirmed":true`, "invalid", "")
 	call(`"op":"app_storage_cache","cache":"default"`, "", "cache default 0")
 	call(`"op":"app_storage_cache"`, "invalid", "")
-	call(`"op":"app_storage_join","number":"22222","decision":"same","confirmed":true`, "", "same 5 22222 true")
-	call(`"op":"app_storage_join","number":"11111","decision":"different","confirmed":true`, "", "different 4 true")
-	call(`"op":"app_storage_join","number":"33333","decision":"same","confirmed":true`, "invalid", "")
-	call(`"op":"app_storage_join","number":"11111","decision":"same"`, "invalid", "")
-	call(`"op":"app_storage_join","number":"11111","confirmed":true`, "invalid", "")
+	call(`"op":"store_join","safety_number":"22222","decision":"same"`, "", "same 5 22222 true")
+	call(`"op":"store_join","safety_number":"11111","decision":"different"`, "", "different 4 true")
+	call(`"op":"store_join","safety_number":"33333","decision":"same"`, "invalid", "")
+	call(`"op":"store_join","safety_number":"11111","decision":"maybe"`, "invalid", "")
+	call(`"op":"store_join","decision":"same"`, "invalid", "")
+	call(`"op":"app_storage_join","number":"11111","decision":"same","confirmed":true`, "invalid", "")
+	// what the key origin's sheet says before the word, which reading alone doesn't give
+	call(`"op":"store_join","safety_number":"22222"`, "", "")
+	want := `{"id":"x","ok":true,"view":{"number":"22222","holder_id":"` + sidecar.Id{5}.String() + `","hosted":true,"opens":"network"}}`
+	if read := string(acts.HandleJson(t.Context(), []byte(`{"id":"x","op":"store_join","safety_number":"22222"}`))); read != want {
+		t.Errorf("a store as it is asked about: %s, want %s", read, want)
+	}
 	call(`"op":"app_storage_pair"`, "invalid", "")
 	exportCode := func(raw string) string {
 		return testActsReply(t, acts.export(t.Context(), []byte(raw), js.Undefined())).Code
@@ -602,11 +609,11 @@ func TestStorageActsAreThePersons(t *testing.T) {
 		t.Errorf("an export by no admitted device: %s", code)
 	}
 	// a browser whose network keeps its store on another device chooses that store first, and does nothing else
-	const join = `"op":"app_storage_join","number":"22222","decision":"same","confirmed":true`
+	const join = `"op":"store_join","safety_number":"22222","decision":"same"`
 	call(join, "unavailable", "")
 	acts.waiting = func() bool { return true }
 	call(join, "", "same 5 22222 true")
-	call(`"op":"app_storage_join","number":"33333","decision":"same","confirmed":true`, "invalid", "")
+	call(`"op":"store_join","safety_number":"33333","decision":"same"`, "invalid", "")
 	call(`"op":"app_storage_cap","cap":"none","confirmed":true`, "unavailable", "")
 	if code := exportCode(request); code != "unavailable" {
 		t.Errorf("an export by a waiting browser: %s", code)

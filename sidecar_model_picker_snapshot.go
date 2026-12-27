@@ -31,8 +31,6 @@ const (
 	SidecarModelFixProviders = "providers"
 	// Account, Plans (A6)
 	SidecarModelFixPlans = "plans"
-	// a machine for a Google AI plan (T61)
-	SidecarModelFixGoogle = "google"
 	// the page of the provider key it is on, which Provider names
 	SidecarModelFixKey = "key"
 	// its file, which Download reads
@@ -393,8 +391,9 @@ type SidecarModelPickerSnapshot struct {
 	TiersOffCount int                        `json:"tiers_off_count"`
 	Search        *SidecarModelSearchRowList `json:"search"`
 	Sources       *SidecarModelTagSourceList `json:"sources"`
-	// Connect for a Google AI plan (T61) has a place under Show all
-	CanConnectGoogle bool `json:"can_connect_google"`
+	// Under Show all, the way to the page of the person's own plans (A6): a ChatGPT
+	// or Grok plan they already pay for.
+	CanConnectPlan bool `json:"can_connect_plan"`
 
 	SettingsRead *SidecarReadState `json:"settings_read"`
 	// the team keeps its work to models in a TEE or on a device
@@ -452,7 +451,7 @@ func (self *sidecarModelPickerState) snapshot(version int64, held *sidecarModelP
 	if list.picker == nil {
 		return snapshot
 	}
-	snapshot.CanConnectGoogle = self.scope.use == SidecarModelUsePersonal && self.showAll
+	snapshot.CanConnectPlan = self.scope.use == SidecarModelUsePersonal && self.showAll
 	snapshot.Baseline = sidecarShownText(list.picker.Baseline)
 	snapshot.LocalNoneId, snapshot.NoModel = string(list.picker.LocalNone), list.noModel
 	snapshot.PickKey = self.pick(list.picker)
@@ -669,8 +668,6 @@ func sidecarModelFixOf(entry *sidecar.InferPickerRow, onDevice *SidecarModelLoca
 		return SidecarModelFixKey
 	case worker.RefusedBy != "" || worker.Kind != sidecar.InferCatalogKindPlan || worker.Unavailable == "":
 		return ""
-	case worker.Provider == "google":
-		return SidecarModelFixGoogle
 	}
 	return SidecarModelFixPlans
 }

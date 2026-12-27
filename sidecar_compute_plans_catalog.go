@@ -68,6 +68,10 @@ type sidecarComputePeriod struct {
 	market      string
 	startMillis int64
 	endMillis   int64
+	// the plan that the renewal is for where it is another one, and from when it holds
+	// (sidecar_compute_change.go)
+	nextTier        string
+	nextStartMillis int64
 	// a store's plan: the device whose app reported the purchase, "" where this device can't name it
 	storeDevice string
 }

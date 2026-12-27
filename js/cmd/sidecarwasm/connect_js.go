@@ -52,7 +52,7 @@ func defaultPageConnectSettings() *pageConnectSettings {
 	return &pageConnectSettings{
 		carrier: connect.DefaultWebSocketCarrierSettings(),
 		parts:   sidecar.DefaultPageConnectSettings(),
-		bridge:  device.MobileBridgeSettings(),
+		bridge:  device.AppLinkBridgeSettings(),
 	}
 }
 
@@ -86,7 +86,18 @@ func startPageConnect(network *pageNetwork) (pageComponent, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(network.ctx)
-	self := &pageConnect{network: network, parts: parts, remove: remove, cancel: cancel}
+	// a calendar or a service under a private name of the network: the browser runs no bridge, so the core opens a link
+	// to the running device that the name is of
+	removeNames, err := network.local.InstallAppServiceOverlay(ctx, &harnesslink.Links{Settings: settings.bridge})
+	if err != nil {
+		cancel()
+		remove()
+		return nil, err
+	}
+	self := &pageConnect{network: network, parts: parts, remove: func() {
+		removeNames()
+		remove()
+	}, cancel: cancel}
 	// an event only wakes the loop, since its goroutine must not block; capacity one, so events coalesce
 	wake := make(chan struct{}, 1)
 	wake <- struct{}{}

@@ -94,6 +94,31 @@ func TestSidecarThreadCardNamesTheDeviceThatMayHaveActed(t *testing.T) {
 	}
 }
 
+// An agent that was started on another device or a cloud computer: the line says which.
+func TestSidecarThreadNamesWhereAStartedAgentRuns(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		app := newSidecarTestAwayApp(t, ownerCtx, newSidecarTestAwaySource(t, thread))
+		app.Start()
+		sidecarViewSettle()
+		wants := []string{}
+		for _, c := range [][2]string{{"device:" + sidecarTestAwayDevice, "dana-laptop"}, {"device:0e000000-0000-4000-8000-000000000001", "0e000000"},
+			{"device:none", ""}, {"enclave:studio", "studio"}, {"local", ""}, {"", ""}} {
+			thread.emit(`{"type":"agent_spawned","child":"c","name":"helper","where":"` + c[0] + `"}`)
+			wants = append(wants, c[1])
+		}
+		sidecarViewSettle()
+		got := []string{}
+		for _, row := range app.GetSnapshot().Rows.getAll() {
+			if row.Kind == SidecarThreadLine && row.Line.What == SidecarThreadLineSpawned {
+				got = append(got, row.Line.Detail)
+			}
+		}
+		checkSidecarTestLines(t, "where they run", got, wants)
+		app.Close()
+	})
+}
+
 func TestSidecarThreadStopAskingIsOfferedWhereADeviceWasAway(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		thread := newSidecarTestThread(t)

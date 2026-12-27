@@ -23,6 +23,11 @@ type wakeNotice struct {
 	Key      string `json:"key"`
 	KindId   string `json:"kind_id"`
 	TargetId string `json:"target_id"`
+	Link     string `json:"link"`
+	Count    int    `json:"count"`
+	Quiet    bool   `json:"quiet"`
+	ReasonId string `json:"reason_id"`
+	PlaceId  string `json:"place_id"`
 	// asked just before it is shown
 	MayShow bool `json:"may_show"`
 }
@@ -47,8 +52,9 @@ func (self *app) wake(args []json.RawMessage) (any, error) {
 	}
 	budget := time.Duration(millis) * time.Millisecond
 	end := make(wakeEnd, 1)
-	// the person lets both kinds of notice show, which the app asks the phone anew for each wake
-	host.SetNotificationsAllowed(true, true)
+	// what the app asks the phone anew for each wake
+	allowNotices(host)
+	tellTimeZone(host)
 	sub := host.Wake(class, version, budget.Milliseconds(), end)
 	defer sub.Close()
 	select {
@@ -56,7 +62,10 @@ func (self *app) wake(args []json.RawMessage) (any, error) {
 		result := &wakeResult{EndId: ended.EndId, Notices: []*wakeNotice{}, EndedKeys: []string{}}
 		for i := range ended.Notices.Len() {
 			notice := ended.Notices.Get(i)
-			result.Notices = append(result.Notices, &wakeNotice{Key: notice.Key, KindId: notice.KindId, TargetId: notice.TargetId, MayShow: host.MayShowNotice(notice.Key)})
+			result.Notices = append(result.Notices, &wakeNotice{
+				Key: notice.Key, KindId: notice.KindId, TargetId: notice.TargetId, Link: notice.Link, Count: notice.Count, Quiet: notice.Quiet,
+				ReasonId: notice.ReasonId, PlaceId: notice.PlaceId, MayShow: host.MayShowNotice(notice.Key),
+			})
 		}
 		for i := range ended.EndedKeys.Len() {
 			result.EndedKeys = append(result.EndedKeys, ended.EndedKeys.Get(i))

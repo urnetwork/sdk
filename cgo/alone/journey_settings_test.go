@@ -459,6 +459,9 @@ var settingsPages = map[string]string{"pending_approvals": "Approvals", "automat
 	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
 	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "assistants": "Assistants", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
 
+// The rows that a phone's app alone has: a computer's runs on and tells its person itself, and ur.io while its page is open.
+var phoneSettingsPages = map[string]string{"notices": "NoticeSettings"}
+
 // Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
 var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
 	"model_providers": {"models"}, "privacy": {"redactions"}, "disclosures": {"disclosures"}, "other_devices": {"devices"},
@@ -482,10 +485,19 @@ func TestJourneyOpensEverySetting(t *testing.T) {
 			}
 			return
 		}
+		pages := map[string]string{}
+		for row, page := range settingsPages {
+			pages[row] = page
+		}
+		if app.wakePlatform() != "" {
+			for row, page := range phoneSettingsPages {
+				pages[row] = page
+			}
+		}
 		rows := []string{}
 		if app.Name == "browser" {
 			// ur.io lists the rows itself (app/settings), the same that the other apps have
-			for row := range settingsPages {
+			for row := range pages {
 				rows = append(rows, row)
 			}
 		} else {
@@ -499,11 +511,11 @@ func TestJourneyOpensEverySetting(t *testing.T) {
 					}
 				}
 			}
-			if len(rows) != len(settingsPages) {
+			if len(rows) != len(pages) {
 				t.Errorf("%s lists %v", app.Name, rows)
 			}
 		}
-		app.openRows(rows, settingsPages)
+		app.openRows(rows, pages)
 	})
 }
 
@@ -574,6 +586,10 @@ func (self *App) openRows(rows []string, pages map[string]string) {
 		case "SetUp":
 			page := self.Open(name)
 			page.Await(name, func(page Snapshot) bool { return page.Text("code_id") == "on" })
+			page.Close()
+		case "NoticeSettings":
+			page := self.Open(name)
+			page.Await(name, func(page Snapshot) bool { return len(page.List("rows")) == 4 })
 			page.Close()
 		default:
 			self.openToRead(name).Close()
