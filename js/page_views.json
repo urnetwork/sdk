@@ -1089,6 +1089,6 @@
     }
   },
   "storageCopies": {
-    "unversioned": ["add", "askTakeOver", "cancelTakeOver", "dismissNotice", "refresh", "remove", "removeLost"]
+    "unversioned": ["add", "askTakeOver", "cancelTakeOver", "delete", "dismissNotice", "refresh", "remove", "removeLost"]
   }
 }
