@@ -30,7 +30,8 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 		bot.AwaitReply("That was a short one.")
 		bot.AwaitIdle()
 		if app.ur != nil {
-			app.awaitUr("the talk among the charges", func() bool { return strings.Contains(app.Ur("compute", "charges"), "chutes") })
+			// the server shows them to the person, not to a computer that a key added
+			app.awaitUrAsPerson("the talk among the charges", func(shown string) bool { return strings.Contains(shown, "chutes") }, "compute", "charges")
 			bar.requireWhole(bar.Await("the charge in the balance", func(now Snapshot) bool { return 0 < now.Number("used_nano_usd") }), 5*usd)
 			return
 		}

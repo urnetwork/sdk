@@ -436,6 +436,7 @@ const (
 	sidecarControlMethodComputeAnswerOverrun = "compute.overruns.answer"
 	sidecarControlMethodComputeCharges       = "compute.charges"
 	sidecarControlMethodComputeSpend         = "compute.spend"
+	sidecarControlMethodComputeStatement     = "compute.statement"
 	sidecarControlMethodComputeBudgetRaise   = "compute.budget.raise"
 )
 
@@ -458,6 +459,12 @@ type sidecarControlComputeRedeemParams struct {
 type sidecarControlComputeChargesParams struct {
 	Network string `json:"network,omitempty"`
 	Cursor  string `json:"cursor,omitempty"`
+}
+
+type sidecarControlComputeStatementParams struct {
+	Network string `json:"network,omitempty"`
+	Month   string `json:"month"`
+	Lots    bool   `json:"lots,omitempty"`
 }
 
 type sidecarControlComputeSpendParams struct {
@@ -596,6 +603,18 @@ func (self *SidecarCompute) charges(ctx context.Context, cursor string) (string,
 		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeCharges, &sidecarControlComputeChargesParams{Network: sidecarSupportNetwork(remote), Cursor: cursor}, false)
 	}
 	return sidecarComputeJson(client.Charges(ctx, cursor))
+}
+
+// The credits added up to the end of a month, with the device's own word.
+func (self *SidecarCompute) credits(ctx context.Context, month string) (string, error) {
+	client, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		return sidecarComputeRemoteJson(ctx, remote, sidecarControlMethodComputeStatement, &sidecarControlComputeStatementParams{Network: sidecarSupportNetwork(remote), Month: month, Lots: true}, false)
+	}
+	return sidecarComputeJson(client.StatementLots(ctx, month))
 }
 
 // A one-time card checkout opens in the person's browser. A tier can

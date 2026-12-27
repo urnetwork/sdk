@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // change sets the setting, after a no where the app asks about it, and holds fails while it isn't so.
@@ -514,8 +515,14 @@ func TestJourneyOpensEveryAccountRow(t *testing.T) {
 		app.SignUp()
 		app.SetUp()
 		if app.Name == "ur" {
-			for _, command := range [][]string{{"account"}, {"compute", "spend"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
+			for _, command := range [][]string{{"account"}, {"bridge"}, {"plan", "ls"}, {"storage", "status"}} {
 				if shown, err := app.ur.enter(t.Context(), nil, command...); err != nil {
+					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
+				}
+			}
+			// this network keeps its own storage, so the server shows its money to the person who signs in for it
+			for _, command := range [][]string{{"compute", "spend"}, {"compute", "charges"}, {"compute", "statement", "--month=" + time.Now().UTC().Format("2006-01")}} {
+				if shown, err := app.UrTryAsPerson(nil, command...); err != nil {
 					t.Errorf("ur doesn't open ur %s: %v: %s", strings.Join(command, " "), err, shown)
 				}
 			}
