@@ -299,6 +299,9 @@ func (self *App) setUrInvites(label string, addresses []string) {
 	for _, address := range addresses {
 		args = append(args, "--invite="+address)
 	}
+	if len(addresses) == 0 {
+		args = append(args, "--no-invites")
+	}
 	if shown := self.UrAnswering([]typed{urYes}, args...); strings.Contains(shown, "warning: ") {
 		self.t.Fatalf("ur doesn't write who is invited: %s", shown)
 	}
@@ -353,7 +356,7 @@ func (self *App) saveName(page *View, host string, answer bool) {
 }
 
 // Opens path of the name at address, and all under it, to everybody. A no at the review leaves it.
-func (self *App) OpenPathOfName(computer *App, port int, address string, path string, answer bool) {
+func (self *App) OpenPathOfName(address string, path string, answer bool) {
 	self.t.Helper()
 	host := strings.TrimPrefix(address, "https://")
 	label, _, _ := strings.Cut(host, ".")
@@ -366,14 +369,9 @@ func (self *App) OpenPathOfName(computer *App, port int, address string, path st
 			}
 			return
 		}
-		// the name's own grant has to say so too, and ur gives it that by publishing again
-		if shown := self.UrAnswering([]typed{urYes}, rules...); !strings.Contains(shown, "every route requires sign-in until its device publishes it again") {
-			self.t.Errorf("ur doesn't say that the path is still closed: %s", shown)
-		}
-		self.StopName(computer, address)
-		again := append([]string{"bridge", "public-tls", label + ":127.0.0.1:" + strconv.Itoa(port), "--audience=invited", "--expires=1h"}, routes...)
-		if shown := self.UrAnswering([]typed{urYes, self.unlocking(true)}, again...); !strings.Contains(shown, "published  "+address) {
-			self.t.Fatalf("ur doesn't publish the name again with its open path: %s", shown)
+		// the paths are the network's rules, and that the name opens any is a yes of its own
+		if shown := self.UrAnswering([]typed{urYes, self.unlocking(true)}, rules...); !strings.Contains(shown, "open routes  yes; "+address) {
+			self.t.Fatalf("ur doesn't open a path of a name that is up: %s", shown)
 		}
 		return
 	}

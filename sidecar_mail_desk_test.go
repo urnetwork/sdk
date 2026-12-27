@@ -44,6 +44,8 @@ type testMailbox struct {
 	set        map[int]*sidecarDeskMail
 	scanCount  int
 	unread     *sidecarDeskUnread
+	// what has arrived and is not let in yet, newest first
+	waiting []*sidecarDeskMail
 
 	// what each call waits for, and answers with
 	delay       time.Duration
@@ -56,6 +58,9 @@ type testMailbox struct {
 	unreadable  int
 	// a cursor that goes nowhere, for the next pages
 	stuck bool
+
+	// the network's mail indexer on a cloud computer
+	indexerNotice testIndexerNotice
 
 	bookReads   int
 	unreadReads int
@@ -92,6 +97,8 @@ type testMailbox struct {
 	unsubscribeState string
 	unsubscribeErr   error
 	unsubscribes     []int
+	// the ctx of each thing the person asked for that may need an approval
+	presses []context.Context
 
 	// "Send when approved" as this device keeps it, each choice written, and what
 	// a write answers
@@ -309,6 +316,11 @@ func (self *testMailbox) readMail(ctx context.Context, request *sidecarDeskMailR
 
 func (self *testMailbox) pageWithLock(request *sidecarDeskMailRequest) *sidecarDeskMailPage {
 	page := &sidecarDeskMailPage{unreadableCount: self.unreadable}
+	if request.cursor == "" {
+		// as the core names it: beside the newest page, a page of it at most
+		count := min(len(self.waiting), request.limit)
+		page.waiting, page.waitingMore = self.waiting[:count], count < len(self.waiting)
+	}
 	i := 0
 	if after, ok := sidecarMailMarkOfCursor(request.cursor); ok {
 		// the first message past the place: a second apart, so near its time's
@@ -480,6 +492,7 @@ func (self *testMailbox) readSentFile(ctx context.Context, id string, number int
 func (self *testMailbox) unsubscribe(ctx context.Context, id string) (string, error) {
 	var delay time.Duration
 	self.do(func() {
+		self.presses = append(self.presses, ctx)
 		self.unsubscribes = append(self.unsubscribes, testMailNumber(id))
 		delay = self.flagDelay
 	})

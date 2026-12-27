@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/urnetwork/connect"
@@ -33,6 +34,19 @@ func TestSidecarAutoApprovalProposal(t *testing.T) {
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, proposal.canSave(), false)
 
+	// what a network begins with, which approves nothing until the person acknowledged the disclosure
+	stored := func(settingsJson string) string {
+		return strings.Replace(settingsJson, `"mode":"ask"`, `"mode":"auto"`, 1)
+	}
+	proposal, err = sidecarAutoApprovalProposalOf(stored(auto("approvals:auto", "person", 7, false, false, "May it?")), SidecarAutoApprovalAuto)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, proposal.priorId, SidecarAutoApprovalAsk)
+	connect.AssertEqual(t, proposal.keptId, SidecarAutoApprovalAuto)
+	connect.AssertEqual(t, proposal.canSave(), false)
+	proposal, err = sidecarAutoApprovalProposalOf(stored(auto("approvals:auto", "person", 7, true, true, "May it?")), SidecarAutoApprovalAuto)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, proposal.priorId, SidecarAutoApprovalAuto)
+
 	for name, settingsJson := range map[string]string{
 		"an ended review":             "",
 		"another disclosure":          auto("kimi", "person", 7, true, true, "May it?"),
@@ -51,6 +65,8 @@ func TestSidecarAutoApprovalProposal(t *testing.T) {
 	proposal, err = sidecarAutoApprovalProposalOf(`{"mode":"auto","target_mode":"ask","disclosure_version":0,"acknowledged":false}`, SidecarAutoApprovalAsk)
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, proposal.canSave(), true)
+	connect.AssertEqual(t, proposal.priorId, SidecarAutoApprovalAuto)
+	connect.AssertEqual(t, proposal.keptId, SidecarAutoApprovalAuto)
 }
 
 func TestSidecarAutoApprovalRows(t *testing.T) {

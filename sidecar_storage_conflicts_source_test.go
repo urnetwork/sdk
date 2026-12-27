@@ -143,6 +143,38 @@ func TestSidecarStorageConflictsOverTheDaemon(t *testing.T) {
 	}
 }
 
+func TestSidecarStorageConflictsNameWhatTheCoreNames(t *testing.T) {
+	for _, names := range [][2]string{
+		{SidecarStorageConflictKindFile, sidecar.EvsUnsettledKindFile},
+		{SidecarStorageConflictKindMail, sidecar.EvsUnsettledKindMail},
+		{SidecarStorageConflictKindDeposit, sidecar.EvsUnsettledKindDeposit},
+		{SidecarStorageConflictTakeMine, sidecar.EvsConflictMine},
+		{SidecarStorageConflictTakeTheirs, sidecar.EvsConflictTheirs},
+		{SidecarStorageConflictTakeBoth, sidecar.EvsConflictBoth},
+		{SidecarStorageConflictTakeAgain, sidecar.EvsConflictAgain},
+		{SidecarStorageConflictTakeDelete, sidecar.EvsConflictDelete},
+		{SidecarStorageConflictReasonChanged, sidecar.EvsUnsettledReasonChanged},
+		{SidecarStorageConflictReasonNotAllowed, sidecar.EvsUnsettledReasonNotAllowed},
+		{SidecarStorageConflictReasonRepositoryGone, sidecar.EvsUnsettledReasonRepositoryGone},
+		{SidecarStorageConflictReasonNoRoom, sidecar.EvsUnsettledReasonNoRoom},
+		{SidecarStorageConflictReasonNotStorable, sidecar.EvsUnsettledReasonNotStorable},
+		{SidecarStorageConflictReasonFailed, sidecar.EvsUnsettledReasonFailed},
+		{SidecarStorageConflictReasonUncertain, sidecar.EvsUnsettledReasonUncertain},
+		{SidecarStorageConflictReasonContentLost, sidecar.EvsUnsettledReasonContentLost},
+		{SidecarStorageConflictReasonRefused, sidecar.EvsUnsettledReasonRefused},
+	} {
+		if names[0] != names[1] {
+			t.Errorf("the sdk says %q where the core says %q", names[0], names[1])
+		}
+	}
+	for _, status := range []*SidecarStorageStatus{
+		sidecarStorageStatusOf(&sidecar.SidecarStorageState{Conflicts: 2}),
+		(&sidecarControlEventStorage{Conflicts: 2}).boundStatus(),
+	} {
+		connect.AssertEqual(t, status.ConflictCount, int64(2))
+	}
+}
+
 // What this device keeps, from the daemon's status, and the person's choice for one repository.
 func TestSidecarStorageKeptOverTheDaemon(t *testing.T) {
 	connect.AssertEqual(t, sidecarMethodStorageStatus+" "+sidecarMethodStorageKeepOffline, sidecar.DaemonMethodStorageStatus+" "+sidecar.DaemonMethodStorageKeepOffline)

@@ -26,6 +26,8 @@ type testMailIndexer struct {
 	status     *sidecarDeskStatus
 	statusErr  error
 	allowed    bool
+	own        bool
+	seller     bool
 	allowErr   error
 	store      *sidecarDeskStore
 	storeErr   error
@@ -72,10 +74,10 @@ func (self *testMailIndexer) readStatus(ctx context.Context) (*sidecarDeskStatus
 	return self.status, self.statusErr
 }
 
-func (self *testMailIndexer) canSetUpStore(ctx context.Context) (bool, error) {
+func (self *testMailIndexer) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
 	self.lock.Lock()
 	defer self.lock.Unlock()
-	return self.allowed, self.allowErr
+	return sidecarDeskStoreSetup{allowed: self.allowed, own: self.own, seller: self.seller}, self.allowErr
 }
 
 func (self *testMailIndexer) readStore(ctx context.Context) (*sidecarDeskStore, error) {
@@ -212,43 +214,79 @@ func TestMailIndexerIsOfferedOnlyWhereNoneStands(t *testing.T) {
 	})
 }
 
-// The ways a member, an Admin and a Community network's Owner have.
+// The ways a member, an Admin and a Community network's Owner have. Where the devices' files can't move to a computer yet,
+// the core allows none, and a network that keeps its own storage is still told from one whose storage is URnetwork's: it's
+// shown no seller, whose enclave has no disk for it.
 func TestMailIndexerWays(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		role    string
 		mode    string
 		allowed bool
+		own     bool
 		// a seller's enclave is switched on, which no app's is yet
 		sellers bool
 		ask     string
-		ways    []string
+		// who can put a computer of the network's own there, where it needs one
+		computerAsk string
+		ways        []string
 	}{
-		{"an admin", "admin", sidecarDeskPlaceStore, false, false, SidecarBurnerAskSetUp, []string{SidecarMailIndexerCloud}},
-		{"an admin, once sellers have one", "admin", sidecarDeskPlaceStore, false, true, SidecarBurnerAskSetUp,
+		{"an admin", "admin", sidecarDeskPlaceStore, false, false, false, SidecarBurnerAskSetUp, SidecarBurnerAskNone, []string{SidecarMailIndexerCloud}},
+		{"an admin, once sellers have one", "admin", sidecarDeskPlaceStore, false, false, true, SidecarBurnerAskSetUp, SidecarBurnerAskNone,
 			[]string{SidecarMailIndexerCloud, SidecarMailIndexerSellers}},
-		{"a member", "member", sidecarDeskPlaceStore, false, true, SidecarBurnerAskAdmin, []string{}},
-		{"an owner with a computer", "owner", sidecarDeskPlacePaired, true, true, SidecarBurnerAskSetUp,
+		// a computer in a cloud would receive none of these networks' mail
+		{"an admin of a network with its own storage", "admin", sidecarDeskPlaceStore, false, true, true, SidecarBurnerAskSetUp, SidecarBurnerAskOwner, []string{}},
+		{"an admin of one that has no mail yet", "admin", sidecarDeskPlaceOff, false, true, true, SidecarBurnerAskSetUp, SidecarBurnerAskOwner, []string{}},
+		{"an owner whose files can't move yet", "owner", sidecarDeskPlaceStore, false, true, true, SidecarBurnerAskSetUp, SidecarBurnerAskSetUp,
+			[]string{SidecarMailIndexerMove}},
+		{"a member", "member", sidecarDeskPlaceStore, false, false, true, SidecarBurnerAskAdmin, SidecarBurnerAskNone, []string{}},
+		{"a member of a network with its own storage", "member", sidecarDeskPlaceStore, false, true, true, SidecarBurnerAskAdmin, SidecarBurnerAskOwner, []string{}},
+		{"an owner with a computer", "owner", sidecarDeskPlacePaired, true, true, true, SidecarBurnerAskSetUp, SidecarBurnerAskNone,
 			[]string{SidecarMailIndexerComputer, SidecarMailIndexerCloud, SidecarMailIndexerMove}},
-		{"an owner not paired", "owner", sidecarDeskPlaceElsewhere, false, true, SidecarBurnerAskSetUp,
-			[]string{SidecarMailIndexerCloud, SidecarMailIndexerPair, SidecarMailIndexerMove}},
-		{"a member not paired", "member", sidecarDeskPlaceElsewhere, false, false, SidecarBurnerAskAdmin, []string{SidecarMailIndexerPair}},
+		{"an owner not paired", "owner", sidecarDeskPlaceElsewhere, false, true, true, SidecarBurnerAskSetUp, SidecarBurnerAskNone,
+			[]string{SidecarMailIndexerPair, SidecarMailIndexerMove}},
+		{"a member not paired", "member", sidecarDeskPlaceElsewhere, false, true, false, SidecarBurnerAskAdmin, SidecarBurnerAskNone, []string{SidecarMailIndexerPair}},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 			source := newTestMailIndexer(SidecarMailIndexerNone)
-			source.allowed = test.allowed
-			if test.sellers {
-				source.settings = defaultSidecarMailIndexerSettings()
-				source.settings.SellersOffered = true
-			}
+			source.allowed, source.own = test.allowed, test.own
+			// a seller has a computer now
+			source.seller = test.sellers
 			source.book.people = []*sidecarDeskPerson{{memberId: "01", role: test.role, me: true}}
 			source.book.place = &sidecarDeskPlace{mode: test.mode, receiver: "sam-laptop"}
 			view := source.start(ctx)
 			snapshot := view.GetSnapshot()
-			if snapshot.Ask != test.ask || !slices.Equal(testIndexerOptions(snapshot), test.ways) || (snapshot.Store != nil) != test.allowed {
-				t.Errorf("%s: asks %q and has %q", test.name, snapshot.Ask, testIndexerOptions(snapshot))
+			if snapshot.Ask != test.ask || snapshot.ComputerAsk != test.computerAsk || !slices.Equal(testIndexerOptions(snapshot), test.ways) || (snapshot.Store != nil) != test.allowed {
+				t.Errorf("%s: asks %q, for a computer %q, and has %q", test.name, snapshot.Ask, snapshot.ComputerAsk, testIndexerOptions(snapshot))
 			}
 			view.Close()
+		})
+	}
+}
+
+// A network with its own storage isn't told to set up a computer beside a paired
+// one that has its mail and answers, nor while the mail's place can't be read.
+func TestMailIndexerAsksForNoComputerBesideOne(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		place       *sidecarDeskPlace
+		unavailable map[string]string
+		computerAsk string
+	}{
+		{"paired and answering", &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "home-server", receiverOnline: true}, nil, SidecarBurnerAskNone},
+		{"paired and away", &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop"}, nil, SidecarBurnerAskSetUp},
+		{"a place that can't be read", nil, map[string]string{sidecarDeskPartPlace: "MAIL_UNAVAILABLE"}, SidecarBurnerAskNone},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			source := newTestMailIndexer(SidecarMailIndexerNone)
+			source.own = true
+			source.book.people = []*sidecarDeskPerson{{memberId: "01", role: "owner", me: true}}
+			source.book.place, source.book.unavailable = test.place, test.unavailable
+			view := source.start(ctx)
+			defer view.Close()
+			if snapshot := view.GetSnapshot(); snapshot.Ask != SidecarBurnerAskSetUp || snapshot.ComputerAsk != test.computerAsk {
+				t.Errorf("%s: asks %q, for a computer %q", test.name, snapshot.Ask, snapshot.ComputerAsk)
+			}
 		})
 	}
 }
@@ -540,6 +578,27 @@ func TestMailIndexerOfAMemberThatLeft(t *testing.T) {
 		snapshot := view.GetSnapshot()
 		if snapshot.Read.State != SidecarReadNotAllowed || snapshot.Machines.Len() != 0 || snapshot.Review != nil || snapshot.Options.Len() != 0 || len(source.made()) != 0 {
 			t.Fatalf("after the member left it is %+v, and wrote %q", snapshot, source.made())
+		}
+		view.Close()
+	})
+}
+
+// Whose the storage is decides what may be offered: while that isn't known nothing is, whoever asks, and it is asked again.
+func TestMailIndexerOffersNothingWhileTheStorageIsUnknown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailIndexer(SidecarMailIndexerNone)
+		_, source.allowErr = sidecarDeskStoreSetupOf(&SidecarStorageStatus{}, false)
+		source.book.people = []*sidecarDeskPerson{{memberId: "01", role: "owner", me: true}}
+		view := source.start(ctx)
+		snapshot := view.GetSnapshot()
+		if snapshot.Indexer != SidecarMailIndexerNone || snapshot.Options.Len() != 0 || snapshot.ComputerAsk != SidecarBurnerAskNone || !snapshot.OptionsRead.CanRetry {
+			t.Fatalf("not known it offers %q (%+v)", testIndexerOptions(snapshot), snapshot.OptionsRead)
+		}
+		source.do(func() { source.own, source.allowErr = true, nil })
+		view.Refresh()
+		sidecarViewWaitABit()
+		if snapshot := view.GetSnapshot(); !slices.Equal(testIndexerOptions(snapshot), []string{SidecarMailIndexerMove}) || snapshot.ComputerAsk != SidecarBurnerAskSetUp {
+			t.Fatalf("once known it offers %q, for a computer %q", testIndexerOptions(snapshot), snapshot.ComputerAsk)
 		}
 		view.Close()
 	})

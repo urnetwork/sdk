@@ -30,8 +30,16 @@ type testMailPlaceBackend struct {
 	place    *sidecar.MailPlace
 	placeErr error
 	enabled  bool
+	// this device may make another one the network's storage
+	store bool
 	// the place calls it took
 	placeCalls int
+}
+
+func (self *testMailPlaceBackend) offersStore(ctx context.Context) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.store
 }
 
 func (self *testMailPlaceBackend) mailPlace(ctx context.Context) (*sidecar.MailPlace, error) {
@@ -124,6 +132,7 @@ func TestSidecarMailPlaceOverTheDaemon(t *testing.T) {
 	daemon := newTestRemoteDaemon(t, socketPath)
 	receiverId, clientId := sidecar.NewId(), sidecar.NewId()
 	var answerPlace *sidecar.MailPlace
+	var storeAllowed *sidecar.DaemonMailStoreAllowedReply
 	enabled := false
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
@@ -137,12 +146,27 @@ func TestSidecarMailPlaceOverTheDaemon(t *testing.T) {
 			return answerPlace, nil, true
 		case sidecarControlMethodMailStatus:
 			return map[string]any{"enabled": enabled}, nil, true
+		case sidecar.DaemonMethodMailStoreAllowed:
+			if storeAllowed == nil {
+				return nil, nil, false
+			}
+			return storeAllowed, nil, true
 		}
 		return nil, nil, false
 	}
 	daemon.start()
 	remote, _, _ := openTestRemoteSidecar(t, socketPath)
 	mail := remote.GetMail()
+	offer, ok := mail.backend.(sidecarMailStoreOffer)
+	if !ok || offer.offersStore(t.Context()) {
+		t.Fatal("a daemon older than the setup offers it")
+	}
+	for _, allowed := range []bool{true, false} {
+		storeAllowed = &sidecar.DaemonMailStoreAllowedReply{Allowed: allowed}
+		if offer.offersStore(t.Context()) != allowed {
+			t.Errorf("the daemon's answer %t isn't the offer", allowed)
+		}
+	}
 
 	if place := testMailPlace(t, mail); place.Ok || place.Code != sidecarMailCodeUnavailable {
 		t.Fatalf("a daemon with no mail.place answered %+v", place)
@@ -208,8 +232,8 @@ func TestSidecarMailPlaceCodes(t *testing.T) {
 	}
 }
 
-// The book on an unpaired device: the place, "Mail is on <receiver>" and the offers, in place of every list, none of
-// which it reads; with the receiver unlisted, "another of your devices, offline". On a paired device the place says
+// The book on an unpaired device: the place, "Mail is on <receiver>" and the offers, a store indexer's only where the core
+// says that this device may, in place of every list, none of which it reads; with the receiver unlisted, "another of your devices, offline". On a paired device the place says
 // where the mail is read from, and every list is read as before, a part the receiver's absence leaves unread naming
 // EVS_HOLDER_OFFLINE.
 func TestSidecarMailPlaceBookSaysMailIsOnTheReceiver(t *testing.T) {
@@ -221,6 +245,11 @@ func TestSidecarMailPlaceBookSaysMailIsOnTheReceiver(t *testing.T) {
 	}
 	book := newTestSidecarMail(t, backend).Book()
 	state, encoded := testMailBookState(t, book)
+	if state.Place == nil || strings.Join(state.Place.Offers, ",") != sidecarMailBookOfferPair {
+		t.Fatalf("a device that may make no other one the storage offers %s", encoded)
+	}
+	backend.set(func() { backend.store = true })
+	state, encoded = testMailBookState(t, book)
 	if state.Place == nil || state.Place.Mode != SidecarMailPlaceElsewhere || state.Place.Copy != "Mail is on sam-laptop" ||
 		strings.Join(state.Place.Offers, ",") != sidecarMailBookOfferPair+","+sidecarMailBookOfferStoreIndexer ||
 		state.Place.ReceiverId == nil || state.Place.ReceiverId.id != receiverId {

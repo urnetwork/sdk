@@ -38,7 +38,7 @@ type sidecarControlApprovalsUnlockReply struct {
 // Why this computer's unlock can't approve what its own agent asks
 // (SidecarApprovalItem.UnlockRefusedId).
 const (
-	// its act lasts, lets somebody in, or covers more than one act
+	// its act lasts, lets somebody in, or covers more than one act, and the person didn't start it here themselves
 	SidecarApprovalUnlockRefusedLasting = "not_single"
 	// the network's rule takes no approval by an unlock for it
 	SidecarApprovalUnlockRefusedPolicy = "policy"
@@ -52,7 +52,7 @@ const (
 // whom it asks.
 var sidecarApprovalUnlockNotes = map[string]*SidecarApprovalNote{
 	SidecarApprovalUnlockRefusedLasting: {Id: SidecarApprovalNoteUnlockLasting,
-		Text: "An unlock on this computer approves one act at a time. This request allows more than that."},
+		Text: "This request lasts or allows more than one act. An unlock on this computer approves that only if you started it here yourself."},
 	SidecarApprovalUnlockRefusedPolicy: {Id: SidecarApprovalNoteUnlockPolicy,
 		Text: "Your network’s rules don’t accept an unlock on this computer for this request."},
 	SidecarApprovalUnlockRefusedPolicyUnread: {Id: SidecarApprovalNoteUnlockPolicyUnread,
@@ -65,7 +65,7 @@ var sidecarApprovalUnlockNotes = map[string]*SidecarApprovalNote{
 // It is not to look as if the key went around an unlock that an admin turned off (owner decision 1288).
 var sidecarApprovalKeyNotes = map[string]*SidecarApprovalNote{
 	SidecarApprovalUnlockRefusedLasting: {Id: SidecarApprovalNoteKeyLasting,
-		Text: "An unlock on this computer approves one act at a time. This request allows more than that. Your approval key on this computer approves this request."},
+		Text: "This request lasts or allows more than one act. An unlock on this computer approves that only if you started it here yourself. Your approval key on this computer approves this request."},
 	SidecarApprovalUnlockRefusedPolicy: {Id: SidecarApprovalNoteKeyPolicy,
 		Text: "Your network’s rules don’t accept an unlock on this computer for this request. Your approval key on this computer approves this request."},
 }
@@ -114,6 +114,43 @@ type sidecarApprovalUnlocker interface {
 	host(approver *sidecar.ApprovalApprover) *sidecar.ApprovalApprover
 	// approves one request once the person unlocked the computer, or confirmed with its key
 	approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32) error
+	// ctx for a yes that lets in a device: the person unlocks this computer before anything is signed, unless the log asks
+	// for their key, whose answer is the yes then (owner decision 1489)
+	lettingIn(ctx context.Context) context.Context
+}
+
+// A backend of a computer, which may ask the person there to unlock it before a yes is signed.
+type sidecarUnlockAsker interface {
+	asksUnlock() bool
+}
+
+// See sidecarUnlockAsker: never on a phone, whose key asks.
+func (self *sidecarApprovalsCoreBackend) asksUnlock() bool {
+	return self.unlocker != nil && self.unlocker() != nil
+}
+
+// See sidecarUnlockAsker: ur daemon asks.
+func (self *sidecarApprovalsRemoteBackend) asksUnlock() bool {
+	return true
+}
+
+// err, and for a yes that let in no device, since the person didn't unlock this computer for it, the reason as an app's.
+func sidecarLettingInErrOf(err error) error {
+	var refusal *sidecar.PersonUnlockRefusal
+	if errors.As(err, &refusal) {
+		return sidecarApprovalUnlockErrOf(false, string(refusal.Reason), true)
+	}
+	return err
+}
+
+// The same of a daemon's refusal of an act's first call or its second.
+func sidecarLettingInRefusalOf(refusal *sidecarControlDeviceRefusal) error {
+	if refusal != nil {
+		if reason, ok := strings.CutPrefix(refusal.Code, sidecar.HarnessLinkUnlockPrefix); ok {
+			return sidecarApprovalUnlockErrOf(false, reason, true)
+		}
+	}
+	return sidecarDeviceRefusalErrOf(refusal)
 }
 
 // Takes what the core says of approving item with an unlock, or with the approval key held here.
@@ -135,6 +172,14 @@ func (self *SidecarApprovalItem) setUnlock(review string, code string, refusedId
 // computer's unlock, and for a key.
 func (self *SidecarApprovals) approveTimeout() time.Duration {
 	return self.settings.CallTimeout + 2*self.settings.UnlockTimeout
+}
+
+// The bound of decision on an item: an approval's on a computer, where the person may be asked first, else a call's.
+func (self *SidecarApprovals) decideTimeout(decision string) time.Duration {
+	if asker, ok := self.backend.(sidecarUnlockAsker); ok && decision == SidecarDecisionApprove && asker.asksUnlock() {
+		return self.approveTimeout()
+	}
+	return self.settings.CallTimeout
 }
 
 // What an approval that ended comes to, nil for one that was signed. sameNetwork is

@@ -42,6 +42,16 @@ const (
 	SidecarStorageSyncOffline = "offline"
 )
 
+// Why the changes wait although the holder answers (SidecarStorageSync.WaitsId), where one cause holds all of them up.
+const (
+	// none that a person can do something about
+	SidecarStorageWaitsNone = ""
+	// the storage, or its device's disk, is full
+	SidecarStorageWaitsFull = "storage_full"
+	// this device is locked
+	SidecarStorageWaitsLocked = "locked"
+)
+
 // What follows from a cap below what is used (GetCapEffect).
 const (
 	SidecarStorageCapFits = "fits"
@@ -93,6 +103,8 @@ type SidecarStorageSync struct {
 	StateId     string `json:"state_id"`
 	HolderName  string `json:"holder_name"`
 	QueuedCount int64  `json:"queued_count"`
+	// a SidecarStorageWaits* value
+	WaitsId string `json:"waits_id"`
 }
 
 // How this device's move to the network's store stands (SidecarStorageMoving.StateId). A read or a save that fails
@@ -269,9 +281,9 @@ func sidecarStorageSyncOf(status *SidecarStorageStatus) *SidecarStorageSync {
 		!status.holderAway() && (!status.HolderReachable || status.QueuedCount == 0) {
 		return nil
 	}
-	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount)}
+	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount), WaitsId: status.QueueWaitsId}
 	if status.holderAway() {
-		sync.StateId = SidecarStorageSyncOffline
+		sync.StateId, sync.WaitsId = SidecarStorageSyncOffline, SidecarStorageWaitsNone
 	}
 	if sync.HolderName == "" {
 		return nil

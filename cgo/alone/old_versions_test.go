@@ -330,6 +330,12 @@ func (self *unsent) Compare(row Snapshot, mine string, theirs string) {
 			now := page.Row("rows", "key", row.Text("key"))
 			return now.Text("mine.text") == mine && now.Text("theirs.text") == theirs
 		})
+		// and it can download both
+		self.page.Act("SaveVersions", row.Text("key"), "")
+		self.page.Await("both versions to download", func(page Snapshot) bool {
+			now := page.Row("rows", "key", row.Text("key"))
+			return len(now.Texts("saved_paths")) == 2 && len(now.Texts("saved_names")) == 2
+		})
 		return
 	}
 	folder := filepath.Join(self.app.directory, "saved-"+row.Text("name"))

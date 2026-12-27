@@ -59,8 +59,8 @@ const (
 	SidecarTeamReasonComingSoon = "coming_soon"
 	// the plan is on: its seats are changed with AskSeats
 	SidecarTeamReasonOn = "on"
-	// a store sells the first seats alone. More are bought on ur.io
-	SidecarTeamReasonOnWeb = "on_web"
+	// in a store's app: no store bills the seats, and it says no more than that
+	SidecarTeamReasonElsewhere = "elsewhere"
 	// they are bought with the button, as ur.io bills none yet
 	SidecarTeamReasonCheckout = "checkout"
 	// the plan is from before seats were sold, and they follow its members
@@ -151,7 +151,8 @@ type SidecarTeamPlanNote struct {
 	// SidecarTeamNote*
 	NoteId  string `json:"note_id"`
 	NanoUsd int64  `json:"nano_usd"`
-	// who bills the UR Pro it is about: stripe, apple or google
+	// who bills the UR Pro it is about: stripe, apple or google, or
+	// SidecarComputeMarketElsewhere
 	Market string `json:"market"`
 }
 
@@ -182,7 +183,7 @@ type SidecarTeamPlanPurchase struct {
 
 // What bills the Team now.
 type SidecarTeamPlanSubscription struct {
-	// stripe, apple, google or x402
+	// stripe, apple, google or x402, or SidecarComputeMarketElsewhere
 	Market string `json:"market"`
 	TermId string `json:"term_id"`
 	Seats  int64  `json:"seats"`
@@ -596,6 +597,16 @@ func (self *sidecarTeamBilling) sellsFurther() bool {
 	return self.on() && self.seats != nil && !self.seats.fixed && self.billedBy("stripe") == nil
 }
 
+// Why seats that ur.io's checkout doesn't bill stay as they are. A store's build says
+// of what no store bills only that it is billed elsewhere.
+func (self *sidecarTeamPlanState) billedReason() string {
+	inStore := self.billing.billedBy("stripe") == nil && (self.billing.billedBy("apple") != nil || self.billing.billedBy("google") != nil)
+	if self.build.store() && !inStore {
+		return SidecarTeamReasonElsewhere
+	}
+	return SidecarTeamReasonInStore
+}
+
 func (self *sidecarTeamPlanState) storeOffer(term string) *sidecarTeamStoreOffer {
 	for i := range self.billing.store {
 		if self.billing.store[i].term == term {
@@ -693,7 +704,7 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 	case billing.on() && !billing.sellsFurther():
 		return none(SidecarTeamReasonOn)
 	case billing.on() && self.build.store():
-		return none(SidecarTeamReasonOnWeb)
+		return none(self.billedReason())
 	case billing.notForSale == SidecarComputeReasonOwnStorage && !billing.move:
 		return none(SidecarComputeReasonOwnStorage)
 	case self.build.market == "":
@@ -778,7 +789,7 @@ func (self *sidecarTeamPlanState) notes() (notes []*SidecarTeamPlanNote) {
 		notes = append(notes, &SidecarTeamPlanNote{NoteId: SidecarTeamNoteTransferBilled, NanoUsd: sidecarTeamNanoUsd(monthTibCents)})
 	}
 	for _, pro := range billing.pros {
-		note := &SidecarTeamPlanNote{Market: pro.market}
+		note := &SidecarTeamPlanNote{Market: self.build.marketShown(pro.market)}
 		switch {
 		case self.build.store():
 			note.NoteId = SidecarTeamNoteProBeside
@@ -1211,8 +1222,7 @@ func (self *SidecarTeamPlanViewController) HandoffDone(handoffId int64, kind str
 }
 
 // Opens the page where a subscription is ended, by who bills it: stripe, apple or
-// google. It ends nothing by itself. A store's build opens ur.io's page for
-// stripe's (SidecarComputeWebSubscriptionUrl).
+// google. It ends nothing by itself. A store's build opens nothing for stripe's.
 func (self *SidecarTeamPlanViewController) ManageRenewal(market string) {
 	setState := func(manageState string) {
 		self.change(func(state *sidecarTeamPlanState) {
@@ -1230,11 +1240,7 @@ func (self *SidecarTeamPlanViewController) ManageRenewal(market string) {
 		case "google":
 			open(accountDeletionGooglePlaySubscriptionsUrl)
 		case "stripe":
-			if !self.current().build.opensCardPage() {
-				open(SidecarComputeWebSubscriptionUrl)
-				return
-			}
-			if self.current().manageState == SidecarComputeActionSending {
+			if !self.current().build.opensCardPage() || self.current().manageState == SidecarComputeActionSending {
 				return
 			}
 			setState(SidecarComputeActionSending)
@@ -1262,7 +1268,7 @@ func (self *sidecarTeamPlanState) addReason() string {
 	case billing.seats.fixed:
 		return SidecarTeamReasonFixed
 	case self.build.store():
-		return SidecarTeamReasonOnWeb
+		return self.billedReason()
 	case billing.paymentDue:
 		return SidecarTeamReasonPaymentDue
 	case billing.sellsFurther():
@@ -1286,7 +1292,7 @@ func (self *sidecarTeamPlanState) removeReason() string {
 	case billing.seats.fixed:
 		return SidecarTeamReasonFixed
 	case billing.sellsFurther():
-		return SidecarTeamReasonInStore
+		return self.billedReason()
 	case billing.seats.next <= billing.seats.least:
 		return SidecarTeamReasonLeast
 	}
@@ -1432,7 +1438,7 @@ func (self *sidecarTeamPlanState) snapshot(version int64) *SidecarTeamPlanSnapsh
 	snapshot.SeatStorageByteCount, snapshot.StorageByteCount = billing.storageByteCount(1), billing.storageByteCount(snapshot.BuySeats)
 	for _, subscription := range billing.subscriptions {
 		snapshot.Subscriptions.Add(&SidecarTeamPlanSubscription{
-			Market: subscription.market, TermId: subscription.term, Seats: subscription.seats, NextSeats: subscription.nextSeats, Renews: subscription.renews,
+			Market: self.build.marketShown(subscription.market), TermId: subscription.term, Seats: subscription.seats, NextSeats: subscription.nextSeats, Renews: subscription.renews,
 			EndMillis: subscription.endMillis,
 		})
 	}

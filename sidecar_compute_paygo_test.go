@@ -8,9 +8,11 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -103,6 +105,8 @@ func TestSidecarComputePaygoByBuild(t *testing.T) {
 		on, off, billing bool
 		webId            string
 	}
+	// the service takes it from an app too (paygoOrigin in the server's api)
+	connect.AssertEqual(t, defaultSidecarComputePlansSettings().PaygoInApps, true)
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		for distribution, direct := range testComputeBuilds {
 			for _, inApps := range []bool{false, true} {
@@ -121,7 +125,7 @@ func TestSidecarComputePaygoByBuild(t *testing.T) {
 				connect.AssertEqual(t, []any{distribution, inApps, may{on: paygo.CanTurnOn, off: paygo.CanTurnOff, billing: paygo.CanOpenBilling, webId: paygo.WebId}},
 					[]any{distribution, inApps, want})
 				connect.AssertEqual(t, []any{paygo.State, paygo.AddedNanoUsd, paygo.CapNanoUsd}, []any{SidecarComputePaygoOn, int64(35_000_000_000), int64(200_000_000_000)})
-				connect.AssertEqual(t, []any{distribution, paygo.ShowsOff}, []any{distribution, direct})
+				connect.AssertEqual(t, []any{distribution, paygo.ShowsOff, paygo.ShowsTerms}, []any{distribution, direct, direct})
 
 				// what it may not do does nothing, whatever an app asks
 				holder.vc.AskPaygo(SidecarComputePaygoOn)
@@ -143,6 +147,108 @@ func TestSidecarComputePaygoByBuild(t *testing.T) {
 		// a build that this version doesn't know sells nothing and names nothing
 		paygo := openTestPaygo(ownerCtx, t, "a later one", true, newTestPaygoSource(SidecarComputePaygoOn)).paygo()
 		connect.AssertEqual(t, []any{paygo.State, paygo.CanTurnOn, paygo.CanTurnOff, paygo.CanOpenBilling, paygo.WebId, paygo.ReasonId, paygo.ShowsOff}, []any{SidecarComputePaygoOn, false, false, false, "", "", false})
+	})
+}
+
+// Each store has one switch for what its build has of pay as you go. Whatever it says,
+// and whatever the service allows, such a build never turns it on and never opens or
+// names a place for that or for paying it: it is how the build reached the device that
+// decides, and no setting.
+func TestSidecarComputePaygoInAStoresBuild(t *testing.T) {
+	connect.AssertEqual(t, sidecarComputeBuildOf(ClientDistributionPlay, false).storePaygo, sidecarComputePaygoInPlay)
+	connect.AssertEqual(t, sidecarComputeBuildOf(ClientDistributionAppStore, false).storePaygo, sidecarComputePaygoInAppStore)
+	switches := []sidecarComputeStorePaygo{sidecarComputeStorePaygoNone, sidecarComputeStorePaygoState, sidecarComputeStorePaygoStateAndOff}
+	states := []string{SidecarComputePaygoOff, SidecarComputePaygoOn, SidecarComputePaygoSuspended}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, distribution := range []string{ClientDistributionPlay, ClientDistributionAppStore} {
+			for _, storePaygo := range switches {
+				for _, state := range states {
+					for _, inApps := range []bool{false, true} {
+						source := newTestPaygoSource(state)
+						holder := openTestPaygo(ownerCtx, t, distribution, inApps, source)
+						holder.vc.do(func() {
+							holder.vc.change(func(state *sidecarComputePlansState) { state.build.storePaygo = storePaygo })
+						})
+						sidecarViewSettle()
+						paygo, name := holder.paygo(), fmt.Sprint(distribution, storePaygo, state, inApps)
+						shows, added := state, int64(35_000_000_000)
+						if storePaygo == sidecarComputeStorePaygoNone {
+							shows, added = "", 0
+						}
+						off := inApps && state != SidecarComputePaygoOff && storePaygo == sidecarComputeStorePaygoStateAndOff
+						connect.AssertEqual(t, []any{name, paygo.State, paygo.AddedNanoUsd, paygo.CanTurnOff}, []any{name, shows, added, off})
+						// and never what a block of it costs
+						connect.AssertEqual(t, []any{name, paygo.BlockNanoUsd}, []any{name, int64(0)})
+						connect.AssertEqual(t, []any{name, paygo.CanTurnOn, paygo.CanOpenBilling, paygo.WebId, paygo.ReasonId, paygo.ShowsOff, paygo.ShowsTerms},
+							[]any{name, false, false, "", "", false, false})
+						holder.vc.AskPaygo(SidecarComputePaygoOn)
+						holder.vc.SetPaygoLimit(SidecarComputePaygoCap, "900")
+						sidecarViewSettle()
+						holder.vc.SendPaygo(holder.paygo().Ask.Revision)
+						holder.vc.OpenPaygoWeb()
+						holder.vc.OpenBilling()
+						sidecarViewSettle()
+						connect.AssertEqual(t, []any{name, holder.paygo().Ask.Kind, holder.vc.GetSnapshot().Handoffs.Len(), len(source.paygoChanges), source.counted("manage")},
+							[]any{name, "", 0, 0, 0})
+					}
+				}
+			}
+		}
+	})
+}
+
+// What a store's build is told of plans that a card pays, and of pay as you go: no
+// address, and not that it was our checkout. One of ours is told both.
+func TestSidecarComputeAStoresBuildNamesNoOtherWayToPay(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for distribution, direct := range testComputeBuilds {
+			says := func(what string, snapshot any) {
+				t.Helper()
+				word, err := json.Marshal(snapshot)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, names := range []string{"stripe", "ur.io", "https:", "on_web"} {
+					if strings.Contains(string(word), names) && !direct {
+						t.Errorf("%s: %s names %q", distribution, what, names)
+					}
+				}
+				if direct != strings.Contains(string(word), "stripe") || direct == strings.Contains(string(word), SidecarComputeMarketElsewhere) {
+					t.Errorf("%s: who bills it isn't told as it should be by %s: %s", distribution, what, word)
+				}
+			}
+			catalog := testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe)
+			catalog.paygo = &sidecarComputePaygo{state: SidecarComputePaygoOn, capNanoUsd: 200_000_000_000, blockNanoUsd: 5_000_000_000, periodAddedNanoUsd: 5_000_000_000}
+			source := newTestPaygoSource(SidecarComputePaygoOn)
+			source.catalog = catalog
+			holder := openTestPaygo(ownerCtx, t, distribution, true, source)
+			holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+			sidecarViewSettle()
+			says("the plans", holder.vc.GetSnapshot())
+			page := &sidecarComputeViewState{catalog: catalog, build: sidecarComputeBuildOf(distribution, false)}
+			says("the balance", page.snapshot(1))
+			block := int64(0)
+			if direct {
+				block = 5_000_000_000
+			}
+			connect.AssertEqual(t, []any{page.snapshot(1).PaygoAddedNanoUsd, page.snapshot(1).PaygoCapNanoUsd, page.snapshot(1).PaygoBlockNanoUsd},
+				[]any{int64(5_000_000_000), int64(200_000_000_000), block})
+			connect.AssertEqual(t, 0 < holder.paygo().BlockNanoUsd, direct)
+
+			team := newTestTeamPlanSource()
+			team.set(func(billing *sidecarTeamBilling) {
+				testTeamPlanOn("stripe", sidecarTeamPlanSeats{paid: 5, used: 3, next: 5, least: 3, most: 1000})(billing)
+				billing.paymentDue = true
+			})
+			view := openTestTeamPlanView(t, ownerCtx, team, distribution)
+			says("the Team's plan", view.shown())
+			view.Close()
+		}
+		// the balance's page keeps to the same switch
+		page := &sidecarComputeViewState{catalog: testComputeCatalog(), build: sidecarComputeBuildOf(ClientDistributionPlay, false)}
+		page.catalog.paygo = &sidecarComputePaygo{state: SidecarComputePaygoOn, blockNanoUsd: 5_000_000_000}
+		page.build.storePaygo = sidecarComputeStorePaygoNone
+		connect.AssertEqual(t, []any{page.snapshot(1).PaygoState, page.snapshot(1).PaygoBlockNanoUsd}, []any{"", int64(0)})
 	})
 }
 
@@ -212,6 +318,8 @@ func TestSidecarComputePaygoLimits(t *testing.T) {
 			ask := holder.paygo().Ask
 			connect.AssertEqual(t, []any{test.limit, test.text, ask.LimitId, ask.LimitReasonId, ask.LimitNanoUsd, ask.Revision != ""},
 				[]any{test.limit, test.text, test.limitId, test.reasonId, test.nanoUsd, test.limitId == ""})
+			// a form that is made anew has what was typed
+			connect.AssertEqual(t, map[string]string{threshold: ask.ThresholdText, billAt: ask.BillAtText, cap: ask.CapText}[test.limit], test.text)
 		}
 		connect.AssertEqual(t, len(source.paygoChanges), 0)
 
@@ -293,6 +401,93 @@ func TestSidecarComputePaygoTurnsOn(t *testing.T) {
 		holder.vc.ClosePaygo()
 		sidecarViewSettle()
 		connect.AssertEqual(t, []any{holder.paygo().Open, *holder.paygo().Ask}, []any{false, SidecarComputePaygoAsk{}})
+	})
+}
+
+// A setup that was finished and never counts ends the question that waits for it, with the reason, which stays beside
+// the state wherever it can be set up again, and nowhere else.
+func TestSidecarComputePaygoSetupIsntUsed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPaygoSource(SidecarComputePaygoOff)
+		holder := openTestPaygo(ownerCtx, t, ClientDistributionLinux, true, source)
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		sidecarViewSettle()
+		holder.vc.SendPaygo(holder.paygo().Ask.Revision)
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{holder.paygo().Ask.State, holder.paygo().SetupRefusedId}, []any{SidecarComputeActionOpened, ""})
+		source.set(func(source *testComputePlansSource) { source.paygoMeter.setupRefusedId = SidecarComputePaygoSetupCard })
+		holder.vc.Refresh()
+		sidecarViewSettle()
+		ask := holder.paygo().Ask
+		connect.AssertEqual(t, []any{ask.State, ask.ErrorId, holder.paygo().SetupRefusedId, ask.Revision != ""},
+			[]any{SidecarComputeActionFailed, SidecarComputePaygoSetupCard, SidecarComputePaygoSetupCard, true})
+		// the next page answers for itself: the service took the reason back when it opened
+		source.set(func(source *testComputePlansSource) { source.paygoMeter.setupRefusedId = "" })
+		holder.vc.SendPaygo(ask.Revision)
+		sidecarViewSettle()
+		holder.vc.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{holder.paygo().Ask.State, holder.paygo().SetupRefusedId}, []any{SidecarComputeActionOpened, ""})
+
+		refused := func(distribution string, inApps bool, change func(*sidecarComputePaygoMeter)) string {
+			source := newTestPaygoSource(SidecarComputePaygoOff)
+			source.paygoMeter.setupRefusedId = SidecarComputePaygoSetupChanged
+			change(&source.paygoMeter)
+			return openTestPaygo(ownerCtx, t, distribution, inApps, source).paygo().SetupRefusedId
+		}
+		as := func(*sidecarComputePaygoMeter) {}
+		for distribution, direct := range testComputeBuilds {
+			for _, inApps := range []bool{false, true} {
+				want := ""
+				if direct {
+					want = SidecarComputePaygoSetupChanged
+				}
+				connect.AssertEqual(t, []any{distribution, inApps, refused(distribution, inApps, as)}, []any{distribution, inApps, want})
+			}
+		}
+		connect.AssertEqual(t, refused(ClientDistributionLinux, true, func(meter *sidecarComputePaygoMeter) { meter.mayManage = false }), "")
+		connect.AssertEqual(t, refused(ClientDistributionLinux, true, func(meter *sidecarComputePaygoMeter) { meter.salesOpen = false }), "")
+	})
+}
+
+// What a form shows is what is sent: one that is made anew while the person types, or while it is sent, has what was
+// typed, and one that is asked for again, also of a new controller, begins with the limits as they are.
+func TestSidecarComputePaygoTextsAreWhatIsSent(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPaygoSource(SidecarComputePaygoOff)
+		holder := openTestPaygo(ownerCtx, t, ClientDistributionLinux, true, source)
+		texts := func() []string {
+			ask := holder.paygo().Ask
+			return []string{ask.ThresholdText, ask.BillAtText, ask.CapText}
+		}
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		holder.vc.SetPaygoLimit(SidecarComputePaygoBillAt, "20")
+		holder.vc.SetPaygoLimit(SidecarComputePaygoCap, " 100,0")
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"5", "20", " 100,0"})
+		source.set(func(source *testComputePlansSource) { source.paygoDelay = time.Second })
+		holder.vc.SendPaygo(holder.paygo().Ask.Revision)
+		// it is closed and typed in while it is sent: neither counts, and it comes back as it was sent
+		holder.vc.AskPaygo("")
+		holder.vc.SetPaygoLimit(SidecarComputePaygoCap, "150")
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
+		connect.AssertEqual(t, holder.paygo().Ask.State, SidecarComputeActionSending)
+		connect.AssertEqual(t, texts(), []string{"5", "20", " 100,0"})
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.paygoChanges, []string{"on 5000000000 20000000000 100000000000"})
+		connect.AssertEqual(t, texts(), []string{"5", "20", " 100,0"})
+		// asked again, and by a controller that is new after a while in the browser
+		holder.vc.AskPaygo("")
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"", "", ""})
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"5", "50", "200"})
+		holder = openTestPaygo(ownerCtx, t, ClientDistributionLinux, true, source)
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"5", "50", "200"})
 	})
 }
 
@@ -431,6 +626,12 @@ func TestSidecarComputeApiPaygo(t *testing.T) {
 		state: SidecarComputePaygoOn, limits: limits, blockNanoUsd: 5_000_000_000, addedNanoUsd: 10_000_000_000, firstPaid: true, mayManage: true, salesOpen: true,
 		firstBillAtNanoUsd: 50_000_000_000, thresholdMaxNanoUsd: 500_000_000_000,
 	})
+	for word, want := range map[string]string{"": "", "changed": SidecarComputePaygoSetupChanged, "card": SidecarComputePaygoSetupCard, "a later one": SidecarComputePaygoSetupChanged} {
+		service.set(read, 0, `{"state":"off",`+row+`,"setup_refused":"`+word+`"}`)
+		meter, err := source.paygo(t.Context())
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, []any{word, meter.setupRefusedId}, []any{word, want})
+	}
 	for _, answer := range []string{`{}`, `{"state":"later",` + row + `}`, `{"state":"on"}`} {
 		service.set(read, 0, answer)
 		if _, err := source.paygo(t.Context()); err == nil {

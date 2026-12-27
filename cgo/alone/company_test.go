@@ -247,7 +247,16 @@ func (self *App) signInThroughCompanyOnSite(address string, name string) company
 // ur login, which the person allows on our site, where they are signed in with credential. The page shows the code that ur shows.
 func (self *App) allowUrOnSite(credential string) {
 	self.t.Helper()
-	shown, err := self.ur.enter(self.t.Context(), []typed{{prompt: "a code for our site", does: func(shown string) bool {
+	if shown, err := self.ur.enter(self.t.Context(), []typed{self.allowingOnSite(credential)}, "login", "--device"); err != nil {
+		self.t.Fatalf("ur login, allowed by somebody of the company: %v: %s", err, shown)
+	}
+	self.ur.network = ""
+}
+
+// The code that a command of ur's shows, and the person's yes to it on our site.
+func (self *App) allowingOnSite(credential string) typed {
+	self.t.Helper()
+	return typed{prompt: "a code for our site", does: func(shown string) bool {
 		codes := urSignInPrompt.FindStringSubmatch(shown)
 		if codes == nil {
 			return false
@@ -264,11 +273,7 @@ func (self *App) allowUrOnSite(credential string) {
 		}
 		self.site("/oauth/device_approve", credential, map[string]any{"user_code": codes[1], "approve": true, "consent_receipt": consent.Command.Receipt}, &json.RawMessage{})
 		return true
-	}}}, "login", "--device")
-	if err != nil {
-		self.t.Fatalf("ur login, allowed by somebody of the company: %v: %s", err, shown)
-	}
-	self.ur.network = ""
+	}}
 }
 
 // Whether the person's own address and password still sign them in. An Owner whom that shuts out gets the word that opens the
@@ -296,7 +301,26 @@ func (self *App) OwnSignInWorks() (works bool, repair string) {
 func (self *App) RequireCompany(required bool, answer bool) {
 	self.t.Helper()
 	if self.ur != nil {
-		self.t.Fatal("ur has no command that says whether a Team's people have to sign in through their company")
+		state, answers := "off", []typed{urNo}
+		if required {
+			state = "on"
+		}
+		if answer && required {
+			answers = []typed{urYes, self.signingIn("admin")}
+		} else if answer {
+			// the Owner's own sign-in is shut, on another terminal too: they allow it on our site, where the company let them in
+			name, _, _ := strings.Cut(self.Address, "@")
+			end := self.signInThroughCompanyOnSite(self.Address, name)
+			if end.state != "done" {
+				self.t.Fatalf("the Owner doesn't come in to our site through the company: %s", end.state)
+			}
+			answers = []typed{urYes, self.allowingOnSite(end.byJwt)}
+		}
+		shown, err := self.ur.enter(self.t.Context(), answers, "admin", "idp", "require", state, "--device")
+		if err != nil || strings.Contains(shown, "nothing changed") == answer {
+			self.t.Fatalf("ur admin idp require %s, answered %t: %v: %s", state, answer, err, shown)
+		}
+		return
 	}
 	page := self.Open("TeamSignIn")
 	defer page.Close()
@@ -326,7 +350,15 @@ func (self *App) RepairCompany(of company) {
 		self.t.Fatalf("an Owner who is kept out gets no repair: %t", works)
 	}
 	if self.ur != nil {
-		self.t.Fatal("ur opens no repair of a Team's sign-in")
+		shown, err := self.ur.enter(self.t.Context(), append(self.personSigningIn(), typed{prompt: "client secret (not shown): ", answer: of.Secret}),
+			"admin", "idp", "repair", "secret")
+		if err != nil || !strings.Contains(shown, "now sign in through your Team again") {
+			self.t.Fatalf("ur doesn't give the Team its new secret: %v: %s", err, shown)
+		}
+		if strings.Contains(shown, of.Secret) || strings.Contains(shown, self.password) {
+			self.t.Error("ur shows the provider's secret, or the person's password")
+		}
+		return
 	}
 	if self.Name == "browser" {
 		self.repairCompanyOnSite(token, of)

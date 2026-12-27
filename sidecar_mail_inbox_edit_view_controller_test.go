@@ -58,6 +58,7 @@ func (self *testMailInboxes) setAddresses(change func(addresses []*sidecarDeskAd
 func (self *testMailInboxes) write(ctx context.Context, what string, change func()) error {
 	var delay time.Duration
 	self.do(func() {
+		self.presses = append(self.presses, ctx)
 		self.writes = append(self.writes, what)
 		delay = self.waiting
 	})

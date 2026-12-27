@@ -29,7 +29,8 @@ type SidecarComputePlansSnapshot struct {
 	MayBuy      bool   `json:"may_buy"`
 	SalesOpen   bool   `json:"sales_open"`
 	// The compute plan being paid for: the market that renews it (stripe,
-	// app_store, google_play) and when its month ends. "" and 0 for none.
+	// app_store, google_play, or SidecarComputeMarketElsewhere) and when its month
+	// ends. "" and 0 for none.
 	PaidMarket    string `json:"paid_market"`
 	PaidEndMillis int64  `json:"paid_end_millis"`
 
@@ -131,7 +132,7 @@ type SidecarComputePlansSnapshot struct {
 type SidecarComputeOtherPlan struct {
 	Plan string `json:"plan"`
 	Name string `json:"name"`
-	// stripe, app_store or google_play
+	// stripe, app_store or google_play, or SidecarComputeMarketElsewhere
 	Market string `json:"market"`
 	// SidecarComputeRenewal*
 	Renewal string `json:"renewal"`
@@ -140,7 +141,7 @@ type SidecarComputeOtherPlan struct {
 }
 
 type SidecarComputeProRenewal struct {
-	// stripe, app_store or google_play
+	// stripe, app_store or google_play, or SidecarComputeMarketElsewhere
 	Market      string `json:"market"`
 	RenewMillis int64  `json:"renew_millis"`
 }
@@ -325,7 +326,7 @@ func (self *SidecarComputePlansViewController) GetSnapshotSince(heldVersion int6
 	return state.snapshot(version)
 }
 
-func (self *sidecarComputeCatalog) otherPlanRow(other *sidecarComputeOtherPlan) *SidecarComputeOtherPlan {
+func (self *sidecarComputeCatalog) otherPlanRow(other *sidecarComputeOtherPlan, build sidecarComputeBuild) *SidecarComputeOtherPlan {
 	if other == nil {
 		return nil
 	}
@@ -334,7 +335,7 @@ func (self *sidecarComputeCatalog) otherPlanRow(other *sidecarComputeOtherPlan) 
 		return nil
 	}
 	return &SidecarComputeOtherPlan{
-		Plan: plan.plan, Name: plan.name, Market: sidecarComputeMarketOf(other.market), Renewal: other.renewal, EndMillis: other.endMillis,
+		Plan: plan.plan, Name: plan.name, Market: build.marketShown(other.market), Renewal: other.renewal, EndMillis: other.endMillis,
 	}
 }
 
@@ -342,7 +343,8 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	button := self.button()
 	purchase := self.purchase
 	purchaseState := purchase.state
-	if purchaseState == SidecarComputePurchaseSignIn && self.guest == SidecarComputeGuestNo {
+	if purchaseState == SidecarComputePurchaseSignIn && self.guest == SidecarComputeGuestNo ||
+		purchaseState == SidecarComputePurchaseAccountSignIn && purchase.signedIn {
 		// signed in: nothing more is asked of the person
 		purchaseState = SidecarComputePurchaseChecking
 	}
@@ -427,11 +429,11 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	if !paidFor {
 		snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
 		if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {
-			snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build))
+			snapshot.TakesOver = catalog.otherPlanRow(catalog.takesOver(self.build), self.build)
 		}
 	}
 	if catalog.mayBuy {
-		snapshot.OtherPlan = catalog.otherPlanRow(catalog.other)
+		snapshot.OtherPlan = catalog.otherPlanRow(catalog.other, self.build)
 	}
 	snapshot.StorageGbMonthNanoUsd = catalog.storageGbMonthNanoUsd
 	snapshot.SearchNanoUsd = catalog.searchNanoUsd
@@ -441,11 +443,11 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		}
 	}
 	if paid := catalog.paid(); paid != nil {
-		snapshot.PaidMarket = sidecarComputeMarketOf(paid.market)
+		snapshot.PaidMarket = self.build.marketShown(paid.market)
 		snapshot.PaidEndMillis = paid.endMillis
 	}
 	for _, renewal := range catalog.proRenewals(self.proRenewals) {
-		snapshot.ProRenewals.Add(&SidecarComputeProRenewal{Market: renewal.market, RenewMillis: renewal.renewMillis})
+		snapshot.ProRenewals.Add(&SidecarComputeProRenewal{Market: self.build.marketShown(renewal.market), RenewMillis: renewal.renewMillis})
 	}
 	for i := range catalog.plans {
 		plan := &catalog.plans[i]

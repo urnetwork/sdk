@@ -40,6 +40,8 @@ const (
 	// nothing was done, and the person is still signed in: this act takes a recent
 	// sign-in, after which the same press works
 	SidecarTeamErrorSignInAgain = "sign_in_again"
+	// the Team signs in through its own provider alone (TeamSsoRequiredErrorCode)
+	SidecarTeamErrorOwnProvider = "team_sso_required"
 	// the app is signed in to another network than this device's sidecar
 	SidecarTeamErrorWrongNetwork = "wrong_network"
 	// the plan's seats or limits do not allow it
@@ -63,6 +65,9 @@ const sidecarTeamViewSessionChanged = "session_changed"
 
 // The route's own id for a request it does not take.
 const sidecarTeamViewRequest = "request"
+
+// The person closed the prompt for this computer's unlock: nothing was signed, and they know it.
+const sidecarTeamViewNotUnlocked = "not_unlocked"
 
 // Why a Team call was refused.
 type sidecarTeamError struct {
@@ -286,6 +291,8 @@ func (self *sidecarTeamFacts) keeping(last *sidecarTeamFacts) *sidecarTeamFacts 
 	if keeps(sidecarTeamViewUsage) {
 		kept.tier = last.tier
 		kept.team = kept.team || last.team
+		// the plan came with the usage, and says whether the network is a team
+		kept.standing.personal, kept.standing.planRead = last.standing.personal, last.standing.planRead
 	}
 	if keeps(sidecarTeamViewMembers) {
 		kept.people = last.people
@@ -426,6 +433,28 @@ type sidecarTeamMembership struct {
 	tier      string
 }
 
+// A Team that is closed to the person now, and why, as the server says it.
+type sidecarTeamClosed struct {
+	networkId string
+	name      string
+	role      string
+	reason    string
+}
+
+// The person's networks, and whether there are more than these.
+type sidecarTeamNetworks struct {
+	memberships []sidecarTeamMembership
+	more        bool
+	closed      []sidecarTeamClosed
+}
+
+// What a switch to another network gave: the sign-in for it, or, beside its
+// refusal, that the person is an Owner who may repair the Team's sign-in.
+type sidecarTeamSwitched struct {
+	byJwt     string
+	canRepair bool
+}
+
 // The Team controller's source (sidecar_team_view_controller.go).
 type sidecarTeamOverviewSource interface {
 	sidecarTeamSource
@@ -435,10 +464,12 @@ type sidecarTeamOverviewSource interface {
 	// Tells how far the check of the network's log is, nil once it is through,
 	// when it changes, until the answer closes. Nothing is told where none runs.
 	listenChecking(changed func(checking *SidecarTeamChecking)) Sub
-	// The person's networks, and whether there are more than these.
-	networks(ctx context.Context) ([]sidecarTeamMembership, bool, error)
+	networks(ctx context.Context) (sidecarTeamNetworks, error)
 	// The sign-in for another of the person's networks, once.
-	switchNetwork(ctx context.Context, networkId string) (byJwt string, err error)
+	switchNetwork(ctx context.Context, networkId string) (sidecarTeamSwitched, error)
+	// Asks for the repair of a Team's sign-in, which the Api has then
+	// (Api.GetTeamRepair).
+	repairSignIn(ctx context.Context, networkId string) error
 	// Refuses unless target is this device's Team and the network's config signs
 	// its member as an Owner, both as they are now.
 	owns(ctx context.Context, target sidecarTeamTarget) error

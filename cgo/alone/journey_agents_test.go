@@ -102,19 +102,7 @@ func TestJourneyOrdersThePlan(t *testing.T) {
 func TestJourneySpeaksToAnAgentByItsName(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
-		// the helper's talk has a word of its own, longer than its parent's
-		helper := newTalk() + "helper"
-		name := "counter-" + strings.ToLower(helper[4:10])
-		bot.Script(
-			turn{After: "say", Has: "the leaves", Calls: []call{{Name: "agent_launch", Arguments: map[string]any{"name": name, "model": privateModelWhole, "instructions": "Count the leaves (" + helper + ")"}}}},
-			turn{After: "result", Calls: []call{{Name: "agent_wait", Arguments: map[string]any{"agent": name}}}},
-			turn{After: "result", Has: "There are seven leaves.", Text: "My helper counted seven."},
-		)
-		app.world.script(t, helper, turn{After: "say", Text: "There are seven leaves."})
-		bot.Say("How many are the leaves?")
-		bot.AwaitReply("My helper counted seven.")
-		bot.AwaitIdle()
-
+		name, helper := bot.LaunchHelper()
 		feed := app.OpenFeed()
 		defer feed.Close()
 		feed.AwaitAgents(name)
@@ -131,6 +119,26 @@ func TestJourneySpeaksToAnAgentByItsName(t *testing.T) {
 		if last := heard.Asks[len(heard.Asks)-1]; !strings.Contains(last.Text, "without the brown ones?") {
 			t.Fatalf("%s's helper heard something else from its person: %+v", app.Name, last)
 		}
+	})
+}
+
+// T5, T8: the person ends an agent of theirs for good on the device that it works on, and it leaves their lists. No other
+// agent can do that.
+func TestJourneyEndsAnAgent(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		bot := app.StartBot()
+		name, _ := bot.LaunchHelper()
+		feed := app.OpenFeed()
+		defer feed.Close()
+		feed.AwaitAgents(name)
+		bot.Hears([]call{{Name: "ur", Arguments: map[string]any{"command": "agents revoke " + name}}})
+		bot.Hears([]call{{Name: "bash", Arguments: map[string]any{"command": "yes | ur agents revoke " + name}}})
+		feed.End(name)
+		app.Restart()
+		app.AwaitOnline()
+		again := app.OpenFeed()
+		defer again.Close()
+		again.AwaitGone(name)
 	})
 }
 

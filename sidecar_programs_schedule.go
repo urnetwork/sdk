@@ -80,7 +80,7 @@ func (self *SidecarPrograms) Schedule(reviewId string) (string, error) {
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(schedules.Schedule(self.ctx(), reviewId))
+		return sidecarProgramsJson(schedules.Schedule(sidecar.WithPersonStart(self.ctx(), sidecar.SidecarActionProgramSchedule), reviewId))
 	})
 }
 

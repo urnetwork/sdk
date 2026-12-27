@@ -19,6 +19,8 @@ const (
 	SidecarComputeActRequest = "request"
 	// add a way to sign in, after which the payment goes on
 	SidecarComputeActSignIn = "add_sign_in"
+	// sign in to the account again, after which the payment goes on
+	SidecarComputeActAccountSignIn = "account_sign_in"
 	// open the checkout page again
 	SidecarComputeActPage = "open_page"
 	// read what is missing again
@@ -60,6 +62,8 @@ type sidecarComputeButton struct {
 	chargesNow bool
 	// pressing it asks a guest for a sign-in, and the payment follows
 	signInFirst bool
+	// pressing it asks for the account's own sign-in, and the payment follows
+	accountSignInFirst bool
 }
 
 type SidecarComputeButton struct {
@@ -79,11 +83,15 @@ type SidecarComputeButton struct {
 	// The network is a guest's, and pressing it asks for a sign-in, after which
 	// the same payment goes on by itself: say why before it is pressed.
 	SignInFirst bool `json:"sign_in_first"`
+	// Only the account's own sign-in buys for this network, and none is held here.
+	// Pressing it asks for one (SidecarComputeHandoffAccountSignIn), after which the
+	// same payment goes on by itself: say why before it is pressed.
+	AccountSignInFirst bool `json:"account_sign_in_first"`
 }
 
 func (self *sidecarComputeButton) snapshot() *SidecarComputeButton {
 	return &SidecarComputeButton{
 		Act: self.act, State: self.state, Reason: self.reason, OfferId: self.offerId, NanoUsd: self.nanoUsd,
-		StorePrice: self.storePrice, ChargesNow: self.chargesNow, SignInFirst: self.signInFirst,
+		StorePrice: self.storePrice, ChargesNow: self.chargesNow, SignInFirst: self.signInFirst, AccountSignInFirst: self.accountSignInFirst,
 	}
 }

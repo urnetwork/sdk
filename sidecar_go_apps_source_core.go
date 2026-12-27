@@ -239,7 +239,7 @@ func (self *sidecarGoAppsCoreSource) run(ctx context.Context, key string, digest
 }
 
 func (self *sidecarGoAppsCoreSource) answer(ctx context.Context, key string, questionKey string, digest string, answer *sidecarGoAppAnswer) error {
-	return sidecarGoAppsActErrorOf(self.core.Answer(ctx, key, questionKey, digest, &sidecar.GoAppAnswer{
+	return sidecarGoAppsActErrorOf(self.core.Answer(sidecar.WithPersonStart(ctx, sidecar.SidecarActionPublish), key, questionKey, digest, &sidecar.GoAppAnswer{
 		Access: answer.accessId, Audience: answer.audienceId, DurationMillis: answer.durationMillis,
 	}))
 }

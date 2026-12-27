@@ -59,6 +59,9 @@ type testComputePlansSource struct {
 	paygoDelay   time.Duration
 	paygoChanges []string
 
+	// this device holds no sign-in of the account's own
+	noAccountSignIn bool
+
 	// when set, each read of the plans waits for one value
 	tiersGate chan struct{}
 
@@ -151,11 +154,23 @@ func (self *testComputePlansSource) subscribe(ctx context.Context, shown *sideca
 	if !catalog.matchesReview(shown, plan) {
 		return nil, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	}
+	if catalog.buysSignedIn && !self.holdsAccountSignIn() {
+		return nil, errSidecarComputeAccountSignIn
+	}
 	return answer(plan)
 }
 
-func (self *testComputePlansSource) buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
+func (self *testComputePlansSource) holdsAccountSignIn() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return !self.noAccountSignIn
+}
+
+func (self *testComputePlansSource) buyCredits(ctx context.Context, shown *sidecarComputeCatalog, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
 	self.count("credits")
+	if shown.buysSignedIn && !self.holdsAccountSignIn() {
+		return nil, nil, errSidecarComputeAccountSignIn
+	}
 	return self.creditsAnswer(credits, method)
 }
 
@@ -1662,20 +1677,24 @@ func TestSidecarComputeManageRenewal(t *testing.T) {
 	})
 }
 
-// A store's build never opens the card company's page: what a card pays for is
-// managed on ur.io, as Account does it.
+// A store's build opens no page for what a card pays for: neither the card company's
+// nor ur.io's, since one can pay on both.
 func TestSidecarComputeManageRenewalOfACardByBuild(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		for distribution, direct := range testComputeBuilds {
 			source := newTestComputePlansSource(testComputeCatalog().testPaid("mini", sidecarComputeMarketStripe))
 			holder := openTestComputePlans(ownerCtx, t, distribution, source)
 			holder.vc.ManageRenewal(sidecarComputeMarketStripe)
+			holder.vc.ManageRenewal(SidecarComputeMarketElsewhere)
 			sidecarViewSettle()
-			url, asked := SidecarComputeWebSubscriptionUrl, 0
 			if direct {
-				url, asked = "https://billing.example/subscriptions", 1
+				connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")},
+					[]any{distribution, "https://billing.example/subscriptions", 1})
+			} else {
+				snapshot := holder.vc.GetSnapshot()
+				connect.AssertEqual(t, []any{distribution, snapshot.Handoffs.Len(), snapshot.ManageState, source.counted("manage")},
+					[]any{distribution, 0, SidecarComputeActionNone, 0})
 			}
-			connect.AssertEqual(t, []any{distribution, holder.take(SidecarComputeHandoffOpenUrl).Url, source.counted("manage")}, []any{distribution, url, asked})
 		}
 	})
 }

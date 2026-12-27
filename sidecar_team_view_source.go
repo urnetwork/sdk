@@ -159,8 +159,11 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 		networkName: state.NetworkName,
 		team:        state.Team,
 		tier:        state.Tier,
-		standing:    sidecarTeamStanding{member: state.MemberId != nil, role: state.Role, roleSigned: state.RoleSigned},
-		unread:      map[string]*sidecarTeamError{},
+		standing: sidecarTeamStanding{
+			member: state.MemberId != nil, role: state.Role, roleSigned: state.RoleSigned,
+			personal: state.SignedIn && state.MemberId == nil && !state.Team, planRead: state.Tier != "",
+		},
+		unread: map[string]*sidecarTeamError{},
 	}
 	if state.NetworkId != nil {
 		facts.networkId = state.NetworkId.String()
@@ -364,39 +367,51 @@ func (self *sidecarTeamCoreSource) steady(ctx context.Context, call func() error
 }
 
 // See sidecarTeamOverviewSource.
-func (self *sidecarTeamCoreSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
+func (self *sidecarTeamCoreSource) networks(ctx context.Context) (sidecarTeamNetworks, error) {
 	answer := &sidecarTeamNetworksAnswer{}
 	if err := self.steady(ctx, func() error {
 		*answer = sidecarTeamNetworksAnswer{}
 		answerJson, err := self.team.Networks()
 		return sidecarTeamAnswerOf(answerJson, err, answer)
 	}); err != nil {
-		return nil, false, err
+		return sidecarTeamNetworks{}, err
 	}
-	memberships := []sidecarTeamMembership{}
+	networks := sidecarTeamNetworks{memberships: []sidecarTeamMembership{}, more: answer.More}
 	if answer.Networks != nil {
 		for _, network := range *answer.Networks {
 			if network == nil || network.NetworkId == nil || network.NetworkName == nil {
 				continue
 			}
-			memberships = append(memberships, sidecarTeamMembership{
+			networks.memberships = append(networks.memberships, sidecarTeamMembership{
 				networkId: network.NetworkId.String(), name: *network.NetworkName, role: network.Role, tier: network.Tier,
 			})
 		}
 	}
-	return memberships, answer.More, nil
+	for _, network := range answer.Closed {
+		if network == nil || network.NetworkId == nil || network.NetworkName == nil {
+			continue
+		}
+		networks.closed = append(networks.closed, sidecarTeamClosed{
+			networkId: network.NetworkId.String(), name: *network.NetworkName, role: network.Role, reason: network.Reason,
+		})
+	}
+	return networks, nil
 }
 
 // See sidecarTeamOverviewSource.
-func (self *sidecarTeamCoreSource) switchNetwork(ctx context.Context, networkId string) (string, error) {
+func (self *sidecarTeamCoreSource) switchNetwork(ctx context.Context, networkId string) (sidecarTeamSwitched, error) {
 	answer := &sidecarTeamSwitchAnswer{}
 	err := self.call(self.team.SwitchNetwork, &struct {
 		NetworkId string `json:"network_id"`
 	}{NetworkId: networkId}, answer)
-	if err != nil {
-		return "", err
-	}
-	return answer.ByJwt, nil
+	return sidecarTeamSwitched{byJwt: answer.ByJwt, canRepair: answer.CanRepair}, err
+}
+
+// See sidecarTeamOverviewSource.
+func (self *sidecarTeamCoreSource) repairSignIn(ctx context.Context, networkId string) error {
+	return self.call(self.team.RepairSignIn, &struct {
+		NetworkId string `json:"network_id"`
+	}{NetworkId: networkId}, &sidecarTeamRepairAnswer{})
 }
 
 // See sidecarTeamOverviewSource. It waits for the server's answer whatever ends

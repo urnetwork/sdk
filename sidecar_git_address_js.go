@@ -9,6 +9,9 @@ import (
 	"context"
 )
 
+// A browser has no connection of its own to a host whose port no exit carries.
+const sidecarGitOwnNever = true
+
 func (self *sidecarGitHostsSource) address(ctx context.Context, email string) (string, error) {
 	return SidecarGitAddressUnknown, nil
 }

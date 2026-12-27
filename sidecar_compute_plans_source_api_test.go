@@ -46,6 +46,8 @@ type testComputeApiService struct {
 	requests  []string
 	uris      []string
 	byJwts    map[string]bool
+	// whose credential each POST brought
+	posters []string
 }
 
 func (self *testComputeApiService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +66,9 @@ func (self *testComputeApiService) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	self.requests = append(self.requests, strings.TrimSpace(route+" "+body.String()))
 	self.uris = append(self.uris, r.URL.RequestURI())
 	self.byJwts[r.Header.Get("Authorization")] = true
+	if r.Method == http.MethodPost {
+		self.posters = append(self.posters, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	}
 	answer, ok := self.answers[route]
 	status := self.refusals[route]
 	if !ok && status == 0 {
@@ -245,14 +250,15 @@ func testComputeApiInvoice(change func(string) string) string {
 func TestSidecarComputeApiBuysCredits(t *testing.T) {
 	service, api := newTestComputeApi(t)
 	source := newSidecarComputePlansApiSource(t.Context(), api)
+	offered := testComputeCatalog()
 	service.set("POST /compute/checkout", 0, testComputeApiPage)
-	page, invoice, err := source.buyCredits(t.Context(), 20, sidecarComputeMethodCard)
+	page, invoice, err := source.buyCredits(t.Context(), offered, 20, sidecarComputeMethodCard)
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, invoice == nil && page.url == "https://checkout.stripe.com/c/pay/test", true)
 	connect.AssertEqual(t, service.posted(), []string{`/compute/checkout {"credits":20}`})
 
 	service.set("POST /pay/crypto/intent", 0, testComputeApiInvoice(nil))
-	page, invoice, err = source.buyCredits(t.Context(), 20, CryptoAssetBtc)
+	page, invoice, err = source.buyCredits(t.Context(), offered, 20, CryptoAssetBtc)
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, page == nil, true)
 	connect.AssertEqual(t, service.posted(), []string{`/pay/crypto/intent {"asset":"btc","item_id":"compute_credits","quantity":4}`})
@@ -274,30 +280,30 @@ func TestSidecarComputeApiBuysCredits(t *testing.T) {
 		service.set("POST /pay/crypto/intent", 0, testComputeApiInvoice(func(text string) string {
 			return strings.Replace(text, change[0], change[1], 1)
 		}))
-		page, invoice, err = source.buyCredits(t.Context(), 20, CryptoAssetBtc)
+		page, invoice, err = source.buyCredits(t.Context(), offered, 20, CryptoAssetBtc)
 		if err == nil || page != nil || invoice != nil {
 			t.Errorf("%s: an invoice is shown", name)
 		}
 	}
 	service.set("POST /pay/crypto/intent", 0, `{"error":{"code":"daily_limit","message":"past the limit","max_quantity":3}}`)
-	_, _, err = source.buyCredits(t.Context(), 20, CryptoAssetBtc)
+	_, _, err = source.buyCredits(t.Context(), offered, 20, CryptoAssetBtc)
 	credits, retryMillis := sidecarComputeLimitOf(err)
 	connect.AssertEqual(t, []int64{credits, retryMillis}, []int64{15, 0})
 	service.set("POST /compute/checkout", http.StatusConflict, `{"code":"balance_cap","retry_after_ms":0,"max_nano_usd":40000000000}`)
-	_, _, err = source.buyCredits(t.Context(), 200, sidecarComputeMethodCard)
+	_, _, err = source.buyCredits(t.Context(), offered, 200, sidecarComputeMethodCard)
 	credits, retryMillis = sidecarComputeLimitOf(err)
 	connect.AssertEqual(t, []int64{credits, retryMillis}, []int64{40, 0})
 	service.set("POST /compute/checkout", http.StatusConflict, `{"code":"daily_limit","retry_after_ms":7000}`)
-	_, _, err = source.buyCredits(t.Context(), 200, sidecarComputeMethodCard)
+	_, _, err = source.buyCredits(t.Context(), offered, 200, sidecarComputeMethodCard)
 	credits, retryMillis = sidecarComputeLimitOf(err)
 	connect.AssertEqual(t, []int64{credits, retryMillis}, []int64{0, 7000})
 	service.set("POST /pay/crypto/intent", 0, `{"error":{"code":"balance_cap","message":"past the limit"}}`)
-	_, _, err = source.buyCredits(t.Context(), 20, CryptoAssetBtc)
+	_, _, err = source.buyCredits(t.Context(), offered, 20, CryptoAssetBtc)
 	errorId, refused := sidecarComputeActErrorOf(err)
 	connect.AssertEqual(t, []any{errorId, refused}, []any{SidecarComputeErrorBalanceCap, true})
 
 	service.posted()
-	_, _, err = source.buyCredits(t.Context(), 7, sidecarComputeMethodCard)
+	_, _, err = source.buyCredits(t.Context(), offered, 7, sidecarComputeMethodCard)
 	connect.AssertEqual(t, err != nil, true)
 	connect.AssertEqual(t, service.posted(), []string{})
 }
