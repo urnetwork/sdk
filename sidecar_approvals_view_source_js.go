@@ -167,6 +167,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		// the person this browser invited, by its own record: the device proved that it has their invite
 		detail.ClaimedMemberEmail = invite.Email
 	}
+	if invite := item.Invite; invite != nil {
+		detail.setInvited(invite.Email, sidecarMailRoleWord(invite.AdmitRole), invite.MemberStands)
+	}
 	detail.AtMillis = item.RaisedAt.UnixMilli()
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
 	if len(item.ProposalId) != 0 {
