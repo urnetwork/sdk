@@ -149,6 +149,8 @@ type FileEditorConflict struct {
 	// added is the other's. What could be joined is in both. Empty when they differ in
 	// what can't be seen alone
 	Changes *SidecarDiffLineList `json:"changes"`
+	// the two can be joined by hand: Resolve here is offered. Never for a file that isn't text
+	CanResolve bool `json:"can_resolve"`
 }
 
 // The file screen, without the text. Immutable.
