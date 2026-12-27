@@ -54,7 +54,7 @@ const (
 	// another provider of Model, and whether Provider is for this once or always
 	SidecarRunPurposeProvider      = "provider"
 	SidecarRunPurposeProviderScope = "provider_scope"
-	// Plan is at its limit until ResetMillis
+	// Plan is at its limit: until ResetMillis, or its company didn't say until when
 	SidecarRunPurposePlanLimit = "plan_limit"
 	// a paid model after that. Each option has its price
 	SidecarRunPurposePaidModel = "paid_model"
@@ -179,6 +179,9 @@ type SidecarRunRequest struct {
 	// the plan at its limit, and when that ends, 0 where the company did not say. A key's limit ends then too
 	Plan        string `json:"plan"`
 	ResetMillis int64  `json:"reset_millis"`
+	// when waiting for the plan asks its company again, and the company's page of what is left, "" for none
+	RetryMillis int64  `json:"retry_millis"`
+	UsageUrl    string `json:"usage_url"`
 	// the person can say to always wait for this plan, and whether they do
 	CanAlwaysWait    bool `json:"can_always_wait"`
 	AlwaysWait       bool `json:"always_wait"`
@@ -260,6 +263,8 @@ type sidecarRunRequestAsked struct {
 	providerKey  string
 	plan         string
 	resetMillis  int64
+	retryMillis  int64
+	usageUrl     string
 	planRevision int64
 	review       *SidecarDeliveryReview
 	// the settings to confirm, and the removed device
@@ -511,6 +516,8 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		ProviderText: sidecarShownText(request.ProviderText.Shown()),
 		Plan:         request.plan,
 		ResetMillis:  request.resetMillis,
+		RetryMillis:  request.retryMillis,
+		UsageUrl:     request.usageUrl,
 		PlanRevision: request.planRevision,
 		Review:       request.review,
 		Settings:     NewSidecarSettingToConfirmList(),
