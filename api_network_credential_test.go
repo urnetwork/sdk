@@ -41,18 +41,6 @@ const (
 	sendsSignIn
 )
 
-const (
-	credentialTestNetworkId      = "00000000-0000-0000-0000-00000000a001"
-	credentialTestOtherNetworkId = "00000000-0000-0000-0000-00000000a002"
-	credentialTestUserId         = "00000000-0000-0000-0000-00000000b001"
-	credentialTestClientId       = "00000000-0000-0000-0000-00000000c001"
-	credentialTestDeviceId       = "00000000-0000-0000-0000-00000000d001"
-	credentialTestKeyClientId    = "00000000-0000-0000-0000-00000000e001"
-	credentialTestExplicitByJwt  = "explicit-owner-credential"
-	// a local model file's SHA-256, for the compute model routes
-	credentialTestModelSha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-)
-
 type apiCredentialCase struct {
 	name string
 	// the route as route_authz.go keys it, with the path as the SDK formats it
@@ -120,18 +108,6 @@ func takeRecordedRequest(t *testing.T, requests chan recordedApiRequest) (record
 	default:
 		return recordedApiRequest{}, false
 	}
-}
-
-func credentialTestJwt(t *testing.T, claims gojwt.MapClaims) string {
-	t.Helper()
-	now := time.Now()
-	claims["iat"] = now.Unix()
-	claims["exp"] = now.Add(30 * 24 * time.Hour).Unix()
-	token, err := gojwt.NewWithClaims(gojwt.SigningMethodNone, claims).SignedString(gojwt.UnsafeAllowNoneSignatureType)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
 }
 
 // the network's sign-in token: no client_id
