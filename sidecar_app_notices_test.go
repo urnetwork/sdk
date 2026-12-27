@@ -31,7 +31,7 @@ func testAppIds(prefix string, count int) []string {
 func testAppShown(record *sidecarAppToldRecord, notices []*SidecarWakeNotice) *sidecarAppToldRecord {
 	next := record.clone()
 	for _, notice := range notices {
-		next.shown(notice.Key, sidecarAppOffer{kindId: notice.KindId, many: 1 < notice.Count, members: notice.members})
+		next.shown(notice.Key, sidecarAppOffer{kindId: notice.KindId, many: 1 < len(notice.members), members: notice.members})
 	}
 	return next
 }

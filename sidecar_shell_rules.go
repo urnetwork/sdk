@@ -57,6 +57,8 @@ const (
 	SidecarShellScreenMailMessage = "mail_message"
 	// Account > Team > Repositories (SidecarTeamRowProjects)
 	SidecarShellScreenTeamProjects = "team_projects"
+	// Account > Profile > Name
+	SidecarShellScreenNetworkName = "network_name"
 )
 
 // What a tap on a tab does.
@@ -183,6 +185,8 @@ const (
 	sidecarShellLinkInbox     = "inbox"
 	sidecarShellLinkNeedsYou  = "needs_you"
 	sidecarShellLinkBot       = sidecarShellLinkOpenPrefix + SidecarShellTabBot
+	// the page Name, which an account has without a Sidecar too
+	sidecarShellLinkNetworkName = "network_name"
 	// then the device, the agent and the run, with / between them
 	sidecarShellLinkSessionPrefix  = "session:"
 	sidecarShellLinkApprovalPrefix = "approval:"
@@ -433,6 +437,8 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	case "subscription":
 		// the trial's reminder: Settings, where the plan row shows the trial
 		return account(SidecarShellScreenSettings)
+	case sidecarShellLinkNetworkName:
+		return once(account(SidecarShellScreenNetworkName))
 	case sidecarShellLinkNeedsYou:
 		if !open {
 			return connect

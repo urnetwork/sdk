@@ -263,13 +263,15 @@ func sidecarAppManyLink(kindId string) string {
 		return sidecarShellLinkBot
 	case SidecarWakeNoticeMail:
 		return sidecarShellLinkInbox
+	case sidecarAppNoticeNetworkName:
+		return sidecarShellLinkNetworkName
 	}
 	return sidecarShellLinkApprovals
 }
 
 // The notices of news of one kind: one each, or one for all of them and for standing, which the last such notice told of.
 func sidecarAppNoticesOf(instance string, kindId string, news []sidecarAppNews, standing []sidecarAppNoticeMember) []*SidecarWakeNotice {
-	if len(news) <= sidecarAppWakeNoticeMax {
+	if len(news) <= sidecarAppNoticeMax(kindId) {
 		notices := []*SidecarWakeNotice{}
 		for _, one := range news {
 			notices = append(notices, &SidecarWakeNotice{
@@ -289,9 +291,14 @@ func sidecarAppNoticesOf(instance string, kindId string, news []sidecarAppNews, 
 		keys = append(keys, member.key)
 	}
 	slices.Sort(keys)
+	count := len(members)
+	if kindId == sidecarAppNoticeNetworkName {
+		// it says the same of any number
+		count = 1
+	}
 	return []*SidecarWakeNotice{{
 		Key: sidecarAppNoticeKey(kindId, instance, "many\x00"+strings.Join(keys, "\x00")), KindId: kindId, Link: sidecarAppManyLink(kindId),
-		Count: len(members), members: members,
+		Count: count, members: members,
 	}}
 }
 
@@ -317,7 +324,7 @@ func (self *sidecarAppToldRecord) tell(
 	notices []*SidecarWakeNotice, endedKeys []string, instance string, kindId string, news []sidecarAppNews, waits func(key string) bool,
 ) ([]*SidecarWakeNotice, []string) {
 	standing, lastKeys := self.standing(kindId, waits)
-	if sidecarAppWakeNoticeMax < len(news) {
+	if sidecarAppNoticeMax(kindId) < len(news) {
 		endedKeys = append(endedKeys, lastKeys...)
 	}
 	return append(notices, sidecarAppNoticesOf(instance, kindId, news, standing)...), endedKeys
@@ -348,6 +355,8 @@ func (self *sidecarAppToldRecord) shown(key string, offer sidecarAppOffer) {
 		switch offer.kindId {
 		case SidecarWakeNoticeApproval, SidecarWakeNoticeHeld, SidecarWakeNoticeSecurity:
 			self.Approvals = add(self.Approvals, member.key, sidecarAppToldApprovalMax)
+		case sidecarAppNoticeNetworkName:
+			self.Names = add(self.Names, member.key, 2*sidecarAppWakeNameMax)
 		case SidecarWakeNoticeAnswer:
 			self.Answers = add(self.Answers, member.key, sidecarAppWakeAnswerMax)
 		case SidecarWakeNoticeFinish:

@@ -235,6 +235,11 @@ func TestSidecarShellLanding(t *testing.T) {
 		{"answer:approved", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		{"mail:01890a5d-ac96-774b-bcce-b302099a8057", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		{"mail:../../x/01890a5d-ac96-774b-bcce-b302099a8057", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
+		{
+			"network_name",
+			sidecarShellLanding{tabId: "account", screenIds: []string{"network_name"}, once: true},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"network_name"}, once: true},
+		},
 		// a name no one knows shows Connect as it was left
 		{"no_such_link", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},
 		{"onboarding_no_such_step", sidecarShellLanding{tabId: "connect"}, sidecarShellLanding{tabId: "connect"}},

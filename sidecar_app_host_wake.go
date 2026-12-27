@@ -146,6 +146,8 @@ type sidecarAppWaiting struct {
 	mailFromMillis int64
 	// what ended on the person's other devices, the newest first, nil where it couldn't be read
 	ends []sidecarAppWaitingEnd
+	// all the news about the network's name, nil where it wasn't read
+	nameIds []string
 }
 
 type sidecarAppWaitingMail struct {
@@ -163,6 +165,8 @@ type sidecarAppToldRecord struct {
 	// what ended elsewhere, and whether that was ever read here
 	Finishes      []string `json:"finishes,omitempty"`
 	FinishesKnown bool     `json:"finishes_known,omitempty"`
+	// the news about the network's name
+	Names []string `json:"names,omitempty"`
 	// the notices for many that may still stand on the phone, by their keys
 	Many map[string]*sidecarAppToldMany `json:"many,omitempty"`
 	// the own requests whose answer was shown, and whether they were ever read here
@@ -181,6 +185,7 @@ func (self *sidecarAppToldRecord) clone() *sidecarAppToldRecord {
 	record := *self
 	record.Approvals, record.Mail, record.MailNotices = slices.Clone(self.Approvals), slices.Clone(self.Mail), maps.Clone(self.MailNotices)
 	record.Answers, record.Finishes, record.Many = slices.Clone(self.Answers), slices.Clone(self.Finishes), maps.Clone(self.Many)
+	record.Names = slices.Clone(self.Names)
 	return &record
 }
 
@@ -188,7 +193,7 @@ func (self *sidecarAppToldRecord) equal(other *sidecarAppToldRecord) bool {
 	return slices.Equal(self.Approvals, other.Approvals) && slices.Equal(self.Mail, other.Mail) && maps.Equal(self.MailNotices, other.MailNotices) &&
 		self.MailKnown == other.MailKnown && self.MailFromMillis == other.MailFromMillis &&
 		slices.Equal(self.Answers, other.Answers) && self.AnswersKnown == other.AnswersKnown &&
-		slices.Equal(self.Finishes, other.Finishes) && self.FinishesKnown == other.FinishesKnown &&
+		slices.Equal(self.Finishes, other.Finishes) && self.FinishesKnown == other.FinishesKnown && slices.Equal(self.Names, other.Names) &&
 		maps.EqualFunc(self.Many, other.Many, func(a *sidecarAppToldMany, b *sidecarAppToldMany) bool {
 			return a != nil && b != nil && a.KindId == b.KindId && slices.Equal(a.Keys, b.Keys)
 		})
@@ -317,6 +322,9 @@ func (self *sidecarAppToldRecord) found(instance string, waiting *sidecarAppWait
 			endedKeys = append(endedKeys, self.endMany(next, waits, SidecarWakeNoticeApproval, SidecarWakeNoticeHeld, SidecarWakeNoticeSecurity)...)
 		}
 	}
+	if wanted.security && waiting.nameIds != nil {
+		notices, endedKeys = self.namesFound(next, notices, endedKeys, instance, waiting.nameIds)
+	}
 	if wanted.approvals && waiting.answeredIds != nil {
 		count := 0
 		next.answersTold(instance, waiting.answeredIds, func(id string, key string) bool {
@@ -420,6 +428,8 @@ type sidecarAppWakeAsk struct {
 	instance  string
 	notices   []*SidecarWakeNotice
 	endedKeys []string
+	// what one of its reads found about the network's name, nil before
+	nameIds []string
 }
 
 // The app was woken: classId and version are the payload's t and v, and budgetMillis is how long the phone lets the app run
@@ -727,9 +737,11 @@ func (self *SidecarAppHost) readForWakeWithLock(ask *sidecarAppWakeAsk, session 
 	ctx, ask.cancel = context.WithCancel(self.ctx)
 	ask.reading = true
 	role, instance := session.role, session.instance
+	// the server says with a core hint that there is news about the name, and once is enough for a wake
+	asksName := ask.nameIds == nil && (ask.classId == SidecarWakeClassCore || ask.classId == SidecarWakeClassLook)
 	self.step(func() {
 		self.readTold(instance)
-		role.waiting(ctx, func(waiting *sidecarAppWaiting) {
+		role.waiting(ctx, asksName, func(waiting *sidecarAppWaiting) {
 			changed := false
 			self.update(func() {
 				ask.reading = false
@@ -745,6 +757,10 @@ func (self *SidecarAppHost) readForWakeWithLock(ask *sidecarAppWakeAsk, session 
 					return
 				}
 				ask.readCount += 1
+				if waiting.nameIds == nil {
+					waiting.nameIds = ask.nameIds
+				}
+				ask.nameIds = waiting.nameIds
 				wanted, _ := self.wantedNoticesWithLock(instance)
 				record := self.told[instance]
 				if record == nil {
@@ -770,7 +786,7 @@ func (self *SidecarAppHost) readForWakeWithLock(ask *sidecarAppWakeAsk, session 
 					ask.found = 0 < len(ask.notices) || 0 < len(endedKeys)
 				}
 				for _, notice := range ask.notices {
-					self.offered[notice.Key] = sidecarAppOffer{instance: instance, kindId: notice.KindId, many: 1 < notice.Count, members: notice.members}
+					self.offered[notice.Key] = sidecarAppOffer{instance: instance, kindId: notice.KindId, many: 1 < len(notice.members), members: notice.members}
 				}
 			})
 			if changed {

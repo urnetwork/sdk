@@ -32,7 +32,7 @@ func (self *sidecarAppPhone) keepTold(instance string, record *sidecarAppToldRec
 	return self.keepFileBeside(instance, sidecarAppToldSuffix, record)
 }
 
-func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting)) {
+func (self *sidecarAppLocal) waiting(ctx context.Context, asksName bool, answer func(waiting *sidecarAppWaiting)) {
 	go func() {
 		waiting, _ := traceWithReturn(func() *sidecarAppWaiting {
 			local, _ := self.owner.backends()
@@ -40,6 +40,10 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 				return nil
 			}
 			defer self.owner.localWork.Done()
+			nameIds := func() []string { return nil }
+			if asksName {
+				nameIds = self.readName(ctx)
+			}
 			var list *SidecarApprovalList
 			if approvals := self.owner.GetApprovals(); approvals != nil {
 				list = approvals.readPending()
@@ -47,8 +51,8 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 			waiting := sidecarAppWaitingOf(list)
 			waiting.answeredIds = self.answeredRequests(ctx)
 			waiting.mail, waiting.mailFromMillis = self.waitingMail(ctx, true)
-			waiting.ends = self.waitingEnds(ctx)
-			if ctx.Err() != nil || list == nil && waiting.mail == nil && waiting.ends == nil {
+			waiting.ends, waiting.nameIds = self.waitingEnds(ctx), nameIds()
+			if ctx.Err() != nil || list == nil && waiting.mail == nil && waiting.ends == nil && waiting.nameIds == nil {
 				return nil
 			}
 			return waiting

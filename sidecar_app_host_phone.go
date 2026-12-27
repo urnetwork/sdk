@@ -140,7 +140,7 @@ func (self *sidecarAppPhone) open(account *sidecarAppAccount, instance string, k
 	if err != nil {
 		return nil, err
 	}
-	return &sidecarAppLocal{owner: owner}, nil
+	return &sidecarAppLocal{owner: owner, api: account.device.GetApi()}, nil
 }
 
 const sidecarAppEnrolledUnderSuffix = ".enrolled_under"
@@ -302,7 +302,9 @@ func (self *sidecarAppPhone) after(wait time.Duration, call func()) (cancel func
 // One local Sidecar as the host drives it.
 type sidecarAppLocal struct {
 	owner *Sidecar
-	sub   Sub
+	// the signed-in person's, nil in a test
+	api *Api
+	sub Sub
 	// where a restore from an export stands, nil before listen
 	restore *sidecarAppRestoreWatch
 	// ends followSending

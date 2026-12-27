@@ -378,8 +378,9 @@ type sidecarAppRole interface {
 	// holds what wakes this phone while its app is closed for each that is wanted, ends the rest, and answers whether all of
 	// it was done
 	holdWakes(wanted sidecarAppNotifications, answer func(whole bool))
-	// reads what waits for the person once, nil where it couldn't be read
-	waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting))
+	// reads what waits for the person once, with asksName what is new about their network's name too; nil where it couldn't
+	// be read
+	waiting(ctx context.Context, asksName bool, answer func(waiting *sidecarAppWaiting))
 	// calls seen with what waits as it changes, each time with the approvals or the mail alone, until the answer ends it
 	followWaiting(seen func(waiting *sidecarAppWaiting)) (stop func())
 	// lets a paused one run for one grant of the OS; the answer ends it

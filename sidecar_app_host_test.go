@@ -107,6 +107,8 @@ type testAppRole struct {
 	// each read of what waits, which the test answers, and what hears of it in the open app, nil once nothing does
 	reads []func(waiting *sidecarAppWaiting)
 	seen  func(waiting *sidecarAppWaiting)
+	// for each read, whether it was asked for the news about the network's name
+	namesAsked []bool
 }
 
 func (self *testAppRole) call(call string) {
@@ -239,8 +241,9 @@ func (self *testAppRole) holdWakes(wanted sidecarAppNotifications, answer func(w
 	self.platform.set(func() { self.holds = append(self.holds, answer) })
 }
 
-func (self *testAppRole) waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting)) {
+func (self *testAppRole) waiting(ctx context.Context, asksName bool, answer func(waiting *sidecarAppWaiting)) {
 	self.call("read")
+	self.platform.set(func() { self.namesAsked = append(self.namesAsked, asksName) })
 	self.platform.set(func() { self.reads = append(self.reads, answer) })
 }
 
