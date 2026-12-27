@@ -172,6 +172,20 @@ func TestSidecarApprovalsSourceSelectsEvents(t *testing.T) {
 	connect.AssertEqual(t, backend.selections, [][]uint32{{0, 2}})
 }
 
+// That the device's app is signed out too stands with the answer that does it,
+// and only of a device that has one.
+func TestSidecarApprovalsSourceSaysThatRevokingSignsOut(t *testing.T) {
+	for _, one := range []struct {
+		decision       string
+		signsOut, want bool
+	}{{SidecarDecisionRevoke, true, true}, {SidecarDecisionRevoke, false, false}, {SidecarDecisionDeny, true, false}} {
+		alarm := testApprovalRequest("")
+		alarm.Kind, alarm.SignsOut = SidecarApprovalKindAdmissionAlarm, one.signsOut
+		alarm.Decisions = newSidecarDecisionList([]string{one.decision})
+		connect.AssertEqual(t, sidecarApprovalCardsOf([]*SidecarApprovalItem{alarm}, nil)[0].detail.SignsOut, one.want)
+	}
+}
+
 // Two items of one id are not a choice between them, one with no id takes no
 // decision, and a device with no number to compare is not let in.
 func TestSidecarApprovalsSourceOffersNoUnsafeDecision(t *testing.T) {

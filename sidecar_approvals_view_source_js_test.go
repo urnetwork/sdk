@@ -25,9 +25,11 @@ func TestPendingPageOffersARecoveryToWhoMayDecideIt(t *testing.T) {
 		{SidecarApprovalKindRecoveryUnseen, []string{deny}, [3]bool{false, true, false}},
 		{SidecarApprovalKindRevocationProposal, []string{approve, deny}, [3]bool{}},
 	} {
-		item := &sidecar.SidecarApprovalItem{ApprovalId: sidecar.NewId(), Kind: c.kind, Decisions: c.decisions, StopBy: sidecar.SidecarStopByOwner, Alone: true, ActivatesAfter: at}
+		item := &sidecar.SidecarApprovalItem{ApprovalId: sidecar.NewId(), Kind: c.kind, Decisions: c.decisions, StopBy: sidecar.SidecarStopByOwner, Alone: true, ActivatesAfter: at, SignsOut: true}
 		detail := sidecarPendingPageAuthorityCard(item, nil, sidecar.SidecarAdmissionClaims{}).detail
 		connect.AssertEqual(t, [3]bool{detail.CanApprove, detail.CanDeny, detail.CanRevoke}, c.want)
+		// that the device's app is signed out stands with the answer that does it
+		connect.AssertEqual(t, detail.SignsOut, detail.CanRevoke)
 	}
 	// denying one from a device that the same code let in doesn't stop it, and the page says so
 	item := &sidecar.SidecarApprovalItem{Kind: SidecarApprovalKindRecoveryWindow, Decisions: []string{approve, deny}, StopBy: sidecar.SidecarStopByOwner, Alone: true, DenyAsksSignature: true, ActivatesAfter: at}

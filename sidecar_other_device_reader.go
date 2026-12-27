@@ -343,6 +343,7 @@ func (self *SidecarOtherDeviceInventory) GetDevices() (*SidecarDeviceList, error
 				This:             row.This,
 				ReadOnly:         row.ReadOnly,
 				Ephemeral:        row.Ephemeral,
+				SignsOut:         row.SignsOut,
 				CanApprove:       row.CanApprove,
 				State:            row.State,
 				RevokeReason:     row.RevokeReason,

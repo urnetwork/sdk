@@ -139,7 +139,7 @@ func (self *sidecarApprovalCard) elsewhere(statusId string) {
 	}
 	self.row.ElsewhereId, self.detail.ElsewhereId = statusId, statusId
 	self.row.CanDecide = false
-	self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke = false, false, false
+	self.detail.CanApprove, self.detail.CanDeny, self.detail.CanRevoke, self.detail.SignsOut = false, false, false, false
 }
 
 // The names of this member's own devices, none where they cannot be read.
@@ -251,7 +251,7 @@ func sidecarApprovalCardsOf(items []*SidecarApprovalItem, names map[sidecar.Id]s
 		card.detail.Key = card.row.Key
 		if item.ApprovalId == nil || counts[sidecar.Id(item.ApprovalId.id)] != 1 {
 			card.row.CanDecide = false
-			card.detail.CanApprove, card.detail.CanDeny, card.detail.CanRevoke = false, false, false
+			card.detail.CanApprove, card.detail.CanDeny, card.detail.CanRevoke, card.detail.SignsOut = false, false, false, false
 		}
 		cards = append(cards, card)
 	}
@@ -310,6 +310,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		CanApprove:    offers(SidecarDecisionApprove),
 		CanDeny:       offers(SidecarDecisionDeny),
 		CanRevoke:     offers(SidecarDecisionRevoke),
+		SignsOut:      offers(SidecarDecisionRevoke) && item.SignsOut,
 
 		AsksUnlock: item.AsksUnlock,
 		UnlockCode: item.Code,
@@ -357,7 +358,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		}
 	} else if item.Kind == SidecarApprovalKindAdmissionsNearCap {
 		// the list a revocation signs could not be shown
-		detail.CanRevoke = false
+		detail.CanRevoke, detail.SignsOut = false, false
 	}
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title

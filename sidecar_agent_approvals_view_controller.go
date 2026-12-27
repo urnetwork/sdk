@@ -288,7 +288,7 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	isFree := self.decidingId == "" && self.card.reviewRunId == ""
 	detail.CanApprove = detail.CanApprove && isFree
 	detail.CanDeny = detail.CanDeny && isFree
-	detail.CanRevoke = false
+	detail.CanRevoke, detail.SignsOut = false, false
 	return &SidecarAgentApproval{
 		Key:                self.card.key(),
 		Version:            self.version,

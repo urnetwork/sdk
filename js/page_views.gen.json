@@ -327,6 +327,7 @@
       "approvals.detail.can_approve",
       "approvals.detail.can_deny",
       "approvals.detail.can_revoke",
+      "approvals.detail.signs_out",
       "approvals.detail.access",
       "approvals.detail.access.person_name",
       "approvals.detail.access.device_name",
@@ -1389,6 +1390,7 @@
       "detail.can_approve",
       "detail.can_deny",
       "detail.can_revoke",
+      "detail.signs_out",
       "detail.access",
       "detail.access.person_name",
       "detail.access.device_name",
@@ -12778,6 +12780,7 @@
       "revocation.device_name",
       "revocation.step_id",
       "revocation.removed",
+      "revocation.signs_out",
       "revocation.reason_id",
       "revocation.held_at_millis",
       "revocation.keeps_from_millis",
@@ -12859,7 +12862,8 @@
       "replaces.keeps_old",
       "replaces.page_url",
       "outcome_kept_id",
-      "outcome_set_again"
+      "outcome_set_again",
+      "outcome_still_signed_in"
     ],
     "lists": {
       "revocation.list": "revocation.rows"

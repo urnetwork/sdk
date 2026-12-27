@@ -328,6 +328,9 @@ type SidecarApprovalDetail struct {
 	CanApprove    bool `json:"can_approve"`
 	CanDeny       bool `json:"can_deny"`
 	CanRevoke     bool `json:"can_revoke"`
+	// revoking the device signs its app out of URnetwork too: the question says so under what else it does, by
+	// other_device_signs_out
+	SignsOut bool `json:"signs_out"`
 	// a request for access: what is asked, and for how long it is given; nil for any other item
 	Access *SidecarApprovalAccess `json:"access"`
 	// a teammate's request for a session: what is asked; nil for any other item

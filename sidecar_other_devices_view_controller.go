@@ -236,6 +236,10 @@ type SidecarDeviceRevocation struct {
 	// it already went the ordinary way, and this reports it as lost or stolen:
 	// the page has no question, only since when it was gone
 	Removed bool `json:"removed"`
+	// the removal signs the device's app out of URnetwork too, whatever the person
+	// answers: the page says so with the question and with the plan, by
+	// other_device_signs_out. False for a server and a burner
+	SignsOut bool `json:"signs_out"`
 	// SidecarRevokeLost for a device the person still has, or
 	// SidecarRevokeCompromise for one that is lost or stolen; "" until they
 	// answered, with neither shown as chosen
@@ -322,6 +326,9 @@ type SidecarOtherDevicesSnapshot struct {
 	// names: "to set again"
 	OutcomeKeptId   string      `json:"outcome_kept_id"`
 	OutcomeSetAgain *StringList `json:"outcome_set_again"`
+	// the device is out, and our servers refused to sign its app out of URnetwork:
+	// the person removes it in their account too
+	OutcomeStillSignedIn bool `json:"outcome_still_signed_in"`
 }
 
 // Whether the person still has the device they take away, as far as they said.
@@ -363,9 +370,9 @@ type sidecarOtherDevicesViewSource interface {
 	keep(ctx context.Context, plan *SidecarRevokePlan) (*sidecarRevokeKeep, error)
 	// this device can keep what a removed one wrote
 	canKeep() bool
-	// signs plan as the person chose it. The second is what came of what was
-	// kept, nil where nothing was
-	revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept)
+	// signs plan as the person chose it. The second is what it did, nil where it
+	// did nothing
+	revoke(ctx context.Context, plan *SidecarRevokePlan, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeOutcome)
 	// this device has a key to confirm with
 	hasPresence() bool
 	// what removed devices could still sign in to
@@ -646,10 +653,15 @@ type sidecarOtherDevicesViewState struct {
 	replaces     []*SidecarConnectionReplace
 	// what came of keeping what the device wrote, nil for nothing
 	outcomeKept *sidecarRevokeKept
+	// see SidecarOtherDevicesSnapshot.OutcomeStillSignedIn
+	outcomeStillSignedIn bool
 }
 
-func (self *sidecarOtherDevicesViewState) setOutcome(outcomeId string, name string, kept *sidecarRevokeKept) {
-	self.outcomeId, self.outcomeName, self.outcomeKept = outcomeId, name, kept
+func (self *sidecarOtherDevicesViewState) setOutcome(outcomeId string, name string, outcome *sidecarRevokeOutcome) {
+	self.outcomeId, self.outcomeName, self.outcomeKept, self.outcomeStillSignedIn = outcomeId, name, nil, false
+	if outcome != nil {
+		self.outcomeKept, self.outcomeStillSignedIn = outcome.kept, outcome.stillSignedIn
+	}
 }
 
 // Sets what the revocation is now, under a version of its own.
@@ -1098,12 +1110,12 @@ func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion in
 			state.setRevocation(&revoking)
 		})
 		choice := &sidecarRevokeChoice{keyIds: keyIds, isKept: revocation.keep != nil && revocation.keepId == SidecarRevokeKeepAll, lossId: lossId}
-		var kept *sidecarRevokeKept
+		var outcome *sidecarRevokeOutcome
 		sidecarViewSend(self.sidecarView, &self.revokes, func(ctx context.Context) (result *SidecarResult, err error) {
-			result, kept = self.source.revoke(ctx, revocation.plan, choice)
+			result, outcome = self.source.revoke(ctx, revocation.plan, choice)
 			return result, nil
 		}, func(result *SidecarResult, err error) {
-			self.revoked(&revocation, result, kept, err)
+			self.revoked(&revocation, result, outcome, err)
 		})
 	})
 }
@@ -1111,7 +1123,7 @@ func (self *SidecarOtherDevicesViewController) RevokeLosing(revocationVersion in
 // How a result's value begins when other admins must sign too.
 const sidecarRevokeCosignPrefix = "authority_pending:"
 
-func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDeviceRevocationState, result *SidecarResult, kept *sidecarRevokeKept, err error) {
+func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDeviceRevocationState, result *SidecarResult, outcome *sidecarRevokeOutcome, err error) {
 	outcomeId := SidecarRevokeOutcomeNone
 	next := *revocation
 	switch {
@@ -1138,7 +1150,7 @@ func (self *SidecarOtherDevicesViewController) revoked(revocation *sidecarDevice
 			state.setRevocation(&next)
 			return
 		}
-		state.setOutcome(outcomeId, revocation.name(), kept)
+		state.setOutcome(outcomeId, revocation.name(), outcome)
 		state.setRevocation(nil)
 	})
 	self.list.refresh(false)
@@ -1165,6 +1177,7 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 		DeviceName:       revocation.name(),
 		StepId:           revocation.step,
 		Removed:          sidecarRevokedOrdinary(revocation.device),
+		SignsOut:         revocation.device.SignsOut || revocation.plan != nil && revocation.plan.SignsOut,
 		ReasonId:         revocation.ask.reason,
 		HeldAtMillis:     revocation.ask.heldAtMillis,
 		KeepsFromMillis:  revocation.device.KeepsFilesFromMillis,
@@ -1255,6 +1268,8 @@ func (self *SidecarOtherDevicesViewController) GetSnapshotSince(version int64) *
 
 		OutcomeKeptId:   state.outcomeKept.id(),
 		OutcomeSetAgain: NewStringList(),
+
+		OutcomeStillSignedIn: state.outcomeStillSignedIn,
 	}
 	if state.outcomeKept != nil {
 		snapshot.OutcomeSetAgain.addAll(state.outcomeKept.setAgain...)

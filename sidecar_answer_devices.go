@@ -68,6 +68,7 @@ func sidecarDevicesOf(memberDevices []sidecar.MemberDevice) []*SidecarDevice {
 			This:             memberDevice.This,
 			ReadOnly:         memberDevice.ReadOnly,
 			Ephemeral:        memberDevice.Ephemeral,
+			SignsOut:         memberDevice.SignsOut,
 			CanApprove:       memberDevice.CanApprove,
 			State:            memberDevice.State,
 			RevokeReason:     memberDevice.RevokeReason,

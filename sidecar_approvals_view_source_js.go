@@ -196,6 +196,7 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		detail.CanDeny = offers(sidecarApprovalDeny)
 		detail.CanRevoke = offers(sidecarApprovalRevoke)
 	}
+	detail.SignsOut = detail.CanRevoke && item.SignsOut
 	return &sidecarApprovalCard{detail: detail}
 }
 
