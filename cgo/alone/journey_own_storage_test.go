@@ -44,7 +44,7 @@ func TestJourneyBringsAnExportBackIntoTheStorageInUse(t *testing.T) {
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")
-		lost := app.Beside(app.Name)
+		lost := app.Beside(app.kind)
 		lost.SignIn(app)
 		words := lost.SetUpWithCode()
 		lost.MakeRepository("letters")
