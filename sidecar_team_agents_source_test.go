@@ -74,7 +74,7 @@ func TestSidecarTeamAgentsOverADaemon(t *testing.T) {
 		t.Errorf("one of another maker's harness: %+v", fact)
 	}
 	page := reading.page
-	if page.agentId != ownId.String() || page.harnessName != "Claude Code" || !page.here || !page.shown || !page.notOpen || !page.copied || page.copiedCount != 7 || page.leftOutCount != 2 || len(page.access) != 1 || len(page.answers) != 3 {
+	if page.agentId != ownId.String() || page.harnessName != "Claude Code" || !page.here || !page.shown || !page.notOpen || !page.copied || page.folder != "/home/me/build" || page.copiedCount != 7 || page.leftOutCount != 2 || len(page.access) != 1 || len(page.answers) != 3 {
 		t.Fatalf("the page: %+v", page)
 	}
 	if access := page.access[0]; access.Key != "a1" || access.LevelId != SidecarAgentLevelPrompt || access.SpentText != sidecarUsdText(10_000_000) || !access.IsWorking {

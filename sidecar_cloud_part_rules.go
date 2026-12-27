@@ -11,7 +11,7 @@ const (
 	SidecarCloudPartVm = "vm"
 	// the disk with the data
 	SidecarCloudPartDisk = "disk"
-	// the machine's own small disk, and its address: they come and go with it
+	// the machine's own disks, and its address: they come and go with it
 	SidecarCloudPartBootDisk = "boot_disk"
 	SidecarCloudPartAddress  = "address"
 	SidecarCloudPartNetwork  = "network"

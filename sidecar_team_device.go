@@ -31,10 +31,13 @@ type sidecarTeamCore interface {
 	signedMembers() (sidecarTeamSignedMembers, bool)
 	// The MemberRevoke's plan at the newest verified state.
 	planMemberRevoke(ctx context.Context, memberId sidecarTeamId) (*sidecarTeamRevokePlan, error)
-	// Signs and posts the MemberRevoke of memberId, the person having confirmed in the app's UI the plan of planId, its
-	// PlanId, and with loseInboxes the loss of the keys its plan holds the removal for. Nothing is signed where the
-	// removal does something else by now.
-	signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamRevocation, error)
+	// Signs the removal of memberId, for the server and for the log, and sends nothing: the person confirmed in the app's
+	// UI the plan of planId, its PlanId, and with loseInboxes the loss of the keys its plan holds the removal for. Nothing
+	// is signed where the removal does something else by now.
+	holdMemberRemoval(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error)
+	// Signs what the server asks for before it does act, a sidecarTeamAct* value, about memberId or about clientIds, the
+	// person having confirmed it in the app's UI.
+	signMemberAct(ctx context.Context, act string, memberId sidecarTeamId, clientIds []sidecarTeamId) ([]byte, error)
 	// Since when the network's K_sock has been overdue to change (DESIGN 9.4's socket_key_overdue), unix milliseconds;
 	// 0 while it is not, or where that can't be read.
 	socketKeyOverdueSinceMs(ctx context.Context) int64
@@ -144,6 +147,22 @@ func sidecarTeamInboxesHeldBy(inboxes []*sidecarTeamRevokeInbox) string {
 	return strings.Join(notices, "; ")
 }
 
+// The acts of signMemberAct, as ur admin's admin.members.statement names them.
+const (
+	sidecarTeamActSuspend       = "suspend"
+	sidecarTeamActRestore       = "restore"
+	sidecarTeamActRemoveClients = "remove_clients"
+)
+
+// A member's removal as this device signed it, which nobody else has seen. Dropping it leaves nothing behind.
+type sidecarTeamHeldRemoval struct {
+	// What the server denies the member by, once and within minutes.
+	statement []byte
+	// Posts and keeps the MemberRevoke, or its proposal, once the server has denied them; nil where the log has nothing to
+	// sign.
+	file func(ctx context.Context) (*sidecarTeamRevocation, error)
+}
+
 // What signing a MemberRevoke did.
 type sidecarTeamRevocation struct {
 	// The authorization log position the MemberRevoke landed at, 0 while it pends.
@@ -188,7 +207,12 @@ func (self *sidecarTeamNoCore) planMemberRevoke(ctx context.Context, memberId si
 }
 
 // See sidecarTeamCore.
-func (self *sidecarTeamNoCore) signMemberRevoke(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamRevocation, error) {
+func (self *sidecarTeamNoCore) holdMemberRemoval(ctx context.Context, memberId sidecarTeamId, planId string, loseInboxes bool) (*sidecarTeamHeldRemoval, error) {
+	return nil, errSidecarTeamNoCore
+}
+
+// See sidecarTeamCore.
+func (self *sidecarTeamNoCore) signMemberAct(ctx context.Context, act string, memberId sidecarTeamId, clientIds []sidecarTeamId) ([]byte, error) {
 	return nil, errSidecarTeamNoCore
 }
 

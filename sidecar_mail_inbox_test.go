@@ -32,8 +32,8 @@ type testMailReadBackend struct {
 	flagRefs   [][]sidecar.MailMessageRef
 	flagged    []*sidecar.MailInboxFlags
 	unreadRead int
-	found      *sidecar.MailSearchPage
-	searches   []*sidecarMailSearchRequest
+	found      *sidecar.MailFindResult
+	searches   []*sidecar.MailFindArgs
 	sends      *sidecar.MailSendPage
 	sendAsks   []*sidecarMailSendsRequest
 	hint       *testMailHint
@@ -144,10 +144,10 @@ func (self *testMailReadBackend) readSentFile(ctx context.Context, ref sidecar.M
 	return sidecar.ErrMailClientInvalid
 }
 
-func (self *testMailReadBackend) searchMessages(ctx context.Context, request *sidecarMailSearchRequest) (*sidecar.MailSearchPage, error) {
+func (self *testMailReadBackend) find(ctx context.Context, args *sidecar.MailFindArgs) (*sidecar.MailFindResult, error) {
 	self.readLock.Lock()
 	defer self.readLock.Unlock()
-	self.searches = append(self.searches, request)
+	self.searches = append(self.searches, args)
 	return self.found, self.readErr
 }
 
