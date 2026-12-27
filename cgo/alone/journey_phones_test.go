@@ -259,7 +259,9 @@ func TestJourneyGivesAnAgentAFolderOfThePhone(t *testing.T) {
 // T1, BOT-4: the person goes to another app in the middle of an answer, and the agent does its next steps without them. A
 // phone's system gives it time for that, which the person can end: then it goes on when they are back.
 func TestJourneyItsBotGoesOnBehindAnotherApp(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		look := []call{{Name: "ls", Arguments: map[string]any{}}}
 		bot := app.StartBot()
 		bot.Script(
