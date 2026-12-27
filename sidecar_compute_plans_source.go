@@ -331,3 +331,11 @@ func (self *sidecarComputePlansCoreSource) listen(changed func(), needed func(ac
 		eventSub.Close()
 	})
 }
+
+// See sidecarComputePlansAccountSource.
+func (self *sidecarComputePlansCoreSource) readAccount(ctx context.Context) (*sidecarComputePlansAccount, error) {
+	if self.added == nil {
+		return nil, nil
+	}
+	return self.added.readAccount(ctx)
+}

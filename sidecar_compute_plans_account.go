@@ -102,14 +102,6 @@ func sidecarComputePlansAccountOf(guestToken bool, balance *SubscriptionBalanceR
 	return account
 }
 
-// See sidecarComputePlansAccountSource.
-func (self *sidecarComputePlansCoreSource) readAccount(ctx context.Context) (*sidecarComputePlansAccount, error) {
-	if self.added == nil {
-		return nil, nil
-	}
-	return self.added.readAccount(ctx)
-}
-
 // Reads it, where asked or once what was read is a while old. False where the app has to say it.
 func (self *SidecarComputePlansViewController) readAccount(asked bool) bool {
 	source, ok := self.source.(sidecarComputePlansAccountSource)
