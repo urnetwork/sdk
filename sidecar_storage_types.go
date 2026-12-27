@@ -147,6 +147,8 @@ type SidecarMigration struct {
 	stays                []*sidecarMigrationStay
 	staysDeletesAtMillis int64
 	joinsAdmins          bool
+	// once it's on this device it goes on to our servers by itself
+	thenServers bool
 	// the plan that it is offered for, and once it is under way the plan that the network
 	// has, a SidecarStorageMovePlan* value
 	planId string

@@ -107,7 +107,7 @@ func (self *sidecarAppSignOutSource) read(ctx context.Context) (*sidecarSignOutR
 		return nil, err
 	}
 	read.where = sidecarStorageWhereOf(sidecarStorageStatusOf(core.StorageStatus()))
-	read.lastDevice = core.OnlyDevice() == sidecar.SidecarOnlyDeviceAccess
+	read.lastDevice = core.OnlyDevice().LastWayIn()
 	return read, nil
 }
 

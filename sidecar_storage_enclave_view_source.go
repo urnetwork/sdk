@@ -69,6 +69,7 @@ func (self *sidecarCloudCoreSource) storageEnclave(ctx context.Context) (*sideca
 	}
 	reading := &sidecarStorageEnclaveReading{
 		held: status.Held, locked: status.Locked, silent: status.Silent, opens: status.Opens, running: status.Running, renews: status.Renews,
+		endsSoon: status.EndsSoon, ended: status.Ended,
 		pending: status.Pending, cloudId: status.Cloud, errorId: status.Code, errorText: sidecarCloudReasonText(status.Code, status.Message),
 		endsAtMillis: status.EndsMs,
 	}

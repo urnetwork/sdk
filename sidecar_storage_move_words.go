@@ -111,7 +111,10 @@ func (self *sidecarMoveWriter) holderName() string {
 func (self *sidecarMoveWriter) ownOffer() {
 	move := self.move
 	here, phone, browser := self.arrivesHere(), move.To != nil && move.To.Phone, move.To != nil && move.To.Browser
-	if here || move.DirectionId == SidecarStorageMoveDirectionHome {
+	enclave, servers := move.DirectionId == SidecarStorageMoveDirectionEnclave, move.To != nil && move.To.StoreId == SidecarStorageStoreHosted
+	if servers {
+		self.line("storage_move_title", SidecarStorageLineToneTitle)
+	} else if here || move.DirectionId == SidecarStorageMoveDirectionHome {
 		self.line("storage_home_row", SidecarStorageLineToneTitle)
 	} else {
 		self.line("storage_device_row", SidecarStorageLineToneTitle)
@@ -129,27 +132,38 @@ func (self *sidecarMoveWriter) ownOffer() {
 	}
 	switch {
 	case move.ByteCount <= 0:
-	case here:
+	case here, servers:
 		self.line("storage_home_offer_size", SidecarStorageLineToneNone).ByteCount = move.ByteCount
 	default:
 		self.device("storage_device_offer_size", SidecarStorageLineToneNone, move.To.Name).ByteCount = move.ByteCount
+	}
+	if servers {
+		self.line("storage_device_offer_servers", SidecarStorageLineToneNone)
 	}
 	if 0 < move.RemainingMillis {
 		self.line("storage_home_offer_time", SidecarStorageLineToneNone).Millis = move.RemainingMillis
 	}
 	switch {
-	case move.DirectionId == SidecarStorageMoveDirectionEnclave:
-		// it is on all the time
-	case !here:
+	case enclave:
+		// it is on all the time, and the device that has the storage brings it there
+		self.line("storage_device_offer_enclave_keep_on", SidecarStorageLineToneNone)
+	case !here && !servers:
 		self.device("storage_move_open_there", SidecarStorageLineToneNone, move.To.Name)
 	case move.KeepOpen:
 		self.line("storage_move_offer_keep_open", SidecarStorageLineToneNone)
 	default:
 		self.line("storage_move_offer_keep_on", SidecarStorageLineToneNone)
 	}
-	if move.DirectionId == SidecarStorageMoveDirectionEnclave {
+	switch {
+	case enclave:
+		self.device("storage_device_offer_enclave_restart", SidecarStorageLineToneNone, move.To.Name)
 		self.device("storage_device_offer_enclave", SidecarStorageLineToneCaution, move.To.Name)
-	} else {
+		self.device("storage_device_offer_enclave_locks", SidecarStorageLineToneCaution, move.To.Name)
+		self.line("storage_device_offer_enclave_two_devices", SidecarStorageLineToneCaution)
+		if 0 < move.To.EndsAtMillis {
+			self.device("storage_device_offer_enclave_ends", SidecarStorageLineToneCaution, move.To.Name).AtMillis = move.To.EndsAtMillis
+		}
+	case !servers:
 		// what one device alone means, before the yes
 		if here {
 			self.line("storage_home_offer_one_copy", SidecarStorageLineToneCaution)
@@ -171,13 +185,26 @@ func (self *sidecarMoveWriter) ownOffer() {
 			self.line("storage_home_offer_browser", SidecarStorageLineToneCaution)
 		}
 	}
-	self.admins(!here)
+	self.admins(!here && !servers)
 	self.stays()
 	self.line("storage_home_offer_proof", SidecarStorageLineToneNone)
 	if move.NeedsSecond {
 		self.line("storage_move_offer_second", SidecarStorageLineToneNone)
 	}
-	self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart).AsksPresence = move.KeepOpen
+	start := self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart)
+	start.AsksPresence = move.KeepOpen
+	if enclave {
+		if 0 < move.To.EndsAtMillis {
+			// a yes of its own to this sentence, beside the one to the move
+			start.confirm(
+				&SidecarStorageLine{WordId: "storage_device_offer_enclave_ends_title", ToneId: SidecarStorageLineToneTitle, AtMillis: move.To.EndsAtMillis},
+				&SidecarStorageLine{WordId: "storage_device_offer_enclave_ends", ToneId: SidecarStorageLineToneCaution, Name: move.To.Name, AtMillis: move.To.EndsAtMillis},
+			)
+		}
+		// either one lessens what a lost device costs
+		self.button(SidecarStorageActionOpenDevices, "storage_device_offer_enclave_add_device", false, true)
+		self.button(SidecarStorageActionOpenExport, "storage_home_second_export", false, true)
+	}
 	self.button(SidecarStorageActionLeave, "not_now", false, true)
 }
 
@@ -219,6 +246,9 @@ func (self *sidecarMoveWriter) ownUnderWay() {
 		self.line("storage_move_clearing", SidecarStorageLineToneTitle)
 	default:
 		self.line("storage_move_copying", SidecarStorageLineToneTitle)
+	}
+	if move.thenServers {
+		self.line("storage_move_then_servers", SidecarStorageLineToneNone)
 	}
 	if move.PhaseId != SidecarStorageMovePhaseClear {
 		self.progress()
@@ -263,6 +293,8 @@ func (self *sidecarMoveWriter) waits() bool {
 		title("storage_move_wait_approval")
 	case SidecarStorageMoveWaitsForPayment:
 		title("storage_move_wait_payment")
+	case SidecarStorageMoveWaitsForEnclave:
+		self.device("storage_move_wait_enclave", SidecarStorageLineToneWaiting, self.holderName())
 	case SidecarStorageMoveWaitsForCredit:
 		title("storage_move_wait_credit").NanoUsd = sidecarWholeCentsUp(move.NeedNanoUsd)
 	case SidecarStorageMoveWaitsForUnmetered:
@@ -293,6 +325,12 @@ func (self *sidecarMoveWriter) waits() bool {
 
 func (self *sidecarMoveWriter) failed() {
 	switch {
+	case self.move.ErrorId == sidecarMoveErrorEnclaveUnconfirmed:
+		self.device("storage_move_enclave_unconfirmed", SidecarStorageLineToneTitle, self.holderName())
+	case self.move.ErrorId == sidecarMoveErrorEnclaveGone:
+		self.device("storage_move_enclave_gone", SidecarStorageLineToneTitle, self.holderName())
+	case self.move.ErrorId == sidecarMoveErrorEnclaveBack:
+		self.line("storage_move_enclave_back", SidecarStorageLineToneTitle)
 	case self.there():
 		self.device("storage_move_stopped_there", SidecarStorageLineToneTitle, self.move.DoneByName)
 	case self.move.ErrorId == sidecarMoveErrorNoRoom:
@@ -313,16 +351,25 @@ func (self *sidecarMoveWriter) runs() {
 	if self.there() && 0 < move.HeardAtMillis {
 		self.line("storage_move_heard", SidecarStorageLineToneQuiet).AtMillis = move.HeardAtMillis
 	}
+	lost := self.placeMayBeLost()
+	if lost {
+		self.device("storage_move_place_lost", SidecarStorageLineToneQuiet, self.holderName())
+	}
 	switch move.WaitsForId {
 	case SidecarStorageMoveWaitsForPayment:
 		self.button(SidecarStorageActionOpenPayment, "storage_move_unpaid_action", true, true)
 	case SidecarStorageMoveWaitsForCredit:
 		self.button(SidecarStorageActionOpenCredit, "account_compute_balance", true, true)
+	case SidecarStorageMoveWaitsForEnclave:
+		self.button(SidecarStorageActionUnlockEnclave, "enclave_reopen_unlock", true, true)
 	case SidecarStorageMoveWaitsForSession:
 		self.button(SidecarStorageActionPauseSession, "storage_move_pause_session", true, true)
 	case SidecarStorageMoveWaitsForRemovedDevice:
 		self.button(SidecarStorageActionRemoveDevice, "storage_move_removed_remove", false, true)
 		self.button(SidecarStorageActionKeepDevice, "storage_move_removed_keep", false, true)
+	}
+	if lost {
+		self.button(SidecarStorageActionOpenCopies, "storage_copy_title", false, true)
 	}
 	if move.CanUseMobileData {
 		self.button(SidecarStorageActionMobileData, "storage_move_use_mobile_data", true, true)
@@ -344,6 +391,16 @@ func (self *sidecarMoveWriter) runs() {
 		)
 	}
 	self.support()
+}
+
+// Whether the move waits for its new place, which has the storage's log already: only a device that still has files can go on
+// without it.
+func (self *sidecarMoveWriter) placeMayBeLost() bool {
+	move := self.move
+	if self.holderName() == "" || move.WaitsForId != SidecarStorageMoveWaitsForDevice && move.WaitsForId != SidecarStorageMoveWaitsForEnclave {
+		return false
+	}
+	return move.PhaseId == SidecarStorageMovePhaseArrive || move.PhaseId == SidecarStorageMovePhaseCheck || move.PhaseId == SidecarStorageMovePhaseClear
 }
 
 func (self *sidecarMoveWriter) support() {
@@ -673,4 +730,12 @@ func sidecarWholeCentsUp(nanoUsd int64) int64 {
 const (
 	sidecarMoveErrorNoRoom  = "STORAGE_NO_ROOM"
 	sidecarMoveErrorRefused = "STORAGE_REFUSED"
+)
+
+// ErrorId of a move into an enclave: its restart wasn't confirmed in time, it was deleted, or
+// the move was taken back.
+const (
+	sidecarMoveErrorEnclaveUnconfirmed = "STORAGE_ENCLAVE_UNCONFIRMED"
+	sidecarMoveErrorEnclaveGone        = "STORAGE_ENCLAVE_GONE"
+	sidecarMoveErrorEnclaveBack        = "STORAGE_ENCLAVE_BACK"
 )
