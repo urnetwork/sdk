@@ -43,11 +43,13 @@ func newSidecarGoAppsDaemon(owner *Sidecar) sidecarGoAppsCore {
 	return &sidecarGoAppsDaemon{remote: remote}
 }
 
+// What a daemon of an earlier version, which has no Go apps, answers every read and act.
+var errSidecarGoAppsDaemonOlder = errSidecarViewUpdateRequired()
+
 // The answer, or why the daemon did nothing as the core's own error.
 func sidecarGoAppsDaemonAnswer(reply *sidecar.DaemonGoAppsReply, err error) (*sidecar.DaemonGoAppsReply, error) {
 	if err := sidecarRemoteError(err); errors.Is(err, errSidecarRemoteNoMethod) {
-		// a daemon of an earlier version, which has no Go apps
-		return nil, sidecar.ErrGoAppNoEngine
+		return nil, errSidecarGoAppsDaemonOlder
 	} else if err != nil {
 		return nil, err
 	}
@@ -122,7 +124,7 @@ func (self *sidecarGoAppsDaemon) Follow(changed func(key string, logOnly bool)) 
 				return &sidecar.DaemonGoAppsWatchParams{Network: network, Cursor: cursor}
 			})
 			switch {
-			case ctx.Err() != nil || errors.Is(err, sidecar.ErrGoAppNoEngine):
+			case ctx.Err() != nil || errors.Is(err, errSidecarGoAppsDaemonOlder):
 				return
 			case err != nil:
 				if sidecarViewWait(ctx, retryWait) != nil {

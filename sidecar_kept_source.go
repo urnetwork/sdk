@@ -51,7 +51,7 @@ func (self *sidecarKeptHarnessSource) folders(ctx context.Context) (*sidecarKept
 	})
 	switch {
 	case sidecarGitMissing(err):
-		return nil, errSidecarViewNotBuilt()
+		return nil, errSidecarViewUpdateRequired()
 	case err != nil:
 		return nil, err
 	case reply.Refusal != nil:

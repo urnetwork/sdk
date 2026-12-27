@@ -143,8 +143,7 @@ func (self *sidecarRepositoryFoldersCoreSource) readError(err error) error {
 	case err == nil:
 		return nil
 	case sidecarGitMissing(err):
-		// a daemon of an earlier version
-		return errSidecarViewNotBuilt()
+		return errSidecarViewUpdateRequired()
 	case errors.Is(err, sidecar.ErrRepoFoldersGone), errors.Is(err, sidecar.ErrSidecarNoIdentity):
 		return errSidecarViewUnavailable
 	case self.owner.GetState() == sidecarRemoteStateOffline:

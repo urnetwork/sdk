@@ -71,8 +71,7 @@ func (self *sidecarOldVersionsCoreSource) ask(
 	switch {
 	case err != nil:
 		if sidecarGitMissing(err) {
-			// a daemon of an earlier version
-			return nil, errSidecarViewNotBuilt()
+			return nil, errSidecarViewUpdateRequired()
 		}
 		if self.owner.GetState() == sidecarRemoteStateOffline {
 			err = &sidecarReadError{offline: true, cause: err}

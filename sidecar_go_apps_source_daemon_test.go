@@ -247,10 +247,10 @@ func TestGoAppsOfADaemonTellErrorsApart(t *testing.T) {
 	refusedAs(SidecarStaleOffline, "")
 	// one of an earlier version has no Go apps
 	backend.noMethod = true
-	refusedAs(SidecarViewNotBuilt, "")
+	refusedAs(SidecarViewUpdateRequired, "")
 	_, err := source.apps(t.Context())
 	var readError *sidecarReadError
-	connect.AssertEqual(t, true, errors.As(err, &readError) && readError.id == SidecarViewNotBuilt)
+	connect.AssertEqual(t, true, errors.As(err, &readError) && readError.id == SidecarViewUpdateRequired)
 
 	// an answer that holds nothing is not a Go app
 	backend.noMethod, core.err, core.page = false, nil, &sidecar.GoAppPage{}
