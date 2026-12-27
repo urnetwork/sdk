@@ -63,7 +63,9 @@ type SidecarComputePlansSnapshot struct {
 	// The prices beside the plans, 0 when not known.
 	EnclaveMonthNanoUsd   int64 `json:"enclave_month_nano_usd"`
 	StorageGbMonthNanoUsd int64 `json:"storage_gb_month_nano_usd"`
-	SearchNanoUsd         int64 `json:"search_nano_usd"`
+	// The most a web search costs: the highest price of any search engine. Each
+	// engine's own is its row's (SidecarModelSearchEngineRow).
+	SearchNanoUsd int64 `json:"search_nano_usd"`
 
 	// The one button of the sheet.
 	Button *SidecarComputeButton `json:"button"`
