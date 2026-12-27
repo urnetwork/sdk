@@ -41,6 +41,8 @@ const (
 	SidecarStorageCopyFull = "full"
 	// "Some of it doesn't read and is fetched again"
 	SidecarStorageCopyDamaged = "damaged"
+	// "Has changes that your network's storage doesn't have, so it stays as it is"
+	SidecarStorageCopyAhead = "ahead"
 	// "Being deleted on desk"
 	SidecarStorageCopyLeaving = "leaving"
 )
