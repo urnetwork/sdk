@@ -226,6 +226,8 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 type sidecarChildMintRefusal struct {
 	code    string
 	message string
+	// the limit it met, nil where the server names none
+	limit *sidecar.QuotaRefusal
 }
 
 func (self *sidecarChildMintRefusal) Error() string {

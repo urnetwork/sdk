@@ -55,7 +55,9 @@ const (
 	SidecarPublishNameEndedRules       = "rules"
 	SidecarPublishNameEndedTaken       = "taken"
 	SidecarPublishNameEndedCertificate = "certificate"
-	SidecarPublishNameEndedFailed      = "failed"
+	// the plan's limit, or a new network's: SidecarPublishedName.Limit says it
+	SidecarPublishNameEndedLimit  = "limit"
+	SidecarPublishNameEndedFailed = "failed"
 )
 
 // Where the sheet's Publish is (SidecarPublishNameForm.StepId), "" before it.
@@ -86,7 +88,7 @@ var (
 	sidecarPublishNameEnds   = []string{
 		SidecarPublishNameEndedRestarted, SidecarPublishNameEndedTime, SidecarPublishNameEndedStopped, SidecarPublishNameEndedRefused,
 		SidecarPublishNameEndedUnanswered, SidecarPublishNameEndedChanged, SidecarPublishNameEndedPortClosed, SidecarPublishNameEndedRules,
-		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedFailed,
+		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedLimit, SidecarPublishNameEndedFailed,
 	}
 	// the nearest first
 	sidecarPublishNameAudiences = []string{
@@ -155,6 +157,8 @@ type SidecarPublishedName struct {
 	// a SidecarPublishNameState* and, for an ended one, a SidecarPublishNameEnded* value
 	StateId string `json:"state_id"`
 	EndedId string `json:"ended_id"`
+	// with SidecarPublishNameEndedLimit: which limit, and what helps
+	Limit *SidecarLimitText `json:"limit"`
 	// the request to review under Pending approvals, "" for none
 	ApprovalId string `json:"approval_id"`
 	CanStop    bool   `json:"can_stop"`
@@ -456,6 +460,13 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 		shown.EndedId = name.Ended
 		if !slices.Contains(sidecarPublishNameEnds, shown.EndedId) {
 			shown.EndedId = SidecarPublishNameEndedFailed
+		}
+		if shown.EndedId == SidecarPublishNameEndedLimit {
+			refusal := name.Limit
+			if refusal == nil {
+				refusal = &sidecar.QuotaRefusal{}
+			}
+			shown.Limit = sidecarLimitTextOf(refusal, time.Now())
 		}
 	}
 	ended := shown.StateId == SidecarPublishNameStateEnded
