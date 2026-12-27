@@ -263,9 +263,16 @@ func (self *process) send(request *request) (json.RawMessage, error) {
 var accountOps = map[string]bool{"network_name": true, "rename_network": true, "create_api_key": true, "api_keys": true, "delete_api_key": true,
 	"buy_pro": true, "report_purchase": true, "plan": true, "manage_plan": true, "delete_account": true}
 
+// The pages before which Windows' and Linux's app ask for that sign-in. windows AccountSignInScreen.h: AsksAccountSignIn;
+// linux Account.hpp: NeedsAccountSignIn
+var accountSignInPages = map[string]bool{"Team": true, "TeamPeople": true, "TeamAdd": true, "TeamInvites": true, "SidecarTeamJoin": true, "TeamAsk": true,
+	"TeamWaiting": true, "TeamRoleEdit": true, "TeamRules": true, "TeamSignIn": true, "TeamDomains": true, "TeamAudit": true, "TeamLeave": true,
+	"SidecarTeamPlan": true, "ConnectedApps": true, "SetUp": true, "StorageRestore": true, "TakeBack": true}
+
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
-	if accountOps[request.Op] && (self.Name == "windows" || self.Name == "linux") {
+	asks := accountOps[request.Op] || request.Op == "open" && accountSignInPages[request.Name]
+	if asks && (self.Name == "windows" || self.Name == "linux") {
 		self.signInToAccount()
 	}
 	if request.Op == "act" && request.On != "" {
