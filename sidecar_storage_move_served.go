@@ -107,6 +107,9 @@ type sidecarStorageMoveServedSource struct {
 	devices func(ctx context.Context, served *sidecarServedMoves) []*sidecarServedMoveDevice
 	// the plan that the network has, "" for not known
 	planId func() string
+	// what going on without the move's lost device does to its app, a SidecarSignOutHint*
+	// value; nil where without is
+	signOut func(ctx context.Context, move *sidecarServedMove) string
 	// whether the storage is this browser's own
 	holds func() bool
 	// goes on without the device of a move; nil in a browser that is no device of the
@@ -151,6 +154,9 @@ func (self *sidecarStorageMoveServedSource) ask(ctx context.Context) (*sidecarSe
 	if err == nil {
 		reading = &sidecarMovesReading{}
 		if migration := sidecarMigrationElsewhereOf(served, self.devices(ctx, served), self.planId(), time.Now()); migration != nil {
+			if self.signOut != nil {
+				migration.SignOutHintId = self.signOut(ctx, served.Shown())
+			}
 			reading.migrations = append(reading.migrations, migration)
 		}
 	}
