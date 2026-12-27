@@ -456,12 +456,12 @@ func TestJourneyMakesANewRecoveryCode(t *testing.T) {
 // The pages behind the rows of A1. A row that isn't here has none that this harness can open, and fails.
 var settingsPages = map[string]string{"pending_approvals": "Approvals", "automatic_approvals": "AutoApprovals", "lasting_approvals": "StandingApprovals",
 	"model_providers": "ModelProviders", "privacy": "Privacy", "disclosures": "Disclosures", "other_devices": "OtherDevices", "recovery_code": "SetUp",
-	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
+	"connected_services": "Connections", "calendars": "Calendars", "agents": "AgentSettings", "assistants": "Assistants", "models": "ModelSettings", "memory": "Memory", "default_mentor": "Mentor"}
 
 // Recovery code is no reading command of ur's: TestJourneyMakesANewRecoveryCode has it.
 var settingsCommands = map[string][]string{"pending_approvals": {"approve"}, "automatic_approvals": {"approvals"}, "lasting_approvals": {"approvals", "lasting"},
 	"model_providers": {"models"}, "privacy": {"redactions"}, "disclosures": {"disclosures"}, "other_devices": {"devices"},
-	"connected_services": {"connections", "ls"}, "calendars": {"calendar", "link", "ls"}, "agents": {"harness", "instructions", "show"}, "models": {"models"}, "memory": {"memory", "ls"},
+	"connected_services": {"connections", "ls"}, "calendars": {"calendar", "link", "ls"}, "agents": {"harness", "instructions", "show"}, "assistants": {"assistants"}, "models": {"models"}, "memory": {"memory", "ls"},
 	"default_mentor": {"models", "settings"}}
 
 var accountPages = map[string]string{"compute_balance": "ComputeSpend", "team": "Team", "bridge": "Bridge", "connected_apps": "ConnectedApps", "plans": "PersonalPlans",

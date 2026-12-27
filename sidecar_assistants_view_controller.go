@@ -71,7 +71,7 @@ const (
 	SidecarAssistantsNoticeNotKept = "not_kept"
 	// nothing changed: this device can't serve, and Here says why
 	SidecarAssistantsNoticeRefused = "refused"
-	// nothing changed: there was no answer from the service on this computer
+	// no answer came from the service on this computer: the page shows what holds
 	SidecarAssistantsNoticeUnanswered = "unanswered"
 	// what became of a removal: OutcomeId, a SidecarStandingOutcome* value, for Assistant
 	SidecarAssistantsNoticeRemove = "remove"
