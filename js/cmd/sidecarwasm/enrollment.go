@@ -116,15 +116,18 @@ func (self *pageNetwork) waiting(view *sidecarworker.AdmissionView) {
 	}
 }
 
-// Takes the person's word on a store another device holds, by its number; nil on a leg that reaches none.
-var pageAnswerStore func(network *pageNetwork, number string, decision string) error
+// A quick burner's store that another device holds, by its number, with the person's word on it; nil on a leg that reaches
+// none.
+var pageJoinStore func(network *pageNetwork, number string, decision string) (*sidecarworker.StoreJoinView, error)
 
-// The network's own pageAnswerStore, nil where the leg has none.
-func (self *pageNetwork) answerStore() func(number string, decision string) error {
-	if pageAnswerStore == nil {
+// The network's own pageJoinStore, nil where the leg has none.
+func (self *pageNetwork) joinStore() func(number string, decision string) (*sidecarworker.StoreJoinView, error) {
+	if pageJoinStore == nil {
 		return nil
 	}
-	return func(number string, decision string) error { return pageAnswerStore(self, number, decision) }
+	return func(number string, decision string) (*sidecarworker.StoreJoinView, error) {
+		return pageJoinStore(self, number, decision)
+	}
 }
 
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
