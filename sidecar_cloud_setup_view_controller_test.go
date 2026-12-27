@@ -462,6 +462,11 @@ func TestSidecarCloudSetupPrice(t *testing.T) {
 		connect.AssertEqual(t, snapshot.StepId, SidecarCloudSetupKind)
 		connect.AssertEqual(t, snapshot.Choice.KindId, "")
 		page.ChooseKind(SidecarCloudKindAgentsEnclave)
+		// an enclave can't take the storage over
+		page.ChooseKind(SidecarCloudKindIndexerEnclave)
+		page.SetStoreOn(true)
+		enclave := page.settled()
+		connect.AssertEqual(t, enclave.CanHoldStore || enclave.Choice.StoreOn, false)
 		page.ChooseKind(SidecarCloudKindIndexer)
 		page.SetStoreOn(true)
 		page.Next()
