@@ -56,7 +56,7 @@ func (self *sidecarProgramCoreSource) follow(changed func(), heard func(encoded 
 }
 
 func (self *sidecarProgramCoreSource) checks(ctx context.Context) ([]byte, error) {
-	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, self.programId, false))
+	return sidecarProgramsAnswer(self.programs.templateReviewWithCtx(ctx, self.programId, false, ""))
 }
 
 func (self *sidecarProgramCoreSource) notifies(ctx context.Context) (bool, error) {

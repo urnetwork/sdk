@@ -27,7 +27,8 @@
 //	AddListener(listener)  each new message of the member's threads as the thread_message JSON (OnThreadMessage), a
 //	                       local notification's payload for a message to the person's me or one of the member's agents,
 //	                       whose sender and subject the device read itself, never a push (OnNotification), and a change
-//	                       of the cards, statuses or summaries (OnAgentsChanged), when List and Graph answer anew;
+//	                       of the cards, statuses or summaries (OnAgentsChanged), when List and Graph answer anew, and Inbox
+//	                       for each message that said sender_unread;
 //	                       local: the person's watch (agents_person.go); remote: agents.watch long-polled on a session
 //	                       of its own, until the Sub or the Sidecar closes
 //
@@ -75,7 +76,9 @@ type SidecarAgentsListener interface {
 	// A local notification's payload, for a message to the person's me or one of the member's agents, its sender and
 	// subject as this device read them.
 	OnNotification(notificationJson string)
-	// The cards, statuses or summaries changed: List and Graph answer anew.
+	// The cards, statuses or summaries changed: List and Graph answer anew, and Inbox does for a message that says
+	// sender_unread, once this device read what verifies its sender: the card, or the key of another member's agents.
+	// Also after messages this listener could not hear, as more at once than the daemon holds: Inbox has them.
 	OnAgentsChanged()
 }
 
@@ -330,11 +333,17 @@ func (self *SidecarAgents) send(args *sidecar.AgentPersonSendArgs) (string, erro
 		return "", err
 	}
 	if remote != nil {
-		// the person confirmed it in the app's UI (D-CORE-13); the daemon writes it as theirs
-		return self.remoteJson(remote, sidecarControlMethodAgentsSend, &sidecarControlAgentsSendParams{
+		// the person confirmed it in the app's UI (D-CORE-13); the daemon writes it as theirs. Its write may wait for a key's
+		// log and goes on without the app, so it is not given up meanwhile: the person would send it again
+		// (sidecar_config_save.go)
+		var result json.RawMessage
+		if err := sidecarConfigSaveApart(self.ctx(), remote, sidecarControlMethodAgentsSend, &sidecarControlAgentsSendParams{
 			Network: sidecarSupportNetwork(remote), To: args.To, Subject: args.Subject, Body: args.Body, Thread: args.Thread,
 			Broadcast: args.Broadcast, Scope: args.Scope, Close: args.Close,
-		}, true)
+		}, &result); err != nil {
+			return "", err
+		}
+		return string(result), nil
 	}
 	result, err := client.SendAsPerson(self.ctx(), args)
 	if err != nil {

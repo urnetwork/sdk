@@ -1908,6 +1908,42 @@ func TestSidecarComputePaygoSilencesARefusalAndNotAPerson(t *testing.T) {
 	})
 }
 
+// A plan that was cancelled on Stripe says that it ends, and one press has it
+// renew again, which takes no money now. A press that no answer came to can be
+// made again at once.
+func TestSidecarComputeCancelledPlanRenewsAgain(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestComputePlansSource(testComputeCatalog().testPaid("pro", "stripe").testWith(func(catalog *sidecarComputeCatalog) {
+			catalog.period.state = sidecarComputePeriodEnding
+		}))
+		source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) { return nil, errors.New("no answer") }
+		holder := openTestComputePlans(ownerCtx, t, ClientDistributionLinux, source)
+		holder.vc.Open(SidecarComputeSheetPlans, "enclave")
+		connect.AssertEqual(t, holder.ready(SidecarComputeActPlan).Button.ChargesNow, true)
+		holder.vc.Choose("pro")
+		holder.settle()
+		snapshot := holder.ready(SidecarComputeActPlan)
+		connect.AssertEqual(t, []any{snapshot.CurrentPlan, snapshot.ChosenPlan, snapshot.PaidEnding, snapshot.Button.ChargesNow, snapshot.ChangeNanoUsd},
+			[]any{"pro", "pro", true, false, int64(0)})
+
+		holder.vc.Proceed(snapshot.Button.OfferId)
+		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseFailed).Purchase.MoneyMoved, SidecarComputeMoneyNo)
+		snapshot = holder.ready(SidecarComputeActPlan)
+
+		source.set(func(source *testComputePlansSource) {
+			source.subscribeAnswer = func(plan string) (*sidecarComputePage, error) {
+				source.set(func(source *testComputePlansSource) { source.catalog = testComputeCatalog().testPaid("pro", "stripe") })
+				return &sidecarComputePage{}, nil
+			}
+		})
+		holder.vc.Proceed(snapshot.Button.OfferId)
+		connect.AssertEqual(t, holder.purchase(SidecarComputePurchaseDone).Purchase.MoneyMoved, SidecarComputeMoneyNo)
+		snapshot = holder.await("renews", func(snapshot *SidecarComputePlansSnapshot) bool { return !snapshot.PaidEnding })
+		connect.AssertEqual(t, snapshot.CurrentPlan, "pro")
+		connect.AssertEqual(t, source.counted("subscribe"), 2)
+	})
+}
+
 // The last suggestion is used once it has shown the plans, not by a press that
 // led to an error.
 func TestSidecarComputeLastSuggestionCountsWhenThePlansShow(t *testing.T) {

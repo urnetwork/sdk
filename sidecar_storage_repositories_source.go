@@ -90,6 +90,7 @@ func sidecarStorageRepositoryOf(view *sidecar.GitRepositoryView) *SidecarStorage
 	switch view.Access {
 	case SidecarStorageRepositoryWrites, SidecarStorageRepositoryReads:
 		repository.AccessId = view.Access
+		repository.CanOpenFolders = !view.Unfinished
 	}
 	return repository
 }

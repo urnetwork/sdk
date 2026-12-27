@@ -109,6 +109,18 @@ func (self *SidecarAppHost) eraseDeleted(record sidecarAppDeletedNetwork) error 
 	return self.platform.erase(record)
 }
 
+// Erases what this computer's app keeps of person's own purchases of a network that is gone.
+// A colleague's of the same Team stay.
+func eraseSidecarKeptPurchasesOfPerson(localState *LocalState, person sidecarDeletionPerson) error {
+	if localState == nil || person.memberId == (sidecar.Id{}) {
+		return nil
+	}
+	memberId := person.memberId.String()
+	return localState.keptPurchases().erase(func(owner keptPurchaseOwner, _ string, head keptPurchaseHead) bool {
+		return owner.networkId == person.networkId.String() && (owner.userId == memberId || head.MemberId == memberId)
+	})
+}
+
 // Erases what this computer's app keeps of purchases of networkIds, every one where they
 // name none.
 func eraseSidecarKeptPurchases(localState *LocalState, networkIds []sidecar.Id) error {

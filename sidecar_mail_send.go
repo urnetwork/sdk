@@ -125,7 +125,8 @@ type SidecarSendDomain struct {
 	RetryAfterMillis int64 `json:"retry_after_millis,omitempty"`
 	// GetSendResult, deferred: when it is tried again, in unix milliseconds.
 	RetryAtMillis int64 `json:"retry_at_millis,omitempty"`
-	// GetSendResult, deferred at a limit of the plan: which, and what helps; nil for any other wait.
+	// GetSendResult, deferred at a limit of the plan, a daily one that is used up among them: which, and what helps; nil
+	// for any other wait. Copy names a daily one in English.
 	Limit *SidecarLimitText `json:"limit,omitempty"`
 	// GetSendResult, refused: the MX's reply code, such as 550; 0 where it gave none.
 	ReplyCode int32 `json:"reply_code,omitempty"`
@@ -310,8 +311,12 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 			}
 			domain.RetryAfterMillis = retryAfter.Milliseconds()
 			domain.RetryAtMillis = from.Add(retryAfter).UnixMilli()
-			if outcome.Limit != nil {
-				waiting := *outcome.Limit
+			limit := outcome.Limit
+			if limit == nil {
+				limit = sidecarSendDayLimitOf(outcome.DayLimit)
+			}
+			if limit != nil {
+				waiting := *limit
 				waiting.RetryAfterMs = uint32(min(max(domain.RetryAtMillis-now.UnixMilli(), 0), math.MaxUint32))
 				domain.Limit = sidecarLimitTextOf(&waiting, now)
 			}
@@ -321,6 +326,11 @@ func sidecarSendResultDomainsOf(result *sidecar.SmtpSendResult, now time.Time) *
 			domain.TlsLabel = sidecarSendTlsLabelOf(outcome.TlsLevel)
 		}
 		domain.Copy = sidecarSendResultCopy(domain, now)
+		if domain.Outcome == SidecarSendOutcomeDeferred {
+			if limitCopy := sidecarSendDayLimitCopy(outcome.DayLimit); limitCopy != "" {
+				domain.Copy = limitCopy + " " + domain.Copy
+			}
+		}
 		list.Add(domain)
 	}
 	return list
@@ -446,46 +456,31 @@ func sidecarSendResultCopy(domain *SidecarSendDomain, now time.Time) string {
 	return ""
 }
 
+// The daily limit the network has used up, as every limit is told. Nil for none, or one this sdk does not know.
+func sidecarSendDayLimitOf(limit *sidecar.SmtpDayLimit) *sidecar.QuotaRefusal {
+	if limit == nil || limit.Count <= 0 || !sidecar.LimitKeyKnown(limit.Key) {
+		return nil
+	}
+	return &sidecar.QuotaRefusal{LimitKey: limit.Key, Limit: limit.Count, Used: limit.Count}
+}
+
+// Why a message waits for the next day, ahead of deferred's line, in the words every limit is told in
+// (sidecar.LimitSentence). None for no limit, or one this sdk does not know.
+func sidecarSendDayLimitCopy(limit *sidecar.SmtpDayLimit) string {
+	if refusal := sidecarSendDayLimitOf(limit); refusal != nil {
+		return sidecar.LimitSentence(refusal)
+	}
+	return ""
+}
+
 // The size and the cap as a person reads them (the file's comment): the cap rounded down and the size up.
 func sidecarSendSizesCopy(byteCount int64, capByteCount int64) (string, string) {
 	return sidecarSendByteCopy(byteCount, true), sidecarSendByteCopy(capByteCount, false)
 }
 
-// A byte count in the smallest of bytes, KB (whole) and MB or GB (to a tenth) that holds it under 1,000, rounded up
-// or down at that precision. Rounding up past 999 of a unit reads in the next.
+// A byte count as every size a person reads is written (sidecar.ByteCountWords).
 func sidecarSendByteCopy(byteCount int64, roundUp bool) string {
-	byteCount = max(byteCount, 0)
-	type byteUnit struct {
-		name string
-		// the bytes in one of the unit, and in one step of the precision shown
-		unitByteCount int64
-		stepByteCount int64
-	}
-	units := []byteUnit{
-		{name: "bytes", unitByteCount: 1, stepByteCount: 1},
-		{name: "KB", unitByteCount: 1000, stepByteCount: 1000},
-		{name: "MB", unitByteCount: 1000 * 1000, stepByteCount: 100 * 1000},
-		{name: "GB", unitByteCount: 1000 * 1000 * 1000, stepByteCount: 100 * 1000 * 1000},
-	}
-	for i, unit := range units {
-		steps := byteCount / unit.stepByteCount
-		if roundUp && byteCount%unit.stepByteCount != 0 {
-			steps += 1
-		}
-		stepsPerUnit := unit.unitByteCount / unit.stepByteCount
-		if i < len(units)-1 && 1000*stepsPerUnit <= steps {
-			continue
-		}
-		switch {
-		case unit.unitByteCount == 1 && steps == 1:
-			return "1 byte"
-		case stepsPerUnit == 1:
-			return fmt.Sprintf("%d %s", steps, unit.name)
-		default:
-			return fmt.Sprintf("%d.%d %s", steps/stepsPerUnit, steps%stepsPerUnit, unit.name)
-		}
-	}
-	return ""
+	return sidecar.ByteCountWords(byteCount, roundUp)
 }
 
 // A delay as a person reads it after "about": a minute, minutes, or hours and tens of minutes, rounded up.
@@ -559,7 +554,7 @@ func (self *sidecarMailCoreBackend) sendResult(ctx context.Context, sendId sidec
 // app, so no run and no agent (§16.6's spend step 1).
 func sidecarMailSendArgsOf(draft *SidecarDraft) *sidecar.MailSendArgs {
 	args := &sidecar.MailSendArgs{
-		From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
+		From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject, DraftId: draft.filesId(), Files: draft.files,
 	}
 	if draft.To != nil {
 		args.To = draft.To.getAll()
@@ -589,6 +584,7 @@ const (
 type sidecarControlMailDraftParams struct {
 	Network      string   `json:"network,omitempty"`
 	From         string   `json:"from"`
+	Category     bool     `json:"category,omitempty"`
 	To           []string `json:"to,omitempty"`
 	Cc           []string `json:"cc,omitempty"`
 	Bcc          []string `json:"bcc,omitempty"`
@@ -604,7 +600,7 @@ type sidecarControlMailDraftParams struct {
 
 // The params of draft on network.
 func sidecarControlMailDraftOf(network string, draft *SidecarDraft) *sidecarControlMailDraftParams {
-	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
+	params := &sidecarControlMailDraftParams{Network: network, From: draft.From, Category: draft.category, Subject: draft.Subject, Text: draft.Body, InReplyTo: draft.InReplyTo, ReplySubject: draft.ReplySubject}
 	if draftId := draft.filesId(); 0 < len(draft.files) {
 		params.DraftId, params.Files = &draftId, draft.files
 	}
@@ -672,17 +668,19 @@ type sidecarControlMailSendResultReply struct {
 
 // One domain of it (sidecar.DaemonMailDomainOutcome): SmtpDomainOutcome in or/'s MailOutcome names and numbers.
 type sidecarControlMailDomainOutcome struct {
-	Domain           string                `json:"domain"`
-	Mode             uint32                `json:"mode"`
-	ByteCount        uint64                `json:"byte_count"`
-	CapByteCount     uint64                `json:"cap_byte_count"`
-	Outcome          uint32                `json:"outcome"`
-	ReplyCode        uint32                `json:"reply_code"`
-	RetryAfterMillis int64                 `json:"retry_after_ms"`
-	UpdateTimeMillis int64                 `json:"update_time_ms"`
-	TlsLevel         uint32                `json:"tls_level"`
-	UploadByteCount  uint64                `json:"upload_byte_count,omitempty"`
-	Limit            *sidecar.QuotaRefusal `json:"limit,omitempty"`
+	Domain           string `json:"domain"`
+	Mode             uint32 `json:"mode"`
+	ByteCount        uint64 `json:"byte_count"`
+	CapByteCount     uint64 `json:"cap_byte_count"`
+	Outcome          uint32 `json:"outcome"`
+	ReplyCode        uint32 `json:"reply_code"`
+	RetryAfterMillis int64  `json:"retry_after_ms"`
+	UpdateTimeMillis int64  `json:"update_time_ms"`
+	TlsLevel         uint32 `json:"tls_level"`
+	UploadByteCount  uint64 `json:"upload_byte_count,omitempty"`
+	// the limit of the plan the send met, and a daily one that is used up, both absent where none holds the message
+	Limit    *sidecar.QuotaRefusal `json:"limit,omitempty"`
+	DayLimit *sidecar.SmtpDayLimit `json:"day_limit"`
 }
 
 // The core's result the reply carries, its domains in order, an update time of 0 or less unknown.
@@ -703,6 +701,7 @@ func (self *sidecarControlMailSendResultReply) smtpSendResult() *sidecar.SmtpSen
 			TlsLevel:        sidecar.SmtpTlsLevel(domain.TlsLevel),
 			UploadByteCount: domain.UploadByteCount,
 			Limit:           domain.Limit,
+			DayLimit:        domain.DayLimit,
 		}
 		if 0 < domain.UpdateTimeMillis {
 			outcome.UpdateTime = time.UnixMilli(domain.UpdateTimeMillis)

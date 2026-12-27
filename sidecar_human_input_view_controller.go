@@ -91,16 +91,24 @@ type SidecarHumanInputSnapshot struct {
 	Tainted     bool   `json:"tainted"`
 	Destination string `json:"destination"`
 	// A SidecarHumanInputAddress* reason to read Destination twice, "" for none.
-	DestinationFlag string                      `json:"destination_flag"`
-	Provider        string                      `json:"provider"`
-	Label           string                      `json:"label"`
-	Egress          string                      `json:"egress"`
-	NotAfterMs      int64                       `json:"not_after_ms"`
-	Fields          *SidecarHumanInputFieldList `json:"fields"`
+	DestinationFlag string `json:"destination_flag"`
+	Provider        string `json:"provider"`
+	Label           string `json:"label"`
+	Egress          string `json:"egress"`
+	// The well-known domain that Destination's host can be taken for, "" for none. DestinationFlag is a lookalike's then.
+	Resembles string `json:"resembles"`
+	// The command runs in an enclave. The dialog says before Submit that what it stores stays there, where the person's
+	// agents can use and read it (DESIGN-COMPUTE §37.16).
+	InEnclave  bool                        `json:"in_enclave"`
+	NotAfterMs int64                       `json:"not_after_ms"`
+	Fields     *SidecarHumanInputFieldList `json:"fields"`
+	// The device's own check did not pass on the last Submit: nothing was sent, and this is the same request again
+	// (DESIGN-COMPUTE §37.15). The dialog says so.
+	Unverified bool `json:"unverified"`
 	// A SidecarHumanInput* reason of the last request that ended without the person's word, "" for none, until the next
 	// one comes or DismissEnded.
 	EndedReason string `json:"ended_reason"`
-	// why the check did not pass, for SidecarHumanInputNotConfirmed: a SidecarPresenceKey* value, "" where the app's
+	// why the check did not pass, for SidecarHumanInputNotConfirmed and with Unverified: a SidecarPresenceKey* value, "" where the app's
 	// signer does not say
 	EndedPresenceId string `json:"ended_presence_id"`
 }
@@ -185,8 +193,10 @@ type sidecarInputDialogs struct {
 	input      *sidecar.HumanInput
 	stateLock  sync.Mutex
 	queue      []*sidecarInputPrompt
-	ended      string
-	// the ended check's SidecarPresenceKey* value
+	// the one the person answered last, whose check comes after its dialog has closed
+	answered *sidecarInputPrompt
+	ended    string
+	// the last failed check's SidecarPresenceKey* value
 	endedPresenceId string
 	version         int64
 	listeners       *connect.CallbackList[func()]
@@ -199,15 +209,29 @@ func newSidecarInputDialogsOf(ctx context.Context, check sidecar.SidecarPresence
 	return self
 }
 
-// The device's check, which comes after the dialog has closed: one that does not pass is said, for nothing was sent.
+// The device's check, which comes after the dialog has closed. One that does not pass is said, for nothing was sent:
+// with the request itself, which the core asks again at once, and as its end where it is not asked again.
 func (self *sidecarInputDialogs) checked(check sidecar.SidecarPresenceCheck) sidecar.SidecarPresenceCheck {
 	return func(countersignedBytes []byte) (*bridge.WebAuthnEvidence, error) {
 		evidence, err := check(countersignedBytes)
-		if err != nil {
+		if err != nil && !self.comesAgain(sidecarPresenceIdOf(err)) {
 			self.end(SidecarHumanInputNotConfirmed, sidecarPresenceIdOf(err))
 		}
 		return evidence, err
 	}
+}
+
+// Whether the core asks again for what the person just answered, whose check did not pass for presenceId.
+func (self *sidecarInputDialogs) comesAgain(presenceId string) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	answered := self.answered
+	if answered == nil || answered.ctx.Err() != nil || answered.request.NotAfterMs <= time.Now().UnixMilli() {
+		return false
+	}
+	self.answered = nil
+	self.endedPresenceId = presenceId
+	return true
 }
 
 // Says why the last request ended.
@@ -285,9 +309,14 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	pending := &sidecarInputPrompt{ctx: ctx, request: *request, ready: make(chan struct{})}
 	pending.request.Fields = slices.Clone(request.Fields)
 	self.stateLock.Lock()
-	self.queue = append(self.queue, pending)
+	if request.Unverified {
+		// the one the person was just answering
+		self.queue = slices.Insert(self.queue, 0, pending)
+	} else {
+		self.queue = append(self.queue, pending)
+		self.endedPresenceId = ""
+	}
 	self.ended = ""
-	self.endedPresenceId = ""
 	self.version++
 	self.stateLock.Unlock()
 	self.notify()
@@ -304,6 +333,9 @@ func (self *sidecarInputDialogs) prompt(ctx context.Context, request *sidecar.Hu
 	self.version++
 	answer := pending.answer
 	pending.answer = nil
+	if answer != nil {
+		self.answered = pending
+	}
 	if !pending.sent && index == 0 && self.ctx.Err() == nil {
 		// the person had it before them and said nothing to it
 		self.ended = SidecarHumanInputWithdrawn
@@ -441,7 +473,9 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	view := &SidecarHumanInputSnapshot{Version: self.version, Fields: &SidecarHumanInputFieldList{}}
 	if self.active && self.source.ctx.Err() == nil {
 		view.EndedReason = self.source.ended
-		view.EndedPresenceId = self.source.endedPresenceId
+		if view.EndedReason != "" {
+			view.EndedPresenceId = self.source.endedPresenceId
+		}
 	}
 	if prompt == nil {
 		return view
@@ -459,14 +493,22 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 		sidecarHumanInputHiddenCount(request.Call) - strings.Count(request.Call, "\n")
 	view.Tainted = request.Tainted
 	view.NotAfterMs = request.NotAfterMs
+	view.Unverified = request.Unverified
+	if request.Unverified {
+		view.EndedPresenceId = self.source.endedPresenceId
+	}
 	view.Destination = sidecar.ApprovalUntrustedText(request.Destination.Origin)
 	view.Provider = sidecar.ApprovalUntrustedText(request.Destination.Provider)
 	view.Label = sidecar.ApprovalUntrustedText(request.Destination.Label)
 	view.Egress = sidecar.ApprovalUntrustedText(request.Destination.Egress)
 	view.DestinationFlag = request.Destination.Flag()
+	view.Resembles = request.Resembles
+	if view.DestinationFlag == "" && request.Resembles != "" {
+		view.DestinationFlag = SidecarHumanInputAddressLookalike
+	}
+	view.InEnclave = request.Destination.EnclaveId != (sidecar.Id{})
 	for _, field := range request.Fields {
-		keep := !field.Saved && field.Kind != "code"
-		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: sidecar.ApprovalUntrustedText(field.Label), Saved: field.Saved, CanSave: keep, CanUseForRun: keep})
+		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: sidecar.ApprovalUntrustedText(field.Label), Saved: field.Saved, CanSave: request.CanSave(field), CanUseForRun: request.CanUseForRun(field)})
 	}
 	view.Answer = SidecarHumanInputAnswerHere
 	if request.NoPresence {
@@ -534,7 +576,9 @@ func (self *SidecarHumanInputViewController) respond(version int64, answer *side
 		}
 		for i, field := range prompt.request.Fields {
 			if (field.Saved && len(answer.Values[i]) != 0) || (!field.Saved && len(answer.Values[i]) == 0) ||
-				((field.Saved || field.Kind == "code") && answer.Uses[i] != "") {
+				((field.Saved || field.Kind == "code") && answer.Uses[i] != "") ||
+				(answer.Uses[i] == sidecar.HumanInputUseRun && !prompt.request.CanUseForRun(field)) ||
+				(answer.Uses[i] == sidecar.HumanInputSave && !prompt.request.CanSave(field)) {
 				return sidecar.ErrHumanInputField
 			}
 		}

@@ -4,8 +4,8 @@ package sdk
 
 // sidecar_mail_inbox_edit_view_controller_test.go -- Edit inbox against a mailbox
 // of the test's own: that only what the person changed is saved, and that Delete
-// is made once, for the address that was confirmed, and never for admin@, an
-// agent's or a group.
+// is made once, for the address that was confirmed, and never for admin@ or a
+// group.
 
 import (
 	"context"
@@ -143,7 +143,7 @@ func TestMailInboxEditOfEachKind(t *testing.T) {
 		{testMailSam, SidecarMailInboxOwn, true, true},
 		{testMailWork, SidecarMailInboxOwn, true, true},
 		{testMailAdmin, SidecarMailInboxAdmin, true, false},
-		{testMailRobot, SidecarMailInboxAgent, true, false},
+		{testMailRobot, SidecarMailInboxAgent, true, true},
 		{testMailFamily, SidecarMailInboxGroup, true, false},
 		// another person's, and none
 		{"dana@net.example", "", false, false},

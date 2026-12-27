@@ -71,6 +71,42 @@ func TestSidecarTeamOwnSessionsSavesThePlanShown(t *testing.T) {
 	})
 }
 
+// A save that changes a role names the devices whose address moves by it, each with the role that it goes to: an own
+// one as the change has it, or as the policy in force does.
+func TestSidecarTeamRulesChangeSaysWhichAddressesMove(t *testing.T) {
+	access := newTestTeamAccessSource().policy
+	access.ownRoles = []*sidecarTeamOwnRole{{id: "role-old", name: "Night shift"}, {id: "role-named", name: "Before"}}
+	change := &sidecarTeamRulesChangeState{
+		edits: []*sidecarTeamRulesEdit{{own: &sidecarTeamOwnRole{id: "role-named", name: "On call"}}},
+		plan: &sidecarTeamRulesPlan{addresses: &sidecarTeamAddressMoves{stateId: SidecarTeamAddressesTurnOn, moveCount: 3, moves: []*sidecarTeamAddressMove{
+			{deviceId: "device-ben", address: "100.80.1.2", roleId: "role-named", addressRange: "100.80.16.0/24"},
+			{deviceId: "device-ana", address: "100.80.1.1", roleId: "role-old", addressRange: "100.80.17.0/24", waits: true},
+			{deviceId: "device-db", address: "100.80.1.3", builtIn: SidecarTeamRoleAuditor, addressRange: "100.80.18.0/24"},
+		}}},
+	}
+	addresses := change.draw(newSidecarTeamAccessBook(access, nil)).Addresses
+	if addresses == nil || addresses.StateId != SidecarTeamAddressesTurnOn || addresses.MoveCount != 3 || addresses.Moves.Len() != 3 || addresses.Updates.Len() != 0 || addresses.MoreUpdates {
+		t.Fatalf("the addresses are %+v", addresses)
+	}
+	for i, want := range []SidecarTeamAddressMove{
+		{Address: "100.80.1.2", Role: "On call", Range: "100.80.16.0/24"},
+		{Address: "100.80.1.1", Role: "Night shift", Range: "100.80.17.0/24", Waits: true},
+		{Address: "100.80.1.3", RoleId: SidecarTeamRoleAuditor, Range: "100.80.18.0/24"},
+	} {
+		move := *addresses.Moves.Get(i)
+		if move.Device.DeviceName != []string{"Ben's phone", "Ana's laptop", "catalog"}[i] {
+			t.Errorf("move %d is of %+v", i, move.Device)
+		}
+		if move.Device = nil; move != want {
+			t.Errorf("move %d is %+v", i, move)
+		}
+	}
+	change.plan = &sidecarTeamRulesPlan{}
+	if shown := change.draw(newSidecarTeamAccessBook(access, nil)); shown.Addresses != nil {
+		t.Errorf("a change of no role moves %+v", shown.Addresses)
+	}
+}
+
 // A policy that moved, a role that went and a device that saves nothing each say so,
 // and nothing is tried again by itself.
 func TestSidecarTeamOwnSessionsRefusals(t *testing.T) {

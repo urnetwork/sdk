@@ -142,6 +142,7 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 		digest: read.Digest, previewOnly: read.PreviewOnly, leftOut: sidecarTeamLeftOutOf(read.LeftOut), pending: sidecarTeamLeftOutOf(read.Pending),
 		unchanged: read.Unchanged,
 		conflict:  len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
+		addresses: sidecarTeamAddressMovesOf(read.AddressMoves),
 	}
 	for _, change := range read.Changes {
 		if change == nil {
@@ -205,6 +206,30 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 		}
 	}
 	return plan
+}
+
+func sidecarTeamAddressMovesOf(read *sidecar.TeamAddressMovesAnswer) *sidecarTeamAddressMoves {
+	if read == nil {
+		return nil
+	}
+	addresses := &sidecarTeamAddressMoves{
+		stateId: read.State, updateIds: sidecarTeamAccessIdsOf(read.Devices), moreUpdates: read.DevicesMore, moveCount: read.MovingCount,
+	}
+	for _, moving := range read.Moving {
+		if moving == nil {
+			continue
+		}
+		move := &sidecarTeamAddressMove{
+			deviceId: sidecarTeamAccessIdOf(&moving.SidecarId), address: moving.Address, addressRange: moving.Range, waits: moving.Waits,
+		}
+		if kind, id, _ := strings.Cut(moving.Role, ":"); kind == sidecar.TeamAccessRoleBuiltIn {
+			move.builtIn = id
+		} else {
+			move.roleId = id
+		}
+		addresses.moves = append(addresses.moves, move)
+	}
+	return addresses
 }
 
 // The exact text of the rule that edit adds or changes, once change is saved, "" for an edit that does neither. The
@@ -416,12 +441,15 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
 			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst,
 			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
-			rightsMoved: sidecarTeamRightsMovedOf(proposal.People),
+			rightsMoved: sidecarTeamRightsMovedOf(proposal.People), follows: proposal.Follows, followGroup: sidecar.DirectoryGroupShown(proposal.FollowGroup),
+		}
+		for i := range proposal.Gaining {
+			made.gaining = append(made.gaining, sidecarTeamAccessIdOf(&proposal.Gaining[i]))
 		}
 		if enclave := proposal.Enclave; enclave != nil {
 			made.enclaveEndsMillis, made.enclaveKeySha256 = enclave.NotAfterMs, enclave.IdentityKeySha256
-		} else if made.change == SidecarTeamChangeEnclaveAdmit {
-			// one of which nothing is known is signed by nobody
+		}
+		if !made.saysWhom() {
 			made.shown = false
 		}
 		for _, signer := range proposal.Signers {
@@ -445,7 +473,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 // page: what a newer daemon says.
 func sidecarTeamChangeHasWords(change string) bool {
 	switch change {
-	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeRoleFollow, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
 		SidecarTeamChangeDeviceAdmit, SidecarTeamChangeEnclaveAdmit, SidecarTeamChangeDeviceRevoke, SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend, SidecarTeamChangeRecoveryCode:
 		return true
 	}
@@ -513,4 +541,17 @@ func sidecarTeamRolesOnError(err error) error {
 		return &sidecarTeamError{code: SidecarTeamErrorRole}
 	}
 	return sidecarTeamRulesError(err)
+}
+
+// Whether everything that its signature stands for can be said of the change. A recovery
+// code without its owner, and a cloud computer without its owner, its end or its key, are
+// signed by nobody.
+func (self *sidecarTeamAccessProposal) saysWhom() bool {
+	switch self.change {
+	case SidecarTeamChangeRecoveryCode:
+		return self.memberId != ""
+	case SidecarTeamChangeEnclaveAdmit:
+		return self.memberId != "" && self.enclaveEndsMillis != 0 && self.enclaveKeySha256 != ""
+	}
+	return true
 }

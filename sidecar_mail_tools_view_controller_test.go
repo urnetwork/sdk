@@ -25,6 +25,9 @@ type testMailTools struct {
 	// the rules that are on
 	rulesOn  int
 	rulesErr error
+	// how forwarding stands
+	forwarding    string
+	forwardingErr error
 
 	countReads    int
 	rulesReads    int
@@ -45,6 +48,7 @@ func newTestMailTools() *testMailTools {
 	return &testMailTools{
 		testMailbox: newTestMailbox(0),
 		count:       7,
+		forwarding:  SidecarMailForwardingOff,
 		calendars:   []*sidecarDeskCalendar{testCalendar("1", nil)},
 	}
 }
@@ -61,6 +65,12 @@ func (self *testMailTools) countMailRules(ctx context.Context) (int, error) {
 	defer self.lock.Unlock()
 	self.rulesReads += 1
 	return self.rulesOn, self.rulesErr
+}
+
+func (self *testMailTools) readForwardingState(ctx context.Context) (string, error) {
+	self.lock.Lock()
+	defer self.lock.Unlock()
+	return self.forwarding, self.forwardingErr
 }
 
 func (self *testMailTools) readCalendars(ctx context.Context, memberId string) ([]*sidecarDeskCalendar, error) {

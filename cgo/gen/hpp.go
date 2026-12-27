@@ -1512,7 +1512,8 @@ func (g *gen) hppCallable(b *strings.Builder, e *export, class string) {
 
 	sig := e.sig
 	var body []string
-	mailApproval := e.cName == "urnet_sidecar_mail_send_on_approval" || e.cName == "urnet_sidecar_mail_create_address_on_approval"
+	mailApproval := e.cName == "urnet_sidecar_mail_send_on_approval" || e.cName == "urnet_sidecar_mail_create_address_on_approval" ||
+		e.cName == "urnet_sidecar_mail_unsubscribe_on_approval"
 	if mailApproval {
 		// A pending notification is optional. The terminal callback is the sole owner until
 		// the request completes, even if the caller releases the mail handle in the meantime.

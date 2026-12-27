@@ -105,16 +105,31 @@ const (
 
 // What a line of a plan does (SidecarRevokeRow.EffectId), in the order shown.
 const (
-	SidecarRevokeEffectVoid   = "void"
-	SidecarRevokeEffectPark   = "park"
+	SidecarRevokeEffectVoid = "void"
+	SidecarRevokeEffectPark = "park"
+	// what may be lost for good with the device: the keys of a shared inbox, or
+	// what the device moved into a project (SidecarRevokeKind*). The removal is not
+	// held for it: revoking says yes to it
+	SidecarRevokeEffectLose   = "lose"
 	SidecarRevokeEffectReseal = "reseal"
 	SidecarRevokeEffectStands = "stands"
 	SidecarRevokeEffectKey    = "key"
 )
 
+// What a line of SidecarRevokeEffectLose is about (SidecarRevokeRow.KindId).
+const (
+	SidecarRevokeKindInbox = "inbox"
+	SidecarRevokeKindMoved = "moved"
+)
+
+// The kinds of a line that says that something already stands so. A lost
+// device's plan has these alone, what may be lost with it and its keys.
+var sidecarRevokeStandsKindIds = []string{"revocation", "cloud_access", "cloud_sign_in"}
+
 var sidecarRevokeEffectIds = []string{
 	SidecarRevokeEffectVoid,
 	SidecarRevokeEffectPark,
+	SidecarRevokeEffectLose,
 	SidecarRevokeEffectReseal,
 	SidecarRevokeEffectStands,
 	SidecarRevokeEffectKey,
@@ -143,6 +158,8 @@ type SidecarOtherDeviceRow struct {
 	// first
 	KeepSaving bool `json:"keep_saving"`
 	NotKept    bool `json:"not_kept"`
+	// what let it in, nil where this device can't tell
+	LetIn *SidecarDeviceLetIn `json:"let_in"`
 }
 
 type SidecarOtherDeviceRowList struct {
@@ -192,6 +209,10 @@ type SidecarRevokeRow struct {
 	Name   string `json:"name"`
 	// its id in hex, for one with no name
 	IdText string `json:"id_text"`
+	// of SidecarRevokeEffectLose: which shared inbox it is, a SidecarInboxKind* value,
+	// and where its keys stand without the device, a SidecarInboxKeys* value
+	InboxId string `json:"inbox_id"`
+	KeysId  string `json:"keys_id"`
 	// a key that is removed with the device when On, which SetKeyOn changes
 	CanChoose bool `json:"can_choose"`
 	On        bool `json:"on"`
@@ -257,6 +278,7 @@ type SidecarDeviceRevocation struct {
 	Rows        *SidecarRevokeRowList `json:"rows"`
 	VoidCount   int64                 `json:"void_count"`
 	ParkCount   int64                 `json:"park_count"`
+	LoseCount   int64                 `json:"lose_count"`
 	ResealCount int64                 `json:"reseal_count"`
 	StandsCount int64                 `json:"stands_count"`
 	KeyCount    int64                 `json:"key_count"`
@@ -308,6 +330,8 @@ type SidecarOtherDevicesSnapshot struct {
 	Read    *SidecarReadState          `json:"read"`
 	List    *SidecarListWindow         `json:"list"`
 	Rows    *SidecarOtherDeviceRowList `json:"rows"`
+	// what let this device in, for a line over the others, nil where it can't tell
+	ThisLetIn *SidecarDeviceLetIn `json:"this_let_in"`
 	// the device that is being taken away, nil for none
 	Revocation *SidecarDeviceRevocation `json:"revocation"`
 	// a SidecarRevokeOutcome* value, and the device it is about
@@ -483,8 +507,12 @@ func sidecarRevokePlanFits(plan *SidecarRevokePlan, device *SidecarDevice, thisI
 		case item.Effect == SidecarRevokeEffectPark && item.Kind == "device" && itemId == idHex(thisId):
 			return false
 		}
+		if item.Effect == SidecarRevokeEffectLose {
+			// it says what goes with the device, and ends nothing else
+			continue
+		}
 		if ask.reason == SidecarRevokeLost &&
-			(item.Effect != SidecarRevokeEffectStands || item.Kind != "revocation" || itemId != idHex(device.SidecarId.String())) {
+			(item.Effect != SidecarRevokeEffectStands || !slices.Contains(sidecarRevokeStandsKindIds, item.Kind) || itemId != idHex(device.SidecarId.String())) {
 			// a lost device ends alone
 			return false
 		}
@@ -508,7 +536,7 @@ func sidecarRevokeRowsOf(plan *SidecarRevokePlan) []*SidecarRevokeRow {
 	rows := make([]*SidecarRevokeRow, 0, len(items))
 	for i, item := range items {
 		chosen := item.Effect == SidecarRevokeEffectKey && plan.Presence
-		rows = append(rows, &SidecarRevokeRow{
+		row := &SidecarRevokeRow{
 			Key:       strconv.Itoa(i),
 			EffectId:  item.Effect,
 			KindId:    item.Kind,
@@ -517,9 +545,26 @@ func sidecarRevokeRowsOf(plan *SidecarRevokePlan) []*SidecarRevokeRow {
 			CanChoose: chosen,
 			On:        chosen,
 			place:     i,
-		})
+		}
+		row.showLoss()
+		rows = append(rows, row)
 	}
 	return rows
+}
+
+// Takes apart what the core's name of a line that may be lost says: an inbox's
+// kind and its keys, or the keys and the project's name.
+func (self *SidecarRevokeRow) showLoss() {
+	if self.EffectId != SidecarRevokeEffectLose {
+		return
+	}
+	first, rest, _ := strings.Cut(self.Name, " ")
+	switch self.KindId {
+	case SidecarRevokeKindInbox:
+		self.InboxId, self.KeysId, self.Name = first, rest, ""
+	case SidecarRevokeKindMoved:
+		self.InboxId, self.KeysId, self.Name = SidecarInboxKindMoved, first, rest
+	}
 }
 
 // The devices as their list's source. Safe for concurrent use.
@@ -1212,6 +1257,8 @@ func (self *sidecarOtherDevicesViewState) shown(held *sidecarWindow[SidecarRevok
 			shown.VoidCount += 1
 		case SidecarRevokeEffectPark:
 			shown.ParkCount += 1
+		case SidecarRevokeEffectLose:
+			shown.LoseCount += 1
 		case SidecarRevokeEffectReseal:
 			shown.ResealCount += 1
 		case SidecarRevokeEffectStands:

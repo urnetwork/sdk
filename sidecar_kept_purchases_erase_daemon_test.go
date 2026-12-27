@@ -6,6 +6,7 @@ package sdk
 // state doesn't say whose it is.
 
 import (
+	"context"
 	"testing"
 
 	"github.com/urnetwork/sidecar"
@@ -74,8 +75,10 @@ func TestSidecarDaemonErasesTheKeptPurchasesOfEarlierSignIns(t *testing.T) {
 		t.Fatalf("the erase: %+v", *result)
 	}
 	requireKept("after the chosen one", testingLeftOtherId)
-	if result := erase(testingLeftOtherId); !result.Ok {
-		t.Fatalf("the erase of the other: %+v", *result)
+	// the page of the sign-in form
+	page := &sidecarDaemonLeftSource{daemon: func(context.Context) *SidecarDaemon { return test.hold }}
+	if err := page.eraseLeftData(t.Context(), sidecarStringListOf([]string{sidecarLeftId(test.hold.instance(), testingLeftOtherId.String())})); err != nil {
+		t.Fatal(err)
 	}
 	requireKept("after the other")
 }

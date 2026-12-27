@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -167,6 +168,62 @@ func TestSidecarErasesADeletedNetworkOfThePersonAlone(t *testing.T) {
 	}
 }
 
+// ur daemon ends the network first, which its state says at once, and answers when all of it is gone. The hold closes the
+// app's Sidecar meanwhile, and the person still hears what became of the erase.
+func TestSidecarEraseIsAnsweredAfterTheHoldLetGo(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		refusal *sidecar.DaemonRpcError
+	}{
+		{name: "erased"},
+		{name: "not all", refusal: &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrSidecarErasePending.Error()}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			test := newTestingSidecarDaemon(t, testingSidecarDaemonApi(t), nil)
+			defer test.close()
+			daemon := test.daemon
+			daemon.set("online", "", 1)
+			daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+				if request.Method == sidecarControlMethodNetworkErase {
+					return nil, c.refusal, true
+				}
+				return testingEmptyEvents(request)
+			}
+			closed := make(chan struct{})
+			daemon.beforeAnswer = func(request testRemoteDaemonRequest, _ net.Conn) {
+				if request.Method != sidecarControlMethodNetworkErase {
+					return
+				}
+				daemon.set("unenrolled", "", 0)
+				test.hold.Retry()
+				select {
+				case <-closed:
+				case <-time.After(testSidecarTimeout):
+				}
+			}
+			daemon.start()
+			test.hold.start()
+			test.untilState(SidecarDaemonStateReady)
+			owner := test.hold.GetSidecar()
+			context.AfterFunc(owner.ctx, func() { close(closed) })
+
+			result := testEraseAnswer(t, owner, test.api, daemon.networkId.String())
+			select {
+			case <-closed:
+			default:
+				t.Fatal("the hold kept the Sidecar of a network that ended")
+			}
+			if c.refusal == nil && !result.Ok || c.refusal != nil && (result.Ok || result.Code != SidecarErrorErasePending || result.Message != c.refusal.Message) {
+				t.Fatalf("the person hears %+v", *result)
+			}
+			erases := slices.DeleteFunc(daemon.seen(), func(request testRemoteDaemonRequest) bool { return request.Method != sidecarControlMethodNetworkErase })
+			if len(erases) != 1 || !erases[0].UrConfirmed {
+				t.Fatalf("asked %d times", len(erases))
+			}
+		})
+	}
+}
+
 func testErasePerson(t *testing.T) sidecarDeletionPerson {
 	t.Helper()
 	networkId, networkErr := sidecar.ParseId(testAppNetworkId)
@@ -226,6 +283,7 @@ func TestSidecarAsksAgainWhileTheDeletionIsUnheard(t *testing.T) {
 // An app tells the refusals by their codes, and none repeats the sign-in.
 func TestSidecarEraseRefusals(t *testing.T) {
 	person := testErasePerson(t)
+	stillInUse := errors.Join(sidecar.ErrSidecarErasePending, errors.New("a file is still in use"))
 	for _, test := range []struct {
 		refusal error
 		code    string
@@ -233,6 +291,9 @@ func TestSidecarEraseRefusals(t *testing.T) {
 	}{
 		{refusal: &sidecarControlError{Message: "it stands", Reason: SidecarErrorAccountStands}, code: SidecarErrorAccountStands, message: "it stands"},
 		{refusal: &sidecarControlError{Message: "no sign-in", Reason: SidecarErrorDeletionNoSignIn}, code: SidecarErrorDeletionNoSignIn, message: "no sign-in"},
+		// it goes on: the daemon's word for it, and that of a core in this process
+		{refusal: &sidecarControlError{Message: stillInUse.Error()}, code: SidecarErrorErasePending, message: stillInUse.Error()},
+		{refusal: stillInUse, code: SidecarErrorErasePending, message: stillInUse.Error()},
 		{refusal: &sidecarControlError{Message: "busy", Reason: "another"}, message: "busy"},
 		{refusal: errors.New("params the-sign-in do not decode"), message: errSidecarEraseRefused.Error()},
 	} {

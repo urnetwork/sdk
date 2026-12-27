@@ -59,6 +59,10 @@ the ubuntu 22.04 glibc floor). `make` produces:
 
 `make -C ../build build_windows` / `build_linux` delegate here, like `build_js`.
 
+`make vet_linux` runs `go vet` for linux, amd64 and arm64, by the same zig
+compilers. A plain `GOOS=linux go vet` turns cgo off, and then no file of this
+package is left to check.
+
 To consume from MSVC, generate an import library from the def file:
 `lib /def:urnetwork_sdk.def /machine:x64 /out:URnetworkSdk.lib` (or link the
 dll directly with lld). On linux, link with `-lURnetworkSdk`.

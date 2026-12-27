@@ -51,6 +51,10 @@ type testDirectoryStore struct {
 	viewsOpened int
 	viewsClosed int
 	fetchCount  int
+	// the fetches that somebody waits for (sidecar.HolderWaited)
+	waitedCount int
+	// the listings that somebody waits for
+	waitedListCount int
 	// how often each stream was read
 	streamReads map[sidecar.Id]int
 	viewArgs    []*sidecar.DirectoryViewArgs
@@ -287,6 +291,9 @@ func (self *testDirectoryView) fetch(ctx context.Context) error {
 		}
 	}()
 	self.store.fetchCount += 1
+	if sidecar.HolderWaited(ctx) {
+		self.store.waitedCount += 1
+	}
 	if self.closed {
 		return sidecar.ErrDirectoryViewClosed
 	}
@@ -314,6 +321,9 @@ func (self *testDirectoryView) fetch(ctx context.Context) error {
 func (self *testDirectoryView) list(ctx context.Context, filter *sidecar.DirectoryFilter) (*sidecarDirectoryViewPage, error) {
 	self.store.stateLock.Lock()
 	defer self.store.stateLock.Unlock()
+	if sidecar.HolderWaited(ctx) {
+		self.store.waitedListCount += 1
+	}
 	if filter == nil {
 		filter = &sidecar.DirectoryFilter{}
 	}
@@ -950,6 +960,18 @@ func TestNoFetchWithNoOpenView(t *testing.T) {
 			t.Fatal("the open view did not refresh")
 		}
 	}
+	// the person waited for the page that List asked for, and for none of those that the view's own clock fetched
+	func() {
+		store.stateLock.Lock()
+		defer store.stateLock.Unlock()
+		if store.waitedCount != 1 || store.fetchCount < 3 {
+			t.Errorf("somebody waited for %d of %d fetches", store.waitedCount, store.fetchCount)
+		}
+		// that page's own listing and the one of everything the view holds, for Get
+		if store.waitedListCount != 2 {
+			t.Errorf("somebody waited for %d listings", store.waitedListCount)
+		}
+	}()
 	view := testDirectoryOpenView(directory)
 	sub.Close()
 	// safe to call again
@@ -1003,7 +1025,7 @@ func TestNoFetchWithNoOpenView(t *testing.T) {
 }
 
 // RevokeRepo's result reads hidden, the open view shows the private marker in the announcement's place at once, and
-// a refusal reads neither Ok nor hidden; the core's backend, which has no RevokeRepo yet, signs nothing.
+// a refusal reads neither Ok nor hidden; the core's backend, on a sidecar that hosts no directory, signs nothing.
 func TestRevokeReadsHidden(t *testing.T) {
 	store := newTestDirectoryStore()
 	repoId := sidecar.NewId()
@@ -1059,13 +1081,13 @@ func TestRevokeReadsHidden(t *testing.T) {
 		t.Errorf("%d revocations reached the core", len(store.revoked))
 	}
 
-	// the core has no RevokeRepo yet: over its own backend the call is refused, never answered hidden
+	// a sidecar that hosts no directory refuses the call over the core's own backend, never answering hidden
 	world := newTestSidecarWorld(t)
 	local := world.open(t)
 	coreDirectory := newTestSidecarDirectory(t, &sidecarDirectoryCoreBackend{local: local.Core()})
-	unbuilt := testDirectoryAct(t, func(callback SidecarResultCallback) { coreDirectory.RevokeRepo(boundRepoId, callback) })
-	if unbuilt.Ok || unbuilt.Value != "" || unbuilt.Message == "" {
-		t.Errorf("the core's backend answered a revocation: %+v", unbuilt)
+	unhosted := testDirectoryAct(t, func(callback SidecarResultCallback) { coreDirectory.RevokeRepo(boundRepoId, callback) })
+	if unhosted.Ok || unhosted.Value != "" || unhosted.Message == "" {
+		t.Errorf("the core's backend answered a revocation: %+v", unhosted)
 	}
 }
 
@@ -1493,6 +1515,7 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 	personal := true
 	proseRefused := false
 	revokeBuilt := false
+	newer := false
 	set := func(change func()) {
 		stateLock.Lock()
 		defer stateLock.Unlock()
@@ -1513,7 +1536,15 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 			if params.Untrusted == sidecar.DaemonDirectoryUntrustedInclude && proseRefused {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcFailed, Message: "the caller's process cannot be read, so no untrusted text is returned"}, true
 			}
-			return listReply(params.Untrusted == sidecar.DaemonDirectoryUntrustedInclude), nil, true
+			reply := listReply(params.Untrusted == sidecar.DaemonDirectoryUntrustedInclude)
+			if newer {
+				known := reply.Items[0]
+				unknown := *known
+				unknown.Kind, unknown.AnnouncementId = "later", sidecar.NewId()
+				known.Announcement = slices.Concat([]byte(`{"later_field":{"later":1},`), bytes.TrimPrefix(known.Announcement, []byte("{")))
+				reply.Items = []*sidecar.DaemonDirectoryListItem{&unknown, known}
+			}
+			return reply, nil, true
 		case sidecar.DaemonMethodDirectoryAnnounce:
 			return &sidecar.DaemonDirectoryAnnounceReply{Warnings: []string{"a label still names this repo"}}, nil, true
 		case sidecar.DaemonMethodDirectoryRevoke:
@@ -1602,6 +1633,19 @@ func TestRemoteDirectoryForwardsToTheDaemon(t *testing.T) {
 	}
 	stubSub.Close()
 	set(func() { proseRefused = false })
+
+	// a daemon newer than this app: a field the app does not know changes nothing, and an item of a kind it does not
+	// know leaves the page partial, saying so, beside the item it does know
+	set(func() { newer = true })
+	newerListener := newTestDirectoryListener()
+	newerSub := directory.List(nil, newerListener)
+	partial := newerListener.await(t, "the newer daemon's listing", func(page *SidecarDirectoryPage) bool { return true })
+	if partial.Coverage.Complete || partial.Message != errSidecarDirectoryNewerItem.Error() || partial.Announcements.Len() != 1 ||
+		sidecar.Id(partial.Announcements.Get(0).AnnouncementId.id) != announcementId || !testDirectoryFieldsHold(partial.Announcements.Get(0).Identifiers, "main") {
+		t.Fatalf("the newer daemon's listing: complete %v, %q, %d announcements", partial.Coverage.Complete, partial.Message, partial.Announcements.Len())
+	}
+	newerSub.Close()
+	set(func() { newer = false })
 
 	// the repo acts go as the person's confirmed acts
 	repoId := sidecar.NewId()

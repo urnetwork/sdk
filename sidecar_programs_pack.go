@@ -5,8 +5,10 @@
 package sdk
 
 import (
+	"context"
 	"encoding/json"
 	"math"
+	"slices"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -69,7 +71,7 @@ func (self *SidecarPrograms) packRequest(method string, request *sidecar.Program
 		case sidecar.DaemonMethodPackGet:
 			return sidecarProgramsJson(settings.GetPack(self.ctx(), request.Reference, request.Offer, true))
 		case sidecar.DaemonMethodPackList:
-			return sidecarProgramsJson(settings.InstalledPacks(self.ctx(), request.Input))
+			return sidecarProgramsJson(settings.ShownPacks(self.ctx(), request.Input))
 		}
 		return "", errSidecarProgramsRequest
 	}
@@ -178,11 +180,22 @@ func (self *SidecarPrograms) remotePack(method string, request any, confirmed bo
 	if remote == nil {
 		return "", errSidecarProgramsNoCore
 	}
+	call := remote.call
+	switch method {
+	case sidecar.DaemonMethodPackGet, sidecar.DaemonMethodPackUpdate, sidecar.DaemonMethodPackRemove:
+		// each waits for the person's decision, which may be on another device, and then for the enclave
+		call = self.callApart
+	}
 	var result json.RawMessage
-	if err := remote.call(self.ctx(), method, request, confirmed, &result); err != nil {
+	if err := call(self.ctx(), method, request, confirmed, &result); err != nil {
 		return "", err
 	}
 	return string(result), nil
+}
+
+// See sidecarCallApart.
+func (self *SidecarPrograms) callApart(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	return sidecarCallApart(ctx, self.args.remote, method, params, confirmed, result)
 }
 
 // Confirm one action from the current private installation. Approval to
@@ -195,11 +208,11 @@ func (self *SidecarPrograms) ControlPack(requestJson string) (string, error) {
 			return "", errSidecarProgramsRequest
 		}
 		if request.Action == "raise" && (request.AmountNanoUsd == 0 || request.AmountNanoUsd > math.MaxInt64) ||
-			request.Action != "stop" && request.Action != "retry" && request.Action != "pull" && request.Action != "raise" {
+			!slices.Contains([]string{"stop", "wake", "retry", "setup", "pull", "raise"}, request.Action) {
 			return "", errSidecarProgramsRequest
 		}
 		network := sidecarSupportNetwork(self.args.remote)
-		item, err := self.reviewedPack(request.Input, network)
+		item, err := self.controlledPack(request, network)
 		if err != nil {
 			return "", err
 		}
@@ -218,7 +231,11 @@ func (self *SidecarPrograms) ControlPack(requestJson string) (string, error) {
 			}
 		} else {
 			request.Network = network
-			if err := self.args.remote.call(self.ctx(), sidecar.DaemonMethodPackControl, request, true, &result); err != nil {
+			call := self.args.remote.call
+			if request.Waits() {
+				call = self.callApart
+			}
+			if err := call(self.ctx(), sidecar.DaemonMethodPackControl, request, true, &result); err != nil {
 				return "", err
 			}
 		}

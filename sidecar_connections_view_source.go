@@ -313,7 +313,7 @@ func (self *sidecarConnectionsCoreSource) signInWith(ctx context.Context, core *
 		}
 		return nil, err
 	}
-	connected, err := sidecarConnectRun(ctx, flow, host, nil)
+	connected, err := sidecarConnectRun(ctx, flow, nil, host, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +333,7 @@ func (self *sidecarConnectionsCoreSource) replaceWith(ctx context.Context, core 
 	}
 	replacing, err := replace.Begin(ctx, replaceArgs)
 	return sidecarReplaceEnded(replacing, err, func(flow *sidecar.ConnectFlow) (*sidecar.DaemonConnectionConnected, error) {
-		return sidecarConnectRun(ctx, flow, host, nil)
+		return sidecarConnectRun(ctx, flow, replacing.Pages, host, nil)
 	})
 }
 

@@ -227,8 +227,6 @@ type sidecarMailSend struct {
 	form *sidecarMailForm
 	// the message it answers or sends on, "" for none
 	about string
-	// the files of the message sent on, which do not go along
-	leavesFiles bool
 	// it is being written on a screen: no list has it yet
 	open bool
 	// this device could not keep it beyond the app's close

@@ -24,7 +24,10 @@
 //	Resource(resourceId, callback)   one stack's record and its VM's state (cloud.status), CL10's read
 //	Status(callback)                 each stack with a credential on this device (cloud.stacks)
 //	Start, Stop, Resize, Delete      the person's acts, confirmed: cloud.start, cloud.stop, cloud.resize and
-//	                                 cloud.delete (Delete's withStore the person's "Delete the store too")
+//	                                 cloud.delete (Delete's withStore the person's "Delete the store too"). An
+//	                                 enclave's Start is its next incarnation, whose steps Resume follows
+//	Update(resourceId, callback)     the person's act: an enclave moved to the newest image (cloud.update), its steps
+//	                                 followed by Resume; CLOUD_SIGN_IN until SignInTo's sign-in on this device
 //	SetCloudKeyHost(host)            the app's hardware key (the Secure Enclave, StrongBox) for each stack's key, which
 //	                                 the local wizard's keyring then uses in place of a software key; the remote
 //	                                 backend's daemon keeps its own (sidecar_cloud_key.go)
@@ -85,6 +88,8 @@ type SidecarCloudSetup struct {
 	pickers map[sidecar.Id]*sidecarCloudProjects
 	// each running Create's end, closed with the Sidecar
 	creates map[*sidecarCloudCreate]bool
+	// the sign-in that waits for the link of AWS's console
+	console *sidecarCloudConsoleWait
 	closed  bool
 }
 
@@ -100,6 +105,9 @@ type SidecarCloudSpec struct {
 	Cloud string `json:"cloud"`
 	// indexer | indexer_enclave | agents_enclave
 	Kind string `json:"kind"`
+	// An agents' enclave's name, one word no other enclave of the member has; empty lets the wizard name it. Refused for
+	// the other kinds.
+	Name string `json:"name,omitempty"`
 	// Community: designate it the store indexer, the store on its persistent disk.
 	Store bool `json:"store,omitempty"`
 	// An indexer's services (§7.9): mail, mirror, search; none is search alone.
@@ -123,6 +131,11 @@ type SidecarCloudPlan struct {
 	MachineType string `json:"machine_type"`
 	// The selected family uses sev-snp or tdx. Empty for a plain indexer or an unknown family.
 	Confidential string `json:"confidential,omitempty"`
+	// An enclave's label (ComputeLabelA1's or ComputeLabelAp's word), who holds its machine and the label's line, each
+	// from the policy (CL5). Empty for a plain indexer, and where the policy pins no image for the machine.
+	Label      string `json:"label,omitempty"`
+	Holder     string `json:"holder,omitempty"`
+	Disclosure string `json:"disclosure,omitempty"`
 	// The published image or AMI and its version; "" until cloud-images publishes them (incomplete).
 	Image string `json:"image,omitempty"`
 	// The egress-only path; "" until the adapters say (incomplete).
@@ -131,6 +144,11 @@ type SidecarCloudPlan struct {
 	MonthlyMicros int64 `json:"monthly_micros"`
 	ShapeMicros   int64 `json:"shape_micros"`
 	DiskMicros    int64 `json:"disk_micros"`
+	// The machine's own small disk, and its public address.
+	BootDiskMicros int64 `json:"boot_disk_micros"`
+	AddressMicros  int64 `json:"address_micros"`
+	// The day of the cloud's prices, as 2026-12-24; "" where the cloud was asked now.
+	PricesDate string `json:"prices_date,omitempty"`
 	// The engine prices no egress yet: 0, with EgressByteCount 0 (incomplete).
 	EgressMicros    int64 `json:"egress_micros"`
 	EgressByteCount int64 `json:"egress_byte_count"`
@@ -159,13 +177,19 @@ type SidecarCloudResource struct {
 	State string `json:"state"`
 	// creating's: invite | create | boot | enroll | evidence | admit | designate
 	Step string `json:"step,omitempty"`
-	// A stop the cloud made, in its own words; the engine reads none yet (incomplete).
+	// A stop the cloud made, in its own words; empty where the cloud says nothing of it.
 	Reason string `json:"reason,omitempty"`
 	// Once enrolled.
 	SidecarId *Id `json:"sidecar_id,omitempty"`
 	// The enclave's id when the stack names one.
-	EnclaveId  *Id  `json:"enclave_id,omitempty"`
-	HoldsStore bool `json:"holds_store,omitempty"`
+	EnclaveId *Id `json:"enclave_id,omitempty"`
+	// An enclave's label and who holds its machine, in SidecarCloudPlan's words, once a device verified its evidence
+	// (CL10).
+	Label      string `json:"label,omitempty"`
+	Holder     string `json:"holder,omitempty"`
+	HoldsStore bool   `json:"holds_store,omitempty"`
+	// Whether this device may move the enclave to a newer image (Update).
+	UpdateOffered bool `json:"update_offered,omitempty"`
 	// Its plan's estimate, for a create this Sidecar ran; 0 otherwise.
 	MonthlyMicros int64 `json:"monthly_micros,omitempty"`
 	// failed: a CLOUD_ code.
@@ -230,6 +254,7 @@ const (
 	sidecarControlMethodCloudSignInBegin = "cloud.sign_in_begin"
 	sidecarControlMethodCloudSignInEnd   = "cloud.sign_in_end"
 	sidecarControlMethodCloudCreate      = "cloud.create"
+	sidecarControlMethodCloudUpdate      = "cloud.update"
 	sidecarControlMethodCloudStart       = "cloud.start"
 	sidecarControlMethodCloudStop        = "cloud.stop"
 	sidecarControlMethodCloudResize      = "cloud.resize"
@@ -275,6 +300,7 @@ var (
 // What Create needs from a plan, independent of the app's copy.
 type sidecarCloudPlanned struct {
 	args          *sidecar.CloudPlanArgs
+	name          string
 	services      []string
 	store         bool
 	monthlyMicros int64
@@ -594,7 +620,7 @@ func (self *SidecarCloudSetup) openSignIn(ctx context.Context, args *sidecar.Clo
 		return nil, "", fmt.Errorf("%w: the wizard began no sign-in", sidecar.ErrCloud)
 	}
 	loopback = loopback || args.StackId != (sidecar.Id{}) && start.Cloud == sidecar.CloudGcp
-	answer, err := host.openCloudSignIn(ctx, start, loopback)
+	answer, err := self.openConsole(ctx, host, start, args.StackId, loopback)
 	if err != nil && remote == nil {
 		// nobody ends it any more
 		wizard.SignInLeave(start.SignInId)
@@ -678,18 +704,23 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 	plan := &SidecarCloudPlan{PlanId: sidecarIdOfValue(planId), Spec: spec, MachineType: answered.MachineType}
 	if spec.Kind == sidecar.CloudKindIndexerEnclave || spec.Kind == sidecar.CloudKindAgentsEnclave {
 		plan.Confidential = sidecar.CloudEnclaveMachine(spec.Cloud, answered.MachineType)
+		plan.Label, plan.Holder, plan.Disclosure = string(answered.Label), answered.Holder, answered.Disclosure
 	}
 	if price := answered.Price; price != nil {
 		hours := self.settings.MonthHours
 		// nano-USD an hour to micro-USD a month
 		plan.ShapeMicros = price.VmNanoUsdPerHour * hours / 1000
 		plan.DiskMicros = price.DiskNanoUsdPerHour * hours / 1000
-		plan.MonthlyMicros = plan.ShapeMicros + plan.DiskMicros + plan.EgressMicros
+		plan.BootDiskMicros = price.BootDiskNanoUsdPerHour * hours / 1000
+		plan.AddressMicros = price.AddressNanoUsdPerHour * hours / 1000
+		plan.PricesDate = price.TableDate
+		plan.MonthlyMicros = plan.ShapeMicros + plan.DiskMicros + plan.BootDiskMicros + plan.AddressMicros + plan.EgressMicros
 		plan.Currency = "USD"
 		plan.PricedMillis = now.UnixMilli()
 	}
 	planned := &sidecarCloudPlanned{
 		args:     &sidecar.CloudPlanArgs{Cloud: answered.Cloud, Kind: answered.Kind, Shape: answered.Shape, Region: answered.Region, DataDiskGiB: answered.DataDiskGiB},
+		name:     spec.Name,
 		services: spec.Services.getAll(), store: spec.Store, monthlyMicros: plan.MonthlyMicros,
 		expiresAt: now.Add(self.settings.PlanLifetime), madeAt: now,
 	}
@@ -833,6 +864,7 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	resource := &SidecarCloudResource{
 		ResourceId: sidecarIdOfValue(record.StackId), Cloud: record.Cloud, Region: record.Region, Kind: record.Kind,
 		Size: record.Shape, DiskByteCount: record.DataDiskGiB << 30, HoldsStore: record.Store,
+		Label: string(status.Label), Holder: status.Holder, UpdateOffered: status.Update,
 	}
 	if place := cmp.Or(record.Resources, record.Planned); place != nil {
 		resource.Account = place.Account
@@ -852,10 +884,15 @@ func sidecarCloudResourceOf(status *sidecar.CloudStackStatus) *SidecarCloudResou
 	case status.Vm.State == "gone":
 		resource.State = sidecarCloudStateDeleted
 	default:
-		resource.State = status.Vm.State
+		resource.State, resource.Reason = status.Vm.State, status.Vm.Reason
 	}
 	if status.Code != "" {
-		resource.State, resource.Code, resource.Message = sidecarCloudStateFailed, status.Code, status.Message
+		resource.Code, resource.Message = status.Code, status.Message
+		// a refused restart or image update leaves the machine it was to replace, which keeps its own state; a machine
+		// the cloud did not answer for has none
+		if resource.State == sidecarCloudStateCreating || status.Vm == nil || status.Vm.State == "" {
+			resource.State = sidecarCloudStateFailed
+		}
 	}
 	return resource
 }
@@ -986,7 +1023,21 @@ func (self *SidecarCloudSetup) act(resourceId *Id, check error, callback Sidecar
 	}()
 }
 
-// Starts the stack's VM: the person's act, as a start bills their account.
+// Moves the stack's enclave to the newest image, make before break: the person's act. It answers once the update has
+// begun, and Resume follows it; the enclave runs on until its successor is verified and admitted, and as it was where
+// that is refused. CLOUD_SIGN_IN asks for SignInTo first, since the kept credential makes no VM; CLOUD_HOLDS_STORE for the
+// store to be moved first; CLOUD_NOT_OFFERED where this cloud or kind has no such move.
+func (self *SidecarCloudSetup) Update(resourceId *Id, callback SidecarResultCallback) {
+	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
+		_, err := wizard.BeginUpdate(ctx, stackId)
+		return err
+	}, func(network string, stackId sidecar.Id) (string, any) {
+		return sidecarControlMethodCloudUpdate, &sidecarControlCloudStackParams{Network: network, StackId: &stackId}
+	})
+}
+
+// Starts the stack's VM: the person's act, as a start bills their account. An enclave's is its next incarnation: it
+// answers once that has begun, and Resume follows it; one that runs is left alone.
 func (self *SidecarCloudSetup) Start(resourceId *Id, callback SidecarResultCallback) {
 	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
 		return wizard.Start(ctx, stackId)
@@ -996,7 +1047,9 @@ func (self *SidecarCloudSetup) Start(resourceId *Id, callback SidecarResultCallb
 }
 
 // Stops the stack's VM: the person's act; a store holder's devices then work from their caches and write queues
-// (§11.11).
+// (§11.11). An enclave's incarnation is revoked first, so its next start is another; CLOUD_HOLDS_STORE where the enclave
+// holds the network's store, since no later start of it could be admitted, and CLOUD_REVOKE_FIRST where this device cannot
+// revoke it.
 func (self *SidecarCloudSetup) Stop(resourceId *Id, callback SidecarResultCallback) {
 	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
 		return wizard.Stop(ctx, stackId)

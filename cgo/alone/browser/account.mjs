@@ -58,15 +58,6 @@ export async function accountPages({context, page, parts, config, pageOrigin, si
     shellIs: (on, views) => page.evaluate(([on, views]) => {
       for (const view of views) window.accountViews?.get(view)?.act("setOn", {on});
     }, [on, [...views].filter(([, controller]) => controllers[controller].actions?.setOn).map(([view]) => view)]),
-    // Account > Beta, and the explainer behind Burner and Bot: beta/BetaCard.jsx
-    async beta(act) {
-      await host();
-      const call = {ask: "earlyAccessRequest", leave: "earlyAccessLeave"}[act];
-      if (!call) throw new Error("the card has no " + act);
-      const {error} = await page.evaluate((call) => window.accountHost[call]("sidecar"), call);
-      if (error) throw new Error(`${act}: ${error.code}`);
-      return true;
-    },
     // Account > Settings > Rate URnetwork: screens/Support.jsx, device/useViewControllers.js. The log goes as the page shows it
     async sendFeedback(form) {
       await host();

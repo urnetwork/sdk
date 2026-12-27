@@ -814,6 +814,9 @@
     "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
+  "nameAddresses": {
+    "unversioned": ["loadMore", "refresh", "setQuery"]
+  },
   "removedDeletions": {
     "unversioned": ["refresh", "dismissNotice"],
     "left_out": {
@@ -1004,6 +1007,13 @@
   },
   "teamSheet": {
     "frame_only": "it says whose access ends or who is invited in the key origin's own words, does it, and holds the invite's link"
+  },
+  "repositoryFolders": {
+    "unversioned": [
+      "addFolder", "askLift", "askOthersWrite", "askRemove", "askReset", "browseTo", "cancelQuestion", "closeFolder", "closeSheet", "confirmQuestion",
+      "dismissNotice", "editRule", "loadMoreChoices", "loadMorePeople", "openFolder", "openPage", "putBack", "refresh", "removeFolder", "saveRule",
+      "setPersonQuery", "setWho", "setWhoQuery", "startRule", "startRuleFor", "updateRoles"
+    ]
   },
   "teamProjects": {
     "unversioned": [

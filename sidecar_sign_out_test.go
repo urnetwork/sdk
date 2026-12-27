@@ -66,6 +66,10 @@ func TestSignOutResultHasTheRefusalsCode(t *testing.T) {
 		{err: sidecar.ErrSidecarStoreLocked, code: SidecarSignOutLocked},
 		{err: sidecar.ErrSidecarLogoutPending, code: SidecarSignOutOffline},
 		{err: sidecar.ErrSidecarLogoutUnverified, code: SidecarSignOutOffline},
+		{err: sidecar.ErrSidecarActNoAuthority, code: SidecarSignOutOffline},
+		{err: sidecar.ErrSidecarDevicesPrecondition, code: SidecarSignOutNotEnrolled},
+		{err: sidecar.ErrSidecarLogoutReviewStale, code: SidecarSignOutChanged},
+		{err: sidecar.ErrSidecarClosed, code: SidecarSignOutFailed},
 		{err: errors.New("another"), code: SidecarSignOutFailed},
 	} {
 		wrapped := c.err
@@ -90,7 +94,7 @@ func TestSignOutIsNotTheDaemonsApps(t *testing.T) {
 		t.Fatalf("%+v", *storage)
 	}
 	callback, results := testSidecarResultCallback()
-	owner.signOut(testAppNetworkId, true, false, callback)
+	owner.signOut(testAppNetworkId, "ab", true, false, callback)
 	if result := <-results; result.Ok || result.Code != SidecarSignOutNotHere {
 		t.Fatalf("%+v", *result)
 	}

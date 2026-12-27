@@ -141,6 +141,7 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 			callback.Result(nil, &connect.RequestNotSentError{Err: errors.New("confirm the active Team and membership before deletion")})
 			return
 		}
+		deletion := self.deletionSent(target.byJwt, confirmation)
 		operation := connect.NewIdempotentOperation(self.idempotentOperationSettings)
 		connect.HttpPostWithRawFunction(
 			self.ctx,
@@ -150,6 +151,7 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 			target.byJwt,
 			&NetworkDeleteResult{},
 			connect.NewApiCallback(func(result *NetworkDeleteResult, err error) {
+				self.deletionAnswered(deletion, result, err)
 				if refused := deletionAsksSignIn(err); refused != nil && confirmation == nil {
 					result, err = refused, nil
 				}

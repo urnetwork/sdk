@@ -73,7 +73,9 @@ const (
 	sidecarControlMethodEnrollment        = "sidecar.enrollment"
 	sidecarControlMethodForwardingSetup   = "bridge.forwarding.setup"
 	sidecarControlMethodForwardingWitness = "bridge.forwarding.witness"
-	sidecarControlMethodEvents            = "events"
+	// A Community network's pages for the app's VPN component (sidecar_remote_forward_community.go).
+	sidecarControlMethodForwardingCommunity = "bridge.forwarding.community"
+	sidecarControlMethodEvents              = "events"
 )
 
 // The kind of the event that carries a state (§5.4's state kind).
@@ -160,6 +162,8 @@ type sidecarControlNetworkStatus struct {
 	WaitBy       string `json:"wait_by,omitempty"`
 	WaitRecovers bool   `json:"wait_recovers,omitempty"`
 	LogUnread    bool   `json:"log_unread,omitempty"`
+	// since when the network's K_sock is overdue to change, unix milliseconds; 0 while it is not
+	SocketKeyOverdueSinceMs int64 `json:"socket_key_overdue_since_ms,omitempty"`
 }
 
 // One of them: sidecar's DaemonKeptDevice, which a page's build doesn't have.
@@ -175,6 +179,8 @@ type sidecarControlKeptDevice struct {
 type sidecarControlConfigChecking struct {
 	Done  int64 `json:"done"`
 	Total int64 `json:"total"`
+	// since when the network's K_sock is overdue to change, unix milliseconds; 0 while it is not
+	SocketKeyOverdueSinceMs int64 `json:"socket_key_overdue_since_ms,omitempty"`
 }
 
 // pair's params: the child's token, which the app minted and gives up.
@@ -221,6 +227,8 @@ type sidecarControlForwardingWitnessReply struct {
 	Refused []byte `json:"refused,omitempty"`
 	// Why a setup is due, empty when none is.
 	SetupDue string `json:"setup_due,omitempty"`
+	// The zones the component's names answer under (§12.9), empty before the network's label is known.
+	NameZones []string `json:"name_zones,omitempty"`
 }
 
 // events's params (QD-821).
@@ -1102,6 +1110,52 @@ func (self *sidecarRemoteBackend) dialOwn(ctx context.Context) (sidecarControlCh
 	return self.dial(ctx)
 }
 
+// One call to the daemon with a session of its own and no bound, for an act that waits for a person or for work with
+// times of its own: the shared session answers nothing else meanwhile, and ends at its bound. A session that ends before
+// the answer, as at a daemon's restart, reads offline, as the shared one's does, and one that the app's own Close ended
+// reads closed; a daemon's refusal is its own. A backend that opens no session of its own takes the shared one's.
+func sidecarCallApart(ctx context.Context, remote sidecarBackend, method string, params any, confirmed bool, result any) error {
+	return sidecarCallsApart(ctx, remote, func(call sidecarControlCall) error {
+		return call(ctx, method, params, confirmed, result)
+	})
+}
+
+// One call to the daemon, as a backend's and a control session's are.
+type sidecarControlCall func(ctx context.Context, method string, params any, confirmed bool, result any) error
+
+// See sidecarCallApart: work's calls, one after another, on one session of their own, which the daemon holds an act of
+// several calls to. The session ends with work.
+func sidecarCallsApart(ctx context.Context, remote sidecarBackend, work func(call sidecarControlCall) error) error {
+	dialer, ok := remote.(interface {
+		dialOwn(ctx context.Context) (sidecarControlChannel, error)
+	})
+	if !ok {
+		return work(remote.call)
+	}
+	channel, err := dialer.dialOwn(ctx)
+	if err != nil {
+		return sidecarSessionEndedErr(remote, err)
+	}
+	defer channel.close()
+	return work(func(ctx context.Context, method string, params any, confirmed bool, result any) error {
+		err := channel.call(ctx, method, params, confirmed, result)
+		var refusal *sidecarControlError
+		if err == nil || errors.As(err, &refusal) {
+			return err
+		}
+		return sidecarSessionEndedErr(remote, err)
+	})
+}
+
+// What a call answers whose own control session did not open or ended before the answer, with err, no refusal of the
+// daemon's: offline, or closed once the app's own Close ended it, since the daemon may answer still.
+func sidecarSessionEndedErr(remote sidecarBackend, err error) error {
+	if own, ok := remote.(*sidecarRemoteBackend); ok && own.ctx.Err() != nil {
+		return errSidecarRemoteClosed
+	}
+	return errors.Join(errSidecarRemoteOffline, err)
+}
+
 // One call within timeout, dialing a session when none is open. A session that fails is dropped and the backend reads
 // offline, so the next call dials again; a daemon's refusal keeps the session.
 func (self *sidecarRemoteBackend) callBounded(ctx context.Context, timeout time.Duration, method string, params any, confirmed bool, result any) error {
@@ -1195,8 +1249,8 @@ func (self *sidecarRemoteBackend) callInTurn(ctx context.Context, timeout time.D
 	return errors.Join(errSidecarRemoteOffline, err)
 }
 
-// See sidecarBackend. The token is in the request alone: the reply names the binding, and a refusal that repeats the
-// token is replaced.
+// See sidecarBackend. The token is in the request alone: the reply names the binding, and a refusal that repeats it is
+// replaced.
 func (self *sidecarRemoteBackend) pair(ctx context.Context, childJwt string) (*sidecarControlPairReply, error) {
 	if childJwt == "" {
 		return nil, errors.New("a pairing needs the child's token")

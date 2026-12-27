@@ -1868,6 +1868,8 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 
 const sidecarLeftFileName = ".sidecar_left"
 
+const sidecarDeletedFileName = ".sidecar_deleted_networks"
+
 // What a sign-out keeps of a space's local state: all of the extender state
 // (owner, 2026-10-05: a sign-out leaves extender state alone, including what
 // was entered under the old account; local accounts on a device are trusted to
@@ -1899,6 +1901,9 @@ const sidecarLeftFileName = ".sidecar_left"
 // And the purchases that are under way (.kept_purchase.*,
 // local_state_kept_purchases.go): one that may have charged is not sold again
 // after the next sign-in. Each is its person's alone.
+//
+// And which networks were deleted while this computer still has something of
+// them (sidecar_desktop_host_deleted.go), whose erase follows the sign-out.
 func keptAcrossSignOut(name string) bool {
 	if strings.HasPrefix(name, keptPurchaseFilePrefix) {
 		return true
@@ -1913,7 +1918,8 @@ func keptAcrossSignOut(name string) bool {
 		provideExtenderFileName,
 		measurementsEnabledFileName,
 		extenderMeasurementKeyFileName,
-		sidecarLeftFileName:
+		sidecarLeftFileName,
+		sidecarDeletedFileName:
 		return true
 	default:
 		return false

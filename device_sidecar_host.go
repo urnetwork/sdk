@@ -15,16 +15,16 @@
 //	           of an existing client, is refused, a minted one removed
 //	sign       each role's LinkSign is its Forwarder's ForwardingSigner.SignWindowDelegation, in process: subject S, the
 //	           forwarding Delegation as signer, not_after the window client's strict_exp, which the signer never lets
-//	           pass its own bound. With F lapsed, no Forwarder running, no current key set or no compiled state in
-//	           force, it errors and the link opens no contract
+//	           pass its own bound; a share link's is signed by the share's signer, which the Forwarder read from the
+//	           config it compiled. With F lapsed, no Forwarder running, no current key set, no compiled state in force
+//	           or no usable signer of the share, it errors and the link opens no contract
 //	binding    each role's LinkTargetKey reads a target's current binding through F (ForwardingClient.Binding), which
 //	           the link verifies under the identity key it carries whole, which must hash to the one the rules pin
 //	           (D-TEAM-44), before it trusts the client key it names; an app host's pinned client key needs none
-//	           (device/bridge_link.go)
-//	resign     resignShares signs each live window client of a share's links again (Bridge.ResignShares), for when a
-//	           compile brings the share a new BridgeShareSigner (§17.10). The Forwarder carries no share signer yet and
-//	           its signer refuses share links (BRIDGE-M6-04), so nothing calls it and share links fail closed until it
-//	           does
+//	           (device/bridge_link.go). A binding of another client than the link's has the role's Forwarder read it
+//	           again (targetBinding)
+//	resign     the role's sink signs each live window client of a share's links again (Bridge.ResignShares) when a
+//	           compile of the Forwarder brings the share a new BridgeShareSigner (§17.10)
 //	which      the role is the network whose sidecar is the link's subject, one sidecar per network; the device binds
 //	           itself as every role's host once it is whole (deviceBridgeLinkHost), so a link asked for before that is
 //	           refused
@@ -146,11 +146,20 @@ type deviceForwardLinkClient struct {
 }
 
 var _ connect.UserNatBatchClient = (*deviceForwardLinkClient)(nil)
+var _ sidecardevice.BridgeTcpResetCloser = (*deviceForwardLinkClient)(nil)
 
 func (self *deviceForwardLinkClient) Close() {
 	self.closeOnce.Do(func() {
 		self.cancel()
 		self.RemoteUserNatMultiClient.Close()
+	})
+}
+
+// A revocation's close: the sender's open tcp connections are reset first.
+func (self *deviceForwardLinkClient) CloseWithTcpReset() {
+	self.closeOnce.Do(func() {
+		defer self.cancel()
+		self.RemoteUserNatMultiClient.CloseWithTcpReset()
 	})
 }
 
@@ -333,7 +342,10 @@ func deviceForwardSignWindowDelegation(signer *sidecar.ForwardingSigner, network
 	return signer.SignWindowDelegation(request)
 }
 
-// The role's LinkTargetKey (the file's binding row): the target's current binding through F.
+// The role's LinkTargetKey (the file's binding row): the target's current binding through F. One that names another client
+// than the link's, as of a target that paired again, refuses the build before the link opens any contract, so no bridge
+// tells of it: the role's Forwarder is asked to read the binding again, and the state it then compiles links the target's
+// new client (sidecar's DESIGN-DETAILS 12.2.4). A build that failed waits LinkDownTimeout, and so does the next ask.
 func (self *deviceLocalForwarding) targetBinding(ctx context.Context, targetSidecarId connect.Id, targetClientId connect.Id) ([]byte, error) {
 	self.stateLock.Lock()
 	client := self.client
@@ -341,13 +353,28 @@ func (self *deviceLocalForwarding) targetBinding(ctx context.Context, targetSide
 	if client == nil {
 		return nil, errDeviceForwardLinkNoClient
 	}
-	return client.Binding(ctx, sidecar.Id(targetSidecarId))
+	signedBinding, err := client.Binding(ctx, sidecar.Id(targetSidecarId))
+	if err != nil {
+		return nil, err
+	}
+	if binding, err := sidecar.VerifySidecarIdentityBinding(signedBinding); err == nil &&
+		binding.SidecarId == sidecar.Id(targetSidecarId) && binding.ClientId != sidecar.Id(targetClientId) {
+		self.host.readBindingAgain(self.networkId, targetSidecarId)
+	}
+	return signedBinding, nil
 }
 
-// Signs each live window client of the shares' links again (the file's resign row), through the role's bridge.
-func (self *deviceLocalForwarding) resignShares(shareIds []connect.Id) error {
-	return self.sink.onRole(false, func(bridge deviceBridgeOwned) error {
-		return bridge.ResignShares(shareIds)
+var _ sidecar.BridgeShareResigner = (*deviceForwardSink)(nil)
+
+// sidecar.BridgeShareResigner: signs each live window client of the shares' links again (the file's resign row),
+// through the role's bridge.
+func (self *deviceForwardSink) ResignShares(shareIds []sidecar.Id) error {
+	linkShareIds := make([]connect.Id, 0, len(shareIds))
+	for _, shareId := range shareIds {
+		linkShareIds = append(linkShareIds, connect.Id(shareId))
+	}
+	return self.onRole(false, func(bridge deviceBridgeOwned) error {
+		return bridge.ResignShares(linkShareIds)
 	})
 }
 
