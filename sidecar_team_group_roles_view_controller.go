@@ -51,7 +51,8 @@ const (
 )
 
 // Why a person who waits can't be given the role now, or somebody who leaves is still
-// there (SidecarTeamGroupPerson.ReasonId), beside the SidecarTeamNot* values.
+// there (SidecarTeamGroupPerson.ReasonId). Why nobody can be given or lose one here is
+// SidecarTeamGroupRolesSnapshot.ChangeReasonId, with the SidecarTeamNot* values.
 const (
 	// none of their devices is let in, and the role needs one
 	SidecarTeamGroupNoDevice = "no_device"
@@ -101,8 +102,12 @@ type SidecarTeamGroupPerson struct {
 	SinceMillis int64 `json:"since_millis"`
 	// waiting people: the row's switch is on
 	Chosen bool `json:"chosen"`
-	// "" where the row has a switch, or a button for one who leaves
+	// waiting people: why the row has no switch, "" where it has one. Leaving people: why
+	// the role isn't gone by itself, "" for no cause that is known. A SidecarTeamGroup*
+	// value above
 	ReasonId string `json:"reason_id"`
+	// leaving people: the row has the button, whatever its reason
+	CanTake bool `json:"can_take"`
 }
 
 type SidecarTeamGroupPersonList struct {

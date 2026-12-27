@@ -34,7 +34,7 @@ var testTeamAuditServerActions = strings.Fields(`
 	scim.deactivate scim.group scim.user_create scim.user_withdraw scim_token.issue scim_token.remove
 	restore.repo_not_reseeded restore.repo_under_reseed abuse.action abuse.lift
 	config.tick config.sidecar_revoke config.member_revoke config.admin_set config.member_admit
-	config.role_rights config.sponsor_set config.delegation config.authority_proposal config.authority_cosign
+	config.role_rights config.role_follow config.role_leave config.sponsor_set config.delegation config.authority_proposal config.authority_cosign
 	mail.disable mail.enable
 	mail.records.requested mail.records.fault mail.records.clear mail.records.repair
 	mail.records.connect.policy mail.records.manage.none mail.records.leave.reject mail.records.stop

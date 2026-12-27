@@ -57,6 +57,10 @@ const (
 	// a group of the directory, which can give a role
 	SidecarTeamAuditGroupChanged = "group_changed"
 	SidecarTeamAuditRolesChanged = "roles_changed"
+	// whether a role follows a group at the sign-in provider, and somebody who left the
+	// group and lost its role
+	SidecarTeamAuditRoleFollow = "role_follow"
+	SidecarTeamAuditRoleLeave  = "role_leave"
 	// a signed removal of a person or a device
 	SidecarTeamAuditRemovalSigned     = "removal_signed"
 	SidecarTeamAuditPersonAccessEnded = "person_access_ended"
@@ -188,6 +192,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"config.sidecar_revoke":     SidecarTeamAuditDeviceAccessEnded,
 	"config.admin_set":          SidecarTeamAuditRolesChanged,
 	"config.role_rights":        SidecarTeamAuditRolesChanged,
+	"config.role_follow":        SidecarTeamAuditRoleFollow,
+	"config.role_leave":         SidecarTeamAuditRoleLeave,
 	"config.sponsor_set":        SidecarTeamAuditDeviceOwnerChanged,
 	"config.delegation":         SidecarTeamAuditPreapprovalAdded,
 	"config.authority_proposal": SidecarTeamAuditChangeProposed,
