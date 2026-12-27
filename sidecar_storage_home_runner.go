@@ -33,7 +33,7 @@ func (self *sidecarStorageMoveRunner) homeOfCore(record *sidecar.SidecarMigratio
 	migration := sidecarStorageMigrationOfCore(record, true)
 	migration.Direction, migration.Phase = sidecarMigrationDirectionOf(record), string(record.Home.Stage)
 	migration.WaitsFor, migration.Running, migration.InApp = string(view.WaitsFor), view.Active, true
-	migration.CanCancel = record.HomeCancels()
+	migration.CanCancel = record.Cancels()
 	migration.RepoCount, migration.ByteCount = int64(len(record.Repos)), record.ByteCount
 	migration.MovedRepoCount, migration.MovedByteCount = record.HomeProgress()
 	return migration

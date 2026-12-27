@@ -100,8 +100,8 @@ func (self *sidecarTeamRemoteDirectoryActor) PlanDirectoryRole(ctx context.Conte
 	return self.core.planRole(ctx, step.MemberIds[0], step.Role, step.Addresses[step.MemberIds[0]])
 }
 
-func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
-	return sidecarTeamReplySigned(self.core.signRole(ctx, step.MemberIds[0], step.Role, step.Addresses[step.MemberIds[0]], digest))
+func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string, losesKeys bool) (*sidecar.DirectoryRolesStepSigned, error) {
+	return sidecarTeamReplySigned(self.core.signRole(ctx, step.MemberIds[0], step.Role, step.Addresses[step.MemberIds[0]], digest, losesKeys))
 }
 
 // What the signature did. A refusal is presenceAct's error.
@@ -153,11 +153,11 @@ func (self *sidecarTeamCoreSource) planGroups(ctx context.Context, asked *sideca
 
 // See sidecarTeamGroupsSource. Each step may ask for the person's unlock, so the time is
 // each step's.
-func (self *sidecarTeamCoreSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
+func (self *sidecarTeamCoreSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan, losesKeys bool) (*sidecarTeamGroupsSigned, error) {
 	actor, err := self.directoryActor()
 	if err != nil {
 		return nil, err
 	}
-	signed, err := sidecarTeamSignGroups(ctx, &sidecarTeamTimedActor{DirectoryRolesActor: actor, timeout: sidecarTeamSignTimeout}, plan)
+	signed, err := sidecarTeamSignGroups(ctx, &sidecarTeamTimedActor{DirectoryRolesActor: actor, timeout: sidecarTeamSignTimeout}, plan, losesKeys)
 	return signed, sidecarTeamGroupsSignError(err)
 }

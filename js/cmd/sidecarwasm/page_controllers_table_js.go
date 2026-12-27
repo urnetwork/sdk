@@ -899,11 +899,14 @@ var pageControllerTable = []pageControllerOpener{
 			{"addRule", pageControllerParams{{"id", pageControllerArgText}}},
 			{"cancelDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"cancelEnclave", nil},
+			{"cancelEnclaveInternet", pageControllerParams{{"id", pageControllerArgText}}},
 			{"cancelStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"chooseEnclaveInternet", pageControllerParams{{"id", pageControllerArgText}, {"version", pageControllerArgInteger}, {"key", pageControllerArgText}}},
 			{"closeEndpoints", nil},
 			{"closeEntry", nil},
 			{"closeUse", pageControllerParams{{"id", pageControllerArgInteger}}},
 			{"confirmDeleteEnclave", pageControllerParams{{"id", pageControllerArgText}}},
+			{"confirmEnclaveInternet", pageControllerParams{{"id", pageControllerArgText}}},
 			{"confirmStopEnclave", pageControllerParams{{"id", pageControllerArgText}}},
 			{"deleteEnclave", pageControllerParams{{"id", pageControllerArgText}, {"version", pageControllerArgInteger}}},
 			{"loadEarlierDevices", nil},
@@ -945,8 +948,12 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CancelDeleteEnclave(args.text("id"))
 					case "cancelEnclave":
 						controller.CancelEnclave()
+					case "cancelEnclaveInternet":
+						controller.CancelEnclaveInternet(args.text("id"))
 					case "cancelStopEnclave":
 						controller.CancelStopEnclave(args.text("id"))
+					case "chooseEnclaveInternet":
+						controller.ChooseEnclaveInternet(args.text("id"), args.integer("version"), args.text("key"))
 					case "closeEndpoints":
 						controller.CloseEndpoints()
 					case "closeEntry":
@@ -955,6 +962,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CloseUse(args.integer("id"))
 					case "confirmDeleteEnclave":
 						controller.ConfirmDeleteEnclave(args.text("id"))
+					case "confirmEnclaveInternet":
+						controller.ConfirmEnclaveInternet(args.text("id"))
 					case "confirmStopEnclave":
 						controller.ConfirmStopEnclave(args.text("id"))
 					case "deleteEnclave":
@@ -7203,7 +7212,7 @@ var pageControllerTable = []pageControllerOpener{
 	},
 	{
 		name:    "teamSheet",
-		params:  pageControllerParams{{"kind_id", pageControllerArgText}, {"member_id", pageControllerArgText}, {"email", pageControllerArgText}, {"role_id", pageControllerArgText}, {"expire_days", pageControllerArgInteger}},
+		params:  pageControllerParams{{"kind_id", pageControllerArgText}, {"member_id", pageControllerArgText}, {"email", pageControllerArgText}, {"role_id", pageControllerArgText}, {"expire_days", pageControllerArgInteger}, {"client_id", pageControllerArgText}, {"client_name", pageControllerArgText}},
 		actions: pageControllerActions{},
 		frame: pageControllerActions{
 			{"confirm", pageControllerParams{{"digest", pageControllerArgText}}},
@@ -7212,7 +7221,7 @@ var pageControllerTable = []pageControllerOpener{
 		},
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenTeamSheetViewController(nil, args.text("kind_id"), args.text("member_id"), args.text("email"), args.text("role_id"), args.integer("expire_days"))
+			controller := owner.OpenTeamSheetViewController(nil, args.text("kind_id"), args.text("member_id"), args.text("email"), args.text("role_id"), args.integer("expire_days"), args.text("client_id"), args.text("client_name"))
 			if controller == nil {
 				return nil
 			}

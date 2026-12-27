@@ -78,6 +78,8 @@ type sidecarTeamAskDevice struct {
 	letIn        bool
 	waits        bool
 	safetyNumber string
+	// the auth key that it came with lets no devices in any more
+	keyRefused bool
 }
 
 // Where the calls go. Safe for concurrent use.
@@ -284,6 +286,7 @@ func (self *SidecarTeamAskViewController) GetSnapshot() *SidecarTeamAskSnapshot 
 	}
 	snapshot.ErrorId, snapshot.ErrorMessage = state.err.snapshot()
 	if state.device != nil {
+		snapshot.KeyRefused = state.device.keyRefused && !state.device.letIn
 		snapshot.SafetyNumber.addAll(sidecarSafetyNumberGroups(state.device.safetyNumber)...)
 		switch {
 		case state.device.letIn:

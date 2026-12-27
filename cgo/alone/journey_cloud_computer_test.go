@@ -28,6 +28,8 @@ const (
 	// what is counted at once of a computer's time (sidecar model/compute_settings.go, EnclaveInterval). One that was still paid for
 	// is charged again within it
 	computerBilledTime = 10 * time.Minute
+	// a computer reads its person's settings each half minute (sidecar enclave_egress_follow.go)
+	computerInternetWait = 2 * time.Minute
 )
 
 // Waits until the app says that the computer runs. A room that has ended by itself says why.
@@ -157,8 +159,7 @@ func (self *computerSession) Close() {
 func (self *App) openComputerToTheInternet(name string) {
 	self.t.Helper()
 	if self.ur == nil {
-		// the sdk has the call for each app but ur.io's page (sidecar_enclaves_egress.go, EgressPlan and Egress)
-		self.t.Errorf("no screen of %s's lets a cloud computer reach the internet by itself, or ends that: only the words of its request are there. ur has it (ur enclave egress)", self.Name)
+		self.openComputerToTheInternetOnItsPage(name)
 		return
 	}
 	for _, decision := range []string{no, yes} {
@@ -173,6 +174,47 @@ func (self *App) openComputerToTheInternet(name string) {
 		} else if listed := self.Ur("enclave", "show", name); shown(listed) {
 			self.t.Errorf("ur opens the computer to the internet after its person's no: %s", listed)
 		}
+	}
+}
+
+// The same on the computer's page: the way is chosen, its warning read and the request answered. What the page then calls the
+// computer's way is what the computer says itself.
+func (self *App) openComputerToTheInternetOnItsPage(name string) {
+	self.t.Helper()
+	page, id := self.openComputerCard(name)
+	defer page.Close()
+	for _, decision := range []string{no, yes} {
+		var direct Snapshot
+		card := page.Await("a way straight to the internet", func(page Snapshot) bool {
+			direct = page.Row("enclave.internet.choices", "mode_id", "direct")
+			return page.Text("enclave.internet.state_id") == "ready" && page.Bool("enclave.internet.can_change") && direct != nil && direct.Bool("is_available")
+		})
+		page.Act("ChooseEnclaveInternet", id, int64(card.Number("enclave.version")), direct.Text("key"))
+		page.Await("the question before it changes", func(page Snapshot) bool {
+			return page.Text("enclave.internet.step_id") == "confirm" && page.Text("enclave.internet.asked_id") == "direct" && page.Text("enclave.internet.warning_id") == "provider_sees"
+		})
+		if self.Name == "browser" {
+			// the page asks on the key's own origin, as it opens
+			self.says(decision == yes)
+			defer self.says(true)
+			page.Act("ConfirmEnclaveInternet", id)
+		} else {
+			page.Act("ConfirmEnclaveInternet", id)
+			self.decide("enclave_egress_direct", decision, []string{name})
+		}
+		end := page.Await("the end of the change", func(page Snapshot) bool { return page.Text("enclave.internet.step_id") != "working" })
+		if end.Text("enclave.internet.step_id") == "failed" {
+			self.t.Fatalf("%s's %s to the change fails: %s", self.Name, decision, end)
+		}
+		if decision == no {
+			if end.Text("enclave.internet.chosen_id") != "auto" {
+				self.t.Errorf("%s changes the computer's internet access after its person's no: %s", self.Name, end)
+			}
+			continue
+		}
+		self.UntilWithin(computerInternetWait, "told by the computer that it reaches the internet by itself", func() bool {
+			return page.Now().Text("enclave.internet.mode_id") == "direct"
+		})
 	}
 }
 

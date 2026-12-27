@@ -49,6 +49,7 @@ type testBridgeHolds struct {
 	deleteEnds func(ctx context.Context) (bool, error)
 
 	testBridgeKeys
+	testBridgeInternet
 }
 
 func newTestBridgeHolds() *testBridgeHolds {

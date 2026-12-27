@@ -16,8 +16,8 @@ const (
 	// this build has no such part
 	SidecarViewNotBuilt = "not_built"
 	// the URnetwork program that this app works with is from before this, so a newer
-	// version is needed: the words of the line over the pages say it
-	// (sidecar_update_required), never that it is still to come
+	// version is needed: the words are ur_older_than_app's, never that it is still
+	// to come
 	SidecarViewUpdateRequired = "update_required"
 )
 

@@ -24,7 +24,7 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 	}
 	plan := &sidecarTeamRolePlan{
 		digest: read.Digest, from: read.Roles[0].Before, signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner,
-		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "",
+		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "", followsGroup: read.FollowsGroup,
 	}
 	for _, device := range policy.Devices {
 		if device != nil && device.MemberId != nil && *device.MemberId == memberId {

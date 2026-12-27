@@ -90,7 +90,7 @@
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
       "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave",
-      "confirmEnclaveProviderKeys", "cancelEnclaveProviderKeys"
+      "confirmEnclaveProviderKeys", "cancelEnclaveProviderKeys", "confirmEnclaveInternet", "cancelEnclaveInternet"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",
@@ -983,6 +983,13 @@
       "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
     ]
   },
+  "teamGroupRoles": {
+    "unversioned": [
+      "chooseAll", "choosePerson", "chooseRole", "closeChange", "closeGroup", "confirmChange", "loadOlder", "openGive", "openGroup", "openTake", "refresh",
+      "setChangeLosesKeys", "setChangeUnderstood", "setQuery"
+    ],
+    "lists": {"list": "groups"}
+  },
   "teamOwnKeys": {
     "unversioned": ["closeOwnKeys", "openOwnKeys"]
   },
@@ -1005,6 +1012,12 @@
   },
   "teamMembership": {
     "unversioned": ["dismiss", "endUnfinished"]
+  },
+  "teamKeys": {
+    "unversioned": ["endLettingIn"]
+  },
+  "teamKeySheet": {
+    "frame_only": "it makes an auth key whose devices nobody is asked about, in the key origin's own words and by its passkey, and holds the whole key"
   },
   "teamSheet": {
     "frame_only": "it says whose access ends or who is invited in the key origin's own words, does it, and holds the invite's link"
