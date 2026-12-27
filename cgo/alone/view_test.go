@@ -65,6 +65,21 @@ func (self *View) Close() {
 	self.app.views = slices.DeleteFunc(self.app.views, func(open *View) bool { return open == self })
 }
 
+// The last thing the person had before them, cut where it is long.
+func (self *App) lastSeen() string {
+	saw := self.saw
+	if self.ur != nil && self.ur.last != "" {
+		saw = self.ur.last
+	}
+	if 6000 < len(saw) {
+		saw = saw[:6000] + " ..."
+	}
+	if saw == "" {
+		saw = "nothing"
+	}
+	return saw
+}
+
 func (self *App) await(what string, read *request, is func(snapshot Snapshot) bool) Snapshot {
 	self.t.Helper()
 	end := time.Now().Add(waitTimeout)
@@ -76,6 +91,7 @@ func (self *App) await(what string, read *request, is func(snapshot Snapshot) bo
 		if err := json.Unmarshal(value, &snapshot); err != nil {
 			self.t.Fatal(err)
 		}
+		self.saw = what + ": " + snapshot.String()
 		if snapshot != nil && is(snapshot) {
 			return snapshot
 		}

@@ -83,6 +83,8 @@ type App struct {
 
 	// the pages that stand open, for what they show where a journey failed
 	views []*View
+	// what a page showed last, or ur, for a wait that ends without what it waits for
+	saw string
 
 	// the phone's system starts the app behind the others (wake_test.go)
 	behind bool
