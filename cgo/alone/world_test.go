@@ -62,7 +62,7 @@ func openWorld(t *testing.T) *World {
 
 func (self *World) ask(t *testing.T, path string, values url.Values) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 2*time.Minute)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, self.ControlUrl+path+"?"+values.Encode(), nil)
 	if err != nil {
