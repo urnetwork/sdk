@@ -209,6 +209,18 @@ func TestSidecarShellLanding(t *testing.T) {
 			sidecarShellLanding{tabId: "connect", tap: true},
 			sidecarShellLanding{tabId: "account", screenIds: []string{"approval"}, itemId: "01890a5d-ac96-774b-bcce-b302099a8057", once: true},
 		},
+		{"approvals", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "account", screenIds: []string{"approvals"}, once: true}},
+		{"inbox", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "burner"}},
+		{
+			"session:01890a5d-ac96-774b-bcce-b302099a8057/01890a5d-ac96-774b-bcce-b302099a8058/01890a5d-ac96-774b-bcce-b302099a8059",
+			sidecarShellLanding{tabId: "connect", tap: true},
+			sidecarShellLanding{
+				tabId: "bot", screenIds: []string{"session"}, once: true, harnessId: "device:01890a5d-ac96-774b-bcce-b302099a8057",
+				itemId: "01890a5d-ac96-774b-bcce-b302099a8058", runId: "01890a5d-ac96-774b-bcce-b302099a8059",
+			},
+		},
+		{"session:01890a5d-ac96-774b-bcce-b302099a8057", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
+		{"session:a/b/c", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		{"approval:approve", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		{
 			"mail:202612/01890a5d-ac96-774b-bcce-b302099a8057",
@@ -349,7 +361,7 @@ func TestSidecarShellRows(t *testing.T) {
 	})
 	connect.AssertEqual(t, ids(testShellOpen.settingsRows()), []string{
 		"pending_approvals", "automatic_approvals", "lasting_approvals", "model_providers",
-		"privacy", "disclosures",
+		"privacy", "disclosures", "notices",
 		"other_devices", "recovery_code", "connected_services", "calendars",
 		"agents", "models", "memory", "default_mentor",
 		"provider", "blocked_locations", "balance_codes", "embed", "widgets", "extenders", "check_ip", "review",

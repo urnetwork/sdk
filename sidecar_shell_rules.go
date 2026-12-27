@@ -51,8 +51,9 @@ const (
 	SidecarShellScreenApproval          = "approval"
 	// Settings > Pending approvals
 	SidecarShellScreenApprovals = "approvals"
-	// one agent's session in Bot
-	SidecarShellScreenAgent       = "agent"
+	// a session of the person's on another of their devices, on Bot: HarnessId, ItemId (its agent) and RunId are what
+	// OpenHarnessThreadViewController takes
+	SidecarShellScreenSession     = "session"
 	SidecarShellScreenMailMessage = "mail_message"
 	// Account > Team > Repositories (SidecarTeamRowProjects)
 	SidecarShellScreenTeamProjects = "team_projects"
@@ -178,14 +179,18 @@ const sidecarShellLinkProgramPrefix = "program:"
 
 // The notices of a wake, as SidecarWakeNotice.Link has them: a place, or this and what it is of.
 const (
-	sidecarShellLinkApprovals      = "approvals"
-	sidecarShellLinkInbox          = "inbox"
-	sidecarShellLinkBot            = sidecarShellLinkOpenPrefix + SidecarShellTabBot
-	sidecarShellLinkAgentPrefix    = "agent:"
+	sidecarShellLinkApprovals = "approvals"
+	sidecarShellLinkInbox     = "inbox"
+	sidecarShellLinkBot       = sidecarShellLinkOpenPrefix + SidecarShellTabBot
+	// then the device, the agent and the run, with / between them
+	sidecarShellLinkSessionPrefix  = "session:"
 	sidecarShellLinkApprovalPrefix = "approval:"
 	sidecarShellLinkMailPrefix     = "mail:"
 	sidecarShellLinkAnswerPrefix   = "answer:"
 )
+
+// A device as the holder of a session, before its id (SidecarSessionRow's holder).
+const sidecarShellDeviceHarnessPrefix = "device:"
 
 // A link to one of the four sections arrives as this and what SidecarShellSectionForAddress says it means.
 const sidecarShellLinkOpenPrefix = "open_"
@@ -329,6 +334,9 @@ type sidecarShellLanding struct {
 	once bool
 	// what the last screen shows, "" for a screen that is one
 	itemId string
+	// of a session on another device: its holder as OpenHarnessThreadViewController has it, and its run
+	harnessId string
+	runId     string
 }
 
 // Where link lands: a home screen widget's, a notification's or a campaign email's name for a place, the same in every
@@ -377,12 +385,20 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenProgram}, itemId: programId.String(), once: true}
 	}
-	if id, ok := strings.CutPrefix(link, sidecarShellLinkAgentPrefix); ok {
-		agentId, err := ParseId(id)
-		if !open || err != nil {
+	if text, ok := strings.CutPrefix(link, sidecarShellLinkSessionPrefix); ok {
+		ids := []string{}
+		for part := range strings.SplitSeq(text, "/") {
+			if id, err := ParseId(part); err == nil {
+				ids = append(ids, id.String())
+			}
+		}
+		if !open || len(ids) != 3 || strings.Count(text, "/") != 2 {
 			return connect
 		}
-		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenAgent}, itemId: agentId.String(), once: true}
+		return sidecarShellLanding{
+			tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenSession}, once: true,
+			harnessId: sidecarShellDeviceHarnessPrefix + ids[0], itemId: ids[1], runId: ids[2],
+		}
 	}
 	if id, ok := strings.CutPrefix(link, sidecarShellLinkApprovalPrefix); ok {
 		approvalId, err := ParseId(id)
