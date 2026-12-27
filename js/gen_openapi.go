@@ -143,7 +143,7 @@ func (g *generator) sidecarNote() string {
 	if g.sidecarCount == 0 {
 		return ""
 	}
-	return fmt.Sprintf(", %d a sidecar calls", g.sidecarCount)
+	return fmt.Sprintf(" and %d of a sidecar's own", g.sidecarCount)
 }
 
 func specNames(paths ...string) string {
