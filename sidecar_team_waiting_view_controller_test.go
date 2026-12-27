@@ -277,8 +277,9 @@ func TestSidecarTeamWaitingRows(t *testing.T) {
 		if row := view.row(3); row.SignatureCount != 1 || row.SignaturesNeeded != 2 {
 			t.Fatalf("one that needs another admin: %+v", row)
 		}
-		if snapshot := view.GetSnapshot(); snapshot.RefuseReasonId != SidecarViewNotBuilt || snapshot.Request != nil {
-			t.Fatalf("refusing is %q, and %+v is open", snapshot.RefuseReasonId, snapshot.Request)
+		// what can't be refused says why once its request is open (TestSidecarTeamWaitingRefusesWhatIsTheirs)
+		if snapshot := view.GetSnapshot(); snapshot.RefuseReasonId != "" || snapshot.Request != nil {
+			t.Fatalf("with no request open refusing says %q, and %+v is open", snapshot.RefuseReasonId, snapshot.Request)
 		}
 		// each opens, and none of the others can be approved
 		for _, i := range []int{1, 2, 3} {
