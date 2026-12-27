@@ -680,6 +680,12 @@ type SidecarAppHost struct {
 	work sidecarAppWorkState
 	// held while told is written down, so an older one never lands on a newer one
 	toldLock sync.Mutex
+
+	// what fills in other apps, nil for none, whether the app has read who is signed in, and the deleted networks of which
+	// nothing waits there (sidecar_app_host_fill.go)
+	fill        *sidecarAppFill
+	accountRead bool
+	fillErased  map[string]bool
 }
 
 // The host of this app's Sidecar, closed until the app reports what opens it. signers may be nil, in which case another
@@ -1242,6 +1248,7 @@ func (self *SidecarAppHost) update(change func()) {
 		self.reconcileWithLock()
 	}
 	self.answerWakesWithLock()
+	self.followFillWithLock()
 	self.eraseWithLock()
 	self.followSignOutsWithLock()
 	self.askSignInWithLock()

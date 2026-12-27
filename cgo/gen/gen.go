@@ -535,6 +535,14 @@ var skipTypes = map[string]string{
 	"SidecarPersonUnlock":       "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockAnswer": "a Mac app's prompt for the computer's unlock (gomobile only)",
 	"SidecarPersonUnlockPrompt": "a Mac app's prompt for the computer's unlock (gomobile only)",
+	// what Apple's AutoFill extension fills from (sidecar_app_host_fill.go), and the settings page over it. On Windows and
+	// Linux browsers ask the app or ur itself
+	"SidecarFillHost":                   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentity":               "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillIdentityList":           "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewController": "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsViewListener":   "Apple's AutoFill extension (gomobile only)",
+	"SidecarFillSettingsSnapshot":       "Apple's AutoFill extension (gomobile only)",
 }
 
 var skipTypePatterns = []*regexp.Regexp{
