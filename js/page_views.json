@@ -987,7 +987,7 @@
     "unversioned": ["closeOwnKeys", "openOwnKeys"]
   },
   "teamPeople": {
-    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh", "sayListed"],
+    "unversioned": ["cancelRoleChange", "chooseRole", "closePerson", "confirmRoleChange", "openNamedPerson", "openRoleChange", "refresh", "sayListed", "setRoleChangeLosesKeys"],
     "left_out": {
       "cancelRemoval": "the key origin's own sheet asks for a removal (teamSheet)",
       "closeSuspension": "the key origin's own sheet asks for it (teamSheet)",
@@ -999,6 +999,7 @@
       "restorePerson": "the key origin's own sheet asks for it (teamSheet)",
       "setAtNewest": "the page lists the people by its own sign-in",
       "setQuery": "the page lists the people by its own sign-in",
+      "setRemovalLosesKeys": "the key origin's own sheet asks for a removal (teamSheet)",
       "suspendPerson": "the key origin's own sheet asks for it (teamSheet)"
     }
   },
@@ -1039,7 +1040,7 @@
     "unversioned": ["dismissMake", "loadOlder", "makeGoApp", "refresh", "setSearch"]
   },
   "fileEditor": {
-    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "history", "save", "search", "show", "showLine", "type"],
+    "unversioned": ["back", "checkpoint", "choose", "copied", "export", "find", "handOver", "history", "save", "search", "show", "showLine", "type"],
     "left_out": {
       "edit": "the page gives each change as a range",
       "exportTo": "a page writes to no folder",

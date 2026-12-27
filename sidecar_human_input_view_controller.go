@@ -56,6 +56,9 @@ type SidecarHumanInputField struct {
 	Saved        bool   `json:"saved"`
 	CanUseForRun bool   `json:"can_use_for_run"`
 	CanSave      bool   `json:"can_save"`
+	// The person has a value of this name saved for this address, "" for none, and it is not used here: the dialog says
+	// so as it asks for a new one. An address equal to Destination is another connection to it.
+	SavedFor string `json:"saved_for"`
 }
 
 // The fields in the exact displayed order.
@@ -508,7 +511,11 @@ func (self *SidecarHumanInputViewController) GetSnapshot() *SidecarHumanInputSna
 	}
 	view.InEnclave = request.Destination.EnclaveId != (sidecar.Id{})
 	for _, field := range request.Fields {
-		view.Fields.Add(&SidecarHumanInputField{Kind: field.Kind, Label: sidecar.ApprovalUntrustedText(field.Label), Saved: field.Saved, CanSave: request.CanSave(field), CanUseForRun: request.CanUseForRun(field)})
+		shown := &SidecarHumanInputField{Kind: field.Kind, Label: sidecar.ApprovalUntrustedText(field.Label), Saved: field.Saved, CanSave: request.CanSave(field), CanUseForRun: request.CanUseForRun(field)}
+		if !field.Saved {
+			shown.SavedFor = sidecar.ApprovalUntrustedText(request.SavedFor[field.Label])
+		}
+		view.Fields.Add(shown)
 	}
 	view.Answer = SidecarHumanInputAnswerHere
 	if request.NoPresence {
