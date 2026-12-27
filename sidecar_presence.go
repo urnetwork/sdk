@@ -60,6 +60,8 @@ const (
 	SidecarPresenceActUnpairDevice = "unpair_device"
 	SidecarPresenceActAddKey       = "add_key"
 	SidecarPresenceActRemoveKey    = "remove_key"
+	// an auth key that lets devices in without a question
+	SidecarPresenceActAuthKey = "auth_key"
 	// subjectId is the role the person gets, a SidecarTeamRole* value
 	SidecarPresenceActChangeRole = "change_role"
 	// another admin's change: subjectId is what it does, a SidecarTeamChange* value

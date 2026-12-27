@@ -944,12 +944,6 @@ func (self *SidecarTeam) setMemberSuspended(requestJson string, route func(api *
 	})
 }
 
-// Whether tag is an opaque tag id: 32 lowercase hex characters, as POST /network/auth-keys takes them.
-func sidecarTeamTagIdValid(tag string) bool {
-	decoded, err := hex.DecodeString(tag)
-	return err == nil && len(decoded) == len(sidecarTeamId{}) && tag == strings.ToLower(tag)
-}
-
 // CreateAuthKey's answer.
 type sidecarTeamAuthKeyAnswer struct {
 	sidecarTeamRefusal
@@ -1088,7 +1082,11 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecarTeamId, maxUses int, 
 // The refusal of a pre-approved key this device did not sign.
 func (self *SidecarTeam) preApprovalRefusal(err error) *sidecarTeamRefusal {
 	refusal := self.coreRefusal(err)
+	var unlock *sidecarTeamError
 	switch {
+	case errors.As(err, &unlock):
+		// the person knows, or the id says it all
+		return &sidecarTeamRefusal{Code: unlock.code, PresenceId: unlock.presenceId}
 	case errors.Is(err, errSidecarTeamPreApproval):
 		refusal.Code = sidecarTeamCodeNotBuilt
 	case errors.Is(err, errSidecarTeamPreApprovalRefused):

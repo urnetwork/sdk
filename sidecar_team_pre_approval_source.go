@@ -137,7 +137,7 @@ func (self *sidecarTeamRemoteCore) letsInReason(ctx context.Context) string {
 }
 
 // See sidecarTeamCore: this app makes the key's seeds and its bundle, and the computer's device signs their public
-// halves, so no secret goes to the daemon or comes from it.
+// halves once ur daemon had the person unlock the computer, so no secret goes to the daemon or comes from it.
 func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
 	approval, err := sidecar.NewPreApproval(args)
 	if err != nil {
@@ -158,13 +158,13 @@ func (self *sidecarTeamRemoteCore) preApproveAuthKey(ctx context.Context, args *
 		}
 	}
 	if err != nil {
-		return "", nil, err
+		return "", nil, sidecarTeamKeyUnlockErr(err)
 	}
 	if refusal == nil {
 		refusal = reply.Refusal
 	}
-	if err := sidecarDeviceRefusalErrOf(refusal); err != nil {
-		return "", nil, err
+	if err := sidecarLettingInRefusalOf(refusal); err != nil {
+		return "", nil, sidecarTeamKeyUnlockErr(err)
 	}
 	signed := &sidecar.PreApprovalSigned{HeadVersion: reply.HeadVersion}
 	for _, field := range []struct {

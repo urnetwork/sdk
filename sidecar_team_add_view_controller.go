@@ -213,8 +213,13 @@ type SidecarTeamAddForm struct {
 	ClientId     string `json:"client_id"`
 	ExpireMillis int64  `json:"expire_millis"`
 
-	ErrorId           string `json:"error_id"`
-	ErrorMessage      string `json:"error_message"`
+	// a SidecarUnlock* value too, for a key that lets devices in and a computer that
+	// was not unlocked for it. A person who closed that prompt is back in the form
+	ErrorId      string `json:"error_id"`
+	ErrorMessage string `json:"error_message"`
+	// why the phone's own unlock did not work, a SidecarPresenceKey* value, for
+	// SidecarTeamErrorPresence
+	PresenceId        string `json:"presence_id"`
 	RetryAfterSeconds int64  `json:"retry_after_seconds"`
 }
 
@@ -743,6 +748,9 @@ func (self *SidecarTeamAddViewController) Send(id int64) {
 				if next.err == nil {
 					next.err = &sidecarTeamError{code: SidecarTeamErrorUnknown}
 				}
+				if next.err.code == sidecarTeamViewNotUnlocked {
+					next.step, next.err = SidecarTeamStepEdit, nil
+				}
 			}
 			self.setForm(&next)
 			// what was made is in the lists, and one whose answer was lost may be
@@ -984,6 +992,7 @@ func (self *SidecarTeamAddViewController) formSnapshot(state *sidecarTeamAddStat
 		snapshot.NameUnsaved = made.nameUnsaved
 	}
 	snapshot.ErrorId, snapshot.ErrorMessage = form.err.snapshot()
+	snapshot.PresenceId = form.err.presence()
 	if form.err != nil {
 		// rounded up, so it is not too soon
 		snapshot.RetryAfterSeconds = (form.err.retryAfterMillis + 999) / 1000
