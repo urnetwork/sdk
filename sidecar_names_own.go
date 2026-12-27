@@ -40,6 +40,7 @@ func giveSidecarNames(ctx context.Context, local *sidecar.Sidecar, args *sidecar
 	args.Publish = local.AppTlsPublishArgs(ctx, func(refusal sidecar.TlsProbeRefusal) {
 		glog.Infof("[sidecar]a port gets no public name: %s", refusal)
 	})
+	addSidecarOwnDomains(local, args.Publish)
 	// ends with the Sidecar
 	local.RegisterEffectLookup(sidecar.SidecarActionPublish, args.Publish.Grants.Lookup)
 }
