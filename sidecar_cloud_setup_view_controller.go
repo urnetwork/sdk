@@ -189,6 +189,9 @@ type SidecarCloudSetupSnapshot struct {
 	LinkErrorId  string `json:"link_error_id"`
 	// what DeleteMade left in the person's cloud, with NoticeId deleted
 	Left *SidecarCloudPartList `json:"left"`
+	// the cloud that Left and a DeleteMade refused with CLOUD_LEFT speak of, "" without
+	// one of them: Machine is gone after the delete
+	LeftCloudId string `json:"left_cloud_id"`
 }
 
 // What the clouds' read answers.
@@ -298,8 +301,9 @@ type sidecarCloudSetupViewState struct {
 	signsInFirst bool
 	// the link handed in was another one
 	linkErrorId string
-	// what the last delete left, until the notice is gone
-	erased *sidecarCloudErased
+	// what the last delete left, until the notice is gone, and the cloud it was in
+	erased        *sidecarCloudErased
+	erasedCloudId string
 
 	noticeId      string
 	noticeErrorId string
@@ -327,7 +331,7 @@ func (self *sidecarCloudSetupViewState) needsTiers() bool {
 }
 
 func (self *sidecarCloudSetupViewState) dropNotice() {
-	self.noticeId, self.noticeErrorId, self.noticeText, self.linkErrorId, self.erased = "", "", "", "", nil
+	self.noticeId, self.noticeErrorId, self.noticeText, self.linkErrorId, self.erased, self.erasedCloudId = "", "", "", "", nil, ""
 }
 
 func (self *sidecarCloudSetupViewState) dropRegions() {
@@ -1124,6 +1128,7 @@ func (self *SidecarCloudSetupViewController) DeleteMade() {
 				if err == errSidecarCloudLeft {
 					return
 				}
+				state.erasedCloudId = machine.CloudId
 				if err != nil {
 					state.refused(err)
 					state.signsInFirst = state.signsInFirst || state.asksSignIn(state.noticeErrorId)
@@ -1189,6 +1194,7 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 	if state.erased != nil {
 		snapshot.Left.addAll(state.erased.parts...)
 	}
+	snapshot.LeftCloudId = sidecarCloudLeftIn(state.erasedCloudId, state.erased, state.noticeErrorId)
 	if state.isTestVersion {
 		snapshot.MissingId = SidecarCloudMissingTestVersion
 	}

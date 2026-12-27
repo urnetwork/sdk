@@ -13,6 +13,10 @@ import (
 // cloud's sign-in, both on one press.
 func (self *SidecarCloudMachinesViewController) erase(key string, withStore bool, removed bool, signsIn bool) {
 	var erased *sidecarCloudErased
+	cloudId := ""
+	if machine := self.current().machine; machine != nil {
+		cloudId = machine.CloudId
+	}
 	left, paged, done := context.Background(), func(open func() bool, opened bool) {}, func() {}
 	if signsIn {
 		left, paged, done = self.beginSignIn()
@@ -30,7 +34,7 @@ func (self *SidecarCloudMachinesViewController) erase(key string, withStore bool
 		return err
 	}, func() {
 		done()
-		self.change(func(state *sidecarCloudMachinesViewState) { state.erased = erased })
+		self.change(func(state *sidecarCloudMachinesViewState) { state.erased, state.erasedCloudId = erased, cloudId })
 	}) {
 		done()
 	}

@@ -71,3 +71,13 @@ type sidecarCloudErased struct {
 	// the network still names the deleted machine as its mail computer
 	indexerStands bool
 }
+
+// The cloud that what a delete told is about (LeftCloudId): cloudId, the deleted
+// machine's, where something is left, the network still names it, or the delete was
+// refused with CLOUD_LEFT, else "".
+func sidecarCloudLeftIn(cloudId string, erased *sidecarCloudErased, noticeErrorId string) string {
+	if erased != nil && (len(erased.parts) != 0 || erased.indexerStands) || noticeErrorId == SidecarCloudErrorLeft {
+		return cloudId
+	}
+	return ""
+}

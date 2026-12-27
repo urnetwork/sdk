@@ -20,6 +20,7 @@ import (
 func TestSidecarCloudMachineDeleteTellsWhatWasLeft(t *testing.T) {
 	testCloudMachinesPageShown(t, func(t *testing.T, page *testCloudMachinesPage) {
 		connect.AssertEqual(t, page.GetSnapshot().Left.Len(), 0)
+		connect.AssertEqual(t, page.GetSnapshot().LeftCloudId, "")
 		page.Open("m2")
 		page.settled()
 		page.source.set(func() {
@@ -32,6 +33,8 @@ func TestSidecarCloudMachineDeleteTellsWhatWasLeft(t *testing.T) {
 		snapshot := page.settled()
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarCloudMachineNoticeDeleted)
 		connect.AssertEqual(t, snapshot.LeftIndexer, true)
+		connect.AssertEqual(t, snapshot.Machine == nil, true)
+		connect.AssertEqual(t, snapshot.LeftCloudId, SidecarCloudGoogle)
 		connect.AssertEqual(t, snapshot.Left.Len(), 1)
 		connect.AssertEqual(t, *snapshot.Left.Get(0), SidecarCloudPart{KindId: "disk", Name: "ur-data", StateId: "maybe", Costs: true, ConsoleUrl: "https://console.example/disk"})
 		// the next act takes the notice away with what it told
@@ -39,7 +42,44 @@ func TestSidecarCloudMachineDeleteTellsWhatWasLeft(t *testing.T) {
 		page.settled()
 		page.StopMachine("m1")
 		snapshot = page.settled()
-		connect.AssertEqual(t, []any{snapshot.Left.Len(), snapshot.LeftIndexer}, []any{0, false})
+		connect.AssertEqual(t, []any{snapshot.Left.Len(), snapshot.LeftIndexer, snapshot.LeftCloudId}, []any{0, false, ""})
+		// a delete that the free rest refused tells its cloud too, and any other refusal none
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorLeft, text: "ur-group"} })
+		page.Delete("m1", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeErrorId, snapshot.LeftCloudId}, []any{SidecarCloudErrorLeft, SidecarCloudAmazon})
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorSignIn} })
+		page.Delete("m1", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeErrorId, snapshot.LeftCloudId}, []any{SidecarCloudErrorSignIn, ""})
+		// nothing left, nothing to name
+		page.source.set(func() { page.source.actErr, page.source.erased, page.source.held = nil, sidecarCloudErased{}, nil })
+		page.Delete("m1", false)
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.LeftCloudId}, []any{SidecarCloudMachineNoticeDeleted, ""})
+	})
+}
+
+// The setup page names the cloud of what DeleteMade left, whose machine is gone from the page.
+func TestSidecarCloudSetupDeleteTellsWhatWasLeft(t *testing.T) {
+	testCloudSetupPageShown(t, SidecarCloudForAny, "", func(t *testing.T, page *testCloudSetupPage) {
+		page.Create(testCloudPlace(page).Price.Version)
+		page.settled()
+		page.source.steps <- &SidecarCloudMachine{Key: "m1", CloudId: SidecarCloudAmazon, KindId: SidecarCloudKindIndexer, StateId: SidecarCloudMachineFailed, StepId: SidecarCloudMakeBoot, ErrorId: SidecarCloudErrorEnroll}
+		connect.AssertEqual(t, page.settled().LeftCloudId, "")
+		page.source.set(func() { page.source.actErr = &sidecarCloudRefusal{id: SidecarCloudErrorLeft} })
+		page.DeleteMade()
+		snapshot := page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeErrorId, snapshot.LeftCloudId}, []any{SidecarCloudErrorLeft, SidecarCloudAmazon})
+		page.source.set(func() {
+			page.source.actErr = nil
+			page.source.erased = sidecarCloudErased{parts: []*SidecarCloudPart{{KindId: SidecarCloudPartDisk, Name: "ur-data", StateId: SidecarCloudPartMaybe, Costs: true}}}
+		})
+		page.DeleteMade()
+		snapshot = page.settled()
+		connect.AssertEqual(t, []any{snapshot.NoticeId, snapshot.Machine == nil, snapshot.Left.Len(), snapshot.LeftCloudId}, []any{SidecarCloudSetupNoticeDeleted, true, 1, SidecarCloudAmazon})
+		page.DismissNotice()
+		connect.AssertEqual(t, page.settled().LeftCloudId, "")
 	})
 }
 
