@@ -5213,10 +5213,178 @@
   "fileEditor": {
     "params": [],
     "actions": {
+      "addDrawing": {
+        "params": [
+          {
+            "name": "page",
+            "kind": "integer"
+          },
+          {
+            "name": "color",
+            "kind": "text"
+          },
+          {
+            "name": "width",
+            "kind": "number"
+          },
+          {
+            "name": "points",
+            "kind": "text"
+          }
+        ]
+      },
+      "addNote": {
+        "params": [
+          {
+            "name": "page",
+            "kind": "integer"
+          },
+          {
+            "name": "left",
+            "kind": "number"
+          },
+          {
+            "name": "top",
+            "kind": "number"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "addRow": {
+        "params": [
+          {
+            "name": "after_row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "kind_id",
+            "kind": "text"
+          },
+          {
+            "name": "level",
+            "kind": "integer"
+          }
+        ]
+      },
+      "addSheet": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
       "back": {
         "params": [
           {
             "name": "discard",
+            "kind": "bool"
+          }
+        ]
+      },
+      "blurPicture": {
+        "params": [
+          {
+            "name": "left",
+            "kind": "integer"
+          },
+          {
+            "name": "top",
+            "kind": "integer"
+          },
+          {
+            "name": "right",
+            "kind": "integer"
+          },
+          {
+            "name": "bottom",
+            "kind": "integer"
+          }
+        ]
+      },
+      "bringBackPageFile": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "changeColumns": {
+        "params": [
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "count",
+            "kind": "integer"
+          },
+          {
+            "name": "add",
+            "kind": "bool"
+          }
+        ]
+      },
+      "changeRows": {
+        "params": [
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "count",
+            "kind": "integer"
+          },
+          {
+            "name": "add",
+            "kind": "bool"
+          }
+        ]
+      },
+      "changeTableColumn": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "add",
+            "kind": "bool"
+          }
+        ]
+      },
+      "changeTableRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "add",
+            "kind": "bool"
+          }
+        ]
+      },
+      "checkRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "on",
             "kind": "bool"
           }
         ]
@@ -5236,6 +5404,46 @@
           }
         ]
       },
+      "chooseCell": {
+        "params": [
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          }
+        ]
+      },
+      "chooseSheet": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "clearCells": {
+        "params": [
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "rows",
+            "kind": "integer"
+          },
+          {
+            "name": "columns",
+            "kind": "integer"
+          }
+        ]
+      },
       "copied": {
         "params": [
           {
@@ -5245,6 +5453,68 @@
           {
             "name": "kind",
             "kind": "text"
+          }
+        ]
+      },
+      "copyCells": {
+        "params": [
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "rows",
+            "kind": "integer"
+          },
+          {
+            "name": "columns",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "copyRows": {
+        "params": [
+          {
+            "name": "start_row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end_row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "cropPicture": {
+        "params": [
+          {
+            "name": "left",
+            "kind": "integer"
+          },
+          {
+            "name": "top",
+            "kind": "integer"
+          },
+          {
+            "name": "right",
+            "kind": "integer"
+          },
+          {
+            "name": "bottom",
+            "kind": "integer"
           }
         ]
       },
@@ -5272,11 +5542,95 @@
           }
         ]
       },
+      "editRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "editRows": {
+        "params": [
+          {
+            "name": "start_row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end_row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "editTableCell": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
       "export": {
         "params": [
           {
             "name": "share",
             "kind": "bool"
+          }
+        ]
+      },
+      "fillField": {
+        "params": [
+          {
+            "name": "name",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
           }
         ]
       },
@@ -5312,6 +5666,167 @@
           }
         ]
       },
+      "indentRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "deeper",
+            "kind": "bool"
+          }
+        ]
+      },
+      "joinRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "linkSelection": {
+        "params": [
+          {
+            "name": "address",
+            "kind": "text"
+          }
+        ]
+      },
+      "markPicture": {
+        "params": [
+          {
+            "name": "kind_id",
+            "kind": "text"
+          },
+          {
+            "name": "color",
+            "kind": "text"
+          },
+          {
+            "name": "width",
+            "kind": "integer"
+          },
+          {
+            "name": "points",
+            "kind": "text"
+          }
+        ]
+      },
+      "moveCell": {
+        "params": [
+          {
+            "name": "direction_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openElsewhere": {
+        "params": []
+      },
+      "pasteCells": {
+        "params": [
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "putPagePicture": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "putPageWords": {
+        "params": [
+          {
+            "name": "file",
+            "kind": "text"
+          }
+        ]
+      },
+      "readGridRows": {
+        "params": [
+          {
+            "name": "from",
+            "kind": "integer"
+          },
+          {
+            "name": "count",
+            "kind": "integer"
+          },
+          {
+            "name": "from_column",
+            "kind": "integer"
+          },
+          {
+            "name": "column_count",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "readPageRows": {
+        "params": [
+          {
+            "name": "from",
+            "kind": "integer"
+          },
+          {
+            "name": "count",
+            "kind": "integer"
+          }
+        ],
+        "answers": true
+      },
+      "removeAdded": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "removeRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "removeSheet": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "renameSheet": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          },
+          {
+            "name": "name",
+            "kind": "text"
+          }
+        ]
+      },
       "save": {
         "params": [
           {
@@ -5329,6 +5844,62 @@
           {
             "name": "names_only",
             "kind": "bool"
+          }
+        ]
+      },
+      "selectRow": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "start",
+            "kind": "integer"
+          },
+          {
+            "name": "end",
+            "kind": "integer"
+          }
+        ]
+      },
+      "setCell": {
+        "params": [
+          {
+            "name": "row",
+            "kind": "integer"
+          },
+          {
+            "name": "column",
+            "kind": "integer"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setRowKind": {
+        "params": [
+          {
+            "name": "row_id",
+            "kind": "integer"
+          },
+          {
+            "name": "kind_id",
+            "kind": "text"
+          },
+          {
+            "name": "level",
+            "kind": "integer"
           }
         ]
       },
@@ -5361,6 +5932,47 @@
           {
             "name": "line",
             "kind": "integer"
+          }
+        ]
+      },
+      "showSource": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "styleSelection": {
+        "params": [
+          {
+            "name": "kind_id",
+            "kind": "text"
+          },
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "takeFile": {
+        "params": [],
+        "answers": true
+      },
+      "takePicture": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ],
+        "answers": true
+      },
+      "turnPicture": {
+        "params": [
+          {
+            "name": "right",
+            "kind": "bool"
           }
         ]
       },
@@ -5445,6 +6057,127 @@
       "view.file.changed_at_millis",
       "view.file.changed_now",
       "view.file.edit_byte_count",
+      "view.document",
+      "view.document.kind_id",
+      "view.document.shows_id",
+      "view.document.can_show_source",
+      "view.document.revision",
+      "view.document.page",
+      "view.document.page.row_count",
+      "view.document.page.focus_row_id",
+      "view.document.page.focus_row",
+      "view.document.page.focus_at",
+      "view.document.page.focus_revision",
+      "view.document.page.selected_row_id",
+      "view.document.page.selected_row",
+      "view.document.page.selected_kind_id",
+      "view.document.page.selected_level",
+      "view.document.page.style_ids",
+      "view.document.page.selected_link",
+      "view.document.page.can_underline",
+      "view.document.page.can_indent",
+      "view.document.page.can_outdent",
+      "view.document.grid",
+      "view.document.grid.sheets",
+      "view.document.grid.sheets.id",
+      "view.document.grid.sheets.name",
+      "view.document.grid.sheet_id",
+      "view.document.grid.row_count",
+      "view.document.grid.column_count",
+      "view.document.grid.filled_row_count",
+      "view.document.grid.filled_column_count",
+      "view.document.grid.frozen_row_count",
+      "view.document.grid.frozen_column_count",
+      "view.document.grid.columns",
+      "view.document.grid.columns.name",
+      "view.document.grid.columns.width",
+      "view.document.grid.columns.is_hidden",
+      "view.document.grid.row",
+      "view.document.grid.column",
+      "view.document.grid.cell",
+      "view.document.grid.input",
+      "view.document.grid.result",
+      "view.document.grid.old_count",
+      "view.document.grid.can_change_rows",
+      "view.document.grid.can_change_columns",
+      "view.document.grid.can_change_sheets",
+      "view.document.picture",
+      "view.document.picture.format_id",
+      "view.document.picture.width",
+      "view.document.picture.height",
+      "view.document.picture.turn_count",
+      "view.document.picture.left",
+      "view.document.picture.top",
+      "view.document.picture.full_width",
+      "view.document.picture.full_height",
+      "view.document.picture.marks",
+      "view.document.picture.marks.kind_id",
+      "view.document.picture.marks.color",
+      "view.document.picture.marks.width",
+      "view.document.picture.marks.points",
+      "view.document.picture.has_location",
+      "view.document.picture.saves_as",
+      "view.document.picture.needs_opening",
+      "view.document.picture.file_revision",
+      "view.document.picture.colors",
+      "view.document.picture.widths",
+      "view.document.pdf",
+      "view.document.pdf.words",
+      "view.document.pdf.words.text",
+      "view.document.pdf.words.is_long",
+      "view.document.pdf.words.width",
+      "view.document.pdf.words.height",
+      "view.document.pdf.words.size",
+      "view.document.pdf.pages",
+      "view.document.pdf.pages.width",
+      "view.document.pdf.pages.height",
+      "view.document.pdf.fields",
+      "view.document.pdf.fields.name",
+      "view.document.pdf.fields.label",
+      "view.document.pdf.fields.kind_id",
+      "view.document.pdf.fields.page",
+      "view.document.pdf.fields.left",
+      "view.document.pdf.fields.top",
+      "view.document.pdf.fields.right",
+      "view.document.pdf.fields.bottom",
+      "view.document.pdf.fields.value",
+      "view.document.pdf.fields.on_value",
+      "view.document.pdf.fields.options",
+      "view.document.pdf.fields.is_long",
+      "view.document.pdf.fields.is_secret",
+      "view.document.pdf.fields.is_required",
+      "view.document.pdf.fields.max_length",
+      "view.document.pdf.fields.can_edit",
+      "view.document.pdf.fields.can_type_any",
+      "view.document.pdf.added",
+      "view.document.pdf.added.id",
+      "view.document.pdf.added.is_note",
+      "view.document.pdf.added.text",
+      "view.document.pdf.added.page",
+      "view.document.pdf.added.left",
+      "view.document.pdf.added.top",
+      "view.document.pdf.added.right",
+      "view.document.pdf.added.bottom",
+      "view.document.pdf.file_revision",
+      "view.document.pdf.colors",
+      "view.document.pdf.widths",
+      "view.document.read_only_id",
+      "view.document.kept_ids",
+      "view.document.refused_id",
+      "view.document.found",
+      "view.document.found.row_id",
+      "view.document.found.row_index",
+      "view.document.found.row",
+      "view.document.found.column",
+      "view.document.found.start",
+      "view.document.found.end",
+      "view.document.found.page",
+      "view.document.found.revision",
+      "view.document.byte_count",
+      "view.document.can_open_elsewhere",
+      "view.document.elsewhere_id",
+      "view.document.elsewhere_path",
+      "view.document.media_type",
       "view.conflict",
       "view.conflict.changed_by_id",
       "view.conflict.writer",
@@ -21876,6 +22609,14 @@
           }
         ]
       },
+      "delete": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "dismissNotice": {
         "params": []
       },
@@ -22214,6 +22955,7 @@
       "moves.from.phone",
       "moves.from.browser",
       "moves.from.enclave",
+      "moves.from.joins_admins",
       "moves.from.blocked_id",
       "moves.from.heard_at_millis",
       "moves.to",
@@ -22224,6 +22966,7 @@
       "moves.to.phone",
       "moves.to.browser",
       "moves.to.enclave",
+      "moves.to.joins_admins",
       "moves.to.blocked_id",
       "moves.to.heard_at_millis",
       "moves.byte_count",
@@ -22240,6 +22983,7 @@
       "move.from.phone",
       "move.from.browser",
       "move.from.enclave",
+      "move.from.joins_admins",
       "move.from.blocked_id",
       "move.from.heard_at_millis",
       "move.to",
@@ -22250,6 +22994,7 @@
       "move.to.phone",
       "move.to.browser",
       "move.to.enclave",
+      "move.to.joins_admins",
       "move.to.blocked_id",
       "move.to.heard_at_millis",
       "move.places",
@@ -22260,6 +23005,7 @@
       "move.places.phone",
       "move.places.browser",
       "move.places.enclave",
+      "move.places.joins_admins",
       "move.places.blocked_id",
       "move.places.heard_at_millis",
       "move.plan_version",
@@ -22268,6 +23014,7 @@
       "move.object_count",
       "move.room_byte_count",
       "move.no_room",
+      "move.joins_admins",
       "move.remaining_millis",
       "move.moved_repo_count",
       "move.moved_byte_count",

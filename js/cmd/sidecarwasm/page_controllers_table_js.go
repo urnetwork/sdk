@@ -1947,19 +1947,63 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "fileEditor",
 		params: nil,
 		actions: pageControllerActions{
+			{"addDrawing", pageControllerParams{{"page", pageControllerArgInteger}, {"color", pageControllerArgText}, {"width", pageControllerArgNumber}, {"points", pageControllerArgText}}},
+			{"addNote", pageControllerParams{{"page", pageControllerArgInteger}, {"left", pageControllerArgNumber}, {"top", pageControllerArgNumber}, {"text", pageControllerArgText}}},
+			{"addRow", pageControllerParams{{"after_row_id", pageControllerArgInteger}, {"kind_id", pageControllerArgText}, {"level", pageControllerArgInteger}}},
+			{"addSheet", pageControllerParams{{"name", pageControllerArgText}}},
 			{"back", pageControllerParams{{"discard", pageControllerArgBool}}},
+			{"blurPicture", pageControllerParams{{"left", pageControllerArgInteger}, {"top", pageControllerArgInteger}, {"right", pageControllerArgInteger}, {"bottom", pageControllerArgInteger}}},
+			{"bringBackPageFile", pageControllerParams{{"file", pageControllerArgText}}},
+			{"changeColumns", pageControllerParams{{"column", pageControllerArgInteger}, {"count", pageControllerArgInteger}, {"add", pageControllerArgBool}}},
+			{"changeRows", pageControllerParams{{"row", pageControllerArgInteger}, {"count", pageControllerArgInteger}, {"add", pageControllerArgBool}}},
+			{"changeTableColumn", pageControllerParams{{"row_id", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"add", pageControllerArgBool}}},
+			{"changeTableRow", pageControllerParams{{"row_id", pageControllerArgInteger}, {"row", pageControllerArgInteger}, {"add", pageControllerArgBool}}},
+			{"checkRow", pageControllerParams{{"row_id", pageControllerArgInteger}, {"on", pageControllerArgBool}}},
 			{"checkpoint", nil},
 			{"choose", pageControllerParams{{"path", pageControllerArgText}, {"draft_id", pageControllerArgText}}},
+			{"chooseCell", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}}},
+			{"chooseSheet", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"clearCells", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"rows", pageControllerArgInteger}, {"columns", pageControllerArgInteger}}},
 			{"copied", pageControllerParams{{"file", pageControllerArgText}, {"kind", pageControllerArgText}}},
+			{"copyCells", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"rows", pageControllerArgInteger}, {"columns", pageControllerArgInteger}}},
+			{"copyRows", pageControllerParams{{"start_row_id", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end_row_id", pageControllerArgInteger}, {"end", pageControllerArgInteger}}},
+			{"cropPicture", pageControllerParams{{"left", pageControllerArgInteger}, {"top", pageControllerArgInteger}, {"right", pageControllerArgInteger}, {"bottom", pageControllerArgInteger}}},
 			{"editRange", pageControllerParams{{"text_revision", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}}},
+			{"editRow", pageControllerParams{{"row_id", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"editRows", pageControllerParams{{"start_row_id", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end_row_id", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"editTableCell", pageControllerParams{{"row_id", pageControllerArgInteger}, {"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}}},
 			{"export", pageControllerParams{{"share", pageControllerArgBool}}},
+			{"fillField", pageControllerParams{{"name", pageControllerArgText}, {"text", pageControllerArgText}}},
 			{"find", pageControllerParams{{"query", pageControllerArgText}, {"advance", pageControllerArgBool}}},
 			{"handOver", pageControllerParams{{"path", pageControllerArgText}, {"share", pageControllerArgBool}}},
 			{"history", pageControllerParams{{"forward", pageControllerArgBool}}},
+			{"indentRow", pageControllerParams{{"row_id", pageControllerArgInteger}, {"deeper", pageControllerArgBool}}},
+			{"joinRow", pageControllerParams{{"row_id", pageControllerArgInteger}}},
+			{"linkSelection", pageControllerParams{{"address", pageControllerArgText}}},
+			{"markPicture", pageControllerParams{{"kind_id", pageControllerArgText}, {"color", pageControllerArgText}, {"width", pageControllerArgInteger}, {"points", pageControllerArgText}}},
+			{"moveCell", pageControllerParams{{"direction_id", pageControllerArgText}}},
+			{"openElsewhere", nil},
+			{"pasteCells", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"putPagePicture", pageControllerParams{{"file", pageControllerArgText}}},
+			{"putPageWords", pageControllerParams{{"file", pageControllerArgText}}},
+			{"readGridRows", pageControllerParams{{"from", pageControllerArgInteger}, {"count", pageControllerArgInteger}, {"from_column", pageControllerArgInteger}, {"column_count", pageControllerArgInteger}}},
+			{"readPageRows", pageControllerParams{{"from", pageControllerArgInteger}, {"count", pageControllerArgInteger}}},
+			{"removeAdded", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"removeRow", pageControllerParams{{"row_id", pageControllerArgInteger}}},
+			{"removeSheet", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"renameSheet", pageControllerParams{{"id", pageControllerArgInteger}, {"name", pageControllerArgText}}},
 			{"save", pageControllerParams{{"choice", pageControllerArgText}}},
 			{"search", pageControllerParams{{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}}},
+			{"selectRow", pageControllerParams{{"row_id", pageControllerArgInteger}, {"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}}},
+			{"setCell", pageControllerParams{{"row", pageControllerArgInteger}, {"column", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"setRowKind", pageControllerParams{{"row_id", pageControllerArgInteger}, {"kind_id", pageControllerArgText}, {"level", pageControllerArgInteger}}},
 			{"show", pageControllerParams{{"words", pageControllerArgText}, {"agent", pageControllerArgText}, {"exact", pageControllerArgBool}}},
 			{"showLine", pageControllerParams{{"path", pageControllerArgText}, {"agent", pageControllerArgText}, {"line", pageControllerArgInteger}}},
+			{"showSource", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"styleSelection", pageControllerParams{{"kind_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"takeFile", nil},
+			{"takePicture", pageControllerParams{{"key", pageControllerArgText}}},
+			{"turnPicture", pageControllerParams{{"right", pageControllerArgBool}}},
 			{"type", pageControllerParams{{"words", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -1979,32 +2023,120 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addDrawing":
+						controller.AddDrawing(int(args.integer("page")), args.text("color"), args.number("width"), args.text("points"))
+					case "addNote":
+						controller.AddNote(int(args.integer("page")), args.number("left"), args.number("top"), args.text("text"))
+					case "addRow":
+						controller.AddRow(args.integer("after_row_id"), args.text("kind_id"), int(args.integer("level")))
+					case "addSheet":
+						controller.AddSheet(args.text("name"))
 					case "back":
 						controller.Back(args.bool("discard"))
+					case "blurPicture":
+						controller.BlurPicture(int(args.integer("left")), int(args.integer("top")), int(args.integer("right")), int(args.integer("bottom")))
+					case "bringBackPageFile":
+						controller.BringBackPageFile(args.text("file"))
+					case "changeColumns":
+						controller.ChangeColumns(int(args.integer("column")), int(args.integer("count")), args.bool("add"))
+					case "changeRows":
+						controller.ChangeRows(int(args.integer("row")), int(args.integer("count")), args.bool("add"))
+					case "changeTableColumn":
+						controller.ChangeTableColumn(args.integer("row_id"), int(args.integer("column")), args.bool("add"))
+					case "changeTableRow":
+						controller.ChangeTableRow(args.integer("row_id"), int(args.integer("row")), args.bool("add"))
+					case "checkRow":
+						controller.CheckRow(args.integer("row_id"), args.bool("on"))
 					case "checkpoint":
 						controller.Checkpoint()
 					case "choose":
 						controller.Choose(args.text("path"), args.text("draft_id"))
+					case "chooseCell":
+						controller.ChooseCell(int(args.integer("row")), int(args.integer("column")))
+					case "chooseSheet":
+						controller.ChooseSheet(int(args.integer("id")))
+					case "clearCells":
+						controller.ClearCells(int(args.integer("row")), int(args.integer("column")), int(args.integer("rows")), int(args.integer("columns")))
 					case "copied":
 						controller.Copied(args.text("file"), args.text("kind"))
+					case "copyCells":
+						return controller.CopyCells(int(args.integer("row")), int(args.integer("column")), int(args.integer("rows")), int(args.integer("columns"))), nil
+					case "copyRows":
+						return controller.CopyRows(args.integer("start_row_id"), int(args.integer("start")), args.integer("end_row_id"), int(args.integer("end"))), nil
+					case "cropPicture":
+						controller.CropPicture(int(args.integer("left")), int(args.integer("top")), int(args.integer("right")), int(args.integer("bottom")))
 					case "editRange":
 						controller.EditRange(args.integer("text_revision"), int(args.integer("start")), int(args.integer("end")), args.text("text"), int(args.integer("cursor")))
+					case "editRow":
+						controller.EditRow(args.integer("row_id"), int(args.integer("start")), int(args.integer("end")), args.text("text"))
+					case "editRows":
+						controller.EditRows(args.integer("start_row_id"), int(args.integer("start")), args.integer("end_row_id"), int(args.integer("end")), args.text("text"))
+					case "editTableCell":
+						controller.EditTableCell(args.integer("row_id"), int(args.integer("row")), int(args.integer("column")), int(args.integer("start")), int(args.integer("end")), args.text("text"))
 					case "export":
 						controller.Export(args.bool("share"))
+					case "fillField":
+						controller.FillField(args.text("name"), args.text("text"))
 					case "find":
 						controller.Find(args.text("query"), args.bool("advance"))
 					case "handOver":
 						controller.HandOver(args.text("path"), args.bool("share"))
 					case "history":
 						controller.History(args.bool("forward"))
+					case "indentRow":
+						controller.IndentRow(args.integer("row_id"), args.bool("deeper"))
+					case "joinRow":
+						controller.JoinRow(args.integer("row_id"))
+					case "linkSelection":
+						controller.LinkSelection(args.text("address"))
+					case "markPicture":
+						controller.MarkPicture(args.text("kind_id"), args.text("color"), int(args.integer("width")), args.text("points"))
+					case "moveCell":
+						controller.MoveCell(args.text("direction_id"))
+					case "openElsewhere":
+						controller.OpenElsewhere()
+					case "pasteCells":
+						controller.PasteCells(int(args.integer("row")), int(args.integer("column")), args.text("text"))
+					case "putPagePicture":
+						controller.PutPagePicture(args.text("file"))
+					case "putPageWords":
+						controller.PutPageWords(args.text("file"))
+					case "readGridRows":
+						return controller.ReadGridRows(int(args.integer("from")), int(args.integer("count")), int(args.integer("from_column")), int(args.integer("column_count"))), nil
+					case "readPageRows":
+						return controller.ReadPageRows(int(args.integer("from")), int(args.integer("count"))), nil
+					case "removeAdded":
+						controller.RemoveAdded(args.integer("id"))
+					case "removeRow":
+						controller.RemoveRow(args.integer("row_id"))
+					case "removeSheet":
+						controller.RemoveSheet(int(args.integer("id")))
+					case "renameSheet":
+						controller.RenameSheet(int(args.integer("id")), args.text("name"))
 					case "save":
 						controller.Save(args.text("choice"))
 					case "search":
 						controller.Search(args.text("words"), args.bool("names_only"))
+					case "selectRow":
+						controller.SelectRow(args.integer("row_id"), int(args.integer("row")), int(args.integer("column")), int(args.integer("start")), int(args.integer("end")))
+					case "setCell":
+						controller.SetCell(int(args.integer("row")), int(args.integer("column")), args.text("text"))
+					case "setRowKind":
+						controller.SetRowKind(args.integer("row_id"), args.text("kind_id"), int(args.integer("level")))
 					case "show":
 						controller.Show(args.text("words"), args.text("agent"), args.bool("exact"))
 					case "showLine":
 						controller.ShowLine(args.text("path"), args.text("agent"), int(args.integer("line")))
+					case "showSource":
+						controller.ShowSource(args.bool("on"))
+					case "styleSelection":
+						controller.StyleSelection(args.text("kind_id"), args.bool("on"))
+					case "takeFile":
+						return controller.TakeFile(), nil
+					case "takePicture":
+						return controller.TakePicture(args.text("key")), nil
+					case "turnPicture":
+						controller.TurnPicture(args.bool("right"))
 					case "type":
 						controller.Type(args.text("words"))
 					}
@@ -6593,6 +6725,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"askTakeOver", pageControllerParams{{"key", pageControllerArgText}}},
 			{"cancelTakeOver", nil},
 			{"confirmTakeOver", pageControllerParams{{"question_version", pageControllerArgInteger}}},
+			{"delete", pageControllerParams{{"key", pageControllerArgText}}},
 			{"dismissNotice", nil},
 			{"refresh", nil},
 			{"remove", pageControllerParams{{"key", pageControllerArgText}}},
@@ -6623,6 +6756,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.CancelTakeOver()
 					case "confirmTakeOver":
 						controller.ConfirmTakeOver(args.integer("question_version"))
+					case "delete":
+						controller.Delete(args.text("key"))
 					case "dismissNotice":
 						controller.DismissNotice()
 					case "refresh":
