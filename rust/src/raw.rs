@@ -275,6 +275,7 @@ pub type urnet_stripe_create_customer_portal_cb = Option<unsafe extern "C" fn(*m
 pub type urnet_stripe_payment_intent_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_stripe_payment_sheet_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_stripe_prices_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
+pub type urnet_stripe_trial_answer_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_subprotocol_cb = Option<unsafe extern "C" fn(*mut c_void, i64, *const c_char, *const u8, i32) -> ()>;
 pub type urnet_subprotocols_query_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, bool) -> ()>;
 pub type urnet_subscription_balance_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
@@ -292,6 +293,7 @@ pub type urnet_throughput_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_transport_delay_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_transport_settings_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
 pub type urnet_transport_status_change_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> ()>;
+pub type urnet_trial_question_cb = Option<unsafe extern "C" fn(*mut c_void) -> ()>;
 pub type urnet_tunnel_change_cb = Option<unsafe extern "C" fn(*mut c_void, bool) -> ()>;
 pub type urnet_unlink_referral_network_cb = Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> ()>;
 pub type urnet_unpaid_byte_count_cb = Option<unsafe extern "C" fn(*mut c_void, i64) -> ()>;
@@ -570,6 +572,7 @@ pub struct Raw {
     pub urnet_api_stripe_create_customer_portal: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_create_customer_portal_cb, *mut c_void) -> (),
     pub urnet_api_stripe_payment_sheet: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_payment_sheet_cb, *mut c_void) -> (),
     pub urnet_api_stripe_prices: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_prices_cb, *mut c_void) -> (),
+    pub urnet_api_stripe_trial_answer: unsafe extern "C" fn(u64, *const c_char, urnet_stripe_trial_answer_cb, *mut c_void) -> (),
     pub urnet_api_subscription_balance: unsafe extern "C" fn(u64, urnet_subscription_balance_cb, *mut c_void) -> (),
     pub urnet_api_subscription_balance_for_storefront: unsafe extern "C" fn(u64, *const c_char, urnet_subscription_balance_cb, *mut c_void) -> (),
     pub urnet_api_subscription_create_payment_id: unsafe extern "C" fn(u64, *const c_char, urnet_subscription_create_payment_id_cb, *mut c_void) -> (),
@@ -1091,6 +1094,7 @@ pub struct Raw {
     pub urnet_device_local_close_proxy_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_local_close_referral_code_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_local_close_rpc_server: unsafe extern "C" fn(u64) -> (),
+    pub urnet_device_local_close_trial_question_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_local_close_view_controller: unsafe extern "C" fn(u64, urnet_view_controller_close_cb, urnet_view_controller_start_cb, urnet_view_controller_stop_cb, *mut c_void) -> (),
     pub urnet_device_local_connect_sn_wallet: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, urnet_sn_connect_wallet_cb, *mut c_void) -> (),
     pub urnet_device_local_disable_subprotocol: unsafe extern "C" fn(u64, i64) -> (),
@@ -1161,6 +1165,7 @@ pub struct Raw {
     pub urnet_device_local_open_split_rules_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_split_tunnel_enforcement: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_subscription_balance_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_local_open_trial_question_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_open_wallet_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_local_probe_all_exits: unsafe extern "C" fn(u64) -> i64,
     pub urnet_device_local_probe_suite_running: unsafe extern "C" fn(u64) -> bool,
@@ -1268,6 +1273,7 @@ pub struct Raw {
     pub urnet_device_remote_close_provider_status_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_remote_close_proxy_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_remote_close_referral_code_view_controller: unsafe extern "C" fn(u64, u64) -> (),
+    pub urnet_device_remote_close_trial_question_view_controller: unsafe extern "C" fn(u64, u64) -> (),
     pub urnet_device_remote_close_view_controller: unsafe extern "C" fn(u64, urnet_view_controller_close_cb, urnet_view_controller_start_cb, urnet_view_controller_stop_cb, *mut c_void) -> (),
     pub urnet_device_remote_connect_sn_wallet: unsafe extern "C" fn(u64, *const c_char, *const c_char, *const c_char, urnet_sn_connect_wallet_cb, *mut c_void) -> (),
     pub urnet_device_remote_drop_exit: unsafe extern "C" fn(u64, *const c_char) -> bool,
@@ -1320,6 +1326,7 @@ pub struct Raw {
     pub urnet_device_remote_open_split_rules_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_split_tunnel_enforcement: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_subscription_balance_view_controller: unsafe extern "C" fn(u64) -> u64,
+    pub urnet_device_remote_open_trial_question_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_open_wallet_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_device_remote_probe_all_exits: unsafe extern "C" fn(u64) -> i64,
     pub urnet_device_remote_probe_suite_running: unsafe extern "C" fn(u64) -> bool,
@@ -2032,6 +2039,15 @@ pub struct Raw {
     pub urnet_subscription_state_tracker_refresh: unsafe extern "C" fn(u64) -> (),
     pub urnet_subscription_state_tracker_trial_reminder_plan: unsafe extern "C" fn(u64, bool, *const c_char) -> *mut c_char,
     pub urnet_subscription_state_tracker_update_balance: unsafe extern "C" fn(u64, *const c_char) -> (),
+    pub urnet_trial_question_view_controller_add_trial_question_listener: unsafe extern "C" fn(u64, urnet_trial_question_cb, *mut c_void) -> u64,
+    pub urnet_trial_question_view_controller_close: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_get_state: unsafe extern "C" fn(u64) -> *mut c_char,
+    pub urnet_trial_question_view_controller_not_now: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_open: unsafe extern "C" fn(u64, *const c_char) -> bool,
+    pub urnet_trial_question_view_controller_start: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_stop: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_subscribe: unsafe extern "C" fn(u64) -> (),
+    pub urnet_trial_question_view_controller_take_other_way: unsafe extern "C" fn(u64) -> (),
     pub urnet_tunnel_cancel: unsafe extern "C" fn(u64) -> (),
     pub urnet_tunnel_close: unsafe extern "C" fn(u64) -> (),
     pub urnet_tunnel_get_done: unsafe extern "C" fn(u64) -> bool,
@@ -2358,6 +2374,7 @@ pub struct Raw {
     pub urnet_new_subscription_state_tracker: unsafe extern "C" fn(u64, bool) -> u64,
     pub urnet_new_time_unix_milli: unsafe extern "C" fn(i64) -> i64,
     pub urnet_new_transfer_path: unsafe extern "C" fn(*const c_char, *const c_char, *const c_char) -> *mut c_char,
+    pub urnet_new_trial_question_view_controller: unsafe extern "C" fn(u64) -> u64,
     pub urnet_new_tunnel: unsafe extern "C" fn() -> u64,
     pub urnet_new_tunnel_start_backoff: unsafe extern "C" fn(*const c_char) -> u64,
     pub urnet_new_tunnel_start_backoff_with_defaults: unsafe extern "C" fn() -> u64,
@@ -2479,6 +2496,9 @@ pub struct Raw {
     pub urnet_split_tunnel_app_resolves_natively: unsafe extern "C" fn(*const c_char, *const c_char) -> bool,
     pub urnet_split_tunnel_default_bypass_apps: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_store_paywall_for: unsafe extern "C" fn(bool, bool, *const c_char) -> *mut c_char,
+    pub urnet_stripe_skip_trial_button: unsafe extern "C" fn(*const c_char, *const c_char, bool) -> *mut c_char,
+    pub urnet_stripe_trial_note_key: unsafe extern "C" fn(*const c_char) -> *mut c_char,
+    pub urnet_stripe_trial_refusal_key: unsafe extern "C" fn(*const c_char) -> *mut c_char,
     pub urnet_stripe_yearly_trial_days: unsafe extern "C" fn(*const c_char) -> i64,
     pub urnet_subscription_state_for: unsafe extern "C" fn(*const c_char, *const c_char, bool, i64) -> *mut c_char,
     pub urnet_suggest_emoji_tag: unsafe extern "C" fn(i64) -> *mut c_char,
@@ -2781,6 +2801,7 @@ impl Raw {
             urnet_api_stripe_create_customer_portal: unsafe { *library.get(b"urnet_api_stripe_create_customer_portal\0")? },
             urnet_api_stripe_payment_sheet: unsafe { *library.get(b"urnet_api_stripe_payment_sheet\0")? },
             urnet_api_stripe_prices: unsafe { *library.get(b"urnet_api_stripe_prices\0")? },
+            urnet_api_stripe_trial_answer: unsafe { *library.get(b"urnet_api_stripe_trial_answer\0")? },
             urnet_api_subscription_balance: unsafe { *library.get(b"urnet_api_subscription_balance\0")? },
             urnet_api_subscription_balance_for_storefront: unsafe { *library.get(b"urnet_api_subscription_balance_for_storefront\0")? },
             urnet_api_subscription_create_payment_id: unsafe { *library.get(b"urnet_api_subscription_create_payment_id\0")? },
@@ -3302,6 +3323,7 @@ impl Raw {
             urnet_device_local_close_proxy_view_controller: unsafe { *library.get(b"urnet_device_local_close_proxy_view_controller\0")? },
             urnet_device_local_close_referral_code_view_controller: unsafe { *library.get(b"urnet_device_local_close_referral_code_view_controller\0")? },
             urnet_device_local_close_rpc_server: unsafe { *library.get(b"urnet_device_local_close_rpc_server\0")? },
+            urnet_device_local_close_trial_question_view_controller: unsafe { *library.get(b"urnet_device_local_close_trial_question_view_controller\0")? },
             urnet_device_local_close_view_controller: unsafe { *library.get(b"urnet_device_local_close_view_controller\0")? },
             urnet_device_local_connect_sn_wallet: unsafe { *library.get(b"urnet_device_local_connect_sn_wallet\0")? },
             urnet_device_local_disable_subprotocol: unsafe { *library.get(b"urnet_device_local_disable_subprotocol\0")? },
@@ -3372,6 +3394,7 @@ impl Raw {
             urnet_device_local_open_split_rules_view_controller: unsafe { *library.get(b"urnet_device_local_open_split_rules_view_controller\0")? },
             urnet_device_local_open_split_tunnel_enforcement: unsafe { *library.get(b"urnet_device_local_open_split_tunnel_enforcement\0")? },
             urnet_device_local_open_subscription_balance_view_controller: unsafe { *library.get(b"urnet_device_local_open_subscription_balance_view_controller\0")? },
+            urnet_device_local_open_trial_question_view_controller: unsafe { *library.get(b"urnet_device_local_open_trial_question_view_controller\0")? },
             urnet_device_local_open_wallet_view_controller: unsafe { *library.get(b"urnet_device_local_open_wallet_view_controller\0")? },
             urnet_device_local_probe_all_exits: unsafe { *library.get(b"urnet_device_local_probe_all_exits\0")? },
             urnet_device_local_probe_suite_running: unsafe { *library.get(b"urnet_device_local_probe_suite_running\0")? },
@@ -3479,6 +3502,7 @@ impl Raw {
             urnet_device_remote_close_provider_status_view_controller: unsafe { *library.get(b"urnet_device_remote_close_provider_status_view_controller\0")? },
             urnet_device_remote_close_proxy_view_controller: unsafe { *library.get(b"urnet_device_remote_close_proxy_view_controller\0")? },
             urnet_device_remote_close_referral_code_view_controller: unsafe { *library.get(b"urnet_device_remote_close_referral_code_view_controller\0")? },
+            urnet_device_remote_close_trial_question_view_controller: unsafe { *library.get(b"urnet_device_remote_close_trial_question_view_controller\0")? },
             urnet_device_remote_close_view_controller: unsafe { *library.get(b"urnet_device_remote_close_view_controller\0")? },
             urnet_device_remote_connect_sn_wallet: unsafe { *library.get(b"urnet_device_remote_connect_sn_wallet\0")? },
             urnet_device_remote_drop_exit: unsafe { *library.get(b"urnet_device_remote_drop_exit\0")? },
@@ -3531,6 +3555,7 @@ impl Raw {
             urnet_device_remote_open_split_rules_view_controller: unsafe { *library.get(b"urnet_device_remote_open_split_rules_view_controller\0")? },
             urnet_device_remote_open_split_tunnel_enforcement: unsafe { *library.get(b"urnet_device_remote_open_split_tunnel_enforcement\0")? },
             urnet_device_remote_open_subscription_balance_view_controller: unsafe { *library.get(b"urnet_device_remote_open_subscription_balance_view_controller\0")? },
+            urnet_device_remote_open_trial_question_view_controller: unsafe { *library.get(b"urnet_device_remote_open_trial_question_view_controller\0")? },
             urnet_device_remote_open_wallet_view_controller: unsafe { *library.get(b"urnet_device_remote_open_wallet_view_controller\0")? },
             urnet_device_remote_probe_all_exits: unsafe { *library.get(b"urnet_device_remote_probe_all_exits\0")? },
             urnet_device_remote_probe_suite_running: unsafe { *library.get(b"urnet_device_remote_probe_suite_running\0")? },
@@ -4243,6 +4268,15 @@ impl Raw {
             urnet_subscription_state_tracker_refresh: unsafe { *library.get(b"urnet_subscription_state_tracker_refresh\0")? },
             urnet_subscription_state_tracker_trial_reminder_plan: unsafe { *library.get(b"urnet_subscription_state_tracker_trial_reminder_plan\0")? },
             urnet_subscription_state_tracker_update_balance: unsafe { *library.get(b"urnet_subscription_state_tracker_update_balance\0")? },
+            urnet_trial_question_view_controller_add_trial_question_listener: unsafe { *library.get(b"urnet_trial_question_view_controller_add_trial_question_listener\0")? },
+            urnet_trial_question_view_controller_close: unsafe { *library.get(b"urnet_trial_question_view_controller_close\0")? },
+            urnet_trial_question_view_controller_get_state: unsafe { *library.get(b"urnet_trial_question_view_controller_get_state\0")? },
+            urnet_trial_question_view_controller_not_now: unsafe { *library.get(b"urnet_trial_question_view_controller_not_now\0")? },
+            urnet_trial_question_view_controller_open: unsafe { *library.get(b"urnet_trial_question_view_controller_open\0")? },
+            urnet_trial_question_view_controller_start: unsafe { *library.get(b"urnet_trial_question_view_controller_start\0")? },
+            urnet_trial_question_view_controller_stop: unsafe { *library.get(b"urnet_trial_question_view_controller_stop\0")? },
+            urnet_trial_question_view_controller_subscribe: unsafe { *library.get(b"urnet_trial_question_view_controller_subscribe\0")? },
+            urnet_trial_question_view_controller_take_other_way: unsafe { *library.get(b"urnet_trial_question_view_controller_take_other_way\0")? },
             urnet_tunnel_cancel: unsafe { *library.get(b"urnet_tunnel_cancel\0")? },
             urnet_tunnel_close: unsafe { *library.get(b"urnet_tunnel_close\0")? },
             urnet_tunnel_get_done: unsafe { *library.get(b"urnet_tunnel_get_done\0")? },
@@ -4569,6 +4603,7 @@ impl Raw {
             urnet_new_subscription_state_tracker: unsafe { *library.get(b"urnet_new_subscription_state_tracker\0")? },
             urnet_new_time_unix_milli: unsafe { *library.get(b"urnet_new_time_unix_milli\0")? },
             urnet_new_transfer_path: unsafe { *library.get(b"urnet_new_transfer_path\0")? },
+            urnet_new_trial_question_view_controller: unsafe { *library.get(b"urnet_new_trial_question_view_controller\0")? },
             urnet_new_tunnel: unsafe { *library.get(b"urnet_new_tunnel\0")? },
             urnet_new_tunnel_start_backoff: unsafe { *library.get(b"urnet_new_tunnel_start_backoff\0")? },
             urnet_new_tunnel_start_backoff_with_defaults: unsafe { *library.get(b"urnet_new_tunnel_start_backoff_with_defaults\0")? },
@@ -4690,6 +4725,9 @@ impl Raw {
             urnet_split_tunnel_app_resolves_natively: unsafe { *library.get(b"urnet_split_tunnel_app_resolves_natively\0")? },
             urnet_split_tunnel_default_bypass_apps: unsafe { *library.get(b"urnet_split_tunnel_default_bypass_apps\0")? },
             urnet_store_paywall_for: unsafe { *library.get(b"urnet_store_paywall_for\0")? },
+            urnet_stripe_skip_trial_button: unsafe { *library.get(b"urnet_stripe_skip_trial_button\0")? },
+            urnet_stripe_trial_note_key: unsafe { *library.get(b"urnet_stripe_trial_note_key\0")? },
+            urnet_stripe_trial_refusal_key: unsafe { *library.get(b"urnet_stripe_trial_refusal_key\0")? },
             urnet_stripe_yearly_trial_days: unsafe { *library.get(b"urnet_stripe_yearly_trial_days\0")? },
             urnet_subscription_state_for: unsafe { *library.get(b"urnet_subscription_state_for\0")? },
             urnet_suggest_emoji_tag: unsafe { *library.get(b"urnet_suggest_emoji_tag\0")? },
