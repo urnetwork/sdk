@@ -13,37 +13,6 @@ import (
 // (sidecar.QuotaRefusalTextOf), which ur shares, and a limit that this app does not
 // know yet reads as one of the network's limits: no app shows a code.
 
-// SidecarLimitText.OfferId
-const (
-	SidecarLimitOfferPlan   = "plan"
-	SidecarLimitOfferCredit = "credit"
-)
-
-// The sentences are text keys of the apps' localizations. Each may hold {used},
-// {limit} and {time} or {date}. json in the C ABI and js.
-type SidecarLimitText struct {
-	FactKey string `json:"fact_key"`
-	// what helps, wherever it is read; "" where only a plan or credit does
-	HelpKey string `json:"help_key"`
-	// In place of HelpKey, "" for none: it names a bigger plan or credit, as OfferId
-	// says. Only an app that sells that itself may show it, so a version from a store
-	// that can't shows HelpKey
-	OfferKey string `json:"offer_key"`
-	// a SidecarLimitOffer* value, "" for none
-	OfferId string `json:"offer_id"`
-
-	Used  int64 `json:"used"`
-	Limit int64 `json:"limit"`
-	// the two as sizes, nil for a limit that counts
-	UsedSize  *SidecarMailSize `json:"used_size"`
-	LimitSize *SidecarMailSize `json:"limit_size"`
-
-	// when it ends by itself, in unix milliseconds, 0 for never or not known: {date}
-	// where a day says it, else {time}, a day with its time
-	UntilMillis int64 `json:"until_millis"`
-	UntilIsDay  bool  `json:"until_is_day"`
-}
-
 // The words of refusal, nil for none.
 func sidecarLimitTextOf(refusal *sidecar.QuotaRefusal, now time.Time) *SidecarLimitText {
 	if refusal == nil {

@@ -138,6 +138,10 @@ type SidecarShellSnapshot struct {
 	// and in the place of what a page can't load. What is on the device stays readable, and the VPN isn't touched. It
 	// ends by itself (sidecar_update.go)
 	UpdateRequired bool `json:"update_required"`
+	// The network has as many devices connected as its plan allows, so this one isn't: one line over the same pages,
+	// with how many of how many and what helps, which each app shows by the rules of its store. nil for not so. It ends
+	// by itself, within a minute once another device disconnects
+	DeviceLimit *SidecarLimitText `json:"device_limit"`
 }
 
 // Where a link lands.
@@ -180,10 +184,10 @@ type sidecarShellState struct {
 	sync          SidecarShellSync
 	warningId     string
 	// the network needs a newer version
-	updateRequired bool
-	botWorking     bool
-	burnerWorking  bool
-	botNeedsYou    bool
+	standing      sidecarShellStanding
+	botWorking    bool
+	burnerWorking bool
+	botNeedsYou   bool
 }
 
 // Where the shell reads the network's answer. Safe for concurrent use.
@@ -213,8 +217,15 @@ type sidecarShellOwner interface {
 	sync(ctx context.Context) (SidecarShellSync, bool)
 	// a SidecarShellWarning* value, none while it isn't known
 	warning() string
-	// whether the network needs a newer version of this app
-	updateRequired(ctx context.Context) (bool, error)
+	// what keeps the whole Sidecar from what is new
+	standing(ctx context.Context) (sidecarShellStanding, error)
+}
+
+type sidecarShellStanding struct {
+	// the network needs a newer version of this app
+	updateRequired bool
+	// SidecarShellSnapshot.DeviceLimit
+	deviceLimit *SidecarLimitText
 }
 
 // The unread counts of the badges.
@@ -440,7 +451,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
 			state.warningId = SidecarShellWarningNone
-			state.updateRequired = false
+			state.standing = sidecarShellStanding{}
 		})
 		if self.following {
 			self.followOwner()
@@ -559,10 +570,10 @@ func (self *SidecarShellViewController) readWarning() {
 // A read that failed keeps what is shown.
 func (self *SidecarShellViewController) readUpdate() {
 	self.asking(true, func() {
-		sidecarViewAsk(self.sidecarView, &self.updateAsks, self.owner.updateRequired, func(required bool, err error) {
+		sidecarViewAsk(self.sidecarView, &self.updateAsks, self.owner.standing, func(standing sidecarShellStanding, err error) {
 			if err == nil {
 				self.change(func(state *sidecarShellState) {
-					state.updateRequired = required
+					state.standing = standing
 				})
 			}
 		})
@@ -616,7 +627,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		bar = self.bar
 		sync = self.sync
 		snapshot.WarningId = self.warningId
-		snapshot.UpdateRequired = self.updateRequired
+		snapshot.UpdateRequired, snapshot.DeviceLimit = self.standing.updateRequired, self.standing.deviceLimit
 	}
 	snapshot.Bar = bar.snapshot(version)
 	if sync.StateId == "" {

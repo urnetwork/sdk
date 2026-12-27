@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -93,8 +94,12 @@ func (self *sidecarShellCoreOwner) warning() string {
 }
 
 // See sidecarShellOwner.
-func (self *sidecarShellCoreOwner) updateRequired(ctx context.Context) (bool, error) {
-	return (&sidecarUpdateOwnerSource{owner: self.owner}).required(ctx)
+func (self *sidecarShellCoreOwner) standing(ctx context.Context) (sidecarShellStanding, error) {
+	standing, err := (&sidecarUpdateOwnerSource{owner: self.owner}).standing(ctx)
+	if err != nil {
+		return sidecarShellStanding{}, err
+	}
+	return sidecarShellStanding{updateRequired: standing.updateRequired, deviceLimit: sidecarLimitTextOf(standing.deviceLimit, time.Now())}, nil
 }
 
 // The status lines for status; false for one that is not read yet.
