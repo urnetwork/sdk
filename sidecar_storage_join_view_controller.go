@@ -1,0 +1,290 @@
+//go:build !ios_extension && (!js || sidecar_page)
+
+package sdk
+
+// sidecar_storage_join_view_controller.go -- "Bring this device's files in" (DESIGN-UI.md ST7; owner decision 1593): this
+// device has a storage of its own, and its network has one on another device, an enclave or our servers. One page and one
+// yes: the person compares a number, sees what comes along, and everything follows by itself, over restarts too. Nothing
+// here or there is overwritten. Two things of one name are both kept, and the page names both.
+//
+// The page opens from Account > Storage while SidecarStorageSnapshot.JoinStateId isn't "", and by itself after the first
+// set-up on a device that holds files already (SidecarStorageSnapshot.JoinFirst). "They don't match" and "Not now" join
+// nothing.
+
+import (
+	"context"
+	"time"
+
+	"github.com/urnetwork/sidecar"
+)
+
+// Hears the snapshot change. On a Go thread, so hop to the UI's.
+type SidecarStorageJoinViewListener interface {
+	StorageJoinViewChanged()
+}
+
+// Where the join stands (SidecarStorageJoinSnapshot.StateId).
+const (
+	// nothing to bring anywhere: the page closes
+	SidecarStorageJoinNone = ""
+	// "Your network's storage is on nas, which isn't online."
+	SidecarStorageJoinAway = "away"
+	// "Reading your network's storage..."
+	SidecarStorageJoinLooking = "looking"
+	// NumberText is compared, and what comes along is listed below it
+	SidecarStorageJoinCompare = "compare"
+	// the same without a number: the devices know each other
+	SidecarStorageJoinAsk = "ask"
+	// "Now let this device in on nas." NumberText stays, to be compared there
+	SidecarStorageJoinLetIn = "let_in"
+	// everything follows: a bar with DoneByteCount of TotalByteCount, or what it waits for
+	SidecarStorageJoinBringing = "bringing"
+	// "Everything is in your network's storage.", with the names that changed and what stayed
+	SidecarStorageJoinDone = "done"
+	// "This device keeps its own storage.", with AskAgain
+	SidecarStorageJoinDeclined = "declined"
+)
+
+// What holds the network's storage (HolderKindId).
+const (
+	SidecarStorageHolderDevice  = "device"
+	SidecarStorageHolderEnclave = "enclave"
+	SidecarStorageHolderHosted  = "hosted"
+)
+
+// What was asked of the join (ActId).
+const (
+	SidecarStorageJoinActNone     = ""
+	SidecarStorageJoinActAnswer   = "answer"
+	SidecarStorageJoinActAskAgain = "ask_again"
+	SidecarStorageJoinActReaders  = "readers"
+	SidecarStorageJoinActDone     = "done"
+)
+
+// The page as it is now.
+type SidecarStorageJoinSnapshot struct {
+	Version int64             `json:"version"`
+	Read    *SidecarReadState `json:"read"`
+	// a SidecarStorageJoin* value
+	StateId string `json:"state_id"`
+	// where the network's storage is: a SidecarStorageHolder* value, and the device's or enclave's name, "" for ours
+	HolderKindId string `json:"holder_kind_id"`
+	HolderName   string `json:"holder_name"`
+	// 60 digits in three lines, "" for nothing to compare. Answer names NumberVersion
+	NumberText    string `json:"number_text"`
+	NumberVersion int64  `json:"number_version"`
+	// "They match" and "They don't match", or "Bring them in" and "Not now" where there is no number
+	CanAnswer bool `json:"can_answer"`
+
+	// what this device holds of its own, and how much it is
+	Parts     *SidecarStorageBroughtPartList `json:"parts"`
+	ByteCount int64                          `json:"byte_count"`
+	// what is called otherwise there. Before the yes: "will be", after it: "is"
+	Names *SidecarStorageBroughtNameList `json:"names"`
+	// each waits for AllowReaders or LeaveOut
+	Readers *SidecarStorageReaderRowList `json:"readers"`
+	// what stays on this device
+	Stays *SidecarStorageStayedRowList `json:"stays"`
+
+	// while it comes over, and what it waits for, a SidecarStorageBringWaits* value
+	DoneByteCount  int64  `json:"done_byte_count"`
+	TotalByteCount int64  `json:"total_byte_count"`
+	WaitsId        string `json:"waits_id"`
+	DoneAtMillis   int64  `json:"done_at_millis"`
+
+	// a SidecarStorageJoinAct* value, and the row of Readers it is for
+	ActId  string `json:"act_id"`
+	ActKey string `json:"act_key"`
+	// a SidecarStorageNotice* value, and the core's words
+	NoticeId   string `json:"notice_id"`
+	NoticeText string `json:"notice_text"`
+}
+
+// Where the controller reads and acts. Safe for concurrent use.
+type sidecarStorageJoinSource interface {
+	sidecarStorageAskedSource[sidecar.StorageJoinPage]
+	// the person's answer to the storage of that holder. The app's presence prompt can wait
+	answer(ctx context.Context, answer *sidecar.StorageJoinAnswer) (*SidecarResult, error)
+	// the question that was answered with no is asked anew
+	askAgain(ctx context.Context) (*SidecarResult, error)
+	// who may read a repository there, or that it stays here
+	readers(ctx context.Context, repoId sidecar.Id, allow bool) (*SidecarResult, error)
+	// the person has read the end
+	seen(ctx context.Context) (*SidecarResult, error)
+}
+
+type SidecarStorageJoinViewController struct {
+	*sidecarStorageAskedPage[sidecar.StorageJoinPage]
+	source sidecarStorageJoinSource
+}
+
+func newSidecarStorageJoinViewController(
+	ownerCtx context.Context,
+	member sidecarViewMember,
+	source sidecarStorageJoinSource,
+	settings *sidecarViewSettings,
+) *SidecarStorageJoinViewController {
+	return &SidecarStorageJoinViewController{
+		sidecarStorageAskedPage: newSidecarStorageAskedPage(ownerCtx, member, sidecarStorageAskedSource[sidecar.StorageJoinPage](source), settings, sidecarStorageJoinLooksAfter, sidecarStorageJoinShownOf),
+		source:                  source,
+	}
+}
+
+// Whether the page opens by itself after the set-up: the person can answer now, and hasn't yet.
+func sidecarStorageJoinFirst(status *SidecarStorageStatus) bool {
+	return status.JoinStage == SidecarStorageJoinCompare || status.JoinStage == SidecarStorageJoinAsk
+}
+
+func sidecarStorageJoinLooksAfter(reading *sidecar.StorageJoinPage) time.Duration {
+	switch reading.Stage {
+	case sidecar.StorageJoinPageBringing, sidecar.StorageJoinPageLooking:
+		return sidecarStorageAskedRunningInterval
+	case sidecar.StorageJoinPageAway, sidecar.StorageJoinPageLetIn:
+		return sidecarStorageAskedWaitingInterval
+	}
+	return 0
+}
+
+// The storage and the number that an answer is for: another of either is another question.
+func sidecarStorageJoinShownOf(reading *sidecar.StorageJoinPage) string {
+	switch reading.Stage {
+	case sidecar.StorageJoinPageCompare, sidecar.StorageJoinPageAsk, sidecar.StorageJoinPageLetIn:
+	default:
+		return ""
+	}
+	holder := reading.HolderKind
+	if reading.HolderId != nil {
+		holder = reading.HolderId.String()
+	}
+	return holder + " " + reading.Number
+}
+
+// Calls listener once for the changes of the snapshot that come together, until
+// the answer closes.
+func (self *SidecarStorageJoinViewController) AddListener(listener SidecarStorageJoinViewListener) Sub {
+	return self.listen(listener.StorageJoinViewChanged)
+}
+
+// Asks again: the person's Retry or pull.
+func (self *SidecarStorageJoinViewController) Refresh() {
+	self.do(func() { self.ask(true) })
+}
+
+// The person's answer to what the page showed as numberVersion: that the numbers match, or without a number that the files
+// are to come along. A no joins nothing.
+func (self *SidecarStorageJoinViewController) Answer(numberVersion int64, yes bool) {
+	self.do(func() {
+		state := self.current()
+		if state.reading == nil || state.shownVersion != numberVersion || state.shown == "" || !sidecarStorageJoinAnswers(state.reading) {
+			return
+		}
+		answer := &sidecar.StorageJoinAnswer{HolderId: state.reading.HolderId, Number: state.reading.Number, Yes: yes}
+		self.act(SidecarStorageJoinActAnswer, "", sidecarStorageJoinAnswers, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.answer(ctx, answer)
+		})
+	})
+}
+
+func sidecarStorageJoinAnswers(reading *sidecar.StorageJoinPage) bool {
+	return reading.Stage == sidecar.StorageJoinPageAsk || reading.Stage == sidecar.StorageJoinPageCompare && sidecarStorageJoinNumber(reading) != ""
+}
+
+func sidecarStorageJoinNumber(reading *sidecar.StorageJoinPage) string {
+	switch reading.Stage {
+	case sidecar.StorageJoinPageCompare, sidecar.StorageJoinPageLetIn:
+		return sidecarPairingNumberText(reading.Number)
+	}
+	return ""
+}
+
+// Asks the question again that was answered with no.
+func (self *SidecarStorageJoinViewController) AskAgain() {
+	self.do(func() {
+		self.act(SidecarStorageJoinActAskAgain, "", func(reading *sidecar.StorageJoinPage) bool {
+			return reading.Stage == sidecar.StorageJoinPageDeclined
+		}, self.source.askAgain)
+	})
+}
+
+// The people of the row of Readers may read it there, and it comes along.
+func (self *SidecarStorageJoinViewController) AllowReaders(key string) {
+	self.answerReaders(key, true)
+}
+
+// The row of Readers stays on this device.
+func (self *SidecarStorageJoinViewController) LeaveOut(key string) {
+	self.answerReaders(key, false)
+}
+
+func (self *SidecarStorageJoinViewController) answerReaders(key string, allow bool) {
+	self.do(func() {
+		repoId, err := sidecar.ParseId(key)
+		if err != nil {
+			return
+		}
+		self.act(SidecarStorageJoinActReaders, key, func(reading *sidecar.StorageJoinPage) bool {
+			for _, reader := range reading.Readers {
+				if reader != nil && reader.RepoId == repoId {
+					return true
+				}
+			}
+			return false
+		}, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.readers(ctx, repoId, allow)
+		})
+	})
+}
+
+// The person has read that it is done: Account > Storage says no more of it.
+func (self *SidecarStorageJoinViewController) Done() {
+	self.do(func() {
+		self.act(SidecarStorageJoinActDone, "", func(reading *sidecar.StorageJoinPage) bool {
+			return reading.Stage == sidecar.StorageJoinPageDone
+		}, self.source.seen)
+	})
+}
+
+// The notice was seen.
+func (self *SidecarStorageJoinViewController) DismissNotice() {
+	self.dismissNotice()
+}
+
+// The page now.
+func (self *SidecarStorageJoinViewController) GetSnapshot() *SidecarStorageJoinSnapshot {
+	return self.GetSnapshotSince(0)
+}
+
+// The page now, for an app that holds version.
+func (self *SidecarStorageJoinViewController) GetSnapshotSince(version int64) *SidecarStorageJoinSnapshot {
+	state, nowVersion, _ := self.since(version)
+	reading := state.reading
+	if reading == nil {
+		reading = &sidecar.StorageJoinPage{}
+	}
+	return &SidecarStorageJoinSnapshot{
+		Version:       nowVersion,
+		Read:          state.read.snapshot(),
+		StateId:       string(reading.Stage),
+		HolderKindId:  reading.HolderKind,
+		HolderName:    sidecarShownName(reading.HolderName),
+		NumberText:    sidecarStorageJoinNumber(reading),
+		NumberVersion: state.shownVersion,
+		CanAnswer:     state.actId == "" && !state.read.failed && state.shown != "" && sidecarStorageJoinAnswers(reading),
+
+		Parts:     sidecarStorageBroughtPartsOf(reading.Parts),
+		ByteCount: reading.ByteCount,
+		Names:     sidecarStorageBroughtNamesOf(reading.Names),
+		Readers:   sidecarStorageReadersOf(reading.Readers),
+		Stays:     sidecarStorageStayedOf(reading.Stays),
+
+		DoneByteCount:  min(reading.Progress.DoneByteCount, reading.Progress.ByteCount),
+		TotalByteCount: reading.Progress.ByteCount,
+		WaitsId:        reading.Progress.Waits,
+		DoneAtMillis:   reading.DoneAtMs,
+
+		ActId:      state.actId,
+		ActKey:     state.actKey,
+		NoticeId:   state.noticeId,
+		NoticeText: state.noticeText,
+	}
+}
