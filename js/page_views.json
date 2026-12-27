@@ -814,6 +814,9 @@
     "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
   },
+  "nameAddresses": {
+    "unversioned": ["loadMore", "refresh", "setQuery"]
+  },
   "removedDeletions": {
     "unversioned": ["refresh", "dismissNotice"],
     "left_out": {

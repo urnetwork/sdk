@@ -1345,6 +1345,14 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"GET /abuse/cases",
 		"POST /abuse/appeal",
 		"POST /team-launch/notice",
+		"GET /network/name",
+		"POST /network/name/x-start",
+		"POST /network/name/x-finish",
+		"POST /network/name/claim",
+		"POST /network/name/claim-cancel",
+		"POST /network/name/hand-over",
+		"POST /network/name/object",
+		"POST /network/name/show-handle",
 	}
 	deviceRoutes := []string{
 		"GET /compute/tiers",
