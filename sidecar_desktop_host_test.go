@@ -114,7 +114,6 @@ type testingDesktop struct {
 	// what the server answers, by path
 	answers map[string]func(w http.ResponseWriter)
 	windows []int64
-	paired  int
 }
 
 const (
@@ -671,6 +670,36 @@ func TestSidecarDesktopHostTakesALostAnswerForAYes(t *testing.T) {
 	}
 }
 
+// The first try's answer was lost, and the server refused the second: the Team stood. Its end by somebody else later erases
+// nothing here without the person's yes. A second try that the server took no sign-in for says nothing of the first.
+func TestSidecarDesktopHostForgetsALostAnswerAfterARefusal(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		again   func(w http.ResponseWriter)
+		erases  bool
+		notices string
+	}{
+		{"refused", func(w http.ResponseWriter) { w.WriteHeader(http.StatusForbidden) }, false, SidecarSignOutNoticeDeleted},
+		{"not looked at", func(w http.ResponseWriter) { w.WriteHeader(http.StatusTooManyRequests) }, true, SidecarSignOutNoticeNone},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			test := newTestingDesktop(t, true, map[string]string{testingDesktopTeam: testingDesktopMember})
+			test.untilOnline()
+			if err := test.deletes(true, func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) }); err == nil {
+				t.Fatal("the answer wasn't lost")
+			}
+			if err := test.deletes(true, c.again); err == nil {
+				t.Fatal("the second try went through")
+			}
+			test.serverEnds(testingWriteNetworkDeleted)
+			test.untilSignOut(c.notices)
+			if test.keeps(testingDesktopTeam) == c.erases {
+				t.Fatalf("erased here: %t", c.erases)
+			}
+		})
+	}
+}
+
 // A refusal deletes nothing, and the person stays signed in.
 func TestSidecarDesktopHostKeepsWhatWasNotDeleted(t *testing.T) {
 	test := newTestingDesktop(t, false, map[string]string{testingDesktopOwn: testingDesktopUser})
@@ -705,6 +734,12 @@ func TestSidecarDesktopHostSignsOutOfATeamThatWasLeft(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	if snapshot := test.host.GetSnapshot(); snapshot.SignOutId != 0 || snapshot.NetworkId != signedIn.NetworkId {
 		t.Fatalf("somebody else was signed out: %+v", snapshot)
+	}
+	// the answer came after they had signed in, so the end names their own sign-in
+	test.api.leftTeam(test.api.GetByJwt(), testingDesktopTeam, "works")
+	time.Sleep(20 * time.Millisecond)
+	if snapshot := test.host.GetSnapshot(); snapshot.SignOutId != 0 || snapshot.NetworkId != signedIn.NetworkId {
+		t.Fatalf("signed out of a network that nobody left: %+v", snapshot)
 	}
 }
 
