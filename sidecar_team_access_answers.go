@@ -147,7 +147,7 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 	for _, repo := range read.Repos {
 		if repo != nil {
 			plan.repos = append(plan.repos, &SidecarTeamRulesRepo{
-				RepoId: repo.RepoId.String(), AddedCount: int64(repo.AddedCount), RemovedCount: int64(repo.RemovedCount), UnseatedCount: int64(repo.UnseatedCount),
+				RepoId: repo.RepoId.String(), AddedCount: int64(repo.AddedCount), RemovedCount: int64(repo.RemovedCount),
 			})
 		}
 	}
