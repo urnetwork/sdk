@@ -61,7 +61,6 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarStorageModeHosted:                 string(sidecar.StorageModeHosted),
 		sidecarStorageModeIsland:                 string(sidecar.StorageModeIsland),
 		sidecarMethodStorageKeepOffline:          sidecar.DaemonMethodStorageKeepOffline,
-		sidecarControlMethodStorageFormat2:       sidecar.DaemonMethodStorageFormat2,
 		sidecarControlMethodStorageLeftExport:    sidecar.DaemonMethodStorageLeftExport,
 		sidecarControlMethodStorageJoinStatus:    sidecar.DaemonMethodStorageJoinStatus,
 		sidecarControlMethodStorageJoin:          sidecar.DaemonMethodStorageJoin,
@@ -69,11 +68,6 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		if local != root {
 			t.Errorf("the sdk says %q where the root says %q", local, root)
 		}
-	}
-	// the words of format 2's switch are the root's
-	if sidecarControlStorageFormat2On != sidecar.DaemonStorageFormat2On || sidecarControlStorageFormat2Off != sidecar.DaemonStorageFormat2Off {
-		t.Errorf("the sdk switches format 2 with %q and %q, the root with %q and %q", sidecarControlStorageFormat2On, sidecarControlStorageFormat2Off,
-			sidecar.DaemonStorageFormat2On, sidecar.DaemonStorageFormat2Off)
 	}
 }
 
@@ -198,27 +192,6 @@ func TestSidecarStorageRemoteSendsEachCallAsTheDaemonTakesIt(t *testing.T) {
 	}
 	if result := act(func(callback SidecarResultCallback) { storage.SetCap(0, callback) }); result.Ok || result.Code != sidecar.StorageRefusalNotDriver {
 		t.Fatalf("a refused cap: %+v", result)
-	}
-	// format 2: confirmed, the whole choice in each call
-	for _, c := range []struct {
-		on, purge, drop bool
-		want            sidecar.DaemonStorageFormat2Params
-	}{
-		{on: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On}},
-		{on: true, purge: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On, Purge: true}},
-		{on: true, drop: true, want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2On, Drop: true}},
-		{want: sidecar.DaemonStorageFormat2Params{Format2: sidecar.DaemonStorageFormat2Off}},
-	} {
-		daemon.on(sidecar.DaemonMethodStorageFormat2, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "island"}})
-		if result := act(func(callback SidecarResultCallback) { storage.SetFormat2(c.on, c.purge, c.drop, callback) }); !result.Ok {
-			t.Fatalf("format 2 %+v: %+v", c.want, result)
-		}
-		format2Params := &sidecar.DaemonStorageFormat2Params{}
-		daemon.last(t, sidecar.DaemonMethodStorageFormat2, true, format2Params)
-		format2Params.Network = ""
-		if *format2Params != c.want {
-			t.Fatalf("format 2 params %+v, want %+v", format2Params, c.want)
-		}
 	}
 	daemon.on(sidecar.DaemonMethodStorageCache, &sidecar.DaemonStorageReply{Storage: &sidecar.DaemonStorageState{Mode: "network"}})
 	if result := act(func(callback SidecarResultCallback) { storage.SetCacheCap(-1, callback) }); !result.Ok {

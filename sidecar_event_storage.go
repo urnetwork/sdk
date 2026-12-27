@@ -32,9 +32,6 @@ type SidecarStorageStatus struct {
 	DiskByteCount      int64  `json:"disk_byte_count,omitempty"`
 	DiskFreeByteCount  int64  `json:"disk_free_byte_count,omitempty"`
 	Full               bool   `json:"full,omitempty"`
-	Format2            bool   `json:"format2,omitempty"`
-	Format2Purge       bool   `json:"format2_purge,omitempty"`
-	Format2Drop        bool   `json:"format2_drop,omitempty"`
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
@@ -135,9 +132,6 @@ type sidecarControlEventStorage struct {
 	DiskBytes       int64  `json:"disk_bytes,omitempty"`
 	FreeBytes       int64  `json:"free_bytes,omitempty"`
 	Full            bool   `json:"full,omitempty"`
-	Format2         bool   `json:"format2,omitempty"`
-	Format2Purge    bool   `json:"format2_purge,omitempty"`
-	Format2Drop     bool   `json:"format2_drop,omitempty"`
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
@@ -207,9 +201,6 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		DiskByteCount:      self.DiskBytes,
 		DiskFreeByteCount:  self.FreeBytes,
 		Full:               self.Full,
-		Format2:            self.Format2,
-		Format2Purge:       self.Format2Purge,
-		Format2Drop:        self.Format2Drop,
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
