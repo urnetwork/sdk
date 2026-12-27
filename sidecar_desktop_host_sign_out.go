@@ -237,6 +237,11 @@ func (self *sidecarDesktopNetworkEnds) networkDeletionAnswered(deletion *apiNetw
 		case apiNetworkEndDone:
 			host.releases = append(host.releases, release)
 			host.deletedHere(signIn, networkId)
+		case apiNetworkEndRefused:
+			// the network stands, so an earlier try whose answer was lost deleted nothing: whoever deletes it later is
+			// somebody else, and only the person's yes erases it here then
+			host.unknownDeletions = slices.DeleteFunc(host.unknownDeletions, func(unknown *sidecarDesktopUnknownDeletion) bool { return unknown.signIn.same(signIn) })
+			release()
 		case apiNetworkEndUnknown:
 			host.unknownDeletions = append(host.unknownDeletions, &sidecarDesktopUnknownDeletion{signIn: signIn, teamNetworkId: deletion.teamNetworkId})
 			release()
@@ -248,6 +253,11 @@ func (self *sidecarDesktopNetworkEnds) networkDeletionAnswered(deletion *apiNetw
 
 func (self *sidecarDesktopNetworkEnds) teamLeft(end *apiNetworkEnd) {
 	self.of(func() {
-		self.host.askSignOut(sidecarDesktopSignInFrom(end.byJwt, self.host.localState), SidecarSignOutNoticeLeftTeam, end.teamNetworkName)
+		// the sign-in is the one there was as the answer came. In another network it isn't the Team's, and stays
+		signIn := sidecarDesktopSignInFrom(end.byJwt, self.host.localState)
+		if signIn == nil || signIn.networkId.String() != end.teamNetworkId {
+			return
+		}
+		self.host.askSignOut(signIn, SidecarSignOutNoticeLeftTeam, end.teamNetworkName)
 	})
 }

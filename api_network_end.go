@@ -29,8 +29,10 @@ type apiNetworkEndOutcome int
 const (
 	// the server did it
 	apiNetworkEndDone apiNetworkEndOutcome = iota
-	// nothing was done
+	// the server looked and did nothing: the network stands
 	apiNetworkEndRefused
+	// this request did nothing, and it says nothing of an earlier one: it wasn't sent, or the server took none or not its sign-in
+	apiNetworkEndNotTaken
 	// the answer was lost
 	apiNetworkEndUnknown
 )
@@ -72,7 +74,9 @@ func (self *apiNetworkEnd) outcomeOf(result *NetworkDeleteResult, err error) (ou
 	var notSent *connect.RequestNotSentError
 	var status *connect.HttpStatusError
 	switch {
-	case errors.As(err, &notSent), errors.As(err, &status) && http.StatusBadRequest <= status.StatusCode && status.StatusCode < http.StatusInternalServerError:
+	case errors.As(err, &notSent), errors.As(err, &status) && (status.StatusCode == http.StatusUnauthorized || status.StatusCode == http.StatusTooManyRequests):
+		return apiNetworkEndNotTaken, ""
+	case status != nil && http.StatusBadRequest <= status.StatusCode && status.StatusCode < http.StatusInternalServerError:
 		return apiNetworkEndRefused, ""
 	case err != nil, result == nil:
 		return apiNetworkEndUnknown, ""
