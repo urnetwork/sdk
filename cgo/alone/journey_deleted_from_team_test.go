@@ -14,16 +14,13 @@ func TestJourneyDeletesTheirAccountFromATeam(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		app.SignUp()
-		app.SetUpWithCode()
-		app.MakeRepository("recipes")
 		if app.ur == nil {
 			// another device of the person's uses the storage here, so it can stay here as they go to the Team
-			other := app.Beside(app.next())
-			other.SignIn(app)
-			app.LetIn(other, other.AwaitWaiting())
-			other.AwaitOnline()
-			other.AwaitRepository("recipes")
+			app.StorageHereFor(app.next(), "recipes")
+		} else {
+			app.SignUp()
+			app.SetUpWithCode()
+			app.MakeRepository("recipes")
 		}
 		ownNetworkId := app.NetworkId
 		owner := app.Beside(app.colleague())

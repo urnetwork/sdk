@@ -44,6 +44,29 @@ func (self *App) BringStorageHome() {
 	}
 }
 
+// The network's storage, with repository in it, is on this device, and another one of the person's uses it: second, of this kind. With no
+// plan each device begins with a storage of its own, so second came in while the storage was with us, in a paid month that is over.
+func (self *App) StorageHereFor(kind string, repository string) (second *App) {
+	self.t.Helper()
+	self.SignUp()
+	self.Pay(Compute)
+	self.SetUp()
+	self.MakeRepository(repository)
+	self.AwaitStored("hosted", 1)
+	second = self.Beside(kind)
+	second.SignIn(self)
+	self.LetIn(second, second.AwaitWaiting())
+	second.AwaitOnline()
+
+	self.PlanRunsOut()
+	self.BringStorageHome()
+	self.AwaitStoredHere(1)
+	second.Restart()
+	second.AwaitOnline()
+	second.AwaitRepository(repository)
+	return second
+}
+
 // Moves the network's storage to the person's other device, to the end. That one fetches it by itself while its app is open.
 func (self *App) MoveStorageTo(other *App) {
 	self.t.Helper()
