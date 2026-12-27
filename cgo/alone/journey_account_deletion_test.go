@@ -21,10 +21,19 @@ func TestJourneyReadsWhatADeletionLosesOnCommunity(t *testing.T) {
 
 func TestJourneyReadsWhatADeletionLosesOnPro(t *testing.T) {
 	t.Parallel()
-	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Pro, "hosted") })
+	// Pro keeps its storage on the person's own devices too (decisions 1365 and 1493)
+	forEachApp(t, func(t *testing.T, app *App) { journeyDeletionPage(t, app, Pro, "own_devices") })
 }
 
-// The page, and the person leaves it without a yes: nothing is deleted.
+func TestJourneyReadsWhatADeletionLosesInATeam(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.StartTeam()
+		app.requireDeletionPage("hosted")
+	})
+}
+
 func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
 	t.Parallel()
 	app.SignUp()
@@ -32,24 +41,30 @@ func journeyDeletionPage(t *testing.T, app *App, plan Plan, storage string) {
 		app.Pay(plan)
 	}
 	app.SetUp()
-	if app.Name == "ur" {
+	app.requireDeletionPage(storage)
+}
+
+// The page, and the person leaves it without a yes: nothing is deleted.
+func (self *App) requireDeletionPage(storage string) {
+	self.t.Helper()
+	if self.Name == "ur" {
 		words := map[string]string{"own_devices": "are on your own devices", "hosted": "on URnetwork are deleted for good"}[storage]
-		if shown := app.urDeleteAccount(false); !strings.Contains(shown, words) {
-			t.Errorf("ur says %q where the storage is %s", shown, storage)
+		if shown := self.urDeleteAccount(false); !strings.Contains(shown, words) {
+			self.t.Errorf("ur says %q where the storage is %s", shown, storage)
 		}
 	} else {
-		page := app.Open("AccountDeletion")
+		page := self.Open("AccountDeletion")
 		shown := page.Await("what is lost", func(page Snapshot) bool { return !page.Bool("checking") })
 		if shown.Bool("check_failed") || shown.Text("storage") != storage {
-			t.Errorf("%s says %s where the storage is %s", app.Name, shown, storage)
+			self.t.Errorf("%s says %s where the storage is %s", self.Name, shown, storage)
 		}
 		page.Close()
 	}
-	if !app.isTaken() || !app.world.deleted(t, app.NetworkId).Stands {
-		t.Fatalf("%s deleted the account without a yes", app.Name)
+	if !self.isTaken() || !self.world.deleted(self.t, self.NetworkId).Stands {
+		self.t.Fatalf("%s deleted the account without a yes", self.Name)
 	}
-	app.Restart()
-	app.AwaitOnline()
+	self.Restart()
+	self.AwaitOnline()
 }
 
 func TestJourneyDeletesTheAccount(t *testing.T) {

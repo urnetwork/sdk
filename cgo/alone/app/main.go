@@ -221,6 +221,8 @@ func (self *app) do(request *Request) (any, error) {
 		return true, self.verify(request.Args)
 	case "sign_in":
 		return true, self.signIn(request.Args)
+	case "account_sign_in":
+		return self.signInToAccount(request.Args)
 	case "signed_out":
 		return true, self.signedOut()
 	case "enter":
