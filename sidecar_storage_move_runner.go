@@ -257,6 +257,7 @@ func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *si
 	migration.PartId, migration.InApp = sidecarMigrationPartOf(string(record.Stage), view.LogStep(record.Stage)), true
 	migration.planId = moves.Plan()
 	migration.WaitsFor, migration.WaitsForName = string(view.WaitsFor), view.WaitsForName
+	migration.CanCancel = record.Cancels()
 	migration.closedName = view.ClosedName
 	migration.NeedNanoUsd, migration.Running = view.NeedNanoUsd, view.Active
 	migration.Phase = sidecarMigrationPhaseOf(string(record.Stage))
