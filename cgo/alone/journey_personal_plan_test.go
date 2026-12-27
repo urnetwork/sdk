@@ -4,7 +4,8 @@ package alone
 
 // journey_personal_plan_test.go -- a ChatGPT or Grok plan of the person's own. No release signs in to one before the owner's
 // check of the companies' terms is recorded (sidecar's PlanSettings.SignInOn, QD-1772), and no journey turns that on. So this
-// one shows only what a person meets until then, and nothing proves the list's row of these plans.
+// one shows only what a person meets until then. The list's row of these plans is TestJourneyUsesItsOwnPlan's
+// (journey_own_plan_test.go), which is red for as long.
 
 import (
 	"strings"
