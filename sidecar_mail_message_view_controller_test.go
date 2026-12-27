@@ -332,7 +332,8 @@ func TestMailMessageActs(t *testing.T) {
 		// a copy of what was sent is in no inbox
 		{sidecarDeskMail{sent: true}, true, "reply forward trash", "flag unread"},
 		{sidecarDeskMail{spam: true}, true, "not_spam trash", "flag unread"},
-		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread"},
+		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam}, true, "to_inbox trash", "flag unread report"},
+		{sidecarDeskMail{spam: true, verdict: sidecarDeskVerdictSpam, spamReported: true}, true, "to_inbox trash", "flag unread"},
 		{sidecarDeskMail{trash: true, spam: true, archived: true}, true, "put_back", "flag unread"},
 	} {
 		text := func(acts []*SidecarMailAct) string {
@@ -350,7 +351,7 @@ func TestMailMessageActs(t *testing.T) {
 		}
 	}
 	for act, leaves := range map[string]bool{
-		SidecarMailActReply: false, SidecarMailActForward: false, SidecarMailChangeFlag: false, SidecarMailChangeUnflag: false,
+		SidecarMailActReply: false, SidecarMailActForward: false, SidecarMailActReport: false, SidecarMailChangeFlag: false, SidecarMailChangeUnflag: false,
 		SidecarMailChangeUnread: true, SidecarMailChangeArchive: true, SidecarMailChangeToInbox: true, SidecarMailChangeTrash: true,
 		SidecarMailChangePutBack: true, SidecarMailChangeSpam: true, SidecarMailChangeNotSpam: true,
 	} {

@@ -2,9 +2,10 @@
 
 package sdk
 
-// sidecar_mail_spam.go -- the person's spam model and spam reports in the core
-// (DESIGN.md §15.9, mail.spam) for both application backends: in this process, or
-// through this computer's daemon, which takes them from the person's app alone.
+// sidecar_mail_spam.go -- the person's spam model in the core (DESIGN.md §15.9,
+// mail.spam) for both application backends: in this process, or through this
+// computer's daemon, which takes it from the person's app alone. The reports beside
+// it are sidecar_mail_spam_report.go's.
 
 import (
 	"context"
@@ -57,10 +58,12 @@ func (self *Sidecar) OpenMailSpamViewController(api *Api) *SidecarMailSpamViewCo
 	return newSidecarMailSpamViewController(self.ctx, source, desk.source, defaultSidecarViewSettings())
 }
 
-func sidecarDeskMailSpamOf(reply *sidecar.MailSpamResult) *sidecarDeskMailSpam {
+func sidecarDeskMailSpamOf(reply *sidecar.MailSpamResult, reports *sidecar.MailSpamReportPreference) *sidecarDeskMailSpam {
 	spam := &sidecarDeskMailSpam{
 		chosenId: reply.Model, notHereId: reply.NotHere, refusedId: reply.Refused, disclosureId: reply.DisclosureId,
-		reports: reply.Reports, reportsRead: reply.ReportsRead, providers: reply.Providers,
+	}
+	if reports != nil {
+		spam.hasReports, spam.reports, spam.reportsRead, spam.providers = true, reports.ToNetwork, reports.NoticeSeen, reports.ToProvider
 	}
 	device := &sidecarDeskMailSpamModel{id: SidecarMailSpamModelDevice, kindId: SidecarMailSpamKindDevice, notHereId: reply.DeviceNotHere}
 	if reply.DeviceModel != nil {
@@ -91,56 +94,146 @@ func sidecarDeskMailSpamOf(reply *sidecar.MailSpamResult) *sidecarDeskMailSpam {
 	return spam
 }
 
+func (self *SidecarMail) spamReports() (sidecarMailSpamReportBackend, error) {
+	if err := self.callErr(); err != nil {
+		return nil, err
+	}
+	backend, ok := self.backend.(sidecarMailSpamReportBackend)
+	if !ok {
+		return nil, errSidecarMailNotLanded("report spam")
+	}
+	return backend, nil
+}
+
+// The page over reply, with the switches of the reports as they stand: none on a device that reads its mail through its network's
+// receiver, where they are kept.
+func (self *SidecarMail) deskSpamOf(ctx context.Context, reply *sidecar.MailSpamResult) (*sidecarDeskMailSpam, error) {
+	backend, err := self.spamReports()
+	if err != nil {
+		return nil, err
+	}
+	reports, err := backend.spamReportPreference(ctx)
+	switch {
+	case err != nil && sidecarMailSpamReportRefusal(err).Code == sidecarMailCodeReportPaired:
+		reports = nil
+	case err != nil:
+		return nil, err
+	case reports == nil:
+		return nil, errSidecarMailReadEmpty
+	}
+	return sidecarDeskMailSpamOf(reply, reports), nil
+}
+
 // See sidecarMailSpamSource. A daemon from before the spam model has none to show.
 func (self *sidecarMailOwnerSource) readMailSpam(ctx context.Context) (*sidecarDeskMailSpam, error) {
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskMailSpam, error) {
 		reply, err := mail.spamRequest(ctx, &sidecar.MailSpamRequest{Action: "status"})
+		var spam *sidecarDeskMailSpam
+		if err == nil {
+			spam, err = mail.deskSpamOf(ctx, reply)
+		}
 		var notLanded *sidecarMailNotLandedError
 		if errors.As(err, &notLanded) {
 			return nil, &sidecarReadError{state: SidecarReadUnavailable, cause: err}
 		}
-		if err != nil {
-			return nil, err
-		}
-		return sidecarDeskMailSpamOf(reply), nil
-	})
-}
-
-func (self *sidecarMailOwnerSource) writeMailSpam(ctx context.Context, request *sidecar.MailSpamRequest) (*sidecarDeskMailSpam, error) {
-	return sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskMailSpam, error) {
-		reply, err := mail.spamRequest(ctx, request)
-		if err != nil {
-			return nil, err
-		}
-		return sidecarDeskMailSpamOf(reply), nil
+		return spam, err
 	})
 }
 
 // See sidecarMailSpamSource.
 func (self *sidecarMailOwnerSource) chooseMailSpamModel(ctx context.Context, id string) (*sidecarDeskMailSpam, error) {
-	return self.writeMailSpam(ctx, &sidecar.MailSpamRequest{Action: "choose", Model: &id})
-}
-
-// See sidecarMailSpamSource.
-func (self *sidecarMailOwnerSource) setMailSpamReports(ctx context.Context, reports *bool, providers *bool) (*sidecarDeskMailSpam, error) {
-	return self.writeMailSpam(ctx, &sidecar.MailSpamRequest{Action: "reports", Reports: reports, Providers: providers})
-}
-
-// See sidecarMailSpamReportSource. Only what is certain asks: a question that fails is asked with the next spam.
-func (self *sidecarMailOwnerSource) asksSpamReport(ctx context.Context, id string) bool {
-	asks, err := sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (bool, error) {
-		reply, err := mail.spamRequest(ctx, &sidecar.MailSpamRequest{Action: "asks", Message: id})
-		return err == nil && reply.Asks, err
+	return sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskMailSpam, error) {
+		reply, err := mail.spamRequest(ctx, &sidecar.MailSpamRequest{Action: "choose", Model: &id})
+		if err != nil {
+			return nil, err
+		}
+		return mail.deskSpamOf(ctx, reply)
 	})
-	return err == nil && asks
+}
+
+// Changes the switches of the reports, and answers nothing of the page.
+func (self *sidecarMailOwnerSource) changeMailSpamReports(ctx context.Context, mail *SidecarMail, update *sidecar.MailSpamReportPreferenceUpdate) error {
+	backend, err := mail.spamReports()
+	if err != nil {
+		return err
+	}
+	return backend.setSpamReportPreference(ctx, update)
+}
+
+// See sidecarMailSpamSource. The switch of the reports to URnetwork has what a report sends under it.
+func (self *sidecarMailOwnerSource) setMailSpamReports(ctx context.Context, reports *bool, providers *bool) (*sidecarDeskMailSpam, error) {
+	return sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskMailSpam, error) {
+		update := &sidecar.MailSpamReportPreferenceUpdate{ToNetwork: reports, ToProvider: providers, NoticeSeen: reports != nil}
+		if err := self.changeMailSpamReports(ctx, mail, update); err != nil {
+			return nil, err
+		}
+		reply, err := mail.spamRequest(ctx, &sidecar.MailSpamRequest{Action: "status"})
+		if err != nil {
+			return nil, err
+		}
+		return mail.deskSpamOf(ctx, reply)
+	})
 }
 
 // See sidecarMailSpamReportSource.
-func (self *sidecarMailOwnerSource) answerSpamReport(ctx context.Context, id string, report bool) error {
-	request := &sidecar.MailSpamRequest{Action: "reports", Reports: &report}
-	if report {
-		request.Message = id
+func (self *sidecarMailOwnerSource) asksSpamReport(ctx context.Context, id string) (*sidecarDeskReportAsk, error) {
+	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskReportAsk, error) {
+		reply, err := mail.spamRequest(ctx, &sidecar.MailSpamRequest{Action: "asks", Message: id})
+		if err != nil {
+			return nil, err
+		}
+		return &sidecarDeskReportAsk{to: reply.AsksTo, noticeSeen: reply.NoticeSeen}, nil
+	})
+}
+
+// See sidecarMailSpamReportSource.
+func (self *sidecarMailOwnerSource) reportSpam(ctx context.Context, id string) (*sidecarDeskReport, error) {
+	ref, err := sidecar.ParseMailMessageRef(id)
+	if err != nil {
+		return nil, sidecarMailRefusalOf(err)
 	}
-	_, err := self.writeMailSpam(ctx, request)
+	return sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarDeskReport, error) {
+		backend, err := mail.spamReports()
+		if err != nil {
+			return nil, err
+		}
+		result, err := backend.reportSpam(ctx, ref, true)
+		if err != nil {
+			return nil, err
+		}
+		if result == nil {
+			return nil, errSidecarMailReadEmpty
+		}
+		mail.Inbox().change()
+		return sidecarDeskReportOf(result), nil
+	})
+}
+
+// One message has one of the two to tell: the state of the other says that it is not its.
+func sidecarDeskReportOf(result *sidecar.MailSpamReportResult) *sidecarDeskReport {
+	report := &sidecarDeskReport{stateId: SidecarMailReportNobody}
+	for _, state := range []string{result.Network, result.Provider} {
+		switch state {
+		case sidecar.MailSpamReportStateReported:
+			report.stateId = SidecarMailReportSent
+		case sidecar.MailSpamReportStatePending:
+			report.stateId = SidecarMailReportWaiting
+		case sidecar.MailSpamReportStateRefused:
+			report.stateId = SidecarMailReportRefused
+		case sidecar.MailSpamReportStateFailed, sidecar.MailSpamReportStateNotice:
+			report.stateId = SidecarMailReportFailed
+		}
+	}
+	if result.ApprovalId != nil {
+		report.approvalId = result.ApprovalId.String()
+	}
+	return report
+}
+
+// See sidecarMailSpamReportSource.
+func (self *sidecarMailOwnerSource) readSpamReportNotice(ctx context.Context) error {
+	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (bool, error) {
+		return true, self.changeMailSpamReports(ctx, mail, &sidecar.MailSpamReportPreferenceUpdate{NoticeSeen: true})
+	})
 	return err
 }

@@ -239,11 +239,14 @@ func (self *sidecarTeamJoinState) canJoin() bool {
 	return self.editable() && self.hasInvite && self.invitation.ready() && self.signIn != nil && self.signInReason() == ""
 }
 
-// Joins with the invitation in text, which SetInvite was given.
+// Joins with the invitation in text, which SetInvite was given. Another one joins
+// nothing: the Team that the page shows is the one joined.
 func (self *SidecarTeamJoinViewController) Join(text string) {
-	bearer := newSidecarTeamSecret([]byte(sidecarTeamInviteOf(text)))
+	invite := sidecarTeamInviteOf(text)
+	digest := sha256.Sum256([]byte(invite))
+	bearer := newSidecarTeamSecret([]byte(invite))
 	self.do(func() {
-		if bearer == nil || !self.current().canJoin() {
+		if bearer == nil || digest != self.invitationSha256 || !self.current().canJoin() {
 			bearer.clear()
 			return
 		}

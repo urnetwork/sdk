@@ -293,10 +293,17 @@ type SidecarMailNotice struct {
 	NotLearned bool `json:"not_learned"`
 	// the refusal's code, "" for none
 	ErrorId string `json:"error_id"`
-	// a message marked as spam that would be reported to URnetwork, had the person
-	// read what a report sends: the app shows that, and AnswerSpamReport takes
-	// their answer (sidecar_mail_spam_view_controller.go)
-	AsksReport bool `json:"asks_report"`
+	// a message in Spam that can be reported: AnswerSpamReport takes the person's
+	// answer (sidecar_mail_spam_report_ask.go). Nothing is reported without it.
+	// ReportTo is a SidecarMailReportTo* value
+	AsksReport bool   `json:"asks_report"`
+	ReportTo   string `json:"report_to"`
+	// the person has read what a report sends: where they have not, the app shows it
+	// above the answer
+	ReportNoticeSeen bool `json:"report_notice_seen"`
+	// a SidecarMailReport* state, "" while there is none, and what it waits on
+	ReportState      string `json:"report_state"`
+	ReportApprovalId string `json:"report_approval_id"`
 }
 
 // One change, from when it is made. Immutable: another takes its place as it
@@ -542,7 +549,7 @@ func (self *sidecarMailDesk) undo(number int64) {
 	self.do(func() {
 		state := self.current()
 		undo := state.undo
-		if undo == nil || state.notice == nil || state.notice.Number != number {
+		if undo == nil || state.notice == nil || state.notice.Number != number || !state.notice.CanUndo {
 			return
 		}
 		self.dismissNotice(number)
@@ -583,7 +590,9 @@ func (self *sidecarMailDesk) send(change *sidecarMailChange) {
 	}, func(teachFailed int, err error) {
 		self.end(&made, teachFailed, err)
 		if err == nil && !made.undoes && made.flags.verdict == sidecarDeskVerdictSpam {
-			self.askSpamReport(&made)
+			if source, ok := self.source.(sidecarMailSpamReportSource); ok {
+				self.askReport(source, made.number, made.mail.id, false)
+			}
 		}
 	})
 }
