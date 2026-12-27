@@ -33,8 +33,10 @@ type testTeamPeopleSource struct {
 	planCount int
 	planErr   error
 	removed   []string
-	outcome   *sidecarTeamRemovalOutcome
-	removeErr error
+	// the removals sent with the yes to lose keys
+	removedLosing []string
+	outcome       *sidecarTeamRemovalOutcome
+	removeErr     error
 
 	// ends of an access and their returns, as "<member id> <suspended>"
 	suspensions []string
@@ -42,11 +44,13 @@ type testTeamPeopleSource struct {
 	suspendErr  error
 
 	// a change of a role (sidecar_team_role_change_test.go)
-	rolePlanOf  func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error)
-	roleSigned  []string
-	roleDid     *sidecarTeamSigned
-	roleErr     error
-	singleOwner bool
+	rolePlanOf func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error)
+	roleSigned []string
+	// those signed with the yes to lose keys
+	roleSignedLosing []string
+	roleDid          *sidecarTeamSigned
+	roleErr          error
+	singleOwner      bool
 }
 
 func testTeamPersonId(i int) string {
@@ -116,7 +120,7 @@ func (self *testTeamPeopleSource) planRemoval(ctx context.Context, memberId stri
 	return self.plan, self.planErr
 }
 
-func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId string, planId string) (*sidecarTeamRemovalOutcome, error) {
+func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId string, planId string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
 	if err := self.held(ctx); err != nil {
 		return nil, err
 	}
@@ -126,6 +130,9 @@ func (self *testTeamPeopleSource) removePerson(ctx context.Context, memberId str
 		return nil, fmt.Errorf("the plan %q was sent, and %q shown", planId, self.plan.planId)
 	}
 	self.removed = append(self.removed, memberId)
+	if losesKeys {
+		self.removedLosing = append(self.removedLosing, memberId)
+	}
 	return self.outcome, self.removeErr
 }
 
@@ -535,6 +542,109 @@ func TestSidecarTeamPeopleRemovalIsWhatWasShown(t *testing.T) {
 	})
 }
 
+// Keys that would be lost for good are named, and the removal waits for a yes of its
+// own to them. What only waits, and goes on, asks for none.
+func TestSidecarTeamPeopleRemovalNamesTheKeysThatGo(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPeopleSource(4)
+		waits := SidecarInboxKeysLoss{KindId: SidecarInboxKindGroup, RepoId: "repo-a", KeysId: SidecarInboxKeysOthers, Notice: "Another device reads it."}
+		goes := SidecarInboxKeysLoss{KindId: SidecarInboxKindAdmin, RepoId: "repo-b", KeysId: SidecarInboxKeysNobody, Holds: true, Notice: "Nobody else reads it."}
+		losing := func(losses ...SidecarInboxKeysLoss) {
+			source.setPeople(func(source *testTeamPeopleSource) {
+				plan := *source.plan
+				plan.losses = losses
+				source.plan = &plan
+			})
+		}
+
+		losing(waits)
+		view := openTestTeamPeopleView(t, ownerCtx, source)
+		removal := view.openRemoval(3)
+		if removal.InboxKeys.Len() != 1 || *removal.InboxKeys.Get(0) != waits || removal.AsksLoseKeys || !removal.CanConfirm {
+			t.Fatalf("keys that go on: %+v", removal)
+		}
+		view.SetRemovalLosesKeys(removal.Id, true)
+		sidecarViewSettle()
+		if view.GetSnapshot().Removal.LosesKeys {
+			t.Fatal("a yes was taken to what nobody asked")
+		}
+		view.CancelRemoval(removal.Id)
+		sidecarViewSettle()
+
+		losing(waits, goes)
+		removal = view.openRemoval(3)
+		if removal.InboxKeys.Len() != 2 || *removal.InboxKeys.Get(1) != goes || !removal.AsksLoseKeys || removal.LosesKeys || removal.CanConfirm {
+			t.Fatalf("keys that nobody else has: %+v", removal)
+		}
+		// the app's copy is its own
+		removal.InboxKeys.Get(1).Holds = false
+		view.ConfirmRemoval(removal.Id)
+		view.SetRemovalLosesKeys(removal.Id+1, true)
+		sidecarViewSettle()
+		if held := view.GetSnapshot().Removal; len(source.removed) != 0 || held.StateId != SidecarTeamStepConfirm || held.LosesKeys || !held.InboxKeys.Get(1).Holds {
+			t.Fatalf("without the yes, %d sent: %+v", len(source.removed), held)
+		}
+		view.SetRemovalLosesKeys(removal.Id, true)
+		view.SetRemovalLosesKeys(removal.Id, false)
+		view.ConfirmRemoval(removal.Id)
+		sidecarViewSettle()
+		if len(source.removed) != 0 {
+			t.Fatal("it was sent though the yes was taken back")
+		}
+		view.SetRemovalLosesKeys(removal.Id, true)
+		sidecarViewSettle()
+		if asked := view.GetSnapshot().Removal; !asked.LosesKeys || !asked.CanConfirm {
+			t.Fatalf("with the yes: %+v", asked)
+		}
+		view.ConfirmRemoval(removal.Id)
+		sidecarViewSettle()
+		if done := view.GetSnapshot().Removal; done.StateId != SidecarTeamStepDone || !slices.Equal(source.removedLosing, []string{testTeamPersonId(3)}) {
+			t.Fatalf("sent with the yes %v: %+v", source.removedLosing, done)
+		}
+	})
+}
+
+// A yes is to the keys that were named: more of them ask again, and fewer do not.
+func TestSidecarTeamPeopleRemovalLosesWhatWasNamed(t *testing.T) {
+	first := SidecarInboxKeysLoss{KindId: SidecarInboxKindGroup, RepoId: "repo-a", KeysId: SidecarInboxKeysNobody, Holds: true}
+	second := SidecarInboxKeysLoss{KindId: SidecarInboxKindRecord, RepoId: "repo-b", KeysId: SidecarInboxKeysNobody, Holds: true}
+	for _, test := range []struct {
+		name  string
+		shown sidecarInboxKeysLosses
+		now   sidecarInboxKeysLosses
+		sent  int
+	}{
+		{"one more", sidecarInboxKeysLosses{first}, sidecarInboxKeysLosses{first, second}, 0},
+		{"another", sidecarInboxKeysLosses{first}, sidecarInboxKeysLosses{second}, 0},
+		{"one less", sidecarInboxKeysLosses{first, second}, sidecarInboxKeysLosses{second}, 1},
+		{"none left", sidecarInboxKeysLosses{first}, nil, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := newTestTeamPeopleSource(4)
+				losing := func(losses sidecarInboxKeysLosses) {
+					source.setPeople(func(source *testTeamPeopleSource) {
+						plan := *source.plan
+						plan.losses = losses
+						source.plan = &plan
+					})
+				}
+				losing(test.shown)
+				view := openTestTeamPeopleView(t, ownerCtx, source)
+				removal := view.openRemoval(3)
+				view.SetRemovalLosesKeys(removal.Id, true)
+				losing(test.now)
+				view.ConfirmRemoval(removal.Id)
+				sidecarViewSettle()
+				ended := view.GetSnapshot().Removal
+				if len(source.removed) != test.sent || (test.sent == 0) != (ended.ErrorId == SidecarTeamErrorChanged) {
+					t.Fatalf("%d sent: %+v", len(source.removed), ended)
+				}
+			})
+		})
+	}
+}
+
 // Each way a removal can end short of done says which, and what stands.
 func TestSidecarTeamPeopleRemovalOutcomes(t *testing.T) {
 	for _, test := range []struct {
@@ -557,6 +667,8 @@ func TestSidecarTeamPeopleRemovalOutcomes(t *testing.T) {
 			SidecarTeamStepFailed, "refused", SidecarTeamSignatureNone, false},
 		{"the answer is lost", nil, &sidecarTeamError{code: SidecarTeamErrorUnknown},
 			SidecarTeamStepFailed, SidecarTeamErrorUnknown, SidecarTeamSignatureNone, false},
+		{"keys would go that nobody named", nil, &sidecarTeamError{code: SidecarTeamErrorInboxKeys},
+			SidecarTeamStepFailed, SidecarTeamErrorInboxKeys, SidecarTeamSignatureNone, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {

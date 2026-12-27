@@ -190,6 +190,24 @@ func TestSidecarMailPlaceOverTheDaemon(t *testing.T) {
 	}
 }
 
+// A device just admitted waits for the mail's keys. Its app says the mail is not there yet, never that it refused.
+func TestSidecarMailKeyNotHereYetIsUnavailable(t *testing.T) {
+	waiting := fmt.Errorf("%w: no generation of the repo is held", sidecar.ErrGkmUnavailable)
+	for _, err := range []error{waiting, fmt.Errorf("a category: %w", waiting), &sidecarControlError{Code: sidecarControlCodeFailed, Message: waiting.Error()}} {
+		if code := sidecarMailCodeOf(err); code != sidecarMailCodeUnavailable {
+			t.Errorf("%v reads %q", err, code)
+		}
+	}
+	backend := &testMailBackend{}
+	backend.createErr = waiting
+	mail := newTestSidecarMail(t, backend)
+	burner := newTestEvsCallback[*SidecarBurner]()
+	mail.CreateBurner("shop.example", burner)
+	if result, err := burner.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeUnavailable {
+		t.Errorf("a category made before the keys came answered %+v, %v", result, err)
+	}
+}
+
 // MAIL_ON_RECEIVER and EVS_HOLDER_OFFLINE from the core's errors, wrapped or not, and from a daemon's refusal, whose
 // text the daemon writes from the same errors; a call's result carries them as its code.
 func TestSidecarMailPlaceCodes(t *testing.T) {

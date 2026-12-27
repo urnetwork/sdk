@@ -118,6 +118,8 @@ var (
 	errSidecarDirectoryNone = errors.New("this network has no team directory")
 	// A daemon's answer that names neither a request nor an approval.
 	errSidecarDirectoryRequestUnnamed = errors.New("the daemon named no request")
+	// ur daemon is newer than this app and listed an item the app does not know: the rest of the listing stands.
+	errSidecarDirectoryNewerItem = errors.New("some items are not shown: ur on this computer is newer than this app; update the app to see them")
 	// The call is not forwarded to a daemon: nothing was sent.
 	errSidecarDirectoryRemoteMethod = errors.New("this directory call does not reach the daemon yet: nothing was sent")
 )
@@ -373,6 +375,8 @@ type sidecarDirectoryViewPage struct {
 	items             []*sidecar.DirectoryItem
 	coverage          *sidecar.DirectoryCoverage
 	untrustedWithheld int
+	// why the page is not whole though its listing answered, for a person; empty when it is whole
+	message string
 }
 
 // One open view, as SidecarDirectory asks it: *sidecar.DirectoryView through sidecarDirectoryCoreView, the daemon's
@@ -546,7 +550,7 @@ func (self *sidecarDirectoryCoreBackend) announceRepo(ctx context.Context, args 
 	return write.Warnings, nil
 }
 
-// See sidecarDirectoryBackend.
+// See sidecarDirectoryBackend. The app's own confirmation is the person's (§5.8), and an app has no harness above it.
 func (self *sidecarDirectoryCoreBackend) revokeRepo(ctx context.Context, repoId sidecar.Id) error {
 	client, err := self.client()
 	if err != nil {
@@ -891,7 +895,9 @@ func (self *sidecarDirectoryRemoteBackend) revokeRepo(ctx context.Context, repoI
 }
 
 // A remote-mode Sidecar's view: the daemon's copy, which the daemon syncs at each view (§16.11), so nothing is fetched
-// or metered here and every listing is whole. The daemon's listing takes no private markers.
+// or metered here and every listing is whole, but for an item this sdk cannot read. The two update apart from each
+// other, so a daemon may be the newer: a field this sdk does not know is passed over, and an item of a kind it does not
+// know leaves the page partial, saying so, beside every other item. The daemon's listing takes no private markers.
 type sidecarDirectoryRemoteView struct {
 	backend *sidecarDirectoryRemoteBackend
 }
@@ -930,12 +936,11 @@ func (self *sidecarDirectoryRemoteView) list(ctx context.Context, filter *sideca
 			continue
 		}
 		kind, ok := sidecarDirectoryKindOf(replyItem.Kind)
-		if !ok || kind == 0 {
-			return nil, fmt.Errorf("the daemon listed an item of kind %q", replyItem.Kind)
-		}
 		announcement := &protocol.Announcement{}
-		if err := protojson.Unmarshal(replyItem.Announcement, announcement); err != nil {
-			return nil, errors.New("the daemon listed an item this sdk cannot read")
+		if !ok || kind == 0 || (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(replyItem.Announcement, announcement) != nil {
+			page.coverage.Complete = false
+			page.message = errSidecarDirectoryNewerItem.Error()
+			continue
 		}
 		key := sidecar.DirectoryItemKey{Kind: kind, AnnouncementId: replyItem.AnnouncementId}
 		if kind != sidecar.DirectoryAnnouncementKindRepo {
@@ -1388,7 +1393,8 @@ type SidecarDirectory struct {
 
 // A SidecarDirectory on backend until ctx ends or close.
 func newSidecarDirectory(ctx context.Context, backend sidecarDirectoryBackend, settings *sidecarDirectorySettings) *SidecarDirectory {
-	cancelCtx, cancel := context.WithCancel(ctx)
+	// whoever calls it waits for the answer at this app
+	cancelCtx, cancel := context.WithCancel(sidecar.WithHolderWait(ctx))
 	return &SidecarDirectory{
 		ctx:      cancelCtx,
 		cancel:   cancel,
@@ -1511,19 +1517,22 @@ func (self *SidecarDirectory) runView(view *sidecarDirectoryOpenView) {
 		refresh = ticker.C
 	}
 	for {
+		ctx := view.ctx
 		select {
 		case <-view.ctx.Done():
 			return
 		case <-view.kick:
 		case <-refresh:
+			// nobody asked just now, so a page left open has no absent holder redialed soon for as long as it stands
+			ctx = sidecar.WithoutHolderWait(view.ctx)
 		}
 		_, fetchErr := traceWithReturnError(func() (bool, error) {
-			return true, view.backend.fetch(view.ctx)
+			return true, view.backend.fetch(ctx)
 		})
 		if view.ctx.Err() != nil {
 			return
 		}
-		self.publish(view, fetchErr)
+		self.publish(ctx, view, fetchErr)
 	}
 }
 
@@ -1535,15 +1544,15 @@ func sidecarDirectoryMessageOf(err error) string {
 	return err.Error()
 }
 
-// One page for filter of what view holds now. A listing that fails still answers a page, which is not complete and
-// says why.
-func (self *SidecarDirectory) page(view *sidecarDirectoryOpenView, filter *sidecar.DirectoryFilter, fetchErr error) (*SidecarDirectoryPage, []*sidecar.DirectoryItem) {
+// One page for filter of what view holds now, listed under ctx, the view's own or its refresh's. A listing that fails
+// still answers a page, which is not complete and says why.
+func (self *SidecarDirectory) page(ctx context.Context, view *sidecarDirectoryOpenView, filter *sidecar.DirectoryFilter, fetchErr error) (*SidecarDirectoryPage, []*sidecar.DirectoryItem) {
 	page := &SidecarDirectoryPage{
 		Announcements: NewSidecarAnnouncementList(),
 		Message:       sidecarDirectoryMessageOf(fetchErr),
 	}
 	viewPage, err := traceWithReturnError(func() (*sidecarDirectoryViewPage, error) {
-		return view.backend.list(view.ctx, filter)
+		return view.backend.list(ctx, filter)
 	})
 	if err != nil || viewPage == nil {
 		page.Coverage = sidecarDirectoryCoverageOf(nil)
@@ -1561,6 +1570,9 @@ func (self *SidecarDirectory) page(view *sidecarDirectoryOpenView, filter *sidec
 		page.Coverage.Complete = false
 	}
 	page.UntrustedWithheld = int32(viewPage.untrustedWithheld)
+	if page.Message == "" {
+		page.Message = viewPage.message
+	}
 	for _, item := range viewPage.items {
 		announcement, err := sidecarAnnouncementOf(item)
 		if err != nil {
@@ -1577,7 +1589,7 @@ func (self *SidecarDirectory) page(view *sidecarDirectoryOpenView, filter *sidec
 }
 
 // Delivers view's state to each of its listings, and keeps what Get answers from.
-func (self *SidecarDirectory) publish(view *sidecarDirectoryOpenView, fetchErr error) {
+func (self *SidecarDirectory) publish(ctx context.Context, view *sidecarDirectoryOpenView, fetchErr error) {
 	listings := func() []*sidecarDirectoryListing {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -1594,7 +1606,7 @@ func (self *SidecarDirectory) publish(view *sidecarDirectoryOpenView, fetchErr e
 		return
 	}
 	// everything the view holds, private markers included, for Get
-	all, _ := self.page(view, &sidecar.DirectoryFilter{IncludePrivate: true}, nil)
+	all, _ := self.page(ctx, view, &sidecar.DirectoryFilter{IncludePrivate: true}, nil)
 	announcements := map[sidecar.Id]*SidecarAnnouncement{}
 	for _, announcement := range all.Announcements.getAll() {
 		announcementId := sidecar.Id(announcement.AnnouncementId.id)
@@ -1607,7 +1619,7 @@ func (self *SidecarDirectory) publish(view *sidecarDirectoryOpenView, fetchErr e
 	}
 	pages := make([]*SidecarDirectoryPage, 0, len(listings))
 	for _, listing := range listings {
-		page, _ := self.page(view, listing.filter, fetchErr)
+		page, _ := self.page(ctx, view, listing.filter, fetchErr)
 		pages = append(pages, page)
 	}
 	self.stateLock.Lock()

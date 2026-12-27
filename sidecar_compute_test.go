@@ -468,8 +468,11 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 		WindowEnd:   time.Date(2026, time.November, 25, 0, 0, 0, 0, time.UTC),
 	}
 	daemon := newTestComputeDaemon(map[string]any{
-		sidecarControlMethodComputeBalance:     testComputeBalance(true, true),
-		sidecarControlMethodComputeCharges:     &sidecar.ComputeChargesView{Charges: []*sidecar.ComputeChargeViewRow{}, NextCursor: "next"},
+		sidecarControlMethodComputeBalance: testComputeBalance(true, true),
+		sidecarControlMethodComputeCharges: &sidecar.ComputeChargesView{Charges: []*sidecar.ComputeChargeViewRow{}, NextCursor: "next"},
+		sidecarControlMethodComputeStatement: &sidecar.ComputeStatementView{Month: "2026-11", Lots: []*sidecar.ComputeLotRow{},
+			Rows: []*sidecar.ComputeStatementViewRow{{Row: &sidecar.ComputeStatementRow{Day: "2026-11-24", Kind: sidecar.ComputeChargeKindInference,
+				AmountNanoUsd: 90, Count: 2, Units: sidecar.ComputeUnits{InputTokens: 400, CacheWriteTokens: 300}}}}},
 		sidecarControlMethodComputeSpend:       legacySpend,
 		sidecarControlMethodComputeCheckout:    &sidecar.ComputeCheckout{Url: "https://checkout.example/c/test"},
 		sidecarControlMethodComputeRedeem:      &sidecarComputeRefusalReply{Refusal: &sidecarComputeRefusal{Code: "code_unknown"}},
@@ -482,6 +485,17 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	}
 	if answer, err := compute.Charges(`{"cursor":"page-2"}`); err != nil || !json.Valid([]byte(answer)) {
 		t.Fatalf("Charges: %s, %v", answer, err)
+	}
+	statementJson, err := compute.Statement(`{"month":"2026-11"}`)
+	var statement sidecar.ComputeStatementView
+	if err != nil || json.Unmarshal([]byte(statementJson), &statement) != nil || statement.Month != "2026-11" || len(statement.Rows) != 1 ||
+		statement.Rows[0].Row.AmountNanoUsd != 90 || statement.Rows[0].Row.Units.CacheWriteTokens != 300 {
+		t.Fatalf("Statement: %s, %v", statementJson, err)
+	}
+	for _, request := range []string{"", `{"month":"2026-13"}`, `{"month":"November"}`, `{"month":"2026-11","day":"2"}`} {
+		if answer, err := compute.Statement(request); err == nil || answer != "" {
+			t.Errorf("a statement of %q was asked for: %s", request, answer)
+		}
 	}
 	spendJson, err := compute.Spend(`{"by":"model"}`)
 	var spend sidecar.ComputeSpendView
@@ -512,6 +526,7 @@ func TestRemoteModeCallsTheDaemonMethods(t *testing.T) {
 	}{
 		{method: sidecarControlMethodComputeBalance},
 		{method: sidecarControlMethodComputeCharges, field: "cursor", value: "page-2"},
+		{method: sidecarControlMethodComputeStatement, field: "month", value: "2026-11"},
 		{method: sidecarControlMethodComputeSpend, field: "by", value: "model"},
 		{method: sidecarControlMethodComputeCheckout, field: "credits", value: float64(25)},
 		{method: sidecarControlMethodComputeRedeem, confirmed: true, field: "code", value: "TESTCODE0001"},

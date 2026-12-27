@@ -51,9 +51,11 @@ const (
 	SidecarMailReplyOpen = ""
 	// it landed at no address of the person's to answer from
 	SidecarMailReplyNoAddress = "no_address"
-	// an answer would go out from a category's address, which cannot send yet: from
-	// any other it would tell the sender who the person is
-	SidecarMailReplyCategory = "category"
+	// It came to a category, whose address alone an answer goes out from, since any
+	// other would tell the sender who the person is; and the category takes no mail
+	// now: the person paused it, or deleted it for good
+	SidecarMailReplyCategoryPaused = "category_paused"
+	SidecarMailReplyCategoryEnded  = "category_ended"
 )
 
 // Called when the message changed. Read GetSnapshotSince; the call says nothing
@@ -897,12 +899,10 @@ func (self *sidecarMailMessageState) unsubscribeOf() *SidecarMailUnsubscribe {
 
 func (self *sidecarMailMessageState) replyBlocked() string {
 	switch {
-	case self.mail.category() != "":
-		return SidecarMailReplyCategory
 	case self.message.replyFrom == "":
 		return SidecarMailReplyNoAddress
 	}
-	return SidecarMailReplyOpen
+	return self.book.categoryReplyBlocked(self.mail.category())
 }
 
 // The snapshot but for its version, its content and its files.

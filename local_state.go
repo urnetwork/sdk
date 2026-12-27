@@ -1864,6 +1864,8 @@ const extenderMeasurementKeyFileName = "extender-measurement-key.pem"
 
 const sidecarLeftFileName = ".sidecar_left"
 
+const sidecarDeletedFileName = ".sidecar_deleted_networks"
+
 // What a sign-out keeps of a space's local state: all of the extender state
 // (owner, 2026-10-05: a sign-out leaves extender state alone, including what
 // was entered under the old account; local accounts on a device are trusted to
@@ -1891,6 +1893,9 @@ const sidecarLeftFileName = ".sidecar_left"
 // And that this app once held an ur of its own on a Mac (.sidecar_left,
 // sidecar_left_data_ur.go), which says neither whose nor of what network: the
 // signed-out app asks that ur what is left only where it ever had one.
+//
+// And which networks were deleted while this computer still has something of
+// them (sidecar_desktop_host_deleted.go), whose erase follows the sign-out.
 func keptAcrossSignOut(name string) bool {
 	switch name {
 	case appearanceFileName,
@@ -1902,7 +1907,8 @@ func keptAcrossSignOut(name string) bool {
 		provideExtenderFileName,
 		measurementsEnabledFileName,
 		extenderMeasurementKeyFileName,
-		sidecarLeftFileName:
+		sidecarLeftFileName,
+		sidecarDeletedFileName:
 		return true
 	default:
 		return false

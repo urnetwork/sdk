@@ -186,7 +186,7 @@ func sidecarBindRecoveryCodeOn(ctx context.Context, session *sidecarRemoteSessio
 		DaemonRecoveryScope: *scope,
 		SigningPublicKey:    binding.SigningPublicKey, XwingPublicKey: binding.XwingPublicKey, GenesisSig: binding.GenesisSig,
 	}
-	finish, refusal, err := sidecarRemotePresenceBegin(ctx, session, scope.Network, sidecar.DaemonMethodRecoveryBindBegin, params, signer)
+	finish, refusal, err := sidecarRemotePresenceBegin(ctx, session.call, scope.Network, sidecar.DaemonMethodRecoveryBindBegin, params, signer)
 	if err != nil {
 		return nil, sidecarRecoveryDaemonErr(err)
 	}

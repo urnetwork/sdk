@@ -96,7 +96,7 @@ func (self *World) changeCompanySecret(t *testing.T, of *company) {
 func (self *App) StartCompany(domain string) (of company) {
 	self.t.Helper()
 	self.signUpAt(domain)
-	self.GetIn()
+	self.AwaitShell(true)
 	self.makeTeam()
 	self.world.serveDomain(self.t, domain, self.addDomain(domain))
 	self.verifyDomain(domain)

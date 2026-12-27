@@ -152,7 +152,7 @@ func (self *sidecarSetUpDaemonHost) mintStarter(ctx context.Context) (string, er
 	if !sidecarAccountSignInOf(byJwt, self.api.GetByJwt()) {
 		return "", &sidecarChildMintRefusal{code: SidecarCodeNetworkStartSignIn, message: "this sign-in can't start the network"}
 	}
-	client, err := mintSidecarClient(ctx, self.api, byJwt, nil, sidecarDeviceNameOf(ctx, self.api))
+	client, err := mintSidecarClient(ctx, self.api, byJwt, nil, sidecarDeviceNameOf(ctx, self.api), nil)
 	if err != nil {
 		return "", err
 	}

@@ -31,12 +31,18 @@ func (self *fileViewSidecar) valid() bool {
 }
 
 // A picker belongs to one view. The shared platform host is used only
-// by callers who did not supply their own picker.
+// by callers who did not supply their own picker. The screen shows no
+// failure for a picker the person closed.
 func (self *fileViewSidecar) Export(id, action string) (string, error) {
+	export := self.SidecarFiles.Export
 	if self.host != nil {
-		return self.exportWithHost(id, action, self.host)
+		export = func(id, action string) (string, error) { return self.exportWithHost(id, action, self.host) }
 	}
-	return self.SidecarFiles.Export(id, action)
+	reply, err := export(id, action)
+	if errors.Is(err, errFilePickerClosed) {
+		return "", nil
+	}
+	return reply, err
 }
 
 // The copy goes where the person said, with no picker of the app's.

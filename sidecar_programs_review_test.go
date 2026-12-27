@@ -29,7 +29,7 @@ func TestProgramsTemplateReviews(t *testing.T) {
 			if confirmed || params.Change != nil || params.ProgramId == nil || *params.ProgramId != program {
 				t.Fatal("changed read", name)
 			}
-			return map[string]string{"page": name}, nil
+			return map[string]string{"page": name + " " + params.Rule}, nil
 		case sidecar.DaemonMethodProgramTemplateFinding, sidecar.DaemonMethodProgramTemplateResume:
 			change := params.Change
 			if !confirmed || params.ProgramId != nil || change == nil || change.ProgramId != program || change.EntryId != entry || change.Rule != "Go/lint" ||
@@ -52,6 +52,12 @@ func TestProgramsTemplateReviews(t *testing.T) {
 		if result, err := read(program.String()); err != nil || !strings.Contains(result, method) {
 			t.Fatal("read", result, err)
 		}
+	}
+	if result, err := remote.TemplateRuleReport(program.String(), "AGENTS.md#Testing"); err != nil || !strings.Contains(result, sidecar.DaemonMethodProgramTemplateReport+" AGENTS.md#Testing") {
+		t.Fatal("read one rule's report", result, err)
+	}
+	if _, err := remote.TemplateRuleReport(program.String(), ""); !errors.Is(err, errSidecarProgramsRequest) {
+		t.Fatal("accepted no rule")
 	}
 	request := sidecar.ProgramTemplateCheckRequest{ProgramId: program, EntryId: entry, Rule: "Go/lint"}
 	resume, err := json.Marshal(request)
@@ -78,7 +84,7 @@ func TestProgramsTemplateReviews(t *testing.T) {
 			t.Fatal("accepted invalid tap", bad, err)
 		}
 	}
-	if calls != 4 {
+	if calls != 5 {
 		t.Fatal("unexpected remote calls", calls)
 	}
 }

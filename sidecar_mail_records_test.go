@@ -136,6 +136,12 @@ func (self *testMailRecordsBackend) enableNetworkMail(ctx context.Context, over 
 	return nil
 }
 
+// The app's choice of its device as the receiver reaches its own call.
+func (self *testMailRecordsBackend) receiveMailHere(ctx context.Context) error {
+	self.actions = append(self.actions, "receive here")
+	return nil
+}
+
 // Changing the network mail service must leave the local receiver setting alone.
 func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
 	if sidecarNetworkMailState(false, false) != "unknown" || sidecarNetworkMailState(false, true) != "off" ||
@@ -153,6 +159,11 @@ func TestMailRecordsNetworkMailIsSeparateFromReceiving(t *testing.T) {
 	mail.EnableNetworkMail(enable)
 	if result, err := enable.await(t); err != nil || !result.Ok || result.Value != "on" || !slices.Equal(backend.actions, []string{"status", "enable"}) {
 		t.Fatal("enable did not take the explicit route", err)
+	}
+	here := newTestEvsCallback[*SidecarResult]()
+	mail.ReceiveNetworkMailHere(here)
+	if result, err := here.await(t); err != nil || !result.Ok || result.Value != "on" || backend.actions[len(backend.actions)-1] != "receive here" {
+		t.Fatal("the receiver's choice did not take the explicit route", err)
 	}
 }
 

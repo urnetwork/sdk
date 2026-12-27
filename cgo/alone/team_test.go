@@ -324,6 +324,10 @@ func (self *App) EnterNetwork(byJwt string) {
 		end := page.Await("that nothing is lost", func(page Snapshot) bool {
 			return !slices.Contains([]string{"", "reading", "signing_out"}, page.Text("step_id"))
 		})
+		if self.leavesStorage && end.Text("step_id") == "shared" {
+			page.Act("SignOutAndLeave", end.Number("version"))
+			end = page.Await("that the storage stays", func(page Snapshot) bool { return page.Text("step_id") == "done" })
+		}
 		if end.Text("step_id") != "done" {
 			self.t.Fatalf("%s asks before it goes to the Team, though nothing is here: %s", self.Name, end)
 		}

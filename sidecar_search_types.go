@@ -129,6 +129,47 @@ type SidecarSearchProgress struct {
 	Code string `json:"code,omitempty"`
 	// The code's fixed text, for a person. Never a query, a path or an error's own text (I-13, I-19).
 	Message string `json:"message,omitempty"`
+	// The repos and refs this search left out, and why (§16.10's excluded row); nil for none. After an erasure a repo
+	// whose index a device has yet to write again is here, unbuilt: its text is missing from the hits.
+	Excluded *SidecarSearchExclusionList `json:"excluded,omitempty"`
+}
+
+// One repo or ref a search left out.
+type SidecarSearchExclusion struct {
+	RepoId *Id `json:"repo_id"`
+	// Nil for the whole repo.
+	RefId *Id `json:"ref_id,omitempty"`
+	// One of the SidecarSearchExcluded values.
+	Reason string `json:"reason"`
+}
+
+// Why a repo or ref was left out, as SidecarSearchExclusion.Reason names it. A format value: apps read them.
+const (
+	// Its kind holds no index.
+	SidecarSearchExcludedNoIndex = "no_index"
+	// This device only deposits to it.
+	SidecarSearchExcludedDepositOnly = "deposit_only"
+	// The device is parked, and the repo is its member's own.
+	SidecarSearchExcludedConsentPending = "consent_pending"
+	// Its index is off, or not built yet: a search that names the repo reads its files.
+	SidecarSearchExcludedIndexOff = "index_off"
+	SidecarSearchExcludedUnbuilt  = "unbuilt"
+	// The receipt its owner asks for did not land.
+	SidecarSearchExcludedReceipt = "receipt"
+	// Its index is of a newer version than this app reads.
+	SidecarSearchExcludedUpdate = "update"
+)
+
+// What one search left out, in the core's order.
+type SidecarSearchExclusionList struct {
+	exportedList[*SidecarSearchExclusion]
+}
+
+// An empty list.
+func NewSidecarSearchExclusionList() *SidecarSearchExclusionList {
+	return &SidecarSearchExclusionList{
+		exportedList: *newExportedList[*SidecarSearchExclusion](),
+	}
 }
 
 // Why a search, a status or a cache call did not do what it asked. A format value: apps read them.

@@ -391,38 +391,43 @@ func TestSidecarDataCrossesAsJson(t *testing.T) {
 		"SidecarMailPlace",
 		// SidecarSearch's (SDK-M10-01), and its indexer list (SDK-M10-03)
 		"SidecarSearchQuery", "SidecarSearchHit", "SidecarSearchHitList", "SidecarSearchProgress", "SidecarSearchStatus", "SidecarIndexer",
-		"SidecarIndexerList",
+		"SidecarIndexerList", "SidecarSearchExclusion", "SidecarSearchExclusionList",
 		// SidecarEvs's format 2 answers (SDK-M10-05): a version's row, the dry run and its lineages, and the drops
 		"SidecarBytes", "SidecarHistory", "SidecarHistoryVersion", "SidecarHistoryVersionList",
 		"SidecarDropPreview", "SidecarDropLineage", "SidecarDropLineageList", "SidecarDrop", "SidecarDropList", "SidecarDrops",
+		// a file's erasure and the devices that may still hold a copy (sidecar §11.12)
+		"SidecarFileErasePreview", "SidecarFileErased", "SidecarErasureHolder", "SidecarErasureHolderList",
 		// the authorization features' prompt (CACL-M11-02, CACL-M11-03)
 		"SidecarAuthFeature", "SidecarAuthFeatures",
 		// Storage()'s (§18.5; owner decision 816)
 		"SidecarStorageStatus", "SidecarMigration", "SidecarMigrationList", "SidecarMigrationRepo", "SidecarMigrationRepoList",
-		"SidecarMigrationClash", "SidecarMigrationClashList", "SidecarPairing", "SidecarPairingList",
+		"SidecarMigrationClash", "SidecarMigrationClashList", "SidecarMigrationReviewItem", "SidecarMigrationReviewItemList", "SidecarPairing", "SidecarPairingList",
 	} {
 		if info := g.classify(types.NewPointer(testingPreferenceType(t, g, name).Type())); info.kind != kindJson {
 			t.Errorf("%s crosses as kind %d", name, info.kind)
 		}
 	}
 	for name, list := range map[string]any{
-		"SidecarDeviceList":     sdk.NewSidecarDeviceList(),
-		"SidecarRevokeItemList": sdk.NewSidecarRevokeItemList(),
-		"SidecarApprovalList":   sdk.NewSidecarApprovalList(),
-		"SidecarSendDomainList": sdk.NewSidecarSendDomainList(),
-		"SidecarSearchHitList":  sdk.NewSidecarSearchHitList(),
-		"SidecarIndexerList":    sdk.NewSidecarIndexerList(),
+		"SidecarDeviceList":          sdk.NewSidecarDeviceList(),
+		"SidecarRevokeItemList":      sdk.NewSidecarRevokeItemList(),
+		"SidecarApprovalList":        sdk.NewSidecarApprovalList(),
+		"SidecarSendDomainList":      sdk.NewSidecarSendDomainList(),
+		"SidecarSearchHitList":       sdk.NewSidecarSearchHitList(),
+		"SidecarSearchExclusionList": sdk.NewSidecarSearchExclusionList(),
+		"SidecarIndexerList":         sdk.NewSidecarIndexerList(),
 		// SDK-M10-05's
 		"SidecarDropLineageList":    sdk.NewSidecarDropLineageList(),
 		"SidecarDropList":           sdk.NewSidecarDropList(),
 		"SidecarHistoryVersionList": sdk.NewSidecarHistoryVersionList(),
+		"SidecarErasureHolderList":  sdk.NewSidecarErasureHolderList(),
 		// a list whose name lacks the List suffix
 		"SidecarAuthFeatures": sdk.NewSidecarAuthFeatures(),
 		// Storage()'s
-		"SidecarMigrationList":      sdk.NewSidecarMigrationList(),
-		"SidecarMigrationRepoList":  sdk.NewSidecarMigrationRepoList(),
-		"SidecarMigrationClashList": sdk.NewSidecarMigrationClashList(),
-		"SidecarPairingList":        sdk.NewSidecarPairingList(),
+		"SidecarMigrationList":           sdk.NewSidecarMigrationList(),
+		"SidecarMigrationRepoList":       sdk.NewSidecarMigrationRepoList(),
+		"SidecarMigrationClashList":      sdk.NewSidecarMigrationClashList(),
+		"SidecarMigrationReviewItemList": sdk.NewSidecarMigrationReviewItemList(),
+		"SidecarPairingList":             sdk.NewSidecarPairingList(),
 	} {
 		encoded, err := json.Marshal(list)
 		if err != nil || !strings.HasPrefix(string(encoded), "[") {
@@ -618,7 +623,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarApprovals.RevokeDevice", "SidecarApprovals.PreviewRevokeDevice", "SidecarApprovals.Decide",
 		"SidecarApprovals.CreateRecoveryCode",
 		"SidecarMail.CheckSend", "SidecarMail.GetSendResult",
-		"SidecarMail.SendOnApproval", "SidecarMail.CreateAddressOnApproval", "SidecarMail.WithdrawApproval",
+		"SidecarMail.SendOnApproval", "SidecarMail.CreateAddressOnApproval", "SidecarMail.UnsubscribeOnApproval", "SidecarMail.WithdrawApproval",
 		"Sidecar.GetSearch", "SidecarSearch.Search", "SidecarSearch.GetStatus", "SidecarSearch.DropCache", "SidecarSearch.SetPolicy",
 		"SidecarSearch.SetConditions", "SidecarSearch.SetForeground", "SidecarSearch.RunBackgroundSync", "SidecarSearchHandle.More",
 		"SidecarSearchHandle.Cancel",
@@ -630,6 +635,8 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		// a listen's grant lifetime and its end (owner decision 687, QD-1419), and the clock check that ends its
 		// streams whose grant lapsed while the device slept (owner decision 803, QD-1427)
 		"SidecarSockets.ListenExpires", "SidecarSocketListener.GetGrantExpiresMillis", "Sidecar.CheckClock",
+		// a paired device's service (DESIGN §9.9's Pairing, CO-48)
+		"SidecarSockets.DialPaired",
 		// the authorization features' prompt (CACL-M11-03) and a desktop app's discovery (owner decision 778)
 		"Sidecar.GetAuthFeatures", "Sidecar.TurnOnAuthFeature", "Sidecar.GetDiscovery", "SidecarDiscovery.List",
 		"SidecarDiscovery.Share", "SidecarDiscovery.Set",
@@ -641,6 +648,7 @@ func TestNoSidecarSymbolIsPending(t *testing.T) {
 		"SidecarCompute.StorePurchase", "SidecarCompute.Redeem", "SidecarCompute.Subscribe", "SidecarCompute.RaiseBudget",
 		"SidecarCompute.Spend", "SidecarCompute.BuyCredits", "SidecarCompute.Paygo", "SidecarCompute.Reserve",
 		"SidecarCompute.Request", "SidecarCompute.Upsell", "SidecarCompute.NotNow", "SidecarCompute.StorageEstimate",
+		"SidecarCompute.Suggestions", "SidecarCompute.ChargeMismatches",
 		"Sidecar.Plans", "Sidecar.ModelEgresses", "SidecarPlans.Connect", "SidecarPlans.CancelSignIn", "SidecarPlans.AddListener",
 		"SidecarPlans.AddMachineListener", "SidecarPlans.DisconnectMachine", "SidecarPlans.SendCode",
 		"SidecarPlans.Machines", "SidecarPlans.SetupMachine", "SidecarPlans.SetMachineSandbox",
@@ -706,7 +714,7 @@ func TestRecoveryCodeCppCallbackDoesNotLogExceptionContents(t *testing.T) {
 func TestSidecarMailApprovalBindings(t *testing.T) {
 	g := testingPreferenceGenerator(t)
 	g.emitType(testingPreferenceType(t, g, "SidecarMail"))
-	for _, name := range []string{"SendOnApproval", "CreateAddressOnApproval"} {
+	for _, name := range []string{"SendOnApproval", "CreateAddressOnApproval", "UnsubscribeOnApproval"} {
 		method := testingPreferenceExport(t, g, "SidecarMail", name)
 		var output strings.Builder
 		g.hppCallable(&output, method, "SidecarMail")

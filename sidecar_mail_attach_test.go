@@ -114,7 +114,7 @@ func TestMailAttachGoesWithTheMessage(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		files, compose := newTestMailFiles(t, ctx)
 		snapshot := compose.rest()
-		if !snapshot.CanAttach || snapshot.FileMaxCount != 50 || snapshot.FilesMaxByteCount != 35*1000*1000 || snapshot.FilesOnReceiver {
+		if !snapshot.CanAttach || snapshot.FileMaxCount != 50 || snapshot.FilesMaxByteCount != 35*1000*1000 {
 			t.Fatalf("a message without files says %+v", snapshot)
 		}
 		hold := make(chan struct{})
@@ -204,7 +204,7 @@ func TestMailAttachRefused(t *testing.T) {
 }
 
 // A file that is copied while the system's own dialog hides the screen joins the message, and a device that is paired
-// with the one that has the mail offers none.
+// with the one that has the mail takes files alike.
 func TestMailAttachHiddenAndPaired(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
 		files, compose := newTestMailFiles(t, ctx)
@@ -226,7 +226,7 @@ func TestMailAttachHiddenAndPaired(t *testing.T) {
 		outbox.attach(paired)
 		there := newTestMailComposeFrom(t, ctx, paired, paired.testMailPost, newSidecarMailDesk(ctx, paired, defaultSidecarMailDeskSettings()), outbox)
 		snapshot := there.act(there.Start, func() { there.Write(testMailSam) }, func() { there.AttachFile("a.pdf", "/a") })
-		if snapshot.CanAttach || !snapshot.FilesOnReceiver || snapshot.Receiver != "Home Mac" || snapshot.Files.Len() != 0 || paired.fileCount() != 0 {
+		if !snapshot.CanAttach || testMailAttached(snapshot) != "a.pdf document PDF 2" || paired.fileCount() != 1 {
 			t.Errorf("a paired device says %+v", snapshot)
 		}
 	})
