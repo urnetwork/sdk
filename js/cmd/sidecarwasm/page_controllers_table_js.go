@@ -223,8 +223,6 @@ func (self pageControllerListener) TuningViewChanged() { self() }
 
 func (self pageControllerListener) UnsavedWorkChanged() { self() }
 
-func (self pageControllerListener) UnsentChangesChanged() { self() }
-
 func (self pageControllerListener) UpdateChanged() { self() }
 
 func (self pageControllerListener) WaitingChanged() { self() }
@@ -7437,55 +7435,6 @@ var pageControllerTable = []pageControllerOpener{
 					switch action {
 					case "refresh":
 						controller.Refresh()
-					}
-					return nil, nil
-				},
-			}
-		},
-	},
-	{
-		name:   "unsentChanges",
-		params: nil,
-		actions: pageControllerActions{
-			{"closePreview", nil},
-			{"dismissAnswer", nil},
-			{"loadMore", nil},
-			{"preview", pageControllerParams{{"key", pageControllerArgText}, {"side_id", pageControllerArgText}}},
-			{"refresh", nil},
-			{"saveFile", pageControllerParams{{"key", pageControllerArgText}, {"side_id", pageControllerArgText}}},
-			{"take", pageControllerParams{{"key", pageControllerArgText}, {"shown", pageControllerArgText}, {"take_id", pageControllerArgText}}},
-		},
-		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenUnsentChangesViewController(nil)
-			if controller == nil {
-				return nil
-			}
-			return &pageControllerCalls{
-				lifecycle: controller,
-				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
-				since: func(version int64) (any, int64) {
-					snapshot := controller.GetSnapshotSince(version)
-					if snapshot == nil {
-						return nil, version
-					}
-					return snapshot, snapshot.Version
-				},
-				act: func(action string, args pageControllerArgs) (any, error) {
-					switch action {
-					case "closePreview":
-						controller.ClosePreview()
-					case "dismissAnswer":
-						controller.DismissAnswer()
-					case "loadMore":
-						controller.LoadMore()
-					case "preview":
-						controller.Preview(args.text("key"), args.text("side_id"))
-					case "refresh":
-						controller.Refresh()
-					case "saveFile":
-						controller.SaveFile(args.text("key"), args.text("side_id"))
-					case "take":
-						controller.Take(args.text("key"), args.text("shown"), args.text("take_id"))
 					}
 					return nil, nil
 				},
