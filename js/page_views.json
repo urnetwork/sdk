@@ -364,6 +364,9 @@
   "skillCopy": {
     "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
   },
+  "skillFile": {
+    "unversioned": ["refresh", "setLink", "setField", "setItem", "review", "back"]
+  },
   "skillImport": {
     "unversioned": ["refresh", "ask", "closeAct", "setLimit", "review", "closeFile", "talk", "closeTalk"]
   },
