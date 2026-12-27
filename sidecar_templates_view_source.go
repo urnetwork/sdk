@@ -9,6 +9,7 @@ import (
 type sidecarTemplatesCoreSource struct {
 	sidecarViewMember
 	sidecarCoreDisclosures
+	own      sidecarStorageRepositoriesSource
 	programs *SidecarPrograms
 }
 
@@ -16,12 +17,17 @@ func newSidecarTemplatesSource(owner *Sidecar, api *Api) sidecarTemplatesSource 
 	return &sidecarTemplatesCoreSource{
 		sidecarViewMember:      newSidecarViewMember(owner, api),
 		sidecarCoreDisclosures: sidecarCoreDisclosures{owner: owner},
+		own:                    sidecarStorageRepositoriesSource{owner: owner},
 		programs:               owner.Programs(),
 	}
 }
 
 func (self *sidecarTemplatesCoreSource) installState(ctx context.Context) (string, error) {
 	return self.programs.templateInstallState(ctx)
+}
+
+func (self *sidecarTemplatesCoreSource) repositories(ctx context.Context) (*sidecarStorageRepositoriesReading, error) {
+	return self.own.repositories(ctx)
 }
 
 func (self *sidecarTemplatesCoreSource) templates(ctx context.Context) ([]byte, error) {

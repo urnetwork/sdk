@@ -22,6 +22,7 @@ const notYet = "not_yet"
 
 // A repository of the network's own: what a template and an agent know it by.
 type ownRepository struct {
+	name    string
 	id      string
 	address string
 }
@@ -37,7 +38,7 @@ func (self *App) OwnRepository(name string) (made ownRepository) {
 		}
 		for _, each := range view.Repositories {
 			if each.Name == name {
-				made = ownRepository{id: each.RepoId.String(), address: each.Address}
+				made = ownRepository{name: name, id: each.RepoId.String(), address: each.Address}
 			}
 		}
 	} else {
@@ -47,7 +48,7 @@ func (self *App) OwnRepository(name string) (made ownRepository) {
 			row := page.Row("repositories.rows", "name", name)
 			return row != nil && row.Text("address") != ""
 		}).Row("repositories.rows", "name", name)
-		made = ownRepository{id: row.Text("key"), address: row.Text("address")}
+		made = ownRepository{name: name, id: row.Text("key"), address: row.Text("address")}
 	}
 	if made.id == "" || made.address == "" {
 		self.t.Fatalf("%s gives nothing to clone %s by: %+v", self.Name, name, made)
@@ -124,9 +125,13 @@ func (self *App) PlanTemplate(key string, repository ownRepository) *installatio
 	}
 	made.page.Act("Choose", key)
 	made.page.Await("its form", func(page Snapshot) bool { return page.Text("form.template.key") == key })
-	made.page.Act("SetRepository", repository.id)
+	// it is picked by its name, and its id isn't shown
+	picked := made.page.Await("the repository "+repository.name+" to pick", func(page Snapshot) bool {
+		return page.Row("form.repositories", "name", repository.name) != nil
+	}).Row("form.repositories", "name", repository.name)
+	made.page.Act("SetRepository", picked.Text("key"))
 	made.page.Await("a form that is filled", func(page Snapshot) bool {
-		return page.Text("form.repository") == repository.id && page.Bool("form.whole")
+		return page.Text("form.repository_name") == repository.name && page.Text("form.repository") == "" && page.Bool("form.whole")
 	})
 	made.page.Act("Review")
 	made.awaitPlan()

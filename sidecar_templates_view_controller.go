@@ -30,6 +30,8 @@ type sidecarTemplatesSource interface {
 	page(ctx context.Context, programId string) ([]byte, error)
 	preview(ctx context.Context, request []byte) ([]byte, error)
 	install(ctx context.Context, request []byte) ([]byte, error)
+	// the member's own, as the page of the storage lists them
+	repositories(ctx context.Context) (*sidecarStorageRepositoriesReading, error)
 	disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText
 }
 
@@ -53,8 +55,15 @@ type SidecarTemplateForm struct {
 	Change      string `json:"change"`
 	ProgramId   string `json:"program_id"`
 	ProgramName string `json:"program_name"`
-	// as it was typed; fixed for a program that has one
+	// as it was typed, "" while RepositoryName isn't; fixed for a program that has one
 	Repository string `json:"repository"`
+	// the name of the one of the person's own that it is, untrusted; "" for one on a git
+	// host
+	RepositoryName string `json:"repository_name"`
+	// those that can be picked, by SetRepository with their Key; empty for a program that
+	// has one. Draw Name, which is never "" here
+	Repositories     *SidecarStorageRepositoryList `json:"repositories"`
+	RepositoriesRead *SidecarReadState             `json:"repositories_read"`
 	// why there is no plan for it, nil for none. It goes with the next change of the form
 	// or the next Review
 	RepositoryProblem *SidecarTemplateRepositoryProblem `json:"repository_problem"`
@@ -113,6 +122,7 @@ type sidecarTemplatesState struct {
 	review       sidecarReviewState[SidecarTemplatePlan]
 	file         *SidecarTemplateFileText
 	receipt      *SidecarTemplateReceipt
+	repositories sidecarTemplateRepositoriesState
 }
 
 // The choices as they are made. A value: a change makes another.
@@ -155,9 +165,10 @@ type SidecarTemplatesViewController struct {
 	// the approval a change of drafts waits for
 	pendingId string
 
-	reader   *sidecarReader[sidecarTemplatesState, *sidecarTemplatesAnswer]
-	reviewer *sidecarReviewer[sidecarTemplatesState, SidecarTemplatePlan]
-	files    sidecarViewAsks
+	reader       *sidecarReader[sidecarTemplatesState, *sidecarTemplatesAnswer]
+	repositories *sidecarReader[sidecarTemplatesState, *sidecarStorageRepositoriesReading]
+	reviewer     *sidecarReviewer[sidecarTemplatesState, SidecarTemplatePlan]
+	files        sidecarViewAsks
 }
 
 // Opens the release's templates for the member signed in to api.
@@ -198,6 +209,7 @@ func newSidecarTemplatesViewController(
 		read:   self.readTemplates,
 		set:    self.setTemplates,
 	}
+	self.repositories = self.newRepositoriesReader()
 	self.reviewer = newSidecarReviewer(self.sidecarView, sidecarReviewerConfig[sidecarTemplatesState, SidecarTemplatePlan]{
 		settings:    settings,
 		stateOf:     func(state *sidecarTemplatesState) *sidecarReviewState[SidecarTemplatePlan] { return &state.review },
@@ -219,9 +231,9 @@ func (self *SidecarTemplatesViewController) GetSnapshot() *SidecarTemplatesSnaps
 		Read:         state.read.snapshot(),
 		Templates:    state.templates,
 		InstallState: state.installState,
-		Form:         state.form,
+		Form:         state.shownForm(),
 		Review:       state.review.snapshot(state.canReview(), state.review.shown != nil && state.review.shown.Blocked == ""),
-		Plan:         state.review.shown,
+		Plan:         state.shownPlan(),
 		Receipt:      state.receipt,
 	}
 	if snapshot.Plan != nil {
@@ -237,6 +249,7 @@ func (self *sidecarTemplatesState) canReview() bool {
 func (self *SidecarTemplatesViewController) start() {
 	self.reviewer.start()
 	if self.current().read.answered {
+		self.askRepositories()
 		if file := self.current().file; file != nil && file.Loading {
 			self.readFile(file.File)
 		}
@@ -245,13 +258,18 @@ func (self *SidecarTemplatesViewController) start() {
 	self.reader.ask(false)
 }
 
-// Reads again what could not be read: the templates, a plan, or the text of a
-// disclosure.
+// Reads again what could not be read: the templates, the person's repositories, a plan,
+// or the text of a disclosure.
 func (self *SidecarTemplatesViewController) Refresh() {
 	self.do(func() {
 		switch state := self.current(); {
 		case !state.read.answered:
 			self.reader.ask(true)
+		case self.draft != nil && !state.repositories.read.answered:
+			self.repositories.ask(true)
+			if state.review.textsUnread {
+				self.reviewer.readTexts()
+			}
 		case state.review.textsUnread:
 			self.reviewer.readTexts()
 		}
@@ -312,6 +330,7 @@ func (self *SidecarTemplatesViewController) setTemplates(state *sidecarTemplates
 		self.draft.library = self.offer.library
 		self.draft.teach = self.offer.library != ""
 		state.form = self.form()
+		self.do(self.askRepositories)
 		if self.kind == SidecarTemplateUpdate {
 			// an update has nothing to fill in first
 			self.do(self.reviewer.ask)
@@ -363,6 +382,7 @@ func (self *SidecarTemplatesViewController) Choose(key string) {
 			state.file = nil
 			state.receipt = nil
 		})
+		self.askRepositories()
 	})
 }
 
@@ -392,8 +412,8 @@ func (self *SidecarTemplatesViewController) leavePlan() {
 	})
 }
 
-// The repository as it is typed, or as it was picked. That of an update is the
-// program's own.
+// The repository as it is typed, or the Key of the one that was picked
+// (SidecarTemplateForm.Repositories). That of an update is the program's own.
 func (self *SidecarTemplatesViewController) SetRepository(repository string) {
 	self.edit(func(draft *sidecarTemplateDraft) {
 		if self.offer == nil {
