@@ -541,8 +541,21 @@ func checkNames(fields []string, lists map[string]string) error {
 
 // Every field of the type's JSON, as a path. A list is its element's.
 func (self *sdkSource) fields(name string, path string, within []string) ([]string, error) {
-	if slices.Contains(within, name) {
-		return nil, fmt.Errorf("%s holds itself", name)
+	heldCount := 0
+	for _, held := range within {
+		if held == name {
+			heldCount += 1
+		}
+	}
+	if 0 < heldCount {
+		row, last := strings.TrimSuffix(name, "List"), within[len(within)-1]
+		if last == name || last != row && last != row+"List" {
+			return nil, fmt.Errorf("%s holds itself", name)
+		}
+		// a row may have a list of rows of its own kind, which have none
+		if heldCount == 2 {
+			return nil, nil
+		}
 	}
 	within = append(slices.Clone(within), name)
 	structure, ok := self.structs[name]
