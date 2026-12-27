@@ -35,8 +35,11 @@ const (
 	SidecarProgramShare  = "share"
 )
 
-// The longest goal, in characters (sidecar.ProgramSettings.DescriptionMaxCharCount).
-const sidecarProgramGoalCharCount = 2000
+// The longest goal, and the longest description of an import, in characters (sidecar.ProgramSettings.DescriptionMaxCharCount).
+const (
+	sidecarProgramGoalCharCount        = 2000
+	sidecarProgramDescriptionCharCount = 2000
+)
 
 // Where a program's file comes from. Each method runs off the view's goroutine.
 type sidecarProgramArchiveSource interface {
@@ -52,6 +55,8 @@ type sidecarProgramArchiveSource interface {
 	// for a share
 	review(ctx context.Context, programId string, options []byte) ([]byte, error)
 	act(ctx context.Context, token string, path string) ([]byte, error)
+	// whether the program was imported from another tool, which has no description of its own
+	isImport(ctx context.Context, programId string) (bool, error)
 	// the names of the member's devices by id, what could be read of them
 	deviceNames(ctx context.Context) map[string]string
 	disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText
@@ -93,6 +98,12 @@ type SidecarProgramArchiveSnapshot struct {
 	// said by Contents.Audience alone
 	Audience  string      `json:"audience"`
 	Audiences *StringList `json:"audiences"`
+	// of a share of a whole import: the person can say what it does (SetDescription), which is optional and which anyone
+	// with the link reads. Description is as it was typed, and DescriptionOverCount by how many characters it is too long,
+	// 0 where it fits
+	TakesDescription     bool   `json:"takes_description"`
+	Description          string `json:"description"`
+	DescriptionOverCount int64  `json:"description_over_count"`
 	// the review of what leaves, and what does, nil before
 	Review   *SidecarReview          `json:"review"`
 	Contents *SidecarProgramContents `json:"contents"`
@@ -113,6 +124,8 @@ type sidecarProgramArchiveState struct {
 	problem      string
 
 	history          bool
+	isImport         bool
+	description      string
 	audience         string
 	audiences        *StringList
 	review           sidecarReviewState[SidecarProgramContents]
@@ -226,11 +239,33 @@ func (self *SidecarProgramArchiveViewController) GetSnapshot() *SidecarProgramAr
 		History:          state.history,
 		Audience:         state.audience,
 		Audiences:        state.audiences,
-		Review:           state.review.snapshot(!state.forGoal || state.proposal != nil && state.proposal.Accepted, true),
+		Review:           state.review.snapshot(state.isWhole(), true),
 		Contents:         state.review.shown,
 		WrittenByteCount: state.writtenByteCount,
 		WrittenFile:      state.writtenFile,
+
+		TakesDescription:     state.takesDescription(),
+		Description:          state.description,
+		DescriptionOverCount: state.descriptionOverCount(),
 	}
+}
+
+// Whether what leaves is said, so that it can be reviewed.
+func (self *sidecarProgramArchiveState) isWhole() bool {
+	return (!self.forGoal || self.proposal != nil && self.proposal.Accepted) && self.descriptionOverCount() == 0
+}
+
+// Whether what the person says of the program goes with it: the core takes it for an import that is shared whole, with no
+// history beside it. What was typed stays while it doesn't.
+func (self *sidecarProgramArchiveState) takesDescription() bool {
+	return self.isImport && !self.forGoal && !self.history
+}
+
+func (self *sidecarProgramArchiveState) descriptionOverCount() int64 {
+	if !self.takesDescription() {
+		return 0
+	}
+	return int64(max(0, len([]rune(strings.TrimSpace(self.description)))-sidecarProgramDescriptionCharCount))
 }
 
 func (self *sidecarProgramArchiveState) goalFits() bool {
@@ -531,6 +566,19 @@ func (self *SidecarProgramArchiveViewController) SetHistory(history bool) {
 	})
 }
 
+// What the person says of the import, as it is typed. The review before is given up, since the link's page shows it: ask
+// with Review once it is typed.
+func (self *SidecarProgramArchiveViewController) SetDescription(description string) {
+	self.do(func() {
+		if state := self.current(); state.description != description && state.takesDescription() && self.open() {
+			self.reviewer.giveUp("")
+			self.change(func(state *sidecarProgramArchiveState) {
+				state.description = description
+			})
+		}
+	})
+}
+
 // Whom the link is for, one of the snapshot's Audiences. What leaves is reviewed again,
 // for any account with no history in it: that takes a press of its own after.
 func (self *SidecarProgramArchiveViewController) SetAudience(audience string) {
@@ -572,6 +620,7 @@ func (self *SidecarProgramArchiveViewController) reviewed(review *sidecarHeldCon
 		switch {
 		case err == nil:
 			state.audience, state.audiences = review.shown.Audience, review.shown.Audiences
+			state.isImport = review.shown.isImport
 		case errors.Is(err, errSidecarShareAudience):
 			state.audience, state.audiences = "", NewStringList()
 		case state.audience == SidecarShareAnyone:
@@ -621,6 +670,9 @@ func (self *SidecarProgramArchiveViewController) readContents() func(ctx context
 	programId := self.programId
 	options := sidecarJsonObject{}
 	history := state.history
+	if !state.isWhole() {
+		return nil
+	}
 	if state.forGoal {
 		if self.held == nil || !self.held.shown.Accepted {
 			return nil
@@ -645,7 +697,11 @@ func (self *SidecarProgramArchiveViewController) readContents() func(ctx context
 			audience = SidecarShareTeam
 		}
 		options.setText("audience", audience)
+		if description := strings.TrimSpace(state.description); description != "" && state.takesDescription() {
+			options.setText("description", description)
+		}
 	}
+	readsKind := self.act == SidecarProgramShare && !state.forGoal
 	if history && 0 < len(self.binary) {
 		options.setValue("binary", self.binary)
 	}
@@ -655,6 +711,10 @@ func (self *SidecarProgramArchiveViewController) readContents() func(ctx context
 			return nil, err
 		}
 		held, err := newSidecarProgramContents(encoded, programId, self.act == SidecarProgramShare, options, now)
+		if err == nil && readsKind {
+			// one whose kind can't be read is shared as it is, with no description of the person's
+			held.shown.isImport, _ = self.source.isImport(ctx, programId)
+		}
 		if err == nil && 0 < held.shown.Servers.Len() {
 			names := self.source.deviceNames(ctx)
 			for _, server := range held.shown.Servers.getAll() {
