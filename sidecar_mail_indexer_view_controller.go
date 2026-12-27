@@ -209,8 +209,8 @@ type SidecarMailIndexerSnapshot struct {
 	Ask string `json:"ask"`
 	// Where the network keeps its own storage and no app can make a computer its
 	// store: mail then arrives at any hour only on an always-on computer of its own
-	// that runs ur, with mail turned on, and the page says so. A SidecarBurnerAsk*
-	// value: SidecarBurnerAskSetUp for an Owner, SidecarBurnerAskOwner for anybody
+	// that runs ur, with mail turned on, and the page says so, but not beside a
+	// paired computer that has the mail and answers. A SidecarBurnerAsk* value: SidecarBurnerAskSetUp for an Owner, SidecarBurnerAskOwner for anybody
 	// else, whom the page tells that an Owner can set it up, in place of Ask
 	ComputerAsk string `json:"computer_ask"`
 
@@ -909,10 +909,14 @@ func (self *sidecarMailIndexerState) community() bool {
 	return self.storeAllowed || self.storeOwn || mode == sidecarDeskPlaceElsewhere || mode == sidecarDeskPlacePaired
 }
 
-// See SidecarMailIndexerSnapshot.ComputerAsk. Where a device has the mail already, that device is the way.
+// See SidecarMailIndexerSnapshot.ComputerAsk. Not while the mail's place couldn't be read, nor where a device has the mail
+// already: one this device isn't paired with is the way, and a paired one that answers may be that computer.
 func (self *sidecarMailIndexerState) computerAsk() string {
 	ask := self.ask()
-	if ask == SidecarBurnerAskNone || !self.allowRead.answered || !self.storeOwn || self.storeAllowed || self.placeMode() == sidecarDeskPlaceElsewhere {
+	if ask == SidecarBurnerAskNone || !self.allowRead.answered || !self.storeOwn || self.storeAllowed || self.book.misses(sidecarDeskPartPlace) {
+		return SidecarBurnerAskNone
+	}
+	if mode := self.placeMode(); mode == sidecarDeskPlaceElsewhere || mode == sidecarDeskPlacePaired && self.book.place.receiverOnline {
 		return SidecarBurnerAskNone
 	}
 	if self.owner() {
