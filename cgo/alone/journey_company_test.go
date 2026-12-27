@@ -7,6 +7,7 @@ package alone
 // are the tests' own.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -115,5 +116,102 @@ func TestJourneyRepairsTheCompanysSignIn(t *testing.T) {
 		number := app.AwaitWaiting()
 		owner.LetIn(app, number)
 		app.AwaitOnline()
+	})
+}
+
+// The company's provider has another secret, and nobody comes in through it until an Owner, who is still signed in, gives it to
+// the Team.
+func TestJourneyGivesTheCompanysNewSecret(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		of := app.StartCompany(companyDomain(app))
+		name, _, _ := strings.Cut(app.Address, "@")
+		app.world.hire(t, name, app.Address)
+		comesIn := func(when string, comes bool) {
+			t.Helper()
+			if end := app.signInThroughCompanyOnSite(app.Address, name); (end.state == "done") != comes || end.state == "none" {
+				t.Fatalf("%s: a sign-in through %s's company ends with %q", when, app.Name, end.state)
+			}
+		}
+		comesIn("with the first secret", true)
+		app.world.changeCompanySecret(t, &of)
+		comesIn("with a secret that has ended", false)
+		app.RenewCompany(of, false)
+		comesIn("after the Owner's no", false)
+		app.RenewCompany(of, true)
+		comesIn("with the new secret", true)
+		app.Restart()
+		app.AwaitOnline()
+		comesIn("after a restart", true)
+	})
+}
+
+// The Owner removes the provider that the Team took alone. Everybody signs in their own way again, and the company's sign-in is
+// offered to nobody.
+func TestJourneyRemovesTheCompany(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		of := app.StartCompany(companyDomain(app))
+		name, _, _ := strings.Cut(app.Address, "@")
+		app.world.hire(t, name, app.Address)
+		if end := app.signInThroughCompanyOnSite(app.Address, name); end.state != "done" {
+			t.Fatalf("an Owner doesn't come in through the company: %s", end.state)
+		}
+		app.RequireCompany(true, true)
+
+		app.RemoveCompany(of, true, false)
+		if works, _ := app.OwnSignInWorks(); works {
+			t.Fatalf("%s's Owner said no, and their own sign-in is open", app.Name)
+		}
+		app.RemoveCompany(of, true, true)
+		if works, _ := app.OwnSignInWorks(); !works {
+			t.Fatalf("the own sign-in stays shut after %s's Owner removed the only provider", app.Name)
+		}
+		if end := app.signInThroughCompanyOnSite(app.Address, name); end.state != "none" {
+			t.Fatalf("a provider that is gone is still offered: %s", end.state)
+		}
+		app.Restart()
+		app.AwaitOnline()
+		app.requireNoCompany()
+	})
+}
+
+// Somebody doesn't come in through the company for longer than their access lasts, and it ends. Then the Team removes the
+// provider: that lets nobody back in by itself. The Owner does, and their device works again.
+func TestJourneyLetsSomebodyBackIn(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		domain := companyDomain(app)
+		of := app.StartCompany(domain)
+		member := app.Beside(app.colleague())
+		member.signUpAt(domain)
+		member.GetIn()
+		member.Join(app.Invite(member.Address, "member"), app)
+		app.LetIn(member, member.AwaitWaiting())
+		member.AwaitOnline()
+		name, _, _ := strings.Cut(member.Address, "@")
+		app.world.hire(t, name, member.Address)
+		if end := member.signInThroughCompanyOnSite(member.Address, name); end.state != "done" {
+			t.Fatalf("somebody of the Team doesn't come in through the company: %s", end.state)
+		}
+		stands := func(when string, reason string) {
+			t.Helper()
+			if closed := member.closedTo(app); closed != reason {
+				t.Fatalf("%s: the Team is %q to them, not %q", when, closed, reason)
+			}
+		}
+		stands("after they came in", "")
+
+		days := app.CompanyDays()
+		member.Quit()
+		app.AfterDays(days + 1)
+		app.AwaitOnline()
+		stands(fmt.Sprintf("after %d days", days+1), "sign_in_due")
+		app.RemoveCompany(of, false, true)
+		stands("after the removal", "sign_in_due")
+		app.LetBackIn(member, false)
+		stands("after the Owner's no", "sign_in_due")
+		app.LetBackIn(member, true)
+		stands("after the Owner's yes", "")
+		member.start()
+		member.AwaitOnline()
+		app.AwaitRole(member, "member")
 	})
 }
