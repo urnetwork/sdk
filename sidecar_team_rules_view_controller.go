@@ -448,14 +448,19 @@ type SidecarTeamRulesViewController struct {
 	changes      *sidecarTeamRulesChanger[sidecarTeamRulesState]
 	nextEditorId int64
 	signSends    sidecarViewSends
-	nextSignId   int64
+	// the groups that a change to sign is about, read as it is opened
+	groups     sidecarTeamGroupsSource
+	signAsks   sidecarViewAsks
+	nextSignId int64
 }
 
 // The access rules of the Team of the person signed in to api. Close it with the
 // screen.
 func (self *Sidecar) OpenTeamRulesViewController(api *Api) *SidecarTeamRulesViewController {
 	source := newSidecarTeamViewSource(self, api)
-	return newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts)
+	view := newSidecarTeamRulesViewController(self.ctx, source, source, newSidecarViewPersonMember(self, api), &self.teamRulesDrafts)
+	view.groups = source
+	return view
 }
 
 func newSidecarTeamRulesViewController(ctx context.Context, source sidecarTeamAccessSource, writer sidecarTeamRulesWriter, member sidecarViewMember,

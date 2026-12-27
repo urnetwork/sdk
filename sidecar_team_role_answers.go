@@ -24,21 +24,28 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 	}
 	plan := &sidecarTeamRolePlan{
 		digest: read.Digest, from: read.Roles[0].Before, signaturesNeeded: int64(read.Needed), needsOwner: read.NeedsOwner,
-		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "",
+		neededBefore: int64(read.NeededBefore), neededAfter: int64(read.NeededAfter), replaces: read.Replaces != "", followsGroup: read.FollowsGroup,
 	}
 	for _, device := range policy.Devices {
 		if device != nil && device.MemberId != nil && *device.MemberId == memberId {
 			plan.devices = append(plan.devices, sidecarTeamRoleDevice{id: sidecarTeamAccessIdOf(&device.SidecarId), name: device.Name})
 		}
 	}
-	for _, inbox := range read.Inboxes {
+	plan.losses = sidecarTeamRoleLossesOf(read.Inboxes)
+	return plan, nil
+}
+
+// What may be lost for good with a role, as the pages show it.
+func sidecarTeamRoleLossesOf(inboxes []*sidecar.InboxKeysAnswer) sidecarInboxKeysLosses {
+	var losses sidecarInboxKeysLosses
+	for _, inbox := range inboxes {
 		if inbox != nil {
-			plan.losses = append(plan.losses, SidecarInboxKeysLoss{
+			losses = append(losses, SidecarInboxKeysLoss{
 				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice),
 			})
 		}
 	}
-	return plan, nil
+	return losses
 }
 
 // What the signature on a change of a role did.

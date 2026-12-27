@@ -980,6 +980,13 @@
       "setRuleNote", "setRuleWay", "startPolicy", "undoRule"
     ]
   },
+  "teamGroupRoles": {
+    "unversioned": [
+      "chooseAll", "choosePerson", "chooseRole", "closeChange", "closeGroup", "confirmChange", "loadOlder", "openGive", "openGroup", "openTake", "refresh",
+      "setChangeLosesKeys", "setChangeUnderstood", "setQuery"
+    ],
+    "lists": {"list": "groups"}
+  },
   "teamOwnKeys": {
     "unversioned": ["closeOwnKeys", "openOwnKeys"]
   },
