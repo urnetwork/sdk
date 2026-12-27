@@ -70,3 +70,23 @@ func TestSidecarPublishNameHere(t *testing.T) {
 		t.Fatalf("asked %q", daemon.asked)
 	}
 }
+
+// An app that holds no sign-in to the network's account sends nothing to the zone and asks for a sign-in, in the sheet as at a press.
+func TestSidecarPublishNameZoneWithoutASignIn(t *testing.T) {
+	server := newAccountTestServer(t, nil)
+	_, api := newTestApi(t, server)
+	api.SetByJwt(credentialTestClientJwt(t, credentialTestNetworkId, "device"))
+	zone := &sidecarPublishNameApiZone{api: api}
+	if domains := sidecarPublishNameDomainsOf(readSidecarPublishNameZone(t.Context(), zone)); len(domains.domains) != 0 || domains.reasonId != SidecarPublishNameDomainsSignIn {
+		t.Errorf("the sheet: %+v", domains)
+	}
+	for _, path := range []string{sidecar.NetworkDnsCustomHostAddPath, sidecar.NetworkDnsCustomHostRemovePath} {
+		err := sidecarPublishNameAskZone(t.Context(), zone, path, &sidecar.DnsCustomHostRemoveRequest{Host: "www.example.com"}, &sidecar.DnsCustomHostAnswer{})
+		if refusal := sidecarPublishNameActErrorOf(err); refusal.id != SidecarPublishNameErrorSignIn {
+			t.Errorf("%s: %+v", path, refusal)
+		}
+	}
+	if requests := server.takeRequests(); len(requests) != 0 {
+		t.Errorf("%d requests were sent", len(requests))
+	}
+}

@@ -133,8 +133,11 @@ type sidecarPublishNameDomains struct {
 
 func sidecarPublishNameDomainsOf(answer *sidecarPublishNameZoneAnswer, err error) *sidecarPublishNameDomains {
 	if err != nil {
-		if sidecarPublishNameActErrorOf(err).id == SidecarPublishNameErrorRole {
+		switch sidecarPublishNameActErrorOf(err).id {
+		case SidecarPublishNameErrorRole:
 			return &sidecarPublishNameDomains{reasonId: SidecarPublishNameDomainsRole}
+		case SidecarPublishNameErrorSignIn:
+			return &sidecarPublishNameDomains{reasonId: SidecarPublishNameDomainsSignIn}
 		}
 		return &sidecarPublishNameDomains{reasonId: SidecarPublishNameDomainsUnread}
 	}
