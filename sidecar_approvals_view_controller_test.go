@@ -31,6 +31,14 @@ type testApprovalsSource struct {
 	decided   []string
 	selected  [][]int64
 	proofs    []any
+	// what the person's own sessions answered teammates
+	answers    []*SidecarTeamAgentWaitingAnswer
+	answersErr error
+}
+
+func (self *testApprovalsSource) waitingAnswers(ctx context.Context) (answers []*SidecarTeamAgentWaitingAnswer, err error) {
+	self.set(func() { answers, err = self.answers, self.answersErr })
+	return
 }
 
 func (self *testApprovalsSource) set(change func()) {
@@ -160,6 +168,27 @@ func TestSidecarApprovalsViewOrder(t *testing.T) {
 		// who may enter first, then what an agent asks, the newest of each first
 		connect.AssertEqual(t, page.keys(), []string{"device", "request-2", "request-1", "access"})
 		connect.AssertEqual(t, page.settled().Read.State, SidecarReadContent)
+	})
+}
+
+// What a session answered a teammate stands beside the requests, decided on its own page alone, and a read of it that fails
+// takes neither it nor them from the page.
+func TestSidecarApprovalsViewHasTheAnswersThatWait(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 2, 0)}, func(t *testing.T, page *testApprovals) {
+		connect.AssertEqual(t, page.settled().Answers.Len(), 0)
+		page.source.say(func() {
+			page.source.answers = []*SidecarTeamAgentWaitingAnswer{{Id: "1.d", AgentName: "build", PersonName: "Ana", Text: "Done", CanSend: true}}
+		})
+		answers := page.settled().Answers
+		if answers.Len() != 1 || answers.Get(0).AgentName != "build" || answers.Get(0).CanSend {
+			t.Fatalf("the answers: %+v", answers.getAll())
+		}
+		page.source.say(func() { page.source.answers, page.source.answersErr = nil, errors.New("no answer") })
+		connect.AssertEqual(t, page.settled().Answers.Len(), 1)
+		connect.AssertEqual(t, page.keys(), []string{"a"})
+		page.source.say(func() { page.source.answersErr, page.source.cards = nil, nil })
+		connect.AssertEqual(t, page.settled().Answers.Len(), 0)
+		connect.AssertEqual(t, page.settled().Read.State, SidecarReadEmpty)
 	})
 }
 

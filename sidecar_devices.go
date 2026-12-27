@@ -78,6 +78,9 @@ const (
 	SidecarApprovalKindRecoveryUnseen = "recovery_unseen"
 	// §16.11's access requests this member approves.
 	SidecarApprovalKindAccessRequest = "access_request"
+	// A teammate's request for one of the person's sessions, on Pending approvals alone: an item of it is a
+	// SidecarApprovalKindRequest with its Agent.
+	SidecarApprovalKindAgentRequest = "agent_request"
 	// Another AdminSet member's device revocation proposal this device may cosign (§5.6).
 	SidecarApprovalKindRevocationProposal = "revocation_proposal"
 	// An admin device's cleanup list near config_admissions' cap (§7.10's cleanup row).
