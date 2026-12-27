@@ -264,6 +264,33 @@ func TestMailIndexerWays(t *testing.T) {
 	}
 }
 
+// A network with its own storage isn't told to set up a computer beside a paired
+// one that has its mail and answers, nor while the mail's place can't be read.
+func TestMailIndexerAsksForNoComputerBesideOne(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		place       *sidecarDeskPlace
+		unavailable map[string]string
+		computerAsk string
+	}{
+		{"paired and answering", &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "home-server", receiverOnline: true}, nil, SidecarBurnerAskNone},
+		{"paired and away", &sidecarDeskPlace{mode: sidecarDeskPlacePaired, receiver: "sam-laptop"}, nil, SidecarBurnerAskSetUp},
+		{"a place that can't be read", nil, map[string]string{sidecarDeskPartPlace: "MAIL_UNAVAILABLE"}, SidecarBurnerAskNone},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+			source := newTestMailIndexer(SidecarMailIndexerNone)
+			source.own = true
+			source.book.people = []*sidecarDeskPerson{{memberId: "01", role: "owner", me: true}}
+			source.book.place, source.book.unavailable = test.place, test.unavailable
+			view := source.start(ctx)
+			defer view.Close()
+			if snapshot := view.GetSnapshot(); snapshot.Ask != SidecarBurnerAskSetUp || snapshot.ComputerAsk != test.computerAsk {
+				t.Errorf("%s: asks %q, for a computer %q", test.name, snapshot.Ask, snapshot.ComputerAsk)
+			}
+		})
+	}
+}
+
 // A member who may not read whether a store can be set up here is told once: whom
 // to ask. An Owner is told that it cannot be read.
 func TestMailIndexerTellsAMemberOnce(t *testing.T) {
