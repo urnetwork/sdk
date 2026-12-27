@@ -2,10 +2,13 @@
 
 package sdk
 
-// sidecar_personal_plans_view_controller.go -- the person's own ChatGPT, Grok
-// and Google AI plans (DESIGN-UI A6 and T61; COMPUTE §30.4 to §30.10, §46.6 to
-// §46.12): what is connected, how far its limit is, which other apps may use it,
-// and the steps of connecting, replacing and disconnecting one.
+// sidecar_personal_plans_view_controller.go -- the person's own ChatGPT and Grok
+// plans (DESIGN-UI A6; COMPUTE §30.4 to §30.10): what is connected on this
+// device, whether its limit is reached, what may use it, and the steps of
+// connecting and disconnecting one.
+//
+// A sign-in stays on the device it was made on, so the page is of this device
+// alone: a second phone or computer connects by itself.
 //
 // One step is open at a time. Each shows a text or a question whole, and
 // Proceed names the revision of what was shown: when anything of it has moved,
@@ -13,14 +16,11 @@ package sdk
 // and with Close, and not with Stop, since the company's page covers the app.
 //
 // No login, callback or code is held here, but for the address and the code
-// that the company made to be shown. The code that Google shows passes through
-// SendCode once.
+// that the company made to be shown.
 
 import (
 	"context"
 	"errors"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -34,52 +34,38 @@ type SidecarPersonalPlansViewListener interface {
 const (
 	SidecarPersonalPlanChatGpt = "chatgpt"
 	SidecarPersonalPlanGrok    = "grok"
-	// its logins are the machines' that Antigravity runs on
-	SidecarPersonalPlanGoogle = "google"
 )
 
 // Where a plan stands (SidecarPersonalPlanRow.State).
 const (
 	SidecarPersonalPlanNotConnected = "not_connected"
 	SidecarPersonalPlanActive       = "active"
-	// its limit is reached, until ResetMillis
+	// its limit is reached, until ResetMillis where the company said when
 	SidecarPersonalPlanLimited = "limited"
-	// the company takes the login no more: Replace signs in again
+	// the company takes the login no more: Connect signs in again
 	SidecarPersonalPlanRejected = "rejected"
+	// the account has no plan that the company lets other apps use
+	SidecarPersonalPlanNotEligible = "not_eligible"
+	// the company lets URnetwork use no plan now, whoever's it is
+	SidecarPersonalPlanRefused = "refused"
 	// the network's rules turned the plan off
 	SidecarPersonalPlanOff = "off"
-	// another of the person's devices holds the login, and none has given this
-	// one a copy yet
-	SidecarPersonalPlanWaiting = "waiting"
 )
 
-// Where a machine's Antigravity stands (SidecarPlanMachineRow.State).
+// What can be done to a plan (SidecarPersonalPlanStep.Act).
 const (
-	SidecarPlanMachineNotFound  = "not_found"
-	SidecarPlanMachineTooOld    = "too_old"
-	SidecarPlanMachineSignedOut = "signed_out"
-	// signed out by a restart of the enclave
-	SidecarPlanMachineRestarted   = "restarted"
-	SidecarPlanMachineSignedIn    = "signed_in"
-	SidecarPlanMachineStopped     = "stopped"
-	SidecarPlanMachineUnavailable = "unavailable"
-)
-
-// What can be done, to a plan or to a machine (SidecarPersonalPlanStep.Act).
-const (
-	SidecarPersonalPlanConnect    = "connect"
-	SidecarPersonalPlanReplace    = "replace"
+	SidecarPersonalPlanConnect = "connect"
+	// signs in with another account in place of the one there is
+	SidecarPersonalPlanAnother    = "another"
 	SidecarPersonalPlanDisconnect = "disconnect"
 	// lets another app of this computer use the plan
 	SidecarPersonalPlanAllow = "allow"
 	// waits for a limit to pass, or asks
 	SidecarPersonalPlanWait = "wait"
-
-	SidecarPlanMachineSignIn     = "sign_in"
-	SidecarPlanMachineSetup      = "set_up"
-	SidecarPlanMachineDisconnect = "disconnect_machine"
-	SidecarPlanMachineSandboxOn  = "sandbox_on"
-	SidecarPlanMachineSandboxOff = "sandbox_off"
+	// lets work that starts without the person use the plan
+	SidecarPersonalPlanBackground = "background"
+	// asks the company again before Sidecar would by itself
+	SidecarPersonalPlanTryAgain = "try_again"
 )
 
 // What the open step shows (SidecarPersonalPlanStep.Kind).
@@ -98,19 +84,26 @@ const (
 	SidecarPersonalPlanStepCode = "code"
 	// the person signed in to another account: NewAccount in place of Account
 	SidecarPersonalPlanStepAccount = "account"
-	// Address is to be opened and signed in at, and the code it shows sent with
-	// SendCode
-	SidecarPersonalPlanStepRelay = "relay"
+	// it worked: "You're using your ChatGPT plan", once, until Proceed
+	SidecarPersonalPlanStepConnected = "connected"
 )
 
 // Why the last act was not done (SidecarPersonalPlansSnapshot.ErrorId), or why a
 // plan can't be connected here (SidecarPersonalPlanRow.ConnectError).
 const (
-	// this build signs in to no plan yet
-	SidecarPersonalPlanErrorNotReleased = "not_released"
 	// this app has no return address for the company's page
 	SidecarPersonalPlanErrorNoReturn = "no_return_address"
-	SidecarPersonalPlanErrorOffline  = "offline"
+	// a web page can't sign in to it: connect it in an app or with ur
+	SidecarPersonalPlanErrorOtherDevice = "other_device"
+	// the company doesn't take URnetwork's sign-ins now
+	SidecarPersonalPlanErrorCompanyRefused = "company_refused"
+	// the account has no plan that the company lets other apps use
+	SidecarPersonalPlanErrorNotEligible = "not_eligible"
+	// the person signed in, and left out that URnetwork may use the plan
+	SidecarPersonalPlanErrorNoPermission = "no_permission"
+	// no other account takes over while a limit is reached
+	SidecarPersonalPlanErrorLimited = "limited"
+	SidecarPersonalPlanErrorOffline = "offline"
 	// what was shown is not so any more: nothing was sent
 	SidecarPersonalPlanErrorChanged = "changed"
 	SidecarPersonalPlanErrorExpired = "expired"
@@ -126,15 +119,7 @@ const (
 	SidecarPersonalPlanErrorOff = "off"
 	// the login still stands at the company: Disconnect again
 	SidecarPersonalPlanErrorNotEnded = "not_ended"
-	// only a device that holds the login can end it
-	SidecarPersonalPlanErrorNoCopy = "no_copy"
-	// no code of the form Google shows
-	SidecarPersonalPlanErrorCode   = "code_invalid"
-	SidecarPersonalPlanErrorTooOld = "too_old"
-	// the enclave restarted, or is stopped
-	SidecarPersonalPlanErrorRestarted = "restarted"
-	SidecarPersonalPlanErrorStopped   = "stopped"
-	SidecarPersonalPlanErrorRefused   = "refused"
+	SidecarPersonalPlanErrorRefused  = "refused"
 	// and a SidecarVault* or SidecarStorage* value, while it can't be saved for that
 	SidecarPersonalPlanErrorFailed = "failed"
 )
@@ -142,18 +127,11 @@ const (
 // The tunables of the plans' page.
 type sidecarPersonalPlansViewSettings struct {
 	view *sidecarViewSettings
-	// Machines shown before MoreMachines is asked for: more than the 100 that
-	// are shown whole, in groups.
-	MachinePageCount int
-	// The longest code Google shows.
-	CodeMaxByteCount int
 }
 
 func defaultSidecarPersonalPlansViewSettings() *sidecarPersonalPlansViewSettings {
 	return &sidecarPersonalPlansViewSettings{
-		view:             defaultSidecarViewSettings(),
-		MachinePageCount: 100,
-		CodeMaxByteCount: 1024,
+		view: defaultSidecarViewSettings(),
 	}
 }
 
@@ -172,38 +150,39 @@ func (self *sidecarPersonalPlanError) Error() string {
 type sidecarPersonalPlansSource interface {
 	sidecarViewMember
 	plans(ctx context.Context) (*sidecarPersonalPlans, error)
-	machines(ctx context.Context) ([]*sidecarPlanMachine, error)
 	// That the person saw the disclosure whole and went on.
 	acknowledge(ctx context.Context, disclosure *sidecarPlanDisclosure) error
 	// Signs in, ending with ctx. Each page the company needs goes to show: one
 	// that the app opens in its sign-in browser, a code to type, or another
-	// account to agree to, which show answers.
-	signIn(ctx context.Context, plan string, replace bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error
+	// account to agree to, which show answers. another signs in as if the device
+	// had known no account of the plan.
+	signIn(ctx context.Context, plan string, another bool, show func(ctx context.Context, page *sidecarPersonalPlanPage) (agreed bool, err error)) error
 	disconnect(ctx context.Context, plan string) error
 	setLimitWait(ctx context.Context, plan string, wait bool) error
+	setBackground(ctx context.Context, plan string, on bool) error
+	tryAgain(ctx context.Context, plan string) error
 	setAllowed(ctx context.Context, plan string, harness string, allowed bool) error
-	// Does act on a machine, whose sign-in address is answered when it needs a
-	// code. The code is sent with SidecarPlanMachineSignIn.
-	machineAct(ctx context.Context, act string, machineId string, code string) (address string, err error)
 	listen(changed func()) Sub
 }
 
 type sidecarPersonalPlans struct {
 	// ChatGPT and Grok, each whether connected or not
 	logins []*sidecarPersonalPlan
-	google *sidecarPersonalPlan
-	// what the connected machines offer, by machine
-	offers []*sidecarPlanOffer
 }
 
 type sidecarPersonalPlan struct {
-	plan        string
-	tierId      string
-	state       string
-	account     string
-	resetMillis int64
-	waitAtLimit bool
-	disclosure  *sidecarPlanDisclosure
+	plan   string
+	tierId string
+	state  string
+	// the account that is connected here, or else the last one that was
+	account      string
+	knownAccount string
+	resetMillis  int64
+	retryMillis  int64
+	waitAtLimit  bool
+	background   bool
+	usageUrl     string
+	disclosure   *sidecarPlanDisclosure
 	// what Grok shows before anything else, "" for the others
 	notice string
 	// why it can't be connected on this device, "" when it can
@@ -231,68 +210,13 @@ func (self *sidecarPlanDisclosure) digest() string {
 	return sidecarDigestOf(self.id, self.version, self.revision, self.locale, self.summary, self.exposed, self.private)
 }
 
-// Whether an app of a computer may use a plan.
+// Whether another app of this computer may use a plan.
 type sidecarPlanAllowed struct {
-	deviceId   string
-	deviceName string
-	// this computer, whose switches are here
-	here    bool
 	harness string
 	name    string
 	allowed bool
-	// what the person is warned of before it is allowed here
+	// what the person is warned of before it is allowed
 	warning string
-}
-
-type sidecarPlanMachine struct {
-	machineId string
-	name      string
-	local     bool
-	enclave   bool
-	// of an enclave: another one after each start
-	incarnation string
-	state       string
-	version     string
-	account     string
-	plan        string
-	canSetUp    bool
-	sandbox     bool
-}
-
-func (self *sidecarPlanMachine) digest() string {
-	return sidecarDigestOf(*self)
-}
-
-type sidecarPlanOffer struct {
-	machineId   string
-	machineName string
-	enclave     bool
-	incarnation string
-	version     string
-	account     string
-	plan        string
-	models      []string
-	limits      []sidecarPlanLimit
-	credits     bool
-	workspace   bool
-	sandbox     bool
-	// when the machine said it
-	updatedMillis int64
-}
-
-// Whether an offer is of the login that a machine has now: a name is no proof.
-func (self *sidecarPlanOffer) of(machine *sidecarPlanMachine) bool {
-	return machine.state == SidecarPlanMachineSignedIn && self.machineId == machine.machineId && self.machineName == machine.name &&
-		self.enclave == machine.enclave && self.incarnation == machine.incarnation && self.version == machine.version &&
-		self.account == machine.account && (machine.plan == "" || machine.plan == self.plan) && self.sandbox == machine.sandbox
-}
-
-type sidecarPlanLimit struct {
-	group  string
-	window string
-	// the share left, in basis points
-	leftBasisPoints int64
-	resetMillis     int64
 }
 
 // What the company asks for during a sign-in. One of these.
@@ -318,9 +242,6 @@ type sidecarPersonalPlanStep struct {
 	plan string
 	// the app that is allowed
 	harness string
-	// the machine, as it was when the step opened
-	machineId string
-	machine   string
 
 	code         string
 	address      string
@@ -339,28 +260,17 @@ type sidecarPersonalPlansState struct {
 	// nil before the first answer
 	plans *sidecarPersonalPlans
 
-	// the page of the machines (T61)
-	machinesOpen  bool
-	machinesRead  sidecarRead
-	machines      []*sidecarPlanMachine
-	machineQuery  string
-	machinesShown int
-
 	// nil for none
 	step *sidecarPersonalPlanStep
 
-	errorAct     string
-	errorPlan    string
-	errorMachine string
-	errorId      string
+	errorAct  string
+	errorPlan string
+	errorId   string
 }
 
 func (self *sidecarPersonalPlansState) plan(plan string) *sidecarPersonalPlan {
 	if self.plans == nil {
 		return nil
-	}
-	if plan == SidecarPersonalPlanGoogle {
-		return self.plans.google
 	}
 	for _, login := range self.plans.logins {
 		if login.plan == plan {
@@ -370,17 +280,8 @@ func (self *sidecarPersonalPlansState) plan(plan string) *sidecarPersonalPlan {
 	return nil
 }
 
-func (self *sidecarPersonalPlansState) machine(machineId string) *sidecarPlanMachine {
-	for _, machine := range self.machines {
-		if machine.machineId == machineId {
-			return machine
-		}
-	}
-	return nil
-}
-
 func (self *sidecarPersonalPlansState) clearError() {
-	self.errorAct, self.errorPlan, self.errorMachine, self.errorId = "", "", "", ""
+	self.errorAct, self.errorPlan, self.errorId = "", "", ""
 }
 
 // Whether an act fits where the plan stands. One the network turned off can only
@@ -388,22 +289,28 @@ func (self *sidecarPersonalPlansState) clearError() {
 func (self *sidecarPersonalPlan) takes(act string) bool {
 	switch act {
 	case SidecarPersonalPlanConnect:
-		return self.connectError == "" && (self.state == SidecarPersonalPlanNotConnected || self.state == SidecarPersonalPlanWaiting ||
-			self.plan == SidecarPersonalPlanGoogle && self.state != SidecarPersonalPlanOff)
-	case SidecarPersonalPlanReplace:
-		return self.connectError == "" && self.replaceable()
+		return self.connectError == "" && (self.state == SidecarPersonalPlanNotConnected || self.state == SidecarPersonalPlanRejected)
+	case SidecarPersonalPlanAnother:
+		// not at a limit: a plan's end is no reason to go on with another account
+		return self.connectError == "" && (self.connected() && self.state != SidecarPersonalPlanLimited ||
+			self.state == SidecarPersonalPlanNotConnected && self.knownAccount != "")
 	case SidecarPersonalPlanDisconnect:
-		return self.replaceable() || self.plan != SidecarPersonalPlanGoogle && self.state == SidecarPersonalPlanOff && self.account != ""
+		return self.connected() || self.state == SidecarPersonalPlanOff && self.account != ""
+	case SidecarPersonalPlanTryAgain:
+		return self.state == SidecarPersonalPlanLimited || self.state == SidecarPersonalPlanNotEligible || self.state == SidecarPersonalPlanRefused
+	case SidecarPersonalPlanWait, SidecarPersonalPlanBackground:
+		return self.connected()
 	}
 	return false
 }
 
-func (self *sidecarPersonalPlan) replaceable() bool {
-	if self.plan == SidecarPersonalPlanGoogle {
-		// each of its machines is disconnected by itself
-		return false
+// Whether this device holds a login of the plan, and the network lets it be used.
+func (self *sidecarPersonalPlan) connected() bool {
+	switch self.state {
+	case SidecarPersonalPlanActive, SidecarPersonalPlanLimited, SidecarPersonalPlanRejected, SidecarPersonalPlanNotEligible, SidecarPersonalPlanRefused:
+		return true
 	}
-	return self.state == SidecarPersonalPlanActive || self.state == SidecarPersonalPlanLimited || self.state == SidecarPersonalPlanRejected
+	return false
 }
 
 // The switch of an app on this computer, nil when it is not one that can be
@@ -413,27 +320,11 @@ func (self *sidecarPersonalPlan) allowedHere(harness string) *sidecarPlanAllowed
 		return nil
 	}
 	for _, allowed := range self.allowed {
-		if allowed.here && allowed.harness == harness {
+		if allowed.harness == harness {
 			return allowed
 		}
 	}
 	return nil
-}
-
-func (self *sidecarPlanMachine) takes(act string) bool {
-	switch act {
-	case SidecarPlanMachineSignIn:
-		return self.state == SidecarPlanMachineSignedOut || self.state == SidecarPlanMachineRestarted
-	case SidecarPlanMachineSetup:
-		return self.enclave && self.canSetUp && (self.state == SidecarPlanMachineNotFound || self.state == SidecarPlanMachineTooOld)
-	case SidecarPlanMachineDisconnect:
-		return self.state == SidecarPlanMachineSignedIn
-	case SidecarPlanMachineSandboxOn:
-		return self.state == SidecarPlanMachineSignedIn && !self.sandbox
-	case SidecarPlanMachineSandboxOff:
-		return self.state == SidecarPlanMachineSignedIn && self.sandbox
-	}
-	return false
 }
 
 // Names all that a step shows, "" for one that only waits.
@@ -459,9 +350,6 @@ func (self *sidecarPersonalPlansState) stepRevision() string {
 			shown = append(shown, allowed.warning, allowed.allowed)
 		}
 	}
-	if machine := self.machine(step.machineId); machine != nil {
-		shown = append(shown, machine.digest())
-	}
 	return sidecarDigestOf(shown...)
 }
 
@@ -472,8 +360,7 @@ type SidecarPersonalPlansViewController struct {
 	settings *sidecarPersonalPlansViewSettings
 	source   sidecarPersonalPlansSource
 
-	reader        sidecarReader[sidecarPersonalPlansState, *sidecarPersonalPlans]
-	machineReader sidecarReader[sidecarPersonalPlansState, []*sidecarPlanMachine]
+	reader sidecarReader[sidecarPersonalPlansState, *sidecarPersonalPlans]
 	// one act at a time: a sign-in that was cancelled ends before the next
 	acts sidecarViewSends
 
@@ -493,11 +380,10 @@ func (self *Sidecar) OpenPersonalPlansViewController(api *Api) *SidecarPersonalP
 
 func newSidecarPersonalPlansViewController(ctx context.Context, source sidecarPersonalPlansSource, settings *sidecarPersonalPlansViewSettings) *SidecarPersonalPlansViewController {
 	self := &SidecarPersonalPlansViewController{settings: settings, source: source}
-	self.sidecarView = newSidecarView(ctx, settings.view, sidecarPersonalPlansState{machinesShown: settings.MachinePageCount}, sidecarViewHooks[sidecarPersonalPlansState]{
+	self.sidecarView = newSidecarView(ctx, settings.view, sidecarPersonalPlansState{}, sidecarViewHooks[sidecarPersonalPlansState]{
 		member: source,
 		left: func(state *sidecarPersonalPlansState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
-			state.machinesRead = state.read
 		},
 		start: self.start,
 	})
@@ -509,48 +395,11 @@ func newSidecarPersonalPlansViewController(ctx context.Context, source sidecarPe
 			state.reviewAfter(func() {
 				state.plans = plans
 			})
-			// the three plans always show, connected or not
+			// the plans always show, connected or not
 			return false
 		},
 	}
-	self.machineReader = sidecarReader[sidecarPersonalPlansState, []*sidecarPlanMachine]{
-		view:   self.sidecarView,
-		readOf: func(state *sidecarPersonalPlansState) *sidecarRead { return &state.machinesRead },
-		read:   source.machines,
-		set: func(state *sidecarPersonalPlansState, machines []*sidecarPlanMachine) bool {
-			machines = slices.Clone(machines)
-			slices.SortStableFunc(machines, compareSidecarPlanMachines)
-			state.reviewAfter(func() {
-				state.machines = machines
-			})
-			// its disclosure first, once there are machines to go on to
-			if google := state.plan(SidecarPersonalPlanGoogle); state.step == nil && google != nil && !google.disclosure.accepted {
-				state.step = google.firstStep(SidecarPersonalPlanConnect)
-			}
-			return len(machines) == 0
-		},
-	}
 	return self
-}
-
-// The machines that are signed in first, then those nearest to it.
-var sidecarPlanMachineOrder = []string{
-	SidecarPlanMachineSignedIn, SidecarPlanMachineRestarted, SidecarPlanMachineSignedOut, SidecarPlanMachineTooOld,
-	SidecarPlanMachineNotFound, SidecarPlanMachineStopped, SidecarPlanMachineUnavailable,
-}
-
-func compareSidecarPlanMachines(a *sidecarPlanMachine, b *sidecarPlanMachine) int {
-	order := slices.Index(sidecarPlanMachineOrder, a.state) - slices.Index(sidecarPlanMachineOrder, b.state)
-	switch {
-	case order != 0:
-		return order
-	case a.local != b.local:
-		if a.local {
-			return -1
-		}
-		return 1
-	}
-	return strings.Compare(a.name+a.machineId, b.name+b.machineId)
 }
 
 // Sets something newly read, and what it means for the step that is open: it
@@ -566,33 +415,17 @@ func (self *sidecarPersonalPlansState) reviewAfter(set func()) {
 	if plan := self.plan(step.plan); plan != nil {
 		login = *plan
 	}
-	machine := self.machine(step.machineId)
 	before := self.stepRevision()
 	set()
 	switch step.kind {
-	case SidecarPersonalPlanStepSending, SidecarPersonalPlanStepBrowser, SidecarPersonalPlanStepCode, SidecarPersonalPlanStepAccount:
-		return
-	case SidecarPersonalPlanStepRelay:
-		now := self.machine(step.machineId)
-		if now == nil || machine != nil && now.incarnation != machine.incarnation || !now.takes(SidecarPlanMachineSignIn) {
-			self.step = nil
-			if now == nil || now.state != SidecarPlanMachineSignedIn {
-				self.failed(step, SidecarPersonalPlanErrorChanged)
-			}
-		}
+	case SidecarPersonalPlanStepSending, SidecarPersonalPlanStepBrowser, SidecarPersonalPlanStepCode, SidecarPersonalPlanStepAccount,
+		SidecarPersonalPlanStepConnected:
 		return
 	}
-	if step.machineId != "" {
-		if now := self.machine(step.machineId); now == nil || !now.takes(step.act) || machine != nil && now.incarnation != machine.incarnation {
-			self.step = nil
-			return
-		}
-	} else {
-		now := self.plan(step.plan)
-		if now == nil || now.state != login.state && step.plan != SidecarPersonalPlanGoogle || now.account != login.account || !now.takesStep(step) {
-			self.step = nil
-			return
-		}
+	now := self.plan(step.plan)
+	if now == nil || now.state != login.state || now.account != login.account || !now.takesStep(step) {
+		self.step = nil
+		return
 	}
 	if self.stepRevision() != before {
 		next := *step
@@ -606,11 +439,11 @@ func (self *sidecarPersonalPlan) takesStep(step *sidecarPersonalPlanStep) bool {
 		allowed := self.allowedHere(step.harness)
 		return allowed != nil && !allowed.allowed
 	}
-	return self.takes(step.act)
+	return self.takes(step.act) && !(step.act == SidecarPersonalPlanBackground && self.background)
 }
 
 func (self *sidecarPersonalPlansState) failed(step *sidecarPersonalPlanStep, errorId string) {
-	self.errorAct, self.errorPlan, self.errorMachine, self.errorId = step.act, step.plan, step.machineId, errorId
+	self.errorAct, self.errorPlan, self.errorId = step.act, step.plan, errorId
 }
 
 func (self *SidecarPersonalPlansViewController) AddListener(listener SidecarPersonalPlansViewListener) Sub {
@@ -628,9 +461,6 @@ func (self *SidecarPersonalPlansViewController) start() {
 
 func (self *SidecarPersonalPlansViewController) readAll(asked bool) {
 	self.reader.ask(asked)
-	if self.current().machinesOpen {
-		self.machineReader.ask(asked)
-	}
 }
 
 // Reads what is shown again, for the person's Retry or pull.
@@ -658,26 +488,23 @@ func (self *SidecarPersonalPlansViewController) setStep(step *sidecarPersonalPla
 
 // -- the plans (A6)
 
-// Begins to connect a plan: its notice, if it has one, then its disclosure.
-// Google's opens the machines (T61).
+// Begins to connect a plan on this device, or to sign in again: its notice, if it
+// has one, then its disclosure.
 func (self *SidecarPersonalPlansViewController) Connect(plan string) {
 	self.do(func() {
-		if plan == SidecarPersonalPlanGoogle {
-			self.openMachines()
-			return
-		}
 		self.begin(plan, SidecarPersonalPlanConnect)
 	})
 }
 
-// Asks before a plan's login is ended everywhere and another is signed in to.
-func (self *SidecarPersonalPlansViewController) Replace(plan string) {
+// Begins to connect a plan with another account. The one that is connected stays
+// until the person has seen both names and gone on.
+func (self *SidecarPersonalPlansViewController) ConnectAnother(plan string) {
 	self.do(func() {
-		self.begin(plan, SidecarPersonalPlanReplace)
+		self.begin(plan, SidecarPersonalPlanAnother)
 	})
 }
 
-// Asks before a plan's login is ended everywhere.
+// Asks before a plan's login on this device is ended.
 func (self *SidecarPersonalPlansViewController) Disconnect(plan string) {
 	self.do(func() {
 		self.begin(plan, SidecarPersonalPlanDisconnect)
@@ -690,7 +517,7 @@ func (self *SidecarPersonalPlansViewController) begin(plan string, act string) {
 	if state.step != nil || login == nil || !login.takes(act) {
 		return
 	}
-	if act == SidecarPersonalPlanConnect {
+	if act == SidecarPersonalPlanConnect || act == SidecarPersonalPlanAnother {
 		self.setStep(login.firstStep(act))
 	} else {
 		self.setStep(&sidecarPersonalPlanStep{kind: SidecarPersonalPlanStepConfirm, act: act, plan: plan})
@@ -710,11 +537,45 @@ func (self *sidecarPersonalPlan) firstStep(act string) *sidecarPersonalPlanStep 
 func (self *SidecarPersonalPlansViewController) SetLimitWait(plan string, wait bool) {
 	self.do(func() {
 		login := self.current().plan(plan)
-		if login == nil || login.plan == SidecarPersonalPlanGoogle || login.account == "" || login.waitAtLimit == wait || self.current().step != nil {
+		if login == nil || !login.takes(SidecarPersonalPlanWait) || login.waitAtLimit == wait || self.current().step != nil {
 			return
 		}
 		self.send(&sidecarPersonalPlanStep{act: SidecarPersonalPlanWait, plan: plan}, func(ctx context.Context) error {
 			return self.source.setLimitWait(ctx, plan, wait)
+		})
+	})
+}
+
+// Lets schedules, incoming mail and other work that starts without the person use
+// their plan, once they agreed (a step), or no more, at once.
+func (self *SidecarPersonalPlansViewController) SetBackground(plan string, on bool) {
+	self.do(func() {
+		state := self.current()
+		login := state.plan(plan)
+		if state.step != nil || login == nil || !login.takes(SidecarPersonalPlanBackground) || login.background == on {
+			return
+		}
+		step := &sidecarPersonalPlanStep{kind: SidecarPersonalPlanStepConfirm, act: SidecarPersonalPlanBackground, plan: plan}
+		if on {
+			self.setStep(step)
+			return
+		}
+		self.send(step, func(ctx context.Context) error {
+			return self.source.setBackground(ctx, plan, false)
+		})
+	})
+}
+
+// Asks the company again at once, for a person who knows that their limit is over
+// or that their account changed.
+func (self *SidecarPersonalPlansViewController) TryAgain(plan string) {
+	self.do(func() {
+		login := self.current().plan(plan)
+		if login == nil || !login.takes(SidecarPersonalPlanTryAgain) || self.current().step != nil {
+			return
+		}
+		self.send(&sidecarPersonalPlanStep{act: SidecarPersonalPlanTryAgain, plan: plan}, func(ctx context.Context) error {
+			return self.source.tryAgain(ctx, plan)
 		})
 	})
 }
@@ -755,7 +616,11 @@ func (self *SidecarPersonalPlansViewController) Proceed(revision string) {
 			return
 		}
 		now := state.stepRevision()
-		if now == "" || step.kind == SidecarPersonalPlanStepRelay {
+		if now == "" {
+			return
+		}
+		if step.kind == SidecarPersonalPlanStepConnected {
+			self.setStep(nil)
 			return
 		}
 		if revision != now {
@@ -776,10 +641,6 @@ func (self *SidecarPersonalPlansViewController) Proceed(revision string) {
 			}
 			return
 		}
-		if step.machineId != "" {
-			self.sendMachine(step.act, state.machine(step.machineId))
-			return
-		}
 		login := *state.plan(step.plan)
 		switch {
 		case step.act == SidecarPersonalPlanAllow:
@@ -796,37 +657,18 @@ func (self *SidecarPersonalPlansViewController) Proceed(revision string) {
 				}
 				return self.source.disconnect(ctx, step.plan)
 			})
-		case step.kind == SidecarPersonalPlanStepConfirm:
-			self.setStep(login.firstStep(step.act))
+		case step.act == SidecarPersonalPlanBackground:
+			self.send(step, func(ctx context.Context) error {
+				if err := self.checkLogin(ctx, &login); err != nil {
+					return err
+				}
+				return self.source.setBackground(ctx, step.plan, true)
+			})
 		case step.kind == SidecarPersonalPlanStepNotice:
 			self.setStep(&sidecarPersonalPlanStep{kind: SidecarPersonalPlanStepDisclosure, act: step.act, plan: step.plan})
-		case step.plan == SidecarPersonalPlanGoogle:
-			self.acceptGoogle(step, login.disclosure)
 		default:
 			self.signIn(step, &login)
 		}
-	})
-}
-
-// Shows the machines, once the person went on past what is said of them.
-func (self *SidecarPersonalPlansViewController) acceptGoogle(step *sidecarPersonalPlanStep, disclosure *sidecarPlanDisclosure) {
-	sending := *step
-	sending.kind, sending.changed = SidecarPersonalPlanStepSending, false
-	self.setStep(&sending)
-	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
-		return true, self.source.acknowledge(ctx, disclosure)
-	}, func(_ bool, err error) {
-		if err == nil {
-			self.change(func(state *sidecarPersonalPlansState) {
-				if google := state.plan(SidecarPersonalPlanGoogle); google != nil && google.disclosure.digest() == disclosure.digest() {
-					accepted, next, plans := *google.disclosure, *google, *state.plans
-					accepted.accepted = true
-					next.disclosure, plans.google = &accepted, &next
-					state.plans = &plans
-				}
-			})
-		}
-		self.sent(&sending, err)
 	})
 }
 
@@ -846,10 +688,6 @@ func (self *SidecarPersonalPlansViewController) leaveStep() {
 	}
 	self.endSignIn()
 	self.setStep(nil)
-	if step.plan == SidecarPersonalPlanGoogle && step.kind == SidecarPersonalPlanStepDisclosure {
-		// there is nothing to show without it
-		self.closeMachines()
-	}
 }
 
 func (self *SidecarPersonalPlansViewController) endSignIn() {
@@ -898,7 +736,7 @@ func sidecarPersonalPlanErrorOf(err error) string {
 	return SidecarPersonalPlanErrorFailed
 }
 
-// Whether a login is still the one that was shown: another device may have
+// Whether a login is still the one that was shown: ur or another window may have
 // replaced it, and an act would end that one.
 func (self *SidecarPersonalPlansViewController) checkLogin(ctx context.Context, shown *sidecarPersonalPlan) error {
 	plans, err := self.source.plans(ctx)
@@ -936,7 +774,7 @@ func (self *SidecarPersonalPlansViewController) signIn(step *sidecarPersonalPlan
 		if err := self.checkLogin(signInCtx, login); err != nil {
 			return false, err
 		}
-		return true, self.source.signIn(signInCtx, step.plan, step.act == SidecarPersonalPlanReplace, func(ctx context.Context, page *sidecarPersonalPlanPage) (bool, error) {
+		return true, self.source.signIn(signInCtx, step.plan, step.act == SidecarPersonalPlanAnother, func(ctx context.Context, page *sidecarPersonalPlanPage) (bool, error) {
 			return self.showPage(ctx, attempt, &sending, page)
 		})
 	}, func(_ bool, err error) {
@@ -947,6 +785,9 @@ func (self *SidecarPersonalPlansViewController) signIn(step *sidecarPersonalPlan
 		}
 		self.cancel, self.agree, self.openAgain = nil, nil, nil
 		self.sent(&sending, err)
+		if err == nil && (login.state == SidecarPersonalPlanNotConnected || step.act == SidecarPersonalPlanAnother) {
+			self.setStep(&sidecarPersonalPlanStep{kind: SidecarPersonalPlanStepConnected, act: step.act, plan: step.plan})
+		}
 	})
 }
 
@@ -1012,146 +853,5 @@ func (self *SidecarPersonalPlansViewController) OpenPageAgain() {
 				self.setStep(&next)
 			})
 		}()
-	})
-}
-
-// -- the machines of a Google AI plan (T61)
-
-func (self *SidecarPersonalPlansViewController) openMachines() {
-	state := self.current()
-	google := state.plan(SidecarPersonalPlanGoogle)
-	if state.step != nil || google == nil || !google.takes(SidecarPersonalPlanConnect) {
-		return
-	}
-	self.change(func(state *sidecarPersonalPlansState) {
-		state.machinesOpen = true
-		state.machineQuery, state.machinesShown = "", self.settings.MachinePageCount
-	})
-	self.machineReader.ask(false)
-}
-
-// Closes the page of the machines, and what is open on it.
-func (self *SidecarPersonalPlansViewController) CloseMachines() {
-	self.do(self.closeMachines)
-}
-
-func (self *SidecarPersonalPlansViewController) closeMachines() {
-	self.machineReader.asks.drop()
-	self.change(func(state *sidecarPersonalPlansState) {
-		state.machinesOpen, state.machinesRead, state.machines, state.machineQuery = false, sidecarRead{}, nil, ""
-		if state.step != nil && state.step.plan == SidecarPersonalPlanGoogle && state.step.kind != SidecarPersonalPlanStepSending {
-			state.step = nil
-		}
-	})
-}
-
-// Shows the machines whose name, account or version has every word of query, ""
-// for all.
-func (self *SidecarPersonalPlansViewController) SetMachineQuery(query string) {
-	self.do(func() {
-		self.change(func(state *sidecarPersonalPlansState) {
-			state.machineQuery, state.machinesShown = query, self.settings.MachinePageCount
-		})
-	})
-}
-
-func (self *SidecarPersonalPlansViewController) LoadMoreMachines() {
-	self.do(func() {
-		self.change(func(state *sidecarPersonalPlansState) {
-			state.machinesShown += self.settings.MachinePageCount
-		})
-	})
-}
-
-// Begins an act on a machine (SidecarPlanMachine* acts). A sign-in starts at
-// once. The others ask first.
-func (self *SidecarPersonalPlansViewController) AskMachine(machineKey string, act string) {
-	self.do(func() {
-		state := self.current()
-		machine := state.machine(machineKey)
-		google := state.plan(SidecarPersonalPlanGoogle)
-		if state.step != nil || machine == nil || !machine.takes(act) || google == nil || !google.disclosure.accepted {
-			return
-		}
-		if act == SidecarPlanMachineSignIn {
-			self.sendMachine(act, machine)
-			return
-		}
-		self.setStep(&sidecarPersonalPlanStep{
-			kind: SidecarPersonalPlanStepConfirm, act: act, plan: SidecarPersonalPlanGoogle, machineId: machine.machineId, machine: machine.name,
-		})
-	})
-}
-
-func (self *SidecarPersonalPlansViewController) sendMachine(act string, machine *sidecarPlanMachine) {
-	self.changeMachine(act, machine, "", func(now *sidecarPlanMachine) bool {
-		return now.digest() == machine.digest()
-	})
-}
-
-// Sends the code that Google shows after the sign-in of the relay step. It goes
-// once: when it is refused, the person signs in again.
-func (self *SidecarPersonalPlansViewController) SendCode(code string) {
-	self.do(func() {
-		state := self.current()
-		step := state.step
-		if step == nil || step.kind != SidecarPersonalPlanStepRelay {
-			return
-		}
-		code := strings.TrimSpace(code)
-		machine := state.machine(step.machineId)
-		if machine == nil || !sidecarPlanCodeValid(code, self.settings.CodeMaxByteCount) {
-			self.change(func(state *sidecarPersonalPlansState) {
-				state.failed(step, SidecarPersonalPlanErrorCode)
-			})
-			return
-		}
-		self.changeMachine(SidecarPlanMachineSignIn, machine, code, func(now *sidecarPlanMachine) bool {
-			return now.incarnation == machine.incarnation && now.takes(SidecarPlanMachineSignIn)
-		})
-	})
-}
-
-func sidecarPlanCodeValid(code string, maxByteCount int) bool {
-	if code == "" || maxByteCount < len(code) {
-		return false
-	}
-	for _, c := range []byte(code) {
-		if c <= ' ' || '~' < c {
-			return false
-		}
-	}
-	return true
-}
-
-// Reads the machine again, checks that it is as it was shown, then acts on it.
-func (self *SidecarPersonalPlansViewController) changeMachine(act string, machine *sidecarPlanMachine, code string, same func(now *sidecarPlanMachine) bool) {
-	sending := &sidecarPersonalPlanStep{
-		kind: SidecarPersonalPlanStepSending, act: act, plan: SidecarPersonalPlanGoogle, machineId: machine.machineId, machine: machine.name,
-	}
-	self.setStep(sending)
-	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (string, error) {
-		machines, err := self.source.machines(ctx)
-		if err != nil {
-			return "", err
-		}
-		i := slices.IndexFunc(machines, func(now *sidecarPlanMachine) bool { return now.machineId == machine.machineId })
-		if i < 0 || !same(machines[i]) {
-			return "", &sidecarPersonalPlanError{id: SidecarPersonalPlanErrorChanged}
-		}
-		return self.source.machineAct(ctx, act, machine.machineId, code)
-	}, func(address string, err error) {
-		if err != nil || address == "" || !self.current().machinesOpen {
-			self.sent(sending, err)
-			return
-		}
-		relay := *sending
-		relay.kind, relay.act, relay.address = SidecarPersonalPlanStepRelay, SidecarPlanMachineSignIn, address
-		self.setStep(&relay)
-		if act != SidecarPlanMachineSignIn {
-			// set up: a read that is out may be from before it
-			self.machineReader.asks.drop()
-			self.machineReader.ask(false)
-		}
 	})
 }
