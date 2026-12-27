@@ -662,7 +662,7 @@ func (self *sidecarComputePlansApiSource) paygo(ctx context.Context) (*sidecarCo
 		mayManage: answer.MayManage, salesOpen: answer.SalesOpen,
 		firstBillAtNanoUsd: answer.FirstBillAtMaxNanoUsd, thresholdMaxNanoUsd: answer.ThresholdMaxNanoUsd,
 		setupRefusedId: answer.setupRefusedId(),
-		accountFirst: !self.holdsAccountSignIn(),
+		accountFirst:   !self.holdsAccountSignIn(),
 	}, nil
 }
 
