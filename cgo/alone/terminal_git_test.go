@@ -56,7 +56,7 @@ func (self *App) mountUrl(name string) string {
 }
 
 // The computer's own git, which knows ur as its credential helper and nothing else of the person's.
-func (self *App) git(directory string, args ...string) string {
+func (self *App) ownGit(directory string, args ...string) string {
 	self.t.Helper()
 	args = append([]string{"-c", "credential.helper=", "-c", "credential.helper=!'" + self.ur.program + "' git-credential",
 		"-c", "credential.useHttpPath=true", "-c", "user.name=Dana Example", "-c", "user.email=dana@journeys.dev"}, args...)
@@ -73,7 +73,7 @@ func (self *App) git(directory string, args ...string) string {
 func (self *App) cloneByGit(name string) string {
 	self.t.Helper()
 	clone := filepath.Join(self.t.TempDir(), name)
-	self.git(self.directory, "clone", self.mountUrl(name), clone)
+	self.ownGit(self.directory, "clone", self.mountUrl(name), clone)
 	return clone
 }
 
@@ -84,9 +84,9 @@ func (self *App) PushByGit(name string, file string, text string) {
 	if err := os.WriteFile(filepath.Join(clone, file), []byte(text), 0o600); err != nil {
 		self.t.Fatal(err)
 	}
-	self.git(clone, "add", file)
-	self.git(clone, "commit", "-m", "Add "+file)
-	self.git(clone, "push", "origin", "HEAD")
+	self.ownGit(clone, "add", file)
+	self.ownGit(clone, "commit", "-m", "Add "+file)
+	self.ownGit(clone, "push", "origin", "HEAD")
 }
 
 // Another clone holds the file with this text.

@@ -12,7 +12,7 @@ import (
 )
 
 // Where the person runs ur: their own, or a server of theirs beside the app, which has nothing but ur.
-func (self *App) Terminal() *App {
+func (self *App) UrBeside() *App {
 	self.t.Helper()
 	if self.ur != nil {
 		return self

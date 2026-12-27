@@ -19,7 +19,7 @@ func TestJourneySignsInToATerminalOnOurSite(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
 		app.SignUp()
-		terminal := app.Terminal()
+		terminal := app.UrBeside()
 		// their browser, signed in to our site
 		credential := terminal.siteSignIn()
 
