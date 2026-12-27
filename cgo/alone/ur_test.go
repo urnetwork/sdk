@@ -348,16 +348,6 @@ func (self *App) connectUr(network string) {
 	self.ur.network = ""
 }
 
-// ur tells a person outside the beta so, and holds no network.
-func (self *App) requireUrOutside() {
-	self.t.Helper()
-	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.network))
-	if err == nil || !strings.Contains(shown, "not in the preview") {
-		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
-	}
-	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
-}
-
 var (
 	urKeyPattern  = regexp.MustCompile(`(?m)Use it with ur connect --token on the device:\n(\S+)$`)
 	urMadePattern = regexp.MustCompile(`(?m)^made (\S+)$`)

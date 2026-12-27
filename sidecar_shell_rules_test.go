@@ -12,11 +12,10 @@ import (
 	"github.com/urnetwork/connect"
 )
 
-// The three bars an app can show.
+// The two bars an app can show.
 var (
-	testShellClosed  = sidecarShellGate{}
-	testShellOpen    = sidecarShellGate{available: true}
-	testShellPreview = sidecarShellGate{testChannel: true, beta: SidecarShellBetaOffered}
+	testShellClosed = sidecarShellGate{}
+	testShellOpen   = sidecarShellGate{available: true}
 )
 
 func testShellTabIds(gate sidecarShellGate) []string {
@@ -39,28 +38,18 @@ func testShellScreenIds(gate sidecarShellGate) []string {
 
 func TestSidecarShellGateOpens(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		gate    sidecarShellGate
-		open    bool
-		preview bool
+		name string
+		gate sidecarShellGate
+		open bool
 	}{
-		{"closed at first", sidecarShellGate{}, false, false},
-		{"the switch, where the build has one", sidecarShellGate{developerAllowed: true, developer: true}, true, false},
-		{"a release build ignores a kept switch", sidecarShellGate{developer: true}, false, false},
-		{"the network's availability, in any build", sidecarShellGate{available: true}, true, false},
-		{"the switch and the availability are independent", sidecarShellGate{available: true, developerAllowed: true}, true, false},
-		{"a test channel's member, where the server is open", sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember, available: true}, true, false},
-		{"a test channel's member, where it is not", sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember}, false, true},
-		{"a test channel's account that may ask", sidecarShellGate{testChannel: true, beta: SidecarShellBetaOffered}, false, true},
-		{"a test channel ignores the switch", sidecarShellGate{testChannel: true, developerAllowed: true, developer: true}, false, false},
-		{"a test channel ignores the availability", sidecarShellGate{testChannel: true, available: true}, false, false},
-		{"an ordinary build ignores early access", sidecarShellGate{beta: SidecarShellBetaMember}, false, false},
-		{"an ordinary build shows no preview", sidecarShellGate{beta: SidecarShellBetaOffered}, false, false},
-		{"a beta state no one knows", sidecarShellGate{testChannel: true, beta: "vip"}, false, false},
+		{"closed at first", sidecarShellGate{}, false},
+		{"the switch, where the build has one", sidecarShellGate{developerAllowed: true, developer: true}, true},
+		{"a release build ignores a kept switch", sidecarShellGate{developer: true}, false},
+		{"the network's availability, in any build", sidecarShellGate{available: true}, true},
+		{"the switch and the availability are independent", sidecarShellGate{available: true, developerAllowed: true}, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			connect.AssertEqual(t, test.gate.open(), test.open)
-			connect.AssertEqual(t, test.gate.preview(), test.preview)
 		})
 	}
 }
@@ -76,15 +65,10 @@ func TestSidecarShellTabs(t *testing.T) {
 	connect.AssertEqual(t, testShellScreenIds(testShellOpen), []string{"connect", "burner", "bot", "support_conversation", "account"})
 	_, titled = testShellOpen.places()
 	connect.AssertEqual(t, titled, true)
-	// the preview looks like the shell, explains Burner and Bot, and keeps the survey
-	connect.AssertEqual(t, testShellTabIds(testShellPreview), testShellTabIds(testShellOpen))
-	connect.AssertEqual(t, testShellScreenIds(testShellPreview), []string{"connect", "burner_explainer", "bot_explainer", "survey", "account"})
-	_, titled = testShellPreview.places()
-	connect.AssertEqual(t, titled, true)
 }
 
 func TestSidecarShellTabAfterChange(t *testing.T) {
-	for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+	for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen} {
 		tabIds := testShellTabIds(gate)
 		for _, tabId := range []string{"connect", "burner", "bot", "support", "account", "leaderboard", "", "no_such_tab"} {
 			want := "connect"
@@ -94,9 +78,7 @@ func TestSidecarShellTabAfterChange(t *testing.T) {
 			connect.AssertEqual(t, gate.tabAfterChange(tabId), want)
 		}
 	}
-	// admitted or left, Burner and Bot stay selected and change what they draw
 	connect.AssertEqual(t, testShellOpen.tabAfterChange("burner"), "burner")
-	connect.AssertEqual(t, testShellPreview.tabAfterChange("bot"), "bot")
 	connect.AssertEqual(t, testShellClosed.tabAfterChange("bot"), "connect")
 	connect.AssertEqual(t, testShellOpen.tabAfterChange("leaderboard"), "connect")
 }
@@ -133,7 +115,7 @@ func TestSidecarShellTabForScreen(t *testing.T) {
 		connect.AssertEqual(t, sidecarShellTabForScreen(screenId), tabId)
 	}
 	// every tab's first screen selects it, but Leaderboard's, which only its own tab opens
-	for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+	for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen} {
 		places, _ := gate.places()
 		for _, place := range places {
 			if place.tabId != SidecarShellTabLeaderboard {
@@ -230,10 +212,9 @@ func TestSidecarShellLanding(t *testing.T) {
 	} {
 		t.Run(test.link, func(t *testing.T) {
 			connect.AssertEqual(t, testShellClosed.landing(test.link), test.closed)
-			connect.AssertEqual(t, testShellPreview.landing(test.link), test.closed)
 			connect.AssertEqual(t, testShellOpen.landing(test.link), test.open)
 			// a link never selects a tab the bar does not show
-			for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+			for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen} {
 				if tabId := gate.landing(test.link).tabId; tabId != "" {
 					connect.AssertEqual(t, gate.tabAfterChange(tabId), tabId)
 				}
@@ -247,25 +228,23 @@ func TestSidecarShellLandingOfASection(t *testing.T) {
 	inPlace := func(tabId string) sidecarShellLanding { return sidecarShellLanding{tabId: tabId} }
 	asATap := sidecarShellLanding{tabId: "connect", tap: true}
 	for _, test := range []struct {
-		link    string
-		closed  sidecarShellLanding
-		preview sidecarShellLanding
-		open    sidecarShellLanding
+		link   string
+		closed sidecarShellLanding
+		open   sidecarShellLanding
 	}{
-		{"open_burner", asATap, inPlace("burner"), inPlace("burner")},
-		{"open_bot", asATap, inPlace("bot"), inPlace("bot")},
-		{"open_support", inPlace("support"), inPlace("support"), inPlace("support")},
-		{"open_account", inPlace("account"), inPlace("account"), inPlace("account")},
+		{"open_burner", asATap, inPlace("burner")},
+		{"open_bot", asATap, inPlace("bot")},
+		{"open_support", inPlace("support"), inPlace("support")},
+		{"open_account", inPlace("account"), inPlace("account")},
 		// no section of these links
-		{"open_leaderboard", inPlace("connect"), inPlace("connect"), inPlace("connect")},
-		{"open_connect", inPlace("connect"), inPlace("connect"), inPlace("connect")},
-		{"open_", inPlace("connect"), inPlace("connect"), inPlace("connect")},
+		{"open_leaderboard", inPlace("connect"), inPlace("connect")},
+		{"open_connect", inPlace("connect"), inPlace("connect")},
+		{"open_", inPlace("connect"), inPlace("connect")},
 	} {
 		t.Run(test.link, func(t *testing.T) {
 			connect.AssertEqual(t, testShellClosed.landing(test.link), test.closed)
-			connect.AssertEqual(t, testShellPreview.landing(test.link), test.preview)
 			connect.AssertEqual(t, testShellOpen.landing(test.link), test.open)
-			for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen, testShellPreview} {
+			for _, gate := range []sidecarShellGate{testShellClosed, testShellOpen} {
 				tabId := gate.landing(test.link).tabId
 				connect.AssertEqual(t, gate.tabAfterChange(tabId), tabId)
 			}
@@ -342,8 +321,6 @@ func TestSidecarShellRows(t *testing.T) {
 	}
 	connect.AssertEqual(t, ids(testShellClosed.accountRows()), []string{})
 	connect.AssertEqual(t, ids(testShellClosed.settingsRows()), []string{})
-	connect.AssertEqual(t, ids(testShellPreview.accountRows()), []string{"leaderboard"})
-	connect.AssertEqual(t, ids(testShellPreview.settingsRows()), []string{})
 	connect.AssertEqual(t, ids(testShellOpen.accountRows()), []string{
 		"leaderboard", "compute_balance", "team", "bridge", "connected_apps", "plans", "storage",
 	})

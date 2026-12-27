@@ -51,35 +51,18 @@ func TestJourneySeesTheComputeBalance(t *testing.T) {
 	})
 }
 
-// The balance is there only while the beta is on for the account (decision 1429): it comes as the person is admitted and goes as
-// they leave, while the app runs, and without it nothing is asked of compute.
-func TestJourneySeesTheBalanceOnlyInTheBeta(t *testing.T) {
+// A new account sees its balance once its device is set up, while the app runs.
+func TestJourneySeesTheBalance(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
-		app.SignUpOutside()
+		app.SignUp()
 		app.world.credit(t, app.NetworkId, 5*usd)
-		app.requireOutside()
 		bar := app.OpenBalance()
 		defer bar.Close()
-		if asked := bar.requireNone(); asked != 0 {
-			t.Errorf("%s asked compute %d times for an account outside the beta", app.Name, asked)
-		}
-
-		app.GetIn()
 		app.SetUp()
 		app.AwaitOnline()
 		bar.Await("the balance", func(now Snapshot) bool {
 			return now.Bool("shown") && now.Number("available_nano_usd") == float64(5*usd)
 		})
-		if app.ur != nil {
-			return
-		}
-
-		app.LeaveBeta()
-		app.awaitOutside()
-		asked := bar.requireNone()
-		if more := bar.requireNone(); more != asked {
-			t.Errorf("%s asks compute on after its person left the beta: %v", app.Name, app.world.computeAsked(t, app.NetworkId))
-		}
 	})
 }
 
