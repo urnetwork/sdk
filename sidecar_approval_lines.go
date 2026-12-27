@@ -441,6 +441,8 @@ const (
 	SidecarApprovalNoteDoesSendEnclave  = "does_send_enclave"
 	SidecarApprovalNoteDoesSendMember   = "does_send_member"
 	SidecarApprovalNoteDoesSendDevice   = "does_send_device"
+	SidecarApprovalNoteDoesStartDevice  = "does_start_device"
+	SidecarApprovalNoteDoesStartEnclave = "does_start_enclave"
 	SidecarApprovalNoteDoesAttachedTask = "does_attached_task"
 	SidecarApprovalNoteDoesCallService  = "does_call_service"
 	SidecarApprovalNoteDoesSendReviewed = "does_send_reviewed"
