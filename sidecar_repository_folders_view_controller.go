@@ -152,11 +152,8 @@ const (
 	// the person's fingerprint or key did not confirm it
 	SidecarFoldersErrorNotConfirmed = "not_confirmed"
 	SidecarFoldersErrorOffline      = "offline"
-	// putting back: this device may not change files there, or the content is gone
+	// putting back: this device puts none back
 	SidecarFoldersErrorNotAllowed = "not_allowed"
-	SidecarFoldersErrorContent    = "content"
-	// setting a branch back: this device has no copy of it
-	SidecarFoldersErrorNoCopy = "no_copy"
 	// no answer came: it may have been done, and the page shows what is
 	SidecarFoldersErrorUnsure = "unsure"
 	SidecarFoldersErrorFailed = "failed"
@@ -287,8 +284,11 @@ type SidecarFoldersBranch struct {
 	// stopped: whose push, by their address and their device's name
 	PersonName string `json:"person_name"`
 	DeviceName string `json:"device_name"`
-	CanReset   bool   `json:"can_reset"`
-	// the branch is set back on a computer that has a copy of it
+	// stopped: the first file or folder of the push that the rules refuse
+	Path string `json:"path"`
+	// setting it back is offered now; while another act runs it isn't
+	CanReset bool `json:"can_reset"`
+	// stopped, and this person can't set it back: an administrator of the repository does it
 	ResetElsewhere bool `json:"reset_elsewhere"`
 	IsResetting    bool `json:"is_resetting"`
 }
@@ -389,6 +389,8 @@ type SidecarRepositoryFoldersSnapshot struct {
 	StateId string `json:"state_id"`
 	// this person can change the rules here
 	CanChange bool `json:"can_change"`
+	// "Add a rule" is offered now: with no sheet and no question open, and no act running
+	CanStart bool `json:"can_start"`
 	// the sentences under the title, SidecarFoldersNote* values
 	NoteIds *StringList `json:"note_ids"`
 	// "New repository" is offered beside them, for what not everybody may read
@@ -1175,6 +1177,7 @@ func (self *sidecarRepositoryFoldersState) snapshot(version int64, settings *sid
 	}
 	canChange := self.canChange()
 	snapshot.StateId, snapshot.CanChange, snapshot.OthersWrite = reading.stateId, reading.canChange, reading.othersWrite
+	snapshot.CanStart = canChange && self.sheet == nil && self.question == nil
 	snapshot.CanSetOthers, snapshot.CanLift = canChange && reading.stateId == SidecarFoldersHeld, canChange && reading.stateId == SidecarFoldersHeld
 	snapshot.IsSavingOthers = self.runs == SidecarFoldersActOthersOn || self.runs == SidecarFoldersActOthersOff
 	snapshot.RoleChangeId, snapshot.IsUpdatingRole = reading.roleChangeId, self.runs == SidecarFoldersActRoles
@@ -1203,6 +1206,7 @@ func (self *sidecarRepositoryFoldersState) snapshot(version int64, settings *sid
 	for _, branch := range reading.branches {
 		row := *branch
 		row.IsResetting = self.runs == SidecarFoldersActReset && self.runsKey == branch.Key
+		row.ResetElsewhere = row.StateId == SidecarFoldersBranchStopped && !row.CanReset
 		row.CanReset = row.CanReset && self.runs == ""
 		snapshot.Branches.Add(&row)
 	}
