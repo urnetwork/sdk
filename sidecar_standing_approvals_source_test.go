@@ -68,6 +68,7 @@ func TestSidecarStandingApprovalsOverTheDaemon(t *testing.T) {
 	}{
 		{&sidecar.DaemonStandingApprovalsReply{TakenBack: &sidecar.StandingApprovalTakenBack{Approval: approval}}, SidecarStandingOutcomeDone},
 		{&sidecar.DaemonStandingApprovalsReply{TakenBack: &sidecar.StandingApprovalTakenBack{Approval: approval, Untold: true}}, SidecarStandingOutcomeDoneUntold},
+		{&sidecar.DaemonStandingApprovalsReply{TakenBack: &sidecar.StandingApprovalTakenBack{Approval: approval, AsksId: &phoneId}}, SidecarStandingOutcomeAsks},
 		{&sidecar.DaemonStandingApprovalsReply{Refused: sidecar.StandingApprovalRefusedGone}, SidecarStandingOutcomeGone},
 		{&sidecar.DaemonStandingApprovalsReply{Refused: sidecar.StandingApprovalRefusedElsewhere}, SidecarStandingOutcomeElsewhere},
 		{&sidecar.DaemonStandingApprovalsReply{Refused: sidecar.StandingApprovalRefusedDevice}, SidecarStandingOutcomeDevice},
@@ -125,9 +126,16 @@ func TestSidecarStandingKindsAreTheCores(t *testing.T) {
 		SidecarStandingKindPublish: sidecar.StandingApprovalPublish, SidecarStandingKindForward: sidecar.StandingApprovalForward,
 		SidecarStandingKindRoute: sidecar.StandingApprovalRoute, SidecarStandingKindDevice: sidecar.StandingApprovalDevice,
 		SidecarStandingKindNetwork: sidecar.StandingApprovalNetwork, SidecarStandingKindAccess: sidecar.StandingApprovalAccess,
+		SidecarStandingKindExpose: sidecar.StandingApprovalExpose, SidecarStandingKindEgress: sidecar.StandingApprovalEgress,
+		SidecarStandingKindGroupAddress: sidecar.StandingApprovalGroupAddress, SidecarStandingKindSpendingLimit: sidecar.StandingApprovalSpendingLimit,
 	} {
 		connect.AssertEqual(t, kindId, string(kind))
 	}
+	connect.AssertEqual(t, []string{SidecarStandingPeriodDay, SidecarStandingPeriodMonth}, []string{sidecar.StandingApprovalPeriodDay, sidecar.StandingApprovalPeriodMonth})
+	agentId := sidecar.NewId()
+	limit := sidecarStandingRowOf(&sidecar.StandingApproval{Kind: sidecar.StandingApprovalSpendingLimit, Name: "$10.00", Period: sidecar.StandingApprovalPeriodDay, ForAgentId: &agentId},
+		map[string]string{agentId.String(): "Tidy"})
+	connect.AssertEqual(t, []string{limit.Name, limit.PeriodId, limit.ForAgentId, limit.ForAgentName, limit.AgentId}, []string{"$10.00", SidecarStandingPeriodDay, agentId.String(), "Tidy", ""})
 }
 
 // The page hears of what can change the list, until it stops.

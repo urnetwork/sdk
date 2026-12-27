@@ -10,6 +10,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,6 +33,9 @@ type testTeamWaitingSource struct {
 	admittedAsks int
 	// refuses the approval of an id
 	refusals map[string]error
+	refused  []string
+	// refuses the refusal of a device
+	refuseErr error
 	// what an approval does to what waits; nil for taking the device off
 	admit func(waits []sidecarTeamAdmission, id string) []sidecarTeamAdmission
 }
@@ -97,6 +101,20 @@ func (self *testTeamWaitingSource) approve(ctx context.Context, id string) error
 		return nil
 	}
 	self.waits = slices.DeleteFunc(slices.Clone(self.waits), func(admission sidecarTeamAdmission) bool { return admission.id == id })
+	return nil
+}
+
+func (self *testTeamWaitingSource) refuse(ctx context.Context, sidecarId string) error {
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.refused = append(self.refused, sidecarId)
+	if self.refuseErr != nil {
+		return self.refuseErr
+	}
+	self.waits = slices.DeleteFunc(slices.Clone(self.waits), func(admission sidecarTeamAdmission) bool { return admission.sidecarId == sidecarId })
 	return nil
 }
 
@@ -453,6 +471,20 @@ func TestSidecarTeamWaitingStopsAtAChangedDevice(t *testing.T) {
 	})
 }
 
+// A person who closes the prompt for the computer's unlock approved nothing and knows it: the request stands as before.
+func TestSidecarTeamWaitingStandsWithoutTheUnlock(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamWaitingSource(testTeamAdmission(1))
+		source.refusals[testTeamAdmission(1).id] = &sidecarTeamError{code: sidecarTeamViewNotUnlocked}
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		view.Approve(view.request(1).Id)
+		sidecarViewSettle()
+		if request := view.GetSnapshot().Request; len(source.approved) != 1 || request.StateId != SidecarTeamStepConfirm || request.ErrorId != "" || !request.CanApprove {
+			t.Fatalf("approved %v: %s", source.approved, sidecarTestJson(t, request))
+		}
+	})
+}
+
 // A refused approval says why and is not sent again by itself, and a device that
 // somebody else answered says so.
 func TestSidecarTeamWaitingRefusedAndGone(t *testing.T) {
@@ -586,6 +618,129 @@ func TestSidecarTeamWaitingWarnsOfAnotherNumber(t *testing.T) {
 			t.Fatalf("left as %s", sidecarTestJson(t, snapshot))
 		}
 	})
+}
+
+// A device is refused after a question, once, also when it shows another number,
+// and one that changed under the question is refused by no press on it.
+func TestSidecarTeamWaitingRefuses(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamWaitingSource(testTeamAdmission(1), testTeamAdmission(2))
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		request := view.request(1)
+		view.Refuse(request.Id)
+		view.SayMismatch(request.Id)
+		view.OpenRefusal(request.Id)
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		asked := view.GetSnapshot().Request
+		if asked.StateId != SidecarTeamStepRefuse || !asked.CanRefuse || asked.CanApprove || asked.Refusing || len(source.refused) != 0 || len(source.approved) != 0 {
+			t.Fatalf("asks %s, refused %v", sidecarTestJson(t, asked), source.refused)
+		}
+		view.CancelRefusal(request.Id)
+		sidecarViewSettle()
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if left := view.GetSnapshot().Request; left.StateId != SidecarTeamStepMismatch || left.CanApprove || !left.CanRefuse || len(source.approved) != 0 {
+			t.Fatalf("approved %v, left as %s", source.approved, sidecarTestJson(t, left))
+		}
+		// a refusal that failed takes the other number back no more than one that was left
+		view.OpenRefusal(request.Id)
+		source.set(func(*testTeamSource) { source.refuseErr = errors.New("no answer") })
+		view.Refuse(request.Id)
+		sidecarViewSettle()
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if failed := view.GetSnapshot().Request; failed.StateId != SidecarTeamStepFailed || failed.CanApprove || !failed.CanRefuse || len(source.approved) != 0 {
+			t.Fatalf("approved %v, failed as %s", source.approved, sidecarTestJson(t, failed))
+		}
+		source.set(func(*testTeamSource) { source.refuseErr, source.refused = nil, nil })
+		view.OpenRefusal(request.Id)
+		changed := testTeamAdmission(1)
+		changed.safetyNumber = testSafetyNumber[1:] + "0"
+		source.say(changed, testTeamAdmission(2))
+		sidecarViewSettle()
+		view.Refuse(request.Id)
+		sidecarViewSettle()
+		now := view.GetSnapshot().Request
+		if now.StateId != SidecarTeamStepConfirm || len(source.refused) != 0 {
+			t.Fatalf("after it changed, refused %v: %s", source.refused, sidecarTestJson(t, now))
+		}
+		view.OpenRefusal(now.Id)
+		hold := make(chan struct{})
+		source.set(func(*testTeamSource) { source.hold = hold })
+		view.Refuse(now.Id)
+		view.Refuse(now.Id)
+		view.Approve(now.Id)
+		sidecarViewSettle()
+		if sending := view.GetSnapshot().Request; sending.StateId != SidecarTeamStepSending || !sending.Refusing || sending.CanRefuse {
+			t.Fatalf("while it is sent: %s", sidecarTestJson(t, sending))
+		}
+		close(hold)
+		sidecarViewSettle()
+		if snapshot := view.GetSnapshot(); !snapshot.Refused || snapshot.Request != nil || snapshot.ApprovedId != "" || view.shown() != "2" ||
+			!slices.Equal(source.refused, []string{changed.sidecarId}) || len(source.approved) != 0 {
+			t.Fatalf("refused %v: %s", source.refused, sidecarTestJson(t, snapshot))
+		}
+		view.request(2)
+		if view.GetSnapshot().Refused {
+			t.Error("the last refusal is told of the next device")
+		}
+	})
+}
+
+// Whose device a person may refuse, and what is said where they may not or where
+// the server says no.
+func TestSidecarTeamWaitingRefusesWhatIsTheirs(t *testing.T) {
+	colleague := testTeamAdmission(1)
+	colleague.memberId, colleague.mine, colleague.approvable = "colleague", false, false
+	invited := testTeamAdmission(1)
+	invited.memberId, invited.mine, invited.inviteId = "newcomer", false, "invite"
+	signed := testTeamAdmission(1)
+	signed.signed = true
+	for name, test := range map[string]struct {
+		admission sidecarTeamAdmission
+		role      string
+		offline   bool
+		reason    string
+	}{
+		"own":                      {admission: testTeamAdmission(1), role: SidecarTeamRoleMember},
+		"own, offline":             {admission: testTeamAdmission(1), role: SidecarTeamRoleMember, offline: true, reason: SidecarTeamNotOffline},
+		"own, signed":              {admission: signed, role: SidecarTeamRoleMember, reason: SidecarTeamWaitingSigned},
+		"invited":                  {admission: invited, role: SidecarTeamRoleMember},
+		"a colleague's":            {admission: colleague, role: SidecarTeamRoleMember, reason: SidecarTeamWaitingOther},
+		"a colleague's, auditor":   {admission: colleague, role: SidecarTeamRoleAuditor, reason: SidecarTeamWaitingOther},
+		"a colleague's, IT admin":  {admission: colleague, role: SidecarTeamRoleItAdmin},
+		"a colleague's, Owner":     {admission: colleague, role: SidecarTeamRoleOwner},
+		"a colleague's, Net admin": {admission: colleague, role: SidecarTeamRoleNetworkAdmin, reason: SidecarTeamWaitingOther},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+				source := newTestTeamWaitingSource(test.admission)
+				source.now.standing.role, source.now.standing.offline = test.role, test.offline
+				source.refuseErr = &sidecarTeamError{code: SidecarTeamErrorWaitingForbidden}
+				view := openTestTeamWaitingView(t, ownerCtx, source)
+				view.OpenRequest(test.admission.id)
+				sidecarViewSettle()
+				snapshot := view.GetSnapshot()
+				if snapshot.RefuseReasonId != test.reason || snapshot.Request.CanRefuse != (test.reason == "") {
+					t.Fatalf("shows %s", sidecarTestJson(t, snapshot))
+				}
+				view.OpenRefusal(snapshot.Request.Id)
+				view.Refuse(snapshot.Request.Id)
+				sidecarViewSettle()
+				if test.reason != "" {
+					if len(source.refused) != 0 {
+						t.Errorf("refused %v", source.refused)
+					}
+					return
+				}
+				if snapshot := view.GetSnapshot(); snapshot.Refused || snapshot.Request.StateId != SidecarTeamStepFailed || !snapshot.Request.Refusing ||
+					snapshot.Request.ErrorId != SidecarTeamErrorWaitingForbidden || view.shown() == "" {
+					t.Fatalf("after the server's no: %s", sidecarTestJson(t, snapshot))
+				}
+			})
+		})
+	}
 }
 
 // The page of one device opens on its approval's id, before the list was read and

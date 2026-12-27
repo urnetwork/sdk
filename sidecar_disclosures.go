@@ -63,7 +63,6 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
-	"github.com/urnetwork/glog"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -651,19 +650,12 @@ func removeSidecarNetworkDisclosure(args *sidecarComputeArgs, memory *sidecarDis
 }
 
 // The person's locale, as the app knows it, a BCP 47 tag such as de-AT; empty for English. Disclosures() renders each
-// text in it where the policy has it, matched by tag and then by language, else English, one locale whole (§2.8). The web
-// pages that the person's agents read are asked for in it too, as ur's daemon asks in its computer's.
+// text in it where the policy has it, matched by tag and then by language, else English, one locale whole (§2.8).
 func (self *Sidecar) SetDisclosureLocale(locale string) {
 	trace(func() {
 		memory := self.disclosureMemoryOf()
-		if !memory.setLocale(locale) {
-			return
-		}
-		memory.changed()
-		if core, _ := self.backends(); core != nil {
-			if err := core.SetFetchAcceptLanguage(locale); err != nil {
-				glog.Infof("[sidecar]web pages are asked for in the language they were: %s", err)
-			}
+		if memory.setLocale(locale) {
+			memory.changed()
 		}
 	})
 }

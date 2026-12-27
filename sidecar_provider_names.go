@@ -26,6 +26,10 @@ func sidecarModelProviderName(provider string) string {
 		return "Hippius"
 	case "lium":
 		return "Lium"
+	case "brave":
+		return "Brave"
+	case "parallel":
+		return "Parallel"
 	}
 	return provider
 }

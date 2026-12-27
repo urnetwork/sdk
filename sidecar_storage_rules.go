@@ -42,6 +42,16 @@ const (
 	SidecarStorageSyncOffline = "offline"
 )
 
+// Why the changes wait although the holder answers (SidecarStorageSync.WaitsId), where one cause holds all of them up.
+const (
+	// none that a person can do something about
+	SidecarStorageWaitsNone = ""
+	// the storage, or its device's disk, is full
+	SidecarStorageWaitsFull = "storage_full"
+	// this device is locked
+	SidecarStorageWaitsLocked = "locked"
+)
+
 // What follows from a cap below what is used (GetCapEffect).
 const (
 	SidecarStorageCapFits = "fits"
@@ -93,6 +103,8 @@ type SidecarStorageSync struct {
 	StateId     string `json:"state_id"`
 	HolderName  string `json:"holder_name"`
 	QueuedCount int64  `json:"queued_count"`
+	// a SidecarStorageWaits* value
+	WaitsId string `json:"waits_id"`
 }
 
 // How this device's move to the network's store stands (SidecarStorageMoving.StateId). A read or a save that fails
@@ -106,6 +118,17 @@ const (
 	SidecarStorageMovingWaits = "storage_moving_waits"
 	// the same for a device whose name isn't known
 	SidecarStorageMovingWaitsUnnamed = "storage_moving_waits_unnamed"
+)
+
+// Why this device goes on with a storage of its own beside its network's (SidecarStorageSnapshot.ApartId). It works as
+// before, and nothing is lost.
+const (
+	// "This device keeps its own storage. Its files can't move to your network's storage yet, so your other devices don't
+	// show them."
+	SidecarStorageApartKeeps = "keeps_own"
+	// "This device keeps its own storage. It can't join your network's storage yet, so your other devices don't show what
+	// you save here."
+	SidecarStorageApartOutside = "outside"
 )
 
 // This device changes over to the network's store: until it has, its reads and saves fail and none is lost.
@@ -224,6 +247,27 @@ func sidecarStorageMovingOf(status *SidecarStorageStatus) *SidecarStorageMoving 
 	return &SidecarStorageMoving{StateId: SidecarStorageMovingNow}
 }
 
+// A SidecarStorageApart* value, "" where this device uses its network's storage or changes over to it, and for one that
+// this app doesn't know.
+func sidecarStorageApartOf(status *SidecarStorageStatus) string {
+	if status == nil || status.Switching {
+		return ""
+	}
+	switch status.Apart {
+	case SidecarStorageApartKeeps, SidecarStorageApartOutside:
+		return status.Apart
+	}
+	return ""
+}
+
+// The changes made here that aren't in the storage, 0 while the status isn't known.
+func sidecarStorageConflictCountOf(status *SidecarStorageStatus) int64 {
+	if status == nil {
+		return 0
+	}
+	return status.ConflictCount
+}
+
 // The holder's connection is lost. While this device changes over to that store it has none yet, which is no loss.
 func (self *SidecarStorageStatus) holderAway() bool {
 	return !self.HolderReachable && !self.Switching
@@ -237,9 +281,9 @@ func sidecarStorageSyncOf(status *SidecarStorageStatus) *SidecarStorageSync {
 		!status.holderAway() && (!status.HolderReachable || status.QueuedCount == 0) {
 		return nil
 	}
-	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount)}
+	sync := &SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: sidecarShownName(status.Holder), QueuedCount: int64(status.QueuedCount), WaitsId: status.QueueWaitsId}
 	if status.holderAway() {
-		sync.StateId = SidecarStorageSyncOffline
+		sync.StateId, sync.WaitsId = SidecarStorageSyncOffline, SidecarStorageWaitsNone
 	}
 	if sync.HolderName == "" {
 		return nil

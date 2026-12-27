@@ -2040,6 +2040,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_BRIDGE_USE_OPEN "open"
 #define URNET_SIDECAR_BURNER_ASK_ADMIN "ask_admin"
 #define URNET_SIDECAR_BURNER_ASK_NONE ""
+#define URNET_SIDECAR_BURNER_ASK_OWNER "ask_owner"
 #define URNET_SIDECAR_BURNER_ASK_SET_UP "set_up"
 #define URNET_SIDECAR_BURNER_HOME_ELSEWHERE "elsewhere"
 #define URNET_SIDECAR_BURNER_HOME_MAIL "mail"
@@ -2055,6 +2056,7 @@ void urnet_sub_close_then(uint64_t self, urnet_sub_done_cb done, void* user_data
 #define URNET_SIDECAR_CALENDAR_ERROR_GONE "gone"
 #define URNET_SIDECAR_CALENDAR_ERROR_MAX_COUNT "max_count"
 #define URNET_SIDECAR_CALENDAR_ERROR_NOT_ALLOWED "not_allowed"
+#define URNET_SIDECAR_CALENDAR_ERROR_PRIVATE_NAME "private_name"
 #define URNET_SIDECAR_CALENDAR_ERROR_REJECTED "rejected"
 #define URNET_SIDECAR_CALENDAR_ERROR_TOO_LARGE "too_large"
 #define URNET_SIDECAR_CALENDAR_ERROR_UNANSWERED "unanswered"
@@ -21281,6 +21283,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   read: SidecarReadState | null
  *   indexer: string
  *   ask: string
+ *   computer_ask: string
  *   options_read: SidecarReadState | null
  *   options: SidecarMailIndexerOptionList | null
  *   store: SidecarMailStoreOffer | null

@@ -96,6 +96,9 @@ func (self *sidecarGitHostsSource) change(ctx context.Context, method string, co
 	case errors.Is(err, errSidecarViewUnavailable), sidecarGitMissing(err):
 		end.refusalId = SidecarGitRefusedUnavailable
 		return end, nil
+	case sidecarSaveKeyReason(err) != "":
+		end.refusalId = sidecarSaveKeyReason(err)
+		return end, nil
 	case err != nil:
 		return nil, err
 	case reply.Refusal != nil:
@@ -202,10 +205,19 @@ func (self *sidecarGitHostsSource) allowRepository(ctx context.Context, text str
 		params.KeyId = &keyId
 	}
 	return self.change(ctx, sidecar.DaemonMethodGitHostsRepositoryAllow, true, text, func(setup *sidecar.GitHostSetup, reply *sidecar.DaemonGitHostsReply) error {
-		return setup.AllowAddress(ctx, true, text, keyId)
+		return setup.AllowAddress(ctx, true, text, keyId, nil)
 	}, func(network string) any {
 		params.Network = network
 		return params
+	})
+}
+
+// See sidecarGitSource.
+func (self *sidecarGitHostsSource) setRepositoryCloud(ctx context.Context, address string, allowed bool) (*sidecarGitEnd, error) {
+	return self.change(ctx, sidecar.DaemonMethodGitHostsRepositoryAllow, true, address, func(setup *sidecar.GitHostSetup, reply *sidecar.DaemonGitHostsReply) error {
+		return setup.AllowAddress(ctx, true, address, sidecar.Id{}, &allowed)
+	}, func(network string) any {
+		return &sidecar.DaemonGitHostsRepositoryParams{Network: network, Address: address, CloudComputers: &allowed}
 	})
 }
 
@@ -240,7 +252,7 @@ var sidecarGitRefusalIds = []string{
 	SidecarGitRefusedHostChanged, SidecarGitRefusedHostKnown, SidecarGitRefusedHostUnknown, SidecarGitRefusedKeyNotPrivate,
 	SidecarGitRefusedKeyPassphrase, SidecarGitRefusedKeyPublic, SidecarGitRefusedKeyWeak, SidecarGitRefusedMaxCount,
 	SidecarGitRefusedName, SidecarGitRefusedNetwork, SidecarGitRefusedNoKey, SidecarGitRefusedNotEnrolled,
-	SidecarGitRefusedNotFound, SidecarGitRefusedOff, SidecarGitRefusedOwnConnection, SidecarGitRefusedOwnOff,
+	SidecarGitRefusedNotFound, SidecarGitRefusedOff, SidecarGitRefusedOwnConnection, SidecarGitRefusedOwnNever, SidecarGitRefusedOwnOff,
 	SidecarGitRefusedOwnUnneeded, SidecarGitRefusedPolicyUnread, SidecarGitRefusedUnavailable, SidecarGitRefusedUnreachable,
 	SidecarGitRefusedWhichKey, SidecarGitRefusedWrongPassphrase,
 }
@@ -380,6 +392,7 @@ func sidecarGitReadingOf(view *sidecar.GitHostSetupView) *sidecarGitReading {
 			HostName:        sidecarShownName(repository.Host),
 			KeyKey:          repository.KeyId.String(),
 			AllowedAtMillis: repository.AllowedMs,
+			CloudComputers:  repository.CloudComputers,
 		}
 		key, host := reading.key(row.KeyKey), reading.host(row.HostName)
 		if key != nil {
@@ -388,6 +401,8 @@ func sidecarGitReadingOf(view *sidecar.GitHostSetupView) *sidecarGitReading {
 		switch {
 		case host == nil:
 			row.BlockedId = SidecarGitRefusedHostUnknown
+		case host.NeedsOwnConnection && sidecarGitOwnNever:
+			row.BlockedId = SidecarGitRefusedOwnNever
 		case host.NeedsOwnConnection && !host.OwnConnection:
 			row.BlockedId = SidecarGitRefusedOwnConnection
 		case key == nil:

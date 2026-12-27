@@ -144,6 +144,8 @@ type sidecarControlStorageImportReply struct {
 // The core in this process.
 type sidecarStorageLocalBackend struct {
 	sidecarStorageMoveRunner
+	// how a computer's app asks the person to unlock it for a pairing's match; nil, or answers nil, on a phone
+	unlocker func() sidecarApprovalUnlocker
 }
 
 // See sidecarStorageBackend.

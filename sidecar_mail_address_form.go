@@ -134,6 +134,8 @@ type sidecarAddressFormState struct {
 	creating      bool
 	result        string
 	resultErrorId string
+	// the request that Create waits for, while result is waiting
+	approvalId string
 }
 
 func (self *sidecarAddressFormState) canCreate() bool {
@@ -348,6 +350,10 @@ func (self *sidecarAddressFormModel[S]) create(finishOnApproval bool) {
 		return
 	}
 	name := self.form().text
+	waited := ""
+	if form := self.form(); form.result == SidecarAddressResultWaiting {
+		waited = form.approvalId
+	}
 	self.tryNumber += 1
 	try := self.tryNumber
 	self.change(func(form *sidecarAddressFormState) {
@@ -356,6 +362,7 @@ func (self *sidecarAddressFormModel[S]) create(finishOnApproval bool) {
 		form.resultErrorId = ""
 	})
 	sidecarViewSend(self.view, &self.sends, func(ctx context.Context) (string, error) {
+		ctx = sidecarMailPressed(ctx, waited)
 		if !finishOnApproval {
 			return self.source.createAddress(ctx, name, nil)
 		}
@@ -418,6 +425,7 @@ func (self *sidecarAddressFormModel[S]) end(address string, err error) {
 		switch {
 		case refusal != nil && refusal.approvalId != "":
 			form.result = SidecarAddressResultWaiting
+			form.approvalId = refusal.approvalId
 		case refusal == nil || refusal.unknown:
 			form.result = SidecarAddressResultUnknown
 		default:

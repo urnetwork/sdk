@@ -67,6 +67,9 @@ const (
 	SidecarCloudErrorNotReleased = "CLOUD_NOT_RELEASED"
 	// this device is not signed in to that cloud
 	SidecarCloudErrorSignIn = "CLOUD_SIGN_IN"
+	// Google ended the sign-in before what it was for was done, as it does with all of them once a set-up on another device
+	// is over. Nothing was lost: signing in again goes on
+	SidecarCloudErrorSignInEnded = "CLOUD_SIGN_IN_ENDED"
 	// the network's store is on it: move or export it first
 	SidecarCloudErrorHoldsStore = "CLOUD_HOLDS_STORE"
 	// the machine did not join in time
@@ -79,6 +82,8 @@ const (
 	SidecarCloudErrorEvidence = "CLOUD_EVIDENCE"
 	// an enclave's privacy tier is off, by the person or their network
 	SidecarCloudErrorTierOff = "CLOUD_TIER_OFF"
+	// the plan has no room for one more device now
+	SidecarCloudErrorDeviceLimit = "CLOUD_DEVICE_LIMIT"
 	// this device's key was removed in the cloud's console
 	SidecarCloudErrorAccessRemoved = "CLOUD_ACCESS_REMOVED"
 	// a removed device wrote the machine down, and nobody has checked it since

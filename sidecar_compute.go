@@ -724,7 +724,7 @@ func (self *SidecarCompute) RaiseBudget(requestJson string) (string, error) {
 			}{Network: sidecarSupportNetwork(remote), ComputeBudgetRaiseArgs: args}
 			return self.remoteJson(remote, sidecarControlMethodComputeBudgetRaise, params, false)
 		}
-		return sidecarComputeJson(client.RaiseBudget(self.ctx(), args))
+		return sidecarComputeJson(client.RaiseBudget(sidecar.WithPersonStart(self.ctx(), sidecar.SidecarActionComputeBudgetRaise), args))
 	})
 }
 

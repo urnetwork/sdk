@@ -1072,3 +1072,86 @@ func TestMailListTellsATrashThatIsNotEmptied(t *testing.T) {
 		}
 	})
 }
+
+// Mail that arrived while a plan that ended is in its grace shows above the
+// list, by who sent it and what about. It is no row: it does not open, takes no
+// change, and says nothing of its text. Once let in it is a row like any other.
+func TestMailListShowsTheMailThatWaits(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(3)
+		mailAt := box.mailAt
+		waits := func(n int) *sidecarDeskMail {
+			mail := *mailAt(0)
+			mail.id, mail.timeMillis = testMailId(n), box.timeMillis+int64(n)*1000
+			mail.from, mail.subject = "Dana <dana@sender.example>", "Saturday plans"
+			mail.snippet, mail.code = "the text of it", "482913"
+			mail.attachmentCount = 1
+			return &mail
+		}
+		box.waiting = []*sidecarDeskMail{waits(5), waits(4)}
+		list := newTestMailList(t, ownerCtx, box)
+		defer list.Close()
+		waiting := func(snapshot *SidecarMailListSnapshot) string {
+			numbers := []string{}
+			for _, row := range snapshot.Waiting.getAll() {
+				if row.SenderName != "Dana" || row.Subject != "Saturday plans" || row.TimeMillis == 0 || row.AttachmentCount != 1 {
+					t.Errorf("a message that waits is %+v", row)
+				}
+				if row.Snippet != "" || row.Code != "" || row.CodeText != "" || row.CanNotSpam {
+					t.Errorf("a message that waits says %+v", row)
+				}
+				numbers = append(numbers, fmt.Sprint(testMailNumber(row.Key)))
+			}
+			return strings.Join(numbers, " ")
+		}
+		now := list.act(list.ShowAllInboxes, list.Start)
+		list.check("beside the mail that waits", "3 2 1")
+		if got := waiting(now); got != "5 4" || now.WaitingMore {
+			t.Errorf("%q waits, more %t", got, now.WaitingMore)
+		}
+
+		// it is beside no other message, and no change reaches the mailbox
+		if list.NeighborKey(testMailId(3), false) != "" || list.NeighborKey(testMailId(4), true) != "" {
+			t.Error("the mail that waits is beside the list's")
+		}
+		list.act(func() { list.Change(SidecarMailChangeTrash, testMailId(4)) })
+		box.do(func() {
+			if len(box.flags) != 0 {
+				t.Errorf("the mailbox was asked for %q", box.flags)
+			}
+		})
+
+		// more than a page waits
+		box.do(func() { box.waiting = []*sidecarDeskMail{waits(7), waits(6), waits(5), waits(4)} })
+		if now = list.act(list.Refresh); waiting(now) != "7 6 5" || !now.WaitingMore {
+			t.Errorf("of four %q wait, more %t", waiting(now), now.WaitingMore)
+		}
+
+		// let in
+		box.do(func() {
+			box.waiting = nil
+			box.count, box.timeMillis = 5, box.timeMillis+5000
+		})
+		if now = list.act(list.Refresh); waiting(now) != "" || now.WaitingMore {
+			t.Errorf("%q still waits, more %t", waiting(now), now.WaitingMore)
+		}
+	})
+}
+
+// A group's list names what waits for this very group.
+func TestMailListOfAGroupNamesItsOwnWaitingMail(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		box := newTestMailbox(0)
+		for n, repoId := range []string{testMailGroup, "33333333-3333-3333-3333-333333333333", ""} {
+			box.waiting = append(box.waiting, &sidecarDeskMail{
+				id: testMailId(9 - n), repoId: repoId, address: testMailFamily, timeMillis: box.timeMillis - int64(n)*1000,
+			})
+		}
+		list := newTestMailList(t, ownerCtx, box)
+		defer list.Close()
+		now := list.act(func() { list.ShowGroup(testMailFamily, testMailGroup) }, list.Start)
+		if now.Waiting.Len() != 1 || now.Waiting.Get(0).Key != testMailId(9) {
+			t.Errorf("%d wait for the group", now.Waiting.Len())
+		}
+	})
+}

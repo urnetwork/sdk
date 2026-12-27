@@ -52,6 +52,10 @@ func (self *sidecarGitHostsSource) allowRepository(ctx context.Context, text str
 	return self.refused()
 }
 
+func (self *sidecarGitHostsSource) setRepositoryCloud(ctx context.Context, address string, allowed bool) (*sidecarGitEnd, error) {
+	return self.refused()
+}
+
 func (self *sidecarGitHostsSource) removeRepository(ctx context.Context, name string) (*sidecarGitEnd, error) {
 	return self.refused()
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -628,6 +629,39 @@ func TestSidecarComputeNoRoomForANetworkWithItsOwnLog(t *testing.T) {
 		if !sidecarComputeNoRoom(sidecar.ErrEnclaveOwnStorage) || !sidecarComputeNoRoom(&sidecarControlError{Reason: "own_storage"}) ||
 			sidecarComputeNoRoom(&sidecarControlError{Message: "own_storage"}) || sidecarComputeNoRoom(nil) {
 			t.Fatal("the core's answer isn't told")
+		}
+	})
+}
+
+// The service starts nothing while the network's compute is paused. The sheet says so,
+// whether the core here heard it or its daemon, and a press reads the terms anew first.
+func TestSidecarComputeHoldIsToldAfterAStart(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, held := range []error{
+			fmt.Errorf("the start: %w", &sidecar.ComputeServiceError{Status: http.StatusForbidden, Code: "suspended", Reason: "hold"}),
+			&sidecarControlError{Reason: "compute_hold"},
+		} {
+			source := testComputeEnclaveSource()
+			source.launchErr = sidecarComputePlansActError(held, true)
+			holder := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
+			holder.openTask()
+			holder.vc.ChooseSeller("tee-a")
+			holder.vc.Proceed(holder.ready(SidecarComputeActReview).Button.OfferId)
+			holder.vc.Proceed(holder.ready(SidecarComputeActStart).Button.OfferId)
+			snapshot := holder.await("the refusal", func(snapshot *SidecarComputePlansSnapshot) bool {
+				return snapshot.Launch.ErrorId != SidecarComputeErrorNone
+			})
+			connect.AssertEqual(t, []any{snapshot.Launch.ErrorId, snapshot.Button.Act, source.counted("launch")}, []any{SidecarComputeErrorHold, SidecarComputeActReview, 1})
+			id, _ := sidecarComputeActErrorOf(sidecarComputePlansReadError(held))
+			connect.AssertEqual(t, id, SidecarComputeErrorHold)
+		}
+		// another suspension isn't one, and neither is a text that only names it
+		for _, other := range []error{
+			&sidecar.ComputeServiceError{Status: http.StatusForbidden, Code: "suspended", Reason: "standing"},
+			&sidecarControlError{Message: "compute_hold"},
+		} {
+			id, _ := sidecarComputeActErrorOf(sidecarComputePlansActError(other, true))
+			connect.AssertEqual(t, id == SidecarComputeErrorHold, false)
 		}
 	})
 }

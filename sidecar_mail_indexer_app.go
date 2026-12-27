@@ -20,18 +20,25 @@ func (self *Sidecar) OpenMailIndexerViewController(api *Api) *SidecarMailIndexer
 	return newSidecarMailIndexerViewController(self.ctx, source, desk, defaultSidecarMailIndexerSettings())
 }
 
-// See sidecarMailIndexerSource. A build or a device with no storage of its own
-// cannot, which is an answer.
-func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (bool, error) {
+// See sidecarMailIndexerSource. Until the core's storage runs nobody knows it.
+func (self *sidecarMailOwnerSource) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
 	storage := self.owner.Storage()
 	if storage == nil {
-		return false, nil
+		return sidecarDeskStoreSetup{}, sidecarMailReadErrorOf(errSidecarMailReadEmpty)
 	}
 	result, err := sidecarResultAsk(ctx, storage.CanSetUpMailStore)
 	if err != nil {
-		return false, sidecarMailReadErrorOf(err)
+		return sidecarDeskStoreSetup{}, sidecarMailReadErrorOf(err)
 	}
-	return result.Ok, nil
+	status := self.owner.cloudStoreStatus(ctx)
+	if err := ctx.Err(); err != nil {
+		return sidecarDeskStoreSetup{}, err
+	}
+	setup, err := sidecarDeskStoreSetupOf(status, result.Ok)
+	if err == nil && !setup.own && !setup.allowed {
+		setup.seller = self.owner.Enclaves().offersIndexer(ctx)
+	}
+	return setup, err
 }
 
 // See sidecarMailIndexerSource.

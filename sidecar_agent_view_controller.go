@@ -6,7 +6,8 @@ package sdk
 // summaries, the threads it is in with their messages, the agents it started, and its runs that this device holds.
 //
 // Its texts are its own words, with who stands behind them beside it. Its card and its runs are read apart: runs that
-// cannot be read hide nothing of the card. What it asks to be approved is SidecarAgentApprovalsViewController's.
+// cannot be read hide nothing of the card. What it asks to be approved is SidecarAgentApprovalsViewController's, and End agent
+// sidecar_agent_end.go's.
 
 import (
 	"cmp"
@@ -14,6 +15,8 @@ import (
 	"slices"
 	"sync/atomic"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The tunables of an agent's page.
@@ -63,6 +66,9 @@ type SidecarAgentFacts struct {
 	// the agent that started it, "" for the person
 	ParentName string `json:"parent_name"`
 	Retired    bool   `json:"retired"`
+	// it was stopped: a message starts no turn of it, and it reads what waits at its next prompt. Shown in place of its
+	// state
+	Stopped bool `json:"stopped"`
 	// its words are of a writer this device trusts
 	Trusted         bool  `json:"trusted"`
 	StartedAtMillis int64 `json:"started_at_millis"`
@@ -154,6 +160,16 @@ type SidecarAgentSnapshot struct {
 	// a message can be written to it: it is not retired and not offline
 	CanMessage bool `json:"can_message"`
 
+	// End agent may be offered: it works on this device. Never on the person's own, a retired one or another device's
+	CanEnd bool `json:"can_end"`
+	// End is at work
+	Ending bool `json:"ending"`
+	// a SidecarAgentEnd* value, and once it is done how many of its runs were at work and are stopped, and whether it left the
+	// lists: false while the network can't be reached, and the device sees to it later
+	EndOutcome      string `json:"end_outcome"`
+	EndStoppedCount int64  `json:"end_stopped_count"`
+	EndRetired      bool   `json:"end_retired"`
+
 	// the thread that is open, "" for none, and it whole
 	OpenThreadKey string            `json:"open_thread_key"`
 	ThreadRead    *SidecarReadState `json:"thread_read"`
@@ -167,7 +183,9 @@ type SidecarAgentListener interface {
 
 // An agent as it was read. It is never written once made.
 type sidecarAgentCard struct {
-	facts     SidecarAgentFacts
+	facts SidecarAgentFacts
+	// it works on the device whose core answers
+	here      bool
 	summaries []SidecarAgentSummary
 	threads   []sidecarAgentThread
 	children  []sidecarFeedAgent
@@ -198,6 +216,9 @@ type sidecarAgentSource interface {
 	card(ctx context.Context, name string) (*sidecarAgentCard, error)
 	// the runs of the agent, in any order
 	runs(ctx context.Context, name string) (*sidecarAgentRuns, error)
+	// ends the agent on this device, as the person: they said yes to it. sidecar.ErrAgentNotHere for one that isn't here, and
+	// errSidecarAgentEndUnsure where the answer was lost
+	end(ctx context.Context, name string) (*sidecar.AgentEnd, error)
 	// nil for no such thread
 	thread(ctx context.Context, threadId string) (*sidecarFeedThread, error)
 }
@@ -205,6 +226,8 @@ type sidecarAgentSource interface {
 type sidecarAgentState struct {
 	read      sidecarRead
 	facts     *SidecarAgentFacts
+	here      bool
+	ending    sidecarAgentEnding
 	summaries *SidecarAgentSummaryList
 	threads   *SidecarAgentThreadList
 	children  *SidecarFeedAgentList
@@ -230,6 +253,7 @@ type SidecarAgentViewController struct {
 	source   sidecarAgentSource
 	settings *sidecarAgentSettings
 	name     string
+	ends     sidecarViewSends
 
 	// the rest is the view's goroutine's
 	isStarted   bool
@@ -353,6 +377,12 @@ func (self *SidecarAgentViewController) GetSnapshot() *SidecarAgentSnapshot {
 		OpenThreadKey: now.openThreadKey,
 		ThreadRead:    now.threadRead.snapshot(),
 		Thread:        now.thread,
+
+		CanEnd:          now.canEnd(),
+		Ending:          now.ending.running,
+		EndOutcome:      now.ending.outcome,
+		EndStoppedCount: now.ending.stoppedCount,
+		EndRetired:      now.ending.retired,
 	}
 	if now.facts != nil {
 		facts := *now.facts
@@ -455,14 +485,14 @@ func (self *SidecarAgentViewController) start() {
 }
 
 func (self *SidecarAgentViewController) setCard(state *sidecarAgentState, card *sidecarAgentCard) {
-	state.facts = nil
+	state.facts, state.here = nil, false
 	state.summaries, state.threads, state.children = NewSidecarAgentSummaryList(), NewSidecarAgentThreadList(), NewSidecarFeedAgentList()
 	state.summaryCount, state.threadCount, state.childCount = 0, 0, 0
 	if card == nil {
 		return
 	}
 	facts := card.facts
-	state.facts = &facts
+	state.facts, state.here = &facts, card.here
 	summaries := slices.Clone(card.summaries)
 	slices.SortStableFunc(summaries, func(a SidecarAgentSummary, b SidecarAgentSummary) int { return cmp.Compare(b.AtMillis, a.AtMillis) })
 	state.summaryCount = int64(len(summaries))

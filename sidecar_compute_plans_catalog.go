@@ -18,6 +18,10 @@ import (
 	"slices"
 )
 
+// Who bills a plan, as a store's build has it for one that no store bills: the app
+// says that it is billed somewhere else, names no place, and opens nothing.
+const SidecarComputeMarketElsewhere = "elsewhere"
+
 const (
 	sidecarComputeNanoUsd = int64(1_000_000_000)
 
@@ -139,8 +143,14 @@ type sidecarComputeCatalog struct {
 	salesOpen   bool
 	// why no plan is sold to this network where others can buy one, "" for none
 	notForSale string
-	mayBuy     bool
-	plans      []sidecarComputePlan
+	// whether whoever is at this device may buy. Where buysSignedIn, the service says
+	// it of the account's sign-in alone, once the person presses
+	mayBuy bool
+	// no device's token buys for this network: the account's own sign-in does
+	buysSignedIn bool
+	// and none was held here when this was read
+	accountFirst bool
+	plans        []sidecarComputePlan
 	// nil when the catalog sells none
 	credits     *sidecarComputeCreditPrices
 	sellers     []sidecarComputeSeller
@@ -326,6 +336,25 @@ func (self *sidecarComputeCatalog) creditsOpen() bool {
 	return self.salesOpen || self.notForSale == SidecarComputeReasonOwnStorage
 }
 
+// What a store's build has of pay as you go, which our own service bills. None of
+// these turns it on, says how, or leads to where that is done or paid (D-TIER-9).
+type sidecarComputeStorePaygo int
+
+const (
+	// nothing: the app doesn't know that there is such a thing
+	sidecarComputeStorePaygoNone sidecarComputeStorePaygo = iota
+	// how it stands, and what it added this month
+	sidecarComputeStorePaygoState
+	// and turning it off
+	sidecarComputeStorePaygoStateAndOff
+)
+
+// Each store has rules of its own, and so a line of its own.
+const (
+	sidecarComputePaygoInPlay     = sidecarComputeStorePaygoStateAndOff
+	sidecarComputePaygoInAppStore = sidecarComputeStorePaygoStateAndOff
+)
+
 // What this build may sell. It is decided from how the build reached the
 // device, never from what an app says it may do.
 type sidecarComputeBuild struct {
@@ -338,6 +367,8 @@ type sidecarComputeBuild struct {
 	page bool
 	// the service takes pay as you go's change from an app too
 	paygoInApps bool
+	// what a store's build has of pay as you go
+	storePaygo sidecarComputeStorePaygo
 	// a store's test build, in which nothing can be bought
 	beta bool
 }
@@ -347,10 +378,34 @@ func (self sidecarComputeBuild) store() bool {
 	return self.market == sidecarComputeMarketGoogle || self.market == sidecarComputeMarketApple
 }
 
-// Whether the card company's own page may open from here. A store's build has no
-// link to it, and what a card pays for is managed on ur.io, as Account does it.
+// Whether the card company's own page may open from here. A store's build opens
+// neither that page nor ur.io's, on which one can pay too.
 func (self sidecarComputeBuild) opensCardPage() bool {
 	return self.direct
+}
+
+// Whether pay as you go may show here at all.
+func (self sidecarComputeBuild) showsPaygo() bool {
+	return !self.store() || self.storePaygo != sidecarComputeStorePaygoNone
+}
+
+// Whether what a block costs may be said here. It is bought outside of the store that a
+// store's build is of.
+func (self sidecarComputeBuild) namesPaygoBlock() bool {
+	return !self.store()
+}
+
+// Who bills a plan, as this build says it to an app: one that opens no page of our
+// checkout names a store, and never that.
+func (self sidecarComputeBuild) marketShown(market string) string {
+	switch market = sidecarComputeMarketOf(market); market {
+	case "", sidecarComputeMarketApple, sidecarComputeMarketGoogle, "apple", "google":
+		return market
+	}
+	if !self.opensCardPage() {
+		return SidecarComputeMarketElsewhere
+	}
+	return market
 }
 
 // Whether a plan of market is changed where this build buys.

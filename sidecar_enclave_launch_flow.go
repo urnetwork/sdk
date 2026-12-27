@@ -413,7 +413,7 @@ func (self *sidecarEnclaveLaunchFlow[S]) review() {
 			case errors.Is(err, errSidecarModelTiersNeeded):
 				launch.needsTiers = true
 			case err != nil:
-				launch.errorId, _ = sidecarComputeActErrorOf(err)
+				launch.fail(err)
 			case answer.short:
 				self.unfunded(state)
 			default:
@@ -472,7 +472,7 @@ func (self *sidecarEnclaveLaunchFlow[S]) start() {
 				return
 			}
 			launch.clearReview()
-			launch.errorId, _ = sidecarComputeActErrorOf(err)
+			launch.fail(err)
 		})
 		if self.isOpen(self.view.current()) {
 			self.read(false)

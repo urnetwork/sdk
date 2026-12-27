@@ -205,6 +205,7 @@ func sidecarDeskSearchPageOf(hits *SidecarSearchHitList, progress *SidecarSearch
 	}
 	if progress != nil {
 		page.uncoveredCount = int(progress.Uncovered)
+		page.limited = progress.LeftOutText || progress.LeftOutBeforeMillis != 0 || progress.LeftOutUnread
 		page.waiting = progress.Waiting
 		page.fetchByteCount = progress.FetchByteCount
 		page.remote = progress.Remote

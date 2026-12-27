@@ -238,6 +238,26 @@ func NewSidecarModelCacheRowList() *SidecarModelCacheRowList {
 	return &SidecarModelCacheRowList{exportedList: *newExportedList[*SidecarModelCacheRow]()}
 }
 
+// A choice of who web searches may go to. Immutable.
+type SidecarModelSearchEngineRow struct {
+	// a SidecarModelSearchEngine* value, or the name of one that a newer app chose
+	Id string `json:"id"`
+	// the company's own name, "" for SidecarModelSearchEngineAuto
+	Name string `json:"name"`
+	// the lowest price of a search in USD, an exact decimal number, "" for not known
+	UsdPerSearch string `json:"usd_per_search"`
+	// why it can't be chosen, a SidecarModelSearchEngineTeamOff or NotOffered; "" where it can
+	StateId string `json:"state_id"`
+}
+
+type SidecarModelSearchEngineRowList struct {
+	exportedList[*SidecarModelSearchEngineRow]
+}
+
+func NewSidecarModelSearchEngineRowList() *SidecarModelSearchEngineRowList {
+	return &SidecarModelSearchEngineRowList{exportedList: *newExportedList[*SidecarModelSearchEngineRow]()}
+}
+
 // What the models settings show. Immutable.
 type SidecarModelSettingsSnapshot struct {
 	Version int64 `json:"version"`
@@ -267,6 +287,11 @@ type SidecarModelSettingsSnapshot struct {
 	CacheLonger string                    `json:"cache_longer"`
 	CacheLine   string                    `json:"cache_line"`
 	CacheRows   *SidecarModelCacheRowList `json:"cache_rows"`
+
+	// who web searches may go to, and the choices, none where there is nothing to
+	// choose: then no row
+	SearchEngine  string                           `json:"search_engine"`
+	SearchEngines *SidecarModelSearchEngineRowList `json:"search_engines"`
 
 	// every model is allowed, or how many are and who made the rule
 	AllowsEvery  bool `json:"allows_every"`
@@ -321,7 +346,7 @@ func (self *SidecarModelSettingsViewController) GetSnapshotSince(heldVersion int
 func (self *sidecarModelSettingsState) snapshot(version int64, held *sidecarModelSettingsState, allowMaxCount int) *SidecarModelSettingsSnapshot {
 	snapshot := &SidecarModelSettingsSnapshot{
 		Version: version, Read: self.rules.read.snapshot(), ModelsRead: self.catalogRead.snapshot(), Picks: NewSidecarModelPickRowList(),
-		CacheRows: NewSidecarModelCacheRowList(), Places: NewStringList(), UnnamedHolders: NewStringList(), NoTeeProviders: NewStringList(), Exits: NewSidecarModelExitList(),
+		CacheRows: NewSidecarModelCacheRowList(), SearchEngines: NewSidecarModelSearchEngineRowList(), Places: NewStringList(), UnnamedHolders: NewStringList(), NoTeeProviders: NewStringList(), Exits: NewSidecarModelExitList(),
 		ErrorAct: self.errorAct, ErrorId: self.errorId,
 	}
 	rules := self.rules.now()
@@ -334,6 +359,10 @@ func (self *sidecarModelSettingsState) snapshot(version int64, held *sidecarMode
 	snapshot.TeamTeeOnly = rules.McpReadRule == sidecar.ComputeModelRuleFloor
 	if sidecarModelCacheOpen(rules) {
 		snapshot.CanSetCache, snapshot.CacheLonger, snapshot.CacheLine = true, rules.CacheLonger, sidecarShownText(rules.CacheLongerLine)
+	}
+	if engines := self.searchEngines(rules); 0 < len(engines) {
+		snapshot.SearchEngine = rules.SearchEngine
+		snapshot.SearchEngines.addAll(engines...)
 	}
 	for _, task := range sidecarModelTasks() {
 		snapshot.Picks.Add(self.pickRow(rules, task))

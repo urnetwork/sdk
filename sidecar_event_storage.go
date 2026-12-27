@@ -31,7 +31,9 @@ type SidecarStorageStatus struct {
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
-	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	// why the queued changes wait, a SidecarStorageWaits* value
+	QueueWaitsId    string `json:"queue_waits_id,omitempty"`
+	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	// this device's store came back from an export and is still locked, so no network is started in it
 	HolderRestored     bool   `json:"holder_restored,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
@@ -53,6 +55,11 @@ type SidecarStorageStatus struct {
 	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
 	// counts on with each change of a move to our servers that no other field shows
 	MoveVersion int64 `json:"move_version,omitempty"`
+	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
+	// doesn't
+	Apart string `json:"apart,omitempty"`
+	// the changes made here while the storage's device was away that it didn't take (SidecarStorageConflict)
+	ConflictCount int64 `json:"conflict_count,omitempty"`
 }
 
 // The storage object on the daemon's event wire. The JS and mobile builds
@@ -81,6 +88,8 @@ type sidecarControlEventStorage struct {
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	QueueWaits      string `json:"queue_waits,omitempty"`
+	Conflicts       int    `json:"conflicts,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
@@ -95,6 +104,7 @@ type sidecarControlEventStorage struct {
 	IncludedBytes   int64  `json:"included_bytes,omitempty"`
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
+	Apart           string `json:"apart,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -125,6 +135,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		QueueWaitsId:       self.QueueWaits,
 		HolderReachable:    self.HolderReachable,
 		HolderRestored:     self.HolderRestored,
 		MigrationPending:   self.MigrationBytes > 0,
@@ -140,5 +151,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		IncludedByteCount:  self.IncludedBytes,
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
+		Apart:              self.Apart,
+		ConflictCount:      int64(self.Conflicts),
 	}
 }

@@ -20,6 +20,7 @@ func TestAgentsControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodAgentsInbox: sidecar.DaemonMethodAgentsInbox,
 		sidecarControlMethodAgentsGraph: sidecar.DaemonMethodAgentsGraph,
 		sidecarControlMethodAgentsWatch: sidecar.DaemonMethodAgentsWatch,
+		sidecarControlMethodAgentsEnd:   sidecar.DaemonMethodAgentsRevoke,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk calls %s where the daemon serves %s", own, daemon)
@@ -28,13 +29,14 @@ func TestAgentsControlWireMatchesTheDaemon(t *testing.T) {
 	served := map[string]bool{}
 	for _, method := range sidecar.DaemonAgentsMethods(nil) {
 		served[method.Name] = true
-		if method.Confirm {
-			// agents.send reads Confirmed itself: a harness run's message is no person's act to confirm
-			t.Errorf("%s is a Confirm method", method.Name)
+		// an end is the person's alone. agents.send reads Confirmed itself: a harness run's message is no person's act to
+		// confirm
+		if method.Confirm != (method.Name == sidecarControlMethodAgentsEnd) {
+			t.Errorf("%s is a Confirm method: %t", method.Name, method.Confirm)
 		}
 	}
 	for _, name := range []string{sidecarControlMethodAgentsList, sidecarControlMethodAgentsSend, sidecarControlMethodAgentsInbox,
-		sidecarControlMethodAgentsGraph, sidecarControlMethodAgentsWatch} {
+		sidecarControlMethodAgentsGraph, sidecarControlMethodAgentsWatch, sidecarControlMethodAgentsEnd} {
 		if !served[name] {
 			t.Errorf("the daemon serves no %s", name)
 		}
@@ -59,7 +61,13 @@ func TestAgentsControlWireMatchesTheDaemon(t *testing.T) {
 	strict("inbox", &sidecarControlAgentsInboxParams{Network: "n", Thread: "t", Untrusted: "include"}, &sidecar.DaemonAgentsInboxParams{})
 	strict("graph", &sidecarControlAgentsGraphParams{Network: "n", Retired: true, Agent: "fix", Untrusted: "include"}, &sidecar.DaemonAgentsGraphParams{})
 	strict("watch", &sidecarControlAgentsWatchParams{Network: "n", Cursor: "3", Untrusted: "include"}, &sidecar.DaemonAgentsWatchParams{})
+	end := &sidecar.DaemonAgentsRevokeParams{}
+	strict("end", &sidecarControlAgentsEndParams{Network: "n", Name: "fix"}, end)
+	if end.Network != "n" || end.Name != "fix" {
+		t.Errorf("end's params read %+v", end)
+	}
 	// the daemon's answers read as the sdk's
+	strict("end's answer", &sidecar.AgentEnd{Name: "fix", Stopped: 1, Retired: true}, &sidecarAgentsEndReply{})
 	reply := &sidecar.DaemonAgentsWatchReply{Cursor: "4", Changed: true, Messages: []*sidecar.DaemonAgentsWatchMessage{{
 		Message: &sidecar.AgentThreadMessage{ThreadHex: "bb"}, Notification: &sidecar.AgentNotification{Sender: "fix"}}}}
 	strict("watch's answer", reply, &sidecarControlAgentsWatchReply{})

@@ -18,6 +18,9 @@ type SidecarComputeLaunch struct {
 	State string `json:"state"`
 	// SidecarComputeError*
 	ErrorId string `json:"error_id"`
+	// How many devices the plan lets connect at once, with
+	// SidecarComputeErrorDeviceLimit, 0 where that isn't known.
+	DeviceLimit int64 `json:"device_limit"`
 
 	Name  string `json:"name"`
 	Shape string `json:"shape"`
@@ -80,6 +83,9 @@ type SidecarComputeLaunchTerms struct {
 	ReserveNanoUsd int64  `json:"reserve_nano_usd"`
 	// It goes on where the saved enclave was.
 	Restart bool `json:"restart"`
+	// For the network's mail indexer: who can read the mail there, a SidecarMailReaders*
+	// value. Shown with the terms, above their button.
+	MailReaders string `json:"mail_readers"`
 	// a SidecarModelTier* value, "" where nothing says one
 	TierId string `json:"tier_id"`
 }
@@ -150,7 +156,7 @@ func (self *sidecarComputeLaunchState) show(
 ) *SidecarComputeLaunch {
 	draft, restart, shape := self.draft(), self.restarting(), self.shape(catalog)
 	shown := &SidecarComputeLaunch{
-		Read: self.read.snapshot(), Role: self.role, State: self.state, ErrorId: self.errorId,
+		Read: self.read.snapshot(), Role: self.role, State: self.state, ErrorId: self.errorId, DeviceLimit: self.deviceLimit,
 		Name: draft.Name, Shape: shape, Reserve: self.reserve(), Search: self.search, Layout: SidecarComputeLayoutSmall,
 		CloudsWait: self.cloudsWait, NeedsTiers: self.needsTiers,
 	}
@@ -237,7 +243,7 @@ func (self *sidecarComputeLaunchState) show(
 			Name: terms.name, Role: terms.role, Shape: terms.shape, Provider: terms.provider, Label: terms.label,
 			ProviderName: sidecarShownText(sidecarModelProviderName(terms.provider)),
 			RegionClaim:  terms.regionClaim, Egress: terms.egress, HourNanoUsd: terms.hourNanoUsd,
-			Reserve: terms.reserveMonth, ReserveNanoUsd: terms.reserveNanoUsd, Restart: self.restart,
+			Reserve: terms.reserveMonth, ReserveNanoUsd: terms.reserveNanoUsd, Restart: self.restart, MailReaders: terms.readers,
 			TierId: self.tierId(catalog, terms.provider),
 		}
 	}

@@ -237,6 +237,15 @@ func (self *sidecarMailOwnerSource) loginEnds(mail *SidecarMail) (sidecarMailLog
 	return nil, errSidecarMailUnavailable
 }
 
+// What lists in the page what removed devices had deleted, as loginEnds. The page answers
+// nothing about it (page_views.json).
+func (self *sidecarMailOwnerSource) unchecked(mail *SidecarMail) (sidecarMailUncheckedBackend, error) {
+	if backend, ok := mail.backend.(sidecarMailUncheckedBackend); ok {
+		return backend, nil
+	}
+	return nil, errSidecarMailUnavailable
+}
+
 // See sidecarMailCategorySource. The key origin's own sheets alone change one.
 func (self *sidecarMailOwnerSource) rotatePassword(ctx context.Context, entryId string, password string, note string) error {
 	if !self.owner.framed {

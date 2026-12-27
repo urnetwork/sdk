@@ -34,30 +34,38 @@ func (self *SidecarDaemon) leftData() (*SidecarLeftData, error) {
 	if self.asksItsUr() {
 		return self.leftDataOfUr()
 	}
-	left := &SidecarLeftData{}
+	left := newSidecarLeftData()
 	err := self.withoutServices(func(ctx context.Context) error {
 		one, err := self.host.left(self.instance())
-		left.add(one)
+		left.add(self.instance(), one)
 		return err
 	})
 	switch {
 	case errors.Is(err, errSidecarLeftDataInUse):
-		return &SidecarLeftData{}, nil
+		return newSidecarLeftData(), nil
 	case err != nil:
 		return nil, err
 	}
 	return left, nil
 }
 
-// Erases everything that earlier sign-ins left on this computer, of every person and network. The same call goes on with
-// one that left something.
-func (self *SidecarDaemon) EraseLeftData(callback SidecarResultCallback) {
+// Erases what earlier sign-ins left on this computer of the networks of ids, the ids of LeftData's rows that the person left
+// chosen. The same call goes on with one that left something of them.
+func (self *SidecarDaemon) EraseLeftData(ids *StringList, callback SidecarResultCallback) {
 	go func() {
 		_, err := traceWithReturnError(func() (any, error) {
-			if self.asksItsUr() {
-				return nil, self.eraseLeftDataOfUr()
+			chosen, err := sidecarLeftChosen(ids)
+			if err != nil {
+				return nil, err
 			}
-			return nil, self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance()) })
+			networkIds, ok := chosen[self.instance()]
+			if !ok {
+				return nil, errSidecarLeftDataUnnamed
+			}
+			if self.asksItsUr() {
+				return nil, self.eraseLeftDataOfUr(networkIds)
+			}
+			return nil, self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
 		})
 		if callback != nil {
 			callback.Result(newSidecarLeftDataResult(err), nil)

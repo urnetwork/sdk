@@ -131,6 +131,10 @@ func (self *testGitSource) allowRepository(ctx context.Context, text string, key
 	return self.answer(ctx, "allow %s with %q", text, key)
 }
 
+func (self *testGitSource) setRepositoryCloud(ctx context.Context, address string, allowed bool) (*sidecarGitEnd, error) {
+	return self.answer(ctx, "cloud %s %t", address, allowed)
+}
+
 func (self *testGitSource) removeRepository(ctx context.Context, name string) (*sidecarGitEnd, error) {
 	return self.answer(ctx, "remove repository %s", name)
 }
@@ -499,6 +503,13 @@ func TestSidecarGitKeyIsBrought(t *testing.T) {
 			connect.AssertEqual(t, bytes.Equal(brought, make([]byte, len(brought))), true)
 		}
 
+		// an empty passphrase is none, so that a key that has one is refused for the lack of it
+		page.answers(&sidecarGitEnd{refusalId: SidecarGitRefusedKeyPassphrase})
+		page.BringKey("", "laptop", []byte("private"), []byte{})
+		connect.AssertEqual(t, page.settled().RefusalId, SidecarGitRefusedKeyPassphrase)
+		connect.AssertEqual(t, page.source.brought[len(page.source.brought)-1] == nil, true)
+		connect.AssertEqual(t, len(page.calls()), 1)
+
 		// neither nothing nor a file that is no key becomes a new one
 		page.BringKey("", "", nil, nil)
 		connect.AssertEqual(t, page.settled().RefusalId, SidecarGitRefusedKeyNotPrivate)
@@ -545,13 +556,20 @@ func TestSidecarGitListIsChanged(t *testing.T) {
 		page.RemoveRepository(testGitName)
 		connect.AssertEqual(t, page.settled().NoticeId, SidecarGitNoticeRepositoryKey)
 		page.RemoveHost("known.example")
+		// it isn't allowed there, so there is nothing to take back
+		page.SetRepositoryCloudComputers(testGitName, false)
+		page.SetRepositoryCloudComputers("git.example/ada/other", true)
+		page.SetRepositoryCloudComputers(testGitName, true)
+		synctest.Wait()
+		connect.AssertEqual(t, page.app.read().ActId, SidecarGitActSetRepositoryCloud)
+		connect.AssertEqual(t, page.settled().NoticeId, SidecarGitNoticeNone)
 		page.RemoveRepository("git.example/ada/other")
 		page.RemoveRepository(testGitName)
 		connect.AssertEqual(t, page.settled().NoticeId, SidecarGitNoticeRepositoryRemoved)
 		page.RemoveHost("git.example")
 		connect.AssertEqual(t, page.settled().NoticeId, SidecarGitNoticeHostRemoved)
 		connect.AssertEqual(t, page.calls(), []string{
-			fmt.Sprintf("allow ssh://%s with \"k1\"", testGitName), "remove repository " + testGitName, "remove host git.example",
+			fmt.Sprintf("allow ssh://%s with \"k1\"", testGitName), "cloud ssh://" + testGitName + " true", "remove repository " + testGitName, "remove host git.example",
 		})
 	})
 }

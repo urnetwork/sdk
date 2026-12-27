@@ -174,6 +174,18 @@ func TestSidecarStorageSync(t *testing.T) {
 			func(status *SidecarStorageStatus) { status.HolderReachable, status.QueuedCount = true, 12 },
 			SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: "fixture-store", QueuedCount: 12},
 		},
+		"changes wait for room": {
+			func(status *SidecarStorageStatus) {
+				status.HolderReachable, status.QueuedCount, status.QueueWaitsId = true, 12, SidecarStorageWaitsFull
+			},
+			SidecarStorageSync{StateId: SidecarStorageSyncWaiting, HolderName: "fixture-store", QueuedCount: 12, WaitsId: SidecarStorageWaitsFull},
+		},
+		"it is away, and was full": {
+			func(status *SidecarStorageStatus) {
+				status.QueuedCount, status.QueueWaitsId = 12, SidecarStorageWaitsFull
+			},
+			SidecarStorageSync{StateId: SidecarStorageSyncOffline, HolderName: "fixture-store", QueuedCount: 12},
+		},
 		"it is away with changes": {
 			func(status *SidecarStorageStatus) { status.QueuedCount = 12 },
 			SidecarStorageSync{StateId: SidecarStorageSyncOffline, HolderName: "fixture-store", QueuedCount: 12},
@@ -248,6 +260,27 @@ func TestSidecarStorageMoving(t *testing.T) {
 	over := testNetworkStatus(func(status *SidecarStorageStatus) { status.SwitchingWaits, status.FinishingWrites = true, true })
 	if moving := sidecarStorageMovingOf(over); moving != nil || sidecarStorageMovingOf(nil) != nil {
 		t.Errorf("with no move: %+v", moving)
+	}
+}
+
+// A device that goes on with its own storage says why, by the core's own names; an app that is older than its core says
+// nothing of a name that it doesn't know.
+func TestSidecarStorageApart(t *testing.T) {
+	for apart, want := range map[string]string{
+		sidecar.StorageApartKeeps: SidecarStorageApartKeeps, sidecar.StorageApartOutside: SidecarStorageApartOutside,
+		"": "", "a later one": "",
+	} {
+		status := sidecarStorageStatusOf(&sidecar.SidecarStorageState{Mode: "island", Apart: apart})
+		if got := sidecarStorageApartOf(status); got != want {
+			t.Errorf("%q is shown as %q", apart, got)
+		}
+		status.Switching = true
+		if got := sidecarStorageApartOf(status); got != "" {
+			t.Errorf("%q is shown as %q while the storage moves", apart, got)
+		}
+	}
+	if got := sidecarStorageApartOf(nil); got != "" {
+		t.Errorf("with no status: %q", got)
 	}
 }
 

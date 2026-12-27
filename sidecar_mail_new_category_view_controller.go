@@ -251,11 +251,12 @@ func (self *SidecarNewCategoryViewController) Create() {
 			return
 		}
 		site := self.site
+		before := self.current().task
 		self.change(func(state *sidecarNewCategoryState) {
 			state.task = sidecarMailTask{state: SidecarMailTaskRunning}
 		})
 		sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (*sidecarDeskCreated, error) {
-			created, err := self.source.createCategory(ctx, site)
+			created, err := self.source.createCategory(before.pressed(ctx), site)
 			if err == nil && (created == nil || created.address == "" || created.label == "") {
 				return nil, &sidecarMailRefusal{unknown: true}
 			}

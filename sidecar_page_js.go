@@ -59,6 +59,9 @@ type sidecarPageCore struct {
 	framed bool
 	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
 	pageFileShares *sidecar.SidecarPageFileShares
+	// the Worker's room for the files of a readable copy, nil for none, set before a
+	// controller opens (sidecar_takeout_source_js.go)
+	pageTakeout SidecarPageTakeout
 	// the public names' sign-in, made at its first call
 	tlsSignIn *SidecarTlsSignIn
 	sidecarPageMail
@@ -79,7 +82,13 @@ type SidecarPagePresence interface {
 	// is empty for any other. accepts names the provider whose disclosure is accepted
 	// with it, untrusted, and is empty for none.
 	Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck
+	// Asks for the person's press in the key origin's own sheet, which says facts, for
+	// an act that takes no key and that the page can't vouch for: nil once it came.
+	Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error
 }
+
+// Wrapped by what SidecarPageNetwork answers for a request that never left: nothing was done.
+var ErrSidecarPageNetworkUnsent = errors.New("the page was not asked")
 
 // The requests to the network's API that the person's own sign-in has to make, which
 // stays in ur.io's page. Safe for concurrent use.
@@ -87,7 +96,8 @@ type SidecarPageNetwork interface {
 	// Has the page send the request that name stands for, one of the frame's closed
 	// list (networkAsks in sidecar.ur.io's loader.js), with body, nil for none. The
 	// status and the body are what the page says that the API answered, unsigned, a
-	// refusal's too. An error of a change leaves open whether it was made.
+	// refusal's too. An error of a change leaves open whether it was made, but for
+	// ErrSidecarPageNetworkUnsent.
 	Ask(ctx context.Context, name string, body []byte) (int, []byte, error)
 }
 
@@ -126,6 +136,7 @@ func newSidecarOfPage(ctx context.Context, core *sidecar.Sidecar, framed bool) *
 		if !framed {
 			// one for the core: the page's screens save what its agents follow
 			core.SetHarnessSavePresence(self.pageSavePresence)
+			core.SetHarnessSavePress(self.pageSavePress)
 		}
 		// the callback does not block: a full queue drops the event, and a screen
 		// reads where things stand

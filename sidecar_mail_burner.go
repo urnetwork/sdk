@@ -290,7 +290,7 @@ func (self *sidecarMailCoreBackend) createBurner(ctx context.Context, site strin
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	created, err := self.client.CreateBurner(ctx, &sidecar.MailBurnerCreateArgs{Site: site})
+	created, err := self.client.CreateBurner(sidecarMailPersonActs(ctx), &sidecar.MailBurnerCreateArgs{Site: site})
 	noVaultEntry := false
 	switch {
 	case errors.Is(err, sidecar.ErrMailBurnerNoVaultEntry) && created != nil:
@@ -348,7 +348,7 @@ func (self *sidecarMailCoreBackend) rotateBurner(ctx context.Context, address st
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	rotated, err := self.client.RotateBurner(ctx, &sidecar.MailBurnerRotateArgs{Address: address, StopNow: stopNow})
+	rotated, err := self.client.RotateBurner(sidecarMailPersonActs(ctx), &sidecar.MailBurnerRotateArgs{Address: address, StopNow: stopNow})
 	if err != nil {
 		return nil, err
 	}

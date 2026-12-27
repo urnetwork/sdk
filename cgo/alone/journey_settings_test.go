@@ -295,7 +295,7 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 			settings := func(answer string, args ...string) string {
 				return app.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, append([]string{"harness", "settings"}, args...)...)
 			}
-			if shown := settings("n", "--when-busy=queue"); !strings.Contains(shown, "Nothing changed") || app.urSetting("When a harness session is busy") == "queue" {
+			if shown := settings("n", "--when-busy=queue"); !strings.Contains(shown, "Nothing changed") || app.urSetting("When a session is busy") == "queue" {
 				t.Fatalf("ur changed the agents' settings on a no: %s", shown)
 			}
 			settings("y", "--when-busy=queue", "--deadline-minutes=45", "--digest=wednesday-07:30")
@@ -319,7 +319,7 @@ func TestJourneyKeepsTheAgentsSettings(t *testing.T) {
 		saved("the digest", func(page Snapshot) bool { return page.Bool("digest_on") })
 	}, func(t *testing.T, app *App) {
 		if app.Name == "ur" {
-			for name, want := range map[string]string{"When a harness session is busy": "queue", "A run's deadline where it has none": "45 minutes",
+			for name, want := range map[string]string{"When a session is busy": "queue", "A run's deadline where it has none": "45 minutes",
 				"Weekly digest of what's left open": "Wednesday 07:30"} {
 				if shown := app.urSetting(name); shown != want {
 					t.Errorf("ur has %q for %q, and its person chose %q", shown, name, want)

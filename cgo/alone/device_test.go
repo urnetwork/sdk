@@ -50,7 +50,10 @@ func (self *App) OpenPairing() {
 func (self *App) PairWith(other *App, same func(number string) bool) {
 	self.t.Helper()
 	if self.ur != nil {
-		answers := []typed{{prompt: "[y/N] ", answer: "y"}, {}}
+		// a match lets the other device in, so the computer's unlock comes after it
+		unlock := self.unlocking(true)
+		unlock.optional = true
+		answers := []typed{{prompt: "[y/N] ", answer: "y"}, {}, unlock}
 		answers[1].does = func(shown string) bool {
 			_, text, _ := strings.Cut(shown, "pairing number with ")
 			_, text, _ = strings.Cut(text, "\n")

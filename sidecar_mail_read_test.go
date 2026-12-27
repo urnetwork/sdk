@@ -317,3 +317,69 @@ func TestMailInboxCodesOfTheCoreErrors(t *testing.T) {
 		t.Errorf("a null answer reads %s", code)
 	}
 }
+
+// A message that waits, as the core names one: with no text and no code.
+func testMailWaitingMessage(n byte) *sidecar.MailInboxMessage {
+	message := testMailInboxMessage(n)
+	message.Code, message.Waiting = "", true
+	return message
+}
+
+// The core's page names the mail that has arrived and is not let in yet (D-MAIL-21). List answers it beside the
+// messages, and the lists' source gives it to them apart; a page with none says nothing of it.
+func TestMailInboxNamesTheMailThatWaits(t *testing.T) {
+	backend := newTestMailReadBackend()
+	backend.page.Waiting = []*sidecar.MailInboxMessage{testMailWaitingMessage(2), testMailWaitingMessage(3)}
+	backend.page.WaitingMore = true
+	answer := testMailInboxAnswerer(t)(newTestSidecarMail(t, backend).Inbox().List(`{"inboxes":true}`))
+	if !answer.Ok || len(answer.Messages) != 1 || answer.Messages[0].Waiting || len(answer.Waiting) != 2 || !answer.WaitingMore ||
+		answer.Waiting[0].Id != testMailWaitingMessage(2).Id || !answer.Waiting[0].Waiting {
+		t.Fatalf("the page %+v", answer)
+	}
+	source := newTestMailOwnerSource(t, backend)
+	page, err := source.readMail(t.Context(), &sidecarDeskMailRequest{folder: SidecarMailFolderInbox, limit: 20})
+	if err != nil || len(page.mails) != 1 || len(page.waiting) != 2 || !page.waitingMore ||
+		page.waiting[1].id != testMailWaitingMessage(3).Id || page.waiting[1].subject != "Saturday plans" {
+		t.Fatalf("the lists' page %+v, %v", page, err)
+	}
+
+	backend.setRead(func() { backend.page = &sidecar.MailInboxPage{} })
+	if none, err := newTestSidecarMail(t, backend).Inbox().List(`{}`); err != nil || strings.Contains(none, "waiting") {
+		t.Errorf("a page with none that waits %s, %v", none, err)
+	}
+	if page, err := source.readMail(t.Context(), &sidecarDeskMailRequest{limit: 20}); err != nil || len(page.waiting) != 0 || page.waitingMore {
+		t.Errorf("the lists' page with none %+v, %v", page, err)
+	}
+}
+
+// The same over the daemon's wire: its mail.list names what waits, and one that says nothing of it, a daemon of before
+// among them, has none that waits.
+func TestMailInboxNamesTheMailThatWaitsAtTheDaemon(t *testing.T) {
+	socketPath := testRemoteSocketPath(t)
+	daemon := newTestRemoteDaemon(t, socketPath)
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecarControlMethodMailList {
+			return nil, nil, false
+		}
+		params := struct {
+			Folder string `json:"folder"`
+		}{}
+		json.Unmarshal(request.Params, &params)
+		reply := map[string]any{"messages": []*sidecar.MailInboxMessage{testMailInboxMessage(1)}, "unreadable": 0}
+		if params.Folder == "inbox" {
+			reply["waiting"], reply["waiting_more"] = []*sidecar.MailInboxMessage{testMailWaitingMessage(2)}, true
+		}
+		return reply, nil, true
+	}
+	daemon.start()
+	remote, _, _ := openTestRemoteSidecar(t, socketPath)
+	inbox := remote.GetMail().Inbox()
+	page := testMailInboxAnswerer(t)(inbox.List(`{"inboxes":true,"folder":"inbox"}`))
+	if !page.Ok || len(page.Messages) != 1 || len(page.Waiting) != 1 || !page.WaitingMore ||
+		page.Waiting[0].Id != testMailWaitingMessage(2).Id || !page.Waiting[0].Waiting {
+		t.Fatalf("the daemon's page %+v", page)
+	}
+	if page := testMailInboxAnswerer(t)(inbox.List(`{"folder":"archive"}`)); !page.Ok || len(page.Messages) != 1 || len(page.Waiting) != 0 || page.WaitingMore {
+		t.Errorf("a page that says nothing of it %+v", page)
+	}
+}

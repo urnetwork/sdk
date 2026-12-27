@@ -83,6 +83,20 @@ const (
 	SidecarTeamStepMismatch = "mismatch"
 	// whether to refuse a waiting device waits for the person (SidecarTeamWaitingRequest)
 	SidecarTeamStepRefuse = "refuse"
+	// the Team's sign-in can be repaired: the app opens the repair
+	// (Api.OpenTeamRepairViewController)
+	SidecarTeamStepRepair = "repair"
+)
+
+// Why one of the person's Teams is closed to them now
+// (SidecarTeamClosedNetworkRow.ReasonId).
+const (
+	// an admin of the Team has not let them in yet
+	SidecarTeamClosedAwaitsAdmin = "awaits_admin"
+	// every seat the Team pays for is taken
+	SidecarTeamClosedAwaitsSeat = "awaits_seat"
+	// their last sign-in through the Team's provider is too long ago
+	SidecarTeamClosedSignInDue = "sign_in_due"
 )
 
 // Hears the snapshot change. On a Go thread, so hop to the UI's.
@@ -153,6 +167,23 @@ type SidecarTeamNetworkRowList struct {
 	exportedList[*SidecarTeamNetworkRow]
 }
 
+// One of the person's Teams that they don't sign in to now.
+type SidecarTeamClosedNetworkRow struct {
+	NetworkId string `json:"network_id"`
+	// written by a person: shown as it is, never as this app's own words
+	Name string `json:"name"`
+	// a SidecarTeamRole* value, as the server has it
+	RoleId string `json:"role_id"`
+	// a SidecarTeamClosed* value, or one that a later server has
+	ReasonId string `json:"reason_id"`
+	// an Owner can ask to repair the Team's sign-in (RepairSignIn)
+	CanRepair bool `json:"can_repair"`
+}
+
+type SidecarTeamClosedNetworkRowList struct {
+	exportedList[*SidecarTeamClosedNetworkRow]
+}
+
 // The change to another network.
 type SidecarTeamSwitch struct {
 	NetworkId string `json:"network_id"`
@@ -165,6 +196,9 @@ type SidecarTeamSwitch struct {
 	ErrorId string `json:"error_id"`
 	// the server's words with it, "" for none
 	ErrorMessage string `json:"error_message"`
+	// refused, and the person is an Owner who can ask to repair the Team's
+	// sign-in (RepairSignIn)
+	CanRepair bool `json:"can_repair"`
 }
 
 // The Team's deletion while it is open.
@@ -234,8 +268,10 @@ type SidecarTeamSnapshot struct {
 	NetworksRead *SidecarReadState          `json:"networks_read"`
 	Networks     *SidecarTeamNetworkRowList `json:"networks"`
 	// the person has more than are listed
-	NetworksMore bool               `json:"networks_more"`
-	Switching    *SidecarTeamSwitch `json:"switching"`
+	NetworksMore bool `json:"networks_more"`
+	// their Teams that are closed to them now, beside those
+	NetworksClosed *SidecarTeamClosedNetworkRowList `json:"networks_closed"`
+	Switching      *SidecarTeamSwitch               `json:"switching"`
 }
 
 // The Team's deletion in the state. Immutable.
@@ -252,12 +288,8 @@ type sidecarTeamSwitch struct {
 	networkId string
 	step      string
 	byJwt     string
+	canRepair bool
 	err       *sidecarTeamError
-}
-
-type sidecarTeamNetworks struct {
-	memberships []sidecarTeamMembership
-	more        bool
 }
 
 type sidecarTeamViewState struct {
@@ -334,11 +366,11 @@ func newSidecarTeamViewController(ctx context.Context, source sidecarTeamOvervie
 		view:   self.sidecarView,
 		readOf: func(state *sidecarTeamViewState) *sidecarRead { return &state.networksRead },
 		read: func(ctx context.Context) (sidecarTeamNetworks, error) {
-			memberships, more, err := self.source.networks(ctx)
+			networks, err := self.source.networks(ctx)
 			if err != nil {
 				return sidecarTeamNetworks{}, sidecarTeamReadError(err, self.offline())
 			}
-			return sidecarTeamNetworks{memberships: memberships, more: more}, nil
+			return networks, nil
 		},
 		set: func(state *sidecarTeamViewState, answer sidecarTeamNetworks) bool {
 			state.networks = answer
@@ -471,19 +503,50 @@ func (self *SidecarTeamViewController) SwitchNetwork(networkId string) {
 		self.change(func(state *sidecarTeamViewState) {
 			state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepSending}
 		})
-		sidecarViewSend(self.sidecarView, &self.switches, func(ctx context.Context) (string, error) {
+		sidecarViewSend(self.sidecarView, &self.switches, func(ctx context.Context) (sidecarTeamSwitched, error) {
 			return self.source.switchNetwork(ctx, networkId)
-		}, func(byJwt string, err error) {
+		}, func(switched sidecarTeamSwitched, err error) {
 			self.change(func(state *sidecarTeamViewState) {
 				if state.switching == nil || state.switching.networkId != networkId {
 					// the screen closed: the sign-in is not wanted any more
 					return
 				}
 				if err != nil {
-					state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepFailed, err: sidecarTeamErrorOf(err)}
+					state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepFailed, canRepair: switched.canRepair, err: sidecarTeamErrorOf(err)}
 					return
 				}
-				state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepDone, byJwt: byJwt}
+				state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepDone, byJwt: switched.byJwt}
+			})
+		})
+	})
+}
+
+// Asks to repair the sign-in of a Team whose own provider keeps its Owner out:
+// one that a switch was refused by, or a closed one, where CanRepair is set. No
+// sign-in comes of it. Once Switching is at SidecarTeamStepRepair, the app opens
+// the Team's sign-in page alone (Api.OpenTeamRepairViewController). It takes a
+// full and recent sign-in of the person's own, else SidecarTeamErrorSignInAgain.
+func (self *SidecarTeamViewController) RepairSignIn(networkId string) {
+	self.do(func() {
+		state := self.current()
+		if self.offline() || !state.canRepair(networkId) {
+			return
+		}
+		self.change(func(state *sidecarTeamViewState) {
+			state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepSending, canRepair: true}
+		})
+		sidecarViewSend(self.sidecarView, &self.switches, func(ctx context.Context) (struct{}, error) {
+			return struct{}{}, self.source.repairSignIn(ctx, networkId)
+		}, func(_ struct{}, err error) {
+			self.change(func(state *sidecarTeamViewState) {
+				if state.switching == nil || state.switching.networkId != networkId {
+					return
+				}
+				if err != nil {
+					state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepFailed, canRepair: true, err: sidecarTeamErrorOf(err)}
+					return
+				}
+				state.switching = &sidecarTeamSwitch{networkId: networkId, step: SidecarTeamStepRepair}
 			})
 		})
 	})
@@ -658,6 +721,27 @@ func (self *SidecarTeamViewController) GetSnapshotSince(version int64) *SidecarT
 	return state.snapshot(nowVersion)
 }
 
+// Whether an Owner may ask to repair this closed Team's sign-in. The server
+// decides it again.
+func (self *sidecarTeamClosed) canRepair() bool {
+	return self.role == SidecarTeamRoleOwner && self.reason == SidecarTeamClosedSignInDue
+}
+
+// Whether the person may ask to repair the network's sign-in now.
+func (self *sidecarTeamViewState) canRepair(networkId string) bool {
+	if switching := self.switching; switching != nil {
+		if switching.step == SidecarTeamStepSending {
+			return false
+		}
+		if switching.networkId == networkId && switching.canRepair {
+			return true
+		}
+	}
+	return slices.ContainsFunc(self.networks.closed, func(team sidecarTeamClosed) bool {
+		return team.networkId == networkId && team.canRepair()
+	})
+}
+
 func (self *sidecarTeamViewState) snapshot(version int64) *SidecarTeamSnapshot {
 	snapshot := &SidecarTeamSnapshot{
 		Version:      version,
@@ -668,6 +752,8 @@ func (self *sidecarTeamViewState) snapshot(version int64) *SidecarTeamSnapshot {
 		NetworksRead: sidecarTeamReadState(&self.networksRead),
 		Networks:     &SidecarTeamNetworkRowList{},
 		NetworksMore: self.networks.more,
+
+		NetworksClosed: &SidecarTeamClosedNetworkRowList{},
 	}
 	currentNetworkId := ""
 	if facts := self.facts; facts != nil && facts.refused == nil {
@@ -683,8 +769,13 @@ func (self *sidecarTeamViewState) snapshot(version int64) *SidecarTeamSnapshot {
 			Current:   membership.networkId == currentNetworkId,
 		})
 	}
+	for _, team := range self.networks.closed {
+		snapshot.NetworksClosed.Add(&SidecarTeamClosedNetworkRow{
+			NetworkId: team.networkId, Name: team.name, RoleId: team.role, ReasonId: team.reason, CanRepair: team.canRepair(),
+		})
+	}
 	if switching := self.switching; switching != nil {
-		snapshot.Switching = &SidecarTeamSwitch{NetworkId: switching.networkId, StateId: switching.step, ByJwt: switching.byJwt}
+		snapshot.Switching = &SidecarTeamSwitch{NetworkId: switching.networkId, StateId: switching.step, ByJwt: switching.byJwt, CanRepair: switching.canRepair}
 		snapshot.Switching.ErrorId, snapshot.Switching.ErrorMessage = switching.err.snapshot()
 	}
 	if deletion := self.deletion; deletion != nil {
