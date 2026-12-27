@@ -7761,9 +7761,10 @@ func (self *DeviceRemote) GetReliabilitySettings() *ReliabilitySettings {
 				if deviceSettings == nil {
 					return nil
 				}
-				if self.writeQueuedWithLock("ReliabilitySettings") {
-					// the device's answer predates a write still queued for
-					// it, which the getter answers (device_remote_write_queue.go)
+				if self.writeUnsettledWithLock("ReliabilitySettings") {
+					// the device's answer may predate a write queued for it or
+					// on its way, which the getter answers
+					// (device_remote_write_queue.go)
 					return nil
 				}
 				// mirror the local's answer, nil included: once the rpc drops,

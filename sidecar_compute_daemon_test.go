@@ -27,12 +27,13 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodComputeRedeem:        sidecar.DaemonMethodComputeRedeem,
 		sidecarControlMethodComputeRequest:       sidecar.DaemonMethodComputeRequest,
 		sidecarControlMethodComputeCharges:       sidecar.DaemonMethodComputeCharges,
-		sidecarControlMethodComputeSpend:         sidecar.DaemonMethodComputeSpend,
 		sidecarControlMethodComputeStatement:     sidecar.DaemonMethodComputeStatement,
+		sidecarControlMethodComputeSpend:         sidecar.DaemonMethodComputeSpend,
 		sidecarControlMethodComputeBudgetRaise:   sidecar.DaemonMethodComputeBudgetRaise,
 		sidecarControlMethodComputeTerms:         sidecar.DaemonMethodComputeTerms,
 		sidecarControlMethodComputeTermsAccept:   sidecar.DaemonMethodComputeTermsAccept,
 		sidecarControlMethodComputeOverruns:      sidecar.DaemonMethodComputeOverruns,
+		sidecarControlMethodComputeMismatches:    sidecar.DaemonMethodComputeMismatches,
 		sidecarControlMethodComputeAnswerOverrun: sidecar.DaemonMethodComputeAnswerOverrun,
 	} {
 		if own != daemon {
@@ -53,7 +54,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	if confirms[sidecarControlMethodComputeTerms] || !confirms[sidecarControlMethodComputeTermsAccept] {
 		t.Error("only the terms write should require confirmation")
 	}
-	if confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeRequest] || confirms[sidecarControlMethodComputeBudgetRaise] {
+	if confirms[sidecarControlMethodComputeMismatches] || confirms[sidecarControlMethodComputeOverruns] || !confirms[sidecarControlMethodComputeAnswerOverrun] || !confirms[sidecarControlMethodComputeRedeem] || !confirms[sidecarControlMethodComputeRequest] || confirms[sidecarControlMethodComputeBudgetRaise] {
 		t.Errorf("the daemon's Confirm methods are %v", confirms)
 	}
 
@@ -70,6 +71,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	}
 	strict("balance", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
 	strict("terms", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
+	strict("mismatches", &sidecarControlComputeParams{Network: "n"}, &sidecar.DaemonComputeParams{})
 	acceptTerms := &sidecar.DaemonComputeTermsAcceptParams{}
 	strict("terms.accept", &sidecarControlComputeTermsAcceptParams{Network: "n", Version: 2}, acceptTerms)
 	if acceptTerms.Network != "n" || acceptTerms.Version != 2 {
@@ -81,15 +83,20 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	strict("redeem", &sidecarControlComputeRedeemParams{Network: "n", Code: "TESTCODE0001"}, redeem)
 	charges := &sidecar.DaemonComputeChargesParams{}
 	strict("charges", &sidecarControlComputeChargesParams{Network: "n", Cursor: "c"}, charges)
+	statement := &sidecar.DaemonComputeStatementParams{}
+	strict("statement", &sidecarControlComputeStatementParams{Network: "n", Month: "2026-12"}, statement)
+	if statement.Month != "2026-12" || statement.Network != "n" || confirms[sidecarControlMethodComputeStatement] {
+		t.Errorf("the daemon reads the statement %+v, a read that asks for no confirmation", statement)
+	}
 	spend := &sidecar.DaemonComputeSpendParams{}
 	strict("spend", &sidecarControlComputeSpendParams{Network: "n", By: "agent"}, spend)
 	if invoice.Asset != "btc" || invoice.Usd != 10 || redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v", invoice, redeem, charges, spend)
 	}
-	statement := &sidecar.DaemonComputeStatementParams{}
-	strict("statement", &sidecarControlComputeStatementParams{Network: "n", Month: "2026-12", Lots: true}, statement)
-	if statement.Network != "n" || statement.Month != "2026-12" || !statement.Lots {
-		t.Errorf("the daemon reads the credits' request %+v", statement)
+	credits := &sidecar.DaemonComputeStatementParams{}
+	strict("credits", &sidecarControlComputeStatementParams{Network: "n", Month: "2026-12", Lots: true}, credits)
+	if credits.Network != "n" || credits.Month != "2026-12" || !credits.Lots {
+		t.Errorf("the daemon reads the credits' request %+v", credits)
 	}
 	checkout := &sidecar.DaemonComputeCheckoutParams{}
 	strict("checkout", &struct {

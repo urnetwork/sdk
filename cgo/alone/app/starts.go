@@ -38,9 +38,9 @@ type start struct {
 	documents bool
 	// how the build reached the device, which decides what it sells
 	distribution string
-	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
+	// a store's test build, which that store charges nothing for
 	testChannel bool
-	// how the app's beta build reaches the device, "" where there is none
+	// how the app's test build reaches the device, "" where there is none
 	testDistribution string
 	// the app keeps the account's own sign-in for the session only, and after a restart has its client's alone
 	sessionOnly bool
@@ -53,6 +53,15 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+}
+
+// The app as its store's test build.
+func (self start) testing() (*start, error) {
+	if self.testDistribution == "" {
+		return nil, errors.New("the app has no test build")
+	}
+	self.testChannel, self.distribution = true, self.testDistribution
+	return &self, nil
 }
 
 var starts = map[string]*start{
@@ -348,7 +357,7 @@ func (self *app) signedIn() error {
 	// A build that people have has no developer switch, so the shell opens by the server's word alone
 	shell := api.OpenSidecarShellViewController()
 	shell.AddListener(self)
-	shell.SetBuild(false, self.start.testChannel)
+	shell.SetBuild(false)
 	shell.SetForeground(!self.config.Behind)
 	shell.Start()
 	shell.RefreshAvailability()
@@ -366,9 +375,6 @@ func (self *app) signedIn() error {
 	defer self.stateLock.Unlock()
 	self.device, self.shell, self.running = device, shell, running
 	self.ShellChanged()
-	if self.start.testChannel {
-		go self.readBeta()
-	}
 	return nil
 }
 
@@ -586,9 +592,6 @@ func (self *app) foreground(on bool) {
 	if running != nil && on {
 		// android SidecarAppGate.kt: follow, apple SidecarShell.swift: setForeground, windows Sidecar/Core/Gate.h, linux MainWindow.cpp
 		shell.RefreshAvailability()
-		if self.start.testChannel {
-			go self.readBeta()
-		}
 	}
 }
 

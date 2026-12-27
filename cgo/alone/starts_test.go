@@ -129,7 +129,7 @@ var appStarts = []*appStart{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
 		from: "    init {", to: "\n    }\n",
 		setting:  regexp.MustCompile(`(?m)\bcontroller\.(\w+)\((.*)\)$`),
-		settings: map[string]string{"setBuild": "developerSwitchAllowed, testChannel", "start": ""},
+		settings: map[string]string{"setBuild": "developerSwitchAllowed", "start": ""},
 	},
 	{
 		name: "android's build", path: "android/app/app/build.gradle",
@@ -148,7 +148,7 @@ var appStarts = []*appStart{
 		from: "init?(api: SdkApi) {", to: "\n    }\n",
 		setting: regexp.MustCompile(`(?m)\bshell\.(\w+)\((.*)\)$`),
 		settings: map[string]string{
-			"setBuild": "SidecarShellBuild.hasDeveloperSwitch, testChannel: BetaChannel.testChannelBuild", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
+			"setBuild": "SidecarShellBuild.hasDeveloperSwitch", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
 		},
 	},
 	{
@@ -332,9 +332,7 @@ var sdkNames = []string{
 	// the end of a Team, and the API keys (account.go names each app's file)
 	"CreateApiKeyArgs", "CreateApiKeyResult", "DeleteApiKeyArgs", "DeleteApiKeyResult", "Id", "ListApiKeysResult",
 	"SidecarTeamDeletedListener", "SidecarTeamLeftListener",
-	// the beta's card, and what the shell is told of it
-	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
-	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",
+	"SubscriptionBalanceResult",
 	// UR Pro and the compute plans, as each app sells them (buy.go names each app's file)
 	"BuildInlineCheckoutBridgeUrl", "BuildPaySheetUrl", "NewSubscriptionBalanceViewController", "PlanMonthly", "SidecarComputePlansViewController", "SidecarComputeViewController",
 	"StripeCreateCheckoutSessionArgs", "StripeCreateCheckoutSessionResult", "StripeCreateCustomerPortalArgs", "StripeCreateCustomerPortalResult",

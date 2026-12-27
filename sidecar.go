@@ -34,6 +34,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/urnetwork/connect"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -126,6 +128,8 @@ type Sidecar struct {
 	// held across one build of the waiting components, so a second waits for the first to finish: an
 	// EnrollWithDevice that returns finds them built, whichever started them. Taken before stateLock, never inside it.
 	deferredBuildLock sync.Mutex
+	// under deferredBuildLock: the last build found the store not open yet (addDeferredComponentsAtStore)
+	deferredAtStore bool
 	// Serializes the app's reports to the local core and to its search and Harness surfaces.
 	foregroundLock     sync.Mutex
 	foregroundReported bool
@@ -143,9 +147,17 @@ type Sidecar struct {
 	instance *sidecar.SidecarInstance
 	// the remote backend (sidecar_backend.go, sidecar_remote.go); nil on the local one
 	remote sidecarBackend
+	// where a remote backend's app keeps the invites its person accepted; nil for none (sidecar_team_join.go)
+	remoteTeamJoins *sidecarTeamJoins
 	// ends the core's event callback
 	removeEventCallback func()
 	closed              bool
+	// The device's IANA zone, as the app last told the network space's Api: "" while it has not. Nil on the remote
+	// backend, whose daemon reads its own.
+	timeZone func() string
+	// Through which an indexer enclave's launch asks this app for its key (sidecar_enclave_key.go); nil on the remote
+	// backend, whose daemon has its own.
+	enclaveKeys *sidecar.EnclaveKeyRelay
 	// the components the factories built, by name, each attached to the core
 	components map[string]sidecar.SidecarComponent
 	// the names whose factories wait for the core's enrollment, in the settings' order
@@ -301,6 +313,19 @@ func newSidecarLocal(
 	}
 	// a phone sends its member's mail to addresses outside URnetwork itself, while the app is open
 	coreSettings.Connect.SmtpProver = newSidecarSmtpProver(hostClass)
+	// the core dials as the app's own api calls and device do (network_space_strategy.go)
+	var spaceStrategySettings *connect.ClientStrategySettings
+	if networkSpace.clientStrategy != nil && networkSpace.clientStrategySettings != nil {
+		spaceStrategySettings = networkSpace.derivedClientStrategySettings()
+		coreSettings.Connect.ClientStrategySettings = spaceStrategySettings
+	}
+	// the app's launches, once the signed policy pins a Cathedral room; no_enclave_provider until then (DESIGN-COMPUTE
+	// §11.7's "The device's source")
+	coreSettings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
+	// an indexer's key is made with the person's sign-in, which this app's Api holds and the core never does
+	// (sidecar_enclave_key.go)
+	enclaveKeys := sidecar.NewEnclaveKeyRelay(coreSettings.Clock, nil)
+	coreSettings.Enclave.Client.IndexerKeys = enclaveKeys
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
@@ -330,6 +355,11 @@ func newSidecarLocal(
 	supportLog := openSidecarSupportLog(settings.StateDir, coreSettings)
 	keyStoreAdapter.support = supportLog
 	cancelCtx, cancel := context.WithCancel(ctx)
+	if spaceStrategySettings != nil && coreSettings.Connect.ClientStrategySettings == spaceStrategySettings {
+		coreSettings.Connect.ClientStrategyOpened = func(strategy *connect.ClientStrategy) {
+			networkSpace.followClientStrategy(cancelCtx, strategy)
+		}
+	}
 	instance, err := sidecar.NewSidecarInstance(cancelCtx, &sidecar.SidecarInstanceArgs{
 		Backend:   backend,
 		KeyStore:  keyStoreAdapter,
@@ -364,7 +394,7 @@ func newSidecarLocal(
 		signer.bind(cancelCtx, local)
 	}
 	installSidecarMacFolders(local, hostClass)
-	searchHost.core = local
+	searchHost.setCore(local)
 	searchHost.appBackground = hostClass.foregroundOnly && settings.InitiallyPaused
 	if hostClass.foregroundOnly {
 		local.SetForeground(!settings.InitiallyPaused)
@@ -403,6 +433,10 @@ func newSidecarLocal(
 		evsSettings:        evsSettings,
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
+		enclaveKeys:        enclaveKeys,
+	}
+	if api := networkSpace.GetApi(); api != nil {
+		self.timeZone = api.GetMailLocaleTimeZone
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
 	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
@@ -413,7 +447,7 @@ func newSidecarLocal(
 			self.Close()
 		}
 	}()
-	self.removeEventCallback = local.AddEventCallback(self.events.offer)
+	self.removeEventCallback = local.AddEventCallback(self.events.offerCore)
 	self.serveTunings(local)
 	followSidecarFetchLanguage(cancelCtx, networkSpace, local)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
@@ -425,10 +459,15 @@ func newSidecarLocal(
 	if _, err := local.AddComponent(local.NewDnsComponent()); err != nil {
 		return nil, fmt.Errorf("the dns component: %w", err)
 	}
-	// api's own answer of the network's names beside it, as ur daemon and ur.io's page add it: a new network knows its
-	// label before any zone was read, which a program's link and a mail address need
+	// the network's label read from api at each client generation, as ur daemon and ur.io's page read it: an app that has
+	// fetched no zone still knows the zones its private names answer under (§12.9), and its label, which a program's link
+	// and a mail address need
 	if _, err := local.AddComponent(local.NewNetworkLabelRefreshComponent(nil)); err != nil {
-		return nil, fmt.Errorf("the label refresh: %w", err)
+		return nil, fmt.Errorf("the network's label: %w", err)
+	}
+	// an Owner's or Admin's app takes a role from somebody who left the group that it follows, as ur daemon does
+	if _, err := local.AddComponent(local.NewDirectoryRolesComponent(nil)); err != nil {
+		return nil, fmt.Errorf("the roles that follow a group: %w", err)
 	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
 	// class runs the CT watch (sidecar_dns_watch.go; QD-1384); a foreground-only class leaves it to the network's daemons
@@ -452,29 +491,40 @@ func newSidecarLocal(
 	// the key store's wrap of U, as ur daemon opens it at start. A store that is locked, failed or lost creates
 	// nothing and leaves the core Locked or Unenrolled(keystore_lost); the app calls Unlock("") once it can answer
 	local.Unlock(nil)
-	self.localWork.Add(1)
-	go self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	self.localWork.Add(3)
+	// a panic in one ends that work alone, not the app
+	go connect.HandleError(func() {
+		self.addDeferredComponentsOnceIdentified(local, options.deferredComponentsBuilt)
+	})
+	go connect.HandleError(func() {
+		self.addDeferredComponentsAtStore(local)
+	})
+	go connect.HandleError(func() {
+		self.followApprovalNotices(local)
+	})
 	ready = true
 	return self, nil
+}
+
+// Leases the approval notices of the logs this app decides from until the Sidecar ends, so that a request raises
+// approval_pending while the app runs and wakes it by its push token while it does not (§16.6, §18.7).
+func (self *Sidecar) followApprovalNotices(local *sidecar.Sidecar) {
+	defer self.localWork.Done()
+	local.FollowApprovalNotices(self.ctx)
 }
 
 // Builds the components that waited, once the core holds an identity, unless the Sidecar ends first, then calls built
 // when it is set: at a restart the keychain's opening, by the Unlock above or the app's own, gives the core its
 // identity with no EnrollWithDevice to build them, and a component that needs the identity, tls among them, waits for
 // it (TLS-M8-01). A first enrollment builds them in EnrollWithDevice as well; whichever comes second finds none left.
-// What the device's closed store refused is built once it opens.
+// What the device's closed store refused is built once it opens (addDeferredComponentsAtStore).
 func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar, built func()) {
 	didBuild := func() bool {
 		defer self.localWork.Done()
 		if _, err := awaitSidecarIdentity(self.ctx, local); err != nil {
 			return false
 		}
-		_, err := local.OpenMemberReplica(self.ctx)
 		self.addDeferredComponents(local)
-		if errors.Is(err, sidecar.ErrStorageStoreUnreachable) {
-			self.localWork.Add(1)
-			go self.addDeferredComponentsOnceStoreOpens(local)
-		}
 		return true
 	}()
 	if didBuild && built != nil {
@@ -482,27 +532,38 @@ func (self *Sidecar) addDeferredComponentsOnceIdentified(local *sidecar.Sidecar,
 	}
 }
 
-// Builds the components that still wait, and the member replica, once this device's store opens, unless the Sidecar ends
-// first. A restore from an export that was cut keeps the store closed, over a restart too, until the person goes on with
-// it or gives it up, and what comes then reads the network's log through the replica.
-func (self *Sidecar) addDeferredComponentsOnceStoreOpens(local *sidecar.Sidecar) {
+// Builds the components whose store was not open when they were first built, and the member replica, at each event until
+// the Sidecar ends: on Community the core opens this device's island a moment after it adopts the identity, at an
+// enrollment and at each start, and a component built in between has no store to reach. A restore from an export that was
+// cut keeps the store closed, over a restart too, until the person goes on with it or gives it up, and what comes then
+// reads the network's log through the replica.
+func (self *Sidecar) addDeferredComponentsAtStore(local *sidecar.Sidecar) {
 	defer self.localWork.Done()
-	changed := make(chan struct{}, 1)
-	remove := local.AddEventCallback(func(sidecar.SidecarEvent) {
+	opened := make(chan struct{}, 1)
+	remove := local.AddEventCallback(func(event sidecar.SidecarEvent) {
 		select {
-		case changed <- struct{}{}:
+		case opened <- struct{}{}:
 		default:
 		}
 	})
 	defer remove()
-	for local.CurrentStore().Err() != nil {
+	for {
+		// taken after a build under way ends, so a store that opened during it is seen
+		self.deferredBuildLock.Lock()
+		waits := self.deferredAtStore
+		self.deferredBuildLock.Unlock()
+		if waits {
+			// a panic ends this pass alone: the next event builds what still waits
+			connect.HandleError(func() {
+				self.addDeferredComponents(local)
+			})
+		}
 		select {
-		case <-changed:
+		case <-opened:
 		case <-self.ctx.Done():
 			return
 		}
 	}
-	self.addDeferredComponents(local)
 }
 
 // Builds name's component by its factory and attaches it to local, keeping it by name. A factory's refusal, its
@@ -521,8 +582,13 @@ func (self *Sidecar) addComponent(local *sidecar.Sidecar, name string) error {
 	if component == nil {
 		return errors.New("its factory built nothing")
 	}
-	if _, err := local.AddComponent(component); err != nil {
-		component.Close()
+	// a panic in what it runs, such as the component's own binding, refuses this component as its factory's does
+	if err := traceWithError(func() error {
+		_, err := local.AddComponent(component)
+		return err
+	}); err != nil {
+		// one that panics here too is refused all the same, or the names after it would wait for nothing
+		connect.HandleError(component.Close)
 		return err
 	}
 	func() {
@@ -546,13 +612,15 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	defer self.deferredBuildLock.Unlock()
 	// Every local member host follows its verified configuration, including one whose
 	// exported components use only sockets, mail or forwarding.
-	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
+	replica, err := local.OpenMemberReplica(self.ctx)
+	if err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
 		hostSidecarMacSchedules(local, self.hostClass)
 		if self.settings.Components.Contains(SidecarComponentTls) {
 			serveSidecarShares(self.ctx, local, self.hostClass)
 		}
 	}
+	atStore := errors.Is(err, sidecar.ErrStorageStoreUnreachable)
 	names := func() []string {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -564,10 +632,12 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	for _, name := range names {
 		if err := self.addComponent(local, name); err != nil {
 			waiting = append(waiting, name)
+			atStore = atStore || errors.Is(err, sidecar.ErrStorageStoreUnreachable)
 		} else if self.componentsNotify != nil {
 			self.componentsNotify.offer()
 		}
 	}
+	self.deferredAtStore = atStore
 	if 0 < len(waiting) {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -876,12 +946,19 @@ type sidecarComputeArgs struct {
 	harnessWorkCtx context.Context
 	// The owner's close flag also fences admission while event removal is in progress.
 	harnessWorkClosed func() bool
+	// See Sidecar.timeZone.
+	timeZone func() string
+	// The person's sign-in, and in a local app the relay an indexer's launch asks for its key through
+	// (sidecar_enclave_key.go).
+	team        func() *SidecarTeam
+	enclaveKeys *sidecar.EnclaveKeyRelay
 }
 
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
-	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog, presence: sidecarPresenceCheckOf(self.presenceSigner)}
+	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog,
+		presence: sidecarPresenceCheckOf(self.presenceSigner), timeZone: self.timeZone, team: self.Team, enclaveKeys: self.enclaveKeys}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.

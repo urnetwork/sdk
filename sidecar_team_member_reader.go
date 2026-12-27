@@ -18,8 +18,11 @@
 // even with the same bytes, a new GET, a store closed or replaced, a moved config, an ended enrollment or generation)
 // refuses with session_changed, closed or unavailable and publishes nothing. So does a lock another call holds at that
 // instant, in the SDK or the core, with session_changed or unavailable: nothing changed then, and the caller can read
-// again. A confirmed 401 ends exactly the captured credential, as any admin call's does, and only while the capture
-// holds. A read changes no Team state and tells no listener, and nothing here logs a request, an answer or a credential
+// again. IsOwnerForMemberWithApi answers one bool, which cannot say so, and reads again itself (sidecar_team_owner.go).
+// An invitation is sent once and its receipt comes once, so it makes its checks again itself too
+// (sidecar_team_member_invite.go).
+// A confirmed 401 ends exactly the captured credential, as any admin call's does, and only while the capture holds. A
+// read changes no Team state and tells no listener, and nothing here logs a request, an answer or a credential
 // (I-7, I-13).
 //
 // Over a daemon the scope is the head team.read.scope answered (sidecar_team_reads.go): it is asked again right before
@@ -62,12 +65,12 @@ type sidecarTeamMemberRead struct {
 	postInstallation *apiHttpPostInstallation
 	storeStamp       localNetworkCredentialStamp
 	clientStrategy   *connect.ClientStrategy
-	// The last captureApi failed on a held lock.
-	busy bool
 	// A read over a daemon checks its backend here, and only a read of the configured API additionally checks SetApi.
 	// A cached settings read keeps a digest in place of the original credential.
 	configured   func() bool
 	cachedDigest *[sha256.Size]byte
+	// captureApi captured nothing for a lock other work held at that instant, and for no change of the sign-in
+	busy bool
 }
 
 // One page on the opening member's API and this Sidecar's verified local enrollment (the file's comment).
@@ -136,7 +139,7 @@ func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstalla
 		return nil, &sidecarTeamRefusal{Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable"}
 	}
 	if !owner.stateLock.TryLock() {
-		return nil, teamMemberReadBusy()
+		return nil, teamMemberReadUnsettled()
 	}
 	local, remote, closed := owner.local, owner.remote, owner.closed
 	owner.stateLock.Unlock()
@@ -158,7 +161,7 @@ func (self *SidecarTeam) captureMemberScope(api *Api, expected *Id, postInstalla
 			return nil, teamMemberReadClosed()
 		}
 		if read.busy {
-			return nil, teamMemberReadBusy()
+			return nil, teamMemberReadUnsettled()
 		}
 		return nil, teamMemberReadChanged()
 	}
@@ -217,7 +220,7 @@ func (self *sidecarTeamMemberRead) captureConfig(ctx context.Context, expected *
 	if err != nil || config.NetworkId() != sidecar.Id(self.credential.networkId.id) {
 		return &sidecarTeamRefusal{
 			Code: sidecarTeamCodeUnavailable, Message: "the local member configuration is unavailable",
-			busy: errors.Is(err, sidecar.ErrMemberTeamScopeBusy),
+			unsettled: errors.Is(err, sidecar.ErrMemberTeamScopeBusy),
 		}
 	}
 	self.config = config
@@ -305,14 +308,14 @@ func (self *sidecarTeamMemberRead) refusal(ctx context.Context, ended *networkCr
 		return teamMemberReadClosed()
 	}
 	if !api.authMutationLock.TryLock() {
-		return teamMemberReadChanged()
+		return teamMemberReadUnsettled()
 	}
 	defer api.authMutationLock.Unlock()
 	store := self.session.target.store
 	stamp := self.storeStamp
 	if store != nil {
 		if !store.authStateLock.TryLock() {
-			return teamMemberReadChanged()
+			return teamMemberReadUnsettled()
 		}
 		defer store.authStateLock.Unlock()
 		if ended != nil {
@@ -323,7 +326,7 @@ func (self *sidecarTeamMemberRead) refusal(ctx context.Context, ended *networkCr
 		}
 	}
 	if !api.mutex.TryLock() {
-		return teamMemberReadChanged()
+		return teamMemberReadUnsettled()
 	}
 	defer api.mutex.Unlock()
 	if refusal := self.refusalWithApiLock(ctx, ended); refusal != nil {
@@ -346,7 +349,7 @@ func (self *sidecarTeamMemberRead) refusalWithApiLock(ctx context.Context, ended
 	}
 	owner := self.team.owner
 	if !owner.stateLock.TryLock() {
-		return teamMemberReadChanged()
+		return teamMemberReadUnsettled()
 	}
 	defer owner.stateLock.Unlock()
 	if owner.closed {
@@ -383,7 +386,7 @@ func (self *sidecarTeamMemberRead) refusalWithApiLock(ctx context.Context, ended
 		return teamMemberReadChanged()
 	}
 	if !self.config.Current() {
-		return teamMemberReadChanged()
+		return teamMemberReadUnsettled()
 	}
 	if api.ctx.Err() != nil || self.team.ctx.Err() != nil {
 		return teamMemberReadClosed()
@@ -529,14 +532,14 @@ func teamMemberReadClosed() *sidecarTeamRefusal {
 	return &sidecarTeamRefusal{Code: sidecarTeamCodeClosed, Message: "the team reader closed"}
 }
 
-// Another call held a lock. The caller sees what it sees of a change, and can read again.
-func teamMemberReadBusy() *sidecarTeamRefusal {
-	refusal := teamMemberReadChanged()
-	refusal.busy = true
-	return refusal
-}
-
 // The original request scope no longer owns the result.
 func teamMemberReadChanged() *sidecarTeamRefusal {
 	return &sidecarTeamRefusal{Code: sidecarTeamCodeSessionChanged, Message: "the team's sign-in changed during the request"}
+}
+
+// The same answer to an app from a read that met a busy lock or a config that moved on, which a new read can settle.
+func teamMemberReadUnsettled() *sidecarTeamRefusal {
+	refusal := teamMemberReadChanged()
+	refusal.unsettled = true
+	return refusal
 }

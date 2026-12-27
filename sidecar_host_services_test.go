@@ -8,11 +8,14 @@ package sdk
 // server stands in for api; every wait is on a channel.
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -141,6 +144,40 @@ func TestSignerInstalledBeforeRefresh(t *testing.T) {
 	}
 }
 
+// The core's request refreshes the token the session holds now, with the signer's proof, and not only at the schedule's
+// point, which is a week away for this one.
+func TestSessionRefreshesOnTheCoresRequest(t *testing.T) {
+	refreshes := atomic.Int64{}
+	server := newTestSessionServer(func(request testSessionRequest) (int, any) {
+		refresh := int(refreshes.Add(1))
+		return http.StatusOK, map[string]string{"by_jwt": testSidecarChildToken(t, credentialTestNetworkId, credentialTestClientId, refresh)}
+	})
+	ctx, deviceApi := newTestApi(t, server)
+	session := newSidecarApiSession(deviceApi.newSession(ctx))
+	t.Cleanup(session.close)
+	installed := make(chan string, 8)
+	defer session.AddByJwtCallback(func(byJwt string) { installed <- byJwt })()
+	session.install(testSidecarChildToken(t, credentialTestNetworkId, credentialTestClientId, 0))
+	signer, publicKey := dpopTestSigner(t)
+	if err := session.SetDpopSigner(sidecar.SidecarDpopSigner(signer)); err != nil {
+		t.Fatal(err)
+	}
+	// the refresher's first refresh, as it starts
+	server.await(t, "/auth/refresh")
+	first := ""
+	select {
+	case first = <-installed:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the first refresh installed nothing")
+	}
+	session.RequestRefresh()
+	request := server.await(t, "/auth/refresh")
+	if request.authorization != "Bearer "+first {
+		t.Fatal("the refresh did not present the session's token")
+	}
+	requireDpopTestProof(t, request.proof, publicKey, http.MethodGet, session.api.apiUrl+"/auth/refresh", first)
+}
+
 // Without the core's signer no refresh of the child token is sent at all, and a session holding no token refuses the
 // signer, so the core's own refresher keeps the token (D-CORE-8).
 func TestNoRefreshSentWithoutSigner(t *testing.T) {
@@ -219,7 +256,8 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 	ctx, deviceApi := newTestApi(t, server)
 	deviceToken := dpopTestClientToken(t)
 	deviceApi.SetByJwt(deviceToken)
-	result, err := mintSidecarChild(ctx, deviceApi)
+	clientPublicKey := bytes.Repeat([]byte{7}, ed25519.PublicKeySize)
+	result, err := mintSidecarChild(ctx, deviceApi, clientPublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +266,7 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 	}
 	request := server.await(t, "/network/auth-client")
 	body := &sidecarChildMintArgs{}
-	if err := json.Unmarshal(request.body, body); err != nil || !body.AdminRefused || !body.StrictExp || !body.DeclaresNoEgress {
+	if err := json.Unmarshal(request.body, body); err != nil || !body.AdminRefused || !body.StrictExp || !body.DeclaresNoEgress || !bytes.Equal(body.ClientPublicKey, clientPublicKey) {
 		t.Fatalf("the mint's body %s: %v", request.body, err)
 	}
 	if request.authorization != "Bearer "+deviceToken || request.proof != "" {
@@ -257,13 +295,14 @@ func TestApiSessionHoldsNoNetworkCredential(t *testing.T) {
 		})
 		refusingCtx, refusingApi := newTestApi(t, refusing)
 		refusingApi.SetByJwt(deviceToken)
-		if result, err := mintSidecarChild(refusingCtx, refusingApi); err == nil {
+		if result, err := mintSidecarChild(refusingCtx, refusingApi, clientPublicKey); err == nil {
 			t.Fatalf("a refused mint answered %v", result)
 		}
 	}
 }
 
-// §18.4's budgets by host class, an app's own budget in their place where it sets one, and an unknown class refused.
+// §18.4's budgets by host class, an app's own budget in their place where it sets one, a desktop's whole authorization
+// log (§7.9's retain row), and an unknown class refused.
 func TestHostClassBudgets(t *testing.T) {
 	for _, c := range []struct {
 		class  string
@@ -277,6 +316,9 @@ func TestHostClassBudgets(t *testing.T) {
 		hostClass, err := applySidecarHostClass(&SidecarSettings{HostClass: c.class}, coreSettings)
 		if err != nil || hostClass.name != c.class || coreSettings.MemoryBudgetByteCount != c.budget {
 			t.Errorf("%s: %v, budget %d", c.class, err, coreSettings.MemoryBudgetByteCount)
+		}
+		if coreSettings.RetainFullAuthLog != (c.class == SidecarHostClassDesktop) {
+			t.Errorf("%s keeps the whole authorization log: %t", c.class, coreSettings.RetainFullAuthLog)
 		}
 		coreSettings = sidecar.DefaultSidecarSettings()
 		if _, err := applySidecarHostClass(&SidecarSettings{HostClass: c.class, MemoryBudgetByteCount: 7 * 1024 * 1024}, coreSettings); err != nil || coreSettings.MemoryBudgetByteCount != 7*1024*1024 {

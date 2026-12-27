@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,6 +88,9 @@ func TestSidecarApprovalsSourceSaysThatRequestsWereNotRead(t *testing.T) {
 		if requests, err := agents.pending(context.Background()); len(requests) != 0 || !errors.Is(err, requestsWant) || requestsWant == nil && err != nil {
 			t.Fatalf("%s: the agents' page has %d, %v", name, len(requests), err)
 		}
+		if agents.requestsUnread() != (requestsWant != nil) {
+			t.Fatalf("%s: the agents' page says unread: %v", name, agents.requestsUnread())
+		}
 	}
 	expect("nothing waits", 0, nil, nil)
 	backend.stateLock.Lock()
@@ -110,6 +114,74 @@ func TestSidecarApprovalsSourceSaysThatRequestsWereNotRead(t *testing.T) {
 		t.Fatalf("told of a list without the requests: %d cards, %v", len(cards), err)
 	}
 	expect("read again", 0, nil, nil)
+}
+
+// An answer that has not gone out keeps its request in the list, also where it was decided here, and offers nothing.
+func TestSidecarApprovalsSourceKeepsAnUnsentAnswer(t *testing.T) {
+	item := testApprovalRequest("send one")
+	source, backend := testApprovalsCoreSource(t, item)
+	cards, err := source.pending(context.Background())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("read %v, %v", cards, err)
+	}
+	if answer, _ := source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil); answer.outcomeId != SidecarApprovalsOutcomeDone {
+		t.Fatalf("it is %+v", answer)
+	}
+	unsent := *item
+	unsent.AnswerUnsent, unsent.Decisions = true, newSidecarDecisionList(nil)
+	backend.set(&unsent)
+	cards, err = source.pending(context.Background())
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("read %v, %v", cards, err)
+	}
+	if detail, row := cards[0].detail, cards[0].row; !detail.AnswerUnsent || detail.CanApprove || detail.CanDeny || !row.AnswerUnsent || row.CanDecide {
+		t.Fatalf("it is %+v", detail)
+	}
+}
+
+// A message that names files is approved once each was in its text or read whole, and says so until then. One whose files
+// this device can't show takes a denial alone.
+func TestSidecarApprovalsSourceShowsAMessagesFiles(t *testing.T) {
+	text, picture := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	named := &sidecar.SupportFileCards{Files: []*sidecar.SupportFileCard{
+		{Index: 0, Name: "notes.txt", Type: sidecar.ApprovalFileText, Bytes: 6, Sha256: text, InText: true},
+		{Index: 1, Name: "screen.png", Type: sidecar.ApprovalFilePng, Bytes: 3, Sha256: picture},
+	}}
+	item := testApprovalRequest("two files")
+	item.Action, item.Files = "support_send", sidecarApprovalFilesOf(named)
+	source, _ := testApprovalsCoreSource(t)
+	backend := &testApprovalFilesBackend{files: []*sidecar.SupportFileShown{
+		{SupportFileCard: *named.Files[0], Lines: []string{"step 3"}}, {SupportFileCard: *named.Files[1], Image: []byte("png")},
+	}}
+	source.owner.stateLock.Lock()
+	source.owner.approvalsBackend = backend
+	source.owner.stateLock.Unlock()
+	elsewhere := testApprovalRequest("held elsewhere")
+	elsewhere.Action, elsewhere.Files = "support_send", sidecarApprovalFilesOf(&sidecar.SupportFileCards{Files: named.Files, Withheld: "laptop holds its files"})
+	backend.set(item, elsewhere)
+	cards, err := source.pending(context.Background())
+	if err != nil || len(cards) != 2 {
+		t.Fatalf("read %v, %v", cards, err)
+	}
+	if detail := cards[0].detail; detail.Files == nil || detail.Files.Files.Len() != 2 || detail.Files.Files.Get(1).Name != "screen.png" || !detail.CanApprove {
+		t.Fatalf("it is %+v", detail)
+	}
+	if detail := cards[1].detail; detail.CanApprove || !detail.CanDeny || detail.Reasons.Len() != 1 || detail.Reasons.Get(0).Text != "laptop holds its files" {
+		t.Fatalf("held elsewhere it is %+v", detail)
+	}
+	answer, err := source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil)
+	if err != nil || answer.outcomeId != SidecarApprovalsOutcomeFiles || len(backend.decided) != 0 {
+		t.Fatalf("before its picture was shown: %+v, %v", answer, err)
+	}
+	if file, err := source.owner.GetApprovals().ReadFile(item.ApprovalId, 1); err != nil || string(file.Image) != "png" {
+		t.Fatalf("the picture: %+v, %v", file, err)
+	}
+	if answer, err = source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil); err != nil || answer.outcomeId != SidecarApprovalsOutcomeDone {
+		t.Fatalf("once shown: %+v, %v", answer, err)
+	}
+	if len(backend.shown) != 1 || !slices.Equal(backend.shown[0], []string{text, picture}) {
+		t.Fatalf("the approval names %v", backend.shown)
+	}
 }
 
 // What the request says of a device is shown as it is said, and is no part of

@@ -46,6 +46,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -143,6 +144,8 @@ type sidecarHarnessSettings struct {
 type sidecarHarnessHost struct {
 	workspaceDirectory string
 	mobile             bool
+	// The device's IANA zone, as the app told it. Nil or "" where it is not known.
+	timeZone func() string
 
 	stateLock  sync.Mutex
 	foreground bool
@@ -176,8 +179,25 @@ func (self *sidecarHarnessHost) OwnModelsRun() bool {
 	return self.foreground || self.worksOn && self.ownModelsWorkOn
 }
 
+// The zone the person's phone shows, which Go itself can't read there. A name this build has no rules for is unknown.
+func (self *sidecarHarnessHost) TimeZone() *time.Location {
+	if self.timeZone == nil {
+		return nil
+	}
+	name := self.timeZone()
+	if name == "" {
+		return nil
+	}
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		return nil
+	}
+	return zone
+}
+
 var _ sidecar.HarnessHost = (*sidecarHarnessHost)(nil)
 var _ sidecar.HarnessModelHost = (*sidecarHarnessHost)(nil)
+var _ sidecar.HarnessZoneHost = (*sidecarHarnessHost)(nil)
 
 // A Harness on args with settingsJson's settings: the Sidecar's own Harness in process, its host set to the app's, or
 // the daemon's on the remote backend.
@@ -186,7 +206,7 @@ func newSidecarHarness(args *sidecarComputeArgs, settingsJson string) (*SidecarH
 	if err := sidecarComputeDecode(settingsJson, settings); err != nil {
 		return nil, errSidecarHarnessRequest
 	}
-	host := &sidecarHarnessHost{workspaceDirectory: settings.WorkspaceDirectory, mobile: settings.Mobile, foreground: true}
+	host := &sidecarHarnessHost{workspaceDirectory: settings.WorkspaceDirectory, mobile: settings.Mobile, timeZone: args.timeZone, foreground: true}
 	if settings.Foreground != nil {
 		host.foreground = *settings.Foreground
 	}
@@ -273,6 +293,24 @@ type sidecarHarnessAgentSpec struct {
 	} `json:"budget,omitempty"`
 }
 
+// What the daemon opens the agent with. It takes a budget for the agent's run, to the cent, and none for a day or a
+// month, so a spec that names one is refused rather than opened without it.
+func (self *sidecarHarnessAgentSpec) remoteParams(network string) (*sidecarControlHarnessAgentParams, error) {
+	params := &sidecarControlHarnessAgentParams{Task: self.Task, Hedge: self.Hedge, Network: network, Name: self.Name, Model: self.Model,
+		SingleAttempt: self.SingleAttempt, PlanFirst: self.PlanFirst, Mentor: self.Mentor, MentorLabelAcknowledged: self.MentorLabelAcknowledged,
+		Fallback: self.Fallback, Tools: self.Tools, Instructions: self.Instructions}
+	if self.Budget != nil {
+		if self.Budget.Day != 0 || self.Budget.Month != 0 || self.Budget.Run < 0 {
+			return nil, errSidecarHarnessRequest
+		}
+		if 0 < self.Budget.Run {
+			// the daemon refuses a part of a cent
+			params.RunBudgetUsd = strconv.FormatFloat(self.Budget.Run, 'f', -1, 64)
+		}
+	}
+	return params, nil
+}
+
 // USD as nano-USD, rounded down; 0 for none.
 func sidecarHarnessNanoUsd(usd float64) uint64 {
 	if !(0 < usd) {
@@ -289,11 +327,16 @@ func (self *SidecarHarness) NewAgent(specJson string) (string, error) {
 			return "", errSidecarHarnessRequest
 		}
 		if self.harness == nil {
+			params, err := spec.remoteParams(self.network())
+			if err != nil {
+				return "", err
+			}
 			publication := self.beginRemoteAgentPublication()
 			defer self.endRemoteAgentPublication(publication)
 			reply := &sidecarControlHarnessAgentReply{}
-			params := &sidecarControlHarnessAgentParams{Task: spec.Task, Hedge: spec.Hedge, Network: self.network(), Name: spec.Name, Model: spec.Model, SingleAttempt: spec.SingleAttempt, PlanFirst: spec.PlanFirst, Mentor: spec.Mentor, MentorLabelAcknowledged: spec.MentorLabelAcknowledged, Fallback: spec.Fallback}
-			if err := self.remote().call(self.ctx(), sidecarControlMethodHarnessAgent, params, true, reply); err != nil {
+			// it may wait for a key to reach the daemon's log, or for the person at the daemon's prompt, and goes on without
+			// the app: asked again, it opens a second agent
+			if err := sidecarConfigSaveApart(self.ctx(), self.remote(), sidecarControlMethodHarnessAgent, params, reply); err != nil {
 				return "", err
 			}
 			if !self.addRemoteAgent(reply, publication) {
@@ -413,9 +456,10 @@ func (self *SidecarHarness) SetModel(agentId string, model string) error {
 }
 
 // What switching agentId's run to model would cost its cache now, as JSON: {from, to, context_tokens, cached_percent,
-// write_nano_usd, read_nano_usd}, the context the new model writes cold, the run's cached share of its input so far,
-// the new model's write of it and the current model's read of it from its cache (DESIGN-SECOND-PASS.md entry 25 §50.6,
-// D-CACHE-29). A person's switch shows it before SetModel applies the change; asking changes nothing. Refused for a
+// write_nano_usd, read_nano_usd, pays_from_tokens}, the context the new model writes cold, the run's cached share of its
+// input so far, the new model's write of it, the current model's read of it from its cache, and the input still to come
+// from which a lower price makes up for the write, left out for a model that costs as much or more
+// (DESIGN-SECOND-PASS.md entry 25 §50.6, D-CACHE-29). A person's switch shows it before SetModel applies the change; asking changes nothing. Refused for a
 // model the catalog does not name.
 func (self *SidecarHarness) ModelSwitchCost(agentId string, model string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
@@ -916,6 +960,7 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 			spawned, _ = self.harness.Agent(id)
 		}
 	}
+	self.followRemoteChild(generation, event)
 	watches := func() []*sidecarHarnessWatch {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -939,6 +984,57 @@ func (self *SidecarHarness) deliver(generation *sidecarHarnessListening, event *
 	for _, watch := range watches {
 		watch.offer(event)
 	}
+}
+
+// Follows a child that an agent of the daemon's launched, as an in-process view attaches to one. The daemon feeds each
+// agent's events on their own, so its parent's feed tells only that the child started and that it closed.
+func (self *SidecarHarness) followRemoteChild(generation *sidecarHarnessListening, event *sidecar.HarnessEvent) {
+	if self.harness != nil || event.Enclave != "" ||
+		event.Type != sidecar.HarnessEventAgentSpawned && event.Type != sidecar.HarnessEventAgentExited {
+		return
+	}
+	child, where := &sidecarControlHarnessAgentReply{launched: true}, ""
+	event.Decode("child", &child.Agent)
+	event.Decode("name", &child.Name)
+	event.Decode("model", &child.Model)
+	event.Decode("run", &child.Run)
+	event.Decode("where", &where)
+	if _, err := sidecar.ParseId(child.Agent); err != nil || where != sidecar.HarnessLaunchWhereLocal {
+		return
+	}
+	started := func() bool {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		known := self.remoteAgents[child.Agent]
+		if event.Type == sidecar.HarnessEventAgentExited {
+			if known != nil {
+				known.exited = true
+			}
+			return false
+		}
+		if known != nil || self.listening != generation {
+			return false
+		}
+		self.remoteAgents[child.Agent] = child
+		return true
+	}()
+	if started {
+		self.pollRemote(child.Agent)
+	}
+}
+
+// Forgets a launched child whose feed ended: closed says the feed itself did, else the daemon no longer knows the
+// child, which counts once its parent's feed told that it closed. An agent the view opened stays until Close.
+func (self *SidecarHarness) forgetRemoteChild(agentId string, closed bool) bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	child := self.remoteAgents[agentId]
+	if child == nil || !child.launched || !closed && !child.exited {
+		return false
+	}
+	delete(self.remoteAgents, agentId)
+	delete(self.remoteAgentStops, agentId)
+	return true
 }
 
 // The remote backend.
@@ -1081,6 +1177,10 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 				return
 			}
 			if err != nil {
+				var refusal *sidecarControlError
+				if errors.As(err, &refusal) && self.forgetRemoteChild(agentId, false) {
+					return
+				}
 				failures += 1
 				continue
 			}
@@ -1088,6 +1188,10 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			self.stateLock.Lock()
 			if current := self.remoteAgents[agentId]; current != nil && generation == self.listening && ctx.Err() == nil {
 				current.RunActivity = reply.RunActivity
+				// a daemon of an earlier release names none
+				if reply.Model != "" {
+					current.Model = reply.Model
+				}
 			}
 			self.stateLock.Unlock()
 			if reply.Gap && 0 < after {
@@ -1105,6 +1209,7 @@ func (self *SidecarHarness) pollRemote(agentId string) {
 			}
 			after = reply.Next
 			if reply.Closed {
+				self.forgetRemoteChild(agentId, true)
 				return
 			}
 		}
@@ -1208,6 +1313,9 @@ type sidecarControlHarnessAgentParams struct {
 	Agent                   string               `json:"agent,omitempty"`
 	Name                    string               `json:"name,omitempty"`
 	Model                   string               `json:"model,omitempty"`
+	Instructions            string               `json:"instructions,omitempty"`
+	RunBudgetUsd            string               `json:"run_budget_usd,omitempty"`
+	Tools                   []string             `json:"tools,omitempty"`
 }
 
 // What harness.agent answers.
@@ -1222,6 +1330,11 @@ type sidecarControlHarnessAgentReply struct {
 	Strength        sidecar.HarnessStrength       `json:"harness,omitempty"`
 	Created         bool                          `json:"created"`
 	Running         bool                          `json:"running"`
+
+	// a child that an agent of the view's launched, followed until it closes
+	launched bool
+	// its parent's feed told that it closed
+	exited bool
 }
 
 // What harness.prompt takes.
@@ -1245,6 +1358,7 @@ type sidecarControlHarnessEventsParams struct {
 // a call that opens a thread where it starts.
 type sidecarControlHarnessEventsReply struct {
 	RunActivity *sidecar.HarnessRunActivity `json:"run_activity,omitempty"`
+	Model       string                      `json:"model,omitempty"`
 	Events      []json.RawMessage           `json:"events"`
 	Next        uint64                      `json:"next"`
 	Gap         bool                        `json:"gap,omitempty"`

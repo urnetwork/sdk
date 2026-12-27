@@ -81,7 +81,7 @@ func (self *Api) openDesktopSidecar(ctx context.Context, localState *LocalState,
 	}
 	// Another member of the team may have left a daemon of theirs here.
 	enrollment, read := owner.readEnrollment()
-	if !read || !person.owns(&enrollment) || self.GetByJwt() != jwt || ctx.Err() != nil {
+	if !read || !person.owns(&enrollment) || !self.signedInAs(jwt) || ctx.Err() != nil {
 		owner.Close()
 		return nil
 	}
@@ -106,6 +106,18 @@ func (self *Api) awaitOtherPerson(ctx context.Context, person sidecarPerson) {
 		case <-changed:
 		}
 	}
+}
+
+// Whether the app is still signed in as it was with jwt. A token renewed meanwhile names the same device on the same
+// network, and the opening goes on; any other change of the credential is a session change.
+func (self *Api) signedInAs(jwt string) bool {
+	current := self.GetByJwt()
+	if current == jwt {
+		return true
+	}
+	device, named := parseClientJwtIdentity(jwt)
+	renewed, renewedNamed := parseClientJwtIdentity(current)
+	return named && renewedNamed && device == renewed && sameNetworkOrUnknown(jwt, current)
 }
 
 // The app's Sidecar owns the sources. The menu only subscribes while open.
@@ -214,8 +226,7 @@ func networkMenuStorageOf(stateJson string) networkMenuStorage {
 		}
 		return row
 	case SidecarStorageStoreNetwork:
-		if !status.HolderThis && status.Holder != "" && status.QueuedCount >= 0 &&
-			(status.holderAway() || status.HolderReachable && status.QueuedCount > 0) {
+		if !status.HolderThis && status.Holder != "" && status.QueuedCount >= 0 && (status.holderAway() || status.holderTakes()) {
 			return networkMenuStorage{showSync: true, holder: status.Holder,
 				offline: status.holderAway(), waitingCount: status.QueuedCount}
 		}

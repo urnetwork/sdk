@@ -6,6 +6,8 @@ package sdk
 // through Models() and Programs(), whose listeners hear what a screen changed.
 
 import (
+	"context"
+
 	"github.com/urnetwork/sidecar"
 )
 
@@ -45,4 +47,16 @@ func (self *sidecarAppModelsHost) listen(changed func(), pulled func(status *sid
 		self.models.changeCallbacks.Remove(changeId)
 		self.models.pullCallbacks.Remove(pullId)
 	})
+}
+
+// What this device can go on with at a limit, by its own list of models: to wait alone where that can't be read.
+func (self *SidecarPlans) limitChoices() []string {
+	models := newSidecarModels(self.args)
+	defer models.close()
+	defer context.AfterFunc(self.ctx, models.close)()
+	listing, _, err := models.listing()
+	if err != nil {
+		return []string{sidecar.PlanLimitWait}
+	}
+	return listing.PlanLimitChoices()
 }

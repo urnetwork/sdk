@@ -32,4 +32,9 @@ func TestSidecarHumanBash(t *testing.T) {
 	if len(calls) != 1 || calls[0].confirmed || json.Unmarshal(calls[0].params, &params) != nil || params.Network != "the paired network" || params.Command != command || params.Enclave != "demo" {
 		t.Fatal("command changed, unpaired or auto-approved")
 	}
+	// Sending a command is no consent: one that shows no dialog runs only once the person confirms it on that computer.
+	daemon = newTestComputeDaemon(map[string]any{sidecar.HumanBashMethod: &sidecar.DaemonHumanBashReply{NeedsTerminal: true}})
+	if data, err := (&Sidecar{remote: daemon}).EnclaveBash("demo", "echo hi"); !errors.Is(err, sidecar.ErrHumanBashConfirm) || data != "" || len(daemon.taken()) != 1 {
+		t.Fatal("an unconfirmed command read as run", data, err)
+	}
 }

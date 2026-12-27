@@ -285,6 +285,39 @@ func newTestSidecarSearch(t *testing.T, backend sidecarSearchBackend, host *side
 	return search
 }
 
+// A search whose index changed before it showed a hit begins anew, a bounded number of times, and its person sees no
+// refusal. One that showed a hit says that it expired.
+func TestASearchThatShowedNothingBeginsAnew(t *testing.T) {
+	backend := newTestSearchBackend()
+	search := newTestSidecarSearch(t, backend, nil)
+	expired := &testSearchStep{err: fmt.Errorf("a page: %w", sidecar.ErrSearchCursorExpired)}
+	refused := func(page *testSearchPage) bool { return page.done && page.progress.Code == SidecarSearchCodeExpired }
+
+	listener := newTestSearchListener()
+	defer search.Search(&SidecarSearchQuery{Text: "quarterly numbers"}, listener).Cancel()
+	ended := backend.nextSource(t)
+	ended.step(t, expired)
+	source := backend.nextSource(t)
+	<-ended.closed
+	source.step(t, &testSearchStep{hits: []*SidecarSearchHit{testSearchHit(1)}, progress: &SidecarSearchProgress{Searched: 1, Total: 2}})
+	if page := listener.next(t); !slices.Equal(testSearchPaths(page.hits), []string{"notes/1.md"}) || page.progress.Code != "" {
+		t.Fatalf("the search that began anew gave %q with %+v", testSearchPaths(page.hits), page.progress)
+	}
+	source.step(t, expired)
+	if page := listener.next(t); !refused(page) || !slices.Equal(testSearchPaths(page.hits), []string{"notes/1.md"}) {
+		t.Fatalf("a search that expired after a hit gave %q with %+v", testSearchPaths(page.hits), page.progress)
+	}
+
+	listener = newTestSearchListener()
+	defer search.Search(&SidecarSearchQuery{Text: "quarterly numbers"}, listener).Cancel()
+	for range search.settings.RestartCount + 1 {
+		backend.nextSource(t).step(t, expired)
+	}
+	if page := listener.next(t); !refused(page) || len(page.hits) != 0 {
+		t.Fatalf("a search that keeps expiring gave %q with %+v", testSearchPaths(page.hits), page.progress)
+	}
+}
+
 // Each page replaces the last: as hits land the listener gets the page so far, each holding every hit before, until
 // the stream is done.
 func TestPagesReplace(t *testing.T) {
@@ -499,7 +532,9 @@ func TestSidecarSearchMapsTheCoresTypes(t *testing.T) {
 	}
 	indexerId := sidecar.Id{0x1d}
 	progress := sidecarSearchProgressOf(&sidecar.SearchProgress{Searched: 2, Total: 4, FetchBytes: 10, FetchedBytes: 5, Waiting: "metered", CoveredFrom: at,
-		Remote: "asking", FallbackReason: "busy", RemoteBy: &indexerId}, func(sidecarId sidecar.Id) *SidecarIndexer {
+		Remote: "asking", FallbackReason: "busy", RemoteBy: &indexerId,
+		Excluded: []sidecar.SearchExclusion{{RepoId: repoId, Reason: sidecar.SearchExcludedUnbuilt}, {RepoId: repoId, RefId: &indexerId, Reason: sidecar.SearchExcludedIndexOff}},
+	}, func(sidecarId sidecar.Id) *SidecarIndexer {
 		return sidecarIndexerOf(&sidecar.SearchIndexer{SidecarId: sidecarId, Name: "nas", MemberId: &memberId, Own: true, State: "online", ServedRepoIds: []sidecar.Id{repoId}})
 	})
 	if progress.Searched != 2 || progress.Total != 4 || progress.FetchByteCount != 10 || progress.FetchedByteCount != 5 || progress.Waiting != "metered" ||
@@ -520,6 +555,17 @@ func TestSidecarSearchMapsTheCoresTypes(t *testing.T) {
 		if page := sidecarDeskSearchPageOf(nil, progress, true); page.limited != (left != nil) {
 			t.Errorf("left out %+v: the page is limited %t", want, page.limited)
 		}
+	}
+	if progress.Excluded == nil || progress.Excluded.Len() != 2 {
+		t.Fatalf("what the search left out: %+v", progress.Excluded)
+	}
+	whole, one := progress.Excluded.Get(0), progress.Excluded.Get(1)
+	if whole.RepoId.Cmp(newId(repoId)) != 0 || whole.RefId != nil || whole.Reason != SidecarSearchExcludedUnbuilt ||
+		one.RefId == nil || one.RefId.Cmp(newId(indexerId)) != 0 || one.Reason != SidecarSearchExcludedIndexOff {
+		t.Errorf("what the search left out: %+v, %+v", whole, one)
+	}
+	if bare := sidecarSearchProgressOf(&sidecar.SearchProgress{}, nil); bare.Excluded != nil {
+		t.Errorf("a search that left nothing out: %+v", bare.Excluded)
 	}
 	status := sidecarSearchStatusOf(&sidecar.SearchStatus{IndexOn: true, FormatSupported: true, Policy: "wifi_charging", Remote: "own", LatestFrom: at, Uncovered: 3})
 	if !status.IndexOn || status.Policy != "wifi_charging" || status.Remote != "own" || status.LatestFromMillis != at.UnixMilli() || status.AllCachedThroughMillis != 0 || status.Uncovered != 3 {

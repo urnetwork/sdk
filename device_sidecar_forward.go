@@ -12,6 +12,11 @@
 //	           and, in the device client's network, this device, signed by that sidecar; keeps F's token in the key
 //	           store, the hand-off without it in the sealed store and the Delegation's id beside next; anchors the
 //	           posture while it is legacy; and runs the network's Forwarder on F
+//	           A hand-off anchored in another log than the one kept moves the role to that store's own posture, records
+//	           and floor, pending first, where the log kept is one the network's own devices hold, as a device leaves its
+//	           island's for a store of theirs or, after an upgrade, for the hosted log another store became (owner
+//	           decision 816), or where the component never held a state of it. Once it held one of a log api serves,
+//	           which is a hosted network's for good, another is refused (checkLeave)
 //	promotion  C8: once the component's own posture holds a state at or past delegation_at that shows that Delegation
 //	           live, next becomes current and the old set goes; until then current signs, and a kill between the
 //	           hand-off and the promotion keeps it signing
@@ -163,6 +168,8 @@ type deviceForwardingDeps struct {
 	// after the fork hold is read and before the posture's write of it (applyFork)
 	testingBeforeLapseHold func()
 	testingBeforeForkWrite func()
+	// told each peer whose binding a role's Forwarder is to read again (readBindingAgain), nil for none; never blocks
+	testingReadBindingAgain func(networkId connect.Id, sidecarId connect.Id)
 }
 
 // deps' clock, or real time.
@@ -297,7 +304,7 @@ func (self *deviceLocalForwardingHost) postureStore(role *deviceLocalForwarding)
 		copied := *self.bridgeSettings.PostureSettings
 		postureSettings = &copied
 	}
-	postureSettings.Floor = role.keys.floor()
+	postureSettings.Floor = role.keys.floor(deviceForwardFloorItem)
 	bridgeSettings.PostureSettings = postureSettings
 	// the role's links sign by its Forwarder and read their targets' bindings through F (device_sidecar_host.go)
 	bridgeSettings.LinkSign = role.signWindowDelegation
@@ -307,7 +314,10 @@ func (self *deviceLocalForwardingHost) postureStore(role *deviceLocalForwarding)
 		self.log.Infof("[forward]%s the forwarding store stays closed: %v\n", role.networkId, err)
 		return &failedPostureStore{err: err}, &bridgeSettings
 	}
-	return &deviceForwardPrefixStore{store: role.sealed, prefix: deviceForwardPosturePrefix}, &bridgeSettings
+	role.stateLock.Lock()
+	defer role.stateLock.Unlock()
+	postureSettings.Floor = role.keys.floor(role.floorItem)
+	return &deviceForwardPrefixStore{store: role.sealed, prefix: role.forwarderStore.prefix + deviceForwardPosturePrefix}, &bridgeSettings
 }
 
 // Start with the restored posture when the directory is free. A contended device returns with a pending bridge
@@ -487,7 +497,7 @@ func (self *deviceLocalForwardingHost) startRoles(deps *deviceForwardingDeps) {
 		if deps.ctx.Err() != nil {
 			return
 		}
-		if err := role.restart(deps); err != nil {
+		if err := role.restartKept(deps); err != nil {
 			self.log.Infof("[forward]%s no forwarder runs yet: %v\n", role.networkId, err)
 		}
 	}
@@ -576,6 +586,9 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	if err != nil {
 		return err
 	}
+	if err := sidecar.CheckForwarderNameZones(handOff.GetNameZones(), role.settings.Forwarder); err != nil {
+		return fmt.Errorf("%w: %w", errDeviceForwardHandOffRefused, err)
+	}
 	if err := role.openStore(true); err != nil {
 		return err
 	}
@@ -585,11 +598,29 @@ func (self *deviceLocalForwardingHost) handOff(handOff *bridge.ForwardingHandOff
 	} else if err := self.owner.addRole(networkId, store, bridgeSettings); err != nil {
 		return err
 	}
+	role.setupLock.Lock()
+	defer role.setupLock.Unlock()
+	stores, err := role.storesFor(handOff.GetPending())
+	if err != nil {
+		return err
+	}
 	if err := role.keys.setToken(handOff.GetForwardClientJwt()); err != nil {
 		return err
 	}
-	if err := role.writeSetup(handOff); err != nil {
+	if stores != nil {
+		err = role.moveStore(stores, handOff)
+	} else if err = role.anchorPosture(handOff.GetPending()); err == nil {
+		err = role.writeSetup(handOff)
+	}
+	if err != nil {
 		return err
+	}
+	if 0 < len(handOff.GetNameZones()) {
+		// a sidecar role whose label table is not open yet, or an older one, names no zone: a network's label never
+		// changes (§12.5), so the ones kept go on answering
+		if err := role.takeNameZones(&DeviceRemoteForwardingNameZones{NetworkId: networkId, Zones: handOff.GetNameZones()}); err != nil {
+			return err
+		}
 	}
 	if err := role.keys.recordDelegation(handOff.GetKeySetId(), delegationId); err != nil {
 		return err
@@ -687,8 +718,11 @@ func (self *deviceLocalForwardingHost) wipe(role *deviceLocalForwarding) {
 	self.wipes.Add(1)
 	go func() {
 		defer self.wipes.Done()
+		// no zones written behind the wipe
+		role.setupLock.Lock()
+		defer role.setupLock.Unlock()
 		role.stop()
-		if err := role.keys.wipe(); err != nil {
+		if err := role.keys.wipe(role.floorItems()); err != nil {
 			self.log.Infof("[forward]%s the wipe left keys: %v\n", role.networkId, err)
 		}
 		if err := role.files.removeAll(); err != nil {
@@ -721,16 +755,20 @@ type deviceLocalForwarding struct {
 	linkCtx     context.Context
 	cancelLinks context.CancelFunc
 
-	// one hand-over of the private names' zones or one start of a Forwarder at a time (device_sidecar_forward_names.go);
-	// taken before stateLock
-	nameZonesLock sync.Mutex
 	// the zones held, read from the store as it opens and then as each hand-over brings them, nil for none
+	// (device_sidecar_forward_names.go)
 	heldNameZones atomic.Pointer[sidecar.BridgeNameZones]
 
+	// one change of the kept hand-off at a time, held until the Forwarder runs on it: a hand-off, the start's and the
+	// zones' changes; taken before stateLock and never by the Forwarder's goroutine
+	setupLock sync.Mutex
+
 	stateLock sync.Mutex
-	// the sealed store and the Forwarder's view of it, nil until the root key reads Present
+	// the sealed store and the Forwarder's view of it, nil until the root key reads Present; the view's prefix and
+	// floorItem are those of the network's store the kept hand-off is anchored in (deviceForwardStoreNames)
 	sealed         sidecardevice.PostureStore
 	forwarderStore *deviceForwarderStore
+	floorItem      string
 	forwarder      *sidecar.Forwarder
 	// the feed the Forwarder's readers stand on, a Community network's role's pages (device_sidecar_forward_community.go)
 	community *sidecar.ForwarderCommunity
@@ -785,10 +823,167 @@ func (self *deviceLocalForwarding) openStore(create bool) error {
 	if err != nil {
 		return err
 	}
+	stores, err := readDeviceForwardStoreNames(sealed)
+	if err != nil {
+		return err
+	}
+	prefix, floorItem := "", deviceForwardFloorItem
+	if 0 < len(stores) {
+		setup, err := readDeviceForwardSetup(sealed)
+		if err != nil {
+			return err
+		}
+		var ok bool
+		if prefix, floorItem, ok = stores.of(setup.GetPending().GetGenesisSha256()); !ok {
+			// closed, so the posture restores as pending: no store's records stand for another's
+			return errors.New("the kept hand-off names a store the component never followed")
+		}
+	}
 	self.sealed = sealed
-	self.forwarderStore = forwarderStore
+	self.forwarderStore = forwarderStore.under(prefix)
+	self.floorItem = floorItem
 	self.heldNameZones.Store(self.keptNameZones(sealed))
 	return nil
+}
+
+// The stores the role follows once it takes a hand-off with pending, the one it moves to among them; nil for one that
+// stays in the store the role follows, and refused where the role may not leave that one (checkLeave). Under setupLock.
+func (self *deviceLocalForwarding) storesFor(pending *bridge.Pending) (deviceForwardStoreNames, error) {
+	self.stateLock.Lock()
+	sealed := self.sealed
+	self.stateLock.Unlock()
+	stores, err := readDeviceForwardStoreNames(sealed)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := readDeviceForwardSetup(sealed)
+	if err != nil {
+		if 0 < len(stores) {
+			return nil, err
+		}
+		// one store alone, whose setup record the hand-off writes anew
+		return nil, nil
+	}
+	keptSha256 := kept.GetPending().GetGenesisSha256()
+	if kept == nil || bytes.Equal(keptSha256, pending.GetGenesisSha256()) {
+		return nil, nil
+	}
+	if err := self.checkLeave(); err != nil {
+		return nil, err
+	}
+	if len(stores) == 0 {
+		if stores, err = stores.with(keptSha256); err != nil {
+			return nil, err
+		}
+	}
+	return stores.with(pending.GetGenesisSha256())
+}
+
+// Whether the role may leave the store it follows for another. It may leave one the network's own devices hold, which
+// api's answers to this role's own client say, never the hand-off, and any store whose log it never held a state of,
+// since nothing of that log is in force. A hosted network's one log keeps its anchor for good, so another there is a
+// fork, refused once the component held a state of it, whatever holds the posture pending since: a lapsed client, a
+// witness's fork or a store that did not verify. The floor says so where the posture shows no pin.
+func (self *deviceLocalForwarding) checkLeave() error {
+	self.stateLock.Lock()
+	forwarderStore, floorItem := self.forwarderStore, self.floorItem
+	self.stateLock.Unlock()
+	local, err := sidecar.ForwarderStoreHeldLocally(forwarderStore)
+	if err != nil || local {
+		return err
+	}
+	n, _, err := self.keys.floor(floorItem).Load()
+	if err != nil {
+		return err
+	}
+	if n != 0 || self.host.owner.roleDecision(self.networkId).State.Enforcing() {
+		return fmt.Errorf("%w: another anchor than the network's log has", errDeviceForwardHandOffRefused)
+	}
+	return nil
+}
+
+// Puts a posture past legacy on the Pending of a hand-off that stays in the store the role follows, before the hand-off
+// is kept: one that restored with no anchor, its manifest lost, takes the anchor, without which it refuses every state,
+// and one of an earlier enrollment the new id and key. Nothing changes in one that has them. A legacy posture is left to
+// the Forwarder's start, which anchors it once the hand-off is kept, so a kill between leaves none pending with no
+// Forwarder. A store that does not take the write refuses no hand-off, since the token must be kept. Under setupLock.
+func (self *deviceLocalForwarding) anchorPosture(pending *bridge.Pending) error {
+	if self.host.owner.roleDecision(self.networkId).State == sidecardevice.PostureLegacy {
+		return nil
+	}
+	err := self.sink.SetPending(pending)
+	if errors.Is(err, sidecardevice.ErrPostureRefused) {
+		return fmt.Errorf("%w: %w", errDeviceForwardHandOffRefused, err)
+	}
+	if err != nil {
+		self.log.Infof("[forward]%s the posture did not take the hand-off's anchor: %v\n", self.networkId, err)
+	}
+	return nil
+}
+
+// Moves the role to the store handOff is anchored in, one of stores: the running Forwarder stops, the posture of that
+// store takes the Pending, and only then does the kept hand-off name it, so a kill anywhere leaves the store left in
+// force or the new one pending, never a posture that opens. The new posture replaces the old on the send route with
+// nothing between them, and the records of the store left stay for a return to it, under its own floor. The old
+// Forwarder runs again where the move failed. Under setupLock.
+func (self *deviceLocalForwarding) moveStore(stores deviceForwardStoreNames, handOff *bridge.ForwardingHandOff) (err error) {
+	prefix, floorItem, ok := stores.of(handOff.GetPending().GetGenesisSha256())
+	if !ok {
+		return errors.New("the hand-off's store has no name")
+	}
+	self.stop()
+	// the Forwarder may have put a first state in force since storesFor looked
+	leaveErr := self.checkLeave()
+	self.stateLock.Lock()
+	sealed, left, leftFloorItem := self.sealed, self.forwarderStore, self.floorItem
+	self.forwarderStore, self.floorItem = left.under(prefix), floorItem
+	self.stateLock.Unlock()
+	defer func() {
+		if err == nil {
+			return
+		}
+		self.stateLock.Lock()
+		self.forwarderStore, self.floorItem = left, leftFloorItem
+		self.stateLock.Unlock()
+		self.host.stateLock.Lock()
+		deps := self.host.deps
+		self.host.stateLock.Unlock()
+		if restartErr := self.restart(deps); restartErr != nil {
+			self.log.Infof("[forward]%s no forwarder runs after a move that failed: %v\n", self.networkId, restartErr)
+		}
+	}()
+	if leaveErr != nil {
+		return leaveErr
+	}
+	data := slices.Concat(stores...)
+	if err := sealed.Write(deviceForwardStoresName, func(writer io.Writer) error {
+		_, err := writer.Write(data)
+		return err
+	}); err != nil {
+		return err
+	}
+	store, bridgeSettings := self.host.postureStore(self)
+	return self.host.owner.moveRole(self.networkId, store, bridgeSettings, func(bridge deviceBridgeOwned) error {
+		if err := self.sink.setPendingOn(bridge, handOff.GetPending()); err != nil {
+			return err
+		}
+		return self.writeSetup(handOff)
+	})
+}
+
+// Every floor item the role's stores have in the key store; the first store's alone where the stores do not read.
+func (self *deviceLocalForwarding) floorItems() []string {
+	self.stateLock.Lock()
+	sealed := self.sealed
+	self.stateLock.Unlock()
+	if sealed == nil {
+		return deviceForwardStoreNames{}.floorItems()
+	}
+	stores, err := readDeviceForwardStoreNames(sealed)
+	if err != nil {
+		self.log.Infof("[forward]%s the stores do not list: %v\n", self.networkId, err)
+	}
+	return stores.floorItems()
 }
 
 // Keeps the hand-off without its token in the sealed store (4.2.2's setup record).
@@ -819,7 +1014,12 @@ func (self *deviceLocalForwarding) readSetup() (*bridge.ForwardingHandOff, error
 	if sealed == nil {
 		return nil, errors.New("the forwarding store is closed")
 	}
-	data, err := deviceForwardReadRecord(sealed, deviceForwardSetupName)
+	return readDeviceForwardSetup(sealed)
+}
+
+// The hand-off sealed keeps, nil for none.
+func readDeviceForwardSetup(sealed sidecardevice.PostureStore) (*bridge.ForwardingHandOff, error) {
+	data, err := readDeviceForwardRecord(sealed, deviceForwardSetupName)
 	if data == nil || err != nil {
 		return nil, err
 	}
@@ -830,8 +1030,17 @@ func (self *deviceLocalForwarding) readSetup() (*bridge.ForwardingHandOff, error
 	return setup, nil
 }
 
-// The record the sealed store keeps under name, nil for none.
-func deviceForwardReadRecord(sealed sidecardevice.PostureStore, name string) ([]byte, error) {
+// The stores sealed names, none while the role never left its first.
+func readDeviceForwardStoreNames(sealed sidecardevice.PostureStore) (deviceForwardStoreNames, error) {
+	data, err := readDeviceForwardRecord(sealed, deviceForwardStoresName)
+	if data == nil || err != nil {
+		return nil, err
+	}
+	return parseDeviceForwardStoreNames(data)
+}
+
+// One record of the network's own whole, nil for one never written.
+func readDeviceForwardRecord(sealed sidecardevice.PostureStore, name string) ([]byte, error) {
 	reader, err := sealed.Open(name)
 	if errors.Is(err, sidecardevice.ErrPostureStoreAbsent) {
 		return nil, nil
@@ -844,11 +1053,19 @@ func deviceForwardReadRecord(sealed sidecardevice.PostureStore, name string) ([]
 	if _, err := data.ReadFrom(reader); err != nil {
 		return nil, err
 	}
-	return data.Bytes(), nil
+	// not nil for a record that is empty
+	return slices.Concat([]byte{}, data.Bytes()), nil
+}
+
+// restart on the hand-off kept, for the device's start.
+func (self *deviceLocalForwarding) restartKept(deps *deviceForwardingDeps) error {
+	self.setupLock.Lock()
+	defer self.setupLock.Unlock()
+	return self.restart(deps)
 }
 
 // Stops the running Forwarder and its loops, then runs a new one on the kept hand-off and token over deps: what a
-// hand-off and the device's start call. Nothing runs without a hand-off, a token and a client key set.
+// hand-off and the device's start call, under setupLock. Nothing runs without a hand-off, a token and a client key set.
 func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	self.stop()
 	if err := self.openStore(false); err != nil {
@@ -943,9 +1160,7 @@ func (self *deviceLocalForwarding) restart(deps *deviceForwardingDeps) error {
 	if err != nil {
 		return err
 	}
-	// held until the Forwarder is the role's, so no hand-over falls between the read of what is kept and it
-	self.nameZonesLock.Lock()
-	defer self.nameZonesLock.Unlock()
+	// setupLock is held until the Forwarder is the role's, so no hand-over of zones falls between their read and it
 	forwarder, err := sidecar.NewForwarder(deps.ctx, &sidecar.ForwarderArgs{
 		NetworkId:     sidecar.Id(self.networkId),
 		SidecarId:     sidecarId,
@@ -1007,6 +1222,29 @@ func (self *deviceLocalForwarding) stop() {
 	self.loops.Wait()
 	if forwarder != nil {
 		forwarder.Close()
+	}
+}
+
+// Has networkId's Forwarder read the binding of the peer sidecarId again, once the network's bridge refused what a client
+// the peer has replaced would explain (sidecar.Forwarder.ReadBindingAgain); nothing while none runs. Called inside a
+// contract's first flow and on the links' own goroutine, so it never blocks: the two locks it takes, one after the other,
+// are held across no call into a bridge.
+func (self *deviceLocalForwardingHost) readBindingAgain(networkId connect.Id, sidecarId connect.Id) {
+	role, deps := func() (*deviceLocalForwarding, *deviceForwardingDeps) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		return self.roles[networkId], self.deps
+	}()
+	if role == nil {
+		return
+	}
+	forwarder := role.currentForwarder()
+	if forwarder == nil {
+		return
+	}
+	forwarder.ReadBindingAgain(sidecar.Id(sidecarId))
+	if deps != nil && deps.testingReadBindingAgain != nil {
+		deps.testingReadBindingAgain(networkId, sidecarId)
 	}
 }
 
@@ -1428,14 +1666,19 @@ func (self *deviceForwardSink) onRole(build bool, call func(bridge deviceBridgeO
 // call, so no decision shows the anchor without the hold.
 func (self *deviceForwardSink) SetPending(pending *bridge.Pending) error {
 	return self.onRole(true, func(bridge deviceBridgeOwned) error {
-		if err := bridge.SetPending(pending); err != nil {
-			return err
-		}
-		if !self.role.forkHold() {
-			return nil
-		}
-		return bridge.SetFork(true)
+		return self.setPendingOn(bridge, pending)
 	})
+}
+
+// SetPending on the role's bridge, or on the one it moves to (moveStore).
+func (self *deviceForwardSink) setPendingOn(bridge deviceBridgeOwned, pending *bridge.Pending) error {
+	if err := bridge.SetPending(pending); err != nil {
+		return err
+	}
+	if !self.role.forkHold() {
+		return nil
+	}
+	return bridge.SetFork(true)
 }
 
 // A compiled state with its log run; a promotion is looked for after it.

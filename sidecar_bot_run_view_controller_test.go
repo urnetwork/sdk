@@ -497,8 +497,13 @@ func TestSidecarBotRunCommands(t *testing.T) {
 			t.Fatalf("it is %q with %q", snapshot.Draft, testBotNotice(snapshot))
 		}
 		screen.say("/open the plan")
-		if snapshot := screen.asked(""); snapshot.Open == nil || *snapshot.Open != (SidecarBotRunOpen{Id: SidecarBotCommandOpen, Text: "the plan"}) || snapshot.Draft != "" {
+		if snapshot := screen.asked(""); snapshot.Open == nil || *snapshot.Open != (SidecarBotRunOpen{Id: SidecarBotOpenFile, Text: "the plan"}) || snapshot.Draft != "" {
 			t.Fatalf("it opens %+v", snapshot.Open)
+		}
+		screen.ScreenOpened()
+		screen.say("/open")
+		if snapshot := screen.asked(""); snapshot.Open == nil || *snapshot.Open != (SidecarBotRunOpen{Id: SidecarBotCommandOpen}) {
+			t.Fatalf("alone it opens %+v", snapshot.Open)
 		}
 		screen.ScreenOpened()
 		screen.SetDraft("/mod")

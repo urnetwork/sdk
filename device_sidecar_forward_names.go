@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/urnetwork/sidecar"
@@ -25,8 +26,13 @@ type deviceForwardNameZones struct {
 	PublishedNames []string `json:"published_names"`
 }
 
-// The app's hand-over for its network's role. Refused before the network's own hand-off, as a witness is.
+// The app's hand-over for its network's role (§12.9, §18.6's names row): the network's label landed, or its alias was
+// chosen, changed or released, after the hand-off. Refused with none, since a label known once stays, and before the
+// network's own hand-off, as a witness is.
 func (self *deviceLocalForwardingHost) nameZones(names *DeviceRemoteForwardingNameZones) error {
+	if names != nil && len(names.Zones) == 0 {
+		return fmt.Errorf("%w: none", sidecar.ErrForwarderNameZones)
+	}
 	if err := names.check(); err != nil {
 		return err
 	}
@@ -41,27 +47,30 @@ func (self *deviceLocalForwardingHost) nameZones(names *DeviceRemoteForwardingNa
 	if role == nil {
 		return errDeviceBridgeLegacy
 	}
+	if err := sidecar.CheckForwarderNameZones(names.Zones, role.settings.Forwarder); err != nil {
+		return err
+	}
+	role.setupLock.Lock()
+	defer role.setupLock.Unlock()
 	return role.takeNameZones(names)
 }
 
 // Keeps names, written only where they differ from the ones kept, and gives them to the Forwarder running. Published
-// names the app has not read yet are the ones kept.
+// names the app has not read yet are the ones kept. Under setupLock.
 func (self *deviceLocalForwarding) takeNameZones(names *DeviceRemoteForwardingNameZones) error {
-	self.nameZonesLock.Lock()
-	defer self.nameZonesLock.Unlock()
 	self.stateLock.Lock()
 	sealed := self.sealed
 	self.stateLock.Unlock()
 	if sealed == nil {
 		return errors.New("the forwarding store is closed")
 	}
-	if setup, err := deviceForwardReadRecord(sealed, deviceForwardSetupName); err != nil {
+	if setup, err := readDeviceForwardRecord(sealed, deviceForwardSetupName); err != nil {
 		return err
 	} else if setup == nil {
 		return errors.New("no hand-off is kept")
 	}
 	// a record that does not read is replaced
-	keptBytes, _ := deviceForwardReadRecord(sealed, deviceForwardNameZonesName)
+	keptBytes, _ := readDeviceForwardRecord(sealed, deviceForwardNameZonesName)
 	taken := &deviceForwardNameZones{Zones: names.Zones}
 	if names.PublishedNamesKnown {
 		taken.PublishedNames = append([]string{}, names.PublishedNames...)
@@ -101,7 +110,7 @@ func (self *deviceLocalForwarding) waitingNameZones() (zones []string, published
 
 // The zones sealed keeps: nil for none, and for a record that does not read, which the app's next start replaces.
 func (self *deviceLocalForwarding) keptNameZones(sealed sidecardevice.PostureStore) *sidecar.BridgeNameZones {
-	keptBytes, err := deviceForwardReadRecord(sealed, deviceForwardNameZonesName)
+	keptBytes, err := readDeviceForwardRecord(sealed, deviceForwardNameZonesName)
 	kept := &deviceForwardNameZones{}
 	if err == nil && keptBytes != nil {
 		err = json.Unmarshal(keptBytes, kept)

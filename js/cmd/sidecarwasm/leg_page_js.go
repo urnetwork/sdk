@@ -3,13 +3,14 @@
 // The main on the sidecar_page leg, ur.io's page Worker's from M13a (DESIGN §18.10, owner decisions 794 and 816): the
 // apps' leg of the root, its compute families, the full connect client and the storage service among it
 // (leg_page_store_js.go). The Sidecar is the apps' NewSidecar, its compute components constructed as it
-// starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go).
+// starts (compute_sidecar.go). It takes no host component: the Harness's joins at first use (compute_js.go), and its
+// network's sockets are sockets_js.go's.
 //
 // URnetwork's own hosts it reaches over HTTPS as the sidecar_http leg does (DESIGN-COMPUTE §7.5): api through the
 // browser's fetch, net/http's js transport, since connect's client strategy dials sockets a page cannot open. Everything
 // else goes over C4: the connect part (connect_js.go) puts the browser's WebSocket under the network's connections and
-// sets the platform. A quick burner takes no part, so it keeps this file's platform, which opens no client generation:
-// it makes no connection to the platform, and nothing falls back to a socket.
+// sets the platform, a quick burner's too, whose mailbox on Community only evs/store reaches (D-SOCK-18). Where no part
+// set one the network keeps this file's platform, which opens no client generation: nothing falls back to a socket.
 //
 // The network signs, seals and opens nothing until an answer named the browser's TLS group X25519MLKEM768 (§18.8's tls
 // row; owner decision 821's answer 4): newPageSidecar puts the network's gate (sidecarworker's TlsGroupGate) under
@@ -25,6 +26,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
+	"syscall/js"
 
 	// The web's certificate authorities, which a page's own TLS through the egress checks a site against: a browser gives
 	// its page none. A mail sender's fetch of another domain's MTA-STS policy is one (the core's smtp_mtasts_egress.go).
@@ -41,7 +44,7 @@ import (
 const pageLegName = "sidecar_page"
 
 var (
-	// What a client generation answers where no part set a platform: a quick burner's.
+	// What a client generation answers where no part set a platform.
 	errPageNoCarrier = errors.New("this network has no carrier for a client generation")
 	// A platform a part set that does not carry api's requests, which a page sends only by its fetch.
 	errPageNoApiTransport = errors.New("this network's platform carries no api transport")
@@ -58,7 +61,47 @@ func newPageSettings() *sidecar.SidecarSettings {
 	settings := sidecar.DefaultSidecarSettings()
 	settings.KeychainSettings.ApplyWasmPassCost()
 	settings.Session.LocalCopyByteCount = min(settings.Session.LocalCopyByteCount, pageSessionCopyByteCount)
+	// the picker says of a local model that the person's computers run it (DESIGN-COMPUTE §40.16)
+	infer := *settings.Infer
+	infer.BrowserTab = true
+	settings.Infer = &infer
+	applyPageComputePolicyOrigin(settings, pageWorkerOrigin())
 	return settings
+}
+
+// Where the key origin serves the signed compute policy and its freshness tickets: ur.io's own path for them
+// (DESIGN-COMPUTE §5.4's Distribution; mmm's nginx.conf.j2), over the same files.
+const pageComputePolicyPath = "/compute/policy/v1"
+
+// The origin this Worker's script came from, the key origin's, or "" where the program runs under none, as a test in
+// Node does. https alone, as a policy's serving path is.
+func pageWorkerOrigin() string {
+	location := js.Global().Get("location")
+	if location.Type() != js.TypeObject {
+		return ""
+	}
+	origin := location.Get("origin")
+	if origin.Type() != js.TypeString || !strings.HasPrefix(origin.String(), "https://") {
+		return ""
+	}
+	return origin.String()
+}
+
+// Has the network fetch the compute policy and its tickets from origin, the Worker's own: a policy that turns a plan or a
+// provider off, or takes the place of one that ran out, then reaches a page as it reaches every device. The key origin's
+// policy names no other host that serves them, ur.io among them, so the browser refuses the apps' path (§18.8). What
+// arrives is trusted by its signature alone. "" leaves settings as they are.
+func applyPageComputePolicyOrigin(settings *sidecar.SidecarSettings, origin string) {
+	if origin == "" {
+		return
+	}
+	attest := sidecar.DefaultAttestSettings()
+	if settings.Attest != nil {
+		copied := *settings.Attest
+		attest = &copied
+	}
+	attest.FetchBaseUrls = []string{origin + pageComputePolicyPath}
+	settings.Attest = attest
 }
 
 // The network's Sidecar on host, the apps' NewSidecar with no host component, on the platform a part configured or
@@ -136,20 +179,12 @@ var _ sidecar.SidecarApiPlatform = pageFetchPlatform{}
 
 // The browser's fetch, read at each request, as the sidecar_http leg's SidecarApi reaches api.
 func (self pageFetchPlatform) ApiTransport() http.RoundTripper {
-	return pageFetchTransport{}
+	return newPageFetchTransport(defaultPageFetchSettings())
 }
 
 // Refuses: no part put a carrier under this network's connections.
 func (self pageFetchPlatform) OpenClient(ctx context.Context, args *sidecar.SidecarPlatformClientArgs) (*sidecar.SidecarPlatformClient, error) {
 	return nil, errPageNoCarrier
-}
-
-// net/http's default transport, which on js carries no custom dialer and so goes out as one fetch.
-type pageFetchTransport struct{}
-
-// One request, through the default transport as it stands now.
-func (self pageFetchTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	return http.DefaultTransport.RoundTrip(request)
 }
 
 // A platform behind the network's TLS group gate: api through the gate's transport, and a client generation opened

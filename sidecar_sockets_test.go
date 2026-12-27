@@ -31,6 +31,8 @@ type testSidecarSocketsBackend struct {
 	listenErr error
 	// the grant end each listen on an address comes to, zero for none
 	addressGrantEnds map[string]time.Time
+	// the one device DialPaired reaches; any other is the core's refusal
+	pairedId sidecar.Id
 }
 
 func newTestSidecarSocketsBackend() *testSidecarSocketsBackend {
@@ -57,6 +59,13 @@ func (self *testSidecarSocketsBackend) Dial(ctx context.Context, address string)
 		accepted.Close()
 		return nil, ctx.Err()
 	}
+}
+
+func (self *testSidecarSocketsBackend) DialPaired(ctx context.Context, sidecarId sidecar.Id, address string) (net.Conn, error) {
+	if sidecarId != self.pairedId {
+		return nil, &net.OpError{Op: "dial", Net: "ur", Err: sidecar.ErrSocketDenied}
+	}
+	return self.Dial(ctx, address)
 }
 
 func (self *testSidecarSocketsBackend) Listen(ctx context.Context, address string, weight int, expires time.Duration) (sidecarSocketListenerBackend, error) {
@@ -194,6 +203,44 @@ func TestSidecarSocketsDialAndListenThroughAFakeService(t *testing.T) {
 	// a name no one listens on is the core's refusal, as it came
 	if _, err := sockets.Dial("nobody.sockettest", 1000); err == nil || !errors.Is(err, sidecar.ErrSocketUnavailable) {
 		t.Errorf("a dial of no listener: %v", err)
+	}
+}
+
+// §9.9's Pairing: DialPaired hands the core the device the app names and answers its stream; the core's refusal of a
+// device this island is not paired with comes back as it came; and no device, or a timeout out of range, is refused
+// before the core.
+func TestSidecarSocketsDialPairedNamesItsDevice(t *testing.T) {
+	backend := newTestSidecarSocketsBackend()
+	backend.pairedId = sidecar.Id{15: 7}
+	sockets, _ := newTestSidecarSockets(t, backend)
+	listener, err := sockets.Listen("chat.sockettest", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := make(chan *Socket, 1)
+	go func() {
+		socket, err := listener.Accept(0)
+		if err != nil {
+			t.Error(err)
+		}
+		accepted <- socket
+	}()
+	dialed, err := sockets.DialPaired(newId([16]byte{15: 7}), "chat.sockettest", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := <-accepted
+	requireTestSocketCarries(t, dialed, server, "a synthetic hello")
+	dialed.Close()
+	server.Close()
+	if _, err := sockets.DialPaired(newId([16]byte{15: 8}), "chat.sockettest", 0); !errors.Is(err, sidecar.ErrSocketDenied) {
+		t.Errorf("a dial of a device not paired: %v", err)
+	}
+	if _, err := sockets.DialPaired(nil, "chat.sockettest", 0); !errors.Is(err, errSidecarSocketPairedDevice) {
+		t.Errorf("a dial of no device: %v", err)
+	}
+	if _, err := sockets.DialPaired(newId([16]byte{15: 7}), "chat.sockettest", -1); !errors.Is(err, errSidecarSocketTimeout) {
+		t.Errorf("a dial with a timeout out of range: %v", err)
 	}
 }
 

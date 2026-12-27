@@ -607,6 +607,47 @@ func TestSidecarTlsSignInDiscardsAReadThatCrossedAWrite(t *testing.T) {
 	}
 }
 
+// A person saves the routes and turns the switch before the screen's names are read again: SetSignIn files the grant by
+// the table that stands, not by the one the screen still shows, and with the names unreadable it files nothing.
+func TestSidecarTlsSignInReFilesByTheRoutesJustSaved(t *testing.T) {
+	stateOf := func(mode string) *sidecar.TlsSignInState {
+		read := testTlsSignInEndpoint("app.example", 443, true)
+		read.Routes = []sidecar.TlsSignInRoute{{Prefix: "/", Mode: mode}}
+		return &sidecar.TlsSignInState{MayEditRules: true, Endpoints: []*sidecar.TlsSignInEndpoint{read}}
+	}
+	var stands atomic.Pointer[sidecar.TlsSignInState]
+	stands.Store(stateOf("required"))
+	core := &testTlsSignInCore{
+		read: func(ctx context.Context, network string) (*sidecar.TlsSignInState, error) {
+			if state := stands.Load(); state != nil {
+				return state, nil
+			}
+			return nil, sidecar.ErrTlsPublishUnavailable
+		},
+		refile: func(call testTlsSignInRefileCall) (*sidecarTlsSignInRefile, error) {
+			return &sidecarTlsSignInRefile{approvalId: "approval-1"}, nil
+		},
+	}
+	signIn, states := testTlsSignIn(t, core, newTestTlsSignInNetwork("network-a").current)
+	testAwaitTlsSignIn(t, states, func(state *sidecarTlsSignInState) bool { return len(state.Endpoints) == 1 })
+
+	// nothing tells the screen of the new table
+	stands.Store(stateOf("optional"))
+	name := "tls/443/app.example"
+	text, err := signIn.SetSignIn(name, sidecar.TlsPublishAudienceAccounts, sidecar.TlsPublishVisitorPaysRequired)
+	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeApprovalPending)
+	refiles, _ := core.refilesTaken()
+	if len(refiles) != 1 || !refiles[0].openRoutes {
+		t.Fatalf("the re-file by the routes just saved: %+v", refiles)
+	}
+	stands.Store(nil)
+	text, err = signIn.SetSignIn(name, sidecar.TlsPublishAudienceAccounts, sidecar.TlsPublishVisitorPaysRequired)
+	testTlsSignInAnswerOf(t, text, err, false, sidecarTlsSignInCodeUnavailable)
+	if refiles, _ = core.refilesTaken(); len(refiles) != 1 {
+		t.Errorf("with the names unreadable SetSignIn re-filed %+v", refiles)
+	}
+}
+
 // SetSignIn checks its words and answers not_publisher for a name another device publishes, re-filing nothing; on this
 // device's own it re-files in the network the scope read, opening routes where the name's table opens one under an
 // audience that signs visitors in: approval_pending with the approval id while the approval waits, then saved; and the

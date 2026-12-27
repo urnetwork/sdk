@@ -101,6 +101,13 @@ type sidecarModelPickerSource interface {
 	listen(changed func(), pulled func(status *sidecar.InferPullStatus)) Sub
 }
 
+// A source that keeps the type a person looked at last, for their own picker alone: what a program or a caller picks for says
+// its own.
+type sidecarModelTaskKeeper interface {
+	lastTask() string
+	keepTask(task string)
+}
+
 // One task type's models. Immutable, as the answer it holds.
 type sidecarModelList struct {
 	read   sidecarRead
@@ -186,6 +193,9 @@ func newSidecarModelPickerViewController(ctx context.Context, source sidecarMode
 	opened := *scope
 	if opened.use != SidecarModelUseProgram && opened.use != SidecarModelUseChoice {
 		opened = sidecarModelScope{use: SidecarModelUsePersonal, task: scope.task}
+	}
+	if keeper, ok := source.(sidecarModelTaskKeeper); ok && opened.use == SidecarModelUsePersonal && opened.task == "" {
+		opened.task = keeper.lastTask()
 	}
 	if !slices.Contains(sidecarModelTasks(), opened.task) {
 		opened.task = SidecarModelTaskChat
@@ -568,12 +578,15 @@ func (self *SidecarModelPickerViewController) Refresh() {
 	})
 }
 
-// Shows another type's models (SidecarModelTask*). An app keeps the last type a
-// person chose for their own picker, and opens it on that.
+// Shows another type's models (SidecarModelTask*). The person's own picker opens
+// on the last one that they chose, where it is opened with no task.
 func (self *SidecarModelPickerViewController) SetTask(task string) {
 	self.do(func() {
 		if !slices.Contains(sidecarModelTasks(), task) || self.current().task == task {
 			return
+		}
+		if keeper, ok := self.source.(sidecarModelTaskKeeper); ok && self.current().scope.use == SidecarModelUsePersonal {
+			keeper.keepTask(task)
 		}
 		self.change(func(state *sidecarModelPickerState) {
 			state.task = task

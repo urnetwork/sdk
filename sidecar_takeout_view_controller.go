@@ -104,6 +104,8 @@ type sidecarTakeoutState struct {
 	place        string
 	placeName    string
 	readingPlace bool
+	// the copy begins at that place by itself, nil for not (sidecar_takeout_begin.go)
+	intent *sidecarTakeoutIntent
 	// nil while it isn't known
 	room *sidecar.TakeoutRoom
 
@@ -144,10 +146,12 @@ func newSidecarTakeoutViewController(
 			self.standing.drop()
 			self.rooms.drop()
 			self.counting.drop()
+			self.dropIntent()
 		},
 		forget: func(state *sidecarTakeoutState) {
 			if state.read.hidden != "" {
 				state.standing, state.place, state.placeName, state.room, state.logins = nil, "", "", nil, false
+				state.intent = nil
 			}
 		},
 	})
@@ -161,6 +165,7 @@ func newSidecarTakeoutViewController(
 			state.goesOn = standing.State == sidecar.TakeoutStopped && standing.Copy != nil && source.canGoOn(standing.Copy)
 			return false
 		},
+		done: func(error) { self.goOnWithIntent() },
 	}
 	return self
 }
@@ -258,7 +263,7 @@ func (self *SidecarTakeoutViewController) ChoosePlace(dir string, name string) {
 		}
 		self.change(func(state *sidecarTakeoutState) {
 			state.place, state.placeName, state.room, state.readingPlace = dir, name, nil, false
-			state.errorId = SidecarTakeoutErrorNone
+			state.errorId, state.intent = SidecarTakeoutErrorNone, nil
 		})
 		if dir == "" {
 			self.rooms.drop()
@@ -279,6 +284,7 @@ func (self *SidecarTakeoutViewController) readRoom() {
 		self.change(func(state *sidecarTakeoutState) {
 			state.room, state.readingPlace, state.errorId = room, false, sidecarTakeoutErrorOf(err)
 		})
+		self.goOnWithIntent()
 	})
 }
 
@@ -473,7 +479,7 @@ func (self *SidecarTakeoutViewController) GetSnapshot() *SidecarTakeoutSnapshot 
 		Missing:   NewSidecarTakeoutMissingList(),
 		CanLogins: state.canLogins(), Logins: state.logins, Place: state.place, PlaceName: sidecarShownName(state.placeName), ReadingPlace: state.readingPlace,
 		FreeByteCount: -1, HasRoom: true, PartByteCount: state.host.partByteCount, AsksDeviceUnlock: state.host.appUnlocks && !state.cannotUnlock,
-		CanBegin: state.canBegin(), CanGoOn: state.canGoOn(), CanCancel: state.canCancel(), ActId: state.actId, ErrorId: state.errorId,
+		CanBegin: state.canBegin(), CanGoOn: state.canGoOn(), CanCancel: state.canCancel(), ActId: state.actId, ErrorId: state.errorId, WillBegin: state.intent != nil,
 	}
 	if state.cannotUnlock {
 		snapshot.AsksWord = sidecar.TakeoutWord

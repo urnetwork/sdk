@@ -64,6 +64,8 @@ type deviceRemoteQueuedWrite struct {
 // The writes of a remote. Guarded by `DeviceRemote.stateLock`.
 type deviceRemoteWrites struct {
 	queue []*deviceRemoteQueuedWrite
+	// the write taken from the queue whose rpc runs, nil between writes
+	delivering *deviceRemoteQueuedWrite
 	// a writer delivers the queue. It ends, and this is false, only once the
 	// queue is empty
 	writing bool
@@ -239,7 +241,14 @@ func (self *DeviceRemote) deliverWriteWithLock(write *deviceRemoteQueuedWrite) f
 		err = errDeviceRemoteNoService
 	} else {
 		self.sendingWriteWithLock(write.key)
-		err = deviceRemoteRpcVoid(self, write.call)
+		err = func() error {
+			self.writes.delivering = write
+			// also by a panic in the call, which holds stateLock again
+			defer func() {
+				self.writes.delivering = nil
+			}()
+			return deviceRemoteRpcVoid(self, write.call)
+		}()
 	}
 	var after func()
 	// a later write of the key settles its own
@@ -304,9 +313,13 @@ func (self *DeviceRemote) syncTakesWritesWithLock() {
 	}
 }
 
-// Whether a write of `key` is queued, not yet taken by the writer. Must be
-// called with stateLock.
-func (self *DeviceRemote) writeQueuedWithLock(key string) bool {
+// Whether a write of `key` has not ended: it is queued, or its rpc runs, during
+// which the device may still answer the value from before it. Must be called
+// with stateLock.
+func (self *DeviceRemote) writeUnsettledWithLock(key string) bool {
+	if self.writes.delivering != nil && self.writes.delivering.key == key {
+		return true
+	}
 	for _, write := range self.writes.queue {
 		if write.key == key {
 			return true

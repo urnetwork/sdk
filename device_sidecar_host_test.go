@@ -181,6 +181,30 @@ func TestNewBridgeLinkOnTheForwardingClient(t *testing.T) {
 	}
 }
 
+// A revocation's close, which resets the sender's open connections first, ends the link whole as its plain close does:
+// its own context too, and so its credentials, its generator and its client, which the caller's context would else hold.
+func TestBridgeLinkClosedWithAResetEndsWhole(t *testing.T) {
+	forward, device, _ := newTestingLinkDevice(t, &testingLinkGenerations{})
+	link, err := device.NewBridgeLink(t.Context(), connect.NewId(), forward.identity.sidecarId, nil, testingRefusingLinkSign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, ok := link.(*deviceForwardLinkClient)
+	if !ok {
+		t.Fatalf("the device's link is a %T", link)
+	}
+	defer client.Close()
+	client.CloseWithTcpReset()
+	select {
+	case <-client.done:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("the link stands after a revocation closed it")
+	}
+	// closing again is nothing
+	client.CloseWithTcpReset()
+	client.Close()
+}
+
 // F's api for the credentials: each request kept, answered as answer says.
 type testingLinkApi struct {
 	stateLock sync.Mutex
@@ -415,9 +439,9 @@ func TestNotAfterCapped(t *testing.T) {
 	}
 }
 
-// A share link's delegation is refused on app hosts, where the forwarding signer holds no share signer yet
-// (BRIDGE-M6-04), so a share link, expired cert or not, opens no contract; so is a delegation of another network,
-// another subject or a target the state in force links to nowhere.
+// A share link's delegation is refused where the share has no usable signer (BRIDGE-M6-04), whatever cert the request
+// brings, so the link opens no contract; so is a delegation of another network, another subject or a target the state in
+// force links to nowhere.
 func TestExpiredShareCertRefused(t *testing.T) {
 	networkId, subject, target := connect.NewId(), connect.NewId(), connect.NewId()
 	now := time.UnixMilli(1800000000000)
@@ -505,7 +529,7 @@ func TestNewShareSignerResignsLiveLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	shareId := connect.NewId()
-	if err := role.resignShares([]connect.Id{shareId}); err != nil {
+	if err := role.sink.ResignShares([]sidecar.Id{sidecar.Id(shareId)}); err != nil {
 		t.Fatal(err)
 	}
 	bridgesLock.Lock()

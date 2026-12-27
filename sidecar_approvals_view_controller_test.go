@@ -360,6 +360,35 @@ func TestSidecarApprovalsViewARequestNobodyWaitsForStaysOpen(t *testing.T) {
 	})
 }
 
+// An answer that has not gone out keeps its request in the list: the page says so, and it takes no other. One that was open
+// as this device's person answered it elsewhere stays open and says the same.
+func TestSidecarApprovalsViewAnUnsentAnswerStays(t *testing.T) {
+	testApprovalsShown(t, []*sidecarApprovalCard{testApprovalCard("a", 1, 1, 0)}, func(t *testing.T, page *testApprovals) {
+		page.Open("a")
+		before := page.settled()
+		page.source.say(func() {
+			card := testApprovalCard("a", 1, 1, 0)
+			card.detail.showUnsent(true)
+			card.row.AnswerUnsent, card.row.CanDecide = true, false
+			page.source.cards = []*sidecarApprovalCard{card}
+		})
+		now := page.settled()
+		if now.Detail == nil || now.Detail.Version == before.Detail.Version || !now.Detail.AnswerUnsent || now.Detail.CanApprove || now.Detail.CanDeny ||
+			now.OutcomeId != SidecarApprovalsOutcomeUnsent {
+			t.Fatalf("it is %+v", *now)
+		}
+		page.Decide(now.Detail.Version, sidecarApprovalDeny)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.decided), 0)
+		connect.AssertEqual(t, page.keys(), []string{"a"})
+		if row := page.holder.rows[0]; !row.AnswerUnsent || row.CanDecide {
+			t.Fatalf("its row is %+v", *row)
+		}
+		page.CloseDetail()
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarApprovalsOutcomeNone)
+	})
+}
+
 func TestSidecarApprovalsViewOutcomes(t *testing.T) {
 	for _, test := range []struct {
 		answer    sidecarApprovalAnswer
