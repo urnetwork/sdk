@@ -33,6 +33,9 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "manageDevices": {
+    "unversioned": ["loadBefore", "loadMore", "refresh", "removeDevice", "setFilter", "setSearch"]
+  },
   "networkMail": {
     "unversioned": ["turnOff", "turnOn"]
   },
@@ -128,8 +131,9 @@
   },
   "teamSignIn": {
     "unversioned": [
-      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
-      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "makeKey",
+      "openConnect", "openNewKey", "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire",
+      "openTurnOff", "openUseKey", "refresh",
       "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },

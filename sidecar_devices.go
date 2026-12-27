@@ -150,6 +150,8 @@ type SidecarDevice struct {
 	// because another removal of it came first. The second is told for 30 days.
 	KeepSaving bool `json:"keep_saving,omitempty"`
 	NotKept    bool `json:"not_kept,omitempty"`
+	// What let it in, nil where this device can't tell.
+	LetIn *SidecarDeviceLetIn `json:"let_in,omitempty"`
 }
 
 // This member's devices, this one first.

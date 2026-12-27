@@ -230,7 +230,11 @@ func (self *sidecarTeamNoSource) keyRoles(ctx context.Context) ([]*sidecarTeamKe
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) end(ctx context.Context, way string, id string) (bool, error) {
+func (self *sidecarTeamNoSource) letsInReason(ctx context.Context) string {
+	return SidecarViewNotBuilt
+}
+
+func (self *sidecarTeamNoSource) end(ctx context.Context, way string, id string, delegationId string) (bool, error) {
 	return false, errSidecarTeamNotBuilt()
 }
 
@@ -264,6 +268,14 @@ func (self *sidecarTeamNoSource) setRequired(ctx context.Context, required bool)
 
 func (self *sidecarTeamNoSource) readmit(ctx context.Context, memberIds []string) (int, error) {
 	return 0, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) makeKey(ctx context.Context, next bool) error {
+	return errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) useKey(ctx context.Context, keyId string) error {
+	return errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) newSyncToken(ctx context.Context) (*sidecarTeamSecret, string, error) {

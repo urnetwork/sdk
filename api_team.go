@@ -33,6 +33,8 @@ package sdk
 //	POST /network/oauth-client-revoke    teamOauthClientRevoke
 //	POST /network/idp                    teamIdpCreate
 //	POST /network/idp-secret             teamIdpSecret
+//	POST /network/idp-key                teamIdpKey
+//	POST /network/idp-key-use            teamIdpKeyUse
 //	POST /network/idp-remove             teamIdpRemove
 //	POST /network/sso-required           teamSsoRequired
 //	POST /network/member-readmit         teamMemberReadmit
@@ -46,7 +48,7 @@ package sdk
 //	GET  /network/admin-events           teamAdminEvents(after, limit)
 //	POST /network/audit-webhook          teamAuditWebhook
 //	GET  /network/usage                  teamUsage(count)
-//	GET  /network/clients                teamClients
+//	GET  /network/clients                teamClients, teamConnectedClients
 //
 // Each sends its route's JSON body as the caller built it and answers the route's body as it came, so the formats stay
 // the server's own (its handlers' Args and Result types). Every one of these routes is an admin route of
@@ -404,4 +406,13 @@ func (self *Api) teamUsage(ctx context.Context, count int) ([]byte, error) {
 // GET /network/clients: the network's devices, as GetNetworkClients reads them, for the team's state.
 func (self *Api) teamClients(ctx context.Context) ([]byte, error) {
 	return self.teamGet(ctx, fmt.Sprintf("%s/network/clients", self.apiUrl))
+}
+
+// GET /network/clients: a page of the network's devices that are connected now, after cursor.
+func (self *Api) teamConnectedClients(ctx context.Context, cursor string) ([]byte, error) {
+	query := url.Values{"order": {"recent"}, "show": {"connected"}}
+	if cursor != "" {
+		query.Set("cursor", cursor)
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/clients", self.apiUrl), query))
 }

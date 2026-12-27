@@ -314,8 +314,22 @@ type sidecarTeamAccessRole struct {
 	owners    []string
 	// the places in rules of those that take a holder of this role
 	reach []int
-	// of an own role
+	// of an own role: its range, and that it is made of a group of people
 	addressRange string
+	ofPeople     bool
+}
+
+// Whether the role can follow a group at the sign-in provider: one of the Team's own that
+// is made of a group, and the built-in ones that the core lets follow one
+// (config_role_follow.go). Never Owner.
+func (self *sidecarTeamAccessRole) canFollow() bool {
+	switch self.kind {
+	case SidecarTeamAccessOwn:
+		return self.ofPeople
+	case SidecarTeamAccessBuiltIn:
+		return self.name == "admin" || self.name == "billing_admin" || self.name == "auditor"
+	}
+	return false
 }
 
 type sidecarTeamAccessPerson struct {
@@ -403,6 +417,9 @@ type sidecarTeamAccessProposal struct {
 	ownerFirst bool
 	// names at its signature what this says it does, "" from an older daemon
 	digest string
+	// of a role that follows a group, or none any more
+	follows     bool
+	followGroup string
 	// of an own role's rights
 	ownRoleId    string
 	rightsBefore []string

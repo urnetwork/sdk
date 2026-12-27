@@ -221,6 +221,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/member-restore":       apiRouteAccessNetwork,
 	"POST /network/idp":                  apiRouteAccessNetwork,
 	"POST /network/idp-secret":           apiRouteAccessNetwork,
+	"POST /network/idp-key":              apiRouteAccessNetwork,
+	"POST /network/idp-key-use":          apiRouteAccessNetwork,
 	"POST /network/idp-remove":           apiRouteAccessNetwork,
 	"POST /network/sso-required":         apiRouteAccessNetwork,
 	"POST /network/member-readmit":       apiRouteAccessNetwork,

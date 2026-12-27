@@ -441,7 +441,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
 			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst,
 			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
-			rightsMoved: sidecarTeamRightsMovedOf(proposal.People),
+			rightsMoved: sidecarTeamRightsMovedOf(proposal.People), follows: proposal.Follows, followGroup: sidecar.DirectoryGroupShown(proposal.FollowGroup),
 		}
 		if enclave := proposal.Enclave; enclave != nil {
 			made.enclaveEndsMillis, made.enclaveKeySha256 = enclave.NotAfterMs, enclave.IdentityKeySha256
@@ -470,7 +470,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 // page: what a newer daemon says.
 func sidecarTeamChangeHasWords(change string) bool {
 	switch change {
-	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
+	case SidecarTeamChangeRoles, SidecarTeamChangeRoleRights, SidecarTeamChangeRoleFollow, SidecarTeamChangeMemberAdmit, SidecarTeamChangeMemberRemove,
 		SidecarTeamChangeDeviceAdmit, SidecarTeamChangeEnclaveAdmit, SidecarTeamChangeDeviceRevoke, SidecarTeamChangeSuspend, SidecarTeamChangeUnsuspend, SidecarTeamChangeRecoveryCode:
 		return true
 	}
