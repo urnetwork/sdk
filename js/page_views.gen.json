@@ -2807,6 +2807,14 @@
       "createInbox": {
         "params": []
       },
+      "dismissIndexerNotice": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "editName": {
         "params": [
           {
@@ -2910,6 +2918,21 @@
       "receiver.can_store_indexer",
       "indexer",
       "indexer_ask",
+      "indexer_notice",
+      "indexer_notice.key",
+      "indexer_notice.enclave_id",
+      "indexer_notice.provider",
+      "indexer_notice.provider_name",
+      "indexer_notice.readers",
+      "indexer_notice.set_up_by_me",
+      "indexer_notice.set_up_by",
+      "indexer_notice.set_up_by_device",
+      "indexer_notice.set_up_at_millis",
+      "indexer_notice.receives_from_millis",
+      "indexer_notice.receiving",
+      "indexer_notice.restarted",
+      "indexer_notice.started_by_device",
+      "indexer_notice.answered_at_millis",
       "turned_off",
       "starts_at_millis",
       "storage_full",
@@ -4359,6 +4382,7 @@
       "launch.role",
       "launch.state",
       "launch.error_id",
+      "launch.device_limit",
       "launch.name",
       "launch.shape",
       "launch.restart_id",
@@ -4386,6 +4410,7 @@
       "launch.terms.reserve",
       "launch.terms.reserve_nano_usd",
       "launch.terms.restart",
+      "launch.terms.mail_readers",
       "launch.terms.tier_id",
       "launch.needs_tiers",
       "enclaves",
@@ -8826,6 +8851,23 @@
       "machines.task.state",
       "machines.task.approval_id",
       "machines.task.error_id",
+      "notice",
+      "notice.key",
+      "notice.enclave_id",
+      "notice.provider",
+      "notice.provider_name",
+      "notice.readers",
+      "notice.set_up_by_me",
+      "notice.set_up_by",
+      "notice.set_up_by_device",
+      "notice.set_up_at_millis",
+      "notice.receives_from_millis",
+      "notice.receiving",
+      "notice.restarted",
+      "notice.started_by_device",
+      "notice.answered_at_millis",
+      "saved_mail",
+      "can_share_mail",
       "can_change",
       "mailbox_task",
       "mailbox_task.state",
@@ -25340,6 +25382,141 @@
       "sessions.commit_count",
       "sessions.unread",
       "running"
+    ]
+  },
+  "unsentChanges": {
+    "params": [],
+    "actions": {
+      "closePreview": {
+        "params": []
+      },
+      "dismissAnswer": {
+        "params": []
+      },
+      "loadMore": {
+        "params": []
+      },
+      "preview": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "side_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "saveFile": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "side_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "take": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "shown",
+            "kind": "text"
+          },
+          {
+            "name": "take_id",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "list",
+      "list.count",
+      "list.total_count",
+      "list.has_older",
+      "list.has_newer",
+      "list.older",
+      "list.newer",
+      "list.reset",
+      "list.edits",
+      "list.edits.start",
+      "list.edits.removed",
+      "list.edits.added",
+      "rows",
+      "rows.key",
+      "rows.version",
+      "rows.file_name",
+      "rows.folder_name",
+      "rows.repository_name",
+      "rows.repository_id",
+      "rows.reason_id",
+      "rows.code",
+      "rows.mine",
+      "rows.mine.device_name",
+      "rows.mine.agent_name",
+      "rows.mine.for_agent",
+      "rows.mine.time_millis",
+      "rows.mine.byte_count",
+      "rows.mine.removed",
+      "rows.mine.can_preview",
+      "rows.theirs",
+      "rows.theirs.device_name",
+      "rows.theirs.agent_name",
+      "rows.theirs.for_agent",
+      "rows.theirs.time_millis",
+      "rows.theirs.byte_count",
+      "rows.theirs.removed",
+      "rows.theirs.can_preview",
+      "rows.theirs_missing_id",
+      "rows.choices",
+      "rows.choices.take_id",
+      "rows.choices.name_id",
+      "rows.choices.ask_id",
+      "rows.choices.loses",
+      "rows.shown",
+      "rows.can_save",
+      "rows.task",
+      "rows.task.act_id",
+      "rows.task.state",
+      "rows.task.error_id",
+      "rows.task.files",
+      "preview",
+      "preview.key",
+      "preview.side_id",
+      "preview.state",
+      "preview.text",
+      "preview.error_id",
+      "answer",
+      "answer.name_id",
+      "answer.file_name",
+      "answer.copy_name",
+      "answer.waits",
+      "saved_file",
+      "saved_file.key",
+      "saved_file.side_id",
+      "saved_file.name",
+      "saved_file.path",
+      "saved_file.error_id"
     ]
   },
   "update": {
