@@ -80,15 +80,15 @@ type SidecarComputePaygo struct {
 	// do there then, and shows no row
 	ShowsOff bool `json:"shows_off"`
 	// how it works, what a block costs and the three limits may show. In a store's
-	// build they don't. Its line of the state still names the block, what was added
-	// and the month's most, as they were set elsewhere
+	// build they don't: what was added this month, and its most, are all it says
 	ShowsTerms bool `json:"shows_terms"`
 	// from OpenPaygo to ClosePaygo
 	Open bool              `json:"open"`
 	Read *SidecarReadState `json:"read"`
 	// SidecarComputePaygo*, "" until it was read
 	State string `json:"state"`
-	// what is added at once, and what was this month
+	// what is added at once, 0 where that isn't said (a store's build), and what was
+	// added this month
 	BlockNanoUsd     int64 `json:"block_nano_usd"`
 	AddedNanoUsd     int64 `json:"added_nano_usd"`
 	ThresholdNanoUsd int64 `json:"threshold_nano_usd"`
@@ -272,6 +272,9 @@ func (self *sidecarComputePlansState) paygoShown() *SidecarComputePaygo {
 	}
 	shown.State, shown.BlockNanoUsd, shown.AddedNanoUsd = meter.state, meter.blockNanoUsd, meter.addedNanoUsd
 	shown.ThresholdNanoUsd, shown.BillAtNanoUsd, shown.CapNanoUsd = meter.limits.thresholdNanoUsd, meter.limits.billAtNanoUsd, meter.limits.capNanoUsd
+	if !self.build.namesPaygoBlock() {
+		shown.BlockNanoUsd = 0
+	}
 	turnsOn, turnsOff, webId := self.build.paygo()
 	// off is for one who pays already, so it doesn't ask whether anything is sold
 	turnsOn = turnsOn || webId != ""
