@@ -278,6 +278,7 @@ func newDeviceLocalProviderWithOverrides(
 	dnsPumpHost string,
 	transferMemory *deviceLocalTransferMemory,
 	moveDecline func() bool,
+	schedulerPauseDetector *connect.SchedulerPauseDetector,
 	familyTransportsWhileNotProviding bool,
 	carrierRebuildRetryTimeout time.Duration,
 	carrierRebuildRetryMaxTimeout time.Duration,
@@ -392,6 +393,9 @@ func newDeviceLocalProviderWithOverrides(
 	// one at a time over the backstop's line
 	platformTransportSettings.DialMemoryBudget = transferMemory.dialBudget()
 	platformTransportSettings.MemoryBackstop = transferMemory.memoryBackstop()
+	// a host that naps keeps its connections (connect
+	// PlatformTransportSettings.HostSleepPingTimeout)
+	platformTransportSettings.SchedulerPauseDetector = schedulerPauseDetector
 	platformTransportSettings.AuthorizationClosed = func(cause connect.AuthorizationCloseCause) {
 		if cause != connect.AuthorizationCloseUnavailable {
 			providerApi.RequestJwtRefresh()
@@ -916,6 +920,12 @@ func configureDeviceLocalProviderMemory(
 	receiveQueueBudget = deviceLocalTransferBudgetWithParent(max(byteCountFraction(pairTarget, 4, 7), 384*1024), parents...)
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
+	if !parented {
+		// This receive pool is a tree of its own. The device's budget for
+		// waiting messages would only limit them a second time here, on top
+		// of connect's limit for each connection, which the provider keeps.
+		clientSettings.ReceiveBufferSettings.PackQueueBudget = nil
+	}
 	// A provider's distinct RX parent cannot inherit the consumer-only child.
 	clientSettings.ReceiveBufferSettings.ReceiveHeadRecoveryBudget = nil
 	clientSettings.ReceiveBufferSettings.AdvertisedReceiveWindowBudgetScaleNumerator = 0

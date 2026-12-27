@@ -106,8 +106,10 @@ func deviceRemoteWriteCalls(remote *DeviceRemote) []deviceRemoteWriteCall {
 	logVerbosity := GetLogVerbosity()
 	controlIpFamilyPolicy := GetControlIpFamilyPolicy()
 	return []deviceRemoteWriteCall{
+		{name: "Optimize", call: func(r *DeviceRemote) { r.Optimize() }},
 		{name: "SetAllowForeground", call: func(r *DeviceRemote) { r.SetAllowForeground(true) }},
 		{name: "SetAlwaysUseExtenders", call: func(r *DeviceRemote) { r.SetAlwaysUseExtenders(false) }},
+		{name: "SetAutomaticOptimize", call: func(r *DeviceRemote) { r.SetAutomaticOptimize(false) }},
 		{name: "SetBlockActionOverrides", call: func(r *DeviceRemote) { r.SetBlockActionOverrides(overrides) }},
 		{name: "AddBlockActionOverride", call: func(r *DeviceRemote) { r.AddBlockActionOverride(override) }},
 		{name: "RemoveBlockActionOverride", call: func(r *DeviceRemote) { r.RemoveBlockActionOverride(override.OverrideId) }},

@@ -2,6 +2,8 @@ package sdk
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 )
@@ -188,5 +190,190 @@ func TestAdvancedStoredRecordIsNormalized(t *testing.T) {
 	}
 	if stored.minProviders(settings) != 2 || stored.maxProviders(settings) != 2 {
 		t.Fatalf("effective %d to %d", stored.minProviders(settings), stored.maxProviders(settings))
+	}
+}
+
+// Post-quantum encryption is one field of the saved profile: a change of it
+// keeps the rest and the choice's stamp, an older sdk's record included, tells
+// the listener once and never of the same value, and the profile the apps build
+// has it.
+func TestAdvancedPostQuantumChangesOneFieldOfTheSavedProfile(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	listener := &testingAdvancedListener{}
+	sub := localState.AddAdvancedProviderSettingsChangeListener(listener)
+	defer sub.Close()
+	path := filepath.Join(localState.localStorageDir, performanceProfileFileName)
+
+	set := func(postQuantumEncryption bool, changes int64, description string) {
+		t.Helper()
+		before := listener.count.Load()
+		if err := localState.SetPostQuantumEncryption(postQuantumEncryption); err != nil {
+			t.Fatalf("%s: %v", description, err)
+		}
+		if heard := listener.count.Load() - before; heard != changes {
+			t.Fatalf("%s: heard %d changes, want %d", description, heard, changes)
+		}
+		if localState.GetPostQuantumEncryption() != postQuantumEncryption {
+			t.Fatalf("%s: reads %t", description, localState.GetPostQuantumEncryption())
+		}
+		built, err := testingAdvancedLocalStateCopy(t, localState).SaveConnectOptionsPerformanceProfile(WindowTypeQuality, false, true)
+		if err != nil {
+			t.Fatalf("%s: %v", description, err)
+		}
+		assertPostQuantumEncryption(t, built, postQuantumEncryption, description)
+		if want := localState.BuildPerformanceProfile(WindowTypeQuality, false, true, postQuantumEncryption); !performanceProfileValuesEqual(built, want) {
+			t.Fatalf("%s: built %+v, want %+v", description, built, want)
+		}
+	}
+
+	set(true, 0, "on with nothing saved")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the same value was saved: %v", err)
+	}
+	set(false, 1, "off with nothing saved")
+	assertVersionedPerformanceProfileRecord(t, path)
+	set(false, 0, "off again")
+
+	// an older sdk's record reads as on, and its other options stay
+	if err := os.WriteFile(path, []byte(testingLegacyPerformanceProfileRecord), LocalStorageFilePermissions); err != nil {
+		t.Fatal(err)
+	}
+	set(true, 0, "on over an older record")
+	set(false, 1, "off over an older record")
+	assertVersionedPerformanceProfileRecord(t, path)
+	saved := localState.GetPerformanceProfile()
+	if saved.WindowType != WindowTypeQuality || !saved.AllowDirect || !IsFixedIpPerformanceProfile(saved) {
+		t.Fatalf("the older record's options: %+v", saved)
+	}
+	set(true, 1, "on again")
+}
+
+// A local state over a copy of the saved settings, to save to without a change
+// of the original.
+func testingAdvancedLocalStateCopy(t *testing.T, localState *LocalState) *LocalState {
+	t.Helper()
+	copied := testingAdvancedLocalState(t)
+	for _, name := range []string{performanceProfileFileName, advancedProviderSettingsFileName} {
+		data, err := os.ReadFile(filepath.Join(localState.localStorageDir, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(copied.localStorageDir, name), data, LocalStorageFilePermissions); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return copied
+}
+
+// The profile of the connect drawer's options is built from the saved settings
+// and saved in one step: post-quantum encryption changed between the two is
+// not undone by the save, off or on, and the options are saved.
+func TestSaveConnectOptionsKeepsAChangeMadeMeanwhile(t *testing.T) {
+	for _, postQuantumEncryption := range []bool{false, true} {
+		localState := testingAdvancedLocalState(t)
+		if err := localState.SetPostQuantumEncryption(!postQuantumEncryption); err != nil {
+			t.Fatal(err)
+		}
+		if err := localState.SetResidentialOnly(true); err != nil {
+			t.Fatal(err)
+		}
+		changed := make(chan error, 1)
+		localState.testingAfterConnectOptionsBuild = func() {
+			change := func() {
+				changed <- localState.SetPostQuantumEncryption(postQuantumEncryption)
+			}
+			if localState.authStateLock.TryLock() {
+				// nothing holds the change back until the save
+				localState.authStateLock.Unlock()
+				change()
+			} else {
+				go change()
+			}
+		}
+		built, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeSpeed, true, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := <-changed; err != nil {
+			t.Fatal(err)
+		}
+		if built.PostQuantumEncryption == postQuantumEncryption || !built.ResidentialOnly {
+			t.Fatalf("the profile built before the change: %+v", built)
+		}
+		saved := localState.GetPerformanceProfile()
+		if saved.PostQuantumEncryption != postQuantumEncryption {
+			t.Fatalf("the save undid post-quantum %t", postQuantumEncryption)
+		}
+		if saved.WindowType != WindowTypeSpeed || !saved.AllowDirect || !IsFixedIpPerformanceProfile(saved) || !saved.ResidentialOnly {
+			t.Fatalf("the saved options: %+v", saved)
+		}
+	}
+}
+
+// Signed out, the profile is built and nothing is saved.
+func TestSaveConnectOptionsWhileSignedOut(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	if err := localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	built, err := localState.SaveConnectOptionsPerformanceProfile(WindowTypeQuality, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if built == nil || built.WindowType != WindowTypeQuality || !built.PostQuantumEncryption {
+		t.Fatalf("the built profile: %+v", built)
+	}
+	if _, err := os.Stat(filepath.Join(localState.localStorageDir, performanceProfileFileName)); !os.IsNotExist(err) {
+		t.Fatalf("a profile was saved while signed out: %v", err)
+	}
+}
+
+// "Reset to defaults" turns post-quantum encryption on with the other settings
+// in one change, and alone when it is the only one that differs. It goes with
+// the account, and a write while signed out is dropped.
+func TestAdvancedResetTurnsPostQuantumOn(t *testing.T) {
+	localState := testingAdvancedLocalState(t)
+	listener := &testingAdvancedListener{}
+	sub := localState.AddAdvancedProviderSettingsChangeListener(listener)
+	defer sub.Close()
+	reset := func(description string) {
+		t.Helper()
+		before := listener.count.Load()
+		if err := localState.ResetAdvancedToDefaults(); err != nil {
+			t.Fatal(err)
+		}
+		if heard := listener.count.Load() - before; heard != 1 {
+			t.Fatalf("%s: heard %d changes", description, heard)
+		}
+		if !localState.GetPostQuantumEncryption() || localState.GetUniqueIp() {
+			t.Fatalf("%s: post-quantum %t, unique ip %t", description, localState.GetPostQuantumEncryption(), localState.GetUniqueIp())
+		}
+	}
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	reset("post-quantum alone")
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetUniqueIp(true); err != nil {
+		t.Fatal(err)
+	}
+	reset("post-quantum and unique ip")
+
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	if !localState.GetPostQuantumEncryption() {
+		t.Fatal("the choice outlived the sign-out")
 	}
 }

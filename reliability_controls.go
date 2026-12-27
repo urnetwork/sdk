@@ -551,8 +551,10 @@ type Exit struct {
 	TestLatencyMillis float64
 	TestJitterMillis  float64
 	// The download through the exit in the same check, in bytes per second;
-	// 0 when it did not measure (device_local_speed_download.go).
+	// 0 when it did not measure (device_local_speed_download.go). With
+	// the field after it, it is at least that: the check read no further.
 	TestSpeedBytesPerSecond int64
+	TestSpeedAtLeast        bool
 	// The exit's provider in the latest check, which reports as it goes
 	// (device_local_speed_check.go): its state, a ProviderSpeedState* value, ""
 	// when no check covers it, and when the check started, in Unix
@@ -648,14 +650,27 @@ func (self *DeviceLocal) SetReliabilitySettings(reliabilitySettings *Reliability
 // behavior. This is the "put it back" the menu needs so an experiment can
 // always be undone. Clears the device-held copy too, so the override is not
 // re-applied to the next multi client.
+//
+// The routing tier is a setting, not part of the experiment, and one set since
+// the window was built lives only in the override (SetRoutingTier). It is put
+// back alone.
 func (self *DeviceLocal) ResetReliabilitySettings() {
+	var routingTier int
 	func() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		self.reliabilitySettings = nil
+		routingTier = self.routingTier
 	}()
 	if multi, ok := self.multiClient(); ok {
 		multi.SetReliabilitySettings(nil)
+	}
+	if effective := self.GetReliabilitySettings(); effective != nil {
+		withTier := *effective
+		applyRoutingTierToReliabilitySettings(&withTier, routingTier)
+		if withTier != *effective {
+			self.SetReliabilitySettings(&withTier)
+		}
 	}
 }
 
@@ -1022,8 +1037,12 @@ func (self *DeviceLocal) ProbeAllExits() int32 {
 // wifi-to-cellular migration triggers -- so the storm drill the uplink gate
 // exists for becomes one tap instead of physically moving between networks. It
 // routes through the same production path as NotifyNetworkChange so the drill
-// cannot drift from it. No-op while disconnected.
+// cannot drift from it. No-op while disconnected, and on a hosted device, where
+// this tool is not available.
 func (self *DeviceLocal) SimulateNetworkChange() {
+	if self.hostedIncompatibleGuarded("SimulateNetworkChange") {
+		return
+	}
 	if multi, ok := self.multiClient(); ok {
 		multi.SimulateNetworkChange()
 		// SimulateNetworkChange owns the liveness rebase and process kick;

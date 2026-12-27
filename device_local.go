@@ -272,6 +272,9 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 	settings.MemoryBackstop = self.transferMemory.memoryBackstop()
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
+	// a phone that naps keeps its connections (connect
+	// PlatformTransportSettings.HostSleepPingTimeout)
+	settings.SchedulerPauseDetector = self.settings.SchedulerPauseDetector
 	// a hosted device's host runs the window transports of many devices, and
 	// pings on the shared wall-clock boundaries leave it as one burst. Each
 	// transport pings at its own offset in the ping interval instead (connect
@@ -444,11 +447,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
 	clientSettings.ReceiveBufferSettings.PackQueueBudget =
-		mobilePackQueueBudgetForPlatform(
-			memoryTargetByteCount,
-			clientShareByteCount,
-			lowMemoryProfile,
-		)
+		packQueueBudgetForTarget(memoryTargetByteCount, clientShareByteCount)
 	// p2p peer connections admit against a DEDICATED budget (see
 	// deviceLocalWebRtcBudget) with a phone-sized SCTP buffer, not the shared
 	// receive queue that active transfer starves. Only on a memory-targeted
@@ -470,6 +469,7 @@ func defaultDeviceLocalSettingsWithProfile(memoryTargetByteCount ByteCount, lowM
 		connectLedgerTargetFraction:   1.0 / 32,
 		flowMemoryTargetFraction:      1.0 / 64,
 		tunnelNatMemoryTargetFraction: 1.0 / 64,
+		exitFlowMemoryTargetFraction:  1.0 / 8,
 		// every platform with a soft limit, sized from it
 		memoryBackstop: defaultMemoryBackstopSettings(),
 		// the steady-memory gate has not failed: the limited window follows
@@ -873,6 +873,15 @@ type DeviceLocalSettings struct {
 	// KiB at 32 MiB. Non-positive: the nat counts nothing and keeps its count
 	// cap.
 	tunnelNatMemoryTargetFraction float64
+	// The share of the memory target that the connections of the device's exit
+	// nat may hold in the transfer root (connect
+	// LocalUserNatSettings.FlowMemoryBudget), at least as much as the nat's
+	// ledger, which then holds the data they move, and otherwise at most half
+	// of what the root's other parts leave the device's own traffic. A ceiling
+	// under the root, whose limit is unchanged. With both in the nat's ledger,
+	// the runtime reserve left the connections of others' pages next to no
+	// room. Non-positive: the nat's ledger holds both.
+	exitFlowMemoryTargetFraction float64
 	// The measured memory backstop (memory_backstop.go): while the process's
 	// heap objects and goroutine stacks are over a line sized from the soft
 	// limit and the runtime reserve, new flows and DNS questions are dropped,
@@ -1261,6 +1270,9 @@ type DeviceLocalSettings struct {
 	// instead of each running its own
 	// (`connect.MultiClientSettings.SchedulerPauseDetector`). A host that runs
 	// many devices in one process (the proxy service) sets one on all of them.
+	// Nil makes the device one of its own. The device's window and provider
+	// transports share it too, and are told by it when the host slept
+	// (`connect.PlatformTransportSettings.SchedulerPauseDetector`).
 	//
 	//gomobile:noexport a pointer to another package's struct, which gomobile
 	// does not bind. Go/headless hosts only.
@@ -1430,6 +1442,15 @@ type DeviceLocalSettings struct {
 	//
 	//gomobile:noexport Go-only host hook.
 	HostedSmtpAttempt func() `json:"-"`
+	// SpeedCheckGate, when set, is asked before each test of the connected
+	// providers: an Optimize run, once for all of its passes, or the Advanced
+	// editor's test. allowed false starts none. release gives an allowed one
+	// back when it has ended, and may be nil. A host of many devices bounds
+	// here how often a device tests, and how many test at once. It must not
+	// block. nil allows every one.
+	//
+	//gomobile:noexport Go-only host hook.
+	SpeedCheckGate func() (release func(), allowed bool) `json:"-"`
 	// FixedConnectLocation, when set on a hosted device, is the location the
 	// device keeps: a remote can disconnect it and connect it again, and
 	// change nothing else of its destination (device_local_fixed_location.go).
@@ -2070,6 +2091,10 @@ type DeviceLocal struct {
 	// what the server said about the profile's exit filter, with its listeners
 	// (device_local_advanced.go). Always set by the constructor
 	exitFilterStatus *deviceLocalExitFilterStatus
+	// whether the unique exit can be rotated and what the last rotation came
+	// to, with its listeners (device_local_unique_exit_rotation.go). Always set
+	// by the constructor
+	uniqueIpRotationState *deviceLocalUniqueIpRotationState
 	// the providers the user removed, left out of the connected provider
 	// locations until the window reports them gone (device_provider_locations.go).
 	// Always set by the constructor
@@ -2083,6 +2108,9 @@ type DeviceLocal struct {
 	// the speed check's passes and the last one's results
 	// (device_local_speed_check.go). Always set by the constructor
 	speedCheck *deviceSpeedCheck
+	// tests the exits of each new window and replaces the slow ones
+	// (device_optimize.go). Always set by the constructor
+	optimize *deviceOptimizeNotes
 	// Unique IP's requests, pin and status (device_local_unique_exit.go). nil
 	// on a hosted device
 	uniqueExit *deviceUniqueExit
@@ -2614,6 +2642,12 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	platformClock := settings.ClientSettings.PlatformClock
 
+	// one pause detector for all that the device runs, before the provider
+	// starts its transports. Its timer rests while nothing is connected
+	if settings.SchedulerPauseDetector == nil {
+		settings.SchedulerPauseDetector = connect.NewSchedulerPauseDetector(ctx)
+	}
+
 	// Acceptance-only counters must be present before provider/window settings
 	// are copied into live clients. The default path allocates nothing.
 	transferDiagStats := prepareTransferDiag(&settings.ClientSettings)
@@ -2669,6 +2703,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			settings.DnsPumpHost,
 			transferMemory,
 			moveDecline.hook(),
+			settings.SchedulerPauseDetector,
 			settings.ProviderFamilyTransportsWhileNotProviding,
 			settings.ProviderCarrierRebuildRetryTimeout,
 			settings.ProviderCarrierRebuildRetryMaxTimeout,
@@ -2849,6 +2884,7 @@ func newDeviceLocalWithOverridesForPlatform(
 		extenderProvideMonitor:                   connect.NewMonitor(),
 		clientLimitStatusChangeListeners:         connect.NewCallbackList[ClientLimitStatusChangeListener](),
 		exitFilterStatus:                         newDeviceLocalExitFilterStatus(),
+		uniqueIpRotationState:                    newDeviceLocalUniqueIpRotationState(),
 		hotspotProxy:                             newDeviceLocalHotspotProxy(),
 		clientLimitPlanValue:                     connect.NewMonitorValue(clientLimitPlanClaims(byJwt)),
 		transportDelayChangeListeners:            connect.NewCallbackList[TransportDelayChangeListener](),
@@ -2919,6 +2955,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			uniqueExitHeldStore,
 			deviceLocal.reapplyUniqueExitPin,
 			deviceLocal.uniqueExitStatusChanged,
+			deviceLocal.uniqueExitRotationStateChanged,
 		)
 	}
 	deviceLocal.postQuantumNotice = newDeviceLocalPostQuantumNotice(
@@ -3115,6 +3152,14 @@ func newDeviceLocalWithOverridesForPlatform(
 		defer deviceLocal.lifecycleWorkers.Done()
 		deviceLocal.networkRetry.Run(deviceLocal.ctx)
 	})
+
+	// Optimize follows the window from its first change, on a hosted device from
+	// its first listener
+	deviceLocal.optimize = newDeviceOptimizeNotes(deviceLocal)
+	deviceLocal.speedCheck.changed = deviceLocal.optimize.wake
+	if !deviceLocal.settings.HostedIncompatible {
+		deviceLocal.optimize.need().start()
+	}
 
 	// the provider extender status, coalesced to one callback per second (F3).
 	// The wake is armed here, before the goroutine exists, so a provide or
@@ -3660,6 +3705,11 @@ type DeviceLocalMemoryUsage struct {
 	// ClientStrategy.ResponseBodyOverflowByteCount).
 	// Cumulative for the device's strategy; zero without a ledger.
 	DialLedgerResponseBodyOverflowByteCount int64
+	// What the connections of the exit nat hold for their lifetime, in the root
+	// beside the data they move (DeviceLocalSettings.exitFlowMemoryTargetFraction).
+	// Zero when the nat's ledger holds both.
+	NatFlowBudgetByteCount int64
+	NatFlowUsedByteCount   int64
 
 	TransferRootReservedByteCount    int64
 	TransferRootReleasedByteCount    int64
@@ -3872,6 +3922,10 @@ func applyDeviceLocalWindowClientSettings(settings *connect.MultiClientSettings,
 		// MultiClientSettings.CPingJitter), as its transports do
 		// (windowPlatformTransportSettings); apps keep the aligned pings
 		settings.CPingJitter = settings.CPingRestTimeout
+		// a hosted device's connections say their own receive window from the
+		// start (connect MultiClientSettings.DownloadStartWindowByteCount); apps
+		// keep connect's default
+		settings.DownloadStartWindowByteCount = 0
 	}
 	// an app's windows leave a stalled exit in seconds while the device's
 	// link delivers (app_window_exit_timers.go)
@@ -3960,6 +4014,12 @@ func (self *DeviceLocal) hostedSafePerformanceProfile(performanceProfile *Perfor
 	limited.AllowDirect = false
 	limited.PostQuantumEncryption = false
 	return &limited
+}
+
+// Whether post-quantum encryption is a choice on this device: not on a hosted
+// one, which always runs without it (hostedSafePerformanceProfile).
+func (self *DeviceLocal) postQuantumEncryptionAvailable() bool {
+	return !self.settings.HostedIncompatible
 }
 
 // The profile the device stores for one a caller sets, never the caller's
@@ -5717,6 +5777,9 @@ func (self *DeviceLocal) tunnelChanged(tunnelStarted bool) {
 
 func (self *DeviceLocal) windowStatusChanged(windowStatus *WindowStatus) {
 	// self.assertNotLockOwner()
+	if self.optimize != nil {
+		self.optimize.noteWindow(windowStatus)
+	}
 	for _, listener := range self.windowStatusChangeListeners.Get() {
 		connect.HandleError(func() {
 			listener.WindowStatusChanged(windowStatus)
@@ -6475,8 +6538,11 @@ func (self *DeviceLocal) SetPerformanceDegraded(degraded bool) {
 // pooled connections, which can wait on a dead path. Play Android vitals (28
 // days to 12-01) had the Android main thread inside this call when the system
 // declared it not responding. Changes reported while one is pending are
-// delivered together.
+// delivered together. A hosted device takes no report.
 func (self *DeviceLocal) NetworkChanged() {
+	if self.hostedIncompatibleGuarded("NetworkChanged") {
+		return
+	}
 	select {
 	case self.networkChangeRequests <- struct{}{}:
 	default:
@@ -6514,8 +6580,12 @@ func (self *DeviceLocal) applyNetworkChanged() {
 
 // NetworkQualityChanged reports a radio or path-quality change that does not
 // require reconnecting a working transport. The transfer clients remeasure
-// their adaptive pacing and notify active peers, including provider clients.
+// their adaptive pacing and notify active peers, including provider clients. A
+// hosted device takes no report.
 func (self *DeviceLocal) NetworkQualityChanged() {
+	if self.hostedIncompatibleGuarded("NetworkQualityChanged") {
+		return
+	}
 	connect.NetworkQualityChanged()
 	self.networkChangeReported(networkChangeQuality)
 }
@@ -7243,6 +7313,8 @@ func (self *DeviceLocal) readWindowStatus() *WindowStatus {
 			// legacy, which reads as v4-only and dualproto
 			ProviderV4OnlyCount: n,
 			UdpAvailable:        0 < n,
+			// and there is nothing more to come
+			Filled: true,
 		}
 	case *connect.RemoteUserNatMultiClient:
 		windowStatus = toWindowStatus(v.Monitor())
@@ -7264,6 +7336,9 @@ func toWindowStatus(monitor connect.MultiClientMonitor) *WindowStatus {
 		Failed:        windowExpandEvent.Failed,
 		Ipv6Available: windowExpandEvent.Ipv6Available,
 		UdpAvailable:  windowExpandEvent.UdpAvailable,
+		Filled:        windowExpandEvent.Filled,
+		// gomobile has no unsigned integers
+		FormGeneration: int64(windowExpandEvent.FormGeneration),
 	}
 	for _, providerEvent := range providerEvents {
 		switch providerEvent.State {
@@ -8340,6 +8415,7 @@ func (self *DeviceLocal) ensureRemoteUserNatProviderWithLock() error {
 		applyProviderExitEgress(localUserNatSettings, self.networkSpace, self.settings.ProviderDialContextSettings)
 		if self.transferMemory != nil {
 			localUserNatSettings.MemoryBudget = self.transferMemory.nat
+			localUserNatSettings.FlowMemoryBudget = self.transferMemory.natFlows
 		}
 		localUserNat, err := connect.TryNewLocalUserNat(
 			client.Ctx(),
@@ -8482,6 +8558,9 @@ func (self *DeviceLocal) remoteUserNatProviderSourceLifecycleSaturated(
 	self.remoteUserNatProviderRotationGeneration = generation
 
 	self.startLifecycleWorkerWithLock(func() {
+		if self.log != nil {
+			self.log.Infof("[device]provider part replaced: too many gone clients not cleaned up yet\n")
+		}
 		if self.beforeRemoteUserNatProviderRotationJoinForTest != nil {
 			self.beforeRemoteUserNatProviderRotationJoinForTest()
 		}
@@ -10821,8 +10900,12 @@ func (self *DeviceLocal) networkPeersChanged(networkPeers *NetworkPeers) {
 // the log root, else of this process's log directory, newest first up to the
 // upload's cap (log_upload.go). On ios this runs in the network extension,
 // whose sockets stay outside the tunnel, and the root is the app group's Logs,
-// so the zip holds the app's logs as well as the extension's.
+// so the zip holds the app's logs as well as the extension's. Refused on a
+// hosted device, where this tool is not available.
 func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogs") {
+		return errUploadLogsHosted
+	}
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
@@ -10843,6 +10926,9 @@ func (self *DeviceLocal) UploadLogs(feedbackId string, callback UploadLogsCallba
 // descriptors once it has returned, whatever it returned. A file that is not a
 // regular file with a glog name is left out, and the rest still go.
 func (self *DeviceLocal) UploadLogsWithFiles(feedbackId string, uploadLogsFiles *UploadLogsFileList, callback UploadLogsCallback) error {
+	if self.hostedIncompatibleGuarded("UploadLogsWithFiles") {
+		return errUploadLogsHosted
+	}
 	if self.testingBeforeUploadLogs != nil {
 		self.testingBeforeUploadLogs()
 	}
@@ -10883,7 +10969,11 @@ func (self *DeviceLocal) DiagnosticManifestJson() string {
 
 // FlushGlog flushes this process's buffered glog output to disk, so a
 // diagnostic bundle assembled in another process sees the most recent lines.
+// Nothing on a hosted device, which has no log upload.
 func (self *DeviceLocal) FlushGlog() {
+	if self.hostedIncompatibleGuarded("FlushGlog") {
+		return
+	}
 	FlushGlog()
 }
 

@@ -438,6 +438,9 @@ func newTestingFixedIpDevice(t *testing.T, network *testingFixedIpNetwork) *test
 	})
 	// no dns interception: the connection's own windows only
 	device.SetUpgradeMuxSettings(nil)
+	// nor a test of the exits, whose downloads run a network stack that no
+	// bubble can wait for
+	device.SetAutomaticOptimize(false)
 	listener := &testingFixedIpWindowListener{
 		changed: make(chan struct{}, 1),
 	}

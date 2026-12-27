@@ -42,7 +42,10 @@ func TestDeviceLocalNetworkChangedStillKicksWithoutMultiClient(t *testing.T) {
 }
 
 func TestNotifyNetworkChangeUsesCanonicalRecoverySeam(t *testing.T) {
-	device := &DeviceLocal{networkChangeRequests: make(chan struct{}, 1)}
+	device := &DeviceLocal{
+		settings:              &DeviceLocalSettings{},
+		networkChangeRequests: make(chan struct{}, 1),
+	}
 	kicks := 0
 	unregister := connect.AddNetworkChangeListener(func() { kicks++ })
 	defer unregister()
@@ -65,7 +68,10 @@ func TestNotifyNetworkChangeUsesCanonicalRecoverySeam(t *testing.T) {
 // Changes reported while one is pending ride on it: one delivery, which reads
 // the state as it is then.
 func TestDeviceLocalNetworkChangedCoalescesWhileOneIsPending(t *testing.T) {
-	device := &DeviceLocal{networkChangeRequests: make(chan struct{}, 1)}
+	device := &DeviceLocal{
+		settings:              &DeviceLocalSettings{},
+		networkChangeRequests: make(chan struct{}, 1),
+	}
 
 	device.NetworkChanged()
 	device.NetworkChanged()
@@ -84,7 +90,7 @@ func TestDeviceLocalNetworkChangedCoalescesWhileOneIsPending(t *testing.T) {
 }
 
 func TestDeviceLocalNetworkQualityChangedDoesNotReconnect(t *testing.T) {
-	device := &DeviceLocal{}
+	device := &DeviceLocal{settings: &DeviceLocalSettings{}}
 	qualityChanges := 0
 	networkChanges := 0
 	unregisterQuality := connect.AddNetworkQualityChangeListener(func() { qualityChanges++ })

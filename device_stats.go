@@ -118,3 +118,55 @@ func (self *DeviceStats) UpdateRemoteSend(remoteSendByteCount ByteCount) {
 
 	self.netRemoteSendByteCount += remoteSendByteCount
 }
+
+// DeviceStatsRpc is the explicit gob mirror of DeviceStats, whose fields are
+// unexported: gob has nothing to send for it. The mobile bindings take it in as
+// an exported type, so its byte counts are int64 and not ByteCount: the Java
+// that gobind writes for an alias of a number doesn't compile.
+//
+//gomobile:noexport
+type DeviceStatsRpc struct {
+	ConnectEnabled            bool
+	ConnectStartTime          time.Time
+	ConnectCount              int
+	NetConnectDuration        time.Duration
+	MaxConnectDuration        time.Duration
+	NetRemoteSendByteCount    int64
+	NetRemoteReceiveByteCount int64
+
+	SuccessConnectDuration time.Duration
+	SuccessByteCount       int64
+}
+
+func newDeviceStatsRpc(stats *DeviceStats) *DeviceStatsRpc {
+	stats.stateLock.Lock()
+	defer stats.stateLock.Unlock()
+
+	return &DeviceStatsRpc{
+		ConnectEnabled:            stats.connectEnabled,
+		ConnectStartTime:          stats.connectStartTime,
+		ConnectCount:              stats.connectCount,
+		NetConnectDuration:        stats.netConnectDuration,
+		MaxConnectDuration:        stats.maxConnectDuration,
+		NetRemoteSendByteCount:    stats.netRemoteSendByteCount,
+		NetRemoteReceiveByteCount: stats.netRemoteReceiveByteCount,
+
+		SuccessConnectDuration: stats.successConnectDuration,
+		SuccessByteCount:       stats.successByteCount,
+	}
+}
+
+func (self *DeviceStatsRpc) toDeviceStats() *DeviceStats {
+	return &DeviceStats{
+		connectEnabled:            self.ConnectEnabled,
+		connectStartTime:          self.ConnectStartTime,
+		connectCount:              self.ConnectCount,
+		netConnectDuration:        self.NetConnectDuration,
+		maxConnectDuration:        self.MaxConnectDuration,
+		netRemoteSendByteCount:    self.NetRemoteSendByteCount,
+		netRemoteReceiveByteCount: self.NetRemoteReceiveByteCount,
+
+		successConnectDuration: self.SuccessConnectDuration,
+		successByteCount:       self.SuccessByteCount,
+	}
+}

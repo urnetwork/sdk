@@ -77,6 +77,11 @@ type testingWindowStatusReading struct {
 // exit while the goroutine is held, so the device handles the removal and the
 // backup as one event, which finds the window as the listeners were told last.
 // A reader that reads reads the window while it is empty.
+//
+// The window lost every exit, so it counts as a new one (FormGeneration), which
+// alone makes its status another one. What the listeners were told last takes
+// the new count, unless the reader's read cleared it, so the status is back as
+// they were told it and only the gate decides.
 func testingWindowStatusReplaceHeld(t *testing.T, read bool) (reading testingWindowStatusReading) {
 	testingFixedIpBubble(t, func(t *testing.T, network *testingFixedIpNetwork) {
 		// the window forms only once the connect has returned, and stays
@@ -133,12 +138,26 @@ func testingWindowStatusReplaceHeld(t *testing.T, read bool) (reading testingWin
 		}
 		waitExits("the backup", testingFixedIpReplaceBound(), backup)
 		start = time.Now()
-		for *device.device.readWindowStatus() != heldStatus {
+		for {
+			status := *device.device.readWindowStatus()
+			formGeneration := status.FormGeneration
+			status.FormGeneration = heldStatus.FormGeneration
+			if status == heldStatus && formGeneration != heldStatus.FormGeneration {
+				heldStatus.FormGeneration = formGeneration
+				break
+			}
 			if testingFixedIpReplaceBound() < time.Since(start) {
-				t.Fatalf("the window on the backup is not as the listeners were told last: %+v, told %+v", *device.device.readWindowStatus(), heldStatus)
+				t.Fatalf("the window on the backup is not a new one as the listeners were told last: %+v, told %+v", *device.device.readWindowStatus(), heldStatus)
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
+		func() {
+			device.device.windowStatusLock.Lock()
+			defer device.device.windowStatusLock.Unlock()
+			if device.device.lastWindowStatus != nil {
+				device.device.lastWindowStatus = &heldStatus
+			}
+		}()
 
 		release()
 		synctest.Wait()

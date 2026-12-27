@@ -157,6 +157,48 @@ func TestConnectViewControllerTurningPostQuantumOffConnectsClassicallyAndPersist
 	assertPostQuantumEncryption(t, restored.GetPerformanceProfile(), false, "the device after turning post-quantum off from the notice")
 }
 
+// Saves the profile again and sets it on the device when the advanced settings
+// change, as every app does.
+type testingConnectOptionsApp struct {
+	localState *LocalState
+	device     *DeviceLocal
+}
+
+func (self *testingConnectOptionsApp) AdvancedProviderSettingsChanged() {
+	if performanceProfile, err := self.localState.SaveConnectOptionsPerformanceProfile(WindowTypeAuto, false, false); err == nil {
+		self.device.SetPerformanceProfile(performanceProfile)
+	}
+}
+
+// The notice's second action changes the value the Advanced editor's switch
+// has: the app sets the profile it builds from it, the notice clears, and the
+// editor's chip says so.
+func TestConnectViewControllerNoticeTurnsPostQuantumOffThroughTheAdvancedSwitch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	device, _, _ := newTestingPostQuantumNoticeDevice(t, nil)
+	localState := testingAdvancedLocalState(t)
+	sub := localState.AddAdvancedProviderSettingsChangeListener(&testingConnectOptionsApp{localState: localState, device: device})
+	defer sub.Close()
+	vc, listener := newTestingPostQuantumSupplyController(t, device)
+	vc.Connect(testingSupplyLocation())
+	for vc.GetPostQuantumUnavailable() == nil {
+		testingAwaitSignal(t, ctx, listener.changed, "notice for a location without post-quantum exits")
+	}
+
+	if err := localState.SetPostQuantumEncryption(false); err != nil {
+		t.Fatal(err)
+	}
+	assertPostQuantumEncryption(t, device.GetPerformanceProfile(), false, "the device after the notice's action")
+	if vc.GetPostQuantumUnavailable() != nil {
+		t.Fatal("the controller still shows the notice once post-quantum is off")
+	}
+	if kinds := testingSummaryKinds(localState.GetAdvancedSummary()); len(kinds) != 1 || kinds[0] != AdvancedSummaryKindPostQuantumOff {
+		t.Fatalf("the chips after the notice's action: %v", kinds)
+	}
+}
+
 // A location with post-quantum exits connects as before: the check finds them
 // with its first request and no notice is given.
 func TestConnectViewControllerLocationWithPostQuantumExitsHasNoNotice(t *testing.T) {
