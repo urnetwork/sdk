@@ -30,6 +30,8 @@ type testStorageConflictsSource struct {
 	closed     bool
 	// runs in a choice, before it answers
 	acting func()
+	// holds a save open until it closes, nil for none
+	savesOpen chan struct{}
 }
 
 func (self *testStorageConflictsSource) set(change func(source *testStorageConflictsSource)) {
@@ -93,6 +95,12 @@ func (self *testStorageConflictsSource) settle(ctx context.Context, queueId side
 
 func (self *testStorageConflictsSource) save(ctx context.Context, queueId sidecar.Id, directory string) ([]*sidecarStorageConflictFile, error) {
 	self.called("save %s", directory)
+	self.stateLock.Lock()
+	open := self.savesOpen
+	self.stateLock.Unlock()
+	if open != nil {
+		<-open
+	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	if self.actErr != nil {
@@ -329,6 +337,57 @@ func TestSidecarStorageConflictsThatWereRefused(t *testing.T) {
 		snapshot := screen.shows("take delete unseen, list")
 		if snapshot.Rows.Len() != 1 || snapshot.Done == nil || snapshot.Done.TakenId != SidecarStorageConflictTakeDelete {
 			t.Fatalf("it is %+v", snapshot)
+		}
+	})
+}
+
+// While a change is being saved as a file nothing else is done to it, and where that fails a yes from before it does
+// nothing: what was written here may be nowhere else.
+func TestSidecarStorageConflictsStayWhileTheyAreSaved(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestStorageConflicts(t, ownerCtx)
+		screen.shows("list")
+		open := make(chan struct{})
+		screen.source.set(func(source *testStorageConflictsSource) {
+			refused := *source.found[0]
+			refused.reason, refused.takes, refused.theirs = SidecarStorageConflictReasonNoRoom, []string{"again", "delete"}, nil
+			source.found = []*sidecarStorageConflictFound{&refused}
+			source.savesOpen, source.taken = open, &sidecarStorageConflictTaken{}
+			source.actErr = &sidecarStorageConflictRefusal{id: SidecarStorageConflictErrorFolder}
+		})
+		screen.Refresh()
+		asked := screen.shows("list").Rows.Get(0)
+		screen.SaveVersions(asked.Key, "/tmp/full")
+		row := screen.shows("save /tmp/full").Rows.Get(0)
+		if !row.Saving || row.VersionKey != asked.VersionKey {
+			t.Fatalf("the row while it is saved: %+v", row)
+		}
+		for _, takeId := range []string{SidecarStorageConflictTakeDelete, SidecarStorageConflictTakeAgain} {
+			screen.SettleConflict(asked.Key, asked.VersionKey, takeId)
+		}
+		screen.shows("")
+
+		close(open)
+		row = screen.shows("list").Rows.Get(0)
+		if row.Saving || row.ErrorId != SidecarStorageConflictErrorFolder || row.VersionKey == asked.VersionKey || !row.CanDelete {
+			t.Fatalf("the row after the failed save: %+v", row)
+		}
+		screen.SettleConflict(asked.Key, asked.VersionKey, SidecarStorageConflictTakeDelete)
+		screen.shows("")
+
+		// asked anew, after a save that worked
+		screen.source.set(func(source *testStorageConflictsSource) {
+			source.savesOpen, source.actErr, source.savedPaths = nil, nil, []string{"/tmp/x/plan.md"}
+		})
+		screen.SaveVersions(row.Key, "/tmp/x")
+		saved := screen.shows("save /tmp/x").Rows.Get(0)
+		if saved.VersionKey != row.VersionKey || saved.SavedPaths.Len() != 1 {
+			t.Fatalf("the row after the save: %+v", saved)
+		}
+		screen.source.set(func(source *testStorageConflictsSource) { source.acting = func() { source.found = nil } })
+		screen.SettleConflict(row.Key, saved.VersionKey, SidecarStorageConflictTakeDelete)
+		if snapshot := screen.shows("take delete unseen, list"); snapshot.Rows.Len() != 0 || snapshot.Done == nil {
+			t.Fatalf("after the deletion: %+v", snapshot)
 		}
 	})
 }

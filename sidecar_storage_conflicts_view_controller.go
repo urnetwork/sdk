@@ -134,6 +134,18 @@ type sidecarStorageConflictsState struct {
 	// by the file's key; replaced, never changed
 	acts map[string]sidecarStorageConflictActs
 	done *SidecarStorageConflictDone
+	// how often a save of the file failed, by its key; replaced, never changed
+	failedSaves map[string]int
+}
+
+// What a choice about found names: the versions that were shown, and no save of them that failed since, so that nobody
+// deletes what they believe to be saved.
+func (self *sidecarStorageConflictsState) versionKey(found *sidecarStorageConflictFound) string {
+	key := found.versionKey()
+	if failedCount := self.failedSaves[found.queueId.String()]; 0 < failedCount {
+		key = fmt.Sprintf("%s s%d", key, failedCount)
+	}
+	return key
 }
 
 // The page's controller. Safe for concurrent use.
@@ -181,7 +193,7 @@ func newSidecarStorageConflictsViewController(
 			}
 			state.acts = acts
 			if state.read.hidden != "" {
-				state.found, state.done, state.acts = nil, nil, nil
+				state.found, state.done, state.acts, state.failedSaves = nil, nil, nil, nil
 			}
 		},
 	})
@@ -299,6 +311,14 @@ func (self *SidecarStorageConflictsViewController) SaveVersions(key string, dire
 				acts.saving, acts.saved, acts.errorId = false, saved, sidecarStorageConflictErrorOf(err, SidecarStorageConflictErrorFailed)
 			})
 			if err != nil {
+				self.change(func(state *sidecarStorageConflictsState) {
+					failedSaves := maps.Clone(state.failedSaves)
+					if failedSaves == nil {
+						failedSaves = map[string]int{}
+					}
+					failedSaves[key] += 1
+					state.failedSaves = failedSaves
+				})
 				self.rows.ask(false)
 			}
 		})
@@ -306,12 +326,14 @@ func (self *SidecarStorageConflictsViewController) SaveVersions(key string, dire
 }
 
 // Takes a version of a file for good, a SidecarStorageConflictTake* value: what the person confirmed for the versions of
-// versionKey, as they were shown. It does nothing for a row that has changed since, and for what the row doesn't offer.
+// versionKey, as they were shown. It does nothing for a row that has changed since, for what the row doesn't offer, while the
+// versions are being saved as files, and, with the VersionKey from before it, after a save that failed.
 func (self *SidecarStorageConflictsViewController) SettleConflict(key string, versionKey string, takeId string) {
 	self.do(func() {
 		state := self.current()
 		found := state.conflict(key)
-		if found == nil || found.versionKey() != versionKey || !found.offers(takeId) || state.acts[key].takingId != "" {
+		if found == nil || state.versionKey(found) != versionKey || !found.offers(takeId) ||
+			state.acts[key].takingId != "" || state.acts[key].saving {
 			return
 		}
 		var version *uint64
@@ -470,7 +492,9 @@ func (self *SidecarStorageConflictsViewController) GetSnapshot() *SidecarStorage
 	state, version, _ := self.since(0)
 	snapshot := &SidecarStorageConflictsSnapshot{Version: version, Read: state.read.snapshot(), Rows: NewSidecarStorageConflictList()}
 	for _, found := range state.found {
-		snapshot.Rows.Add(found.row(state.acts[found.queueId.String()]))
+		row := found.row(state.acts[found.queueId.String()])
+		row.VersionKey = state.versionKey(found)
+		snapshot.Rows.Add(row)
 	}
 	if state.done != nil {
 		done := *state.done
@@ -481,7 +505,7 @@ func (self *SidecarStorageConflictsViewController) GetSnapshot() *SidecarStorage
 
 func (self *sidecarStorageConflictFound) row(acts sidecarStorageConflictActs) *SidecarStorageConflict {
 	row := &SidecarStorageConflict{
-		Key: self.queueId.String(), KindId: self.kindId(), VersionKey: self.versionKey(), Name: self.name(), TheirsOffline: self.theirs == nil && self.holderOffline,
+		Key: self.queueId.String(), KindId: self.kindId(), Name: self.name(), TheirsOffline: self.theirs == nil && self.holderOffline,
 		ReasonId: sidecarStorageConflictReasonOf(self.reason), CanTakeMine: self.offers(SidecarStorageConflictTakeMine),
 		CanTakeTheirs: self.offers(SidecarStorageConflictTakeTheirs), CanTakeBoth: self.offers(SidecarStorageConflictTakeBoth),
 		CanTakeAgain: self.offers(SidecarStorageConflictTakeAgain), CanDelete: self.offers(SidecarStorageConflictTakeDelete), CanSave: self.saves(),

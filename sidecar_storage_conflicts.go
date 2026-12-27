@@ -103,7 +103,7 @@ type SidecarStorageConflict struct {
 	Key string `json:"key"`
 	// a SidecarStorageConflictKind* value. All but a file have no Name
 	KindId string `json:"kind_id"`
-	// what the person sees of it: SettleConflict does nothing for an older one
+	// what the person sees of it: SettleConflict does nothing for an older one. It is another after a save that failed too
 	VersionKey string `json:"version_key"`
 	Name       string `json:"name"`
 	// "" at the top
@@ -126,7 +126,7 @@ type SidecarStorageConflict struct {
 	CanSave bool `json:"can_save"`
 	// what is being done, a SidecarStorageConflictTake* value, "" for nothing
 	TakingId string `json:"taking_id"`
-	// both are being written as files
+	// both are being written as files; SettleConflict does nothing meanwhile
 	Saving bool `json:"saving"`
 	// a SidecarStorageConflictError* value
 	ErrorId string `json:"error_id"`
