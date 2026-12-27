@@ -107,6 +107,10 @@ func (self *sidecarStorageMoveRunner) migrations(ctx context.Context) ([]*Sideca
 	}
 	migrations := make([]*SidecarMigration, 0, len(records))
 	for _, record := range records {
+		if record.Home != nil {
+			migrations = append(migrations, self.homeOfCore(record))
+			continue
+		}
 		if record.Stage != "" {
 			// the app's own runner drives it
 			migrations = append(migrations, self.moveOfCore(ctx, record))
@@ -124,6 +128,9 @@ func (self *sidecarStorageMoveRunner) migrations(ctx context.Context) ([]*Sideca
 // See sidecarStorageBackend: a move to a plan's hosted storage is the core's own runner's, and no other is built in an app
 // host (the file's comment).
 func (self *sidecarStorageMoveRunner) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
+	if args.clashId == nil && self.holdsHome(args.migrationId) {
+		return self.startHome(ctx, args)
+	}
 	if args.clashId == nil && self.holdsMove(args.migrationId) {
 		return self.startMove(ctx, args)
 	}
@@ -152,11 +159,14 @@ func (self *sidecarStorageMoveRunner) resume(ctx context.Context, migrationId *I
 
 // Whether migrationId is a move of the core's runner, or what was offered of one.
 func (self *sidecarStorageMoveRunner) holdsMove(migrationId *Id) bool {
-	return migrationId != nil && self.local.StorageMoves().Holds(sidecar.Id(migrationId.id))
+	return migrationId != nil && (self.local.StorageMoves().Holds(sidecar.Id(migrationId.id)) || self.holdsHome(migrationId))
 }
 
 // A record of this device's as the runner knows it.
 func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *sidecar.SidecarMigration) *SidecarMigration {
+	if record.Home != nil {
+		return self.homeOfCore(record)
+	}
 	moves := self.local.StorageMoves()
 	view := moves.View(record.MigrationId)
 	migration := sidecarStorageMigrationOfCore(record, true)
@@ -214,7 +224,10 @@ func (self *sidecarStorageMoveRunner) moveAct(ctx context.Context, act func(move
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageMoveRunner) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
+func (self *sidecarStorageMoveRunner) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	if sidecarMoveIsOwn(directionId) {
+		return self.lookForHome(ctx, directionId)
+	}
 	look, err := self.local.StorageMoves().Look(ctx)
 	if err != nil {
 		return nil, sidecarStorageLocalErr(err)

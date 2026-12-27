@@ -177,24 +177,24 @@ func TestABrowserSaysWhichDeviceCanMoveTheStorage(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		servers := &testServedMoves{served: &sidecar.StorageServedMoves{Log: sidecar.StorageServedLogDevices, LogDeviceName: "sam-phone"}}
 		source := newSidecarStorageMoveServedSource(servers.read)
-		look, err := source.look(ownerCtx)
+		look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp)
 		if err != nil || look.Driver || look.Blocked != SidecarStorageMoveBlockedDevice || look.BlockedName != "sam-phone" {
 			t.Fatalf("%+v %v", look, err)
 		}
 
 		source.holds = func() bool { return true }
-		if look, err := source.look(ownerCtx); err != nil || look.Blocked != SidecarStorageMoveBlockedRefused || look.BlockedName != "" {
+		if look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp); err != nil || look.Blocked != SidecarStorageMoveBlockedRefused || look.BlockedName != "" {
 			t.Fatalf("the browser's own: %+v %v", look, err)
 		}
 
 		servers.set(&sidecar.StorageServedMoves{Log: sidecar.StorageServedLogHosted}, nil)
-		if look, err := source.look(ownerCtx); look != nil || err != nil {
+		if look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp); look != nil || err != nil {
 			t.Fatalf("it is there: %+v %v", look, err)
 		}
 
 		servers.set(nil, context.DeadlineExceeded)
 		var readErr *sidecarReadError
-		if look, err := source.look(ownerCtx); look != nil || !errors.As(err, &readErr) || !readErr.offline {
+		if look, err := source.look(ownerCtx, SidecarStorageMoveDirectionUp); look != nil || !errors.As(err, &readErr) || !readErr.offline {
 			t.Fatalf("%+v %v", look, err)
 		}
 	})

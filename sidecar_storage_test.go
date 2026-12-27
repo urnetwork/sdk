@@ -193,8 +193,12 @@ func (self *testStorageBackend) resume(ctx context.Context, migrationId *Id) (*S
 	return self.migrateAct("resume", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 
-func (self *testStorageBackend) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
-	return nil, self.record("look for team")
+func (self *testStorageBackend) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	return nil, self.record("look " + directionId)
+}
+
+func (self *testStorageBackend) cancelMove(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	return self.migrateAct("cancel move", &sidecarStorageMigrateArgs{migrationId: migrationId})
 }
 
 func (self *testStorageBackend) useMobileData(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {

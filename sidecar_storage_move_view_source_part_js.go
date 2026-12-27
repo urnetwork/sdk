@@ -108,9 +108,9 @@ func (self *sidecarStorageMovePartSource) ownMove() *SidecarMigration {
 
 // What would move is this browser's to say only in the other program, which the person has
 // loaded first. A look asks anew.
-func (self *sidecarStorageMovePartSource) look(ctx context.Context) (*SidecarMigration, error) {
-	if !self.moves.NeedsMover() {
-		return self.sidecarStorageMoveServedSource.look(ctx)
+func (self *sidecarStorageMovePartSource) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	if !sidecarMoveIsOwn(directionId) && !self.moves.NeedsMover() {
+		return self.sidecarStorageMoveServedSource.look(ctx, directionId)
 	}
 	offer := self.ownMove()
 	self.setProgram(offer)

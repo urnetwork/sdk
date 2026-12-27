@@ -207,9 +207,13 @@ func (self *sidecarStorageMoveServedSource) refresh(ctx context.Context) error {
 	return err
 }
 
-// The device that holds the storage moves it, and the person goes there.
-func (self *sidecarStorageMoveServedSource) look(ctx context.Context) (*SidecarMigration, error) {
+// The device that holds the storage moves it, and the person goes there. A page that holds no storage itself takes none
+// home and names no other device.
+func (self *sidecarStorageMoveServedSource) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
 	served, err := self.ask(ctx)
+	if err == nil && sidecarMoveIsOwn(directionId) {
+		return sidecarMoveServedOwn(served, directionId), nil
+	}
 	if err != nil || served.Log != sidecarServedLogDevices {
 		return nil, err
 	}
@@ -251,6 +255,10 @@ func (self *sidecarStorageMoveServedSource) start(ctx context.Context, migration
 }
 
 func (self *sidecarStorageMoveServedSource) answer(ctx context.Context, clash *SidecarMigrationClash, choiceId string) (*SidecarResult, error) {
+	return nil, errSidecarViewUnavailable
+}
+
+func (self *sidecarStorageMoveServedSource) cancel(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
 	return nil, errSidecarViewUnavailable
 }
 

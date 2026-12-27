@@ -31,9 +31,10 @@ type testMoveSource struct {
 	// what the act leaves
 	then func()
 	// what a look finds
-	offer     *SidecarMigration
-	lookErr   error
-	lookCount int
+	offer           *SidecarMigration
+	lookErr         error
+	lookCount       int
+	lookDirectionId string
 }
 
 func (self *testMoveSource) set(change func()) {
@@ -100,12 +101,17 @@ func (self *testMoveSource) resume(ctx context.Context, migration *SidecarMigrat
 	return self.act(ctx, "resume")
 }
 
-func (self *testMoveSource) look(ctx context.Context) (look *SidecarMigration, err error) {
+func (self *testMoveSource) cancel(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error) {
+	return self.act(ctx, "cancel")
+}
+
+func (self *testMoveSource) look(ctx context.Context, directionId string) (look *SidecarMigration, err error) {
 	if err := sidecarViewWait(ctx, time.Second); err != nil {
 		return nil, err
 	}
 	self.set(func() {
 		self.lookCount += 1
+		self.lookDirectionId = directionId
 		look, err = self.offer, self.lookErr
 	})
 	return

@@ -40,6 +40,8 @@ const (
 	sidecarControlMethodStoragePause         = "storage.pause"
 	sidecarControlMethodStorageResume        = "storage.resume"
 	sidecarControlMethodStorageLookForTeam   = "storage.look_for_team"
+	sidecarControlMethodStorageLookHome      = "storage.look_home"
+	sidecarControlMethodStorageCancelMove    = "storage.cancel_move"
 	sidecarControlMethodStorageGoOnWithout   = "storage.go_on_without"
 	sidecarControlMethodStorageAnswerGone    = "storage.answer_removed_device"
 	sidecarControlMethodStoragePauseSession  = "storage.pause_session"

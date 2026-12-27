@@ -140,6 +140,12 @@ func (self *SidecarMigrations) useMobileData(migrationId *Id, callback SidecarRe
 	})
 }
 
+func (self *SidecarMigrations) cancelMove(migrationId *Id, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.cancelMove(ctx, migrationId)
+	})
+}
+
 // Goes on without the device that did the moving, which leaves the network.
 // leave names what can't be kept, as the refusal before it did.
 func (self *SidecarMigrations) goOnWithout(migrationId *Id, leave []*Id, callback SidecarResultCallback) {
@@ -244,6 +250,11 @@ type sidecarControlStorageMigration struct {
 	JobError          string                                 `json:"job_error,omitempty"`
 	Holder            *Id                                    `json:"holder,omitempty"`
 
+	// a move that the person chose, home or to another device, alone
+	Direction string `json:"direction,omitempty"`
+	Phase     string `json:"phase,omitempty"`
+	CanCancel bool   `json:"can_cancel,omitempty"`
+
 	// a move to a plan's hosted storage alone
 	LogStep           string                    `json:"log_step,omitempty"`
 	WaitsFor          string                    `json:"waits_for,omitempty"`
@@ -274,6 +285,22 @@ type sidecarControlStorageMigration struct {
 // storage.look_for_team's reply.
 type sidecarControlStorageLookForTeamReply struct {
 	Migration     *sidecarControlStorageMigration `json:"migration,omitempty"`
+	Blocked       string                          `json:"blocked,omitempty"`
+	BlockedName   string                          `json:"blocked_name,omitempty"`
+	NeedByteCount int64                           `json:"need_byte_count,omitempty"`
+	NeedsSecond   bool                            `json:"needs_second,omitempty"`
+	Refusal       *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
+}
+
+// storage.look_home's params and reply.
+type sidecarControlStorageLookHomeParams struct {
+	Network   string `json:"network,omitempty"`
+	Direction string `json:"direction"`
+}
+
+type sidecarControlStorageLookHomeReply struct {
+	Migration     *sidecarControlStorageMigration `json:"migration,omitempty"`
+	Places        []*sidecarMigrationPlace        `json:"places,omitempty"`
 	Blocked       string                          `json:"blocked,omitempty"`
 	BlockedName   string                          `json:"blocked_name,omitempty"`
 	NeedByteCount int64                           `json:"need_byte_count,omitempty"`
@@ -357,6 +384,13 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 	if migration.Message == "" {
 		migration.Message = self.JobError
 	}
+	if self.Direction != "" {
+		migration.Direction, migration.Phase, migration.CanCancel = self.Direction, self.Phase, self.CanCancel
+		migration.WaitsFor, migration.InApp = self.WaitsFor, self.InApp
+		migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
+	} else if self.Reason == sidecarMigrationUpgrade {
+		migration.Direction = SidecarStorageMoveDirectionUp
+	}
 	if self.Stage != "" || self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
 		self.boundMove(migration)
 	}
@@ -435,7 +469,10 @@ func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigratio
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
+func (self *sidecarStorageRemoteBackend) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	if sidecarMoveIsOwn(directionId) {
+		return self.lookForHome(ctx, directionId)
+	}
 	reply := &sidecarControlStorageLookForTeamReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodStorageLookForTeam, &sidecarControlStorageParams{Network: self.network()}, false, reply); err != nil {
 		return nil, err
@@ -453,6 +490,44 @@ func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*Side
 	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
 	offer.NeedByteCount, offer.NeedsSecond = reply.NeedByteCount, reply.NeedsSecond
 	return offer, nil
+}
+
+func (self *sidecarStorageRemoteBackend) lookForHome(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	reply := &sidecarControlStorageLookHomeReply{}
+	params := &sidecarControlStorageLookHomeParams{Network: self.network(), Direction: directionId}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageLookHome, params, false, reply); err != nil {
+		return nil, err
+	}
+	if err := reply.Refusal.refusal(); err != nil {
+		return nil, err
+	}
+	if reply.Migration == nil && reply.Blocked == "" {
+		return nil, nil
+	}
+	offer := newSidecarMigrationOffer()
+	offer.Reason, offer.Direction = "", directionId
+	if look := reply.Migration; look != nil {
+		bound := look.bound()
+		offer.MigrationId, offer.Source, offer.SourceName = bound.MigrationId, bound.Source, bound.SourceName
+		offer.ByteCount, offer.EstimateMillis, offer.RepoCount = bound.ByteCount, bound.EstimateMillis, look.RepoCount
+	}
+	offer.Destination, offer.InApp, offer.places = SidecarStorageStoreNetwork, false, reply.Places
+	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
+	offer.NeedByteCount, offer.NeedsSecond = reply.NeedByteCount, reply.NeedsSecond
+	if places := sidecarMovePlacesOf(offer); len(places) == 1 {
+		offer = offer.withPlace(places[0].Key)
+	}
+	return offer, nil
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) cancelMove(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	params := &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()}
+	reply := &sidecarControlStorageMigrateReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageCancelMove, params, true, reply); err != nil {
+		return nil, err
+	}
+	return nil, reply.Refusal.refusal()
 }
 
 // See sidecarStorageBackend: a daemon's move never waits for a connection that costs nothing.
