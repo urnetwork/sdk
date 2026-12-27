@@ -100,6 +100,7 @@ type app struct {
 }
 
 func main() {
+	servesBrowser()
 	// the log's own flags: -v=2 says each attempt of a request
 	flag.Parse()
 	config := &Config{}

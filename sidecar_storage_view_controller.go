@@ -86,6 +86,17 @@ type SidecarStorageSnapshot struct {
 	Moving *SidecarStorageMoving `json:"moving"`
 	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
 	ApartId string `json:"apart_id"`
+	// this device has a storage of its own beside its network's: where bringing it in stands, a SidecarStorageJoin* value,
+	// whose row opens OpenStorageJoinViewController; "" for none. The row's line names what holds the network's storage: a
+	// SidecarStorageHolder* value for the kind, and its name, "" for our servers
+	JoinStateId      string `json:"join_state_id"`
+	JoinHolderKindId string `json:"join_holder_kind_id"`
+	JoinHolderName   string `json:"join_holder_name"`
+	// "Bring files back" opens OpenStorageBringBackViewController
+	CanBringBack bool `json:"can_bring_back"`
+	// "Full copies" opens OpenStorageCopiesViewController, with how many there are. 0: "Your files are on one device only."
+	CanKeepCopies bool  `json:"can_keep_copies"`
+	CopyCount     int64 `json:"copy_count"`
 	// the changes made here that aren't in the storage, whose row opens the list of them (OpenStorageConflictsViewController)
 	ConflictCount int64 `json:"conflict_count"`
 	// why the storage that this device is to hold isn't open, a SidecarStorageNotOpen* value, "" while it is and where it
@@ -463,6 +474,10 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
 		snapshot.CanMoveToHosted = status.CanMoveToHosted
+		snapshot.JoinStateId = sidecarStorageJoinStateOf(status.JoinStage, status.JoinStays)
+		snapshot.JoinHolderKindId, snapshot.JoinHolderName = status.JoinHolderKind, status.JoinHolderName
+		snapshot.CanBringBack = status.Mode != "" && !status.HolderRestored
+		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && state.owns, status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 	}
 	return snapshot

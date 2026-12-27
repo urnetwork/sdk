@@ -389,7 +389,9 @@ type testShellOwner struct {
 	barAnswer    sidecarShellBarState
 	barKnown     bool
 	syncAnswer   SidecarShellSync
-	warningId    string
+	// the storage's join page is to open by itself
+	joinOpensAnswer bool
+	warningId       string
 
 	changed sidecarShellChanged
 	// what the icons' source is heard by
@@ -439,6 +441,10 @@ func (self *testShellOwner) bar(ctx context.Context) (sidecarShellBarState, bool
 
 func (self *testShellOwner) sync(ctx context.Context) (SidecarShellSync, bool) {
 	return self.syncAnswer, self.syncAnswer != (SidecarShellSync{})
+}
+
+func (self *testShellOwner) joinOpens() bool {
+	return self.joinOpensAnswer
 }
 
 func (self *testShellOwner) warning() string {
@@ -514,6 +520,8 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		owner.barAnswer = sidecarShellBarState{kindId: "moving", byteCount: 10, movedByteCount: 4}
 		owner.changed.bar()
 		owner.syncAnswer = SidecarShellSync{StateId: SidecarShellSyncNone, FullHolderName: "nas", FullHere: true}
+		connect.AssertEqual(t, snapshot.OpensStorageJoin, false)
+		owner.joinOpensAnswer = true
 		owner.changed.sync()
 		owner.warningId = SidecarShellWarningOnlyStore
 		owner.changed.warning()
@@ -525,6 +533,7 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Areas.Len(), 0)
 		connect.AssertEqual(t, snapshot.Bar.MovedByteCount, int64(4))
 		connect.AssertEqual(t, snapshot.WarningId, SidecarShellWarningOnlyStore)
+		connect.AssertEqual(t, snapshot.OpensStorageJoin, true)
 
 		// no answer keeps the bar's last
 		owner.barKnown = false
@@ -543,6 +552,7 @@ func TestSidecarShellShowsTheAttachedSidecar(t *testing.T) {
 		tells.warning()
 		synctest.Wait()
 		snapshot = vc.GetSnapshot()
+		connect.AssertEqual(t, snapshot.OpensStorageJoin, false)
 		connect.AssertEqual(t, snapshot.Sync.StateId, SidecarShellSyncNone)
 		connect.AssertEqual(t, testShellBadge(snapshot, "support"), int64(0))
 		connect.AssertEqual(t, snapshot.Bar.KindId, "none")

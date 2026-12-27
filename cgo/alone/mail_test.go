@@ -298,12 +298,12 @@ func (self *App) awaitRow(list *View, subject string) string {
 	return key
 }
 
-// Waits for what ur shows.
+// Waits for what ur, or a page that is opened again and again, shows.
 func (self *App) awaitUr(what string, is func() bool) {
 	self.t.Helper()
 	for end := time.Now().Add(waitTimeout); !is(); time.Sleep(time.Second) {
 		if !time.Now().Before(end) {
-			self.t.Fatalf("ur waited for %s", what)
+			self.t.Fatalf("%s waited for %s", self.Name, what)
 		}
 	}
 }
