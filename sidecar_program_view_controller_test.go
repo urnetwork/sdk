@@ -92,6 +92,9 @@ type testProgramSource struct {
 	// "Tell me when it finishes", and a core that doesn't have it
 	notifiesNow bool
 	notifiesErr error
+	// the enclaves a run can be asked for
+	placesNow []*SidecarProgramRunPlace
+	placesErr error
 
 	pageCount int
 	calls     []string
@@ -232,7 +235,13 @@ func (self *testProgramSource) setSingleAttempt(ctx context.Context, version str
 	return self.act(fmt.Sprintf("single %s %t", version, singleAttempt))
 }
 
-func (self *testProgramSource) run(ctx context.Context, inputs map[string]string, due time.Time) ([]byte, error) {
+func (self *testProgramSource) places(ctx context.Context) ([]*SidecarProgramRunPlace, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.placesNow, self.placesErr
+}
+
+func (self *testProgramSource) run(ctx context.Context, inputs map[string]string, due time.Time, place string) ([]byte, error) {
 	encoded, err := json.Marshal(inputs)
 	if err != nil {
 		return nil, err
@@ -240,6 +249,9 @@ func (self *testProgramSource) run(ctx context.Context, inputs map[string]string
 	call := "run " + string(encoded)
 	if !due.IsZero() {
 		call += " " + due.UTC().Format(time.RFC3339)
+	}
+	if place != "" {
+		call += " in " + place
 	}
 	return []byte(fmt.Sprintf(`{"program":%q,"run":%q}`, testProgramId(1), testProgramId(77))), self.act(call)
 }

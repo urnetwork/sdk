@@ -36,7 +36,6 @@ const (
 type sidecarControlProgramShareReviewParams struct {
 	Network   string   `json:"network,omitempty"`
 	Program   string   `json:"program"`
-	Goal      string   `json:"goal,omitempty"`
 	History   bool     `json:"history,omitempty"`
 	Proposal  string   `json:"proposal,omitempty"`
 	Citations []string `json:"citations,omitempty"`
@@ -66,8 +65,6 @@ type sidecarControlProgramUnshareParams struct {
 
 // ReviewShare's options.
 type sidecarProgramsShareOptions struct {
-	// Unreviewed goal text cannot grant permission to run the editor.
-	Goal string `json:"goal,omitempty"`
 	// History and binary parts require separate choices on the archive sheet.
 	History   bool     `json:"history,omitempty"`
 	Proposal  string   `json:"proposal,omitempty"`
@@ -115,14 +112,13 @@ func (self *SidecarPrograms) reviewShareWithCtx(ctx context.Context, programId s
 		if remote != nil {
 			var result json.RawMessage
 			params := &sidecarControlProgramShareReviewParams{Network: sidecarSupportNetwork(remote), Program: id.String(),
-				Goal: options.Goal, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}
+				History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}
 			if err := remote.call(ctx, sidecarControlMethodProgramShareReview, params, true, &result); err != nil {
 				return "", err
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(shares.Review(ctx, &sidecar.ProgramShareArgs{ProgramId: id, Goal: options.Goal,
-			History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}, true))
+		return sidecarProgramsJson(shares.Review(ctx, &sidecar.ProgramShareArgs{ProgramId: id, History: options.History, Proposal: options.Proposal, Citations: options.Citations, Binary: options.Binary, Audience: options.Audience}, true))
 	})
 }
 

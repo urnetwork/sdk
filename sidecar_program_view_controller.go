@@ -67,8 +67,11 @@ type sidecarProgramSource interface {
 	setSingleAttempt(ctx context.Context, version string, singleAttempt bool) error
 	// answers what the core has then
 	setNotifies(ctx context.Context, notifies bool) (bool, error)
-	// due is zero for the program's own deadline
-	run(ctx context.Context, inputs map[string]string, due time.Time) ([]byte, error)
+	// the person's enclaves that a run can be asked for now
+	places(ctx context.Context) ([]*SidecarProgramRunPlace, error)
+	// due is zero for the program's own deadline, and place "" for this device. An
+	// answer that never came is errSidecarProgramRunUnsure
+	run(ctx context.Context, inputs map[string]string, due time.Time, place string) ([]byte, error)
 	reviewTrust(ctx context.Context) ([]byte, error)
 	trust(ctx context.Context, version string) error
 	// with no review, reads the one to confirm
@@ -86,6 +89,12 @@ type SidecarProgramRunForm struct {
 	// it can have
 	DueAtMillis int64 `json:"due_at_millis"`
 	DueFits     bool  `json:"due_fits"`
+	// whether the time can be chosen, for the place chosen: use this, not the page's
+	CanRunBy bool `json:"can_run_by"`
+	// where it can start, this device first, empty where there is no choice; and the
+	// key of the place chosen, "" for this device
+	Places   *SidecarProgramRunPlaceList `json:"places"`
+	PlaceKey string                      `json:"place_key"`
 	// nobody here has read what its agents are told: say so before the run
 	Untrusted bool `json:"untrusted"`
 	CanStart  bool `json:"can_start"`
@@ -152,6 +161,9 @@ type SidecarProgramSnapshot struct {
 	// SidecarSaveNoKey or SidecarSaveNotConfirmed where the browser's key was the reason,
 	// "" for any other
 	FailedReason string `json:"failed_reason"`
+	// why the run that Failed names did not start and what the person can do, nil for
+	// any other act and for FailedReason
+	Refusal *SidecarProgramRunRefusal `json:"refusal"`
 
 	// a SidecarProgramSheet* value
 	Sheet string `json:"sheet"`
@@ -188,11 +200,16 @@ type sidecarProgramState struct {
 	failedKey string
 	// why, where the browser's key was the reason
 	failedReason string
+	// of a run alone
+	refusal *SidecarProgramRunRefusal
 
-	sheet        string
-	inputs       []*SidecarProgramInput
-	due          time.Time
-	dueFits      bool
+	sheet   string
+	inputs  []*SidecarProgramInput
+	due     time.Time
+	dueFits bool
+	// the enclaves to choose from, and the one chosen
+	places       []*SidecarProgramRunPlace
+	placeKey     string
 	review       sidecarReviewState[sidecarProgramTerms]
 	startedRunId string
 }
@@ -249,6 +266,9 @@ type SidecarProgramViewController struct {
 	// so is the member's own switch
 	notices     sidecarViewAsks
 	noticesRead bool
+
+	// the places of the form that is open
+	placeAsks sidecarViewAsks
 
 	acts sidecarViewSends
 	// what a favorite sets, while it is being made
@@ -330,7 +350,7 @@ func (self *SidecarProgramViewController) GetSnapshotSince(version int64) *Sidec
 	snapshot := &SidecarProgramSnapshot{
 		Version: nowVersion, ProgramId: self.programId, Read: state.read.snapshot(), Page: state.page, Graph: state.graph, Checks: state.checks, StatusFailed: state.statusFailed,
 		RunCount: state.runCount, RunsSize: sidecarSizeOf(state.runCount), Runs: NewSidecarProgramRunList(),
-		Making: state.making, MakingKey: state.makingKey, Failed: state.failed, FailedKey: state.failedKey, FailedReason: state.failedReason,
+		Making: state.making, MakingKey: state.makingKey, Failed: state.failed, FailedKey: state.failedKey, FailedReason: state.failedReason, Refusal: state.refusal,
 		Sheet: state.sheet, Review: state.review.snapshot(state.sheet == SidecarProgramSheetTrust || state.sheet == SidecarProgramSheetRefine, true),
 		StartedRunId: state.startedRunId, Notifies: state.notifies, CanNotify: state.canNotify,
 	}
@@ -340,6 +360,7 @@ func (self *SidecarProgramViewController) GetSnapshotSince(version int64) *Sidec
 	if state.sheet == SidecarProgramSheetRun && state.page != nil {
 		snapshot.Form = &SidecarProgramRunForm{
 			Inputs: NewSidecarProgramInputList(), DueFits: state.due.IsZero() || state.dueFits, Untrusted: !state.page.Trusted, CanStart: state.canStart(),
+			CanRunBy: state.page.CanRunBy && state.placeKey == "", Places: state.shownPlaces(), PlaceKey: state.placeKey,
 		}
 		snapshot.Form.Inputs.addAll(state.inputs...)
 		if !state.due.IsZero() {
@@ -414,6 +435,10 @@ func (self *SidecarProgramViewController) start() {
 	self.follow()
 	self.tick()
 	self.ask(false)
+	if self.page != nil && self.current().sheet == SidecarProgramSheetRun {
+		// they were being read as the view was hidden, or changed since
+		self.askPlaces()
+	}
 }
 
 func (self *SidecarProgramViewController) follow() {
@@ -720,6 +745,7 @@ func (self *SidecarProgramViewController) send(kind string, key string, write fu
 		state.failed = ""
 		state.failedKey = ""
 		state.failedReason = ""
+		state.refusal = nil
 		state.page = self.shownPage(state)
 	})
 	sidecarViewSend(self.sidecarView, &self.acts, func(ctx context.Context) (bool, error) {
@@ -735,6 +761,10 @@ func (self *SidecarProgramViewController) send(kind string, key string, write fu
 				state.failed = kind
 				state.failedKey = key
 				state.failedReason = sidecarSaveKeyReason(err)
+				if kind == SidecarProgramActRun {
+					state.refusal = newSidecarProgramRunRefusal(err, self.page, state.due, state.places, time.Now())
+					state.inputs = state.inputsOf(self.page)
+				}
 				state.page = self.shownPage(state)
 			})
 		}
@@ -875,17 +905,20 @@ func (self *SidecarProgramViewController) openSheet(sheet string) {
 		state.failed = ""
 		state.failedKey = ""
 		state.failedReason = ""
+		state.refusal = nil
 		state.startedRunId = ""
 	})
 }
 
 func (self *SidecarProgramViewController) closeSheet() {
 	self.reviewer.giveUp("")
+	self.placeAsks.drop()
 	self.change(func(state *sidecarProgramState) {
 		state.sheet = SidecarProgramSheetNone
 		state.inputs = nil
 		state.due = time.Time{}
 		state.dueFits = false
+		state.places, state.placeKey = nil, ""
 	})
 }
 
@@ -906,6 +939,7 @@ func (self *SidecarProgramViewController) OpenRun() {
 			self.change(func(state *sidecarProgramState) {
 				state.inputs = state.inputsOf(self.page)
 			})
+			self.askPlaces()
 		}
 	})
 }
@@ -921,6 +955,12 @@ func (self *sidecarProgramState) inputsOf(page *SidecarProgramPage) []*SidecarPr
 		for _, held := range self.inputs {
 			if held.Name == input.Name && held.Kind == input.Kind {
 				input = input.with(held.Value)
+				if self.refusal != nil && self.refusal.ReasonId == SidecarProgramRunRefusedInput && self.refusal.Input == input.Name {
+					// the core said no to this value
+					refused := *input
+					refused.Fits = false
+					input = &refused
+				}
 			}
 		}
 		inputs = append(inputs, input)
@@ -932,6 +972,9 @@ func (self *SidecarProgramViewController) SetInput(name string, value string) {
 	self.do(func() {
 		if self.canAct() && self.current().sheet == SidecarProgramSheetRun {
 			self.change(func(state *sidecarProgramState) {
+				if state.refusal != nil && state.refusal.ReasonId == SidecarProgramRunRefusedInput && state.refusal.Input == name {
+					state.forgetRefusal()
+				}
 				state.inputs = slices.Clone(state.inputs)
 				for i, input := range state.inputs {
 					if input.Name == name {
@@ -956,6 +999,9 @@ func (self *SidecarProgramViewController) SetDueAtMillis(dueAtMillis int64) {
 		self.change(func(state *sidecarProgramState) {
 			state.due = due
 			state.dueFits = sidecarDueFits(due, time.Now())
+			if state.refusal != nil && state.refusal.ReasonId == SidecarProgramRunRefusedDue {
+				state.forgetRefusal()
+			}
 		})
 	})
 }
@@ -984,9 +1030,9 @@ func (self *SidecarProgramViewController) StartRun() {
 		for _, input := range state.inputs {
 			inputs[input.Name] = input.Value
 		}
-		runId := ""
+		runId, place := "", state.placeKey
 		self.send(SidecarProgramActRun, "", func(ctx context.Context) error {
-			encoded, err := self.source.run(ctx, inputs, due)
+			encoded, err := self.source.run(ctx, inputs, due, place)
 			if err != nil {
 				return err
 			}
@@ -994,7 +1040,8 @@ func (self *SidecarProgramViewController) StartRun() {
 			programId, _ := result.id("program")
 			startedRunId, _ := result.id("run")
 			if programId != self.programId || startedRunId == "" {
-				return errSidecarReview
+				// something was started, and nobody can say what
+				return errSidecarProgramRunUnsure
 			}
 			runId = startedRunId
 			return nil

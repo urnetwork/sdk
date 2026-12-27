@@ -7,7 +7,6 @@ package sdk
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 )
 
@@ -89,12 +88,16 @@ func (self *sidecarProgramCoreSource) setSingleAttempt(ctx context.Context, vers
 	return sidecarProgramsActed(self.programs.SetSingleAttempt(self.programId, version, singleAttempt, true))
 }
 
-func (self *sidecarProgramCoreSource) run(ctx context.Context, inputs map[string]string, due time.Time) ([]byte, error) {
-	encoded, err := json.Marshal(inputs)
+func (self *sidecarProgramCoreSource) run(ctx context.Context, inputs map[string]string, due time.Time, place string) ([]byte, error) {
+	request, err := sidecarProgramRunRequest(inputs, place)
 	if err != nil {
 		return nil, err
 	}
-	return sidecarProgramsAnswer(self.programs.runWithDeadline(self.programId, string(encoded), due))
+	started, err := self.programs.runWithDeadline(self.programId, request, due)
+	if err != nil {
+		return nil, sidecarProgramRunError(err, self.programs.localRun == nil)
+	}
+	return []byte(started), nil
 }
 
 func (self *sidecarProgramCoreSource) reviewTrust(ctx context.Context) ([]byte, error) {

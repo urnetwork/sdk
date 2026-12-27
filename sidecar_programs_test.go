@@ -457,7 +457,7 @@ func TestProgramsRunAndStop(t *testing.T) {
 	if _, err := programs.Run(program.Id.String(), ""); !errors.Is(err, harnessReached) {
 		t.Errorf("Run past its checks: %v", err)
 	}
-	if _, err := programs.Run(program.Id.String(), `{"enclave":"build-box","inputs":{}}`); !errors.Is(err, sidecar.ErrProgramRunNotBuilt) {
+	if _, err := programs.Run(program.Id.String(), `{"enclave":"build-box","inputs":{}}`); !errors.As(err, &refused) || refused.Code != sidecar.ProgramRunRefusedPlace {
 		t.Fatal("a missing management host fell back to the local Harness", err)
 	}
 	if _, err := programs.Run(program.Id.String(), `["repo"]`); !errors.Is(err, errSidecarProgramsRequest) {
