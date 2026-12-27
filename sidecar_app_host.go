@@ -27,9 +27,9 @@
 //	          set up. A paused Sidecar runs the first and the last under a grant of its own; a search, which may take
 //	          minutes, has a small Sidecar without the listeners.
 //	sending   the proof of a mail outside the network is made on this phone (owner decision 1214), and a send that is cut
-//	          starts over the next time. An app that leaves the front while SendingMail stands asks its OS for time, gives
-//	          it with SetWindow(SidecarAppWindowSend) and lets go of it once SendingMail is false. Only the app's own
-//	          Sidecar runs under it, and none opens for it.
+//	          starts over the next time. LeaveForeground tells an app that leaves the front meanwhile to ask its OS for
+//	          time, which it gives with SetWindow(SidecarAppWindowSend) and lets go of once SendingMail is false. Only the
+//	          app's own Sidecar runs under it, and none opens for it (sidecar_app_host_front.go).
 //
 // It isn't a view controller: it has no screen, and it lives as long as the process does.
 
@@ -340,6 +340,7 @@ type sidecarAppServices struct {
 	goAppEngines GoAppEngineHost
 	goAppsHidden bool
 	localEngine  SidecarLocalInferenceHost
+	safetyCheck  SidecarSafetyClassifierHost
 	locale       string
 }
 
@@ -351,7 +352,7 @@ type sidecarAppRole interface {
 	// counts as a use of its keychain, and opens one that the idle time closed
 	use(answer func(*SidecarResult, error))
 	// signs its device out of the network by what the person agreed to (Sidecar.signOut)
-	signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
+	signOut(networkId string, review string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error))
 	setForwardingDevice(device Device)
 	// gives it what the app does for a Sidecar, each only where it is another than before
 	serve(services sidecarAppServices)
@@ -1092,6 +1093,12 @@ func (self *SidecarAppHost) SetLocalInferenceHost(localEngine SidecarLocalInfere
 	self.serve(func(services *sidecarAppServices) { services.localEngine = localEngine })
 }
 
+// What the check of automatic approvals runs on in the app (NewSidecarSafetyChecker), nil for none: every request then asks
+// the person, and the page of Automatic approvals says so. Set as the app starts, beside SetLocalInferenceHost.
+func (self *SidecarAppHost) SetSafetyClassifierHost(safetyCheck SidecarSafetyClassifierHost) {
+	self.serve(func(services *sidecarAppServices) { services.safetyCheck = safetyCheck })
+}
+
 // What has the system ask the person for this Mac's own unlock and its approval key, nil for none (SidecarPersonUnlock). A
 // Mac app sets it once, as it starts. A phone app sets none: its own key approves.
 func (self *SidecarAppHost) SetPersonUnlock(personUnlock SidecarPersonUnlock) {
@@ -1195,6 +1202,7 @@ func (self *SidecarAppHost) update(change func()) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	change()
+	self.endSendWindowWithLock()
 	self.endWakesWithLock()
 	self.reconcileWithLock()
 	if self.followWakeAsksWithLock() {

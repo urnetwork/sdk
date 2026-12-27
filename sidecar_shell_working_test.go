@@ -206,11 +206,11 @@ func TestSidecarShellMovesNothingOfASidecarThatLeft(t *testing.T) {
 	})
 }
 
-// Early access draws the same icons over the explainers, and they are still.
-func TestSidecarShellIsStillInEarlyAccess(t *testing.T) {
-	state := &sidecarShellState{gate: testShellPreview, botWorking: true, burnerWorking: true}
+// The icons that move while something works are the open shell's.
+func TestSidecarShellIsStillWhileClosed(t *testing.T) {
+	state := &sidecarShellState{gate: testShellClosed, botWorking: true, burnerWorking: true}
 	snapshot := state.snapshot(1)
-	connect.AssertEqual(t, snapshot.Tabs.Len(), 5)
+	connect.AssertEqual(t, snapshot.Tabs.Len(), 4)
 	for _, tab := range snapshot.Tabs.getAll() {
 		connect.AssertEqual(t, tab.Working, false)
 	}

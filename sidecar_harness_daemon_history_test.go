@@ -14,11 +14,14 @@ import (
 // strictly as the daemon's.
 func TestSidecarHarnessHistoryWireMatchesTheDaemon(t *testing.T) {
 	for own, daemon := range map[string]string{
-		sidecarControlMethodHarnessContinuePlan:   sidecar.HarnessDaemonMethodContinuePlan,
-		sidecarControlMethodHarnessContinue:       sidecar.HarnessDaemonMethodContinue,
-		sidecarControlMethodHarnessRuns:           sidecar.HarnessDaemonMethodRuns,
-		sidecarControlMethodHarnessRunsExpire:     sidecar.HarnessDaemonMethodRunsExpire,
-		sidecarControlMethodHarnessRunsAutoExpire: sidecar.HarnessDaemonMethodRunsAutoExpire,
+		sidecarControlMethodHarnessContinuePlan:     sidecar.HarnessDaemonMethodContinuePlan,
+		sidecarControlMethodHarnessContinue:         sidecar.HarnessDaemonMethodContinue,
+		sidecarControlMethodHarnessRuns:             sidecar.HarnessDaemonMethodRuns,
+		sidecarControlMethodHarnessRunsExpire:       sidecar.HarnessDaemonMethodRunsExpire,
+		sidecarControlMethodHarnessRunsAutoExpire:   sidecar.HarnessDaemonMethodRunsAutoExpire,
+		sidecarControlMethodHarnessRunsPrunePlan:    sidecar.HarnessDaemonMethodRunsPrunePlan,
+		sidecarControlMethodHarnessRunsPrune:        sidecar.HarnessDaemonMethodRunsPrune,
+		sidecarControlMethodHarnessRunsSearchMember: sidecar.HarnessDaemonMethodRunsSearchMember,
 	} {
 		if own != daemon {
 			t.Errorf("the sdk sends %s where the daemon takes %s", own, daemon)
@@ -55,5 +58,18 @@ func TestSidecarHarnessHistoryWireMatchesTheDaemon(t *testing.T) {
 	strict("harness.runs_auto_expire", &sidecarControlHarnessRunsAutoExpireParams{Network: "n", On: true}, auto)
 	if runs.RunId == nil || *runs.RunId != runId || !runs.Tree || expire.Cap != sidecar.SessionCapMember || !auto.On {
 		t.Fatalf("the daemon reads %+v %+v %+v", runs, expire, auto)
+	}
+	entryId, logId := sidecar.NewId(), sidecar.NewId()
+	prune := &sidecar.HarnessRunsPruneParams{}
+	strict("harness.runs_prune", &sidecarControlHarnessRunsPruneParams{Network: "n",
+		SessionPruneSpec: sidecar.SessionPruneSpec{RunId: &runId, Scope: sidecar.RecordEraseRunBlobs, EntryIds: []sidecar.Id{entryId}, LogId: &logId}}, prune)
+	if prune.Network != "n" || prune.RunId == nil || *prune.RunId != runId || prune.Scope != sidecar.RecordEraseRunBlobs ||
+		len(prune.EntryIds) != 1 || prune.EntryIds[0] != entryId || prune.LogId == nil || *prune.LogId != logId {
+		t.Fatalf("the daemon reads the prune as %+v", prune)
+	}
+	search := &sidecar.HarnessRunsSearchMemberParams{}
+	strict("harness.runs_search_member", &sidecarControlHarnessRunsSearchMemberParams{Network: "n", Member: entryId, Query: "words"}, search)
+	if search.Network != "n" || search.Member != entryId || search.Query != "words" {
+		t.Fatalf("the daemon reads the member's search as %+v", search)
 	}
 }

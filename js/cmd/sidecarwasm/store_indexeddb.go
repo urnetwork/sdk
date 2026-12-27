@@ -111,7 +111,10 @@ func openIndexedDb(name string) (*indexedDb, error) {
 	if factory.IsUndefined() || factory.IsNull() {
 		return nil, fmt.Errorf("%w: no IndexedDB", errBrowserCall)
 	}
-	request := factory.Call("open", name, indexedDbVersion)
+	request, err := requestIndexedDb(factory, name, indexedDbVersion)
+	if err != nil {
+		return nil, err
+	}
 	upgrade := js.FuncOf(func(this js.Value, args []js.Value) any {
 		// a versionchange transaction is open only during this event, so the stores are made here, without waiting
 		database := request.Get("result")
@@ -140,7 +143,10 @@ func openExistingIndexedDb(name string) (*indexedDb, error) {
 	if factory.IsUndefined() || factory.IsNull() {
 		return nil, fmt.Errorf("%w: no IndexedDB", errBrowserCall)
 	}
-	request := factory.Call("open", name)
+	request, err := requestIndexedDb(factory, name)
+	if err != nil {
+		return nil, err
+	}
 	absent := false
 	upgrade := js.FuncOf(func(this js.Value, args []js.Value) any {
 		// with no version asked for, only a database that isn't there is upgraded
@@ -164,6 +170,17 @@ func openExistingIndexedDb(name string) (*indexedDb, error) {
 // Closes this connection to the database.
 func (self *indexedDb) close() {
 	self.database.Call("close")
+}
+
+// The request that opens name, at the version given or else the one it has. A browser that blocks the origin's storage
+// throws instead of answering one, which syscall/js raises as a panic, so the Worker says it cannot open rather than end.
+func requestIndexedDb(factory js.Value, name string, version ...any) (request js.Value, returnErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			returnErr = fmt.Errorf("%w: the browser blocks this origin's storage", errBrowserCall)
+		}
+	}()
+	return factory.Call("open", append([]any{name}, version...)...), nil
 }
 
 // A transaction over one object store. readwrite ones ask for durability strict, so they commit once on the disk.
@@ -259,9 +276,23 @@ type indexedDbListed struct {
 
 // Every key starting with prefix, in IndexedDB's key order, which for these ASCII paths is byte order.
 func (self *indexedDb) list(store string, prefix string) ([]indexedDbListed, error) {
-	transaction, err := self.transaction(store, false)
+	listed := []indexedDbListed{}
+	err := self.walk(store, prefix, func(item indexedDbListed) error {
+		listed = append(listed, item)
+		return nil
+	})
 	if err != nil {
 		return nil, err
+	}
+	return listed, nil
+}
+
+// Visits every key starting with prefix in list's order, one at a time in one transaction, until visit answers an
+// error. visit must not wait on the browser.
+func (self *indexedDb) walk(store string, prefix string, visit func(item indexedDbListed) error) error {
+	transaction, err := self.transaction(store, false)
+	if err != nil {
+		return err
 	}
 	keyRange := js.Global().Get("IDBKeyRange").Call("bound", prefix, prefix+indexedDbKeyRangeEnd)
 	request := transaction.Call("objectStore", store).Call("openCursor", keyRange)
@@ -284,22 +315,23 @@ func (self *indexedDb) list(store string, prefix string) ([]indexedDbListed, err
 	defer failed.Release()
 	request.Set("onsuccess", stepped)
 	request.Set("onerror", failed)
-	listed := []indexedDbListed{}
 	for {
 		// the goroutine this wakes runs before the event returns, so continue lands while the transaction is active
 		step := <-steps
 		if step.err != nil {
-			return nil, step.err
+			return step.err
 		}
 		cursor := step.value
 		if cursor.IsNull() || cursor.IsUndefined() {
-			return listed, nil
+			return nil
 		}
 		byteCount := int64(-1)
 		if value := cursor.Get("value"); value.Type() == js.TypeObject {
 			byteCount = int64(value.Get("byteLength").Int())
 		}
-		listed = append(listed, indexedDbListed{key: cursor.Get("key").String(), byteCount: byteCount})
+		if err := visit(indexedDbListed{key: cursor.Get("key").String(), byteCount: byteCount}); err != nil {
+			return err
+		}
 		cursor.Call("continue")
 	}
 }
@@ -446,19 +478,25 @@ func (self *indexedDbStoreBackend) OpenAppend(path string) (sidecar.SidecarStore
 	return &indexedDbAppendFile{backend: self, path: path, content: content}, made, nil
 }
 
-// A file not yet renamed in.
+// A file not yet renamed in: what was written, in the pieces it came in, a sealed file's chunks. One buffer would take
+// two to four times the file as it doubles, in linear memory, which never shrinks.
 type indexedDbStoreFile struct {
-	backend *indexedDbStoreBackend
-	buffer  bytes.Buffer
-	done    bool
+	backend   *indexedDbStoreBackend
+	pieces    [][]byte
+	byteCount int
+	done      bool
 }
 
-// Buffers p.
+// Keeps a copy of p.
 func (self *indexedDbStoreFile) Write(p []byte) (int, error) {
 	if self.done {
 		return 0, sidecar.ErrSidecarStoreFailed
 	}
-	return self.buffer.Write(p)
+	if 0 < len(p) {
+		self.pieces = append(self.pieces, bytes.Clone(p))
+		self.byteCount += len(p)
+	}
+	return len(p), nil
 }
 
 // The bytes become durable with the transaction at Rename.
@@ -472,16 +510,24 @@ func (self *indexedDbStoreFile) Rename(path string) error {
 		return sidecar.ErrSidecarStoreFailed
 	}
 	self.done = true
-	if err := self.backend.database.put(indexedDbStoreOf(path), path, bytesToJs(self.buffer.Bytes())); err != nil {
+	content := js.Global().Get("Uint8Array").New(self.byteCount)
+	at := 0
+	for _, piece := range self.pieces {
+		js.CopyBytesToJS(content.Call("subarray", at), piece)
+		at += len(piece)
+	}
+	// the browser has them now, and the transaction waits
+	self.pieces = nil
+	if err := self.backend.database.put(indexedDbStoreOf(path), path, content); err != nil {
 		return indexedDbFault(err)
 	}
 	return nil
 }
 
-// Drops the buffer.
+// Drops what was written.
 func (self *indexedDbStoreFile) Discard() error {
 	self.done = true
-	self.buffer.Reset()
+	self.pieces = nil
 	return nil
 }
 

@@ -115,3 +115,87 @@ func TestSidecarFilesRemoteEditor(t *testing.T) {
 		t.Fatal("unexpected file events")
 	}
 }
+
+// A daemon that answers one card and keeps what an open asked for.
+type testFileCardDaemon struct {
+	testFileEditorDaemon
+	card   *sidecar.FileCardResult
+	opened []sidecar.FileOpenArgs
+}
+
+func (self *testFileCardDaemon) call(ctx context.Context, name string, params any, confirm bool, result any) error {
+	switch name {
+	case "files.card":
+		result.(*sidecar.FileEditorAnswer).Card = self.card
+		return nil
+	case "files.open":
+		self.opened = append(self.opened, params.(*sidecar.FileEditorCall).FileOpenArgs)
+		result.(*sidecar.FileEditorAnswer).Editor = &sidecar.FileEditorResult{SessionId: "handed over"}
+		return nil
+	}
+	return self.testFileEditorDaemon.call(ctx, name, params, confirm, result)
+}
+
+// The app's card says all the core's does: that Share and Export stand on the card of a file the editor can't take, and
+// which editor of the person's has the file open, on which device. Opening it from the card says so too (DESIGN-COMPUTE
+// 39.14).
+func TestSidecarFilesCarryTheCardWhole(t *testing.T) {
+	want := sidecar.FileCard{Name: "plan.pdf", Path: "/notes/plan.pdf", Kind: "application/pdf", HandOver: true, OpenIn: "Preview", OpenOn: "laptop"}
+	daemon := &testFileCardDaemon{card: &sidecar.FileCardResult{Cards: []*sidecar.FileCard{&want}}}
+	files := (&Sidecar{ctx: t.Context(), remote: daemon}).Files()
+	cardJson, err := files.Card(`{"path":"/notes/plan.pdf"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"hand_over":true`, `"open_in":"Preview"`, `"open_on":"laptop"`} {
+		if !strings.Contains(cardJson, field) {
+			t.Errorf("the card lacks %s: %s", field, cardJson)
+		}
+	}
+	if _, err := files.Open(`{"path":"/notes/plan.pdf","hand_over":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(daemon.opened) != 1 || !daemon.opened[0].HandOver || daemon.opened[0].Path != want.Path {
+		t.Errorf("the open from the card asked for %+v", daemon.opened)
+	}
+}
+
+// The app's picker, as the person leaves it.
+type testFilePicker struct {
+	reply string
+	err   error
+}
+
+func (self *testFilePicker) Share(string) (string, error)  { return self.reply, self.err }
+func (self *testFilePicker) Export(string) (string, error) { return self.reply, self.err }
+
+// A sheet the person closed is recorded as nothing exported and shown as no failure. A copy that could not be made is a
+// failure, and so is a screen without a picker (DESIGN-COMPUTE 39.19).
+func TestFileViewShowsNoFailureForAClosedPicker(t *testing.T) {
+	for _, c := range []struct {
+		picker  *testFilePicker
+		reports int
+		fails   bool
+	}{
+		{picker: &testFilePicker{}},
+		{picker: &testFilePicker{err: errors.New("the disk is full")}, fails: true},
+		{picker: &testFilePicker{reply: `{"kind":"share","target":"Mail"}`}, reports: 1},
+		{fails: true},
+	} {
+		daemon := &testFileEditorDaemon{canceled: c.reports == 0}
+		access := &fileViewSidecar{SidecarFiles: (&Sidecar{ctx: t.Context(), remote: daemon}).Files()}
+		if c.picker != nil {
+			access.host = c.picker
+		}
+		if _, err := access.Export("opening", "share"); (err != nil) != c.fails || daemon.reports != c.reports {
+			t.Errorf("the picker %+v ended as %v with %d disclosures", c.picker, err, daemon.reports)
+		}
+		if c.picker == nil {
+			continue
+		}
+		// a caller of the bare call still learns that nothing left
+		if _, err := access.exportWithHost("opening", "share", c.picker); errors.Is(err, sidecar.ErrFileExportCanceled) != (c.reports == 0) {
+			t.Errorf("the call with the picker %+v answered %v", c.picker, err)
+		}
+	}
+}

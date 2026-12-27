@@ -343,6 +343,7 @@ func TestSidecarNetworkSharesTurnOnWhatWasShown(t *testing.T) {
 		screen.Ask("a", SidecarNetworkShareActTurnOn)
 		first := screen.shows("preview a", "").Review
 		if first == nil || first.IsReading || first.LifetimeId != SidecarNetworkShareLifetimeWeek || first.Lifetimes.Len() != 4 ||
+			first.ServersLearnId != SidecarNetworkShareServersLearnTurnOn ||
 			first.Share.CheckNumber != "89ab cdef" || first.Share.Targets.Len() != 2 {
 			t.Fatalf("the question is %+v", first)
 		}
@@ -477,9 +478,8 @@ func TestSidecarNetworkShareActs(t *testing.T) {
 		{taken, SidecarNetworkShareStateReady, "", SidecarNetworkSharesBlockedDevice, []string{}},
 		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedNotAdmin, []string{}},
 		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedPlan, []string{SidecarNetworkShareActWithdraw}},
-		{given, SidecarNetworkShareStateAccepted, "", SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActWithdraw}},
-		{given, SidecarNetworkShareStatePaused, SidecarNetworkShareReasonOwnStorage, SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActEnd}},
-		{taken, SidecarNetworkShareStateReady, "", SidecarNetworkSharesBlockedOwnStorage, []string{SidecarNetworkShareActEnd}},
+		{given, SidecarNetworkShareStateEnded, SidecarNetworkShareReasonEndedHere, "", []string{}},
+		{taken, SidecarNetworkShareStateEnded, SidecarNetworkShareReasonEndedHere, "", []string{}},
 	} {
 		share := testNetworkShare(check.sideId, "a", check.stateId)
 		share.ReasonId = check.reasonId

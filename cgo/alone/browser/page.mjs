@@ -493,7 +493,6 @@ const operations = {
     }
     return true;
   },
-  beta: ({name}) => account.beta(name),
   // the site's shell, by the names that the other apps' has
   shell: async () => {
     await followShell();

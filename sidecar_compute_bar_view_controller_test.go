@@ -501,20 +501,16 @@ func TestSidecarComputeBarIsOnlyThereWhileOn(t *testing.T) {
 	})
 }
 
-// The app turns it on where the shell is open, and each kind of preview is not that.
+// The app turns it on where the shell is open.
 func TestSidecarComputeBarFollowsTheShell(t *testing.T) {
 	for name, test := range map[string]struct {
 		gate sidecarShellGate
 		on   bool
 	}{
 		"signed out, a guest, or not open":              {},
-		"may ask, waits, or is paused":                  {gate: sidecarShellGate{testChannel: true, beta: SidecarShellBetaOffered}},
-		"admitted before the server opens":              {gate: sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember}},
-		"not in, on an open server":                     {gate: sidecarShellGate{testChannel: true, available: true}},
 		"the developer switch in a build that has none": {gate: sidecarShellGate{developer: true}},
-		"admitted":             {gate: sidecarShellGate{testChannel: true, beta: SidecarShellBetaMember, available: true}, on: true},
-		"open to everybody":    {gate: sidecarShellGate{available: true}, on: true},
-		"the developer switch": {gate: sidecarShellGate{developerAllowed: true, developer: true}, on: true},
+		"open to everybody":                             {gate: sidecarShellGate{available: true}, on: true},
+		"the developer switch":                          {gate: sidecarShellGate{developerAllowed: true, developer: true}, on: true},
 	} {
 		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 			source := newTestComputeBarSource()

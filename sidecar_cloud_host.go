@@ -60,6 +60,9 @@ func (self *Sidecar) cloudStoreStatus(ctx context.Context) *SidecarStorageStatus
 	return view.Status
 }
 
+// The app takes the link of AWS's console from the system and from the person.
+const sidecarCloudTakesLinks = true
+
 // Whether AWS's regions are compared here.
 const sidecarCloudCompares = true
 
@@ -71,10 +74,13 @@ type sidecarCloudAppHost struct {
 	host SidecarConnectHost
 }
 
-// Nil where the app set none.
+// The app's own session, else its launcher, which opens AWS's console alone. Nil where the app set neither.
 func (self *Sidecar) cloudSignInHost() sidecarCloudSignInHost {
 	if host, _, _ := self.computeHosts(); host != nil {
 		return &sidecarCloudAppHost{host: host}
+	}
+	if opener := self.pageOpenerNow(); opener != nil {
+		return &sidecarCloudPageHost{opener: opener}
 	}
 	return nil
 }

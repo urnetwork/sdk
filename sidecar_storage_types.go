@@ -36,6 +36,9 @@ const (
 	SidecarMigrationSkip     = "skip"
 	// A clash a repo's run raised (no admin, mismatch, no room): go again, or leave the repo where it is.
 	SidecarMigrationRetry = "retry"
+	// Offered where a store moves whole and this device isn't an admin of one of its repos: it becomes one, for good, and
+	// moves the repo.
+	SidecarMigrationTake = "take"
 )
 
 // One migration of the network's store (§11.13.1's migration engine; §18.5's SidecarMigration): the bar's and the
@@ -67,7 +70,8 @@ type SidecarMigration struct {
 	// What moves, and what has moved: the bytes of the repos the destination verified.
 	ByteCount      int64 `json:"byte_count"`
 	MovedByteCount int64 `json:"moved_byte_count"`
-	// The destination's room, -1 unknown: under ByteCount, Start answers STORAGE_NO_ROOM until some is skipped.
+	// The destination's room, -1 unknown: under ByteCount, Start answers STORAGE_NO_ROOM until there is room or enough
+	// repos are left out (Resolve).
 	RoomByteCount int64 `json:"room_byte_count"`
 	// The time left: the inventory's estimate, in milliseconds.
 	EstimateMillis int64 `json:"estimate_millis,omitempty"`
@@ -76,6 +80,9 @@ type SidecarMigration struct {
 	Reviewed    bool `json:"reviewed,omitempty"`
 	// An act of it runs on its driver now.
 	Running bool `json:"running,omitempty"`
+	// What a removal of the store indexer does, a sentence a line, for the person before Start: what moves, what each
+	// other device keeps and loses, and what stays readable. Empty for any other migration.
+	Notice string `json:"notice,omitempty"`
 	// Sidecars admitted only in the source, to admit again under the destination's config, each by its sidecar_id.
 	Readmit *SidecarDeviceList `json:"readmit"`
 	// A downgrade's or a lapse's grace end, as Status gives it; 0 none.
@@ -198,6 +205,9 @@ type SidecarMigrationRepo struct {
 	// This device can move it; where it cannot, a device that can.
 	Admin         bool `json:"admin"`
 	AdminDeviceId *Id  `json:"admin_device_id,omitempty"`
+	// Another of the person's devices made it, and the move's start makes this one an admin of it too, for good. ST7 says
+	// so before Continue.
+	JoinsAdmins bool `json:"joins_admins,omitempty"`
 	// Where its move stands, and whether its source is freed or a skip left it there.
 	Step     string `json:"step,omitempty"`
 	Finished bool   `json:"finished,omitempty"`
@@ -218,12 +228,30 @@ func NewSidecarMigrationRepoList() *SidecarMigrationRepoList {
 	return &SidecarMigrationRepoList{exportedList: *newExportedList[*SidecarMigrationRepo]()}
 }
 
+// One setting a clash's review offers: a device's name, a tag or an access rule, in the wizard's words.
+type SidecarMigrationReviewItem struct {
+	ItemId string `json:"item_id"`
+	// name | tag | rule
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// A review's settings.
+type SidecarMigrationReviewItemList struct {
+	exportedList[*SidecarMigrationReviewItem]
+}
+
+// An empty list.
+func NewSidecarMigrationReviewItemList() *SidecarMigrationReviewItemList {
+	return &SidecarMigrationReviewItemList{exportedList: *newExportedList[*SidecarMigrationReviewItem]()}
+}
+
 // A source repo that meets the destination's (§18.5's SidecarMigrationClash), as the wizard asks it, one at a time in
 // Order. json in the C ABI and js.
 type SidecarMigrationClash struct {
 	// What Resolve names: a detected clash's id, else the repo id of the clash its run raised.
 	ClashId *Id `json:"clash_id"`
-	// Detection's clash (name, singleton, diverged), else one a repo's run raised (no_admin, mismatch, no_room).
+	// Detection's clash (name, singleton, diverged), else one a repo's run raised (no_admin, mismatch, no_room, refused).
 	Detected bool   `json:"detected,omitempty"`
 	Reason   string `json:"reason"`
 	// The source's repo, and the destination's it meets.
@@ -235,12 +263,17 @@ type SidecarMigrationClash struct {
 	Choices *StringList `json:"choices"`
 	// keep-both's display name, the source device's in parentheses: "notes (Pixel)".
 	KeepBothName string `json:"keep_both_name,omitempty"`
+	// keep-both gives that name to the destination's repo, and the one that moves keeps its own: into a store an
+	// export brought back, whose copy goes by the export's date, "notes (export 20 Nov)".
+	KeepBothHeld bool `json:"keep_both_held,omitempty"`
 	// "" until answered.
 	Choice string `json:"choice,omitempty"`
 	// Its place in D-UI-5's order, from 1.
 	Order int32 `json:"order,omitempty"`
 	// config's merge: waiting for a config writer to review the source's device names, tags and rules.
 	Review bool `json:"review,omitempty"`
+	// What the review offers: each setting of the source's that the destination does not have (ApproveSettings).
+	ReviewItems *SidecarMigrationReviewItemList `json:"review_items,omitempty"`
 	// It waits for an answer.
 	Open    bool   `json:"open"`
 	Message string `json:"message,omitempty"`
@@ -274,6 +307,15 @@ type SidecarPairing struct {
 	// This island has signed its admission of the peer, and the peer said it has too.
 	Confirmed     bool `json:"confirmed,omitempty"`
 	PeerConfirmed bool `json:"peer_confirmed,omitempty"`
+	// confirming: both persons confirmed, and this island's admission of the peer has not landed yet, so the devices are
+	// not paired: the app says that it waits, and offers nothing.
+	FilingPending bool `json:"filing_pending,omitempty"`
+	// ended: that admission was refused or lapsed, so the devices never paired here: the app says so, and Start pairs
+	// again.
+	NotFiled bool `json:"not_filed,omitempty"`
+	// With NotFiled: the other device could not record the pairing, and is refused here meanwhile. Start pairs again, and
+	// Unpair ends this device's side.
+	NotFiledByPeer bool `json:"not_filed_by_peer,omitempty"`
 	// The peer is the network's mail receiver, whose mail this device reads through it (§15.4).
 	Receiver bool `json:"receiver,omitempty"`
 	// The peer unpaired this device; this island's own revocation waits for its person's Unpair.

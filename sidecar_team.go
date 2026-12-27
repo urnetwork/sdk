@@ -45,16 +45,17 @@
 //
 // The team's settings are read only where a check can say, without waiting on the network, that the view is still the
 // signed Owner's or Admin's: on a local enrollment. Through ur daemon they stay unavailable (fail closed), since its
-// events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's roles with address ranges
-// (TM5, TM6) and the access-rule editor (TM7) are not designed yet, and an auth key's role and name with them; a pre-approved key's bundle and an
-// invite link's fragment need the device's Delegation and join secret, which the core does not keep yet, so both are
-// refused or left out. The state keeps room for each. Safe for concurrent use.
+// events cannot fence a later State against a role-only change (AN-124). DESIGN-UI.md's own roles with address
+// ranges (TM5, TM6), an auth key taking a role by its tag, and the rules one by one (TM7) are read and changed apart from this
+// state, in the Team's pages (sidecar_team_own_roles.go, sidecar_team_rules_view_controller.go), and so is the network's
+// policy document whole (sidecar_team_policy.go). Safe for concurrent use.
 
 package sdk
 
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,17 +79,25 @@ type SidecarTeamListener interface {
 type sidecarTeamSettings struct {
 	// The bound of one action, its route call and a removal's MemberRevoke together: 30 s, a control call's bound.
 	CallTimeout time.Duration
+	// The person's time for a presence check, beside CallTimeout, in an act that may stop for one: 2 min, past the 60 s
+	// ur daemon's own prompt waits and what it signs and sends after it.
+	PresenceTimeout time.Duration
 	// The bound of one read of the whole state, its routes read side by side: 30 s.
 	ReadTimeout time.Duration
+	// How long IsOwnerForMemberWithApi makes its check again while other work holds a lock it reads: 3 s. Non-positive
+	// checks once.
+	OwnerCheckTimeout time.Duration
+	// The wait before each check it makes again: 20 ms.
+	OwnerCheckPause time.Duration
+	// The wait before an invitation makes a check again that met a lock other work holds, within CallTimeout: 20 ms.
+	InviteCheckPause time.Duration
 	// While a listener is held, how often the state is read again for what other admins and devices changed: 60 s.
 	// Non-positive reads only on Refresh, an action, a new Api and the Sidecar's team events.
 	RefreshInterval time.Duration
 	// The least time from one read's end to the next read, so a burst of events and actions reads once: 2 s.
 	// Non-positive reads again at once.
 	RefreshMinInterval time.Duration
-	// How long IsOwnerForMemberWithApi waits before it asks again for a lock another call holds: 5 ms. CallTimeout ends
-	// the wait.
-	OwnerCheckRetryWait time.Duration
+
 	// The days an invite lives when the request names none: 7, as ur admin members invite's. The server bounds it.
 	InviteDefaultExpireDays int
 	// The longest refusal message from the server that an answer or the state repeats, in bytes: 512; a longer one is
@@ -100,6 +109,8 @@ type sidecarTeamSettings struct {
 	AdminEventPageCount int
 	// The pages of invited people's requests one read takes, 100 a page: 10, as many as a device checks at once.
 	JoinPageCount int
+	// The most pages of the member list that the people of a policy document are looked up in: 20.
+	PolicyMemberPageCount int
 	// An approved DNS host display name, in bytes.
 	MailDnsProviderNameMaxBytes int
 	// Five minutes to read the CAA disclosure. Nonpositive disables new approvals.
@@ -107,25 +118,34 @@ type sidecarTeamSettings struct {
 	// DNS presentation limits without the final dot. Nonpositive rejects every name.
 	MailPolicyNameMaxBytes  int
 	MailPolicyLabelMaxBytes int
+	// How long a pre-approved auth key's Delegation may take to land and its bundle to be made, beside CallTimeout
+	// (sidecar.PreApprovalSettings, its defaults). Must not be nil.
+	PreApproval *sidecarTeamPreApprovalSettings
 }
 
 // The defaults, a fresh value each call.
 func defaultSidecarTeamSettings() *sidecarTeamSettings {
 	return &sidecarTeamSettings{
-		CallTimeout:                 30 * time.Second,
-		ReadTimeout:                 30 * time.Second,
-		RefreshInterval:             60 * time.Second,
-		RefreshMinInterval:          2 * time.Second,
-		OwnerCheckRetryWait:         5 * time.Millisecond,
+		CallTimeout:        30 * time.Second,
+		PresenceTimeout:    2 * time.Minute,
+		ReadTimeout:        30 * time.Second,
+		OwnerCheckTimeout:  3 * time.Second,
+		OwnerCheckPause:    20 * time.Millisecond,
+		InviteCheckPause:   20 * time.Millisecond,
+		RefreshInterval:    60 * time.Second,
+		RefreshMinInterval: 2 * time.Second,
+
 		InviteDefaultExpireDays:     7,
 		MessageMaxByteCount:         512,
 		UsageDayCount:               1,
 		AdminEventPageCount:         100,
 		JoinPageCount:               10,
+		PolicyMemberPageCount:       20,
 		MailDnsProviderNameMaxBytes: 80,
 		MailPolicyReviewLifetime:    5 * time.Minute,
 		MailPolicyNameMaxBytes:      253,
 		MailPolicyLabelMaxBytes:     63,
+		PreApproval:                 defaultSidecarTeamPreApprovalSettings(),
 	}
 }
 
@@ -141,7 +161,8 @@ const (
 	sidecarTeamCodeSessionChanged = "session_changed"
 	// The person's role does not permit the route (RolePermissionRefused, or the route's own 403); still signed in.
 	sidecarTeamCodeRole = "role"
-	// The network is not on the team tier, a 402 QuotaRefusal that an upgrade lifts.
+	// A limit that a purchase lifts, a 402 QuotaRefusal: the team tier the network is not on, or a seat (§20.9). The
+	// message is the limit's sentence (sidecar.LimitSentence).
 	sidecarTeamCodeUpgrade = "upgrade"
 	// The server confirmed the credential is no longer good, a 401: sign in again.
 	sidecarTeamCodeSignedOut = "signed_out"
@@ -151,6 +172,8 @@ const (
 	sidecarTeamCodeRateLimited = "rate_limited"
 	// The route refused the request, and its message says why.
 	sidecarTeamCodeRefused = "refused"
+	// No answer says whether the act took effect, as an invitation or an IdP's removal may have.
+	sidecarTeamCodeAmbiguous = "ambiguous"
 	// The request is malformed: a field missing, or one the action does not take.
 	sidecarTeamCodeRequest = "request"
 	// This sdk does not build the request's kind yet; nothing was sent.
@@ -194,6 +217,10 @@ type SidecarTeam struct {
 	now func() time.Time
 	// ends the subscription to the Sidecar's events; nil for none
 	removeEventListener func()
+	// a test's look at each owner check that settled nothing, before its pause; nil outside tests
+	testingOwnerCheckUnsettled func()
+	// the same for each check of an invitation
+	testingInviteCheckUnsettled func()
 
 	stateLock sync.Mutex
 	api       *Api
@@ -243,6 +270,9 @@ func sidecarTeamSignInOf(api *Api) sidecarTeamSignIn {
 	return sidecarTeamSignIn{api: api, generation: api.networkByJwtGeneration}
 }
 
+// QD-1766's sentence for a personal network.
+const sidecarTeamInviteNotice = "Create a team to add people"
+
 // One AddListener's listener.
 type sidecarTeamListen struct {
 	listener SidecarTeamListener
@@ -275,6 +305,9 @@ type sidecarTeamState struct {
 	Sso bool `json:"sso,omitempty"`
 	// The network's plan: free (Community), pro or team; empty until read.
 	Tier string `json:"tier,omitempty"`
+	// What the people pickers of a new group (B15) and Add people (B17) say beside the owner alone in a personal
+	// network, where only a Team invites (QD-1766); empty in a team and until the plan is read.
+	InviteNotice string `json:"invite_notice,omitempty"`
 	// The person's role in the team (owner, admin, network_admin, it_admin, billing_admin, auditor or member); empty
 	// outside a team and until read.
 	Role string `json:"role,omitempty"`
@@ -287,10 +320,17 @@ type sidecarTeamState struct {
 	// signed, so members still encrypt to their devices. Read only where the whole member list fit one page.
 	RemovalsOwed []*Id `json:"removals_owed,omitempty"`
 	// How the team's admins stand, a SidecarTeamAdmins* value, empty for a team that can lose one of them.
-	AdminsStanding string                    `json:"admins_standing,omitempty"`
-	Devices        []*sidecarTeamDevice      `json:"devices"`
-	AuthKeys       []*sidecarTeamAuthKey     `json:"auth_keys"`
-	OauthClients   []*sidecarTeamOauthClient `json:"oauth_clients"`
+	AdminsStanding string `json:"admins_standing,omitempty"`
+	// The network's connection key was due to change and no Owner's or Admin's device has changed it for a day, so a
+	// removed device still holds it: since when, unix milliseconds, and the words the screen shows.
+	SocketKeyOverdueMillis int64                 `json:"socket_key_overdue_millis,omitempty"`
+	SocketKeyOverdueNotice string                `json:"socket_key_overdue_notice,omitempty"`
+	Devices                []*sidecarTeamDevice  `json:"devices"`
+	AuthKeys               []*sidecarTeamAuthKey `json:"auth_keys"`
+	// The Delegations of pre-approved keys that may still admit a device by a copy of their key, a revoked key's among
+	// them, as this device's verified config holds them; RevokeAuthKey ends one by its delegation_id.
+	PreApprovals []*sidecarTeamPreApproval `json:"pre_approvals,omitempty"`
+	OauthClients []*sidecarTeamOauthClient `json:"oauth_clients"`
 	// The team's IdPs as GET /network/team-settings reads them, or the IdP this session added where that is not read.
 	Idp *sidecarTeamIdp `json:"idp,omitempty"`
 	// The members whose access ended with an IdP that the team removed since, from the settings read alone;
@@ -354,9 +394,11 @@ type sidecarTeamDevice struct {
 
 // One unexpired auth key, without its secret.
 type sidecarTeamAuthKey struct {
-	AuthKeyId     *Id  `json:"auth_key_id"`
-	CreatorUserId *Id  `json:"creator_user_id,omitempty"`
-	Mine          bool `json:"mine,omitempty"`
+	AuthKeyId *Id `json:"auth_key_id"`
+	// What the network's encrypted config calls it, which the server does not know (QD-1763).
+	Name          string `json:"name,omitempty"`
+	CreatorUserId *Id    `json:"creator_user_id,omitempty"`
+	Mine          bool   `json:"mine,omitempty"`
 	// Opaque tag ids, 32 lowercase hex characters each.
 	Tags         []string `json:"tags"`
 	CreateMillis int64    `json:"create_millis,omitempty"`
@@ -365,6 +407,19 @@ type sidecarTeamAuthKey struct {
 	MaxUses      int      `json:"max_uses"`
 	Ephemeral    bool     `json:"ephemeral,omitempty"`
 	PreApproved  bool     `json:"pre_approved,omitempty"`
+	// The one standing Delegation of the key's tags and expiry, which RevokeAuthKey ends with the key; empty for none.
+	DelegationId string `json:"delegation_id,omitempty"`
+}
+
+// A Delegation that still admits devices without anyone approving them (§7.9).
+type sidecarTeamPreApproval struct {
+	// 64 lowercase hex characters.
+	DelegationId string `json:"delegation_id"`
+	// Opaque tag ids, as an auth key's.
+	Tags []string `json:"tags"`
+	// How many more devices it admits, and until when.
+	AdmissionsLeft int   `json:"admissions_left"`
+	ExpireMillis   int64 `json:"expire_millis"`
 }
 
 // One of the team's CI credentials, without its secret.
@@ -392,11 +447,14 @@ type sidecarTeamIdp struct {
 	Providers   *[]*sidecarTeamProvider `json:"providers,omitempty"`
 	More        bool                    `json:"more,omitempty"`
 	// for how many days a sign-in through an IdP gives access, 0 from a server that doesn't say
-	AccessDays int64  `json:"access_days,omitempty"`
-	IdpId      *Id    `json:"idp_id"`
-	Issuer     string `json:"issuer"`
-	ClientId   string `json:"client_id"`
-	ClientAuth string `json:"client_auth"`
+	AccessDays int64 `json:"access_days,omitempty"`
+	// the public halves of the keys the Team signs in to its IdP with, and where the IdP reads them
+	Keys       []*sidecarTeamIdpKey `json:"keys,omitempty"`
+	KeyUrl     string               `json:"key_url,omitempty"`
+	IdpId      *Id                  `json:"idp_id"`
+	Issuer     string               `json:"issuer"`
+	ClientId   string               `json:"client_id"`
+	ClientAuth string               `json:"client_auth"`
 }
 
 // One of the team's IdPs, its public fields alone.
@@ -440,6 +498,8 @@ type sidecarTeamDomain struct {
 	// A verified domain's one-time _acme-challenge CNAME target and the DKIM CNAMEs it owes, from GET /network/dns.
 	AcmeChallengeTarget string                 `json:"acme_challenge_target,omitempty"`
 	DkimCnames          []sidecarTeamDkimCname `json:"dkim_cnames,omitempty"`
+	// The zone that takes the place of those CNAMEs, nil where the network's name servers don't answer it. Never changed.
+	MailZone *sidecarTeamDnsMailZone `json:"mail_zone,omitempty"`
 }
 
 // A part of the state that could not be read, and why.
@@ -457,12 +517,15 @@ type sidecarTeamRefusal struct {
 	Ok      bool   `json:"ok"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
-	// An upgrade's QuotaRefusal names the limit it lifts.
+	// A QuotaRefusal's limit and its number, for an app that words it in the person's language; Message names both in
+	// English.
 	LimitKey string `json:"limit_key,omitempty"`
+	Limit    int64  `json:"limit,omitempty"`
 	// The wait a 429 asks for, in milliseconds.
 	RetryAfterMs int64 `json:"retry_after_ms,omitempty"`
-	// Another call held a lock, so this says nothing of the person. Never sent: a caller sees Code.
-	busy bool
+	// Set by a member-bound read (sidecar_team_member_reader.go) that met a lock other work held at that instant, or
+	// whose signed config moved on meanwhile: it says nothing of the member, and a new read can. No app hears it.
+	unsettled bool
 }
 
 // A team over core, reading in its own goroutine until ctx ends or close, and woken by what follow hears of it until
@@ -907,8 +970,14 @@ func (self *SidecarTeam) refusalOf(err error) *sidecarTeamRefusal {
 		return &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: self.boundedMessage(err.Error())}
 	}
 	refusal, limitKey := sidecarTeamStatusError(status)
+	message := refusal.message
+	limitCount := int64(0)
+	if limit, ok := sidecarTeamLimitOf(status.Body); ok && limitKey != "" {
+		message, limitCount = limit.sentence, limit.limit
+	}
 	return &sidecarTeamRefusal{
-		Code: refusal.code, Message: self.boundedMessage(refusal.message), LimitKey: limitKey, RetryAfterMs: refusal.retryAfterMillis,
+		Code: refusal.code, Message: self.boundedMessage(message), LimitKey: limitKey, Limit: limitCount,
+		RetryAfterMs: refusal.retryAfterMillis,
 	}
 }
 
@@ -964,6 +1033,9 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	if state.Tier == "team" {
 		state.Team = true
 	}
+	if !state.Team && state.Tier != "" {
+		state.InviteNotice = sidecarTeamInviteNotice
+	}
 
 	var partsLock sync.Mutex
 	part := func(name string, read func() *sidecarTeamRefusal) func() {
@@ -986,7 +1058,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		}),
 		part(sidecarTeamPartAuthKeys, func() *sidecarTeamRefusal {
 			authKeys, refusal := self.readAuthKeys(ctx, api, credential)
-			state.AuthKeys = authKeys
+			state.AuthKeys, state.PreApprovals = authKeys, self.matchPreApprovals(authKeys)
 			return refusal
 		}),
 		part(sidecarTeamPartDns, func() *sidecarTeamRefusal {
@@ -1041,6 +1113,9 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 		if refusal := self.readJoins(ctx, api); refusal != nil {
 			unavailable(sidecarTeamPartJoins, refusal)
 		}
+	}
+	if overdueMillis := self.core.socketKeyOverdueSinceMs(ctx); overdueMillis != 0 {
+		state.SocketKeyOverdueMillis, state.SocketKeyOverdueNotice = overdueMillis, sidecarTeamSocketKeyOverdueNotice(overdueMillis)
 	}
 	if settings != nil {
 		// without the settings, a refused read shows none of the session's word on the IdP, SCIM or domains either:
@@ -1287,12 +1362,14 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		return []*sidecarTeamAuthKey{}, refusal
 	}
 	authKeys := []*sidecarTeamAuthKey{}
+	names := self.core.authKeyNames(ctx)
 	for _, key := range result.AuthKeys {
 		if key == nil || key.AuthKeyId == nil {
 			continue
 		}
 		authKeys = append(authKeys, &sidecarTeamAuthKey{
 			AuthKeyId:     key.AuthKeyId,
+			Name:          names[sidecarTeamId(key.AuthKeyId.id)],
 			CreatorUserId: key.Creator,
 			Mine:          key.Creator != nil && credential.userId != nil && key.Creator.Cmp(credential.userId) == 0,
 			Tags:          append([]string{}, key.Tags...),
@@ -1305,6 +1382,47 @@ func (self *SidecarTeam) readAuthKeys(ctx context.Context, api *Api, credential 
 		})
 	}
 	return authKeys, nil
+}
+
+// The Delegations that may still admit a device now, each named on the key it belongs to: a pre-approved one of its tags
+// and expiry, where no other key and no other Delegation has both.
+func (self *SidecarTeam) matchPreApprovals(authKeys []*sidecarTeamAuthKey) []*sidecarTeamPreApproval {
+	preApprovals := []*sidecarTeamPreApproval{}
+	reach := func(tags []string, expireMillis int64) string {
+		sorted := slices.Sorted(slices.Values(tags))
+		return fmt.Sprintf("%d %s", expireMillis, strings.Join(sorted, " "))
+	}
+	byReach := map[string][]string{}
+	for _, state := range self.core.preApprovals() {
+		if !self.now().Before(state.NotAfter) {
+			continue
+		}
+		preApproval := &sidecarTeamPreApproval{
+			DelegationId:   hex.EncodeToString(state.DelegationId),
+			Tags:           []string{},
+			AdmissionsLeft: int(state.AdmissionsLeft),
+			ExpireMillis:   state.NotAfter.UnixMilli(),
+		}
+		for _, tagId := range state.TagIds {
+			preApproval.Tags = append(preApproval.Tags, hex.EncodeToString(tagId.Bytes()))
+		}
+		preApprovals = append(preApprovals, preApproval)
+		key := reach(preApproval.Tags, preApproval.ExpireMillis)
+		byReach[key] = append(byReach[key], preApproval.DelegationId)
+	}
+	keyCounts := map[string]int{}
+	for _, authKey := range authKeys {
+		if authKey.PreApproved {
+			keyCounts[reach(authKey.Tags, authKey.ExpireMillis)] += 1
+		}
+	}
+	for _, authKey := range authKeys {
+		key := reach(authKey.Tags, authKey.ExpireMillis)
+		if authKey.PreApproved && keyCounts[key] == 1 && len(byReach[key]) == 1 {
+			authKey.DelegationId = byReach[key][0]
+		}
+	}
+	return preApprovals
 }
 
 // The team's OAuth clients, each marked mine where the person's membership made it.
@@ -1360,6 +1478,7 @@ func sidecarTeamDomainsOf(verified []sidecarTeamCustomDomain, session map[string
 		domain.Verified = true
 		domain.AcmeChallengeTarget = custom.AcmeChallengeTarget
 		domain.DkimCnames = slices.Clone(custom.DkimCnames)
+		domain.MailZone = custom.MailZone
 	}
 	domains := make([]*sidecarTeamDomain, 0, len(byName))
 	for _, domain := range byName {

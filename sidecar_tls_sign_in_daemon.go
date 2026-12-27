@@ -53,7 +53,7 @@ func (self *sidecarTlsSignInRemoteCore) state(ctx context.Context, network strin
 func (self *sidecarTlsSignInRemoteCore) setRoutes(ctx context.Context, network string, name string, routes []sidecar.TlsSignInRoute) (*sidecar.TlsSignInRulesResult, error) {
 	reply := &sidecar.TlsSignInRulesResult{}
 	params := &sidecarControlTlsSetRoutesParams{Network: network, Name: name, Routes: routes}
-	if err := self.remote.call(ctx, sidecarControlMethodTlsSetRoutes, params, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodTlsSetRoutes, params, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -63,7 +63,7 @@ func (self *sidecarTlsSignInRemoteCore) setRoutes(ctx context.Context, network s
 func (self *sidecarTlsSignInRemoteCore) setInvites(ctx context.Context, network string, name string, invites []string) (*sidecar.TlsSignInRulesResult, error) {
 	reply := &sidecar.TlsSignInRulesResult{}
 	params := &sidecarControlTlsSetInvitesParams{Network: network, Name: name, Invites: invites}
-	if err := self.remote.call(ctx, sidecarControlMethodTlsSetInvites, params, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodTlsSetInvites, params, reply); err != nil {
 		return nil, err
 	}
 	return reply, nil
@@ -73,7 +73,7 @@ func (self *sidecarTlsSignInRemoteCore) setInvites(ctx context.Context, network 
 func (self *sidecarTlsSignInRemoteCore) setSignIn(ctx context.Context, network string, endpoint *sidecar.TlsSignInEndpoint, audience string, visitorPays string, openRoutes bool) (*sidecarTlsSignInRefile, error) {
 	reply := &sidecarControlTlsSetSignInReply{}
 	params := &sidecarControlTlsSetSignInParams{Network: network, Name: endpoint.Name, Audience: audience, VisitorPays: visitorPays, OpenRoutes: openRoutes}
-	if err := self.remote.call(ctx, sidecarControlMethodTlsSetSignIn, params, true, reply); err != nil {
+	if err := sidecarConfigSaveApart(ctx, self.remote, sidecarControlMethodTlsSetSignIn, params, reply); err != nil {
 		return nil, err
 	}
 	return reply.refile()

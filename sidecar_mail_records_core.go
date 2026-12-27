@@ -35,7 +35,7 @@ func (self *sidecarMailOwnerSource) readNetworkMail(ctx context.Context) (*sidec
 
 // See sidecarMailRecordsSource.
 func (self *sidecarMailOwnerSource) turnOnNetworkMail(ctx context.Context, over string) error {
-	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (struct{}, error) {
+	_, err := sidecarMailOwnerSign(self, ctx, 1, func(ctx context.Context, mail *SidecarMail) (struct{}, error) {
 		backend, ok := mail.backend.(sidecarNetworkMailBackend)
 		if !ok {
 			return struct{}{}, errSidecarMailUnavailable
@@ -47,7 +47,7 @@ func (self *sidecarMailOwnerSource) turnOnNetworkMail(ctx context.Context, over 
 
 // See sidecarMailRecordsSource.
 func (self *sidecarMailOwnerSource) receiveMailHere(ctx context.Context) error {
-	_, err := sidecarMailOwnerWrite(self, ctx, func(ctx context.Context, mail *SidecarMail) (struct{}, error) {
+	_, err := sidecarMailOwnerSign(self, ctx, 1, func(ctx context.Context, mail *SidecarMail) (struct{}, error) {
 		backend, ok := mail.backend.(sidecarNetworkMailBackend)
 		if !ok {
 			return struct{}{}, errSidecarMailUnavailable
