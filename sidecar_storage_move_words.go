@@ -595,8 +595,10 @@ func (self *sidecarMoveWriter) other() {
 		if move.NoRoom {
 			self.line("storage_move_no_room", SidecarStorageLineToneCaution)
 		}
+		self.names("storage_move_whole_arrival", move.WholeArrivalNames)
 		self.line("storage_move_kept_until", SidecarStorageLineToneQuiet)
-		self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart)
+		// Places are the choice until there is one
+		self.button(SidecarStorageActionStart, "storage_move_title", true, move.CanStart && (move.To != nil || move.Places == nil || move.Places.Len() <= 1))
 	case SidecarStorageMoveStepMoving, SidecarStorageMoveStepPaused, SidecarStorageMoveStepFailed:
 		switch {
 		case move.StepId == SidecarStorageMoveStepFailed:

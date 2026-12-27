@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -357,6 +358,49 @@ func TestSidecarStorageMoveStarts(t *testing.T) {
 }
 
 // One clash at a time, in order, answered as it was shown with a choice it has.
+// Of several places the person chooses one, and the page's button starts the move there. The folders that can only be read
+// meanwhile are named before the yes.
+func TestSidecarStorageMoveGoesToTheChosenPlace(t *testing.T) {
+	nasId := NewId()
+	photos := testMoveRepo("photos", "", 10)
+	photos.WholeArrival = true
+	migration := testMigration("pending", func(migration *SidecarMigration) {
+		migration.Destination, migration.DestinationId, migration.DestinationName = "", nil, ""
+		migration.Choices.addAll(&SidecarDevice{SidecarId: nasId, Name: "nas", State: "live"}, &SidecarDevice{State: SidecarStorageStoreHosted})
+		migration.Repos.Add(photos)
+	})
+	testMovePageShown(t, func(t *testing.T, page *testMovePage) {
+		starts := func(move *SidecarStorageMove) bool {
+			for _, button := range move.Buttons.getAll() {
+				if button.ActionId == SidecarStorageActionStart {
+					return button.Enabled
+				}
+			}
+			return false
+		}
+		move := page.app.read().Move
+		connect.AssertEqual(t, starts(move), false)
+		connect.AssertEqual(t, move.WholeArrivalNames.getAll(), []string{"photos"})
+		connect.AssertEqual(t, slices.ContainsFunc(move.Lines.getAll(), func(line *SidecarStorageLine) bool {
+			return line.WordId == "storage_move_whole_arrival" && slices.Equal(line.Names.getAll(), []string{"photos"})
+		}), true)
+
+		page.ChoosePlace(NewId().String())
+		connect.AssertEqual(t, page.settled().Move.To == nil, true)
+		page.ChoosePlace(nasId.String())
+		chosen := page.settled().Move
+		connect.AssertEqual(t, chosen.To.Key, nasId.String())
+		connect.AssertEqual(t, starts(chosen), true)
+		// what was shown before the choice is no yes to it
+		page.Press(move.PlanVersion, chosen.Key, SidecarStorageActionStart)
+		page.settled()
+		connect.AssertEqual(t, len(page.source.acts), 0)
+		page.Press(chosen.PlanVersion, chosen.Key, SidecarStorageActionStart)
+		page.settled()
+		connect.AssertEqual(t, page.source.acts, []string{"start " + nasId.String()})
+	}, migration)
+}
+
 func TestSidecarStorageMoveClashes(t *testing.T) {
 	notes, book := testMoveRepo("notes", "inventoried", 10), testMoveRepo("book", "inventoried", 20)
 	second := testMoveClash(notes, 2, SidecarMigrationKeepBoth, SidecarMigrationMerge, SidecarMigrationSkip)

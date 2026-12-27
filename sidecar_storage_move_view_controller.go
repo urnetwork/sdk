@@ -13,6 +13,7 @@ package sdk
 // was shown, and are dropped once that changed.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -374,6 +375,9 @@ type SidecarStorageMove struct {
 	// let in, which the person connects again afterwards
 	TrashNames     *StringList `json:"trash_names"`
 	ReconnectNames *StringList `json:"reconnect_names"`
+	// before the yes: the repos that can only be read while they move, whose changes wait
+	// until all of each has arrived
+	WholeArrivalNames *StringList `json:"whole_arrival_names"`
 	// those of ReconnectNames that can't deliver into this device's folders until then
 	DepositingNames *StringList `json:"depositing_names"`
 	// step ask, which can come once more after a yes: who can read this device's folders
@@ -559,6 +563,9 @@ type sidecarMovesReading struct {
 	// the network store's holder, which drives what this device does not hold
 	holderName      string
 	holderReachable bool
+	// ChoosePlace's of a move that offers several places, "" for none
+	chosenMoveKey  string
+	chosenPlaceKey string
 }
 
 func (self *sidecarMovesReading) migration(key string) *SidecarMigration {
@@ -620,6 +627,8 @@ type sidecarMoveReading struct {
 	// the first clash that waits, nil for none, and it as it is shown
 	openClash *SidecarMigrationClash
 	clash     sidecarMoveClash
+	// the place in places that the person chose, "" for none
+	chosenKey string
 	// what the person says yes to
 	plan [sha256.Size]byte
 }
@@ -799,6 +808,14 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	if len(migration.places) != 0 {
 		now.places = sidecarMovePlacesOf(migration)
 	}
+	if move.To == nil && move.Key == reading.chosenMoveKey {
+		for _, place := range now.places {
+			if place.Key == reading.chosenPlaceKey {
+				move.To, now.chosenKey = place, place.Key
+			}
+		}
+	}
+	move.WholeArrivalNames = NewStringList()
 	if migration.Readmit != nil {
 		move.ReadmitCount = int64(migration.Readmit.Len())
 	}
@@ -843,6 +860,9 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 		}
 		repos[row.Key] = repo
 		now.rows = append(now.rows, row)
+		if row.WholeArrival {
+			move.WholeArrivalNames.Add(row.Name)
+		}
 		if row.StateId == SidecarStorageMoveRepoSkipped {
 			move.SkippedRepoCount += 1
 			move.SkippedByteCount += row.ByteCount
@@ -1165,10 +1185,12 @@ type SidecarStorageMoveViewController struct {
 	looksForId string
 	// ChoosePlace's
 	placeKey string
-	looks    sidecarViewAsks
-	looked   bool
-	look     *SidecarMigration
-	lookErr  error
+	// and the move that it is of, "" for what a LookFor... offers
+	placeMoveKey string
+	looks        sidecarViewAsks
+	looked       bool
+	look         *SidecarMigration
+	lookErr      error
 }
 
 func newSidecarStorageMoveViewController(
@@ -1276,6 +1298,11 @@ func (self *SidecarStorageMoveViewController) lookNow(asked bool) {
 // were not read yet.
 func (self *SidecarStorageMoveViewController) reading() (*sidecarMovesReading, error) {
 	reading, err := self.source.reading()
+	if reading != nil && self.placeMoveKey != "" {
+		chosen := *reading
+		chosen.chosenMoveKey, chosen.chosenPlaceKey = self.placeMoveKey, self.placeKey
+		reading = &chosen
+	}
 	if self.looksForId == "" {
 		return reading, err
 	}
@@ -1504,7 +1531,7 @@ func (self *SidecarStorageMoveViewController) StartMove(planVersion int64, place
 			if now.move.StepId == SidecarStorageMoveStepAsk {
 				return self.source.approveSecond(ctx, now.migration)
 			}
-			return self.source.start(ctx, now.migration, placeKey)
+			return self.source.start(ctx, now.migration, cmp.Or(placeKey, now.chosenKey))
 		})
 	})
 }

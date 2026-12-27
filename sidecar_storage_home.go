@@ -482,13 +482,23 @@ func (self *SidecarStorageMoveViewController) LookForDevice() {
 	self.lookFor(SidecarStorageMoveDirectionDevice)
 }
 
-// Chooses the place of key among those that are offered. Nothing moves.
+// Chooses the place of key among those of the move that is shown, or that is offered.
+// Nothing moves.
 func (self *SidecarStorageMoveViewController) ChoosePlace(key string) {
 	self.do(func() {
-		if self.look == nil || !slices.ContainsFunc(sidecarMovePlacesOf(self.look), func(place *SidecarStorageMovePlace) bool { return place.Key == key }) {
+		has := func(places []*SidecarStorageMovePlace) bool {
+			return slices.ContainsFunc(places, func(place *SidecarStorageMovePlace) bool { return place.Key == key })
+		}
+		if self.look != nil {
+			if !has(sidecarMovePlacesOf(self.look)) {
+				return
+			}
+			self.placeKey, self.placeMoveKey = key, ""
+		} else if now := self.moveNow(); now != nil && (now.move.To == nil || now.chosenKey != "") && has(now.places) {
+			self.placeKey, self.placeMoveKey = key, now.move.Key
+		} else {
 			return
 		}
-		self.placeKey = key
 		self.take()
 	})
 }
