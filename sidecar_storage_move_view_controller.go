@@ -118,6 +118,8 @@ const (
 	// the person's answer about WaitsForName, which was removed on this device and still
 	// stands in the network's list (AnswerRemovedDevice)
 	SidecarStorageMoveWaitsForRemovedDevice = "removed_device"
+	// the enclave that it goes into: that restarts once, and the person unlocks it
+	SidecarStorageMoveWaitsForEnclave = "enclave_restart"
 )
 
 // What is done while the files move (SidecarStorageMove.PhaseId): the last two come
@@ -430,6 +432,9 @@ type SidecarStorageMove struct {
 	// lost: what the device's removal does to its app, a SidecarSignOutHint* value. The
 	// button's ConfirmLines say it
 	SignOutHintId string `json:"sign_out_hint_id"`
+
+	// it goes on to our servers by itself from the device that it arrives on
+	thenServers bool
 
 	// home, device and enclave: Cancel takes it back, and nothing has changed
 	CanCancel bool `json:"can_cancel"`
@@ -804,6 +809,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 			ErrorId:           migration.Code,
 			ErrorText:         sidecarShownText(migration.Message),
 			NotHere:           !migration.Driver,
+			thenServers:       migration.thenServers,
 		},
 	}
 	move := &now.move

@@ -71,9 +71,17 @@ func TestStorageMoveWordsBeforeTheYes(t *testing.T) {
 			buttons: []string{"refresh"},
 		},
 		{
-			name:    "to a cloud computer",
-			move:    &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true}, CanStart: true},
-			lines:   []string{"title storage_device_row", "caution storage_device_offer_enclave", "storage_home_offer_proof"},
+			name: "to a cloud computer",
+			move: &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionEnclave, To: &SidecarStorageMovePlace{Key: "b", Name: "Cloud", Enclave: true}, CanStart: true},
+			lines: []string{"title storage_device_row", "storage_device_offer_enclave_keep_on", "storage_device_offer_enclave_restart",
+				"caution storage_device_offer_enclave", "caution storage_device_offer_enclave_locks", "storage_home_offer_proof"},
+			buttons: []string{"start", "leave"},
+		},
+		{
+			// out of a cloud computer: it comes here first, and one yes is enough
+			name:    "to our servers by way of this device",
+			move:    &SidecarStorageMove{DirectionId: SidecarStorageMoveDirectionDevice, To: &SidecarStorageMovePlace{Key: "s", StoreId: SidecarStorageStoreHosted}, ByteCount: 5, KeepOpen: true, CanStart: true},
+			lines:   []string{"title storage_move_title", "storage_home_offer_size", "storage_device_offer_servers", "storage_move_offer_keep_open", "storage_home_offer_proof"},
 			buttons: []string{"start", "leave"},
 		},
 	} {

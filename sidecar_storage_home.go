@@ -139,6 +139,10 @@ const (
 	SidecarStorageActionKeepDevice   = "keep_device"
 	// without the device that moved the storage
 	SidecarStorageActionGoOnWithout = "go_on_without"
+	// the enclave that the storage moves into has restarted: Unlock of the page's
+	// SidecarStorageEnclaveViewController, enabled by its CanUnlock, whose own line is drawn
+	// under this move's while it has one
+	SidecarStorageActionUnlockEnclave = "unlock_enclave"
 
 	// Account, Plan
 	SidecarStorageActionOpenPlan = "open_plan"
@@ -354,6 +358,8 @@ type sidecarMigrationPlace struct {
 	Phone    bool   `json:"phone,omitempty"`
 	Browser  bool   `json:"browser,omitempty"`
 	Enclave  bool   `json:"enclave,omitempty"`
+	// our servers, by way of this device: ClientId is none of a device's
+	Servers bool `json:"servers,omitempty"`
 	// the move makes it an admin of what only the person's other devices administer
 	JoinsAdmins bool `json:"joins_admins,omitempty"`
 	// whose folders stay where they are then
@@ -364,6 +370,9 @@ type sidecarMigrationPlace struct {
 
 func (self *sidecarMigrationPlace) place() *SidecarStorageMovePlace {
 	place := sidecarMovePlaceOf(SidecarStorageStoreNetwork, self.ClientId, self.Name)
+	if self.Servers {
+		place.StoreId = SidecarStorageStoreHosted
+	}
 	place.ThisDevice, place.Phone, place.Browser, place.Enclave = self.This, self.Phone, self.Browser, self.Enclave
 	place.JoinsAdmins, place.BlockedId, place.HeardAtMillis = self.JoinsAdmins, self.Blocked, self.HeardAtMs
 	return place

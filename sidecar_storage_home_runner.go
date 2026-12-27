@@ -36,6 +36,10 @@ func (self *sidecarStorageMoveRunner) homeOfCore(record *sidecar.SidecarMigratio
 	migration.CanCancel = record.Cancels()
 	migration.RepoCount, migration.ByteCount = int64(len(record.MovingRepos())), record.ByteCount
 	migration.MovedRepoCount, migration.MovedByteCount = record.HomeProgress()
+	migration.thenServers = record.Home.ThenUp
+	if code := sidecar.StorageEnclaveStopped(record); code != "" {
+		migration.Code = code
+	}
 	return migration
 }
 
@@ -59,7 +63,7 @@ func (self *sidecarStorageMoveRunner) lookForHome(ctx context.Context, direction
 	for _, place := range look.Places {
 		row := &sidecarMigrationPlace{
 			ClientId: sidecarIdOfValue(place.ClientId), Name: place.Name, This: place.This, Phone: place.Phone,
-			Browser: place.Browser, Enclave: place.Enclave, JoinsAdmins: place.JoinsAdmins, Blocked: place.Blocked,
+			Browser: place.Browser, Enclave: place.Enclave, Servers: place.Servers, JoinsAdmins: place.JoinsAdmins, Blocked: place.Blocked,
 			Stays: sidecarMigrationStaysOf(place.Stays),
 		}
 		if !place.HeardAt.IsZero() {

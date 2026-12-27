@@ -280,6 +280,9 @@ type sidecarControlStorageMigration struct {
 	Direction string `json:"direction,omitempty"`
 	Phase     string `json:"phase,omitempty"`
 	CanCancel bool   `json:"can_cancel,omitempty"`
+	ThenUp    bool   `json:"then_up,omitempty"`
+	// why a move into an enclave stopped
+	StoppedCode string `json:"stopped_code,omitempty"`
 
 	// a move to a plan's hosted storage alone
 	LogStep           string                    `json:"log_step,omitempty"`
@@ -423,6 +426,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		migration.Direction, migration.Phase, migration.CanCancel = self.Direction, self.Phase, self.CanCancel
 		migration.WaitsFor, migration.InApp = self.WaitsFor, self.InApp
 		migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
+		migration.thenServers, migration.Code = self.ThenUp, self.StoppedCode
 	} else if self.Reason == sidecarMigrationUpgrade {
 		migration.Direction = SidecarStorageMoveDirectionUp
 	}
