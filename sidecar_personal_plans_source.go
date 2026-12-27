@@ -142,18 +142,18 @@ func (self *sidecarPersonalPlan) setView(view *sidecar.PlanView) error {
 	case sidecar.PlanStateNone:
 		self.state = SidecarPersonalPlanNotConnected
 	case sidecar.ConnectionStateRejected:
+		self.state = SidecarPersonalPlanRejected
+	case sidecar.ConnectionStateLimited:
+		self.state = SidecarPersonalPlanLimited
+	case sidecar.ConnectionStateOff:
 		switch view.Reason {
 		case sidecar.PlanReasonNotEligible:
 			self.state = SidecarPersonalPlanNotEligible
 		case sidecar.PlanReasonCompanyRefused:
 			self.state = SidecarPersonalPlanRefused
 		default:
-			self.state = SidecarPersonalPlanRejected
+			self.state = SidecarPersonalPlanOff
 		}
-	case sidecar.ConnectionStateLimited:
-		self.state = SidecarPersonalPlanLimited
-	case sidecar.ConnectionStateOff, sidecar.ConnectionStateSuspended:
-		self.state = SidecarPersonalPlanOff
 	default:
 		return errSidecarPersonalPlans
 	}

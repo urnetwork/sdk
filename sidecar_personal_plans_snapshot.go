@@ -142,6 +142,11 @@ func sidecarPersonalPlanNames(plan string) (name string, company string) {
 	return plan, plan
 }
 
+func sidecarPersonalPlanCompany(plan string) string {
+	_, company := sidecarPersonalPlanNames(plan)
+	return company
+}
+
 func (self *sidecarPersonalPlansState) snapshot(version int64) *SidecarPersonalPlansSnapshot {
 	snapshot := &SidecarPersonalPlansSnapshot{
 		Version: version, Read: self.read.snapshot(), Plans: NewSidecarPersonalPlanRowList(),

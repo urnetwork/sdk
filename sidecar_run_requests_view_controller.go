@@ -182,6 +182,8 @@ type SidecarRunRequest struct {
 	// when waiting for the plan asks its company again, and the company's page of what is left, "" for none
 	RetryMillis int64  `json:"retry_millis"`
 	UsageUrl    string `json:"usage_url"`
+	// the company of that plan as a name, "" for no plan's question
+	PlanCompany string `json:"plan_company"`
 	// the person can say to always wait for this plan, and whether they do
 	CanAlwaysWait    bool `json:"can_always_wait"`
 	AlwaysWait       bool `json:"always_wait"`
@@ -518,6 +520,7 @@ func (self *sidecarRunRequestsState) shown(entry *sidecarRunRequestEntry) *Sidec
 		ResetMillis:  request.resetMillis,
 		RetryMillis:  request.retryMillis,
 		UsageUrl:     request.usageUrl,
+		PlanCompany:  sidecarPersonalPlanCompany(request.plan),
 		PlanRevision: request.planRevision,
 		Review:       request.review,
 		Settings:     NewSidecarSettingToConfirmList(),
