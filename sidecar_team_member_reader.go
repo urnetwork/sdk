@@ -20,7 +20,7 @@
 // instant, in the SDK or the core, with session_changed or unavailable: nothing changed then, and the caller can read
 // again. IsOwnerForMemberWithApi answers one bool, which cannot say so, and reads again itself (sidecar_team_owner.go).
 // An invitation is sent once and its receipt comes once, so it makes its checks again itself too
-// (sidecar_team_member_invite.go).
+// (sidecar_team_member_invite.go), and so does the list of the person's own networks (sidecar_team_reads.go).
 // A confirmed 401 ends exactly the captured credential, as any admin call's does, and only while the capture holds. A
 // read changes no Team state and tells no listener, and nothing here logs a request, an answer or a credential
 // (I-7, I-13).
@@ -59,9 +59,10 @@ type sidecarTeamMemberRead struct {
 	postInstallation *apiHttpPostInstallation
 	storeStamp       localNetworkCredentialStamp
 	clientStrategy   *connect.ClientStrategy
-	// Only a read of the configured API additionally checks SetApi. A cached
-	// settings read keeps a digest in place of the original credential.
-	configured   func() bool
+	// Only a read of the configured API additionally checks SetApi: nil while it
+	// stands, unsettled at a lock other work holds. A cached settings read keeps
+	// a digest in place of the original credential.
+	configured   func() *sidecarTeamRefusal
 	cachedDigest *[sha256.Size]byte
 	// captureApi captured nothing for a lock other work held at that instant, and for no change of the sign-in
 	busy bool
@@ -296,8 +297,13 @@ func (self *sidecarTeamMemberRead) refusalWithApiLock(ctx context.Context, ended
 	if owner.closed {
 		return teamMemberReadClosed()
 	}
-	if owner.local != self.local || owner.team != self.team || self.configured != nil && !self.configured() {
+	if owner.local != self.local || owner.team != self.team {
 		return teamMemberReadChanged()
+	}
+	if self.configured != nil {
+		if refusal := self.configured(); refusal != nil {
+			return refusal
+		}
 	}
 	if self.postInstallation != nil {
 		if !api.httpPostInstallationCurrentWithLock(*self.postInstallation) {
