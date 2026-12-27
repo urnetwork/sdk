@@ -61,14 +61,17 @@ const (
 	SidecarStorageCopyActionRemove = "remove"
 	// "Use this copy": AskTakeOver, whose question the page shows
 	SidecarStorageCopyActionTakeOver = "take_over"
+	// "Remove nas": RemoveLost, no row's
+	SidecarStorageCopyActionRemoveLost = "remove_lost"
 )
 
 // How taking the holder's place goes (SidecarStorageCopiesSnapshot.TakeOverId).
 const (
 	SidecarStorageTakeOverNone    = ""
 	SidecarStorageTakeOverRunning = "running"
-	SidecarStorageTakeOverWaits   = "waits"
-	SidecarStorageTakeOverDone    = "done"
+	// the storage is there now, and TakeOverOldName is still in the network: RemoveLost, with the person's key
+	SidecarStorageTakeOverWaits = "waits"
+	SidecarStorageTakeOverDone  = "done"
 )
 
 // One device and its copy. Immutable.
@@ -149,11 +152,13 @@ type SidecarStorageCopiesSnapshot struct {
 	TakeOverQuestion *SidecarStorageTakeOverQuestion `json:"take_over_question"`
 
 	// a SidecarStorageTakeOver* value, with the device's name and how far it is
-	TakeOverId     string `json:"take_over_id"`
-	TakeOverName   string `json:"take_over_name"`
-	DoneByteCount  int64  `json:"done_byte_count"`
-	TotalByteCount int64  `json:"total_byte_count"`
-	WaitsId        string `json:"waits_id"`
+	TakeOverId   string `json:"take_over_id"`
+	TakeOverName string `json:"take_over_name"`
+	// within waits, the lost device's name
+	TakeOverOldName string `json:"take_over_old_name"`
+	DoneByteCount   int64  `json:"done_byte_count"`
+	TotalByteCount  int64  `json:"total_byte_count"`
+	WaitsId         string `json:"waits_id"`
 
 	// the SidecarStorageCopyAction* that is under way, and its row
 	ActId      string `json:"act_id"`
@@ -286,6 +291,22 @@ func (self *SidecarStorageCopiesViewController) ConfirmTakeOver(questionVersion 
 	})
 }
 
+// Removes the lost device from the network, once the copy took its place: what the person said yes to, with their key.
+func (self *SidecarStorageCopiesViewController) RemoveLost() {
+	self.do(func() {
+		reading := self.current().reading
+		if reading == nil || reading.TakeOverId == nil {
+			return
+		}
+		sidecarId := *reading.TakeOverId
+		self.act(SidecarStorageCopyActionRemoveLost, "", func(reading *sidecar.StorageCopies) bool {
+			return reading.TakeOver == sidecar.StorageTakeOverWaits && reading.TakeOverId != nil && *reading.TakeOverId == sidecarId
+		}, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.takeOver(ctx, sidecarId, "")
+		})
+	})
+}
+
 // The person's no.
 func (self *SidecarStorageCopiesViewController) CancelTakeOver() {
 	self.do(func() { self.askAbout("") })
@@ -340,6 +361,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 		HolderRemoved:   reading.HolderRemoved,
 		Rows:            NewSidecarStorageCopyRowList(),
 		TakeOverId:      reading.TakeOver,
+		TakeOverOldName: sidecarShownName(reading.TakeOverOldName),
 		DoneByteCount:   min(reading.Progress.DoneByteCount, reading.Progress.ByteCount),
 		TotalByteCount:  reading.Progress.ByteCount,
 		WaitsId:         reading.Progress.Waits,
@@ -388,6 +410,9 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 			snapshot.TakeOverName = row.DeviceName
 		}
 		snapshot.Rows.Add(row)
+	}
+	if reading.TakeOverId != nil && reading.HolderId != nil && *reading.TakeOverId == *reading.HolderId {
+		snapshot.TakeOverName = snapshot.HolderName
 	}
 	snapshot.TakeOverQuestion = sidecarStorageTakeOverQuestionOf(state, snapshot.HolderName)
 	return snapshot
