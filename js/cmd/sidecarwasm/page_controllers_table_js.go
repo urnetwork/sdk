@@ -167,6 +167,8 @@ func (self pageControllerListener) ProviderKeysViewChanged() { self() }
 
 func (self pageControllerListener) PublishNameViewChanged() { self() }
 
+func (self pageControllerListener) RecordEraseChanged() { self() }
+
 func (self pageControllerListener) RemovedDeletionsViewChanged() { self() }
 
 func (self pageControllerListener) RepositoryFoldersChanged() { self() }
@@ -670,10 +672,13 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"askRemove", pageControllerParams{{"key", pageControllerArgText}}},
 			{"askTurnOff", nil},
+			{"askTurnOffCloud", pageControllerParams{{"key", pageControllerArgText}}},
 			{"askTurnOn", nil},
+			{"askTurnOnCloud", pageControllerParams{{"key", pageControllerArgText}}},
 			{"cancelReview", nil},
 			{"confirm", pageControllerParams{{"revision", pageControllerArgText}}},
 			{"connect", nil},
+			{"connectCloud", pageControllerParams{{"key", pageControllerArgText}}},
 			{"dismissNotice", nil},
 			{"refresh", nil},
 		},
@@ -695,14 +700,20 @@ var pageControllerTable = []pageControllerOpener{
 						controller.AskRemove(args.text("key"))
 					case "askTurnOff":
 						controller.AskTurnOff()
+					case "askTurnOffCloud":
+						controller.AskTurnOffCloud(args.text("key"))
 					case "askTurnOn":
 						controller.AskTurnOn()
+					case "askTurnOnCloud":
+						controller.AskTurnOnCloud(args.text("key"))
 					case "cancelReview":
 						controller.CancelReview()
 					case "confirm":
 						controller.Confirm(args.text("revision"))
 					case "connect":
 						controller.Connect()
+					case "connectCloud":
+						controller.ConnectCloud(args.text("key"))
 					case "dismissNotice":
 						controller.DismissNotice()
 					case "refresh":
@@ -5633,6 +5644,73 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:   "recordErase",
+		params: nil,
+		actions: pageControllerActions{
+			{"back", nil},
+			{"choose", pageControllerParams{{"key", pageControllerArgText}}},
+			{"chooseScope", pageControllerParams{{"scope_id", pageControllerArgText}}},
+			{"erase", pageControllerParams{{"revision", pageControllerArgInteger}}},
+			{"openMessage", pageControllerParams{{"run_id", pageControllerArgText}, {"entry_ids", pageControllerArgText}}},
+			{"openSession", pageControllerParams{{"run_id", pageControllerArgText}}},
+			{"openTeamEntry", pageControllerParams{{"log_id", pageControllerArgText}, {"entry_id", pageControllerArgText}}},
+			{"refresh", nil},
+			{"retry", nil},
+			{"searchAgain", nil},
+			{"setHelpers", pageControllerParams{{"on", pageControllerArgBool}}},
+			{"setQuery", pageControllerParams{{"query", pageControllerArgText}}},
+			{"takeSession", nil},
+			{"takeTeam", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenRecordEraseViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "back":
+						controller.Back()
+					case "choose":
+						controller.Choose(args.text("key"))
+					case "chooseScope":
+						controller.ChooseScope(args.text("scope_id"))
+					case "erase":
+						controller.Erase(args.integer("revision"))
+					case "openMessage":
+						controller.OpenMessage(args.text("run_id"), args.text("entry_ids"))
+					case "openSession":
+						controller.OpenSession(args.text("run_id"))
+					case "openTeamEntry":
+						controller.OpenTeamEntry(args.text("log_id"), args.text("entry_id"))
+					case "refresh":
+						controller.Refresh()
+					case "retry":
+						controller.Retry()
+					case "searchAgain":
+						controller.SearchAgain()
+					case "setHelpers":
+						controller.SetHelpers(args.bool("on"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					case "takeSession":
+						controller.TakeSession()
+					case "takeTeam":
+						controller.TakeTeam()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "removedDeletions",
 		params: nil,
 		actions: pageControllerActions{
@@ -6330,6 +6408,55 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:   "skillFile",
+		params: pageControllerParams{{"path", pageControllerArgText}, {"sha256", pageControllerArgText}},
+		actions: pageControllerActions{
+			{"accept", pageControllerParams{{"review_version", pageControllerArgInteger}, {"key", pageControllerArgText}, {"accepted", pageControllerArgBool}}},
+			{"back", nil},
+			{"get", pageControllerParams{{"review_version", pageControllerArgInteger}}},
+			{"refresh", nil},
+			{"review", nil},
+			{"setField", pageControllerParams{{"key", pageControllerArgText}, {"text", pageControllerArgText}}},
+			{"setItem", pageControllerParams{{"key", pageControllerArgText}, {"enabled", pageControllerArgBool}}},
+			{"setLink", pageControllerParams{{"link", pageControllerArgText}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenSkillFileViewController(nil, args.text("path"), args.text("sha256"))
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "accept":
+						controller.Accept(args.integer("review_version"), args.text("key"), args.bool("accepted"))
+					case "back":
+						controller.Back()
+					case "get":
+						controller.Get(args.integer("review_version"))
+					case "refresh":
+						controller.Refresh()
+					case "review":
+						controller.Review()
+					case "setField":
+						controller.SetField(args.text("key"), args.text("text"))
+					case "setItem":
+						controller.SetItem(args.text("key"), args.bool("enabled"))
+					case "setLink":
+						controller.SetLink(args.text("link"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "skillGet",
 		params: pageControllerParams{{"name", pageControllerArgText}},
 		actions: pageControllerActions{
@@ -6624,6 +6751,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"bring", nil},
 			{"cancel", nil},
 			{"check", pageControllerParams{{"file", pageControllerArgText}}},
+			{"checkCopy", nil},
 			{"choose", pageControllerParams{{"key", pageControllerArgText}, {"on", pageControllerArgBool}}},
 			{"chooseAll", pageControllerParams{{"on", pageControllerArgBool}}},
 			{"dismissNotice", nil},
@@ -6657,6 +6785,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Cancel()
 					case "check":
 						controller.Check(args.text("file"))
+					case "checkCopy":
+						controller.CheckCopy()
 					case "choose":
 						controller.Choose(args.text("key"), args.bool("on"))
 					case "chooseAll":

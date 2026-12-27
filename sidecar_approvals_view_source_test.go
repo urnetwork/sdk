@@ -139,7 +139,7 @@ func TestSidecarApprovalsSourceKeepsAnUnsentAnswer(t *testing.T) {
 	}
 }
 
-// A message that names files is approved once each was in its text or read whole, and says so until then. One whose files
+// A message that names files is approved once each was in its text or drawn from what was read, and says so until then. One whose files
 // this device can't show takes a denial alone.
 func TestSidecarApprovalsSourceShowsAMessagesFiles(t *testing.T) {
 	text, picture := strings.Repeat("a", 64), strings.Repeat("b", 64)
@@ -176,7 +176,31 @@ func TestSidecarApprovalsSourceShowsAMessagesFiles(t *testing.T) {
 	if file, err := source.owner.GetApprovals().ReadFile(item.ApprovalId, 1); err != nil || string(file.Image) != "png" {
 		t.Fatalf("the picture: %+v, %v", file, err)
 	}
-	if answer, err = source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil); err != nil || answer.outcomeId != SidecarApprovalsOutcomeDone {
+	answer, err = source.decide(context.Background(), cards[0], SidecarDecisionApprove, nil)
+	if err != nil || answer.outcomeId != SidecarApprovalsOutcomeFiles || len(backend.decided) != 0 {
+		t.Fatalf("a picture that was read and never drawn: %+v, %v", answer, err)
+	}
+	shown := func() []bool {
+		t.Helper()
+		if cards, err = source.pending(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		marks := []bool{}
+		for _, file := range cards[0].detail.Files.Files.getAll() {
+			marks = append(marks, file.Shown)
+		}
+		return marks
+	}
+	if marks := shown(); !slices.Equal(marks, []bool{true, false}) {
+		t.Fatalf("before it was drawn: %v", marks)
+	}
+	before := cards[0]
+	source.owner.GetApprovals().SayFileShown(item.ApprovalId, 1)
+	if marks := shown(); !slices.Equal(marks, []bool{true, true}) || !before.detail.asksSame(&cards[0].detail) {
+		t.Fatalf("once it was drawn: %v", marks)
+	}
+	// what was read before the picture was drawn asks the same
+	if answer, err = source.decide(context.Background(), before, SidecarDecisionApprove, nil); err != nil || answer.outcomeId != SidecarApprovalsOutcomeDone {
 		t.Fatalf("once shown: %+v, %v", answer, err)
 	}
 	if len(backend.shown) != 1 || !slices.Equal(backend.shown[0], []string{text, picture}) {

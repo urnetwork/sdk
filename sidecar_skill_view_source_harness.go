@@ -8,17 +8,17 @@ import (
 
 // Opens the session of an import in the bot's harness, which must still be the
 // bot's once it is open.
-func (self *sidecarSkillCoreSource) talk(ctx context.Context, request []byte) (string, error) {
+func (self *sidecarSkillCoreSource) talk(ctx context.Context, request []byte) (*sidecarSkillTalk, error) {
 	harness := self.owner.botHarness()
 	if harness == nil {
-		return "", &sidecarReadError{state: SidecarReadUnavailable}
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	agentId, err := harness.TalkPack(string(request))
 	if err != nil {
-		return "", sidecarProgramsActed(err)
+		return nil, sidecarProgramsActed(err)
 	}
 	if self.owner.botHarness() != harness {
-		return "", errSidecarReview
+		return nil, errSidecarReview
 	}
-	return agentId, nil
+	return &sidecarSkillTalk{agentId: agentId}, nil
 }

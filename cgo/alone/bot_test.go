@@ -30,6 +30,8 @@ type bot struct {
 	terminal *terminal
 	// known once the first message was taken
 	agentId string
+	// ur's run, once a journey asked for it
+	run string
 }
 
 // What each app opens its Bot with (android BotRunPages.kt, apple BotRunController.swift, linux and windows RunScreen.cpp):

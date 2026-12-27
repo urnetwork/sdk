@@ -37,10 +37,18 @@ type sidecarSkillImportSource interface {
 	control(ctx context.Context, request []byte) ([]byte, error)
 	remove(ctx context.Context, request []byte) error
 	keep(ctx context.Context, request []byte) error
-	// opens the import's session, and gives the agent it is
-	talk(ctx context.Context, request []byte) (agentId string, err error)
+	// opens the import's session, and says where it is
+	talk(ctx context.Context, request []byte) (*sidecarSkillTalk, error)
 	disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText
 	acknowledge(ctx context.Context, disclosureId string, version int64) error
+}
+
+// The session of an import that a person opened.
+type sidecarSkillTalk struct {
+	agentId string
+	// what a page opens the thread by, "" in an app
+	harnessId string
+	runId     string
 }
 
 type SidecarSkillImportListener interface {
@@ -120,6 +128,10 @@ type SidecarSkillImportSnapshot struct {
 	TalkFailed bool `json:"talk_failed"`
 	// the agent to show, "" for none: CloseTalk once it is shown
 	TalkAgentId string `json:"talk_agent_id"`
+	// on ur.io the harness and the run that OpenHarnessThreadViewController takes beside
+	// it. "" in an app, which shows the agent by its id
+	TalkHarnessId string `json:"talk_harness_id"`
+	TalkRunId     string `json:"talk_run_id"`
 }
 
 // The snapshot's state. Immutable.
@@ -135,9 +147,10 @@ type sidecarSkillImportState struct {
 	file      *SidecarSkillFileText
 	result    *SidecarSkillActResult
 
-	talking     bool
-	talkFailed  bool
-	talkAgentId string
+	talking    bool
+	talkFailed bool
+	// the zero value for none. Immutable
+	talk sidecarSkillTalk
 }
 
 // An import as a page reads it.
@@ -229,7 +242,7 @@ func (self *SidecarSkillImportViewController) GetSnapshot() *SidecarSkillImportS
 	snapshot := &SidecarSkillImportSnapshot{
 		Version: version, Read: state.read.snapshot(), Import: state.item, Reach: state.reach, IsRemoved: state.isRemoved,
 		Act: state.act, LimitText: state.limitText, Terms: state.review.shown, File: state.file, Result: state.result,
-		Talking: state.talking, TalkFailed: state.talkFailed, TalkAgentId: state.talkAgentId,
+		Talking: state.talking, TalkFailed: state.talkFailed, TalkAgentId: state.talk.agentId, TalkHarnessId: state.talk.harnessId, TalkRunId: state.talk.runId,
 	}
 	_, snapshot.LimitFits = state.newLimit()
 	snapshot.Review = state.review.snapshot(state.act != "" && (state.act != SidecarSkillActRaise || snapshot.LimitFits), true)
@@ -758,32 +771,32 @@ func (self *SidecarSkillImportViewController) Talk() {
 		self.change(func(state *sidecarSkillImportState) {
 			state.talking = true
 			state.talkFailed = false
-			state.talkAgentId = ""
+			state.talk = sidecarSkillTalk{}
 		})
-		sidecarViewSend(self.sidecarView, &self.talks, func(ctx context.Context) (string, error) {
+		sidecarViewSend(self.sidecarView, &self.talks, func(ctx context.Context) (sidecarSkillTalk, error) {
 			now, err := self.readSame(ctx, shown)
 			if err != nil {
-				return "", err
+				return sidecarSkillTalk{}, err
 			}
 			if !now.CanTalk || now.talkReview != shown.talkReview || now.talkSession != shown.talkSession {
-				return "", errSidecarReview
+				return sidecarSkillTalk{}, errSidecarReview
 			}
 			request := sidecarSkillRequestOf(shown.Name)
 			request.setText("session", shown.talkSession)
 			request.setText("review", shown.talkReview)
-			agentId, err := self.source.talk(ctx, request.encode())
+			talk, err := self.source.talk(ctx, request.encode())
 			if err != nil {
-				return "", err
+				return sidecarSkillTalk{}, err
 			}
-			if id, err := connect.ParseId(agentId); err != nil || id == (connect.Id{}) || id.String() != agentId {
-				return "", errors.New("the session has no agent")
+			if id, err := connect.ParseId(talk.agentId); err != nil || id == (connect.Id{}) || id.String() != talk.agentId {
+				return sidecarSkillTalk{}, errors.New("the session has no agent")
 			}
-			return agentId, nil
-		}, func(agentId string, err error) {
+			return *talk, nil
+		}, func(talk sidecarSkillTalk, err error) {
 			self.change(func(state *sidecarSkillImportState) {
 				state.talking = false
 				state.talkFailed = err != nil
-				state.talkAgentId = agentId
+				state.talk = talk
 			})
 			if err != nil {
 				self.read(false)
@@ -796,7 +809,7 @@ func (self *SidecarSkillImportViewController) Talk() {
 func (self *SidecarSkillImportViewController) CloseTalk() {
 	self.do(func() {
 		self.change(func(state *sidecarSkillImportState) {
-			state.talkAgentId = ""
+			state.talk = sidecarSkillTalk{}
 			state.talkFailed = false
 		})
 	})

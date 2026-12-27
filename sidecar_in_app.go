@@ -41,6 +41,24 @@ var sidecarInApp sidecarInAppHost
 // The window for the system's own password prompt (SetSidecarInAppPromptWindow).
 var sidecarInAppPromptWindow atomic.Int64
 
+// Another program's window that asks through the app, for as long as its question is open; 0 for none.
+var sidecarInAppAskingWindow atomic.Int64
+
+// The window for a prompt that opens now.
+func sidecarInAppPromptOver() uint64 {
+	if handle := sidecarInAppAskingWindow.Load(); handle != 0 {
+		return uint64(handle)
+	}
+	return uint64(sidecarInAppPromptWindow.Load())
+}
+
+// Has prompts open over the window handle, 0 for no other than the app's own, until end. What the app sets meanwhile holds
+// after that.
+func askSidecarInAppOver(handle int64) (end func()) {
+	sidecarInAppAskingWindow.Store(handle)
+	return func() { sidecarInAppAskingWindow.CompareAndSwap(handle, 0) }
+}
+
 // Holds the one daemon of a process.
 type sidecarInAppHost struct {
 	// a test's daemons, nil for this build's

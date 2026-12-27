@@ -6,9 +6,9 @@ package sdk
 // about (DESIGN-UI.md's TM4; DESIGN §7.8, §7.9; decision 1441), for the frame alone (js/page_views.json's frame_only): ur.io's
 // page only asks for the sheet. The person chooses the role, how many devices, how many days and the name in it.
 //
-// Confirm names the digest of all that the sheet showed. It asks for the browser's passkey over that, then has the page send the
-// one request with its sign-in (sidecar_team_page_requests.go), whose answer lets no device in without a person's yes, and this
-// device signs and adds what does (sidecar's MakePreApprovedAuthKey). The whole key is a secret: it is shown and copied here
+// Confirm names the digest of all that the sheet showed. The browser's passkey signs what lets the devices in, once, then the
+// page sends the one request with its sign-in (sidecar_team_page_requests.go), whose answer lets no device in without a
+// person's yes, and this device joins the two (sidecar's MakePreApprovedAuthKey). The whole key is a secret: it is shown and copied here
 // alone, never crosses to the page, and is gone once the person has it or the sheet closes.
 
 import (
@@ -322,7 +322,7 @@ func (self *SidecarTeamKeySheetViewController) make(ctx context.Context, ask *si
 	ctx = withSidecarFramePresence(ctx, self.source.owner.pagePresence())
 	return core.MakePreApprovedAuthKey(ctx, ask, func(ctx context.Context) (*sidecar.AuthKeyMinted, error) {
 		return self.source.requestAuthKey(ctx, ask)
-	}, self.source.endAuthKey, self.source.presence(ctx))
+	}, self.source.endAuthKey, self.source.owner.pageSavePresence(ctx, &sidecar.HarnessSaveStep{Save: sidecar.HarnessSaveTeamAuthKey}))
 }
 
 // What the core or the server says of a key that wasn't made, by the page's ids.

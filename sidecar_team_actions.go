@@ -1124,7 +1124,11 @@ func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecarTeamId, maxUses int, 
 // The refusal of a pre-approved key this device did not sign.
 func (self *SidecarTeam) preApprovalRefusal(err error) *sidecarTeamRefusal {
 	refusal := self.coreRefusal(err)
+	var unlock *sidecarTeamError
 	switch {
+	case errors.As(err, &unlock):
+		// the person knows, or the id says it all
+		return &sidecarTeamRefusal{Code: unlock.code, PresenceId: unlock.presenceId}
 	case errors.Is(err, errSidecarTeamPreApproval):
 		refusal.Code = sidecarTeamCodeNotBuilt
 	case errors.Is(err, errSidecarTeamPreApprovalRefused):

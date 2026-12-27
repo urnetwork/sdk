@@ -33,6 +33,9 @@ type leg struct {
 // What automatic approvals run on, which these three apps have in their own process.
 const checkOn, checkOff = `|^sidecar/(infer_engine_classify_ort(_unix)?|safety_bundled_ort)\.go$`, `|^sidecar/safety_bundled_none\.go$`
 
+// Where the keys of a device that forwards mail are kept: these three apps hand their system's key store over.
+const keysOn, keysOff = `|^sdk/device_sidecar_forward_keystore_default_other\.go$`, `|^sdk/device_sidecar_forward_keystore_default_linux\.go$`
+
 // The engine for models of the device, which these three apps have in their own process.
 const engineOn, engineOff = `|^sidecar/infer_engine_(litert(_unix)?|bundled_litert)\.go$`, `|^sidecar/infer_engine_bundled_none\.go$`
 
@@ -41,20 +44,62 @@ const phoneOn = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority
 
 const phoneOff = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter|pressure)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine|settings_leg)_(linux|other)\.go$|` +
 	`^sidecar/(daemon_(client|hello|lock_unix|socket_unix)|identity_erase_left_desktop|evs_store_log_custody|evs_local_object_linux)\.go$|^sidecar/(goapp/tool_process\.go|goappbuilder/|goappengine/|tlsacme/)|` +
-	`^sdk/(device_local_extender_native|linux_service_\w+|sidecar_daemon_host(_unix)?|sidecar_file_links_daemon|sidecar_linux_service_install|sidecar_plans_daemon|sidecar_remote_dial)\.go$|` +
+	`^sdk/(device_local_extender_native|linux_service_\w+|sidecar_connections_daemon|sidecar_daemon_host(_unix)?|sidecar_file_links_daemon|sidecar_linux_service_install|sidecar_plans_daemon|sidecar_remote_dial)\.go$|` +
 	`^sdk/cgo/in_app_daemon\.go$`
 
 var legs = map[string]*leg{
 	"android": {goos: "android", tags: []string{"sdk_mobile_bind"},
-		on:  phoneOn + `|^sidecar/(settings_leg|storage_clock)_android\.go$` + checkOn + engineOn,
-		off: phoneOff + `|^sidecar/storage_clock_linux\.go$` + checkOff + engineOff},
+		on:  phoneOn + `|^sidecar/(settings_leg|storage_clock)_android\.go$` + checkOn + engineOn + keysOn,
+		off: phoneOff + `|^sidecar/(storage_clock_linux|harness_cgroup)\.go$` + checkOff + engineOff + keysOff},
 	"ios": {goos: "ios", tags: []string{"sdk_mobile_bind"},
-		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$` + checkOn + engineOn,
-		off: phoneOff + checkOff + engineOff},
+		on:  phoneOn + `|^sidecar/settings_leg_ios\.go$` + checkOn + engineOn + keysOn,
+		off: phoneOff + checkOff + engineOff + keysOff},
 	"mac": {goos: "darwin", tags: []string{"sdk_mobile_bind", "macos"},
-		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn + engineOn,
-		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff + engineOff},
+		on:  `^sidecar/(file_folder_disk|file_folder_watch|file_open_folders|thread_folder_coverage_desktop)\.go$|^sdk/(sidecar_approvals_unlock_mac|sidecar_names_here_mac|sidecar_storage_engines_app)\.go$` + checkOn + engineOn + keysOn,
+		off: `^sidecar/evs_(local_object_linux|store_log_custody)\.go$|^sdk/sidecar_(approvals_unlock|names_here)_other\.go$|^sdk/cgo/in_app_daemon\.go$` + checkOff + engineOff + keysOff},
 }
+
+// Files of the app's build whose question this computer answers by a call of its own: the text that stands in their place.
+var answers = map[string]map[string]string{
+	"mac": {"sidecar/mail_browser_peer_other.go": macBrowserPeer},
+}
+
+// mail_browser_peer_darwin.go by Linux's call: the other end is a program of this person's.
+const macBrowserPeer = `package sidecar
+
+import (
+	"errors"
+	"net"
+	"os"
+
+	"golang.org/x/sys/unix"
+)
+
+func checkMailBrowserPeer(conn net.Conn) error {
+	unixConn, ok := conn.(*net.UnixConn)
+	if !ok {
+		return errors.New("not a unix socket")
+	}
+	raw, err := unixConn.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var peer *unix.Ucred
+	var peerErr error
+	if err := raw.Control(func(fd uintptr) {
+		peer, peerErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
+	}); err != nil {
+		return err
+	}
+	if peerErr != nil {
+		return peerErr
+	}
+	if int(peer.Uid) != os.Getuid() {
+		return errors.New("a peer of another uid")
+	}
+	return nil
+}
+`
 
 // What stays this computer's in every leg, and why.
 var stays = []struct{ files, why string }{
@@ -66,6 +111,7 @@ var stays = []struct{ files, why string }{
 	{`^sidecar/harness_\w+_(linux|darwin|other)\.go$`, "how the system starts and measures a program"},
 	{`^sidecar/infer_engine_\w+\.go$`, "how the system confines the engine and opens a library of another kind"},
 	{`^sidecar/provider_key_roots(_android)?\.go$`, "Android's folder of certificate authorities, which this computer hasn't"},
+	{`^sidecar/(evs_export_sync|mail_attachment_mark|mail_browser_peer|program_import_room_layer|tls_names_boot)_(linux|darwin|other)\.go$`, "the system's own files and calls"},
 	{`^sidecar/(internal/fileevents|macfolders)/`, "a Mac's own folder events"},
 	{`^sdk/(glog|goroutine_stacks|local_route_nat_stats|memory_peak_diag)_\w+\.go$|^sdk/stderr_\w+\.go$`, "the system's log and measures"},
 	{`^sdk/(goroutine_profile_pprof|heap_profile_diag_pprof|memory_owner_census|memory_stats_pprof)\.go$`, "the system's log and measures"},
@@ -128,6 +174,18 @@ func main() {
 			}
 			name, _ := filepath.Rel(root, file)
 			name = path.Join(repo, filepath.ToSlash(name))
+			if answer := answers[os.Args[1]][name]; answer != "" && inHere {
+				if inReal {
+					return fmt.Errorf("the app has %s itself", name)
+				}
+				answered := out + "." + strings.ReplaceAll(name, "/", "-")
+				if err := os.WriteFile(answered, []byte(answer), 0o644); err != nil {
+					return err
+				}
+				overlay.Replace[file] = answered
+				came = append(came, name)
+				return nil
+			}
 			switch {
 			case inReal == inHere:
 			case inReal && on.MatchString(name):

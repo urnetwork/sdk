@@ -97,3 +97,50 @@ func TestJourneyTurnsAssistantsOff(t *testing.T) {
 		}
 	})
 }
+
+// The same through a cloud computer of theirs, which has no screen: every app turns it on, a phone and a browser too, and the
+// person's yes under Approvals is what turns it on. Off, or stopped, it serves nobody (owner decision 1613).
+func TestJourneyLetsAnAssistantInOnACloudComputer(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		bar := app.startComputers()
+		defer bar.Close()
+		app.world.computersDo(t, app.NetworkId, computerRuns)
+		made := app.ChooseComputer(cloudComputer, false)
+		defer made.Close()
+		made.Approve()
+		app.awaitSold()
+		app.awaitComputerRuns(cloudComputer)
+
+		address := app.ServeAssistantsInTheCloud(cloudComputer)
+		unwanted, assistant := app.OutsideAssistant("Unwanted"), app.OutsideAssistant("Wanted")
+		app.Refuse("assistant_use", unwanted.Connect(address, "files"))
+		if state := unwanted.Finish(); state != "access_denied" {
+			t.Fatalf("%s refused the assistant, which hears %q", app.Name, state)
+		}
+		app.Approve("assistant_use", assistant.Connect(address, "files"), assistant.name)
+		if state := assistant.Finish(); state != "in" {
+			t.Fatalf("%s approved the assistant, which hears %q", app.Name, state)
+		}
+		if read := assistant.Call("evs_repos", "{}"); read.Status != 200 || read.Failed {
+			t.Fatalf("%s let the assistant in, and it reads %+v", app.Name, read)
+		}
+		if names := app.assistants(); len(names) != 1 || !strings.Contains(names[0], assistant.name) {
+			t.Fatalf("%s lists the assistants %q", app.Name, names)
+		}
+
+		app.ServeNoAssistantsInTheCloud(cloudComputer)
+		app.Until("having every assistant out", func() bool { return assistant.Call("evs_repos", "{}").Status != 200 })
+		if again := app.ServeAssistantsInTheCloud(cloudComputer); again != address {
+			t.Errorf("%s has another address after it was turned on again: %q, not %q", app.Name, again, address)
+		}
+		if read := assistant.Call("evs_repos", "{}"); read.Status != 401 {
+			t.Errorf("%s: an assistant that was removed is in again: %+v", app.Name, read)
+		}
+
+		app.StopComputer(cloudComputer)
+		app.Until("closing the address with its computer", func() bool { return assistant.Call("evs_repos", "{}").Status != 401 })
+		app.deleteComputer(cloudComputer, yes)
+	})
+}

@@ -258,6 +258,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"restore.repo_not_reseeded listed": SidecarTeamAuditProjectNotRestored,
 	"restore.repo_under_reseed":        SidecarTeamAuditProjectPartlyRestored,
 	"restore.repo_under_reseed listed": SidecarTeamAuditProjectPartlyRestored,
+	"restore.repo_content_lost":        SidecarTeamAuditProjectPartlyRestored,
+	"restore.repo_content_lost listed": SidecarTeamAuditProjectPartlyRestored,
 	"abuse.action":                     SidecarTeamAuditRestrictionAdded,
 	"abuse.lift":                       SidecarTeamAuditRestrictionLifted,
 }

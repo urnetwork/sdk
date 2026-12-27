@@ -430,9 +430,9 @@ type SidecarApprovals struct {
 	// the ids this Sidecar is deciding, and those it decided, oldest first
 	deciding map[sidecar.Id]bool
 	decided  []sidecar.Id
-	// the hashes of the files ReadFile read, by item, the items oldest first (sidecar_approval_files.go)
-	filesShown      map[sidecar.Id][]string
-	filesShownOrder []sidecar.Id
+	// the files that ReadFile read and the app drew, by item, the items oldest first (sidecar_approval_files.go)
+	filesSeen      map[sidecar.Id]*sidecarApprovalFilesSeen
+	filesSeenOrder []sidecar.Id
 	// each source's items as its last whole read listed them, which stand in a list while the source can't be read, whose
 	// they are, and whether the last list was such a one
 	lastRead   map[sidecarApprovalSource][]*SidecarApprovalItem
@@ -685,6 +685,9 @@ func (self *SidecarApprovals) readItems(ctx context.Context) (*sidecarApprovalsP
 				pending.items = append(pending.items, &copied)
 			}
 		}
+	}
+	for _, item := range pending.items {
+		self.markFilesWithLock(item)
 	}
 	// the list's order: the authority items, then requests, then access requests
 	slices.SortStableFunc(pending.items, func(a *SidecarApprovalItem, b *SidecarApprovalItem) int { return int(a.source) - int(b.source) })
@@ -1392,7 +1395,7 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 				// no request of a phone's asks for an unlock
 				return "", sidecar.ErrApprovalNotShown
 			}
-			return "", unlocker.approve(ctx, id, item.review, selected)
+			return "", unlocker.approve(ctx, id, item.review, selected, item.filesShown)
 		}
 		return "", host.Decide(ctx, id, &sidecar.SidecarRequestDecision{Decision: decision, RequestSha256: item.RequestSha256,
 			Selected: selected, FilesShown: item.filesShown, ReviewBinding: item.deliveryProof()}, sidecar.SidecarActConfirmed, check)
@@ -1642,6 +1645,8 @@ type sidecarControlRequestItem struct {
 	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
 	// A teammate's request for one of the person's sessions (DaemonApprovalsAppItem.TeamAgent).
 	TeamAgent *sidecar.TeamAgentRequestFacts `json:"team_agent,omitempty"`
+	// A message to support's files (DaemonApprovalsAppItem.Files); nil for a request that names none, and from an older daemon.
+	Files *sidecar.SupportFileCards `json:"files,omitempty"`
 }
 
 // approvals.app.requests' reply.
@@ -1937,6 +1942,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Decisions: newSidecarDecisionList(request.Decisions),
 			Calendar:  sidecarCalendarCardsOf(request.Calendar),
 			Agent:     sidecarApprovalAgentOf(request.TeamAgent),
+			Files:     sidecarApprovalFilesOf(request.Files),
 			source:    sidecarApprovalSourceRequest,
 
 			AnswerUnsent: request.AnswerUnsent,

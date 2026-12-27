@@ -79,6 +79,8 @@ type sidecarTeamOwnRole struct {
 	addressRange string
 	// the identity provider's group that it follows, "" for none
 	directory string
+	// that group as the provider called it
+	follows string
 	// a SidecarTeamRole* value, with a range and nothing else
 	builtIn string
 }

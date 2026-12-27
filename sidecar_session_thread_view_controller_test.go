@@ -705,3 +705,37 @@ func TestSidecarThreadOfAnotherDeviceIsItsRecord(t *testing.T) {
 		app.Close()
 	})
 }
+
+// A row names the entries that the record keeps of it, which is what erases it: a message is one, and a tool's row is
+// the answer that called it with what the tool gave back.
+func TestSidecarThreadRowsNameTheirEntries(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		thread := newSidecarTestThread(t)
+		thread.before(sidecarTestThreadRunId, 3)
+		app := newSidecarTestThreadApp(t, ownerCtx, thread, nil)
+		app.Start()
+		sidecarViewSettle()
+		entryIds := []string{}
+		for _, node := range thread.runNodes[sidecarTestThreadRunId] {
+			entryIds = append(entryIds, node.entryId)
+		}
+		want := map[string]string{
+			SidecarThreadUser:   entryIds[0],
+			SidecarThreadAnswer: entryIds[1],
+			SidecarThreadTool:   entryIds[1] + "," + entryIds[2],
+		}
+		seen := 0
+		for _, row := range app.holder.rows {
+			if entry, ok := want[row.Kind]; ok {
+				seen += 1
+				if row.EntryIds != entry || row.RunId != sidecarTestThreadRunId {
+					t.Errorf("the %s row names %q of %s, not %q", row.Kind, row.EntryIds, row.RunId, entry)
+				}
+			}
+		}
+		if seen != len(want) {
+			t.Errorf("%d rows of %d", seen, len(want))
+		}
+		app.Close()
+	})
+}

@@ -421,6 +421,8 @@ type sidecarControlError struct {
 	// why a program's run did not start, the core's own error, nil for any other
 	// refusal
 	ProgramRun error
+	// why a repository gets no plan of a template, likewise
+	TemplateRepository error
 }
 
 // The daemon's message, which it writes knowing a same-user agent may read it.

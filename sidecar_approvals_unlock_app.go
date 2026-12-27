@@ -114,12 +114,12 @@ func (self *sidecarAppUnlocker) lettingIn(ctx context.Context) context.Context {
 }
 
 // See sidecarApprovalUnlocker.
-func (self *sidecarAppUnlocker) approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32) error {
+func (self *sidecarAppUnlocker) approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32, filesShown []string) error {
 	local, _ := self.owner.backends()
 	if local == nil {
 		return errSidecarApprovalsUnavailable
 	}
-	params := &sidecar.DaemonApprovalsUnlockParams{ApprovalId: approvalId, Review: review}
+	params := &sidecar.DaemonApprovalsUnlockParams{ApprovalId: approvalId, Review: review, FilesShown: filesShown}
 	if selected != nil {
 		params.Selected = &selected
 	}

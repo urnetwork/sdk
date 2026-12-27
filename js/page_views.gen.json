@@ -369,6 +369,7 @@
       "approvals.detail.files.files.byte_count",
       "approvals.detail.files.files.sha256",
       "approvals.detail.files.files.in_text",
+      "approvals.detail.files.files.shown",
       "approvals.detail.files.withheld",
       "approvals.answer_devices",
       "approvals.answer_devices_more",
@@ -1450,6 +1451,7 @@
       "detail.files.files.byte_count",
       "detail.files.files.sha256",
       "detail.files.files.in_text",
+      "detail.files.files.shown",
       "detail.files.withheld",
       "closed_id",
       "deciding_id",
@@ -1478,8 +1480,24 @@
       "askTurnOff": {
         "params": []
       },
+      "askTurnOffCloud": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
       "askTurnOn": {
         "params": []
+      },
+      "askTurnOnCloud": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "cancelReview": {
         "params": []
@@ -1494,6 +1512,14 @@
       },
       "connect": {
         "params": []
+      },
+      "connectCloud": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
       },
       "dismissNotice": {
         "params": []
@@ -1527,6 +1553,21 @@
       "computers.address",
       "computers.on_at_millis",
       "computers_unread",
+      "clouds",
+      "clouds.key",
+      "clouds.device_id",
+      "clouds.name",
+      "clouds.status",
+      "clouds.status.state_id",
+      "clouds.status.refusal_id",
+      "clouds.status.address",
+      "clouds.status.window_end_millis",
+      "clouds.status.waiting_count",
+      "clouds.status.can_turn_on",
+      "clouds.status.can_turn_off",
+      "clouds.status.can_connect",
+      "clouds.act_id",
+      "clouds_unread",
       "assistants",
       "assistants.key",
       "assistants.version",
@@ -1575,6 +1616,21 @@
       "review.revision",
       "review.act_id",
       "review.assistant_count",
+      "review.cloud",
+      "review.cloud.key",
+      "review.cloud.device_id",
+      "review.cloud.name",
+      "review.cloud.status",
+      "review.cloud.status.state_id",
+      "review.cloud.status.refusal_id",
+      "review.cloud.status.address",
+      "review.cloud.status.window_end_millis",
+      "review.cloud.status.waiting_count",
+      "review.cloud.status.can_turn_on",
+      "review.cloud.status.can_turn_off",
+      "review.cloud.status.can_connect",
+      "review.cloud.act_id",
+      "review.warning_id",
       "review.assistant",
       "review.assistant.key",
       "review.assistant.version",
@@ -1659,7 +1715,21 @@
       "notice.assistant.blocked_id",
       "notice.assistant.ends_on_device_name",
       "notice.assistant.is_taking_back",
-      "notice.assistant.outcome_id"
+      "notice.assistant.outcome_id",
+      "notice.cloud",
+      "notice.cloud.key",
+      "notice.cloud.device_id",
+      "notice.cloud.name",
+      "notice.cloud.status",
+      "notice.cloud.status.state_id",
+      "notice.cloud.status.refusal_id",
+      "notice.cloud.status.address",
+      "notice.cloud.status.window_end_millis",
+      "notice.cloud.status.waiting_count",
+      "notice.cloud.status.can_turn_on",
+      "notice.cloud.status.can_turn_off",
+      "notice.cloud.status.can_connect",
+      "notice.cloud.act_id"
     ]
   },
   "attachedRuns": {
@@ -7402,6 +7472,7 @@
       "rows.untrusted",
       "rows.gone",
       "rows.files",
+      "rows.entry_ids",
       "rows.tool",
       "rows.tool.call_id",
       "rows.tool.name",
@@ -7635,6 +7706,7 @@
       "waiting.untrusted",
       "waiting.gone",
       "waiting.files",
+      "waiting.entry_ids",
       "waiting.tool",
       "waiting.tool.call_id",
       "waiting.tool.name",
@@ -14940,6 +15012,12 @@
       "saved.caveats.rotate",
       "team_notice_count",
       "team_flag_count",
+      "team_flags",
+      "team_flags.entry_id",
+      "team_flags.log_id",
+      "team_flags.fields",
+      "team_flags.can_erase",
+      "team_flag_more_count",
       "unreached",
       "caveats",
       "caveats.kind",
@@ -18131,6 +18209,154 @@
       "form.error_id"
     ]
   },
+  "recordErase": {
+    "params": [],
+    "actions": {
+      "back": {
+        "params": []
+      },
+      "choose": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          }
+        ]
+      },
+      "chooseScope": {
+        "params": [
+          {
+            "name": "scope_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "erase": {
+        "params": [
+          {
+            "name": "revision",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openMessage": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          },
+          {
+            "name": "entry_ids",
+            "kind": "text"
+          }
+        ]
+      },
+      "openSession": {
+        "params": [
+          {
+            "name": "run_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "openTeamEntry": {
+        "params": [
+          {
+            "name": "log_id",
+            "kind": "text"
+          },
+          {
+            "name": "entry_id",
+            "kind": "text"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "retry": {
+        "params": []
+      },
+      "searchAgain": {
+        "params": []
+      },
+      "setHelpers": {
+        "params": [
+          {
+            "name": "on",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setQuery": {
+        "params": [
+          {
+            "name": "query",
+            "kind": "text"
+          }
+        ]
+      },
+      "takeSession": {
+        "params": []
+      },
+      "takeTeam": {
+        "params": []
+      }
+    },
+    "fields": [
+      "version",
+      "step",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "query",
+      "search",
+      "rows",
+      "rows.key",
+      "rows.kind",
+      "rows.label",
+      "rows.device_name",
+      "rows.last_millis",
+      "rows.byte_count",
+      "rows.in_use",
+      "rows.helper",
+      "more_count",
+      "plan",
+      "plan.revision",
+      "plan.subject",
+      "plan.label",
+      "plan.device_name",
+      "plan.last_millis",
+      "plan.team",
+      "plan.run_count",
+      "plan.scope_id",
+      "plan.can_choose_scope",
+      "plan.helper_count",
+      "plan.with_helpers",
+      "plan.entry_count",
+      "plan.others_count",
+      "plan.before_count",
+      "plan.goes",
+      "plan.goes.id",
+      "plan.goes.count",
+      "plan.stays",
+      "plan.stays.id",
+      "plan.stays.count",
+      "plan.can_take_session",
+      "plan.can_take_team",
+      "erased_count",
+      "pending_count",
+      "left_count",
+      "error_id",
+      "can_erase",
+      "can_retry"
+    ]
+  },
   "removedDeletions": {
     "params": [],
     "actions": {
@@ -19301,6 +19527,12 @@
       "saved.caveats.rotate",
       "team_notice_count",
       "team_flag_count",
+      "team_flags",
+      "team_flags.entry_id",
+      "team_flags.log_id",
+      "team_flags.fields",
+      "team_flags.can_erase",
+      "team_flag_more_count",
       "unreached",
       "caveats",
       "caveats.kind",
@@ -19816,6 +20048,7 @@
       "rows.untrusted",
       "rows.gone",
       "rows.files",
+      "rows.entry_ids",
       "rows.tool",
       "rows.tool.call_id",
       "rows.tool.name",
@@ -20049,6 +20282,7 @@
       "waiting.untrusted",
       "waiting.gone",
       "waiting.files",
+      "waiting.entry_ids",
       "waiting.tool",
       "waiting.tool.call_id",
       "waiting.tool.name",
@@ -20908,6 +21142,234 @@
       "receipt.phase"
     ]
   },
+  "skillFile": {
+    "params": [
+      {
+        "name": "path",
+        "kind": "text"
+      },
+      {
+        "name": "sha256",
+        "kind": "text"
+      }
+    ],
+    "actions": {
+      "accept": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          },
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "accepted",
+            "kind": "bool"
+          }
+        ]
+      },
+      "back": {
+        "params": []
+      },
+      "get": {
+        "params": [
+          {
+            "name": "review_version",
+            "kind": "integer"
+          }
+        ]
+      },
+      "refresh": {
+        "params": []
+      },
+      "review": {
+        "params": []
+      },
+      "setField": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "text",
+            "kind": "text"
+          }
+        ]
+      },
+      "setItem": {
+        "params": [
+          {
+            "name": "key",
+            "kind": "text"
+          },
+          {
+            "name": "enabled",
+            "kind": "bool"
+          }
+        ]
+      },
+      "setLink": {
+        "params": [
+          {
+            "name": "link",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "read",
+      "read.state",
+      "read.stale",
+      "read.can_retry",
+      "read.refreshing",
+      "read.updated_at_millis",
+      "read.error_id",
+      "read.error_device_name",
+      "skill",
+      "skill.key",
+      "skill.name",
+      "skill.category",
+      "skill.summary",
+      "skill.detail",
+      "skill.repository",
+      "skill.commit",
+      "skill.date",
+      "skill.harness",
+      "skill.commands",
+      "skill.commands.name",
+      "skill.commands.text",
+      "skill.sites",
+      "skill.setup_hosts",
+      "skill.licences",
+      "skill.licences.folder",
+      "skill.licences.licence",
+      "skill.licences.attribution",
+      "skill.licences.notice",
+      "skill.licences.before",
+      "skill.price_per_hour_nano_usd",
+      "skill.is_imported",
+      "skill.has_update",
+      "link",
+      "can_link",
+      "link_fits",
+      "install_state",
+      "copy_of",
+      "preview",
+      "preview.values",
+      "preview.values.name",
+      "preview.values.source",
+      "preview.values.ref",
+      "preview.values.commit",
+      "preview.values.harness",
+      "preview.values.model",
+      "preview.values.size",
+      "preview.values.setup_hosts",
+      "preview.values.egress",
+      "preview.values.runtime_hosts",
+      "preview.values.env",
+      "preview.values.env.name",
+      "preview.values.env.text",
+      "preview.values.repository",
+      "preview.values.on_count",
+      "preview.values.off_count",
+      "preview.values.idle_stop_minutes",
+      "preview.values.setup_minutes",
+      "preview.values.budget_month_nano_usd",
+      "preview.values.licences",
+      "preview.values.licences.folder",
+      "preview.values.licences.licence",
+      "preview.values.licences.attribution",
+      "preview.values.licences.notice",
+      "preview.values.licences.before",
+      "preview.values.is_featured",
+      "preview.offer",
+      "preview.offer.provider",
+      "preview.offer.label",
+      "preview.offer.price_per_hour_nano_usd",
+      "preview.offer.model",
+      "preview.offer.input_nano_usd_per_million",
+      "preview.offer.output_nano_usd_per_million",
+      "preview.offer.cached_input_nano_usd_per_million",
+      "preview.groups",
+      "preview.groups.kind",
+      "preview.groups.items",
+      "preview.groups.items.key",
+      "preview.groups.items.kind",
+      "preview.groups.items.name",
+      "preview.groups.items.folder",
+      "preview.groups.items.enabled",
+      "preview.groups.items.blocked",
+      "preview.groups.items.reason",
+      "preview.groups.items.swap_key",
+      "preview.groups.enabled_count",
+      "preview.item_count",
+      "preview.size",
+      "preview.setup_sites",
+      "preview.setup_sites.name",
+      "preview.setup_sites.text",
+      "preview.notices",
+      "preview.reach",
+      "preview.reach.version",
+      "preview.reach.id",
+      "preview.reach.text_version",
+      "preview.reach.text_revision",
+      "preview.reach.locale",
+      "preview.reach.label_text",
+      "preview.reach.summary",
+      "preview.reach.exposed",
+      "preview.reach.private",
+      "preview.reach.asks",
+      "preview.reach.asks_text",
+      "preview.reach.acknowledged",
+      "preview.reach.covered",
+      "preview.reach.changed",
+      "fields",
+      "fields.key",
+      "fields.text",
+      "fields.fits",
+      "changed",
+      "review",
+      "review.version",
+      "review.stage",
+      "review.problem",
+      "review.problem_device_name",
+      "review.reviewing",
+      "review.acting",
+      "review.can_review",
+      "review.can_act",
+      "review.expires_at_millis",
+      "review.asks",
+      "review.asks.key",
+      "review.asks.kind",
+      "review.asks.agents",
+      "review.asks.disclosure",
+      "review.asks.disclosure.version",
+      "review.asks.disclosure.id",
+      "review.asks.disclosure.text_version",
+      "review.asks.disclosure.text_revision",
+      "review.asks.disclosure.locale",
+      "review.asks.disclosure.label_text",
+      "review.asks.disclosure.summary",
+      "review.asks.disclosure.exposed",
+      "review.asks.disclosure.private",
+      "review.asks.disclosure.asks",
+      "review.asks.disclosure.asks_text",
+      "review.asks.disclosure.acknowledged",
+      "review.asks.disclosure.covered",
+      "review.asks.disclosure.changed",
+      "review.asks.unread",
+      "review.asks.accepted",
+      "review.texts_unread",
+      "receipt",
+      "receipt.name",
+      "receipt.phase"
+    ]
+  },
   "skillGet": {
     "params": [
       {
@@ -21485,7 +21947,9 @@
       "result.is_pending",
       "talking",
       "talk_failed",
-      "talk_agent_id"
+      "talk_agent_id",
+      "talk_harness_id",
+      "talk_run_id"
     ]
   },
   "skillLink": {
@@ -22374,6 +22838,9 @@
           }
         ]
       },
+      "checkCopy": {
+        "params": []
+      },
       "choose": {
         "params": [
           {
@@ -22453,6 +22920,7 @@
       "free_byte_count",
       "has_room",
       "can_pick",
+      "can_pick_copy",
       "can_open",
       "can_bring",
       "can_cancel",
@@ -23015,6 +23483,10 @@
       "move.room_byte_count",
       "move.no_room",
       "move.joins_admins",
+      "move.stays_names",
+      "move.stays_device_names",
+      "move.stays_lost_names",
+      "move.stays_deletes_at_millis",
       "move.remaining_millis",
       "move.moved_repo_count",
       "move.moved_byte_count",
@@ -23678,7 +24150,9 @@
       "erasure.entry",
       "erasure.entry_count",
       "erasure.erased_count",
-      "erasure.team_keeps_row"
+      "erasure.team_keeps_row",
+      "erasure.waits",
+      "erasure.unread_count"
     ]
   },
   "takeout": {
@@ -24478,6 +24952,7 @@
       "change.items.after",
       "change.items.group",
       "change.items.email",
+      "change.items.follows_group",
       "change.gains",
       "change.gains.kind_id",
       "change.gains.who",
@@ -24557,6 +25032,16 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.repos",
+      "change.repos.repo_id",
+      "change.repos.added_count",
+      "change.repos.removed_count",
+      "change.closed_enclaves",
+      "change.closed_enclaves.text",
+      "change.closed_enclaves.kind_id",
+      "change.closed_enclaves.name",
+      "change.closed_enclaves.email",
+      "change.closed_enclaves.gone",
       "change.addresses",
       "change.addresses.state_id",
       "change.addresses.updates",
@@ -25744,6 +26229,7 @@
       "role.for_devices",
       "role.range_size",
       "role.range_sizes",
+      "role.follows_group",
       "role.new_mark",
       "role.mark_id",
       "role.name_error_id",
@@ -25844,6 +26330,7 @@
       "change.items.after",
       "change.items.group",
       "change.items.email",
+      "change.items.follows_group",
       "change.gains",
       "change.gains.kind_id",
       "change.gains.who",
@@ -25923,6 +26410,16 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.repos",
+      "change.repos.repo_id",
+      "change.repos.added_count",
+      "change.repos.removed_count",
+      "change.closed_enclaves",
+      "change.closed_enclaves.text",
+      "change.closed_enclaves.kind_id",
+      "change.closed_enclaves.name",
+      "change.closed_enclaves.email",
+      "change.closed_enclaves.gone",
       "change.addresses",
       "change.addresses.state_id",
       "change.addresses.updates",
@@ -26234,6 +26731,7 @@
       "change.items.after",
       "change.items.group",
       "change.items.email",
+      "change.items.follows_group",
       "change.gains",
       "change.gains.kind_id",
       "change.gains.who",
@@ -26313,6 +26811,16 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.repos",
+      "change.repos.repo_id",
+      "change.repos.added_count",
+      "change.repos.removed_count",
+      "change.closed_enclaves",
+      "change.closed_enclaves.text",
+      "change.closed_enclaves.kind_id",
+      "change.closed_enclaves.name",
+      "change.closed_enclaves.email",
+      "change.closed_enclaves.gone",
       "change.addresses",
       "change.addresses.state_id",
       "change.addresses.updates",
@@ -26760,6 +27268,7 @@
       "change.items.after",
       "change.items.group",
       "change.items.email",
+      "change.items.follows_group",
       "change.gains",
       "change.gains.kind_id",
       "change.gains.who",
@@ -26839,6 +27348,16 @@
       "change.people.role_id",
       "change.people.device_count",
       "change.repo_count",
+      "change.repos",
+      "change.repos.repo_id",
+      "change.repos.added_count",
+      "change.repos.removed_count",
+      "change.closed_enclaves",
+      "change.closed_enclaves.text",
+      "change.closed_enclaves.kind_id",
+      "change.closed_enclaves.name",
+      "change.closed_enclaves.email",
+      "change.closed_enclaves.gone",
       "change.addresses",
       "change.addresses.state_id",
       "change.addresses.updates",
@@ -27744,6 +28263,35 @@
       "form.program_id",
       "form.program_name",
       "form.repository",
+      "form.repository_name",
+      "form.repositories",
+      "form.repositories.key",
+      "form.repositories.name",
+      "form.repositories.address",
+      "form.repositories.folder_name",
+      "form.repositories.own",
+      "form.repositories.for_team",
+      "form.repositories.access_id",
+      "form.repositories.made_at_millis",
+      "form.repositories.unfinished",
+      "form.repositories.device_name",
+      "form.repositories.can_keep_offline",
+      "form.repositories.keeps_offline",
+      "form.repositories.can_open_folders",
+      "form.repositories_read",
+      "form.repositories_read.state",
+      "form.repositories_read.stale",
+      "form.repositories_read.can_retry",
+      "form.repositories_read.refreshing",
+      "form.repositories_read.updated_at_millis",
+      "form.repositories_read.error_id",
+      "form.repositories_read.error_device_name",
+      "form.repository_problem",
+      "form.repository_problem.id",
+      "form.repository_problem.way_id",
+      "form.repository_problem.name",
+      "form.repository_problem.other",
+      "form.repository_problem.repository_key",
       "form.when",
       "form.when.every",
       "form.when.hour",
@@ -27879,6 +28427,7 @@
       "plan.template.can_teach",
       "plan.template.sha256",
       "plan.repository",
+      "plan.repository_name",
       "plan.base",
       "plan.previous",
       "plan.blocked",
@@ -28559,6 +29108,35 @@
       "form.program_id",
       "form.program_name",
       "form.repository",
+      "form.repository_name",
+      "form.repositories",
+      "form.repositories.key",
+      "form.repositories.name",
+      "form.repositories.address",
+      "form.repositories.folder_name",
+      "form.repositories.own",
+      "form.repositories.for_team",
+      "form.repositories.access_id",
+      "form.repositories.made_at_millis",
+      "form.repositories.unfinished",
+      "form.repositories.device_name",
+      "form.repositories.can_keep_offline",
+      "form.repositories.keeps_offline",
+      "form.repositories.can_open_folders",
+      "form.repositories_read",
+      "form.repositories_read.state",
+      "form.repositories_read.stale",
+      "form.repositories_read.can_retry",
+      "form.repositories_read.refreshing",
+      "form.repositories_read.updated_at_millis",
+      "form.repositories_read.error_id",
+      "form.repositories_read.error_device_name",
+      "form.repository_problem",
+      "form.repository_problem.id",
+      "form.repository_problem.way_id",
+      "form.repository_problem.name",
+      "form.repository_problem.other",
+      "form.repository_problem.repository_key",
       "form.when",
       "form.when.every",
       "form.when.hour",
@@ -28694,6 +29272,7 @@
       "plan.template.can_teach",
       "plan.template.sha256",
       "plan.repository",
+      "plan.repository_name",
       "plan.base",
       "plan.previous",
       "plan.blocked",
@@ -29099,6 +29678,35 @@
       "form.program_id",
       "form.program_name",
       "form.repository",
+      "form.repository_name",
+      "form.repositories",
+      "form.repositories.key",
+      "form.repositories.name",
+      "form.repositories.address",
+      "form.repositories.folder_name",
+      "form.repositories.own",
+      "form.repositories.for_team",
+      "form.repositories.access_id",
+      "form.repositories.made_at_millis",
+      "form.repositories.unfinished",
+      "form.repositories.device_name",
+      "form.repositories.can_keep_offline",
+      "form.repositories.keeps_offline",
+      "form.repositories.can_open_folders",
+      "form.repositories_read",
+      "form.repositories_read.state",
+      "form.repositories_read.stale",
+      "form.repositories_read.can_retry",
+      "form.repositories_read.refreshing",
+      "form.repositories_read.updated_at_millis",
+      "form.repositories_read.error_id",
+      "form.repositories_read.error_device_name",
+      "form.repository_problem",
+      "form.repository_problem.id",
+      "form.repository_problem.way_id",
+      "form.repository_problem.name",
+      "form.repository_problem.other",
+      "form.repository_problem.repository_key",
       "form.when",
       "form.when.every",
       "form.when.hour",
@@ -29234,6 +29842,7 @@
       "plan.template.can_teach",
       "plan.template.sha256",
       "plan.repository",
+      "plan.repository_name",
       "plan.base",
       "plan.previous",
       "plan.blocked",

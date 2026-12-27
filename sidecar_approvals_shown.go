@@ -35,6 +35,8 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 		item.accessUntilMillis = 0
 		// the request is the same one, and the core refuses its approval by itself
 		item.Retired = false
+		// which files the person has seen, which the decision looks at by itself (filesShownOf)
+		item.Files = item.Files.unseen()
 		// which browsers it signs out goes with the decision, and the core compares it with those of now
 		item.signsOut = nil
 		// only what is shown asks api for it, and a revoke shows its plan, which says it anew

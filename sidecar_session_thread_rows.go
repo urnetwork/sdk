@@ -184,6 +184,9 @@ type SidecarThreadRow struct {
 	// FileEditorViewController's Show; nil for none. Untrusted: the text stays
 	// text, and a person opens one by a row of its own
 	Files *StringList `json:"files"`
+	// what the record keeps of it, for SidecarRecordEraseViewController's OpenMessage with RunId; "" while there is
+	// nothing to erase: not in the record yet, or gone from it
+	EntryIds string `json:"entry_ids"`
 
 	// the one its Kind names; the others are nil
 	Tool     *SidecarThreadToolView     `json:"tool"`

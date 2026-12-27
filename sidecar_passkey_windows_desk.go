@@ -87,6 +87,7 @@ type SidecarWindowsPasskeyRequest struct {
 	credentialIds  [][]byte
 	algorithms     []int
 	noPresence     bool
+	window         int64
 }
 
 // A request of the relying party's id and the SHA-256 of the client data.
@@ -116,6 +117,12 @@ func (self *SidecarWindowsPasskeyRequest) AddAlgorithm(algorithm int) {
 // The request asks for an answer that no person gives, which Burner never gives.
 func (self *SidecarWindowsPasskeyRequest) SetWithoutPerson() {
 	self.noPresence = true
+}
+
+// The window that asks, Windows' HWND, which the person's prompt for this question opens over: 0, as without a call, for
+// the app's own. The app sees to it that the window is there.
+func (self *SidecarWindowsPasskeyRequest) SetWindow(handle int64) {
+	self.window = handle
 }
 
 // "" for a request that can be asked, else what becomes of it.
@@ -280,6 +287,7 @@ func (self *SidecarWindowsPasskeys) ask(request *SidecarWindowsPasskeyRequest, o
 		defer self.stateLock.Unlock()
 		self.operation, self.end = "", nil
 	}()
+	defer askSidecarInAppOver(request.window)()
 	if !self.source.current() || !self.source.unlocksItself() {
 		// nobody is signed in, or nothing here asks the person
 		return &SidecarWindowsPasskeyReply{outcome: SidecarWindowsPasskeyFailed, errorId: sidecarMailCodeUnavailable}
