@@ -57,8 +57,7 @@ const (
 	// the person answered it on this device, and the answer goes out by itself once the network takes it: until then the
 	// request stays in the list and takes no other answer
 	SidecarApprovalsOutcomeUnsent = "unsent"
-	// nothing was signed: a file of the message was not shown whole yet. The app shows each of the detail's Files that is
-	// not InText (SidecarApprovals.ReadFile) and asks again
+	// nothing was signed: a file of the message was not shown whole yet (SidecarApprovalFileCard.Shown)
 	SidecarApprovalsOutcomeFiles = "files"
 	// it was not recorded, for a reason the person can do nothing about
 	SidecarApprovalsOutcomeRefused = "refused"
@@ -344,7 +343,7 @@ type SidecarApprovalDetail struct {
 	AsksCompare bool `json:"asks_compare"`
 	Compared    bool `json:"compared"`
 	// this device takes an approval of it, and CanApprove, that it does as it
-	// stands: compared, and with an event on
+	// stands: compared, with an event on, and with each file seen
 	OffersApprove bool `json:"offers_approve"`
 	CanApprove    bool `json:"can_approve"`
 	CanDeny       bool `json:"can_deny"`
@@ -355,8 +354,9 @@ type SidecarApprovalDetail struct {
 	Access *SidecarApprovalAccess `json:"access"`
 	// a teammate's request for a session: what is asked; nil for any other item
 	Agent *SidecarApprovalAgent `json:"agent"`
-	// a message to support that names files: each of them, nil for any other item. One that is not InText is read whole
-	// with SidecarApprovals.ReadFile as the app shows it. An approval before each was shown is SidecarApprovalsOutcomeFiles
+	// a message to support that names files: each of them, nil for any other item. The app reads one that is not InText
+	// whole (SidecarApprovals.ReadFile), draws it and says so (SayFileShown). CanApprove is false until each is Shown, so
+	// a picture that can't be drawn keeps the message from being approved here
 	Files *SidecarApprovalFiles `json:"files"`
 }
 
@@ -568,11 +568,12 @@ func (self *SidecarApprovalDetail) setInvited(email string, givesRoleId string, 
 	self.Invited, self.InvitedEmail, self.GivesRoleId, self.InTeam = true, sidecarShownText(email), givesRoleId, inTeam
 }
 
-// Without what the request says of its device, which no decision is about, and whether anybody still waits for it: it
-// stays the same request.
+// Without what the request says of its device, which no decision is about, whether anybody still waits for it, and which
+// of its files were seen: it stays the same request.
 func (self SidecarApprovalDetail) unclaimed() SidecarApprovalDetail {
 	self.ClaimedDeviceName, self.ClaimedMemberEmail, self.ClaimedMemberMine = "", "", false
 	self.Retired = false
+	self.Files = self.Files.unseen()
 	if self.Meanings != nil {
 		// a recovery's sentence on whose code it was follows whose device it is said to be
 		meanings := NewSidecarApprovalNoteList()
@@ -611,7 +612,8 @@ func (self *sidecarApprovalsViewState) setCards(cards map[string]*sidecarApprova
 	}
 	now := cards[self.open.row.Key]
 	if now != nil && now.detail.asksSame(&self.open.detail) && slices.Equal(now.eventIndexes, self.open.eventIndexes) {
-		if now.detail.Retired != self.open.detail.Retired || now.detail.AnswerUnsent != self.open.detail.AnswerUnsent {
+		if now.detail.Retired != self.open.detail.Retired || now.detail.AnswerUnsent != self.open.detail.AnswerUnsent ||
+			now.detail.Files.waits() != self.open.detail.Files.waits() {
 			self.openVersion += 1
 		}
 		self.open = now
@@ -957,7 +959,7 @@ func (self *sidecarApprovalsViewState) detail() *SidecarApprovalDetail {
 		detail.CanApprove = false
 	}
 	// an approval of no event is a denial, which the person says as one
-	detail.CanApprove = detail.CanApprove && (len(self.open.eventIndexes) == 0 || 0 < len(self.onIndexes))
+	detail.CanApprove = detail.CanApprove && (len(self.open.eventIndexes) == 0 || 0 < len(self.onIndexes)) && !detail.Files.waits()
 	return &detail
 }
 

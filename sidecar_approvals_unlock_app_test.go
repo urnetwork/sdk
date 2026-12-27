@@ -184,7 +184,7 @@ func TestSidecarAppOwnRequestWithNoRule(t *testing.T) {
 	}
 	// asked past the page, with a review that the core never gave
 	unlocker := &sidecarAppUnlocker{owner: local}
-	if err := unlocker.approve(t.Context(), request.ApprovalId(), "a review of something else", nil); err == nil {
+	if err := unlocker.approve(t.Context(), request.ApprovalId(), "a review of something else", nil, nil); err == nil {
 		t.Error("the unlock approved what no rule lets it approve")
 	}
 	select {

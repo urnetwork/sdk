@@ -392,6 +392,14 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 		{Act: sidecar.AclPolicyEditRuleSet, Edit: 3, Before: "{ theirs }", After: "{ }"},
 	}, Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordBridge, SignerId: sidecar.Id{4}}}}, edits)
 	connect.AssertEqual(t, plan.texts, map[int64]string{7: "{ set }", 8: "{ added }"})
+	// a role's row names the provider's group that it follows, and a rule's none
+	followed := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{Changes: []*sidecar.AclPolicyEditChange{
+		{Act: sidecar.AclPolicyEditRoleDirectory, Role: "Night shift", Before: "{ role }", After: "{ follows }", FollowsGroup: "night-crew"},
+	}}, nil)
+	connect.AssertEqual(t, len(followed.items), 1)
+	connect.AssertEqual(t, *followed.items[0], SidecarTeamRulesChangeItem{MarkId: SidecarTeamRulesMarkChanged, KindId: SidecarTeamAccessOwn,
+		Before: "{ role }", After: "{ follows }", Group: "Night shift", FollowsGroup: "night-crew"})
+	connect.AssertEqual(t, plan.items[0].FollowsGroup, "")
 	// what others changed and the save puts in force too
 	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
 }
@@ -399,12 +407,12 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 // The repos that a save moves readers of, and the enclaves that its ssh rules let nobody into yet, reach the page.
 func TestSidecarTeamRulesPlanHasTheReposAndTheClosedEnclaves(t *testing.T) {
 	plan := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{
-		RepoCount: 1, Repos: []*sidecar.AclPolicyEditRepo{{RepoId: sidecar.Id{1}, AddedCount: 2, RemovedCount: 3}, nil, {RepoId: sidecar.Id{2}, UnseatedCount: 4}},
+		RepoCount: 1, Repos: []*sidecar.AclPolicyEditRepo{{RepoId: sidecar.Id{1}, AddedCount: 2, RemovedCount: 3}, nil, {RepoId: sidecar.Id{2}, AddedCount: 4}},
 		EnclaveChecks: []*sidecar.AclEnclaveCheckAnswer{{Dst: []string{"tag:prod", "tag:db"}, Users: []string{"root"}}, nil, {Dst: []string{"tag:db"}}},
 	}, nil)
 	change := (&sidecarTeamRulesChangeState{plan: plan}).draw(newSidecarTeamAccessBook(newTestTeamAccessSource().policy, nil))
 	connect.AssertEqual(t, change.RepoCount, int64(1))
-	connect.AssertEqual(t, change.Repos.getAll(), []*SidecarTeamRulesRepo{{RepoId: sidecar.Id{1}.String(), AddedCount: 2, RemovedCount: 3}, {RepoId: sidecar.Id{2}.String(), UnseatedCount: 4}})
+	connect.AssertEqual(t, change.Repos.getAll(), []*SidecarTeamRulesRepo{{RepoId: sidecar.Id{1}.String(), AddedCount: 2, RemovedCount: 3}, {RepoId: sidecar.Id{2}.String(), AddedCount: 4}})
 	names := []string{}
 	for _, part := range change.ClosedEnclaves.getAll() {
 		names = append(names, part.Text)

@@ -61,6 +61,8 @@ type SidecarComputeViewSnapshot struct {
 	// SidecarComputeMarketElsewhere) and when, for a compute plan that is paid.
 	PlanMarket      string `json:"plan_market"`
 	PlanRenewMillis int64  `json:"plan_renew_millis"`
+	// Its renewal is off: it ends at PlanRenewMillis, and doesn't renew.
+	PlanEnding bool `json:"plan_ending"`
 	// Pay as you go: its state, what it adds at a time (0 where that isn't said, in a
 	// store's build), and how much it added of its limit this month.
 	PaygoState        string `json:"paygo_state"`
@@ -265,6 +267,7 @@ func (self *SidecarComputeViewSnapshot) addPlan(catalog *sidecarComputeCatalog, 
 	if paid := catalog.paid(); paid != nil {
 		self.PlanMarket = build.marketShown(paid.market)
 		self.PlanRenewMillis = paid.endMillis
+		self.PlanEnding = paid.state == sidecarComputePeriodEnding
 	}
 	if paygo := catalog.paygo; paygo != nil && build.showsPaygo() {
 		self.PaygoState = paygo.state

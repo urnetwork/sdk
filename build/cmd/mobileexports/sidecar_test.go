@@ -91,6 +91,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarPasskeyUseViewController",
 	"SidecarRedactions",
 	"SidecarPrivacyViewController",
+	"SidecarRecordEraseViewController",
 	"SidecarHumanInputViewController",
 	"SidecarPrivateInputs",
 	// The cloud setup wizard's calls (§18.5's CloudSetup(), D-SDK-38; DESIGN-UI CL1 to CL10).
@@ -233,6 +234,28 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarPublishNameViewController",
 	// what Apple's AutoFill extension fills from
 	"SidecarFillSettingsViewController",
+	"SidecarAccountSignInsViewController",
+	"SidecarAgentMailAddressViewController",
+	"SidecarApplicationsViewController",
+	"SidecarCalendarOfferViewController",
+	"SidecarDesktopHost",
+	"SidecarDirectLinksViewController",
+	"SidecarGivenFoldersViewController",
+	"SidecarLeftDataViewController",
+	"SidecarMailForwardingViewController",
+	"SidecarNameAddressesViewController",
+	"SidecarNameCaseViewController",
+	"SidecarNamePageViewController",
+	"SidecarNameReportViewController",
+	"SidecarNameRightsViewController",
+	"SidecarNoticeSettingsViewController",
+	"SidecarStorageBringBackViewController",
+	"SidecarStorageCopiesViewController",
+	"SidecarStorageJoinViewController",
+	"SidecarSupportAutomaticViewController",
+	"SidecarTakeoutViewController",
+	"SidecarTeamGroupRolesViewController",
+	"SidecarTeamInvitesViewController",
 }
 
 // The sdk's package functions that open a Sidecar.

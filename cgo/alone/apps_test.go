@@ -454,17 +454,25 @@ func (self *App) SignUp() {
 // The same with an address of domain's.
 func (self *App) signUpAt(domain string) {
 	self.t.Helper()
+	self.signUpWith(domain, func() {})
+}
+
+// The same, with what happens as the account is there and nobody is signed in to it yet.
+func (self *App) signUpWith(domain string, made func()) {
+	self.t.Helper()
 	name := "dana" + strings.ToLower(rand.Text()[:12])
 	self.Address = name + "@" + domain
 	self.password = "Da3!" + rand.Text()
 	if self.ur != nil {
 		self.signUpForUr(name)
+		made()
 		return
 	}
-	made := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": self.password}}})
-	if err := json.Unmarshal(made, &self.NetworkId); err != nil {
+	account := self.must(&request{Op: "sign_up", Args: []any{map[string]string{"name": "Dana", "network_name": name, "address": self.Address, "password": self.password}}})
+	if err := json.Unmarshal(account, &self.NetworkId); err != nil {
 		self.t.Fatal(err)
 	}
+	made()
 	self.must(&request{Op: "verify", Args: []any{map[string]string{"address": self.Address, "code": self.world.code(self.t, self.Address)}}})
 }
 

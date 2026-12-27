@@ -14,6 +14,11 @@
       "preview": "takes the text itself as bytes: a page asks previewText"
     }
   },
+  "recordErase": {
+    "unversioned": [
+      "back", "choose", "chooseScope", "openMessage", "openSession", "openTeamEntry", "refresh", "retry", "searchAgain", "setHelpers", "setQuery", "takeSession", "takeTeam"
+    ]
+  },
   "memory": {
     "unversioned": ["loadNewer", "loadOlder", "refresh", "search", "setAtNewest", "setEnabled"]
   },
@@ -1083,7 +1088,7 @@
     "unversioned": ["allowReaders", "askAgain", "bringStayed", "dismissNotice", "done", "leaveOut", "refresh"]
   },
   "storageBringBack": {
-    "unversioned": ["bring", "cancel", "check", "choose", "chooseAll", "dismissNotice", "done", "giveUp", "open", "refresh"],
+    "unversioned": ["bring", "cancel", "check", "checkCopy", "choose", "chooseAll", "dismissNotice", "done", "giveUp", "open", "refresh"],
     "frame": {
       "open": "the recovery words are typed in the frame's own field"
     }

@@ -3,7 +3,7 @@
 # tab, and its credential class. The sdk's route tests read this pin, not a
 # server checkout. Written by go run ./tools/serverroutepin update <server
 # commit>; do not edit it by hand (AUTHZ-CLIENT.md, "The server route pin").
-server f22525e74da2a4f6122a3b9035363a5dd31f147c
+server 12fcd08110147cbba2717275d71fefbffa23490c
 DELETE /mail/direct-mx	Network
 DELETE /network/bridge/share/([^/]+)	Client
 DELETE /scim/v2/([^/]+)/Groups/([^/]+)	Public
@@ -40,6 +40,7 @@ GET /auth/microsoft/start	Public
 GET /auth/refresh	Client
 GET /auth/sign-in-methods	Public
 GET /auth/sso/callback	Public
+GET /auth/sso/keys/([^/]+)	Public
 GET /auth/x/callback	Public
 GET /auth/x/start	Public
 GET /blocker/update	Public
@@ -78,6 +79,7 @@ GET /lag/extenders	Client
 GET /mail/records	Client
 GET /mail/status	Client
 GET /my-ip-info	Public
+GET /names/addresses-moved	Public
 GET /network/admin-events	Network
 GET /network/auth-keys	Network
 GET /network/blocked-locations	Client
@@ -98,6 +100,7 @@ GET /network/geolocation-source-pins	Public
 GET /network/member-invite-joins	Client
 GET /network/member-invites	Network
 GET /network/members	Network
+GET /network/name	Network
 GET /network/oauth-clients	Network
 GET /network/peers	Client
 GET /network/prober-credential	Public
@@ -146,7 +149,8 @@ GET /scim/v2/([^/]+)/Schemas	Public
 GET /scim/v2/([^/]+)/ServiceProviderConfig	Public
 GET /scim/v2/([^/]+)/Users	Public
 GET /scim/v2/([^/]+)/Users/([^/]+)	Public
-GET /sidecar/availability	Network
+GET /sidecar/availability	OwnDevice
+GET /sidecar/directory-groups	Client
 GET /sidecar/identity	Client
 GET /sidecar/identity/([^/]+)	Client
 GET /sidecar/label	Client
@@ -210,6 +214,7 @@ PATCH /scim/v2/([^/]+)/Groups/([^/]+)	Public
 PATCH /scim/v2/([^/]+)/Users/([^/]+)	Public
 POST /abuse/action	Public
 POST /abuse/appeal	Network
+POST /abuse/mail-report	Client
 POST /abuse/report	Public
 POST /account/api-key	Network
 POST /account/api-key/policy	Network
@@ -250,6 +255,7 @@ POST /auth/remove-auth	Network
 POST /auth/sso-discover	Public
 POST /auth/sso-sign-in	Public
 POST /auth/team-repair	Public
+POST /auth/terminal-sign-in	Network
 POST /auth/verify	Public
 POST /auth/verify-send	Public
 POST /auth/wallet-challenge	Public
@@ -279,8 +285,6 @@ POST /device/remove-association	Network
 POST /device/set-association-name	Network
 POST /device/set-name	OwnClient
 POST /device/share-status	Network
-POST /early-access/leave	Network
-POST /early-access/request	Network
 POST /email/unsubscribe/([^/]+)	Public
 POST /feedback/send-feedback	Client
 POST /friends/apply	Public
@@ -304,6 +308,10 @@ POST /mail/enable	Client
 POST /mail/enable-again	Network
 POST /mail/records/check	Client
 POST /mail/records/repair	Client
+POST /names/case	Public
+POST /names/case-act	Public
+POST /names/claim	Public
+POST /names/report	Public
 POST /network/audit-webhook	Network
 POST /network/auth-client	OwnClient
 POST /network/auth-key-name	Network
@@ -318,6 +326,7 @@ POST /network/client-exit/rotate	Client
 POST /network/config/adopt	Client
 POST /network/config/delta	Client
 POST /network/config/projection	Client
+POST /network/config/release	Client
 POST /network/config/reseed	Client
 POST /network/dns/alias-claim	Network
 POST /network/dns/alias-release	Network
@@ -344,17 +353,27 @@ POST /network/find-provider-carriers	Public
 POST /network/find-provider-locations	Public
 POST /network/find-providers2	Public
 POST /network/idp	Network
+POST /network/idp-key	Network
+POST /network/idp-key-use	Network
 POST /network/idp-remove	Network
 POST /network/idp-secret	Network
 POST /network/member-invite	Network
 POST /network/member-invite-accept	Network
 POST /network/member-invite-join	Client
+POST /network/member-invite-read	Public
 POST /network/member-invite-revoke	Network
 POST /network/member-leave	Network
 POST /network/member-readmit	Network
 POST /network/member-remove	Network
 POST /network/member-restore	Network
 POST /network/member-suspend	Network
+POST /network/name/claim	Network
+POST /network/name/claim-cancel	Network
+POST /network/name/hand-over	Network
+POST /network/name/object	Network
+POST /network/name/show-handle	Network
+POST /network/name/x-finish	Network
+POST /network/name/x-start	Network
 POST /network/oauth-client-revoke	Network
 POST /network/oauth-clients	Network
 POST /network/ping-report	Client
@@ -446,6 +465,7 @@ POST /sidecar/cloud-invite	Client
 POST /sidecar/enclave-invite	Client
 POST /sidecar/hint	Client
 POST /sidecar/push-token	Client
+POST /sidecar/removal-preview	Client
 POST /sidecar/waiting-refuse	Client
 POST /sidecar/wake	Client
 POST /smtp/appeal	Network
@@ -517,5 +537,6 @@ POST /wallet/validate-address	Client
 POST /x402/agent/([^/]+)	Client
 POST /x402/purchase	Client
 PUT /network/bridge/share/([^/]+)	Client
+PUT /network/bridge/share/([^/]+)/statement	Client
 PUT /scim/v2/([^/]+)/Groups/([^/]+)	Public
 PUT /scim/v2/([^/]+)/Users/([^/]+)	Public

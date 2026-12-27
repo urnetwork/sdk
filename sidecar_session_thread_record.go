@@ -151,6 +151,9 @@ func (self *sidecarThreadSpanNode) row(kind string, key string, sub int64) *Side
 		order:      self.order,
 		node:       sidecarThreadNodeRef{runId: self.runId, itemId: self.entry.Id, seq: self.seq, entryId: self.entryId},
 	}
+	if self.gone == "" {
+		row.EntryIds = self.entryId
+	}
 	row.order.sub += sub
 	return row
 }
@@ -389,6 +392,10 @@ func (self *sidecarThreadPageRead) setResult(row *SidecarThreadRow, node *sideca
 	row.Untrusted = node.untrusted
 	row.TimeMillis = cmp.Or(message.Timestamp, node.timeMillis)
 	row.output = sidecarThreadNodeRef{runId: node.runId, itemId: node.entry.Id, seq: node.seq, entryId: node.entryId}
+	if row.EntryIds != "" && node.entryId != "" && node.entryId != row.EntryIds {
+		// what it was called with and what it answered are two entries
+		row.EntryIds += "," + node.entryId
+	}
 	tool.CanReadOutput = true
 
 	texts := sidecarThreadOutputTexts(node.sidecarThreadNode, message)

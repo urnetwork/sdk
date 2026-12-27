@@ -218,6 +218,9 @@ func TestSidecarTeamRoleChanges(t *testing.T) {
 		if want := (sidecarTeamOwnRole{id: testTeamOwnRoleId, name: "Late shift", group: "group:ops", addressRange: "16.0/24"}); len(source.planned) != 1 || *source.planned[0].edits[0].own != want {
 			t.Errorf("sent %+v, want %+v", source.planned, want)
 		}
+		if follows := view.GetSnapshot().Role.FollowsGroup; follows != "" {
+			t.Errorf("it follows no group, and shows %q", follows)
+		}
 		view.CloseChange(view.GetSnapshot().Change.Id)
 		view.SetForDevices(true)
 		view.SetName("Night shift")
@@ -234,6 +237,26 @@ func TestSidecarTeamRoleChanges(t *testing.T) {
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.Draft.EditCount != 0 {
 			t.Errorf("restored: %+v", snapshot.Draft)
+		}
+	})
+}
+
+// A role that follows a group at the sign-in provider shows it by the provider's name, and keeps following it as its name
+// changes.
+func TestSidecarTeamRoleShowsTheGroupItFollows(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamOwnRolesSource()
+		source.policy.ownRoles[0].directory, source.policy.ownRoles[0].follows = "group:night-crew@team-test.example", "night-crew"
+		view := openTestTeamRoleEditView(t, ownerCtx, source, &testTeamRightsWriter{})
+		view.OpenRole(sidecarTeamOwnRoleKey(testTeamOwnRoleId))
+		view.SetName("Late shift")
+		view.Review()
+		sidecarViewSettle()
+		if role := view.GetSnapshot().Role; role.FollowsGroup != "night-crew" {
+			t.Errorf("the role is %+v", role)
+		}
+		if len(source.planned) != 1 || source.planned[0].edits[0].own.directory != "group:night-crew@team-test.example" {
+			t.Errorf("sent %+v", source.planned)
 		}
 	})
 }
@@ -461,7 +484,7 @@ func TestSidecarTeamOwnRolesOfTheCore(t *testing.T) {
 			RightsAfter: []string{"read", "policy"}, People: []*sidecar.TeamAccessRightsChange{{MemberId: memberId, Gains: []string{"policy"}}, nil},
 		}, {ProposalId: "ef", Change: SidecarTeamChangeRoleRights, Shown: true, NoDevice: true}, {ProposalId: "gh", Change: SidecarTeamChangeRoles, Shown: true, OwnerFirst: true}},
 	})
-	want := sidecarTeamOwnRole{id: testTeamOwnRoleId, name: "Night shift", group: "group:ops", tag: "tag:night", addressRange: "16.0/24", directory: "group:ops@team-test.example"}
+	want := sidecarTeamOwnRole{id: testTeamOwnRoleId, name: "Night shift", group: "group:ops", tag: "tag:night", addressRange: "16.0/24", directory: "group:ops@team-test.example", follows: "ops"}
 	if len(access.ownRoles) != 2 || *access.ownRoles[0] != want || access.ownRoles[1].builtIn != SidecarTeamRoleAdmin || access.ownRoles[1].addressRange != "24.0/24" || len(access.roles) != 0 {
 		t.Errorf("the roles are %+v and %+v", access.ownRoles, access.roles)
 	}
