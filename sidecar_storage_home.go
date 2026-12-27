@@ -293,6 +293,8 @@ func (self *sidecarStoragePlanEndRead) at(now time.Time) *SidecarStoragePlanEnd 
 	default:
 		line("storage_end_held", SidecarStorageLineToneNone)
 	}
+	// what goes and what stays, whatever an app calls storage
+	line("storage_end_what", SidecarStorageLineToneNone)
 	line("storage_end_read_only", SidecarStorageLineToneQuiet)
 	if self.canMoveHome {
 		button(SidecarStorageActionOpenHome, "storage_home_row", true)

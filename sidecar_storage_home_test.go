@@ -30,15 +30,15 @@ func TestStoragePlanEndCard(t *testing.T) {
 		buttons []string
 	}{
 		{"60 days left", status("kept", 60*day, true), "kept", 60, false,
-			[]string{"storage_end_title", "storage_end_kept", "storage_end_days", "storage_end_read_only"}, []string{"open_home", "open_takeout", "open_plan"}},
+			[]string{"storage_end_title", "storage_end_kept", "storage_end_days", "storage_end_what", "storage_end_read_only"}, []string{"open_home", "open_takeout", "open_plan"}},
 		{"a day and an hour left", status("kept", day+time.Hour, false), "kept", 2, true,
-			[]string{"storage_end_title", "storage_end_kept", "storage_end_days", "storage_end_read_only"}, []string{"open_takeout", "open_plan"}},
+			[]string{"storage_end_title", "storage_end_kept", "storage_end_days", "storage_end_what", "storage_end_read_only"}, []string{"open_takeout", "open_plan"}},
 		{"the day has come", status("kept", -time.Hour, true), "kept", 0, true,
-			[]string{"storage_end_title", "storage_end_today", "storage_end_read_only"}, []string{"open_home", "open_takeout", "open_plan"}},
+			[]string{"storage_end_title", "storage_end_today", "storage_end_what", "storage_end_read_only"}, []string{"open_home", "open_takeout", "open_plan"}},
 		{"moving", status("moving", 0, true), "moving", 0, false, []string{"storage_end_title", "storage_end_moving"}, nil},
 		{"deleted", status("deleted", 0, false), "deleted", 0, false, []string{"storage_end_title", "storage_end_deleted"}, nil},
 		{"a state of a later server", status("later", 0, true), "held", 0, false,
-			[]string{"storage_end_title", "storage_end_held", "storage_end_read_only"}, []string{"open_home", "open_takeout", "open_plan"}},
+			[]string{"storage_end_title", "storage_end_held", "storage_end_what", "storage_end_read_only"}, []string{"open_home", "open_takeout", "open_plan"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			end := sidecarStoragePlanEndOf(c.status, now)
