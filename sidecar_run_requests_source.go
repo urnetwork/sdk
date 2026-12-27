@@ -17,16 +17,14 @@ import (
 // See sidecarRunRequestsSource.
 type sidecarRunRequestsHarnessSource struct {
 	harness func() (sidecarRunHarness, error)
-	// SidecarConnections.Answer
+	// Sidecar.answerConnectionRequest
 	answerConnection func(requestId string, answerJson string) error
 }
 
 func newSidecarRunRequestsSource(owner *Sidecar) sidecarRunRequestsSource {
 	return &sidecarRunRequestsHarnessSource{
-		harness: func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) },
-		answerConnection: func(requestId string, answerJson string) error {
-			return owner.Connections().Answer(requestId, answerJson)
-		},
+		harness:          func() (sidecarRunHarness, error) { return sidecarRunHarnessOf(owner) },
+		answerConnection: owner.answerConnectionRequest,
 	}
 }
 
