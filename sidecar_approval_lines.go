@@ -442,6 +442,8 @@ const (
 	SidecarApprovalNoteDoesSendEnclave  = "does_send_enclave"
 	SidecarApprovalNoteDoesSendMember   = "does_send_member"
 	SidecarApprovalNoteDoesSendDevice   = "does_send_device"
+	SidecarApprovalNoteDoesStartDevice  = "does_start_device"
+	SidecarApprovalNoteDoesStartEnclave = "does_start_enclave"
 	SidecarApprovalNoteDoesAttachedTask = "does_attached_task"
 	SidecarApprovalNoteDoesCallService  = "does_call_service"
 	SidecarApprovalNoteDoesSendReviewed = "does_send_reviewed"
@@ -482,6 +484,7 @@ const (
 	SidecarApprovalNoteDoesGitCloud   = "does_git_cloud"
 	SidecarApprovalNoteDoesGitSession = "does_git_session"
 	SidecarApprovalNoteDoesGitRun     = "does_git_run"
+	SidecarApprovalNoteDoesGitAway    = "does_git_away"
 	// A push to one: that it only adds, or what it takes away there; that it changes what the host runs; and that the
 	// session asked for it before.
 	SidecarApprovalNoteDoesPush           = "does_push"
