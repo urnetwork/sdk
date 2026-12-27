@@ -87,6 +87,8 @@ var mobileSidecarHandleTypes = []string{
 	// Files().Find searches the authorized files on the selected network.
 	"SidecarFiles",
 	// The privacy list and private input dialog, including its write-only fields.
+	"SidecarQuickLoginViewController",
+	"SidecarPasskeyUseViewController",
 	"SidecarRedactions",
 	"SidecarPrivacyViewController",
 	"SidecarHumanInputViewController",
@@ -111,6 +113,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarBotRunViewController",
 	"SidecarBridgeSignInViewController",
 	"SidecarBridgeViewController",
+	"SidecarBrowsersViewController",
 	"SidecarBurnerHomeViewController",
 	"SidecarCloudMachinesViewController",
 	"SidecarCloudSetupViewController",
