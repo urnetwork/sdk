@@ -97,6 +97,9 @@ func (self *sidecarEnclaveLaunchCore) launchPlan(ctx context.Context, spec sidec
 	if refused := sidecarComputeTierRefusal(err); refused != nil {
 		return nil, refused
 	}
+	if refused := sidecarComputeRoomRefusal(err); refused != nil {
+		return nil, refused
+	}
 	if err != nil {
 		return nil, sidecarComputePlansActError(err, false)
 	}
@@ -108,6 +111,21 @@ func (self *sidecarEnclaveLaunchCore) launchPlan(ctx context.Context, spec sidec
 func sidecarComputeNoRoom(err error) bool {
 	var refusal *sidecarControlError
 	return errors.Is(err, sidecar.ErrEnclaveOwnStorage) || errors.As(err, &refusal) && refusal.Reason == sidecar.DaemonReasonOwnStorage
+}
+
+// Why nothing was started, where that has words of its own: the balance doesn't cover
+// the month to set aside, or the plan's devices are all in use. Nil for any other error.
+func sidecarComputeRoomRefusal(err error) error {
+	control := &sidecarControlError{}
+	errors.As(err, &control)
+	full := &sidecar.EnclaveDeviceLimitError{Limit: control.Limit}
+	switch {
+	case errors.Is(err, sidecar.ErrEnclaveCreditFirst) || control.Reason == sidecar.DaemonReasonCreditFirst:
+		return &sidecarComputeActError{id: SidecarComputeErrorCreditFirst, refused: true}
+	case errors.As(err, &full) || control.Reason == sidecar.DaemonReasonDeviceLimit:
+		return &sidecarComputeActError{id: SidecarComputeErrorDeviceLimit, refused: true, deviceLimit: full.Limit}
+	}
+	return nil
 }
 
 // The core's refusal of an enclave by its privacy tier: the page is to be accepted
@@ -133,13 +151,17 @@ func sidecarComputeLaunchPlanOf(word string) (*sidecarComputeLaunchPlan, error) 
 	if review == nil {
 		return nil, &sidecarComputeActError{id: SidecarComputeErrorTermsChanged, refused: true}
 	}
+	readers := ""
+	if review.Role == sidecarEnclaveRoleIndexer {
+		readers = sidecarMailReadersOf(review.Provider)
+	}
 	return &sidecarComputeLaunchPlan{
 		restart: answer.Spec.StartId != (sidecar.Id{}),
 		origin:  word,
 		terms: &sidecarComputeLaunchTerms{
 			enclaveId: review.EnclaveId.String(), name: review.Name, incarnation: int64(review.Incarnation), shape: review.Shape,
 			role: review.Role, provider: review.Provider, label: review.Label, regionClaim: review.RegionClaim, egress: review.Egress,
-			keeper: review.Keeper, hourNanoUsd: review.HourNanoUsd, reserveMonth: review.ReserveMonth,
+			keeper: review.Keeper, readers: readers, hourNanoUsd: review.HourNanoUsd, reserveMonth: review.ReserveMonth,
 			reserveNanoUsd: int64(review.ReserveNanoUsd), disclosureVersion: int64(review.DisclosureVersion), needsDisclosure: review.NeedsDisclosure,
 		},
 	}, nil
@@ -160,6 +182,9 @@ func (self *sidecarEnclaveLaunchCore) launch(ctx context.Context, plan *sidecarC
 		return &sidecarComputeActError{id: SidecarComputeErrorTermsChanged, refused: true}
 	}
 	if refused := sidecarComputeTierRefusal(err); refused != nil {
+		return refused
+	}
+	if refused := sidecarComputeRoomRefusal(err); refused != nil {
 		return refused
 	}
 	if errors.Is(err, errSidecarPresenceRefused) {
