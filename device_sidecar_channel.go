@@ -1121,33 +1121,35 @@ func NewBridgeRouteList() *BridgeRouteList {
 
 // The prefixes the tun owner routes into the tun (§18.6, D-BRIDGE-12): the held bridge's, or the router's over every
 // forwarding role; per-peer /32s while SetBridgeLocalAddresses has given none; empty in legacy. Its listener is
-// AddBridgeStatusChangeListener's.
+// AddBridgeRoutesChangeListener's (device_bridge_routes.go).
 func (self *DeviceLocal) GetBridgeRoutes() *BridgeRouteList {
-	routes := NewBridgeRouteList()
-	for _, prefix := range self.bridgeRoutesSnapshot() {
-		routes.Add(&BridgeRoute{Prefix: prefix.String()})
-	}
-	return routes
+	return bridgeRouteListOf(self.bridgeRoutesSnapshot())
 }
 
 // The tun owner's interface, gateway and resolver addresses from the platform's routes and DNS settings, on each path
 // change (§18.6, §17.4), which every role's routes carve; nil or empty where enumeration is restricted, which keeps
-// per-peer /32s. An address that does not parse is dropped.
+// per-peer /32s, also after addresses that were known. An address that does not parse is dropped, and a list of which
+// none parses is empty.
 func (self *DeviceLocal) SetBridgeLocalAddresses(addresses *StringList) {
 	trace(func() {
 		if self.hostedIncompatibleGuarded("SetBridgeLocalAddresses") || self.bridgeOwner == nil {
 			return
 		}
-		parsed := []netip.Addr{}
-		if addresses != nil {
-			for _, address := range addresses.getAll() {
-				if addr, err := netip.ParseAddr(address); err == nil {
-					parsed = append(parsed, addr.Unmap())
-				}
-			}
-		}
-		self.bridgeOwner.setLocalAddresses(parsed)
+		self.bridgeOwner.setLocalAddresses(bridgeLocalAddressesOf(addresses))
 	})
+}
+
+// The addresses as a bridge takes them, where nil is not known and an empty list is known and none: nil for none.
+func bridgeLocalAddressesOf(addresses *StringList) (parsed []netip.Addr) {
+	if addresses == nil {
+		return nil
+	}
+	for _, address := range addresses.getAll() {
+		if addr, err := netip.ParseAddr(address); err == nil {
+			parsed = append(parsed, addr.Unmap())
+		}
+	}
+	return parsed
 }
 
 // Whether an app mints its device client acl_enforcing now (§18.6's Rules, AuthNetworkClientArgs.AclEnforcing): once

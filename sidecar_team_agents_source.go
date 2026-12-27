@@ -238,7 +238,7 @@ func sidecarTeamAgentPageFactOf(page *sidecar.TeamAgentPage) *sidecarTeamAgentPa
 		offered: page.Offered, shown: page.Shown, notOpen: page.NotShown != "",
 	}
 	if page.Copied {
-		fact.copied = true
+		fact.copied, fact.folder = true, sidecarViewLine(page.Folder)
 		if made := page.Copy; made != nil {
 			fact.copiedCount, fact.leftOutCount = int64(made.FileCount), int64(made.LeftOutCount)
 		}

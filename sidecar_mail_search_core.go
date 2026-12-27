@@ -162,6 +162,7 @@ type sidecarControlMailFindParams struct {
 type sidecarControlMailFindReply struct {
 	Hits    []*sidecar.MailFindHit `json:"hits"`
 	Limited bool                   `json:"limited,omitempty"`
+	LeftOut *sidecar.SearchLeftOut `json:"left_out,omitempty"`
 	Kept    bool                   `json:"kept,omitempty"`
 }
 
@@ -175,7 +176,7 @@ func (self *sidecarMailRemoteBackend) find(ctx context.Context, args *sidecar.Ma
 	if reply == nil {
 		return nil, errSidecarMailReadEmpty
 	}
-	return &sidecar.MailFindResult{Hits: reply.Hits, Limited: reply.Limited, Kept: reply.Kept}, nil
+	return &sidecar.MailFindResult{Hits: reply.Hits, Limited: reply.Limited, LeftOut: reply.LeftOut, Kept: reply.Kept}, nil
 }
 
 type sidecarSearchPages func(page *sidecarDeskSearchPage)
