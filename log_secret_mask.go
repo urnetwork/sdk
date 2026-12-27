@@ -1,5 +1,3 @@
-//go:build !sidecar_page
-
 package sdk
 
 // Masks the secrets in a log line that have no shape of their own: a sign-in
