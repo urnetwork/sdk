@@ -363,6 +363,7 @@ func (self *App) end() {
 			self.t.Logf("%s shows %v %.4000s", view.name, err, page)
 		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
+		self.keepLog()
 	}
 	if self.ur != nil {
 		self.ur.kill()
@@ -385,6 +386,23 @@ func (self *App) kill() {
 		}
 	}
 	<-self.process.ended
+}
+
+// The app's whole log, where the run asks for those of the journeys that failed.
+func (self *App) keepLog() {
+	folder := os.Getenv(logsEnv)
+	if folder == "" {
+		return
+	}
+	text, err := os.ReadFile(self.logPath())
+	if err == nil {
+		// a journey has several devices, also of one kind
+		name := strings.ReplaceAll(self.t.Name(), "/", "-") + "-" + self.kind + "-" + rand.Text()[:4] + ".log"
+		err = os.WriteFile(filepath.Join(folder, name), text, 0o600)
+	}
+	if err != nil {
+		self.t.Logf("the app's log isn't kept: %v", err)
+	}
 }
 
 func logEnd(path string) string {

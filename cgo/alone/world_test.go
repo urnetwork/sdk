@@ -32,6 +32,9 @@ const programsEnv = "URNETWORK_ALONE_PROGRAMS"
 // Flags for the apps' programs, such as -v=2, for a journey that fails without saying why.
 const appFlagsEnv = "URNETWORK_ALONE_APP_FLAGS"
 
+// a folder for the whole logs of the apps whose journey failed
+const logsEnv = "URNETWORK_ALONE_LOGS"
+
 // Our server, and what reaches a person outside their device: their mail, a payment's arrival and the days that pass.
 type World struct {
 	HostName    string `json:"host_name"`
