@@ -8,6 +8,7 @@ package alone
 import (
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"testing"
 )
 
@@ -48,4 +49,15 @@ func (self *World) computeAsked(t *testing.T, networkId string) (paths []string)
 		t.Fatal(err)
 	}
 	return paths
+}
+
+// From now on the network's apps get no answer to whether they have Burner and Bot, or get one again. The count is of the
+// answers lost until now.
+func (self *World) loseShell(t *testing.T, networkId string, lose bool) (count int) {
+	t.Helper()
+	count, err := strconv.Atoi(self.ask(t, "/shell/lose", url.Values{"network_id": {networkId}, "lose": {strconv.FormatBool(lose)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return count
 }

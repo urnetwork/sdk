@@ -66,13 +66,13 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
-	"GET /sidecar/availability":               apiRouteAccessNetwork,
 	// account deletion and the sign-in method routes: network only on the
 	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk
 	// sends the network credential on both classes, so a device's client token
 	// never reaches them from here either way.
 	"POST /auth/network-delete":               apiRouteAccessNetwork,
 	"POST /auth/code-create":                  apiRouteAccessNetwork,
+	"POST /auth/terminal-sign-in":             apiRouteAccessNetwork,
 	"POST /auth/add-auth":                     apiRouteAccessNetwork,
 	"POST /auth/remove-auth":                  apiRouteAccessNetwork,
 	"POST /auth/regenerate-seedphrase":        apiRouteAccessNetwork,

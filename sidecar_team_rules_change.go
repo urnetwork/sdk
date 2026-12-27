@@ -231,14 +231,12 @@ type SidecarTeamRulesEffectList struct {
 	exportedList[*SidecarTeamRulesEffect]
 }
 
-// A repo whose readers the change moves, or that has more of them than seats.
+// A repo whose readers the change moves.
 type SidecarTeamRulesRepo struct {
 	RepoId string `json:"repo_id"`
 	// how many devices may read it from then on, and how many may no longer
 	AddedCount   int64 `json:"added_count"`
 	RemovedCount int64 `json:"removed_count"`
-	// how many may read it and wait without a key, for all its seats are taken
-	UnseatedCount int64 `json:"unseated_count"`
 }
 
 type SidecarTeamRulesRepoList struct {

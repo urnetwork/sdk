@@ -7,7 +7,7 @@
 // policy overrides and notice answers, is §5.9's non-derived state and stays in files.
 //
 //	why apart   the cache is disposable by design: whatever it holds a sync fetches again, so it may be cleared,
-//	            evicted or fail without touching the keychain, the MLS state or the token beside it
+//	            evicted or fail without touching the keychain, the network's state or the token beside it
 //	bound       Search.CacheByteCount, 128 MiB a network in the page Worker (sidecarworker's PageSearchSettings), which
 //	            the core's index cache holds itself to (§5.9's bounds row)
 //	writer      only the Worker holding the network's Web Lock opens its database (worker.js), so only it writes here,
