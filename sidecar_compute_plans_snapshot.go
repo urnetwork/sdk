@@ -27,7 +27,8 @@ type SidecarComputePlansSnapshot struct {
 	// The plan in force: the compute plan's, else the network's.
 	CurrentPlan string `json:"current_plan"`
 	MayBuy      bool   `json:"may_buy"`
-	SalesOpen   bool   `json:"sales_open"`
+	// Credits are on sale. Of a plan its row says so (Reason).
+	SalesOpen bool `json:"sales_open"`
 	// The compute plan being paid for: the market that renews it (stripe,
 	// app_store, google_play, or SidecarComputeMarketElsewhere) and when its month
 	// ends. "" and 0 for none.
@@ -425,7 +426,7 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 		snapshot.CurrentPlan = purchase.plan
 	}
 	snapshot.MayBuy = catalog.mayBuy
-	snapshot.SalesOpen = catalog.salesOpen
+	snapshot.SalesOpen = catalog.creditOpen
 	if !paidFor {
 		snapshot.ChangeNanoUsd = catalog.changeNanoUsd(self.build, self.chosen)
 		if catalog.planReason(self.build, self.chosen) == SidecarComputeReasonNone {

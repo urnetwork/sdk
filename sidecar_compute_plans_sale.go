@@ -21,7 +21,7 @@ var sidecarComputeActions = []string{"model", "enclave", "search", "storage"}
 // What a card, or the coin, can buy here; nil for nothing.
 func (self *sidecarComputeCatalog) creditRange(build sidecarComputeBuild, method string) *sidecarComputeCreditRange {
 	prices := self.credits
-	if !self.mayBuy || !self.creditsOpen() || !build.direct || prices == nil {
+	if !self.mayBuy || !self.creditOpen || !build.direct || prices == nil {
 		return nil
 	}
 	step := prices.stepNanoUsd
@@ -111,6 +111,8 @@ func (self *sidecarComputeCatalog) actionPrompt(build sidecarComputeBuild, actio
 	switch {
 	case !self.mayBuy:
 		prompt.sheet = SidecarComputeSheetRequest
+	case self.creditsAlone(build):
+		prompt.sheet, prompt.plan = SidecarComputeSheetCredits, "credits"
 	case paid == nil:
 		prompt.sheet = SidecarComputeSheetPlans
 	case next != "credits":
@@ -143,14 +145,19 @@ func (self *sidecarComputeCatalog) requestPrompt(build sidecarComputeBuild, requ
 		return sidecarComputePrompt{sheet: SidecarComputeSheetRenewal, plan: paid.tier}
 	}
 	plan := self.plan(request.plan)
-	switch {
-	case plan == nil || plan.tier == "":
+	if plan == nil || plan.tier == "" {
 		return none
+	}
+	if paid != nil {
+		if current := self.plan(paid.tier); current == nil || plan.monthNanoUsd != 0 && plan.monthNanoUsd <= current.monthNanoUsd {
+			return none
+		}
+	}
+	switch {
+	case self.creditsAlone(build):
+		return sidecarComputePrompt{sheet: SidecarComputeSheetCredits}
 	case paid == nil:
 		return sidecarComputePrompt{sheet: SidecarComputeSheetPlans, plan: plan.tier}
-	}
-	if current := self.plan(paid.tier); current == nil || plan.monthNanoUsd != 0 && plan.monthNanoUsd <= current.monthNanoUsd {
-		return none
 	}
 	return sidecarComputePrompt{sheet: SidecarComputeSheetUpgrade, plan: plan.tier}
 }

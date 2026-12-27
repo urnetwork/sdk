@@ -139,7 +139,11 @@ func (self *SidecarCompute) subscribe(ctx context.Context, level sidecar.Compute
 		return nil, false, &sidecarComputeRefusalError{code: "may_not_buy"}
 	}
 	if !plans.SalesOpen {
-		return nil, false, &sidecarComputeRefusalError{code: "sales_closed"}
+		code := plans.NotForSale
+		if code == "" {
+			code = sidecar.ComputeRefusalPlansClosed
+		}
+		return nil, false, &sidecarComputeRefusalError{code: code}
 	}
 	current := plans.Review(level)
 	if current == nil || reviewed == nil || *reviewed != *current {
