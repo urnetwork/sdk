@@ -5,9 +5,10 @@ package sdk
 // sidecar_assistants_view_controller.go -- Settings > Agents > Assistants: the assistants outside URnetwork, such as Claude
 // and ChatGPT, that use the person's network through a computer of theirs (owner decisions 1593, 1596 and 1597).
 //
-// Three parts, in this order: this computer's own switch and address, the person's other computers that serve, and the
-// assistants that are let in, on whichever computer. A phone, a tablet and a browser approve and remove, and never serve:
-// Here.RefusalId says so. The yes to an assistant is a request like any other, under Approvals.
+// Four parts, in this order: this computer's own switch and address, the person's other computers that serve, their cloud
+// computers, which any of their devices turns on (sidecar_assistants_cloud.go), and the assistants that are let in, on
+// whichever computer. A phone, a tablet and a browser approve and remove, and never serve: Here.RefusalId says so. The yes to
+// an assistant is a request like any other, under Approvals.
 //
 // An assistant is a row of the lasting approvals (SidecarStandingKindAssistant), with that page's outcomes. Its name and
 // its site are the assistant's own words: draw them as text, and never as checked.
@@ -120,6 +121,10 @@ type SidecarAssistantsReview struct {
 	ActId string `json:"act_id"`
 	// how many assistants turning it off removes
 	AssistantCount int64 `json:"assistant_count"`
+	// the cloud computer that the switch is about, nil for this computer's
+	Cloud *SidecarAssistantsCloud `json:"cloud"`
+	// what to say above the button, a SidecarAssistantsWarning* value, "" for nothing
+	WarningId string `json:"warning_id"`
 	// the one to remove, nil for the switch
 	Assistant *SidecarStandingApproval `json:"assistant"`
 }
@@ -129,6 +134,8 @@ type SidecarAssistantsNotice struct {
 	Id        string                   `json:"id"`
 	OutcomeId string                   `json:"outcome_id"`
 	Assistant *SidecarStandingApproval `json:"assistant"`
+	// the cloud computer of the act, nil for this computer's
+	Cloud *SidecarAssistantsCloud `json:"cloud"`
 }
 
 // What the page draws.
@@ -141,6 +148,10 @@ type SidecarAssistantsSnapshot struct {
 	// the person's other computers that serve, by name. ComputersUnread: they can't be read now, so the list says nothing
 	Computers       *SidecarAssistantsComputerList `json:"computers"`
 	ComputersUnread bool                           `json:"computers_unread"`
+	// the person's cloud computers that run now, by name, on or off. CloudsUnread: they can't be read now, so the list says
+	// nothing
+	Clouds       *SidecarAssistantsCloudList `json:"clouds"`
+	CloudsUnread bool                        `json:"clouds_unread"`
 	// the assistants that are let in, the newest first, and a SidecarSize* value for how to draw them. AssistantsUnread: they
 	// can't be read now, so the list says nothing
 	Assistants       *SidecarStandingApprovalList `json:"assistants"`
@@ -162,6 +173,8 @@ type sidecarAssistantsReading struct {
 	here            SidecarAssistantsHere
 	computers       []*SidecarAssistantsComputer
 	computersUnread bool
+	clouds          []*SidecarAssistantsCloud
+	cloudsUnread    bool
 	// as the lasting approvals have them, the newest first
 	assistants       []*SidecarStandingApproval
 	assistantsUnread bool
@@ -177,6 +190,8 @@ type sidecarAssistantsSource interface {
 	// turns it on or off, or takes new assistants, as actId says: the person's own act. A SidecarAssistantsNotice* value, ""
 	// for done. An error is an answer that didn't come
 	turn(ctx context.Context, actId string) (noticeId string, err error)
+	// the same for the person's cloud computer key
+	turnCloud(ctx context.Context, key string, actId string) (noticeId string, err error)
 	// takes back what stands under key, as the person's own act. A SidecarStandingOutcome* value
 	remove(ctx context.Context, key string) (outcomeId string, err error)
 }
@@ -185,6 +200,8 @@ type sidecarAssistantsState struct {
 	read    sidecarRead
 	reading sidecarAssistantsReading
 	actId   string
+	// what runs for the switch of a cloud computer, by its key. A new map for each change
+	cloudActIds map[string]string
 	// "" for no question
 	reviewId  string
 	reviewKey string
@@ -208,6 +225,8 @@ type SidecarAssistantsViewController struct {
 	outcomes map[string]string
 	// when the page is read again for the end of the time in which requests are taken
 	wakeMillis int64
+	// the page is read again soon, for a cloud computer that nothing tells of
+	isLooking bool
 }
 
 func newSidecarAssistantsViewController(ownerCtx context.Context, source sidecarAssistantsSource, member sidecarViewMember, settings *sidecarViewSettings) *SidecarAssistantsViewController {
@@ -286,6 +305,7 @@ func (self *SidecarAssistantsViewController) set(state *sidecarAssistantsState, 
 		state.reviewId, state.reviewKey = "", ""
 	}
 	self.wakeAt(reading.here.WindowEndMillis)
+	self.lookAgain(next.clouds)
 	return false
 }
 
@@ -326,6 +346,9 @@ func (self *SidecarAssistantsViewController) settled(read *SidecarStandingApprov
 
 // Whether the question for an act can stand now.
 func (self *sidecarAssistantsState) asks(actId string, key string) bool {
+	if key != "" && actId != SidecarAssistantsActRemove {
+		return self.asksCloud(actId, key)
+	}
 	switch here := &self.reading.here; actId {
 	case SidecarAssistantsActTurnOn:
 		return here.CanTurnOn && self.actId == ""
@@ -358,14 +381,18 @@ func (self *sidecarAssistantsState) revision() string {
 		}
 		return ""
 	}
-	return self.reviewId + ":" + strconv.FormatInt(self.countHere(), 10)
+	deviceId := self.reading.deviceId
+	if cloud := self.cloudOf(self.reviewKey); cloud != nil {
+		return self.reviewId + ":" + cloud.Key + ":" + strconv.FormatInt(self.countAt(cloud.DeviceId), 10)
+	}
+	return self.reviewId + ":" + strconv.FormatInt(self.countAt(deviceId), 10)
 }
 
-// How many assistants use this computer.
-func (self *sidecarAssistantsState) countHere() int64 {
+// How many assistants use the computer deviceId.
+func (self *sidecarAssistantsState) countAt(deviceId string) int64 {
 	count := int64(0)
 	for _, assistant := range self.reading.assistants {
-		if self.reading.deviceId != "" && assistant.DeviceId == self.reading.deviceId {
+		if deviceId != "" && assistant.DeviceId == deviceId {
 			count += 1
 		}
 	}
@@ -427,10 +454,12 @@ func (self *SidecarAssistantsViewController) Confirm(revision string) {
 		if state.reviewId == "" || state.revision() != revision {
 			return
 		}
-		actId, assistant := state.reviewId, state.assistantOf(state.reviewKey)
+		actId, assistant, cloud := state.reviewId, state.assistantOf(state.reviewKey), state.cloudOf(state.reviewKey)
 		self.change(func(state *sidecarAssistantsState) { state.reviewId, state.reviewKey = "", "" })
 		if actId == SidecarAssistantsActRemove {
 			self.remove(assistant)
+		} else if cloud != nil {
+			self.turnCloud(actId, cloud)
 		} else {
 			self.turn(actId)
 		}
@@ -521,6 +550,8 @@ func (self *SidecarAssistantsViewController) GetSnapshot() *SidecarAssistantsSna
 		Here:             &here,
 		Computers:        NewSidecarAssistantsComputerList(),
 		ComputersUnread:  state.reading.computersUnread,
+		Clouds:           NewSidecarAssistantsCloudList(),
+		CloudsUnread:     state.reading.cloudsUnread,
 		Assistants:       NewSidecarStandingApprovalList(),
 		AssistantsSizeId: sidecarSizeOf(len(state.reading.assistants)),
 		AssistantsUnread: state.reading.assistantsUnread,
@@ -530,17 +561,27 @@ func (self *SidecarAssistantsViewController) GetSnapshot() *SidecarAssistantsSna
 		copied := *computer
 		snapshot.Computers.Add(&copied)
 	}
+	for _, cloud := range state.reading.clouds {
+		snapshot.Clouds.Add(state.shownCloud(cloud))
+	}
 	for _, assistant := range state.reading.assistants {
 		snapshot.Assistants.Add(assistant.copied())
 	}
 	if state.reviewId != "" {
 		snapshot.Review = &SidecarAssistantsReview{Revision: state.revision(), ActId: state.reviewId, Assistant: state.assistantOf(state.reviewKey).copied()}
+		deviceId := state.reading.deviceId
+		if cloud := state.cloudOf(state.reviewKey); cloud != nil {
+			deviceId, snapshot.Review.Cloud = cloud.DeviceId, state.shownCloud(cloud)
+			if state.reviewId == SidecarAssistantsActTurnOn && cloud.isCathedral {
+				snapshot.Review.WarningId = SidecarAssistantsWarningCathedral
+			}
+		}
 		if state.reviewId == SidecarAssistantsActTurnOff {
-			snapshot.Review.AssistantCount = state.countHere()
+			snapshot.Review.AssistantCount = state.countAt(deviceId)
 		}
 	}
 	if notice := state.notice; notice != nil {
-		snapshot.Notice = &SidecarAssistantsNotice{Id: notice.Id, OutcomeId: notice.OutcomeId, Assistant: notice.Assistant.copied()}
+		snapshot.Notice = &SidecarAssistantsNotice{Id: notice.Id, OutcomeId: notice.OutcomeId, Assistant: notice.Assistant.copied(), Cloud: notice.Cloud.copied()}
 	}
 	return snapshot
 }
