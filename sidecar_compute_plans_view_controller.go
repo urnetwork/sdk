@@ -309,6 +309,8 @@ type SidecarComputePlansViewController struct {
 	guestWaits bool
 	// from start to stop, while a payment may go on by itself
 	follows bool
+	// sidecar_compute_plans_account.go
+	account sidecarComputePlansAccountRead
 
 	paygo sidecarReader[sidecarComputePlansState, *sidecarComputePaygoMeter]
 	// the last pages that opened for it, to turn it on and any other
@@ -893,6 +895,7 @@ func (self *SidecarComputePlansViewController) refresh(asked bool) {
 		return
 	}
 	self.refreshAgain = false
+	self.readAccount(asked)
 	self.change(func(state *sidecarComputePlansState) {
 		state.read.begin(asked)
 	})
@@ -1528,7 +1531,9 @@ func (self *SidecarComputePlansViewController) passGuest(told bool) {
 		}
 	default:
 		self.guestWaits = true
-		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffCheckGuest})
+		if !self.readAccount(true) {
+			self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffCheckGuest})
+		}
 		sidecarViewAsk(self.sidecarView, &self.purchaseAsks, self.waitHandoff, func(bool, error) {
 			// nothing had opened, and the next press asks again
 			self.guestWaits = false
