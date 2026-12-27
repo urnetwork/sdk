@@ -15,6 +15,11 @@ type sidecarManagedHarnesses struct{}
 // Retain the ordinary HTTP text path.
 func (self *SidecarHarness) sendManaged(id, mode, text string) (bool, error) { return false, nil }
 
+// Retain the ordinary HTTP path of an act on a run.
+func (self *SidecarHarness) runActManaged(agentId string, act string, ofId string) (bool, *sidecar.HarnessRunActReply, error) {
+	return false, nil, nil
+}
+
 // Retain the ordinary HTTP UI path.
 func (self *SidecarHarness) respondManaged(response *sidecar.HarnessUiResponse) (bool, error) {
 	return false, nil

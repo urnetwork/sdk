@@ -104,6 +104,10 @@ type SidecarMailMessage struct {
 	// was in whole percent, -1 where that is not known
 	SpamReason  string `json:"spam_reason"`
 	SpamPercent int    `json:"spam_percent"`
+	// the model for SidecarMailSpamModel, "" where its name isn't known, and
+	// whether URnetwork was told of it
+	SpamModelName string `json:"spam_model_name"`
+	SpamReported  bool   `json:"spam_reported"`
 	// a SidecarMailLabel* value, "" for none, and the receiver's words on what it
 	// rests on
 	Label          string `json:"label"`
@@ -954,6 +958,7 @@ func (self *sidecarMailMessageState) snapshot(settings *sidecarMailMessageSettin
 	if message.InSpam {
 		message.SpamReason = mail.spamReason
 		message.SpamPercent = mail.spamPercent()
+		message.SpamModelName, message.SpamReported = mail.spamModel, mail.spamReported
 	}
 	snapshot.Message = message
 	for _, act := range sidecarMailBarOf(mail, message.ReplyBlocked == SidecarMailReplyOpen) {

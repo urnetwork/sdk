@@ -29,13 +29,16 @@ type testTeamJoinSource struct {
 	reads     int
 	person    *sidecarTeamJoinSignIn
 	readErr   error
-	joined    []string
-	joinErr   error
-	waits     bool
-	opened    []string
-	openErr   error
-	secret    *sidecarTeamSecret
-	delay     time.Duration
+	// the invitations that were read, and what the reads answer
+	invitations   []string
+	invitationErr error
+	joined        []string
+	joinErr       error
+	waits         bool
+	opened        []string
+	openErr       error
+	secret        *sidecarTeamSecret
+	delay         time.Duration
 }
 
 func newTestTeamJoinSource() *testTeamJoinSource {
@@ -47,6 +50,22 @@ func (self *testTeamJoinSource) signIn(ctx context.Context) (*sidecarTeamJoinSig
 	defer self.stateLock.Unlock()
 	self.reads += 1
 	return self.person, self.readErr
+}
+
+func (self *testTeamJoinSource) invitation(ctx context.Context, inviteBearer string) (*sidecarTeamInvitation, error) {
+	self.stateLock.Lock()
+	self.invitations = append(self.invitations, inviteBearer)
+	err, delay := self.invitationErr, self.delay
+	self.stateLock.Unlock()
+	if err := sidecarViewWait(ctx, delay); err != nil {
+		return nil, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sidecarTeamInvitation{
+		stateId: SidecarTeamInvitationReady, teamName: "acme", role: SidecarTeamRoleAuditor, inviterEmail: "ada@example.com", expiresMillis: 1000,
+	}, nil
 }
 
 func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (*sidecarTeamJoined, error) {
@@ -207,6 +226,54 @@ func TestSidecarTeamJoinJoinsOnce(t *testing.T) {
 	})
 }
 
+// The Team, the role and who invites show before anything of the person's is used. Nothing joins before that, a refusal offers no Join,
+// and what was not read is read again as the person gives it again.
+func TestSidecarTeamJoinShowsWhatTheInvitationIsFor(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamJoinSource()
+		view := openTestTeamJoinView(t, ownerCtx, source)
+		invite := testTeamInvite(7)
+		source.delay = time.Second
+		view.SetInvite(invite + "#the-device's-own-part")
+		view.SetInvite(invite)
+		view.Join(invite)
+		if snapshot := view.shown(); snapshot.Invitation == nil || snapshot.Invitation.StateId != SidecarTeamInvitationReading || snapshot.CanJoin || len(source.joined) != 0 {
+			t.Fatalf("while it is read: %s", sidecarTestJson(t, snapshot))
+		}
+		time.Sleep(2 * time.Second)
+		snapshot := view.shown()
+		if !slices.Equal(source.invitations, []string{invite}) || !snapshot.CanJoin || *snapshot.Invitation != (SidecarTeamInvitation{
+			StateId: SidecarTeamInvitationReady, TeamName: "acme", RoleId: SidecarTeamRoleAuditor, InviterEmail: "ada@example.com", ExpiresMillis: 1000,
+		}) {
+			t.Fatalf("read %d times: %s", len(source.invitations), sidecarTestJson(t, snapshot))
+		}
+		source.delay = 0
+
+		source.invitationErr = &sidecarTeamError{code: SidecarTeamErrorInviteExpired, message: "The invite expired."}
+		view.SetInvite(testTeamInvite(8))
+		view.Join(testTeamInvite(8))
+		if snapshot := view.shown(); snapshot.Invitation.StateId != SidecarTeamInvitationRefused || snapshot.Invitation.ErrorId != SidecarTeamErrorInviteExpired ||
+			snapshot.Invitation.TeamName != "" || snapshot.CanJoin || len(source.joined) != 0 {
+			t.Fatalf("an ended one: %s", sidecarTestJson(t, snapshot))
+		}
+
+		source.invitationErr = &sidecarTeamError{code: SidecarTeamErrorLimited, retryAfterMillis: 1500}
+		view.SetInvite(testTeamInvite(9))
+		if snapshot := view.shown(); snapshot.Invitation.StateId != SidecarTeamInvitationFailed || snapshot.Invitation.RetryAfterSeconds != 2 || snapshot.CanJoin {
+			t.Fatalf("not read: %s", sidecarTestJson(t, snapshot))
+		}
+		source.invitationErr = nil
+		view.SetInvite(testTeamInvite(9))
+		if snapshot := view.shown(); !snapshot.CanJoin {
+			t.Fatalf("read again: %s", sidecarTestJson(t, snapshot))
+		}
+		view.SetInvite("")
+		if snapshot := view.shown(); snapshot.Invitation != nil || snapshot.CanJoin {
+			t.Fatalf("taken away: %s", sidecarTestJson(t, snapshot))
+		}
+	})
+}
+
 // A refusal has its words and a lost answer its own, and the person can press Join
 // again after either.
 func TestSidecarTeamJoinRefusals(t *testing.T) {
@@ -319,7 +386,7 @@ func TestSidecarTeamJoinCost(t *testing.T) {
 			view.SetInvite(invite[:i+1])
 		}
 		view.shown()
-		if told := view.app.calls() - calls; source.reads != 1 || 3 < told || !view.GetSnapshot().CanJoin {
+		if told := view.app.calls() - calls; source.reads != 1 || len(source.invitations) != 1 || 4 < told || !view.GetSnapshot().CanJoin {
 			t.Fatalf("%d reads and %d calls", source.reads, told)
 		}
 	})

@@ -293,6 +293,10 @@ type SidecarMailNotice struct {
 	NotLearned bool `json:"not_learned"`
 	// the refusal's code, "" for none
 	ErrorId string `json:"error_id"`
+	// a message marked as spam that would be reported to URnetwork, had the person
+	// read what a report sends: the app shows that, and AnswerSpamReport takes
+	// their answer (sidecar_mail_spam_view_controller.go)
+	AsksReport bool `json:"asks_report"`
 }
 
 // One change, from when it is made. Immutable: another takes its place as it
@@ -330,6 +334,8 @@ type sidecarMailDeskState struct {
 	notice  *SidecarMailNotice
 	// what takes the notice's change back, nil for nothing
 	undo *sidecarMailChange
+	// the message that the notice asks about (AsksReport)
+	reportId string
 	// the Unsubscribes pressed, one for each message, the last at the end
 	unsubscribes []*SidecarMailUnsubscribe
 	// whether an approval finishes what the person asks for, the zero value until
@@ -351,6 +357,8 @@ type sidecarMailDesk struct {
 	book         *sidecarReader[sidecarMailDeskState, *sidecarDeskBook]
 	unread       *sidecarReader[sidecarMailDeskState, *sidecarDeskUnread]
 	flagSends    sidecarViewSends
+	reportAsks   sidecarViewAsks
+	reportSends  sidecarViewSends
 	changeNumber int64
 	listSends    sidecarViewSends
 	choiceAsks   sidecarViewAsks
@@ -574,6 +582,9 @@ func (self *sidecarMailDesk) send(change *sidecarMailChange) {
 		return self.source.setFlags(ctx, made.mail.id, made.flags)
 	}, func(teachFailed int, err error) {
 		self.end(&made, teachFailed, err)
+		if err == nil && !made.undoes && made.flags.verdict == sidecarDeskVerdictSpam {
+			self.askSpamReport(&made)
+		}
 	})
 }
 

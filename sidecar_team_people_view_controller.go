@@ -53,7 +53,10 @@ type SidecarTeamPerson struct {
 	// changing their role is offered; else why it is not, or "role" as above
 	// (sidecar_team_role_change.go)
 	RoleReasonId string `json:"role_reason_id"`
-	// their access was ended and may be given back here (RestorePerson)
+	// their access can be ended here at once while they stay a member, or was and
+	// may be given back (SuspendPerson and RestorePerson). Neither: the page shows
+	// nothing about it, as RemoveReasonId says why
+	CanSuspend bool `json:"can_suspend"`
 	CanRestore bool `json:"can_restore"`
 }
 
@@ -547,7 +550,7 @@ func (self *SidecarTeamPeopleViewController) GetSnapshotSince(version int64) *Si
 	}
 	if state.person != nil {
 		row := state.personRow()
-		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row), CanRestore: state.restorable(row)}
+		snapshot.Person = &SidecarTeamPerson{Row: row, RemoveReasonId: state.notRemovable(row.Key), RoleReasonId: state.notRoleChangeable(row), CanSuspend: state.endable(row), CanRestore: state.restorable(row)}
 	}
 	if state.removal != nil {
 		snapshot.Removal = state.removal.snapshot()

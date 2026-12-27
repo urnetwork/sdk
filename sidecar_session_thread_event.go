@@ -108,6 +108,7 @@ type sidecarThreadEvent struct {
 	ErrorMessage string                 `json:"errorMessage"`
 	Steering     []string               `json:"steering"`
 	FollowUp     []string               `json:"followUp"`
+	Queued       []*sidecarThreadQueued `json:"queued"`
 	Success      bool                   `json:"success"`
 	Attempt      int64                  `json:"attempt"`
 	MaxAttempts  int64                  `json:"maxAttempts"`
