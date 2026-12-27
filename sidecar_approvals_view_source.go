@@ -336,6 +336,7 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 	if len(meanings) != 0 {
 		detail.Meanings = sidecarApprovalNotesOf(meanings, nil)
 	}
+	detail.addSignsOut(item.signsOut, names)
 
 	card := &sidecarApprovalCard{proof: item}
 	if len(item.ProposalId) != 0 {

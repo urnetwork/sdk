@@ -122,7 +122,7 @@ func (self *sidecarTeamNoSource) admissions(ctx context.Context) ([]sidecarTeamA
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamNoSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	return errSidecarTeamNotBuilt()
 }
 

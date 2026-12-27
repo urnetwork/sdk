@@ -141,7 +141,7 @@ func sidecarApprovalsCodeOf(err error) string {
 	case errors.Is(err, errSidecarApprovalUnknown), errors.Is(err, sidecar.ErrSidecarApprovalUnknown),
 		errors.Is(err, sidecar.ErrDirectoryRequestDecided), errors.Is(err, sidecar.ErrSidecarRevokeProposalUnknown):
 		return SidecarCodeApprovalUnknown
-	case errors.Is(err, sidecar.ErrApprovalNotShown), errors.Is(err, sidecar.ErrApprovalUnshown),
+	case errors.Is(err, sidecar.ErrApprovalNotShown), errors.Is(err, sidecar.ErrSidecarSignsOutChanged), errors.Is(err, sidecar.ErrApprovalUnshown),
 		errors.Is(err, sidecar.ErrApprovalDetailSealed), errors.Is(err, sidecar.ErrApprovalListenName):
 		return SidecarCodeApprovalChanged
 	case errors.Is(err, sidecar.ErrApprovalRetired):
@@ -185,6 +185,7 @@ func sidecarApprovalsRemoteCodeOf(refusal *sidecarControlError) string {
 		{sidecar.ErrSidecarApprovalUnknown, SidecarCodeApprovalUnknown},
 		{sidecar.ErrApprovalRetired, SidecarCodeApprovalRetired},
 		{sidecar.ErrApprovalNotShown, SidecarCodeApprovalChanged},
+		{sidecar.ErrSidecarSignsOutChanged, SidecarCodeApprovalChanged},
 		{sidecar.ErrApprovalUnshown, SidecarCodeApprovalChanged},
 		{sidecar.ErrApprovalDetailSealed, SidecarCodeApprovalChanged},
 		{sidecar.ErrApprovalListenName, SidecarCodeApprovalChanged},
