@@ -441,7 +441,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 			completes: proposal.Completes, needsOwner: proposal.NeedsOwner, superseded: proposal.Superseded, locking: proposal.Locking, digest: proposal.Digest,
 			noDevice: proposal.NoDevice, ownerFirst: proposal.OwnerFirst,
 			ownRoleId: sidecarTeamAccessIdOf(proposal.RoleId), rightsBefore: proposal.RightsBefore, rightsAfter: proposal.RightsAfter,
-			rightsMoved: sidecarTeamRightsMovedOf(proposal.People),
+			rightsMoved: sidecarTeamRightsMovedOf(proposal.People), losses: sidecarTeamInboxLossesOf(proposal.Inboxes),
 		}
 		if enclave := proposal.Enclave; enclave != nil {
 			made.enclaveEndsMillis, made.enclaveKeySha256 = enclave.NotAfterMs, enclave.IdentityKeySha256

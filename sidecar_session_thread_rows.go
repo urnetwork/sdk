@@ -488,6 +488,8 @@ type SidecarThreadApprovalView struct {
 	// person's devices. Empty where none is known, and then no device is named
 	AnswerDevices     *StringList `json:"answer_devices"`
 	AnswerDevicesMore bool        `json:"answer_devices_more"`
+	// the person answered it on this device, and the answer goes out once it can. Say so, and offer no answer
+	AnswerUnsent bool `json:"answer_unsent"`
 	// "" while it waits, else approved, denied, expired, cancelled or resolved
 	State string `json:"state"`
 	// this device's own check decided it, not the person, and what it noted

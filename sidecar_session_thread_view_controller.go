@@ -220,6 +220,8 @@ type sidecarThreadState struct {
 	output   *SidecarThreadOutput
 	// the devices that can answer an approval (sidecar_session_thread_answer.go)
 	answerDevices sidecarAnswerDevices
+	// the approvals whose answers wait to be sent (sidecar_session_thread_unsent.go)
+	unsentAnswers []string
 	// the thread was opened once. Until then nothing says whether there is an agent
 	// to tell anything
 	isOpen bool
@@ -270,6 +272,8 @@ type SidecarSessionThreadViewController struct {
 	// the devices that can answer an approval, and the approval they were read for
 	answers    sidecarViewAsks
 	answersFor string
+	// ends the listening for answers that wait to be sent, nil for none
+	unsentEnd func()
 	// the messages that agents read (sidecar_session_thread_mail.go)
 	mailAsks sidecarViewAsks
 	// the thread began, and has all events up to after, unless some were missed
@@ -520,11 +524,13 @@ func (self *SidecarSessionThreadViewController) start() {
 	self.answersFor = ""
 	self.live.mails.forgetMissing()
 	self.hold.begin()
+	self.followUnsentAnswers()
 	self.open()
 }
 
 func (self *SidecarSessionThreadViewController) stop() {
 	self.hold.end()
+	self.endUnsentAnswers()
 	if output := self.current().output; output != nil && output.State == SidecarReadLoading {
 		self.setOutput(nil)
 	}
@@ -626,6 +632,7 @@ func (self *SidecarSessionThreadViewController) open() {
 			changes := self.live.apply(opened.events.events)
 			self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
 			self.readAnswerDevices()
+			self.followUnsentAnswers()
 			first := !self.began
 			self.began = true
 			self.missed = false
@@ -770,6 +777,7 @@ func (self *SidecarSessionThreadViewController) applied(changes *sidecarThreadCh
 	}
 	self.change(func(state *sidecarThreadState) { state.facts = changes.facts })
 	self.readAnswerDevices()
+	self.followUnsentAnswers()
 	self.showMails()
 }
 
