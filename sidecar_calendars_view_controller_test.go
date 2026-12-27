@@ -577,7 +577,8 @@ func TestCalendarEventsByDay(t *testing.T) {
 func TestCalendarRefusals(t *testing.T) {
 	for code, errorId := range map[string]string{
 		string(sidecar.CalendarCodeLinkRejected): SidecarCalendarErrorRejected, string(sidecar.CalendarCodeAddressRefused): SidecarCalendarErrorAddress,
-		string(sidecar.CalendarCodeTimeout): SidecarCalendarErrorUnanswered, sidecar.DaemonCalendarCodeMaxCount: SidecarCalendarErrorMaxCount,
+		string(sidecar.CalendarCodePrivateName): SidecarCalendarErrorPrivateName,
+		string(sidecar.CalendarCodeTimeout):     SidecarCalendarErrorUnanswered, sidecar.DaemonCalendarCodeMaxCount: SidecarCalendarErrorMaxCount,
 		sidecar.DaemonCalendarCodeRefused: SidecarCalendarErrorNotAllowed, sidecar.DaemonCalendarCodeNoConnection: SidecarCalendarErrorConnection,
 		sidecar.DaemonCalendarCodeNotFound: SidecarCalendarErrorGone, "something new": SidecarCalendarErrorUnanswered,
 	} {

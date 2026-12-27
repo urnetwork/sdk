@@ -2090,6 +2090,7 @@ inline constexpr const char* SidecarBridgeUseCopy = "copy";
 inline constexpr const char* SidecarBridgeUseOpen = "open";
 inline constexpr const char* SidecarBurnerAskAdmin = "ask_admin";
 inline constexpr const char* SidecarBurnerAskNone = "";
+inline constexpr const char* SidecarBurnerAskOwner = "ask_owner";
 inline constexpr const char* SidecarBurnerAskSetUp = "set_up";
 inline constexpr const char* SidecarBurnerHomeElsewhere = "elsewhere";
 inline constexpr const char* SidecarBurnerHomeMail = "mail";
@@ -2105,6 +2106,7 @@ inline constexpr const char* SidecarCalendarErrorFailed = "failed";
 inline constexpr const char* SidecarCalendarErrorGone = "gone";
 inline constexpr const char* SidecarCalendarErrorMaxCount = "max_count";
 inline constexpr const char* SidecarCalendarErrorNotAllowed = "not_allowed";
+inline constexpr const char* SidecarCalendarErrorPrivateName = "private_name";
 inline constexpr const char* SidecarCalendarErrorRejected = "rejected";
 inline constexpr const char* SidecarCalendarErrorTooLarge = "too_large";
 inline constexpr const char* SidecarCalendarErrorUnanswered = "unanswered";
@@ -16061,6 +16063,7 @@ struct SidecarMailIndexerSnapshot {
 	std::optional<SidecarReadState> read;
 	std::string indexer{};
 	std::string ask{};
+	std::string computer_ask{};
 	std::optional<SidecarReadState> options_read;
 	std::optional<SidecarMailIndexerOptionList> options;
 	std::optional<SidecarMailStoreOffer> store;
@@ -64330,6 +64333,7 @@ URNETWORK_SDK_INLINE void to_json(nlohmann::json& j, const SidecarMailIndexerSna
 	}
 	j["indexer"] = v.indexer;
 	j["ask"] = v.ask;
+	j["computer_ask"] = v.computer_ask;
 	if (v.options_read) {
 		j["options_read"] = *v.options_read;
 	}
@@ -64391,6 +64395,9 @@ URNETWORK_SDK_INLINE void from_json(const nlohmann::json& j, SidecarMailIndexerS
 	}
 	if (auto it = j.find("ask"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ask);
+	}
+	if (auto it = j.find("computer_ask"); it != j.end() && !it->is_null()) {
+		it->get_to(v.computer_ask);
 	}
 	if (auto it = j.find("options_read"); it != j.end() && !it->is_null()) {
 		SidecarReadState tmp{};

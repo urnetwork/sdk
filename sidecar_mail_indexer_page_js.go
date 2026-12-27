@@ -3,8 +3,9 @@
 package sdk
 
 // sidecar_mail_indexer_page_js.go -- the mail indexer in ur.io's page Worker, over
-// the core beside it. It offers no computer as the network's storage: that
-// computer is asked over the devices' own pairing, and a browser has none.
+// the core beside it. It makes no computer the network's storage itself: that
+// computer is asked over the devices' own pairing, and a browser has none. The
+// page says where it is done, once it can be.
 
 import (
 	"context"
@@ -36,7 +37,23 @@ type sidecarSshControl struct{}
 
 // See sidecarMailIndexerSource.
 func (self *sidecarMailIndexerPageSource) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
-	return sidecarDeskStoreSetup{}, nil
+	core, _ := self.owner.viewBackends()
+	if core == nil {
+		return sidecarDeskStoreSetup{}, sidecarMailReadErrorOf(errSidecarMailUnavailable)
+	}
+	return sidecarMailIndexerPageStoreSetup(core)
+}
+
+// What the page asks the core of the network's storage.
+type sidecarMailIndexerPageStore interface {
+	StorageStatus() *sidecar.SidecarStorageState
+	CanSetUpMailStore() bool
+}
+
+var _ sidecarMailIndexerPageStore = (*sidecar.Sidecar)(nil)
+
+func sidecarMailIndexerPageStoreSetup(core sidecarMailIndexerPageStore) (sidecarDeskStoreSetup, error) {
+	return sidecarDeskStoreSetupOf(sidecarStorageStatusOf(core.StorageStatus()), core.CanSetUpMailStore())
 }
 
 // See sidecarMailIndexerSource.

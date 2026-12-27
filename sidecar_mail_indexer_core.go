@@ -162,3 +162,14 @@ func sidecarEnclaveRefusalOf(err error) error {
 	}
 	return sidecarMailRefusalOf(err)
 }
+
+// What the screen may offer, by whose the network's storage is. allowed is
+// whether this device can make a computer the store. A status that can't be read,
+// or that doesn't know the plan yet, is an error: guessed at, a network that keeps
+// its own storage would be offered a computer that receives none of its mail.
+func sidecarDeskStoreSetupOf(status *SidecarStorageStatus, allowed bool) (sidecarDeskStoreSetup, error) {
+	if status == nil || status.Mode == "" {
+		return sidecarDeskStoreSetup{}, sidecarMailReadErrorOf(errSidecarMailReadEmpty)
+	}
+	return sidecarDeskStoreSetup{allowed: allowed, own: status.Mode != SidecarStorageStoreHosted}, nil
+}

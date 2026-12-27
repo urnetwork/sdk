@@ -207,6 +207,12 @@ type SidecarMailIndexerSnapshot struct {
 	Indexer string `json:"indexer"`
 	// a SidecarBurnerAsk* value where none stands: who can set one up
 	Ask string `json:"ask"`
+	// Where the network keeps its own storage and no app can make a computer its
+	// store: mail then arrives at any hour only on an always-on computer of its own
+	// that runs ur, with mail turned on, and the page says so. A SidecarBurnerAsk*
+	// value: SidecarBurnerAskSetUp for an Owner, SidecarBurnerAskOwner for anybody
+	// else, whom the page tells that an Owner can set it up, in place of Ask
+	ComputerAsk string `json:"computer_ask"`
 
 	// the ways, all known at once so none moves: with OptionsRead content alone
 	OptionsRead *SidecarReadState             `json:"options_read"`
@@ -335,7 +341,8 @@ type sidecarMailIndexerSource interface {
 	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
 	// Whether this device can make a computer the network's storage: a Community
 	// network's Owner with none, once the devices' files can move there. And
-	// whether the network keeps its own storage, on its devices.
+	// whether the network keeps its own storage, on its devices: an error while
+	// that isn't known, since what may be offered hangs on it.
 	canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error)
 	readStore(ctx context.Context) (*sidecarDeskStore, error)
 	// Exactly the computer that was shown.
@@ -888,6 +895,32 @@ func (self *sidecarMailIndexerState) owner() bool {
 	})
 }
 
+// Where the network's mail is, "" where it isn't known.
+func (self *sidecarMailIndexerState) placeMode() string {
+	if self.book == nil || self.book.place == nil {
+		return ""
+	}
+	return self.book.place.mode
+}
+
+// Whether the network's mail is on a device of its own, or would be: its storage is its devices'.
+func (self *sidecarMailIndexerState) community() bool {
+	mode := self.placeMode()
+	return self.storeAllowed || self.storeOwn || mode == sidecarDeskPlaceElsewhere || mode == sidecarDeskPlacePaired
+}
+
+// See SidecarMailIndexerSnapshot.ComputerAsk. Where a device has the mail already, that device is the way.
+func (self *sidecarMailIndexerState) computerAsk() string {
+	ask := self.ask()
+	if ask == SidecarBurnerAskNone || !self.allowRead.answered || !self.storeOwn || self.storeAllowed || self.placeMode() == sidecarDeskPlaceElsewhere {
+		return SidecarBurnerAskNone
+	}
+	if self.owner() {
+		return SidecarBurnerAskSetUp
+	}
+	return SidecarBurnerAskOwner
+}
+
 // The ways, and the read they are of.
 func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) {
 	read = self.allowRead
@@ -905,13 +938,8 @@ func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) 
 	case self.book.misses(sidecarDeskPartPlace):
 		return nil, sidecarRead{failed: true, errorId: self.book.unavailable[sidecarDeskPartPlace]}
 	}
-	mode := ""
-	if self.book.place != nil {
-		mode = self.book.place.mode
-	}
-	elsewhere := mode == sidecarDeskPlaceElsewhere
-	// the network's mail is on a device of its own, or would be: its storage is its devices'
-	community := self.storeAllowed || self.storeOwn || elsewhere || mode == sidecarDeskPlacePaired
+	elsewhere := self.placeMode() == sidecarDeskPlaceElsewhere
+	community := self.community()
 	if self.ask() == SidecarBurnerAskSetUp {
 		if self.storeAllowed {
 			ids = append(ids, SidecarMailIndexerComputer)
@@ -961,6 +989,7 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		Read:        state.read.snapshot(),
 		Indexer:     state.standing(),
 		Ask:         state.ask(),
+		ComputerAsk: state.computerAsk(),
 		OptionsRead: optionsRead.snapshot(),
 		Options:     NewSidecarMailIndexerOptionList(),
 		MailboxTask: mailboxTask.snapshot(),
