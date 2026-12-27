@@ -127,8 +127,10 @@ type sidecarComputeLaunchState struct {
 
 	state   string
 	errorId string
-	terms   *sidecarComputeLaunchTerms
-	restart bool
+	// with SidecarComputeErrorDeviceLimit: how many devices the plan lets connect at once
+	deviceLimit int64
+	terms       *sidecarComputeLaunchTerms
+	restart     bool
 	// the start waits for the page of the privacy tiers
 	needsTiers bool
 	// the sheet to come back to after a payment for the reserve, "" for none, which
@@ -168,10 +170,21 @@ func (self *sidecarComputeLaunchState) setDraft(draft sidecarComputeLaunchDraft)
 
 func (self *sidecarComputeLaunchState) clearReview() {
 	self.state = SidecarComputeLaunchChoosing
-	self.errorId = SidecarComputeErrorNone
+	self.fail(nil)
 	self.terms = nil
 	self.restart = false
 	self.needsTiers = false
+}
+
+// Says why nothing was started, or nothing for no error.
+func (self *sidecarComputeLaunchState) fail(err error) {
+	self.errorId, self.deviceLimit = SidecarComputeErrorNone, 0
+	if err != nil {
+		self.errorId, _ = sidecarComputeActErrorOf(err)
+	}
+	if refusal := (*sidecarComputeActError)(nil); errors.As(err, &refusal) {
+		self.deviceLimit = refusal.deviceLimit
+	}
 }
 
 // The saved enclave to start again, nil for a new one. An indexer that is there

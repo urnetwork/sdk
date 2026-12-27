@@ -221,6 +221,8 @@ func (self *app) do(request *Request) (any, error) {
 		return true, self.verify(request.Args)
 	case "sign_in":
 		return true, self.signIn(request.Args)
+	case "account_sign_in":
+		return self.signInToAccount(request.Args)
 	case "signed_out":
 		return true, self.signedOut()
 	case "enter":
@@ -291,6 +293,8 @@ func (self *app) do(request *Request) (any, error) {
 		// the person puts the app behind another one, and back
 		self.foreground(request.Yes)
 		return true, nil
+	case "wake":
+		return self.wake(request.Args)
 	}
 	return nil, fmt.Errorf("no operation %q", request.Op)
 }
@@ -404,7 +408,11 @@ func (self *app) openView(request *Request) (any, error) {
 			// android PlansViewModel.kt, apple ComputePlansController.swift, windows and linux Plans.cpp
 			plans.SetBuild(self.start.distribution, self.start.testChannel)
 			plans.SetGuest(sdk.SidecarComputeGuestNo)
-			if err := self.keepPlans(plans); err != nil {
+			owner, ok := target.Interface().(*sdk.Sidecar)
+			if !ok {
+				return nil, fmt.Errorf("%s opens the plans, and has no Sidecar", place)
+			}
+			if err := self.keepPlans(owner, plans); err != nil {
 				return nil, err
 			}
 		}

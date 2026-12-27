@@ -433,6 +433,11 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		Results    []*SidecarThreadSearchResult `json:"results"`
 		NanoUsd    int64                        `json:"price_nano_usd"`
 		Tier       sidecar.ModelTier            `json:"tier"`
+		Engine     string                       `json:"engine"`
+		PassedOver []struct {
+			Engine string `json:"engine"`
+			Reason string `json:"reason"`
+		} `json:"passed_over"`
 		Disclosure struct {
 			Id      string `json:"id"`
 			Version int64  `json:"version"`
@@ -458,9 +463,19 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		DisclosureId:      sidecarThreadWords(value.Disclosure.Id),
 		DisclosureVersion: value.Disclosure.Version,
 		TierId:            sidecarModelTierIdOf(value.Tier),
+		EngineId:          sidecarThreadWords(value.Engine),
+		PassedOver:        NewSidecarThreadSearchPassedList(),
 	}
-	if provider, ok := strings.CutPrefix(value.Disclosure.Id, sidecarModelTierFamilySearch+":"); ok {
-		search.ProviderName = sidecarThreadWords(sidecarModelProviderName(provider))
+	if provider, ok := strings.CutPrefix(value.Disclosure.Id, sidecarModelTierFamilySearch+":"); ok && search.EngineId == "" {
+		search.EngineId = sidecarThreadWords(provider)
+	}
+	search.ProviderName = sidecarThreadWords(sidecarModelProviderName(search.EngineId))
+	for _, passed := range value.PassedOver {
+		if engine := sidecarThreadWords(passed.Engine); engine != "" {
+			search.PassedOver.Add(&SidecarThreadSearchPassed{
+				EngineId: engine, ProviderName: sidecarThreadWords(sidecarModelProviderName(engine)), ReasonId: sidecarThreadWords(passed.Reason),
+			})
+		}
 	}
 	for _, result := range value.Results {
 		if result == nil {

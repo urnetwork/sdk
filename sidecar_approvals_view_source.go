@@ -168,7 +168,7 @@ func (self *sidecarApprovalsCoreSource) decide(ctx context.Context, card *sideca
 	for _, index := range eventIndexes {
 		selected = append(selected, uint32(index))
 	}
-	item, timeout := card.proof.(*SidecarApprovalItem), approvals.settings.CallTimeout
+	item, timeout := card.proof.(*SidecarApprovalItem), approvals.decideTimeout(decision)
 	if item.AsksUnlock && decision == SidecarDecisionApprove {
 		timeout = approvals.approveTimeout()
 	}

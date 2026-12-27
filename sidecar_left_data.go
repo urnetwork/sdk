@@ -7,7 +7,10 @@
 //	EraseLeftData  after the person said yes to the question that says what is lost. The app asks that question, and calls
 //	               this for nothing else: never by itself, never for an agent, never as the end of a sign-out
 //
-// The answer says neither whose the data is nor of which network. With somebody signed in there is nothing to see and
+// The question names every network of Networks, and the person can leave one out: EraseLeftData takes the ones they left
+// chosen, and the others stay as they are. On a computer one of them may be that of their own ur in the terminal, which runs
+// nothing at the moment, and nothing in the state tells the two apart: where a chosen one is Enrolled the question says that
+// ur is signed out of it too. Whose the data is, nothing says. With somebody signed in there is nothing to see and
 // nothing goes: what is theirs has a sign-out of its own. The app's own network space says whether anybody is, since a phone
 // app has a host before it has a device.
 
@@ -19,6 +22,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -31,6 +36,27 @@ const SidecarLeftDataInUse = "in_use"
 // app says so.
 const SidecarLeftDataOtherUr = "other_ur"
 
+// One network of what is left, a row of the question.
+type SidecarLeftNetwork struct {
+	// what EraseLeftData takes for it
+	Id string `json:"id"`
+	// both empty for data that can't be read: nothing says of which networks it is
+	NetworkId   string `json:"network_id"`
+	NetworkName string `json:"network_name"`
+	// this device is in the network as far as its data says: on a computer ur is signed out of it by the erase
+	Enrolled         bool  `json:"enrolled"`
+	ByteCount        int64 `json:"byte_count"`
+	LastUsedAtMillis int64 `json:"last_used_at_millis"`
+}
+
+type SidecarLeftNetworkList struct {
+	exportedList[*SidecarLeftNetwork]
+}
+
+func NewSidecarLeftNetworkList() *SidecarLeftNetworkList {
+	return &SidecarLeftNetworkList{exportedList: *newExportedList[*SidecarLeftNetwork]()}
+}
+
 type SidecarLeftData struct {
 	// anything of a network at all, its keys alone included
 	Some bool `json:"some"`
@@ -40,6 +66,43 @@ type SidecarLeftData struct {
 	LastUsedAtMillis int64 `json:"last_used_at_millis"`
 	// a Mac's: an ur that the app didn't start has it, so the app can't erase it and names ur logout instead
 	OtherUr bool `json:"other_ur"`
+	// every network there is something of, never nil, and never empty where Some is true and OtherUr false
+	Networks *SidecarLeftNetworkList `json:"networks"`
+}
+
+func newSidecarLeftData() *SidecarLeftData {
+	return &SidecarLeftData{Networks: NewSidecarLeftNetworkList()}
+}
+
+// A row's id: the state it is in, which a phone has one of for each person and network, and the network, empty for a state
+// that can't be read.
+func sidecarLeftId(instance string, networkId string) string {
+	return instance + "/" + networkId
+}
+
+// The networks that ids, the question's rows that the person left chosen, name in each state: none in one that can't be
+// read. errSidecarLeftDataUnnamed for no row at all.
+func sidecarLeftChosen(ids *StringList) (map[string][]sidecar.Id, error) {
+	chosen := map[string][]sidecar.Id{}
+	if ids == nil || ids.Len() == 0 {
+		return nil, errSidecarLeftDataUnnamed
+	}
+	for i := range ids.Len() {
+		instance, text, ok := strings.Cut(ids.Get(i), "/")
+		if !ok {
+			return nil, errSidecarLeftDataUnnamed
+		}
+		if text == "" {
+			chosen[instance] = append(chosen[instance], []sidecar.Id{}...)
+			continue
+		}
+		networkId, err := sidecar.ParseId(text)
+		if err != nil {
+			return nil, err
+		}
+		chosen[instance] = append(chosen[instance], networkId)
+	}
+	return chosen, nil
 }
 
 type SidecarLeftDataCallback interface {
@@ -50,13 +113,27 @@ type SidecarLeftDataCallback interface {
 var (
 	errSidecarLeftDataInUse   = errors.New("the data on this device is in use")
 	errSidecarLeftDataOtherUr = errors.New("the data on this device is in use by an ur that the app didn't start")
+	errSidecarLeftDataUnnamed = errors.New("the erase names no network")
 )
 
-func (self *SidecarLeftData) add(left sidecar.SidecarStateLeft) {
+func (self *SidecarLeftData) add(instance string, left sidecar.SidecarStateLeft) {
+	usedAt := func(changedAt time.Time) int64 {
+		if changedAt.IsZero() {
+			return 0
+		}
+		return changedAt.UnixMilli()
+	}
 	self.Some = self.Some || left.Some
 	self.ByteCount += left.ByteCount
-	if !left.ChangedAt.IsZero() {
-		self.LastUsedAtMillis = max(self.LastUsedAtMillis, left.ChangedAt.UnixMilli())
+	self.LastUsedAtMillis = max(self.LastUsedAtMillis, usedAt(left.ChangedAt))
+	for _, network := range left.Networks {
+		self.Networks.Add(&SidecarLeftNetwork{
+			Id: sidecarLeftId(instance, network.NetworkId.String()), NetworkId: network.NetworkId.String(), NetworkName: network.NetworkName,
+			Enrolled: network.Enrolled, ByteCount: network.ByteCount, LastUsedAtMillis: usedAt(network.ChangedAt),
+		})
+	}
+	if left.Some && len(left.Networks) == 0 {
+		self.Networks.Add(&SidecarLeftNetwork{Id: sidecarLeftId(instance, "")})
 	}
 }
 
@@ -91,7 +168,7 @@ func (self *SidecarAppHost) LeftData(networkSpace *NetworkSpace, callback Sideca
 }
 
 func (self *SidecarAppHost) leftData(networkSpace *NetworkSpace) (*SidecarLeftData, error) {
-	left := &SidecarLeftData{}
+	left := newSidecarLeftData()
 	if sidecarHoldsSignIn(networkSpace) || self.hasAccount() {
 		return left, nil
 	}
@@ -104,7 +181,7 @@ func (self *SidecarAppHost) leftData(networkSpace *NetworkSpace) (*SidecarLeftDa
 		if err != nil {
 			return nil, err
 		}
-		left.add(one)
+		left.add(instance, one)
 	}
 	return left, nil
 }
@@ -115,11 +192,11 @@ func (self *SidecarAppHost) hasAccount() bool {
 	return self.account != nil
 }
 
-// Erases everything that earlier sign-ins left on this phone, of every person and network. The same call goes on with one
-// that left something.
-func (self *SidecarAppHost) EraseLeftData(networkSpace *NetworkSpace, callback SidecarResultCallback) {
+// Erases what earlier sign-ins left on this phone of the networks of ids, the ids of LeftData's rows that the person left
+// chosen. The same call goes on with one that left something of them.
+func (self *SidecarAppHost) EraseLeftData(networkSpace *NetworkSpace, ids *StringList, callback SidecarResultCallback) {
 	go func() {
-		_, err := traceWithReturnError(func() (any, error) { return nil, self.eraseLeftData(self.ctx, networkSpace) })
+		_, err := traceWithReturnError(func() (any, error) { return nil, self.eraseLeftData(self.ctx, networkSpace, ids) })
 		if callback != nil {
 			callback.Result(newSidecarLeftDataResult(err), nil)
 		}
@@ -127,9 +204,13 @@ func (self *SidecarAppHost) EraseLeftData(networkSpace *NetworkSpace, callback S
 }
 
 // One state that fails holds up no other.
-func (self *SidecarAppHost) eraseLeftData(ctx context.Context, networkSpace *NetworkSpace) error {
+func (self *SidecarAppHost) eraseLeftData(ctx context.Context, networkSpace *NetworkSpace, ids *StringList) error {
 	if sidecarHoldsSignIn(networkSpace) {
 		return errSidecarLeftDataInUse
+	}
+	chosen, err := sidecarLeftChosen(ids)
+	if err != nil {
+		return err
 	}
 	instances, err := self.platform.states()
 	if err != nil {
@@ -137,13 +218,17 @@ func (self *SidecarAppHost) eraseLeftData(ctx context.Context, networkSpace *Net
 	}
 	errs := []error{}
 	for _, instance := range instances {
+		networkIds, ok := chosen[instance]
+		if !ok {
+			continue
+		}
 		if err := self.holdLeft(ctx, instance); err != nil {
 			return errors.Join(append(errs, err)...)
 		}
-		err := self.platform.eraseLeft(instance)
+		whole, err := self.platform.eraseLeft(instance, networkIds)
 		self.update(func() {
 			self.freeWithLock(instance)
-			if err == nil {
+			if whole {
 				self.leftErasedWithLock(instance)
 			}
 		})
@@ -226,13 +311,16 @@ func (self *sidecarAppPhone) left(instance string) (sidecar.SidecarStateLeft, er
 	return sidecar.SidecarStateLeftOf(args)
 }
 
-func (self *sidecarAppPhone) eraseLeft(instance string) error {
+func (self *sidecarAppPhone) eraseLeft(instance string, networkIds []sidecar.Id) (bool, error) {
 	args, err := self.instanceArgs(instance)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if err := sidecar.EraseSidecarStateLeft(context.Background(), args, sidecarAppNoWorkspaceDirectory, sidecar.SidecarActConfirmed); err != nil {
-		return err
+	if err := sidecar.EraseSidecarStateLeft(context.Background(), args, sidecarAppNoWorkspaceDirectory, networkIds, sidecar.SidecarActConfirmed); err != nil {
+		return false, err
 	}
-	return self.removeFileBeside(instance, sidecarAppEnrolledUnderSuffix)
+	if left, err := sidecar.SidecarStateLeftOf(args); err != nil || left.Some {
+		return false, err
+	}
+	return true, self.removeFileBeside(instance, sidecarAppEnrolledUnderSuffix)
 }

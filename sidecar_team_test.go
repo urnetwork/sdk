@@ -538,6 +538,29 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	connect.AssertEqual(t, teamTestRoutes(server.seen()), []string{
 		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/usage",
 	})
+
+	// the one thing of a team's page that is the person's: the network's own domains, those the zone names
+	facts := sidecarTeamFactsOf(state)
+	if facts.standing.not(sidecarTeamActManageDomains) != "" || facts.standing.not(sidecarTeamActInvite) != SidecarTeamNotTeam {
+		t.Errorf("the person of a personal network stands as %+v", facts.standing)
+	}
+	if domains := facts.domainFacts; !domains.known || domains.whole || len(domains.domains) == 0 {
+		t.Errorf("the network's domains are %+v", domains)
+	}
+	// a passing failure of the plan's read takes the domains from nobody, and a team's sign-in without a membership
+	// is no personal network's
+	server.set("GET /network/usage", http.StatusServiceUnavailable, "Not now.")
+	unread := sidecarTeamFactsOf(teamTestRead(t, team))
+	if not := unread.standing.not(sidecarTeamActManageDomains); not != SidecarTeamNotUnread {
+		t.Errorf("before the plan is read the domains are %q", not)
+	}
+	if kept := unread.keeping(facts); kept.standing.not(sidecarTeamActManageDomains) != "" {
+		t.Errorf("a failed read left %+v", kept.standing)
+	}
+	server.set("GET /network/usage", 0, `{"limits":{"tier":"team","limits":{},"enforced":false}}`)
+	if not := sidecarTeamFactsOf(teamTestRead(t, team)).standing.not(sidecarTeamActManageDomains); not != SidecarTeamNotTeam {
+		t.Errorf("a team's sign-in without a membership: %q", not)
+	}
 }
 
 // A part the server refuses is named with its code, and the rest stand: the role gate's 403, the team tier's 402 with

@@ -83,7 +83,8 @@ func TestJourneySeesTheBalanceOnlyInTheBeta(t *testing.T) {
 	})
 }
 
-// Kind 21: an agent asks for a higher limit for the day. No changes nothing, and yes is what it then has.
+// Kind 21: an agent asks for a higher limit for the day. No changes nothing, and yes is what it then has. On its person's own
+// device it is told where the money went too.
 func TestJourneyRaisesASpendingLimit(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		bot := app.StartBot()
@@ -96,7 +97,8 @@ func TestJourneyRaisesASpendingLimit(t *testing.T) {
 			turn{After: "say", Has: "after all", Calls: raise},
 			waitsForYes(),
 			turn{After: "say", Has: approvedAndRan, Calls: []call{{Name: "compute_balance"}}},
-			turn{After: "result", Has: "$7.50", Text: "Then I read it today."},
+			turn{After: "result", Has: "$7.50", Calls: []call{{Name: "compute_spend", Arguments: map[string]any{"by": "model"}}}},
+			turn{After: "result", Has: "compute credits went", Text: "Then I read it today."},
 		)
 		bot.Say("Read the whole index.")
 		app.Refuse("compute_budget_raise", "7.50")

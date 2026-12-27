@@ -159,8 +159,11 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 		networkName: state.NetworkName,
 		team:        state.Team,
 		tier:        state.Tier,
-		standing:    sidecarTeamStanding{member: state.MemberId != nil, role: state.Role, roleSigned: state.RoleSigned},
-		unread:      map[string]*sidecarTeamError{},
+		standing: sidecarTeamStanding{
+			member: state.MemberId != nil, role: state.Role, roleSigned: state.RoleSigned,
+			personal: state.SignedIn && state.MemberId == nil && !state.Team, planRead: state.Tier != "",
+		},
+		unread: map[string]*sidecarTeamError{},
 	}
 	if state.NetworkId != nil {
 		facts.networkId = state.NetworkId.String()

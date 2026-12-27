@@ -54,9 +54,9 @@ func (self *sidecarComputeCatalog) creditRange(build sidecarComputeBuild, method
 func sidecarComputeBuildOf(distribution string, beta bool) sidecarComputeBuild {
 	switch distribution {
 	case ClientDistributionPlay:
-		return sidecarComputeBuild{market: sidecarComputeMarketGoogle, beta: beta}
+		return sidecarComputeBuild{market: sidecarComputeMarketGoogle, beta: beta, storePaygo: sidecarComputePaygoInPlay}
 	case ClientDistributionAppStore:
-		return sidecarComputeBuild{market: sidecarComputeMarketApple, beta: beta}
+		return sidecarComputeBuild{market: sidecarComputeMarketApple, beta: beta, storePaygo: sidecarComputePaygoInAppStore}
 	case ClientDistributionMacDirect, ClientDistributionAndroidDirect, ClientDistributionSolanaDapp, ClientDistributionEthosDapp,
 		ClientDistributionWindows, ClientDistributionLinux, ClientDistributionLinuxAppimage, ClientDistributionLinuxFlatpak:
 		return sidecarComputeBuild{market: sidecarComputeMarketStripe, direct: true}

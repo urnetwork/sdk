@@ -30,7 +30,8 @@ func TestJourneySeesThatNoPlanConnects(t *testing.T) {
 			row := page.Await("the plan "+plan, func(page Snapshot) bool {
 				return page.Text("read.state") == "content" && page.Row("plans", "key", plan) != nil || page.Text("read.state") == "unavailable"
 			}).Row("plans", "key", plan)
-			if row.Bool("can_connect") || row != nil && row.Text("connect_error") == "" {
+			// a plan that the release's policy doesn't name is off, and each app says so beside it
+			if row.Bool("can_connect") || row != nil && row.Text("connect_error") == "" && row.Text("state") != "off" {
 				t.Errorf("%s offers a plan that can't be connected, or doesn't say why not: %s", app.Name, row)
 			}
 			page.Act("Connect", plan)

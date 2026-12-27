@@ -9,7 +9,9 @@ package sdk
 // it is on once the service says so, never before. Off holds with the answer.
 //
 // An app draws what CanTurnOn, CanTurnOff, WebId and CanOpenBilling allow and
-// nothing else. What each build may do is in sidecarComputeBuild.paygo alone.
+// nothing else. The change takes the account's own sign-in, which a press asks for
+// where none is held here (sidecar_compute_account_sign_in.go). What each build may do
+// is in sidecarComputeBuild.paygo alone.
 
 import (
 	"context"
@@ -54,6 +56,15 @@ const (
 	SidecarComputePaygoLimitFirst = "first_invoice"
 )
 
+// Why the setup finished last on the card company's page isn't used
+// (SidecarComputePaygo.SetupRefusedId, SidecarComputePaygoAsk.ErrorId).
+const (
+	// the settings or the plan changed after its page was opened
+	SidecarComputePaygoSetupChanged = "paygo_setup_changed"
+	// its card can't be billed
+	SidecarComputePaygoSetupCard = "paygo_setup_card"
+)
+
 // Where else pay as you go is set (SidecarComputePaygo.WebId): ur.io's page of the
 // compute balance, which OpenPaygoWeb opens.
 const (
@@ -61,25 +72,29 @@ const (
 	SidecarComputeWebComputeUrl = "https://ur.io/app/account/compute"
 )
 
-// ur.io's page of the network's subscription. ManageRenewal opens it where the
-// card company's own isn't opened. An app may open it signed in, as Account does.
-const SidecarComputeWebSubscriptionUrl = "https://ur.io/app/subscription"
-
 // SidecarComputePaygoAsk.State, beside SidecarComputeAction*: the card company's
 // page opened, and what is done there counts once the service says so.
 const SidecarComputeActionOpened = "opened"
+
+// What waits for the account's sign-in, beside SidecarComputePaygoOn and
+// SidecarComputePaygoOff: the card company's page.
+const sidecarComputePaygoBilling = "billing"
 
 // Pay as you go as an app shows it. Money is in nano-USD.
 type SidecarComputePaygo struct {
 	// T7's row opens it while it is off too. A store's build has nothing to say or
 	// do there then, and shows no row
 	ShowsOff bool `json:"shows_off"`
+	// how it works, what a block costs and the three limits may show. In a store's
+	// build they don't: what was added this month, and its most, are all it says
+	ShowsTerms bool `json:"shows_terms"`
 	// from OpenPaygo to ClosePaygo
 	Open bool              `json:"open"`
 	Read *SidecarReadState `json:"read"`
 	// SidecarComputePaygo*, "" until it was read
 	State string `json:"state"`
-	// what is added at once, and what was this month
+	// what is added at once, 0 where that isn't said (a store's build), and what was
+	// added this month
 	BlockNanoUsd     int64 `json:"block_nano_usd"`
 	AddedNanoUsd     int64 `json:"added_nano_usd"`
 	ThresholdNanoUsd int64 `json:"threshold_nano_usd"`
@@ -90,11 +105,20 @@ type SidecarComputePaygo struct {
 	CanTurnOn bool `json:"can_turn_on"`
 	// AskPaygo("off") works
 	CanTurnOff bool `json:"can_turn_off"`
+	// Only the account's own sign-in changes it, and none is held here, or a newer one
+	// is wanted. AskPaygo and OpenBilling then ask for it first
+	// (SidecarComputeHandoffAccountSignIn), and what was asked opens after it: say why
+	// before the press. Whether the person may is known only then
+	AccountSignInFirst bool `json:"account_sign_in_first"`
 	// where else it is set (SidecarComputeWeb*), "" for nowhere to name
 	WebId string `json:"web_id"`
 	// why nothing can be changed, SidecarComputeErrorMayNotBuy or
 	// SidecarComputeErrorSalesClosed, "" for no such reason
 	ReasonId string `json:"reason_id"`
+	// the setup finished last on the card company's page isn't used, and never
+	// will be: SidecarComputePaygoSetup*, "" for no such setup. Said only where it
+	// can be set up again, here or on ur.io
+	SetupRefusedId string `json:"setup_refused_id"`
 	// OpenBilling works: the card company's page of the invoices, the card and the
 	// plans it pays
 	CanOpenBilling bool `json:"can_open_billing"`
@@ -138,9 +162,9 @@ type SidecarComputePaygoAsk struct {
 // What a build may do about pay as you go: turn it on, turn it off, and where else
 // it is set. The one place that says it.
 //
-// The service takes the change from ur.io's page alone, so an app of ours names
-// that page, unless paygoInApps is set. A store's build shows the state and never
-// names a place to turn it on. Off sells nothing.
+// The service takes the change from ur.io's page, and from an app where
+// paygoInApps is set; an app of ours names that page where it isn't. No setting
+// lets a store's build turn it on or name a place for it. Off sells nothing.
 func (self sidecarComputeBuild) paygo() (turnsOn bool, turnsOff bool, webId string) {
 	switch {
 	case self.page:
@@ -150,7 +174,7 @@ func (self sidecarComputeBuild) paygo() (turnsOn bool, turnsOff bool, webId stri
 	case self.direct:
 		return false, false, SidecarComputeWebCompute
 	case self.store():
-		return false, self.paygoInApps, ""
+		return false, self.paygoInApps && self.storePaygo == sidecarComputeStorePaygoStateAndOff, ""
 	}
 	return false, false, ""
 }
@@ -188,6 +212,11 @@ type sidecarComputePaygoMeter struct {
 	firstBillAtNanoUsd int64
 	// 0 for none
 	thresholdMaxNanoUsd int64
+	// SidecarComputePaygoSetup*, "" for none
+	setupRefusedId string
+	// the account's own sign-in, which alone is told whether it may manage this, was
+	// not held here when it was read
+	accountFirst bool
 }
 
 // The first of limits that the service would refuse, by its own rules, "" when it
@@ -226,6 +255,12 @@ type sidecarComputePaygoState struct {
 	pageState   string
 	pageErrorId string
 
+	// what was pressed and waits for the account's sign-in: a kind, or
+	// sidecarComputePaygoBilling, "" for nothing
+	wants string
+	// the service wants a newer sign-in than the one held here
+	signInAgain bool
+
 	// the question
 	kind   string
 	begun  sidecarComputePaygoLimits
@@ -240,6 +275,7 @@ type sidecarComputePaygoState struct {
 
 func (self *sidecarComputePaygoState) clearAsk() {
 	self.askId += 1
+	self.wants = ""
 	self.kind, self.state, self.errorId = "", SidecarComputeActionNone, ""
 	self.begun, self.limits, self.sent = sidecarComputePaygoLimits{}, sidecarComputePaygoLimits{}, SidecarComputePaygoAsk{}
 	self.texts = sidecarComputePaygoTexts{}
@@ -249,15 +285,26 @@ func (self *sidecarComputePaygoState) clearAsk() {
 func (self *sidecarComputePlansState) paygoShown() *SidecarComputePaygo {
 	paygo := &self.paygo
 	shown := &SidecarComputePaygo{
-		ShowsOff: self.build.direct, Open: paygo.open, Read: paygo.read.snapshot(), PageState: paygo.pageState, PageErrorId: paygo.pageErrorId, Ask: &SidecarComputePaygoAsk{},
+		ShowsOff: self.build.direct, ShowsTerms: self.build.direct, Open: paygo.open, Read: paygo.read.snapshot(), PageState: paygo.pageState, PageErrorId: paygo.pageErrorId, Ask: &SidecarComputePaygoAsk{},
 	}
 	meter := paygo.meter
-	if meter == nil {
+	if meter == nil || !self.build.showsPaygo() {
 		return shown
 	}
 	shown.State, shown.BlockNanoUsd, shown.AddedNanoUsd = meter.state, meter.blockNanoUsd, meter.addedNanoUsd
 	shown.ThresholdNanoUsd, shown.BillAtNanoUsd, shown.CapNanoUsd = meter.limits.thresholdNanoUsd, meter.limits.billAtNanoUsd, meter.limits.capNanoUsd
+	if !self.build.namesPaygoBlock() {
+		shown.BlockNanoUsd = 0
+	}
 	turnsOn, turnsOff, webId := self.build.paygo()
+	// turning it off takes the sign-in from a store's build too
+	shown.AccountSignInFirst = !self.build.page && (turnsOn || turnsOff) && (meter.accountFirst || paygo.signInAgain)
+	if shown.AccountSignInFirst && meter.accountFirst {
+		shown.CanTurnOn = turnsOn && meter.state != SidecarComputePaygoSuspended
+		shown.CanTurnOff = turnsOff && meter.state != SidecarComputePaygoOff
+		shown.CanOpenBilling = self.build.opensCardPage()
+		return shown
+	}
 	// off is for one who pays already, so it doesn't ask whether anything is sold
 	turnsOn = turnsOn || webId != ""
 	switch {
@@ -273,6 +320,9 @@ func (self *sidecarComputePlansState) paygoShown() *SidecarComputePaygo {
 			shown.CanTurnOn, shown.CanTurnOff = turnsOn && on, turnsOff && off
 		} else if on || off {
 			shown.WebId = webId
+		}
+		if shown.CanTurnOn || shown.WebId != "" {
+			shown.SetupRefusedId = meter.setupRefusedId
 		}
 		shown.CanOpenBilling = self.build.opensCardPage()
 	}
@@ -336,24 +386,30 @@ func (self *SidecarComputePlansViewController) ClosePaygo() {
 // it off (SidecarComputePaygoOff), and with "" takes the question back. Nothing
 // where the snapshot says that it can't be.
 func (self *SidecarComputePlansViewController) AskPaygo(kind string) {
-	self.do(func() {
-		shown := self.current().paygoShown()
-		if !shown.Open || shown.Ask.State == SidecarComputeActionSending ||
-			kind != "" && (kind != SidecarComputePaygoOn || !shown.CanTurnOn) && (kind != SidecarComputePaygoOff || !shown.CanTurnOff) {
+	self.do(func() { self.askPaygo(kind) })
+}
+
+func (self *SidecarComputePlansViewController) askPaygo(kind string) {
+	shown := self.current().paygoShown()
+	if !shown.Open || shown.Ask.State == SidecarComputeActionSending ||
+		kind != "" && (kind != SidecarComputePaygoOn || !shown.CanTurnOn) && (kind != SidecarComputePaygoOff || !shown.CanTurnOff) {
+		return
+	}
+	if kind != "" && shown.AccountSignInFirst {
+		self.askPaygoAccount(kind)
+		return
+	}
+	self.change(func(state *sidecarComputePlansState) {
+		state.paygo.clearAsk()
+		if kind == "" {
 			return
 		}
-		self.change(func(state *sidecarComputePlansState) {
-			state.paygo.clearAsk()
-			if kind == "" {
-				return
-			}
-			state.paygo.kind = kind
-			if kind == SidecarComputePaygoOn {
-				state.paygo.begun = state.paygo.meter.limits
-				state.paygo.limits = state.paygo.begun
-				state.paygo.texts = state.paygo.begun.texts()
-			}
-		})
+		state.paygo.kind = kind
+		if kind == SidecarComputePaygoOn {
+			state.paygo.begun = state.paygo.meter.limits
+			state.paygo.limits = state.paygo.begun
+			state.paygo.texts = state.paygo.begun.texts()
+		}
 	})
 }
 
@@ -448,6 +504,12 @@ func (self *SidecarComputePlansViewController) SendPaygo(revision string) {
 			case on || refused:
 				// with no page nothing was set up
 				self.paygoAsked(askId, SidecarComputeActionFailed, errorId)
+				if errorId == SidecarComputeErrorSignInAgain {
+					// the next AskPaygo asks for one
+					self.change(func(state *sidecarComputePlansState) {
+						state.paygo.signInAgain = true
+					})
+				}
 			default:
 				self.paygoAsked(askId, SidecarComputeActionUnknown, SidecarComputeErrorUnanswered)
 			}
@@ -467,6 +529,7 @@ func (self *SidecarComputePlansViewController) paygoAsked(askId int64, askState 
 // What is read says whether the page that opened, or an answer that was lost, did
 // what was asked.
 func (self *SidecarComputePlansViewController) paygoRead(err error) {
+	self.paygoSignedIn(err)
 	paygo := &self.current().paygo
 	if err != nil || paygo.meter == nil {
 		return
@@ -475,9 +538,14 @@ func (self *SidecarComputePlansViewController) paygoRead(err error) {
 		paygo.meter.state == SidecarComputePaygoOn && paygo.meter.limits == paygo.limits
 	off := paygo.kind == SidecarComputePaygoOff && paygo.state != SidecarComputeActionSending && paygo.state != SidecarComputeActionDone &&
 		paygo.meter.state == SidecarComputePaygoOff
-	if on || off {
+	switch {
+	case on || off:
 		self.paygoAsked(paygo.askId, SidecarComputeActionDone, "")
 		self.source.paygoMoved()
+	case paygo.kind == SidecarComputePaygoOn && paygo.state == SidecarComputeActionOpened && paygo.meter.setupRefusedId != "":
+		// opening the page took back what was said of an earlier setup, so this is
+		// about one that was finished since
+		self.paygoAsked(paygo.askId, SidecarComputeActionFailed, paygo.meter.setupRefusedId)
 	}
 }
 
@@ -493,23 +561,29 @@ func (self *SidecarComputePlansViewController) OpenPaygoWeb() {
 // Opens the card company's page of the network's invoices, card and plans
 // (SidecarComputePaygo.CanOpenBilling), where an unpaid invoice is paid.
 func (self *SidecarComputePlansViewController) OpenBilling() {
-	self.do(func() {
-		shown := self.current().paygoShown()
-		if !shown.CanOpenBilling || shown.PageState == SidecarComputeActionSending {
-			return
+	self.do(self.openBilling)
+}
+
+func (self *SidecarComputePlansViewController) openBilling() {
+	shown := self.current().paygoShown()
+	if !shown.CanOpenBilling || shown.PageState == SidecarComputeActionSending {
+		return
+	}
+	if shown.AccountSignInFirst {
+		self.askPaygoAccount(sidecarComputePaygoBilling)
+		return
+	}
+	self.paygoPage(SidecarComputeActionSending, "")
+	sidecarViewSend(self.sidecarView, &self.otherSends, self.source.managePage, func(url string, err error) {
+		switch {
+		case err != nil:
+			errorId, _ := sidecarComputeActErrorOf(err)
+			self.paygoPage(SidecarComputeActionFailed, errorId)
+		case !sidecarComputeUrlOpens(url):
+			self.paygoPage(SidecarComputeActionFailed, SidecarComputeErrorFailed)
+		default:
+			self.openPaygoPage(url)
 		}
-		self.paygoPage(SidecarComputeActionSending, "")
-		sidecarViewSend(self.sidecarView, &self.otherSends, self.source.managePage, func(url string, err error) {
-			switch {
-			case err != nil:
-				errorId, _ := sidecarComputeActErrorOf(err)
-				self.paygoPage(SidecarComputeActionFailed, errorId)
-			case !sidecarComputeUrlOpens(url):
-				self.paygoPage(SidecarComputeActionFailed, SidecarComputeErrorFailed)
-			default:
-				self.openPaygoPage(url)
-			}
-		})
 	})
 }
 
@@ -555,7 +629,20 @@ type sidecarComputePaygoAnswer struct {
 	SalesOpen             bool   `json:"sales_open"`
 	FirstBillAtMaxNanoUsd int64  `json:"first_bill_at_max_nano_usd"`
 	ThresholdMaxNanoUsd   int64  `json:"threshold_max_nano_usd"`
+	SetupRefused          string `json:"setup_refused"`
 	CheckoutUrl           string `json:"checkout_url"`
+}
+
+// SetupRefused as an app has it. A reason this build doesn't know reads as the
+// general one, which asks to set it up again.
+func (self *sidecarComputePaygoAnswer) setupRefusedId() string {
+	switch self.SetupRefused {
+	case "":
+		return ""
+	case "card":
+		return SidecarComputePaygoSetupCard
+	}
+	return SidecarComputePaygoSetupChanged
 }
 
 func (self *sidecarComputePlansApiSource) paygo(ctx context.Context) (*sidecarComputePaygoMeter, error) {
@@ -577,6 +664,8 @@ func (self *sidecarComputePlansApiSource) paygo(ctx context.Context) (*sidecarCo
 		blockNanoUsd: answer.BlockNanoUsd, addedNanoUsd: answer.PeriodBlocksNanoUsd, firstPaid: answer.FirstPaid,
 		mayManage: answer.MayManage, salesOpen: answer.SalesOpen,
 		firstBillAtNanoUsd: answer.FirstBillAtMaxNanoUsd, thresholdMaxNanoUsd: answer.ThresholdMaxNanoUsd,
+		setupRefusedId: answer.setupRefusedId(),
+		accountFirst:   !self.holdsAccountSignIn(),
 	}, nil
 }
 
@@ -590,8 +679,12 @@ func (self *sidecarComputePlansApiSource) setPaygo(ctx context.Context, limits *
 			"on": true, "threshold_nano_usd": limits.thresholdNanoUsd, "bill_at_nano_usd": limits.billAtNanoUsd, "cap_nano_usd": limits.capNanoUsd,
 		}
 	}
+	byJwt := self.api.computeAccountSignIn()
+	if byJwt == "" {
+		return "", errSidecarComputeAccountSignIn
+	}
 	answer := &sidecarComputePaygoAnswer{}
-	if err := self.post(ctx, "/compute/paygo", body, answer); err != nil {
+	if err := self.postAs(ctx, byJwt, "/compute/paygo", body, answer); err != nil {
 		return "", sidecarComputePaygoError(err)
 	}
 	if limits == nil {

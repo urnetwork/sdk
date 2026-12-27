@@ -203,6 +203,33 @@ func TestSidecarThreadSearchShowsItsResults(t *testing.T) {
 	if search.Results.Get(1).Url != "" || search.Results.Get(2).Url != "" {
 		t.Error("a link that is not https to a host can be opened")
 	}
+	// a daemon from before the engines says who answered by the disclosure alone
+	if search.EngineId != SidecarModelSearchEngineParallel || search.ProviderName != "Parallel" || search.PassedOver.Len() != 0 {
+		t.Errorf("answered by %q, %q, after %d", search.EngineId, search.ProviderName, search.PassedOver.Len())
+	}
+}
+
+// A search says which company answered and which it left first and why (decision 1498); a company or a reason of a newer
+// daemon stands as it came.
+func TestSidecarThreadSearchNamesItsEngines(t *testing.T) {
+	live := foldSidecarThread(
+		`{"type":"tool_execution_start","toolCallId":"s1","toolName":"web_search","args":{"queries":["limiter flakes"]}}`,
+		`{"type":"tool_execution_end","toolCallId":"s1","toolName":"web_search","result":{"content":[{"type":"text","text":"1 result"}],"details":{
+			"kind":"web_search","queries":["limiter flakes"],"engine":"parallel","engine_name":"Parallel",
+			"passed_over":[{"engine":"brave","reason":"payee"},{"engine":"other","reason":"later"},{"engine":"","reason":"price"}],
+			"results":[{"title":"Flaky tests","url":"https://example.com/a","site":"example.com"}],
+			"price_nano_usd":12000000}},"isError":false}`,
+	)
+	search := sidecarThreadRowsOf(live, SidecarThreadTool)[0].Tool.Search
+	if search == nil || search.EngineId != SidecarModelSearchEngineParallel || search.ProviderName != "Parallel" || search.PassedOver.Len() != 2 {
+		t.Fatalf("the search is %+v", search)
+	}
+	if first := search.PassedOver.Get(0); *first != (SidecarThreadSearchPassed{EngineId: SidecarModelSearchEngineBrave, ProviderName: "Brave", ReasonId: SidecarThreadSearchPassedPayee}) {
+		t.Errorf("the first left is %+v", *first)
+	}
+	if second := search.PassedOver.Get(1); second.EngineId != "other" || second.ReasonId != "later" {
+		t.Errorf("the second left is %+v", *second)
+	}
 }
 
 func TestSidecarThreadLinesOfARun(t *testing.T) {

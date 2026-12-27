@@ -36,9 +36,6 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 		repoId := app.RepositoryId("kitchen")
 		agent.writeVersions(repoId, "bread.txt", "Flour.", "Flour and salt.", "Flour, salt and water.")
 		agent.writeVersions(repoId, "menus/monday.txt", "Soup.", "Soup and bread.")
-		if app.Name == "browser" {
-			app.awaitApprovalKey()
-		}
 
 		bread := app.OpenOldVersions(repoId, "bread.txt", false)
 		bread.AwaitCount(2)
@@ -88,11 +85,6 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 		app.AwaitOnline()
 		app.AwaitRepository("kitchen")
 		app.AddApprovalKey()
-		for _, device := range []*App{other, app} {
-			if device.Name == "browser" {
-				device.awaitApprovalKey()
-			}
-		}
 
 		there := other.OpenOldVersions(repoId, "bread.txt", false)
 		defer there.Close()

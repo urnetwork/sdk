@@ -7,7 +7,9 @@ package sdk
 //
 // The mode changes only over the exact proposal the core prepared, which holds
 // what it changes from. Asking every time narrows what the check may do, so
-// SetMode saves it at once. Automatic waits for the person: its disclosure is
+// SetMode saves it at once, also where it is what is shown while Automatic is
+// kept and only its disclosure is missing: the person's word holds from then on,
+// whatever is acknowledged later. Automatic waits for the person: its disclosure is
 // shown whole, and Save names the version that was shown. A save whose answer
 // was lost is not made again: the mode is read again, and until it answers
 // nothing is said of it.
@@ -38,6 +40,14 @@ const (
 	// it may have been saved: what is shown once read again says
 	SidecarAutoApprovalsNoticeCheck = "check"
 )
+
+// The mode as it acts: automatic only with its disclosure acknowledged.
+func sidecarAutoApprovalModeOf(preference string, acknowledged bool) string {
+	if !acknowledged {
+		return SidecarAutoApprovalAsk
+	}
+	return preference
+}
 
 // The change to Automatic that waits for the person.
 type SidecarAutoApprovalReview struct {
@@ -135,7 +145,10 @@ type SidecarAutoApprovalsSnapshot struct {
 
 // The person's setting as the source gives it.
 type sidecarAutoApprovalSettings struct {
-	modeId         string
+	// the mode as it acts
+	modeId string
+	// the mode that is kept, which is Automatic for a person who chose nothing yet
+	keptId         string
 	autoOffered    bool
 	autoElsewhere  bool
 	acknowledged   bool
@@ -145,7 +158,10 @@ type sidecarAutoApprovalSettings struct {
 
 // A change of the mode as the core prepared it.
 type sidecarAutoApprovalProposal struct {
+	// the mode it changes, as it acts and as it is kept. A change to ask, which has
+	// no disclosure to tell them apart by, has the kept one twice
 	priorId    string
+	keptId     string
 	targetId   string
 	disclosure *SidecarDisclosureText
 	// what the source saves it by
@@ -298,12 +314,13 @@ func (self *SidecarAutoApprovalsViewController) LoadNewer() {
 }
 
 // The person's choice of a SidecarAutoApproval* mode. Asking every time is
-// saved; Automatic is prepared, and Review shows it.
+// saved; Automatic is prepared, and Review shows it. The mode that is shown
+// changes nothing, but for ask while Automatic is kept.
 func (self *SidecarAutoApprovalsViewController) SetMode(modeId string) {
 	self.do(func() {
 		state := self.current()
-		priorId := state.settings.modeId
-		if !state.canChange() || modeId == priorId || modeId != SidecarAutoApprovalAsk &&
+		priorId, keptId := state.settings.modeId, state.settings.keptId
+		if !state.canChange() || modeId == priorId && modeId == keptId || modeId != SidecarAutoApprovalAsk &&
 			(modeId != SidecarAutoApprovalAuto || !state.settings.autoOffered) {
 			return
 		}
@@ -318,7 +335,7 @@ func (self *SidecarAutoApprovalsViewController) SetMode(modeId string) {
 			switch {
 			case err != nil:
 				self.readAfter(sidecarAutoApprovalsNoticeOf(err, SidecarAutoApprovalsNoticeChanged))
-			case proposal.priorId != priorId || proposal.targetId != modeId:
+			case proposal.keptId != keptId || proposal.targetId != modeId || modeId == SidecarAutoApprovalAuto && proposal.priorId != priorId:
 				self.readAfter(SidecarAutoApprovalsNoticeChanged)
 			case modeId == SidecarAutoApprovalAsk:
 				self.save(proposal, nil)
@@ -377,7 +394,7 @@ func (self *SidecarAutoApprovalsViewController) save(proposal *sidecarAutoApprov
 		self.change(func(state *sidecarAutoApprovalsViewState) {
 			state.saving = false
 			state.changingToId = ""
-			state.settings.modeId = proposal.targetId
+			state.settings.modeId, state.settings.keptId = proposal.targetId, proposal.targetId
 		})
 		self.mode.ask(false)
 	})

@@ -41,7 +41,7 @@ func TestJourneyRenamesTheNetwork(t *testing.T) {
 func TestJourneyShowsAPort(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		if app.ur != nil {
 			shown := app.UrAnswering(app.signs(), "bridge", "expose", "192.168.77.0/24")
@@ -119,7 +119,7 @@ func TestJourneyMovesItsStorage(t *testing.T) {
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.MoveStorage()
 		app.AwaitRepository("recipes")
 		app.MakeRepository("letters")
