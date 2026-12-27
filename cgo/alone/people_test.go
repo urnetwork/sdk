@@ -222,7 +222,7 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			})
 			return
 		}
-		page.Act("Approve", request.Number("request.id"))
+		self.sayYes(page, request, other)
 		end := page.Await("that it is let in", func(page Snapshot) bool {
 			return page.Text("approved_id") != "" || page.Text("request.error_id") != ""
 		})
@@ -230,6 +230,21 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("%s doesn't let the device in: %s", self.Name, end)
 		}
 	}
+}
+
+// The yes on the page of other's request. Where other is a browser, the page takes one only after it showed what the code
+// that the site sends can do there, and for no other device it says so.
+func (self *App) sayYes(page *View, request Snapshot, other *App) {
+	self.t.Helper()
+	id, browser := request.Number("request.id"), other.Name == "browser"
+	if (request.Text("request.browser_note_text") != "") != browser || request.Bool("request.can_approve") == browser {
+		self.t.Fatalf("%s asks for the yes to %s as %s", self.Name, other.Name, request)
+	}
+	if browser {
+		page.Act("SayBrowserNoteShown", id)
+		page.Await("that a browser can be let in", func(page Snapshot) bool { return page.Bool("request.can_approve") })
+	}
+	page.Act("Approve", id)
 }
 
 // Whether this app's yes to another device takes the computer's own unlock, and not a key's: ur's, and that of an app whose
@@ -260,7 +275,7 @@ func (self *App) LetInWithoutTheUnlock(other *App) {
 	page := self.openWaitingRequest()
 	defer page.Close()
 	request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
-	page.Act("Approve", request.Number("request.id"))
+	self.sayYes(page, request, other)
 	select {
 	case <-asked:
 	case <-time.After(waitTimeout):
