@@ -127,6 +127,10 @@ func (self *SidecarDaemon) eraseLeftDataOfUr(networkIds []sidecar.Id) error {
 	stands := func() bool {
 		return reply.Some && (len(reply.Networks) == 0 || slices.ContainsFunc(texts, reply.has))
 	}
+	if reply.Some && (len(texts) == 0) != (len(reply.Networks) == 0) {
+		// the question was of a state that could be read, or that couldn't, and now it is the other way: ask again
+		return errSidecarLeftDataUnnamed
+	}
 	if stands() {
 		// a sign-in while the ur started keeps what is there
 		if self.api.GetByJwt() != "" {
