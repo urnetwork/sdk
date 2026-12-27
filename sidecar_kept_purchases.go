@@ -37,7 +37,10 @@ const (
 	sidecarKeptSuggestion     = "suggestion"
 )
 
-var errKeptPurchaseText = errors.New("the payment can't be written down")
+var (
+	errKeptPurchaseText    = errors.New("the payment can't be written down")
+	errKeptPurchaseNowhere = errors.New("there is no place to keep the payment")
+)
 
 // A new payment's name.
 func newSidecarKeptName(kind string) string {
@@ -47,7 +50,8 @@ func newSidecarKeptName(kind string) string {
 }
 
 // What one controller keeps. nil keeps nothing, where nobody is signed in or there is no
-// place for it. For the view's goroutine alone.
+// place for it, as in a browser that gives the page no storage: then nothing is sold
+// either. For the view's goroutine alone.
 type sidecarKeptPurchases struct {
 	store    keptPurchaseStore
 	owner    keptPurchaseOwner
@@ -172,7 +176,7 @@ func sidecarKeptIsPayment(name string) bool {
 // this one stays.
 func (self *sidecarKeptPurchases) hold(name string, kind string, purchase keptPurchase, underWay func(text string) bool) (bool, error) {
 	if self == nil {
-		return true, nil
+		return false, errKeptPurchaseNowhere
 	}
 	if purchase.text == "" {
 		return false, errKeptPurchaseText
