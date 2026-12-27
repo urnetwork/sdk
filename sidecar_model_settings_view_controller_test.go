@@ -303,9 +303,9 @@ func TestSidecarModelSettingsSearchEngine(t *testing.T) {
 				rows: []string{"auto||||", "brave|Brave|0.006|light|", "parallel|Parallel|0.012|not_private|", "other|other|||not_offered"}},
 			// each company goes by its own privacy tier (decision 1557): Parallel is out with Not private off, and Brave with
 			// Privacy light off
-			{settings: sidecar.InferModelsSettings{SearchEngine: "parallel", SearchEnginesOff: []string{"parallel"}}, search: both,
+			{settings: sidecar.InferModelsSettings{SearchEngine: "parallel", SearchEnginesOff: map[string]sidecar.ModelTier{"parallel": sidecar.ModelTierNotPrivate}}, search: both,
 				rows: []string{"auto||||", "brave|Brave|0.006|light|", "parallel|Parallel|0.012|not_private|tier_off"}},
-			{settings: sidecar.InferModelsSettings{SearchEngine: "auto", SearchEnginesOff: []string{"brave", "parallel"}}, search: both,
+			{settings: sidecar.InferModelsSettings{SearchEngine: "auto", SearchEnginesOff: map[string]sidecar.ModelTier{"brave": sidecar.ModelTierLight, "parallel": sidecar.ModelTierNotPrivate}}, search: both,
 				rows: []string{"auto||||", "brave|Brave|0.006|light|tier_off", "parallel|Parallel|0.012|not_private|tier_off"}, held: true},
 			{settings: sidecar.InferModelsSettings{SearchEngine: "auto"}, rows: []string{}, held: true},
 			{settings: sidecar.InferModelsSettings{}, search: both, rows: []string{}, held: true},

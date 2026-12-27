@@ -294,50 +294,127 @@ func TestJourneyTakesTheTermsOfASearch(t *testing.T) {
 	})
 }
 
-// Settings > Models > Who can read your work: Not private.
-func (self *App) SetNotPrivate(on bool) {
+// Settings > Models > Who can read your work: one of its three switches, not_private or light here.
+func (self *App) SetTier(tier string, on bool) {
 	self.t.Helper()
 	word := map[bool]string{true: "on", false: "off"}[on]
 	if self.ur != nil {
-		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "models", "tiers", word, "not-private")
+		self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "models", "tiers", word, tier)
 		return
 	}
 	page := self.Open("ModelTiers", "en")
 	defer page.Close()
 	is := func(row Snapshot) bool {
-		return row.Text("tier_id") == "not_private" && row.Bool("on") == on && !row.Bool("changing")
+		return row.Text("tier_id") == tier && row.Bool("on") == on && !row.Bool("changing")
 	}
-	page.Await("the switch of Not private", func(page Snapshot) bool {
-		return slices.ContainsFunc(page.List("tiers"), func(row Snapshot) bool { return row.Text("tier_id") == "not_private" && row.Bool("can_change") })
+	page.Await("the switch of "+tier, func(page Snapshot) bool {
+		return slices.ContainsFunc(page.List("tiers"), func(row Snapshot) bool { return row.Text("tier_id") == tier && row.Bool("can_change") })
 	})
-	page.Act("SetTier", "not_private", on)
-	end := page.Await("Not private "+word, func(page Snapshot) bool {
+	page.Act("SetTier", tier, on)
+	end := page.Await(tier+" "+word, func(page Snapshot) bool {
 		return slices.ContainsFunc(page.List("tiers"), is) || page.Text("error_id") != ""
 	})
 	if end.Text("error_id") != "" {
-		self.t.Fatalf("%s doesn't turn Not private %s: %s", self.Name, word, end)
+		self.t.Fatalf("%s doesn't turn %s %s: %s", self.Name, tier, word, end)
 	}
 }
 
-// Whoever searches for us reads the question. So with Not private off nothing is searched, and with it on again it is.
-func TestJourneySearchesNothingWithNotPrivateOff(t *testing.T) {
+// Settings > Models > Web search says of company why it can't be chosen: the privacy tier that is off.
+func (self *App) requireSearchTierOff(company string, tier string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.Until("saying which tier keeps "+company+" out", func() bool { return strings.Contains(self.Ur("models", "settings"), searchTierOff(company, tier)) })
+		return
+	}
+	page := self.openToRead("ModelSettings")
+	defer page.Close()
+	page.Await(company+" off by its tier", func(page Snapshot) bool {
+		return slices.ContainsFunc(page.List("search_engines"), func(row Snapshot) bool {
+			return row.Text("id") == company && row.Text("state_id") == "tier_off" && row.Text("tier_id") == tier
+		})
+	})
+}
+
+// What the agent and ur's person hear of a company whose tier is off.
+func searchTierOff(company string, tier string) string {
+	return map[string]string{brave: "Brave", parallel: "Parallel"}[company] + " is off while " + map[string]string{"light": "Privacy light", "not_private": "Not private"}[tier] + " is off"
+}
+
+// The agent's search for bird is answered by nobody, and it hears why: company's tier is off.
+func (self *bot) SearchesNothing(bird string, company string, tier string) {
+	self.app.t.Helper()
+	if heard := self.Hears(searchFor(bird)); strings.Contains(heard, "Searched with") || !strings.Contains(heard, searchTierOff(company, tier)) {
+		self.app.t.Errorf("%s's agent searches with %s's %s off and hears: %s", self.app.Name, company, tier, heard)
+	}
+}
+
+// Each company goes by its own privacy tier (decision 1557). With Not private off a search is Brave's alone: where Brave can't
+// answer, nobody does, and Parallel never hears of it. With it on again Parallel takes over as before.
+func TestJourneySearchesWithBraveAloneWithNotPrivateOff(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		agent, bird, own := app.StartSearchingBot(), newBird(), newBird()
-		app.SetNotPrivate(false)
-		if heard := agent.Hears(searchFor(bird)); strings.Contains(heard, "Searched with") {
-			t.Errorf("%s searches the web with Not private off: %s", app.Name, heard)
-		}
-		app.requireSearched(bird)
-		if app.ur != nil {
-			if shown, err := app.ur.enter(t.Context(), nil, "web-search", "where does the bird "+own+" live"); err == nil {
-				t.Errorf("ur searches the web with Not private off: %s", shown)
+		agent, first, second, own, third := app.StartSearchingBot(), newBird(), newBird(), newBird(), newBird()
+		app.SetTier("not_private", false)
+		app.requireSearchTierOff(parallel, "not_private")
+		agent.Searches(first, brave)
+		app.requireSearched(first, brave)
+
+		onlyBrave := func(bird string) {
+			if counts := app.world.searched(t, bird); counts[brave].Asked == 0 || counts[brave].Carried != 0 || counts[parallel].Asked != 0 {
+				t.Errorf("%s asked %+v and %+v where Brave is gone and Not private is off", app.Name, counts[brave], counts[parallel])
 			}
-			app.requireSearched(own)
 		}
-		app.SetNotPrivate(true)
-		agent.Searches(bird, brave)
-		app.requireSearched(bird, brave)
-		app.requireSearchCharges(brave)
+		app.world.haveBrave(t, braveIsGone, second)
+		agent.SearchesNothing(second, parallel, "not_private")
+		onlyBrave(second)
+		if app.ur != nil {
+			app.world.haveBrave(t, braveIsGone, own)
+			if shown, err := app.ur.enter(t.Context(), nil, "web-search", "where does the bird "+own+" live"); err == nil {
+				t.Errorf("ur has somebody else search with Not private off: %s", shown)
+			}
+			onlyBrave(own)
+		}
+
+		app.SetTier("not_private", true)
+		app.world.haveBrave(t, braveIsGone, third)
+		agent.Searches(third, parallel, [2]string{brave, "unavailable"})
+		app.requireSearched(third, brave, parallel)
+		app.requireSearchCharges(brave, parallel)
+	})
+}
+
+// Whoever chose Parallel alone has no search while Not private is off, and Brave isn't asked in its place. ur, whose person searches
+// without a model, walks the other ways too: Privacy light off is Parallel alone, and with both off nobody is asked. (The Bot's model
+// here is Privacy light itself, so with that off its agent can't work at all.)
+func TestJourneySearchesNothingWhereTheChosenCompanysTierIsOff(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		agent, first, second := app.StartSearchingBot(), newBird(), newBird()
+		app.ChooseSearchEngine(parallel)
+		app.SetTier("not_private", false)
+		agent.SearchesNothing(first, parallel, "not_private")
+		app.requireSearched(first)
+		app.requireSearchEngine(parallel)
+		app.SetTier("not_private", true)
+		agent.Searches(second, parallel)
+		app.requireSearched(second, parallel)
+		companies := []string{parallel}
+		if app.ur != nil {
+			app.ChooseSearchEngine("auto")
+			app.SetTier("light", false)
+			app.requireSearchTierOff(brave, "light")
+			third, fourth := newBird(), newBird()
+			if shown := app.Ur("web-search", "where does the bird "+third+" live"); !strings.Contains(shown, "Searched with Parallel.") {
+				t.Errorf("ur web-search with Privacy light off shows: %s", shown)
+			}
+			app.requireSearched(third, parallel)
+			companies = append(companies, parallel)
+			app.SetTier("not_private", false)
+			if shown, err := app.ur.enter(t.Context(), nil, "web-search", "where does the bird "+fourth+" live"); err == nil || !strings.Contains(shown+err.Error(), searchTierOff(brave, "light")) {
+				t.Errorf("ur web-search with Enterprise privacy alone ends with %v: %s", err, shown)
+			}
+			app.requireSearched(fourth)
+		}
+		app.requireSearchCharges(companies...)
 	})
 }
