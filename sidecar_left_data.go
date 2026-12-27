@@ -169,6 +169,7 @@ func (self *SidecarAppHost) LeftData(networkSpace *NetworkSpace, callback Sideca
 
 func (self *SidecarAppHost) leftData(networkSpace *NetworkSpace) (*SidecarLeftData, error) {
 	left := newSidecarLeftData()
+	self.followKeptPurchases(networkSpace)
 	if sidecarHoldsSignIn(networkSpace) || self.hasAccount() {
 		return left, nil
 	}
@@ -226,10 +227,14 @@ func (self *SidecarAppHost) eraseLeftData(ctx context.Context, networkSpace *Net
 			return errors.Join(append(errs, err)...)
 		}
 		whole, err := self.platform.eraseLeft(instance, networkIds)
+		if err == nil {
+			err = eraseSidecarKeptPurchasesIn(sidecarKeptPurchaseStoreOf(networkSpace), instance, networkIds)
+		}
 		self.update(func() {
 			self.freeWithLock(instance)
 			if whole {
 				self.leftErasedWithLock(instance)
+				self.eraseFillWithLock(instance)
 			}
 		})
 		errs = append(errs, err)

@@ -40,9 +40,6 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		DiskBytes:       state.DiskBytes,
 		FreeBytes:       state.FreeBytes,
 		Full:            state.Full,
-		Format2:         state.Format2,
-		Format2Purge:    state.Format2Purge,
-		Format2Drop:     state.Format2Drop,
 		CacheBytes:      state.CacheBytes,
 		CacheCapBytes:   state.CacheCapBytes,
 		Queued:          state.Queued,
@@ -73,6 +70,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		HostedBytes:     state.HostedBytes,
 		IncludedBytes:   state.IncludedBytes,
 		CanMoveToHosted: state.CanMoveToHosted,
+		CanMoveHome:     state.CanMoveHome,
 		MoveVersion:     state.MoveVersion,
 		Apart:           state.Apart,
 		JoinStage:       string(state.JoinStage),
@@ -86,6 +84,9 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 	}
 	if !state.RestoredExport.IsZero() {
 		storage.RestoredMs = state.RestoredExport.UnixMilli()
+	}
+	if end := state.PlanEnd; end != nil {
+		storage.PlanEnd = &sidecarControlPlanEnd{State: end.State, EndTime: end.EndTime, DeleteTime: end.DeleteTime, Chosen: end.Chosen, ByteCount: end.ByteCount}
 	}
 	return storage.boundStatus()
 }

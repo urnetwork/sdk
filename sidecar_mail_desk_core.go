@@ -722,6 +722,7 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 		spam:            message.Spam,
 		spamScore:       int(message.SpamScore),
 		verdict:         message.Verdict,
+		spamReported:    message.Reported,
 		tlsLabel:        message.TlsLabel,
 		code:            message.Code,
 	}
@@ -735,6 +736,9 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 	case "":
 	case sidecar.MailInboxSpamReasonVerdict:
 		mail.spamReason = SidecarMailSpamVerdict
+	case sidecar.MailInboxSpamReasonModel:
+		mail.spamReason = SidecarMailSpamModel
+		mail.spamModel = sidecarModelShownName(nil, message.SpamModel)
 	case sidecar.MailInboxSpamReasonSenderCheck:
 		mail.spamReason = SidecarMailSpamSenderCheck
 	case sidecar.MailInboxSpamReasonFilter:

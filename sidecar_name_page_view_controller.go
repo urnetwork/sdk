@@ -313,10 +313,8 @@ type SidecarNamePageViewController struct {
 	source   sidecarNamePageSource
 	settings *sidecarNamePageSettings
 	platform string
-	// `ur` alone: the port on this computer that the browser comes back to
-	returnPort int64
-	now        func() time.Time
-	random     func() (string, error)
+	now      func() time.Time
+	random   func() (string, error)
 
 	// the goroutine's own
 	reader  *sidecarReader[sidecarNamePageState, *nameApiStatus]
@@ -334,29 +332,13 @@ type SidecarNamePageViewController struct {
 // The page of whoever is signed in to this Api. platform is one of the OAuthPlatform* values, or
 // SidecarNamePlatformWeb on ur.io. Close it with the page.
 func (self *Api) OpenSidecarNamePageViewController(platform string) *SidecarNamePageViewController {
-	return self.openSidecarNamePage(platform, 0)
-}
-
-// For `ur`, whose browser comes back to a port of this computer.
-//
-//gomobile:noexport
-func (self *Api) OpenNamePageForTerminal(returnPort int64) *SidecarNamePageViewController {
-	return self.openSidecarNamePage(sidecarNamePlatformTerminal, returnPort)
-}
-
-// What `ur` says it is. No app says so.
-const sidecarNamePlatformTerminal = "terminal"
-
-func (self *Api) openSidecarNamePage(platform string, returnPort int64) *SidecarNamePageViewController {
-	controller := newSidecarNamePageViewController(
+	return newSidecarNamePageViewController(
 		self.ctx,
 		newSidecarSupportFormMember(self),
 		&sidecarNameApiSource{api: self},
 		platform,
 		defaultSidecarNamePageSettings(),
 	)
-	controller.returnPort = returnPort
-	return controller
 }
 
 func newSidecarNamePageViewController(
@@ -523,7 +505,6 @@ func (self *SidecarNamePageViewController) ContinueToX() {
 		sum := sha256.Sum256([]byte(secret))
 		args := &nameApiXStartArgs{
 			Platform:          self.platform,
-			ReturnPort:        self.returnPort,
 			SecretSha256:      hex.EncodeToString(sum[:]),
 			Consent:           true,
 			DisclosureVersion: SidecarNameXDisclosureVersion,
@@ -1035,8 +1016,9 @@ func (self *sidecarNamePageState) snapshot(version int64, settings *sidecarNameP
 		shown := &SidecarNameNotice{
 			Id: notice.ClaimId, Name: notice.Name, StateId: notice.State, ReasonId: notice.Reason, NoticeAtMillis: notice.CreateMs,
 			MoveAtMillis: notice.MoveMs, NextName: notice.NextName, LabelHost: status.LabelHost, Objected: notice.Objected, CaseId: notice.CaseId,
-			// a decided or a protected name is a person's to give
-			CanHandOver: answers && notice.Reason != SidecarNameReasonDecided && notice.Reason != SidecarNameReasonBrand, CanObject: answers && !notice.Objected,
+			// a decided, a protected and a disputed name are a person's to give
+			CanHandOver: answers && !slices.Contains([]string{SidecarNameReasonDecided, SidecarNameReasonBrand, SidecarNameReasonOpenCase}, notice.Reason),
+			CanObject:   answers && !notice.Objected,
 		}
 		if left := notice.MoveMs - self.readAtMs; notice.MoveMs != 0 && 0 < left {
 			const dayMs = 24 * 60 * 60 * 1000

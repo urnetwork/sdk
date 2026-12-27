@@ -1316,6 +1316,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"chooseProject", pageControllerParams{{"project_id", pageControllerArgText}}},
 			{"chooseRegion", pageControllerParams{{"region_id", pageControllerArgText}}},
 			{"chooseSize", pageControllerParams{{"size_id", pageControllerArgText}}},
+			{"compareRegions", nil},
 			{"create", pageControllerParams{{"price_version", pageControllerArgInteger}}},
 			{"deleteMade", nil},
 			{"dismissNotice", nil},
@@ -1362,6 +1363,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.ChooseRegion(args.text("region_id"))
 					case "chooseSize":
 						controller.ChooseSize(args.text("size_id"))
+					case "compareRegions":
+						controller.CompareRegions()
 					case "create":
 						controller.Create(args.integer("price_version"))
 					case "deleteMade":
@@ -1514,14 +1517,24 @@ var pageControllerTable = []pageControllerOpener{
 		name:   "connections",
 		params: nil,
 		actions: pageControllerActions{
+			{"addFeature", pageControllerParams{{"key", pageControllerArgText}, {"feature_id", pageControllerArgText}}},
 			{"askDisconnect", pageControllerParams{{"key", pageControllerArgText}}},
+			{"cancelSignIn", nil},
+			{"chooseService", pageControllerParams{{"service_id", pageControllerArgText}}},
+			{"closeService", nil},
+			{"connect", pageControllerParams{{"service_id", pageControllerArgText}}},
+			{"continueSignIn", nil},
 			{"disconnect", pageControllerParams{{"ending_version", pageControllerArgInteger}, {"anyway", pageControllerArgBool}}},
 			{"dismissNotice", nil},
 			{"dismissReplace", pageControllerParams{{"key", pageControllerArgText}}},
 			{"keepConnection", nil},
 			{"loadNewer", nil},
 			{"loadOlder", nil},
+			{"reconnect", pageControllerParams{{"key", pageControllerArgText}}},
 			{"refresh", nil},
+			{"replace", pageControllerParams{{"key", pageControllerArgText}}},
+			{"setFeatureOn", pageControllerParams{{"feature_id", pageControllerArgText}, {"on", pageControllerArgBool}}},
+			{"useHere", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenConnectionsViewController(nil)
@@ -1540,8 +1553,20 @@ var pageControllerTable = []pageControllerOpener{
 				},
 				act: func(action string, args pageControllerArgs) (any, error) {
 					switch action {
+					case "addFeature":
+						controller.AddFeature(args.text("key"), args.text("feature_id"))
 					case "askDisconnect":
 						controller.AskDisconnect(args.text("key"))
+					case "cancelSignIn":
+						controller.CancelSignIn()
+					case "chooseService":
+						controller.ChooseService(args.text("service_id"))
+					case "closeService":
+						controller.CloseService()
+					case "connect":
+						controller.Connect(args.text("service_id"))
+					case "continueSignIn":
+						controller.ContinueSignIn()
 					case "disconnect":
 						controller.Disconnect(args.integer("ending_version"), args.bool("anyway"))
 					case "dismissNotice":
@@ -1554,8 +1579,16 @@ var pageControllerTable = []pageControllerOpener{
 						controller.LoadNewer()
 					case "loadOlder":
 						controller.LoadOlder()
+					case "reconnect":
+						controller.Reconnect(args.text("key"))
 					case "refresh":
 						controller.Refresh()
+					case "replace":
+						controller.Replace(args.text("key"))
+					case "setFeatureOn":
+						controller.SetFeatureOn(args.text("feature_id"), args.bool("on"))
+					case "useHere":
+						controller.UseHere(args.text("key"))
 					}
 					return nil, nil
 				},
@@ -1720,6 +1753,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"editRange", pageControllerParams{{"text_revision", pageControllerArgInteger}, {"start", pageControllerArgInteger}, {"end", pageControllerArgInteger}, {"text", pageControllerArgText}, {"cursor", pageControllerArgInteger}}},
 			{"export", pageControllerParams{{"share", pageControllerArgBool}}},
 			{"find", pageControllerParams{{"query", pageControllerArgText}, {"advance", pageControllerArgBool}}},
+			{"handOver", pageControllerParams{{"path", pageControllerArgText}, {"share", pageControllerArgBool}}},
 			{"history", pageControllerParams{{"forward", pageControllerArgBool}}},
 			{"save", pageControllerParams{{"choice", pageControllerArgText}}},
 			{"search", pageControllerParams{{"words", pageControllerArgText}, {"names_only", pageControllerArgBool}}},
@@ -1758,6 +1792,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Export(args.bool("share"))
 					case "find":
 						controller.Find(args.text("query"), args.bool("advance"))
+					case "handOver":
+						controller.HandOver(args.text("path"), args.bool("share"))
 					case "history":
 						controller.History(args.bool("forward"))
 					case "save":
@@ -4311,7 +4347,9 @@ var pageControllerTable = []pageControllerOpener{
 		actions: pageControllerActions{
 			{"decide", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}}},
 			{"erase", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}}},
+			{"redactStore", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"all", pageControllerArgBool}}},
 			{"refresh", nil},
+			{"searchStores", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}}},
 			{"setSearch", pageControllerParams{{"text", pageControllerArgText}}},
 			{"setSection", pageControllerParams{{"section_id", pageControllerArgText}}},
 		},
@@ -4336,8 +4374,12 @@ var pageControllerTable = []pageControllerOpener{
 						return nil, controller.Decide(args.integer("version"), int(args.integer("index")), args.bool("keep"), args.bool("all"))
 					case "erase":
 						return nil, controller.Erase(args.integer("version"), int(args.integer("index")))
+					case "redactStore":
+						return nil, controller.RedactStore(args.integer("version"), int(args.integer("index")), args.bool("all"))
 					case "refresh":
 						return nil, controller.Refresh()
+					case "searchStores":
+						return nil, controller.SearchStores(args.integer("version"), int(args.integer("index")))
 					case "setSearch":
 						controller.SetSearch(args.text("text"))
 					case "setSection":
@@ -5347,7 +5389,9 @@ var pageControllerTable = []pageControllerOpener{
 			{"confirmPreview", pageControllerParams{{"version", pageControllerArgInteger}, {"confirm", pageControllerArgBool}}},
 			{"decide", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"keep", pageControllerArgBool}, {"all", pageControllerArgBool}}},
 			{"previewText", pageControllerParams{{"version", pageControllerArgInteger}, {"text", pageControllerArgText}}},
+			{"redactStore", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}, {"all", pageControllerArgBool}}},
 			{"refresh", nil},
+			{"searchStores", pageControllerParams{{"version", pageControllerArgInteger}, {"index", pageControllerArgInteger}}},
 			{"setSearch", pageControllerParams{{"text", pageControllerArgText}}},
 			{"setSection", pageControllerParams{{"section_id", pageControllerArgText}}},
 		},
@@ -5374,8 +5418,12 @@ var pageControllerTable = []pageControllerOpener{
 						return nil, controller.Decide(args.integer("version"), int(args.integer("index")), args.bool("keep"), args.bool("all"))
 					case "previewText":
 						return nil, controller.PreviewText(args.integer("version"), args.text("text"))
+					case "redactStore":
+						return nil, controller.RedactStore(args.integer("version"), int(args.integer("index")), args.bool("all"))
 					case "refresh":
 						return nil, controller.Refresh()
+					case "searchStores":
+						return nil, controller.SearchStores(args.integer("version"), int(args.integer("index")))
 					case "setSearch":
 						controller.SetSearch(args.text("text"))
 					case "setSection":
@@ -6701,6 +6749,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"openRoleChange", pageControllerParams{{"member_id", pageControllerArgText}}},
 			{"refresh", nil},
 			{"sayListed", pageControllerParams{{"listed", pageControllerArgText}}},
+			{"setRoleChangeLosesKeys", pageControllerParams{{"id", pageControllerArgInteger}, {"loses", pageControllerArgBool}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamPeopleViewController(nil)
@@ -6735,6 +6784,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.Refresh()
 					case "sayListed":
 						controller.SayListed(args.text("listed"))
+					case "setRoleChangeLosesKeys":
+						controller.SetRoleChangeLosesKeys(args.integer("id"), args.bool("loses"))
 					}
 					return nil, nil
 				},
@@ -7157,6 +7208,7 @@ var pageControllerTable = []pageControllerOpener{
 		frame: pageControllerActions{
 			{"confirm", pageControllerParams{{"digest", pageControllerArgText}}},
 			{"handedOver", nil},
+			{"setLosesKeys", pageControllerParams{{"digest", pageControllerArgText}, {"loses", pageControllerArgBool}}},
 		},
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
@@ -7177,6 +7229,8 @@ var pageControllerTable = []pageControllerOpener{
 						return nil, controller.Confirm(args.text("digest"))
 					case "handedOver":
 						return nil, controller.HandedOver()
+					case "setLosesKeys":
+						controller.SetLosesKeys(args.text("digest"), args.bool("loses"))
 					}
 					return nil, nil
 				},

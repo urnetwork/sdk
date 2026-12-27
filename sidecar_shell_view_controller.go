@@ -91,8 +91,9 @@ type SidecarShellAreaList struct {
 type SidecarShellBar struct {
 	// the snapshot's version: the skipped repos are a list
 	Version int64 `json:"version"`
-	// none, waiting, outside, moving, skipped, countdown or ends. outside: how much isn't in the store, and not whose or
-	// where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case
+	// none, waiting, outside, moving, skipped, countdown, ends or plan_end. outside: how much isn't in the store, and not
+	// whose or where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case; a
+	// plan_end has its own in Lines
 	KindId           string      `json:"kind_id"`
 	RepoCount        int64       `json:"repo_count"`
 	ByteCount        int64       `json:"byte_count"`
@@ -107,6 +108,8 @@ type SidecarShellBar struct {
 	// its button, a SidecarShellBarAction* value, and the screen that opens
 	ActionId string `json:"action_id"`
 	ScreenId string `json:"screen_id"`
+	// plan_end: what the bar says, in its order; a tap opens the storage's page. Empty for every other kind
+	Lines *SidecarStorageLineList `json:"lines"`
 }
 
 // The quiet status lines (ST2): at the foot of Burner's lists and Bot's run, in a sidebar's foot and in a menu. They open
@@ -163,6 +166,9 @@ type SidecarShellLanding struct {
 	Once bool `json:"once"`
 	// what the last screen shows, "" for a screen that is one: the program's id, the approval's, or the message's
 	ItemId string `json:"item_id"`
+	// SidecarShellScreenSession: what OpenHarnessThreadViewController takes beside ItemId, the agent. "" for another
+	HarnessId string `json:"harness_id"`
+	RunId     string `json:"run_id"`
 }
 
 // The bar as its source answers it; the zero value is no bar.
@@ -175,8 +181,6 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
-	// this device is a phone
-	phone bool
 }
 
 // What the snapshot is made of.
@@ -632,7 +636,7 @@ func (self *sidecarShellState) rows(rows []sidecarShellRow) *SidecarShellRowList
 }
 
 func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
-	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList()}
+	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList(), Lines: NewSidecarStorageLineList()}
 	if self.kindId == "" || self.kindId == "none" {
 		return bar
 	}
@@ -645,8 +649,12 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
 	bar.EndsAtMillis, bar.DaysLeft = self.endsAtMillis, sidecarShellDaysLeft(self.endsAtMillis, time.Now().UnixMilli())
 	bar.KindId = self.saidKindId()
-	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
-	if bar.ActionId != SidecarShellBarActionNone {
+	bar.ActionId = sidecarShellBarAction(self.kindId)
+	switch {
+	case bar.KindId == sidecarStorageBarPlanEnd:
+		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
+		bar.ScreenId = SidecarShellScreenStorage
+	case bar.ActionId != SidecarShellBarActionNone:
 		bar.ScreenId = SidecarShellScreenStorageMove
 	}
 	return bar
@@ -680,7 +688,7 @@ func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
 }
 
 func (self sidecarShellLanding) landing() *SidecarShellLanding {
-	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId}
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId, HarnessId: self.harnessId, RunId: self.runId}
 	landing.ScreenIds.addAll(self.screenIds...)
 	return landing
 }

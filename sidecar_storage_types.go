@@ -92,6 +92,11 @@ type SidecarMigration struct {
 	// What went wrong, for a person; never a token or a key (I-7).
 	Message string `json:"message,omitempty"`
 
+	// Which way it goes, a SidecarStorageMoveDirection* value, "" for a clash of two storages and an import.
+	Direction string `json:"direction,omitempty"`
+	// Nothing has changed for anyone: Cancel takes it back with what was copied.
+	CanCancel bool `json:"can_cancel,omitempty"`
+
 	// The part of a move to a Team's hosted storage before its files: offer, account or unpaid, "" for every other
 	// move and once the files move. An offer is no move yet: nothing records it.
 	PartId string `json:"part_id,omitempty"`
@@ -133,6 +138,8 @@ type SidecarMigration struct {
 
 	// each device that brings a storage in, this one first where it has a part
 	devices []*sidecarMigrationDevice
+	// the devices that can hold the storage, where the person chooses one
+	places []*sidecarMigrationPlace
 	// the plan that it is offered for, and once it is under way the plan that the network
 	// has, a SidecarStorageMovePlan* value
 	planId string

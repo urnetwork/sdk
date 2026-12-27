@@ -26,7 +26,9 @@ type testGoAppsCore struct {
 	checked bool
 
 	logReadCount int
-	followed     func(key string, logOnly bool)
+	// when a device that is off left the log behind, 0 for never
+	logLeftMillis int64
+	followed      func(key string, logOnly bool)
 }
 
 func (self *testGoAppsCore) act(format string, args ...any) error {
@@ -59,24 +61,27 @@ func (self *testGoAppsCore) Page(ctx context.Context, key string) (*sidecar.GoAp
 }
 
 // As the core's own: before a line, at most limit, the oldest first.
-func (self *testGoAppsCore) Log(ctx context.Context, key string, deviceId *sidecar.Id, search string, beforeSeq uint64, limit int) ([]*sidecar.GoAppLogLine, bool, error) {
+func (self *testGoAppsCore) LogPage(ctx context.Context, args *sidecar.GoAppLogArgs) (*sidecar.GoAppLogPage, error) {
 	self.logReadCount += 1
-	if deviceId != nil {
-		return nil, false, sidecar.ErrGoAppLogElsewhere
+	page := &sidecar.GoAppLogPage{Lines: []*sidecar.GoAppLogLine{}}
+	if args.DeviceId != nil {
+		if self.logLeftMillis == 0 {
+			return nil, sidecar.ErrGoAppLogAway
+		}
+		page.AsOfMillis = self.logLeftMillis
 	}
-	found := []*sidecar.GoAppLogLine{}
 	for _, line := range slices.Backward(self.lines) {
-		if beforeSeq != 0 && beforeSeq <= line.Seq || !strings.Contains(line.Text, search) {
+		if args.BeforeSeq != 0 && args.BeforeSeq <= line.Seq || !strings.Contains(line.Text, args.Search) {
 			continue
 		}
-		if len(found) == limit {
-			slices.Reverse(found)
-			return found, true, self.err
+		if len(page.Lines) == args.Limit {
+			page.More = true
+			break
 		}
-		found = append(found, line)
+		page.Lines = append(page.Lines, line)
 	}
-	slices.Reverse(found)
-	return found, false, self.err
+	slices.Reverse(page.Lines)
+	return page, self.err
 }
 
 func (self *testGoAppsCore) New(ctx context.Context, name string) (string, error) {
@@ -139,9 +144,9 @@ func (self *testGoAppsCore) Places(ctx context.Context, key string) (*sidecar.Go
 	}, self.act("places %s", key)
 }
 
-func (self *testGoAppsCore) RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, check sidecar.SidecarPresenceCheck) error {
+func (self *testGoAppsCore) RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, permissionKeys []string, check sidecar.SidecarPresenceCheck) error {
 	self.checked = check != nil
-	return self.act("run on %s %s %s", key, testGoAppDevice(&deviceId), digest)
+	return self.act("run on %s %s %s %s", key, testGoAppDevice(&deviceId), digest, permissionKeys)
 }
 
 func newTestGoAppsCore() *testGoAppsCore {
@@ -210,7 +215,7 @@ func TestGoAppsSourceSpeaksTheCoresIds(t *testing.T) {
 		{SidecarGoAppErrorChanged, sidecar.GoAppRefusedChanged}, {SidecarGoAppErrorGone, sidecar.GoAppRefusedGone},
 		{SidecarGoAppErrorDeviceOffline, sidecar.GoAppRefusedDeviceOffline}, {SidecarGoAppErrorNameTaken, sidecar.GoAppRefusedNameTaken},
 		{SidecarGoAppErrorNotAllowed, sidecar.GoAppRefusedNotAllowed}, {SidecarGoAppErrorNewerApp, sidecar.GoAppRefusedNewerApp},
-		{SidecarGoAppErrorPage, sidecar.GoAppRefusedPage}, {SidecarGoAppErrorFailed, sidecar.GoAppRefusedFailed},
+		{SidecarGoAppErrorFailed, sidecar.GoAppRefusedFailed},
 		{SidecarGoAppErrorName, sidecar.GoAppRefusedName}, {SidecarGoAppErrorExists, sidecar.GoAppRefusedExists},
 		{SidecarGoAppErrorFull, sidecar.GoAppRefusedFull}, {SidecarGoAppErrorTeamNotReady, sidecar.GoAppRefusedTeamNotReady},
 		{SidecarStaleOffline, sidecar.GoAppRefusedOffline},
@@ -292,19 +297,19 @@ func TestGoAppsSourceAsksTheCore(t *testing.T) {
 		source.build(ctx, "k", true), source.cancelBuild(ctx, "k"), source.run(ctx, "k", "reviewed", []string{"p1"}),
 		source.answer(ctx, "k", "q2", "published", &sidecarGoAppAnswer{accessId: SidecarGoAppAccessAllow, audienceId: "members", durationMillis: 3}),
 		source.stop(ctx, "k", ""), source.stop(ctx, "k", nas), source.keep(ctx, "k", ""), source.withdraw(ctx, "k", "p1"),
-		source.setDayBudget(ctx, "k", 4), source.runOn(ctx, "k", nas, "places"),
+		source.setDayBudget(ctx, "k", 4), source.runOn(ctx, "k", nas, "places", []string{"p1"}),
 	} {
 		connect.AssertEqual(t, nil, err)
 	}
 	connect.AssertEqual(t, true, core.checked)
 	connect.AssertEqual(t, []string{
 		"review k", "places k", "new notes", "kept", "prepare k", "remove kept", "build k true true", "cancel k", "run k reviewed [p1]", "answer k q2 published allow members 3",
-		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places",
+		"stop k -", "stop k 2", "needed k -", "withdraw k p1", "budget k 4", "run on k 2 places [p1]",
 	}, core.asked)
 
 	// no device has that name, and an act for none is refused before the core
 	core.asked = nil
-	for _, err := range []error{source.stop(ctx, "k", "nas"), source.keep(ctx, "k", "nas"), source.runOn(ctx, "k", "nas", "places"), source.runOn(ctx, "k", "", "places")} {
+	for _, err := range []error{source.stop(ctx, "k", "nas"), source.keep(ctx, "k", "nas"), source.runOn(ctx, "k", "nas", "places", nil), source.runOn(ctx, "k", "", "places", nil)} {
 		id, _ := sidecarGoAppErrorOf(err)
 		connect.AssertEqual(t, SidecarGoAppErrorGone, id)
 	}
@@ -409,4 +414,9 @@ func TestGoAppsSourcePagesTheLog(t *testing.T) {
 	_, err = source.logPage(t.Context(), "k", sidecar.Id{2}.String(), "", &sidecarPageRequest[SidecarGoAppLogRow]{older: true, rowCount: 1})
 	var readError *sidecarReadError
 	connect.AssertEqual(t, true, errors.As(err, &readError) && readError.state == SidecarReadUnavailable)
+	// what a device that is off left behind says when
+	core.logLeftMillis = 77
+	page, err = source.logPage(t.Context(), "k", sidecar.Id{2}.String(), "", &sidecarPageRequest[SidecarGoAppLogRow]{older: true, rowCount: 1})
+	connect.AssertEqual(t, nil, err)
+	connect.AssertEqual(t, any(int64(77)), page.facts)
 }

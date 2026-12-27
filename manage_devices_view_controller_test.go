@@ -45,6 +45,8 @@ type testingManageDevicesServer struct {
 	removeStatus int
 	// a removal answered as a client the network no longer has
 	removeMissing bool
+	// a removal needs the statement of testingClientRemovalSigner, as of another person's device in a Team
+	removeSigned bool
 	// the most devices that one page looks at, 0 for all
 	scanLimit int
 	// the network is past the size that peers are shown for
@@ -55,6 +57,8 @@ type testingManageDevicesServer struct {
 	answerMaxCount int
 	// called with each of these queries before it is answered, without the lock
 	beforeAnswer func(query url.Values)
+	// a removal needs the statement of testingClientRemovalSigner, as of another person's device in a Team
+	removeSigned bool
 }
 
 // A page of GET /network/clients with order=recent, as the server answers it
@@ -186,6 +190,9 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		var args RemoveNetworkClientArgs
 		if err := json.Unmarshal(body, &args); err != nil {
 			t.Errorf("remove-client body: %v", err)
+		}
+		if self.removeSigned && string(args.Statement) != "signed "+args.ClientId.String() {
+			return json.Marshal(&RemoveNetworkClientResult{Error: &ApiError{Code: apiClientRemovalStatementNeeded, Message: "Sign it on a device."}})
 		}
 		if self.removeMissing {
 			return json.Marshal(&RemoveNetworkClientResult{Error: &ApiError{Message: "Client does not exist."}})

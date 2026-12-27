@@ -244,6 +244,8 @@ type Sidecar struct {
 	storage *SidecarStorage
 	// SetStorageFolders', nil for a host whose folders are paths
 	storageFolders SidecarStorageFolders
+	// ends the use of a phone's given folders, nil for none (sidecar_given_folders.go)
+	removeGivenFolders func()
 	// the public names' sign-in controller (sidecar_tls_sign_in.go), made at the first TlsSignIn and closed with the
 	// Sidecar
 	tlsSignIn *SidecarTlsSignIn
@@ -435,6 +437,7 @@ func newSidecarLocal(
 	}
 	if api := networkSpace.GetApi(); api != nil {
 		self.timeZone = api.GetMailLocaleTimeZone
+		api.setClientRemovalSigner(self)
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
 	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
@@ -848,6 +851,11 @@ func (self *Sidecar) Close() {
 		// and every open search ends, its pages with it
 		if search != nil {
 			search.close()
+		}
+		if self.networkSpace != nil {
+			if api := self.networkSpace.GetApi(); api != nil {
+				api.dropClientRemovalSigner(self)
+			}
 		}
 		// and the team's reader stops, no listener hearing it after, and the Api it held is dropped
 		if team != nil {

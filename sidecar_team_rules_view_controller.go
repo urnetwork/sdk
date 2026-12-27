@@ -226,6 +226,11 @@ type SidecarTeamAccessChange struct {
 	// people's words
 	Follows     bool   `json:"follows"`
 	FollowGroup string `json:"follow_group"`
+	// of a removal or a change of a role: the shared inboxes, the Team's record and the
+	// projects that may be lost for everyone with it, as this device sees them. Named
+	// before the person signs. It asks for no yes of its own, since whoever proposed the
+	// change gave that
+	InboxKeys *SidecarInboxKeysLossList `json:"inbox_keys"`
 
 	// who signed, how many signatures count, and how many it takes
 	Signers     *SidecarTeamAccessSubjectList `json:"signers"`
@@ -680,7 +685,7 @@ func (self *sidecarTeamAccessBook) change(proposal *sidecarTeamAccessProposal, s
 		})
 	}
 	change.RightsBefore, change.RightsAfter = sidecarTeamAccessTexts(proposal.rightsBefore), sidecarTeamAccessTexts(proposal.rightsAfter)
-	change.People = self.rightsPeople(proposal.rightsMoved)
+	change.People, change.InboxKeys = self.rightsPeople(proposal.rightsMoved), proposal.losses.list()
 	if role := self.roles[sidecarTeamOwnRoleKey(proposal.ownRoleId)]; role != nil {
 		change.RoleName = sidecarViewLine(role.name)
 	}

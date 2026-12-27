@@ -337,6 +337,17 @@ func TestSidecarNamePageAnswersANotice(t *testing.T) {
 		connect.AssertEqual(t, page.testSettled().Objection == nil, true)
 		connect.AssertEqual(t, source.objects[0].Links, []string{"https://ravenwood.example"})
 
+		// a name that a person has to decide about isn't the holder's to give
+		for reason, gives := range map[string]bool{
+			SidecarNameReasonOpenCase: false, SidecarNameReasonDecided: false, SidecarNameReasonBrand: false, SidecarNameReasonXNew: true, "": true,
+		} {
+			source.set(func() {
+				source.state.Notice = &nameApiClaim{ClaimId: "claim-1", Name: "ravenwood", State: SidecarNameClaimPerson, Reason: reason}
+			})
+			page.Refresh()
+			connect.AssertEqual(t, page.testSettled().Notice.CanHandOver, gives)
+		}
+
 		// settled meanwhile: an open sheet goes
 		page.OpenObjection()
 		page.testSettled()

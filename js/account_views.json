@@ -14,9 +14,9 @@
   },
   "computePlans": {
     "unversioned": [
-      "advanceSuggestion", "askPaygo", "choose", "chooseAnother", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openPaygo",
-      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod",
-      "setPaygoLimit", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+      "advanceSuggestion", "askChange", "askPaygo", "choose", "chooseAnother", "closeChange", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openChange", "openPaygo",
+      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "setBuild", "setCredits", "setGuest", "setMethod",
+      "setPaygoLimit", "setProRenewal", "setProStore", "takeHandoff"
     ],
     "left_out": {
       "cancelStart": "an enclave is started by a device the network approved",
@@ -44,11 +44,17 @@
       "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
     ]
   },
+  "applications": {
+    "unversioned": [
+      "closeApplication", "closeEnd", "confirmEnd", "loadEarlier", "loadMore", "openApplication", "openEnd", "refresh", "setAtStart", "setQuery"
+    ]
+  },
   "storageMove": {
-    "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
+    "unversioned": ["choose", "choosePlace", "dismissNotice", "loadNewer", "loadOlder", "lookForDevice", "lookForHome", "lookForPro", "lookForTeam", "refresh"],
     "left_out": {
       "answer": "only one of the network's devices holds storage to move, and this browser is none",
       "answerRemovedDevice": "it's done on the device that does the moving",
+      "cancel": "it's done on the device that does the moving",
       "goOnWithout": "a removal is signed by a device the network approved",
       "pause": "it's done on the device that does the moving",
       "pauseSession": "it's done on the device that does the moving",
@@ -139,15 +145,13 @@
       "chooseRole": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "confirmRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "openRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "setRoleChangeLosesKeys": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "cancelRemoval": "a removal is signed by a device the network approved",
-      "cancelRoleChange": "a change of a role is signed by a device the network approved",
-      "chooseRole": "a change of a role is signed by a device the network approved",
       "closeSuspension": "the end of a person's access is offered by a removal, which a device the network approved signs",
       "confirmRemoval": "a removal is signed by a device the network approved",
-      "confirmRoleChange": "a change of a role is signed by a device the network approved",
       "openRemoval": "a removal is signed by a device the network approved",
-      "openRoleChange": "a change of a role is signed by a device the network approved",
       "restorePerson": "a person's access is given back where it can be ended",
+      "setRemovalLosesKeys": "a removal is signed by a device the network approved",
       "suspendPerson": "the end of a person's access is offered by a removal, which a device the network approved signs"
     }
   },

@@ -169,14 +169,14 @@ func (self *sidecarGoAppsDaemon) Page(ctx context.Context, key string) (*sidecar
 	return reply.Page, nil
 }
 
-func (self *sidecarGoAppsDaemon) Log(ctx context.Context, key string, deviceId *sidecar.Id, search string, beforeSeq uint64, limit int) ([]*sidecar.GoAppLogLine, bool, error) {
+func (self *sidecarGoAppsDaemon) LogPage(ctx context.Context, args *sidecar.GoAppLogArgs) (*sidecar.GoAppLogPage, error) {
 	reply, err := self.call(ctx, sidecar.DaemonMethodGoAppsLog, false, func(network string) any {
-		return &sidecar.DaemonGoAppsLogParams{Network: network, Key: key, DeviceId: deviceId, Search: search, BeforeSeq: beforeSeq, Limit: limit}
+		return &sidecar.DaemonGoAppsLogParams{Network: network, Key: args.Key, DeviceId: args.DeviceId, Search: args.Search, BeforeSeq: args.BeforeSeq, Limit: args.Limit}
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	return reply.Lines, reply.More, nil
+	return &sidecar.GoAppLogPage{Lines: reply.Lines, More: reply.More, AsOfMillis: reply.AsOfMillis}, nil
 }
 
 func (self *sidecarGoAppsDaemon) New(ctx context.Context, name string) (string, error) {
@@ -290,7 +290,7 @@ func (self *sidecarGoAppsDaemon) Places(ctx context.Context, key string) (*sidec
 
 // RunOn asks again until the other device started it or did not. The check is not
 // used: the daemon asks for what it needs by itself.
-func (self *sidecarGoAppsDaemon) RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, check sidecar.SidecarPresenceCheck) error {
+func (self *sidecarGoAppsDaemon) RunOn(ctx context.Context, key string, deviceId sidecar.Id, digest string, permissionKeys []string, check sidecar.SidecarPresenceCheck) error {
 	var poll *sidecarHarnessRemotePoll
 	defer func() {
 		if poll != nil {
@@ -299,7 +299,7 @@ func (self *sidecarGoAppsDaemon) RunOn(ctx context.Context, key string, deviceId
 	}()
 	for {
 		reply, err := self.wait(ctx, &poll, sidecar.DaemonMethodGoAppsRunOn, func(network string) any {
-			return &sidecar.DaemonGoAppsRunOnParams{Network: network, Key: key, DeviceId: deviceId, Digest: digest}
+			return &sidecar.DaemonGoAppsRunOnParams{Network: network, Key: key, DeviceId: deviceId, Digest: digest, PermissionKeys: permissionKeys}
 		})
 		if err != nil || !reply.Waiting {
 			return err

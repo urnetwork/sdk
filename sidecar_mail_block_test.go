@@ -103,16 +103,6 @@ func TestMailBlockWizardCallbackOrderAndLists(t *testing.T) {
 	}
 }
 
-// A store that takes no block set yet has a code of its own, from this app's core and from a daemon.
-func TestMailBlockFormatCode(t *testing.T) {
-	if code := sidecarMailCodeOf(sidecar.ErrMailBlockFormat); code != "MAIL_BLOCK_FORMAT" {
-		t.Errorf("the core's refusal reads %s", code)
-	}
-	if code := sidecarMailRemoteCodeOf(&sidecarControlError{Code: sidecar.DaemonRpcFailed, Message: sidecar.ErrMailBlockFormat.Error()}); code != "MAIL_BLOCK_FORMAT" {
-		t.Errorf("the daemon's refusal reads %s", code)
-	}
-}
-
 // Hand the wizard the person's contacts, and none of them once she no longer lets the app read them.
 func TestMailBlockContactsCallback(t *testing.T) {
 	backend := &testMailBlockBackend{testMailReadBackend: newTestMailReadBackend()}

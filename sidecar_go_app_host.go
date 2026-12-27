@@ -27,6 +27,11 @@ const goAppToolsIdleTimeout = time.Minute
 // The app's web engines for Go apps, nil for none. Called once for a core, as its app starts: from then on the core runs
 // here what the person keeps running on this device.
 func (self *Sidecar) SetGoAppEngineHost(host GoAppEngineHost) {
+	self.setGoAppEngineHost(host, false)
+}
+
+// downloads says that an app without the compiler may download it (sidecar_go_app_download.go).
+func (self *Sidecar) setGoAppEngineHost(host GoAppEngineHost, downloads bool) {
 	core, _ := self.backends()
 	if core == nil {
 		return
@@ -42,9 +47,13 @@ func (self *Sidecar) SetGoAppEngineHost(host GoAppEngineHost) {
 	}
 	tools := newGoAppTools(host, goAppToolsIdleTimeout)
 	context.AfterFunc(self.ctx, connect.AddMemoryShedder(tools.kept.clear))
+	builder := newGoAppWebBuilder(tools, core.OpenGoModuleSession, goApps.BuilderChanged)
+	if downloads && !tools.hasToolchain {
+		builder = newGoAppDownloadBuilder(builder, tools, openGoAppToolchainDownload(core), goApps.BuilderChanged)
+	}
 	goApps.SetHost(&sidecar.GoAppsHost{
 		Engine:      &goAppWebRunner{host: host},
-		Builder:     newGoAppWebBuilder(tools, core.OpenGoModuleSession, goApps.BuilderChanged),
+		Builder:     builder,
 		EndsWithApp: true,
 		InPage:      goAppsInPage,
 		// CanMoveData stays false: no app can move a network's whole storage to another device yet

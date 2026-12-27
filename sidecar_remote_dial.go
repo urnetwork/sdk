@@ -81,6 +81,9 @@ func newSidecarControlError(refusal *sidecar.DaemonRpcError) *sidecarControlErro
 	if refusal.Data != nil {
 		err.Reason, err.DisclosureId, err.Start = refusal.Data.Reason, refusal.Data.Disclosure, refusal.Data.Start
 		err.Limit = refusal.Data.Limit
+		if refusal.Data.ProgramRun != nil {
+			err.ProgramRun = refusal.Data.ProgramRun
+		}
 		if refusal.Data.HolderId != nil {
 			err.HolderId = refusal.Data.HolderId.String()
 		}

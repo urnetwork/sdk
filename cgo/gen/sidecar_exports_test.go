@@ -86,6 +86,9 @@ var sidecarAppHostMethods = []string{
 	"Sidecar.SetSafetyClassifierHost",
 	// the app's web engines for Go apps (DESIGN-COMPUTE §58.4)
 	"Sidecar.SetGoAppEngineHost",
+	"Sidecar.SetGoAppEngineHostWithDownload",
+	"Sidecar.GoToolchainPackPath",
+	"Sidecar.SetGivenFolderHost",
 }
 
 var sidecarAppHostTypes = []string{
@@ -97,6 +100,7 @@ var sidecarAppHostTypes = []string{
 	"GoAppEngineHost",
 	"GoAppEngine",
 	"GoAppEngineListener",
+	"SidecarGivenFolderHost",
 }
 
 // The storage hosts' seams (§18.7), a phone's: each setter skipped by name with its reason, and each

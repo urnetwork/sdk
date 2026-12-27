@@ -70,9 +70,14 @@ func (self *SidecarDaemon) eraseLeftData(ids *StringList) error {
 		return errSidecarLeftDataUnnamed
 	}
 	if self.asksItsUr() {
-		return self.eraseLeftDataOfUr(networkIds)
+		err = self.eraseLeftDataOfUr(networkIds)
+	} else {
+		err = self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
 	}
-	return self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
+	if err != nil {
+		return err
+	}
+	return eraseSidecarKeptPurchases(self.localState, networkIds)
 }
 
 // Does act where nobody is signed in and nothing in this process has the state: errSidecarLeftDataInUse else.

@@ -74,9 +74,9 @@ func SidecarWindowsPasskeyVerified(publicKey []byte, request []byte, signature [
 	return sidecar.VerifyWindowsPasskeyRequest(publicKey, request, signature) == nil
 }
 
-// What the plugin tells Windows of itself as it is added, in CTAP2's encoding.
-func SidecarWindowsPasskeyInfo() []byte {
-	return sidecar.WindowsPasskeyAuthenticatorInfo()
+// What the plugin tells Windows of itself as it is added, in CTAP2's encoding and in hex.
+func SidecarWindowsPasskeyInfo() string {
+	return hex.EncodeToString(sidecar.WindowsPasskeyAuthenticatorInfo())
 }
 
 // What Windows asks, as the app read it from a request that is Windows' own. One
@@ -142,7 +142,7 @@ func (self *SidecarWindowsPasskeyRequest) names(entry *SidecarVaultEntry) bool {
 }
 
 // The answer to a question. What the app hands to Windows is there with
-// SidecarWindowsPasskeyDone alone.
+// SidecarWindowsPasskeyDone alone, and in hex: the C interface returns no bytes.
 type SidecarWindowsPasskeyReply struct {
 	outcome           string
 	errorId           string
@@ -158,16 +158,22 @@ func (self *SidecarWindowsPasskeyReply) Outcome() string { return self.outcome }
 // Why it failed, "" for no reason of its own.
 func (self *SidecarWindowsPasskeyReply) ErrorId() string { return self.errorId }
 
-func (self *SidecarWindowsPasskeyReply) CredentialId() []byte { return slices.Clone(self.credentialId) }
+func (self *SidecarWindowsPasskeyReply) CredentialId() string {
+	return hex.EncodeToString(self.credentialId)
+}
 
-func (self *SidecarWindowsPasskeyReply) AuthenticatorData() []byte {
-	return slices.Clone(self.authenticatorData)
+func (self *SidecarWindowsPasskeyReply) AuthenticatorData() string {
+	return hex.EncodeToString(self.authenticatorData)
 }
 
 // Of a sign-in, in ASN.1.
-func (self *SidecarWindowsPasskeyReply) Signature() []byte { return slices.Clone(self.signature) }
+func (self *SidecarWindowsPasskeyReply) Signature() string {
+	return hex.EncodeToString(self.signature)
+}
 
-func (self *SidecarWindowsPasskeyReply) UserHandle() []byte { return slices.Clone(self.userHandle) }
+func (self *SidecarWindowsPasskeyReply) UserHandle() string {
+	return hex.EncodeToString(self.userHandle)
+}
 
 // Asks the person which of their accounts at a site they sign in with.
 type SidecarWindowsPasskeyChooser interface {
