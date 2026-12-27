@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -17,6 +18,9 @@ import (
 func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 	event := testFullCoreEvent(t, sidecar.SidecarEventStorage, 7)
 	state := event.Storage
+	deletes := state.GraceEnd.Add(24 * time.Hour)
+	state.CanMoveHome = true
+	state.PlanEnd = &sidecar.QuotaPlanEnd{State: "kept", EndTime: state.GraceEnd, DeleteTime: &deletes, Chosen: true, ByteCount: 118}
 	expected := &SidecarStorageStatus{
 		Mode: "network", Holder: "store", HolderId: sidecarIdOf(state.HolderId), HolderThis: true,
 		HolderEnclave: true, HolderProvider: "provider", HolderEndMillis: state.HolderEnd.UnixMilli(),
@@ -29,6 +33,8 @@ func TestStorageEventCarriesTheDaemonSnapshot(t *testing.T) {
 		PairedCount: 109, PairingPending: true, LeftCount: 110,
 		Switching: true, SwitchingWaits: true, FinishingWrites: true,
 		HostedByteCount: 114, IncludedByteCount: 115, CanMoveToHosted: true, MoveVersion: 116,
+		CanMoveHome: true, PlanEndId: "kept", PlanEndChosen: true, PlanEndedAtMillis: state.GraceEnd.UnixMilli(),
+		PlanEndDeletesAtMillis: deletes.UnixMilli(), PlanEndByteCount: 118,
 		Apart: "keeps_own", ConflictCount: 117,
 		Restored: "words", RestoredExportMillis: state.RestoredExport.UnixMilli(),
 		RefusedCount: 113, RefusedRepo: "letters", RefusedPath: "report.md", RefusedCode: "REPO_DELETED",

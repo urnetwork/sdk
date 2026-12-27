@@ -15,7 +15,7 @@ func TestJourneyAnAgentChangesTheCalendar(t *testing.T) {
 		t.Parallel()
 		agent := app.StartBot()
 		app.AddApprovalKey()
-		outside, day := app.world.addCalendar(t, "dana-"+app.Name+"-agent", "word-for-the-app"), soonDay()
+		outside, day := app.world.addCalendar(t, "dana-"+app.kind+"-agent", "word-for-the-app"), soonDay()
 		kept := app.world.addEvent(t, outside, "Dentist", day+"T09:00:00Z")
 		app.LinkCalendar("home", outside)
 

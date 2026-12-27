@@ -262,6 +262,8 @@ const (
 	SidecarNameErrorMissing = "missing"
 	SidecarNameErrorLong    = "long"
 	SidecarNameErrorTooSoon = "too_soon"
+	// the network's own claim on the name is still open
+	SidecarNameErrorClaimOpen = "claim_open"
 	// this server has no names routes
 	SidecarNameErrorUnavailable = "unavailable"
 )

@@ -12,7 +12,9 @@ import (
 
 // A4: a network becomes a Team, is paid, and is set up with its first Owner. Every app sells one or says how.
 func TestJourneyMakesATeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.BuyTeam()
 		app.SetUp()
@@ -24,7 +26,9 @@ func TestJourneyMakesATeam(t *testing.T) {
 
 // TM2, TM3: somebody is invited, joins in each app, and an Owner's device lets theirs in. Before that they see nothing.
 func TestJourneyJoinsATeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		app.SignUp()
@@ -50,7 +54,9 @@ func TestJourneyJoinsATeam(t *testing.T) {
 // TM2, §7.5 and §7.9: each app invites a person and removes them, ur.io's page too. An invitation is for one address, and a no
 // to the removal leaves the person where they are.
 func TestJourneyInvitesAndRemovesAPerson(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member, stranger := app.Beside(app.colleague()), app.Beside(app.colleague())
 		member.SignUp()
@@ -77,7 +83,9 @@ func TestJourneyInvitesAndRemovesAPerson(t *testing.T) {
 // TM2 and decision 1452: an invitation that nobody took yet is listed in each app and can be taken back, and its link lets nobody
 // in from then on. A no leaves it. The same person joins by the next one, which is then no longer open.
 func TestJourneyTakesAnInvitationBack(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		member.SignUp()
@@ -100,7 +108,9 @@ func TestJourneyTakesAnInvitationBack(t *testing.T) {
 // TM1, TM6: the Owner gives a colleague a role and takes it back, and the colleague's own app says what they are. The one
 // Owner can't stop being it, and can be removed by nobody.
 func TestJourneyChangesARole(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.next())
 		app.TakeIn(member, "member")
@@ -138,7 +148,9 @@ func TestJourneyChangesARole(t *testing.T) {
 
 // TM5, TM6: a role of the Team's own, whose holder may invite and see, and nothing more: made in each app, and held in each.
 func TestJourneyMakesAnOwnRole(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -147,7 +159,9 @@ func TestJourneyMakesAnOwnRole(t *testing.T) {
 }
 
 func TestJourneyHoldsAnOwnRole(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		owner.TakeIn(app, "member")
@@ -180,7 +194,9 @@ func requireOwnRole(t *testing.T, owner *App, holder *App) {
 
 // DESIGN.md §7.9: a removed person's app loses the Team, and says so. A colleague can't remove anybody.
 func TestJourneyRemovesAPerson(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.next())
 		app.TakeIn(member, "member")
@@ -202,6 +218,7 @@ func TestJourneyRemovesAPerson(t *testing.T) {
 // §7.9, decisions 1406 and 1411: each person makes their own recovery code. A plain Member's and the Owner's count at once. Of
 // somebody who administers, an admin says yes to it first, and until then their app says that it doesn't count.
 func TestJourneyMakesCodesInATeam(t *testing.T) {
+	// Alone on its server: days pass on this server, for everybody.
 	forEachApp(t, func(t *testing.T, app *App) {
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
@@ -231,7 +248,7 @@ func TestJourneyMakesCodesInATeam(t *testing.T) {
 
 		// and the last words, which the Owner said yes to, let the person's next device in
 		app.Lose()
-		back := app.Beside(app.Name)
+		back := app.Beside(app.kind)
 		back.SignInTo(owner, app)
 		back.AwaitWaiting()
 		back.comeBack(first)

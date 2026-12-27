@@ -19,6 +19,7 @@ type testInstallDaemon struct {
 	sidecarBackend
 	none      bool
 	templates bool
+	imports   bool
 	err       error
 	called    []string
 }
@@ -32,7 +33,7 @@ func (self *testInstallDaemon) call(ctx context.Context, method string, params a
 	if self.err != nil {
 		return self.err
 	}
-	encoded, err = json.Marshal(&sidecar.EnclaveProviderAnswer{None: self.none, Templates: self.templates})
+	encoded, err = json.Marshal(&sidecar.EnclaveProviderAnswer{None: self.none, Templates: self.templates, Imports: self.imports})
 	if err != nil {
 		return err
 	}
@@ -44,7 +45,7 @@ func (self *testInstallDaemon) network() string {
 }
 
 // The core's answer, of this device or of the daemon's: an app decides nothing. A template
-// goes by the core's word of templates alone, and an import by its provider's.
+// goes by the core's word of templates alone, and an import by its word of imports.
 func TestInstallStateIsTheCores(t *testing.T) {
 	refusal := func(code int) error {
 		return &sidecarControlError{Code: code, Message: "refused"}
@@ -60,8 +61,9 @@ func TestInstallStateIsTheCores(t *testing.T) {
 			args: &sidecarComputeArgs{remote: &testInstallDaemon{none: true}}, templates: SidecarInstallNotYet, imports: SidecarInstallNotYet,
 		},
 		"a release's daemon":                      {args: &sidecarComputeArgs{remote: &testInstallDaemon{none: true, templates: true}}, imports: SidecarInstallNotYet},
-		"a daemon with a provider":                {args: &sidecarComputeArgs{remote: &testInstallDaemon{templates: true}}},
-		"a daemon that says nothing of templates": {args: &sidecarComputeArgs{remote: &testInstallDaemon{}}, templates: SidecarInstallNotYet},
+		"a daemon with a provider":                {args: &sidecarComputeArgs{remote: &testInstallDaemon{templates: true, imports: true}}},
+		"a daemon whose provider holds no import": {args: &sidecarComputeArgs{remote: &testInstallDaemon{templates: true}}, imports: SidecarInstallNotYet},
+		"a daemon that says nothing of templates": {args: &sidecarComputeArgs{remote: &testInstallDaemon{imports: true}}, templates: SidecarInstallNotYet},
 		"a daemon from before it": {
 			args:      &sidecarComputeArgs{remote: &testInstallDaemon{err: refusal(sidecarControlCodeMethodNotFound)}},
 			templates: SidecarInstallNotYet, imports: SidecarInstallNotYet,
@@ -93,7 +95,7 @@ func TestInstallRefusalsSayWhy(t *testing.T) {
 	for _, unavailable := range []error{sidecar.ErrProgramTemplateUnavailable, sidecar.ErrProgramImportUnavailable} {
 		for _, err := range []error{fmt.Errorf("preview: %w", unavailable), &sidecarControlError{Code: -32002, Message: "preview: " + unavailable.Error()}} {
 			for _, none := range []bool{true, false} {
-				programs := newSidecarPrograms(&sidecarComputeArgs{remote: &testInstallDaemon{none: none, templates: !none}})
+				programs := newSidecarPrograms(&sidecarComputeArgs{remote: &testInstallDaemon{none: none, templates: !none, imports: !none}})
 				readState := programs.importInstallState
 				if unavailable == sidecar.ErrProgramTemplateUnavailable {
 					readState = programs.templateInstallState

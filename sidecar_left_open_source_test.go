@@ -159,4 +159,11 @@ func TestSidecarLeftOpenPreviewOfTheCore(t *testing.T) {
 	if err != nil || blocked.digest != "" || blocked.needId != SidecarLeftOpenNeedPractice || blocked.blockedText != "main" {
 		t.Fatalf("a preview that waits is %+v, %v", blocked, err)
 	}
+	// a device is said by its name, never by its id
+	for text, want := range map[string]string{"sam-laptop": "sam-laptop", testLeftOpenHexId(deviceId): "desk", testLeftOpenHexId(sidecar.Id{2}): ""} {
+		elsewhere, err := sidecarLeftOpenPreviewOf(&sidecar.ThreadPreview{Title: "T", Blocked: "Restore it there", BlockedBy: &sidecar.ThreadBlock{Id: sidecar.ThreadBlockedOtherDevice, Text: text}}, names)
+		if err != nil || elsewhere.blockedId != sidecar.ThreadBlockedOtherDevice || elsewhere.blockedText != want {
+			t.Fatalf("a restore that only %q can make is %+v, %v", text, elsewhere, err)
+		}
+	}
 }

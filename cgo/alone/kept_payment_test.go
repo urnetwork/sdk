@@ -5,7 +5,6 @@ package alone
 // kept_payment_test.go -- what an app shows of a payment that was under way when it ended.
 
 import (
-	"encoding/json"
 	"net/url"
 )
 
@@ -69,7 +68,7 @@ func (self *App) requireNoPurchase(when string, plan string, has bool) {
 func (self *App) openTeamPlan() *View {
 	self.t.Helper()
 	page := self.Open("SidecarTeamPlan")
-	if self.Name == "ios" {
+	if self.sellsInStore() {
 		self.answerStore(page)
 	}
 	return page
@@ -82,7 +81,7 @@ func (self *App) pressTeamPlan(page *View) (opens Snapshot) {
 		return page.Text("read.state") == "content" && page.Text("button.state") == "ready" && page.Text("button.act") == "buy_plan"
 	})
 	page.Act("Proceed", offer.Text("button.offer_id"))
-	if self.Name == "ios" {
+	if self.sellsInStore() {
 		return self.takeHandoff(page, "buy_in_store")
 	}
 	return self.takeHandoff(page, "open_url")
@@ -91,19 +90,17 @@ func (self *App) pressTeamPlan(page *View) (opens Snapshot) {
 // The person pays for what was opened before the app ended, and the page then open says so.
 func (self *App) payTeamPlan(page *View, opens Snapshot) (paid Snapshot) {
 	self.t.Helper()
-	if self.Name != "ios" {
+	if !self.sellsInStore() {
 		self.world.payTeam(self.t, self.NetworkId)
 		page.Act("Refresh")
 	} else {
 		productId := opens.Text("product_id")
-		bought := askWorld[map[string]string](self.t, self.world, "/app-store/buy", url.Values{"product_id": {productId}, "account_id": {self.NetworkId}})
-		proof, err := json.Marshal(map[string]string{"product_id": productId, "signed_transaction": bought["signed_transaction"]})
-		if err != nil {
-			self.t.Fatal(err)
-		}
-		// apple TeamPlanController.swift: at each start, what the store hands over again
-		page.Act("ReportPurchase", "app_store", bought["transaction_id"], productId, string(proof))
-		page.Act("HandoffDone", self.takeHandoff(page, "finish").Number("handoff_id"), "finish", "done")
+		bought := askWorld[*storePurchase](self.t, self.world, "/app-store/buy",
+			url.Values{"product_id": {productId}, "account_id": {self.NetworkId}, "store": {self.store()}})
+		// apple TeamPlanController.swift: at each start, what the store hands over again. android's app keeps Google Play's on the phone
+		self.reportToPage(page, bought, map[string]string{"product_id": productId})
+		done := map[string]string{"apple": "finish", "google": "acknowledge"}[self.store()]
+		page.Act("HandoffDone", self.takeHandoff(page, done).Number("handoff_id"), done, "done")
 	}
 	return page.Await("that the Team is on", func(page Snapshot) bool { return page.Text("purchase.state_id") == "done" || page.Bool("plan_on") })
 }

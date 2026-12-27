@@ -11,7 +11,9 @@ import (
 
 // T1, T44: an agent makes a file, reads it and edits it; the person opens it, changes it, and the agent reads that.
 func TestJourneySharesAFileWithItsAgent(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		read := []call{{Name: "read", Arguments: map[string]any{"path": "plants.txt"}}}
 		bot.Script(
@@ -39,7 +41,9 @@ func TestJourneySharesAFileWithItsAgent(t *testing.T) {
 
 // T54, T55: the skills that come with the app are there to read, one by one, and an agent reads the same one.
 func TestJourneyOpensASkill(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		bot := app.StartBot()
 		if app.ur == nil {
 			skills := app.Open("Skills")
@@ -67,7 +71,9 @@ func TestJourneyOpensASkill(t *testing.T) {
 // T1: a session of many talks. What is on the screen stays a small part of it, older text comes from the device's storage as
 // the person goes up, all the way to the first words, and the same after a restart.
 func TestJourneyReadsBackALongTalk(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		// each answer is some 24 KB: together they are ten times what a screen may hold of a talk
 		const talkCount = 60
 		bot := app.StartBot()

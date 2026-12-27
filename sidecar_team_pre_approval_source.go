@@ -69,6 +69,7 @@ type sidecarControlDelegationsReply struct {
 		NotAfterMs       int64        `json:"not_after_ms"`
 		AdmissionsLeft   uint32       `json:"admissions_left"`
 		ForwardSidecarId *sidecar.Id  `json:"forward_sidecar_id"`
+		GoApp            bool         `json:"go_app"`
 	} `json:"items"`
 }
 
@@ -194,7 +195,7 @@ func (self *sidecarTeamRemoteCore) preApprovals(ctx context.Context) []*sidecar.
 	}
 	states := []*sidecar.DelegationState{}
 	for _, item := range reply.Items {
-		if item == nil || item.ForwardSidecarId != nil || item.EndedAt != 0 || item.AdmissionsLeft == 0 {
+		if item == nil || item.ForwardSidecarId != nil || item.GoApp || item.EndedAt != 0 || item.AdmissionsLeft == 0 {
 			continue
 		}
 		delegationId, err := hex.DecodeString(item.DelegationId)

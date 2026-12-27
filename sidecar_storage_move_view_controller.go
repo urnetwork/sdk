@@ -217,6 +217,11 @@ type SidecarStorageMovePlace struct {
 	HeardAtMillis int64 `json:"heard_at_millis"`
 }
 
+// Whether it is the device that the app runs on, named or not.
+func (self *SidecarStorageMovePlace) isHere() bool {
+	return self.ThisDevice || self.Name == "" && self.StoreId == SidecarStorageStoreIsland
+}
+
 type SidecarStorageMovePlaceList struct {
 	exportedList[*SidecarStorageMovePlace]
 }
@@ -413,6 +418,9 @@ type SidecarStorageMove struct {
 	NeedNanoUsd int64 `json:"need_nano_usd"`
 	// lost: changes to the network could be missing too, and not files alone
 	LostChanges bool `json:"lost_changes"`
+	// lost: what the device's removal does to its app, a SidecarSignOutHint* value. The
+	// button's ConfirmLines say it
+	SignOutHintId string `json:"sign_out_hint_id"`
 
 	// home, device and enclave: Cancel takes it back, and nothing has changed
 	CanCancel bool `json:"can_cancel"`
@@ -966,7 +974,7 @@ func (self *sidecarMoveReading) setTeam() {
 		self.devices = append(self.devices, row)
 	}
 	move.NeedNanoUsd = sidecarNanoUsdInCents(migration.NeedNanoUsd)
-	move.LostChanges = migration.LostChanges
+	move.LostChanges, move.SignOutHintId = migration.LostChanges, migration.SignOutHintId
 	if migration.DriverName != "" {
 		move.DoneByName = sidecarShownName(migration.DriverName)
 		move.DoneByPhone = migration.DriverPhone
@@ -987,6 +995,8 @@ func (self *sidecarMoveReading) setTeam() {
 	move.Waits = move.WaitsForId == SidecarStorageMoveWaitsForDevice
 	move.CanUseMobileData = !move.NotHere && move.WaitsForId == SidecarStorageMoveWaitsForUnmetered
 	if migration.Reason == sidecarMigrationUpgrade {
+		// only while it waits for a plan, with nothing moved
+		move.CanCancel = !move.NotHere && !move.Waits && migration.CanCancel && move.WaitsForId == SidecarStorageMoveWaitsForPayment
 		switch {
 		case move.BlockedId == SidecarStorageMoveBlockedRefused:
 			move.SupportId = SidecarStorageMoveBlockedRefused
@@ -1097,6 +1107,7 @@ func (self *sidecarMoveReading) setPlan() {
 		if self.move.LostChanges {
 			add("changes")
 		}
+		add(self.move.SignOutHintId)
 	}
 	for _, row := range self.rows {
 		add(row.Key)
@@ -1527,11 +1538,16 @@ func (self *SidecarStorageMoveViewController) StartMove(planVersion int64, place
 			self.take()
 			return
 		}
+		toKey := cmp.Or(placeKey, now.chosenKey)
+		if toKey == "" && sidecarMoveIsOwn(now.move.DirectionId) && now.move.To != nil {
+			// the offer lists several devices, and the core has to hear which one was chosen
+			toKey = now.move.To.Key
+		}
 		self.act(SidecarStorageMoveActStart, func(ctx context.Context) (*SidecarResult, error) {
 			if now.move.StepId == SidecarStorageMoveStepAsk {
 				return self.source.approveSecond(ctx, now.migration)
 			}
-			return self.source.start(ctx, now.migration, cmp.Or(placeKey, now.chosenKey))
+			return self.source.start(ctx, now.migration, toKey)
 		})
 	})
 }

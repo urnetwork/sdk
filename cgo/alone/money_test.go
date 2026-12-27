@@ -72,29 +72,54 @@ func (self *App) Renew(payment string) {
 	self.world.ask(self.t, "/buy/renew", url.Values{"payment": {payment}})
 }
 
-// What the App Store gives the app of a purchase.
+// Which store bills for the app as it stands now, apple or google, and "" where the card company does.
+func (self *App) store() string {
+	switch {
+	case self.Name == "ios", self.Name == "mac" && (self.testing || self.kind == "mac-store"):
+		return "apple"
+	case self.Name == "android" && (self.testing || self.kind == "android-play"):
+		return "google"
+	}
+	return ""
+}
+
+// A store sells what the app has, and not the card company's page.
+func (self *App) sellsInStore() bool { return self.store() != "" }
+
+// What the store gives the app of a purchase.
 type storePurchase struct {
+	// what the app calls it by: the App Store's transaction, and of Google Play's token its digest
 	Id        string `json:"id"`
 	ProductId string `json:"product_id"`
 	Account   string `json:"account"`
-	Signed    string `json:"signed"`
+	// the App Store's signed transaction, or Google Play's purchase token
+	Signed string `json:"signed"`
+	// the app as Google Play knows it
+	PackageName string `json:"package_name"`
 }
 
-// The person confirms in the App Store's sheet, with the store account payer. account is the network that the app names.
+// The person confirms in the store's sheet, with the store account payer. account is the network that the app names.
 func (self *App) PayInAppStore(payer string, productId string, account string, late bool) *storePurchase {
 	self.t.Helper()
-	values := url.Values{"payer": {payer}, "product": {productId}, "account": {account}, "price": {"9990"}}
+	return self.payInStore(payer, &computeOrder{productId: productId, account: account}, late)
+}
+
+// The same for all that the app asked the store's sheet for.
+func (self *App) payInStore(payer string, order *computeOrder, late bool) *storePurchase {
+	self.t.Helper()
+	values := url.Values{"payer": {payer}, "product": {order.productId}, "account": {order.account}, "price": {"9990"}, "replace": {order.replaces}, "mode": {order.replaceMode}}
 	if late {
 		values.Set("late", "yes")
 	}
 	purchase := &storePurchase{}
-	if err := json.Unmarshal([]byte(self.world.ask(self.t, "/buy/apple", values)), purchase); err != nil {
+	if err := json.Unmarshal([]byte(self.world.ask(self.t, "/buy/"+self.store(), values)), purchase); err != nil {
 		self.t.Fatal(err)
 	}
 	return purchase
 }
 
-// The transaction as the store hands it over at each start of an app, until one finishes it, nil after that.
+// The purchase as the app has it again at each start, until it finished it, nil after that: the App Store hands it over, and
+// Android's app keeps Google Play's on the phone (PurchaseReporter.kt: persist and clear).
 func (self *App) unfinished(id string) *storePurchase {
 	self.t.Helper()
 	held := self.world.ask(self.t, "/buy/unfinished", url.Values{"payment": {id}})
@@ -353,7 +378,7 @@ func (self *App) proRenews(payment string) bool {
 type plans struct {
 	app  *App
 	page *View
-	// the App Store's account of the person
+	// the store's account of the person
 	payer string
 }
 
@@ -362,8 +387,7 @@ func (self *App) OpenPlans() *plans {
 	return &plans{app: self, page: self.Open("ComputePlans"), payer: self.Address}
 }
 
-// The App Store sells it, and not the card company's page.
-func (self *plans) sellsInStore() bool { return self.app.Name == "ios" }
+func (self *plans) sellsInStore() bool { return self.app.sellsInStore() }
 
 func (self *plans) Close() {
 	self.app.t.Helper()
@@ -371,7 +395,7 @@ func (self *plans) Close() {
 }
 
 // Does what the sheet asks of the app and only the platform can do, where it asks: the store's products, and what the server is
-// done with (apple ComputeHandoffs.swift). The App Store's sheet and the payment page are the person's: opens answers them.
+// done with (apple ComputeHandoffs.swift, android PlanStore in ComputeStoreProvider.kt). The store's sheet and the payment page are the person's: opens answers them.
 func (self *plans) serve(page Snapshot) (opens Snapshot) {
 	self.app.t.Helper()
 	for _, handoff := range page.List("handoffs") {
@@ -389,6 +413,12 @@ func (self *plans) serve(page Snapshot) (opens Snapshot) {
 		case "read_store":
 			for _, tier := range []string{"mini", "pro", "ultra"} {
 				self.page.Act("StoreProduct", id, "compute."+tier+".monthly", "$9.99")
+			}
+			if self.app.store() == "google" {
+				// android ComputeStoreProvider.kt: read, each product of what the store account owns
+				for _, owned := range askWorld[[]*storePurchase](self.app.t, self.app.world, "/buy/google-owned", url.Values{"account": {self.app.NetworkId}}) {
+					self.page.Act("StoreSubscription", id, owned.ProductId, owned.Account, false)
+				}
 			}
 			self.page.Act("HandoffDone", id, kind, "done")
 		case "finish", "acknowledge", "forget":
@@ -457,10 +487,12 @@ func (self *plans) Choose(plan string, credits int) Snapshot {
 	})
 }
 
-// What a purchase of compute opened: a payment page, or the App Store's sheet for a product and an account.
+// What a purchase of compute opened: a payment page, or the store's sheet for a product and an account.
 type computeOrder struct {
 	page, productId, account string
-	handoffId                float64
+	// the product whose place it takes in the store, "" for none, and how that is charged
+	replaces, replaceMode string
+	handoffId             float64
 }
 
 // The person presses the button of shown.
@@ -489,6 +521,7 @@ func (self *plans) Press(shown Snapshot) *computeOrder {
 	if order.productId, order.account = opens.Text("product_id"), opens.Text("account_id"); order.account != self.app.NetworkId {
 		self.app.t.Fatalf("%s buys for %q, not for its own network %s", self.app.Name, order.account, self.app.NetworkId)
 	}
+	order.replaces, order.replaceMode = opens.Text("replace_product_id"), opens.Text("replace_mode")
 	return order
 }
 
@@ -498,20 +531,32 @@ func (self *plans) Pay(order *computeOrder) (payment string) {
 	if order.productId == "" {
 		return self.app.PayPage(order.page, false)
 	}
-	purchase := self.app.PayInAppStore(self.payer, order.productId, order.account, false)
+	purchase := self.app.payInStore(self.payer, order, false)
 	self.report(purchase)
 	self.page.Act("HandoffDone", order.handoffId, "buy_in_store", "done")
 	return purchase.Id
 }
 
-// apple ComputeAppStore.swift: proof, and ComputePlansController.swift: report
 func (self *plans) report(purchase *storePurchase) {
 	self.app.t.Helper()
-	proof, err := json.Marshal(map[string]string{"signed_transaction": purchase.Signed})
-	if err != nil {
-		self.app.t.Fatal(err)
+	self.app.reportToPage(self.page, purchase, map[string]string{})
+}
+
+// The page gets the store's proof of a purchase. apple ComputeAppStore.swift: proof, and ComputePlansController.swift: report,
+// android ComputeStoreProvider.kt: proof. more is what the page's own kind of plan has in the App Store's.
+func (self *App) reportToPage(page *View, purchase *storePurchase, more map[string]string) {
+	self.t.Helper()
+	market, words := "app_store", more
+	if self.store() == "google" {
+		market, words = "google_play", map[string]string{"product_id": purchase.ProductId, "purchase_token": purchase.Signed, "package_name": purchase.PackageName}
+	} else {
+		words["signed_transaction"] = purchase.Signed
 	}
-	self.page.Act("ReportPurchase", "app_store", purchase.Id, purchase.ProductId, string(proof))
+	proof, err := json.Marshal(words)
+	if err != nil {
+		self.t.Fatal(err)
+	}
+	page.Act("ReportPurchase", market, purchase.Id, purchase.ProductId, string(proof))
 }
 
 // The sheet says that it is paid and what came.

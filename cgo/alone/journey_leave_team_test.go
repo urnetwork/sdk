@@ -12,7 +12,9 @@ import (
 
 // Their access ends at once, their own account stays, and the Team's keys change once an admin's device signs it.
 func TestJourneyLeavesATeam(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		owner := app.Beside(app.colleague())
 		owner.StartTeam()
 		team, _, _ := strings.Cut(owner.Address, "@")
@@ -43,7 +45,9 @@ func TestJourneyLeavesATeam(t *testing.T) {
 
 // Somebody else has to be an Owner first.
 func TestJourneyCantLeaveAsTheLastOwner(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.StartTeam()
 		team, _, _ := strings.Cut(app.Address, "@")
 		refused := app.LeaveTeam(team, true)

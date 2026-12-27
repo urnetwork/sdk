@@ -15,7 +15,9 @@ import (
 // Two devices on Community that each hold their own data reach each other once the person compared one number on both, and never
 // after they said that the numbers differ. Either of them ends it for both.
 func TestJourneyPairsTwoDevices(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.SetUp()
 		second := app.Beside(app.colleague())
@@ -53,7 +55,9 @@ func TestJourneyPairsTwoDevices(t *testing.T) {
 
 // The person sees that they are signed in on two devices, and ends the other one from here.
 func TestJourneyEndsASignIn(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		app.Pay(Compute)
 		app.SetUp()
@@ -70,7 +74,9 @@ func TestJourneyEndsASignIn(t *testing.T) {
 
 // A key lets a program of the person's in until they end it. The app shows it once and only lists its name afterwards.
 func TestJourneyMakesAnApiKey(t *testing.T) {
+	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
 		app.SignUp()
 		key, id := app.MakeApiKey("the shop's script")
 		if !app.keyWorks(key) {
