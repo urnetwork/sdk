@@ -575,6 +575,15 @@ func (self sidecarShellCount) badge() (count int64, over bool) {
 	}
 }
 
+// See SidecarShellBar.DaysLeft.
+func sidecarShellDaysLeft(endsAtMillis int64, nowMillis int64) int64 {
+	const dayMillis = 24 * 60 * 60 * 1000
+	if endsAtMillis <= 0 {
+		return 0
+	}
+	return max(1, (endsAtMillis-nowMillis+dayMillis-1)/dayMillis)
+}
+
 // The migration bar's action for its kind (ST1): the design's Move, Open and Review. A phone's store can't be moved
 // yet, so there it opens the page that says so.
 func sidecarShellBarAction(kindId string, phone bool) string {
