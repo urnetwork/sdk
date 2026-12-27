@@ -274,6 +274,9 @@ func (self *DeviceLocal) windowPlatformTransportSettings() *connect.PlatformTran
 	settings.MemoryBackstop = self.transferMemory.memoryBackstop()
 	settings.ReceiveStats = self.platformTransportReceiveStats
 	settings.H1ConnectionStats = &self.h1ConnectionStats
+	// a phone that naps keeps its connections (connect
+	// PlatformTransportSettings.HostSleepPingTimeout)
+	settings.SchedulerPauseDetector = self.settings.SchedulerPauseDetector
 	// a hosted device's host runs the window transports of many devices, and
 	// pings on the shared wall-clock boundaries leave it as one burst. Each
 	// transport pings at its own offset in the ping interval instead (connect
@@ -1273,6 +1276,9 @@ type DeviceLocalSettings struct {
 	// instead of each running its own
 	// (`connect.MultiClientSettings.SchedulerPauseDetector`). A host that runs
 	// many devices in one process (the proxy service) sets one on all of them.
+	// Nil makes the device one of its own. The device's window and provider
+	// transports share it too, and are told by it when the host slept
+	// (`connect.PlatformTransportSettings.SchedulerPauseDetector`).
 	//
 	//gomobile:noexport a pointer to another package's struct, which gomobile
 	// does not bind. Go/headless hosts only.
@@ -2743,6 +2749,12 @@ func newDeviceLocalWithOverridesForPlatform(
 	}
 	platformClock := settings.ClientSettings.PlatformClock
 
+	// one pause detector for all that the device runs, before the provider
+	// starts its transports. Its timer rests while nothing is connected
+	if settings.SchedulerPauseDetector == nil {
+		settings.SchedulerPauseDetector = connect.NewSchedulerPauseDetector(ctx)
+	}
+
 	// Acceptance-only counters must be present before provider/window settings
 	// are copied into live clients. The default path allocates nothing.
 	transferDiagStats := prepareTransferDiag(&settings.ClientSettings)
@@ -2810,6 +2822,7 @@ func newDeviceLocalWithOverridesForPlatform(
 			transferMemory,
 			moveDecline.hook(),
 			deviceBridgeHosting(settings),
+			settings.SchedulerPauseDetector,
 			settings.ProviderFamilyTransportsWhileNotProviding,
 			settings.ProviderCarrierRebuildRetryTimeout,
 			settings.ProviderCarrierRebuildRetryMaxTimeout,
