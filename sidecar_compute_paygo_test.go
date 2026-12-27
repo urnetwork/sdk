@@ -212,6 +212,8 @@ func TestSidecarComputePaygoLimits(t *testing.T) {
 			ask := holder.paygo().Ask
 			connect.AssertEqual(t, []any{test.limit, test.text, ask.LimitId, ask.LimitReasonId, ask.LimitNanoUsd, ask.Revision != ""},
 				[]any{test.limit, test.text, test.limitId, test.reasonId, test.nanoUsd, test.limitId == ""})
+			// a form that is made anew has what was typed
+			connect.AssertEqual(t, map[string]string{threshold: ask.ThresholdText, billAt: ask.BillAtText, cap: ask.CapText}[test.limit], test.text)
 		}
 		connect.AssertEqual(t, len(source.paygoChanges), 0)
 
@@ -293,6 +295,47 @@ func TestSidecarComputePaygoTurnsOn(t *testing.T) {
 		holder.vc.ClosePaygo()
 		sidecarViewSettle()
 		connect.AssertEqual(t, []any{holder.paygo().Open, *holder.paygo().Ask}, []any{false, SidecarComputePaygoAsk{}})
+	})
+}
+
+// What a form shows is what is sent: one that is made anew while the person types, or while it is sent, has what was
+// typed, and one that is asked for again, also of a new controller, begins with the limits as they are.
+func TestSidecarComputePaygoTextsAreWhatIsSent(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPaygoSource(SidecarComputePaygoOff)
+		holder := openTestPaygo(ownerCtx, t, ClientDistributionLinux, true, source)
+		texts := func() []string {
+			ask := holder.paygo().Ask
+			return []string{ask.ThresholdText, ask.BillAtText, ask.CapText}
+		}
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		holder.vc.SetPaygoLimit(SidecarComputePaygoBillAt, "20")
+		holder.vc.SetPaygoLimit(SidecarComputePaygoCap, " 100,0")
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"5", "20", " 100,0"})
+		source.set(func(source *testComputePlansSource) { source.paygoDelay = time.Second })
+		holder.vc.SendPaygo(holder.paygo().Ask.Revision)
+		// it is closed and typed in while it is sent: neither counts, and it comes back as it was sent
+		holder.vc.AskPaygo("")
+		holder.vc.SetPaygoLimit(SidecarComputePaygoCap, "150")
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
+		connect.AssertEqual(t, holder.paygo().Ask.State, SidecarComputeActionSending)
+		connect.AssertEqual(t, texts(), []string{"5", "20", " 100,0"})
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.paygoChanges, []string{"on 5000000000 20000000000 100000000000"})
+		connect.AssertEqual(t, texts(), []string{"5", "20", " 100,0"})
+		// asked again, and by a controller that is new after a while in the browser
+		holder.vc.AskPaygo("")
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"", "", ""})
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"5", "50", "200"})
+		holder = openTestPaygo(ownerCtx, t, ClientDistributionLinux, true, source)
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		sidecarViewSettle()
+		connect.AssertEqual(t, texts(), []string{"5", "50", "200"})
 	})
 }
 

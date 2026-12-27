@@ -237,6 +237,8 @@ type sidecarMailSend struct {
 	// the approval that would send it is being withdrawn, for what the person
 	// asked: nothing else can be asked meanwhile
 	withdrawing bool
+	// the request that waits, while stage is waiting
+	approvalId string
 	// of a refusal, "" for none
 	errorId string
 	// an earlier try may have sent it
@@ -752,6 +754,10 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 		}
 		next := *send
 		next.stage = SidecarMailOutboxSending
+		waited := ""
+		if held != nil && held.stage == SidecarMailOutboxWaiting {
+			waited = held.approvalId
+		}
 		if held != nil {
 			next.maybeSent = held.maybeSent
 			next.again = held.again
@@ -780,6 +786,7 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 			case <-ctx.Done():
 				return "", errSidecarViewLeft
 			}
+			ctx = sidecarMailPressed(ctx, waited)
 			if !finishOnApproval {
 				return attempt.source.sendMail(ctx, draft, nil)
 			}
@@ -841,6 +848,7 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 		next.again = false
 	case errors.As(err, &refusal) && refusal.approvalId != "":
 		next.stage = SidecarMailOutboxWaiting
+		next.approvalId = refusal.approvalId
 	default:
 		next.stage = SidecarMailOutboxNotSent
 		next.errorId = sidecarMailSendErrorIdOf(err)

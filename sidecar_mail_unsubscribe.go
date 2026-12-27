@@ -138,7 +138,7 @@ func (self *sidecarMailCoreBackend) unsubscribe(ctx context.Context, ref sidecar
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	return self.client.Unsubscribe(ctx, ref, &sidecar.MailUnsubscribeArgs{Confirmed: true})
+	return self.client.Unsubscribe(sidecarMailPersonActs(ctx), ref, &sidecar.MailUnsubscribeArgs{Confirmed: true})
 }
 
 // mail.unsubscribe's params and reply, as cli's daemon_mail_unsubscribe.go names them.

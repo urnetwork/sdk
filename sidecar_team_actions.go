@@ -369,6 +369,8 @@ type sidecarTeamSwitchAnswer struct {
 	NetworkName string `json:"network_name,omitempty"`
 	MemberId    *Id    `json:"member_id,omitempty"`
 	Role        string `json:"role,omitempty"`
+	// refused, and the person is an Owner who may ask for RepairSignIn
+	CanRepair bool `json:"can_repair,omitempty"`
 }
 
 // The person's sign-in token for another network (sidecar_team_actions.go's comment). A token the server answers that
@@ -390,12 +392,15 @@ func (self *SidecarTeam) SwitchNetwork(requestJson string) (string, error) {
 			return "", err
 		}
 		result := &struct {
-			ByJwt       string                 `json:"by_jwt,omitempty"`
-			NetworkId   *Id                    `json:"network_id,omitempty"`
-			NetworkName string                 `json:"network_name,omitempty"`
-			MemberId    *Id                    `json:"member_id,omitempty"`
-			Role        string                 `json:"role,omitempty"`
-			Error       *sidecarTeamRouteError `json:"error,omitempty"`
+			ByJwt       string `json:"by_jwt,omitempty"`
+			NetworkId   *Id    `json:"network_id,omitempty"`
+			NetworkName string `json:"network_name,omitempty"`
+			MemberId    *Id    `json:"member_id,omitempty"`
+			Role        string `json:"role,omitempty"`
+			Error       *struct {
+				sidecarTeamRouteError
+				CanRepair bool `json:"can_repair,omitempty"`
+			} `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -405,7 +410,8 @@ func (self *SidecarTeam) SwitchNetwork(requestJson string) (string, error) {
 			return self.answer(answer, refusal)
 		}
 		if result.Error != nil {
-			return self.answer(answer, self.routeRefusal(result.Error))
+			answer.CanRepair = result.Error.CanRepair
+			return self.answer(answer, self.routeRefusal(&result.Error.sidecarTeamRouteError))
 		}
 		if !isNetworkCredential(result.ByJwt) {
 			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server answered no sign-in token"})
@@ -415,6 +421,66 @@ func (self *SidecarTeam) SwitchNetwork(requestJson string) (string, error) {
 		}
 		answer.ByJwt, answer.NetworkId, answer.NetworkName = result.ByJwt, result.NetworkId, result.NetworkName
 		answer.MemberId, answer.Role = result.MemberId, result.Role
+		return self.answer(answer, nil)
+	})
+}
+
+// RepairSignIn's answer. The Api has the repair (GetTeamRepair).
+type sidecarTeamRepairAnswer struct {
+	sidecarTeamRefusal
+	NetworkId *Id `json:"network_id,omitempty"`
+}
+
+// Asks for the repair of another network's sign-in, {"network_id"}: for its Owner, whom the Team's own provider keeps
+// out, and who is signed in to a network of their own (POST /auth/network-switch with repair). No sign-in comes of it.
+// It is sent with the sign-in that is captured here, and what the server gives for it stays in the Api, for as long as
+// the same person is signed in there: no answer has its word.
+func (self *SidecarTeam) RepairSignIn(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &struct {
+			NetworkId *Id  `json:"network_id"`
+			Repair    bool `json:"repair"`
+		}{}
+		if err := sidecarTeamDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		request.Repair = true
+		answer := &sidecarTeamRepairAnswer{}
+		if request.NetworkId == nil {
+			return self.answer(answer, sidecarTeamRequestRefusal("a repair names its network_id"))
+		}
+		body, err := sidecarTeamBody(request)
+		if err != nil {
+			return "", err
+		}
+		session, _, refusal := self.boundNetworkSession()
+		if refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		result := &struct {
+			NetworkId *Id                    `json:"network_id,omitempty"`
+			Repair    *teamRepairGiven       `json:"repair,omitempty"`
+			Error     *sidecarTeamRouteError `json:"error,omitempty"`
+		}{}
+		ctx, cancel := self.callCtx()
+		defer cancel()
+		if refusal := self.get(ctx, func(ctx context.Context) ([]byte, error) {
+			return session.api.teamNetworkSwitchFor(ctx, session, body)
+		}, result); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if result.Error != nil {
+			return self.answer(answer, self.routeRefusal(result.Error))
+		}
+		asked := request.NetworkId.id
+		repair := result.Repair.repair()
+		if repair == nil || result.NetworkId == nil || result.NetworkId.id != asked || result.Repair.NetworkId == nil || result.Repair.NetworkId.id != asked {
+			return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server answered no repair of this network"})
+		}
+		if !session.api.setAskedTeamRepair(repair, session.target.byJwt) {
+			return self.answer(answer, &sidecarTeamRefusal{Code: SidecarTeamErrorSignedOut, Message: "another person is signed in by now"})
+		}
+		answer.NetworkId = result.NetworkId
 		return self.answer(answer, nil)
 	})
 }

@@ -6,17 +6,22 @@ package alone
 // the people who come to it: in a browser of theirs, over our edge, with a sign-in at our issuer where the name asks for one.
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const nameHour = 60 * 60 * 1000
 
-var urPublishedPattern = regexp.MustCompile(`(?m)^published  (\S+)$`)
+var (
+	urPublishedPattern = regexp.MustCompile(`(?m)^published  (\S+)$`)
+	urNameLinkPattern  = regexp.MustCompile(`(?m)^link       (\S+)$`)
+)
 
 // The computer that the person publishes from: this one, or for a phone and a browser a computer of theirs.
 func (self *App) computerOfTheirs() *App {
@@ -94,6 +99,66 @@ func (self *App) askForName(names *View, port int, name string, audience string)
 		return page.at("form") == nil && row != nil && row.Text("state_id") == "asking"
 	})
 	return host
+}
+
+// Gives port of computer a name for whoever has its link, and says yes to it. The address alone opens nothing.
+func (self *App) PublishByLink(computer *App, port int, name string) (address string, link string) {
+	self.t.Helper()
+	if self.ur != nil {
+		shown := self.UrAnswering([]typed{self.unlocking(true)}, "bridge", "public-tls", name+":127.0.0.1:"+strconv.Itoa(port), "--audience=link", "--expires=1h")
+		published, given := urPublishedPattern.FindStringSubmatch(shown), urNameLinkPattern.FindStringSubmatch(shown)
+		if published == nil || given == nil {
+			self.t.Fatalf("ur gives the port no name with a link: %s", shown)
+		}
+		return published[1], given[1]
+	}
+	names := self.openNames(computer)
+	defer names.Close()
+	host := self.askForName(names, port, name, "link")
+	self.Approve("publish", host)
+	return "https://" + host, self.awaitNameLink(names, host, "")
+}
+
+// The link of the name on the page, once there is one that isn't before. ur.io's page never has it: the key origin's own sheet
+// copies it.
+func (self *App) awaitNameLink(names *View, host string, before string) (link string) {
+	self.t.Helper()
+	for link == "" || link == before {
+		row := names.Await("the name's link", func(page Snapshot) bool {
+			row := page.Row("names", "host", host)
+			return row != nil && row.Text("state_id") == "open" && !row.Bool("working") && row.Bool("url_secret") && row.Bool("can_new_link") &&
+				(before == "" || row.Text("url") != before)
+		}).Row("names", "host", host)
+		link = row.Text("url")
+		if self.Name == "browser" {
+			if link != "" {
+				self.t.Fatalf("ur.io's page has the link of %s", host)
+			}
+			if err := json.Unmarshal(self.must(&request{Op: "name_link", View: names.id, Args: []any{row.Text("key")}}), &link); err != nil {
+				self.t.Fatal(err)
+			}
+		}
+	}
+	return link
+}
+
+// Makes the name's link anew, after the question that the page asks.
+func (self *App) NewNameLink(computer *App, address string, before string) (link string) {
+	self.t.Helper()
+	host := strings.TrimPrefix(address, "https://")
+	if self.ur != nil {
+		shown := self.Ur("bridge", "public-tls", "--new-link", host)
+		given := urNameLinkPattern.FindStringSubmatch(shown)
+		if given == nil || !strings.Contains(shown, "the link before it has ended") {
+			self.t.Fatalf("ur makes no new link: %s", shown)
+		}
+		return given[1]
+	}
+	names := self.openNames(computer)
+	defer names.Close()
+	row := names.Await("the name", func(page Snapshot) bool { return page.Row("names", "host", host).Bool("can_new_link") }).Row("names", "host", host)
+	names.Act("NewLink", row.Text("key"))
+	return self.awaitNameLink(names, host, before)
 }
 
 // Why the sheet offers no Publish for port and name, "" where it does.
@@ -196,30 +261,145 @@ func (self *App) StopName(computer *App, address string) {
 	})
 }
 
-// Lets the person of address sign in to the name label, on the page of the name (BR5). It can be done on any device of the
+// Lets the people of addresses sign in to the name label, on the page of the name (BR5). It can be done on any device of the
 // person's, as an access rule is.
-func (self *App) InviteToName(label string, address string) {
+func (self *App) InviteToName(label string, addresses ...string) {
 	self.t.Helper()
 	if self.ur != nil {
-		if shown := self.UrAnswering([]typed{urYes}, "bridge", "public-tls", "--rules", label, "--invite="+address); strings.Contains(shown, "warning: ") {
-			self.t.Fatalf("ur invites nobody: %s", shown)
+		self.setUrInvites(label, addresses)
+		return
+	}
+	page := self.openName(label)
+	defer page.Close()
+	page.Act("AddInvites", strings.Join(addresses, ", "))
+	page.Await("who is invited", func(page Snapshot) bool {
+		return !slices.ContainsFunc(addresses, func(address string) bool { return page.Row("invites", "email", address) == nil })
+	})
+	self.saveName(page, "", true)
+}
+
+// Takes the invitation of address back. rest are the ones who stay: ur is told the whole list.
+func (self *App) WithdrawFromName(label string, address string, rest ...string) {
+	self.t.Helper()
+	if self.ur != nil {
+		self.setUrInvites(label, rest)
+		return
+	}
+	page := self.openName(label)
+	defer page.Close()
+	page.Await("who is invited", func(page Snapshot) bool { return page.Row("invites", "email", address) != nil })
+	page.Act("RemoveInvite", address)
+	page.Await("the list without them", func(page Snapshot) bool { return page.Row("invites", "email", address) == nil })
+	self.saveName(page, "", true)
+}
+
+func (self *App) setUrInvites(label string, addresses []string) {
+	self.t.Helper()
+	args := []string{"bridge", "public-tls", "--rules", label}
+	for _, address := range addresses {
+		args = append(args, "--invite="+address)
+	}
+	if shown := self.UrAnswering([]typed{urYes}, args...); strings.Contains(shown, "warning: ") {
+		self.t.Fatalf("ur doesn't write who is invited: %s", shown)
+	}
+}
+
+// The page of the name label, where the person may change its rules.
+func (self *App) openName(label string) *View {
+	self.t.Helper()
+	page := self.Open("BridgeSignIn", label, 443)
+	page.Await("who may come", func(page Snapshot) bool { return page.Bool("can_edit_rules") && page.Text("audience_id") == "invited" })
+	return page
+}
+
+// Saves what was edited, after its review, or says no there and drops it. host is the name that a wider rule asks a yes for, ""
+// where none does.
+func (self *App) saveName(page *View, host string, answer bool) {
+	self.t.Helper()
+	page.Await("that it can be saved", func(page Snapshot) bool { return page.Bool("can_save") })
+	page.Act("OpenSave")
+	id := page.Await("what the save does", func(page Snapshot) bool { return page.Text("save.state_id") == "confirm" }).Number("save.id")
+	if !answer {
+		page.Act("CloseSave", id)
+		page.Act("RevertEdits")
+		page.Await("the rules as they were", func(page Snapshot) bool { return page.at("save") == nil && !page.Bool("edited") })
+		return
+	}
+	approved := false
+	for end := time.Now().Add(waitTimeout); ; {
+		page.Act("ConfirmSave", id)
+		ended := page.Await("what comes of the save", func(page Snapshot) bool {
+			return slices.Contains([]string{"approval", "done", "failed", "changed"}, page.Text("save.state_id"))
+		})
+		switch {
+		case ended.Text("save.state_id") == "done":
+			if approved != (host != "") {
+				self.t.Errorf("%s asks for a yes to a wider rule: %t, of %q", self.Name, approved, host)
+			}
+			return
+		case ended.Text("save.state_id") != "approval" || approved && !time.Now().Before(end):
+			self.t.Fatalf("%s doesn't save who may come: %s", self.Name, ended)
+		case !approved:
+			if host == "" {
+				self.t.Fatalf("%s asks for a yes to a rule that opens nothing: %s", self.Name, ended)
+			}
+			self.Approve("publish", host)
+			approved, end = true, time.Now().Add(waitTimeout)
+		default:
+			// the yes is on its way to the computer that has the name
+			time.Sleep(2 * time.Second)
+		}
+	}
+}
+
+// Opens path of the name at address, and all under it, to everybody. A no at the review leaves it.
+func (self *App) OpenPathOfName(computer *App, port int, address string, path string, answer bool) {
+	self.t.Helper()
+	host := strings.TrimPrefix(address, "https://")
+	label, _, _ := strings.Cut(host, ".")
+	if self.ur != nil {
+		routes := []string{"--route=/=required", "--route=" + path + "=public"}
+		rules := append([]string{"bridge", "public-tls", "--rules", label}, routes...)
+		if !answer {
+			if shown, err := self.ur.enter(self.t.Context(), []typed{urNo}, rules...); err == nil {
+				self.t.Fatalf("ur opens a path without the yes: %s", shown)
+			}
+			return
+		}
+		// the name's own grant has to say so too, and ur gives it that by publishing again
+		if shown := self.UrAnswering([]typed{urYes}, rules...); !strings.Contains(shown, "every route requires sign-in until its device publishes it again") {
+			self.t.Errorf("ur doesn't say that the path is still closed: %s", shown)
+		}
+		self.StopName(computer, address)
+		again := append([]string{"bridge", "public-tls", label + ":127.0.0.1:" + strconv.Itoa(port), "--audience=invited", "--expires=1h"}, routes...)
+		if shown := self.UrAnswering([]typed{urYes, self.unlocking(true)}, again...); !strings.Contains(shown, "published  "+address) {
+			self.t.Fatalf("ur doesn't publish the name again with its open path: %s", shown)
 		}
 		return
 	}
-	page := self.Open("BridgeSignIn", label, 443)
+	page := self.openName(label)
 	defer page.Close()
-	page.Await("who may come", func(page Snapshot) bool { return page.Bool("can_edit_rules") && page.Text("audience_id") == "invited" })
-	page.Act("AddInvites", address)
-	page.Await("that it can be saved", func(page Snapshot) bool { return page.Bool("can_save") && page.Row("invites", "email", address) != nil })
-	page.Act("OpenSave")
-	save := page.Await("what the save does", func(page Snapshot) bool { return page.Text("save.state_id") == "confirm" })
-	page.Act("ConfirmSave", save.Number("save.id"))
-	end := page.Await("that it is saved", func(page Snapshot) bool {
-		return slices.Contains([]string{"done", "failed", "changed"}, page.Text("save.state_id"))
-	})
-	if end.Text("save.state_id") != "done" {
-		self.t.Fatalf("%s doesn't invite %s: %s", self.Name, address, end)
+	page.Act("AddRoute", path)
+	page.Await("the path, which asks for a sign-in", func(page Snapshot) bool { return page.Row("routes", "prefix", path).Text("mode_id") == "required" })
+	page.Act("SetRouteMode", path, "public")
+	page.Await("the path, open to everybody", func(page Snapshot) bool { return page.Row("routes", "prefix", path).Text("mode_id") == "public" })
+	self.saveName(page, host, answer)
+}
+
+// Takes path's own rule away: it asks what the name asks. That opens nothing, so the review is the only question.
+func (self *App) ClosePathOfName(address string, path string) {
+	self.t.Helper()
+	label, _, _ := strings.Cut(strings.TrimPrefix(address, "https://"), ".")
+	if self.ur != nil {
+		self.UrAnswering([]typed{urYes}, "bridge", "public-tls", "--rules", label, "--route=/=required")
+		return
 	}
+	page := self.openName(label)
+	defer page.Close()
+	page.Await("the path", func(page Snapshot) bool { return page.Row("routes", "prefix", path) != nil })
+	page.Act("RemoveRoute", path)
+	page.Await("the paths without it", func(page Snapshot) bool { return page.Row("routes", "prefix", path) == nil })
+	self.saveName(page, "", true)
 }
 
 // What a browser got.

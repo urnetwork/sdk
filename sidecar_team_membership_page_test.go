@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +57,7 @@ func TestSidecarTeamPageDenial(t *testing.T) {
 		"an old sign-in":       {testTeamPageNetwork{status: 403, reply: `{"code":"sign_in_again"}`}, SidecarTeamErrorSignInAgain},
 		"no sign-in":           {testTeamPageNetwork{status: 401}, SidecarTeamErrorSignedOut},
 		"no answer":            {testTeamPageNetwork{err: errors.New("closed")}, SidecarTeamErrorUnknown},
+		"never sent":           {testTeamPageNetwork{err: fmt.Errorf("%w: no such request", ErrSidecarPageNetworkUnsent)}, SidecarTeamErrorFailed},
 		"a failure":            {testTeamPageNetwork{status: 500}, SidecarTeamErrorUnknown},
 		"status 0":             {testTeamPageNetwork{status: 0}, SidecarTeamErrorUnknown},
 		"an answer that isn't": {testTeamPageNetwork{status: 200, reply: `<html>`}, SidecarTeamErrorUnknown},
@@ -187,9 +190,21 @@ func TestSidecarTeamPageInviteRequest(t *testing.T) {
 			t.Errorf("%s: asked %s %v", name, network.name, network.body)
 		}
 	}
-	network := &testTeamPageNetwork{status: 200, reply: `{"error":{"code":"limited"}}`}
-	if _, _, err := testTeamPageSource(network).requestInvite(t.Context(), ask); sidecarTeamPagePersonError(err).code != SidecarTeamErrorLimited {
-		t.Errorf("no seat left: %v", err)
+	for name, test := range map[string]struct {
+		status      int
+		reply, code string
+	}{
+		// this route's own refusals have words and no code, and the words don't cross the page
+		"another network":   {http.StatusOK, `{"error":{"message":"You are signed in to another network than the one this invite is for."}}`, SidecarTeamErrorFailed},
+		"their role":        {http.StatusForbidden, "You may invite people as a Member only.", SidecarTeamErrorRole},
+		"no Team":           {http.StatusPaymentRequired, `{"limit_key":"team","upgrade":true}`, SidecarTeamErrorUpgrade},
+		"too many requests": {http.StatusTooManyRequests, `{"retry_after_ms":1500}`, SidecarTeamErrorLimited},
+	} {
+		network := &testTeamPageNetwork{status: test.status, reply: test.reply}
+		bearer, _, err := testTeamPageSource(network).requestInvite(t.Context(), ask)
+		if refusal := sidecarTeamPagePersonError(err); refusal == nil || refusal.code != test.code || refusal.message != "" || bearer != "" {
+			t.Errorf("%s: %q, %+v", name, bearer, refusal)
+		}
 	}
 }
 

@@ -35,8 +35,8 @@ func (self *Sidecar) OpenMailIndexerViewController(api *Api, check sidecar.Sidec
 type sidecarSshControl struct{}
 
 // See sidecarMailIndexerSource.
-func (self *sidecarMailIndexerPageSource) canSetUpStore(ctx context.Context) (bool, error) {
-	return false, nil
+func (self *sidecarMailIndexerPageSource) canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error) {
+	return sidecarDeskStoreSetup{}, nil
 }
 
 // See sidecarMailIndexerSource.

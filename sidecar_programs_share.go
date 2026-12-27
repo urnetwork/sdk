@@ -146,7 +146,7 @@ func (self *SidecarPrograms) Share(reviewId string) (string, error) {
 			}
 			return string(result), nil
 		}
-		return sidecarProgramsJson(shares.Share(self.ctx(), reviewId, true))
+		return sidecarProgramsJson(shares.Share(sidecar.WithPersonStart(self.ctx(), sidecar.SidecarActionProgramShare), reviewId, true))
 	})
 }
 

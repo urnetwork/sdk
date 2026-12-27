@@ -38,7 +38,7 @@ type sidecarControlApprovalsUnlockReply struct {
 // Why this computer's unlock can't approve what its own agent asks
 // (SidecarApprovalItem.UnlockRefusedId).
 const (
-	// its act lasts, lets somebody in, or covers more than one act
+	// its act lasts, lets somebody in, or covers more than one act, and the person didn't start it here themselves
 	SidecarApprovalUnlockRefusedLasting = "not_single"
 	// the network's rule takes no approval by an unlock for it
 	SidecarApprovalUnlockRefusedPolicy = "policy"
@@ -52,7 +52,7 @@ const (
 // whom it asks.
 var sidecarApprovalUnlockNotes = map[string]*SidecarApprovalNote{
 	SidecarApprovalUnlockRefusedLasting: {Id: SidecarApprovalNoteUnlockLasting,
-		Text: "An unlock on this computer approves one act at a time. This request allows more than that."},
+		Text: "This request lasts or allows more than one act. An unlock on this computer approves that only if you started it here yourself."},
 	SidecarApprovalUnlockRefusedPolicy: {Id: SidecarApprovalNoteUnlockPolicy,
 		Text: "Your network’s rules don’t accept an unlock on this computer for this request."},
 	SidecarApprovalUnlockRefusedPolicyUnread: {Id: SidecarApprovalNoteUnlockPolicyUnread,
@@ -65,7 +65,7 @@ var sidecarApprovalUnlockNotes = map[string]*SidecarApprovalNote{
 // It is not to look as if the key went around an unlock that an admin turned off (owner decision 1288).
 var sidecarApprovalKeyNotes = map[string]*SidecarApprovalNote{
 	SidecarApprovalUnlockRefusedLasting: {Id: SidecarApprovalNoteKeyLasting,
-		Text: "An unlock on this computer approves one act at a time. This request allows more than that. Your approval key on this computer approves this request."},
+		Text: "This request lasts or allows more than one act. An unlock on this computer approves that only if you started it here yourself. Your approval key on this computer approves this request."},
 	SidecarApprovalUnlockRefusedPolicy: {Id: SidecarApprovalNoteKeyPolicy,
 		Text: "Your network’s rules don’t accept an unlock on this computer for this request. Your approval key on this computer approves this request."},
 }

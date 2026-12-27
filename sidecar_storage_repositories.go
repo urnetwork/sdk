@@ -80,6 +80,9 @@ type SidecarStorageRepository struct {
 	// device, DeviceName, it may still be going
 	Unfinished bool   `json:"unfinished"`
 	DeviceName string `json:"device_name"`
+	// "Keep offline" is offered, and is on (SetRepositoryKeptOffline, sidecar_storage_kept.go)
+	CanKeepOffline bool `json:"can_keep_offline"`
+	KeepsOffline   bool `json:"keeps_offline"`
 }
 
 type SidecarStorageRepositoryList struct {
@@ -190,7 +193,7 @@ func (self *SidecarStorageViewController) DismissRepositoryAnswer() {
 	})
 }
 
-func (self *sidecarStorageRepositoriesState) snapshot() *SidecarStorageRepositories {
+func (self *sidecarStorageRepositoriesState) snapshot(kept *sidecarStorageKept, canKeep bool) *SidecarStorageRepositories {
 	repositories := &SidecarStorageRepositories{
 		Read:    self.read.snapshot(),
 		Rows:    NewSidecarStorageRepositoryList(),
@@ -199,6 +202,12 @@ func (self *sidecarStorageRepositoriesState) snapshot() *SidecarStorageRepositor
 		Making:  self.making,
 		Answer:  self.answer,
 	}
-	repositories.Rows.addAll(self.reading.rows...)
+	for _, row := range self.reading.rows {
+		shown := *row
+		shown.KeepsOffline = kept.offline[row.Key]
+		// one that this device can't open, or that isn't finished, has nothing here
+		shown.CanKeepOffline = shown.KeepsOffline || canKeep && row.AccessId != SidecarStorageRepositoryClosed && !row.Unfinished
+		repositories.Rows.Add(&shown)
+	}
 	return repositories
 }

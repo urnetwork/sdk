@@ -30,8 +30,10 @@ type testConnectionsSource struct {
 	ended    *sidecarConnectionEnd
 	endedErr error
 	person   chan struct{}
-	planErr  error
-	then     func()
+	// how one ends that the person leaves meanwhile, nil for one that says nothing
+	leftEnded *sidecarConnectionEnd
+	planErr   error
+	then      func()
 	// opens the page of a sign-in that has one, nil for a source with none
 	open func() bool
 	// what removed devices could still sign in to
@@ -66,13 +68,17 @@ func (self *testConnectionsSource) connects() (connects bool) {
 
 func (self *testConnectionsSource) end(ctx context.Context, act string) (ended *sidecarConnectionEnd, err error) {
 	var person chan struct{}
+	var leftEnded *sidecarConnectionEnd
 	self.set(func() {
 		self.acts = append(self.acts, act)
-		person = self.person
+		person, leftEnded = self.person, self.leftEnded
 	})
 	if person != nil {
 		select {
 		case <-ctx.Done():
+			if leftEnded != nil {
+				return leftEnded, nil
+			}
 			return nil, ctx.Err()
 		case <-person:
 		}
@@ -105,7 +111,6 @@ func (self *testConnectionsSource) signIn(ctx context.Context, ask *sidecarSignI
 	var open func() bool
 	self.set(func() { open = self.open })
 	if open != nil {
-		ask.oldEnded.Store(ask.endsOld())
 		ask.paged(open, open())
 	}
 	return self.end(ctx, strings.TrimSpace(fmt.Sprintf("%s %s%s %s", ask.actId, ask.serviceId, ask.key, strings.Join(ask.featureIds, " "))))
@@ -448,13 +453,14 @@ func TestSidecarConnectionsReplace(t *testing.T) {
 	testConnectionsPageShown(t, func(t *testing.T, page *testConnectionsPage) {
 		connect.AssertEqual(t, page.app.read().ReplacesRead.State, SidecarReadEmpty)
 		mail := &SidecarConnectionReplace{Key: "mail", KindId: SidecarReplaceConnection, Label: "Mail", CanReplace: true}
-		desk := &SidecarConnectionReplace{Key: "desk", KindId: SidecarReplaceConnection, Label: "Desk", CanReplace: true, PageUrl: "https://one.example/apps"}
+		desk := &SidecarConnectionReplace{Key: "desk", KindId: SidecarReplaceConnection, Label: "Desk", CanReplace: true, KeepsOld: true, PageUrl: "https://one.example/apps"}
 		away := &SidecarConnectionReplace{Key: "away", KindId: SidecarReplaceConnection, Label: "Away"}
 		home := &SidecarConnectionReplace{Key: "home", KindId: SidecarReplaceCalendar, Label: "Home"}
 		var followed func()
 		page.source.set(func() {
 			page.source.lost = []*SidecarConnectionReplace{mail, desk, away, home}
 			page.source.open = func() bool { return true }
+			page.source.ended = &sidecarConnectionEnd{oldEnded: true}
 			followed = page.source.followed
 		})
 		followed()
@@ -480,17 +486,12 @@ func TestSidecarConnectionsReplace(t *testing.T) {
 		connect.AssertEqual(t, snapshot.PageUrl, "")
 
 		// a service that ends no single sign-in: nothing says that the old one ended
+		page.source.set(func() { page.source.ended = &sidecarConnectionEnd{} })
 		page.Replace("desk")
 		snapshot = page.settled()
 		connect.AssertEqual(t, snapshot.NoticeId, SidecarConnectionNoticeReplacedOldStands)
 		connect.AssertEqual(t, snapshot.PageUrl, desk.PageUrl)
-
-		// left after the old sign-ins ended, it is not as if nothing had been done
 		page.source.set(func() { page.source.ended = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined} })
-		page.Replace("mail")
-		snapshot = page.settled()
-		connect.AssertEqual(t, snapshot.NoticeId, SidecarConnectionNoticeReplaceUnfinished)
-		connect.AssertEqual(t, snapshot.NoticeErrorId, "")
 		page.Replace("desk")
 		connect.AssertEqual(t, page.settled().NoticeId, "")
 
@@ -504,12 +505,76 @@ func TestSidecarConnectionsReplace(t *testing.T) {
 		snapshot = page.settled()
 		connect.AssertEqual(t, snapshot.ActId, "")
 		connect.AssertEqual(t, snapshot.Replaces.Len(), 3)
-		connect.AssertEqual(t, page.source.acts, []string{"replace mail", "replace desk", "replace mail", "replace desk", "dismiss home"})
+		connect.AssertEqual(t, page.source.acts, []string{"replace mail", "replace desk", "replace desk", "dismiss home"})
 
 		// a list that could not be read is not an empty one
 		page.source.set(func() { page.source.lostErr = errSidecarViewUnavailable })
 		page.Refresh()
 		connect.AssertEqual(t, page.settled().ReplacesRead.State, SidecarReadUnavailable)
+	})
+}
+
+// Whatever stops a replacement once the old sign-ins ended, the person is told that
+// they ended: a page or an account picker that they closed, one that failed, and
+// Cancel. Where not every one was ended, or that isn't known, it says so too, and
+// where none was, nothing.
+func TestSidecarConnectionsReplaceTellsWhatEnded(t *testing.T) {
+	testConnectionsPageShown(t, func(t *testing.T, page *testConnectionsPage) {
+		var followed func()
+		page.source.set(func() {
+			page.source.lost = []*SidecarConnectionReplace{
+				{Key: "mail", KindId: SidecarReplaceConnection, Label: "Mail", CanReplace: true},
+				// the person's own service, which names no page to end a sign-in on
+				{Key: "own", KindId: SidecarReplaceConnection, Label: "Own", CanReplace: true, KeepsOld: true},
+			}
+			followed = page.source.followed
+		})
+		followed()
+		page.settled()
+		lost := errors.New("the connection was lost")
+		for _, c := range []struct {
+			name     string
+			key      string
+			ended    *sidecarConnectionEnd
+			err      error
+			left     bool
+			noticeId string
+			errorId  string
+		}{
+			{name: "the picker closed", key: "mail", ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined, oldEnded: true},
+				noticeId: SidecarConnectionNoticeReplaceUnfinished},
+			{name: "the picker failed", key: "mail", ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable, oldEnded: true},
+				noticeId: SidecarConnectionNoticeReplaceUnfinished, errorId: SidecarConnectionErrorUnavailable},
+			{name: "Cancel after the old ones ended", key: "mail", left: true, ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable, oldEnded: true},
+				noticeId: SidecarConnectionNoticeReplaceUnfinished},
+			{name: "one of them not ended", key: "mail", ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorNotRevoked},
+				noticeId: SidecarConnectionNoticeRefused, errorId: SidecarConnectionErrorNotRevoked},
+			{name: "Cancel while they were being ended", key: "mail", left: true, ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorNotRevoked},
+				noticeId: SidecarConnectionNoticeRefused, errorId: SidecarConnectionErrorNotRevoked},
+			{name: "no answer", key: "mail", err: lost, noticeId: SidecarConnectionNoticeCheck},
+			{name: "Cancel, and no answer", key: "mail", left: true, noticeId: SidecarConnectionNoticeCheck},
+			{name: "nothing begun", key: "mail", ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable},
+				noticeId: SidecarConnectionNoticeRefused, errorId: SidecarConnectionErrorUnavailable},
+			{name: "Cancel before anything", key: "mail", left: true, ended: &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}},
+			{name: "Cancel at a service that keeps them", key: "own", left: true},
+			{name: "signed in at a service that keeps them", key: "own", ended: &sidecarConnectionEnd{}, noticeId: SidecarConnectionNoticeReplacedOldStands},
+		} {
+			page.source.set(func() {
+				page.source.ended, page.source.endedErr, page.source.person, page.source.leftEnded = c.ended, c.err, nil, nil
+				if c.left {
+					page.source.person, page.source.leftEnded = make(chan struct{}), c.ended
+				}
+			})
+			page.Replace(c.key)
+			if c.left {
+				page.settled()
+				page.CancelSignIn()
+			}
+			snapshot := page.settled()
+			if snapshot.ActId != "" || snapshot.NoticeId != c.noticeId || snapshot.NoticeErrorId != c.errorId || snapshot.PageUrl != "" {
+				t.Fatalf("%s: %q, %q, %q", c.name, snapshot.ActId, snapshot.NoticeId, snapshot.NoticeErrorId)
+			}
+		}
 	})
 }
 

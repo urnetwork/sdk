@@ -358,7 +358,7 @@ func (self *sidecarTlsSignInLocalCore) setSignIn(ctx context.Context, network st
 	if _, err := sidecarTlsSignInLocalNetworkId(network); err != nil {
 		return nil, err
 	}
-	result, err := self.local.RefileTls(ctx, &sidecar.TlsRefileSettings{
+	result, err := self.local.RefileTls(sidecar.WithPersonStart(ctx, sidecar.SidecarActionPublish), &sidecar.TlsRefileSettings{
 		Host: endpoint.Host, Port: endpoint.Port, Audience: audience, VisitorPays: visitorPays, OpenRoutes: openRoutes,
 	})
 	pending := &sidecar.ApprovalPendingError{}

@@ -204,6 +204,10 @@ func (self *sidecarSetUpDaemonCore) recoveryKeyWaits() bool {
 	return self.row.RecoveryKeyWaiting != ""
 }
 
+func (self *sidecarSetUpDaemonCore) recoveryKeyMadeMs() int64 {
+	return self.row.RecoveryKeyMadeMs
+}
+
 func (self *sidecarSetUpDaemonCore) startStore() (sidecar.StorageMode, bool) {
 	switch self.row.NetworkStartStore {
 	case sidecarControlStartStoreHosted:

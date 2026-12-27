@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/urnetwork/connect"
+	"github.com/urnetwork/sidecar"
 )
 
 // What became of it (SidecarMailTask.State). Keep these untyped so gomobile
@@ -54,6 +55,29 @@ func (self *sidecarMailTask) running() bool {
 
 func (self *sidecarMailTask) snapshot() *SidecarMailTask {
 	return &SidecarMailTask{State: self.state, ApprovalId: self.approvalId, ErrorId: self.errorId}
+}
+
+// ctx of what the person presses for where this is what it came to before: a no
+// to the request that it waits for answers this press. An earlier no answers no
+// press: it ended one request, and this one files its own.
+func (self *sidecarMailTask) pressed(ctx context.Context) context.Context {
+	return sidecarMailPressed(ctx, self.approvalId)
+}
+
+// pressed, for a screen that keeps the request it waits for by itself, "" for
+// none.
+func sidecarMailPressed(ctx context.Context, approvalId string) context.Context {
+	if id, err := sidecar.ParseId(approvalId); err == nil {
+		return sidecar.WithPersonWaits(ctx, id)
+	}
+	return sidecar.WithPersonWaits(ctx)
+}
+
+// ctx of a mail act for the core: the person asked for it, on a page of this app
+// that shows them the button.
+func sidecarMailPersonActs(ctx context.Context) context.Context {
+	return sidecar.WithPersonStart(ctx, sidecar.SidecarActionMail, sidecar.SidecarActionAliasCreate, sidecar.SidecarActionAliasDelete,
+		sidecar.SidecarActionMailUnsubscribe)
 }
 
 // The task that ended with err.
