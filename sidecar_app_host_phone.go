@@ -29,6 +29,11 @@ func newSidecarAppPhone(settings *SidecarAppHostSettings, keyStore SidecarKeySto
 	return &sidecarAppPhone{settings: settings, keyStore: keyStore, signers: signers}
 }
 
+// See sidecarAppPlatform. The store that every Sidecar of this app is opened with, so each finds them there.
+func (self *sidecarAppPhone) teamJoins() *sidecarTeamJoins {
+	return newSidecarTeamJoins(newSidecarKeyStoreAdapter(self.keyStore), defaultSidecarTeamJoinsSettings())
+}
+
 // Who the device is signed in as, nil while it holds no credential or its account asks for a new sign-in.
 func (self *sidecarAppPhone) account(device Device) *sidecarAppAccount {
 	account, _ := traceWithReturn(func() *sidecarAppAccount {

@@ -32,10 +32,13 @@ type testTeamJoinSource struct {
 	joined    []string
 	joinErr   error
 	waits     bool
-	opened    []string
-	openErr   error
-	secret    *sidecarTeamSecret
-	delay     time.Duration
+	// the network this device is signed in to, and the Team that a refusal names
+	here    string
+	refuses *sidecarTeamJoined
+	opened  []string
+	openErr error
+	secret  *sidecarTeamSecret
+	delay   time.Duration
 }
 
 func newTestTeamJoinSource() *testTeamJoinSource {
@@ -58,9 +61,13 @@ func (self *testTeamJoinSource) join(ctx context.Context, inviteBearer string) (
 		return nil, err
 	}
 	if joinErr != nil {
-		return nil, joinErr
+		return self.refuses, joinErr
 	}
 	return &sidecarTeamJoined{networkId: testTeamNetworkId, role: SidecarTeamRoleAuditor, waitingForSeat: waits}, nil
+}
+
+func (self *testTeamJoinSource) networkId() string {
+	return self.here
 }
 
 func (self *testTeamJoinSource) open(ctx context.Context, networkId string) (*sidecarTeamSecret, error) {

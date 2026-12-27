@@ -393,6 +393,8 @@ type sidecarAppPlatform interface {
 	// take as long as it needs, and so may open
 	claim(account *sidecarAppAccount) (sidecarAppPlace, error)
 	open(account *sidecarAppAccount, instance string, kindId string) (sidecarAppRole, error)
+	// the invitations that people joined Teams with here, in the app's store (sidecar_team_join.go)
+	teamJoins() *sidecarTeamJoins
 	setEnrolledUnder(instance string, clientId string)
 	checkDeviceClock(device Device)
 	// why the server ended the device's sign-in, an AuthLogoutCause or ""; and calls ended with it once it does
