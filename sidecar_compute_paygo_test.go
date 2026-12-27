@@ -177,6 +177,8 @@ func TestSidecarComputePaygoInAStoresBuild(t *testing.T) {
 						}
 						off := inApps && state != SidecarComputePaygoOff && storePaygo == sidecarComputeStorePaygoStateAndOff
 						connect.AssertEqual(t, []any{name, paygo.State, paygo.AddedNanoUsd, paygo.CanTurnOff}, []any{name, shows, added, off})
+						// and never what a block of it costs
+						connect.AssertEqual(t, []any{name, paygo.BlockNanoUsd}, []any{name, int64(0)})
 						connect.AssertEqual(t, []any{name, paygo.CanTurnOn, paygo.CanOpenBilling, paygo.WebId, paygo.ReasonId, paygo.ShowsOff, paygo.ShowsTerms},
 							[]any{name, false, false, "", "", false, false})
 						holder.vc.AskPaygo(SidecarComputePaygoOn)
@@ -225,7 +227,13 @@ func TestSidecarComputeAStoresBuildNamesNoOtherWayToPay(t *testing.T) {
 			says("the plans", holder.vc.GetSnapshot())
 			page := &sidecarComputeViewState{catalog: catalog, build: sidecarComputeBuildOf(distribution, false)}
 			says("the balance", page.snapshot(1))
-			connect.AssertEqual(t, page.snapshot(1).PaygoAddedNanoUsd, int64(5_000_000_000))
+			block := int64(0)
+			if direct {
+				block = 5_000_000_000
+			}
+			connect.AssertEqual(t, []any{page.snapshot(1).PaygoAddedNanoUsd, page.snapshot(1).PaygoCapNanoUsd, page.snapshot(1).PaygoBlockNanoUsd},
+				[]any{int64(5_000_000_000), int64(200_000_000_000), block})
+			connect.AssertEqual(t, 0 < holder.paygo().BlockNanoUsd, direct)
 
 			team := newTestTeamPlanSource()
 			team.set(func(billing *sidecarTeamBilling) {

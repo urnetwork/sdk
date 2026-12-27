@@ -389,6 +389,12 @@ func (self sidecarComputeBuild) showsPaygo() bool {
 	return !self.store() || self.storePaygo != sidecarComputeStorePaygoNone
 }
 
+// Whether what a block costs may be said here. It is bought outside of the store that a
+// store's build is of.
+func (self sidecarComputeBuild) namesPaygoBlock() bool {
+	return !self.store()
+}
+
 // Who bills a plan, as this build says it to an app: one that opens no page of our
 // checkout names a store, and never that.
 func (self sidecarComputeBuild) marketShown(market string) string {

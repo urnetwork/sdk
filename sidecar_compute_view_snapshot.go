@@ -61,8 +61,8 @@ type SidecarComputeViewSnapshot struct {
 	// SidecarComputeMarketElsewhere) and when, for a compute plan that is paid.
 	PlanMarket      string `json:"plan_market"`
 	PlanRenewMillis int64  `json:"plan_renew_millis"`
-	// Pay as you go: its state, what it adds at a time, and how much it added of
-	// its limit this month.
+	// Pay as you go: its state, what it adds at a time (0 where that isn't said, in a
+	// store's build), and how much it added of its limit this month.
 	PaygoState        string `json:"paygo_state"`
 	PaygoBlockNanoUsd int64  `json:"paygo_block_nano_usd"`
 	PaygoAddedNanoUsd int64  `json:"paygo_added_nano_usd"`
@@ -268,7 +268,9 @@ func (self *SidecarComputeViewSnapshot) addPlan(catalog *sidecarComputeCatalog, 
 	}
 	if paygo := catalog.paygo; paygo != nil && build.showsPaygo() {
 		self.PaygoState = paygo.state
-		self.PaygoBlockNanoUsd = paygo.blockNanoUsd
+		if build.namesPaygoBlock() {
+			self.PaygoBlockNanoUsd = paygo.blockNanoUsd
+		}
 		self.PaygoAddedNanoUsd = paygo.periodAddedNanoUsd
 		self.PaygoCapNanoUsd = paygo.capNanoUsd
 	}
