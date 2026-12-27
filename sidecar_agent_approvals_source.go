@@ -51,10 +51,11 @@ func sidecarAgentApprovalCardsOf(cards []*sidecarApprovalCard) []*sidecarAgentAp
 	return requests
 }
 
-// The agent's request card shows, nil for anything else.
+// The agent's request card shows, nil for anything else: a device's own approval, and a teammate's request for a session,
+// which Pending approvals shows alone, with what a yes gives.
 func sidecarAgentApprovalCardOf(card *sidecarApprovalCard) *sidecarAgentApprovalCard {
 	item, ok := card.proof.(*SidecarApprovalItem)
-	if !ok || item.Kind != SidecarApprovalKindRequest {
+	if !ok || item.Kind != SidecarApprovalKindRequest || item.Agent != nil {
 		return nil
 	}
 	return &sidecarAgentApprovalCard{

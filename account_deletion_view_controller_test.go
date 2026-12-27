@@ -748,7 +748,7 @@ func TestAccountDeletionSnapshotJson(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf(
-		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}],"storage":"","teams":[],"teams_unread":false}`,
+		`{"checking":false,"check_failed":false,"show_warning":true,"subscriptions":[{"store":"apple","period_end_time":%d,"deletion_cancels":false,"cancel_url":%q}],"storage":"","other_network":false,"teams":[],"teams_unread":false}`,
 		periodEnd.UnixMilli(),
 		testingAccountDeletionAppStoreUrl,
 	)

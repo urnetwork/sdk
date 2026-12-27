@@ -276,13 +276,7 @@ func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()
 	asks := accountOps[request.Op] || request.Op == "open" && accountSignInPages[request.Name]
 	if asks && (self.Name == "windows" || self.Name == "linux") {
-		asked, err := self.process.send(accountSignIn(self))
-		if err != nil {
-			self.t.Fatalf("%s: %s: %v", self.Name, request.Op, err)
-		}
-		if string(asked) == "true" {
-			self.called("app.KeepAccountSignIn")
-		}
+		self.signInToAccount()
 	}
 	if request.Op == "act" && request.On != "" {
 		self.called(request.On + "." + request.Name)
@@ -292,6 +286,20 @@ func (self *App) must(request *request) json.RawMessage {
 		self.t.Fatalf("%s: %s %s: %v", self.Name, request.Op, request.Name, err)
 	}
 	return value
+}
+
+// What an app asks its person for before some payments (journey_paygo_test.go).
+const accountSignInKind = "account_sign_in"
+
+func (self *App) signInToAccount() {
+	self.t.Helper()
+	asked, err := self.process.send(accountSignIn(self))
+	if err != nil {
+		self.t.Fatalf("%s: the sign-in to the account: %v", self.Name, err)
+	}
+	if string(asked) == "true" {
+		self.called("app.KeepAccountSignIn")
+	}
 }
 
 // The person's answer where Windows' and Linux's app, which keep no sign-in to the account on disk, ask for it.

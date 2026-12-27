@@ -262,6 +262,43 @@ func TestSidecarTakeoutBegins(t *testing.T) {
 	})
 }
 
+// What can't be read whole is named before a copy begins and after it ended, the logins only where the copy would have them.
+func TestSidecarTakeoutIsNotWhole(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		screen := openTestTakeout(t, ownerCtx)
+		screen.Start()
+		screen.shows("")
+		screen.source.set(func(source *testTakeoutSource) {
+			source.stands.Missing = []*sidecar.TakeoutMissing{
+				{PartKind: sidecar.TakeoutPartMail, Count: 40, ByteCount: 4000}, {PartKind: sidecar.TakeoutPartLogins}, {PartKind: sidecar.TakeoutPartFiles, Name: "Kitchen", Count: 3},
+			}
+		})
+		missing := func(snapshot *SidecarTakeoutSnapshot) string {
+			lines := []string{}
+			for i := range snapshot.Missing.Len() {
+				one := snapshot.Missing.Get(i)
+				lines = append(lines, fmt.Sprintf("%s/%s %d %d", one.PartId, one.Name, one.Count, one.ByteCount))
+			}
+			return fmt.Sprintf("%s of %d", strings.Join(lines, ", "), snapshot.MissingCount)
+		}
+		screen.Measure()
+		connect.AssertEqual(t, missing(screen.shows("measure")), "mail/ 40 4000, files/Kitchen 3 0 of 2")
+		screen.SetLogins(true)
+		connect.AssertEqual(t, missing(screen.shows("")), "mail/ 40 4000, logins/ 0 0, files/Kitchen 3 0 of 3")
+
+		screen.source.set(func(source *testTakeoutSource) {
+			source.stands.State = sidecar.TakeoutDone
+			source.stands.Finished = &sidecar.TakeoutFinished{
+				PlaceName: "/disk", Missing: []*sidecar.TakeoutMissing{{PartKind: sidecar.TakeoutPartRepositories, Name: "kitchen"}}, MissingCount: 9,
+			}
+		})
+		screen.source.changed()
+		if snapshot := screen.shows(""); snapshot.StateId != SidecarTakeoutStateDone || missing(snapshot) != "repositories/kitchen 0 0 of 9" {
+			t.Fatalf("done it is %+v without %s", snapshot, missing(snapshot))
+		}
+	})
+}
+
 // A computer that can't ask for its unlock says so at the first press: nothing was done, nothing failed, the folder stays,
 // and the typed word goes with the next one. No logins from then on (owner decision 1500).
 func TestSidecarTakeoutByTheWord(t *testing.T) {

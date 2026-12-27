@@ -6,8 +6,8 @@ package sdk
 // the person, receives what is on its way to this phone, and answers with the notices to show. A vendor's push names
 // nothing but a class, so everything a notice leads to is read here, from the member's own storage.
 //
-//	reads   the approvals this device may answer now, and the newest mail of the inbox. A wake answers no request, sends no
-//	        mail and starts no agent and no VPN; its core holds back what a person or this device left to do
+//	reads   the approvals this device may answer now, the answers to what its person asked their team for, and the newest
+//	        mail of the inbox. A wake answers no request, sends no mail and starts no agent and no VPN; its core holds back what a person or this device left to do
 //	        (Sidecar.onlyWoken)
 //	shows   a notice says that something waits, and nothing of what: SidecarWakeNotice has no name, no address and no text,
 //	        and its target is for the tap alone, which opens the app there and decides nothing
@@ -60,6 +60,8 @@ const (
 const (
 	SidecarWakeNoticeApproval = "approval"
 	SidecarWakeNoticeMail     = "mail"
+	// a request of the person's own, for access to something of their team's, was approved or denied
+	SidecarWakeNoticeAnswer = "answer"
 )
 
 const (
@@ -76,6 +78,8 @@ const (
 	sidecarAppWakeMailMax = 32
 	// the approvals kept on file as told
 	sidecarAppToldApprovalMax = 64
+	// the newest answered requests that are read, and kept on file as told
+	sidecarAppWakeAnswerMax = 64
 )
 
 // One notice for the app to show in its own words. Nothing in it is for the person to read.
@@ -84,7 +88,8 @@ type SidecarWakeNotice struct {
 	Key string `json:"key"`
 	// a SidecarWakeNotice* value
 	KindId string `json:"kind_id"`
-	// the approval's id, or the message's as SidecarMailInbox.Read takes it: what a tap opens
+	// the id of the approval or of the person's own request, or the message's as SidecarMailInbox.Read takes it: what a tap
+	// opens
 	TargetId string `json:"target_id"`
 }
 
@@ -117,6 +122,8 @@ type sidecarAppWaiting struct {
 	// the approvals that wait here now. whole: every source of them was read, so one that isn't named waits no more
 	approvalIds    []string
 	approvalsWhole bool
+	// this device's own requests that were approved or denied, the newest first, nil where they couldn't be read
+	answeredIds []string
 	// the inbox's newest mail, the newest first, nil where it couldn't be read
 	mail []sidecarAppWaitingMail
 	// mail is all there is since then, so what came later and isn't in it has left the inbox
@@ -134,7 +141,10 @@ type sidecarAppWaitingMail struct {
 // What the person was shown on this phone, by its hashes: nothing in the file leads to a request or a message.
 type sidecarAppToldRecord struct {
 	Approvals []string `json:"approvals,omitempty"`
-	Mail      []string `json:"mail,omitempty"`
+	// the own requests whose answer was shown, and whether they were ever read here
+	Answers      []string `json:"answers,omitempty"`
+	AnswersKnown bool     `json:"answers_known,omitempty"`
+	Mail         []string `json:"mail,omitempty"`
 	// the mail whose notice may still stand on the phone, with the time each came: the notice was shown, the app wasn't opened
 	// since, and no wake has answered yet that the mail is read or gone
 	MailNotices map[string]int64 `json:"mail_notices,omitempty"`
@@ -146,12 +156,14 @@ type sidecarAppToldRecord struct {
 func (self *sidecarAppToldRecord) clone() *sidecarAppToldRecord {
 	record := *self
 	record.Approvals, record.Mail, record.MailNotices = slices.Clone(self.Approvals), slices.Clone(self.Mail), maps.Clone(self.MailNotices)
+	record.Answers = slices.Clone(self.Answers)
 	return &record
 }
 
 func (self *sidecarAppToldRecord) equal(other *sidecarAppToldRecord) bool {
 	return slices.Equal(self.Approvals, other.Approvals) && slices.Equal(self.Mail, other.Mail) && maps.Equal(self.MailNotices, other.MailNotices) &&
-		self.MailKnown == other.MailKnown && self.MailFromMillis == other.MailFromMillis
+		self.MailKnown == other.MailKnown && self.MailFromMillis == other.MailFromMillis &&
+		slices.Equal(self.Answers, other.Answers) && self.AnswersKnown == other.AnswersKnown
 }
 
 func sidecarAppNoticeKey(kindId string, instance string, targetId string) string {
@@ -190,11 +202,26 @@ func (self *sidecarAppToldRecord) seen(instance string, waiting *sidecarAppWaiti
 		}
 	}
 	self.Approvals = keys[:min(len(keys), sidecarAppToldApprovalMax)]
+	if waiting.answeredIds != nil {
+		self.answersTold(instance, waiting.answeredIds, func(id string, key string) bool { return true })
+	}
 	// an app that opens takes its notices away
 	self.MailNotices = nil
 	if waiting.mail != nil {
 		self.mailTold(instance, waiting.mail, func(mail sidecarAppWaitingMail, key string) bool { return true })
 	}
+}
+
+// Keeps on file the answered requests of ids for which told says so. One that is answered stays so, so what isn't in ids any
+// more never comes back.
+func (self *sidecarAppToldRecord) answersTold(instance string, ids []string, told func(id string, key string) bool) {
+	keys := []string{}
+	for _, id := range ids {
+		if key := sidecarAppNoticeKey(SidecarWakeNoticeAnswer, instance, id); told(id, key) {
+			keys = append(keys, key)
+		}
+	}
+	self.Answers, self.AnswersKnown = keys, true
 }
 
 // Keeps on file the messages of mail for which told says so. Mail older than a whole page of them is told too, since it can
@@ -237,6 +264,21 @@ func (self *sidecarAppToldRecord) found(instance string, waiting *sidecarAppWait
 				}
 			}
 		}
+	}
+	if wanted.approvals && waiting.answeredIds != nil {
+		count := 0
+		next.answersTold(instance, waiting.answeredIds, func(id string, key string) bool {
+			if slices.Contains(self.Answers, key) {
+				return true
+			}
+			// of answers that were never looked at here, only the newest can be news
+			if most := map[bool]int{true: sidecarAppWakeNoticeMax, false: 1}[self.AnswersKnown]; most <= count {
+				return !self.AnswersKnown
+			}
+			count += 1
+			notices = append(notices, &SidecarWakeNotice{Key: key, KindId: SidecarWakeNoticeAnswer, TargetId: id})
+			return false
+		})
 	}
 	if wanted.mail && waiting.mail != nil {
 		count := 0
@@ -352,6 +394,8 @@ func (self *SidecarAppHost) NoticeShown(key string) {
 		case strings.HasPrefix(key, SidecarWakeNoticeApproval+"-") && !slices.Contains(record.Approvals, key):
 			record.Approvals = append(record.Approvals, key)
 			record.Approvals = record.Approvals[max(0, len(record.Approvals)-sidecarAppToldApprovalMax):]
+		case strings.HasPrefix(key, SidecarWakeNoticeAnswer+"-") && !slices.Contains(record.Answers, key):
+			record.Answers = append(record.Answers, key)
 		case strings.HasPrefix(key, SidecarWakeNoticeMail+"-") && !slices.Contains(record.Mail, key):
 			record.Mail = append(record.Mail, key)
 			record.noticed(key, offer.mailMillis)

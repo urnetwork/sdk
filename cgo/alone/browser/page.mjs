@@ -14,6 +14,7 @@
 import {existsSync, mkdirSync, mkdtempSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
+import {left} from "./left.mjs";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
 import {keyOriginSheets} from "./sheets.mjs";
@@ -98,7 +99,7 @@ page.on("pageerror", (error) => console.error("page:", error.message));
 context.on("requestfailed", (request) => console.error("page: no answer:", request.method(), request.url().split("?")[0], request.failure()?.errorText));
 context.on("response", (response) => { if (response.status() >= 400) console.error("page:", response.status(), response.request().method(), response.url().split("?")[0]); });
 // The person's passkeys are this computer's, and used only once the person said yes.
-const {frame, overPage, pressIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
+const {frame, overPage, pressIn, confirmIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
   passkeys: join(config.directory, "passkeys.json")});
 
 // fetch, which says why nothing answered.
@@ -250,6 +251,12 @@ async function enterCalendar(view, address, username, password) {
   return null;
 }
 
+// The page signs its person out of itself, and what this browser holds of their network stays or went before.
+async function signedOut() {
+  await page.evaluate(() => { window.member.close(); localStorage.clear(); });
+  views.clear();
+}
+
 // The site's own sign-in with a credential, and what stood under the one before is gone.
 async function enter(credential) {
   await page.evaluate((credential) => { window.member?.close(); localStorage.setItem("by_jwt", credential); }, credential);
@@ -293,8 +300,7 @@ const operations = {
       return reply;
     });
     if (storage) return storage.state;
-    await page.evaluate(() => { window.member.close(); localStorage.clear(); });
-    views.clear();
+    await signedOut();
     return "";
   },
   // connection.js's snapshot, by the names that the other apps' have
@@ -423,6 +429,31 @@ const operations = {
       saved += 1;
     }
   },
+  // storage/takeoutFiles.js: each file of the copy is a download, and the Worker makes the next one once it is saved
+  save_takeout: async ({view, args: [directory]}) => {
+    for (let last = "", saved = 0; ;) {
+      const {state_id: state, act_id: acts, error_id: error, waiting_file: file} = (await request("view_read", {view})).view.snapshot;
+      if (["done", "stopped"].includes(state) || !acts && error) return saved;
+      if (!file || file.key === last) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
+      }
+      const code = await page.evaluate(async ([key, name]) => {
+        const reply = await window.member.request("file_take", {file: key});
+        if (!reply.ok) return reply.code;
+        const link = window.part = document.createElement("a");
+        link.href = URL.createObjectURL(reply.blob);
+        link.download = name;
+        return "";
+      }, [file.key, file.path.split("/").at(-1)]);
+      if (code) throw new Error("the copy's file: " + code);
+      const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => window.part.click())]);
+      await download.saveAs(join(directory, file.path));
+      await request("view_act", {view, controller: "takeout", action: "fileSaved", args: {key: file.key}});
+      last = file.key;
+      saved += 1;
+    }
+  },
   // storage/Restore.jsx, pick: the saved parts that the person picks, by the one name the Worker has for them
   pick_export: async ({args: [paths]}) => {
     await page.evaluate(() => {
@@ -502,7 +533,8 @@ const operations = {
   },
 };
 
-Object.assign(operations, rest({page, api, signIn, open, request}));
+Object.assign(operations, rest({page, api, signIn, open, request, overPage, confirmIn}),
+  left({page, keyOrigin, signIn, request, overPage, pressIn, ask, signedOut}));
 
 // read and standing answer once they are another value than the request's after, or its wait is over.
 async function run(request) {

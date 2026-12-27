@@ -118,17 +118,25 @@ func (self *App) finishInAppStore(id string) {
 	self.world.ask(self.t, "/buy/finish", url.Values{"payment": {id}})
 }
 
-// Our team stops the one thing that credit can be spent on, and starts it again as the journey ends: our rule is to sell no
-// credit that nothing can be bought with.
+// Our team stops all that credit can be spent on, private models and cloud computers, and starts it again as the journey
+// ends: our rule is to sell no credit that nothing can be bought with, and no compute plan without its cloud computer.
 func (self *App) StopSales() {
 	self.t.Helper()
 	self.t.Cleanup(self.StartSales)
 	self.world.ask(self.t, "/provider", url.Values{"on": {"no"}})
+	self.world.ask(self.t, "/provider", url.Values{"on": {"no"}, "of": {"computers"}})
+}
+
+// Private models alone: credit has something to pay for.
+func (self *App) StartCredit() {
+	self.t.Helper()
+	self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}})
 }
 
 func (self *App) StartSales() {
 	self.t.Helper()
-	self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}})
+	self.StartCredit()
+	self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}, "of": {"computers"}})
 }
 
 // Others in the network spend this much of its balance.
@@ -369,7 +377,7 @@ func (self *plans) serve(page Snapshot) (opens Snapshot) {
 	for _, handoff := range page.List("handoffs") {
 		kind, id := handoff.Text("kind"), handoff.Number("handoff_id")
 		switch kind {
-		case "read_store", "buy_in_store", "open_url", "finish", "acknowledge", "forget":
+		case "read_store", "buy_in_store", "open_url", "finish", "acknowledge", "forget", accountSignInKind:
 		default:
 			continue
 		}
@@ -385,6 +393,13 @@ func (self *plans) serve(page Snapshot) (opens Snapshot) {
 			self.page.Act("HandoffDone", id, kind, "done")
 		case "finish", "acknowledge", "forget":
 			self.app.finishInAppStore(handoff.Text("proof_id"))
+		case accountSignInKind:
+			outcome := "cancelled"
+			if self.app.Person(Ask{Kind: accountSignInKind}) {
+				self.app.signInToAccount()
+				outcome = "done"
+			}
+			self.page.Act("HandoffDone", id, kind, outcome)
 		default:
 			opens = handoff
 		}
@@ -398,6 +413,22 @@ func (self *plans) Await(what string, is func(page Snapshot) bool) Snapshot {
 	return self.page.Await(what, func(page Snapshot) bool {
 		self.serve(page)
 		return is(page)
+	})
+}
+
+// The same after our service changed, which the sheet hears of when the person pulls on it.
+func (self *plans) AwaitRefreshed(what string, is func(page Snapshot) bool) Snapshot {
+	self.app.t.Helper()
+	asked := time.Time{}
+	return self.Await(what, func(page Snapshot) bool {
+		if is(page) {
+			return true
+		}
+		if 2*time.Second <= time.Since(asked) {
+			asked = time.Now()
+			self.page.Act("Refresh")
+		}
+		return false
 	})
 }
 
@@ -514,7 +545,12 @@ func (self *App) urBuys(plan string, credits int) (page string) {
 	self.t.Helper()
 	shown := ""
 	if plan == "" {
-		shown = self.Ur("compute", "buy", fmt.Sprint(credits))
+		// a network that keeps its files itself asks who buys, unless the page is open already
+		signingIn := self.personSigningIn()
+		for i := range signingIn {
+			signingIn[i].optional = true
+		}
+		shown = self.UrAnswering(signingIn, "compute", "buy", fmt.Sprint(credits))
 	} else {
 		shown = self.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "compute", "plan", plan)
 	}

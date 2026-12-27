@@ -200,7 +200,7 @@ func (self *testTeamWaitingView) request(i int) *SidecarTeamWaitingRequest {
 	self.OpenRequest(testTeamAdmission(i).id)
 	sidecarViewSettle()
 	request := self.GetSnapshot().Request
-	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.CanApprove != (request.Row.ReasonId == "") || request.StateId != SidecarTeamStepConfirm {
+	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.CanApprove != (request.Row.ReasonId == "" && request.BrowserNoteId == "") || request.StateId != SidecarTeamStepConfirm {
 		self.t.Fatalf("the request of %d opened as %s", i, sidecarTestJson(self.t, request))
 	}
 	return request
@@ -277,8 +277,9 @@ func TestSidecarTeamWaitingRows(t *testing.T) {
 		if row := view.row(3); row.SignatureCount != 1 || row.SignaturesNeeded != 2 {
 			t.Fatalf("one that needs another admin: %+v", row)
 		}
-		if snapshot := view.GetSnapshot(); snapshot.RefuseReasonId != SidecarViewNotBuilt || snapshot.Request != nil {
-			t.Fatalf("refusing is %q, and %+v is open", snapshot.RefuseReasonId, snapshot.Request)
+		// what can't be refused says why once its request is open (TestSidecarTeamWaitingRefusesWhatIsTheirs)
+		if snapshot := view.GetSnapshot(); snapshot.RefuseReasonId != "" || snapshot.Request != nil {
+			t.Fatalf("with no request open refusing says %q, and %+v is open", snapshot.RefuseReasonId, snapshot.Request)
 		}
 		// each opens, and none of the others can be approved
 		for _, i := range []int{1, 2, 3} {
@@ -402,6 +403,47 @@ func TestSidecarTeamWaitingApprovesWhatIsOpen(t *testing.T) {
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.ApprovedId != "" || snapshot.Request == nil {
 			t.Fatalf("still says %q", snapshot.ApprovedId)
+		}
+	})
+}
+
+// A browser is let in only once its page showed what the code served to it can do, for the request that is open now.
+func TestSidecarTeamWaitingSaysWhatABrowserCanDoBeforeTheYes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		browser := testTeamAdmission(1)
+		browser.browserNoteId, browser.browserNoteText = "does_admit_browser", "This is a browser."
+		source := newTestTeamWaitingSource(browser, testTeamAdmission(2))
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		if request := view.request(2); request.Row.Browser || request.BrowserNoteId != "" || !request.CanApprove {
+			t.Fatalf("a phone: %s", sidecarTestJson(t, request))
+		}
+		before := view.request(1)
+		view.Approve(before.Id)
+		sidecarViewSettle()
+		request := view.GetSnapshot().Request
+		if len(source.approved) != 0 || !request.Row.Browser || request.CanApprove || request.StateId != SidecarTeamStepConfirm ||
+			request.BrowserNoteId != browser.browserNoteId || request.BrowserNoteText != browser.browserNoteText {
+			t.Fatalf("before the page showed it, approved %v: %s", source.approved, sidecarTestJson(t, request))
+		}
+		view.SayBrowserNoteShown(before.Id)
+		sidecarViewSettle()
+		if !view.GetSnapshot().Request.CanApprove {
+			t.Fatal("shown, and still no yes")
+		}
+		// another number is another request, whose page shows it again
+		browser.safetyNumber = testSafetyNumber[1:] + "0"
+		source.say(browser)
+		sidecarViewSettle()
+		view.SayBrowserNoteShown(before.Id)
+		sidecarViewSettle()
+		if request = view.GetSnapshot().Request; request.Id == before.Id || request.CanApprove {
+			t.Fatalf("the changed one: %s", sidecarTestJson(t, request))
+		}
+		view.SayBrowserNoteShown(request.Id)
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if !slices.Equal(source.approved, []string{browser.id}) {
+			t.Fatalf("approved %v", source.approved)
 		}
 	})
 }

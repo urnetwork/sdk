@@ -140,13 +140,13 @@ func TestSidecarMailSaysItsLimit(t *testing.T) {
 	}
 }
 
-// A new device refused because too many were ever added says so.
+// A new device refused at the network's number of connected devices says so.
 func TestSidecarLimitTextOfDevice(t *testing.T) {
 	refusal := &AuthNetworkClientError{}
-	if err := json.Unmarshal([]byte(`{"client_limit_exceeded":true,"message":"","limit_key":"top_level_client_limit","limit":100,"used":100}`), refusal); err != nil {
+	if err := json.Unmarshal([]byte(`{"client_limit_exceeded":true,"message":"","limit_key":"concurrent_clients","limit":2000,"used":2000}`), refusal); err != nil {
 		t.Fatal(err)
 	}
-	if text := sidecarLimitTextOf(sidecarDeviceLimitOf(refusal), time.Now()); text.FactKey != "limit_fact_devices_added" || text.HelpKey != "limit_help_remove" || text.OfferKey != "" || text.Used != 100 || text.Limit != 100 {
+	if text := sidecarLimitTextOf(sidecarDeviceLimitOf(refusal), time.Now()); text.FactKey != "limit_fact_devices" || text.HelpKey != "limit_help_disconnect" || text.OfferKey != "" || text.Used != 2000 || text.Limit != 2000 {
 		t.Fatalf("%+v", text)
 	}
 }

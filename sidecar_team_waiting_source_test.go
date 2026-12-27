@@ -7,6 +7,8 @@ package sdk
 
 import (
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 func TestSidecarTeamAdmissionIsThePersonsOwn(t *testing.T) {
@@ -42,6 +44,15 @@ func TestSidecarTeamAdmissionIsThePersonsOwn(t *testing.T) {
 		admissions := source.admissionsOf(pending)
 		if len(admissions) != 1 || admissions[0].mine != each.mine || admissions[0].reads() != each.reads {
 			t.Errorf("%s: %+v", each.name, admissions)
+		}
+		// a browser carries what is said before the yes, and nothing else does
+		if admissions[0].browserNoteId != "" || admissions[0].browserNoteText != "" {
+			t.Errorf("%s: a device that is no browser says %q", each.name, admissions[0].browserNoteText)
+		}
+		pending.Get(0).Browser = true
+		note := sidecar.ApprovalBrowserMeaning()
+		if admissions = source.admissionsOf(pending); admissions[0].browserNoteId != SidecarApprovalNoteDoesAdmitBrowser || admissions[0].browserNoteText != note.Text {
+			t.Errorf("%s: a browser: %+v", each.name, admissions)
 		}
 	}
 }

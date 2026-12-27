@@ -215,6 +215,12 @@ func TestSidecarShellLanding(t *testing.T) {
 			sidecarShellLanding{tabId: "connect", tap: true},
 			sidecarShellLanding{tabId: "burner", screenIds: []string{"mail_message"}, itemId: "202612/01890a5d-ac96-774b-bcce-b302099a8057", once: true},
 		},
+		{
+			"answer:01890a5d-ac96-774b-bcce-b302099a8057",
+			sidecarShellLanding{tabId: "connect", tap: true},
+			sidecarShellLanding{tabId: "account", screenIds: []string{"team_projects"}, itemId: "01890a5d-ac96-774b-bcce-b302099a8057", once: true},
+		},
+		{"answer:approved", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		{"mail:01890a5d-ac96-774b-bcce-b302099a8057", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		{"mail:../../x/01890a5d-ac96-774b-bcce-b302099a8057", sidecarShellLanding{tabId: "connect", tap: true}, sidecarShellLanding{tabId: "connect", tap: true}},
 		// a name no one knows shows Connect as it was left

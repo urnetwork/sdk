@@ -12,7 +12,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -276,6 +278,18 @@ func (self *App) allowingOnSite(credential string) typed {
 	}}
 }
 
+// As signingIn, once the Team takes its company alone. The person's own sign-in is shut on another terminal too: they allow the
+// command on our site, where the company lets them in.
+func (self *App) allowingThroughCompany() typed {
+	self.t.Helper()
+	name, _, _ := strings.Cut(self.Address, "@")
+	end := self.signInThroughCompanyOnSite(self.Address, name)
+	if end.state != "done" {
+		self.t.Fatalf("the Owner doesn't come in to our site through the company: %s", end.state)
+	}
+	return self.allowingOnSite(end.byJwt)
+}
+
 // Whether the person's own address and password still sign them in. An Owner whom that shuts out gets the word that opens the
 // repair of the Team's sign-in.
 func (self *App) OwnSignInWorks() (works bool, repair string) {
@@ -308,13 +322,7 @@ func (self *App) RequireCompany(required bool, answer bool) {
 		if answer && required {
 			answers = []typed{urYes, self.signingIn("admin")}
 		} else if answer {
-			// the Owner's own sign-in is shut, on another terminal too: they allow it on our site, where the company let them in
-			name, _, _ := strings.Cut(self.Address, "@")
-			end := self.signInThroughCompanyOnSite(self.Address, name)
-			if end.state != "done" {
-				self.t.Fatalf("the Owner doesn't come in to our site through the company: %s", end.state)
-			}
-			answers = []typed{urYes, self.allowingOnSite(end.byJwt)}
+			answers = []typed{urYes, self.allowingThroughCompany()}
 		}
 		shown, err := self.ur.enter(self.t.Context(), answers, "admin", "idp", "require", state, "--device")
 		if err != nil || strings.Contains(shown, "nothing changed") == answer {
@@ -405,4 +413,227 @@ func (self *App) repairCompanyOnSite(token string, of company) {
 	if answer.Error != nil || !slices.Contains(answer.Done, "secret") {
 		self.t.Fatalf("the repair doesn't take the new secret: %+v", answer)
 	}
+}
+
+var (
+	urProviderLine = regexp.MustCompile(`(?m)^(\S+)  \S+  client (\S+)  client_secret`)
+	urAccessDays   = regexp.MustCompile(`can keep access for up to (\d+) days\.`)
+)
+
+// ur's id of the Team's provider. allows is the person's yes to the command that lists it.
+func (self *App) urProviderId(of company, allows typed) string {
+	self.t.Helper()
+	shown := self.UrAnswering([]typed{allows}, "admin", "idp", "--device")
+	for _, line := range urProviderLine.FindAllStringSubmatch(shown, -1) {
+		if line[2] == of.ClientId {
+			return line[1]
+		}
+	}
+	self.t.Fatalf("ur doesn't list the Team's provider: %s", shown)
+	return ""
+}
+
+// The question before a change of the Team's sign-in, which open asks of the provider of the company.
+func (self *App) askOfCompany(page *View, of company, act string, open string) (asks Snapshot) {
+	self.t.Helper()
+	provider := page.Await("the provider", func(page Snapshot) bool {
+		return page.Text("change_reason_id") == "" && page.Row("providers", "client_id", of.ClientId) != nil
+	}).Row("providers", "client_id", of.ClientId)
+	page.Act(open, provider.Text("id"))
+	return page.Await("the question", func(page Snapshot) bool {
+		return page.Text("change.act_id") == act && page.Text("change.state_id") == "confirm" && page.Text("change.issuer") == of.Issuer
+	})
+}
+
+// The person's yes to the change that is asked, and that it is done.
+func (self *App) confirmOfCompany(page *View, asks Snapshot) (end Snapshot) {
+	self.t.Helper()
+	page.Act("ConfirmChange", asks.Number("change.id"))
+	end = page.Await("that it is done", func(page Snapshot) bool {
+		return slices.Contains([]string{"done", "failed"}, page.Text("change.state_id"))
+	})
+	if end.Text("change.state_id") != "done" {
+		self.t.Fatalf("%s doesn't change the Team's sign-in: %s", self.Name, end)
+	}
+	return end
+}
+
+// The person's no to it.
+func (self *App) leaveOfCompany(page *View, asks Snapshot) {
+	self.t.Helper()
+	page.Act("CloseChange", asks.Number("change.id"))
+	page.Await("no question", func(page Snapshot) bool { return page.at("change") == nil })
+}
+
+// An Owner who is signed in gives the Team the secret that its provider has now. With a no they typed it, and send nothing.
+func (self *App) RenewCompany(of company, answer bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		id := self.urProviderId(of, self.signingIn("admin"))
+		person := self.Person
+		self.Person = func(ask Ask) bool { return answer && person(ask) }
+		defer func() { self.Person = person }()
+		shown, err := self.ur.enter(self.t.Context(), []typed{{prompt: "client secret (not shown): ", answer: of.Secret}, self.signingIn("admin")},
+			"admin", "idp", "secret", id, "--device")
+		if strings.Contains(shown, of.Secret) {
+			self.t.Error("ur shows the provider's secret")
+		}
+		if done := strings.Contains(shown, "the new client secret is saved"); done != answer || (err == nil) != answer {
+			self.t.Fatalf("ur admin idp secret, answered %t: %v: %s", answer, err, shown)
+		}
+		return
+	}
+	page := self.Open("TeamSignIn")
+	defer page.Close()
+	asks := self.askOfCompany(page, of, "renew", "OpenRenew")
+	page.Act("SetNewSecret", asks.Number("change.id"), of.Secret)
+	whole := page.Await("that it can be sent", func(page Snapshot) bool { return page.Bool("change.can_send") && page.Bool("change.has_secret") })
+	if whole.shows(of.Secret) {
+		self.t.Errorf("%s hands the secret back to its page", self.Name)
+	}
+	if !answer {
+		self.leaveOfCompany(page, asks)
+		return
+	}
+	if end := self.confirmOfCompany(page, asks); end.Bool("change.has_secret") {
+		self.t.Errorf("%s keeps the secret after it was sent", self.Name)
+	}
+}
+
+// The Owner removes the Team's only provider, which the Team takes alone where required is set.
+func (self *App) RemoveCompany(of company, required bool, answer bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		allows := func() typed {
+			if required {
+				return self.allowingThroughCompany()
+			}
+			return self.signingIn("admin")
+		}
+		id, answers, says := self.urProviderId(of, allows()), []typed{urNo}, "nothing changed"
+		if answer {
+			answers, says = []typed{urYes, allows()}, "no provider connected"
+		}
+		if shown := self.UrAnswering(answers, "admin", "idp", "remove", id, "--device"); !strings.Contains(shown, says) {
+			self.t.Fatalf("ur admin idp remove, answered %t: %s", answer, shown)
+		}
+		return
+	}
+	page := self.Open("TeamSignIn")
+	defer page.Close()
+	asks := self.askOfCompany(page, of, "remove", "OpenRemove")
+	if asks.Bool("change.ends_required") != required {
+		self.t.Errorf("%s doesn't say what else ends with the Team's only provider: %s", self.Name, asks)
+	}
+	if !answer {
+		self.leaveOfCompany(page, asks)
+		return
+	}
+	self.confirmOfCompany(page, asks)
+	page.Await("the Team without a provider", withoutCompany)
+}
+
+func withoutCompany(page Snapshot) bool {
+	return slices.Contains([]string{"content", "empty"}, page.Text("read.state")) && len(page.List("providers")) == 0 &&
+		page.Bool("required_known") && !page.Bool("required")
+}
+
+// The Team has no provider, and takes everybody's own sign-in.
+func (self *App) requireNoCompany() {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.UrAnswering([]typed{self.signingIn("admin")}, "admin", "idp", "--device"); !strings.Contains(shown, "no provider connected") {
+			self.t.Fatalf("ur lists a provider after its removal: %s", shown)
+		}
+		return
+	}
+	page := self.Open("TeamSignIn")
+	defer page.Close()
+	page.Await("the Team without a provider", withoutCompany)
+}
+
+// How long somebody whom the company turned off can still get in here, as the Owner reads it.
+func (self *App) CompanyDays() (days int) {
+	self.t.Helper()
+	if self.ur != nil {
+		shown := self.UrAnswering([]typed{self.signingIn("admin")}, "admin", "idp", "--device")
+		found := urAccessDays.FindStringSubmatch(shown)
+		if found == nil {
+			self.t.Fatalf("ur doesn't say how long access lasts: %s", shown)
+		}
+		days, err := strconv.Atoi(found[1])
+		if err != nil {
+			self.t.Fatal(err)
+		}
+		return days
+	}
+	page := self.Open("TeamSignIn")
+	defer page.Close()
+	return int(page.Await("how long access lasts", func(page Snapshot) bool { return page.Bool("tells_days") && 0 < page.Number("access_days") }).Number("access_days"))
+}
+
+// Why the Team isn't open to this person, who signs in to our site with their own account: "" while it is, "none" where they
+// aren't in it.
+func (self *App) closedTo(team *App) (reason string) {
+	self.t.Helper()
+	type network struct {
+		NetworkId string `json:"network_id"`
+		Reason    string `json:"reason"`
+	}
+	mine := struct {
+		Networks []network `json:"networks"`
+		Closed   []network `json:"closed"`
+	}{}
+	self.siteCall(http.MethodGet, "/account/networks", self.siteSignIn(), nil, &mine)
+	is := func(each network) bool { return each.NetworkId == team.NetworkId }
+	if slices.ContainsFunc(mine.Networks, is) {
+		return ""
+	}
+	if i := slices.IndexFunc(mine.Closed, is); 0 <= i {
+		return mine.Closed[i].Reason
+	}
+	return "none"
+}
+
+// Somebody whom a removed provider left outside gets their access again. The person sees who it is, and since when.
+func (self *App) LetBackIn(member *App, answer bool) {
+	self.t.Helper()
+	if self.ur != nil {
+		if listed := self.UrAnswering([]typed{self.signingIn("admin")}, "admin", "idp", "--device"); !strings.Contains(listed, member.Address) {
+			self.t.Fatalf("ur doesn't say who is outside: %s", listed)
+		}
+		team, _, _ := strings.Cut(self.Address, "@")
+		answers, says := urNo, "nothing changed"
+		if answer {
+			answers, says = urYes, "back in: "
+		}
+		shown := self.UrAsPerson([]typed{answers}, "admin", "idp", "readmit", member.Address, "--network="+team)
+		if !strings.Contains(shown, says) || !strings.Contains(shown, member.Address) {
+			self.t.Fatalf("ur admin idp readmit, answered %t: %s", answer, shown)
+		}
+		return
+	}
+	page := self.Open("TeamSignIn")
+	defer page.Close()
+	late := page.Await("who is outside", func(page Snapshot) bool { return page.Row("late", "email", member.Address) != nil }).Row("late", "email", member.Address)
+	if late.Text("reason_id") != "" || late.Number("end_millis") == 0 || late.Bool("chosen") {
+		self.t.Fatalf("%s's Owner can't let somebody back in, or has them chosen already: %s", self.Name, late)
+	}
+	page.Act("ChooseLate", late.Text("member_id"), true)
+	page.Await("that they are chosen", func(page Snapshot) bool { return page.Row("late", "email", member.Address).Bool("chosen") })
+	page.Act("OpenReadmitChosen")
+	asks := page.Await("the question", func(page Snapshot) bool {
+		return page.Text("change.act_id") == "readmit" && page.Text("change.state_id") == "confirm"
+	})
+	if people := asks.List("change.people"); len(people) != 1 || people[0].Text("email") != member.Address {
+		self.t.Errorf("%s asks about somebody else than %s: %s", self.Name, member.Address, asks)
+	}
+	if !answer {
+		self.leaveOfCompany(page, asks)
+		return
+	}
+	if end := self.confirmOfCompany(page, asks); end.Number("change.let_in_count") != 1 {
+		self.t.Errorf("%s says something else than that one person is back in: %s", self.Name, end)
+	}
+	page.Await("nobody outside", func(page Snapshot) bool { return page.Row("late", "email", member.Address) == nil })
 }

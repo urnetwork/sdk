@@ -1036,6 +1036,7 @@ func (self *SidecarTeam) read(ctx context.Context, api *Api) *sidecarTeamState {
 	}
 
 	self.readRoles(state, members, credential)
+	self.readOwed(ctx, state, members)
 	if state.Team && sidecarTeamRoleHas(state.Role, sidecarTeamActInvite) {
 		if refusal := self.readJoins(ctx, api); refusal != nil {
 			unavailable(sidecarTeamPartJoins, refusal)
@@ -1109,6 +1110,26 @@ func (self *SidecarTeam) readRoles(state *sidecarTeamState, members *sidecarTeam
 		if role, ok := signed.role(sidecarTeamId(credential.memberId.id)); ok {
 			state.Role, state.RoleSigned = role, true
 		}
+	}
+}
+
+// The removals that nobody signed yet, by a core that reads no config itself: those whom the server's whole list lacks. One that
+// answers nothing now is asked again at the next read.
+func (self *SidecarTeam) readOwed(ctx context.Context, state *sidecarTeamState, members *sidecarTeamMembersPage) {
+	core, ok := self.core.(sidecarTeamOwedCore)
+	if !ok || members == nil || members.More {
+		return
+	}
+	serverMemberIds := []sidecarTeamId{}
+	for _, member := range state.Members {
+		serverMemberIds = append(serverMemberIds, sidecarTeamId(member.MemberId.id))
+	}
+	owed, err := core.removalsOwed(ctx, serverMemberIds)
+	if err != nil {
+		return
+	}
+	for _, memberId := range owed {
+		state.RemovalsOwed = append(state.RemovalsOwed, newId([16]byte(memberId)))
 	}
 }
 

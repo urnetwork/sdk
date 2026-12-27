@@ -73,11 +73,20 @@ func (self *sidecarAgentsFeedCoreSource) agents(ctx context.Context) (*sidecarFe
 		return agents, err
 	}
 	elsewhere := sidecarSubagentNamesOf(self.states(ctx))
-	for i := range agents.agents {
-		agent := &agents.agents[i]
-		agent.subagent = agent.parentName == "" && elsewhere[agent.name]
+	for i, session := range agents.sessions() {
+		agents.agents[i].subagent = elsewhere[session]
 	}
 	return agents, nil
+}
+
+// The session of each of the agents, by the name of the one that leads it. The person who started that one is none of them.
+func (self *sidecarFeedAgents) sessions() []string {
+	return sidecar.HarnessSessionLeads(self.agents, func(agent *sidecarFeedAgent) (string, string) {
+		if agent.parentName == self.personName {
+			return agent.name, ""
+		}
+		return agent.name, agent.parentName
+	})
 }
 
 // The agents a list names, the person's own name apart. One without a name, or two with the same, fails the whole of it.

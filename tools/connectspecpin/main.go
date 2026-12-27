@@ -1,29 +1,32 @@
-// Writes and checks the sdk's connect spec pin, js/connect-spec-pin: a copy of
-// connect's api/bringyour.yml at one connect commit, byte for byte, and that
-// commit. The js client is generated from the copy and checked against it
-// (js/Makefile generate_openapi, check_openapi), never against a connect
-// checkout, so a connect merge alone does not change the sdk suite's verdict
-// (owner 2026-12-21). Moving the pin is a deliberate sdk commit
-// (AUTHZ-CLIENT.md, "The connect spec pin").
+// Writes and checks the sdk's API spec pin, js/connect-spec-pin: copies of
+// connect's api/bringyour.yml at one connect commit and of sidecar's
+// api/sidecar.yml at one sidecar commit, byte for byte, and those commits. The
+// js client is generated from the copies and checked against them (js/Makefile
+// generate_openapi, check_openapi), never against a checkout, so a merge there
+// alone does not change the sdk suite's verdict (owner 2026-12-21). The two
+// specs are one API in two files, so they are pinned together: a connect commit
+// from before Sidecar's routes had their own file goes with no sidecar commit,
+// and is refused. Moving the pin is a deliberate sdk commit (AUTHZ-CLIENT.md,
+// "The connect spec pin").
 //
 // Run from the sdk repo:
 //
-//	go run ./tools/connectspecpin update <connect commit>  # pin the spec at that commit
-//	go run ./tools/connectspecpin verify                   # the copy is exactly its commit's spec
-//	go run ./tools/connectspecpin check [connect ref]      # the spec at ref (HEAD) against the pin
+//	go run ./tools/connectspecpin update <connect commit> <sidecar commit>  # pin the specs at those commits
+//	go run ./tools/connectspecpin verify                                    # each copy is exactly its commit's spec
+//	go run ./tools/connectspecpin check [connect ref] [sidecar ref]         # the specs at the refs (HEAD) against the pin
 //
 // After update, make -C js generate_openapi writes the client from the new
-// copy; check_openapi fails until it does. -connect names the connect
-// repository (../connect) and -pin the pin's directory (js/connect-spec-pin).
-// The spec is read with git alone, at a commit, never from connect's working
-// tree, and nothing is fetched: a commit the repository does not hold cannot
-// be read.
+// copies; check_openapi fails until it does. -connect and -sidecar name the
+// repositories (../connect, ../sidecar) and -pin the pin's directory
+// (js/connect-spec-pin). A spec is read with git alone, at a commit, never from
+// a working tree, and nothing is fetched: a commit a repository does not hold
+// cannot be read.
 //
 // Exit codes are those of tools/serverroutepin and the server's nightly lock
-// check: check exits 0 when the spec at the ref is the pinned copy, 1 when it
-// differs, listing the operations, schemas and other parts that differ, and 2
-// when it cannot tell. verify exits 0 when the copy is its commit's spec byte
-// for byte, 1 when it is not, and 2 when it cannot tell. update exits 0 when it
+// check: check exits 0 when both specs at the refs are the pinned copies, 1 when
+// one differs, listing the operations, schemas and other parts that differ, and
+// 2 when it cannot tell. verify exits 0 when each copy is its commit's spec byte
+// for byte, 1 when one is not, and 2 when it cannot tell. update exits 0 when it
 // wrote the pin and 2 when it could not. Through go run any failure exits 1,
 // and go prints the code; a script that needs it builds the tool.
 package main
@@ -43,19 +46,33 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// the spec in connect, and the pin's two files
-const (
-	specPath     = "api/bringyour.yml"
-	copyFileName = "bringyour.yml"
-	pinFileName  = "pin.txt"
-)
+// One of the two specs: its repository, by the name its commit has in the pin,
+// where that repository is beside the sdk, the spec's path there, and the
+// copy's name in the pin's directory.
+type specSource struct {
+	name         string
+	dir          string
+	specPath     string
+	copyFileName string
+}
 
-const pinHeader = `# The connect commit whose api/bringyour.yml is bringyour.yml beside this
-# file, byte for byte. The sdk's js client is generated from that copy and
-# checked against it (js/Makefile generate_openapi, check_openapi), never
-# against a connect checkout. Written by go run ./tools/connectspecpin update
-# <connect commit>; do not edit either file by hand (AUTHZ-CLIENT.md, "The
-# connect spec pin").
+const pinFileName = "pin.txt"
+
+// The specs, in the order the pin, the generator and update's arguments have.
+func specSources(connectDir string, sidecarDir string) []*specSource {
+	return []*specSource{
+		{name: "connect", dir: connectDir, specPath: "api/bringyour.yml", copyFileName: "bringyour.yml"},
+		{name: "sidecar", dir: sidecarDir, specPath: "api/sidecar.yml", copyFileName: "sidecar.yml"},
+	}
+}
+
+const pinHeader = `# The connect commit whose api/bringyour.yml is bringyour.yml beside this file,
+# and the sidecar commit whose api/sidecar.yml is sidecar.yml, byte for byte.
+# The sdk's js client is generated from the two copies and checked against them
+# (js/Makefile generate_openapi, check_openapi), never against a checkout.
+# Written by go run ./tools/connectspecpin update <connect commit> <sidecar
+# commit>; do not edit these files by hand (AUTHZ-CLIENT.md, "The connect spec
+# pin").
 `
 
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -79,9 +96,10 @@ func unknown(format string, a ...any) error {
 func main() {
 	flags := flag.NewFlagSet("connectspecpin", flag.ContinueOnError)
 	connectDir := flags.String("connect", "../connect", "the connect repository")
+	sidecarDir := flags.String("sidecar", "../sidecar", "the sidecar repository")
 	pinDir := flags.String("pin", "js/connect-spec-pin", "the pin's directory")
 	flags.Usage = func() {
-		fmt.Fprintf(flags.Output(), "usage: go run ./tools/connectspecpin [-connect dir] [-pin dir] update <connect commit> | verify | check [connect ref]\n")
+		fmt.Fprintf(flags.Output(), "usage: go run ./tools/connectspecpin [-connect dir] [-sidecar dir] [-pin dir] update <connect commit> <sidecar commit> | verify | check [connect ref] [sidecar ref]\n")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(os.Args[1:]); err != nil {
@@ -93,18 +111,17 @@ func main() {
 		os.Exit(2)
 	}
 
+	sources := specSources(*connectDir, *sidecarDir)
 	var err error
 	switch command := arguments[0]; {
-	case command == "update" && len(arguments) == 2:
-		err = update(*connectDir, *pinDir, arguments[1])
+	case command == "update" && len(arguments) == 1+len(sources):
+		err = update(sources, *pinDir, arguments[1:])
 	case command == "verify" && len(arguments) == 1:
-		err = verify(*connectDir, *pinDir)
-	case command == "check" && len(arguments) <= 2:
-		ref := "HEAD"
-		if len(arguments) == 2 {
-			ref = arguments[1]
-		}
-		err = check(*connectDir, *pinDir, ref)
+		err = verify(sources, *pinDir)
+	case command == "check" && len(arguments) <= 1+len(sources):
+		refs := []string{"HEAD", "HEAD"}
+		copy(refs, arguments[1:])
+		err = check(sources, *pinDir, refs)
 	default:
 		flags.Usage()
 		os.Exit(2)
@@ -118,63 +135,125 @@ func main() {
 	}
 }
 
-func update(connectDir string, pinDir string, ref string) error {
-	commit, spec, err := connectSpec(connectDir, ref)
-	if err != nil {
+func update(sources []*specSource, pinDir string, refs []string) error {
+	pin := pinHeader
+	specs := [][]byte{}
+	for i, source := range sources {
+		commit, spec, err := source.read(refs[i])
+		if err != nil {
+			return err
+		}
+		if _, err := parseSpec(spec); err != nil {
+			return unknown("%s at the %s commit %s: %w", source.specPath, source.name, commit, err)
+		}
+		specs = append(specs, spec)
+		pin += fmt.Sprintf("%s %s\n", source.name, commit)
+	}
+	if shared, err := sharedPaths(specs); err != nil {
 		return err
+	} else if 0 < len(shared) {
+		return unknown("the two specs share %d paths (%s, ...): they are not one API in two files", len(shared), shared[0])
 	}
-	if _, err := parseSpec(spec); err != nil {
-		return unknown("%s at the connect commit %s: %w", specPath, commit, err)
+	for i, source := range sources {
+		if err := os.WriteFile(filepath.Join(pinDir, source.copyFileName), specs[i], 0o644); err != nil {
+			return unknown("write the pinned spec: %w", err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(pinDir, copyFileName), spec, 0o644); err != nil {
-		return unknown("write the pinned spec: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(pinDir, pinFileName), []byte(fmt.Sprintf("%sconnect %s\n", pinHeader, commit)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(pinDir, pinFileName), []byte(pin), 0o644); err != nil {
 		return unknown("write the pin: %w", err)
 	}
-	fmt.Printf("%s: pinned connect's spec at %s; now make -C js generate_openapi, and commit the pin with the client\n", pinDir, commit)
+	fmt.Printf("%s: pinned the specs; now make -C js generate_openapi, and commit the pin with the client\n", pinDir)
 	return nil
 }
 
-func verify(connectDir string, pinDir string) error {
-	commit, pinned, err := readPin(pinDir)
+// The paths that more than one of the specs names, sorted.
+func sharedPaths(specs [][]byte) ([]string, error) {
+	counts := map[string]int{}
+	for _, spec := range specs {
+		var document yaml.Node
+		if err := yaml.Unmarshal(spec, &document); err != nil {
+			return nil, unknown("a spec does not parse: %w", err)
+		}
+		paths := mapping(mapping(&document)["paths"])
+		if len(paths) == 0 {
+			return nil, unknown("a spec names no path")
+		}
+		for path := range paths {
+			counts[path] += 1
+		}
+	}
+	shared := []string{}
+	for path, count := range counts {
+		if 1 < count {
+			shared = append(shared, path)
+		}
+	}
+	slices.Sort(shared)
+	return shared, nil
+}
+
+func verify(sources []*specSource, pinDir string) error {
+	pins, err := readPin(sources, pinDir)
 	if err != nil {
 		return err
 	}
-	_, spec, err := connectSpec(connectDir, commit)
-	if err != nil {
-		return err
+	for i, source := range sources {
+		_, spec, err := source.read(pins[i].commit)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(pins[i].spec, spec) {
+			return fmt.Errorf("%s is not %s's %s at its commit %s: run go run ./tools/connectspecpin update %s %s", filepath.Join(pinDir, source.copyFileName), source.name, source.specPath, pins[i].commit, pins[0].commit, pins[1].commit)
+		}
 	}
-	if !bytes.Equal(pinned, spec) {
-		return fmt.Errorf("%s is not connect's %s at its commit %s: run go run ./tools/connectspecpin update %s", filepath.Join(pinDir, copyFileName), specPath, commit, commit)
+	for i, source := range sources {
+		fmt.Printf("%s is %s's %s at %s\n", filepath.Join(pinDir, source.copyFileName), source.name, source.specPath, pins[i].commit)
 	}
-	fmt.Printf("%s is connect's %s at %s\n", filepath.Join(pinDir, copyFileName), specPath, commit)
 	return nil
 }
 
-func check(connectDir string, pinDir string, ref string) error {
-	pinCommit, pinned, err := readPin(pinDir)
+// Both specs are compared before the first difference is returned.
+func check(sources []*specSource, pinDir string, refs []string) error {
+	pins, err := readPin(sources, pinDir)
 	if err != nil {
 		return err
 	}
-	commit, spec, err := connectSpec(connectDir, ref)
-	if err != nil {
-		return err
+	commits := []string{}
+	differences := []string{}
+	for i, source := range sources {
+		commit, spec, err := source.read(refs[i])
+		if err != nil {
+			return err
+		}
+		commits = append(commits, commit)
+		if bytes.Equal(pins[i].spec, spec) {
+			fmt.Printf("%s at %s (%s) has the spec pinned at %s\n", source.name, refs[i], commit[:10], pins[i].commit[:10])
+			continue
+		}
+		listed, err := source.differences(pins[i], refs[i], commit, spec)
+		if err != nil {
+			return err
+		}
+		differences = append(differences, listed)
 	}
-	if bytes.Equal(pinned, spec) {
-		fmt.Printf("connect at %s (%s) has the spec pinned at %s\n", ref, commit[:10], pinCommit[:10])
+	if len(differences) == 0 {
 		return nil
 	}
-	pinnedSpec, err := parseSpec(pinned)
+	return fmt.Errorf("%sto move the pin: go run ./tools/connectspecpin update %s %s, then make -C js generate_openapi (AUTHZ-CLIENT.md)", strings.Join(differences, ""), commits[0], commits[1])
+}
+
+// What differs between the pinned copy and the spec at ref, a line each.
+func (self *specSource) differences(pin *specPin, ref string, commit string, spec []byte) (string, error) {
+	pinnedSpec, err := parseSpec(pin.spec)
 	if err != nil {
-		return unknown("the pinned spec: %w", err)
+		return "", unknown("the pinned spec: %w", err)
 	}
 	refSpec, err := parseSpec(spec)
 	if err != nil {
-		return unknown("%s at the connect commit %s: %w", specPath, commit, err)
+		return "", unknown("%s at the %s commit %s: %w", self.specPath, self.name, commit, err)
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "connect at %s (%s) has a spec other than the one pinned at %s, from the pin to connect:\n", ref, commit[:10], pinCommit[:10])
+	fmt.Fprintf(&out, "%s at %s (%s) has a spec other than the one pinned at %s, from the pin to %s:\n", self.name, ref, commit[:10], pin.commit[:10], self.name)
 	listed := false
 	for _, section := range []struct {
 		name  string
@@ -196,24 +275,23 @@ func check(connectDir string, pinDir string, ref string) error {
 		// the generated client still records the spec's hash, so it changes too
 		fmt.Fprintf(&out, "no operation, schema or other part differs: only comments, layout or the order of parts\n")
 	}
-	fmt.Fprintf(&out, "to move the pin: go run ./tools/connectspecpin update %s, then make -C js generate_openapi (AUTHZ-CLIENT.md)", commit)
-	return errors.New(out.String())
+	return out.String(), nil
 }
 
-// The full commit that ref names in the connect repository, and the spec at
-// that commit.
-func connectSpec(connectDir string, ref string) (commit string, spec []byte, err error) {
+// The full commit that ref names in the spec's repository, and the spec at that
+// commit.
+func (self *specSource) read(ref string) (commit string, spec []byte, err error) {
 	if ref == "" || strings.HasPrefix(ref, "-") {
-		return "", nil, unknown("%q is not a connect commit or ref", ref)
+		return "", nil, unknown("%q is not a %s commit or ref", ref, self.name)
 	}
-	output, err := git(connectDir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	output, err := git(self.dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil {
-		return "", nil, unknown("the connect repository %s holds no commit %q (this never fetches): %w", connectDir, ref, err)
+		return "", nil, unknown("the %s repository %s holds no commit %q (this never fetches): %w", self.name, self.dir, ref, err)
 	}
 	commit = strings.TrimSpace(string(output))
-	spec, err = git(connectDir, "show", commit+":"+specPath)
+	spec, err = git(self.dir, "show", commit+":"+self.specPath)
 	if err != nil {
-		return "", nil, unknown("read %s at the connect commit %s: %w", specPath, commit, err)
+		return "", nil, unknown("read %s at the %s commit %s: %w", self.specPath, self.name, commit, err)
 	}
 	return commit, spec, nil
 }
@@ -236,30 +314,42 @@ func git(dir string, arguments ...string) ([]byte, error) {
 	return output, nil
 }
 
-// The pin's commit and its copy of the spec.
-func readPin(pinDir string) (commit string, spec []byte, err error) {
+// A pinned copy and the commit it is of.
+type specPin struct {
+	commit string
+	spec   []byte
+}
+
+// The pin of each source.
+func readPin(sources []*specSource, pinDir string) ([]*specPin, error) {
 	raw, err := os.ReadFile(filepath.Join(pinDir, pinFileName))
 	if err != nil {
-		return "", nil, unknown("read the pin: %w", err)
+		return nil, unknown("read the pin: %w", err)
 	}
+	commits := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
-		value, found := strings.CutPrefix(line, "connect ")
-		if !found || commit != "" || !commitPattern.MatchString(value) {
-			return "", nil, unknown("%s: want comment lines and one line connect <full commit>", filepath.Join(pinDir, pinFileName))
+		name, commit, _ := strings.Cut(line, " ")
+		known := slices.ContainsFunc(sources, func(source *specSource) bool { return source.name == name })
+		if !known || commits[name] != "" || !commitPattern.MatchString(commit) {
+			return nil, unknown("%s: want comment lines, one line connect <full commit> and one line sidecar <full commit>", filepath.Join(pinDir, pinFileName))
 		}
-		commit = value
+		commits[name] = commit
 	}
-	if commit == "" {
-		return "", nil, unknown("%s pins no connect commit", filepath.Join(pinDir, pinFileName))
+	pins := []*specPin{}
+	for _, source := range sources {
+		if commits[source.name] == "" {
+			return nil, unknown("%s pins no %s commit", filepath.Join(pinDir, pinFileName), source.name)
+		}
+		spec, err := os.ReadFile(filepath.Join(pinDir, source.copyFileName))
+		if err != nil {
+			return nil, unknown("read the pinned spec: %w", err)
+		}
+		pins = append(pins, &specPin{commit: commits[source.name], spec: spec})
 	}
-	spec, err = os.ReadFile(filepath.Join(pinDir, copyFileName))
-	if err != nil {
-		return "", nil, unknown("read the pinned spec: %w", err)
-	}
-	return commit, spec, nil
+	return pins, nil
 }
 
 // The parts of a spec that check compares, each by name: an operation as

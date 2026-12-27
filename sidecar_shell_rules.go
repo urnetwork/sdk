@@ -50,6 +50,8 @@ const (
 	SidecarShellScreenStorageMove       = "storage_move"
 	SidecarShellScreenApproval          = "approval"
 	SidecarShellScreenMailMessage       = "mail_message"
+	// Account > Team > Repositories (SidecarTeamRowProjects)
+	SidecarShellScreenTeamProjects = "team_projects"
 )
 
 // What a tap on a tab does.
@@ -172,6 +174,7 @@ const sidecarShellLinkProgramPrefix = "program:"
 const (
 	sidecarShellLinkApprovalPrefix = "approval:"
 	sidecarShellLinkMailPrefix     = "mail:"
+	sidecarShellLinkAnswerPrefix   = "answer:"
 )
 
 // A link to one of the four sections arrives as this and what SidecarShellSectionForAddress says it means.
@@ -370,6 +373,13 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 			return connect
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenApproval}, itemId: approvalId.String(), once: true}
+	}
+	if id, ok := strings.CutPrefix(link, sidecarShellLinkAnswerPrefix); ok {
+		requestId, err := ParseId(id)
+		if !open || err != nil {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenTeamProjects}, itemId: requestId.String(), once: true}
 	}
 	if id, ok := strings.CutPrefix(link, sidecarShellLinkMailPrefix); ok {
 		messageId := sidecarShellMailMessageId(id)

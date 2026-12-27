@@ -36,4 +36,11 @@ func TestPendingPageOffersARecoveryToWhoMayDecideIt(t *testing.T) {
 		ids = append(ids, note.Id)
 	}
 	connect.AssertEqual(t, ids, []string{sidecar.ApprovalNoteDoesRecoverMine, sidecar.ApprovalNoteDoesRecoverSameCode, sidecar.ApprovalNoteDoesRecoverFrom})
+	// a browser that waits says what the code served to it can do
+	ids = []string{}
+	item = &sidecar.SidecarApprovalItem{Kind: SidecarApprovalKindAdmission, Decisions: []string{approve, deny}, Browser: true}
+	for _, note := range sidecarPendingPageAuthorityCard(item, nil, sidecar.SidecarAdmissionClaims{}).detail.Meanings.getAll() {
+		ids = append(ids, note.Id)
+	}
+	connect.AssertEqual(t, ids, []string{sidecar.ApprovalNoteDoesAdmitDevice, sidecar.ApprovalNoteDoesAdmitBrowser})
 }

@@ -88,7 +88,7 @@ func TestSidecarComputeApiBuysWithTheAccountsSignIn(t *testing.T) {
 	service, api, _ := newTestComputeDeviceApi(t)
 	source := newSidecarComputePlansApiSource(t.Context(), api)
 	service.set("GET /compute/tiers", 0, "{"+fmt.Sprintf(testComputeApiPlans, int64(14_990_000_000))+
-		`,"network_plan":"community","sales_open":true,"may_buy":false,"buys_signed_in":true,`+testComputeApiPaygo+"}")
+		`,"network_plan":"community","sales_open":true,"credit_open":true,"may_buy":false,"buys_signed_in":true,`+testComputeApiPaygo+"}")
 	service.set("POST /compute/checkout", 0, testComputeApiPage)
 	service.set("POST /pay/crypto/intent", 0, testComputeApiInvoice(nil))
 	service.set("POST /compute/paygo", 0, `{"state":"off","threshold_nano_usd":5000000000,"block_nano_usd":5000000000,`+
@@ -165,7 +165,7 @@ func TestSidecarComputeCoreBuysWithTheAccountsSignIn(t *testing.T) {
 		}
 		return &sidecar.ComputeTiers{
 			NetworkPlan: "community", Plans: append(plans, &sidecar.ComputePlan{Plan: "team"}),
-			Paygo: &sidecar.ComputePaygo{State: "off"}, PriceList: json.RawMessage(`{}`), SalesOpen: true, MayBuy: mayBuy,
+			Paygo: &sidecar.ComputePaygo{State: "off"}, PriceList: json.RawMessage(`{}`), SalesOpen: true, CreditOpen: true, MayBuy: mayBuy,
 		}
 	}
 	serve := func(tiers *sidecar.ComputeTiers) {

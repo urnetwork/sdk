@@ -12,8 +12,9 @@ import (
 	"time"
 )
 
-// Our rule is to sell no credit while nothing can be bought with it. The app then says so in words, its button can't be
-// pressed, and no company is asked for a page. Once there is something to buy, the same page sells it.
+// Our rule is to sell no credit while nothing can be bought with it, and no compute plan while its cloud computer can't run
+// (decision 1533). The app then says so in words, its button can't be pressed, and no company is asked for a page. Once
+// there is something to buy, the same page sells it: credit first, and the plans by themselves later.
 func TestJourneySeesThatNothingIsSold(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
@@ -27,9 +28,9 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 			if !strings.Contains(shown, "closed: ") || strings.Contains(shown, "ur compute buy <usd>") {
 				t.Errorf("ur offers what can't be bought: %s", shown)
 			}
-			for _, args := range [][]string{{"compute", "buy", "10"}, {"compute", "plan", "mini"}} {
+			for code, args := range map[string][]string{"sales_closed": {"compute", "buy", "10"}, "plans_closed": {"compute", "plan", "mini"}} {
 				refused, err := app.ur.enter(t.Context(), nil, args...)
-				if err == nil || !strings.Contains(refused, "sales_closed") || checkoutPattern.MatchString(refused) {
+				if err == nil || !strings.Contains(refused, code) || checkoutPattern.MatchString(refused) {
 					t.Errorf("ur %s while nothing is sold (%v): %s", strings.Join(args, " "), err, refused)
 				}
 				shown += refused
@@ -42,10 +43,11 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 			defer sheet.Close()
 			for _, wanted := range []string{"mini", "pro", "ultra", ""} {
 				shown := sheet.Choose(wanted, 10)
-				// each app has one line of words for the two reasons, "Credit isn't on sale right now": android and ur.io
-				// planWords, apple ComputePlanWords.swift, windows and linux PlanWords.cpp
+				// each app's words for the reasons: a plan is "Not available yet", and "Credit isn't on sale right now"
+				// (android and ur.io planWords, apple ComputePlanWords.swift, windows and linux PlanWords.cpp)
 				reason := shown.Text("button.reason")
-				if shown.Bool("sales_open") || shown.Text("button.state") != "off" || reason != "sales_closed" && reason != "no_credits" {
+				closed := wanted == "" && (reason == "sales_closed" || reason == "no_credits") || (wanted != "" || app.Name == "ios") && reason == "plans_closed"
+				if shown.Bool("sales_open") || shown.Text("button.state") != "off" || !closed {
 					t.Errorf("%s shows %q while nothing is sold: %s", app.Name, wanted, shown)
 				}
 				// a press on it anyway
@@ -60,16 +62,31 @@ func TestJourneySeesThatNothingIsSold(t *testing.T) {
 			t.Errorf("%s asked the card company for a page while nothing is sold", app.Name)
 		}
 
-		app.StartSales()
+		const notYet = "Not available yet"
+		app.StartCredit()
 		if app.ur != nil {
 			app.awaitUr("that credit is on sale", func() bool { return strings.Contains(app.Ur("compute", "status"), "open to this person") })
+			if shown := app.Ur("compute", "plan"); !strings.Contains(shown, notYet) {
+				t.Errorf("ur doesn't say that no plan is sold yet: %s", shown)
+			}
+			app.StartSales()
+			app.awaitUr("that the plans are on sale", func() bool { return !strings.Contains(app.Ur("compute", "plan"), notYet) })
 			return
 		}
 		sheet := app.OpenPlans()
 		defer sheet.Close()
-		sheet.Choose("mini", 0)
-		sheet.page.Act("Refresh")
-		sheet.Await("a plan to buy", func(page Snapshot) bool {
+		// the App Store sells plans alone (TestJourneyBuysCredits)
+		if app.Name != "ios" {
+			sheet.Choose("", 10)
+			sheet.AwaitRefreshed("credit to buy", func(page Snapshot) bool {
+				return page.Text("button.act") == "buy_credits" && page.Text("button.state") == "ready"
+			})
+		}
+		if shown := sheet.Choose("mini", 0); shown.Text("button.state") != "off" || shown.Text("button.reason") != "plans_closed" {
+			t.Errorf("%s sells a plan whose cloud computer can't run: %s", app.Name, shown)
+		}
+		app.StartSales()
+		sheet.AwaitRefreshed("a plan to buy", func(page Snapshot) bool {
 			return page.Text("button.act") == "buy_plan" && page.Text("button.state") == "ready"
 		})
 	})

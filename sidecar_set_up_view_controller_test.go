@@ -243,9 +243,9 @@ func TestSidecarSetUpARefusedPressChangesNothing(t *testing.T) {
 		},
 			shown: "words failed", calls: "words start"},
 		{name: "refused at the network's devices", err: func(source *testSetUpSource) {
-			source.startErr = sidecarSetUpAppFailure(&sidecarChildMintRefusal{code: "client_limit_exceeded", limit: &sidecar.QuotaRefusal{LimitKey: sidecar.QuotaLimitKeyTopLevelClients, Limit: 100, Used: 100}})
+			source.startErr = sidecarSetUpAppFailure(&sidecarChildMintRefusal{code: "client_limit_exceeded", limit: &sidecar.QuotaRefusal{LimitKey: sidecar.QuotaLimitKeyConcurrentClients, Limit: 2000, Used: 2000}})
 		},
-			shown: "words failed", calls: "words start", limit: "limit_fact_devices_added 100 of 100"},
+			shown: "words failed", calls: "words start", limit: "limit_fact_devices 2000 of 2000"},
 		{name: "another sign-in needed", err: func(source *testSetUpSource) { source.startErr = sidecarSetUpAppFailure(ErrNetworkCredentialRequired) }, shown: "words sign_in", calls: "words start"},
 		{name: "later, no connection", later: true, err: func(source *testSetUpSource) { source.startErr = errors.New("no route") },
 			shown: "intro offline", calls: "words start"},
