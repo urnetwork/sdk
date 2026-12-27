@@ -70,6 +70,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		HostedBytes:     state.HostedBytes,
 		IncludedBytes:   state.IncludedBytes,
 		CanMoveToHosted: state.CanMoveToHosted,
+		CanMoveHome:     state.CanMoveHome,
 		MoveVersion:     state.MoveVersion,
 		Apart:           state.Apart,
 		JoinStage:       string(state.JoinStage),
@@ -83,6 +84,9 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 	}
 	if !state.RestoredExport.IsZero() {
 		storage.RestoredMs = state.RestoredExport.UnixMilli()
+	}
+	if end := state.PlanEnd; end != nil {
+		storage.PlanEnd = &sidecarControlPlanEnd{State: end.State, EndTime: end.EndTime, DeleteTime: end.DeleteTime, Chosen: end.Chosen, ByteCount: end.ByteCount}
 	}
 	return storage.boundStatus()
 }

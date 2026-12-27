@@ -557,21 +557,16 @@ func sidecarShellDaysLeft(endsAtMillis int64, nowMillis int64) int64 {
 	return max(1, (endsAtMillis-nowMillis+dayMillis-1)/dayMillis)
 }
 
-// The migration bar's action for its kind (ST1): the design's Move, Open and Review. A phone's store can't be moved
-// yet, so there it opens the page that says so.
-func sidecarShellBarAction(kindId string, phone bool) string {
+// The migration bar's action for its kind (ST1): the design's Move, Open and Review, on a phone too.
+func sidecarShellBarAction(kindId string) string {
 	switch kindId {
+	case sidecarStorageBarPlanEnd:
+		return SidecarShellBarActionOpen
 	case "waiting", "countdown":
-		if phone {
-			return SidecarShellBarActionOpen
-		}
 		return SidecarShellBarActionMove
 	case "moving":
 		return SidecarShellBarActionOpen
 	case "skipped":
-		if phone {
-			return SidecarShellBarActionOpen
-		}
 		return SidecarShellBarActionReview
 	default:
 		return SidecarShellBarActionNone

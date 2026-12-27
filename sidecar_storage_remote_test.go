@@ -39,6 +39,8 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarControlMethodStoragePause:         sidecar.DaemonMethodStoragePause,
 		sidecarControlMethodStorageResume:        sidecar.DaemonMethodStorageResume,
 		sidecarControlMethodStorageLookForTeam:   sidecar.DaemonMethodStorageLookForTeam,
+		sidecarControlMethodStorageLookHome:      sidecar.DaemonMethodStorageLookHome,
+		sidecarControlMethodStorageCancelMove:    sidecar.DaemonMethodStorageCancelMove,
 		sidecarControlMethodStorageGoOnWithout:   sidecar.DaemonMethodStorageGoOnWithout,
 		sidecarControlMethodStorageAnswerGone:    sidecar.DaemonMethodStorageAnswerRemoved,
 		sidecarControlMethodStoragePauseSession:  sidecar.DaemonMethodStoragePauseSession,

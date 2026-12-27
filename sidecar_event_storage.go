@@ -2,7 +2,10 @@
 
 package sdk
 
-import "math"
+import (
+	"math"
+	"time"
+)
 
 // SidecarStorageStatus is the snapshot carried by a storage event (§5.4, §18.5).
 // A missing holder id and a zero deadline mean none. The queue count describes
@@ -83,6 +86,15 @@ type SidecarStorageStatus struct {
 	IncludedByteCount int64 `json:"included_byte_count,omitempty"`
 	// the plan includes storage with our servers, and the network's is still on its own devices
 	CanMoveToHosted bool `json:"can_move_to_hosted,omitempty"`
+	// our servers hold the network's storage, and the person can bring it to a device of theirs
+	CanMoveHome bool `json:"can_move_home,omitempty"`
+	// what becomes of the files of a plan that ended: a SidecarStoragePlanEnd* value, "" for none; whether the person
+	// ended the plan; when it ended and when the files go, in unix milliseconds, 0 for no day; and how much there is
+	PlanEndId              string `json:"plan_end_id,omitempty"`
+	PlanEndChosen          bool   `json:"plan_end_chosen,omitempty"`
+	PlanEndedAtMillis      int64  `json:"plan_ended_at_millis,omitempty"`
+	PlanEndDeletesAtMillis int64  `json:"plan_end_deletes_at_millis,omitempty"`
+	PlanEndByteCount       int64  `json:"plan_end_byte_count,omitempty"`
 	// counts on with each change of a move to our servers that no other field shows
 	MoveVersion int64 `json:"move_version,omitempty"`
 	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
@@ -162,24 +174,48 @@ type sidecarControlEventStorage struct {
 	HostedBytes     int64  `json:"hosted_bytes,omitempty"`
 	IncludedBytes   int64  `json:"included_bytes,omitempty"`
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
-	MoveVersion     int64  `json:"move_version,omitempty"`
-	Apart           string `json:"apart,omitempty"`
-	JoinStage       string `json:"join_stage,omitempty"`
-	JoinHolder      string `json:"join_holder,omitempty"`
-	JoinHolderKind  string `json:"join_holder_kind,omitempty"`
-	JoinOpens       bool   `json:"join_opens,omitempty"`
-	JoinStays       bool   `json:"join_stays,omitempty"`
-	CopiesOffered   bool   `json:"copies_offered,omitempty"`
-	Copies          int    `json:"copies,omitempty"`
-	Restored        string `json:"restored,omitempty"`
-	RestoredMs      int64  `json:"restored_export_ms,omitempty"`
+	CanMoveHome     bool   `json:"can_move_home,omitempty"`
+
+	PlanEnd *sidecarControlPlanEnd `json:"plan_end,omitempty"`
+
+	MoveVersion    int64  `json:"move_version,omitempty"`
+	Apart          string `json:"apart,omitempty"`
+	JoinStage      string `json:"join_stage,omitempty"`
+	JoinHolder     string `json:"join_holder,omitempty"`
+	JoinHolderKind string `json:"join_holder_kind,omitempty"`
+	JoinOpens      bool   `json:"join_opens,omitempty"`
+	JoinStays      bool   `json:"join_stays,omitempty"`
+	CopiesOffered  bool   `json:"copies_offered,omitempty"`
+	Copies         int    `json:"copies,omitempty"`
+	Restored       string `json:"restored,omitempty"`
+	RestoredMs     int64  `json:"restored_export_ms,omitempty"`
+}
+
+// What our servers do with the files of a plan that ended, as the limits say it.
+type sidecarControlPlanEnd struct {
+	State      string     `json:"state"`
+	EndTime    time.Time  `json:"end_time"`
+	DeleteTime *time.Time `json:"delete_time,omitempty"`
+	Chosen     bool       `json:"chosen,omitempty"`
+	ByteCount  int64      `json:"byte_count,omitempty"`
+}
+
+func (self *sidecarControlPlanEnd) setStatus(status *SidecarStorageStatus) {
+	if self == nil {
+		return
+	}
+	status.PlanEndId, status.PlanEndChosen, status.PlanEndByteCount = self.State, self.Chosen, self.ByteCount
+	status.PlanEndedAtMillis = sidecarMillisOf(self.EndTime)
+	if self.DeleteTime != nil {
+		status.PlanEndDeletesAtMillis = sidecarMillisOf(*self.DeleteTime)
+	}
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 	if self == nil {
 		return nil
 	}
-	return &SidecarStorageStatus{
+	status := &SidecarStorageStatus{
 		Mode:               self.Mode,
 		Holder:             self.Holder,
 		HolderId:           sidecarControlIdOf(self.HolderId),
@@ -231,6 +267,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		HostedByteCount:    self.HostedBytes,
 		IncludedByteCount:  self.IncludedBytes,
 		CanMoveToHosted:    self.CanMoveToHosted,
+		CanMoveHome:        self.CanMoveHome,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
 		JoinStage:          self.JoinStage,
@@ -244,4 +281,6 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 
 		Restored: self.Restored, RestoredExportMillis: self.RestoredMs,
 	}
+	self.PlanEnd.setStatus(status)
+	return status
 }
