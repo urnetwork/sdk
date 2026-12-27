@@ -66,8 +66,6 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/revoke-session":            apiRouteAccessNetwork,
 	"POST /network/revoke-other-sessions":     apiRouteAccessNetwork,
 	"GET /network/session-operations/([^/]+)": apiRouteAccessNetwork,
-	"POST /early-access/request":              apiRouteAccessNetwork,
-	"POST /early-access/leave":                apiRouteAccessNetwork,
 	"GET /sidecar/availability":               apiRouteAccessNetwork,
 	// account deletion and the sign-in method routes: network only on the
 	// server since decision 1, step 1 (AUTHZ-CLIENT.md, Transition). The sdk
@@ -223,6 +221,8 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/member-restore":       apiRouteAccessNetwork,
 	"POST /network/idp":                  apiRouteAccessNetwork,
 	"POST /network/idp-secret":           apiRouteAccessNetwork,
+	"POST /network/idp-key":              apiRouteAccessNetwork,
+	"POST /network/idp-key-use":          apiRouteAccessNetwork,
 	"POST /network/idp-remove":           apiRouteAccessNetwork,
 	"POST /network/sso-required":         apiRouteAccessNetwork,
 	"POST /network/member-readmit":       apiRouteAccessNetwork,
@@ -295,6 +295,16 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	"POST /network/team-seats":       apiRouteAccessNetwork,
 	// Both choices for the Team launch notice require the network credential.
 	"POST /team-launch/notice": apiRouteAccessNetwork,
+	// the network's name, a claim on one and the holder's answer to a claim
+	// (DESIGN-NAMES.md): a person's acts, never a device's
+	"GET /network/name":               apiRouteAccessNetwork,
+	"POST /network/name/x-start":      apiRouteAccessNetwork,
+	"POST /network/name/x-finish":     apiRouteAccessNetwork,
+	"POST /network/name/claim":        apiRouteAccessNetwork,
+	"POST /network/name/claim-cancel": apiRouteAccessNetwork,
+	"POST /network/name/hand-over":    apiRouteAccessNetwork,
+	"POST /network/name/object":       apiRouteAccessNetwork,
+	"POST /network/name/show-handle":  apiRouteAccessNetwork,
 }
 
 type apiAdminRoutePattern struct {
@@ -329,9 +339,17 @@ var apiAdminRoutePatterns = sync.OnceValue(func() []apiAdminRoutePattern {
 // that sign-in's session instead (2026-11-18): an add-sign-in's verify sent
 // with the sign-in renews it, where one sent with none minted a session that
 // nothing used, counted against the account's cap. A sign-in's own verify
-// (signed out) sends none, and gets a session of its own.
+// (signed out) sends none, and gets a session of its own. The other routes here
+// take the same choice of credential for their own reason.
 var apiSessionRenewingRoutes = map[string]bool{
 	"POST /auth/verify": true,
+	// a claim by rights, a report and a case are for somebody signed in and
+	// somebody who isn't. The server reads who is asking where a person says it,
+	// and never from a device
+	"POST /names/claim":    true,
+	"POST /names/report":   true,
+	"POST /names/case":     true,
+	"POST /names/case-act": true,
 }
 
 func apiRouteAccessFor(method string, path string) apiRouteAccess {
@@ -701,21 +719,4 @@ func (self *Api) getHttpPostStreamRaw() connect.HttpPostStreamRawFunction {
 		}
 		return result, requestErr
 	}
-}
-
-// The server's 403 body when a team member's role does not permit a route that
-// administers the network or the account (server router/role_permission.go;
-// §7.5, TEAM-M6-03). The credential stays good: the API keeps it and does not
-// sign out, since only a 401 does.
-const RolePermissionRefusedMessage = "Your role in this network does not permit this route."
-
-// Whether err is the server's role refusal: a 403 whose plain text body is
-// RolePermissionRefusedMessage, through any wrapping, so an app can say the
-// call needs another role rather than another sign-in.
-func RolePermissionRefused(err error) bool {
-	var status *connect.HttpStatusError
-	if !errors.As(err, &status) || status.StatusCode != http.StatusForbidden {
-		return false
-	}
-	return strings.TrimSpace(string(status.Body)) == RolePermissionRefusedMessage
 }

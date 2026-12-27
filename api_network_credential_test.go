@@ -41,18 +41,6 @@ const (
 	sendsSignIn
 )
 
-const (
-	credentialTestNetworkId      = "00000000-0000-0000-0000-00000000a001"
-	credentialTestOtherNetworkId = "00000000-0000-0000-0000-00000000a002"
-	credentialTestUserId         = "00000000-0000-0000-0000-00000000b001"
-	credentialTestClientId       = "00000000-0000-0000-0000-00000000c001"
-	credentialTestDeviceId       = "00000000-0000-0000-0000-00000000d001"
-	credentialTestKeyClientId    = "00000000-0000-0000-0000-00000000e001"
-	credentialTestExplicitByJwt  = "explicit-owner-credential"
-	// a local model file's SHA-256, for the compute model routes
-	credentialTestModelSha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-)
-
 type apiCredentialCase struct {
 	name string
 	// the route as route_authz.go keys it, with the path as the SDK formats it
@@ -120,18 +108,6 @@ func takeRecordedRequest(t *testing.T, requests chan recordedApiRequest) (record
 	default:
 		return recordedApiRequest{}, false
 	}
-}
-
-func credentialTestJwt(t *testing.T, claims gojwt.MapClaims) string {
-	t.Helper()
-	now := time.Now()
-	claims["iat"] = now.Unix()
-	claims["exp"] = now.Add(30 * 24 * time.Hour).Unix()
-	token, err := gojwt.NewWithClaims(gojwt.SigningMethodNone, claims).SignedString(gojwt.UnsafeAllowNoneSignatureType)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
 }
 
 // the network's sign-in token: no client_id
@@ -434,6 +410,11 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.ComputeBalanceSyncWithContext(ctx)
 			return err
 		}},
+		// computeSignInFor's read of whether api takes the owner's sign-in, sent with the refused client token
+		{"computeSignInFor", "GET /compute/tiers", "/compute/tiers", sendsCurrent, func(ctx context.Context, api *Api) error {
+			_, err := api.getHttpGetRaw()(ctx, api.apiUrl+"/compute/tiers", api.GetByJwt())
+			return err
+		}},
 		{"ComputeCheckout", "POST /compute/checkout", "/compute/checkout", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*ComputeApiResult]) {
 				api.ComputeCheckout(&ComputeApiArgs{Json: `{"credits":10}`}, cb)
@@ -518,28 +499,6 @@ func apiCredentialCases() []apiCredentialCase {
 				api.SubscriptionDetails(SubscriptionDetailsCallback(cb))
 			})
 		}},
-		{
-			name:  "EarlyAccessRequest",
-			route: "POST /early-access/request",
-			path:  "/early-access/request",
-			sends: sendsNetwork,
-			call: func(ctx context.Context, api *Api) error {
-				return awaitApiCall(func(cb connect.ApiCallback[*EarlyAccessResult]) {
-					api.EarlyAccessRequest(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, cb)
-				})
-			},
-		},
-		{
-			name:  "EarlyAccessLeave",
-			route: "POST /early-access/leave",
-			path:  "/early-access/leave",
-			sends: sendsNetwork,
-			call: func(ctx context.Context, api *Api) error {
-				return awaitApiCall(func(cb connect.ApiCallback[*EarlyAccessResult]) {
-					api.EarlyAccessLeave(&EarlyAccessArgs{Program: EarlyAccessProgramSidecar}, cb)
-				})
-			},
-		},
 		{"SubscriptionBalance", "GET /subscription/balance", "/subscription/balance", sendsCurrent, func(ctx context.Context, api *Api) error {
 			return awaitApiCall(func(cb connect.ApiCallback[*SubscriptionBalanceResult]) { api.SubscriptionBalance(cb) })
 		}},
@@ -1120,12 +1079,20 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamIdpSecret(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamIdpKey", "POST /network/idp-key", "/network/idp-key", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpKey(ctx, []byte("{}"))
+			return err
+		}},
+		{"teamIdpKeyUse", "POST /network/idp-key-use", "/network/idp-key-use", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamIdpKeyUse(ctx, []byte("{}"))
+			return err
+		}},
 		{"teamIdpRemove", "POST /network/idp-remove", "/network/idp-remove", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamIdpRemove(ctx, []byte("{}"))
 			return err
 		}},
 		{"teamSsoRequired", "POST /network/sso-required", "/network/sso-required", sendsNetwork, func(ctx context.Context, api *Api) error {
-			_, err := api.teamSsoRequired(ctx, []byte("{}"))
+			_, err := api.teamSsoRequired(ctx, []byte(`{"required":true}`))
 			return err
 		}},
 		{"teamMemberReadmit", "POST /network/member-readmit", "/network/member-readmit", sendsNetwork, func(ctx context.Context, api *Api) error {
@@ -1187,6 +1154,10 @@ func apiCredentialCases() []apiCredentialCase {
 		// the network's devices for the team's state, GET /network/clients of the App admin class
 		{"teamClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
 			_, err := api.teamClients(ctx)
+			return err
+		}},
+		{"teamConnectedClients", "GET /network/clients", "/network/clients", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamConnectedClients(ctx, "")
 			return err
 		}},
 	}, apiCredentialNoExtensionCases()...)
@@ -1369,6 +1340,14 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"GET /abuse/cases",
 		"POST /abuse/appeal",
 		"POST /team-launch/notice",
+		"GET /network/name",
+		"POST /network/name/x-start",
+		"POST /network/name/x-finish",
+		"POST /network/name/claim",
+		"POST /network/name/claim-cancel",
+		"POST /network/name/hand-over",
+		"POST /network/name/object",
+		"POST /network/name/show-handle",
 	}
 	deviceRoutes := []string{
 		"GET /compute/tiers",
@@ -1378,6 +1357,7 @@ func TestServerNetworkRoutesWithoutAnSdkCallCarryTheNetworkCredential(t *testing
 		"POST /mail/records/check",
 		"POST /mail/records/repair",
 		"POST /mail/enable",
+		"POST /mail/disable",
 		"GET /mail/status",
 		"GET /smtp/status",
 		"GET /abuse/status",

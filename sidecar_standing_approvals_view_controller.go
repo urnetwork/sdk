@@ -51,6 +51,12 @@ const (
 	SidecarStandingKindGroupAddress = "group_address"
 	// a higher spending limit of the agent ForAgentId, for a PeriodId; Name is the limit
 	SidecarStandingKindSpendingLimit = "spending_limit"
+	// one device's mail to a domain whose mail server can't be authenticated; Name is the domain
+	SidecarStandingKindMailServer = "mail_server"
+	// an assistant outside URnetwork, such as Claude, that uses the network through the computer DeviceId until
+	// ExpiresAtMillis; Name is what it calls itself. Settings > Agents > Assistants shows these alone
+	// (SidecarAssistantsViewController)
+	SidecarStandingKindAssistant = "assistant"
 )
 
 // How a device reaches the internet by an approval (SidecarStandingApproval.EgressModeId).
@@ -75,11 +81,12 @@ const (
 	SidecarStandingGroupRepeated     = "repeated"
 	SidecarStandingGroupDevices      = "devices"
 	SidecarStandingGroupNetworks     = "networks"
+	SidecarStandingGroupAssistants   = "assistants"
 )
 
 var sidecarStandingGroupIds = []string{
-	SidecarStandingGroupPrograms, SidecarStandingGroupRepositories, SidecarStandingGroupRepeated, SidecarStandingGroupDevices,
-	SidecarStandingGroupNetworks,
+	SidecarStandingGroupAssistants, SidecarStandingGroupPrograms, SidecarStandingGroupRepositories, SidecarStandingGroupRepeated,
+	SidecarStandingGroupDevices, SidecarStandingGroupNetworks,
 }
 
 // Why this device doesn't offer Take back on a row (SidecarStandingApproval.BlockedId), "" where it does.
@@ -170,6 +177,14 @@ type SidecarStandingApproval struct {
 	UseLeftCount int64 `json:"use_left_count"`
 	// agents on the person's cloud computers may use the repository too
 	CloudComputers bool `json:"cloud_computers"`
+	// what an assistant may do, false and "" for every other kind: the parts it reads, whether it may also change things
+	// there, and where its sign-in returned to, which is a site, "this computer" or an app such as cursor://
+	ReadsFiles    bool   `json:"reads_files"`
+	ReadsMail     bool   `json:"reads_mail"`
+	ReadsSessions bool   `json:"reads_sessions"`
+	ReadsNetwork  bool   `json:"reads_network"`
+	MayChange     bool   `json:"may_change"`
+	AssistantSite string `json:"assistant_site"`
 	// whether to offer Take back, and why not: a SidecarStandingBlocked* value, "" while it is offered or runs
 	CanTakeBack      bool   `json:"can_take_back"`
 	BlockedId        string `json:"blocked_id"`
@@ -654,7 +669,7 @@ func (self *SidecarStandingApproval) matches(filterId string, words []string) bo
 		return true
 	}
 	text := strings.ToLower(strings.Join([]string{
-		self.Name, self.HostName, self.ActionId, self.DeviceName, self.TargetDeviceName, self.AgentName, self.ApprovedOnDeviceName, self.NetworkId,
+		self.Name, self.HostName, self.ActionId, self.DeviceName, self.TargetDeviceName, self.AgentName, self.ApprovedOnDeviceName, self.NetworkId, self.AssistantSite,
 	}, "\n"))
 	return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
 }
@@ -670,6 +685,8 @@ func sidecarStandingGroupOf(kindId string) string {
 		return SidecarStandingGroupRepeated
 	case SidecarStandingKindNetwork:
 		return SidecarStandingGroupNetworks
+	case SidecarStandingKindAssistant:
+		return SidecarStandingGroupAssistants
 	}
 	return SidecarStandingGroupDevices
 }

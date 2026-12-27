@@ -33,6 +33,9 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "manageDevices": {
+    "unversioned": ["loadBefore", "loadMore", "refresh", "removeDevice", "setFilter", "setSearch"]
+  },
   "networkMail": {
     "unversioned": ["turnOff", "turnOn"]
   },
@@ -54,18 +57,40 @@
       "useMobileData": "it's done on the device that does the moving"
     }
   },
+  "nameCase": {
+    "unversioned": ["extend", "refresh", "send", "setQuery", "setText", "take", "withdraw"]
+  },
+  "namePage": {
+    "unversioned": [
+      "cancelClaim", "closeClaim", "closeHandOver", "closeObjection", "continueToX", "dismissError", "endAddress", "handleReturn", "openClaim",
+      "openHandOver", "openObjection", "publishAddress", "refresh", "restoreAttempt", "saveAttempt", "sendObjection", "setNewName", "setObjection",
+      "setShowsHandle"
+    ],
+    "left_out": {
+      "setNameChangedListener": "the page sees the name in the snapshot, and renews its own sign-in"
+    }
+  },
+  "nameReport": {
+    "unversioned": ["send", "setCategory", "setName", "setText"]
+  },
+  "nameRights": {
+    "unversioned": ["send", "setFieldValues"],
+    "left_out": {
+      "setFields": "a page passes no object: setFieldValues"
+    }
+  },
   "supportForm": {
     "unversioned": ["restore", "save", "send", "setDraft", "setOffline", "setReason"]
   },
   "team": {
-    "unversioned": ["closeCharges", "confirmCharges", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
+    "unversioned": ["closeCharges", "confirmCharges", "listedMembers", "openCharges", "openNetworks", "refresh", "stayHere", "switchNetwork"],
     "left_out": {
       "cancelDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
-      "closeOwnKeys": "a device the network approved signs the Team's rules",
+      "closeOwnKeys": "the Team's rules are the page Worker's (teamOwnKeys)",
       "confirmDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
-      "confirmOwnKeys": "a device the network approved signs the Team's rules",
+      "confirmOwnKeys": "the Team's rules are the page Worker's (teamOwnKeys)",
       "openDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
-      "openOwnKeys": "a device the network approved signs the Team's rules",
+      "openOwnKeys": "the Team's rules are the page Worker's (teamOwnKeys)",
       "repairSignIn": "the page asks for the repair itself, which its sign-in dialog shows alone",
       "setDeletionName": "a Team is deleted by an Owner whose role an approved device has verified"
     }
@@ -128,8 +153,9 @@
   },
   "teamSignIn": {
     "unversioned": [
-      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
-      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "makeKey",
+      "openConnect", "openNewKey", "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire",
+      "openTurnOff", "openUseKey", "refresh",
       "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },

@@ -145,6 +145,33 @@ func TestAMemberWithoutTheMachineDecidesAboutTheirSavedMail(t *testing.T) {
 			t.Fatalf("written: %v", made)
 		}
 
+		// nor does a computer at a seller that the app can't name
+		source.do(func() {
+			source.indexerNotice.notice = testNoticeOf(func(notice *sidecar.EnclaveIndexerNotice) { notice.Provider = "another" })
+		})
+		view.Refresh()
+		sidecarViewWaitABit()
+		if view.GetSnapshot().CanShareMail {
+			t.Error("saved mail for a seller that the app can't name")
+		}
+		// and what it has is taken back from there too
+		source.do(func() {
+			source.indexerNotice.notice = testNoticeOf(func(notice *sidecar.EnclaveIndexerNotice) {
+				notice.Provider, notice.SavedMail = "another", sidecar.EnclaveSavedMailShared
+			})
+		})
+		view.Refresh()
+		sidecarViewWaitABit()
+		if !view.GetSnapshot().CanShareMail {
+			t.Error("saved mail can't be taken back from a seller that the app can't name")
+		}
+		view.CloseReview()
+		view.ReviewMailbox(true)
+		sidecarViewWaitABit()
+		if review := view.GetSnapshot().Review; review != nil {
+			t.Errorf("a review of more mail for it: %+v", review)
+		}
+
 		// what isn't known has no switch
 		source.do(func() {
 			source.indexerNotice.notice = testNoticeOf(func(notice *sidecar.EnclaveIndexerNotice) { notice.SavedMail = "" })

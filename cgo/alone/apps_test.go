@@ -65,6 +65,9 @@ type App struct {
 	Name string
 	// Answers a prompt of the platform's: yes, unless a journey sets another person.
 	Person func(ask Ask) bool
+	// Goes to the page that the app opens in the person's browser: back is the address by which it returns to the app, "" where
+	// it returned to the device by itself, and done is false where the person left it. While nil, a page stays open.
+	Browse func(address string) (back string, done bool)
 	// The account, once SignUp made it.
 	NetworkId string
 	Address   string
@@ -74,8 +77,10 @@ type App struct {
 	home string
 	// each agent that the person began, for what it still asks where a journey failed
 	bots []*bot
-	// the app's beta build (beta_test.go)
+	// the app as its store's test build (shell_test.go)
 	testing bool
+	// the person lets their network's storage stay here as they go to a Team (journey_deleted_from_team_test.go)
+	leavesStorage bool
 
 	// each page this app opened and each call made on it, for the list's check that the app's own screens do the same
 	callsLock sync.Mutex
@@ -83,6 +88,8 @@ type App struct {
 
 	// the pages that stand open, for what they show where a journey failed
 	views []*View
+	// what a page showed last, or ur, for a wait that ends without what it waits for
+	saw string
 
 	// the phone's system starts the app behind the others (wake_test.go)
 	behind bool
@@ -207,7 +214,7 @@ func (self *App) start() {
 				continue
 			}
 			if answer.Ask != nil {
-				go running.send(&request{Op: "answer", View: answer.Ask.Id, Yes: self.Person(*answer.Ask)})
+				go self.answerAsk(running, *answer.Ask)
 				continue
 			}
 			running.stateLock.Lock()
@@ -224,6 +231,17 @@ func (self *App) start() {
 	// a person's desktop has the system's prompt; a phone, a Mac and a page bring their own, and ur asks on its terminal
 	if self.Name == "linux" || self.Name == "windows" {
 		self.showUnlocks(running)
+	}
+}
+
+func (self *App) answerAsk(running *process, ask Ask) {
+	if ask.Kind != "browser" {
+		running.send(&request{Op: "answer", View: ask.Id, Yes: self.Person(ask)})
+		return
+	}
+	if browse := self.Browse; browse != nil {
+		back, done := browse(ask.Act)
+		running.send(&request{Op: "answer", View: ask.Id, Yes: done, Args: []any{back}})
 	}
 }
 
@@ -392,17 +410,11 @@ func (self *App) Crash() {
 	self.start()
 }
 
-// A new account that is in the beta (beta_test.go), so that its person has Sidecar.
+// A new account, made in the app: the form, the mailed code, and the person is signed in and has Burner and Bot.
 func (self *App) SignUp() {
 	self.t.Helper()
-	self.SignUpOutside()
-	self.GetIn()
-}
-
-// A new account, made in the app: the form, the mailed code, and the person is signed in.
-func (self *App) SignUpOutside() {
-	self.t.Helper()
 	self.signUpAt("signup.example")
+	self.AwaitShell(true)
 }
 
 // The same with an address of domain's.
@@ -520,14 +532,20 @@ func (self *App) SetUp() (words []string) {
 // The device's files hold none of these words in a row, once they were written down.
 func (self *App) requireNowhere(words []string) {
 	self.t.Helper()
-	needle := []byte(strings.Join(words[:4], " "))
+	self.requireOnNoFile("the words", strings.Join(words[:4], " "))
+}
+
+// No file of the device's holds text, which is what.
+func (self *App) requireOnNoFile(what string, text string) {
+	self.t.Helper()
+	needle := []byte(text)
 	err := filepath.WalkDir(self.directory, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || !entry.Type().IsRegular() {
 			return nil
 		}
 		content, err := os.ReadFile(path)
 		if err == nil && bytes.Contains(content, needle) {
-			self.t.Errorf("%s keeps the words in %s", self.Name, strings.TrimPrefix(path, self.directory))
+			self.t.Errorf("%s keeps %s in %s", self.Name, what, strings.TrimPrefix(path, self.directory))
 		}
 		return nil
 	})

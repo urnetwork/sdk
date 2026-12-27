@@ -28,6 +28,14 @@ type sidecarPrivacyPageSnapshot struct {
 	Split               bool                     `json:"split"`
 	Entries             []*sidecarPrivacyPageRow `json:"entries"`
 	Saved               []*sidecarPrivacyPageRow `json:"saved"`
+	// what is flagged in the Team's record, to others and to this person
+	TeamNoticeCount int `json:"team_notice_count"`
+	TeamFlagCount   int `json:"team_flag_count"`
+	// after a redaction, what it can't reach
+	Unreached   string                      `json:"unreached"`
+	Caveats     []*sidecarPrivacyPageCaveat `json:"caveats"`
+	ExportCount int                         `json:"export_count"`
+	NeverLeft   bool                        `json:"never_left"`
 	// of the text that is selected in a run, until the person has answered
 	Preview *sidecarPrivacyPagePreview `json:"preview"`
 }
@@ -36,7 +44,11 @@ type sidecarPrivacyPageSnapshot struct {
 type sidecarPrivacyPagePreview struct {
 	PlaceCount       int                         `json:"place_count"`
 	RunCount         int                         `json:"run_count"`
+	MemoryCount      int                         `json:"memory_count"`
+	ThreadCount      int                         `json:"thread_count"`
+	OtherCount       int                         `json:"other_count"`
 	ExportCount      int                         `json:"export_count"`
+	NeverLeft        bool                        `json:"never_left"`
 	FileRepositories []string                    `json:"file_repositories"`
 	Complete         bool                        `json:"complete"`
 	Caveats          []*sidecarPrivacyPageCaveat `json:"caveats"`
@@ -67,6 +79,8 @@ type sidecarPrivacyPageRow struct {
 	CanRedactAll  bool                        `json:"can_redact_all"`
 	CanErase      bool                        `json:"can_erase"`
 	Recommended   bool                        `json:"recommended"`
+	Progress      string                      `json:"progress"`
+	Reasoning     string                      `json:"reasoning"`
 	NoteId        string                      `json:"note_id"`
 	Caveats       []*sidecarPrivacyPageCaveat `json:"caveats"`
 }
@@ -101,6 +115,12 @@ func newSidecarPrivacyPageSnapshot(snapshot *SidecarPrivacySnapshot) *sidecarPri
 		Split:               snapshot.Split,
 		Entries:             sidecarPrivacyPageRows(snapshot.Entries),
 		Saved:               sidecarPrivacyPageRows(snapshot.Saved),
+		TeamNoticeCount:     snapshot.TeamNoticeCount,
+		TeamFlagCount:       snapshot.TeamFlagCount,
+		Unreached:           snapshot.Unreached,
+		Caveats:             sidecarPrivacyPageCaveats(snapshot.Caveats),
+		ExportCount:         snapshot.ExportCount,
+		NeverLeft:           snapshot.NeverLeft,
 		Preview:             newSidecarPrivacyPagePreview(snapshot.Preview),
 	}
 }
@@ -111,6 +131,7 @@ func newSidecarPrivacyPagePreview(preview *SidecarPrivacyPreview) *sidecarPrivac
 	}
 	pagePreview := &sidecarPrivacyPagePreview{
 		PlaceCount: preview.PlaceCount, RunCount: preview.RunCount, ExportCount: preview.ExportCount, FileRepositories: []string{},
+		MemoryCount: preview.MemoryCount, ThreadCount: preview.ThreadCount, OtherCount: preview.OtherCount, NeverLeft: preview.NeverLeft,
 		Complete: preview.Complete, Caveats: sidecarPrivacyPageCaveats(preview.Caveats), NoteId: preview.NoteId,
 	}
 	if preview.FileRepositories != nil {
@@ -158,6 +179,8 @@ func sidecarPrivacyPageRows(rows *SidecarPrivacyRowList) []*sidecarPrivacyPageRo
 			CanRedactAll:  row.CanRedactAll,
 			CanErase:      row.CanErase,
 			Recommended:   row.Recommended,
+			Progress:      row.Progress,
+			Reasoning:     row.Reasoning,
 			NoteId:        row.NoteId,
 			Caveats:       sidecarPrivacyPageCaveats(row.Caveats),
 		}

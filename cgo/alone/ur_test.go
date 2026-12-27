@@ -38,6 +38,8 @@ type urApp struct {
 	network string
 	// all that its commands showed
 	shown string
+	// the last of them, with what it showed
+	last string
 	// its person let this computer receive the network's mail, which ur asks with the first address (MakeAddress)
 	receives bool
 }
@@ -127,7 +129,7 @@ func (self *App) UrAnswering(answers []typed, args ...string) string {
 // The question at the end of what a command shows, "" for none. After an answer, shown begins behind the words that it was given to,
 // and the rest of their line is still that question's.
 func unanswered(shown []byte, answered bool) string {
-	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): "} {
+	for _, prompt := range []string{"[y/N] ", "[y/n] ", "Password: ", "(not shown): ", "answer later: ", "[once/run/save] "} {
 		if !bytes.HasSuffix(shown, []byte(prompt)) {
 			continue
 		}
@@ -189,7 +191,8 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 				break
 			}
 			from += at + len(answers[0].prompt)
-			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") {
+			if strings.HasPrefix(answers[0].prompt, "Password") || strings.HasSuffix(answers[0].prompt, "(not shown): ") ||
+				strings.HasSuffix(answers[0].prompt, "answer later: ") {
 				typeHidden(screen, answers[0].answer)
 			} else {
 				io.WriteString(screen, answers[0].answer+"\n")
@@ -201,7 +204,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 			command.Process.Kill()
 			command.Wait()
 			text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
-			self.shown += text
+			self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
 			return text, fmt.Errorf("it asks %q, and the journey has no answer to that", asked)
 		}
 		if err != nil {
@@ -213,7 +216,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 		err = fmt.Errorf("it never asked %q", answers[0].prompt)
 	}
 	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
-	self.shown += text
+	self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
 	return text, err
 }
 
@@ -343,16 +346,6 @@ func (self *App) connectUr(network string) {
 	self.t.Helper()
 	self.Ur("connect", "--token-file="+self.keyForUr(network))
 	self.ur.network = ""
-}
-
-// ur tells a person outside the beta so, and holds no network.
-func (self *App) requireUrOutside() {
-	self.t.Helper()
-	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.network))
-	if err == nil || !strings.Contains(shown, "not in the preview") {
-		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
-	}
-	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
 }
 
 var (

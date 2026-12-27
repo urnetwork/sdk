@@ -3,8 +3,9 @@
 package sdk
 
 // sidecar_install_state.go -- whether a template, a skill or an import can be
-// installed at all (DESIGN-UI T51, T54 to T59, D-UI-131). Each runs in an enclave of
-// its own, and nobody provides one yet.
+// installed at all (DESIGN-UI T51, T54 to T59, D-UI-131). A template runs in the
+// enclave of the person's own agents. A skill and an import need an enclave of their
+// own, and nobody provides one yet.
 //
 //   - The core says so, for its own device, or the daemon for the one it holds. No app
 //     decides it, and it goes away without a change in any app.
@@ -50,31 +51,44 @@ func readSidecarInstallState[S any](ctx context.Context, view *sidecarView[S], s
 	return installState
 }
 
-// See SidecarInstallNotYet.
-func (self *SidecarPrograms) installStateWithCtx(ctx context.Context) (string, error) {
-	isNone := false
+// What the core says of itself, or the daemon of the device it holds.
+func (self *SidecarPrograms) enclaveProvider(ctx context.Context) (*sidecar.EnclaveProviderAnswer, error) {
 	if local := self.args.local; local != nil {
-		isNone = local.NoEnclaveProvider()
-	} else {
-		remote := self.args.remote
-		if remote == nil {
-			return "", errSidecarProgramsNoCore
-		}
-		answer := &sidecar.EnclaveProviderAnswer{}
-		err := remote.call(ctx, sidecar.DaemonMethodEnclaveProvider, &sidecar.EnclaveProviderParams{Network: sidecarSupportNetwork(remote)}, false, answer)
-		var refusal *sidecarControlError
-		if errors.As(err, &refusal) && refusal.Code == sidecarControlCodeMethodNotFound {
-			// a daemon from before the question has no provider either
-			answer.None = true
-		} else if err != nil {
-			return "", err
-		}
-		isNone = answer.None
+		return local.EnclaveProvider(), nil
 	}
-	if isNone {
-		return SidecarInstallNotYet, nil
+	remote := self.args.remote
+	if remote == nil {
+		return nil, errSidecarProgramsNoCore
 	}
-	return "", nil
+	answer := &sidecar.EnclaveProviderAnswer{}
+	err := remote.call(ctx, sidecar.DaemonMethodEnclaveProvider, &sidecar.EnclaveProviderParams{Network: sidecarSupportNetwork(remote)}, false, answer)
+	var refusal *sidecarControlError
+	if errors.As(err, &refusal) && refusal.Code == sidecarControlCodeMethodNotFound {
+		// a daemon from before the question installs neither
+		return &sidecar.EnclaveProviderAnswer{None: true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return answer, nil
+}
+
+// See SidecarInstallNotYet: of a template. An older daemon doesn't say that it installs one, and doesn't.
+func (self *SidecarPrograms) templateInstallState(ctx context.Context) (string, error) {
+	provider, err := self.enclaveProvider(ctx)
+	if err != nil || provider.Templates {
+		return "", err
+	}
+	return SidecarInstallNotYet, nil
+}
+
+// See SidecarInstallNotYet: of a skill, a pack or a file.
+func (self *SidecarPrograms) importInstallState(ctx context.Context) (string, error) {
+	provider, err := self.enclaveProvider(ctx)
+	if err != nil || !provider.None {
+		return "", err
+	}
+	return SidecarInstallNotYet, nil
 }
 
 // The core has no enclave for a template or an import. A daemon's refusal is its text.
@@ -86,13 +100,20 @@ func isSidecarInstallUnavailable(err error) bool {
 	})
 }
 
-// The answer of a review, or with isAct of an act, that needs an enclave. With a
-// provider an act that failed so may have begun: its error stays as it is.
-func (self *SidecarPrograms) installAnswer(ctx context.Context, isAct bool, encoded string, err error) ([]byte, error) {
+// The answer of a review, or with isAct of an act, that needs an enclave. Where
+// readState says that one can be had, an act that failed so may have begun: its error
+// stays as it is.
+func sidecarInstallAnswer(
+	ctx context.Context,
+	readState func(ctx context.Context) (string, error),
+	isAct bool,
+	encoded string,
+	err error,
+) ([]byte, error) {
 	if err == nil || !isSidecarInstallUnavailable(err) {
 		return sidecarProgramsAnswer(encoded, err)
 	}
-	if installState, stateErr := self.installStateWithCtx(ctx); stateErr == nil && installState != "" {
+	if installState, stateErr := readState(ctx); stateErr == nil && installState != "" {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable, id: installState}
 	}
 	if isAct {

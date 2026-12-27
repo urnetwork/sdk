@@ -256,8 +256,8 @@ func TestSidecarModelSettingsSwitches(t *testing.T) {
 func TestSidecarModelSettingsSearchEngine(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		both := []sidecar.InferModelsSearchEntry{
-			{Name: "search/brave/context", Provider: "brave", UsdPerSearch: "0.006"},
-			{Name: "search/parallel/fast", Provider: "parallel", UsdPerSearch: "0.012"}, {Name: "search/parallel/turbo", Provider: "parallel", UsdPerSearch: "0.024"},
+			{Name: "search/brave/context", Provider: "brave", UsdPerSearch: "0.006", Tier: sidecar.ModelTierLight},
+			{Name: "search/parallel/fast", Provider: "parallel", UsdPerSearch: "0.012", Tier: sidecar.ModelTierNotPrivate}, {Name: "search/parallel/turbo", Provider: "parallel", UsdPerSearch: "0.024", Tier: sidecar.ModelTierNotPrivate},
 		}
 		source := newTestModelSettingsSource(testSettingsOf(sidecar.InferModelsSettings{SearchEngine: "auto"}))
 		source.listings[""].Search = both
@@ -266,12 +266,12 @@ func TestSidecarModelSettingsSearchEngine(t *testing.T) {
 		rows := func() []string {
 			lines := []string{}
 			for _, row := range vc.GetSnapshot().SearchEngines.getAll() {
-				lines = append(lines, strings.Join([]string{row.Id, row.Name, row.UsdPerSearch, row.StateId}, "|"))
+				lines = append(lines, strings.Join([]string{row.Id, row.Name, row.UsdPerSearch, row.TierId, row.StateId}, "|"))
 			}
 			return lines
 		}
 		connect.AssertEqual(t, vc.GetSnapshot().SearchEngine, SidecarModelSearchEngineAuto)
-		connect.AssertEqual(t, rows(), []string{"auto|||", "brave|Brave|0.006|", "parallel|Parallel|0.012|"})
+		connect.AssertEqual(t, rows(), []string{"auto||||", "brave|Brave|0.006|light|", "parallel|Parallel|0.012|not_private|"})
 		vc.SetSearchEngine("auto")
 		vc.SetSearchEngine("other")
 		sidecarViewSettle()
@@ -295,12 +295,18 @@ func TestSidecarModelSettingsSearchEngine(t *testing.T) {
 			held bool
 		}{
 			{settings: sidecar.InferModelsSettings{SearchEngine: "auto", NetworkSearchEngines: []string{"parallel"}}, search: both,
-				rows: []string{"auto|||", "brave|Brave|0.006|team_off", "parallel|Parallel|0.012|"}, held: true},
+				rows: []string{"auto||||", "brave|Brave|0.006|light|team_off", "parallel|Parallel|0.012|not_private|"}, held: true},
 			{settings: sidecar.InferModelsSettings{SearchEngine: "parallel"}, search: both[1:],
-				rows: []string{"auto|||", "brave|Brave||not_offered", "parallel|Parallel|0.012|"}, held: true},
+				rows: []string{"auto||||", "brave|Brave|||not_offered", "parallel|Parallel|0.012|not_private|"}, held: true},
 			// one that a newer app chose stays shown
 			{settings: sidecar.InferModelsSettings{SearchEngine: "other"}, search: both,
-				rows: []string{"auto|||", "brave|Brave|0.006|", "parallel|Parallel|0.012|", "other|other||not_offered"}},
+				rows: []string{"auto||||", "brave|Brave|0.006|light|", "parallel|Parallel|0.012|not_private|", "other|other|||not_offered"}},
+			// each company goes by its own privacy tier (decision 1557): Parallel is out with Not private off, and Brave with
+			// Privacy light off
+			{settings: sidecar.InferModelsSettings{SearchEngine: "parallel", SearchEnginesOff: map[string]sidecar.ModelTier{"parallel": sidecar.ModelTierNotPrivate}}, search: both,
+				rows: []string{"auto||||", "brave|Brave|0.006|light|", "parallel|Parallel|0.012|not_private|tier_off"}},
+			{settings: sidecar.InferModelsSettings{SearchEngine: "auto", SearchEnginesOff: map[string]sidecar.ModelTier{"brave": sidecar.ModelTierLight, "parallel": sidecar.ModelTierNotPrivate}}, search: both,
+				rows: []string{"auto||||", "brave|Brave|0.006|light|tier_off", "parallel|Parallel|0.012|not_private|tier_off"}, held: true},
 			{settings: sidecar.InferModelsSettings{SearchEngine: "auto"}, rows: []string{}, held: true},
 			{settings: sidecar.InferModelsSettings{}, search: both, rows: []string{}, held: true},
 		} {

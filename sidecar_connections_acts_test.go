@@ -3,7 +3,8 @@
 // The person's acts on their connected services through the SDK (sidecar_connections_acts.go; CONN-M13-10): the browser
 // seam answers a sign-in's callback once, a desktop's page opened while its loopback takes the redirect; Android's
 // AuthorizationClient answer read strictly into the core's shape; the App Link only where the app says its Auth Tab
-// holds it verified; every act refused before anything is read without a local core or a browser seam.
+// holds it verified; every act refused before anything is read without a core or a browser seam. An app on a desktop's
+// daemon is in sidecar_connections_remote_test.go.
 
 package sdk
 
@@ -90,12 +91,13 @@ func TestSidecarConnectHostCallbackOnce(t *testing.T) {
 	callback := "https://oauth.ur.example/cb/google?code=synthetic&state=synthetic"
 	host := &testSidecarConnectHost{callback: callback}
 	flow := &testSidecarConnectFlow{result: &sidecar.ConnectResult{FeaturesOff: []string{"mail"}}}
-	connected, err := sidecarConnectRun(context.Background(), flow, host, nil)
+	connected, err := sidecarConnectRun(context.Background(), flow, []*sidecar.ServiceRevocationPage{{Url: "https://myapps.example"}}, host, nil)
 	if err != nil || !slices.Equal(flow.completed, []string{callback}) || flow.waited != 0 || flow.closed != 1 || len(host.opened) != 1 {
 		t.Fatalf("a phone's sign-in: %v, completed %v, waited %d, closed %d, opened %v", err, flow.completed, flow.waited, flow.closed, host.opened)
 	}
 	open := &sidecarConnectOpen{}
-	if err := json.Unmarshal([]byte(host.opened[0]), open); err != nil || open.Url != flow.AuthorizationUrl() || open.RedirectUri != flow.RedirectUri() {
+	if err := json.Unmarshal([]byte(host.opened[0]), open); err != nil || open.Url != flow.AuthorizationUrl() || open.RedirectUri != flow.RedirectUri() ||
+		len(open.Pages) != 1 || open.Pages[0].Url != "https://myapps.example" {
 		t.Fatalf("the host was handed %s", host.opened[0])
 	}
 	reply := sidecarConnectReply(connected, nil)
@@ -105,7 +107,7 @@ func TestSidecarConnectHostCallbackOnce(t *testing.T) {
 
 	left := &testSidecarConnectHost{}
 	leftFlow := &testSidecarConnectFlow{result: &sidecar.ConnectResult{}}
-	if _, err := sidecarConnectRun(context.Background(), leftFlow, left, nil); !errors.Is(err, sidecar.ErrConnectDeclined) || len(leftFlow.completed) != 0 ||
+	if _, err := sidecarConnectRun(context.Background(), leftFlow, nil, left, nil); !errors.Is(err, sidecar.ErrConnectDeclined) || len(leftFlow.completed) != 0 ||
 		leftFlow.closed != 1 {
 		t.Fatalf("a sign-in left: %v, completed %v", err, leftFlow.completed)
 	}
@@ -115,7 +117,7 @@ func TestSidecarConnectHostCallbackOnce(t *testing.T) {
 
 	desktop := &testSidecarConnectHost{callback: "https://elsewhere.example/cb?code=planted"}
 	desktopFlow := &testSidecarConnectFlow{loopback: &sidecar.ConnectLoopback{}, result: &sidecar.ConnectResult{}}
-	if _, err := sidecarConnectRun(context.Background(), desktopFlow, desktop, nil); err != nil || desktopFlow.waited != 1 ||
+	if _, err := sidecarConnectRun(context.Background(), desktopFlow, nil, desktop, nil); err != nil || desktopFlow.waited != 1 ||
 		len(desktopFlow.completed) != 0 || len(desktop.opened) != 1 || desktopFlow.closed != 1 {
 		t.Fatalf("a desktop's sign-in: %v, waited %d, completed %v", err, desktopFlow.waited, desktopFlow.completed)
 	}
@@ -155,6 +157,33 @@ func TestSidecarConnectionsAuthorizeAndroid(t *testing.T) {
 	}
 }
 
+// revokeAccess() through the host: Authorize asked with revoke and the account, never for a token; an account the phone does
+// not hold is nothing to end, and any other answer leaves the grant standing for the person to end again.
+func TestSidecarConnectionsRevokeAndroid(t *testing.T) {
+	host := &testSidecarConnectHost{authorize: `{}`}
+	var revoker sidecar.ConnectAccessRevoker = &sidecarConnectAuthorizer{host: host}
+	request := &sidecar.ConnectRevokeAccessRequest{Service: "google", ClientId: "synthetic.apps.example", Account: "bo@mail.example", Scopes: []string{"calendar"}}
+	if err := revoker.RevokeAccess(context.Background(), request); err != nil {
+		t.Fatalf("the grant's end: %v", err)
+	}
+	asked := map[string]any{}
+	if err := json.Unmarshal([]byte(host.authorized[0]), &asked); err != nil || asked["revoke"] != true || asked["account"] != "bo@mail.example" ||
+		asked["client_id"] != "synthetic.apps.example" {
+		t.Fatalf("the host was asked %s", host.authorized[0])
+	}
+	for answer, want := range map[string]error{
+		`{"error":"account_missing"}`:  sidecar.ErrConnectAccountMissing,
+		`{"error":"consent_required"}`: sidecar.ErrConnectDeclined,
+		`{"access_token":"planted"}`:   sidecar.ErrConnectDeclined,
+		`not json`:                     sidecar.ErrConnectDeclined,
+	} {
+		host.authorize = answer
+		if err := revoker.RevokeAccess(context.Background(), request); !errors.Is(err, want) {
+			t.Errorf("%s answered %v, want %v", answer, err, want)
+		}
+	}
+}
+
 // The redirect is the definition's App Link only where the app says its Auth Tab holds oauth.ur.io's verified App Link;
 // absent or false, the private-use scheme.
 func TestAndroidAppLinkOnlyWhenVerified(t *testing.T) {
@@ -178,24 +207,41 @@ func TestAndroidAppLinkOnlyWhenVerified(t *testing.T) {
 	}
 }
 
-// Without a local core every act answers ErrSidecarComputeNotBuilt and sends nothing to a daemon; with one but no
+// Without a core or a daemon every act answers ErrSidecarComputeNotBuilt; on a daemon a sign-in with no browser seam sends
+// nothing, and with a core but no
 // browser seam a sign-in is refused before anything is read; an answer that does not read is refused, and one to no card
 // that waits is not found.
 func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
-	daemon := newTestComputeDaemon(nil)
-	for _, owner := range []*Sidecar{{}, {remote: daemon}} {
-		connections := owner.Connections()
-		for name, err := range map[string]error{
-			"connect":    connections.Connect(`{"service":"google"}`, nil),
-			"add":        connections.AddFeature("personal", "mail", nil),
-			"here":       connections.UseHere("personal", nil),
-			"disconnect": connections.Disconnect("personal"),
-			"answer":     connections.Answer("request", `{}`),
-		} {
-			if !errors.Is(err, ErrSidecarComputeNotBuilt) {
-				t.Errorf("%s without a local core: %v", name, err)
-			}
+	none := (&Sidecar{}).Connections()
+	for name, err := range map[string]error{
+		"connect":    none.Connect(`{"service":"google"}`, nil),
+		"add":        none.AddFeature("personal", "mail", nil),
+		"here":       none.UseHere("personal", nil),
+		"replace":    none.Replace("personal", nil),
+		"dismiss":    none.DismissReplace("personal"),
+		"disconnect": none.Disconnect("personal"),
+	} {
+		if !errors.Is(err, ErrSidecarComputeNotBuilt) {
+			t.Errorf("%s without a core or a daemon: %v", name, err)
 		}
+	}
+	if _, err := none.ToReplace(); !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Errorf("what to replace without a core or a daemon: %v", err)
+	}
+	daemon := newTestComputeDaemon(nil)
+	remote := (&Sidecar{remote: daemon}).Connections()
+	for name, err := range map[string]error{
+		"connect": remote.Connect(`{"service":"google"}`, nil),
+		"add":     remote.AddFeature("personal", "mail", nil),
+		"here":    remote.UseHere("personal", nil),
+		"replace": remote.Replace("personal", nil),
+	} {
+		if !errors.Is(err, errSidecarConnectNoHost) {
+			t.Errorf("%s on a daemon without a browser seam: %v", name, err)
+		}
+	}
+	if err := (&Sidecar{}).Connections().Answer("request", `{}`); !errors.Is(err, ErrSidecarComputeNotBuilt) {
+		t.Errorf("answer without a core or a daemon: %v", err)
 	}
 	if calls := daemon.taken(); len(calls) != 0 {
 		t.Errorf("unexpected remote calls: %+v", calls)
@@ -207,6 +253,7 @@ func TestSidecarConnectionsActsRefuseFailClosed(t *testing.T) {
 		"connect": connections.Connect(`{"service":"google"}`, nil),
 		"add":     connections.AddFeature("personal", "mail", nil),
 		"here":    connections.UseHere("personal", nil),
+		"replace": connections.Replace("personal", nil),
 	} {
 		if !errors.Is(err, errSidecarConnectNoHost) {
 			t.Errorf("%s without a browser seam: %v", name, err)
@@ -255,11 +302,138 @@ func TestSidecarConnectionsActsEndAtClose(t *testing.T) {
 		"connect":    connections.Connect(`{"service":"google"}`, nil),
 		"add":        connections.AddFeature("personal", "mail", nil),
 		"here":       connections.UseHere("personal", nil),
+		"replace":    connections.Replace("personal", nil),
+		"dismiss":    connections.DismissReplace("personal"),
 		"disconnect": connections.Disconnect("personal"),
 		"answer":     connections.Answer("request", `{}`),
 	} {
 		if !errors.Is(err, sidecar.ErrSidecarClosed) {
 			t.Errorf("%s on a closed Sidecar: %v", name, err)
+		}
+	}
+	if _, err := connections.LeavePlan(); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("what leaving ends on a closed Sidecar: %v", err)
+	}
+	if _, err := connections.Leave(`{"connections":[]}`, false); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("a leave on a closed Sidecar: %v", err)
+	}
+	if _, err := connections.ToReplace(); !errors.Is(err, sidecar.ErrSidecarClosed) {
+		t.Errorf("what to replace on a closed Sidecar: %v", err)
+	}
+}
+
+// Hears a change of the person's plans.
+type testSidecarPlansChanged struct {
+	changed int
+}
+
+func (self *testSidecarPlansChanged) PlansChanged() { self.changed += 1 }
+
+func (self *testSidecarPlansChanged) PlanLimit(eventJson string) {}
+
+// The person's own Leave in an app on a desktop's daemon: the screen reads what would end, and the Leave sends exactly what
+// it showed as the person's confirmed act; the plans' screen hears of it. A login that was not ended comes back with what
+// came of each, a refusal that did nothing is an error by its code, and a plan that does not read sends nothing.
+func TestSidecarConnectionsLeaveSendsWhatItShowed(t *testing.T) {
+	connection, login, link := sidecar.NewId(), sidecar.NewId(), sidecar.NewId()
+	plan := &sidecar.ConnectionLeavePlan{
+		Connections: []*sidecar.ConnectionDisconnectPlan{{RepoId: connection, Label: "personal", Links: []*sidecar.CalendarLinkView{{RepoId: link}}}},
+		Plans:       []*sidecar.PlanEndPlan{{PlanId: sidecar.PlanIdChatGpt, RepoId: login, How: sidecar.PlanEndRevoked}},
+		Links:       []*sidecar.CalendarLinkToReplace{},
+	}
+	ended := &sidecar.ConnectionLeaving{Plans: []*sidecar.PlanEnded{{PlanId: sidecar.PlanIdChatGpt, RepoId: login, Revoked: true, Deleted: true}}}
+	partly := &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: sidecar.DaemonConnectionCodeNotRevoked},
+		Left: &sidecar.ConnectionLeaving{Plans: []*sidecar.PlanEnded{{PlanId: sidecar.PlanIdChatGpt, RepoId: login}}}}
+	changed := &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: sidecar.DaemonConnectionCodeChanged}}
+	daemon := newTestModelsDaemon(map[string][]any{
+		sidecar.DaemonMethodConnectionsLeavePlan: {plan},
+		sidecar.DaemonMethodConnectionsLeave:     {changed, partly, ended},
+	})
+	owner := &Sidecar{remote: daemon}
+	heard := &testSidecarPlansChanged{}
+	t.Cleanup(owner.Plans().close)
+	owner.Plans().AddListener(heard)
+	connections := owner.Connections()
+
+	shown, err := connections.LeavePlan()
+	if err != nil || !strings.Contains(shown, login.String()) || !strings.Contains(shown, connection.String()) {
+		t.Fatalf("what leaving ends: %s, %v", shown, err)
+	}
+	for _, unread := range []string{"", "[]", "{}", `{"plans":[]}`} {
+		if _, err := connections.Leave(unread, false); !errors.Is(err, errSidecarConnectRequest) {
+			t.Errorf("a leave of %q: %v", unread, err)
+		}
+	}
+	if calls := daemon.taken(sidecar.DaemonMethodConnectionsLeave); len(calls) != 0 {
+		t.Fatalf("a plan that does not read was sent: %+v", calls)
+	}
+	var refused *sidecarConnectionsRefusalError
+	if _, err := connections.Leave(shown, false); !errors.As(err, &refused) || refused.code != sidecar.DaemonConnectionCodeChanged || heard.changed != 0 {
+		t.Fatalf("a leave of what changed since: %v, heard %d", err, heard.changed)
+	}
+	answer, err := connections.Leave(shown, false)
+	reply := &sidecar.DaemonConnectionRefusalReply{}
+	if err != nil || json.Unmarshal([]byte(answer), reply) != nil || reply.Refusal == nil || reply.Refusal.Code != sidecar.DaemonConnectionCodeNotRevoked ||
+		reply.Left == nil || len(reply.Left.Plans) != 1 || reply.Left.Plans[0].Deleted {
+		t.Fatalf("a login that was not ended: %s, %v", answer, err)
+	}
+	answer, err = connections.Leave(shown, true)
+	left := &sidecar.ConnectionLeaving{}
+	if err != nil || json.Unmarshal([]byte(answer), left) != nil || len(left.Plans) != 1 || !left.Plans[0].Deleted || heard.changed != 2 {
+		t.Fatalf("the leave: %s, %v, heard %d", answer, err, heard.changed)
+	}
+	calls := daemon.taken(sidecar.DaemonMethodConnectionsLeave)
+	if len(calls) != 3 {
+		t.Fatalf("the leaves sent: %+v", calls)
+	}
+	for index, call := range calls {
+		params := &sidecar.DaemonConnectionLeaveParams{}
+		if err := json.Unmarshal(call.params, params); err != nil || !call.confirmed || params.Network != daemon.network() ||
+			!slices.Equal(params.RepoIds, []sidecar.Id{connection, login}) || !slices.Equal(params.LinkRepoIds, []sidecar.Id{link}) || params.Anyway != (index == 2) {
+			t.Errorf("leave %d sent %s confirmed %v: %v", index, call.params, call.confirmed, err)
+		}
+	}
+}
+
+// The person's answer to an agent's card in an app on a desktop's daemon goes there as their confirmed act; a card that no
+// longer waits and an answer the core refuses are errors, and what does not read sends nothing.
+func TestSidecarConnectionsAnswerThroughTheDaemon(t *testing.T) {
+	refused := func(code string) *sidecar.DaemonConnectionRefusalReply {
+		return &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: code}}
+	}
+	daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodConnectionsAnswer: {
+		refused(sidecar.DaemonConnectionCodeNotFound), refused(sidecar.DaemonConnectionCodeInvalid),
+		&sidecar.DaemonConnectionAnswered{RequestId: "card-1"},
+	}})
+	connections := (&Sidecar{remote: daemon}).Connections()
+	const connected = `{"answer":"connected","label":"outlook"}`
+	for _, unread := range []string{"", `{"answer":"connected","confirmed":true}`} {
+		if err := connections.Answer("card-1", unread); !errors.Is(err, errSidecarConnectRequest) {
+			t.Errorf("an answer of %q: %v", unread, err)
+		}
+	}
+	if err := connections.Answer("", connected); !errors.Is(err, errSidecarConnectRequest) {
+		t.Errorf("an answer to no card: %v", err)
+	}
+	if err := connections.Answer("card-1", connected); !errors.Is(err, sidecar.ErrConnectionRequestNotFound) {
+		t.Errorf("a card that no longer waits: %v", err)
+	}
+	var refusal *sidecarConnectionsRefusalError
+	if err := connections.Answer("card-1", connected); !errors.As(err, &refusal) || refusal.code != sidecar.DaemonConnectionCodeInvalid {
+		t.Errorf("an answer the core refuses: %v", err)
+	}
+	if err := connections.Answer("card-1", connected); err != nil {
+		t.Fatal(err)
+	}
+	calls := daemon.taken(sidecar.DaemonMethodConnectionsAnswer)
+	if len(calls) != 3 {
+		t.Fatalf("the answers sent: %+v", calls)
+	}
+	for index, call := range calls {
+		params := &sidecar.DaemonConnectionAnswerParams{}
+		if err := json.Unmarshal(call.params, params); err != nil || !call.confirmed || params.Network != daemon.network() || params.RequestId != "card-1" ||
+			params.Answer != (sidecar.ConnectionRequestAnswer{Answer: sidecar.ConnectionRequestConnected, Label: "outlook"}) {
+			t.Errorf("answer %d sent %s confirmed %v: %v", index, call.params, call.confirmed, err)
 		}
 	}
 }

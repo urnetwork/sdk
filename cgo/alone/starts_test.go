@@ -52,7 +52,7 @@ var appStarts = []*appStart{
 		from: "host = openHost().also {", to: "\n        }\n",
 		call: regexp.MustCompile(`\b(?:it\.|it::)(set\w+)`),
 		calls: map[string]string{
-			"setLocale": "", "setConnectHost": "the browser", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
+			"setLocale": "", "setConnectHost": "", "setCloudKeyHost": "the system's cloud key", "setGoAppEngineHost": "the web view",
 			"setLocalInferenceHost": "the engine for local models",
 		},
 	},
@@ -65,7 +65,7 @@ var appStarts = []*appStart{
 			"stateRoot": "root.path", "hostClass": "SdkSidecarHostClassIos|SdkSidecarHostClassDesktop", "keepRunning": "true",
 		},
 		calls: map[string]string{
-			"setLocale": "", "setPersonUnlock": "", "setConnect": "the browser", "setCloudKey": "the system's cloud key",
+			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
 			"setOffline": "the network's path", "setMetered": "the network's path",
 		},
@@ -96,10 +96,22 @@ var appStarts = []*appStart{
 		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
 	},
 	{
+		name: "windows' sign-in pages", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
+		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "generation_ = view.generation;",
+		call:  regexp.MustCompile(`\bsidecar\.(set\w+)\(`),
+		calls: map[string]string{"setPageOpener": ""},
+	},
+	{
+		name: "linux's sign-in pages", path: "linux/app/src/sidecar/Host.cpp",
+		from: "void OpenSignInPagesOf(const urnet::Sidecar& sidecar) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\b(urnet_sidecar_set_\w+)\(`),
+		calls: map[string]string{"urnet_sidecar_set_page_opener": ""},
+	},
+	{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
 		from: "    init {", to: "\n    }\n",
 		setting:  regexp.MustCompile(`(?m)\bcontroller\.(\w+)\((.*)\)$`),
-		settings: map[string]string{"setBuild": "developerSwitchAllowed, testChannel", "start": ""},
+		settings: map[string]string{"setBuild": "developerSwitchAllowed", "start": ""},
 	},
 	{
 		name: "android's build", path: "android/app/app/build.gradle",
@@ -118,7 +130,7 @@ var appStarts = []*appStart{
 		from: "init?(api: SdkApi) {", to: "\n    }\n",
 		setting: regexp.MustCompile(`(?m)\bshell\.(\w+)\((.*)\)$`),
 		settings: map[string]string{
-			"setBuild": "SidecarShellBuild.hasDeveloperSwitch, testChannel: BetaChannel.testChannelBuild", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
+			"setBuild": "SidecarShellBuild.hasDeveloperSwitch", "setDeveloperShell": "SidecarShellBuild.isDeveloperShellOn",
 		},
 	},
 	{
@@ -287,6 +299,8 @@ var sdkNames = []string{
 	"SetLogDirForProcess", "UploadLogsResult",
 	// a phone's wake (wake.go)
 	"SidecarWakeResult",
+	// a private value that the person types for an agent (connect.go)
+	"NewSidecarPrivateInputs", "SidecarHumanInputViewController",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",
@@ -294,9 +308,7 @@ var sdkNames = []string{
 	// the end of a Team, and the API keys (account.go names each app's file)
 	"CreateApiKeyArgs", "CreateApiKeyResult", "DeleteApiKeyArgs", "DeleteApiKeyResult", "Id", "ListApiKeysResult",
 	"SidecarTeamDeletedListener", "SidecarTeamLeftListener",
-	// the beta's card, and what the shell is told of it
-	"EarlyAccessArgs", "EarlyAccessProgramSidecar", "EarlyAccessResult", "EarlyAccessSnapshot", "EarlyAccessViewHidden",
-	"NewEarlyAccessSnapshot", "SidecarShellBetaMember", "SidecarShellBetaNone", "SidecarShellBetaOffered", "SubscriptionBalanceResult",
+	"SubscriptionBalanceResult",
 	// UR Pro and the compute plans, as each app sells them (buy.go names each app's file)
 	"BuildInlineCheckoutBridgeUrl", "BuildPaySheetUrl", "NewSubscriptionBalanceViewController", "PlanMonthly", "SidecarComputePlansViewController", "SidecarComputeViewController",
 	"StripeCreateCheckoutSessionArgs", "StripeCreateCheckoutSessionResult", "StripeCreateCustomerPortalArgs", "StripeCreateCustomerPortalResult",

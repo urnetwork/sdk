@@ -519,6 +519,11 @@ func TestSidecarApprovalRowSubject(t *testing.T) {
 	if notes := testApprovalNoteLines(admitted.detail.Meanings); admitted.row.DeviceName != "dana laptop" || admitted.row.AtMillis != 7 || len(notes) != 1 || !strings.HasPrefix(notes[0], SidecarApprovalNoteDoesAdmitDevice+"|") {
 		t.Errorf("a waiting device: %+v, %q", admitted.row, notes)
 	}
+	// a browser says beside it what the code served to it can do
+	admission.Browser = true
+	if notes := testApprovalNoteLines(sidecarApprovalCardOf(admission, nil).detail.Meanings); len(notes) != 2 || !strings.HasPrefix(notes[1], SidecarApprovalNoteDoesAdmitBrowser+"|") {
+		t.Errorf("a waiting browser: %q", notes)
+	}
 	// a recovery says whose code it was, what becomes of it, who can stop it, also where this device can't, and from when
 	// its device can get in; so does its admission, beside what every admission says
 	const mine, ask, from = SidecarApprovalNoteDoesRecoverMine, SidecarApprovalNoteDoesRecoverAsk, SidecarApprovalNoteDoesRecoverFrom

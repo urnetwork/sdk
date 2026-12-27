@@ -40,3 +40,24 @@ func TestPlansGatewayConfirmation(t *testing.T) {
 		}
 	}
 }
+
+// A person whose desktop runs its own daemon reads the same reason as one whose app holds the login: a company that
+// does not let the plan in is not an ended login. Words the daemon does not own never reach the screen.
+func TestPlansDaemonRefusalKeepsItsReason(t *testing.T) {
+	for _, c := range []struct {
+		message string
+		want    error
+	}{
+		{message: sidecar.ErrPlanTierRefused.Error(), want: sidecar.ErrPlanTierRefused},
+		{message: sidecar.ErrPlanSigninUnanswered.Error(), want: sidecar.ErrPlanSigninUnanswered},
+		{message: sidecar.ErrPlanSigninDark.Error(), want: sidecar.ErrPlanSigninDark},
+		{message: "a provider text containing a credential", want: sidecar.ErrPlanSigninRefused},
+	} {
+		daemon := newTestModelsDaemon(map[string][]any{sidecar.DaemonMethodPlanDisconnect: {&sidecarControlError{Message: c.message}}})
+		plans := (&Sidecar{remote: daemon}).Plans()
+		t.Cleanup(plans.close)
+		if err := plans.Disconnect("grok"); err != c.want {
+			t.Fatalf("the daemon's %q reads as %v, want %v", c.message, err, c.want)
+		}
+	}
+}

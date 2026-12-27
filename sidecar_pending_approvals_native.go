@@ -182,17 +182,8 @@ func sidecarPendingApprovalsPresentationOf(pending *sidecar.MemberPendingApprova
 		Directory: sidecarPendingApprovalSource{Status: pending.DirectoryStatus, Items: []*sidecarPendingApprovalCard{}},
 	}
 	for _, row := range pending.Authority {
-		item := &SidecarApprovalItem{
-			ApprovalId:   newId([16]byte(row.ApprovalId)),
-			Kind:         sidecarApprovalKindOfCore(row.Kind),
-			SidecarId:    sidecarIdOf(row.SidecarId),
-			MemberId:     sidecarIdOf(row.MemberId),
-			ProposalId:   sidecarBytesOf(row.ProposalId),
-			RaisedMillis: sidecarMillisOf(row.RaisedAt),
-			SafetyNumber: row.SafetyNumber,
-			Decisions:    newSidecarDecisionList(row.Decisions),
-		}
-		card := &sidecarPendingApprovalCard{SidecarApprovalItem: item, Position: row.Position}
+		// all that the pending list says of the row, as the role an approval signs the person in at
+		card := &sidecarPendingApprovalCard{SidecarApprovalItem: sidecarApprovalItemOfCore(row), Position: row.Position}
 		if row.Kind == sidecar.SidecarApprovalCleanup ||
 			((row.Kind == sidecar.SidecarApprovalAdmission || row.Kind == sidecar.SidecarApprovalAdmissionAlarm) && row.SafetyNumber == "") {
 			card.DetailsStatus = sidecar.MemberPendingApprovalUnavailable

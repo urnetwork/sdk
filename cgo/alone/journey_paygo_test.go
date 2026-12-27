@@ -15,9 +15,45 @@ import (
 	"time"
 )
 
+// Pay as you go as our site answers it to the person signed in there.
+func (self *App) paygoAtSite() (meter Snapshot) {
+	self.t.Helper()
+	self.siteCall(http.MethodGet, "/compute/paygo", self.siteSignIn(), nil, &meter)
+	return meter
+}
+
+// The person sets it on our site. page is the card company's, where it comes on.
+func (self *App) setPaygoAtSite(change map[string]any) (page string) {
+	self.t.Helper()
+	answer := struct {
+		CheckoutUrl string `json:"checkout_url"`
+	}{}
+	self.site("/compute/paygo", self.siteSignIn(), change, &answer)
+	return answer.CheckoutUrl
+}
+
+func (self *App) awaitPaygoAtSite(state string) {
+	self.t.Helper()
+	for end := time.Now().Add(waitTimeout); ; time.Sleep(2 * time.Second) {
+		meter := self.paygoAtSite()
+		if meter.Text("state") == state {
+			return
+		}
+		if !time.Now().Before(end) {
+			self.t.Fatalf("pay as you go isn't %s at our site: %s", state, meter)
+		}
+	}
+}
+
 // The person's limits, in dollars as they type them: credit is added below, the card is billed at, and no more than cap comes
 // in a month. $5 is added at a time.
 type paygoLimits struct{ below, billAt, cap string }
+
+// What our site sends to turn it on with them.
+func (self paygoLimits) change() map[string]any {
+	nanoUsd := func(dollars string) json.Number { return json.Number(dollars + "000000000") }
+	return map[string]any{"on": true, "threshold_nano_usd": nanoUsd(self.below), "bill_at_nano_usd": nanoUsd(self.billAt), "cap_nano_usd": nanoUsd(self.cap)}
+}
 
 // Our server looks at the network's balance, as it does every minute, and adds credit where the person lets it. Whether it did.
 func (self *App) lookAtBalance() (added bool) {
@@ -87,6 +123,13 @@ func (self *App) openPaygoPage(limits paygoLimits) (page string, finished func()
 			opened.AwaitEnd()
 		}
 	}
+	if self.Name == "browser" {
+		// our site's own page asks our server itself
+		if off := self.paygoAtSite(); off.Text("state") != "off" || !off.Bool("may_manage") || !off.Bool("sales_open") {
+			self.t.Fatalf("our site can't turn pay as you go on: %s", off)
+		}
+		return self.setPaygoAtSite(limits.change()), func() { self.awaitPaygoAtSite("on") }
+	}
 	sheet := self.OpenPlans()
 	if off := sheet.OpenPaygo(); off.Text("state") != "off" || !off.Bool("can_turn_on") || off.Bool("can_turn_off") || !off.Bool("shows_terms") {
 		self.t.Fatalf("%s can't turn pay as you go on: %s", self.Name, off)
@@ -131,6 +174,10 @@ func (self *App) paygo() (state string, addedNanoUsd float64) {
 		}
 		return meter.Text("state"), meter.Number("period_blocks_nano_usd")
 	}
+	if self.Name == "browser" {
+		meter := self.paygoAtSite()
+		return meter.Text("state"), meter.Number("period_blocks_nano_usd")
+	}
 	sheet := self.OpenPlans()
 	defer sheet.Close()
 	shown := sheet.OpenPaygo()
@@ -145,6 +192,11 @@ func (self *App) turnPaygoOff() {
 		}
 		return
 	}
+	if self.Name == "browser" {
+		self.setPaygoAtSite(map[string]any{"on": false})
+		self.awaitPaygoAtSite("off")
+		return
+	}
 	sheet := self.OpenPlans()
 	defer sheet.Close()
 	if on := sheet.OpenPaygo(); on.Text("state") != "on" || !on.Bool("can_turn_off") {
@@ -152,29 +204,6 @@ func (self *App) turnPaygoOff() {
 	}
 	sheet.page.Act("SendPaygo", sheet.askPaygo("off").Text("ask.revision"))
 	sheet.AwaitPaygo("that it is off", func(paygo Snapshot) bool { return paygo.Text("state") == "off" && paygo.Text("ask.state") == "done" })
-}
-
-// The person turns it on in their browser, signed in on our site.
-func (self *App) turnPaygoOnAtSite(limits paygoLimits) {
-	self.t.Helper()
-	nanoUsd := func(dollars string) json.Number { return json.Number(dollars + "000000000") }
-	answer := struct {
-		CheckoutUrl string `json:"checkout_url"`
-	}{}
-	credential := self.siteSignIn()
-	self.site("/compute/paygo", credential, map[string]any{"on": true, "threshold_nano_usd": nanoUsd(limits.below), "bill_at_nano_usd": nanoUsd(limits.billAt),
-		"cap_nano_usd": nanoUsd(limits.cap)}, &answer)
-	self.PayPage(answer.CheckoutUrl, false)
-	for end := time.Now().Add(waitTimeout); ; time.Sleep(2 * time.Second) {
-		meter := Snapshot{}
-		self.siteCall(http.MethodGet, "/compute/paygo", credential, nil, &meter)
-		if meter.Text("state") == "on" {
-			return
-		}
-		if !time.Now().Before(end) {
-			self.t.Fatalf("pay as you go isn't on at our site: %s", meter)
-		}
-	}
 }
 
 // A store's app has no button and no page to turn it on, and names no other place for it. Presses that such a button would
@@ -195,8 +224,13 @@ func (self *plans) requireNoWayToPaygo(shown Snapshot) {
 	time.Sleep(time.Second)
 	after := self.page.Await("the sheet still", func(Snapshot) bool { return true })
 	require(paygoOf(after))
-	if opens := after.List("handoffs"); len(opens) != 0 || self.app.pagesAsked() != asked {
-		self.app.t.Errorf("%s's store app opens %v", self.app.Name, opens)
+	for _, handoff := range after.List("handoffs") {
+		if kind := handoff.Text("kind"); kind == "open_url" || kind == accountSignInKind || kind == "buy_in_store" {
+			self.app.t.Errorf("%s's store app goes on to a payment: %s", self.app.Name, handoff)
+		}
+	}
+	if self.app.pagesAsked() != asked {
+		self.app.t.Errorf("%s's store app asks for a page to pay", self.app.Name)
 	}
 }
 
@@ -206,7 +240,9 @@ func (self *App) walkPaygoInStore(limits paygoLimits) {
 	sheet := self.OpenPlans()
 	sheet.requireNoWayToPaygo(sheet.OpenPaygo())
 	sheet.Close()
-	self.turnPaygoOnAtSite(limits)
+	// in their browser, signed in on our site
+	self.PayPage(self.setPaygoAtSite(limits.change()), false)
+	self.awaitPaygoAtSite("on")
 	sheet = self.OpenPlans()
 	on := sheet.OpenPaygo()
 	if on.Text("state") != "on" || !on.Bool("can_turn_off") {
@@ -286,13 +322,38 @@ func TestJourneyTurnsPayAsYouGoOnAndOff(t *testing.T) {
 
 		// the same app as its store has it
 		if app.Name == "android" || app.Name == "mac" {
-			app.AsBetaBuild()
+			app.AsTestBuild()
 			app.AwaitOnline()
 			app.walkPaygoInStore(paygoLimits{below: "5", billAt: "10", cap: "25"})
 			app.requireBalance(0)
 			app.requireCharged(1, 1000)
 		}
 	})
+}
+
+// A store's app sells the plans in its store and nothing else: no credits, no sign-in to the account for a payment, and no
+// page where one pays outside of the store. The person closes the store's sheet, so nothing is bought.
+func (self *App) requireOnlyStoreSells() {
+	self.t.Helper()
+	asked := self.pagesAsked()
+	sheet := self.OpenPlans()
+	defer sheet.Close()
+	if shown := sheet.Choose("", 10); shown.Text("sheet") == "credits" || shown.Text("button.act") == "buy_credits" {
+		self.t.Errorf("%s's store app offers credits, which its store doesn't sell: %s", self.Name, shown)
+	}
+	offer := sheet.Choose("mini", 0)
+	if offer.Bool("button.account_sign_in_first") {
+		self.t.Errorf("%s's store app asks for a sign-in that its store's plan doesn't need: %s", self.Name, offer)
+	}
+	order := sheet.Press(offer)
+	if order.page != "" || order.productId != "compute.mini.monthly" {
+		self.t.Fatalf("%s's store app opens %q to pay, and %q in its store", self.Name, order.page, order.productId)
+	}
+	sheet.page.Act("HandoffDone", order.handoffId, "buy_in_store", "cancelled")
+	sheet.Await("that nothing was paid", func(page Snapshot) bool { return page.Text("purchase.state") == "not_paid" })
+	if self.pagesAsked() != asked {
+		self.t.Errorf("%s's store app asks for a page to pay", self.Name)
+	}
 }
 
 // On a network that keeps its files on its own devices our server can't tell a person's device from an agent's, so only the
@@ -332,18 +393,18 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 			return
 		}
 
-		sheet := app.OpenPlans()
-		defer sheet.Close()
 		if app.Name == "ios" {
-			offer := sheet.Choose("mini", 0)
-			if offer.Bool("button.account_sign_in_first") {
-				t.Errorf("%s asks for a sign-in that its store's plan doesn't need: %s", app.Name, offer)
-			}
-			sheet.Pay(sheet.Press(offer))
+			app.requireOnlyStoreSells()
+			sheet := app.OpenPlans()
+			defer sheet.Close()
+			sheet.Pay(sheet.Press(sheet.Choose("mini", 0)))
 			sheet.AwaitDone("that the plan is paid")
 			app.requireBalance(5 * usd)
+			// by the store, and not by card
+			app.requireCharged(0, 0)
 			return
 		}
+		sheet := app.OpenPlans()
 		offer, asks := sheet.Choose("", 10), app.Name == "windows" || app.Name == "linux"
 		if offer.Bool("button.account_sign_in_first") != asks {
 			t.Errorf("%s says beside the button that a sign-in comes first: %t, not %t: %s", app.Name, !asks, asks, offer)
@@ -362,5 +423,14 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 		sheet.AwaitDone("that the credits are paid")
 		app.requireBalance(10 * usd)
 		app.requireCharged(1, 1000)
+		sheet.Close()
+
+		// the same app as its store has it
+		if app.Name == "android" || app.Name == "mac" {
+			app.AsTestBuild()
+			app.AwaitOnline()
+			app.requireOnlyStoreSells()
+			app.requireCharged(1, 1000)
+		}
 	})
 }

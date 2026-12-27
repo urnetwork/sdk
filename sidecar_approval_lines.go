@@ -258,9 +258,11 @@ const (
 	SidecarApprovalFieldImportRepository = "import_repository"
 	// A public name for a port of a computer: the whole name, the program that is on the port, and that people outside the
 	// network can reach it.
-	SidecarApprovalFieldPublicName  = "public_name"
-	SidecarApprovalFieldPortProgram = "port_program"
-	SidecarApprovalFieldStrangers   = "strangers"
+	SidecarApprovalFieldPublicName = "public_name"
+	// A second address of the same page: ours, beside one on a domain of the network's own.
+	SidecarApprovalFieldPublicNameAlso = "public_name_also"
+	SidecarApprovalFieldPortProgram    = "port_program"
+	SidecarApprovalFieldStrangers      = "strangers"
 )
 
 // What a named choice is (SidecarApprovalNoteValue.Id where KindId is
@@ -280,6 +282,7 @@ const (
 	SidecarApprovalWordProgramNew      = "program_not_trusted"
 	SidecarApprovalWordFromContainer   = "from_container"
 	SidecarApprovalWordFromEnclave     = "from_enclave"
+	SidecarApprovalWordFromAssistant   = "from_assistant"
 	SidecarApprovalWordReadsUnseen     = "reads_unseen"
 	// The same line of a program's request that needs no reason but its schedule.
 	SidecarApprovalWordScheduled = "scheduled"
@@ -412,6 +415,8 @@ const (
 const (
 	// A device that waits to join the network, which is no request of the record (ApprovalAdmissionMeaning).
 	SidecarApprovalNoteDoesAdmitDevice = "does_admit_device"
+	// Beside it where the device is a browser (ApprovalBrowserMeaning).
+	SidecarApprovalNoteDoesAdmitBrowser = "does_admit_browser"
 	// A recovery that somebody started (sidecar.ApprovalRecovery): whose code it was, the person's own or
 	// another's; what becomes of it and who can stop it, for an Owner's, whose code lets one device in by itself, for an
 	// Owner's that takes the other signatures too, and for anybody else's; that this device can't stop it, since a

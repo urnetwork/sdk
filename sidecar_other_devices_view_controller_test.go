@@ -301,6 +301,33 @@ func TestSidecarOtherDevicesNothingGoesWithoutAnAnswer(t *testing.T) {
 	})
 }
 
+// The keys of a shared inbox and what the device moved into a project, which may
+// go with it for good, are lines of the review. Confirming it confirms them.
+func TestSidecarOtherDevicesShowsWhatGoesWithTheDevice(t *testing.T) {
+	testOtherDevicesShown(t, func(t *testing.T, page *testOtherDevices) {
+		page.source.set(func() {
+			page.source.plan = func(device *SidecarDevice, ask sidecarRevokeAsk) *SidecarRevokePlan {
+				return testRevokePlan(device, ask, testRevokeKey(1),
+					&SidecarRevokeItem{Effect: "lose", Kind: "inbox", Id: []byte{4}, Name: "group nobody"},
+					&SidecarRevokeItem{Effect: "lose", Kind: "moved", Id: []byte{5}, Name: "waiting docs site"},
+				)
+			}
+		})
+		revocation := page.planned(SidecarRevokeLost, 0)
+		connect.AssertEqual(t, revocation.StepId, SidecarRevokeStepPlan)
+		connect.AssertEqual(t, []int64{revocation.LoseCount, revocation.StandsCount, revocation.KeyCount}, []int64{2, 0, 1})
+		lines := []string{}
+		for _, row := range page.plan.rows {
+			lines = append(lines, strings.Join([]string{row.EffectId, row.KindId, row.InboxId, row.KeysId, row.Name}, "|"))
+		}
+		slices.Sort(lines)
+		connect.AssertEqual(t, lines, []string{"key|key|||key 1", "lose|inbox|group|nobody|", "lose|moved|moved|waiting|docs site"})
+		connect.AssertEqual(t, revocation.CanRevoke, true)
+		page.Revoke(revocation.Version)
+		connect.AssertEqual(t, page.settled().OutcomeId, SidecarRevokeOutcomeDone)
+	})
+}
+
 // A device that went the ordinary way can still be reported as lost or stolen,
 // and as nothing else.
 func TestSidecarOtherDevicesReportsARemovedDevice(t *testing.T) {
@@ -690,6 +717,16 @@ func TestSidecarRevokePlanFits(t *testing.T) {
 	}
 	connect.AssertEqual(t, fits(testRevokePlan(device, lost, testRevokeKey(1), stands), lost), true)
 	connect.AssertEqual(t, fits(testRevokePlan(device, compromise, testRevokeKey(1), void), compromise), true)
+	// cloud access that is still open, and an inbox's keys that may go with the device, are said of a lost one too
+	for _, item := range []*SidecarRevokeItem{
+		{Effect: "stands", Kind: "cloud_access", Id: device.SidecarId.Bytes(), Name: "Cloud access open"},
+		{Effect: "stands", Kind: "cloud_sign_in", Id: device.SidecarId.Bytes()},
+		{Effect: "lose", Kind: "inbox", Id: []byte{4}, Name: "group nobody"},
+		{Effect: "lose", Kind: "moved", Id: []byte{5}, Name: "unread"},
+	} {
+		connect.AssertEqual(t, fits(testRevokePlan(device, lost, item), lost), true)
+		connect.AssertEqual(t, fits(testRevokePlan(device, compromise, item), compromise), true)
+	}
 	for name, test := range map[string]struct {
 		ask  sidecarRevokeAsk
 		plan func(plan *SidecarRevokePlan)

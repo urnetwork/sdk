@@ -8,10 +8,33 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
 )
+
+// An in-memory transport. Pairing, sockets, providers and credentials are not needed.
+// It stands here because this file alone of those that use it is also built for phones.
+type tool1ControlProbe struct {
+	invoke func(ctx context.Context, method string, params any, confirmed bool, result any) error
+	stop   func()
+	closed sync.Once
+}
+
+func (self *tool1ControlProbe) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	return self.invoke(ctx, method, params, confirmed, result)
+}
+
+func (self *tool1ControlProbe) close() {
+	self.closed.Do(func() {
+		if self.stop != nil {
+			self.stop()
+		}
+	})
+}
 
 // A settings editor shares the original lifetime and vault. Confirming
 // one preference can never submit another field or launch work.
@@ -66,6 +89,138 @@ func TestSidecarHarnessPreferences(t *testing.T) {
 	cancel()
 	if _, err := view.Instructions(); !errors.Is(err, context.Canceled) || !errors.Is(view.SetInstructions(vault.String(), "brief", "stale", true), context.Canceled) {
 		t.Fatal("editor remained live after account close")
+	}
+}
+
+// A paired daemon holds a confirmed edit for as long as the network's config
+// moves on under it. The app's other calls go on meanwhile (HIMP-8).
+func TestSidecarHarnessPreferencesLeaveTheSharedSession(t *testing.T) {
+	const deadline = `{"default_minutes":60,"proposal_cap_minutes":240,"notify_first_pass":true}`
+	const parallel = `{"hedge":"auto","when_busy":"auto"}`
+	vault, network := sidecar.NewId(), newId([16]byte(sidecar.NewId()))
+	held, release := make(chan struct{}), make(chan struct{})
+	remote := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		return &tool1ControlProbe{invoke: func(ctx context.Context, method string, _ any, confirmed bool, result any) error {
+			switch method {
+			case sidecar.HarnessDaemonMethodInstructionsSet, sidecarControlMethodApprovalsMode:
+				if !confirmed {
+					return errors.New("the edit was not confirmed")
+				}
+				select {
+				case held <- struct{}{}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+				return nil
+			case sidecar.HarnessDaemonMethodInstructionsShow:
+				raw, err := json.Marshal(&sidecar.HarnessInstructions{Text: "brief", VaultId: vault, MaxByteCount: 8192})
+				if err != nil {
+					return err
+				}
+				return json.Unmarshal(raw, result)
+			}
+			return errors.New("unexpected control method " + method)
+		}}, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	defer remote.close()
+	remote.stateLock.Lock()
+	remote.networkId = network
+	remote.stateLock.Unlock()
+	core := &Sidecar{ctx: t.Context(), remote: remote}
+	view := core.HarnessPreferences()
+	edits := map[string]func() error{
+		"the instructions":  func() error { return view.SetInstructions(vault.String(), "brief", "concise", true) },
+		"the deadlines":     func() error { return view.SetDeadlineDefaults(vault.String(), deadline, deadline, true) },
+		"the parallel work": func() error { return view.SetParallelDefaults(vault.String(), parallel, parallel, true) },
+		"the mode":          func() error { return core.AutoApprovals().SetSettings(`{"mode":"ask"}`) },
+	}
+	for name, edit := range edits {
+		saved := make(chan error, 1)
+		go func() { saved <- edit() }()
+		select {
+		case <-held:
+		case err := <-saved:
+			t.Fatalf("%s: the daemon did not hold the edit: %v", name, err)
+		}
+		// answered while the edit waits: on one session it would wait for the edit to end
+		if !remote.callLock.TryLock() {
+			t.Fatalf("%s: the waiting edit holds the app's shared session", name)
+		}
+		remote.callLock.Unlock()
+		if _, err := view.Instructions(); err != nil {
+			t.Errorf("%s: a read while the edit waits: %v", name, err)
+		}
+		release <- struct{}{}
+		if err := <-saved; err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A daemon that ends in the middle of a person's save reads offline, as it does for every other call, its refusal is its
+// own words, and one that answers nothing ends the save at the wait it may take and one call's bound.
+func TestSidecarHarnessPreferencesSaveEnds(t *testing.T) {
+	refusal := &sidecarControlError{Code: -32000, Message: "a synthetic refusal"}
+	cut := errors.New("synthetic: the session ended")
+	for _, row := range []struct {
+		answer  error
+		offline bool
+	}{{answer: cut, offline: true}, {answer: refusal}} {
+		bounds := []time.Duration{}
+		remote := newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+			return &tool1ControlProbe{invoke: func(ctx context.Context, method string, _ any, confirmed bool, result any) error {
+				end, bounded := ctx.Deadline()
+				if !bounded {
+					t.Errorf("%s has no bound", method)
+				}
+				bounds = append(bounds, time.Until(end))
+				return row.answer
+			}}, nil
+		}, defaultSidecarRemoteSettings(), nil, nil)
+		defer remote.close()
+		core := &Sidecar{ctx: t.Context(), remote: remote}
+		longest := sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout + defaultSidecarRemoteSettings().CallTimeout
+		for _, err := range []error{
+			core.HarnessPreferences().SetInstructions(sidecar.NewId().String(), "brief", "concise", true),
+			core.AutoApprovals().SetSettings(`{"mode":"ask"}`),
+		} {
+			if !errors.Is(err, row.answer) || errors.Is(err, errSidecarRemoteOffline) != row.offline {
+				t.Errorf("a save that ends with %v: %v", row.answer, err)
+			}
+		}
+		if len(bounds) != 2 || slices.Max(bounds) > longest || slices.Min(bounds) <= sidecar.DefaultModelsKeySettings().ConfigWriteMovedTimeout {
+			t.Errorf("the saves are bounded by %v, not %s", bounds, longest)
+		}
+	}
+}
+
+// A save that the app's own Close ends, in the middle of its call or before it, says that the sidecar is closed, as the
+// shared session's calls do, and not that no daemon answers.
+func TestSidecarHarnessPreferencesSaveAcrossClose(t *testing.T) {
+	calls := 0
+	var remote *sidecarRemoteBackend
+	remote = newSidecarRemoteBackend(t.Context(), func(context.Context) (sidecarControlChannel, error) {
+		return &tool1ControlProbe{invoke: func(context.Context, string, any, bool, any) error {
+			calls += 1
+			remote.close()
+			return errors.New("synthetic: the session ended")
+		}}, nil
+	}, defaultSidecarRemoteSettings(), nil, nil)
+	defer remote.close()
+	core := &Sidecar{ctx: t.Context(), remote: remote}
+	for _, when := range []string{"in the middle of the save", "before the save"} {
+		err := core.AutoApprovals().SetSettings(`{"mode":"ask"}`)
+		if !errors.Is(err, errSidecarRemoteClosed) || errors.Is(err, errSidecarRemoteOffline) {
+			t.Errorf("closed %s: %v", when, err)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("%d saves reached the daemon, one after the close", calls)
 	}
 }
 

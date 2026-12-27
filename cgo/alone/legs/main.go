@@ -34,7 +34,7 @@ const phoneOn = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority
 	`^sdk/(device_local_extender|sidecar_daemon_host|sidecar_remote_dial)_mobile\.go$|^sdk/sidecar_(storage_engines_app|file_links_daemon_none)\.go$`
 
 const phoneOff = `^sidecar/(harness_(cgroup|host_jobserver|host_prefetch|priority|meter|pressure)|listeners_discover(_netns)?|infer_engine_(caps|confine)|state_machine|settings_leg)_(linux|other)\.go$|` +
-	`^sidecar/(daemon_(client|hello|lock_unix|socket_unix)|identity_erase_left_desktop|evs_store_log_custody|evs_local_object_linux)\.go$|^sidecar/(goapp/tool_process\.go|goappbuilder/|goappengine/)|` +
+	`^sidecar/(daemon_(client|hello|lock_unix|socket_unix)|identity_erase_left_desktop|evs_store_log_custody|evs_local_object_linux)\.go$|^sidecar/(goapp/tool_process\.go|goappbuilder/|goappengine/|tlsacme/)|` +
 	`^sdk/(device_local_extender_native|linux_service_\w+|sidecar_daemon_host(_unix)?|sidecar_file_links_daemon|sidecar_linux_service_install|sidecar_plans_daemon|sidecar_remote_dial)\.go$|` +
 	`^sdk/cgo/in_app_daemon\.go$`
 

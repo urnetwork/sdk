@@ -5,8 +5,8 @@ package main
 // starts.go -- how each app starts its Sidecar, line by line as the app's own code does it. The source beside a line is
 // that code's; a test compares the two (../starts_test.go). A line without one is not the app's and has to go.
 //
-// Not here, since only the platform has it: the app's screens, its tunnel process, the browser it opens for a sign-in at
-// another company, its cloud key, its Go app engine and its engine for local models.
+// Not here, since only the platform has it: the app's screens, its tunnel process, its cloud key, its Go app engine and its
+// engine for local models. The person's browser is outside the app: connect.go says which page the app opens in it.
 
 import (
 	"encoding/json"
@@ -38,9 +38,9 @@ type start struct {
 	documents bool
 	// how the build reached the device, which decides what it sells
 	distribution string
-	// a build in a test channel, which reads the account's beta itself; no released one is (beta.go)
+	// a store's test build, which that store charges nothing for
 	testChannel bool
-	// how the app's beta build reaches the device, "" where there is none
+	// how the app's test build reaches the device, "" where there is none
 	testDistribution string
 	// the app keeps the account's own sign-in for the session only, and after a restart has its client's alone
 	sessionOnly bool
@@ -53,6 +53,15 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+}
+
+// The app as its store's test build.
+func (self start) testing() (*start, error) {
+	if self.testDistribution == "" {
+		return nil, errors.New("the app has no test build")
+	}
+	self.testChannel, self.distribution = true, self.testDistribution
+	return &self, nil
 }
 
 var starts = map[string]*start{
@@ -348,7 +357,7 @@ func (self *app) signedIn() error {
 	// A build that people have has no developer switch, so the shell opens by the server's word alone
 	shell := api.OpenSidecarShellViewController()
 	shell.AddListener(self)
-	shell.SetBuild(false, self.start.testChannel)
+	shell.SetBuild(false)
 	shell.SetForeground(!self.config.Behind)
 	shell.Start()
 	shell.RefreshAvailability()
@@ -357,7 +366,7 @@ func (self *app) signedIn() error {
 	if self.start.hostClass != "" {
 		running, err = self.openHost(shell, device)
 	} else {
-		running = &daemonSidecar{api: api, local: local, shell: shell}
+		running = &daemonSidecar{api: api, local: local, shell: shell, opener: &pageOpener{app: self}}
 	}
 	if err != nil {
 		return err
@@ -366,9 +375,6 @@ func (self *app) signedIn() error {
 	defer self.stateLock.Unlock()
 	self.device, self.shell, self.running = device, shell, running
 	self.ShellChanged()
-	if self.start.testChannel {
-		go self.readBeta()
-	}
 	return nil
 }
 
@@ -407,6 +413,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
+	host.SetConnectHost(&connectBrowser{app: self})
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
@@ -456,6 +463,8 @@ type daemonSidecar struct {
 	api   *sdk.Api
 	local *sdk.LocalState
 	shell *sdk.SidecarShellViewController
+	// opens a sign-in's page in the person's browser
+	opener *pageOpener
 
 	stateLock sync.Mutex
 	daemon    *sdk.SidecarDaemon
@@ -494,7 +503,12 @@ func (self *daemonSidecar) OnSidecarDaemonChanged() {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
 		if self.daemon != nil {
-			self.shell.AttachSidecar(self.daemon.GetSidecar())
+			sidecar := self.daemon.GetSidecar()
+			if sidecar != nil {
+				// before any page asks whether a sign-in can begin
+				sidecar.SetPageOpener(self.opener)
+			}
+			self.shell.AttachSidecar(sidecar)
 		}
 	}()
 }
@@ -569,9 +583,6 @@ func (self *app) foreground(on bool) {
 	if running != nil && on {
 		// android SidecarAppGate.kt: follow, apple SidecarShell.swift: setForeground, windows Sidecar/Core/Gate.h, linux MainWindow.cpp
 		shell.RefreshAvailability()
-		if self.start.testChannel {
-			go self.readBeta()
-		}
 	}
 }
 

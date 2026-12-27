@@ -33,6 +33,8 @@ package sdk
 //	POST /network/oauth-client-revoke    teamOauthClientRevoke
 //	POST /network/idp                    teamIdpCreate
 //	POST /network/idp-secret             teamIdpSecret
+//	POST /network/idp-key                teamIdpKey
+//	POST /network/idp-key-use            teamIdpKeyUse
 //	POST /network/idp-remove             teamIdpRemove
 //	POST /network/sso-required           teamSsoRequired
 //	POST /network/member-readmit         teamMemberReadmit
@@ -46,7 +48,7 @@ package sdk
 //	GET  /network/admin-events           teamAdminEvents(after, limit)
 //	POST /network/audit-webhook          teamAuditWebhook
 //	GET  /network/usage                  teamUsage(count)
-//	GET  /network/clients                teamClients
+//	GET  /network/clients                teamClients, teamConnectedClients
 //
 // Each sends its route's JSON body as the caller built it and answers the route's body as it came, so the formats stay
 // the server's own (its handlers' Args and Result types). Every one of these routes is an admin route of
@@ -278,7 +280,16 @@ func (self *Api) teamAuthKeys(ctx context.Context) ([]byte, error) {
 
 // POST /network/auth-keys {duration_seconds, max_uses, tags, ephemeral, pre_approved}.
 func (self *Api) teamAuthKeyCreate(ctx context.Context, requestBody []byte) ([]byte, error) {
-	return self.teamPost(ctx, fmt.Sprintf("%s/network/auth-keys", self.apiUrl), requestBody)
+	return self.teamAuthKeyCreateFor(ctx, requestBody, nil)
+}
+
+// Makes a key with the captured session when one is supplied.
+func (self *Api) teamAuthKeyCreateFor(ctx context.Context, requestBody []byte, session *apiTeamMemberSession) ([]byte, error) {
+	requestUrl := fmt.Sprintf("%s/network/auth-keys", self.apiUrl)
+	if session != nil {
+		return session.send(ctx, requestUrl, requestBody)
+	}
+	return self.teamPost(ctx, requestUrl, requestBody)
 }
 
 // POST /network/auth-key-revoke {auth_key_id}.
@@ -311,7 +322,7 @@ func (self *Api) teamIdpSecret(ctx context.Context, requestBody []byte) ([]byte,
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-secret", self.apiUrl), requestBody)
 }
 
-// POST /network/idp-remove {idp_id}: the team's IdP removed, the Owner's.
+// POST /network/idp-remove {idp_id, plan}: one of the team's IdPs removed, or with plan what that would do. The Owner's.
 func (self *Api) teamIdpRemove(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/network/idp-remove", self.apiUrl), requestBody)
 }
@@ -395,4 +406,13 @@ func (self *Api) teamUsage(ctx context.Context, count int) ([]byte, error) {
 // GET /network/clients: the network's devices, as GetNetworkClients reads them, for the team's state.
 func (self *Api) teamClients(ctx context.Context) ([]byte, error) {
 	return self.teamGet(ctx, fmt.Sprintf("%s/network/clients", self.apiUrl))
+}
+
+// GET /network/clients: a page of the network's devices that are connected now, after cursor.
+func (self *Api) teamConnectedClients(ctx context.Context, cursor string) ([]byte, error) {
+	query := url.Values{"order": {"recent"}, "show": {"connected"}}
+	if cursor != "" {
+		query.Set("cursor", cursor)
+	}
+	return self.teamGet(ctx, teamRequestUrl(fmt.Sprintf("%s/network/clients", self.apiUrl), query))
 }

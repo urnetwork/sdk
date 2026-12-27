@@ -28,6 +28,10 @@ type SidecarApprovalAgent struct {
 	LevelId string `json:"level_id"`
 	// at the prompt level the most their work may cost, in dollars, else ""
 	LimitText string `json:"limit_text"`
+	// the harness that the session is in, "" where it isn't known here, and whether
+	// that is another maker's: a copy of the session is worked on, not it
+	HarnessName string `json:"harness_name"`
+	IsCopied    bool   `json:"is_copied"`
 	// when the access ends, in unix milliseconds
 	UntilMillis int64  `json:"until_millis"`
 	Reason      string `json:"reason"`
@@ -47,6 +51,7 @@ func sidecarApprovalAgentOf(facts *sidecar.TeamAgentRequestFacts) *SidecarApprov
 	agent := &SidecarApprovalAgent{
 		AgentName: sidecarViewLine(facts.AgentName), PersonName: sidecarViewLine(facts.MemberName), DeviceName: sidecarViewLine(facts.DeviceName),
 		LevelId: levelId, LimitText: sidecarTeamAgentLimitText(levelId, sidecarTeamAgentNanoUsd(facts.LimitNanoUsd)),
+		HarnessName: sidecarTeamAgentHarnessName(facts.HarnessName), IsCopied: facts.Copied,
 		UntilMillis: facts.UntilMillis, Reason: sidecarShownText(facts.Reason),
 	}
 	if stands := facts.Replaces; stands != nil {

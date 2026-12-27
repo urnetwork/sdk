@@ -111,10 +111,13 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		card.row = card.detail.row()
 		cards = append(cards, card)
 	}
-	claims, signOuts := core.AdmissionClaims(ctx, items), core.ApprovalSignOuts(ctx, items)
+	claims, signsOut := core.AdmissionClaims(ctx, items), core.AdmissionSignsOut(ctx, items)
+	signOuts := core.ApprovalSignOuts(ctx, items)
 	for _, item := range items {
 		if item != nil {
-			add(sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId], signOuts[item.ApprovalId]))
+			card := sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId], signOuts[item.ApprovalId])
+			card.detail.addSignsOut(signsOut[item.ApprovalId], names)
+			add(card)
 		}
 	}
 	for _, request := range requests {
@@ -167,6 +170,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		// the person this browser invited, by its own record: the device proved that it has their invite
 		detail.ClaimedMemberEmail = invite.Email
 	}
+	if invite := item.Invite; invite != nil {
+		detail.setInvited(invite.Email, sidecarMailRoleWord(invite.AdmitRole), invite.MemberStands)
+	}
 	detail.AtMillis = item.RaisedAt.UnixMilli()
 	detail.SafetyNumber = sidecarSafetyNumberLines(item.SafetyNumber)
 	if len(item.ProposalId) != 0 {
@@ -175,6 +181,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 	meanings := []*sidecar.ApprovalNote{}
 	if item.Kind == SidecarApprovalKindAdmission {
 		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())
+	}
+	if item.Browser {
+		meanings = append(meanings, sidecar.ApprovalBrowserMeaning())
 	}
 	offers := func(decision string) bool { return slices.Contains(item.Decisions, decision) }
 	recovery := &sidecar.ApprovalRecovery{Kind: item.Kind, StopBy: item.StopBy, Alone: item.Alone, DenyAsksSignature: item.DenyAsksSignature && offers(sidecarApprovalDeny), ActivatesAfterMs: sidecarMillisOf(item.ActivatesAfter), Mine: claims.MemberMine}
@@ -236,9 +245,11 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	}
 	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
 	detail.showAgent(sidecarApprovalAgentOf(request.TeamAgent))
+	detail.showFiles(sidecarApprovalFilesOf(request.Files))
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title
 	}
+	detail.showUnsent(request.AnswerUnsent)
 	card.detail = detail
 	return card
 }

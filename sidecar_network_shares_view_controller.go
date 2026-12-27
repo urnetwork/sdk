@@ -302,6 +302,13 @@ func sidecarNetworkShareActs(share *SidecarNetworkShare, blockedId string) []str
 	case SidecarNetworkShareStateRefused:
 		actIds = append(actIds, SidecarNetworkShareActRemove)
 	case SidecarNetworkShareStateEnded:
+		if share.ReasonId == SidecarNetworkShareReasonEndedHere {
+			// it is over, and leaves the list by itself unless the person has to confirm the rest
+			if share.needsPerson {
+				actIds = append(actIds, SidecarNetworkShareActEnd)
+			}
+			break
+		}
 		if isGiven && share.ReasonId == SidecarNetworkShareReasonTime {
 			actIds = append(actIds, SidecarNetworkShareActTurnOn)
 		}
@@ -319,8 +326,6 @@ func sidecarNetworkShareActs(share *SidecarNetworkShare, blockedId string) []str
 			return actId != SidecarNetworkShareActUse
 		case SidecarNetworkSharesBlockedDevice:
 			return true
-		case SidecarNetworkSharesBlockedOwnStorage:
-			return actId == SidecarNetworkShareActTurnOn || actId == SidecarNetworkShareActUse
 		}
 		// ending is never held back by a plan
 		return actId == SidecarNetworkShareActTurnOn
@@ -1016,8 +1021,12 @@ func (self *sidecarNetworkSharesState) snapshot(version int64) *SidecarNetworkSh
 			Revision: review.revision, ActId: review.actId, Share: review.asked(), Lifetimes: NewStringList(), LifetimeId: review.lifetimeId,
 			IsReading: review.isReading(),
 		}
-		if review.actId == SidecarNetworkShareActTurnOn {
+		switch review.actId {
+		case SidecarNetworkShareActTurnOn:
 			snapshot.Review.Lifetimes.addAll(sidecarNetworkShareLifetimeIds...)
+			snapshot.Review.ServersLearnId = SidecarNetworkShareServersLearnTurnOn
+		case SidecarNetworkShareActUse:
+			snapshot.Review.ServersLearnId = SidecarNetworkShareServersLearnUse
 		}
 	}
 	if self.waiting != nil {

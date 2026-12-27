@@ -193,16 +193,12 @@ func sidecarTeamAgentUseFactOf(use *sidecar.TeamAgentUse) *sidecarTeamAgentUseFa
 }
 
 // A harness by the name that people know it by. One that this app doesn't know keeps the name it gave itself.
+// "" for one with no name of its own.
 func sidecarTeamAgentHarnessName(id string) string {
 	if id == sidecarHarnessOwnId {
 		return sidecarHarnessOwnName
 	}
-	for _, app := range sidecarPersonalPlanApps {
-		if app.harness == id {
-			return app.name
-		}
-	}
-	return sidecarViewLine(id)
+	return sidecarViewLine(sidecar.SharedSessionHarnessName(id))
 }
 
 // The harness of URnetwork's own, by its id and for people.
@@ -218,7 +214,7 @@ func sidecarTeamAgentNanoUsd(amount uint64) int64 {
 func sidecarTeamAgentFactOf(agent *sidecar.TeamAgent) *sidecarTeamAgentFact {
 	fact := &sidecarTeamAgentFact{
 		key: agent.TeamAgentRef.String(), agentId: agent.AgentId.String(), name: sidecarViewLine(agent.Name), deviceId: agent.DeviceId.String(),
-		harnessName: sidecarTeamAgentHarnessName(agent.HarnessName), deviceName: sidecarViewLine(agent.DeviceName),
+		harnessName: sidecarTeamAgentHarnessName(agent.HarnessName), copied: agent.Copied, deviceName: sidecarViewLine(agent.DeviceName),
 		memberId: sidecarTeamProjectIdText(agent.MemberId), personName: sidecarViewLine(agent.MemberName),
 		own: agent.Own, open: agent.Open, workId: agent.Work,
 	}
@@ -239,10 +235,13 @@ func sidecarTeamAgentFactOf(agent *sidecar.TeamAgent) *sidecarTeamAgentFact {
 func sidecarTeamAgentPageFactOf(page *sidecar.TeamAgentPage) *sidecarTeamAgentPageFact {
 	fact := &sidecarTeamAgentPageFact{
 		name: page.Name, agentId: sidecarTeamProjectIdText(page.AgentId), harnessName: sidecarTeamAgentHarnessName(page.HarnessName), here: page.Here, deviceName: sidecarViewLine(page.DeviceName),
-		offered: page.Offered, shown: page.Shown, notOpen: page.NotShown == sidecar.TeamAgentNotShownClosed,
+		offered: page.Offered, shown: page.Shown, notOpen: page.NotShown != "",
 	}
-	if !fact.notOpen {
-		fact.showReasonId = page.NotShown
+	if page.Copied {
+		fact.copied = true
+		if made := page.Copy; made != nil {
+			fact.copiedCount, fact.leftOutCount = int64(made.FileCount), int64(made.LeftOutCount)
+		}
 	}
 	for _, access := range page.Access {
 		if access == nil {

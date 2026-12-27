@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const testSafetyNumber = "012345678901234567890123456789012345678901234567890123456789"
@@ -28,6 +30,8 @@ type testTeamWaitingSource struct {
 	heard      map[int]func(admissions []sidecarTeamAdmission)
 
 	approved []string
+	// what each yes named as signed out
+	signedOut []string
 	// the devices the verified log has, and how often it was asked
 	live         []string
 	admittedAsks int
@@ -86,13 +90,14 @@ func (self *testTeamWaitingSource) admitted(ctx context.Context, sidecarId strin
 	return slices.Contains(self.live, sidecarId)
 }
 
-func (self *testTeamWaitingSource) approve(ctx context.Context, id string) error {
+func (self *testTeamWaitingSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
+	id := admission.id
 	if err := self.held(ctx); err != nil {
 		return err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
-	self.approved = append(self.approved, id)
+	self.approved, self.signedOut = append(self.approved, id), append(self.signedOut, admission.signsOut)
 	if err := self.refusals[id]; err != nil {
 		return err
 	}
@@ -200,7 +205,7 @@ func (self *testTeamWaitingView) request(i int) *SidecarTeamWaitingRequest {
 	self.OpenRequest(testTeamAdmission(i).id)
 	sidecarViewSettle()
 	request := self.GetSnapshot().Request
-	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.CanApprove != (request.Row.ReasonId == "") || request.StateId != SidecarTeamStepConfirm {
+	if request == nil || request.Row.Key != testTeamAdmission(i).id || request.CanApprove != (request.Row.ReasonId == "" && request.BrowserNoteId == "") || request.StateId != SidecarTeamStepConfirm {
 		self.t.Fatalf("the request of %d opened as %s", i, sidecarTestJson(self.t, request))
 	}
 	return request
@@ -403,6 +408,86 @@ func TestSidecarTeamWaitingApprovesWhatIsOpen(t *testing.T) {
 		sidecarViewSettle()
 		if snapshot := view.GetSnapshot(); snapshot.ApprovedId != "" || snapshot.Request == nil {
 			t.Fatalf("still says %q", snapshot.ApprovedId)
+		}
+	})
+}
+
+// Which browsers it signs out is said before the yes too, also for one that only reads, and the yes names those that were
+// said. Another list is another request, whose page says it again.
+func TestSidecarTeamWaitingSaysWhichBrowsersItSignsOut(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		browsers := []sidecar.SidecarSignedOutBrowser{{SidecarId: sidecar.NewId(), Name: "Firefox on Linux", LastUseMs: 1}, {SidecarId: sidecar.NewId(), LastUseMs: 2}}
+		reader := testTeamAdmission(1)
+		reader.signsOut = sidecarTeamSignsOutText(&sidecar.SidecarSignsOut{Browsers: browsers[:1], Days: 90, Mine: true})
+		source := newTestTeamWaitingSource(reader, testTeamAdmission(2))
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		if request := view.request(2); request.SignsOutNoteId != "" || request.SignsOutBrowsers.Len() != 0 || !request.CanApprove {
+			t.Fatalf("one that signs out nobody: %s", sidecarTestJson(t, request))
+		}
+		before := view.request(1)
+		if before.SignsOutNoteId != "signs_out_browser" || before.SignsOutDays != 90 || before.SignsOutBrowsers.Len() != 1 ||
+			before.SignsOutBrowsers.Get(0).Name != "Firefox on Linux" || before.CanApprove {
+			t.Fatalf("one: %s", sidecarTestJson(t, before))
+		}
+		view.SayBrowserNoteShown(before.Id)
+		sidecarViewSettle()
+		if !view.GetSnapshot().Request.CanApprove {
+			t.Fatal("shown, and still no yes")
+		}
+		reader.signsOut = sidecarTeamSignsOutText(&sidecar.SidecarSignsOut{Browsers: browsers, Days: 90, Mine: true})
+		source.say(reader)
+		sidecarViewSettle()
+		after := view.GetSnapshot().Request
+		if after.Id == before.Id || after.CanApprove || after.SignsOutNoteId != "signs_out_browsers" ||
+			after.SignsOutBrowsers.Get(1).Name != browsers[1].SidecarId.String()[:8] {
+			t.Fatalf("the changed list: %s", sidecarTestJson(t, after))
+		}
+		view.SayBrowserNoteShown(after.Id)
+		view.Approve(after.Id)
+		sidecarViewSettle()
+		if !slices.Equal(source.signedOut, []string{reader.signsOut}) {
+			t.Fatalf("the yes names %v", source.signedOut)
+		}
+	})
+}
+
+// A browser is let in only once its page showed what the code served to it can do, for the request that is open now.
+func TestSidecarTeamWaitingSaysWhatABrowserCanDoBeforeTheYes(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		browser := testTeamAdmission(1)
+		browser.browserNoteId, browser.browserNoteText = "does_admit_browser", "This is a browser."
+		source := newTestTeamWaitingSource(browser, testTeamAdmission(2))
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		if request := view.request(2); request.Row.Browser || request.BrowserNoteId != "" || !request.CanApprove {
+			t.Fatalf("a phone: %s", sidecarTestJson(t, request))
+		}
+		before := view.request(1)
+		view.Approve(before.Id)
+		sidecarViewSettle()
+		request := view.GetSnapshot().Request
+		if len(source.approved) != 0 || !request.Row.Browser || request.CanApprove || request.StateId != SidecarTeamStepConfirm ||
+			request.BrowserNoteId != browser.browserNoteId || request.BrowserNoteText != browser.browserNoteText {
+			t.Fatalf("before the page showed it, approved %v: %s", source.approved, sidecarTestJson(t, request))
+		}
+		view.SayBrowserNoteShown(before.Id)
+		sidecarViewSettle()
+		if !view.GetSnapshot().Request.CanApprove {
+			t.Fatal("shown, and still no yes")
+		}
+		// another number is another request, whose page shows it again
+		browser.safetyNumber = testSafetyNumber[1:] + "0"
+		source.say(browser)
+		sidecarViewSettle()
+		view.SayBrowserNoteShown(before.Id)
+		sidecarViewSettle()
+		if request = view.GetSnapshot().Request; request.Id == before.Id || request.CanApprove {
+			t.Fatalf("the changed one: %s", sidecarTestJson(t, request))
+		}
+		view.SayBrowserNoteShown(request.Id)
+		view.Approve(request.Id)
+		sidecarViewSettle()
+		if !slices.Equal(source.approved, []string{browser.id}) {
+			t.Fatalf("approved %v", source.approved)
 		}
 	})
 }

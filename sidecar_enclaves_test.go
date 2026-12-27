@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -114,6 +115,106 @@ func testEnclaveController(t *testing.T) (*SidecarEnclaves, *testEnclaveBackend)
 	t.Helper()
 	backend := &testEnclaveBackend{t: t, id: sidecar.NewId(), guest: sidecar.NewId(), member: sidecar.NewId()}
 	return newSidecarEnclaves(&sidecarComputeArgs{ctx: t.Context(), remote: backend}), backend
+}
+
+// The paired backend with a daemon that also opens sessions of a wrapper's own, on which it answers acts.
+type testEnclaveDaemon struct {
+	*testEnclaveBackend
+	acted   []string
+	bounded []string
+	opened  int
+	closed  int
+	silent  chan struct{}
+	dialErr error
+}
+
+func (self *testEnclaveDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	if confirmed {
+		self.t.Errorf("%s ran on the session the app's other calls share", method)
+	}
+	return self.testEnclaveBackend.call(ctx, method, params, confirmed, result)
+}
+
+func (self *testEnclaveDaemon) dialOwn(context.Context) (sidecarControlChannel, error) {
+	if self.dialErr != nil {
+		return nil, self.dialErr
+	}
+	self.opened++
+	return &testEnclaveSession{daemon: self}, nil
+}
+
+type testEnclaveSession struct {
+	daemon *testEnclaveDaemon
+}
+
+func (self *testEnclaveSession) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
+	self.daemon.acted = append(self.daemon.acted, method)
+	if _, bounded := ctx.Deadline(); bounded {
+		self.daemon.bounded = append(self.daemon.bounded, method)
+	}
+	if self.daemon.silent != nil {
+		close(self.daemon.silent)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return self.daemon.testEnclaveBackend.call(ctx, method, params, confirmed, result)
+}
+
+func (self *testEnclaveSession) close() { self.daemon.closed++ }
+
+// A create and a removal wait for a person's approval, given on whichever device they have, for as long as it stands: the
+// daemon goes on with them, so the app sets them no bound, holds none of its other calls up meanwhile, and gives them up
+// only as it closes (TIER-1).
+func TestSidecarEnclavesActWaitsForApproval(t *testing.T) {
+	_, backend := testEnclaveController(t)
+	daemon := &testEnclaveDaemon{testEnclaveBackend: backend}
+	ctx, closeApp := context.WithCancel(t.Context())
+	defer closeApp()
+	controller := newSidecarEnclaves(&sidecarComputeArgs{ctx: ctx, remote: daemon})
+	planned := func() string {
+		t.Helper()
+		plan, err := controller.LaunchPlan(`{"name":"studio","role":"indexer","shape":"cpu-1","provider":"cathedral"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	if _, err := controller.Create(planned()); err != nil {
+		t.Fatal(err)
+	}
+	review, err := controller.ChangePlan(backend.id.String(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.Delete(review); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(daemon.acted, []string{"enclave.launch", "enclave.change"}) || daemon.opened != 2 || daemon.closed != 2 {
+		t.Fatalf("the acts %v opened %d sessions of their own and closed %d", daemon.acted, daemon.opened, daemon.closed)
+	}
+	if 0 < len(daemon.bounded) {
+		t.Fatalf("the app gives %v up while the approval stands", daemon.bounded)
+	}
+
+	plan := planned()
+	daemon.dialErr = errors.New("no socket")
+	if _, err := controller.Create(plan); !errors.Is(err, errSidecarRemoteOffline) {
+		t.Fatalf("a daemon that is gone answered %v", err)
+	}
+	daemon.dialErr, daemon.silent = nil, make(chan struct{})
+	ended := make(chan error, 1)
+	go func() {
+		_, err := controller.Create(plan)
+		ended <- err
+	}()
+	<-daemon.silent
+	closeApp()
+	if err := <-ended; err == nil {
+		t.Fatal("a create that the app's close ended read as done")
+	}
+	if daemon.opened != 3 || daemon.closed != 3 {
+		t.Fatalf("%d sessions opened and %d closed", daemon.opened, daemon.closed)
+	}
 }
 
 // A missing or unknown daemon answer never presents an app-selected default.
@@ -407,5 +508,26 @@ func TestSidecarEnclavesActWhileTheAppApproves(t *testing.T) {
 				t.Fatalf("%s over %d sessions: %v", method, daemon.sessions.Load(), err)
 			}
 		})
+	}
+}
+
+// The app's own core gets the shipped provisioning source, and with no policy that pins a room its launcher still
+// refuses with no provider, naming the gates a provider waits on (DESIGN-COMPUTE §11.7's "The device's source").
+func TestSidecarEnclaveSourceIsAssignedAndClosed(t *testing.T) {
+	assigned := false
+	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
+		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
+			assigned = settings.Enclave.Client.Provision != nil && settings.Enclave.Client.IndexerKeys != nil
+			settings.ApiUrl, settings.PlatformUrl = "http://127.0.0.1:1", "wss://127.0.0.1:1"
+		},
+		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
+	})
+	if !assigned {
+		t.Fatal("the sdk gives its core no enclave source, or no way to an indexer's key")
+	}
+	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
+	refused := &sidecar.EnclaveNoProviderError{}
+	if launch, err := local.Core().EnclaveLauncher(); launch != nil || !errors.As(err, &refused) || len(refused.Gates) == 0 {
+		t.Fatalf("a launcher with no pinned room: %v", err)
 	}
 }

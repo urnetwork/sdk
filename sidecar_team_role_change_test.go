@@ -21,13 +21,16 @@ func (self *testTeamPeopleSource) planRole(ctx context.Context, asked sidecarTea
 	return self.rolePlanOf(asked)
 }
 
-func (self *testTeamPeopleSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+func (self *testTeamPeopleSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error) {
 	if err := self.held(ctx); err != nil {
 		return nil, err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.roleSigned = append(self.roleSigned, digest)
+	if losesKeys {
+		self.roleSignedLosing = append(self.roleSignedLosing, digest)
+	}
 	if self.roleErr != nil {
 		return nil, self.roleErr
 	}
@@ -151,6 +154,61 @@ func TestSidecarTeamRoleChange(t *testing.T) {
 		sidecarViewSettle()
 		if view.GetSnapshot().RoleChange != nil {
 			t.Error("it stays without the person's page")
+		}
+	})
+}
+
+// Keys that would go with the role wait for a yes of their own, and another choice
+// takes it back.
+func TestSidecarTeamRoleChangeNamesTheKeysThatGo(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamPeopleSource(4)
+		goes := SidecarInboxKeysLoss{KindId: SidecarInboxKindAdmin, RepoId: "repo-a", KeysId: SidecarInboxKeysNobody, Holds: true}
+		source.rolePlanOf = func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+			return &sidecarTeamRolePlan{digest: asked.role, from: SidecarTeamRoleMember, signaturesNeeded: 1, losses: sidecarInboxKeysLosses{goes}}, nil
+		}
+		view := openTestTeamPeopleView(t, ownerCtx, source)
+		change := view.openRoleChange(3)
+		asks := view.chooseRole(change.Id, SidecarTeamRoleAuditor)
+		if asks.StateId != SidecarTeamStepConfirm || asks.InboxKeys.Len() != 1 || *asks.InboxKeys.Get(0) != goes || !asks.AsksLoseKeys || asks.LosesKeys || asks.CanConfirm {
+			t.Fatalf("the question: %+v", asks)
+		}
+		view.ConfirmRoleChange(change.Id)
+		sidecarViewSettle()
+		if len(source.roleSigned) != 0 {
+			t.Fatalf("signed without the yes: %q", source.roleSigned)
+		}
+		view.SetRoleChangeLosesKeys(change.Id, true)
+		sidecarViewSettle()
+		if asks := view.GetSnapshot().RoleChange; !asks.LosesKeys || !asks.CanConfirm {
+			t.Fatalf("with the yes: %+v", asks)
+		}
+		if asks := view.chooseRole(change.Id, SidecarTeamRoleBillingAdmin); asks.LosesKeys || asks.CanConfirm {
+			t.Fatalf("another choice kept the yes: %+v", asks)
+		}
+		view.SetRoleChangeLosesKeys(change.Id, true)
+		view.ConfirmRoleChange(change.Id)
+		sidecarViewSettle()
+		if done := view.GetSnapshot().RoleChange; !slices.Equal(source.roleSignedLosing, []string{SidecarTeamRoleBillingAdmin}) || done.StateId != SidecarTeamStepDone {
+			t.Fatalf("signed with the yes %q: %+v", source.roleSignedLosing, done)
+		}
+
+		// the yes was to the keys that were named: more of them ask again
+		change = view.openRoleChange(3)
+		view.chooseRole(change.Id, SidecarTeamRoleAuditor)
+		view.SetRoleChangeLosesKeys(change.Id, true)
+		source.setPeople(func(source *testTeamPeopleSource) {
+			before := source.rolePlanOf
+			source.rolePlanOf = func(asked sidecarTeamRoleAsked) (*sidecarTeamRolePlan, error) {
+				plan, err := before(asked)
+				plan.losses = append(plan.losses, SidecarInboxKeysLoss{KindId: SidecarInboxKindRecord, RepoId: "repo-b", KeysId: SidecarInboxKeysNobody, Holds: true})
+				return plan, err
+			}
+		})
+		view.ConfirmRoleChange(change.Id)
+		sidecarViewSettle()
+		if changed := view.GetSnapshot().RoleChange; len(source.roleSigned) != 1 || changed.StateId != SidecarTeamStepFailed || changed.ErrorId != SidecarTeamErrorChanged {
+			t.Fatalf("signed %q: %+v", source.roleSigned, changed)
 		}
 	})
 }

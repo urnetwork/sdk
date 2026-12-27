@@ -14,6 +14,7 @@
 import {existsSync, mkdirSync, mkdtempSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
+import {left} from "./left.mjs";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
 import {keyOriginSheets} from "./sheets.mjs";
@@ -98,7 +99,7 @@ page.on("pageerror", (error) => console.error("page:", error.message));
 context.on("requestfailed", (request) => console.error("page: no answer:", request.method(), request.url().split("?")[0], request.failure()?.errorText));
 context.on("response", (response) => { if (response.status() >= 400) console.error("page:", response.status(), response.request().method(), response.url().split("?")[0]); });
 // The person's passkeys are this computer's, and used only once the person said yes.
-const {frame, overPage, pressIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
+const {frame, overPage, pressIn, confirmIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
   passkeys: join(config.directory, "passkeys.json")});
 
 // fetch, which says why nothing answered.
@@ -250,6 +251,12 @@ async function enterCalendar(view, address, username, password) {
   return null;
 }
 
+// The page signs its person out of itself, and what this browser holds of their network stays or went before.
+async function signedOut() {
+  await page.evaluate(() => { window.member.close(); localStorage.clear(); });
+  views.clear();
+}
+
 // The site's own sign-in with a credential, and what stood under the one before is gone.
 async function enter(credential) {
   await page.evaluate((credential) => { window.member?.close(); localStorage.setItem("by_jwt", credential); }, credential);
@@ -293,8 +300,7 @@ const operations = {
       return reply;
     });
     if (storage) return storage.state;
-    await page.evaluate(() => { window.member.close(); localStorage.clear(); });
-    views.clear();
+    await signedOut();
     return "";
   },
   // connection.js's snapshot, by the names that the other apps' have
@@ -487,7 +493,6 @@ const operations = {
     }
     return true;
   },
-  beta: ({name}) => account.beta(name),
   // the site's shell, by the names that the other apps' has
   shell: async () => {
     await followShell();
@@ -527,7 +532,8 @@ const operations = {
   },
 };
 
-Object.assign(operations, rest({page, api, signIn, open, request}));
+Object.assign(operations, rest({page, api, signIn, open, request, overPage, confirmIn}),
+  left({page, keyOrigin, signIn, request, overPage, pressIn, ask, signedOut}));
 
 // read and standing answer once they are another value than the request's after, or its wait is over.
 async function run(request) {

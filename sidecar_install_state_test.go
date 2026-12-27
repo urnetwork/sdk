@@ -17,9 +17,10 @@ import (
 // A daemon that answers the one question, or refuses it.
 type testInstallDaemon struct {
 	sidecarBackend
-	none   bool
-	err    error
-	called []string
+	none      bool
+	templates bool
+	err       error
+	called    []string
 }
 
 func (self *testInstallDaemon) call(ctx context.Context, method string, params any, confirmed bool, result any) error {
@@ -31,7 +32,7 @@ func (self *testInstallDaemon) call(ctx context.Context, method string, params a
 	if self.err != nil {
 		return self.err
 	}
-	encoded, err = json.Marshal(&sidecar.EnclaveProviderAnswer{None: self.none})
+	encoded, err = json.Marshal(&sidecar.EnclaveProviderAnswer{None: self.none, Templates: self.templates})
 	if err != nil {
 		return err
 	}
@@ -42,30 +43,46 @@ func (self *testInstallDaemon) network() string {
 	return "net"
 }
 
-// The core's answer, of this device or of the daemon's: an app decides nothing.
+// The core's answer, of this device or of the daemon's: an app decides nothing. A template
+// goes by the core's word of templates alone, and an import by its provider's.
 func TestInstallStateIsTheCores(t *testing.T) {
 	refusal := func(code int) error {
 		return &sidecarControlError{Code: code, Message: "refused"}
 	}
 	for name, one := range map[string]struct {
-		args  *sidecarComputeArgs
-		want  string
-		fails bool
+		args      *sidecarComputeArgs
+		templates string
+		imports   string
+		fails     bool
 	}{
-		"a core without a provider":   {args: &sidecarComputeArgs{local: &sidecar.Sidecar{}}, want: SidecarInstallNotYet},
-		"a daemon without a provider": {args: &sidecarComputeArgs{remote: &testInstallDaemon{none: true}}, want: SidecarInstallNotYet},
-		"a daemon with a provider":    {args: &sidecarComputeArgs{remote: &testInstallDaemon{}}},
-		"a daemon from before it":     {args: &sidecarComputeArgs{remote: &testInstallDaemon{err: refusal(sidecarControlCodeMethodNotFound)}}, want: SidecarInstallNotYet},
-		"a daemon that failed":        {args: &sidecarComputeArgs{remote: &testInstallDaemon{err: refusal(-32002)}}, fails: true},
-		"no daemon":                   {args: &sidecarComputeArgs{remote: &testInstallDaemon{err: errSidecarRemoteOffline}}, fails: true},
-		"no core":                     {args: &sidecarComputeArgs{}, fails: true},
+		"a core without either": {args: &sidecarComputeArgs{local: &sidecar.Sidecar{}}, templates: SidecarInstallNotYet, imports: SidecarInstallNotYet},
+		"a daemon without either": {
+			args: &sidecarComputeArgs{remote: &testInstallDaemon{none: true}}, templates: SidecarInstallNotYet, imports: SidecarInstallNotYet,
+		},
+		"a release's daemon":                      {args: &sidecarComputeArgs{remote: &testInstallDaemon{none: true, templates: true}}, imports: SidecarInstallNotYet},
+		"a daemon with a provider":                {args: &sidecarComputeArgs{remote: &testInstallDaemon{templates: true}}},
+		"a daemon that says nothing of templates": {args: &sidecarComputeArgs{remote: &testInstallDaemon{}}, templates: SidecarInstallNotYet},
+		"a daemon from before it": {
+			args:      &sidecarComputeArgs{remote: &testInstallDaemon{err: refusal(sidecarControlCodeMethodNotFound)}},
+			templates: SidecarInstallNotYet, imports: SidecarInstallNotYet,
+		},
+		"a daemon that failed": {args: &sidecarComputeArgs{remote: &testInstallDaemon{err: refusal(-32002)}}, fails: true},
+		"no daemon":            {args: &sidecarComputeArgs{remote: &testInstallDaemon{err: errSidecarRemoteOffline}}, fails: true},
+		"no core":              {args: &sidecarComputeArgs{}, fails: true},
 	} {
-		installState, err := newSidecarPrograms(one.args).installStateWithCtx(t.Context())
-		if installState != one.want || (err != nil) != one.fails {
-			t.Errorf("%s: %q %v", name, installState, err)
-		}
-		if daemon, ok := one.args.remote.(*testInstallDaemon); ok {
-			connect.AssertEqual(t, []string{`enclave.provider {"network":"net"} false`}, daemon.called)
+		programs := newSidecarPrograms(one.args)
+		for _, asked := range []struct {
+			what string
+			read func(ctx context.Context) (string, error)
+			want string
+		}{{"template", programs.templateInstallState, one.templates}, {"import", programs.importInstallState, one.imports}} {
+			if installState, err := asked.read(t.Context()); installState != asked.want || (err != nil) != one.fails {
+				t.Errorf("%s, %s: %q %v", name, asked.what, installState, err)
+			}
+			if daemon, ok := one.args.remote.(*testInstallDaemon); ok {
+				connect.AssertEqual(t, []string{`enclave.provider {"network":"net"} false`}, daemon.called)
+				daemon.called = nil
+			}
 		}
 	}
 }
@@ -76,9 +93,13 @@ func TestInstallRefusalsSayWhy(t *testing.T) {
 	for _, unavailable := range []error{sidecar.ErrProgramTemplateUnavailable, sidecar.ErrProgramImportUnavailable} {
 		for _, err := range []error{fmt.Errorf("preview: %w", unavailable), &sidecarControlError{Code: -32002, Message: "preview: " + unavailable.Error()}} {
 			for _, none := range []bool{true, false} {
-				programs := newSidecarPrograms(&sidecarComputeArgs{remote: &testInstallDaemon{none: none}})
-				_, reviewErr := programs.installAnswer(t.Context(), false, "", err)
-				_, actErr := programs.installAnswer(t.Context(), true, "", err)
+				programs := newSidecarPrograms(&sidecarComputeArgs{remote: &testInstallDaemon{none: none, templates: !none}})
+				readState := programs.importInstallState
+				if unavailable == sidecar.ErrProgramTemplateUnavailable {
+					readState = programs.templateInstallState
+				}
+				_, reviewErr := sidecarInstallAnswer(t.Context(), readState, false, "", err)
+				_, actErr := sidecarInstallAnswer(t.Context(), readState, true, "", err)
 				review, act := SidecarReviewProblemUnavailable, SidecarReviewProblemActFailed
 				if none {
 					review, act = SidecarReviewProblemNotYet, SidecarReviewProblemNotYet
@@ -91,9 +112,9 @@ func TestInstallRefusalsSayWhy(t *testing.T) {
 	// no other refusal is taken for it, and nothing is asked
 	daemon := &testInstallDaemon{none: true}
 	programs := newSidecarPrograms(&sidecarComputeArgs{remote: daemon})
-	_, err := programs.installAnswer(t.Context(), false, "", sidecar.ErrProgramInvalid)
+	_, err := sidecarInstallAnswer(t.Context(), programs.templateInstallState, false, "", sidecar.ErrProgramInvalid)
 	connect.AssertEqual(t, SidecarReviewProblemRefused, sidecarReviewProblem(err, SidecarReviewProblemRefused))
-	encoded, err := programs.installAnswer(t.Context(), false, "{}", nil)
+	encoded, err := sidecarInstallAnswer(t.Context(), programs.templateInstallState, false, "{}", nil)
 	connect.AssertEqual(t, "{}", string(encoded))
 	connect.AssertEqual(t, nil, err)
 	connect.AssertEqual(t, 0, len(daemon.called))

@@ -200,7 +200,7 @@ func (self *sidecarMailRemoteBackend) askPersonWithin(ctx context.Context, timeo
 	if !ok {
 		return errSidecarMailUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := sidecar.WithRequestTimeout(ctx, nil, timeout)
 	defer cancel()
 	// a close of the app's Sidecar ends the prompt too
 	stop := context.AfterFunc(remote.ctx, cancel)

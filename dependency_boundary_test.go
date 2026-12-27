@@ -1159,6 +1159,9 @@ var (
 	sidecarImportRoleFileAllowed = map[string][]string{
 		// a Mac app hears what changed in the person's folders (owner decision 1227)
 		"sidecar_local_mac.go": {sidecarImportModulePath + "/macfolders"},
+		// and gets certificates for a page on the person's own domain by itself, as there is no ur beside it (owner
+		// decision 1546)
+		"sidecar_names_here_mac.go": {sidecarImportModulePath + "/tlsacme"},
 		// a phone builds Go apps with the core's driver and the compiler in its own web engine (sidecar DESIGN-COMPUTE.md
 		// section 58, CO-193). The core links neither, and ur.io's page Worker, whose half is another file, may not
 		"sidecar_go_app_build.go": {sidecarImportModulePath + "/goapp", sidecarImportModulePath + "/goappbuilder"},
@@ -1168,6 +1171,8 @@ var (
 		"sidecar_storage_engines_app.go": {sidecarImportModulePath + "/storageengines"},
 		// a phone that has nothing beside it, as the app starts it (owner decision 1423)
 		"sidecar_alone_gate_test.go": {sidecarImportModulePath + "/storageengines"},
+		// an app's own island over the engines that its build links (owner decision 816)
+		"sidecar_storage_engines_test.go": {sidecarImportModulePath + "/storageengines"},
 		// each device proves its own outside mail (owner decision 1214), but for ur.io's page and the network extension
 		"sidecar_smtp_prover.go":      {sidecarImportModulePath + "/smtpproof", sidecarImportModulePath + "/zk/vole"},
 		"sidecar_smtp_prover_test.go": {sidecarImportModulePath + "/zk/vole"},

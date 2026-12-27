@@ -53,6 +53,8 @@ type SidecarTeamAskSnapshot struct {
 	Read *SidecarReadState `json:"read"`
 	// SidecarTeamAskNone, SidecarTeamAskWaits or SidecarTeamAskIn, "" until read
 	DeviceId string `json:"device_id"`
+	// the key it was given lets no devices in any more, so somebody has to
+	KeyRefused bool `json:"key_refused"`
 	// this device's own: 12 groups of 5 digits, for three lines of four; none
 	// until it is known
 	SafetyNumber *StringList `json:"safety_number"`

@@ -17,6 +17,9 @@ package sdk
 
 import (
 	"context"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
@@ -73,6 +76,27 @@ func (self *Api) OpenSidecarTeamBillingViewController() *SidecarTeamBillingViewC
 	return newSidecarTeamBillingViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
 }
 
+// Whom the server lists in the Team, for the page's Worker to tell whose removal nobody signed yet: when the read of the list
+// began, in Unix milliseconds, and the ids, parted by spaces. The page passes it on (SidecarTeamPeopleViewController.SayListed).
+// "" for a Team of more than one page, as in the apps, and while the list is not known.
+func (self *SidecarTeamViewController) ListedMembers() string {
+	source, ok := self.source.(*sidecarTeamCoreSource)
+	if !ok {
+		return ""
+	}
+	state := source.team.viewStateOf(source.api)
+	if state == nil || !state.Team || !state.SignedIn || state.MembersMore || slices.ContainsFunc(state.Unavailable, func(unavailable *sidecarTeamUnavailable) bool {
+		return unavailable.Part == sidecarTeamPartMembers || unavailable.Part == sidecarTeamPartNetwork
+	}) {
+		return ""
+	}
+	listed := []string{strconv.FormatInt(state.ReadMillis, 10)}
+	for _, member := range state.Members {
+		listed = append(listed, member.MemberId.String())
+	}
+	return strings.Join(listed, " ")
+}
+
 func errSidecarTeamNotBuilt() error {
 	return &sidecarTeamError{code: SidecarViewNotBuilt}
 }
@@ -92,6 +116,16 @@ type sidecarTeamPageCore struct {
 // See sidecarTeamCore.
 func (self *sidecarTeamPageCore) networkId() (connect.Id, bool) {
 	return credentialNetworkId(self.api.networkCredential())
+}
+
+// See sidecarTeamKeyCore: a page has no config to file a name in.
+func (self *sidecarTeamPageCore) authKeyNameRefusal(ctx context.Context) error {
+	return errSidecarTeamAuthKeyNames
+}
+
+// See sidecarTeamKeyCore: a page has no key to sign a Delegation with.
+func (self *sidecarTeamPageCore) preApprovalRefusal(tagIds []sidecarTeamId) error {
+	return errSidecarTeamPreApproval
 }
 
 // The Team of each Api. Every screen of the page reads the one, until its Api
@@ -311,7 +345,7 @@ func (self *sidecarTeamCoreSource) planRole(ctx context.Context, asked sidecarTe
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string) (*sidecarTeamSigned, error) {
+func (self *sidecarTeamCoreSource) changeRole(ctx context.Context, asked sidecarTeamRoleAsked, digest string, losesKeys bool) (*sidecarTeamSigned, error) {
 	return nil, errSidecarTeamNotBuilt()
 }
 
@@ -338,6 +372,11 @@ func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, e
 // See sidecarTeamAddSource: a key's roles are the policy's tags.
 func (self *sidecarTeamCoreSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
 	return nil, errSidecarTeamNotBuilt()
+}
+
+// See sidecarTeamAddSource: only a device of the network signs what lets others in.
+func (self *sidecarTeamCoreSource) letsInReason(ctx context.Context) string {
+	return SidecarTeamNotHere
 }
 
 // See sidecar_team_access_source.go: a key made here is for the person's own
@@ -392,7 +431,7 @@ func (self *sidecarTeamCoreSource) admissions(ctx context.Context) ([]sidecarTea
 }
 
 // See sidecarTeamWaitingSource.
-func (self *sidecarTeamCoreSource) approve(ctx context.Context, id string) error {
+func (self *sidecarTeamCoreSource) approve(ctx context.Context, admission *sidecarTeamAdmission) error {
 	return errSidecarTeamNotBuilt()
 }
 

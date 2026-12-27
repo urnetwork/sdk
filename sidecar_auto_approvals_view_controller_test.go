@@ -31,6 +31,11 @@ type testAutoApprovalsSource struct {
 	historyErr   error
 	readCount    int
 	historyCount int
+	checkNow     SidecarSafetyCheckState
+	checkErr     error
+	checkCount   int
+	marks        []string
+	markErr      error
 }
 
 func (self *testAutoApprovalsSource) set(change func()) {
@@ -83,6 +88,49 @@ func (self *testAutoApprovalsSource) history(ctx context.Context) (rows []*Sidec
 	self.set(func() {
 		self.historyCount += 1
 		rows, complete, err = self.rows, true, self.historyErr
+	})
+	return
+}
+
+func (self *testAutoApprovalsSource) check(ctx context.Context) (check sidecarSafetyCheck, err error) {
+	self.set(func() {
+		self.checkCount += 1
+		check, err = sidecarSafetyCheck{state: self.checkNow}, self.checkErr
+	})
+	return
+}
+
+func (self *testAutoApprovalsSource) changeCheck(ctx context.Context, get bool) (sidecarSafetyCheck, error) {
+	if err := sidecarViewWait(ctx, self.delay); err != nil {
+		return sidecarSafetyCheck{}, err
+	}
+	self.set(func() {
+		self.checkNow.StateId = SidecarSafetyCheckNeeded
+		if get {
+			self.checkNow.StateId = SidecarSafetyCheckGetting
+		}
+	})
+	return self.check(ctx)
+}
+
+func (self *testAutoApprovalsSource) mark(ctx context.Context, approvalId string) (err error) {
+	if err := sidecarViewWait(ctx, self.delay); err != nil {
+		return err
+	}
+	self.set(func() {
+		self.marks = append(self.marks, approvalId)
+		if err = self.markErr; err != nil {
+			return
+		}
+		rows := []*SidecarAutoApprovalRow{}
+		for _, row := range self.rows {
+			held := *row
+			if held.Key == approvalId {
+				held.CanMark, held.MarkedAtMillis = false, 77
+			}
+			rows = append(rows, &held)
+		}
+		self.rows = rows
 	})
 	return
 }
@@ -336,5 +384,91 @@ func TestSidecarAutoApprovalsViewHistory(t *testing.T) {
 		connect.AssertEqual(t, snapshot.Read.State, SidecarReadContent)
 		connect.AssertEqual(t, snapshot.HistoryRead.Stale, SidecarStaleRefreshFailed)
 		connect.AssertEqual(t, snapshot.CanChange, true)
+	})
+}
+
+// The check is shown before a mode is chosen. Its download is looked at until it ends, and can be stopped; a read that
+// fails takes nothing away.
+func TestSidecarAutoApprovalsViewCheckComesAndStops(t *testing.T) {
+	source := testAutoSource(SidecarAutoApprovalAsk, false)
+	source.checkNow = SidecarSafetyCheckState{StateId: SidecarSafetyCheckNeeded, ByteCount: 100}
+	testAutoApprovalsShown(t, source, nil, func(t *testing.T, vc *SidecarAutoApprovalsViewController, settled func() *SidecarAutoApprovalsSnapshot) {
+		check := vc.GetSnapshot().Check
+		connect.AssertEqual(t, check.StateId, SidecarSafetyCheckNeeded)
+		connect.AssertEqual(t, check.CanGet && !check.CanCancel && !check.AsksHere, true)
+		// nothing runs that could be stopped
+		vc.CancelGetCheck()
+		settled()
+		connect.AssertEqual(t, vc.GetSnapshot().Check.StateId, SidecarSafetyCheckNeeded)
+
+		vc.GetCheck()
+		time.Sleep(source.delay + 100*time.Millisecond)
+		synctest.Wait()
+		check = vc.GetSnapshot().Check
+		connect.AssertEqual(t, check.StateId, SidecarSafetyCheckGetting)
+		connect.AssertEqual(t, !check.CanGet && check.CanCancel, true)
+		source.set(func() { source.checkNow.DoneByteCount = 40 })
+		time.Sleep(sidecarSafetyCheckPollInterval)
+		synctest.Wait()
+		connect.AssertEqual(t, vc.GetSnapshot().Check.DoneByteCount, int64(40))
+		// the api can't be read for a moment: what is known stays, and it is looked at again
+		source.set(func() { source.checkErr = errors.New("away") })
+		time.Sleep(sidecarSafetyCheckPollInterval)
+		synctest.Wait()
+		connect.AssertEqual(t, vc.GetSnapshot().Check.DoneByteCount, int64(40))
+
+		source.set(func() { source.checkErr = nil })
+		vc.CancelGetCheck()
+		time.Sleep(source.delay + 100*time.Millisecond)
+		synctest.Wait()
+		connect.AssertEqual(t, vc.GetSnapshot().Check.StateId, SidecarSafetyCheckNeeded)
+		count := 0
+		source.set(func() { count = source.checkCount })
+		time.Sleep(10 * sidecarSafetyCheckPollInterval)
+		synctest.Wait()
+		source.set(func() { connect.AssertEqual(t, source.checkCount, count) })
+
+		// a device that can't run it says that its agents always ask, and offers no download
+		source.set(func() {
+			source.checkNow = SidecarSafetyCheckState{StateId: SidecarSafetyCheckNone, ReasonId: SidecarSafetyCheckReasonMemory}
+		})
+		vc.Refresh()
+		check = settled().Check
+		connect.AssertEqual(t, check.AsksHere && !check.CanGet && !check.CanCancel, true)
+		connect.AssertEqual(t, check.ReasonId, SidecarSafetyCheckReasonMemory)
+	})
+}
+
+// "This should have been asked" goes out once for an approved row, and the row says it from then on. One that was not
+// saved says so, and can be said again.
+func TestSidecarAutoApprovalsViewMark(t *testing.T) {
+	source := testAutoSource(SidecarAutoApprovalAuto, true)
+	source.rows = []*SidecarAutoApprovalRow{
+		{Key: "a", AtMillis: 1, OutcomeId: SidecarAutoApprovalApproved, CanMark: true},
+		{Key: "b", AtMillis: 2, OutcomeId: SidecarAutoApprovalAsked},
+	}
+	source.markErr = errors.New("not saved")
+	testAutoApprovalsShown(t, source, nil, func(t *testing.T, vc *SidecarAutoApprovalsViewController, settled func() *SidecarAutoApprovalsSnapshot) {
+		vc.MarkShouldHaveAsked("b")
+		vc.MarkShouldHaveAsked("nobody")
+		vc.MarkShouldHaveAsked("a")
+		vc.MarkShouldHaveAsked("a")
+		snapshot := settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarAutoApprovalsNoticeMarkFailed)
+		source.set(func() {
+			connect.AssertEqual(t, source.marks, []string{"a"})
+			source.markErr = nil
+		})
+		vc.MarkShouldHaveAsked("a")
+		snapshot = settled()
+		connect.AssertEqual(t, snapshot.NoticeId, SidecarAutoApprovalsNoticeMarked)
+		for i := range snapshot.Rows.Len() {
+			if row := snapshot.Rows.Get(i); row.Key == "a" {
+				connect.AssertEqual(t, !row.CanMark && row.MarkedAtMillis == 77, true)
+			}
+		}
+		vc.MarkShouldHaveAsked("a")
+		settled()
+		source.set(func() { connect.AssertEqual(t, source.marks, []string{"a", "a"}) })
 	})
 }

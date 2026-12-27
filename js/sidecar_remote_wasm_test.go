@@ -216,6 +216,7 @@ func TestSidecarRemoteWasmReadsStatusOverThePort(t *testing.T) {
 		switch string(fields["method"]) {
 		case `"status"`:
 			statusCount += 1
+			// the first says that a surface reached the daemon, which its support log keeps; the later ones carry nothing
 			fieldCount, params := 3, ""
 			if statusCount == 1 {
 				fieldCount, params = 4, `{"app_reached":true}`

@@ -72,9 +72,7 @@ const (
 	NetworkMenuErrorSignInRequired = ManageDevicesErrorSignInRequired
 	// the devices could not be read; a later opening reads again
 	NetworkMenuErrorLoadFailed = ManageDevicesErrorLoadFailed
-	// the network has more devices than the sdk keeps in one list, so the
-	// read refused them whole (ApiErrorKindListTooLong), and the devices shown
-	// before stay as they were; a later opening reads again
+	// the menu reads its first devices alone, and no longer says it
 	NetworkMenuErrorListTooLong = ManageDevicesErrorListTooLong
 )
 
@@ -1073,15 +1071,15 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 	ctx, cancel := context.WithTimeout(self.ctx, self.settings.RequestTimeout)
 	defer cancel()
 	// the api sends the network credential on this route, and nothing without
-	// one (api_network_credential.go); a page at a time, so no answer grows
-	// with the network
-	result, err := self.api.readNetworkClients(ctx, self.api.GetByJwt())
-	if err != nil && self.ctx.Err() == nil {
-		self.log.Infof("[nm]devices read failed: %s", err)
-	}
+	// one (api_network_credential.go). The first page has every device that the
+	// menu lists, and counts the others
 	var thisClientId *Id
 	if clientId, ok := desktopClientId(self.api.GetByJwt(), self.settings.localState); ok {
 		thisClientId = newId(clientId)
+	}
+	result, counts, err := self.readFirstDevices(ctx, thisClientId)
+	if err != nil && self.ctx.Err() == nil {
+		self.log.Infof("[nm]devices read failed: %s", err)
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -1103,6 +1101,57 @@ func (self *NetworkMenuViewController) readDevices(readStartTime time.Time) {
 		thisClientId,
 		self.settings.PeerMaxCount,
 	)
+	if counts != nil {
+		otherCount, otherOnlineCount := counts.Total, counts.Connected
+		if self.thisDevice != nil {
+			otherCount -= 1
+			if self.thisDevice.Online {
+				otherOnlineCount -= 1
+			}
+		}
+		// the counts and the rows are of one answer, but this device's may be
+		// of the next
+		self.onlinePeerCount = max(self.onlinePeerCount, otherOnlineCount)
+		self.peerOverflowCount = max(self.peerOverflowCount, otherCount-len(self.peers))
+	}
+}
+
+// The pages that the menu reads at most for its devices. One is enough but where
+// few of a very large network's devices are connected.
+const networkMenuDevicesReadMaxCount = 5
+
+// The network's first devices in the order that people read them, this one
+// among them wherever it stands, and how many there are.
+func (self *NetworkMenuViewController) readFirstDevices(ctx context.Context, thisClientId *Id) (*NetworkClientsResult, *networkClientsCounts, error) {
+	byJwt := self.api.GetByJwt()
+	clients := NewNetworkClientInfoList()
+	var counts *networkClientsCounts
+	cursor := ""
+	for range networkMenuDevicesReadMaxCount {
+		page, err := self.api.readRecentNetworkClients(ctx, byJwt, networkClientsQuery{}, cursor, networkClientsPageLimit)
+		if err != nil {
+			return nil, nil, err
+		}
+		if page.Clients != nil {
+			clients.addAll(page.Clients.getAll()...)
+		}
+		if counts == nil {
+			counts = page.Counts
+		}
+		cursor = page.NextCursor
+		if cursor == "" || self.settings.PeerMaxCount < clients.Len() {
+			break
+		}
+	}
+	result := &NetworkClientsResult{Clients: clients}
+	if thisClientId != nil && cursor != "" && networkClientsResultFor(result, thisClientId).Clients.Len() == 0 {
+		this, err := self.api.readNetworkClient(ctx, thisClientId, byJwt)
+		if err != nil {
+			return nil, nil, err
+		}
+		clients.addAll(this.Clients.getAll()...)
+	}
+	return result, counts, nil
 }
 
 // A signed-in desktop may restore the network credential first, before

@@ -117,7 +117,7 @@ export async function keyOriginSheets({context, page, keyOrigin, ask, passkeys})
   });
 
   return {
-    frame, overPage, pressIn,
+    frame, overPage, pressIn, confirmIn,
     // In the page, once its client is there: tells of each sheet that the frame laid, and of none that the page asked for.
     follow: () => page.evaluate(() => {
       window.sheetsSeen ??= new MutationObserver(() => {

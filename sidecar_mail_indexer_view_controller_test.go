@@ -13,6 +13,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -132,7 +134,7 @@ func (self *testMailIndexer) reviewIndexer(ctx context.Context, act sidecarDeskI
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.reviews += 1
-	review := &sidecarDeskIndexerReview{act: act, name: act.name, provider: "hippius", eligible: true, origin: fmt.Sprintf("review %d", self.reviews)}
+	review := &sidecarDeskIndexerReview{act: act, name: act.name, provider: sidecar.EnclaveProviderCathedral, eligible: true, origin: fmt.Sprintf("review %d", self.reviews)}
 	if self.reviewed != nil {
 		self.reviewed(review)
 	}
@@ -209,6 +211,50 @@ func TestMailIndexerIsOfferedOnlyWhereNoneStands(t *testing.T) {
 		snapshot = view.GetSnapshot()
 		if snapshot.Indexer != SidecarMailIndexerStanding || snapshot.Options.Len() != 0 || snapshot.Machines.Len() != 1 || !snapshot.CanChange {
 			t.Fatalf("standing it is %+v", snapshot)
+		}
+		view.Close()
+	})
+}
+
+// While mail is off for the network the sheet says so, and who can turn it on, whatever else could not be read.
+func TestMailIndexerSaysThatMailIsOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailIndexer(SidecarMailIndexerUnknown)
+		source.status = &sidecarDeskStatus{off: true, turnedOff: true, indexer: SidecarMailIndexerUnknown}
+		view := source.start(ctx)
+		snapshot := view.GetSnapshot()
+		if !snapshot.MailOff || snapshot.MailOffAsk != SidecarBurnerAskSetUp || !snapshot.MailTurnedOff || snapshot.Options.Len() != 0 {
+			t.Fatalf("with mail off an Owner reads %+v", snapshot)
+		}
+
+		// a mailbox the network has not says the same, though the status could not be read
+		book := *source.book
+		book.unavailable = map[string]string{sidecarDeskPartAddresses: sidecarMailErrorNoMailbox}
+		people := []*sidecarDeskPerson{}
+		for _, person := range book.people {
+			own := *person
+			if own.me {
+				own.role = "member"
+			}
+			people = append(people, &own)
+		}
+		book.people = people
+		source.do(func() {
+			source.book = &book
+			source.status, source.statusErr = nil, &sidecarReadError{id: sidecarMailErrorNoMailbox}
+		})
+		view.Close()
+		view = source.start(ctx)
+		if snapshot := view.GetSnapshot(); !snapshot.MailOff || snapshot.MailOffAsk != SidecarBurnerAskAdmin || snapshot.MailTurnedOff {
+			t.Fatalf("with mail off a member reads %+v", snapshot)
+		}
+		view.Close()
+
+		source = newTestMailIndexer(SidecarMailIndexerUnknown)
+		source.statusErr = &sidecarReadError{id: "MAIL_UNAVAILABLE"}
+		view = source.start(ctx)
+		if snapshot := view.GetSnapshot(); snapshot.MailOff {
+			t.Fatalf("a status that can't be read says that mail is off: %+v", snapshot)
 		}
 		view.Close()
 	})
@@ -443,7 +489,10 @@ func TestMailIndexerReviewsThatCannotBeConfirmed(t *testing.T) {
 			{"a disclosure not accepted", func(review *sidecarDeskIndexerReview) { review.needsDisclosure = true }, func() {
 				view.ReviewMailbox(true)
 			}, SidecarMailErrorIndexerDisclosure},
-			{"a computer at nobody that is known", func(review *sidecarDeskIndexerReview) { review.provider = "" }, func() {
+			{"a computer at nobody", func(review *sidecarDeskIndexerReview) { review.provider = "" }, func() {
+				view.ReviewMailbox(true)
+			}, SidecarMailErrorIndexerChanged},
+			{"a computer at a seller that the app can't name", func(review *sidecarDeskIndexerReview) { review.provider = "another" }, func() {
 				view.ReviewMailbox(true)
 			}, SidecarMailErrorIndexerChanged},
 			{"another enclave's", func(review *sidecarDeskIndexerReview) { review.act.enclaveId = testIndexerDevice }, func() {

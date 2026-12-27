@@ -44,6 +44,8 @@ type sidecarChildMintArgs struct {
 	AdminRefused     bool        `json:"admin_refused"`
 	StrictExp        bool        `json:"strict_exp"`
 	DeclaresNoEgress bool        `json:"declares_no_egress"`
+	// the sidecar's ClientKey, by which api answers a repeat of a mint whose answer was lost with the client it made
+	ClientPublicKey []byte `json:"client_public_key,omitempty"`
 }
 
 // Its answer.
@@ -119,7 +121,7 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 			ParentClientId: sidecar.Id(parentClientId),
 			MemberId:       memberId,
 			MintChild: func(ctx context.Context, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
-				result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+				result, err := mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, clientPublicKey)
 				if err != nil {
 					return nil, err
 				}
@@ -129,6 +131,10 @@ func (self *Sidecar) enrollWithDeviceApi(ctx context.Context, deviceApi *Api) (s
 					session.install(result.ByClientJwt)
 				}
 				return result, nil
+			},
+			// the child of a tap whose bind got no answer, which the core checked when it was minted
+			UseChild: func(result *sidecar.SidecarAuthClientResult) {
+				session.install(result.ByClientJwt)
 			},
 		})
 	})
@@ -190,14 +196,15 @@ func awaitSidecarIdentity(ctx context.Context, local *sidecar.Sidecar) (*sidecar
 }
 
 // POST /network/auth-client on the device's token: a new child of the device's client, admin_refused, strict_exp and
-// declaring no egress. Only the child's answer comes back; the device's token stays its Api's.
-func mintSidecarChild(ctx context.Context, deviceApi *Api) (*sidecar.SidecarAuthClientResult, error) {
+// declaring no egress, for the sidecar whose ClientKey clientPublicKey is. Only the child's answer comes back; the
+// device's token stays its Api's.
+func mintSidecarChild(ctx context.Context, deviceApi *Api, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
 	deviceJwt := deviceApi.GetByJwt()
 	parentClientId, err := sidecarDeviceParent(deviceJwt)
 	if err != nil {
 		return nil, err
 	}
-	return mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId)
+	return mintSidecarChildForParent(ctx, deviceApi, deviceJwt, parentClientId, clientPublicKey)
 }
 
 func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
@@ -209,12 +216,14 @@ func sidecarDeviceParent(deviceJwt string) (connect.Id, error) {
 }
 
 // Mints against the same device token that supplied the recorded parent, even if the device signs in again meanwhile.
-func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id) (*sidecar.SidecarAuthClientResult, error) {
-	return mintSidecarClient(ctx, deviceApi, deviceJwt, &parentClientId, sidecarChildDescription)
+// clientPublicKey is nil where the sidecar's key is not the caller's to know, as a daemon's that pairs.
+func mintSidecarChildForParent(ctx context.Context, deviceApi *Api, deviceJwt string, parentClientId connect.Id, clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
+	return mintSidecarClient(ctx, deviceApi, deviceJwt, &parentClientId, sidecarChildDescription, clientPublicKey)
 }
 
 // A child of parentClientId's on its device's token, or a client of the account's own on its sign-in, byJwt being either.
-func mintSidecarClient(ctx context.Context, deviceApi *Api, byJwt string, parentClientId *connect.Id, description string) (*sidecar.SidecarAuthClientResult, error) {
+func mintSidecarClient(ctx context.Context, deviceApi *Api, byJwt string, parentClientId *connect.Id, description string,
+	clientPublicKey []byte) (*sidecar.SidecarAuthClientResult, error) {
 	rawPost := deviceApi.getHttpPostRaw()
 	withCodedError := func(ctx context.Context, url string, body []byte, byJwt string) ([]byte, error) {
 		encoded, err := rawPost(ctx, url, body, byJwt)
@@ -262,6 +271,7 @@ func mintSidecarClient(ctx context.Context, deviceApi *Api, byJwt string, parent
 			AdminRefused:     true,
 			StrictExp:        true,
 			DeclaresNoEgress: true,
+			ClientPublicKey:  clientPublicKey,
 		},
 		byJwt,
 		&sidecarChildMintResult{},

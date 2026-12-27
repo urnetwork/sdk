@@ -21,7 +21,7 @@ func newSidecarTemplatesSource(owner *Sidecar, api *Api) sidecarTemplatesSource 
 }
 
 func (self *sidecarTemplatesCoreSource) installState(ctx context.Context) (string, error) {
-	return self.programs.installStateWithCtx(ctx)
+	return self.programs.templateInstallState(ctx)
 }
 
 func (self *sidecarTemplatesCoreSource) templates(ctx context.Context) ([]byte, error) {
@@ -34,10 +34,10 @@ func (self *sidecarTemplatesCoreSource) page(ctx context.Context, programId stri
 
 func (self *sidecarTemplatesCoreSource) preview(ctx context.Context, request []byte) ([]byte, error) {
 	encoded, err := self.programs.previewWithCtx(ctx, string(request))
-	return self.programs.installAnswer(ctx, false, encoded, err)
+	return sidecarInstallAnswer(ctx, self.programs.templateInstallState, false, encoded, err)
 }
 
 func (self *sidecarTemplatesCoreSource) install(ctx context.Context, request []byte) ([]byte, error) {
 	encoded, err := self.programs.Install(string(request))
-	return self.programs.installAnswer(ctx, true, encoded, err)
+	return sidecarInstallAnswer(ctx, self.programs.templateInstallState, true, encoded, err)
 }

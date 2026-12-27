@@ -219,6 +219,15 @@ type SidecarMailIndexerSnapshot struct {
 	// paired computer that has the mail and answers. A SidecarBurnerAsk* value: SidecarBurnerAskSetUp for an Owner, SidecarBurnerAskOwner for anybody
 	// else, whom the page tells that an Owner can set it up, in place of Ask
 	ComputerAsk string `json:"computer_ask"`
+	// Mail is off for the whole network, which is why nothing of a mail computer can be
+	// read: said in place of everything below, and of what Read says. Who can turn it
+	// on, a SidecarBurnerAsk* value: SidecarBurnerAskSetUp for an Owner or an Admin,
+	// whose button opens OpenMailRecordsViewController, SidecarBurnerAskAdmin for
+	// anybody else, "" while the role isn't known. MailTurnedOff where an Owner or
+	// Admin had turned it off, and it was on before
+	MailOff       bool   `json:"mail_off"`
+	MailOffAsk    string `json:"mail_off_ask"`
+	MailTurnedOff bool   `json:"mail_turned_off"`
 
 	// the ways, all known at once so none moves: with OptionsRead content alone
 	OptionsRead *SidecarReadState             `json:"options_read"`
@@ -258,8 +267,9 @@ type SidecarMailIndexerSnapshot struct {
 	// What every member is told of the cloud computer that receives the network's
 	// mail, nil where there is none: always shown, whoever set it up
 	Notice *SidecarMailIndexerNotice `json:"notice"`
-	// a SidecarMailSaved* value, and that ReviewMailbox works now: never before it is
-	// known who can read the mail there
+	// a SidecarMailSaved* value, and that its switch works now: it is never turned on
+	// before it is known who can read the mail there. Where SavedMail is "", taking the
+	// mailbox away goes by CanChange
 	SavedMail    string `json:"saved_mail"`
 	CanShareMail bool   `json:"can_share_mail"`
 	// what is shown is as the device has it, so its acts work
@@ -640,8 +650,8 @@ func (self *SidecarMailIndexerViewController) review(act sidecarDeskIndexerAct) 
 				return
 			case act.kind == SidecarMailIndexerKeeper && !review.eligible:
 				state.reviewError = SidecarMailErrorIndexerKeeper
-			case act.kind == SidecarMailIndexerMailbox && act.on && review.provider == "":
-				// nobody could be told who reads the mail there
+			case act.kind == SidecarMailIndexerMailbox && act.on && !sidecarMailReadersKnown(review.provider):
+				// the person couldn't be told who reads the mail there
 				state.reviewError = SidecarMailErrorIndexerChanged
 			case act.on && review.needsDisclosure:
 				state.reviewError = SidecarMailErrorIndexerDisclosure
@@ -928,16 +938,21 @@ func (self *sidecarMailIndexerState) canChange() bool {
 // seller is there.
 func (self *sidecarMailIndexerState) canShareMail() bool {
 	if self.notice != nil {
-		return self.notice.savedMail != "" && !self.read.failed && !self.read.offline && self.read.hidden == ""
+		return self.knowsSavedMail() && sidecarMailReadersKnown(self.notice.Provider)
 	}
 	return self.canChange() && len(self.machines) != 0 && !slices.ContainsFunc(self.machines, func(machine *sidecarDeskMachine) bool {
 		return !sidecar.EnclaveCloudKnown(machine.provider)
 	})
 }
 
-// Taking the mailbox away waits for no notice.
+// The notice says how this member's saved mail stands, and it is as the device has it.
+func (self *sidecarMailIndexerState) knowsSavedMail() bool {
+	return self.notice != nil && self.notice.savedMail != "" && !self.read.failed && !self.read.offline && self.read.hidden == ""
+}
+
+// Taking the mailbox away asks for less: whoever reads it there, it can be ended.
 func (self *sidecarMailIndexerState) canReviewMailbox(on bool) bool {
-	return self.canShareMail() || !on && self.canChange() && len(self.machines) != 0
+	return self.canShareMail() || !on && (self.knowsSavedMail() || self.canChange() && len(self.machines) != 0)
 }
 
 func (self *sidecarMailIndexerState) canConfirm() bool {
@@ -972,6 +987,23 @@ func (self *sidecarMailIndexerState) ask() string {
 	if self.standing() != SidecarMailIndexerNone || self.book == nil || !self.bookCurrent {
 		return SidecarBurnerAskNone
 	}
+	return self.book.indexerAsk()
+}
+
+// Mail is off for the network, by the last word there is of it. A mailbox that the network
+// has not is the same word, whatever read met it.
+func (self *sidecarMailIndexerState) mailOff() bool {
+	if self.read.hidden == SidecarReadNotAllowed || self.placeMode() == sidecarDeskPlaceElsewhere {
+		return false
+	}
+	if self.status != nil && self.status.off || self.placeMode() == sidecarDeskPlaceOff {
+		return true
+	}
+	return self.book != nil && self.book.unavailable[sidecarDeskPartAddresses] == sidecarMailErrorNoMailbox
+}
+
+// See SidecarMailIndexerSnapshot.MailOffAsk.
+func (self *sidecarMailIndexerState) mailOffAsk() string {
 	return self.book.indexerAsk()
 }
 
@@ -1090,6 +1122,10 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		SearchRead:  state.searchSnapshot(),
 		Search:      NewSidecarMailIndexerSearchList(),
 	}
+	if state.mailOff() {
+		snapshot.MailOff, snapshot.MailOffAsk = true, state.mailOffAsk()
+		snapshot.MailTurnedOff = state.status != nil && state.status.turnedOff
+	}
 	if state.read.hidden != "" {
 		return snapshot
 	}
@@ -1150,7 +1186,7 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		snapshot.Notice = state.notice.snapshot()
 		snapshot.SavedMail = state.notice.savedMail
 	}
-	snapshot.CanShareMail = state.canShareMail() && !mailboxTask.running()
+	snapshot.CanShareMail = state.canReviewMailbox(snapshot.SavedMail != SidecarMailSavedShared) && !mailboxTask.running()
 	snapshot.Review = state.reviewSnapshot()
 	return snapshot
 }

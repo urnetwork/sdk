@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,6 +53,10 @@ type testSidecarEvsBackend struct {
 	hook func(ctx context.Context, call string) error
 	// format 2's half (sidecar_evs_drop_test.go): versioning asked, dry runs, drops and D-SDK-29's answer
 	drop testEvsDropFake
+	// a file's erasure (sidecar_evs_erase_test.go)
+	erase testEvsEraseFake
+	// VerifiedSince by ref
+	refIdGaps map[sidecar.Id]time.Time
 }
 
 type testEvsListener struct {
@@ -196,6 +201,12 @@ func (self *testSidecarEvsBackend) Write(ctx context.Context, repoId sidecar.Id,
 		listener(change)
 	}
 	return result, nil
+}
+
+func (self *testSidecarEvsBackend) VerifiedSince(repoId sidecar.Id, refId sidecar.Id) time.Time {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.refIdGaps[refId]
 }
 
 func (self *testSidecarEvsBackend) Erasures(ctx context.Context, repoId sidecar.Id) ([]*sidecar.SidecarErasure, error) {
@@ -608,6 +619,235 @@ func TestSidecarEvsChangeListenerFiresOncePerCommit(t *testing.T) {
 	}
 }
 
+// A panic while evs follows the member replica ends neither the app nor the following: a listener added before it hears a
+// gap and then the commits of the store the device joined as it came, its lease moved with it.
+func TestSidecarEvsFollowsAJoinAfterAPanic(t *testing.T) {
+	first, second := newTestSidecarEvsBackend(), newTestSidecarEvsBackend()
+	joining := &testSidecarEvsJoin{testSidecarEvsBackend: first, replica: first, changed: make(chan struct{})}
+	settings := defaultSidecarEvsSettings()
+	settings.FollowRetryTimeout = time.Millisecond
+	evs := newTestSidecarEvs(t, joining, settings)
+	panics := atomic.Bool{}
+	evs.watchReplica = func() (any, <-chan struct{}) {
+		// the panic is asked after the look: a look under way as the panic falls due, which a check before it would let
+		// pass, could find the joined store already, and nothing would look again
+		replica, changed := joining.watch()
+		if panics.CompareAndSwap(true, false) {
+			panic(errors.New("a synthetic panic"))
+		}
+		return replica, changed
+	}
+	settled := make(chan bool, 4)
+	evs.leaseSettled = func(repoId sidecar.Id, kept bool) {
+		settled <- kept
+	}
+	awaitLease := func() {
+		t.Helper()
+		select {
+		case kept := <-settled:
+			if !kept {
+				t.Fatal("the repo's lease was not kept")
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the repo was never leased")
+		}
+	}
+	repoId := testEvsRepoId(12)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	defer evs.AddRepoChangeListener(repoId, listener).Close()
+	awaitLease()
+
+	panics.Store(true)
+	joining.move(second, second)
+	awaitLease()
+	if change := listener.next(t); !change.Gap || change.RefId != nil {
+		t.Fatalf("the join's gap %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "joined.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("after the join %+v", change)
+	}
+	if panics.Load() {
+		t.Fatal("the replica was never watched as the panic was due")
+	}
+}
+
+// A panic in the very first look at the member replica, as an app adds its first listener, costs neither the listener nor
+// the following: the listener hears its repo, and then the store the device joins.
+func TestSidecarEvsFollowsThoughItsFirstLookPanics(t *testing.T) {
+	first, second := newTestSidecarEvsBackend(), newTestSidecarEvsBackend()
+	joining := &testSidecarEvsJoin{testSidecarEvsBackend: first, replica: first, changed: make(chan struct{})}
+	settings := defaultSidecarEvsSettings()
+	settings.FollowRetryTimeout = time.Millisecond
+	evs := newTestSidecarEvs(t, joining, settings)
+	looked := atomic.Bool{}
+	evs.watchReplica = func() (any, <-chan struct{}) {
+		if looked.CompareAndSwap(false, true) {
+			panic(errors.New("a synthetic panic"))
+		}
+		return joining.watch()
+	}
+	repoId := testEvsRepoId(13)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	defer evs.AddRepoChangeListener(repoId, listener).Close()
+	if change := listener.next(t); !change.Gap {
+		t.Fatalf("the following began with %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "before.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("before the join %+v", change)
+	}
+	joining.move(second, second)
+	if change := listener.next(t); !change.Gap {
+		t.Fatalf("the join's gap %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "joined.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("after the join %+v", change)
+	}
+}
+
+// A panic while evs follows the member replica ends neither the app nor what a listener hears already: the commits of its
+// repo go on reaching it while the following waits to start again.
+func TestSidecarEvsOutlivesAPanicInItsReplica(t *testing.T) {
+	backend := newTestSidecarEvsBackend()
+	evs := newTestSidecarEvs(t, backend, nil)
+	panicked := make(chan struct{})
+	watchCount := atomic.Int32{}
+	evs.watchReplica = func() (any, <-chan struct{}) {
+		switch watchCount.Add(1) {
+		case 1:
+			// the replica the first listener finds, before anything follows it
+			return backend, nil
+		case 2:
+			// told once: the following starts again later, and panics again
+			defer close(panicked)
+		}
+		panic(errors.New("a synthetic panic"))
+	}
+	repoId := testEvsRepoId(11)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	defer evs.AddRepoChangeListener(repoId, listener).Close()
+	select {
+	case <-panicked:
+	case <-time.After(testSidecarTimeout):
+		t.Fatal("evs never followed its replica")
+	}
+	testEvsWrite(t, evs, repoId, "file.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("the listener heard %+v", change)
+	}
+}
+
+// A store the device joins replaces the core's client: the calls go to the new one, and a listener added before the join
+// hears one gap and then the new store's commits, its lease moved with it and nothing of it left on the old client.
+// Between the two clients, while no replica runs, nothing moves (START-2 store).
+func TestSidecarEvsFollowsTheStoreTheDeviceJoined(t *testing.T) {
+	first, second := newTestSidecarEvsBackend(), newTestSidecarEvsBackend()
+	joining := &testSidecarEvsJoin{testSidecarEvsBackend: first, replica: first, changed: make(chan struct{})}
+	evs := newSidecarEvs(context.Background(), joining, defaultSidecarEvsSettings())
+	t.Cleanup(evs.close)
+	evs.watchReplica = joining.watch
+	settled := make(chan bool, 4)
+	evs.leaseSettled = func(repoId sidecar.Id, kept bool) {
+		settled <- kept
+	}
+	awaitLease := func() {
+		t.Helper()
+		select {
+		case kept := <-settled:
+			if !kept {
+				t.Fatal("the repo's lease was not kept")
+			}
+		case <-time.After(testSidecarTimeout):
+			t.Fatal("the repo was never leased")
+		}
+	}
+	repoId := testEvsRepoId(9)
+	listener := &testRepoChangeListener{changes: make(chan *SidecarRepoChange, 16)}
+	sub := evs.AddRepoChangeListener(repoId, listener)
+	awaitLease()
+	testEvsWrite(t, evs, repoId, "island.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("before the join %+v", change)
+	}
+
+	joining.move(first, nil)
+	joining.move(second, second)
+	awaitLease()
+	if change := listener.next(t); !change.Gap || change.RepoId.String() != repoId.String() || change.RefId != nil {
+		t.Fatalf("the join's gap %+v", change)
+	}
+	testEvsWrite(t, evs, repoId, "joined.txt", []byte("x"), "")
+	if change := listener.next(t); change.Version != 1 || change.Gap {
+		t.Fatalf("after the join %+v", change)
+	}
+	id := sidecar.Id(repoId.id)
+	for name, want := range map[*testSidecarEvsBackend][4]int{first: {1, 1, 0, 1}, second: {1, 0, 1, 1}} {
+		name.stateLock.Lock()
+		got := [4]int{name.leaseCount[id], name.leaseEnded[id], len(name.listeners), name.writeCount}
+		name.stateLock.Unlock()
+		if got != want {
+			t.Fatalf("leases, ended leases, listeners and writes %v, want %v", got, want)
+		}
+	}
+	sub.Close()
+	second.stateLock.Lock()
+	defer second.stateLock.Unlock()
+	if len(second.listeners) != 0 {
+		t.Fatalf("%d listeners after a Close", len(second.listeners))
+	}
+}
+
+// A core whose client a join replaces: the calls go to the backend that runs now, as sidecarEvsClientBackend's do.
+type testSidecarEvsJoin struct {
+	*testSidecarEvsBackend
+	joinLock sync.Mutex
+	backend  *testSidecarEvsBackend
+	replica  *testSidecarEvsBackend
+	changed  chan struct{}
+}
+
+// The replica that runs now, nil for none, and the signal of the next change.
+func (self *testSidecarEvsJoin) watch() (any, <-chan struct{}) {
+	self.joinLock.Lock()
+	defer self.joinLock.Unlock()
+	if self.replica == nil {
+		return nil, self.changed
+	}
+	return self.replica, self.changed
+}
+
+// Runs replica from here on, with the calls going to backend.
+func (self *testSidecarEvsJoin) move(backend *testSidecarEvsBackend, replica *testSidecarEvsBackend) {
+	self.joinLock.Lock()
+	defer self.joinLock.Unlock()
+	self.backend, self.replica = backend, replica
+	close(self.changed)
+	self.changed = make(chan struct{})
+}
+
+func (self *testSidecarEvsJoin) current() *testSidecarEvsBackend {
+	self.joinLock.Lock()
+	defer self.joinLock.Unlock()
+	if self.backend == nil {
+		return self.testSidecarEvsBackend
+	}
+	return self.backend
+}
+
+func (self *testSidecarEvsJoin) Write(ctx context.Context, repoId sidecar.Id, args *sidecar.EvsWriteArgs) (*sidecar.EvsWriteResult, error) {
+	return self.current().Write(ctx, repoId, args)
+}
+
+func (self *testSidecarEvsJoin) Subscribe(ctx context.Context, repoId sidecar.Id) (func(), error) {
+	return self.current().Subscribe(ctx, repoId)
+}
+
+func (self *testSidecarEvsJoin) AddRepoChangeListener(repoId sidecar.Id, listener sidecar.EvsRepoChangeFunction) func() {
+	return self.current().AddRepoChangeListener(repoId, listener)
+}
+
 // A listener that falls a full queue behind hears what was queued and then one gap for its repo, never a change twice.
 func TestSidecarEvsListenerHearsAGapForWhatAFullQueueMissed(t *testing.T) {
 	backend := newTestSidecarEvsBackend()
@@ -641,7 +881,13 @@ func TestSidecarEvsErasuresFields(t *testing.T) {
 	erasureId := sidecar.Id{0x61}
 	backend.erasures = []*sidecar.SidecarErasure{
 		{ErasureId: erasureId, State: "waiting", ObjectsLeft: 12, BytesLeft: 3456, NextTry: time.UnixMilli(1_800_000_060_000), Finish: time.UnixMilli(1_800_003_600_000)},
-		{ErasureId: sidecar.Id{0x62}, State: "done"},
+		{
+			ErasureId: sidecar.Id{0x62}, State: "done", Path: "notes/plan.md", ErasedAt: time.UnixMilli(1_800_000_000_000), EraserSidecarId: sidecar.Id{0x63},
+			HoldersKnown: true, Holders: []*sidecar.SidecarErasureHolder{
+				{SidecarId: sidecar.Id{0x64}, MemberId: &sidecar.Id{0x65}, LastSync: time.UnixMilli(1_799_999_000_000)},
+				{SidecarId: sidecar.Id{0x66}, Removed: true},
+			},
+		},
 	}
 	evs := newTestSidecarEvs(t, backend, nil)
 	callback := newTestEvsCallback[*SidecarErasures]()
@@ -655,8 +901,41 @@ func TestSidecarEvsErasuresFields(t *testing.T) {
 		first.BytesLeft != 3456 || first.NextTryMillis != 1_800_000_060_000 || first.FinishMillis != 1_800_003_600_000 {
 		t.Errorf("first %+v", first)
 	}
-	if second := result.Erasures.Get(1); second.State != "done" || second.NextTryMillis != 0 || second.FinishMillis != 0 {
-		t.Errorf("second %+v", second)
+	if first.Path != "" || first.EraserSidecarId != nil || first.ErasedAtMillis != 0 || first.HoldersKnown || first.Holders != nil {
+		t.Errorf("first's holders, which the core did not know: %+v", first)
+	}
+	second := result.Erasures.Get(1)
+	if second.State != "done" || second.NextTryMillis != 0 || second.FinishMillis != 0 || second.Path != "notes/plan.md" ||
+		second.ErasedAtMillis != 1_800_000_000_000 || second.EraserSidecarId.String() != newId([16]byte{0x63}).String() || !second.HoldersKnown || second.Holders.Len() != 2 {
+		t.Fatalf("second %+v", second)
+	}
+	synced, gone := second.Holders.Get(0), second.Holders.Get(1)
+	if synced.SidecarId.String() != newId([16]byte{0x64}).String() || synced.MemberId.String() != newId([16]byte{0x65}).String() ||
+		synced.LastSyncMillis != 1_799_999_000_000 || synced.Removed {
+		t.Errorf("the first holder %+v", synced)
+	}
+	if gone.SidecarId.String() != newId([16]byte{0x66}).String() || gone.MemberId != nil || gone.LastSyncMillis != 0 || !gone.Removed {
+		t.Errorf("the second holder %+v", gone)
+	}
+	if result.UnknownCopies != sidecar.SidecarErasureUnknownCopies {
+		t.Errorf("the copies no device reports: %q", result.UnknownCopies)
+	}
+}
+
+// VerifiedSince is the time of the ref's newest gap, and 0 for a ref with none and for a call that names no ref.
+func TestSidecarEvsVerifiedSinceIsTheRefsNewestGap(t *testing.T) {
+	backend := newTestSidecarEvsBackend()
+	backend.refIdGaps = map[sidecar.Id]time.Time{{0x71}: time.UnixMilli(1_800_000_060_000)}
+	evs := newTestSidecarEvs(t, backend, nil)
+	repoId := testEvsRepoId(9)
+	if since := evs.VerifiedSince(repoId, newId([16]byte{0x71})); since != 1_800_000_060_000 {
+		t.Errorf("the ref's gap is at %d", since)
+	}
+	if since := evs.VerifiedSince(repoId, newId([16]byte{0x72})); since != 0 {
+		t.Errorf("a ref with no gap has one at %d", since)
+	}
+	if since := evs.VerifiedSince(repoId, nil); since != 0 {
+		t.Errorf("no ref has a gap at %d", since)
 	}
 }
 
@@ -871,6 +1150,27 @@ func TestSidecarEvsMapsThePrefixRuleRefusalWithItsDetails(t *testing.T) {
 		if result := sidecarEvsResultOf("", err); result.Code != sidecarEvsCodePrefixRule || !strings.Contains(err.Error(), detail.String()) ||
 			strings.Contains(err.Error(), "secret-name") || result.Value != "src/secret-name.go" {
 			t.Errorf("publish's %s: code %q, message %q, value %q", detail, result.Code, err, result.Value)
+		}
+	}
+}
+
+// A repo's name needs a repo and the network's config: without either nothing is named, and a repo nobody named reads
+// as none. What a name is and who may give one is the core's (sidecar config_repo_names_test.go).
+func TestSidecarEvsRepoNameNeedsItsConfig(t *testing.T) {
+	evs := newSidecarEvs(context.Background(), newTestSidecarEvsBackend(), defaultSidecarEvsSettings())
+	defer evs.close()
+	repoId := testEvsRepoId(7)
+	if name := evs.RepoName(repoId); name != "" || evs.RepoName(nil) != "" {
+		t.Fatalf("a repo nobody named reads %q", name)
+	}
+	for _, c := range []struct {
+		repoId *Id
+		code   string
+	}{{code: sidecarEvsCodeInvalid}, {repoId: repoId, code: sidecarEvsCodeUnavailable}} {
+		answer := newTestEvsCallback[*SidecarResult]()
+		evs.SetRepoName(c.repoId, "notes", answer)
+		if result, err := answer.await(t); err != nil || result.Ok || result.Code != c.code {
+			t.Errorf("naming %v: %+v, %v, not %s", c.repoId, result, err, c.code)
 		}
 	}
 }

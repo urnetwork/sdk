@@ -68,6 +68,8 @@ func (self *sidecarMailCoreBackend) allowDomain(ctx context.Context, domain stri
 	if self.client == nil {
 		return sidecar.ErrMailUnbound
 	}
+	// the person's own choice on this app's page, so this computer's own password may approve it
+	ctx = sidecar.WithPersonStart(ctx, sidecar.SidecarActionMailTlsUnauthenticated)
 	return self.client.AllowUnauthenticated(ctx, domain, end, sidecar.SidecarActConfirmed)
 }
 

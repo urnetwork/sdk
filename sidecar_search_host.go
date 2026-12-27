@@ -12,8 +12,10 @@
 //	           and not charging, never a daemon's unmetered (D-SDK-23)
 //	free       a phone keeps all only below min(256 MiB, a tenth of the free space on StateDir's volume), read by
 //	           statfs at start and passed in the core's settings (plan-SDK-small-readings #14); a phone whose free
-//	           space cannot be read keeps no all, since the core reads a cap of 0 as none. Each RunBackgroundSync reads
-//	           it again; the running core takes a new cap at its next start, since it reads its settings without a lock
+//	           space cannot be read keeps no all, since the core reads a cap of 0 as none. It is read again once the
+//	           core runs, and at each RunBackgroundSync, with the alls kept counted as free, so what a cap let in does
+//	           not lower it, and the running core has the new cap, which a window's end evicts to: a read that fails
+//	           leaves the cap as the last such read gave it, and before there was one it holds all that is kept
 //	policy     SetPolicy overrides the mode for all, for a repo or every repo; "" restores the host's default. It is
 //	           kept in §5.9's non-derived search state, which DropCache and cache eviction keep, never in the config
 //	           repo, and never set through MCP (an app's call, which the person's settings make)
@@ -49,8 +51,10 @@ var errSidecarSearchBudget = errors.New("a background window needs a positive bu
 type sidecarSearchHost struct {
 	hostClass *sidecarHostClass
 	stateDir  string
-	// Local app-role admission, including its OS grants. Set before publishing the host.
+	// Local app-role admission, including its OS grants. Set before publishing the host (setCore).
 	core *sidecar.Sidecar
+	// The bytes of all the core keeps on this disk now: Sidecar.SearchAllKeptByteCount, or a test's; nil before the core.
+	allKeptByteCount func() int64
 	// statfs's free bytes on a directory's volume: sidecarFreeByteCount, or a test's
 	freeByteCount func(dir string) (uint64, error)
 	// the clock a window's deadline is read on: time.Now, or a test's
@@ -63,8 +67,10 @@ type sidecarSearchHost struct {
 	appBackground bool
 	// OS windows in progress
 	windowCount int
-	// the cap the last read of free space gave, which the core took at start
+	// the cap the last read of free space gave, which the core has
 	allCacheByteCount int64
+	// whether a read has given it since there was a core to ask what it keeps
+	allCacheCounted bool
 }
 
 // The host of hostClass on stateDir. freeByteCount and now may be nil for statfs and time.Now.
@@ -79,27 +85,71 @@ func newSidecarSearchHost(hostClass *sidecarHostClass, stateDir string, freeByte
 }
 
 // The cap on all the class keeps now: none on a class without one, else min(AllCacheMaxByteCount, free /
-// AllCacheFreeDivisor), and the cap that keeps none where free space cannot be read or leaves nothing.
-func (self *sidecarSearchHost) readAllCacheByteCount() int64 {
+// AllCacheFreeDivisor), and the cap that keeps none where that leaves nothing. keptByteCount, what is kept of all
+// already, counts as free. False where free space cannot be read.
+func (self *sidecarSearchHost) allCacheByteCountOver(keptByteCount int64) (int64, bool) {
 	search := self.hostClass.search
 	if search.AllCacheMaxByteCount <= 0 {
-		return 0
+		return 0, true
 	}
 	free, err := self.freeByteCount(self.stateDir)
 	if err != nil {
-		return sidecarSearchKeepNoAllByteCount
+		return 0, false
 	}
 	allCap := search.AllCacheMaxByteCount
 	if 0 < search.AllCacheFreeDivisor {
-		share := free / uint64(search.AllCacheFreeDivisor)
+		share := (free + uint64(max(0, keptByteCount))) / uint64(search.AllCacheFreeDivisor)
 		if share < uint64(allCap) {
 			allCap = int64(share)
 		}
 	}
 	if allCap <= 0 {
+		return sidecarSearchKeepNoAllByteCount, true
+	}
+	return allCap, true
+}
+
+// The cap at start, before there is a core to ask what it keeps: the one that keeps none where free space cannot be
+// read.
+func (self *sidecarSearchHost) readAllCacheByteCount() int64 {
+	allCacheByteCount, read := self.allCacheByteCountOver(0)
+	if !read {
 		return sidecarSearchKeepNoAllByteCount
 	}
-	return allCap
+	return allCacheByteCount
+}
+
+// Runs the host on core, before the host is published, and reads the cap again: apply's read counted nothing as kept, so
+// its cap can be under what the caps before this start let in. Opening the core also made the state directory, which free
+// space could not be read on at an app's first start.
+func (self *sidecarSearchHost) setCore(core *sidecar.Sidecar) {
+	self.core, self.allKeptByteCount = core, core.SearchAllKeptByteCount
+	self.refreshAllCacheByteCount()
+}
+
+// Reads the cap over what is kept now and gives it to the core. A read that fails says nothing of the space, so the cap
+// stays as it was, and where no read has counted what is kept it is at least that: a cap below it would evict alls at
+// the next window's end, for a person to pay for again.
+func (self *sidecarSearchHost) refreshAllCacheByteCount() {
+	keptByteCount, allCacheMaxByteCount := int64(0), self.hostClass.search.AllCacheMaxByteCount
+	if self.allKeptByteCount != nil && 0 < allCacheMaxByteCount {
+		keptByteCount = self.allKeptByteCount()
+	}
+	allCacheByteCount, read := self.allCacheByteCountOver(keptByteCount)
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	switch {
+	case read:
+		self.allCacheCounted = self.allKeptByteCount != nil
+	case self.allCacheCounted:
+		allCacheByteCount = self.allCacheByteCount
+	default:
+		allCacheByteCount = max(self.allCacheByteCount, min(keptByteCount, allCacheMaxByteCount))
+	}
+	self.allCacheByteCount = allCacheByteCount
+	if self.core != nil {
+		self.core.SetSearchAllCacheByteCount(allCacheByteCount)
+	}
 }
 
 // Sets the class's search over coreSettings (the file's class and free rows): the core's search runs as an app host's.
@@ -147,13 +197,12 @@ func (self *sidecarSearchHost) mayRun(wake bool) bool {
 		(self.core == nil || !self.core.ForegroundPaused())
 }
 
-// Opens a window, answering what closes it.
+// Opens a window, answering what closes it. The core has the cap of the free space now before the window's work.
 func (self *sidecarSearchHost) openWindow() func() {
-	allCacheByteCount := self.readAllCacheByteCount()
+	self.refreshAllCacheByteCount()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.windowCount += 1
-	self.allCacheByteCount = allCacheByteCount
 	var once sync.Once
 	return func() {
 		once.Do(func() {
