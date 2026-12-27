@@ -44,9 +44,3 @@ func sidecarLimitSizeOf(byteCount int64) *SidecarMailSize {
 	}
 	return size
 }
-
-// The limit that refused a new device. A sign-in says it in the apps' own words with
-// the list of devices (ClientLimitPrompt).
-func sidecarDeviceLimitOf(refusal *AuthNetworkClientError) *sidecar.QuotaRefusal {
-	return &sidecar.QuotaRefusal{LimitKey: refusal.LimitKey, Limit: refusal.Limit, Used: refusal.Used, Upgrade: refusal.UpgradeRequired}
-}
