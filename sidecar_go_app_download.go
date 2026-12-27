@@ -46,6 +46,30 @@ func (self *Sidecar) GoToolchainPackPath() string {
 	return toolchain.PackPath()
 }
 
+// SetGoAppEngineHost for an app that may download the Go compiler (Sidecar.SetGoAppEngineHostWithDownload). The app calls one
+// of the two, once, as it starts.
+func (self *SidecarAppHost) SetGoAppEngineHostWithDownload(engineHost GoAppEngineHost) {
+	self.serve(func(services *sidecarAppServices) { services.goAppEngines, services.goAppsDownload = engineHost, true })
+}
+
+// Sidecar.GoToolchainPackPath of the Sidecar that the host has open, "" for none. For any thread, also while an engine opens:
+// no lock it takes is held then.
+func (self *SidecarAppHost) GoToolchainPackPath() string {
+	owner := func() *Sidecar {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		// what a Go app keeps running here needs no screen, so the session may not be shown
+		if session := self.session; session != nil && session.role != nil {
+			return session.role.sidecar()
+		}
+		return nil
+	}()
+	if owner == nil {
+		return ""
+	}
+	return owner.GoToolchainPackPath()
+}
+
 // A phone's builder that brings the compiler before the first build.
 type goAppDownloadBuilder struct {
 	*goAppPhoneBuilder

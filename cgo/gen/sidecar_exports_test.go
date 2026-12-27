@@ -86,6 +86,8 @@ var sidecarAppHostMethods = []string{
 	"Sidecar.SetSafetyClassifierHost",
 	// the app's web engines for Go apps (DESIGN-COMPUTE §58.4)
 	"Sidecar.SetGoAppEngineHost",
+	"Sidecar.SetGoAppEngineHostWithDownload",
+	"Sidecar.GoToolchainPackPath",
 }
 
 var sidecarAppHostTypes = []string{

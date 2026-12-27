@@ -404,8 +404,12 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 		// it ends a cloud sign-in that is under way
 		self.owner.CloudSetup().SetCloudKeyHost(services.cloudKeyHost)
 	}
-	if services.goAppEngines != served.goAppEngines {
-		self.owner.SetGoAppEngineHost(services.goAppEngines)
+	if services.goAppEngines != served.goAppEngines || services.goAppsDownload != served.goAppsDownload {
+		if services.goAppsDownload {
+			self.owner.SetGoAppEngineHostWithDownload(services.goAppEngines)
+		} else {
+			self.owner.SetGoAppEngineHost(services.goAppEngines)
+		}
 	}
 	if services.localEngine != served.localEngine {
 		self.owner.SetLocalInferenceHost(services.localEngine)

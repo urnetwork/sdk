@@ -2783,6 +2783,20 @@ func TestSidecarAppHostServesEachSidecar(t *testing.T) {
 		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, goAppsHidden: true, localEngine: localEngine, locale: "fr"}) {
 			t.Fatalf("without Go apps it has %v", services)
 		}
+		host.SetGoAppsHidden(false)
+		engines := &testHiddenGoAppEngines{}
+		host.SetGoAppEngineHostWithDownload(engines)
+		if services := served(first); services != (sidecarAppServices{cloudKeyHost: cloudKeyHost, goAppEngines: engines, goAppsDownload: true, localEngine: localEngine, locale: "fr"}) {
+			t.Fatalf("with the compiler as a download it has %v", services)
+		}
+		// asked while a test's Sidecar without a core is open, as an engine asks
+		if path := host.GoToolchainPackPath(); path != "" {
+			t.Fatalf("the compiler lies at %q", path)
+		}
+		host.SetGoAppEngineHost(engines)
+		if services := served(first); services.goAppsDownload || services.goAppEngines != engines {
+			t.Fatalf("with the compiler inside it has %v", services)
+		}
 	})
 }
 

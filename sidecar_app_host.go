@@ -338,9 +338,11 @@ type sidecarAppServices struct {
 	connectHost  SidecarConnectHost
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
-	goAppsHidden bool
-	localEngine  SidecarLocalInferenceHost
-	locale       string
+	// an app without the Go compiler may download it (SetGoAppEngineHostWithDownload)
+	goAppsDownload bool
+	goAppsHidden   bool
+	localEngine    SidecarLocalInferenceHost
+	locale         string
 }
 
 // One open Sidecar as the host drives it. Nothing here blocks: an answer comes on any thread, once.
@@ -1069,7 +1071,7 @@ func (self *SidecarAppHost) SetCloudKeyHost(cloudKeyHost SidecarCloudKeyHost) {
 
 // What opens the hidden web views that Go apps are built and run in, nil for none (GoAppEngineHost).
 func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
-	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
+	self.serve(func(services *sidecarAppServices) { services.goAppEngines, services.goAppsDownload = engineHost, false })
 }
 
 // Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
