@@ -258,8 +258,11 @@ type sidecarDeskMail struct {
 	archived        bool
 	sent            bool
 	spam            bool
-	// verdict, sender_check, filter, "" for none
+	// verdict, model, sender_check, filter, "" for none
 	spamReason string
+	// the model that said so, as a person reads it, and URnetwork was told of it
+	spamModel    string
+	spamReported bool
 	// parts per thousand
 	spamScore int
 	// spam, not_spam, "" for none
@@ -892,6 +895,8 @@ func sidecarMailCodeText(code string) string {
 const (
 	// the person said so
 	SidecarMailSpamVerdict = "verdict"
+	// the model they chose did: SpamModelName
+	SidecarMailSpamModel = "model"
 	// the sender's checks failed
 	SidecarMailSpamSenderCheck = "sender_check"
 	SidecarMailSpamFilter      = "filter"

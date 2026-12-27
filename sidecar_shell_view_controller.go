@@ -91,8 +91,9 @@ type SidecarShellAreaList struct {
 type SidecarShellBar struct {
 	// the snapshot's version: the skipped repos are a list
 	Version int64 `json:"version"`
-	// none, waiting, outside, moving, skipped, countdown or ends. outside: how much isn't in the store, and not whose or
-	// where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case
+	// none, waiting, outside, moving, skipped, countdown, ends or plan_end. outside: how much isn't in the store, and not
+	// whose or where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case; a
+	// plan_end has its own in Lines
 	KindId           string      `json:"kind_id"`
 	RepoCount        int64       `json:"repo_count"`
 	ByteCount        int64       `json:"byte_count"`
@@ -107,6 +108,8 @@ type SidecarShellBar struct {
 	// its button, a SidecarShellBarAction* value, and the screen that opens
 	ActionId string `json:"action_id"`
 	ScreenId string `json:"screen_id"`
+	// plan_end: what the bar says, in its order; a tap opens the storage's page. Empty for every other kind
+	Lines *SidecarStorageLineList `json:"lines"`
 }
 
 // The quiet status lines (ST2): at the foot of Burner's lists and Bot's run, in a sidebar's foot and in a menu. They open
@@ -145,6 +148,10 @@ type SidecarShellSnapshot struct {
 	// with how many of how many and what helps, which each app shows by the rules of its store. nil for not so. It ends
 	// by itself, within a minute once another device disconnects
 	DeviceLimit *SidecarLimitText `json:"device_limit"`
+	// Open "Bring this device's files in" by itself now, over what shows (OpenStorageJoinViewController): this device has
+	// files of its own, the network's storage is found, and nobody opened the page here since. False for good once its
+	// controller has started, also after a restart
+	OpensStorageJoin bool `json:"opens_storage_join"`
 }
 
 // Where a link lands.
@@ -159,6 +166,9 @@ type SidecarShellLanding struct {
 	Once bool `json:"once"`
 	// what the last screen shows, "" for a screen that is one: the program's id, the approval's, or the message's
 	ItemId string `json:"item_id"`
+	// SidecarShellScreenSession: what OpenHarnessThreadViewController takes beside ItemId, the agent. "" for another
+	HarnessId string `json:"harness_id"`
+	RunId     string `json:"run_id"`
 }
 
 // The bar as its source answers it; the zero value is no bar.
@@ -171,8 +181,6 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
-	// this device is a phone
-	phone bool
 }
 
 // What the snapshot is made of.
@@ -185,6 +193,7 @@ type sidecarShellState struct {
 	areas         []SidecarShellArea
 	bar           sidecarShellBarState
 	sync          SidecarShellSync
+	joinOpens     bool
 	warningId     string
 	// the network needs a newer version
 	standing      sidecarShellStanding
@@ -218,6 +227,8 @@ type sidecarShellOwner interface {
 	bar(ctx context.Context) (sidecarShellBarState, bool)
 	// the same of the status lines
 	sync(ctx context.Context) (SidecarShellSync, bool)
+	// whether the storage's join page is to open by itself, false while it isn't known
+	joinOpens() bool
 	// a SidecarShellWarning* value, none while it isn't known
 	warning() string
 	// what keeps the whole Sidecar from what is new
@@ -415,6 +426,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.areas = nil
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
+			state.joinOpens = false
 			state.warningId = SidecarShellWarningNone
 			state.standing = sidecarShellStanding{}
 		})
@@ -518,11 +530,14 @@ func (self *SidecarShellViewController) readBar() {
 
 // As the bar.
 func (self *SidecarShellViewController) readSync() {
-	if sync, ok := self.owner.sync(self.ctx); ok {
-		self.change(func(state *sidecarShellState) {
+	joinOpens := self.owner.joinOpens()
+	sync, ok := self.owner.sync(self.ctx)
+	self.change(func(state *sidecarShellState) {
+		state.joinOpens = joinOpens
+		if ok {
 			state.sync = sync
-		})
-	}
+		}
+	})
 }
 
 func (self *SidecarShellViewController) readWarning() {
@@ -592,6 +607,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		bar = self.bar
 		sync = self.sync
 		snapshot.WarningId = self.warningId
+		snapshot.OpensStorageJoin = self.joinOpens
 		snapshot.UpdateRequired, snapshot.DeviceLimit = self.standing.updateRequired, self.standing.deviceLimit
 	}
 	snapshot.Bar = bar.snapshot(version)
@@ -620,7 +636,7 @@ func (self *sidecarShellState) rows(rows []sidecarShellRow) *SidecarShellRowList
 }
 
 func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
-	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList()}
+	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList(), Lines: NewSidecarStorageLineList()}
 	if self.kindId == "" || self.kindId == "none" {
 		return bar
 	}
@@ -633,8 +649,12 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
 	bar.EndsAtMillis, bar.DaysLeft = self.endsAtMillis, sidecarShellDaysLeft(self.endsAtMillis, time.Now().UnixMilli())
 	bar.KindId = self.saidKindId()
-	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
-	if bar.ActionId != SidecarShellBarActionNone {
+	bar.ActionId = sidecarShellBarAction(self.kindId)
+	switch {
+	case bar.KindId == sidecarStorageBarPlanEnd:
+		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
+		bar.ScreenId = SidecarShellScreenStorage
+	case bar.ActionId != SidecarShellBarActionNone:
 		bar.ScreenId = SidecarShellScreenStorageMove
 	}
 	return bar
@@ -668,7 +688,7 @@ func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
 }
 
 func (self sidecarShellLanding) landing() *SidecarShellLanding {
-	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId}
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId, HarnessId: self.harnessId, RunId: self.runId}
 	landing.ScreenIds.addAll(self.screenIds...)
 	return landing
 }

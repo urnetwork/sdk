@@ -65,6 +65,8 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+	// who answers a browser on the computer that asks for a login (browsers.go): the app itself, the daemon, "" for nobody
+	browsers string
 }
 
 // The release's name, as each app gives it to the server and to its device.
@@ -94,16 +96,16 @@ var starts = map[string]*start{
 	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
 		leftRunningMillis: 30_000, deviceType: "ios", memoryByteCount: 48 * mib, extendersReadOnly: true, distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar", browsers: "app",
 		deviceType: "macos", memoryByteCount: (64 + 128) * mib, extendersReadOnly: true, testDistribution: sdk.ClientDistributionAppStore},
 	"mac-store": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionAppStore, menu: "sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionAppStore, menu: "sidecar", browsers: "app",
 		deviceType: "macos", memoryByteCount: (64 + 128) * mib, extendersReadOnly: true, testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
-	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar",
+	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar", browsers: "daemon",
 		deviceType: "windows", memoryByteCount: 64 * mib},
 	// linux app/src/SdkHost.cpp: StartDesktopLocked, and app/src/NetworkSpaceBootstrap.hpp: UrNetworkSpaceValuesOver
-	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon",
+	"linux": {adminRefused: true, sessionOnly: true, wallet: "circle", distribution: sdk.ClientDistributionLinux, menu: "daemon", browsers: "daemon",
 		deviceType: "linux", memoryByteCount: 64 * mib},
 }
 
@@ -492,6 +494,8 @@ type hostSidecar struct {
 	opened *sdk.SidecarShellViewController
 	// start's
 	leftRunningMillis int64
+	// it sleeps behind another app, but for what its system gives it time for (phone.go)
+	phone bool
 }
 
 func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Device) (runningSidecar, error) {
@@ -502,7 +506,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		// the app has one for as long as it runs: the next sign-in goes into it
 		host.SetShell(shell)
 		host.SetDevice(device)
-		return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis}, nil
+		return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis, phone: !self.start.keepRunning}, nil
 	}
 	keys, err := newKeyStore(filepath.Join(self.config.Directory, "keys"))
 	if err != nil {
@@ -524,19 +528,27 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	if self.start.personUnlock {
 		host.SetPersonUnlock(presence)
 	}
+	self.serveBrowsers(host)
 	host.SetConnectHost(&connectBrowser{app: self})
+	check, err := openSafetyCheck()
+	if err != nil {
+		return nil, err
+	}
+	host.SetSafetyClassifierHost(check)
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
 	host.SetForeground(!self.config.Behind)
 	if !self.start.keepRunning {
 		// a phone's person lets the app show its notices, which the app says as it starts and each time it comes to the front
-		host.SetNotificationsAllowed(true, true)
+		allowNotices(host)
+		tellTimeZone(host)
+		host.SetGivenFolderHost(phoneFolders{})
 	}
 	self.stateLock.Lock()
 	self.host = host
 	self.stateLock.Unlock()
-	return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis}, nil
+	return &hostSidecar{host: host, opened: shell, leftRunningMillis: self.start.leftRunningMillis, phone: !self.start.keepRunning}, nil
 }
 
 func (self *hostSidecar) handle() any { return self.host }
@@ -557,6 +569,9 @@ func (self *hostSidecar) foreground(on bool) {
 		self.opened.RefreshAvailability()
 	} else if self.host.LeaveForeground() {
 		self.host.SetWindow(sdk.SidecarAppWindowSend, sdk.SidecarAppWindowBudgetMillis(sdk.SidecarAppWindowSend, self.leftRunningMillis))
+	}
+	if self.phone && !on {
+		goOnBehind(self.host)
 	}
 }
 

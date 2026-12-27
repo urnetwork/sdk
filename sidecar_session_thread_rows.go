@@ -78,7 +78,8 @@ const (
 	SidecarThreadLineFailed = "failed"
 	// the call is made again: attempt First of Second
 	SidecarThreadLineRetrying = "retrying"
-	// an agent it started, or that ended: Text is its name
+	// an agent it started, or that ended: Text is its name. Detail is the name of
+	// the device or the cloud computer that a started one runs on, "" for this one
 	SidecarThreadLineSpawned = "spawned"
 	SidecarThreadLineExited  = "exited"
 	// the plan's limit was reached: Text is the plan, First when it ends in
@@ -488,6 +489,8 @@ type SidecarThreadApprovalView struct {
 	// person's devices. Empty where none is known, and then no device is named
 	AnswerDevices     *StringList `json:"answer_devices"`
 	AnswerDevicesMore bool        `json:"answer_devices_more"`
+	// the person answered it on this device, and the answer goes out once it can. Say so, and offer no answer
+	AnswerUnsent bool `json:"answer_unsent"`
 	// "" while it waits, else approved, denied, expired, cancelled or resolved
 	State string `json:"state"`
 	// this device's own check decided it, not the person, and what it noted

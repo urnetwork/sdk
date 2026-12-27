@@ -247,3 +247,13 @@ func (self *presenceKeys) AskKey(name string, message []byte, words string, answ
 	}()
 	return prompt{}
 }
+
+// What automatic approvals run on, a library in the app's bundle: here beside the program, from ../check.
+// apple SidecarSafetyCheck.swift, android SidecarSafetyCheck.kt.
+func openSafetyCheck() (sdk.SidecarSafetyClassifierHost, error) {
+	program, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return sdk.NewSidecarSafetyChecker(filepath.Join(filepath.Dir(program), "libonnxruntime.so"), 0)
+}

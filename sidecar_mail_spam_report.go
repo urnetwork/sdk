@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Burner's spam report (DESIGN-UI.md B18 and B20; DESIGN.md §15.9's Mail tool 3, §21.8; QD-1768, QD-1819; MAIL-6,
 // DEC-4): three calls on the inbox beside sidecar_mail_inbox.go's, over SidecarMail's read backend, the core's MailClient

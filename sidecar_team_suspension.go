@@ -7,8 +7,8 @@ package sdk
 // §7.10). A removal of an Owner or Admin waits where too few would be left to
 // sign a change of the Team's admins. Nobody keeps access by that: the outcome
 // of such a removal (SidecarTeamRemoval.CanSuspend) offers to end the access
-// now, and the person's page (SidecarTeamPerson.CanRestore) gives it back. Both
-// are the server's alone and take no signature.
+// now. The person's page offers it at any time (SidecarTeamPerson.CanSuspend),
+// and gives it back (SidecarTeamPerson.CanRestore).
 
 import "context"
 
@@ -64,15 +64,22 @@ func (self *sidecarTeamPeopleState) suspendable(memberId string) bool {
 		self.notRemovable(memberId) == ""
 }
 
+// Whether the person's page offers the end of their access: they have some, and
+// it can be ended. Somebody who waits to be let in has none.
+func (self *sidecarTeamPeopleState) endable(row *SidecarTeamPersonRow) bool {
+	return !row.Suspended && !row.Pending && !row.WaitingForSeat && self.notRemovable(row.Key) == ""
+}
+
 func (self *sidecarTeamPeopleState) restorable(row *SidecarTeamPersonRow) bool {
 	return row.Suspended && self.notRemovable(row.Key) == ""
 }
 
-// Ends the access of the person whose removal waits, as its outcome offers and
-// the person confirmed. The removal closes.
+// Ends the access of the person whose page is open, or whose removal waits, as
+// either offers and the person confirmed. A removal that is open closes.
 func (self *SidecarTeamPeopleViewController) SuspendPerson(memberId string) {
 	self.do(func() {
-		if self.current().suspendable(memberId) {
+		state := self.current()
+		if state.suspendable(memberId) || state.person != nil && state.person.Key == memberId && state.endable(state.personRow()) {
 			self.sendSuspension(memberId, true)
 		}
 	})

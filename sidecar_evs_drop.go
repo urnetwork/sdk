@@ -523,8 +523,8 @@ func (self *SidecarEvs) Drops(repoId *Id, callback SidecarDropsCallback) {
 	})
 }
 
-// The bound row of one drop evs listed: its state by the core's one mapping, a held drop's and an observed one's done
-// (sidecar.SidecarDropStateOf), and nothing of the status that could show a hold, its phase and progress left out.
+// The bound row of one drop evs listed: its state by the core's one mapping, a held drop's done and one only checked still
+// executing (sidecar.SidecarDropStateOf), and nothing of the status that could show a hold, its phase and progress left out.
 func sidecarDropOf(drop *sidecar.EvsDrop) *SidecarDrop {
 	status := drop.Status
 	row := &SidecarDrop{

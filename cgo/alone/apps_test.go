@@ -303,7 +303,7 @@ var accountOps = map[string]bool{"network_name": true, "rename_network": true, "
 // linux Account.hpp: NeedsAccountSignIn
 var accountSignInPages = map[string]bool{"Team": true, "TeamPeople": true, "TeamAdd": true, "TeamInvites": true, "SidecarTeamJoin": true, "TeamAsk": true,
 	"TeamWaiting": true, "TeamRoleEdit": true, "TeamRules": true, "TeamSignIn": true, "TeamDomains": true, "TeamAudit": true, "TeamLeave": true,
-	"SidecarTeamPlan": true, "ConnectedApps": true, "SetUp": true, "StorageRestore": true, "TakeBack": true}
+	"SidecarTeamPlan": true, "ConnectedApps": true, "SetUp": true, "StorageRestore": true, "TakeBack": true, "SidecarNamePage": true, "SidecarNameCase": true}
 
 func (self *App) must(request *request) json.RawMessage {
 	self.t.Helper()

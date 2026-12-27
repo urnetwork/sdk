@@ -80,8 +80,6 @@ var (
 	errSidecarConnectNoHost = errors.New("connections: no browser seam: the app sets one with SetConnectHost")
 	// The request's JSON does not read.
 	errSidecarConnectRequest = errors.New("connections: the request does not read")
-	// The browser seam answered no callback: the person left the sign-in.
-	errSidecarConnectLeft = fmt.Errorf("%w: the sign-in's page was left", sidecar.ErrConnectDeclined)
 )
 
 // What a sign-in tells the app, once, when it ends (see the file header).

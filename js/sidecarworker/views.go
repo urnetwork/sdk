@@ -157,6 +157,8 @@ type Reply struct {
 	SignOut      *SignOutView              `json:"sign_out,omitempty"`
 	// A quick burner's state (quick_burner.go).
 	QuickBurner *QuickBurnerView `json:"quick_burner,omitempty"`
+	// The store that the key origin's sheet asks about (store_join.go). A member's Worker answers it by the same name.
+	Store *StoreJoinView `json:"view,omitempty"`
 	// A search's page, or a repo's search status (ops_search.go).
 	Search       *SearchView       `json:"search,omitempty"`
 	SearchStatus *SearchStatusView `json:"search_status,omitempty"`

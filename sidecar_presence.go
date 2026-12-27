@@ -53,13 +53,18 @@ const (
 	SidecarPresenceActPrivateInput = "private_input"
 	SidecarPresenceActRevokeDevice = "revoke_device"
 	SidecarPresenceActRemoveMember = "remove_member"
-	SidecarPresenceActRecoveryCode = "recovery_code"
-	SidecarPresenceActStoreIndexer = "store_indexer"
-	SidecarPresenceActMailStore    = "mail_store"
-	SidecarPresenceActPairDevice   = "pair_device"
-	SidecarPresenceActUnpairDevice = "unpair_device"
-	SidecarPresenceActAddKey       = "add_key"
-	SidecarPresenceActRemoveKey    = "remove_key"
+	// what the server asks a device to sign before a person's access ends for now or comes back, or other people's devices
+	// and proxies go
+	SidecarPresenceActSuspendMember = "suspend_member"
+	SidecarPresenceActRestoreMember = "restore_member"
+	SidecarPresenceActRemoveClients = "remove_clients"
+	SidecarPresenceActRecoveryCode  = "recovery_code"
+	SidecarPresenceActStoreIndexer  = "store_indexer"
+	SidecarPresenceActMailStore     = "mail_store"
+	SidecarPresenceActPairDevice    = "pair_device"
+	SidecarPresenceActUnpairDevice  = "unpair_device"
+	SidecarPresenceActAddKey        = "add_key"
+	SidecarPresenceActRemoveKey     = "remove_key"
 	// subjectId is the role the person gets, a SidecarTeamRole* value
 	SidecarPresenceActChangeRole = "change_role"
 	// another admin's change: subjectId is what it does, a SidecarTeamChange* value

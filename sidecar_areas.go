@@ -9,8 +9,8 @@
 //	                     attachment (GetComponentState), the one GetMail wraps. An area answered open is one whose calls
 //	                     pass their gates. One off says why in reason, a code, for an app to show as unavailable; one
 //	                     not_built has no surface in this SDK, for an app to show as coming. gates names the design's
-//	                     gates that hold an area, G-SUP-service among them. Open never means that forwarding is on: the
-//	                     bridge area opens the Bridge screens, and only EnableBridge turns forwarding on
+//	                     gates that hold an area, G-SUP-service among them. Open says nothing about
+//	                     forwarding, which every VPN component runs once the network has Sidecar
 //	AddAreasListener(l)  OnAreasChanged(areasJson) once for each change of Areas' answer after it is added: a component
 //	                     attaching, support's state moving, the core's lifecycle moving
 //

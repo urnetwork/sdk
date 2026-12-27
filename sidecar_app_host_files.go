@@ -15,7 +15,7 @@ import (
 )
 
 // The most such a file may hold: more is none of ours.
-const sidecarAppFileMaxByteCount = 4 * 1024
+const sidecarAppFileMaxByteCount = 32 * 1024
 
 func (self *sidecarAppPhone) pathBeside(instance string, suffix string) string {
 	return filepath.Join(self.settings.StateRoot, instance+suffix)

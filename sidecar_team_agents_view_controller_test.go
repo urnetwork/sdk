@@ -590,10 +590,11 @@ func TestSidecarTeamAgentsPage(t *testing.T) {
 			t.Fatalf("it had ended: %+v, %+v", ended.Page, ended.Notice)
 		}
 
-		// another maker's harness: a copy is worked on, which is said before it is shown, and what it got once it is
+		// another maker's harness: a copy is worked on, which is said before it is shown, with the folder whose files it
+		// gets, and what it got once it is
 		screen.source.set(func(source *testTeamAgentsSource) {
 			other := testTeamAgentPage()
-			other.harnessName, other.copied, other.copiedCount, other.leftOutCount = "Claude Code", true, 7, 2
+			other.harnessName, other.copied, other.folder, other.copiedCount, other.leftOutCount = "Claude Code", true, "/work/docs", 7, 2
 			source.page = other
 			source.acted = func(source *testTeamAgentsSource) {
 				now := *other
@@ -602,14 +603,23 @@ func TestSidecarTeamAgentsPage(t *testing.T) {
 			}
 		})
 		screen.source.tell()
-		if other := screen.shows("", "").Page; !other.CanShow || !other.IsCopied || other.HarnessName != "Claude Code" || other.CopiedFileCount != 0 || other.LeftOutFileCount != 0 {
+		if other := screen.shows("", "").Page; !other.CanShow || !other.IsCopied || other.HarnessName != "Claude Code" || other.Folder != "/work/docs" || other.CopiedFileCount != 0 || other.LeftOutFileCount != 0 {
 			t.Fatalf("a session of another harness: %+v", other)
 		}
 		screen.SetShown(true)
 		if other := screen.shows("show b true", "").Page; !other.Shown || !other.IsCopied || other.CopiedFileCount != 7 || other.LeftOutFileCount != 2 {
 			t.Fatalf("its copy is shown: %+v", other)
 		}
-		screen.source.set(func(source *testTeamAgentsSource) { source.acted = nil })
+		// on another device of its person's nothing says where its files are
+		screen.source.set(func(source *testTeamAgentsSource) {
+			elsewhere := *source.page
+			elsewhere.here = false
+			source.page, source.acted = &elsewhere, nil
+		})
+		screen.source.tell()
+		if other := screen.shows("", "").Page; !other.IsCopied || other.CanManage || other.Folder != "" {
+			t.Fatalf("a session of another device: %+v", other)
+		}
 		// one that isn't open now can't be shown, and nothing is said of it; one that the rules let nobody ask for says so
 		for reasonId, change := range map[string]func(source *testTeamAgentsSource){
 			"":                     func(source *testTeamAgentsSource) { source.page.notOpen = true },

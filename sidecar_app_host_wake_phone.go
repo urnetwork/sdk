@@ -6,10 +6,12 @@ package sdk
 
 import (
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 
@@ -20,6 +22,7 @@ const sidecarAppToldSuffix = ".told"
 
 func (self *sidecarAppPhone) told(instance string) *sidecarAppToldRecord {
 	if record, ok := readSidecarAppFiles[*sidecarAppToldRecord](self, sidecarAppToldSuffix)[instance]; ok && record != nil {
+		maps.DeleteFunc(record.Many, func(_ string, many *sidecarAppToldMany) bool { return many == nil })
 		return record
 	}
 	return &sidecarAppToldRecord{}
@@ -29,7 +32,7 @@ func (self *sidecarAppPhone) keepTold(instance string, record *sidecarAppToldRec
 	return self.keepFileBeside(instance, sidecarAppToldSuffix, record)
 }
 
-func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting)) {
+func (self *sidecarAppLocal) waiting(ctx context.Context, asksName bool, answer func(waiting *sidecarAppWaiting)) {
 	go func() {
 		waiting, _ := traceWithReturn(func() *sidecarAppWaiting {
 			local, _ := self.owner.backends()
@@ -37,6 +40,10 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 				return nil
 			}
 			defer self.owner.localWork.Done()
+			nameIds := func() []string { return nil }
+			if asksName {
+				nameIds = self.readName(ctx)
+			}
 			var list *SidecarApprovalList
 			if approvals := self.owner.GetApprovals(); approvals != nil {
 				list = approvals.readPending()
@@ -44,7 +51,8 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 			waiting := sidecarAppWaitingOf(list)
 			waiting.answeredIds = self.answeredRequests(ctx)
 			waiting.mail, waiting.mailFromMillis = self.waitingMail(ctx, true)
-			if ctx.Err() != nil || list == nil && waiting.mail == nil {
+			waiting.ends, waiting.nameIds = self.waitingEnds(ctx), nameIds()
+			if ctx.Err() != nil || list == nil && waiting.mail == nil && waiting.ends == nil && waiting.nameIds == nil {
 				return nil
 			}
 			return waiting
@@ -53,8 +61,26 @@ func (self *sidecarAppLocal) waiting(ctx context.Context, answer func(waiting *s
 	}()
 }
 
-// The approvals of list that a person can answer on this phone, nothing for nil. A held delivery isn't one: only the device
-// that holds it can let it go, so nobody is woken for it.
+// How long the ends on the other devices may take to read: the rest of a wake doesn't wait for them.
+const sidecarAppWakeEndsTimeout = 8 * time.Second
+
+// What ended on the person's other devices, nil where none of it can be read now.
+func (self *sidecarAppLocal) waitingEnds(ctx context.Context) []sidecarAppWaitingEnd {
+	local, _ := self.owner.backends()
+	if local == nil {
+		return nil
+	}
+	readCtx, cancel := context.WithTimeout(ctx, sidecarAppWakeEndsTimeout)
+	defer cancel()
+	// a device whose file can't be read is left out, and its ends are news once it can
+	ends, err := local.WakeEnds(readCtx)
+	if err != nil && len(ends) == 0 {
+		return nil
+	}
+	return sidecarAppWaitingEndsOf(ends)
+}
+
+// What waits in list for a person's word on this phone, and what of it is about their account's security, nothing for nil.
 func sidecarAppWaitingOf(list *SidecarApprovalList) *sidecarAppWaiting {
 	waiting := &sidecarAppWaiting{}
 	if list == nil {
@@ -62,8 +88,13 @@ func sidecarAppWaitingOf(list *SidecarApprovalList) *sidecarAppWaiting {
 	}
 	waiting.approvalsWhole = list.requestsErr == nil
 	for _, item := range list.getAll() {
-		if item.ApprovalId != nil && item.Action != sidecarDeliveryReview && item.Decisions != nil && 0 < item.Decisions.Len() {
-			waiting.approvalIds = append(waiting.approvalIds, item.ApprovalId.String())
+		switch kindId, targetId := sidecarAppNoticeKindOf(item); kindId {
+		case SidecarWakeNoticeApproval:
+			waiting.approvalIds = append(waiting.approvalIds, targetId)
+		case SidecarWakeNoticeHeld:
+			waiting.heldIds = append(waiting.heldIds, targetId)
+		case SidecarWakeNoticeSecurity:
+			waiting.securityIds = append(waiting.securityIds, targetId)
 		}
 	}
 	return waiting
@@ -212,6 +243,9 @@ func (self *sidecarAppLocal) followWaiting(seen func(waiting *sidecarAppWaiting)
 			}
 			if mail, fromMillis := self.waitingMail(ctx, false); mail != nil && ctx.Err() == nil {
 				seen(&sidecarAppWaiting{mail: mail, mailFromMillis: fromMillis})
+			}
+			if ends := self.waitingEnds(ctx); ends != nil && ctx.Err() == nil {
+				seen(&sidecarAppWaiting{ends: ends})
 			}
 		}
 	})

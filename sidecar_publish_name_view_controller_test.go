@@ -786,17 +786,13 @@ func TestSidecarPublishNameWhereNothingCanBePublished(t *testing.T) {
 		}
 	})
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
-		source, unavailableId := newSidecarPublishNameSource(&Sidecar{}, &sidecarNetworkMember{}, sidecarBridgeEnclaveKey("an-id"))
-		if source != nil || unavailableId != SidecarPublishNameUnavailableEnclave {
-			t.Fatalf("an enclave: %q", unavailableId)
-		}
-		view := newSidecarPublishNameViewController(ownerCtx, nil, nil, unavailableId, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
+		view := newSidecarPublishNameViewController(ownerCtx, nil, nil, SidecarPublishNameUnavailableNone, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
 		view.Start()
 		view.OpenForm(80)
 		view.Refresh()
 		view.Publish("")
 		sidecarViewSettle()
-		if snapshot := view.GetSnapshot(); snapshot.UnavailableId != SidecarPublishNameUnavailableEnclave || snapshot.Read.State != SidecarReadUnavailable || snapshot.Form != nil {
+		if snapshot := view.GetSnapshot(); snapshot.UnavailableId != SidecarPublishNameUnavailableNone || snapshot.Read.State != SidecarReadUnavailable || snapshot.Form != nil {
 			t.Fatalf("%+v", snapshot)
 		}
 	})

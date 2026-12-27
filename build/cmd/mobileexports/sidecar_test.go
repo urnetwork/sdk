@@ -223,6 +223,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarUpdateViewController",
 	"SidecarTeamGroupViewController",
 	"SidecarMailRulesViewController",
+	"SidecarMailSpamViewController",
 	"SidecarModelTiersViewController",
 	"SidecarComputeBarViewController",
 	"SidecarCalendarsViewController",

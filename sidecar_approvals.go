@@ -194,6 +194,8 @@ type SidecarApprovalItem struct {
 	// admission: why this device offers no approval of it, one of the SidecarAdmission reasons (sidecar_admission_reasons.go)
 	// or one a later core adds; empty where Decisions alone say it.
 	RefusalId string `json:"refusal_id,omitempty"`
+	// what its revoke answer does to the device's app: a SidecarSignOutHint* value. Read for a page, not for a decision
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 	// recovery_unseen: this device refuses that recovery, which a veto was signed against, and follows the network no
 	// further until the recovery is reversed, as revoking the recovered device as compromised does, which the screen says
 	// beside that answer. False for a recovery that took effect here.
@@ -1096,8 +1098,8 @@ func (self *SidecarApprovals) RevokeDevice(planId *Id, revokeKeys *SidecarRevoke
 	})
 }
 
-// See RevokeDevice. What came of the notes and settings that the person kept comes with the result, nil for nothing.
-func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeKept) {
+// See RevokeDevice. What it did comes with the result, nil for nothing.
+func (self *SidecarApprovals) revoke(ctx context.Context, planId sidecar.Id, choice *sidecarRevokeChoice) (*SidecarResult, *sidecarRevokeOutcome) {
 	if err := self.callErr(); err != nil {
 		return sidecarApprovalsResultOf("", err), nil
 	}
@@ -1217,16 +1219,18 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 		return nil, err
 	}
 	claims, signsOut := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}, map[sidecar.Id]*sidecar.SidecarSignsOut{}
+	signOuts := map[sidecar.Id]string{}
 	if preview {
 		// what is only shown isn't waited for by a decision
 		claims, signsOut = self.local.AdmissionClaims(ctx, coreItems), self.local.AdmissionSignsOut(ctx, coreItems)
+		signOuts = self.local.ApprovalSignOuts(ctx, coreItems)
 	}
 	unread := []sidecarApprovalSource{}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
 		item, claimed := sidecarApprovalItemOfCore(coreItem), claims[coreItem.ApprovalId]
 		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = claimed.DeviceName, claimed.MemberEmail, claimed.MemberMine
-		item.signsOut = signsOut[coreItem.ApprovalId]
+		item.signsOut, item.SignOutHintId = signsOut[coreItem.ApprovalId], signOuts[coreItem.ApprovalId]
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
 			// item without one, and its revoke refuses until it is shown
@@ -1438,7 +1442,7 @@ func (self *sidecarApprovalsCoreBackend) previewRevoke(ctx context.Context, side
 
 // See sidecarApprovalsBackend.
 func (self *sidecarApprovalsCoreBackend) previewAlarm(ctx context.Context, approvalId sidecar.Id) (*SidecarRevokePlan, error) {
-	plan, err := self.local.PreviewApprovalRevoke(approvalId)
+	plan, err := self.local.PreviewApprovalRevoke(ctx, approvalId)
 	if err != nil {
 		return nil, err
 	}
@@ -1498,6 +1502,7 @@ type sidecarControlApprovalItem struct {
 	NotAfterMs   int64    `json:"not_after_ms,omitempty"`
 	Text         string   `json:"text,omitempty"`
 	Decisions    []string `json:"decisions"`
+	SignOut      string   `json:"sign_out,omitempty"`
 
 	SignatureCount   int                   `json:"signature_count,omitempty"`
 	SignaturesNeeded int                   `json:"signatures_needed,omitempty"`
@@ -1740,6 +1745,7 @@ type sidecarControlDeviceRevokePlan struct {
 	Signatures  int                               `json:"signatures"`
 	Presence    bool                              `json:"presence,omitempty"`
 	Loses       *sidecarControlDeviceRevokeLoses  `json:"loses,omitempty"`
+	SignOut     string                            `json:"sign_out,omitempty"`
 }
 
 // What no device could open any more after a plan, its digest in hex.
@@ -1793,6 +1799,7 @@ type sidecarControlDevicesRevokeReply struct {
 	Joined        []*sidecarControlDeviceRevokeItem `json:"joined,omitempty"`
 	RevokedKeyIds []string                          `json:"revoked_key_ids,omitempty"`
 	Pending       bool                              `json:"pending,omitempty"`
+	StillSignedIn bool                              `json:"still_signed_in,omitempty"`
 	Kept          *sidecarControlDeviceRevokeKept   `json:"kept,omitempty"`
 	Refusal       *sidecarControlDeviceRefusal      `json:"refusal,omitempty"`
 }
@@ -1838,15 +1845,16 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			continue
 		}
 		item := &SidecarApprovalItem{
-			ApprovalId:   sidecarControlIdOf(replyItem.ApprovalId),
-			Kind:         sidecarApprovalKindOfCore(replyItem.Kind),
-			SidecarId:    sidecarControlIdOf(replyItem.SidecarId),
-			MemberId:     sidecarControlIdOf(replyItem.MemberId),
-			Position:     int64(replyItem.Position),
-			RaisedMillis: replyItem.RaisedMillis,
-			SafetyNumber: replyItem.SafetyNumber,
-			Decisions:    newSidecarDecisionList(replyItem.Decisions),
-			source:       sidecarApprovalSourceAuthority,
+			ApprovalId:    sidecarControlIdOf(replyItem.ApprovalId),
+			Kind:          sidecarApprovalKindOfCore(replyItem.Kind),
+			SidecarId:     sidecarControlIdOf(replyItem.SidecarId),
+			MemberId:      sidecarControlIdOf(replyItem.MemberId),
+			Position:      int64(replyItem.Position),
+			RaisedMillis:  replyItem.RaisedMillis,
+			SafetyNumber:  replyItem.SafetyNumber,
+			Decisions:     newSidecarDecisionList(replyItem.Decisions),
+			SignOutHintId: replyItem.SignOut,
+			source:        sidecarApprovalSourceAuthority,
 
 			SignatureCount:   int32(replyItem.SignatureCount),
 			SignaturesNeeded: int32(replyItem.SignaturesNeeded),
@@ -2137,15 +2145,16 @@ func sidecarRevokePlanOfControl(reply *sidecarControlDevicesPreviewReply) (*Side
 		return nil, errors.New("the daemon answered the preview with no plan")
 	}
 	bound := &SidecarRevokePlan{
-		PlanId:      sidecarControlIdOf(plan.PlanId),
-		SidecarId:   sidecarControlIdOf(plan.SidecarId),
-		Name:        plan.Name,
-		Reason:      plan.Reason,
-		SinceN:      int64(plan.SinceN),
-		SinceMillis: plan.SinceTimeMs,
-		Items:       NewSidecarRevokeItemList(),
-		Signatures:  int32(plan.Signatures),
-		Presence:    plan.Presence,
+		PlanId:        sidecarControlIdOf(plan.PlanId),
+		SidecarId:     sidecarControlIdOf(plan.SidecarId),
+		Name:          plan.Name,
+		Reason:        plan.Reason,
+		SinceN:        int64(plan.SinceN),
+		SinceMillis:   plan.SinceTimeMs,
+		Items:         NewSidecarRevokeItemList(),
+		Signatures:    int32(plan.Signatures),
+		Presence:      plan.Presence,
+		SignOutHintId: plan.SignOut,
 	}
 	if loses := plan.Loses; loses != nil {
 		bound.LostProjectCount, bound.LostVaultCount, bound.LostOtherCount = int64(loses.Projects), int64(loses.Vaults), int64(loses.Others)
@@ -2202,7 +2211,7 @@ func (self *sidecarApprovalsRemoteBackend) revoke(ctx context.Context, planId si
 	if refusal == nil {
 		refusal = reply.Refusal
 	}
-	outcome := &sidecarRevokeOutcome{position: reply.Position, pending: reply.Pending}
+	outcome := &sidecarRevokeOutcome{position: reply.Position, pending: reply.Pending, stillSignedIn: reply.StillSignedIn}
 	if kept := reply.Kept; kept != nil && choice.isKept {
 		outcome.kept = &sidecarRevokeKept{hasNotes: kept.Memory, hasSettings: kept.Config, isSaving: kept.Saving, setAgain: kept.SetAgain}
 	}

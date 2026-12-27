@@ -287,6 +287,16 @@ func forwardingNameZonesHeld(sent *sidecar.BridgeNameZones, names *sidecar.Bridg
 		(names.PublishedNames == nil || sent.PublishedNames != nil && slices.Equal(sent.PublishedNames, names.PublishedNames))
 }
 
+// Forgets the component and all that waits for it. The same device attached again gets everything anew.
+func (self *sidecarForwarding) letGo() {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.device = nil
+	self.pendingHandOff = nil
+	self.sentOnce = false
+	self.sentNameZones = nil
+}
+
 // Hands a kept hand-off again, answering whether the component took it.
 func (self *sidecarForwarding) deliverPending(device deviceForwardingChannel) bool {
 	self.stateLock.Lock()
@@ -316,8 +326,13 @@ func (self *Sidecar) forwardingState() *sidecarForwarding {
 }
 
 // Attaches the app's VPN component at startup or after enrollment. A new attachment receives the current witness
-// even when its pin has not changed. The verified network state decides whether setup or rotation is due.
+// even when its pin has not changed. The verified network state decides whether setup or rotation is due. Nil lets go of
+// the component as its device goes: nothing more is sent to it, and a hand-off that waited for it is forgotten.
 func (self *Sidecar) SetForwardingDevice(device Device) {
+	if device == nil {
+		self.forwardingState().letGo()
+		return
+	}
 	channel, ok := device.(deviceForwardingChannel)
 	if !ok || channel == nil {
 		return
@@ -721,6 +736,24 @@ func (self *Sidecar) sendForwardingWitness(ctx context.Context) bool {
 	}
 	forwarding.stateLock.Unlock()
 	return true
+}
+
+// Takes the zones that ur's daemon told with a witness, which sendForwardingNameZones hands on where they differ. A daemon
+// that knows none now changes nothing, and one that couldn't read what the zone publishes leaves what was read before.
+func (self *sidecarForwarding) heldNameZones(names *sidecar.BridgeNameZones) {
+	if names == nil {
+		return
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	held := self.nameZones
+	if held != nil && names.PublishedNames == nil {
+		names = &sidecar.BridgeNameZones{Zones: names.Zones, PublishedNames: held.PublishedNames}
+	}
+	if held == nil || !slices.Equal(held.Zones, names.Zones) || !slices.Equal(held.PublishedNames, names.PublishedNames) ||
+		(held.PublishedNames == nil) != (names.PublishedNames == nil) {
+		self.nameZones = names
+	}
 }
 
 // Follows the private names' zones in the core and hands each change to the component, once the core knows its network:

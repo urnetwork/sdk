@@ -78,6 +78,12 @@ type SidecarTeamSheetSnapshot struct {
 	DeviceCount      int64 `json:"device_count"`
 	AgentCount       int64 `json:"agent_count"`
 	ProjectCount     int64 `json:"project_count"`
+	// of a removal: what may be lost for good with the person's devices, each shown before the yes. Where one of them
+	// Holds, AsksLoseKeys: the sheet asks for a yes of its own to that, which SetLosesKeys gives, and Confirm does
+	// nothing before
+	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
+	AsksLoseKeys bool                      `json:"asks_lose_keys"`
+	LosesKeys    bool                      `json:"loses_keys"`
 
 	// what Confirm names, "" where there is nothing to decide
 	Digest string `json:"digest"`
@@ -87,6 +93,8 @@ type SidecarTeamSheetSnapshot struct {
 
 type sidecarTeamSheetState struct {
 	shown *SidecarTeamSheetSnapshot
+	// the digest of the removal whose lost keys the person said yes to, "" for none
+	losesKeysOf string
 }
 
 // The controller. Safe for concurrent use.
@@ -142,7 +150,7 @@ func (self *SidecarTeamSheetViewController) look() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (*SidecarTeamSheetSnapshot, error) {
-		return self.read()
+		return self.read(ctx)
 	}, func(shown *SidecarTeamSheetSnapshot, err error) {
 		if self.confirming.Load() {
 			return
@@ -169,7 +177,7 @@ func (self *SidecarTeamSheetViewController) tell(step string, outcome *sidecarTe
 }
 
 // What the sheet says now, from what this device verified and what the person asked for.
-func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, error) {
+func (self *SidecarTeamSheetViewController) read(ctx context.Context) (*SidecarTeamSheetSnapshot, error) {
 	core, err := self.source.core()
 	if err != nil {
 		return nil, err
@@ -184,7 +192,7 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 	}
 	switch self.kindId {
 	case SidecarTeamSheetRemove:
-		removal, err := sidecarTeamPageRemovalOf(core, self.memberId, self.email)
+		removal, err := sidecarTeamPageRemovalOf(ctx, core, self.memberId, self.email)
 		if err != nil {
 			return nil, err
 		}
@@ -194,6 +202,8 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 			sheet.LetIn, sheet.RoleId = true, sidecarMailRoleWord(plan.Role)
 			sheet.SignaturesNeeded, sheet.NeedsOwner = int64(plan.Signatures), plan.NeedsOwner
 			sheet.DeviceCount, sheet.AgentCount, sheet.ProjectCount = int64(len(plan.DeviceIds)), int64(len(plan.AgentIds)), int64(len(plan.ReposRotating))
+			losses := sidecarTeamInboxLossesOf(sidecar.InboxKeysAnswersOf(plan.Inboxes))
+			sheet.InboxKeys, sheet.AsksLoseKeys = losses.list(), losses.holds()
 		}
 	case SidecarTeamSheetSuspend, SidecarTeamSheetRestore:
 		suspension, err := sidecarTeamPageSuspensionOf(core, self.memberId, self.email, self.kindId == SidecarTeamSheetSuspend)
@@ -226,11 +236,30 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 	return sheet, nil
 }
 
+// The person's yes, or its end, to the keys that the removal of digest loses for good.
+func (self *SidecarTeamSheetViewController) SetLosesKeys(digest string, loses bool) {
+	self.do(func() {
+		state := self.current()
+		losesKeysOf := ""
+		if loses {
+			losesKeysOf = digest
+		}
+		if state.shown == nil || !state.shown.AsksLoseKeys || state.shown.Digest != digest || state.losesKeysOf == losesKeysOf || self.confirming.Load() {
+			return
+		}
+		self.change(func(state *sidecarTeamSheetState) { state.losesKeysOf = losesKeysOf })
+	})
+}
+
 // Does what the sheet shows, which digest names, once the browser's passkey says yes. It answers when that is over: an
 // error where nothing was done, or a part of it is missing.
 func (self *SidecarTeamSheetViewController) Confirm(digest string) error {
-	if shown := self.GetSnapshot(); digest == "" || shown.Digest != digest {
+	shown := self.GetSnapshot()
+	switch {
+	case digest == "" || shown.Digest != digest:
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	case shown.AsksLoseKeys && !shown.LosesKeys:
+		return &sidecarTeamError{code: SidecarTeamErrorInboxKeys}
 	}
 	if !self.confirming.CompareAndSwap(false, true) {
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
@@ -239,7 +268,7 @@ func (self *SidecarTeamSheetViewController) Confirm(digest string) error {
 	done := make(chan error, 1)
 	// once it began it ends with the Worker, and not with the sheet
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (struct{}, error) {
-		outcome, err := self.confirm(withSidecarFramePresence(ctx, self.source.owner.pagePresence()), digest)
+		outcome, err := self.confirm(withSidecarFramePresence(ctx, self.source.owner.pagePresence()), digest, shown.LosesKeys)
 		if err == nil {
 			self.tell(SidecarTeamStepDone, outcome, nil)
 			done <- nil
@@ -268,14 +297,14 @@ func (self *SidecarTeamSheetViewController) Confirm(digest string) error {
 	}
 }
 
-func (self *SidecarTeamSheetViewController) confirm(ctx context.Context, digest string) (*sidecarTeamRemovalOutcome, error) {
+func (self *SidecarTeamSheetViewController) confirm(ctx context.Context, digest string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
 	core, err := self.source.core()
 	if err != nil {
 		return nil, err
 	}
 	switch self.kindId {
 	case SidecarTeamSheetRemove:
-		return self.source.removeDecided(ctx, core, self.memberId, self.email, digest)
+		return self.source.removeDecided(ctx, core, self.memberId, self.email, digest, losesKeys)
 	case SidecarTeamSheetSuspend, SidecarTeamSheetRestore:
 		return nil, self.source.suspendDecided(ctx, core, self.memberId, self.email, self.kindId == SidecarTeamSheetSuspend, digest)
 	}
@@ -311,6 +340,7 @@ func (self *SidecarTeamSheetViewController) GetSnapshot() *SidecarTeamSheetSnaps
 	snapshot := SidecarTeamSheetSnapshot{}
 	if state.shown != nil {
 		snapshot = *state.shown
+		snapshot.LosesKeys = snapshot.AsksLoseKeys && state.losesKeysOf == snapshot.Digest
 	}
 	snapshot.Version = version
 	return &snapshot

@@ -161,6 +161,9 @@ type SidecarBridgeEnclave struct {
 	DeleteLosesWork bool `json:"delete_loses_work"`
 	// why the stop or the deletion failed: a SidecarComputeError* value, "" for none
 	ErrorId string `json:"error_id"`
+	// Whether its agents may use the person's own provider keys, null for a person who has
+	// none and for an enclave that has no such switch
+	ProviderKeys *SidecarBridgeProviderKeys `json:"provider_keys"`
 }
 
 // Why an enclave stopped (SidecarBridgeEnclave.StopCause). Keep these untyped so
@@ -333,6 +336,8 @@ type sidecarBridgeCard struct {
 	privateName string
 	canStop     bool
 	canDelete   bool
+	// agents work on it, so its ports can get public names
+	forAgents bool
 }
 
 // Whether a machine stands behind it, or may: nobody can say that one that doesn't
@@ -581,14 +586,18 @@ func (self *sidecarBridgeDevice) holds() (*SidecarBridgeHoldList, int) {
 }
 
 // Whether the device's ports can get public names, a SidecarBridgePublishName*
-// value: those of this computer where it can, and of another of the person's that
-// has a harness, which is there with ur or a Mac's app. That one is asked, and may
-// say that it gives none.
+// value: those of this computer where it can, of a running enclave for agents, and of
+// another of the person's that has a harness, which is there with ur or a Mac's app.
+// That one is asked, and may say that it gives none.
 func (self *sidecarBridgeDevice) publishNameId() string {
 	switch {
 	case !sidecarTlsSignInReachesOthers:
-	case self.enclave != nil:
+	case self.enclave != nil && !self.enclave.forAgents:
+		// the network's mail alone
+	case self.enclave != nil && self.enclave.stateId != SidecarBridgeEnclaveRunning:
 		return SidecarBridgePublishNameEnclave
+	case self.enclave != nil:
+		return SidecarBridgePublishNameCan
 	case self.publishes, self.Whose == sidecarBridgeOwn && slices.ContainsFunc(self.harnesses, func(harness sidecarBridgeHarness) bool {
 		return harness.key == sidecarBridgeOwnHarness
 	}):

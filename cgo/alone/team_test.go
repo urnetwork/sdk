@@ -238,11 +238,20 @@ func (self *App) decideSheet(name string, args map[string]any, yes bool) (outcom
 	return decided.Outcome, decided.Shown
 }
 
+// The page says which Team the invitation is for before the person joins. One that is good no more is refused there, and nothing is sent.
 func (self *App) join(invitation string) (page *View, joined Snapshot) {
 	self.t.Helper()
 	page = self.Open("SidecarTeamJoin")
 	page.Act("SetInvite", invitation)
-	page.Await("that the person can join", func(page Snapshot) bool { return page.Bool("can_join") })
+	read := page.Await("what the invitation is for", func(page Snapshot) bool {
+		return page.Bool("can_join") || page.Text("invitation.state_id") == "refused"
+	})
+	if !read.Bool("can_join") {
+		return page, read
+	}
+	if read.Text("invitation.team_name") == "" || read.Text("invitation.role_id") == "" {
+		self.t.Fatalf("%s doesn't say what the invitation is for: %s", self.Name, read)
+	}
 	page.Act("Join", invitation)
 	return page, page.Await("that they joined", func(page Snapshot) bool { return slices.Contains([]string{"done", "failed"}, page.Text("state_id")) })
 }
@@ -258,7 +267,7 @@ func (self *App) JoinInVain(invitation string) {
 	}
 	page, joined := self.join(invitation)
 	defer page.Close()
-	if joined.Text("state_id") != "failed" {
+	if joined.Text("state_id") != "failed" && joined.Text("invitation.state_id") != "refused" {
 		self.t.Fatalf("%s joins with an invitation that isn't good for this person: %s", self.Name, joined)
 	}
 }
