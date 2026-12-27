@@ -661,7 +661,7 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_GUEST_SIGN_OUT_ANYWAY "guest_paid_sign_out_anyway"
 #define URNET_GUEST_SIGN_OUT_BODY "guest_paid_sign_out_body"
 #define URNET_GUEST_SIGN_OUT_TITLE "guest_paid_sign_out_title"
-#define URNET_HOSTED_PROXIES_EMBED_ADDRESS "ur.io/embed"
+#define URNET_HOSTED_PROXIES_EMBED_ADDRESS "support@ur.io"
 #define URNET_HOSTED_PROXIES_ENTRY_SITE "site"
 #define URNET_HOSTED_PROXIES_ENTRY_UNCHANGED ""
 #define URNET_HOSTED_PROXIES_ENTRY_UPGRADE "upgrade"
