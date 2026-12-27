@@ -103,7 +103,7 @@ func TestSidecarComputeGuestsChoiceSurvivesARestart(t *testing.T) {
 			source := testComputeGuestSource()
 			first := openTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source)
 			first.chooseAsGuest(choice)
-			saved := first.vc.SavedState()
+			saved := first.saved()
 			first.vc.Close()
 			time.Sleep(5 * time.Minute)
 
@@ -116,11 +116,7 @@ func TestSidecarComputeGuestsChoiceSurvivesARestart(t *testing.T) {
 			second.vc.Close()
 
 			// still a guest: the sign-in is there to open again
-			third := reopenTestComputePlans(ownerCtx, t, ClientDistributionAndroidDirect, source, "")
-			third.vc.Stop()
-			third.vc.SetGuest(SidecarComputeGuestYes)
-			third.vc.RestoreState(saved)
-			third.vc.Start()
+			third := openTestComputePlansOf(ownerCtx, t, ClientDistributionAndroidDirect, source, newTestKeptPurchases(t, saved), SidecarComputeGuestYes)
 			snapshot = third.ready(SidecarComputeActSignIn)
 			connect.AssertEqual(t, snapshot.Purchase.State, SidecarComputePurchaseSignIn)
 			connect.AssertEqual(t, source.asked(), 1)
@@ -165,7 +161,7 @@ func TestSidecarComputeGuestsPaymentIsDropped(t *testing.T) {
 			holder.vc.SetGuest(SidecarComputeGuestNo)
 			sidecarViewSettle()
 			snapshot := holder.vc.GetSnapshot()
-			if source.asked() != 0 || holder.vc.SavedState() != "" ||
+			if source.asked() != 0 || holder.saved() != "" ||
 				(snapshot.Purchase.State != SidecarComputePurchaseNone && snapshot.Purchase.State != SidecarComputePurchaseNotPaid) {
 				t.Errorf("%s: %+v after %d requests", name, snapshot.Purchase, source.asked())
 			}
@@ -240,7 +236,7 @@ func TestSidecarComputeGuestBuysInTheStoreAfterTheSignIn(t *testing.T) {
 		first.answerStore()
 		first.vc.Proceed(first.ready(SidecarComputeActPlan).Button.OfferId)
 		first.take(SidecarComputeHandoffAddSignIn)
-		saved := first.vc.SavedState()
+		saved := first.saved()
 		first.vc.Close()
 		second := reopenTestComputePlans(ownerCtx, t, ClientDistributionPlay, source, saved)
 		connect.AssertEqual(t, second.sellInStore().ProductId, "compute.mini.monthly")

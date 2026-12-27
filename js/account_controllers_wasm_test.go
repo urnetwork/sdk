@@ -125,7 +125,7 @@ func TestAccountControllersOfTheComputePlans(t *testing.T) {
 		bound.Call("close")
 	}
 	for _, action := range accountControllerOpeners["computePlans"].actions {
-		if strings.Contains(strings.ToLower(action.name), "store") && action.name != "setProStore" && action.name != "restoreState" {
+		if strings.Contains(strings.ToLower(action.name), "store") && action.name != "setProStore" {
 			t.Errorf("a browser may ask for %s", action.name)
 		}
 	}

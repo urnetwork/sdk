@@ -63,9 +63,14 @@ func (self *SidecarDaemon) EraseLeftData(ids *StringList, callback SidecarResult
 				return nil, errSidecarLeftDataUnnamed
 			}
 			if self.asksItsUr() {
-				return nil, self.eraseLeftDataOfUr(networkIds)
+				err = self.eraseLeftDataOfUr(networkIds)
+			} else {
+				err = self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
 			}
-			return nil, self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
+			if err == nil {
+				err = eraseSidecarKeptPurchases(self.localState, networkIds)
+			}
+			return nil, err
 		})
 		if callback != nil {
 			callback.Result(newSidecarLeftDataResult(err), nil)

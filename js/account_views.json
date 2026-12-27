@@ -15,8 +15,8 @@
   "computePlans": {
     "unversioned": [
       "advanceSuggestion", "askChange", "askPaygo", "choose", "chooseAnother", "closeChange", "closePaygo", "dismiss", "handoffDone", "manageRenewal", "open", "openBilling", "openChange", "openPaygo",
-      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "restoreState", "savedState", "setBuild", "setCredits", "setGuest", "setMethod",
-      "setPaygoLimit", "setProRenewal", "setProStore", "setSuggestion", "takeHandoff"
+      "openPaygoWeb", "openPlan", "openRequest", "payAgain", "proceed", "refresh", "setBuild", "setCredits", "setGuest", "setMethod",
+      "setPaygoLimit", "setProRenewal", "setProStore", "takeHandoff"
     ],
     "left_out": {
       "cancelStart": "an enclave is started by a device the network approved",

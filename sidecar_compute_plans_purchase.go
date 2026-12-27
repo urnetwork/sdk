@@ -88,9 +88,11 @@ func sidecarComputeLimitOf(err error) (credits int64, retryMillis int64) {
 type sidecarComputePurchase struct {
 	// which one it is: 0 for none, a later one for each press
 	purchaseId int64
-	state      string
-	money      string
-	errorId    string
+	// its name on this device, the same after a restart (sidecar_kept_purchases.go)
+	keptName string
+	state    string
+	money    string
+	errorId  string
 	// the plan bought, or the credits and how they are paid
 	plan    string
 	credits int64
@@ -191,6 +193,7 @@ func (self *sidecarComputePurchase) canPayAgain() bool {
 // was said to be not paid, one the person paid again, and one whose page or
 // invoice was left for another choice (ChooseAnother). Never changed once set.
 type sidecarComputeEarlier struct {
+	keptName  string
 	plan      string
 	credits   int64
 	method    string
@@ -301,7 +304,7 @@ func (self *sidecarComputePlansState) keepEarlier() {
 		return
 	}
 	earlier := sidecarComputeEarlier{
-		plan: purchase.plan, credits: purchase.credits, method: purchase.method, networkId: purchase.networkId,
+		keptName: purchase.keptName, plan: purchase.plan, credits: purchase.credits, method: purchase.method, networkId: purchase.networkId,
 		before: self.before, page: purchase.state == SidecarComputePurchaseBrowser, expiresMillis: self.expiresMillis, leftTime: time.Now(),
 	}
 	self.earlier = append(slices.Clone(self.earlier), earlier)

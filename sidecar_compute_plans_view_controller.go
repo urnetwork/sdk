@@ -31,8 +31,10 @@ package sdk
 // (ReportPurchase), and forgets it when the finish or acknowledge handoff says
 // so. This controller reports it until the server's answer is final. The proof
 // and the app's Api stay in memory, out of the snapshot, and are dropped at
-// Stop. A page or an invoice survives one too
-// (sidecar_compute_plans_saved.go).
+// Stop. The payment itself, a page or an invoice, what was chosen for an enclave and the
+// suggestion survive one too: this controller keeps them on the device by itself, for the
+// person in the network, before anything that takes money opens
+// (sidecar_compute_plans_kept.go).
 
 import (
 	"context"
@@ -59,14 +61,14 @@ type sidecarComputePlansSettings struct {
 	HandoffTimeout time.Duration
 	// How long a payment is waited for after a restart. One finished later shows
 	// in the plans by itself.
-	SavedPaymentAge time.Duration
+	KeptPaymentAge time.Duration
 	// How long the service lets a checkout page take money, its CheckoutExpireTime.
 	// A page stays open that long here though this device's clock, when it is
 	// ahead, says that it expired.
 	CheckoutPageAge time.Duration
 	// How long its sheet opens again after a restart: the person was away to pay
 	// it. Later it would open over something else.
-	SavedSheetAge time.Duration
+	KeptSheetAge time.Duration
 	// How long after a payment's answer was lost it can't be made again, however
 	// often it is checked. A store or a bank can take minutes to send a charge.
 	UnknownPaymentHold time.Duration
@@ -79,9 +81,9 @@ func defaultSidecarComputePlansSettings() *sidecarComputePlansSettings {
 	return &sidecarComputePlansSettings{
 		view:               defaultSidecarViewSettings(),
 		HandoffTimeout:     30 * time.Second,
-		SavedPaymentAge:    24 * time.Hour,
+		KeptPaymentAge:     24 * time.Hour,
 		CheckoutPageAge:    time.Hour,
-		SavedSheetAge:      30 * time.Minute,
+		KeptSheetAge:       30 * time.Minute,
 		UnknownPaymentHold: 10 * time.Minute,
 		PaygoInApps:        true,
 	}
@@ -281,6 +283,8 @@ type SidecarComputePlansViewController struct {
 
 	settings *sidecarComputePlansSettings
 	source   sidecarComputePlansSource
+	// for the view's goroutine
+	purchases *sidecarKeptPurchases
 
 	// the handoffs no app has taken yet
 	handoffLock sync.Mutex
@@ -355,19 +359,21 @@ type sidecarComputeProof struct {
 
 // Opens the plan sheets. One serves the whole signed-in shell.
 func (self *Sidecar) OpenComputePlansViewController(api *Api) *SidecarComputePlansViewController {
-	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansSource(self, api), defaultSidecarComputePlansSettings())
+	return newSidecarComputePlansViewController(self.ctx, newSidecarComputePlansSource(self, api), newSidecarKeptPurchases(api), defaultSidecarComputePlansSettings())
 }
 
 func newSidecarComputePlansViewController(
 	ctx context.Context,
 	source sidecarComputePlansSource,
+	purchases *sidecarKeptPurchases,
 	settings *sidecarComputePlansSettings,
 ) *SidecarComputePlansViewController {
 	self := &SidecarComputePlansViewController{
-		settings: settings,
-		source:   source,
-		untaken:  map[int64]bool{},
-		proofs:   map[string]*sidecarComputeProof{},
+		settings:  settings,
+		source:    source,
+		purchases: purchases,
+		untaken:   map[int64]bool{},
+		proofs:    map[string]*sidecarComputeProof{},
 	}
 	self.sidecarView = newSidecarView(ctx, settings.view, sidecarComputePlansState{
 		method: sidecarComputeMethodCard,
@@ -376,11 +382,16 @@ func newSidecarComputePlansViewController(
 		left: func(state *sidecarComputePlansState) {
 			state.read.fail(&sidecarReadError{state: SidecarReadNotAllowed}, time.Time{})
 			state.paygo = sidecarComputePaygoState{askId: state.paygo.askId + 1}
-			state.planChange = sidecarComputeChangeState{askId: state.planChange.askId + 1}
+			// a change that a store has goes on
+			state.planChange = sidecarComputeChangeState{askId: state.planChange.askId + 1, store: state.planChange.store}
 		},
 		start: self.start,
 		stop:  self.stop,
+		acted: func(state *sidecarComputePlansState) {
+			self.purchases.keep(self.keptOf(state))
+		},
 	})
+	self.do(self.findKept)
 	self.paygo = sidecarReader[sidecarComputePlansState, *sidecarComputePaygoMeter]{
 		view:   self.sidecarView,
 		readOf: func(state *sidecarComputePlansState) *sidecarRead { return &state.paygo.read },
@@ -401,6 +412,8 @@ func (self *SidecarComputePlansViewController) AddListener(listener SidecarCompu
 
 func (self *SidecarComputePlansViewController) start() {
 	self.follows = true
+	// another controller may have begun a payment while this one was hidden
+	self.findKept()
 	self.keep(self.source.listen(
 		func() {
 			self.do(self.changed)
@@ -1030,7 +1043,7 @@ func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts 
 	now := time.Now()
 	self.change(func(state *sidecarComputePlansState) {
 		state.earlier = slices.DeleteFunc(slices.Clone(state.earlier), func(earlier sidecarComputeEarlier) bool {
-			return self.settings.SavedPaymentAge <= sidecarComputeElapsed(earlier.leftTime, now)
+			return self.settings.KeptPaymentAge <= sidecarComputeElapsed(earlier.leftTime, now)
 		})
 	})
 	state := self.current()
@@ -1079,7 +1092,7 @@ func (self *SidecarComputePlansViewController) settle(purchaseId int64, amounts 
 func (self *SidecarComputePlansViewController) showEarlier(earlier *sidecarComputeEarlier, amounts *sidecarComputeAmounts) {
 	self.purchaseId += 1
 	purchase := sidecarComputePurchase{
-		purchaseId: self.purchaseId, plan: earlier.plan, credits: earlier.credits, method: earlier.method,
+		purchaseId: self.purchaseId, keptName: earlier.keptName, plan: earlier.plan, credits: earlier.credits, method: earlier.method,
 		networkId: earlier.networkId, startTime: earlier.leftTime,
 	}
 	self.change(func(state *sidecarComputePlansState) {
@@ -1126,7 +1139,7 @@ func (self *SidecarComputePlansViewController) release(purchaseId int64, askTime
 	self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 		purchase.released = true
 		state.againMillis = 0
-		if self.settings.SavedPaymentAge <= since {
+		if self.settings.KeptPaymentAge <= since {
 			state.clearPurchase()
 			*purchase = state.purchase
 		}
@@ -1457,6 +1470,7 @@ func (self *sidecarComputePlansState) button() sidecarComputeButton {
 func (self *SidecarComputePlansViewController) beginPurchase(purchase sidecarComputePurchase) int64 {
 	self.purchaseId += 1
 	purchase.purchaseId = self.purchaseId
+	purchase.keptName = newSidecarKeptName(sidecarKeptComputePayment)
 	purchase.state = SidecarComputePurchaseChecking
 	purchase.money = SidecarComputeMoneyNo
 	purchase.startTime = time.Now()
@@ -1603,6 +1617,12 @@ func (self *SidecarComputePlansViewController) resume() {
 			self.settle(purchase.purchaseId, nil, false)
 			return
 		}
+		if !self.purchases.claim(purchase.keptName) {
+			// another window goes on with it, or it was erased
+			self.change((*sidecarComputePlansState).clearPurchase)
+			self.showKept()
+			return
+		}
 		self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 			purchase.state = SidecarComputePurchaseChecking
 			purchase.signedIn = false
@@ -1659,11 +1679,11 @@ func (self *SidecarComputePlansViewController) payPlan(purchaseId int64, plan st
 	// one, or one that takes over from another store's, is paid on a page that
 	// opens
 	inPlace := shown.paidHere(self.current().build) != nil
-	if inPlace {
+	if inPlace && !self.openPurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 		// until it answers, no one knows
-		self.movePurchase(purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
-			purchase.money = SidecarComputeMoneyUnknown
-		})
+		purchase.money = SidecarComputeMoneyUnknown
+	}) {
+		return
 	}
 	sidecarViewSend(self.sidecarView, &self.purchaseSends, func(ctx context.Context) (*sidecarComputePage, error) {
 		return self.source.subscribe(ctx, shown, plan)
@@ -1760,12 +1780,14 @@ func (self *SidecarComputePlansViewController) payCredits(purchaseId int64, cred
 		case bought.page != nil:
 			self.openPage(purchaseId, bought.page)
 		case bought.invoice != nil:
-			self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+			// it is shown once it is kept: its address can be paid from then on
+			if self.openPurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 				purchase.state = SidecarComputePurchaseInvoice
 				state.invoice = bought.invoice
 				state.expiresMillis = bought.invoice.expiresMillis
-			})
-			self.waitExpire()
+			}) {
+				self.waitExpire()
+			}
 		default:
 			self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorFailed)
 		}
@@ -1796,15 +1818,14 @@ func (self *SidecarComputePlansViewController) openPage(purchaseId int64, page *
 		self.finishPurchase(purchaseId, SidecarComputePurchaseFailed, SidecarComputeMoneyNo, SidecarComputeErrorFailed)
 		return
 	}
-	self.movePurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+	if self.openPurchase(purchaseId, func(state *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 		purchase.state = SidecarComputePurchaseBrowser
 		purchase.url = page.url
 		state.expiresMillis = page.expiresMillis
 		if 0 < page.expiresMillis {
 			state.expiresMillis = max(page.expiresMillis, time.Now().Add(self.settings.CheckoutPageAge).UnixMilli())
 		}
-	})
-	if self.current().purchase.purchaseId == purchaseId {
+	}) {
 		self.handOff(sidecarComputeHandoff{kind: SidecarComputeHandoffOpenUrl, url: page.url})
 		self.waitExpire()
 	}
@@ -1975,10 +1996,12 @@ func (self *SidecarComputePlansViewController) buyInStore(purchase sidecarComput
 		fail(errorId)
 		return
 	}
-	self.movePurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
+	if !self.openPurchase(purchase.purchaseId, func(_ *sidecarComputePlansState, purchase *sidecarComputePurchase) {
 		purchase.state = SidecarComputePurchaseStore
 		purchase.money = SidecarComputeMoneyUnknown
-	})
+	}) {
+		return
+	}
 	self.handOff(sidecarComputeHandoff{
 		kind: SidecarComputeHandoffBuyInStore, productId: productId, accountId: catalog.networkId,
 		replaceProductId: replaceProductId, replaceMode: replaceMode,
@@ -2251,22 +2274,8 @@ func (self *SidecarComputePlansViewController) HandoffDone(handoffId int64, kind
 
 // -- the first suggestions
 
-// Sets the suggestion the app kept for this member, "" for one it has none for.
-func (self *SidecarComputePlansViewController) SetSuggestion(suggestion string) {
-	self.do(func() {
-		self.change(func(state *sidecarComputePlansState) {
-			switch suggestion {
-			case SidecarComputeSuggestionBurner, SidecarComputeSuggestionBot, SidecarComputeSuggestionCompute, SidecarComputeSuggestionDone:
-				state.suggestion = suggestion
-			default:
-				state.suggestion = SidecarComputeSuggestionBurner
-			}
-		})
-	})
-}
-
-// The person used the suggestion shown, or dismissed it. The app keeps the
-// snapshot's next one. The last opens the plans, and is used once they show.
+// The person used the suggestion shown, or dismissed it: the next one is kept for them. The
+// last opens the plans, and is used once they show.
 func (self *SidecarComputePlansViewController) AdvanceSuggestion(suggestion string, used bool) {
 	self.do(func() {
 		state := self.current()

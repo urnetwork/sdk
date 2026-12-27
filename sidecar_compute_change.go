@@ -705,7 +705,7 @@ func (self *SidecarComputePlansViewController) changeStoreDone(handoffId int64, 
 
 // Whether a proof that the app hands over is the change's, which a store has or had last.
 func (self *sidecarComputePlansState) changeProof(settings *sidecarComputePlansSettings) bool {
-	return self.planChange.store.plan != "" && !self.purchase.running() && time.Since(self.planChange.store.startTime) < settings.SavedPaymentAge
+	return self.planChange.store.plan != "" && !self.purchase.running() && time.Since(self.planChange.store.startTime) < settings.KeptPaymentAge
 }
 
 // The change's proof was reported, which the service has now, or refused.
@@ -745,21 +745,21 @@ func (self *SidecarComputePlansViewController) changeLook(attempt int) {
 // -- what is kept over a restart
 
 // A change that a store has, so its proof isn't taken for a payment after a restart.
-type sidecarComputeSavedChange struct {
+type sidecarComputeKeptChange struct {
 	NetworkId   string `json:"network_id"`
 	StoreMillis int64  `json:"store_millis"`
 	Plan        string `json:"plan"`
 }
 
-func (self *sidecarComputePlansState) savedChange() *sidecarComputeSavedChange {
+func (self *sidecarComputePlansState) keptChange() *sidecarComputeKeptChange {
 	store := &self.planChange.store
 	if store.plan == "" {
 		return nil
 	}
-	return &sidecarComputeSavedChange{NetworkId: store.networkId, StoreMillis: store.startTime.UnixMilli(), Plan: store.plan}
+	return &sidecarComputeKeptChange{NetworkId: store.networkId, StoreMillis: store.startTime.UnixMilli(), Plan: store.plan}
 }
 
-func (self *SidecarComputePlansViewController) restoreChange(saved *sidecarComputeSavedChange) {
+func (self *SidecarComputePlansViewController) restoreChange(saved *sidecarComputeKeptChange) {
 	if saved == nil || saved.Plan == "" || self.current().planChange.store.plan != "" {
 		return
 	}
