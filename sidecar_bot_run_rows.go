@@ -110,7 +110,7 @@ func sidecarSubagentNamesOf(states []*sidecar.HarnessAgentState) map[string]bool
 }
 
 // The sessions with an agent that is at work or waits, in all. states are the agents open here: a connected harness's
-// subagent works in that one's session, which is none of Bot's.
+// subagent works in that one's session, which is none of Bot's, and so do its helpers.
 func sidecarBotRunActivityOf(list *sidecar.AgentList, states []*sidecar.HarnessAgentState) *sidecarBotRunActivity {
 	elsewhere := sidecarSubagentNamesOf(states)
 	personName := string(sidecar.AgentNameMe)
@@ -134,7 +134,7 @@ func sidecarBotRunActivityOf(list *sidecar.AgentList, states []*sidecar.HarnessA
 	activity := &sidecarBotRunActivity{}
 	active := map[string]bool{}
 	for i, agent := range agents {
-		if agent.Retired != "" || agent.State == "" || agent.State == string(sidecar.AgentStateOffline) || agent.Parent == "" && elsewhere[agent.Name] {
+		if agent.Retired != "" || agent.State == "" || agent.State == string(sidecar.AgentStateOffline) || elsewhere[sessions[i]] {
 			continue
 		}
 		active[sessions[i]] = true
