@@ -580,6 +580,9 @@ func (self *SidecarTeam) close() {
 		defer self.stateLock.Unlock()
 		removeEventListener := self.removeEventListener
 		self.removeEventListener = nil
+		if self.api != nil {
+			self.api.dropClientRemovalSigner(self)
+		}
 		self.api = nil
 		self.apiEpoch += 1
 		self.dropSettingsWithLock()
@@ -606,6 +609,9 @@ func (self *SidecarTeam) SetApi(api *Api) {
 				self.dropSettingsWithLock()
 			}
 			self.api = api
+			if api != nil {
+				api.setClientRemovalSigner(self)
+			}
 		}()
 		self.Refresh()
 	})

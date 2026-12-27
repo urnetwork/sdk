@@ -37,6 +37,9 @@ type Api struct {
 
 	clientStrategy *connect.ClientStrategy
 
+	// the app's Sidecar, for a Team's removals (api_client_removal.go); guarded by mutex
+	clientRemovalSigner apiClientRemovalSigner
+
 	// what the last refused sign-in gave (api_team_sign_in.go); guarded by mutex
 	teamRepair *TeamRepair
 
@@ -4961,6 +4964,9 @@ func (self *Api) GetNetworkRedeemedBalanceCodes(callback GetNetworkRedeemedBalan
 
 type RemoveNetworkClientArgs struct {
 	ClientId *Id `json:"client_id"`
+	// In a Team, for a client that isn't the caller's own: what a device of theirs signed for this removal alone
+	// (api_client_removal.go).
+	Statement []byte `json:"statement,omitempty"`
 }
 
 type RemoveNetworkClientResult struct {

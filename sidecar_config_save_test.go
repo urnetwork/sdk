@@ -233,8 +233,16 @@ func TestSavesOutlastTheCallTimeoutOnSessionsOfTheirOwn(t *testing.T) {
 	memory.idShowns["synthetic"] = &sidecarDisclosureShown{version: 1, locale: "en"}
 
 	saves := map[string]func() error{
+		sidecarControlMethodAdminMemberHold: signing(func(ctx context.Context) error {
+			_, err := teamCore.holdMemberRemoval(ctx, sidecar.NewId(), "", false)
+			return err
+		}),
 		sidecarControlMethodAdminMemberAct: signing(func(ctx context.Context) error {
-			_, err := teamCore.signMemberRevoke(ctx, sidecar.NewId(), "", false)
+			_, err := teamCore.fileMemberRemoval(ctx, &sidecarControlMemberRevokeParams{HoldId: "held"})
+			return err
+		}),
+		sidecarControlMethodAdminMemberStatement: signing(func(ctx context.Context) error {
+			_, err := teamCore.signMemberAct(ctx, sidecarTeamActSuspend, sidecar.NewId(), nil)
 			return err
 		}),
 		sidecarControlMethodAdminDelegationRevoke: signing(func(ctx context.Context) error {

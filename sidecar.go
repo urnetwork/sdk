@@ -435,6 +435,7 @@ func newSidecarLocal(
 	}
 	if api := networkSpace.GetApi(); api != nil {
 		self.timeZone = api.GetMailLocaleTimeZone
+		api.setClientRemovalSigner(self)
 	}
 	self.deviceNames = newSidecarDeviceNameStore(self)
 	self.ctx = withSidecarStorageFailure(self.ctx, local, self.deviceNames.nameOf)
@@ -844,6 +845,11 @@ func (self *Sidecar) Close() {
 		// and every open search ends, its pages with it
 		if search != nil {
 			search.close()
+		}
+		if self.networkSpace != nil {
+			if api := self.networkSpace.GetApi(); api != nil {
+				api.dropClientRemovalSigner(self)
+			}
 		}
 		// and the team's reader stops, no listener hearing it after, and the Api it held is dropped
 		if team != nil {

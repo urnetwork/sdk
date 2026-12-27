@@ -41,6 +41,8 @@ type testingManageDevicesServer struct {
 	removeStatus int
 	// a removal answered as a client the network no longer has
 	removeMissing bool
+	// a removal needs the statement of testingClientRemovalSigner, as of another person's device in a Team
+	removeSigned bool
 }
 
 func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
@@ -84,6 +86,9 @@ func (self *testingManageDevicesServer) install(t *testing.T, api *Api) {
 		var args RemoveNetworkClientArgs
 		if err := json.Unmarshal(body, &args); err != nil {
 			t.Errorf("remove-client body: %v", err)
+		}
+		if self.removeSigned && string(args.Statement) != "signed "+args.ClientId.String() {
+			return json.Marshal(&RemoveNetworkClientResult{Error: &ApiError{Code: apiClientRemovalStatementNeeded, Message: "Sign it on a device."}})
 		}
 		if self.removeMissing {
 			return json.Marshal(&RemoveNetworkClientResult{Error: &ApiError{Message: "Client does not exist."}})
