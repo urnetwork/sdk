@@ -88,12 +88,17 @@ func sidecarCloudRefusalOf(err error) error {
 		if errors.As(err, &refused) {
 			text = refused.Message
 		}
-		if _, reason, ok := strings.Cut(text, code+": "); ok {
-			text = reason
-		}
-		return &sidecarCloudRefusal{id: code, text: text}
+		return &sidecarCloudRefusal{id: code, text: sidecarCloudReasonText(code, text)}
 	}
 	return err
+}
+
+// text without the code it starts with.
+func sidecarCloudReasonText(code string, text string) string {
+	if _, reason, ok := strings.Cut(text, code+": "); ok && code != "" {
+		return reason
+	}
+	return text
 }
 
 // Runs call, which ends with the Sidecar alone, and gives its answer up once ctx
