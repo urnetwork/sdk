@@ -300,7 +300,11 @@ func mintSidecarClient(ctx context.Context, deviceApi *Api, byJwt string, parent
 		if message == "" || holdsToken(message) {
 			message = fallbackMessage
 		}
-		return nil, &sidecarChildMintRefusal{code: code, message: message}
+		refused := &sidecarChildMintRefusal{code: code, message: message}
+		if limitKey := reply.Error.LimitKey; limitKey != "" && !holdsToken(limitKey) {
+			refused.limit = sidecarDeviceLimitOf(reply.Error)
+		}
+		return nil, refused
 	}
 	if reply == nil || reply.ByClientJwt == "" {
 		return nil, errors.New("api answered no token for the sidecar's client")

@@ -125,7 +125,7 @@ func sidecarBotRunActivityOf(list *sidecar.AgentList, states []*sidecar.HarnessA
 		}
 		agents = append(agents, agent)
 	}
-	sessions := sidecarSessionLeadsOf(agents, func(agent **sidecar.AgentListEntry) (string, string) {
+	sessions := sidecar.HarnessSessionLeads(agents, func(agent **sidecar.AgentListEntry) (string, string) {
 		if (*agent).Parent == personName {
 			return (*agent).Name, ""
 		}

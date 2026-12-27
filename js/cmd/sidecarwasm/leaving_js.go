@@ -31,12 +31,18 @@ type pageLeavingView struct {
 	Moving bool `json:"moving"`
 	// without this browser nothing could let the person in again
 	LastDevice bool `json:"last_device"`
+	// changes made here that the storage doesn't have. They stay with the browser, and go with it where it is taken out
+	// as it signs out; nobody is asked for them alone
+	ChangeCount int `json:"change_count"`
+	// there may be more than ChangeCount
+	ChangesUnread bool `json:"changes_unread"`
 }
 
 // What the reading needs of the core.
 type pageLeavingSidecar interface {
 	LogoutStorage(ctx context.Context) (*sidecar.SidecarLogoutStorage, error)
 	OnlyDevice() sidecar.SidecarOnlyDevice
+	UnsavedChangeCount() (count int, unread bool)
 }
 
 // The reply to browser_leaving.
@@ -73,6 +79,7 @@ func readPageLeaving(ctx context.Context, local pageLeavingSidecar) (*pageLeavin
 	if held.State != sidecar.SidecarLogoutStorageNone {
 		view.Storage = newPageRemoveStorageView(held)
 	}
+	view.ChangeCount, view.ChangesUnread = local.UnsavedChangeCount()
 	view.Asks = view.Storage != nil || view.Moving || view.LastDevice
 	return view, nil
 }

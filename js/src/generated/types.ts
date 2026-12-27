@@ -5230,6 +5230,7 @@ export interface SidecarComputeCreditRow {
   refund_by: string;
   refundable_nano_usd: number;
   refund_until_millis: number;
+  extended_days: number;
 }
 
 export interface SidecarComputeRefund {
