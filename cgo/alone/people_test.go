@@ -183,11 +183,11 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 	}
 	switch {
 	case self.ur != nil:
-		answer := "n"
+		answers := []typed{{prompt: "[y/N] ", answer: "n"}}
 		if letsIn {
-			answer = "y"
+			answers = self.signs()
 		}
-		shown := self.UrAnswering([]typed{{prompt: "[y/N] ", answer: answer}}, other.urCommand()...)
+		shown := self.UrAnswering(answers, other.urCommand()...)
 		_, rest, found := strings.Cut(shown, "Approve only if every digit matches:\n")
 		if !found {
 			self.t.Fatalf("ur shows no number to compare: %s", shown)
@@ -211,14 +211,8 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("the page's %s of the device ended with %q (%v)", decision, answered, err)
 		}
 	default:
-		list := self.Open("WaitingDevices")
-		defer list.Close()
-		rows := list.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
-		list.Act("Open", rows[0].Text("key"))
-		opened := list.Await("the device's request", func(page Snapshot) bool { return page.Text("approval_id") != "" || page.Text("error_id") != "" })
-		page := self.Open("TeamWaiting")
+		page := self.openWaitingRequest()
 		defer page.Close()
-		page.Act("OpenDevice", opened.Text("approval_id"), opened.Text("approval_key"))
 		request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
 		compare(strings.Join(request.Texts("request.safety_number"), ""))
 		if !letsIn {
@@ -236,6 +230,58 @@ func (self *App) decideDevice(other *App, number string, letsIn bool) {
 			self.t.Fatalf("%s doesn't let the device in: %s", self.Name, end)
 		}
 	}
+}
+
+// Whether this app's yes to another device takes the computer's own unlock, and not a key's: ur's, and that of an app whose
+// daemon asks (showUnlocks).
+func (self *App) letsInWithTheUnlock() bool {
+	return slices.Contains([]string{"ur", "windows", "linux"}, self.Name)
+}
+
+// The yes to other without the computer's unlock, as a program gives it that knows no password.
+func (self *App) LetInWithoutTheUnlock(other *App) {
+	self.t.Helper()
+	if self.ur != nil {
+		answers := []typed{{prompt: "[y/N] ", answer: "y"}, self.unlocking(false)}
+		if shown, err := self.ur.enter(self.t.Context(), answers, other.urCommand()...); err == nil {
+			self.t.Fatalf("ur lets %s in without the computer's unlock: %s", other.Name, shown)
+		}
+		return
+	}
+	asked, person := make(chan struct{}, 8), self.Person
+	self.Person = func(ask Ask) bool {
+		if ask.Kind == "unlock" {
+			asked <- struct{}{}
+			return false
+		}
+		return person(ask)
+	}
+	defer func() { self.Person = person }()
+	page := self.openWaitingRequest()
+	defer page.Close()
+	request := page.Await("its number", func(page Snapshot) bool { return len(page.Texts("request.safety_number")) != 0 })
+	page.Act("Approve", request.Number("request.id"))
+	select {
+	case <-asked:
+	case <-time.After(waitTimeout):
+		self.t.Fatalf("%s asks for no unlock before it lets a device in", self.Name)
+	}
+	page.Await("that the request stands as before", func(page Snapshot) bool {
+		return page.Text("request.state_id") == "confirm" && page.Text("request.error_id") == "" && page.Text("approved_id") == ""
+	})
+}
+
+// The page of the one device that waits to be let in here.
+func (self *App) openWaitingRequest() *View {
+	self.t.Helper()
+	list := self.Open("WaitingDevices")
+	defer list.Close()
+	rows := list.Await("the device that waits", func(page Snapshot) bool { return len(page.List("rows")) != 0 }).List("rows")
+	list.Act("Open", rows[0].Text("key"))
+	opened := list.Await("the device's request", func(page Snapshot) bool { return page.Text("approval_id") != "" || page.Text("error_id") != "" })
+	page := self.Open("TeamWaiting")
+	page.Act("OpenDevice", opened.Text("approval_id"), opened.Text("approval_key"))
+	return page
 }
 
 // The person types their 12 words into the page of a waiting device.
@@ -437,7 +483,6 @@ func (self *App) AwaitCode(codeId string) {
 
 func (self *App) createCode(ends string) (words []string) {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		words = self.ur.setUp(self.t, self.NetworkId)
 		self.AwaitCode(ends)
@@ -587,6 +632,18 @@ func (self *App) leave(back bool) {
 // Takes the person's one other device away, on the page of their other devices.
 func (self *App) RemoveOther(other *App, stolen bool) {
 	self.t.Helper()
+	self.removeOther(other, stolen, "")
+}
+
+// The same for a device that wrote settings: the person says whether they are kept ("keep" or "leave"). Nobody is asked about a
+// device that is lost or stolen, nor on ur.io, which says that an app or ur can keep them.
+func (self *App) RemoveOtherWithSettings(other *App, answer string) {
+	self.t.Helper()
+	self.removeOther(other, false, answer)
+}
+
+func (self *App) removeOther(other *App, stolen bool, keep string) {
+	self.t.Helper()
 	// the person had it until a moment ago
 	heldAt := time.Now().Add(time.Duration(self.world.pass(self.t, 0))*24*time.Hour - time.Second)
 	if self.ur != nil {
@@ -594,7 +651,11 @@ func (self *App) RemoveOther(other *App, stolen bool) {
 		if stolen {
 			args = append(args[:3], "--compromise", "--since="+heldAt.UTC().Format(time.RFC3339))
 		}
-		if shown := self.UrAnswering(self.signs(), args...); !strings.Contains(strings.ToLower(shown), "revoked") {
+		answers := self.signs()
+		if keep != "" {
+			answers = append([]typed{{prompt: "[y/n] ", answer: map[string]string{"keep": "y", "leave": "n"}[keep]}}, answers...)
+		}
+		if shown := self.UrAnswering(answers, args...); !strings.Contains(strings.ToLower(shown), "revoked") {
 			self.t.Fatalf("ur doesn't remove the device: %s", shown)
 		}
 		return
@@ -622,8 +683,21 @@ func (self *App) RemoveOther(other *App, stolen bool) {
 	page.Await("that it can say what goes", func(page Snapshot) bool { return page.Bool("revocation.can_preview") })
 	page.Act("Preview", 0)
 	plan := page.Await("what goes with it", func(page Snapshot) bool {
-		return page.Bool("revocation.can_revoke") || page.Text("revocation.refusal_id") != ""
+		return page.Bool("revocation.can_revoke") || page.Bool("revocation.asks_keep") || page.Text("revocation.refusal_id") != ""
 	})
+	if asks := plan.Bool("revocation.asks_keep"); asks != (keep != "" && self.Name != "browser") {
+		self.t.Fatalf("%s asks whether to keep what the device wrote: %t: %s", self.Name, asks, plan)
+	} else if asks {
+		if plan.Text("revocation.keep_id") != "" || plan.Bool("revocation.can_revoke") || plan.Number("revocation.settings_at_millis") == 0 {
+			self.t.Errorf("%s answers for the person, or has no settings to ask about: %s", self.Name, plan)
+		}
+		page.Act("SetKeep", keep)
+		plan = page.Await("the answer", func(page Snapshot) bool {
+			return page.Text("revocation.keep_id") == keep && page.Bool("revocation.can_revoke")
+		})
+	} else if keep != "" && !plan.Bool("revocation.keep_elsewhere") {
+		self.t.Errorf("%s doesn't say that the settings can be kept elsewhere: %s", self.Name, plan)
+	}
 	if !plan.Bool("revocation.can_revoke") {
 		self.t.Fatalf("%s can't take the device away: %s", self.Name, plan)
 	}

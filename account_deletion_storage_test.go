@@ -210,7 +210,7 @@ func TestAccountDeletionFromATeamSaysBoth(t *testing.T) {
 	}))
 	fixture.vc.Start()
 	fixture.waitCheckEnded(t)
-	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageEither || len(storage.requests) != 0 {
+	if snapshot := fixture.vc.GetSnapshot(); snapshot.Storage != AccountDeletionStorageEither || !snapshot.OtherNetwork || len(storage.requests) != 0 {
 		t.Fatalf("read as %+v after %v", snapshot, storage.requests)
 	}
 }

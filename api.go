@@ -25,6 +25,8 @@ type Api struct {
 	clientInfo                 connect.ClientInfo
 	// when the compute balance is worth another read (api_balance_news.go)
 	balanceNews *apiBalanceNews
+	// called once mailLocales changed (followMailLocale); guarded by mutex, replaced and never written
+	mailLocaleFollowers []*func()
 	// the device's zone and languages the api sends with sign-up, sign-in
 	// and auth-client (api_mail_locale.go); guarded by mutex
 	mailTimeZone                   string
@@ -1379,6 +1381,11 @@ type AuthNetworkClientError struct {
 	// (api_session_limit.go); else empty
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message"`
+	// ClientLimitExceeded or UpgradeRequired: the limit's key with how much of it is
+	// used, from a server that says them.
+	LimitKey string `json:"limit_key,omitempty"`
+	Limit    int64  `json:"limit,omitempty"`
+	Used     int64  `json:"used,omitempty"`
 	// What an app offers for this refusal, set by the sdk from the fields
 	// above and never sent by the server (client_limit_status.go):
 	// ClientLimitPromptUpgrade with UpgradeRequired or the Reason above,

@@ -1,7 +1,9 @@
-# The connect commit whose api/bringyour.yml is bringyour.yml beside this
-# file, byte for byte. The sdk's js client is generated from that copy and
-# checked against it (js/Makefile generate_openapi, check_openapi), never
-# against a connect checkout. Written by go run ./tools/connectspecpin update
-# <connect commit>; do not edit either file by hand (AUTHZ-CLIENT.md, "The
-# connect spec pin").
-connect 4a1c856694664966c7b2a506965c1aa96ba2cc68
+# The connect commit whose api/bringyour.yml is bringyour.yml beside this file,
+# and the sidecar commit whose api/sidecar.yml is sidecar.yml, byte for byte.
+# The sdk's js client is generated from the two copies and checked against them
+# (js/Makefile generate_openapi, check_openapi), never against a checkout.
+# Written by go run ./tools/connectspecpin update <connect commit> <sidecar
+# commit>; do not edit these files by hand (AUTHZ-CLIENT.md, "The connect spec
+# pin").
+connect 50d0653dbf532dcd69e636920ed5ab13d75df354
+sidecar 5c2deaa5c5a850903a282ef945edb71c538f8558

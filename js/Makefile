@@ -5,29 +5,31 @@ clean:
 	rm -rf dist
 	rm -rf build
 
-# The sdk's pinned copy of connect's api/bringyour.yml (connect-spec-pin,
-# AUTHZ-CLIENT.md "The connect spec pin"), never a connect checkout, so a
-# connect merge alone changes neither the client nor its check. Override with
-# OPENAPI_SPEC=path to generate from another copy.
+# The sdk's pinned copies of connect's api/bringyour.yml and of sidecar's
+# api/sidecar.yml (connect-spec-pin, AUTHZ-CLIENT.md "The connect spec pin"),
+# never a checkout, so a merge there alone changes neither the client nor its
+# check. Override with OPENAPI_SPEC=path and OPENAPI_SIDECAR_SPEC=path to
+# generate from other copies.
 OPENAPI_SPEC ?= connect-spec-pin/bringyour.yml
+OPENAPI_SIDECAR_SPEC ?= connect-spec-pin/sidecar.yml
 
 # Generate TypeScript types from Go structs, and the api client from the
-# OpenAPI spec
+# OpenAPI specs
 generate_types: generate_openapi
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
 	go run gen_types.go;
 
-# Generate src/generated/openapi.ts + client.ts from the pinned spec. The
+# Generate src/generated/openapi.ts + client.ts from the pinned specs. The
 # output is committed so npm consumers build without connect; this target
-# fails (clearly) when the spec is missing.
+# fails (clearly) when a spec is missing.
 generate_openapi:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
-	go run gen_openapi.go -spec "$(OPENAPI_SPEC)";
+	go run gen_openapi.go -spec "$(OPENAPI_SPEC)" -sidecar-spec "$(OPENAPI_SIDECAR_SPEC)";
 
 # Fail when the committed generated client differs from a fresh generation
 check_openapi:
 	export PATH="$$PATH:/usr/local/go/bin:$$HOME/go/bin"; \
-	go run gen_openapi.go -spec "$(OPENAPI_SPEC)" -check;
+	go run gen_openapi.go -spec "$(OPENAPI_SPEC)" -sidecar-spec "$(OPENAPI_SIDECAR_SPEC)" -check;
 
 # Tests consume the committed output; they must not repair source drift while
 # another source-pinned SDK/MAIN lane is validating the same checkout.

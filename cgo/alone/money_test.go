@@ -9,6 +9,7 @@ package alone
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -147,14 +148,20 @@ type proPurchase struct {
 	Refusal        string `json:"refusal"`
 	// what the App Store signed
 	Signed string `json:"signed"`
+	// ur's command, which waits for the payment and says what became of it
+	waits *terminal
 }
 
 // What the company knows the payment by.
 func (self *proPurchase) id() string {
-	if self.SubscriptionId != "" {
+	switch {
+	case self.SubscriptionId != "":
 		return self.SubscriptionId
+	case self.SessionId != "":
+		return self.SessionId
 	}
-	return self.SessionId
+	// ur shows the page alone
+	return self.Page
 }
 
 // The person presses the month of Pro. A refused purchase opens nothing.
@@ -163,8 +170,7 @@ func (self *App) OpenPro() *proPurchase {
 	purchase := &proPurchase{}
 	switch self.Name {
 	case "ur":
-		// ur account has no plan to buy, and names no page of ours for it (sidecar cli/cmd_account.go)
-		self.t.Fatalf("ur sells no Pro and says nowhere how to get it: %s", self.Ur("account", "--help"))
+		purchase = self.urOpensPro()
 	case "browser":
 		// ur.io/react src/auth/api.js: createCheckoutSession
 		opened := struct {
@@ -190,9 +196,42 @@ func (self *App) OpenPro() *proPurchase {
 	return purchase
 }
 
+// ur pro buy, with the person's sign-in for that command, up to the page it opens. The person reads the price and says yes.
+func (self *App) urOpensPro() *proPurchase {
+	self.t.Helper()
+	opened := self.Terminal("pro", "buy", "monthly")
+	for _, asked := range self.personSigningIn() {
+		opened.Await(asked.prompt)
+		// a password doesn't show, so nothing is awaited of what is typed
+		if _, err := io.WriteString(opened.screen, asked.answer+"\n"); err != nil {
+			self.t.Fatal(err)
+		}
+	}
+	const question, has = "Open the payment page?", "You already have Pro"
+	if opened.AwaitOne(question, has) == has {
+		opened.AwaitEnd()
+		return &proPurchase{Refusal: "already_subscribed"}
+	}
+	if shown := opened.all(); !strings.Contains(shown, " a month. It renews every month until you end it") {
+		self.t.Errorf("ur asks for a yes to Pro without its price: %s", shown)
+	}
+	opened.Type("y")
+	opened.Await("Waiting for the payment.")
+	return &proPurchase{Page: checkoutPattern.FindString(opened.all()), waits: opened}
+}
+
 // The page or the store said that it is paid: the app reports it and gets our server's word.
 func (self *App) ReportPro(purchase *proPurchase) (status string) {
 	self.t.Helper()
+	if purchase.waits != nil {
+		// the command reports it by itself and says once what the server answered
+		const paid = "Paid. You have Pro now."
+		if said := purchase.waits.AwaitOne(paid, "no payment has come in yet", "Your card was declined", "it closed, or its payment was taken back"); said != paid {
+			return said
+		}
+		purchase.waits.AwaitEnd()
+		return "credited"
+	}
 	if self.Name == "browser" {
 		// ur.io/react src/auth/api.js: verifyStripeCheckout
 		answer := struct {
@@ -210,7 +249,11 @@ func (self *App) ReportPro(purchase *proPurchase) (status string) {
 // The plan as the app shows it, once it is as is says: {plan, pro, store, end_time, renews}.
 func (self *App) AwaitPlan(what string, is func(plan Snapshot) bool) Snapshot {
 	self.t.Helper()
-	if self.Name != "browser" {
+	switch self.Name {
+	case "browser":
+	case "ur":
+		return self.urAwaitsPlan(what, is)
+	default:
 		return self.await("the plan: "+what, &request{Op: "plan"}, is)
 	}
 	// ur.io/react src/auth/api.js: /subscription/balance and /subscription/details
@@ -234,7 +277,29 @@ func (self *App) AwaitPlan(what string, is func(plan Snapshot) bool) Snapshot {
 	return nil
 }
 
-// The person ends the renewal: on ur.io itself, elsewhere on the card company's page that the app opens.
+var urPlanPattern = regexp.MustCompile(`(?m)^Pro, paid by card\. It (renews|ends) on (\d{4}-\d{2}-\d{2})(?: and doesn't renew)?\.$`)
+
+// The plan by ur pro, which names a day where the apps name a time.
+func (self *App) urAwaitsPlan(what string, is func(plan Snapshot) bool) Snapshot {
+	self.t.Helper()
+	shown := ""
+	for end := time.Now().Add(waitTimeout); time.Now().Before(end); time.Sleep(10 * time.Second) {
+		shown = self.UrAsPerson(nil, "pro")
+		plan := Snapshot{"plan": "free", "pro": false}
+		if said := urPlanPattern.FindStringSubmatch(shown); said != nil {
+			plan = Snapshot{"plan": "pro", "pro": true, "store": "stripe", "end_time": said[2] + "T00:00:00Z", "renews": said[1] == "renews"}
+		} else if !strings.Contains(shown, "No Pro plan is billed to ") {
+			continue
+		}
+		if is(plan) {
+			return plan
+		}
+	}
+	self.t.Fatalf("ur waited for %s in the plan, still at %s", what, shown)
+	return nil
+}
+
+// The person ends the renewal: on ur.io itself and in ur, elsewhere on the card company's page that the app opens.
 func (self *App) CancelPro(purchase *proPurchase) {
 	self.t.Helper()
 	if self.Name == "browser" {
@@ -243,6 +308,12 @@ func (self *App) CancelPro(purchase *proPurchase) {
 		self.site("/subscription/cancel", self.siteSignIn(), map[string]any{"store": "stripe"}, &answer)
 		if answer.at("error") != nil {
 			self.t.Fatalf("ur.io doesn't end the renewal: %s", answer)
+		}
+		return
+	}
+	if self.Name == "ur" {
+		if shown := self.UrAsPerson([]typed{urYes}, "pro", "end"); !strings.Contains(shown, "Canceled. You keep Pro until ") {
+			self.t.Fatalf("ur doesn't end the renewal: %s", shown)
 		}
 		return
 	}

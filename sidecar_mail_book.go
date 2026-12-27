@@ -149,8 +149,9 @@ func (self *SidecarMail) Book() *SidecarMailBook {
 }
 
 // The book's offers on a device the receiver's mail is not reachable from: Pair, Storage().Pairings()' (D-SDK-40),
-// and Set up a store indexer, Storage().SetStoreIndexer's, which the app shows an Owner alone, as the core refuses
-// anyone else (DESIGN-UI.md's B1, B2, B8; D-UI-14). Format values: apps read them.
+// and Set up a store indexer, where Storage().CanSetUpMailStore says that this device may (sidecarMailStoreOffer): an
+// Owner's, once the devices' files can move into it (DESIGN-UI.md's B1, B2, B8; D-UI-14; owner decision 1473). Format
+// values: apps read them.
 const (
 	sidecarMailBookOfferPair         = "pair"
 	sidecarMailBookOfferStoreIndexer = "store_indexer"
@@ -173,8 +174,8 @@ type sidecarMailBookPlace struct {
 	Offers []string `json:"offers,omitempty"`
 }
 
-// The book's place of place.
-func sidecarMailBookPlaceOf(place *SidecarMailPlace) *sidecarMailBookPlace {
+// The book's place of place; offersStore: this device may make another one the network's storage.
+func sidecarMailBookPlaceOf(place *SidecarMailPlace, offersStore bool) *sidecarMailBookPlace {
 	bound := &sidecarMailBookPlace{
 		Mode: place.Mode, ReceiverId: place.ReceiverId, ReceiverClientId: place.ReceiverClientId, Receiver: place.Receiver,
 		ReceiverOnline: place.ReceiverOnline, OfflineSinceMillis: place.OfflineSinceMillis,
@@ -194,7 +195,10 @@ func sidecarMailBookPlaceOf(place *SidecarMailPlace) *sidecarMailBookPlace {
 		if place.ReceiverId == nil {
 			bound.Copy = "Mail is on another of your devices, offline"
 		}
-		bound.Offers = []string{sidecarMailBookOfferPair, sidecarMailBookOfferStoreIndexer}
+		bound.Offers = []string{sidecarMailBookOfferPair}
+		if offersStore {
+			bound.Offers = append(bound.Offers, sidecarMailBookOfferStoreIndexer)
+		}
 	}
 	return bound
 }
@@ -506,7 +510,8 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 	var notLanded *sidecarMailNotLandedError
 	switch {
 	case err == nil:
-		state.Place = sidecarMailBookPlaceOf(place)
+		offer, ok := backend.(sidecarMailStoreOffer)
+		state.Place = sidecarMailBookPlaceOf(place, ok && place.Mode == SidecarMailPlaceElsewhere && offer.offersStore(ctx))
 	case errors.As(err, &notLanded):
 		// a backend that predates remote mail: its mail is where it always was
 	default:

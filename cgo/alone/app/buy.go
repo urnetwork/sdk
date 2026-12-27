@@ -187,18 +187,35 @@ type keptPlans struct {
 	written   string
 }
 
-func (self *app) keepPlans(plans *sdk.SidecarComputePlansViewController) error {
-	person, err := self.space.GetAsyncLocalState().GetLocalState().ParseByJwt()
-	if err != nil {
+func (self *app) keepPlans(owner *sdk.Sidecar, plans *sdk.SidecarComputePlansViewController) error {
+	person, err := self.plansOwner(owner)
+	if err != nil || person == "" {
 		return err
 	}
-	kept := &keptPlans{path: filepath.Join(self.config.Directory, "compute-plans", person.NetworkId.String()), plans: plans}
+	kept := &keptPlans{path: filepath.Join(self.config.Directory, "compute-plans", person), plans: plans}
 	if state, err := os.ReadFile(kept.path); err == nil {
 		kept.written = string(state)
 		plans.RestoreState(kept.written)
 	}
 	plans.AddListener(kept)
 	return nil
+}
+
+// Whose sheets they are. A desktop app keeps no sign-in of the account on the disk, so it asks its Sidecar for the member,
+// and keeps nothing for nobody (windows Plans.cpp: OpenController; linux SdkHost.cpp has the same member from its device's token).
+func (self *app) plansOwner(owner *sdk.Sidecar) (string, error) {
+	if !self.start.sessionOnly {
+		person, err := self.space.GetAsyncLocalState().GetLocalState().ParseByJwt()
+		if err != nil {
+			return "", err
+		}
+		return person.NetworkId.String(), nil
+	}
+	var enrollment struct {
+		MemberId string `json:"member_id"`
+	}
+	err := json.Unmarshal([]byte(owner.GetEnrollment()), &enrollment)
+	return enrollment.MemberId, err
 }
 
 func (self *keptPlans) ComputePlansChanged() {

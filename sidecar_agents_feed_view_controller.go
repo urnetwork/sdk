@@ -25,6 +25,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf16"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // The tunables of the agents' feed.
@@ -95,6 +97,11 @@ type SidecarFeedAgent struct {
 	RunId   string `json:"run_id"`
 	Active  bool   `json:"active"`
 	Retired bool   `json:"retired"`
+	// it was stopped: a message starts no turn of it, and it reads what waits at its next prompt. Shown in place of its
+	// state
+	Stopped bool `json:"stopped"`
+	// End agent may be offered: it works on this device. Never on the person's own, a retired one or another device's
+	CanEnd bool `json:"can_end"`
 	// its words are of a writer this device trusts
 	Trusted         bool  `json:"trusted"`
 	UpdatedAtMillis int64 `json:"updated_at_millis"`
@@ -225,7 +232,7 @@ type SidecarAgentsFeedSnapshot struct {
 	AgentsRead *SidecarReadState     `json:"agents_read"`
 	AgentList  *SidecarListWindow    `json:"agent_list"`
 	Agents     *SidecarFeedAgentList `json:"agents"`
-	// how many are active, and how many there are that the read did not name
+	// how many sessions are active, however many agents each has, and how many agents there are that the read did not name
 	ActiveCount   int64 `json:"active_count"`
 	UnlistedCount int64 `json:"unlisted_count"`
 	// the offline and the retired ones are shown too, and whether the retired ones could not be read
@@ -376,6 +383,8 @@ func sidecarFeedAgentOf(agent *sidecarFeedAgent) *SidecarFeedAgent {
 		RunId:           agent.runId,
 		Active:          agent.active(),
 		Retired:         agent.retired,
+		Stopped:         agent.stopped,
+		CanEnd:          agent.here,
 		Trusted:         agent.trusted,
 		UpdatedAtMillis: agent.updatedMillis,
 	}
@@ -987,18 +996,30 @@ func (self *SidecarAgentsFeedViewController) setLiveEnded(liveEnded bool) {
 // The agents that are, set in the state as it changes.
 func (self *SidecarAgentsFeedViewController) agentsCame(state *sidecarAgentsFeedState, agents *sidecarFeedAgents) bool {
 	self.held = agents
-	activeCount := int64(0)
+	sessions := sidecar.HarnessSessionLeads(agents.agents, func(agent *sidecarFeedAgent) (string, string) {
+		if agent.parentName == agents.personName {
+			return agent.name, ""
+		}
+		return agent.name, agent.parentName
+	})
+	active := map[string]bool{}
+	empty := true
 	for i := range agents.agents {
-		self.hear(&agents.agents[i])
-		if agents.agents[i].active() {
-			activeCount += 1
+		agent := &agents.agents[i]
+		self.hear(agent)
+		if !agent.active() {
+			continue
+		}
+		empty = false
+		if !agent.subagent {
+			active[sessions[i]] = true
 		}
 	}
-	state.activeCount = activeCount
+	state.activeCount = int64(len(active))
 	state.unlistedCount = int64(agents.unlistedCount)
 	// whom the message goes to may have changed with them
 	self.meanDraft(state)
-	return activeCount == 0
+	return empty
 }
 
 // What a read says happened to an agent, beside what was heard before.

@@ -235,7 +235,9 @@ type SidecarTeamWaitingRequest struct {
 	// any for an Owner, Admin or IT admin
 	CanRefuse bool `json:"can_refuse"`
 	// what is being sent, or failed, is the refusal and not the approval
-	Refusing     bool   `json:"refusing"`
+	Refusing bool `json:"refusing"`
+	// a SidecarTeamError* value, or a SidecarUnlock* one: this computer was not unlocked for it, and nothing was signed.
+	// A prompt that the person closed is no error, and the request stands as before
 	ErrorId      string `json:"error_id"`
 	ErrorMessage string `json:"error_message"`
 }
@@ -910,6 +912,9 @@ func (self *SidecarTeamWaitingViewController) approved(sent *sidecarTeamWaitingR
 	if err != nil {
 		failed := *sent
 		failed.step, failed.err = SidecarTeamStepFailed, sidecarTeamErrorOf(err)
+		if failed.err.code == sidecarTeamViewNotUnlocked {
+			failed.step, failed.err = SidecarTeamStepConfirm, nil
+		}
 		self.setRequest(&failed)
 		return
 	}

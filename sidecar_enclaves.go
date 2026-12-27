@@ -170,26 +170,33 @@ func (self *SidecarEnclaves) IndexerShape() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if self.args.local != nil {
-			launcher, err := self.args.local.EnclaveLauncher()
-			if err != nil {
-				return "", err
-			}
-			return launcher.IndexerShape(ctx)
-		}
-		answer := &struct {
-			Shape string `json:"indexer_shape"`
-		}{}
-		params := &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}
-		if err := self.args.remote.call(ctx, "enclave.indexer_shape", params, false, answer); err != nil {
+		return self.indexerShape(ctx)
+	})
+}
+
+func (self *SidecarEnclaves) indexerShape(ctx context.Context) (string, error) {
+	if _, err := self.context(); err != nil {
+		return "", err
+	}
+	if self.args.local != nil {
+		launcher, err := self.args.local.EnclaveLauncher()
+		if err != nil {
 			return "", err
 		}
-		rooms := sidecar.DefaultEnclaveIndexerShapeSettings()
-		if answer.Shape == "" || answer.Shape != rooms.DefaultShapeId && answer.Shape != rooms.StepUpShapeId {
-			return "", sidecar.ErrEnclaveIndexerUnavailable
-		}
-		return answer.Shape, nil
-	})
+		return launcher.IndexerShape(ctx)
+	}
+	answer := &struct {
+		Shape string `json:"indexer_shape"`
+	}{}
+	params := &sidecarControlNetworkParams{Network: sidecarSupportNetwork(self.args.remote)}
+	if err := self.args.remote.call(ctx, "enclave.indexer_shape", params, false, answer); err != nil {
+		return "", err
+	}
+	rooms := sidecar.DefaultEnclaveIndexerShapeSettings()
+	if answer.Shape == "" || answer.Shape != rooms.DefaultShapeId && answer.Shape != rooms.StepUpShapeId {
+		return "", sidecar.ErrEnclaveIndexerUnavailable
+	}
+	return answer.Shape, nil
 }
 
 // Preview a new machine or a start. Show the role, provider disclosure,

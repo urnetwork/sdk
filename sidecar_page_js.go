@@ -59,6 +59,9 @@ type sidecarPageCore struct {
 	framed bool
 	// the file links that this page serves, nil before its first use (sidecar_file_links_source_js.go)
 	pageFileShares *sidecar.SidecarPageFileShares
+	// the Worker's room for the files of a readable copy, nil for none, set before a
+	// controller opens (sidecar_takeout_source_js.go)
+	pageTakeout SidecarPageTakeout
 	// the public names' sign-in, made at its first call
 	tlsSignIn *SidecarTlsSignIn
 	sidecarPageMail
@@ -84,13 +87,17 @@ type SidecarPagePresence interface {
 	Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error
 }
 
+// Wrapped by what SidecarPageNetwork answers for a request that never left: nothing was done.
+var ErrSidecarPageNetworkUnsent = errors.New("the page was not asked")
+
 // The requests to the network's API that the person's own sign-in has to make, which
 // stays in ur.io's page. Safe for concurrent use.
 type SidecarPageNetwork interface {
 	// Has the page send the request that name stands for, one of the frame's closed
 	// list (networkAsks in sidecar.ur.io's loader.js), with body, nil for none. The
 	// status and the body are what the page says that the API answered, unsigned, a
-	// refusal's too. An error of a change leaves open whether it was made.
+	// refusal's too. An error of a change leaves open whether it was made, but for
+	// ErrSidecarPageNetworkUnsent.
 	Ask(ctx context.Context, name string, body []byte) (int, []byte, error)
 }
 

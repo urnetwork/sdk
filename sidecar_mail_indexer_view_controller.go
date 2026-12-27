@@ -207,6 +207,12 @@ type SidecarMailIndexerSnapshot struct {
 	Indexer string `json:"indexer"`
 	// a SidecarBurnerAsk* value where none stands: who can set one up
 	Ask string `json:"ask"`
+	// Where the network keeps its own storage and no app can make a computer its
+	// store: mail then arrives at any hour only on an always-on computer of its own
+	// that runs ur, with mail turned on, and the page says so, but not beside a
+	// paired computer that has the mail and answers. A SidecarBurnerAsk* value: SidecarBurnerAskSetUp for an Owner, SidecarBurnerAskOwner for anybody
+	// else, whom the page tells that an Owner can set it up, in place of Ask
+	ComputerAsk string `json:"computer_ask"`
 
 	// the ways, all known at once so none moves: with OptionsRead content alone
 	OptionsRead *SidecarReadState             `json:"options_read"`
@@ -243,6 +249,12 @@ type SidecarMailIndexerSnapshot struct {
 	// MachineRead content or empty
 	MachineRead *SidecarReadState              `json:"machine_read"`
 	Machines    *SidecarMailIndexerMachineList `json:"machines"`
+	// What every member is told of the cloud computer that receives the network's
+	// mail, nil where there is none: always shown, whoever set it up
+	Notice *SidecarMailIndexerNotice `json:"notice"`
+	// a SidecarMailSaved* value, and that ReviewMailbox works now
+	SavedMail    string `json:"saved_mail"`
+	CanShareMail bool   `json:"can_share_mail"`
 	// what is shown is as the device has it, so its acts work
 	CanChange bool `json:"can_change"`
 	// what became of the last grant of this member's mailbox, or its withdrawal
@@ -292,6 +304,15 @@ type sidecarDeskSearchIndexer struct {
 	allowed   bool
 }
 
+// Whether this device can make a computer the network's storage, and whether that storage is its devices' own today.
+type sidecarDeskStoreSetup struct {
+	allowed bool
+	own     bool
+	// a seller has a computer that may receive this network's mail, and this person
+	// may rent it
+	seller bool
+}
+
 // The computer that can hold the storage.
 type sidecarDeskStore struct {
 	sidecarId string
@@ -326,10 +347,13 @@ type sidecarDeskIndexerReview struct {
 }
 
 type sidecarMailIndexerSource interface {
+	sidecarIndexerNoticeSource
 	readStatus(ctx context.Context) (*sidecarDeskStatus, error)
 	// Whether this device can make a computer the network's storage: a Community
-	// network's Owner with none.
-	canSetUpStore(ctx context.Context) (bool, error)
+	// network's Owner with none, once the devices' files can move there. And
+	// whether the network keeps its own storage, on its devices: an error while
+	// that isn't known, since what may be offered hangs on it.
+	canSetUpStore(ctx context.Context) (sidecarDeskStoreSetup, error)
 	readStore(ctx context.Context) (*sidecarDeskStore, error)
 	// Exactly the computer that was shown.
 	setStore(ctx context.Context, sidecarId string) error
@@ -355,10 +379,10 @@ type sidecarMailIndexerSettings struct {
 	// How often what shows is read again, since no source tells when an enclave
 	// changed: 60 s.
 	RefreshInterval time.Duration
-	// Whether an enclave of URnetwork's sellers is among the ways: the one switch of
-	// it for every app. Off, since none can be made yet: a device has no quote for one
-	// (enclaveRoomHost.QuoteIndexer in the core) and the server takes no such room
-	// (computeservice's enclave_authority.go). On once both do.
+	// Whether an enclave of URnetwork's sellers may be among the ways: the one switch
+	// of it for every app. It is shown only where a seller has one now for this person
+	// (sidecarDeskStoreSetup.seller), which the core says by its own switch
+	// EnclaveSettings.IndexerMail and the seller's machines.
 	SellersOffered bool
 }
 
@@ -367,7 +391,7 @@ func defaultSidecarMailIndexerSettings() *sidecarMailIndexerSettings {
 		View:            defaultSidecarViewSettings(),
 		MonthHourCount:  720,
 		RefreshInterval: 60 * time.Second,
-		SellersOffered:  false,
+		SellersOffered:  true,
 	}
 }
 
@@ -380,11 +404,14 @@ type sidecarMailIndexerState struct {
 	book        *sidecarDeskBook
 	bookCurrent bool
 
-	// whether a store can be set up here
+	// whether a store can be set up here, and whether the network's storage is its
+	// devices' own
 	allowRead    sidecarRead
 	storeAllowed bool
-	// whether a seller's enclave is one of the ways
+	storeOwn     bool
+	// whether a seller's enclave may be one of the ways, and that a seller has one
 	sellersOffered bool
+	sellerReady    bool
 	storeRead      sidecarRead
 	store          *sidecarDeskStore
 	storeTask      sidecarMailTask
@@ -396,6 +423,8 @@ type sidecarMailIndexerState struct {
 	reserveRead bool
 	searchRead  sidecarRead
 	search      []*sidecarDeskSearchIndexer
+	// nil for none, or not read yet
+	notice *sidecarDeskIndexerNotice
 	// by enclave id, by member id, and the mailbox's
 	tasks map[string]sidecarMailTask
 
@@ -423,6 +452,7 @@ type SidecarMailIndexerViewController struct {
 	allowAsks     sidecarViewAsks
 	allowReadAt   time.Time
 	reserveAsks   sidecarViewAsks
+	noticeAsks    sidecarViewAsks
 	reviewAsks    sidecarViewAsks
 	sends         sidecarViewSends
 }
@@ -445,6 +475,7 @@ func newSidecarMailIndexerViewController(
 		left: func(state *sidecarMailIndexerState) {
 			state.read.hidden = SidecarReadNotAllowed
 			state.indexer = SidecarMailIndexerUnknown
+			state.notice = nil
 		},
 		start: self.start,
 		forget: func(state *sidecarMailIndexerState) {
@@ -556,12 +587,12 @@ func (self *SidecarMailIndexerViewController) ReviewKeeper(enclaveId string, sid
 }
 
 // Asks what it means that the indexer reads this member's mailbox, or that it no
-// longer does.
+// longer does. Every member may, also one whose device lists no enclave.
 func (self *SidecarMailIndexerViewController) ReviewMailbox(on bool) {
 	self.do(func() {
 		state := self.current()
 		task := state.tasks[sidecarMailIndexerMailboxTask]
-		if state.canChange() && len(state.machines) != 0 && !task.running() {
+		if state.canShareMail() && !task.running() {
 			self.review(sidecarDeskIndexerAct{kind: SidecarMailIndexerMailbox, on: on})
 		}
 	})
@@ -753,19 +784,22 @@ func (self *SidecarMailIndexerViewController) readAll(asked bool) {
 			sidecarReadAnswered(state, func(state *sidecarMailIndexerState) *sidecarRead { return &state.read }, now, func() bool {
 				state.status = status
 				state.indexer = status.indexer
+				if state.notice != nil {
+					// it is set up, and in a Team it begins a day later
+					state.indexer = SidecarMailIndexerStanding
+				}
 				return false
 			})
 		})
 		if err == nil {
 			self.statusReadAt = now
-			switch status.indexer {
+			switch self.current().indexer {
 			case SidecarMailIndexerNone:
 				self.readAllowed(asked)
 			case SidecarMailIndexerStanding:
-				self.machineReader.ask(asked)
-				self.searchReader.ask(asked)
-				self.readReserves()
+				self.readStanding(asked)
 			}
+			self.readNotice(false)
 		}
 		sidecarViewAsk(self.sidecarView, &self.refreshWaits, func(ctx context.Context) (bool, error) {
 			return true, sidecarViewWait(ctx, self.settings.RefreshInterval)
@@ -777,12 +811,47 @@ func (self *SidecarMailIndexerViewController) readAll(asked bool) {
 	})
 }
 
+func (self *SidecarMailIndexerViewController) readStanding(asked bool) {
+	self.machineReader.ask(asked)
+	self.searchReader.ask(asked)
+	self.readReserves()
+}
+
+// Reads what every member is told, as this device has it, and then again once the
+// computer was asked: the notice waits for nobody's answer. What can't be read
+// leaves the last one.
+func (self *SidecarMailIndexerViewController) readNotice(ask bool) {
+	sidecarViewAsk(self.sidecarView, &self.noticeAsks, func(ctx context.Context) (*sidecarDeskIndexerNotice, error) {
+		return self.source.readIndexerNotice(ctx, ask)
+	}, func(notice *sidecarDeskIndexerNotice, err error) {
+		if err != nil {
+			return
+		}
+		stood := self.current().indexer == SidecarMailIndexerStanding
+		self.change(func(state *sidecarMailIndexerState) {
+			state.notice = notice
+			if notice != nil && state.read.hidden == "" {
+				state.indexer = SidecarMailIndexerStanding
+			}
+		})
+		if notice == nil {
+			return
+		}
+		if !stood {
+			self.readStanding(false)
+		}
+		if !ask {
+			self.readNotice(true)
+		}
+	})
+}
+
 // Reads whether a computer can hold the storage, and which.
 func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
 	self.change(func(state *sidecarMailIndexerState) {
 		state.allowRead.begin(asked)
 	})
-	sidecarViewAsk(self.sidecarView, &self.allowAsks, self.source.canSetUpStore, func(allowed bool, err error) {
+	sidecarViewAsk(self.sidecarView, &self.allowAsks, self.source.canSetUpStore, func(setup sidecarDeskStoreSetup, err error) {
 		now := time.Now()
 		self.change(func(state *sidecarMailIndexerState) {
 			if err != nil {
@@ -790,7 +859,7 @@ func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
 				return
 			}
 			sidecarReadAnswered(state, func(state *sidecarMailIndexerState) *sidecarRead { return &state.allowRead }, now, func() bool {
-				state.storeAllowed = allowed
+				state.storeAllowed, state.storeOwn, state.sellerReady = setup.allowed, setup.own, setup.seller
 				return false
 			})
 		})
@@ -799,7 +868,7 @@ func (self *SidecarMailIndexerViewController) readAllowed(asked bool) {
 		}
 		self.allowReadAt = now
 		task := self.current().storeTask
-		if allowed && !task.running() {
+		if setup.allowed && !task.running() {
 			self.storeReader.ask(asked)
 		}
 	})
@@ -844,8 +913,21 @@ func (self *sidecarMailIndexerState) canChange() bool {
 		self.machineRead.answered && !self.machineRead.failed && !self.machineRead.offline
 }
 
+// A member's mailbox can be given or taken away: by the notice, or by the machines of
+// the one who set it up.
+func (self *sidecarMailIndexerState) canShareMail() bool {
+	return self.canChange() && len(self.machines) != 0 ||
+		self.notice != nil && self.notice.savedMail != "" && !self.read.failed && !self.read.offline && self.read.hidden == ""
+}
+
 func (self *sidecarMailIndexerState) canConfirm() bool {
-	return self.review != nil && self.review.origin != nil && self.reviewError == "" && self.reviewTask.state == SidecarMailTaskNone && self.canChange()
+	if self.review == nil || self.review.origin == nil || self.reviewError != "" || self.reviewTask.state != SidecarMailTaskNone {
+		return false
+	}
+	if self.review.act.kind == SidecarMailIndexerMailbox {
+		return self.canShareMail()
+	}
+	return self.canChange()
 }
 
 func (self *sidecarMailIndexerState) canSetUpStore() bool {
@@ -879,6 +961,36 @@ func (self *sidecarMailIndexerState) owner() bool {
 	})
 }
 
+// Where the network's mail is, "" where it isn't known.
+func (self *sidecarMailIndexerState) placeMode() string {
+	if self.book == nil || self.book.place == nil {
+		return ""
+	}
+	return self.book.place.mode
+}
+
+// Whether the network's mail is on a device of its own, or would be: its storage is its devices'.
+func (self *sidecarMailIndexerState) community() bool {
+	mode := self.placeMode()
+	return self.storeAllowed || self.storeOwn || mode == sidecarDeskPlaceElsewhere || mode == sidecarDeskPlacePaired
+}
+
+// See SidecarMailIndexerSnapshot.ComputerAsk. Not while the mail's place couldn't be read, nor where a device has the mail
+// already: one this device isn't paired with is the way, and a paired one that answers may be that computer.
+func (self *sidecarMailIndexerState) computerAsk() string {
+	ask := self.ask()
+	if ask == SidecarBurnerAskNone || !self.allowRead.answered || !self.storeOwn || self.storeAllowed || self.book.misses(sidecarDeskPartPlace) {
+		return SidecarBurnerAskNone
+	}
+	if mode := self.placeMode(); mode == sidecarDeskPlaceElsewhere || mode == sidecarDeskPlacePaired && self.book.place.receiverOnline {
+		return SidecarBurnerAskNone
+	}
+	if self.owner() {
+		return SidecarBurnerAskSetUp
+	}
+	return SidecarBurnerAskOwner
+}
+
 // The ways, and the read they are of.
 func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) {
 	read = self.allowRead
@@ -896,19 +1008,18 @@ func (self *sidecarMailIndexerState) options() (ids []string, read sidecarRead) 
 	case self.book.misses(sidecarDeskPartPlace):
 		return nil, sidecarRead{failed: true, errorId: self.book.unavailable[sidecarDeskPartPlace]}
 	}
-	mode := ""
-	if self.book.place != nil {
-		mode = self.book.place.mode
-	}
-	elsewhere := mode == sidecarDeskPlaceElsewhere
-	// the network's mail is on a device of its own, not in the network's store
-	community := self.storeAllowed || elsewhere || mode == sidecarDeskPlacePaired
+	elsewhere := self.placeMode() == sidecarDeskPlaceElsewhere
+	community := self.community()
 	if self.ask() == SidecarBurnerAskSetUp {
 		if self.storeAllowed {
 			ids = append(ids, SidecarMailIndexerComputer)
 		}
-		ids = append(ids, SidecarMailIndexerCloud)
-		if !community && self.sellersOffered {
+		if !community || self.storeAllowed {
+			// where the devices keep the storage, only the computer that holds it receives mail, and none in a cloud can
+			// before files can move there (owner decision 1481)
+			ids = append(ids, SidecarMailIndexerCloud)
+		}
+		if !community && self.sellersOffered && self.sellerReady {
 			// no seller has a disk that outlives the enclave, which a store needs
 			ids = append(ids, SidecarMailIndexerSellers)
 		}
@@ -948,6 +1059,7 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		Read:        state.read.snapshot(),
 		Indexer:     state.standing(),
 		Ask:         state.ask(),
+		ComputerAsk: state.computerAsk(),
 		OptionsRead: optionsRead.snapshot(),
 		Options:     NewSidecarMailIndexerOptionList(),
 		MailboxTask: mailboxTask.snapshot(),
@@ -1014,6 +1126,11 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		}
 		snapshot.Search.Add(row)
 	}
+	if state.notice != nil {
+		snapshot.Notice = state.notice.snapshot()
+		snapshot.SavedMail = state.notice.savedMail
+	}
+	snapshot.CanShareMail = state.canShareMail() && !mailboxTask.running()
 	snapshot.Review = state.reviewSnapshot()
 	return snapshot
 }

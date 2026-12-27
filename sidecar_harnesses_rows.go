@@ -137,19 +137,9 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 	agentIds := map[sidecar.Id]bool{}
 	for i := range entry.Agents {
 		agent := &entry.Agents[i]
-		shown := &SidecarHarnessAgentRow{
-			AgentId: agent.Id.String(),
-			Name:    sidecarSessionLine(agent.Name),
-			Model:   sidecarSessionLine(agent.Model),
-			Status:  string(agent.Status),
-		}
-		shown.ModelName = sidecarModelShownName(nil, shown.Model)
 		offline := agent.Status == sidecar.AgentStateOffline
-		if agent.Id == (sidecar.Id{}) || agentIds[agent.Id] || shown.Name == "" || agent.Run == (sidecar.Id{}) && !offline {
+		if agent.Id == (sidecar.Id{}) || agentIds[agent.Id] || sidecarSessionLine(agent.Name) == "" || agent.Run == (sidecar.Id{}) && !offline {
 			return nil, false
-		}
-		if agent.Run != (sidecar.Id{}) {
-			shown.RunId = agent.Run.String()
 		}
 		switch agent.Status {
 		case sidecar.AgentStateWorking:
@@ -159,6 +149,20 @@ func sidecarHarnessRowOf(entry *sidecar.RemoteHarnessListEntry) (*SidecarHarness
 			return nil, false
 		}
 		agentIds[agent.Id] = true
+	}
+	for _, session := range sidecar.HarnessManageSessions(entry.Agents) {
+		shown := &SidecarHarnessAgentRow{
+			AgentId: session.Id.String(),
+			Name:    sidecarSessionLine(session.Name),
+			Model:   sidecarSessionLine(session.Model),
+			Status:  string(session.Status),
+
+			AgentCount: session.AgentCount,
+		}
+		shown.ModelName = sidecarModelShownName(nil, shown.Model)
+		if session.Run != (sidecar.Id{}) {
+			shown.RunId = session.Run.String()
+		}
 		row.Agents.Add(shown)
 	}
 	return row, true

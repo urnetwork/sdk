@@ -211,34 +211,37 @@ var apiAdminRouteAccess = map[string]apiRouteAccess{
 	// RolePermissionRefused, a 403 that leaves the person signed in. The sdk
 	// holds one network credential, the person's own, and never picks another
 	// member's
-	"POST /network/team-create":         apiRouteAccessNetwork,
-	"POST /network/team-delete":         apiRouteAccessNetwork,
-	"GET /network/members":              apiRouteAccessNetwork,
-	"POST /network/member-invite":       apiRouteAccessNetwork,
-	"POST /network/member-remove":       apiRouteAccessNetwork,
-	"POST /network/member-leave":        apiRouteAccessNetwork,
-	"POST /network/member-suspend":      apiRouteAccessNetwork,
-	"POST /network/member-restore":      apiRouteAccessNetwork,
-	"POST /network/idp":                 apiRouteAccessNetwork,
-	"POST /network/idp-secret":          apiRouteAccessNetwork,
-	"POST /network/idp-remove":          apiRouteAccessNetwork,
-	"POST /network/sso-required":        apiRouteAccessNetwork,
-	"POST /network/member-readmit":      apiRouteAccessNetwork,
-	"POST /network/domain-add":          apiRouteAccessNetwork,
-	"POST /network/domain-verify":       apiRouteAccessNetwork,
-	"POST /network/domain-remove":       apiRouteAccessNetwork,
-	"POST /network/scim-token":          apiRouteAccessNetwork,
-	"GET /network/scim-changes":         apiRouteAccessNetwork,
-	"GET /network/team-charges":         apiRouteAccessNetwork,
-	"POST /network/team-charges":        apiRouteAccessNetwork,
-	"POST /mail/disable":                apiRouteAccessNetwork,
-	"GET /oauth/applications":           apiRouteAccessNetwork,
-	"POST /oauth/application-revoke":    apiRouteAccessNetwork,
-	"GET /network/oauth-clients":        apiRouteAccessNetwork,
-	"POST /network/oauth-clients":       apiRouteAccessNetwork,
-	"POST /network/oauth-client-revoke": apiRouteAccessNetwork,
-	"GET /network/admin-events":         apiRouteAccessNetwork,
-	"POST /network/audit-webhook":       apiRouteAccessNetwork,
+	"POST /network/team-create":          apiRouteAccessNetwork,
+	"POST /network/team-delete":          apiRouteAccessNetwork,
+	"GET /network/members":               apiRouteAccessNetwork,
+	"POST /network/member-invite":        apiRouteAccessNetwork,
+	"GET /network/member-invites":        apiRouteAccessNetwork,
+	"POST /network/member-invite-revoke": apiRouteAccessNetwork,
+	"POST /network/member-remove":        apiRouteAccessNetwork,
+	"POST /network/member-leave":         apiRouteAccessNetwork,
+	"POST /network/member-suspend":       apiRouteAccessNetwork,
+	"POST /network/member-restore":       apiRouteAccessNetwork,
+	"POST /network/idp":                  apiRouteAccessNetwork,
+	"POST /network/idp-secret":           apiRouteAccessNetwork,
+	"POST /network/idp-remove":           apiRouteAccessNetwork,
+	"POST /network/sso-required":         apiRouteAccessNetwork,
+	"POST /network/member-readmit":       apiRouteAccessNetwork,
+	"GET /network/domains":               apiRouteAccessNetwork,
+	"POST /network/domain-add":           apiRouteAccessNetwork,
+	"POST /network/domain-verify":        apiRouteAccessNetwork,
+	"POST /network/domain-remove":        apiRouteAccessNetwork,
+	"POST /network/scim-token":           apiRouteAccessNetwork,
+	"GET /network/scim-changes":          apiRouteAccessNetwork,
+	"GET /network/team-charges":          apiRouteAccessNetwork,
+	"POST /network/team-charges":         apiRouteAccessNetwork,
+	"POST /mail/disable":                 apiRouteAccessNetwork,
+	"GET /oauth/applications":            apiRouteAccessNetwork,
+	"POST /oauth/application-revoke":     apiRouteAccessNetwork,
+	"GET /network/oauth-clients":         apiRouteAccessNetwork,
+	"POST /network/oauth-clients":        apiRouteAccessNetwork,
+	"POST /network/oauth-client-revoke":  apiRouteAccessNetwork,
+	"GET /network/admin-events":          apiRouteAccessNetwork,
+	"POST /network/audit-webhook":        apiRouteAccessNetwork,
 	// AN-12's reads: a team's IdP, SCIM, domains and seats for its Owners
 	// and Admins, and the networks the person signs in to, which every role
 	// may read. The server takes no client token, API key or admin token on
@@ -515,6 +518,10 @@ func (self *Api) networkCredentialChangedWithLock() {
 func (self *Api) networkCredential() string {
 	self.mutex.Lock()
 	defer self.mutex.Unlock()
+	return self.networkCredentialWithLock()
+}
+
+func (self *Api) networkCredentialWithLock() string {
 	if isNetworkCredential(self.byJwt) {
 		return self.byJwt
 	}

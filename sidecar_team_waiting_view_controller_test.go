@@ -277,8 +277,9 @@ func TestSidecarTeamWaitingRows(t *testing.T) {
 		if row := view.row(3); row.SignatureCount != 1 || row.SignaturesNeeded != 2 {
 			t.Fatalf("one that needs another admin: %+v", row)
 		}
-		if snapshot := view.GetSnapshot(); snapshot.RefuseReasonId != SidecarViewNotBuilt || snapshot.Request != nil {
-			t.Fatalf("refusing is %q, and %+v is open", snapshot.RefuseReasonId, snapshot.Request)
+		// what can't be refused says why once its request is open (TestSidecarTeamWaitingRefusesWhatIsTheirs)
+		if snapshot := view.GetSnapshot(); snapshot.RefuseReasonId != "" || snapshot.Request != nil {
+			t.Fatalf("with no request open refusing says %q, and %+v is open", snapshot.RefuseReasonId, snapshot.Request)
 		}
 		// each opens, and none of the others can be approved
 		for _, i := range []int{1, 2, 3} {
@@ -467,6 +468,20 @@ func TestSidecarTeamWaitingStopsAtAChangedDevice(t *testing.T) {
 		sidecarViewSettle()
 		if request := view.GetSnapshot().Request; !request.CanApprove || request.Id != before.Id || request.Row.SignatureCount != 1 {
 			t.Fatalf("after another admin signed: %s", sidecarTestJson(t, request))
+		}
+	})
+}
+
+// A person who closes the prompt for the computer's unlock approved nothing and knows it: the request stands as before.
+func TestSidecarTeamWaitingStandsWithoutTheUnlock(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamWaitingSource(testTeamAdmission(1))
+		source.refusals[testTeamAdmission(1).id] = &sidecarTeamError{code: sidecarTeamViewNotUnlocked}
+		view := openTestTeamWaitingView(t, ownerCtx, source)
+		view.Approve(view.request(1).Id)
+		sidecarViewSettle()
+		if request := view.GetSnapshot().Request; len(source.approved) != 1 || request.StateId != SidecarTeamStepConfirm || request.ErrorId != "" || !request.CanApprove {
+			t.Fatalf("approved %v: %s", source.approved, sidecarTestJson(t, request))
 		}
 	})
 }

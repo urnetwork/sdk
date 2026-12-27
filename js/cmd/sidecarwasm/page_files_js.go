@@ -8,7 +8,8 @@
 //	                            of {path, file}, an export of the network's storage, which stays the browser's
 //	                            and is read from there (storage_import_js.go)
 //	fileTake(requestJson)       {id, op: "file_take", file}: hands over a file that a controller wrote (its snapshot's
-//	                            written_file, or saved_file.path of a mail), once, as {reply, blob}
+//	                            written_file, or saved_file.path of a mail), once, as {reply, blob}; and one of a
+//	                            readable copy (waiting_file.key), until the page says that it is saved (takeout_js.go)
 //
 //   - A file too large is refused by its size, before a byte of it is read. How many are held, and how much together,
 //     is bounded by the holder (sdk's sidecar_page_files.go).
@@ -198,6 +199,18 @@ func (self *pageControllers) takeFile(raw []byte) ([]byte, js.Value) {
 	request, reply := pageFileRequestOf(raw, pageFileTakeOperation)
 	if request == nil {
 		return reply.answer("", errPageControllerArgs), js.Null()
+	}
+	if takeout := self.pageTakeout(); takeout != nil && request.Purpose == "" && request.File != "" {
+		// one of a readable copy, which can be large: the browser reads it itself
+		if _, ok := self.standing(self.admitted); !ok {
+			return reply.answer("", errPageView), js.Null()
+		}
+		if file, waits, err := takeout.take(request.File); waits {
+			if err != nil {
+				return reply.answer("", err), js.Null()
+			}
+			return reply.answer(request.File, nil), file
+		}
 	}
 	data, err := func() ([]byte, error) {
 		if request.Purpose != "" || request.File == "" {

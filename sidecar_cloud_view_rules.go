@@ -82,6 +82,8 @@ const (
 	SidecarCloudErrorEvidence = "CLOUD_EVIDENCE"
 	// an enclave's privacy tier is off, by the person or their network
 	SidecarCloudErrorTierOff = "CLOUD_TIER_OFF"
+	// the plan has no room for one more device now
+	SidecarCloudErrorDeviceLimit = "CLOUD_DEVICE_LIMIT"
 	// this device's key was removed in the cloud's console
 	SidecarCloudErrorAccessRemoved = "CLOUD_ACCESS_REMOVED"
 	// a removed device wrote the machine down, and nobody has checked it since

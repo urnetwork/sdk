@@ -50,6 +50,8 @@
 //	          value. Deny is signed as any other, with no prompt. A shared link, a schedule and a repository, which last
 //	          and can be taken back, go the same way as channel presence where the computer holds an approval key (1272,
 //	          1277). What neither can approve is listed with UnlockRefusedId and deny alone
+//	let in    approving an item that lets in a device takes the computer's unlock too, on a desktop (owner decision 1489),
+//	          unless the log asks for the presence key: the same prompt, and the same SidecarUnlock* value in a refusal
 //	presence  wherever the log covers an act, the app's SidecarPresenceSigner signs its countersigned bytes before any
 //	          statement is signed (sidecar_presence.go): in process on the local backend, and on the remote one by §5.8's
 //	          two calls, for RevokeDevice and for Decide of an authority item (approvals.decide.begin and .finish,
@@ -231,6 +233,8 @@ type SidecarApprovalItem struct {
 	Refused string `json:"refused,omitempty"`
 	// access_request: the request, its reason in its untrusted text.
 	AccessRequest *SidecarAccessRequest `json:"access_request,omitempty"`
+	// request: a teammate's for one of the person's sessions, nil for every other.
+	Agent *SidecarApprovalAgent `json:"agent,omitempty"`
 	// admissions_near_cap: the list a revoke signs, as this device showed it.
 	Cleanup *SidecarCleanupList `json:"cleanup,omitempty"`
 	// request, a calendar write: one card per event with its switch, which DecideRequest approves by index (§23.9).
@@ -714,7 +718,7 @@ func (self *SidecarApprovals) decideRequestWithCtx(ctx context.Context, approval
 // Decide and DecideDelivery: selected nil for none, shown the review the person read, nil for any other item.
 func (self *SidecarApprovals) decide(approvalId *Id, decision string, selected []uint32, shown *sidecarDeliveryCard, callback SidecarResultCallback) {
 	trace(func() {
-		sidecarApprovalsAnswer(self, func(ctx context.Context) *SidecarResult {
+		sidecarApprovalsAnswerWithin(self, self.decideTimeout(decision), func(ctx context.Context) *SidecarResult {
 			value, err := self.decideWithCtx(ctx, approvalId, decision, selected, shown)
 			return sidecarApprovalsResultIn(ctx, value, err)
 		}, connect.ApiCallback[*SidecarResult](callback))
@@ -1068,6 +1072,7 @@ func sidecarRequestItemOf(request *sidecar.SidecarRequestItem) *SidecarApprovalI
 		item.Tainted = request.Render.Tainted
 		item.Retired = request.Retired
 		item.Calendar = sidecarCalendarCardsOf(request.Calendar)
+		item.Agent = sidecarApprovalAgentOf(request.TeamAgent)
 		if item.Action == sidecarDeliveryReview {
 			card, _ := json.Marshal(request.Delivery)
 			item.deliveryCard(sidecarIdOfValue(request.Render.RunId), request.ReviewBinding, false)
@@ -1117,7 +1122,12 @@ func (self *sidecarApprovalsCoreBackend) decide(ctx context.Context, item *Sidec
 	}
 	switch item.source {
 	case sidecarApprovalSourceAuthority:
-		return "", self.local.DecideApproval(ctx, id, decision, sidecar.SidecarActConfirmed, check)
+		if self.unlocker != nil {
+			if unlocker := self.unlocker(); unlocker != nil {
+				ctx = unlocker.lettingIn(ctx)
+			}
+		}
+		return "", sidecarLettingInErrOf(self.local.DecideApproval(ctx, id, decision, sidecar.SidecarActConfirmed, check))
 	case sidecarApprovalSourceRequest:
 		approver, err := self.local.ApprovalApprover()
 		if err != nil {
@@ -1351,6 +1361,8 @@ type sidecarControlRequestItem struct {
 	Decisions     []string `json:"decisions"`
 	// A calendar write's cards (daemon_approvals_app.go's DaemonApprovalsAppItem.Calendar).
 	Calendar *sidecar.CalendarActionCards `json:"calendar,omitempty"`
+	// A teammate's request for one of the person's sessions (DaemonApprovalsAppItem.TeamAgent).
+	TeamAgent *sidecar.TeamAgentRequestFacts `json:"team_agent,omitempty"`
 }
 
 // approvals.app.requests' reply.
@@ -1602,6 +1614,7 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			Refused:   request.Refused,
 			Decisions: newSidecarDecisionList(request.Decisions),
 			Calendar:  sidecarCalendarCardsOf(request.Calendar),
+			Agent:     sidecarApprovalAgentOf(request.TeamAgent),
 			source:    sidecarApprovalSourceRequest,
 		}
 		item.setUnlock(request.Review, request.Code, request.UnlockRefused, request.Instead)
@@ -1665,10 +1678,12 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		network := self.network()
 		begin := &sidecarControlApprovalsDecideBeginParams{Network: network, ApprovalId: item.ApprovalId, Decision: decision}
 		reply := &sidecarControlApprovalsDecideReply{}
-		refusal, err := sidecarRemotePresenceAct(ctx, self.remote, network, sidecarControlMethodApprovalsDecideBegin, begin,
+		// the daemon may ask the person to unlock the computer before the first call answers (approveUnlocking)
+		session := newSidecarRemoteSession(self.remote)
+		defer session.close()
+		refusal, err := sidecarRemotePresenceAct(ctx, session, network, sidecarControlMethodApprovalsDecideBegin, begin,
 			sidecarControlMethodApprovalsDecideFinish, signer, reply)
-		var unknown *sidecarControlError
-		if errors.As(err, &unknown) && unknown.Code == sidecarControlCodeMethodNotFound {
+		if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
 			params := &sidecarControlDecideParams{ApprovalId: item.ApprovalId, Decision: decision}
 			return "", self.remote.call(ctx, sidecarControlMethodApprovalsDecide, params, true, nil)
 		}
@@ -1679,7 +1694,7 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 			refusal = reply.Refusal
 		}
 		if refusal != nil {
-			return "", sidecarDeviceRefusalErrOf(refusal)
+			return "", sidecarLettingInRefusalOf(refusal)
 		}
 		if reply.Pending {
 			return "", sidecar.ErrSidecarActPending

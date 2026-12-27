@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -56,6 +57,7 @@ func TestSidecarTeamPageDenial(t *testing.T) {
 		"an old sign-in":       {testTeamPageNetwork{status: 403, reply: `{"code":"sign_in_again"}`}, SidecarTeamErrorSignInAgain},
 		"no sign-in":           {testTeamPageNetwork{status: 401}, SidecarTeamErrorSignedOut},
 		"no answer":            {testTeamPageNetwork{err: errors.New("closed")}, SidecarTeamErrorUnknown},
+		"never sent":           {testTeamPageNetwork{err: fmt.Errorf("%w: no such request", ErrSidecarPageNetworkUnsent)}, SidecarTeamErrorFailed},
 		"a failure":            {testTeamPageNetwork{status: 500}, SidecarTeamErrorUnknown},
 		"status 0":             {testTeamPageNetwork{status: 0}, SidecarTeamErrorUnknown},
 		"an answer that isn't": {testTeamPageNetwork{status: 200, reply: `<html>`}, SidecarTeamErrorUnknown},

@@ -285,12 +285,43 @@ type sidecarThreadMessage struct {
 	Timestamp    int64           `json:"timestamp"`
 	// a person wrote it, as the core stamped it
 	PersonMessage bool `json:"personMessage"`
+	// a teammate wrote it, whom this device's person gave the session to for a while, as the core stamped it
+	GuestMessage *sidecarThreadGuest `json:"guestMessage"`
 
 	ToolCallId  string          `json:"toolCallId"`
 	ToolName    string          `json:"toolName"`
 	CommandTool string          `json:"commandTool"`
 	IsError     bool            `json:"isError"`
 	Details     json.RawMessage `json:"details"`
+}
+
+// The teammate who wrote a message, by the name that the core knew then.
+type sidecarThreadGuest struct {
+	Device string `json:"device"`
+	Name   string `json:"name"`
+}
+
+// Says on a user's row who wrote it.
+func (self *sidecarThreadMessage) setWriter(row *SidecarThreadRow) {
+	row.Person = self.PersonMessage && self.GuestMessage == nil
+	row.Untrusted = !row.Person
+	if self.GuestMessage != nil {
+		row.IsGuest = true
+		row.GuestName = sidecarViewLine(self.GuestMessage.Name)
+	}
+}
+
+// What a user's message says, as its writer wrote it: a teammate's text without the lines that the core sets around it for
+// the model. A text whose end is gone has the first of them alone.
+func (self *sidecarThreadMessage) writtenText(text string) string {
+	if self.GuestMessage == nil || !strings.HasPrefix(text, sidecar.HarnessUntrustedBegin+" (from ") {
+		return text
+	}
+	_, written, ok := strings.Cut(text, "\n")
+	if !ok {
+		return text
+	}
+	return strings.TrimSuffix(written, "\n"+sidecar.HarnessUntrustedEnd)
 }
 
 // One block of a message's content.
@@ -402,6 +433,11 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		Results    []*SidecarThreadSearchResult `json:"results"`
 		NanoUsd    int64                        `json:"price_nano_usd"`
 		Tier       sidecar.ModelTier            `json:"tier"`
+		Engine     string                       `json:"engine"`
+		PassedOver []struct {
+			Engine string `json:"engine"`
+			Reason string `json:"reason"`
+		} `json:"passed_over"`
 		Disclosure struct {
 			Id      string `json:"id"`
 			Version int64  `json:"version"`
@@ -427,9 +463,19 @@ func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessag
 		DisclosureId:      sidecarThreadWords(value.Disclosure.Id),
 		DisclosureVersion: value.Disclosure.Version,
 		TierId:            sidecarModelTierIdOf(value.Tier),
+		EngineId:          sidecarThreadWords(value.Engine),
+		PassedOver:        NewSidecarThreadSearchPassedList(),
 	}
-	if provider, ok := strings.CutPrefix(value.Disclosure.Id, sidecarModelTierFamilySearch+":"); ok {
-		search.ProviderName = sidecarThreadWords(sidecarModelProviderName(provider))
+	if provider, ok := strings.CutPrefix(value.Disclosure.Id, sidecarModelTierFamilySearch+":"); ok && search.EngineId == "" {
+		search.EngineId = sidecarThreadWords(provider)
+	}
+	search.ProviderName = sidecarThreadWords(sidecarModelProviderName(search.EngineId))
+	for _, passed := range value.PassedOver {
+		if engine := sidecarThreadWords(passed.Engine); engine != "" {
+			search.PassedOver.Add(&SidecarThreadSearchPassed{
+				EngineId: engine, ProviderName: sidecarThreadWords(sidecarModelProviderName(engine)), ReasonId: sidecarThreadWords(passed.Reason),
+			})
+		}
 	}
 	for _, result := range value.Results {
 		if result == nil {

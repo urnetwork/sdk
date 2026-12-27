@@ -69,7 +69,8 @@ func (self *App) openBridge() *View {
 	start := page.Await("the network's devices", func(page Snapshot) bool {
 		return page.Text("read.state") == "content" || page.at("live.disclosure") != nil
 	})
-	if self.Name != "browser" && start.at("live.disclosure") != nil {
+	// the text stays on the page once the person has said yes to it, and asks nothing more
+	if self.Name != "browser" && start.at("live.disclosure") != nil && !start.Bool("live.disclosure.acknowledged") {
 		version := start.Number("live.disclosure.version")
 		page.Act("OpenDisclosure", version)
 		page.Await("that the text is open", func(page Snapshot) bool { return page.Bool("live.can_acknowledge") })
@@ -241,7 +242,6 @@ func (self *App) AwaitEntry(port int, badges ...string) {
 // The Team writes its access rules out, which until then are the ones every Team begins with.
 func (self *App) StartRules() {
 	self.t.Helper()
-	self.awaitSigning()
 	if self.ur != nil {
 		self.UrSigningIn(self.signs(), "acl", "start")
 		return
@@ -269,7 +269,6 @@ func (self *App) urRule(note string) (id string) {
 // Opens the colleague's port, which the page says is blocked, by the one rule that the page shows for it.
 func (self *App) OpenPort(port int) {
 	self.t.Helper()
-	self.awaitSigning()
 	page, _ := self.openEntry(port, "blocked")
 	defer page.Close()
 	plan := page.Await("the rule that would open it", func(page Snapshot) bool {
@@ -299,7 +298,6 @@ func (self *App) rulesSince(before []string) (keys []string) {
 // Takes the rules of keys out of the access rules.
 func (self *App) RemoveRules(keys []string) {
 	self.t.Helper()
-	self.awaitSigning()
 	self.changeRules(func(rules *View) {
 		for _, key := range keys {
 			rules.Act("RemoveRule", key)

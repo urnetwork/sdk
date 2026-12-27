@@ -62,6 +62,11 @@ func (self *App) writeToSupport(page *View, words string) supportEntry {
 		page.Act("SetDraft", words)
 		page.Await("Send", func(page Snapshot) bool { return page.Bool("can_send") })
 		page.Act("Send")
+		defer func() {
+			if self.t.Failed() {
+				self.t.Logf("%s's conversation: %s", self.Name, page.Await("anything", func(Snapshot) bool { return true }))
+			}
+		}()
 	}
 	entry := self.world.awaitSupport(self.t, words, func(entries []supportEntry) bool { return len(entries) == 1 })[0]
 	if page != nil {

@@ -80,6 +80,8 @@ const (
 	pageControllerArgBool
 	pageControllerArgInteger
 	pageControllerArgNumber
+	// what a person typed or picked in the key origin's own sheet, which is never in the request's JSON (page_frame_bytes_js.go)
+	pageControllerArgBytes
 )
 
 type pageControllerParam struct {
@@ -104,7 +106,7 @@ func (self pageControllerActions) params(name string) (pageControllerParams, boo
 	return nil, false
 }
 
-// Values the params checked, by name. The table reads a thousand of them, so none of the four is inlined there.
+// Values the params checked, by name. The table reads a thousand of them, so none of the five is inlined there.
 type pageControllerArgs map[string]any
 
 //go:noinline
@@ -127,13 +129,26 @@ func (self pageControllerArgs) number(name string) float64 {
 	return self[name].(float64)
 }
 
-// Exactly these params, each of its kind.
-func (self pageControllerParams) args(raw map[string]json.RawMessage) (pageControllerArgs, error) {
-	if len(raw) != len(self) {
+//go:noinline
+func (self pageControllerArgs) bytes(name string) []byte {
+	return self[name].([]byte)
+}
+
+// Exactly these params, each of its kind. beside is what came beside the JSON.
+func (self pageControllerParams) args(raw map[string]json.RawMessage, beside map[string][]byte) (pageControllerArgs, error) {
+	if len(raw)+len(beside) != len(self) {
 		return nil, errPageControllerArgs
 	}
 	args := pageControllerArgs{}
 	for _, param := range self {
+		if param.kind == pageControllerArgBytes {
+			value, ok := beside[param.name]
+			if !ok {
+				return nil, errPageControllerArgs
+			}
+			args[param.name] = value
+			continue
+		}
 		value, ok := raw[param.name]
 		if !ok || bytes.Equal(value, []byte("null")) {
 			return nil, errPageControllerArgs
@@ -267,6 +282,8 @@ type pageControllers struct {
 
 	// what the page asks the network's API for with its own sign-in
 	networkAsks *pageNetworkAsks
+	// the files of a readable copy that wait for the page; nil where no network is opened, as in a test
+	takeout func() *pageTakeout
 	// ends the page's tunings with the admitted member, nil for none. They open again for the next one
 	endTunings func()
 }
@@ -300,10 +317,14 @@ func startPageControllers(network *pageNetwork) (pageComponent, error) {
 		if remote := pageHarnessRemoteOf(network); remote != nil {
 			owner.SetHarnesses(remote)
 		}
+		if takeout := pageTakeoutOf(network); takeout != nil {
+			owner.SetPageTakeout(takeout)
+		}
 		goAppEngines.Do(func() { owner.SetGoAppEngineHost(pageGoAppEngineHost{}) })
 		return owner
 	}, postPageController)
 	controllers.endTunings = tunings.End
+	controllers.takeout = func() *pageTakeout { return pageTakeoutOf(network) }
 	watchPageWhole(network.ctx, network.local, pageWholeProgram{})
 	return controllers, nil
 }
@@ -448,6 +469,9 @@ type pageControllerRequest struct {
 	Ask    string  `json:"ask"`
 	Status *int    `json:"status"`
 	Answer *string `json:"answer"`
+
+	// what came beside a view_frame, and never in its JSON
+	beside map[string][]byte
 }
 
 // What the page gets of a view. A snapshot is what its screen draws.
@@ -459,12 +483,17 @@ type pageControllerAnswer struct {
 }
 
 func (self *pageControllers) HandleJson(ctx context.Context, raw []byte) []byte {
-	request := &pageControllerRequest{}
+	return self.handleJson(raw, nil)
+}
+
+// beside is what crosses with a view_frame of the key origin's own sheet, by its params' names, and is the caller's to clear.
+func (self *pageControllers) handleJson(raw []byte, beside map[string][]byte) []byte {
+	request := &pageControllerRequest{beside: beside}
 	reply := &pageViewReply{}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if pageControllerRequestMaxByteCount < len(raw) || decoder.Decode(request) != nil || decoder.Decode(new(any)) != io.EOF ||
-		!pageRequestIdReadable(request.Id) {
+		!pageRequestIdReadable(request.Id) || 0 < len(beside) && request.Operation != "view_frame" {
 		reply.Code = sidecarworker.CodeInvalid
 	} else {
 		reply.Id = request.Id
@@ -544,7 +573,7 @@ func (self *pageControllers) open(scope *pageControllerScope, identity pageRunId
 	if opener == nil || opener.frameOnly != (scope == self.framed) {
 		return nil, errPageControllerArgs
 	}
-	args, err := opener.params.args(request.Args)
+	args, err := opener.params.args(request.Args, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -598,7 +627,7 @@ func (self *pageControllers) act(view *pageControllerView, actions pageControlle
 	if !ok || request.Controller != view.name {
 		return nil, errPageControllerArgs
 	}
-	args, err := params.args(request.Args)
+	args, err := params.args(request.Args, request.beside)
 	if err != nil {
 		return nil, err
 	}

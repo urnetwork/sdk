@@ -138,6 +138,11 @@ type sidecarTeamStanding struct {
 	// this is a browser that signs nothing for the network
 	signsNothing bool
 	offline      bool
+	// the sign-in names no membership, and nothing says that the network is a
+	// team: it is the person's own
+	personal bool
+	// the network's plan was read, so that it is known to be no team
+	planRead bool
 }
 
 // The person's role as it may be told: one of the seven, and on a device that
@@ -165,6 +170,16 @@ func (self *sidecarTeamStanding) sees(act sidecarTeamAct) bool {
 // Why the act is not offered, "" where it is.
 func (self *sidecarTeamStanding) not(act sidecarTeamAct) string {
 	switch {
+	case !self.member && self.personal && act == sidecarTeamActManageDomains:
+		// the one act that is not a team's alone: every plan has its own domains,
+		// which the server lets the network's owner change
+		switch {
+		case !self.planRead:
+			return SidecarTeamNotUnread
+		case self.offline:
+			return SidecarTeamNotOffline
+		}
+		return ""
 	case !self.member:
 		return SidecarTeamNotTeam
 	case self.role == "":

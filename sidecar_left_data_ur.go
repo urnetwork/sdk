@@ -18,7 +18,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -28,10 +31,26 @@ const (
 
 // daemon.left's reply.
 type sidecarControlLeft struct {
+	Networks []*struct {
+		NetworkId        string `json:"network_id"`
+		NetworkName      string `json:"network_name"`
+		Enrolled         bool   `json:"enrolled"`
+		ByteCount        int64  `json:"byte_count"`
+		LastUsedAtMillis int64  `json:"last_used_at_millis"`
+	} `json:"networks"`
 	AppStarted       bool  `json:"app_started"`
 	Some             bool  `json:"some"`
 	ByteCount        int64 `json:"byte_count"`
 	LastUsedAtMillis int64 `json:"last_used_at_millis"`
+}
+
+func (self *sidecarControlLeft) has(networkId string) bool {
+	for _, network := range self.Networks {
+		if network.NetworkId == networkId {
+			return true
+		}
+	}
+	return false
 }
 
 // Whether this app had an ur of its own on this computer since what was left there last went.
@@ -60,7 +79,7 @@ func (self *SidecarDaemon) asksItsUr() bool {
 }
 
 func (self *SidecarDaemon) leftDataOfUr() (*SidecarLeftData, error) {
-	left := &SidecarLeftData{}
+	left := newSidecarLeftData()
 	if self.api.GetByJwt() != "" || !self.localState.hasSidecarLeft() {
 		return left, nil
 	}
@@ -69,17 +88,28 @@ func (self *SidecarDaemon) leftDataOfUr() (*SidecarLeftData, error) {
 	reply, err := self.askLeft(ctx)
 	switch {
 	case errors.Is(err, errSidecarLeftDataOtherUr):
-		return &SidecarLeftData{Some: true, OtherUr: true}, nil
+		left.Some, left.OtherUr = true, true
+		return left, nil
 	case err != nil:
 		return nil, err
 	case !reply.Some:
 		return left, self.localState.setSidecarLeft(false)
 	}
-	return &SidecarLeftData{Some: true, ByteCount: reply.ByteCount, LastUsedAtMillis: reply.LastUsedAtMillis}, nil
+	left.Some, left.ByteCount, left.LastUsedAtMillis = true, reply.ByteCount, reply.LastUsedAtMillis
+	for _, network := range reply.Networks {
+		left.Networks.Add(&SidecarLeftNetwork{
+			Id: sidecarLeftId(self.instance(), network.NetworkId), NetworkId: network.NetworkId, NetworkName: network.NetworkName,
+			Enrolled: network.Enrolled, ByteCount: network.ByteCount, LastUsedAtMillis: network.LastUsedAtMillis,
+		})
+	}
+	if len(reply.Networks) == 0 {
+		left.Networks.Add(&SidecarLeftNetwork{Id: sidecarLeftId(self.instance(), "")})
+	}
+	return left, nil
 }
 
 // An erase that began goes on without the app: the ur does it.
-func (self *SidecarDaemon) eraseLeftDataOfUr() error {
+func (self *SidecarDaemon) eraseLeftDataOfUr(networkIds []sidecar.Id) error {
 	if self.api.GetByJwt() != "" {
 		return errSidecarLeftDataInUse
 	}
@@ -89,13 +119,25 @@ func (self *SidecarDaemon) eraseLeftDataOfUr() error {
 	if err != nil {
 		return err
 	}
-	if reply.Some {
+	texts := make([]string, len(networkIds))
+	for i, networkId := range networkIds {
+		texts[i] = networkId.String()
+	}
+	// whether something of the chosen ones is there: all of it, where nothing says of which networks it is
+	stands := func() bool {
+		return reply.Some && (len(reply.Networks) == 0 || slices.ContainsFunc(texts, reply.has))
+	}
+	if reply.Some && (len(texts) == 0) != (len(reply.Networks) == 0) {
+		// the question was of a state that could be read, or that couldn't, and now it is the other way: ask again
+		return errSidecarLeftDataUnnamed
+	}
+	if stands() {
 		// a sign-in while the ur started keeps what is there
 		if self.api.GetByJwt() != "" {
 			return errSidecarLeftDataInUse
 		}
 		// one that ended before its answer came is asked again below
-		if err := self.callNobody(ctx, sidecarControlMethodLeftErase, true, nil); err != nil && !sidecarRemoteUnanswered(err) {
+		if err := self.callNobody(ctx, sidecarControlMethodLeftErase, map[string]any{"network_ids": texts}, true, nil); err != nil && !sidecarRemoteUnanswered(err) {
 			return err
 		}
 		if err := self.awaitUrEnd(ctx); err != nil {
@@ -105,22 +147,26 @@ func (self *SidecarDaemon) eraseLeftDataOfUr() error {
 			return err
 		}
 	}
-	if reply != nil && reply.Some {
+	if reply == nil {
+		// an ur of another release runs, which says nothing: the next look finds out
+		return nil
+	}
+	if stands() {
 		return errors.New("something is left of the data on this device")
 	}
-	return self.localState.setSidecarLeft(false)
+	return self.localState.setSidecarLeft(reply.Some)
 }
 
 // What the ur that runs says is left, with the app's own started where none runs. errSidecarLeftDataOtherUr, beside what it
 // says, for one that the app didn't start, and with nothing for one of another release.
 func (self *SidecarDaemon) askLeft(ctx context.Context) (*sidecarControlLeft, error) {
 	reply := &sidecarControlLeft{}
-	err := self.callNobody(ctx, sidecarControlMethodLeft, false, reply)
+	err := self.callNobody(ctx, sidecarControlMethodLeft, nil, false, reply)
 	if err != nil && self.reasonOf(err) == SidecarDaemonReasonNoDaemon {
 		if _, err := self.startThroughApp(ctx, sidecarDaemonIdentity{}); err != nil {
 			return nil, err
 		}
-		err = self.callNobody(ctx, sidecarControlMethodLeft, false, reply)
+		err = self.callNobody(ctx, sidecarControlMethodLeft, nil, false, reply)
 	}
 	switch {
 	case err != nil && self.reasonOf(err) == SidecarDaemonReasonOtherVersion:
@@ -149,11 +195,11 @@ func (self *SidecarDaemon) reasonOf(err error) string {
 }
 
 // One call to the ur that runs, while nobody is signed in.
-func (self *SidecarDaemon) callNobody(ctx context.Context, method string, confirmed bool, reply any) error {
+func (self *SidecarDaemon) callNobody(ctx context.Context, method string, params any, confirmed bool, reply any) error {
 	owner, backend, err := self.openIn(ctx, sidecarDaemonIdentity{})
 	if err != nil {
 		return err
 	}
 	defer owner.Close()
-	return backend.call(ctx, method, nil, confirmed, reply)
+	return backend.call(ctx, method, params, confirmed, reply)
 }

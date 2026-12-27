@@ -71,6 +71,7 @@ func (self *testMailPost) sendMail(ctx context.Context, draft *sidecarDeskDraft,
 	self.do(func() {
 		self.sendIds += 1
 		posted.sendId = fmt.Sprintf("SEND-%d", self.sendIds)
+		self.presses = append(self.presses, ctx)
 		self.sends = append(self.sends, posted)
 	})
 	select {

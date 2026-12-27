@@ -68,8 +68,8 @@ func sidecarCheckModelsChange(change *sidecar.InferModelsChange) error {
 }
 
 // Makes a change that was checked and that the person made in the app's UI. A
-// daemon must say that it made one of where the models run, of the privacy tiers or
-// of the cache: an older one does not know them.
+// daemon must say that it made one of where the models run, of the privacy tiers, of
+// the search engine or of the cache: an older one does not know them.
 func sidecarSetModels(ctx context.Context, core *sidecar.Sidecar, remote sidecarBackend, change *sidecar.InferModelsChange) error {
 	if remote == nil {
 		_, err := core.InferSetModels(ctx, change)
@@ -90,6 +90,11 @@ func sidecarSetModels(ctx context.Context, core *sidecar.Sidecar, remote sidecar
 		// a daemon from before the tiers would leave them all on
 		if json.Unmarshal(reply, after) != nil || !sidecarSameModelTiers(after.Tiers, *change.Tiers) {
 			return fmt.Errorf("%w: the daemon did not confirm the privacy tiers", errSidecarModelsRequest)
+		}
+	}
+	if engine := change.SearchEngine; engine != nil {
+		if json.Unmarshal(reply, after) != nil || after.SearchEngine != *engine {
+			return fmt.Errorf("%w: the daemon did not confirm the search engine", errSidecarModelsRequest)
 		}
 	}
 	if mode := change.CacheLonger; mode != nil {

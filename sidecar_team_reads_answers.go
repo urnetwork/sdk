@@ -25,15 +25,27 @@ type sidecarTeamNetworksAnswer struct {
 	sidecarTeamRefusal
 	Networks *[]*sidecarTeamNetwork `json:"networks,omitempty"`
 	More     bool                   `json:"more,omitempty"`
+	// the Teams the person belongs to and does not sign in to now
+	Closed []*sidecarTeamClosedNetwork `json:"closed,omitempty"`
+}
+
+// One of GET /account/networks' closed Teams.
+type sidecarTeamClosedNetwork struct {
+	NetworkId   *Id     `json:"network_id"`
+	NetworkName *string `json:"network_name"`
+	Role        string  `json:"role"`
+	Reason      string  `json:"reason"`
 }
 
 // GET /account/networks.
 type teamReadNetworks struct {
-	Networks []*sidecarTeamNetwork `json:"networks"`
-	More     bool                  `json:"more"`
+	Networks []*sidecarTeamNetwork       `json:"networks"`
+	More     bool                        `json:"more"`
+	Closed   []*sidecarTeamClosedNetwork `json:"closed"`
 }
 
-// Whether each network is named once, with a role and a plan there is.
+// Whether each network is named once, with a role and a plan there is, and each
+// closed Team with a role.
 func (self *teamReadNetworks) whole() bool {
 	if self.Networks == nil {
 		return false
@@ -42,6 +54,13 @@ func (self *teamReadNetworks) whole() bool {
 	for _, network := range self.Networks {
 		if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
 			!sidecarTeamRoleValid(network.Role) || (network.Tier != "free" && network.Tier != "pro" && network.Tier != "team") {
+			return false
+		}
+		seen[network.NetworkId.id] = true
+	}
+	for _, network := range self.Closed {
+		if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
+			!sidecarTeamRoleValid(network.Role) {
 			return false
 		}
 		seen[network.NetworkId.id] = true
@@ -105,6 +124,16 @@ type teamReadSettings struct {
 	Scim            *struct {
 		Enabled *bool `json:"enabled"`
 	} `json:"scim"`
+	teamReadDomains
+	Seats *struct {
+		Paid *int64 `json:"paid"`
+		Used *int64 `json:"used"`
+	} `json:"seats"`
+}
+
+// Every domain of the network, as GET /network/domains and the settings name
+// them (the server's NetworkDomainState).
+type teamReadDomains struct {
 	Domains []*struct {
 		Domain     string     `json:"domain"`
 		Verified   *bool      `json:"verified"`
@@ -115,10 +144,36 @@ type teamReadSettings struct {
 		FailTime   *time.Time `json:"fail_time,omitempty"`
 	} `json:"domains"`
 	MoreDomains bool `json:"more_domains"`
-	Seats       *struct {
-		Paid *int64 `json:"paid"`
-		Used *int64 `json:"used"`
-	} `json:"seats"`
+}
+
+// Replaces the state's domains with these, each verified one with its records
+// from the state's zone. An incomplete answer changes nothing and is false.
+func (self *teamReadDomains) project(state *sidecarTeamState) bool {
+	if self.Domains == nil {
+		return false
+	}
+	byName := map[string]*sidecarTeamDomain{}
+	for _, row := range self.Domains {
+		if row == nil || strings.TrimSpace(row.Domain) == "" || row.Verified == nil ||
+			row.TxtName == nil || row.TxtValue == nil || byName[row.Domain] != nil {
+			return false
+		}
+		byName[row.Domain] = &sidecarTeamDomain{Domain: row.Domain, Verified: *row.Verified,
+			TxtName: *row.TxtName, TxtValue: *row.TxtValue, VerifyMillis: sidecarTeamMillis(row.VerifyTime),
+			CheckMillis: sidecarTeamMillis(row.CheckTime), FailMillis: sidecarTeamMillis(row.FailTime)}
+	}
+	if state.Dns != nil {
+		for _, dns := range sidecarTeamDomainsOf(state.Dns.CustomDomains, nil) {
+			domain := byName[dns.Domain]
+			if domain == nil {
+				byName[dns.Domain] = dns
+			} else if domain.Verified {
+				domain.AcmeChallengeTarget, domain.DkimCnames = dns.AcmeChallengeTarget, dns.DkimCnames
+			}
+		}
+	}
+	state.Domains, state.MoreDomains, state.DomainsWhole = sidecarTeamDomainsOf(nil, byName), self.MoreDomains, true
+	return true
 }
 
 // Replace the previous inventory atomically. Keep the last added provider's
@@ -129,7 +184,7 @@ func (self *teamReadSettings) project(state *sidecarTeamState) bool {
 	source := self.Idp
 	if source == nil || source.Connected == nil || source.SsoRequired == nil || source.Providers == nil ||
 		*source.Connected != (len(source.Providers) > 0) || self.Scim == nil || self.Scim.Enabled == nil ||
-		self.Domains == nil || self.Seats == nil || self.Seats.Paid == nil || *self.Seats.Paid < 0 ||
+		self.Seats == nil || self.Seats.Paid == nil || *self.Seats.Paid < 0 ||
 		self.Seats.Used == nil || *self.Seats.Used < 0 {
 		return false
 	}
@@ -154,29 +209,11 @@ func (self *teamReadSettings) project(state *sidecarTeamState) bool {
 		lateMembers = append(lateMembers, &sidecarTeamLateMember{MemberId: late.MemberId, Email: late.Email, Role: late.Role, EndMillis: late.ReauthDeadline.UnixMilli()})
 	}
 	scim := &sidecarTeamScim{On: *self.Scim.Enabled, Enabled: self.Scim.Enabled}
-	byName := map[string]*sidecarTeamDomain{}
-	for _, row := range self.Domains {
-		if row == nil || strings.TrimSpace(row.Domain) == "" || row.Verified == nil ||
-			row.TxtName == nil || row.TxtValue == nil || byName[row.Domain] != nil {
-			return false
-		}
-		byName[row.Domain] = &sidecarTeamDomain{Domain: row.Domain, Verified: *row.Verified,
-			TxtName: *row.TxtName, TxtValue: *row.TxtValue, VerifyMillis: sidecarTeamMillis(row.VerifyTime),
-			CheckMillis: sidecarTeamMillis(row.CheckTime), FailMillis: sidecarTeamMillis(row.FailTime)}
-	}
-	if state.Dns != nil {
-		for _, dns := range sidecarTeamDomainsOf(state.Dns.CustomDomains, nil) {
-			domain := byName[dns.Domain]
-			if domain == nil {
-				byName[dns.Domain] = dns
-			} else if domain.Verified {
-				domain.AcmeChallengeTarget, domain.DkimCnames = dns.AcmeChallengeTarget, dns.DkimCnames
-			}
-		}
+	if !self.teamReadDomains.project(state) {
+		return false
 	}
 	state.Idp, state.Scim = idp, scim
 	state.LateMembers, state.LateMembersMore = lateMembers, self.MoreLateMembers
-	state.MoreDomains, state.Domains = self.MoreDomains, sidecarTeamDomainsOf(nil, byName)
 	state.Seats = &sidecarTeamSeats{Paid: *self.Seats.Paid, Used: *self.Seats.Used}
 	return true
 }

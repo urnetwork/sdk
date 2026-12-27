@@ -670,6 +670,8 @@ func sidecarMailAliasKind(kind protocol.MailAddressKind) string {
 // as before the mail component attached, answers ErrMailUnbound.
 type sidecarMailCoreBackend struct {
 	client *sidecar.MailClient
+	// whether this device may make another one the network's storage; nil: it never may, as a page
+	canSetUpStore func() bool
 }
 
 // The native core's preferences for the member's own mailbox.
@@ -709,7 +711,7 @@ func (self *sidecarMailCoreBackend) send(ctx context.Context, draft *SidecarDraf
 	if self.client == nil {
 		return "", sidecar.ErrMailUnbound
 	}
-	result, err := self.client.SubmitSend(ctx, sidecarMailSendArgsOf(draft))
+	result, err := self.client.SubmitSend(sidecarMailPersonActs(ctx), sidecarMailSendArgsOf(draft))
 	if err != nil {
 		return "", err
 	}
@@ -732,7 +734,30 @@ func sidecarMailSubmitted(result *sidecar.MailSendResult) (string, error) {
 			}
 		}
 	}
+	for _, recipient := range result.Recipients {
+		if recipient != nil && recipient.Limit != nil {
+			return "", &sidecarMailKeptInside{limit: recipient.Limit}
+		}
+	}
 	return "", errors.New("no recipient accepted the message")
+}
+
+// No recipient accepted the message, and limit is what keeps the network's mail inside.
+type sidecarMailKeptInside struct {
+	limit *sidecar.QuotaRefusal
+}
+
+func (self *sidecarMailKeptInside) Error() string {
+	return "no recipient accepted the message: " + self.limit.LimitKey
+}
+
+// The words of the limit that err met, nil for none.
+func sidecarMailLimitOf(err error) *SidecarLimitText {
+	var inside *sidecarMailKeptInside
+	if !errors.As(err, &inside) {
+		return nil
+	}
+	return sidecarLimitTextOf(inside.limit, time.Now())
 }
 
 // See sidecarMailBackend: an app host is never a mail indexer (owner decision 197).
@@ -921,7 +946,7 @@ func (self *sidecarMailRemoteBackend) send(ctx context.Context, draft *SidecarDr
 			result.Recipients = append(result.Recipients, nil)
 			continue
 		}
-		result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Outcome: sidecar.MailSendOutcome(recipient.Outcome)})
+		result.Recipients = append(result.Recipients, &sidecar.MailSendRecipient{Outcome: sidecar.MailSendOutcome(recipient.Outcome), Limit: recipient.Limit})
 	}
 	return sidecarMailSubmitted(result)
 }

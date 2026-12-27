@@ -488,6 +488,7 @@ type testShellOwner struct {
 	hold chan struct{}
 
 	updateAnswer bool
+	limitAnswer  *SidecarLimitText
 	updateErr    error
 }
 
@@ -531,8 +532,8 @@ func (self *testShellOwner) warning() string {
 	return self.warningId
 }
 
-func (self *testShellOwner) updateRequired(ctx context.Context) (bool, error) {
-	return self.updateAnswer, self.updateErr
+func (self *testShellOwner) standing(ctx context.Context) (sidecarShellStanding, error) {
+	return sidecarShellStanding{updateRequired: self.updateAnswer, deviceLimit: self.limitAnswer}, self.updateErr
 }
 
 func testShellCount(count int64) sidecarShellCount {
@@ -672,6 +673,30 @@ func TestSidecarShellSaysThatTheNetworkNeedsANewerVersion(t *testing.T) {
 		synctest.Wait()
 		if vc.GetSnapshot().UpdateRequired {
 			t.Error("the line stays with no Sidecar")
+		}
+	})
+}
+
+// The line that says the limit of connected devices comes and goes with the Sidecar's word, and only over an open shell.
+func TestSidecarShellSaysThatTheDeviceLimitHoldsItOff(t *testing.T) {
+	testShell(t, 1, func(t *testing.T, vc *SidecarShellViewController, source *testShellSource) {
+		limit := &SidecarLimitText{FactKey: "limit_fact_devices", HelpKey: "limit_help_disconnect", Used: 4, Limit: 4}
+		owner := &testShellOwner{limitAnswer: limit}
+		vc.Start()
+		vc.attach(owner)
+		synctest.Wait()
+		if vc.GetSnapshot().DeviceLimit != nil {
+			t.Error("a shell that isn't open says a limit")
+		}
+		source.answer(t, true, nil)
+		if snapshot := vc.GetSnapshot(); snapshot.DeviceLimit == nil || *snapshot.DeviceLimit != *limit || snapshot.UpdateRequired {
+			t.Errorf("the shell says %+v", snapshot.DeviceLimit)
+		}
+		owner.limitAnswer = nil
+		owner.changed.update()
+		synctest.Wait()
+		if vc.GetSnapshot().DeviceLimit != nil {
+			t.Error("the line stays once the device is connected")
 		}
 	})
 }

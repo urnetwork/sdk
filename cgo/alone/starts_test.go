@@ -71,6 +71,18 @@ var appStarts = []*appStart{
 		},
 	},
 	{
+		name: "android's wake", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarHost.kt",
+		from: "internal val wakeCore = object : SidecarWakeCore {", to: "\n    }\n",
+		call:  regexp.MustCompile(`\b(?:opener\.|host\?\.)(\w+)\(`),
+		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+	},
+	{
+		name: "ios' wake", path: "apple/app/network/Shared/Sidecar/Core/SidecarWakes.swift",
+		from: "final class SidecarAppHostWakes: SidecarWakeCore {", to: "\n}\n",
+		call:  regexp.MustCompile(`\bhost\.(\w+)\(`),
+		calls: map[string]string{"setNotificationsAllowed": "", "wake": "", "mayShowNotice": "", "noticeShown": ""},
+	},
+	{
 		name: "windows", path: "windows/app/src/App/SdkHost.cpp",
 		from: "SdkHost::OpenSidecarDaemon(std::uint64_t epoch) {", to: "return {std::move(daemon), std::move(api)};",
 		setting:  regexp.MustCompile(`(?m)^\s+settings\.(\w+) = (.*);$`),
@@ -253,6 +265,8 @@ var sdkNames = []string{
 	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
 	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult", "Sub",
+	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
+	"AccountSignInKept",
 	// the Sidecar, as the app opens it
 	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
 	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
@@ -271,6 +285,8 @@ var sdkNames = []string{
 	// the feedback form with its logs, and the account's end
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult", "SetLogDir",
 	"SetLogDirForProcess", "UploadLogsResult",
+	// a phone's wake (wake.go)
+	"SidecarWakeResult",
 	// a folder that the person picks, the network's name, and the build that a Team's page is told of
 	"ChangeNetworkNameArgs", "ChangeNetworkNameResult", "ClientDistributionAndroidDirect", "ClientDistributionAppStore",
 	"ClientDistributionPlay", "ClientDistributionLinux", "ClientDistributionMacDirect", "ClientDistributionWindows", "GetNetworkUserResult", "NewStringList",

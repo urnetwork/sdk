@@ -430,6 +430,40 @@ func TestSidecarAccountRowsSayWhatWasRead(t *testing.T) {
 	})
 }
 
+// Account's page has the person's own domains, which a team has in Team, and only
+// once it is known which the network is.
+func TestSidecarAccountPageHasTheOwnDomains(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAccountRowsSource()
+		view, _ := openTestAccountRows(ownerCtx, source)
+		sidecarViewSettle()
+		for _, each := range []struct {
+			team sidecarAccountTeam
+			want string
+		}{
+			{sidecarAccountTeam{}, "profile, sessions, api_keys, referrals"},
+			{sidecarAccountTeam{tier: "free"}, "profile, sessions, api_keys, domains, referrals"},
+			// a read that says nothing of the plan moves no row
+			{sidecarAccountTeam{}, "profile, sessions, api_keys, domains, referrals"},
+			{sidecarAccountTeam{refused: true}, "profile, sessions, api_keys, referrals"},
+			{sidecarAccountTeam{isTeam: true, tier: "team"}, "profile, sessions, api_keys, referrals"},
+		} {
+			source.readTeam(each.team)
+			sidecarViewSettle()
+			page := []string{}
+			for _, row := range view.GetSnapshot().PageRows.getAll() {
+				page = append(page, row.Id)
+			}
+			if shown := strings.Join(page, ", "); shown != each.want {
+				t.Fatalf("after %+v: %s", each.team, shown)
+			}
+		}
+		if rowId := view.RowForPage(SidecarAccountRowDomains); rowId != SidecarAccountRowAccount {
+			t.Fatalf("beside the domains' page %q is marked", rowId)
+		}
+	})
+}
+
 // A value that could not be read is not there, and one that was shown stays when
 // a later read of it fails.
 func TestSidecarAccountRowsKeepAPlaceThatWasShown(t *testing.T) {

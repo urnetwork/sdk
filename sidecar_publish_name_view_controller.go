@@ -55,7 +55,9 @@ const (
 	SidecarPublishNameEndedRules       = "rules"
 	SidecarPublishNameEndedTaken       = "taken"
 	SidecarPublishNameEndedCertificate = "certificate"
-	SidecarPublishNameEndedFailed      = "failed"
+	// the plan's limit, or a new network's: SidecarPublishedName.Limit says it
+	SidecarPublishNameEndedLimit  = "limit"
+	SidecarPublishNameEndedFailed = "failed"
 )
 
 // Where the sheet's Publish is (SidecarPublishNameForm.StepId), "" before it.
@@ -79,6 +81,88 @@ const (
 	// whether the computer did it isn't known
 	SidecarPublishNameErrorNotReached = "not_reached"
 	SidecarPublishNameErrorFailed     = "failed"
+
+	// an own address alone, NameErrorId: this computer has another name with it
+	SidecarPublishNameErrorOwnTaken = "own_taken"
+	// ErrorId, in the sheet: this computer can't get certificates for own addresses
+	SidecarPublishNameErrorOwnNone = "own_none"
+	// ErrorId of a name whose address could not be added to the network's zone, or
+	// taken out of it: only an Owner or Admin can
+	SidecarPublishNameErrorRole = "role"
+	// the network's sign-in is asked for again, and the same press works after it
+	SidecarPublishNameErrorSignIn = "sign_in"
+	// the plan's DNS entries are used up
+	SidecarPublishNameErrorEntries = "entries"
+	// a new network can't have one more address before UntilMillis
+	SidecarPublishNameErrorFirstDays = "first_days"
+	// a restricted network can't have one more address
+	SidecarPublishNameErrorRestricted = "restricted"
+	// the address leads to another name of the network already
+	SidecarPublishNameErrorMapped = "mapped"
+	// the server refused the address
+	SidecarPublishNameErrorRefused = "address_refused"
+)
+
+// Where an own address stands (SidecarPublishedName.OwnStateId), "" for a name with
+// none, and for one that asks or has ended.
+const (
+	// the network's zone doesn't have it, and nothing else is missing: AllowHost
+	SidecarPublishNameOwnUnallowed = "unallowed"
+	// the server checks it, which takes about ten minutes
+	SidecarPublishNameOwnChecking = "checking"
+	// records are to be set: with SidecarPublishNameWayAddress the CAA record first,
+	// before which the address can't be added, and with either way those that lead here
+	SidecarPublishNameOwnRecords = "records"
+	// its certificate is on the way
+	SidecarPublishNameOwnCertificate = "certificate"
+	SidecarPublishNameOwnOpen        = "open"
+	// it was in the network's zone and is no more. AllowHost adds it again, with
+	// SidecarPublishNameWayAddress once the CAA record is found
+	SidecarPublishNameOwnRefused = "refused"
+)
+
+// Why an own address waits longer (SidecarPublishedName.OwnProblemId).
+const (
+	// the terms of the certificate authority changed: publish again
+	SidecarPublishNameOwnProblemTerms = "terms"
+	// the key of the domain's certificates is on another person's computer
+	SidecarPublishNameOwnProblemAccount = "account"
+	// the first address of a domain needs a computer of an Owner or Admin
+	SidecarPublishNameOwnProblemAdmin = "admin"
+	// the domain's CAA records keep the certificate authority from it: one more record
+	// is in Records
+	SidecarPublishNameOwnProblemCaa = "caa"
+)
+
+// How an own address is led here (SidecarPublishNameForm.RecordWayId).
+const (
+	// by A and AAAA records, with a CAA record that names the domain's own certificate
+	// account and is required: nobody else can get its certificates
+	SidecarPublishNameWayAddress = "address"
+	// by one CNAME record, which lets URnetwork get certificates for it too
+	SidecarPublishNameWayAlias = "alias"
+)
+
+// Why no own domain is offered (SidecarPublishNameForm.DomainsReasonId), "" where one is.
+const (
+	// the network has proved none: the page of its domains adds one
+	SidecarPublishNameDomainsNone = "none"
+	// only an Owner or Admin can give a page an own address
+	SidecarPublishNameDomainsRole = "role"
+	// they could not be read: Refresh
+	SidecarPublishNameDomainsUnread = "unread"
+	// not read yet
+	SidecarPublishNameDomainsReading = "reading"
+)
+
+// What a record is for (SidecarPublishNameRecord.UseId).
+const (
+	// leads visitors to the page: it opens at none before this one is there
+	SidecarPublishNameRecordAddress = "address"
+	// lets only the domain's own certificate account get certificates for the address
+	SidecarPublishNameRecordCaa = "caa"
+	// the same at the domain itself, where it counts for every address under it
+	SidecarPublishNameRecordCaaDomain = "caa_domain"
 )
 
 var (
@@ -86,7 +170,7 @@ var (
 	sidecarPublishNameEnds   = []string{
 		SidecarPublishNameEndedRestarted, SidecarPublishNameEndedTime, SidecarPublishNameEndedStopped, SidecarPublishNameEndedRefused,
 		SidecarPublishNameEndedUnanswered, SidecarPublishNameEndedChanged, SidecarPublishNameEndedPortClosed, SidecarPublishNameEndedRules,
-		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedFailed,
+		SidecarPublishNameEndedTaken, SidecarPublishNameEndedCertificate, SidecarPublishNameEndedLimit, SidecarPublishNameEndedFailed,
 	}
 	// the nearest first
 	sidecarPublishNameAudiences = []string{
@@ -155,6 +239,8 @@ type SidecarPublishedName struct {
 	// a SidecarPublishNameState* and, for an ended one, a SidecarPublishNameEnded* value
 	StateId string `json:"state_id"`
 	EndedId string `json:"ended_id"`
+	// with SidecarPublishNameEndedLimit: which limit, and what helps
+	Limit *SidecarLimitText `json:"limit"`
 	// the request to review under Pending approvals, "" for none
 	ApprovalId string `json:"approval_id"`
 	CanStop    bool   `json:"can_stop"`
@@ -163,12 +249,51 @@ type SidecarPublishedName struct {
 	// it is being stopped or taken off the list, or its link is being made
 	Working bool `json:"working"`
 	// SidecarPublishNameErrorNotReached where that, or a new link, didn't come through,
-	// "" for none
+	// "" for none. With an own address also Role, SignIn, Entries, FirstDays, Restricted,
+	// Mapped and Refused of the SidecarPublishNameError* values
 	ErrorId string `json:"error_id"`
+	// with SidecarPublishNameErrorFirstDays, until when, unix milliseconds, else 0
+	UntilErrorMillis int64 `json:"until_error_millis"`
+
+	// It has an address on a domain of the network's own, which Host is. AlsoHost is
+	// the name of ours that opens it too, "" where Own is false
+	Own      bool   `json:"own"`
+	AlsoHost string `json:"also_host"`
+	// a SidecarPublishNameOwn* value, and a SidecarPublishNameOwnProblem* one or ""
+	OwnStateId   string `json:"own_state_id"`
+	OwnProblemId string `json:"own_problem_id"`
+	// a SidecarPublishNameWay* value. Whoever adds an address by Alias is shown what
+	// that lets URnetwork do before they press AllowHost: they may not be the one who
+	// chose it
+	RecordWayId string `json:"record_way_id"`
+	// what to set where the domain's DNS is, never nil
+	Records *SidecarPublishNameRecordList `json:"records"`
+	// when they were last looked for, unix milliseconds, 0 for not yet
+	CheckedMillis int64 `json:"checked_millis"`
+	// AllowHost adds the address to the network's zone (again)
+	CanAllow bool `json:"can_allow"`
+	// CheckRecords looks for the records now
+	CanCheck bool `json:"can_check"`
 }
 
 type SidecarPublishedNameList struct {
 	exportedList[*SidecarPublishedName]
+}
+
+// One DNS record to set. Name and Value are copied as they are.
+type SidecarPublishNameRecord struct {
+	// a SidecarPublishNameRecord* value
+	UseId string `json:"use_id"`
+	// CNAME, A, AAAA or CAA
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	// it was there at the last look
+	Found bool `json:"found"`
+}
+
+type SidecarPublishNameRecordList struct {
+	exportedList[*SidecarPublishNameRecord]
 }
 
 // The sheet that gives a port a name.
@@ -179,7 +304,22 @@ type SidecarPublishNameForm struct {
 	PortErrorId string `json:"port_error_id"`
 	// the program on the port, untrusted; "" for one that can't be named
 	Service string `json:"service"`
-	// as typed, or as the computer proposes it
+	// the domains of the network's own that the page can have its address on, never
+	// nil. Empty: no choice, and DomainsReasonId is a SidecarPublishNameDomains* value
+	Domains         *StringList `json:"domains"`
+	DomainsReasonId string      `json:"domains_reason_id"`
+	// the one chosen, "" for a name of ours
+	Domain string `json:"domain"`
+	// with a domain: the SidecarPublishNameWay* values it can take, and the one chosen
+	RecordWayIds *StringList `json:"record_way_ids"`
+	RecordWayId  string      `json:"record_way_id"`
+	// with a domain: the name of ours that opens the page too
+	AlsoHost string `json:"also_host"`
+	// with a domain: the certificate authority's terms, to which the person agrees by
+	// Publish; "" where none are to be agreed to
+	TermsUrl string `json:"terms_url"`
+	// as typed, or as the computer proposes it. With a domain it is what stands before
+	// it, "" for the domain itself
 	Name string `json:"name"`
 	// the whole name as it will be, "" until that is known
 	Host        string `json:"host"`
@@ -346,7 +486,7 @@ func (self *sidecarPublishNameSettings) formOf(sheet *sidecarPublishNameSheet) *
 		PortText: sheet.portText, PortFixed: sheet.portFixed, PortErrorId: sheet.portErrorId,
 		Name: sheet.name, NameErrorId: sheet.nameErrorId,
 		AudienceIds: NewStringList(), AudienceId: sheet.audience(), DurationsMillis: NewInt64List(), DurationMillis: self.durationMillis(sheet),
-		Reading: sheet.reading, StepId: sheet.stepId, ErrorId: sheet.errorId,
+		Reading: sheet.reading, StepId: sheet.stepId, ErrorId: sheet.errorId, Domains: NewStringList(), RecordWayIds: NewStringList(),
 	}
 	form.AudienceIds.addAll(sheet.audienceIds()...)
 	form.DurationsMillis.addAll(self.durationsMillis(sheet)...)
@@ -433,7 +573,7 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 	shown := &SidecarPublishedName{
 		Key: name.Key, Host: sidecarViewLine(name.Host), Port: int64(name.Port), Service: sidecarViewLine(name.Service),
 		AudienceId: name.Audience, Strangers: sidecarGoAppStrangers(name.Audience), UntilMillis: max(name.UntilMs, 0), StateId: name.State,
-		Working: self.working[name.Key], ErrorId: self.errorIds[name.Key],
+		Working: self.working[name.Key], ErrorId: self.errorIds[name.Key], Records: &SidecarPublishNameRecordList{},
 	}
 	if !slices.Contains(sidecarPublishNameStates, shown.StateId) {
 		// a state of a newer ur's: it can be stopped, and isn't said to be open
@@ -456,6 +596,13 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 		shown.EndedId = name.Ended
 		if !slices.Contains(sidecarPublishNameEnds, shown.EndedId) {
 			shown.EndedId = SidecarPublishNameEndedFailed
+		}
+		if shown.EndedId == SidecarPublishNameEndedLimit {
+			refusal := name.Limit
+			if refusal == nil {
+				refusal = &sidecar.QuotaRefusal{}
+			}
+			shown.Limit = sidecarLimitTextOf(refusal, time.Now())
 		}
 	}
 	ended := shown.StateId == SidecarPublishNameStateEnded
@@ -792,6 +939,24 @@ func (self *SidecarPublishNameViewController) SetName(text string) {
 			self.check(self.settings.TypeWait)
 		}
 	})
+}
+
+// One of Domains for the page's address, or "" for a name of ours. The name's field
+// starts anew.
+func (self *SidecarPublishNameViewController) SetDomain(domain string) {
+}
+
+// How an own address is led here, one of RecordWayIds.
+func (self *SidecarPublishNameViewController) SetRecordWay(recordWayId string) {
+}
+
+// Adds the own address of a name to the network's zone, where CanAllow. With
+// SidecarPublishNameWayAlias the press accepts what the page says above the button.
+func (self *SidecarPublishNameViewController) AllowHost(key string) {
+}
+
+// Looks for the records of a name's own address now, where CanCheck.
+func (self *SidecarPublishNameViewController) CheckRecords(key string) {
 }
 
 // Who may open the name, and for how long, each one of those offered.

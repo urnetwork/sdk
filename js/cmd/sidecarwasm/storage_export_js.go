@@ -43,7 +43,7 @@ const (
 )
 
 // What a store's directory's name takes for its export's parts.
-const pageStorageExportSuffix = "-export"
+const pageStorageExportSuffix = sidecar.StorageExportRoomSuffix
 
 // What a tar takes beside a file's bytes, at most: its header, a long name's records and the padding, and the end of
 // the archive.

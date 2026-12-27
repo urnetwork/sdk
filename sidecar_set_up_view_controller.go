@@ -101,6 +101,8 @@ type SidecarSetUpSnapshot struct {
 	StateId string `json:"state_id"`
 	CodeId  string `json:"code_id"`
 	ErrorId string `json:"error_id"`
+	// with SidecarSetUpErrorFailed: the limit that refused this device, to be shown in place of ErrorId; nil for none
+	Limit *SidecarLimitText `json:"limit"`
 	// the phone has no network, or the server didn't answer: it goes on by itself
 	Offline bool `json:"offline"`
 	// the words are to be drawn: ask Words
@@ -109,6 +111,8 @@ type SidecarSetUpSnapshot struct {
 	CodeOnly bool `json:"code_only"`
 	// another code counts already, and does until the one shown here counts
 	Replaces bool `json:"replaces"`
+	// when the code that counts was made, in ms since the epoch, where the page opened on one; 0 where that isn't known
+	CodeMadeMs int64 `json:"code_made_ms"`
 	// offer CreateCode
 	CanCreateCode bool `json:"can_create_code"`
 	// the network's store is this device's own, which nothing brings back: check that the person is there before SetUp,
@@ -123,8 +127,9 @@ type SidecarSetUpSnapshot struct {
 type sidecarSetUpOpening struct {
 	// this device stands in its network already: whether a code counts, "" before it does
 	code string
-	// a code counts, also while another waits for approval
+	// a code counts, also while another waits for approval, and when it was made, 0 where that isn't known
 	counts bool
+	madeMs int64
 	// this person may start the network
 	may      bool
 	ownStore bool
@@ -165,6 +170,8 @@ type sidecarSetUpState struct {
 	step    string
 	code    string
 	failure string
+	// the limit that the last press met, nil for none
+	limit *SidecarLimitText
 
 	offline bool
 	// the last ask got no answer
@@ -180,7 +187,9 @@ type sidecarSetUpState struct {
 	stood bool
 	// the page opened at a code that waits for approval, and made none since
 	foundWaiting bool
-	started      sidecarSetUpStarted
+	// when the code that the page opened on was made, 0 where that isn't known
+	codeMadeMs int64
+	started    sidecarSetUpStarted
 }
 
 // The controller. Safe for concurrent use.
@@ -287,7 +296,7 @@ func (self *SidecarSetUpViewController) readIn(wait time.Duration) {
 			switch {
 			case opening.code != "":
 				state.step, state.code, state.stood, state.otherCode = SidecarSetUpDone, opening.code, true, opening.counts
-				state.foundWaiting = opening.code == SidecarSetUpCodeApproval
+				state.foundWaiting, state.codeMadeMs = opening.code == SidecarSetUpCodeApproval, opening.madeMs
 			case opening.may:
 				state.step = SidecarSetUpIntro
 			default:
@@ -347,7 +356,7 @@ func (self *SidecarSetUpViewController) showWords(codeOnly bool) {
 	words, err := self.source.newWords()
 	self.change(func(state *sidecarSetUpState) {
 		state.words.clear()
-		state.words, state.codeOnly, state.failure = nil, codeOnly, ""
+		state.words, state.codeOnly, state.failure, state.limit = nil, codeOnly, "", nil
 		if err != nil || len(words) != 12 {
 			state.failure = SidecarSetUpErrorFailed
 			return
@@ -422,7 +431,8 @@ func (self *SidecarSetUpViewController) goOn(withCode bool) {
 // Starts the network, unless codeOnly says that it stands, and binds the code of words, nil for none.
 func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly bool) {
 	self.change(func(state *sidecarSetUpState) {
-		state.step, state.words, state.failure, state.foundWaiting = SidecarSetUpWorking, words, "", false
+		state.step, state.words, state.failure, state.foundWaiting, state.codeMadeMs = SidecarSetUpWorking, words, "", false, 0
+		state.limit = nil
 	})
 	self.run(func(ctx context.Context, words *sidecarTeamSecret) error {
 		if codeOnly {
@@ -487,6 +497,9 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context, word
 		if end.refusal != nil {
 			self.change(func(state *sidecarSetUpState) {
 				state.step, state.failure = SidecarSetUpWords, sidecarSetUpFailureOf(end.refusal)
+				if limited := (*sidecarChildMintRefusal)(nil); errors.As(end.refusal, &limited) {
+					state.limit = sidecarLimitTextOf(limited.limit, time.Now())
+				}
 				if state.words == nil {
 					// "Later" cleared them, and another press starts over
 					state.step = SidecarSetUpIntro
@@ -575,6 +588,10 @@ func (self *SidecarSetUpViewController) GetSnapshot() *SidecarSetUpSnapshot {
 		Replaces:      state.otherCode && (state.step != SidecarSetUpDone || state.code != SidecarSetUpCodeOn),
 		CanCreateCode: state.canCreateCode(),
 		OwnStore:      state.ownStore,
+		CodeMadeMs:    state.codeMadeMs,
+	}
+	if state.failure == SidecarSetUpErrorFailed {
+		snapshot.Limit = state.limit
 	}
 	switch state.step {
 	case SidecarSetUpDone:
@@ -639,6 +656,8 @@ type sidecarSetUpCore interface {
 	recoveryKey() (keySha256 []byte, known bool)
 	// whether a newer code of the person's waits for approval
 	recoveryKeyWaits() bool
+	// when the code that counts was made, in ms since the epoch, 0 for none and while that isn't known
+	recoveryKeyMadeMs() int64
 	// where the first record goes, "" while the plan isn't known, and whether that store takes it now
 	startStore() (mode sidecar.StorageMode, open bool)
 	// the device that started the network, "" while that isn't known, and whether it is another one
@@ -660,6 +679,13 @@ func (self *sidecarSetUpLocalCore) recoveryKey() ([]byte, bool) {
 
 func (self *sidecarSetUpLocalCore) recoveryKeyWaits() bool {
 	return len(self.local.WaitingRecoveryKey()) != 0
+}
+
+func (self *sidecarSetUpLocalCore) recoveryKeyMadeMs() int64 {
+	if madeAt, ok := self.local.RecoveryCodeMade(); ok {
+		return madeAt.UnixMilli()
+	}
+	return 0
 }
 
 func (self *sidecarSetUpLocalCore) startStore() (sidecar.StorageMode, bool) {
@@ -766,6 +792,7 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 	}
 	opening := &sidecarSetUpOpening{}
 	opening.code, opening.counts = sidecarSetUpCodeOf(core)
+	opening.madeMs = core.recoveryKeyMadeMs()
 	if opening.code == "" {
 		if opening.may, err = self.mayStart(ctx); err != nil || !opening.may {
 			return opening, err
@@ -778,6 +805,7 @@ func (self *sidecarSetUpCoreSource) opening(ctx context.Context) (*sidecarSetUpO
 	err = self.await(ctx, func(core sidecarSetUpCore) bool {
 		if opening.code == "" {
 			opening.code, opening.counts = sidecarSetUpCodeOf(core)
+			opening.madeMs = core.recoveryKeyMadeMs()
 		}
 		mode, open := core.startStore()
 		opening.ownStore = mode == sidecar.StorageModeIsland

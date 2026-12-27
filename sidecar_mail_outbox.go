@@ -110,6 +110,8 @@ type sidecarDeskOutcome struct {
 	uploadByteCount int64
 	// deferred: when it is tried again
 	retryAtMillis int64
+	// deferred: the plan's limit it waits for, nil for any other wait
+	limit *SidecarLimitText
 	// refused: the mail server's code, 0 where it gave none
 	replyCode int
 	// sent: it went where an active URnetwork edge could read it (I-11)
@@ -237,8 +239,12 @@ type sidecarMailSend struct {
 	// the approval that would send it is being withdrawn, for what the person
 	// asked: nothing else can be asked meanwhile
 	withdrawing bool
+	// the request that waits, while stage is waiting
+	approvalId string
 	// of a refusal, "" for none
 	errorId string
+	// of a refusal: the limit that kept it inside the network, nil for none
+	limit *SidecarLimitText
 	// an earlier try may have sent it
 	maybeSent bool
 	// it was written from one whose answer was lost (againForm), so it could arrive
@@ -752,6 +758,10 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 		}
 		next := *send
 		next.stage = SidecarMailOutboxSending
+		waited := ""
+		if held != nil && held.stage == SidecarMailOutboxWaiting {
+			waited = held.approvalId
+		}
 		if held != nil {
 			next.maybeSent = held.maybeSent
 			next.again = held.again
@@ -780,6 +790,7 @@ func (self *sidecarMailOutbox) send(send *sidecarMailSend, draft *sidecarDeskDra
 			case <-ctx.Done():
 				return "", errSidecarViewLeft
 			}
+			ctx = sidecarMailPressed(ctx, waited)
 			if !finishOnApproval {
 				return attempt.source.sendMail(ctx, draft, nil)
 			}
@@ -841,9 +852,11 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 		next.again = false
 	case errors.As(err, &refusal) && refusal.approvalId != "":
 		next.stage = SidecarMailOutboxWaiting
+		next.approvalId = refusal.approvalId
 	default:
 		next.stage = SidecarMailOutboxNotSent
 		next.errorId = sidecarMailSendErrorIdOf(err)
+		next.limit = sidecarMailLimitOf(err)
 		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
 		// where this very try may have gone, that is what the person looks for first
 		next.again = held.again && !sidecarMailMayHaveSent(err)

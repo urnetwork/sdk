@@ -42,6 +42,8 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		CacheBytes:      state.CacheBytes,
 		CacheCapBytes:   state.CacheCapBytes,
 		Queued:          state.Queued,
+		QueueWaits:      string(state.QueueWaits),
+		Conflicts:       state.Conflicts,
 		HolderReachable: state.HolderReachable,
 		HolderRestored:  state.HolderRestored,
 		MigrationBytes:  state.MigrationBytes,
@@ -57,7 +59,6 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		CanMoveToHosted: state.CanMoveToHosted,
 		MoveVersion:     state.MoveVersion,
 		Apart:           state.Apart,
-		Conflicts:       int64(state.Conflicts),
 	}
 	return storage.boundStatus()
 }
@@ -225,6 +226,8 @@ func sidecarResultOf(value string, err error) *SidecarResult {
 type sidecarChildMintRefusal struct {
 	code    string
 	message string
+	// the limit it met, nil where the server names none
+	limit *sidecar.QuotaRefusal
 }
 
 func (self *sidecarChildMintRefusal) Error() string {

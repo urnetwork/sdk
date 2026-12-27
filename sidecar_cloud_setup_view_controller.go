@@ -127,7 +127,7 @@ type SidecarCloudSetupSnapshot struct {
 	CanGoBack bool                   `json:"can_go_back"`
 	Offers    *SidecarCloudOfferList `json:"offers"`
 	Choice    *SidecarCloudChoice    `json:"choice"`
-	// the network has no store indexer: this machine can hold its storage
+	// the network has no store indexer, and what its devices hold can move to one: this machine can hold its storage
 	CanHoldStore bool `json:"can_hold_store"`
 	// this app has a browser to sign in to Google with
 	CanSignIn bool `json:"can_sign_in"`
@@ -179,7 +179,7 @@ type SidecarCloudSetupSnapshot struct {
 // What the clouds' read answers.
 type sidecarCloudSetupReading struct {
 	listed []sidecarCloudListed
-	// the network has no store indexer, and what this device holds of its store
+	// the network has no store indexer and its files can move to one, and what this device holds of its store
 	canHoldStore   bool
 	storeByteCount int64
 	// the network's data is not hosted: its mail goes to the store indexer alone
@@ -327,8 +327,8 @@ func (self *sidecarCloudSetupViewState) asksSignIn(errorId string) bool {
 
 // What a machine of the choices does for the network. One that holds the store
 // receives its mail; where another holds it, mail stays there. An enclave gets no
-// mail while the core refuses it (sidecar.ErrIndexerEnclaveMail): the network's
-// mail stays where it is.
+// mail, which the core refuses to one in a person's own cloud
+// (sidecar.ErrIndexerEnclaveMail): the network's mail stays where it is.
 func (self *sidecarCloudSetupViewState) services() []string {
 	switch {
 	case self.choice.KindId == SidecarCloudKindAgentsEnclave:

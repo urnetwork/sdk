@@ -137,6 +137,68 @@ func TestSidecarTeamDomainsForOtherRoles(t *testing.T) {
 	}
 }
 
+// A network that is no Team has the same page: its person adds, checks and
+// removes its domains.
+func TestSidecarTeamDomainsOfAPersonalNetwork(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamDomainsSource()
+		source.now.team, source.now.tier, source.now.memberId = false, "free", ""
+		source.now.standing = sidecarTeamStanding{personal: true, planRead: true, readsConfig: true}
+		view := openTestTeamDomainsView(t, ownerCtx, source)
+		snapshot := view.GetSnapshot()
+		if snapshot.ChangeReasonId != "" || !snapshot.Whole || snapshot.Domains.Len() != 4 || snapshot.Read.State != SidecarReadContent {
+			t.Fatalf("the person sees %+v, read %+v", snapshot, snapshot.Read)
+		}
+		// a server without the list of them all: the zone's domains and those that were added now
+		source.read(func(facts *sidecarTeamFacts) { facts.domainFacts.whole = false })
+		if snapshot = view.settled(); snapshot.Whole || snapshot.Domains.Len() != 4 || snapshot.Read.State != SidecarReadContent || snapshot.Read.ErrorId != "" {
+			t.Fatalf("without the whole list the person sees %+v, read %+v", snapshot, snapshot.Read)
+		}
+		// the list fails for a moment: what is shown stays, and the page says so
+		source.read(func(facts *sidecarTeamFacts) {
+			facts.unread = map[string]*sidecarTeamError{sidecarTeamViewDomains: {code: SidecarTeamErrorUnavailable}}
+		})
+		if snapshot = view.settled(); snapshot.Domains.Len() != 4 || snapshot.Read.ErrorId != SidecarTeamErrorUnavailable {
+			t.Fatalf("after a failed read the person sees %+v, read %+v", snapshot, snapshot.Read)
+		}
+		source.read(func(facts *sidecarTeamFacts) { facts.unread = map[string]*sidecarTeamError{} })
+		view.OpenAdd()
+		form := view.settled().Form
+		if form == nil {
+			t.Fatal("no form for a domain")
+		}
+		view.SetDomain(form.Id, "mine.example")
+		view.Add(form.Id)
+		if snapshot = view.settled(); snapshot.Form.StateId != SidecarTeamStepDone {
+			t.Fatalf("adding ends as %+v", snapshot.Form)
+		}
+		view.CheckNow("a.example")
+		view.settled()
+		view.OpenRemoval("a.example")
+		view.ConfirmRemoval(view.settled().Removal.Id)
+		view.settled()
+		if want := []string{"add mine.example", "check a.example", "remove a.example"}; !reflect.DeepEqual(source.written, want) {
+			t.Fatalf("written %v, want %v", source.written, want)
+		}
+	})
+}
+
+// Before a personal network's plan was read nobody is told that it is no Team:
+// the read failed, and can be made again.
+func TestSidecarTeamDomainsBeforeThePlanWasRead(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamDomainsSource()
+		source.now.team, source.now.tier, source.now.memberId = false, "", ""
+		source.now.standing = sidecarTeamStanding{personal: true}
+		source.now.domainFacts = sidecarTeamDomainFacts{}
+		view := openTestTeamDomainsView(t, ownerCtx, source)
+		snapshot := view.GetSnapshot()
+		if snapshot.ChangeReasonId != SidecarTeamNotUnread || snapshot.Read.State == SidecarReadNotAllowed || snapshot.Read.ErrorId != SidecarTeamNotUnread {
+			t.Fatalf("the person sees %+v, read %+v", snapshot, snapshot.Read)
+		}
+	})
+}
+
 // What is typed is held to a DNS name, as the server does.
 func TestSidecarTeamDomainNames(t *testing.T) {
 	settings := defaultSidecarTeamDomainsSettings()

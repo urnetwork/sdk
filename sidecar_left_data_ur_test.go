@@ -3,6 +3,7 @@
 package sdk
 
 import (
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,7 @@ func TestSidecarDaemonErasesThroughItsOwnUr(t *testing.T) {
 	test.host.sandboxed = true
 	test.hold.localState = newLocalState(t.Context(), t.TempDir())
 	daemon := test.daemon
-	var some, appStarted atomic.Bool
+	var some, appStarted, unread atomic.Bool
 	var starts, erases atomic.Int32
 	var ending sync.WaitGroup
 	some.Store(true)
@@ -27,8 +28,15 @@ func TestSidecarDaemonErasesThroughItsOwnUr(t *testing.T) {
 	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
 		switch request.Method {
 		case sidecarControlMethodLeft:
-			return map[string]any{"app_started": appStarted.Load(), "some": some.Load(), "byte_count": 11, "last_used_at_millis": 7}, nil, true
+			if unread.Load() {
+				return map[string]any{"app_started": appStarted.Load(), "some": some.Load()}, nil, true
+			}
+			return map[string]any{"app_started": appStarted.Load(), "some": some.Load(), "byte_count": 11, "last_used_at_millis": 7,
+				"networks": []map[string]any{{"network_id": testingLeftNetworkId.String(), "network_name": "harbor", "enrolled": true}}}, nil, true
 		case sidecarControlMethodLeftErase:
+			if named := string(request.Params); !strings.Contains(named, testingLeftNetworkId.String()) {
+				t.Errorf("an erase of %s", named)
+			}
 			if !request.UrConfirmed || !appStarted.Load() {
 				t.Error("an erase without the yes, or of another ur")
 			}
@@ -49,14 +57,14 @@ func TestSidecarDaemonErasesThroughItsOwnUr(t *testing.T) {
 		t.Helper()
 		callback := make(testLeftDataCallback, 1)
 		test.hold.LeftData(callback)
-		if left, err := (<-callback)(); err != nil || *left != want {
+		if left, err := (<-callback)(); err != nil || left.Some != want.Some || left.OtherUr != want.OtherUr || left.ByteCount != want.ByteCount || left.LastUsedAtMillis != want.LastUsedAtMillis {
 			t.Fatalf("%s: %+v, %v", when, left, err)
 		}
 	}
 	requireErase := func(when string, want string) {
 		t.Helper()
 		callback, results := testSidecarResultCallback()
-		test.hold.EraseLeftData(callback)
+		test.hold.EraseLeftData(sidecarStringListOf([]string{sidecarLeftId(test.hold.instance(), testingLeftNetworkId.String())}), callback)
 		if result := <-results; result.Ok != (want == "") || result.Code != want {
 			t.Fatalf("%s: %+v", when, *result)
 		}
@@ -83,6 +91,19 @@ func TestSidecarDaemonErasesThroughItsOwnUr(t *testing.T) {
 		t.Fatal("another ur was asked to erase")
 	}
 	appStarted.Store(true)
+	// what the question said and what is there now have to be of one kind, or nothing goes and the app asks again
+	requireRefused := func(when string, networkId string) {
+		t.Helper()
+		callback, results := testSidecarResultCallback()
+		test.hold.EraseLeftData(sidecarStringListOf([]string{sidecarLeftId(test.hold.instance(), networkId)}), callback)
+		if result := <-results; result.Ok || erases.Load() != 0 {
+			t.Fatalf("%s: %+v, %d erases", when, *result, erases.Load())
+		}
+	}
+	requireRefused("a state that can be read by now", "")
+	unread.Store(true)
+	requireRefused("a state that can't be read any more", testingLeftNetworkId.String())
+	unread.Store(false)
 	requireErase("by the yes", "")
 	if starts.Load() != 2 || erases.Load() != 1 {
 		t.Fatalf("%d starts, %d erases", starts.Load(), erases.Load())

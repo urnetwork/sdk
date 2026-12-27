@@ -1135,16 +1135,16 @@ func openTestRemoteSidecarSigning(t *testing.T, socketPath string, signer Sideca
 // FS-124's app-host decision case in remote mode: Decide of an authority item goes by §5.8's two calls on the
 // pairing's network, both confirmed, the app's presence key signing exactly the bytes the first answers before the
 // second carries its evidence; the daemon's refusal of either call answers its code with nothing more sent; a refused
-// check ends the act after the first call; a first call with no bytes takes the second with no evidence; a decision
-// whose post's answer was lost is a decision made; and a daemon from before the two calls takes the one confirmed
-// approvals.decide.
+// check ends the act after the first call, and so does a computer that wasn't unlocked for a device; a first call with no
+// bytes takes the second with no evidence; a decision whose post's answer was lost is a decision made; and a daemon from
+// before the two calls takes the one confirmed approvals.decide.
 func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	socketPath := testRemoteSocketPath(t)
 	daemon := newTestRemoteDaemon(t, socketPath)
 	signer := newTestPresenceSigner(t)
 	countersigned := []byte("the act's countersigned bytes")
 	ids := map[string]sidecar.Id{}
-	for _, name := range []string{"signed", "refused check", "begin refused", "finish refused", "no bytes", "pending", "older daemon"} {
+	for _, name := range []string{"signed", "refused check", "begin refused", "not unlocked", "finish refused", "no bytes", "pending", "older daemon"} {
 		ids[name] = sidecar.NewId()
 	}
 	nameOf := func(raw json.RawMessage) string {
@@ -1180,6 +1180,8 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 				return nil, nil, false
 			case "begin refused":
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeNotCapable}}, nil, true
+			case "not unlocked":
+				return map[string]any{"refusal": map[string]any{"code": sidecar.DaemonRecoveryUnlockPrefix + string(sidecar.PersonUnlockTooMany)}}, nil, true
 			}
 			actId := sidecar.NewId()
 			actNames[actId.String()] = name
@@ -1240,6 +1242,9 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 	if result := decide("begin refused"); result.Ok || result.Code != SidecarCodeRevokeNotCapable {
 		t.Errorf("a refused first call: %+v", result)
 	}
+	if result := decide("not unlocked"); result.Ok || result.Code != SidecarUnlockTooMany {
+		t.Errorf("a computer that wasn't unlocked: %+v", result)
+	}
 	if result := decide("finish refused"); result.Ok || result.Code != SidecarCodeRevokeRefused {
 		t.Errorf("a refused second call: %+v", result)
 	}
@@ -1275,7 +1280,7 @@ func TestRemoteAuthorityDecideByTwoCalls(t *testing.T) {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}
 	}
-	for _, name := range []string{"refused check", "begin refused", "older daemon"} {
+	for _, name := range []string{"refused check", "begin refused", "not unlocked", "older daemon"} {
 		if finishes[name] != 0 {
 			t.Errorf("%s: %d second calls", name, finishes[name])
 		}

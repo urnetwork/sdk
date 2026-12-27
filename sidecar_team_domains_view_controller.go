@@ -2,13 +2,17 @@
 
 package sdk
 
-// sidecar_team_domains_view_controller.go -- a Team's domains (DESIGN-UI.md's
-// TM9): each with whether the network has proved it and the DNS records to keep,
-// and for an Owner adding, checking and removing one. The domain's mail is the
-// mail records controller's.
+// sidecar_team_domains_view_controller.go -- a network's own domains
+// (DESIGN-UI.md's TM9 for a Team, and the same page for a person's own network,
+// since every plan has them): each with whether the network has proved it and the
+// DNS records to keep, and for an Owner adding, checking and removing one. The
+// domain's mail is the mail records controller's.
 //
 //   - Who may read the Team's settings sees every domain. Anyone else in the Team
 //     sees the verified ones, which is said (Whole).
+//   - The person of a personal network is its Owner, and sees every domain too. A
+//     server without that list names the verified ones, with those added since the
+//     app started beside them.
 //   - Ownership is told by the TXT record alone, and nothing here says that mail
 //     works.
 //   - Removing is confirmed for one domain, and ends with the Team or the role it
@@ -214,8 +218,8 @@ type SidecarTeamDomainsViewController struct {
 	nextId  int64
 }
 
-// The domains of the Team of the person signed in to api. Close it with the
-// screen.
+// The domains of the network of the person signed in to api, a Team or their own.
+// Close it with the screen.
 func (self *Sidecar) OpenTeamDomainsViewController(api *Api) *SidecarTeamDomainsViewController {
 	return newSidecarTeamDomainsViewController(self.ctx, newSidecarTeamViewSource(self, api), newSidecarViewPersonMember(self, api), defaultSidecarTeamDomainsSettings())
 }
@@ -502,7 +506,7 @@ func (self *SidecarTeamDomainsViewController) GetSnapshotSince(version int64) *S
 }
 
 // The state of the domains' own read, within the Team's. Every member sees the
-// verified ones.
+// verified ones, and so does the person of a personal network.
 func (self *sidecarTeamDomainsState) domainsRead() *SidecarReadState {
 	domains := sidecarTeamDomainFacts{}
 	if self.facts != nil {
@@ -512,7 +516,14 @@ func (self *sidecarTeamDomainsState) domainsRead() *SidecarReadState {
 	if domains.whole {
 		part = sidecarTeamViewSettings
 	}
-	return self.facts.partRead(&self.read, sidecarTeamActOwnKeys, part, domains.known, len(domains.domains) == 0)
+	act := sidecarTeamActOwnKeys
+	if self.facts != nil && self.facts.standing.personal {
+		act = sidecarTeamActManageDomains
+		if domains.whole || self.facts.unread[sidecarTeamViewDomains] != nil {
+			part = sidecarTeamViewDomains
+		}
+	}
+	return self.facts.partRead(&self.read, act, part, domains.known, len(domains.domains) == 0)
 }
 
 func (self *SidecarTeamDomainsViewController) rowOf(fact *sidecarTeamDomainFact) *SidecarTeamDomainRow {

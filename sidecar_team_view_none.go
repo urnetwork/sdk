@@ -42,12 +42,16 @@ func (self *sidecarTeamNoSource) decided(ctx context.Context) ([]*SidecarTeamAud
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
-	return nil, false, errSidecarTeamNotBuilt()
+func (self *sidecarTeamNoSource) networks(ctx context.Context) (sidecarTeamNetworks, error) {
+	return sidecarTeamNetworks{}, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamNoSource) switchNetwork(ctx context.Context, networkId string) (string, error) {
-	return "", errSidecarTeamNotBuilt()
+func (self *sidecarTeamNoSource) switchNetwork(ctx context.Context, networkId string) (sidecarTeamSwitched, error) {
+	return sidecarTeamSwitched{}, errSidecarTeamNotBuilt()
+}
+
+func (self *sidecarTeamNoSource) repairSignIn(ctx context.Context, networkId string) error {
+	return errSidecarTeamNotBuilt()
 }
 
 func (self *sidecarTeamNoSource) owns(ctx context.Context, target sidecarTeamTarget) error {
@@ -211,6 +215,10 @@ func (self *sidecarTeamNoSource) signChange(ctx context.Context, proposal *sidec
 }
 
 func (self *sidecarTeamNoSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
+}
+
+func (self *sidecarTeamNoSource) agentCount(ctx context.Context) (int64, error) {
 	return 0, errSidecarViewUnavailable
 }
 

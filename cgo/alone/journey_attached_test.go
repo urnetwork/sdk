@@ -15,7 +15,7 @@ import (
 func TestJourneySeesAnAgentOnAnotherComputer(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AwaitOnline()
 		app.world.credit(t, app.NetworkId, 5*usd)

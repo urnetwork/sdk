@@ -87,7 +87,7 @@ const (
 // The list is refused for this account now (SidecarReadState.ErrorId).
 const SidecarHarnessErrorRefused = "refused"
 
-// An agent that is open on a harness.
+// A session that is open on a harness, by the agent that leads it, or by one of its helpers once that one closed.
 type SidecarHarnessAgentRow struct {
 	AgentId string `json:"agent_id"`
 	// a person's or a model's text
@@ -99,6 +99,8 @@ type SidecarHarnessAgentRow struct {
 	Status string `json:"status"`
 	// the session it has open, "" for none
 	RunId string `json:"run_id"`
+	// how many agents the session has there: this one and its helpers
+	AgentCount int `json:"agent_count"`
 }
 
 type SidecarHarnessAgentRowList struct {
@@ -153,8 +155,9 @@ func NewSidecarHarnessRowList() *SidecarHarnessRowList {
 // The harness of this device.
 type SidecarHarnessHere struct {
 	// SidecarHarnessWorking, SidecarHarnessReady or SidecarHarnessNotOpen
-	Status     string `json:"status"`
-	AgentCount int    `json:"agent_count"`
+	Status string `json:"status"`
+	// how many sessions it has: one counts once, however many agents it has
+	AgentCount int `json:"agent_count"`
 }
 
 // The review of this device's SSH key.

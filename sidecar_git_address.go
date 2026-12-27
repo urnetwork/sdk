@@ -13,6 +13,9 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
+// Whether this device can have no connection of its own to a host, as ur.io's page.
+const sidecarGitOwnNever = false
+
 // See sidecarGitSource.
 func (self *sidecarGitHostsSource) address(ctx context.Context, email string) (string, error) {
 	mail := self.owner.GetMail()
@@ -47,7 +50,7 @@ func (self *sidecarGitHostsSource) makeAddress(ctx context.Context, email string
 	if mail == nil {
 		return errSidecarViewUnavailable
 	}
-	_, err := mail.backend.createAlias(ctx, localPart)
+	_, err := mail.backend.createAlias(sidecarMailPressed(ctx, ""), localPart)
 	if err == nil {
 		mail.Book().change()
 	}

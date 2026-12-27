@@ -19,7 +19,7 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-const testComputeNetworkId = "network-a"
+const testComputeNetworkId = "00000000-0000-0000-0000-00000000a001"
 
 func testComputeCatalog() *sidecarComputeCatalog {
 	return &sidecarComputeCatalog{

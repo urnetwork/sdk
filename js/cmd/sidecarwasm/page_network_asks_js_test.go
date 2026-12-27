@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -101,16 +102,39 @@ func TestPageControllersTakeTheAnswerOfAnOpenAsk(t *testing.T) {
 }
 
 // What a sheet of the key origin's shows or takes never passes ur.io's page, whose requests its controllers therefore
-// don't have: no name is let through, and nothing is posted for one. A name that is needed says why it holds no secret.
-func TestPageFrameAsksThePageForNothing(t *testing.T) {
-	posted := 0
-	asks := &pageFrameNetworkAsks{asks: newPageNetworkAsks(func(change []byte) { posted += 1 })}
-	for _, name := range []string{"dns", "dns_connect", "dns_dmarc_manage", "dns_custom_host_add", ""} {
+// don't have, but for the four that change who is in a Team or has access to it: each says why it holds no secret, and goes to the
+// page under its own name, with its own body, and back with the server's answer.
+func TestPageFrameAsksThePageForFourRequestsAlone(t *testing.T) {
+	names := []string{}
+	for name, why := range pageFrameNetworkNames {
+		names = append(names, name)
+		if why == "" {
+			t.Errorf("%s has no reason", name)
+		}
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"team_invite", "team_remove", "team_restore", "team_suspend"}) {
+		t.Fatalf("let through: %q", names)
+	}
+	page, posted := newAnsweredPageNetworkAsks(t, func(asks *pageNetworkAsks, ask *pageNetworkAsk) {
+		asks.answer(ask.Id, 200, []byte(`{"answer":"`+ask.Name+`"}`))
+	})
+	asks := &pageFrameNetworkAsks{asks: page}
+	for _, name := range []string{"dns", "dns_connect", "dns_dmarc_manage", "dns_custom_host_add", "team_invites", "Team_remove", ""} {
 		if _, _, err := asks.Ask(t.Context(), name, []byte(`{"secret":"s"}`)); !errors.Is(err, errPageNetworkFramed) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	if posted != 0 || len(pageFrameNetworkNames) != 0 {
-		t.Errorf("%d requests posted, %d names let through", posted, len(pageFrameNetworkNames))
+	if len(*posted) != 0 {
+		t.Fatalf("%d requests posted", len(*posted))
+	}
+	for i, name := range names {
+		status, answer, err := asks.Ask(t.Context(), name, []byte(`{"member_id":"m"}`))
+		if err != nil || status != 200 || string(answer) != `{"answer":"`+name+`"}` {
+			t.Errorf("%s: %d %s %v", name, status, answer, err)
+		}
+		if len(*posted) != i+1 || (*posted)[i].Name != name || string((*posted)[i].Body) != `{"member_id":"m"}` {
+			t.Fatalf("%s: the page heard %+v", name, *posted)
+		}
 	}
 }

@@ -526,6 +526,7 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	server := newTeamTestServer()
 	teamTestServeTeam(server)
 	server.set("GET /network/usage", 0, `{"limits":{"tier":"pro","limits":{},"enforced":false}}`)
+	server.set("GET /network/domains", http.StatusNotFound, "Not found.")
 	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, ""))
 
 	state := teamTestRead(t, team)
@@ -536,8 +537,82 @@ func TestSidecarTeamStateOfAPersonalNetworkReadsNoTeamParts(t *testing.T) {
 	connect.AssertEqual(t, len(state.Members), 0)
 	connect.AssertEqual(t, len(state.Devices), 1)
 	connect.AssertEqual(t, teamTestRoutes(server.seen()), []string{
-		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/usage",
+		"GET /network/auth-keys", "GET /network/clients", "GET /network/dns", "GET /network/domains", "GET /network/usage",
 	})
+	if len(state.Unavailable) != 0 {
+		t.Errorf("a server without the route left %+v unread", state.Unavailable[0])
+	}
+
+	// the one thing of a team's page that is the person's: the network's own domains, those the zone names here
+	facts := sidecarTeamFactsOf(state)
+	if facts.standing.not(sidecarTeamActManageDomains) != "" || facts.standing.not(sidecarTeamActInvite) != SidecarTeamNotTeam {
+		t.Errorf("the person of a personal network stands as %+v", facts.standing)
+	}
+	if domains := facts.domainFacts; !domains.known || domains.whole || len(domains.domains) == 0 {
+		t.Errorf("the network's domains are %+v", domains)
+	}
+	// a passing failure of the plan's read takes the domains from nobody, and a team's sign-in without a membership
+	// is no personal network's
+	server.set("GET /network/usage", http.StatusServiceUnavailable, "Not now.")
+	unread := sidecarTeamFactsOf(teamTestRead(t, team))
+	if not := unread.standing.not(sidecarTeamActManageDomains); not != SidecarTeamNotUnread {
+		t.Errorf("before the plan is read the domains are %q", not)
+	}
+	if kept := unread.keeping(facts); kept.standing.not(sidecarTeamActManageDomains) != "" {
+		t.Errorf("a failed read left %+v", kept.standing)
+	}
+	server.set("GET /network/usage", 0, `{"limits":{"tier":"team","limits":{},"enforced":false}}`)
+	if not := sidecarTeamFactsOf(teamTestRead(t, team)).standing.not(sidecarTeamActManageDomains); not != SidecarTeamNotTeam {
+		t.Errorf("a team's sign-in without a membership: %q", not)
+	}
+}
+
+// A personal network's domains are every one the server names, those that wait to be proved with their record among
+// them, and no word that only the proved ones are shown. A read that fails for a moment keeps them and says so, and one
+// that is refused leaves those of the zone.
+func TestSidecarTeamReadsEveryDomainOfAPersonalNetwork(t *testing.T) {
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	server.set("GET /network/usage", 0, `{"limits":{"tier":"free","limits":{},"enforced":false}}`)
+	server.set("GET /network/domains", 0, `{"domains":[`+
+		`{"domain":"`+teamTestDomain+`","verified":true,"txt_name":"_urnetwork-challenge.`+teamTestDomain+`","txt_value":"dns-proof-1","verify_time":"2026-11-30T12:00:00Z"},`+
+		`{"domain":"waiting.example","verified":false,"txt_name":"_urnetwork-challenge.waiting.example","txt_value":"dns-proof-2"}]}`)
+	team, _, _ := newTestTeamWithApi(t, server, &testTeamCore{}, teamTestNetworkJwt(t, credentialTestNetworkId, ""))
+
+	state := teamTestRead(t, team)
+	facts := sidecarTeamFactsOf(state)
+	domains := facts.domainFacts
+	if !domains.known || !domains.whole || domains.more || len(domains.domains) != 2 {
+		t.Fatalf("the domains are %+v, with %+v unread", domains, state.Unavailable)
+	}
+	for _, domain := range domains.domains {
+		uses := []string{}
+		for _, record := range domain.records {
+			uses = append(uses, record.UseId)
+		}
+		if domain.verified != (domain.domain == teamTestDomain) || !slices.Contains(uses, SidecarTeamRecordOwnership) ||
+			slices.Contains(uses, SidecarTeamRecordCertificate) != domain.verified {
+			t.Errorf("%s: verified %t, with the records %v", domain.domain, domain.verified, uses)
+		}
+	}
+
+	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests, 0} {
+		// 0: an answer that names no domains
+		server.set("GET /network/domains", status, `{}`)
+		unread := sidecarTeamFactsOf(teamTestRead(t, team))
+		if unread.unread[sidecarTeamViewDomains] == nil || unread.domainFacts.whole {
+			t.Errorf("after %d: %+v, unread %+v", status, unread.domainFacts, unread.unread)
+		}
+		if kept := unread.keeping(facts).domainFacts; !kept.whole || len(kept.domains) != 2 {
+			t.Errorf("after %d the page keeps %+v", status, kept)
+		}
+	}
+	server.set("GET /network/domains", http.StatusForbidden, "Only network owners may read this list of their domains.")
+	refused := sidecarTeamFactsOf(teamTestRead(t, team))
+	kept := refused.keeping(facts).domainFacts
+	if refused.unread[sidecarTeamViewDomains] != nil || kept.whole || len(kept.domains) != 1 || kept.domains[0].domain != teamTestDomain {
+		t.Errorf("refused: %+v, unread %+v", kept, refused.unread)
+	}
 }
 
 // A part the server refuses is named with its code, and the rest stand: the role gate's 403, the team tier's 402 with
@@ -616,6 +691,77 @@ func TestSidecarTeamRefusesWithoutANetworkCredential(t *testing.T) {
 	connect.AssertEqual(t, answer["code"], sidecarTeamCodeCredential)
 	if requests := server.seen(); len(requests) != 0 {
 		t.Fatalf("sent without the network credential: %+v", requests)
+	}
+}
+
+// The repair of a Team's sign-in is asked for with the person's own sign-in, and its word stays in the Api: neither the
+// answer nor a refusal has it. An answer without one, or of another network, gives none, and it ends with the sign-in.
+func TestSidecarTeamKeepsARepairInTheApi(t *testing.T) {
+	const word = "synthetic-repair-word"
+	server := newTeamTestServer()
+	teamTestServeTeam(server)
+	core := &testTeamCore{network: teamTestConnectId(t, credentialTestNetworkId), networkKnown: true}
+	_, api := newTestApi(t, server)
+	signIn := teamTestNetworkJwt(t, credentialTestNetworkId, teamTestMemberId)
+	somebodyElse := credentialTestJwt(t, gojwt.MapClaims{"network_id": credentialTestNetworkId, "user_id": teamTestOtherMemberId, "network_name": "team-test"})
+	api.SetByJwt(signIn)
+	team := newTestTeam(t, core)
+	team.SetApi(api)
+	own, other := credentialTestNetworkId, credentialTestOtherNetworkId
+	request := `{"network_id":"` + other + `"}`
+	repairOf := func(networkId string, repairs string, word string) string {
+		return `{"network_id":"` + networkId + `","network_name":"acme","repair":{"token":"` + word + `","network_id":"` + repairs +
+			`","network_name":"acme","expire_time":"2026-12-07T12:00:00Z"}}`
+	}
+
+	server.set("POST /auth/network-switch", 0, `{"error":{"code":"team_sso_required","message":"This team signs in only through its IdP.","can_repair":true}}`)
+	answer := teamTestAnswerOf(t)(team.SwitchNetwork(request))
+	connect.AssertEqual(t, answer["code"], SidecarTeamErrorOwnProvider)
+	connect.AssertEqual(t, answer["can_repair"], true)
+	for _, body := range []string{
+		`{"error":{"message":"Only an Owner whom the team's IdP keeps out can repair it this way."}}`,
+		repairOf(own, own, word), repairOf(own, other, word), repairOf(other, own, word), repairOf(other, other, ""), `{"network_id":"` + other + `"}`,
+	} {
+		server.set("POST /auth/network-switch", 0, body)
+		answer = teamTestAnswerOf(t)(team.RepairSignIn(request))
+		if answer["ok"] == true || api.GetTeamRepair() != nil {
+			t.Fatalf("%s gave %v", body, answer)
+		}
+	}
+	server.set("POST /auth/network-switch", 0, repairOf(other, other, word))
+	ask := func() {
+		t.Helper()
+		answerJson, err := team.RepairSignIn(request)
+		if err != nil || strings.Contains(answerJson, word) {
+			t.Fatalf("the answer is %s, %v", answerJson, err)
+		}
+		if repair := api.GetTeamRepair(); repair == nil || repair.NetworkName != "acme" || repair.token != word {
+			t.Fatalf("the Api has %v", repair)
+		}
+	}
+	ask()
+	requests := server.seen()
+	if last := requests[len(requests)-1]; !strings.Contains(last.body, `"repair":true`) || last.byJwt != signIn {
+		t.Errorf("asked with %s", last.body)
+	}
+
+	// it ends with the sign-in, and comes back with none
+	for _, next := range []string{"", somebodyElse} {
+		api.SetByJwt(next)
+		if api.GetTeamRepair() != nil || api.OpenTeamRepairViewController() != nil {
+			t.Fatalf("the repair outlived the sign-in it was asked with")
+		}
+		api.SetByJwt(signIn)
+		if api.GetTeamRepair() != nil {
+			t.Fatal("the repair came back")
+		}
+		ask()
+	}
+	if api.takeTeamRepair() == nil || api.GetTeamRepair() != nil {
+		t.Fatal("the repair is given once")
+	}
+	if api.setAskedTeamRepair(&TeamRepair{token: word}, somebodyElse) || api.GetTeamRepair() != nil {
+		t.Fatal("somebody else's repair was kept")
 	}
 }
 

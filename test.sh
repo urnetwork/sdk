@@ -62,8 +62,8 @@ fi
 
 # The pins (AUTHZ-CLIENT.md, "The server route pin", "The connect spec pin" and
 # "The localizations LOCALES pin"). The route tests compare the sdk with the
-# server at its pinned commit, the js client is generated from the pinned copy
-# of connect's spec, and the region order table from the pinned LOCALES; none
+# server at its pinned commit, the js client is generated from the pinned copies
+# of connect's and sidecar's specs, and the region order table from the pinned LOCALES; none
 # reads the checkout beside the sdk (the agent key wire tests read the server
 # repository beside it, but only at the route pin's commit, with git). For each
 # pin, in the repository beside the sdk:
@@ -83,6 +83,7 @@ fi
     broken=0
     pin_report() {
         local tool=$1 name=$2 repository_flag=$3 repository=$4 reader=$5
+        shift 5
         if [[ ! -d tools/$tool ]]; then
             echo "SDK $name: there is no tools/$tool, so the pin was not checked"
             return
@@ -92,7 +93,7 @@ fi
             broken=1
             return
         fi
-        "$pin_tools/$tool" "$repository_flag" "$repository" verify
+        "$pin_tools/$tool" "$repository_flag" "$repository" "$@" verify
         case $? in
             0) ;;
             1)
@@ -103,12 +104,12 @@ fi
                 echo "SDK $name: $repository could not verify the pin (above), so the suite goes on"
                 ;;
         esac
-        if ! "$pin_tools/$tool" "$repository_flag" "$repository" check; then
+        if ! "$pin_tools/$tool" "$repository_flag" "$repository" "$@" check; then
             echo "SDK $name: $repository is not in step with the pin, or could not be checked (above); $reader only the pin, so the suite goes on"
         fi
     }
     pin_report serverroutepin "server route pin" -server "${sdk_dir:h}/server" "the route tests read"
-    pin_report connectspecpin "connect spec pin" -connect "${sdk_dir:h}/connect" "the js client and its checks read"
+    pin_report connectspecpin "connect spec pin" -connect "${sdk_dir:h}/connect" "the js client and its checks read" -sidecar "${sdk_dir:h}/sidecar"
     pin_report localespin "localizations LOCALES pin" -localizations "${sdk_dir:h}/localizations" "the region order table and its test read"
     rm -rf "$pin_tools"
     exit $broken
@@ -213,7 +214,7 @@ for mod in "$sdk_dir"/*(N/); do
 done
 
 # js package: the committed OpenAPI client and TypeScript types must match the
-# sdk's pinned copy of the connect spec (js/connect-spec-pin) and the sdk's Go
+# sdk's pinned copies of the two specs (js/connect-spec-pin) and the sdk's Go
 # types (check_generated), then the package tests (node --test via the package
 # script): fetch_retry + the wasm surface guard
 if [[ -f js/package.json ]]; then

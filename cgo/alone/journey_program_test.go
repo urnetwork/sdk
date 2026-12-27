@@ -51,6 +51,36 @@ func TestJourneySharesAProgram(t *testing.T) {
 	})
 }
 
+// Decisions 1472 and 1277: on one computer alone its own unlock says yes to a link that lasts, since the person started it. It
+// stands in the list of what lasts, where the same app ends it, and then the link answers nobody.
+func TestJourneyTakesBackALink(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		bot := app.StartBot()
+		app.AddApprovalKey()
+		bot.Script(turn{After: "say", Text: "Water them on Monday."})
+		bot.Say("When do I water the plants?")
+		bot.AwaitReply("Water them on Monday.")
+		bot.AwaitIdle()
+		share := bot.Program().Share()
+		app.Approve("program_share")
+		link := share.AwaitEnd()
+		if !strings.HasPrefix(link, "https://") {
+			t.Fatalf("%s has no link for the approved share: %q", app.Name, link)
+		}
+		var stranger *App
+		if app.hasPorts() {
+			stranger = app.Beside(app.colleague())
+			app.Until("answering whoever opens the link", func() bool { return stranger.visit(link, "none").Status == 200 })
+		}
+		app.TakeBack("program_share", false)
+		app.TakeBack("program_share", true)
+		app.requireNoRequest("program_share")
+		if stranger != nil {
+			app.Until("answering nobody at a link that was taken back", func() bool { return stranger.visit(link, "none").Status != 200 })
+		}
+	})
+}
+
 // T15, T17, T14: a second person gets the file, reads and trusts it, and runs it. A changed file is asked about again.
 func TestJourneyTakesOverAProgram(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {

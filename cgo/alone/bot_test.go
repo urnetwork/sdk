@@ -7,11 +7,13 @@ package alone
 // the app, its agent and its tools make of it is real.
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type bot struct {
@@ -59,9 +61,11 @@ func (self *App) StartBot() *bot {
 	return self.NewBot(privateModel)
 }
 
-// Who can read your work: the page is read and accepted, before the first use of a model that isn't on this device.
+// Who can read your work: the page is read and accepted, before the first use of a model that isn't on this device. The proof of a
+// model's hardware is read through the network, so somebody has to provide.
 func (self *App) AcceptTiers() {
 	self.t.Helper()
+	self.world.openWeb(self.t)
 	if self.ur != nil {
 		self.UrAnswering([]typed{{prompt: "or anything else for Not now: ", answer: "y"}}, "models", "tiers", "accept")
 		return
@@ -82,9 +86,19 @@ func (self *App) AcceptTiers() {
 // A new session on model, picked as the person picks it. It starts with the first message.
 func (self *App) NewBot(model string) *bot {
 	self.t.Helper()
+	if model == privateModel {
+		self.world.openWeb(self.t)
+	}
 	talk := newTalk()
 	made := &bot{app: self, talk: talk, model: model, name: "a" + strings.ToLower(talk[4:14])}
+	self.bots = append(self.bots, made)
 	if self.ur != nil {
+		if model == privateModel {
+			made.model = privateModelWhole
+			if listed := self.Ur("models", "--all"); !strings.Contains(listed, made.model) {
+				self.t.Fatalf("ur lists no %s: %s", made.model, listed)
+			}
+		}
 		made.openTerminal()
 		return made
 	}
@@ -143,7 +157,45 @@ func (self *App) PickModel(model string) string {
 
 func (self *bot) Script(turns ...turn) {
 	self.app.t.Helper()
-	self.app.world.script(self.app.t, self.talk, turns...)
+	self.app.world.script(self.app.t, self.talk, plansFirst(turns)...)
+}
+
+// The tools that change nothing, of those that the journeys' models call.
+var readingTools = []string{"read", "ls", "ask_person", "agent_wait", "mentor_ask", "skill_read", "web_fetch", "calendar_list", "evs_read",
+	"evs_repos", "compute_balance", "compute_spend"}
+
+// turns, with what the model understood before the first change of each run: the harness takes no change without it
+// (DESIGN-COMPUTE 33.6). A script that has a plan of its own stays as it is.
+func plansFirst(turns []turn) []turn {
+	changes := func(run []turn) bool {
+		found := false
+		for _, next := range run {
+			for _, call := range next.Calls {
+				if call.Name == "work_plan" {
+					return false
+				}
+				found = found || !slices.Contains(readingTools, call.Name)
+			}
+		}
+		return found
+	}
+	planned := []turn{}
+	for i, next := range turns {
+		if next.After == "say" {
+			end := i + 1
+			for end < len(turns) && turns[end].After != "say" {
+				end++
+			}
+			if changes(turns[i:end]) {
+				planned = append(planned, turn{After: "say", Has: next.Has, Calls: []call{{Name: "work_plan", Arguments: map[string]any{
+					"goal": "What the person asks for", "done": "They have it", "deadline": "propose", "estimate": 5,
+					"first_pass": []string{"What they ask for"}, "steps": []any{}, "open_ended": true}}}})
+				next.After, next.Has = "result", ""
+			}
+		}
+		planned = append(planned, next)
+	}
+	return planned
 }
 
 // The app answers a call that needs the person's yes at once, and a question too: the agent goes on without them. What became
@@ -210,6 +262,36 @@ func (self *bot) follow(agentId string) {
 		self.thread.Close()
 	}
 	self.agentId, self.thread = agentId, self.app.Open("SessionThread", agentId, "")
+}
+
+// What the agent asks of its person, for a journey that has failed: an app that has ended says so, and nothing fails here.
+func (self *bot) requests() string {
+	if self.terminal != nil || self.agentId == "" {
+		return "it hasn't started, or its terminal has it"
+	}
+	said := []string{}
+	ask := func(request *request) json.RawMessage {
+		value, err := self.app.process.send(request)
+		if err != nil {
+			said = append(said, err.Error())
+		}
+		return value
+	}
+	id := int64(0)
+	if json.Unmarshal(ask(&request{Op: "open", Name: "RunRequests"}), &id) == nil {
+		ask(&request{Op: "act", View: id, Name: "SetAgent", Args: []any{self.agentId}})
+		page := Snapshot{}
+		for range 5 {
+			page = Snapshot{}
+			json.Unmarshal(ask(&request{Op: "read", View: id}), &page)
+			if requests := page.List("requests"); len(requests) != 0 {
+				return fmt.Sprint(requests)
+			}
+			time.Sleep(time.Second)
+		}
+		said = append(said, page.String())
+	}
+	return strings.Join(append(said, "nothing"), "; ")
 }
 
 // What the chat shows at key, "" for nothing.

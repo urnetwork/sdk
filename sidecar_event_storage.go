@@ -31,7 +31,9 @@ type SidecarStorageStatus struct {
 	CacheByteCount     int64  `json:"cache_byte_count,omitempty"`
 	CacheCapByteCount  int64  `json:"cache_cap_byte_count,omitempty"`
 	QueuedCount        int32  `json:"queued_count,omitempty"`
-	HolderReachable    bool   `json:"holder_reachable,omitempty"`
+	// why the queued changes wait, a SidecarStorageWaits* value
+	QueueWaitsId    string `json:"queue_waits_id,omitempty"`
+	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	// this device's store came back from an export and is still locked, so no network is started in it
 	HolderRestored     bool   `json:"holder_restored,omitempty"`
 	MigrationPending   bool   `json:"migration_pending,omitempty"`
@@ -86,6 +88,8 @@ type sidecarControlEventStorage struct {
 	CacheBytes      int64  `json:"cache_bytes,omitempty"`
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
+	QueueWaits      string `json:"queue_waits,omitempty"`
+	Conflicts       int    `json:"conflicts,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
@@ -101,7 +105,6 @@ type sidecarControlEventStorage struct {
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
 	Apart           string `json:"apart,omitempty"`
-	Conflicts       int64  `json:"conflicts,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -132,6 +135,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CacheByteCount:     self.CacheBytes,
 		CacheCapByteCount:  self.CacheCapBytes,
 		QueuedCount:        int32(min(max(self.Queued, 0), math.MaxInt32)),
+		QueueWaitsId:       self.QueueWaits,
 		HolderReachable:    self.HolderReachable,
 		HolderRestored:     self.HolderRestored,
 		MigrationPending:   self.MigrationBytes > 0,
@@ -148,6 +152,6 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
-		ConflictCount:      self.Conflicts,
+		ConflictCount:      int64(self.Conflicts),
 	}
 }

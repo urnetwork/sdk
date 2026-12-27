@@ -12,6 +12,7 @@ package sdk
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -53,6 +54,8 @@ const (
 	SidecarBridgeOpenAttached = "attached"
 	// the list of those (T19)
 	SidecarBridgeOpenAttachedRuns = "attached_runs"
+	// the sessions of the row, which Sessions has
+	SidecarBridgeOpenSessions = "sessions"
 )
 
 // Why New enclave opens the form for a new machine instead
@@ -107,7 +110,7 @@ type SidecarBridgeHarness struct {
 	Text string `json:"text"`
 	// SidecarBridgeHarnessWaiting, or a SidecarHarness* status
 	StatusId string `json:"status_id"`
-	// of the device's own
+	// how many sessions it has, however many agents each has
 	AgentCount int `json:"agent_count"`
 	// its company's privacy tier, "" for none
 	TierId string `json:"tier_id"`
@@ -117,6 +120,8 @@ type SidecarBridgeHarness struct {
 	AgentId       string `json:"agent_id"`
 	RunId         string `json:"run_id"`
 	AttachedRunId string `json:"attached_run_id"`
+	// those of a connected harness that has more than one, each a row of its own with its Text; empty otherwise
+	Sessions *SidecarBridgeHarnessList `json:"sessions"`
 }
 
 type SidecarBridgeHarnessList struct {
@@ -204,10 +209,12 @@ type SidecarBridgeNewEnclave struct {
 // How many things a row of the list names of a device before it counts the rest.
 const sidecarBridgeHoldCount = 2
 
-// A harness on a device as it was read. Two are the same when they are equal.
+// A harness on a device as it was read, or one session of a connected harness, which are one row by its name. Two are
+// the same when they are equal.
 type sidecarBridgeHarness struct {
-	// given by count
-	version int64
+	// given by count: its own, and that of the row of all the sessions of its harness there
+	version    int64
+	rowVersion int64
 	// the device's sidecar id, or an enclave's own key
 	deviceKey string
 	// its own among its device's
@@ -252,8 +259,48 @@ func (self *sidecarBridgeHarness) row() *SidecarBridgeHarness {
 	return &SidecarBridgeHarness{
 		Key: self.key, Version: self.version, Name: self.name, Text: self.text, StatusId: self.statusId, AgentCount: self.agentCount,
 		TierId: self.tierId, OpenId: self.openId, HarnessKey: self.harnessKey, AgentId: self.agentId, RunId: self.runId,
-		AttachedRunId: self.attachedRunId,
+		AttachedRunId: self.attachedRunId, Sessions: &SidecarBridgeHarnessList{},
 	}
+}
+
+// The rows of a device's page: one for each harness, in the order of its first session. harnesses are as
+// compareSidecarBridgeHarnesses has them, the busiest first.
+func sidecarBridgeHarnessRowsOf(harnesses []sidecarBridgeHarness) []*SidecarBridgeHarness {
+	rows := []*SidecarBridgeHarness{}
+	sessionsOf := map[string][]*sidecarBridgeHarness{}
+	for i := range harnesses {
+		if name := harnesses[i].name; name != "" {
+			sessionsOf[name] = append(sessionsOf[name], &harnesses[i])
+		}
+	}
+	for i := range harnesses {
+		harness := &harnesses[i]
+		sessions := sessionsOf[harness.name]
+		switch {
+		case harness.name == "":
+			rows = append(rows, harness.row())
+			continue
+		case sessions[0] != harness:
+			continue
+		}
+		row := harness.row()
+		row.Key, row.Version, row.AgentCount = "attached:"+harness.name, harness.rowVersion, len(sessions)
+		if 1 < len(sessions) {
+			row.Text, row.AttachedRunId, row.OpenId = "", "", SidecarBridgeOpenSessions
+			for _, session := range sessions {
+				row.Sessions.Add(session.row())
+				if session.statusId == SidecarHarnessReady && row.StatusId == SidecarHarnessNotAnswering {
+					row.StatusId = SidecarHarnessReady
+				}
+				if session.tierId != row.TierId {
+					// each session says its own
+					row.TierId = ""
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // A Go app that runs on a device.
@@ -289,9 +336,11 @@ type sidecarBridgeCard struct {
 }
 
 // Whether a machine stands behind it, or may: nobody can say that one that doesn't
-// answer is gone.
+// answer is gone. Nor that one that failed is: its seller may have stopped it while its
+// agents worked, and keep it until our server has it deleted. One that was never let
+// into the network has no sidecar, and held no work.
 func (self *sidecarBridgeCard) hasMachine() bool {
-	return self.sidecarId != "" && self.stateId != SidecarBridgeEnclaveStopped && self.stateId != SidecarBridgeEnclaveFailed
+	return self.sidecarId != "" && self.stateId != SidecarBridgeEnclaveStopped
 }
 
 // The key of an enclave's row, which is the same one from the tap that makes it on.
@@ -329,8 +378,9 @@ func (self *sidecarBridgeHoldings) count(held *sidecarBridgeHoldings, last int64
 		for i := range counted {
 			harness := &counted[i]
 			harness.version = 0
+			harness.rowVersion = 0
 			if same := byKey[harness.deviceKey+"/"+harness.key]; same != nil {
-				harness.version = same.version
+				harness.version, harness.rowVersion = same.version, same.rowVersion
 				if *harness == *same {
 					continue
 				}
@@ -341,6 +391,34 @@ func (self *sidecarBridgeHoldings) count(held *sidecarBridgeHoldings, last int64
 		return counted
 	}
 	self.harnesses, self.attached = harnessesOf(self.harnesses, held.harnesses), harnessesOf(self.attached, held.attached)
+	// a row of several sessions is another one when one of them is, comes or goes
+	partsOf := func(harnesses []sidecarBridgeHarness) (map[string][]string, map[string]int64) {
+		parts, versions := map[string][]string{}, map[string]int64{}
+		for i := range harnesses {
+			harness := &harnesses[i]
+			key := harness.deviceKey + "/" + harness.name
+			parts[key] = append(parts[key], fmt.Sprintf("%d %s", harness.version, harness.key))
+			versions[key] = harness.rowVersion
+		}
+		for _, sessions := range parts {
+			slices.Sort(sessions)
+		}
+		return parts, versions
+	}
+	heldParts, heldVersions := partsOf(held.attached)
+	parts, versions := partsOf(self.attached)
+	for i := range self.attached {
+		key := self.attached[i].deviceKey + "/" + self.attached[i].name
+		if _, given := parts[key]; given {
+			versions[key] = heldVersions[key]
+			if !slices.Equal(parts[key], heldParts[key]) {
+				last += 1
+				versions[key] = last
+			}
+			delete(parts, key)
+		}
+		self.attached[i].rowVersion = versions[key]
+	}
 	self.cards = slices.Clone(self.cards)
 	for i := range self.cards {
 		card := &self.cards[i]

@@ -143,7 +143,7 @@ func (self *SidecarTeam) Networks() (string, error) {
 			answer.sidecarTeamRefusal = *refusal
 			return sidecarTeamJson(answer)
 		}
-		answer.Ok, answer.Networks, answer.More = true, &result.Networks, result.More
+		answer.Ok, answer.Networks, answer.More, answer.Closed = true, &result.Networks, result.More, result.Closed
 		return sidecarTeamJson(answer)
 	})
 }
@@ -324,6 +324,10 @@ func (self *sidecarTeamCoreSource) signChange(ctx context.Context, proposal *sid
 }
 
 func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, error) {
+	return 0, errSidecarViewUnavailable
+}
+
+func (self *sidecarTeamCoreSource) agentCount(ctx context.Context) (int64, error) {
 	return 0, errSidecarViewUnavailable
 }
 

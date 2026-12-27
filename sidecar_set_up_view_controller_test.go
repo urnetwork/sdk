@@ -10,6 +10,7 @@ package sdk
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -234,12 +235,17 @@ func TestSidecarSetUpARefusedPressChangesNothing(t *testing.T) {
 		err   func(source *testSetUpSource)
 		shown string
 		calls string
+		limit string
 	}{
 		{name: "no connection", err: func(source *testSetUpSource) { source.startErr = errors.New("no route") }, shown: "words offline", calls: "words start"},
 		{name: "refused", err: func(source *testSetUpSource) {
 			source.startErr = sidecarSetUpAppFailure(&sidecarChildMintRefusal{code: "client_limit_exceeded"})
 		},
 			shown: "words failed", calls: "words start"},
+		{name: "refused at the network's devices", err: func(source *testSetUpSource) {
+			source.startErr = sidecarSetUpAppFailure(&sidecarChildMintRefusal{code: "client_limit_exceeded", limit: &sidecar.QuotaRefusal{LimitKey: sidecar.QuotaLimitKeyConcurrentClients, Limit: 2000, Used: 2000}})
+		},
+			shown: "words failed", calls: "words start", limit: "limit_fact_devices 2000 of 2000"},
 		{name: "another sign-in needed", err: func(source *testSetUpSource) { source.startErr = sidecarSetUpAppFailure(ErrNetworkCredentialRequired) }, shown: "words sign_in", calls: "words start"},
 		{name: "later, no connection", later: true, err: func(source *testSetUpSource) { source.startErr = errors.New("no route") },
 			shown: "intro offline", calls: "words start"},
@@ -258,6 +264,11 @@ func TestSidecarSetUpARefusedPressChangesNothing(t *testing.T) {
 				}
 				connect.AssertEqual(t, view.shown(), test.shown)
 				connect.AssertEqual(t, source.called(), test.calls)
+				limit := ""
+				if shown := view.GetSnapshot().Limit; shown != nil {
+					limit = fmt.Sprintf("%s %d of %d", shown.FactKey, shown.Used, shown.Limit)
+				}
+				connect.AssertEqual(t, limit, test.limit)
 				words := testSetUpWords
 				if test.later {
 					words = ""
@@ -619,6 +630,10 @@ type testSetUpCore struct {
 
 func (self *testSetUpCore) recoveryKeyWaits() bool {
 	return self.waits
+}
+
+func (self *testSetUpCore) recoveryKeyMadeMs() int64 {
+	return 0
 }
 
 func (self *testSetUpCore) recoveryKey() ([]byte, bool) {

@@ -84,8 +84,14 @@ type sidecarFeedAgent struct {
 	updatedMillis   int64
 	summaryAtMillis int64
 	retired         bool
+	// it was stopped, and starts no turn before its next prompt
+	stopped bool
 	// every text of it is of a writer this device trusts
 	trusted bool
+	// it works on the device whose core answers, so its person can end it there
+	here bool
+	// a connected harness started it here, so it works in that one's session
+	subagent bool
 }
 
 // Whether it counts as active: not retired, with a state that is not old.
