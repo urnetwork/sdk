@@ -124,8 +124,8 @@ type sidecarThreadEvent struct {
 	Text       string `json:"text"`
 	// the core's page of the request
 	Page json.RawMessage `json:"page"`
-	// the names of the devices that the page tells of
-	// (sidecar_session_thread_away.go), nil for none
+	// the names of the devices that the page tells of, or that a started agent
+	// runs on (sidecar_session_thread_away.go), nil for none
 	deviceNames map[sidecar.Id]string
 	Tainted     bool     `json:"tainted"`
 	Evidence    []string `json:"evidence"`
@@ -160,7 +160,9 @@ type sidecarThreadEvent struct {
 	RunNanoUsd    int64               `json:"runNanoUsd"`
 	TurnMeter     *sidecarThreadMeter `json:"turnMeter"`
 	Name          string              `json:"name"`
-	Cut           struct {
+	// where a started agent runs: local, "device:" and an id, or "enclave:" and a name
+	Where string `json:"where"`
+	Cut   struct {
 		Step string `json:"step"`
 		Why  string `json:"why"`
 	} `json:"cut"`

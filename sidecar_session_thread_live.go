@@ -562,11 +562,11 @@ func (self *sidecarThreadLive) applyWithLock(event *sidecarThreadEvent) {
 			self.addEntryWithLock(SidecarThreadReview, event.Entry).Review = event.review
 		}
 	case sidecarThreadEventSpawned, sidecarThreadEventExited:
-		what := SidecarThreadLineSpawned
+		line := &SidecarThreadLineView{What: SidecarThreadLineSpawned, Text: sidecarThreadWords(event.Name), Detail: event.place()}
 		if event.Type == sidecarThreadEventExited {
-			what = SidecarThreadLineExited
+			line.What, line.Detail = SidecarThreadLineExited, ""
 		}
-		self.addLineWithLock(&SidecarThreadLineView{What: what, Text: sidecarThreadWords(event.Name)})
+		self.addLineWithLock(line)
 	case sidecarThreadEventUiRequest:
 		if event.Id != "" && self.waitingWithLock(func(row *SidecarThreadRow) bool {
 			return row.Request != nil && row.Request.RequestId == event.Id
