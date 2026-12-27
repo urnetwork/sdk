@@ -412,6 +412,8 @@ const (
 const (
 	// A device that waits to join the network, which is no request of the record (ApprovalAdmissionMeaning).
 	SidecarApprovalNoteDoesAdmitDevice = "does_admit_device"
+	// Beside it where the device is a browser (ApprovalBrowserMeaning).
+	SidecarApprovalNoteDoesAdmitBrowser = "does_admit_browser"
 	// A recovery that somebody started (sidecar.ApprovalRecovery): whose code it was, the person's own or
 	// another's; what becomes of it and who can stop it, for an Owner's, whose code lets one device in by itself, for an
 	// Owner's that takes the other signatures too, and for anybody else's; that this device can't stop it, since a

@@ -148,6 +148,10 @@ func (self *sidecarTeamCoreSource) admissionsOf(pending *SidecarApprovalList) []
 			signed:  len(decisions) == 0 && item.RefusalId == "",
 			refusal: item.RefusalId,
 		}
+		if item.Browser {
+			note := sidecar.ApprovalBrowserMeaning()
+			admission.browserNoteId, admission.browserNoteText = note.Id, note.Text
+		}
 		if invite := item.Invite; invite != nil && invite.InviteId != nil {
 			admission.inviteId, admission.inviteEmail = invite.InviteId.String(), invite.Email
 			admission.inviteExpireMillis, admission.inviteStands = invite.ExpireMillis, invite.MemberStands
