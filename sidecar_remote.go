@@ -280,6 +280,9 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			CanMoveToHosted: storage.CanMoveToHosted,
 			MoveVersion:     storage.MoveVersion,
 			Apart:           storage.Apart,
+			JoinStage:       sidecar.StorageJoinPageStage(storage.JoinStage),
+			CopiesOffered:   storage.CopiesOffered,
+			Copies:          storage.Copies,
 			Conflicts:       int(storage.Conflicts),
 		}
 	}

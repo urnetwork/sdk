@@ -58,6 +58,11 @@ type SidecarStorageStatus struct {
 	// why this device goes on with a storage of its own beside its network's, a SidecarStorageApart* value, "" where it
 	// doesn't
 	Apart string `json:"apart,omitempty"`
+	// where bringing this device's own storage into its network's stands, a SidecarStorageJoin* value, "" for none of its own
+	JoinStage string `json:"join_stage,omitempty"`
+	// further devices may keep full copies of the network's storage, and how many do
+	CopiesOffered bool  `json:"copies_offered,omitempty"`
+	CopyCount     int64 `json:"copy_count,omitempty"`
 	// the changes made here while the storage's device was away that it didn't take (SidecarStorageConflict)
 	ConflictCount int64 `json:"conflict_count,omitempty"`
 }
@@ -105,6 +110,9 @@ type sidecarControlEventStorage struct {
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
 	Apart           string `json:"apart,omitempty"`
+	JoinStage       string `json:"join_stage,omitempty"`
+	CopiesOffered   bool   `json:"copies_offered,omitempty"`
+	Copies          int    `json:"copies,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -152,6 +160,9 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
+		JoinStage:          self.JoinStage,
+		CopiesOffered:      self.CopiesOffered,
+		CopyCount:          int64(self.Copies),
 		ConflictCount:      int64(self.Conflicts),
 	}
 }

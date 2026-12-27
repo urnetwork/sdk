@@ -86,6 +86,16 @@ type SidecarStorageSnapshot struct {
 	Moving *SidecarStorageMoving `json:"moving"`
 	// a SidecarStorageApart* value, whose sentence stands below Where, "" for none
 	ApartId string `json:"apart_id"`
+	// this device has a storage of its own beside its network's: where bringing it in stands, a SidecarStorageJoin* value,
+	// whose row opens OpenStorageJoinViewController; "" for none. JoinFirst: open that page by itself, once, after the
+	// set-up
+	JoinStateId string `json:"join_state_id"`
+	JoinFirst   bool   `json:"join_first"`
+	// "Bring files back" opens OpenStorageBringBackViewController
+	CanBringBack bool `json:"can_bring_back"`
+	// "Full copies" opens OpenStorageCopiesViewController, with how many there are. 0: "Your files are on one device only."
+	CanKeepCopies bool  `json:"can_keep_copies"`
+	CopyCount     int64 `json:"copy_count"`
 	// the changes made here that aren't in the storage, whose row opens the list of them (OpenStorageConflictsViewController)
 	ConflictCount int64 `json:"conflict_count"`
 	// why the storage that this device is to hold isn't open, a SidecarStorageNotOpen* value, "" while it is and where it
@@ -463,6 +473,9 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.PairedCount = int64(status.PairedCount)
 		snapshot.HostedByteCount, snapshot.IncludedByteCount = status.HostedByteCount, status.IncludedByteCount
 		snapshot.CanMoveToHosted = status.CanMoveToHosted
+		snapshot.JoinStateId, snapshot.JoinFirst = status.JoinStage, sidecarStorageJoinFirst(status)
+		snapshot.CanBringBack = status.Mode != "" && !status.HolderRestored
+		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && state.owns, status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 	}
 	return snapshot
