@@ -195,10 +195,25 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 		}
 		facts.oauthClients = counted(sidecarTeamPartOauthClients, len(state.OauthClients), false)
 	}
+	lettingIn := map[string]*sidecarTeamPreApproval{}
+	for _, preApproval := range state.PreApprovals {
+		if preApproval != nil {
+			lettingIn[preApproval.DelegationId] = preApproval
+		}
+	}
+	letsIn := func(name string, tagIds []string, delegationId string) sidecarTeamKeyLetsIn {
+		made := sidecarTeamKeyLetsIn{name: name, tagIds: tagIds}
+		if preApproval := lettingIn[delegationId]; preApproval != nil {
+			made.delegationId, made.admitsUntilMillis, made.letInLeft = delegationId, preApproval.ExpireMillis, int64(preApproval.AdmissionsLeft)
+		}
+		return made
+	}
+	keyed := map[string]bool{}
 	for _, key := range state.AuthKeys {
 		if key == nil || key.AuthKeyId == nil {
 			continue
 		}
+		keyed[key.DelegationId] = true
 		facts.authKeyFacts = append(facts.authKeyFacts, sidecarTeamAuthKeyFact{
 			id:           key.AuthKeyId.String(),
 			mine:         key.Mine,
@@ -210,7 +225,19 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 			preApproved:  key.PreApproved,
 			tagCount:     int64(len(key.Tags)),
 
-			sidecarTeamKeyLetsIn: sidecarTeamKeyLetsIn{tagIds: key.Tags},
+			sidecarTeamKeyLetsIn: letsIn(key.Name, key.Tags, key.DelegationId),
+		})
+	}
+	for _, preApproval := range state.PreApprovals {
+		if preApproval == nil || keyed[preApproval.DelegationId] || !facts.authKeys.known {
+			// without the server's list nobody can say whose it is
+			continue
+		}
+		only := letsIn("", preApproval.Tags, preApproval.DelegationId)
+		only.onlyAdmits = true
+		facts.authKeyFacts = append(facts.authKeyFacts, sidecarTeamAuthKeyFact{
+			id: sidecarTeamOnlyAdmitsKey + preApproval.DelegationId, preApproved: true, expireMillis: preApproval.ExpireMillis, tagCount: int64(len(preApproval.Tags)),
+			sidecarTeamKeyLetsIn: only,
 		})
 	}
 	// the person's own first, then the newest

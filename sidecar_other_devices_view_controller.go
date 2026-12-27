@@ -410,7 +410,9 @@ var errSidecarOtherDevices = errors.New("the member's devices do not hold togeth
 // The member's devices as they were read: this one, and the others by key.
 type sidecarOtherDevices struct {
 	thisId string
-	byKey  map[string]*SidecarDevice
+	// what let this one in
+	thisLetIn *SidecarDeviceLetIn
+	byKey     map[string]*SidecarDevice
 }
 
 // The devices of a read as rows, without this one. An answer in which this
@@ -427,7 +429,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			return nil, nil, errSidecarOtherDevices
 		}
 		if device.This {
-			others.thisId = key
+			others.thisId, others.thisLetIn = key, device.LetIn
 			continue
 		}
 		copied := *device
@@ -442,6 +444,7 @@ func sidecarOtherDeviceRowsOf(devices []*SidecarDevice) ([]*SidecarOtherDeviceRo
 			CanRevoke:        device.State != SidecarDeviceRevoked || sidecarRevokedOrdinary(device),
 			KeepSaving:       device.KeepSaving,
 			NotKept:          device.NotKept,
+			LetIn:            device.LetIn,
 		})
 	}
 	if others.thisId == "" {
@@ -1305,6 +1308,9 @@ func (self *SidecarOtherDevicesViewController) GetSnapshotSince(version int64) *
 	}
 	if state.outcomeKept != nil {
 		snapshot.OutcomeSetAgain.addAll(state.outcomeKept.setAgain...)
+	}
+	if state.others != nil {
+		snapshot.ThisLetIn = state.others.thisLetIn
 	}
 	snapshot.List = sidecarListWindowOf(&state.window, heldWindow, snapshot.Rows.Add)
 	return snapshot
