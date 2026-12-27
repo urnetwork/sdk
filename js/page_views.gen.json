@@ -4137,7 +4137,9 @@
             "kind": "text"
           }
         ]
-      },
+      }
+    },
+    "frame": {
       "erase": {
         "params": [
           {
