@@ -225,6 +225,10 @@ func (self *app) do(request *Request) (any, error) {
 		return self.signInToAccount(request.Args)
 	case "signed_out":
 		return true, self.signedOut()
+	case "left_data":
+		return self.leftData()
+	case "erase_left_data":
+		return self.eraseLeftData(request.Args)
 	case "enter":
 		// another of the person's networks, with the sign-in that its page gave
 		byJwt, err := argument[string](request.Args)

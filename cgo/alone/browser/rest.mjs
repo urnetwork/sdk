@@ -6,7 +6,7 @@ import {writeFileSync} from "node:fs";
 // How long the Worker may take to hear of the deletion and to erase.
 const eraseMillis = 120_000;
 
-export const rest = ({page, api, signIn, open, request}) => ({
+export const rest = ({page, api, signIn, open, request, overPage, confirmIn}) => ({
   // burner/ComposeFiles.jsx and support/supportPictures.js: the file that the person picks, by the one name the Worker has for it
   put_file: async ({args: [path]}) => {
     await page.evaluate(() => {
@@ -52,7 +52,9 @@ export const rest = ({page, api, signIn, open, request}) => ({
       if (snapshot?.state_id === "erased") break;
       if (snapshot?.state_id === "offer" && snapshot.can_erase && asked !== snapshot.key) {
         asked = snapshot.key;
-        await request("view_act", {view, controller: "deletedNetwork", action: "erase", args: {key: asked}});
+        // the key origin asks in its own sheet, and the page's word alone erases nothing (decision 1526)
+        const outcome = await overPage("askErase", {view}, confirmIn);
+        if (outcome !== "sent") throw new Error("the question about the erase ended with " + outcome);
       }
       if (end < Date.now()) throw new Error("the erase ended with " + JSON.stringify(snapshot));
       await page.waitForTimeout(200);
