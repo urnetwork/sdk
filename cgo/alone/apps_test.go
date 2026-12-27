@@ -81,6 +81,9 @@ type App struct {
 	callsLock sync.Mutex
 	calls     []string
 
+	// the pages that stand open, for what they show where a journey failed
+	views []*View
+
 	// the phone's system starts the app behind the others (wake_test.go)
 	behind bool
 	// how many wakes the phone has taken
@@ -191,7 +194,7 @@ func (self *App) start() {
 		self.t.Fatal(err)
 	}
 	running := &process{command: command, stdin: stdin, ended: make(chan struct{}), waiting: map[int64]chan *answer{}}
-	self.process = running
+	self.process, self.views = running, nil
 	go func() {
 		lines := bufio.NewReader(stdout)
 		for {
@@ -311,7 +314,11 @@ func (self *App) end() {
 	if self.t.Failed() {
 		for _, bot := range self.bots {
 			self.t.Logf("what %s's agent waits for: %s", self.Name, bot.requests())
-			self.t.Logf("what the model was asked and the script has no turn for: %s", bot.unanswered())
+			self.t.Logf("what the model was asked: %s", bot.asked())
+		}
+		for _, view := range self.views {
+			page, err := self.process.send(&request{Op: "read", View: view.id})
+			self.t.Logf("%s shows %v %.4000s", view.name, err, page)
 		}
 		self.t.Logf("the end of the app's log:\n%s", logEnd(self.logPath()))
 	}
