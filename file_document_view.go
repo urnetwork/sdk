@@ -85,6 +85,18 @@ const (
 	FilePdfFieldChoice = "choice"
 )
 
+// Where MoveCell goes. Hidden rows, cells that another stands over and the sheet's edges are seen to.
+const (
+	FileMoveUp    = "up"
+	FileMoveDown  = "down"
+	FileMoveLeft  = "left"
+	FileMoveRight = "right"
+	// Tab, Shift+Tab and Return
+	FileMoveNext  = "next"
+	FileMoveBack  = "back"
+	FileMoveBelow = "below"
+)
+
 // Where a copy in another app is (FileDocument.ElsewhereId), "" for none.
 const (
 	// it is open there, and what is saved there comes back here
@@ -176,8 +188,10 @@ func NewFilePageRowList() *FilePageRowList {
 // A page, without its rows.
 type FilePage struct {
 	RowCount int `json:"row_count"`
-	// where the person writes on after an action that made or joined rows. The app goes there when FocusRevision rose
+	// where the person writes on after an action that made or joined rows: the row's id, and where it stands from 0. The
+	// app goes there when FocusRevision rose
 	FocusRowId    int64 `json:"focus_row_id"`
+	FocusRow      int   `json:"focus_row"`
 	FocusAt       int   `json:"focus_at"`
 	FocusRevision int64 `json:"focus_revision"`
 	// what stands where the person is (SelectRow): the row, FileMark styles and link, and a heading's level
@@ -332,6 +346,11 @@ type FilePicture struct {
 	// the shared code can't read this kind (HEIC): the app opens GetFile with the system's own reader and gives a PNG
 	// file of it to PutPicture, or nothing where the system can't either. Nothing is drawn until then
 	NeedsOpening bool `json:"needs_opening"`
+	// rises when GetFile is another picture than before: a save, a merge, PutPicture
+	FileRevision int64 `json:"file_revision"`
+	// what to offer for marks: "#RRGGBB", and widths in pixels for this picture
+	Colors *StringList `json:"colors"`
+	Widths *IntList    `json:"widths"`
 }
 
 type FilePdfField struct {
@@ -419,16 +438,20 @@ type FilePdf struct {
 	Fields       *FilePdfFieldList `json:"fields"`
 	Added        *FilePdfAddedList `json:"added"`
 	FileRevision int64             `json:"file_revision"`
+	// what to offer for a drawing: "#RRGGBB", and widths in points
+	Colors *StringList `json:"colors"`
+	Widths *IntList    `json:"widths"`
 }
 
 // Where Find stands, for a file that isn't drawn as text. MatchCount is the view's.
 type FileFound struct {
-	// of a page; a cell of a table in it, -1 for none
-	RowId  int64 `json:"row_id"`
-	Row    int   `json:"row"`
-	Column int   `json:"column"`
-	Start  int   `json:"start"`
-	End    int   `json:"end"`
+	// of a page: the row's id, and where it stands from 0; a cell of a table in it, or of a grid, -1 for none
+	RowId    int64 `json:"row_id"`
+	RowIndex int   `json:"row_index"`
+	Row      int   `json:"row"`
+	Column   int   `json:"column"`
+	Start    int   `json:"start"`
+	End      int   `json:"end"`
 	// of a PDF file, -1 for none
 	Page int `json:"page"`
 	// rises with each step to a match
@@ -463,7 +486,8 @@ type FileDocument struct {
 	// OpenElsewhere is offered; what became of it
 	CanOpenElsewhere bool   `json:"can_open_elsewhere"`
 	ElsewhereId      string `json:"elsewhere_id"`
-	// the copy that another app opens, for this app to hand over once: "" for none, and a name of its own each time
+	// the copy that another app opens, in the folder that the app gave to SetElsewhereFolder, for this app to hand over
+	// once: "" for none, and a folder of its own each time
 	ElsewherePath string `json:"elsewhere_path"`
 	// the kind of file as systems name it, "application/pdf"
 	MediaType string `json:"media_type"`
