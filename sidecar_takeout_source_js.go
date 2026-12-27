@@ -6,8 +6,8 @@ package sdk
 // file is made in the Worker's own room, and the page takes it (file_take), puts it into the folder that the person picked
 // or saves it as a download, and says so (FileSaved). The copy waits meanwhile.
 //
-//	yes      in the key origin's own sheet, which says what is copied: the person's key, or their press in a browser that
-//	         holds none (sidecar's takeout_page.go). The page has no part in it
+//	yes      the person's key, in the key origin's own sheet, which says what is copied (sidecar's takeout_page.go). The
+//	         page has no part in it. A browser that holds no key makes no copy (SidecarSaveNoKey)
 //	logins   never: a page may not have a password
 //	goes on  in the same Worker alone, which knows what the page has. After it a copy begins anew
 
@@ -114,7 +114,10 @@ func (self *sidecarTakeoutCoreSource) consent(ctx context.Context, takeout *side
 	if core == nil {
 		return "", errSidecarViewUnavailable
 	}
-	consent, err := core.ConfirmTakeout(ctx, &sidecar.TakeoutConfirmArgs{GoesOn: goesOn, NoKey: !self.owner.pagePresenceHeld()})
+	if !self.owner.pagePresenceHeld() {
+		return "", &sidecarTakeoutRefusal{id: SidecarSaveNoKey}
+	}
+	consent, err := core.ConfirmTakeout(ctx, &sidecar.TakeoutConfirmArgs{GoesOn: goesOn})
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
