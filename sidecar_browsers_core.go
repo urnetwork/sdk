@@ -4,7 +4,8 @@ package sdk
 
 // sidecar_browsers_core.go -- where the browsers that may ask Burner for a login are
 // read and changed (sidecar_browsers_view_controller.go): `ur daemon`'s, also the one
-// in this app's own process. An app that holds the logins itself serves no browser.
+// in this app's own process, or a Mac app's own (sidecar_browsers_app.go). A phone serves
+// no browser.
 
 import (
 	"context"
@@ -64,6 +65,12 @@ func (self sidecarBrowserEvents) SidecarEventReceived(event *SidecarEvent) {
 	}
 }
 
+// An app that serves the browsers itself. act is a SidecarBrowserAct* value, None for a
+// read; the lists after it.
+type sidecarBrowsersHolder interface {
+	act(ctx context.Context, act string, id string) (*sidecarBrowsersRead, error)
+}
+
 // Why no browser reaches this app, whoever holds the logins.
 func sidecarBrowsersBlocked() string {
 	if runtime.GOOS == "linux" {
@@ -82,6 +89,9 @@ func (self *sidecarMailOwnerSource) readBrowsers(ctx context.Context) (*sidecarB
 	return sidecarMailOwnerRead(self, ctx, func(ctx context.Context, mail *SidecarMail) (*sidecarBrowsersRead, error) {
 		vault, person, ok := self.daemonBrowsers(mail)
 		if !ok {
+			if app := sidecarAppBrowsersOf(self.owner); app != nil {
+				return app.act(ctx, SidecarBrowserActNone, "")
+			}
 			return &sidecarBrowsersRead{blocked: SidecarBrowsersBlockedApp}, nil
 		}
 		return vault.callBrowsers(ctx, person, sidecarControlMethodMailBrowsers, "")
@@ -103,6 +113,9 @@ func (self *sidecarMailOwnerSource) actOnBrowser(ctx context.Context, act string
 			return nil, err
 		}
 		vault, person, ok := self.daemonBrowsers(mail)
+		if app := sidecarAppBrowsersOf(self.owner); !ok && app != nil {
+			return app.act(ctx, act, id)
+		}
 		method := sidecarBrowserActMethods[act]
 		if !ok || method == "" {
 			return nil, errSidecarMailUnavailable

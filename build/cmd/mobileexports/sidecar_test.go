@@ -88,6 +88,7 @@ var mobileSidecarHandleTypes = []string{
 	"SidecarFiles",
 	// The privacy list and private input dialog, including its write-only fields.
 	"SidecarQuickLoginViewController",
+	"SidecarPasskeyUseViewController",
 	"SidecarRedactions",
 	"SidecarPrivacyViewController",
 	"SidecarHumanInputViewController",

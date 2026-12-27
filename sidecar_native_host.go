@@ -13,6 +13,7 @@ import (
 	"errors"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/nativehost"
 )
 
 // Opens the app for a person who pressed so in their browser.
@@ -22,10 +23,17 @@ type SidecarNativeHostApp interface {
 	OpenApp() bool
 }
 
+func sidecarNativeHostOpen(app SidecarNativeHostApp) error {
+	if app == nil || !app.OpenApp() {
+		return errors.New("the app could not be started")
+	}
+	return nil
+}
+
 // Whether the app's program was started as a browser's native host, by its arguments
-// without its own name.
+// without its own name. On a Mac those are the browser's alone.
 func IsSidecarNativeHost(arguments *StringList) bool {
-	return arguments != nil && sidecar.IsAppNativeHost(arguments.getAll())
+	return arguments != nil && (sidecar.IsAppNativeHost(arguments.getAll()) || nativehost.StartedByBrowser(arguments.getAll()))
 }
 
 // Serves the browser on this process's stdin and stdout until its stream ends, and
@@ -34,10 +42,5 @@ func RunSidecarNativeHost(arguments *StringList, app SidecarNativeHostApp) int {
 	if arguments == nil {
 		return 1
 	}
-	return sidecar.RunAppNativeHost(context.Background(), arguments.getAll(), func() error {
-		if app == nil || !app.OpenApp() {
-			return errors.New("the app could not be started")
-		}
-		return nil
-	})
+	return sidecar.RunAppNativeHost(context.Background(), arguments.getAll(), func() error { return sidecarNativeHostOpen(app) })
 }
