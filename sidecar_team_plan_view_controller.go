@@ -59,8 +59,7 @@ const (
 	SidecarTeamReasonComingSoon = "coming_soon"
 	// the plan is on: its seats are changed with AskSeats
 	SidecarTeamReasonOn = "on"
-	// a store sells the first seats alone. What else there is isn't sold in its app,
-	// which says no more than that
+	// in a store's app: no store bills the seats, and it says no more than that
 	SidecarTeamReasonElsewhere = "elsewhere"
 	// they are bought with the button, as ur.io bills none yet
 	SidecarTeamReasonCheckout = "checkout"
@@ -598,6 +597,16 @@ func (self *sidecarTeamBilling) sellsFurther() bool {
 	return self.on() && self.seats != nil && !self.seats.fixed && self.billedBy("stripe") == nil
 }
 
+// Why seats that ur.io's checkout doesn't bill stay as they are. A store's build says
+// of what no store bills only that it is billed elsewhere.
+func (self *sidecarTeamPlanState) billedReason() string {
+	inStore := self.billing.billedBy("stripe") == nil && (self.billing.billedBy("apple") != nil || self.billing.billedBy("google") != nil)
+	if self.build.store() && !inStore {
+		return SidecarTeamReasonElsewhere
+	}
+	return SidecarTeamReasonInStore
+}
+
 func (self *sidecarTeamPlanState) storeOffer(term string) *sidecarTeamStoreOffer {
 	for i := range self.billing.store {
 		if self.billing.store[i].term == term {
@@ -695,7 +704,7 @@ func (self *sidecarTeamPlanState) button() sidecarComputeButton {
 	case billing.on() && !billing.sellsFurther():
 		return none(SidecarTeamReasonOn)
 	case billing.on() && self.build.store():
-		return none(SidecarTeamReasonElsewhere)
+		return none(self.billedReason())
 	case billing.notForSale == SidecarComputeReasonOwnStorage && !billing.move:
 		return none(SidecarComputeReasonOwnStorage)
 	case self.build.market == "":
@@ -1259,7 +1268,7 @@ func (self *sidecarTeamPlanState) addReason() string {
 	case billing.seats.fixed:
 		return SidecarTeamReasonFixed
 	case self.build.store():
-		return SidecarTeamReasonElsewhere
+		return self.billedReason()
 	case billing.paymentDue:
 		return SidecarTeamReasonPaymentDue
 	case billing.sellsFurther():
@@ -1283,7 +1292,7 @@ func (self *sidecarTeamPlanState) removeReason() string {
 	case billing.seats.fixed:
 		return SidecarTeamReasonFixed
 	case billing.sellsFurther():
-		return SidecarTeamReasonInStore
+		return self.billedReason()
 	case billing.seats.next <= billing.seats.least:
 		return SidecarTeamReasonLeast
 	}

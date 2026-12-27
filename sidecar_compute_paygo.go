@@ -80,7 +80,8 @@ type SidecarComputePaygo struct {
 	// do there then, and shows no row
 	ShowsOff bool `json:"shows_off"`
 	// how it works, what a block costs and the three limits may show. In a store's
-	// build they don't: the state and what was added are all it says
+	// build they don't. Its line of the state still names the block, what was added
+	// and the month's most, as they were set elsewhere
 	ShowsTerms bool `json:"shows_terms"`
 	// from OpenPaygo to ClosePaygo
 	Open bool              `json:"open"`
