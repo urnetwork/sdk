@@ -88,12 +88,17 @@ func sidecarCloudRefusalOf(err error) error {
 		if errors.As(err, &refused) {
 			text = refused.Message
 		}
-		if _, reason, ok := strings.Cut(text, code+": "); ok {
-			text = reason
-		}
-		return &sidecarCloudRefusal{id: code, text: text}
+		return &sidecarCloudRefusal{id: code, text: sidecarCloudReasonText(code, text)}
 	}
 	return err
+}
+
+// text without the code it starts with.
+func sidecarCloudReasonText(code string, text string) string {
+	if _, reason, ok := strings.Cut(text, code+": "); ok && code != "" {
+		return reason
+	}
+	return text
 }
 
 // Runs call, which ends with the Sidecar alone, and gives its answer up once ctx
@@ -442,7 +447,7 @@ func sidecarCloudMachineOf(resource *SidecarCloudResource) *SidecarCloudMachine 
 	machine := &SidecarCloudMachine{
 		Parts: NewSidecarCloudPartList(), CloudId: resource.Cloud, AccountName: resource.Account, RegionId: resource.Region, KindId: resource.Kind, SizeId: resource.Size,
 		DiskByteCount: resource.DiskByteCount, StateId: resource.State, StepId: resource.Step, ReasonText: sidecarShownText(resource.Reason),
-		HoldsStore: resource.HoldsStore, MonthlyMicros: resource.MonthlyMicros, ErrorId: resource.Code,
+		HoldsStore: resource.HoldsStore, MonthlyMicros: resource.MonthlyMicros, ErrorId: resource.Code, asks: resource.asks,
 	}
 	if resource.ResourceId != nil {
 		machine.Key = resource.ResourceId.String()

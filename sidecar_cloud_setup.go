@@ -196,6 +196,9 @@ type SidecarCloudResource struct {
 	Code string `json:"code,omitempty"`
 	// failed: what went wrong, for a person. Never a credential, a token or an invite.
 	Message string `json:"message,omitempty"`
+
+	// creating: Step waits for the person's answer to a request, as an enclave's first one does. Admit says it itself.
+	asks bool
 }
 
 // Answers Resource once.
@@ -260,6 +263,9 @@ const (
 	sidecarControlMethodCloudResize      = "cloud.resize"
 	sidecarControlMethodCloudDelete      = "cloud.delete"
 	sidecarControlMethodCloudForget      = "cloud.forget"
+
+	sidecarControlMethodStorageEnclave       = "storage.enclave"
+	sidecarControlMethodStorageEnclaveUnlock = "storage.enclave.unlock"
 )
 
 // The engine's pending values while a card awaits the person's signature (CloudCreateResult.Pending).
@@ -391,7 +397,7 @@ func (self *SidecarCloudSetup) ctx() context.Context {
 // The context of an act whose answer goes to receiver: the Sidecar's, with the screen of the view that sent it, so that
 // closing the screen ends a question the act asks there (sidecarViewOpenCtx).
 func (self *SidecarCloudSetup) actCtx(receiver any) context.Context {
-	ctx := self.ctx()
+	ctx := sidecarCloudLettingIn(self.owner, self.ctx())
 	if sender, ok := receiver.(interface{ sentOn() context.Context }); ok {
 		if view := sender.sentOn().Value(sidecarViewOpenKey{}); view != nil {
 			return context.WithValue(ctx, sidecarViewOpenKey{}, view)
@@ -460,6 +466,9 @@ func sidecarCloudCodeOf(err error) string {
 		return ""
 	}
 	code, _, _ := strings.Cut(refusal.Message, ":")
+	if sidecarStorageEnclaveRefuses(code) {
+		return code
+	}
 	rest, ok := strings.CutPrefix(code, "CLOUD_")
 	if !ok || rest == "" {
 		return ""
@@ -1025,8 +1034,7 @@ func (self *SidecarCloudSetup) act(resourceId *Id, check error, callback Sidecar
 
 // Moves the stack's enclave to the newest image, make before break: the person's act. It answers once the update has
 // begun, and Resume follows it; the enclave runs on until its successor is verified and admitted, and as it was where
-// that is refused. CLOUD_SIGN_IN asks for SignInTo first, since the kept credential makes no VM; CLOUD_HOLDS_STORE for the
-// store to be moved first; CLOUD_NOT_OFFERED where this cloud or kind has no such move.
+// that is refused. CLOUD_SIGN_IN asks for SignInTo first, since the kept credential makes no VM; CLOUD_NOT_OFFERED where this cloud or kind has no such move.
 func (self *SidecarCloudSetup) Update(resourceId *Id, callback SidecarResultCallback) {
 	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
 		_, err := wizard.BeginUpdate(ctx, stackId)
@@ -1047,9 +1055,9 @@ func (self *SidecarCloudSetup) Start(resourceId *Id, callback SidecarResultCallb
 }
 
 // Stops the stack's VM: the person's act; a store holder's devices then work from their caches and write queues
-// (§11.11). An enclave's incarnation is revoked first, so its next start is another; CLOUD_HOLDS_STORE where the enclave
-// holds the network's store, since no later start of it could be admitted, and CLOUD_REVOKE_FIRST where this device cannot
-// revoke it.
+// (§11.11). An enclave's incarnation is revoked first, so its next start is another; CLOUD_REVOKE_FIRST where this device
+// cannot revoke it. One that holds the network's store is stopped as it is, and the store is closed until its next start,
+// which an Owner's device confirms (sidecar_storage_enclave_view_controller.go).
 func (self *SidecarCloudSetup) Stop(resourceId *Id, callback SidecarResultCallback) {
 	self.act(resourceId, nil, callback, func(ctx context.Context, wizard *sidecar.CloudWizard, stackId sidecar.Id) error {
 		return wizard.Stop(ctx, stackId)

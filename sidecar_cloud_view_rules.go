@@ -207,6 +207,9 @@ type SidecarCloudMachine struct {
 	// it is the network's sealed indexer: its delete ends that too, so that another
 	// one can be set up, and the question says so
 	EndsIndexer bool `json:"ends_indexer"`
+
+	// its step waits for the person's answer to a request (WaitsForApproval)
+	asks bool
 }
 
 // One cloud as the wizard lists it.

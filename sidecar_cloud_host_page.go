@@ -211,6 +211,11 @@ func cloneId(id *Id) *Id {
 	return &cloned
 }
 
+// The key origin asks for the passkey in the core's own steps.
+func sidecarCloudLettingIn(owner *Sidecar, ctx context.Context) context.Context {
+	return ctx
+}
+
 // Why the person's yes to an act in their cloud is missing: SidecarSaveNoKey or SidecarSaveNotConfirmed, "" where it isn't
 // what stopped it. The core asks for it here (sidecar's cloud_confirm.go).
 func sidecarCloudKeyReason(err error) string {

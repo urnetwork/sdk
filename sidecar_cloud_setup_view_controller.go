@@ -1225,7 +1225,7 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 		making := machine.StateId == SidecarCloudMachineCreating
 		snapshot.WaitsForConsole = machine.waitsForConsole()
 		snapshot.CanPasteLink = sidecarCloudTakesLinks && snapshot.WaitsForConsole
-		snapshot.WaitsForApproval = making && machine.StepId == SidecarCloudMakeAdmit
+		snapshot.WaitsForApproval = making && (machine.asks || machine.StepId == SidecarCloudMakeAdmit)
 		snapshot.CanTryAgain = machine.StateId == SidecarCloudMachineFailed && state.actId == "" &&
 			machine.ErrorId != SidecarCloudErrorDenied && machine.ErrorId != SidecarCloudErrorEvidence
 		snapshot.SignsInFirst = state.signsInFirst && machine.StateId == SidecarCloudMachineFailed
