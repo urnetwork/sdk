@@ -301,6 +301,7 @@
       "credit_rows.refund_by",
       "credit_rows.refundable_nano_usd",
       "credit_rows.refund_until_millis",
+      "credit_rows.extended_days",
       "refund",
       "refund.open",
       "refund.key",
