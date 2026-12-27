@@ -64,11 +64,13 @@ func TestSidecarTeamRemoteCoreMakesAKeyThatLetsDevicesIn(t *testing.T) {
 		return map[string]any{"delegation_id": hex.EncodeToString(teamTestDelegationId(value)), "tag_ids": []sidecar.Id{tagId}, "at": 7, "not_after_ms": expire.UnixMilli(),
 			"admissions_left": left, "ended_at": ended, "agent_ids": []sidecar.Id{}, "forward_sidecar_id": forward}
 	}
+	goApp := item(5, 2, 0, nil)
+	goApp["go_app"] = true
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodAdminAuthKeyApproveCheck:  &sidecar.DaemonAuthKeyApproveCheckReply{},
 		sidecarControlMethodAdminAuthKeyApproveBegin:  map[string]any{"act_id": actId, "countersigned": countersigned},
 		sidecarControlMethodAdminAuthKeyApproveFinish: landed,
-		sidecarControlMethodAdminDelegations:          map[string]any{"items": []any{item(1, 2, 0, nil), item(2, 0, 0, nil), item(3, 2, 8, nil), item(4, 2, 0, &holderId)}},
+		sidecarControlMethodAdminDelegations:          map[string]any{"items": []any{item(1, 2, 0, nil), item(2, 0, 0, nil), item(3, 2, 8, nil), item(4, 2, 0, &holderId), goApp}},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon, presenceSigner: signer}
 	if err := core.preApprovalRefusal(t.Context(), []sidecar.Id{tagId}); err != nil || core.letsInReason(t.Context()) != "" {

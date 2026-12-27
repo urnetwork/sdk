@@ -986,12 +986,6 @@ func (self *SidecarTeam) signClientRemoval(ctx context.Context, clientIds []*Id)
 	return self.core.signMemberAct(ctx, sidecarTeamActRemoveClients, sidecarTeamId{}, ids)
 }
 
-// Whether tag is an opaque tag id: 32 lowercase hex characters, as POST /network/auth-keys takes them.
-func sidecarTeamTagIdValid(tag string) bool {
-	decoded, err := hex.DecodeString(tag)
-	return err == nil && len(decoded) == len(sidecarTeamId{}) && tag == strings.ToLower(tag)
-}
-
 // CreateAuthKey's answer.
 type sidecarTeamAuthKeyAnswer struct {
 	sidecarTeamRefusal

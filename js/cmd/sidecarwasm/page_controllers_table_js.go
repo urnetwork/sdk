@@ -7212,7 +7212,7 @@ var pageControllerTable = []pageControllerOpener{
 	},
 	{
 		name:    "teamSheet",
-		params:  pageControllerParams{{"kind_id", pageControllerArgText}, {"member_id", pageControllerArgText}, {"email", pageControllerArgText}, {"role_id", pageControllerArgText}, {"expire_days", pageControllerArgInteger}},
+		params:  pageControllerParams{{"kind_id", pageControllerArgText}, {"member_id", pageControllerArgText}, {"email", pageControllerArgText}, {"role_id", pageControllerArgText}, {"expire_days", pageControllerArgInteger}, {"client_id", pageControllerArgText}, {"client_name", pageControllerArgText}},
 		actions: pageControllerActions{},
 		frame: pageControllerActions{
 			{"confirm", pageControllerParams{{"digest", pageControllerArgText}}},
@@ -7221,7 +7221,7 @@ var pageControllerTable = []pageControllerOpener{
 		},
 		frameOnly: true,
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
-			controller := owner.OpenTeamSheetViewController(nil, args.text("kind_id"), args.text("member_id"), args.text("email"), args.text("role_id"), args.integer("expire_days"))
+			controller := owner.OpenTeamSheetViewController(nil, args.text("kind_id"), args.text("member_id"), args.text("email"), args.text("role_id"), args.integer("expire_days"), args.text("client_id"), args.text("client_name"))
 			if controller == nil {
 				return nil
 			}

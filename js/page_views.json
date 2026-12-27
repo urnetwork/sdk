@@ -1013,6 +1013,12 @@
   "teamMembership": {
     "unversioned": ["dismiss", "endUnfinished"]
   },
+  "teamKeys": {
+    "unversioned": ["endLettingIn"]
+  },
+  "teamKeySheet": {
+    "frame_only": "it makes an auth key whose devices nobody is asked about, in the key origin's own words and by its passkey, and holds the whole key"
+  },
   "teamSheet": {
     "frame_only": "it says whose access ends or who is invited in the key origin's own words, does it, and holds the invite's link"
   },

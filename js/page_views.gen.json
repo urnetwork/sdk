@@ -24153,6 +24153,14 @@
       {
         "name": "expire_days",
         "kind": "integer"
+      },
+      {
+        "name": "client_id",
+        "kind": "text"
+      },
+      {
+        "name": "client_name",
+        "kind": "text"
       }
     ],
     "actions": {},
@@ -24209,6 +24217,8 @@
       "inbox_keys.notice",
       "asks_lose_keys",
       "loses_keys",
+      "client_id",
+      "client_name",
       "digest",
       "link"
     ]
