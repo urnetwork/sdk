@@ -57,6 +57,28 @@
       "useMobileData": "it's done on the device that does the moving"
     }
   },
+  "nameCase": {
+    "unversioned": ["extend", "refresh", "send", "setQuery", "setText", "take", "withdraw"]
+  },
+  "namePage": {
+    "unversioned": [
+      "cancelClaim", "closeClaim", "closeHandOver", "closeObjection", "continueToX", "dismissError", "endAddress", "handleReturn", "openClaim",
+      "openHandOver", "openObjection", "publishAddress", "refresh", "restoreAttempt", "saveAttempt", "sendObjection", "setNewName", "setObjection",
+      "setShowsHandle"
+    ],
+    "left_out": {
+      "setNameChangedListener": "the page sees the name in the snapshot, and renews its own sign-in"
+    }
+  },
+  "nameReport": {
+    "unversioned": ["send", "setCategory", "setName", "setText"]
+  },
+  "nameRights": {
+    "unversioned": ["send", "setFieldValues"],
+    "left_out": {
+      "setFields": "a page passes no object: setFieldValues"
+    }
+  },
   "supportForm": {
     "unversioned": ["restore", "save", "send", "setDraft", "setOffline", "setReason"]
   },
