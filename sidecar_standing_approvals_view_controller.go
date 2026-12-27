@@ -43,6 +43,28 @@ const (
 	SidecarStandingKindNetwork = "network_share"
 	// any other right of a device
 	SidecarStandingKindAccess = "access"
+	// a port or a subnet of a device that the network's other devices reach
+	SidecarStandingKindExpose = "expose"
+	// how a device reaches the internet, EgressModeId; Take back sets it to automatic, and asks for one more yes
+	SidecarStandingKindEgress = "egress"
+	// a group's mail address, whose members read what comes to it; Take back deletes it, and asks for one more yes
+	SidecarStandingKindGroupAddress = "group_address"
+	// a higher spending limit of the agent ForAgentId, for a PeriodId; Name is the limit
+	SidecarStandingKindSpendingLimit = "spending_limit"
+)
+
+// How a device reaches the internet by an approval (SidecarStandingApproval.EgressModeId).
+const (
+	// through the network's own devices alone
+	SidecarStandingEgressExits = "exits"
+	// not at all
+	SidecarStandingEgressNone = "none"
+)
+
+// What a higher limit is for (SidecarStandingApproval.PeriodId).
+const (
+	SidecarStandingPeriodDay   = "day"
+	SidecarStandingPeriodMonth = "month"
 )
 
 // The groups a list of 13 to 100 is drawn in, in this order, and the filters of a longer one
@@ -78,6 +100,8 @@ const (
 	SidecarStandingOutcomeDone = "done"
 	// it ended, and the history doesn't say so yet
 	SidecarStandingOutcomeDoneUntold = "done_untold"
+	// it stands until the person says yes to one more request, which waits under Approvals now; it ends with that yes
+	SidecarStandingOutcomeAsks = "asks"
 	// it had ended already
 	SidecarStandingOutcomeGone = "gone"
 	// another device or person takes it back; nothing changed
@@ -125,6 +149,12 @@ type SidecarStandingApproval struct {
 	AgentId   string `json:"agent_id"`
 	AgentName string `json:"agent_name"`
 	RunId     string `json:"run_id"`
+	// the agent whose limit it is, "" for none, and the limit's SidecarStandingPeriod* value
+	ForAgentId   string `json:"for_agent_id"`
+	ForAgentName string `json:"for_agent_name"`
+	PeriodId     string `json:"period_id"`
+	// a SidecarStandingEgress* value, "" for every other kind
+	EgressModeId string `json:"egress_mode_id"`
 	// it was asked for in a run that had read content from outside
 	Tainted bool `json:"tainted"`
 	// the device the person approved it on, and when; "" and 0 where nothing on record says so

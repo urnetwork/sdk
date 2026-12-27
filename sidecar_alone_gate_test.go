@@ -634,6 +634,10 @@ func TestAPhoneAloneApprovesWhatItAsks(t *testing.T) {
 			t.Fatalf("after the refusal, restarted %t: %v, %d", restarted, err, broker.count())
 		}
 	}
+	// the refusal ended that request alone: the person's next press asks anew
+	if next := phone.mustWait(3_000_000_000); next == denied || broker.count() != 1 {
+		t.Fatalf("pressed again after the refusal: %s, %s, %d", denied, next, broker.count())
+	}
 }
 
 // An act whose end the phone never saw stays spent, over a restart that can't find it out either: the same act goes on
@@ -672,7 +676,7 @@ type testAloneAct struct {
 	name string
 	// ends the names it asks for
 	word string
-	ask  func(phone *testAlonePhone, name string) error
+	ask  func(ctx context.Context, phone *testAlonePhone, name string) error
 	// what stands of it in the network
 	made func(phone *testAlonePhone) []string
 }
@@ -721,9 +725,9 @@ var testAloneActs = []*testAloneAct{
 	{
 		// Mail > New category
 		name: "a category", word: "site",
-		ask: func(phone *testAlonePhone, name string) error {
+		ask: func(ctx context.Context, phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
-				_, err := mail.createBurner(context.Background(), name+".example")
+				_, err := mail.createBurner(ctx, name+".example")
 				return err
 			})
 		},
@@ -745,9 +749,9 @@ var testAloneActs = []*testAloneAct{
 	{
 		// Mail > New address with "Send when approved" off, which returns while it waits
 		name: "an address", word: "name",
-		ask: func(phone *testAlonePhone, name string) error {
+		ask: func(ctx context.Context, phone *testAlonePhone, name string) error {
 			return testAloneMailDo(phone, func(mail sidecarMailBackend) error {
-				_, err := mail.createAlias(context.Background(), name)
+				_, err := mail.createAlias(ctx, name)
 				return err
 			})
 		},
@@ -769,14 +773,15 @@ var testAloneActs = []*testAloneAct{
 }
 
 // The person's own acts in mail on a phone that is all the network has: nothing is made until the person approves it on
-// this phone, it is made once, and never after a refusal, each over the app's end.
+// this phone, it is made once, and never after a refusal, each over the app's end. A refusal ends its own request alone:
+// the person's next press asks anew.
 func TestAPhoneAloneMakesItsMail(t *testing.T) {
 	phone := newTestAlonePhone(t)
 	phone.turnMailOn()
 	waits := func(act *testAloneAct, name string) string {
 		t.Helper()
 		var pending *sidecar.ApprovalPendingError
-		if err := act.ask(phone, name); !errors.As(err, &pending) {
+		if err := act.ask(sidecarMailPressed(t.Context(), ""), phone, name); !errors.As(err, &pending) {
 			t.Fatalf("%s waits for the person: %v, asked %v", act.name, err, phone.unknown)
 		}
 		return pending.ApprovalId.String()
@@ -786,7 +791,7 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		t.Helper()
 		for end := time.Now().Add(testAloneAnswerTimeout); ; time.Sleep(50 * time.Millisecond) {
 			var pending *sidecar.ApprovalPendingError
-			err := act.ask(phone, name)
+			err := act.ask(sidecarMailPressed(t.Context(), approvalId), phone, name)
 			if !errors.As(err, &pending) || time.Now().After(end) {
 				return err
 			}
@@ -815,6 +820,9 @@ func TestAPhoneAloneMakesItsMail(t *testing.T) {
 		}
 		if err := answered(act, unwanted, denied); !errors.Is(err, sidecar.ErrApprovalDenied) {
 			t.Fatalf("%s, refused: %v", act.name, err)
+		}
+		if next := waits(act, unwanted); next == denied {
+			t.Fatalf("%s, pressed again after the refusal, waits on the refused request", act.name)
 		}
 		phone.await(act.name+" in the list", func() bool { return before < len(act.made(phone)) })
 		if made := act.made(phone); len(made) != before+1 {

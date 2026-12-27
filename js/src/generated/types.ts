@@ -2362,6 +2362,8 @@ export interface SidecarMailListSnapshot {
   unreadable: boolean;
   notice: SidecarMailNotice | null;
   trash: SidecarMailTrash | null;
+  waiting: SidecarMailRow[] | null;
+  waiting_more: boolean;
 }
 
 export interface SidecarMailTextPart {
@@ -2895,6 +2897,9 @@ export interface SidecarSearchProgress {
   fetch_byte_count?: number;
   fetched_byte_count?: number;
   uncovered?: number;
+  left_out_text?: boolean;
+  left_out_before_millis?: number;
+  left_out_unread?: boolean;
   waiting?: string;
   covered_from_millis?: number;
   remote?: string;

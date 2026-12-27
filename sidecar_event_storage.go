@@ -89,6 +89,7 @@ type sidecarControlEventStorage struct {
 	CacheCapBytes   int64  `json:"cache_cap_bytes,omitempty"`
 	Queued          int    `json:"queued,omitempty"`
 	QueueWaits      string `json:"queue_waits,omitempty"`
+	Conflicts       int    `json:"conflicts,omitempty"`
 	HolderReachable bool   `json:"holder_reachable,omitempty"`
 	HolderRestored  bool   `json:"holder_restored,omitempty"`
 	MigrationBytes  int64  `json:"migration_bytes,omitempty"`
@@ -104,7 +105,6 @@ type sidecarControlEventStorage struct {
 	CanMoveToHosted bool   `json:"can_move_to_hosted,omitempty"`
 	MoveVersion     int64  `json:"move_version,omitempty"`
 	Apart           string `json:"apart,omitempty"`
-	Conflicts       int64  `json:"conflicts,omitempty"`
 }
 
 func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
@@ -152,6 +152,6 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		CanMoveToHosted:    self.CanMoveToHosted,
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
-		ConflictCount:      self.Conflicts,
+		ConflictCount:      int64(self.Conflicts),
 	}
 }

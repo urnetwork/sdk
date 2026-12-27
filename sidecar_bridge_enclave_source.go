@@ -258,7 +258,9 @@ func (self *sidecarBridgeEnclaveActs) stopEnclave(ctx context.Context, enclaveId
 
 // See sidecarBridgeHoldsSource. The core's review has passed by then, so what it denies
 // is what the person denied, or left without an answer. On ur.io's page they may have
-// closed their passkey's prompt instead, which takes the request back.
+// closed their passkey's prompt instead, which takes the request back. An enclave that was
+// never let into the network has no request that another device could approve, so a browser
+// without a key says that it needs one (SidecarSaveNoKey).
 func (self *sidecarBridgeEnclaveActs) deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error) {
 	enclaves := self.enclaves(ctx)
 	reviewJson, err := enclaves.ChangePlan(enclaveId, true)
@@ -269,6 +271,9 @@ func (self *sidecarBridgeEnclaveActs) deleteEnclave(ctx context.Context, enclave
 		return false, err
 	}
 	err = enclaves.Delete(reviewJson)
+	if errors.Is(err, errSidecarPresenceNoSigner) {
+		return false, &sidecarComputeActError{id: SidecarSaveNoKey, refused: true}
+	}
 	if sidecarControlErrorIs(err, sidecar.ErrSidecarGateDenied) || errors.Is(err, errSidecarPresenceRefused) {
 		return false, nil
 	}

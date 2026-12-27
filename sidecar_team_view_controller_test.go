@@ -101,6 +101,11 @@ type testTeamSource struct {
 	deleteErr   error
 	networksErr error
 	switchErr   error
+	// an Owner is refused, who may repair the sign-in
+	switchRepairs bool
+	repairErr     error
+	repaired      []string
+	closed        []sidecarTeamClosed
 	// what a call waits for, nil for none
 	hold chan struct{}
 }
@@ -256,30 +261,40 @@ func (self *testTeamSource) held(ctx context.Context) error {
 	}
 }
 
-func (self *testTeamSource) networks(ctx context.Context) ([]sidecarTeamMembership, bool, error) {
+func (self *testTeamSource) networks(ctx context.Context) (sidecarTeamNetworks, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.networkReads += 1
 	if self.networksErr != nil {
-		return nil, false, self.networksErr
+		return sidecarTeamNetworks{}, self.networksErr
 	}
-	return []sidecarTeamMembership{
+	return sidecarTeamNetworks{memberships: []sidecarTeamMembership{
 		{networkId: testTeamNetworkId, name: testTeamName, role: SidecarTeamRoleOwner, tier: "team"},
 		{networkId: testTeamOtherId, name: "Home", role: SidecarTeamRoleOwner, tier: "free"},
-	}, false, nil
+	}, closed: self.closed}, nil
 }
 
-func (self *testTeamSource) switchNetwork(ctx context.Context, networkId string) (string, error) {
+func (self *testTeamSource) switchNetwork(ctx context.Context, networkId string) (sidecarTeamSwitched, error) {
 	if err := self.held(ctx); err != nil {
-		return "", err
+		return sidecarTeamSwitched{}, err
 	}
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.switched = append(self.switched, networkId)
 	if self.switchErr != nil {
-		return "", self.switchErr
+		return sidecarTeamSwitched{canRepair: self.switchRepairs}, self.switchErr
 	}
-	return "sign-in of " + networkId, nil
+	return sidecarTeamSwitched{byJwt: "sign-in of " + networkId}, nil
+}
+
+func (self *testTeamSource) repairSignIn(ctx context.Context, networkId string) error {
+	if err := self.held(ctx); err != nil {
+		return err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.repaired = append(self.repaired, networkId)
+	return self.repairErr
 }
 
 func (self *testTeamSource) owns(ctx context.Context, target sidecarTeamTarget) error {
@@ -1018,6 +1033,64 @@ func TestSidecarTeamViewKeepsTheNetworkASwitchRefused(t *testing.T) {
 		if snapshot.Switching.StateId != SidecarTeamStepFailed || snapshot.Switching.ErrorId != "refused" || snapshot.Switching.ErrorMessage == "" ||
 			snapshot.Switching.ByJwt != "" || snapshot.NetworkName != testTeamName {
 			t.Fatalf("after a refusal: %+v", snapshot.Switching)
+		}
+	})
+}
+
+// An Owner whom the Team's own provider keeps out asks to repair its sign-in, from the
+// refused switch or from the closed Team. It is no sign-in, and nobody else is offered it.
+func TestSidecarTeamViewAsksForTheRepairOfASignIn(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		const due, waits, member = "team due", "team waits", "team of others"
+		source := newTestTeamSource()
+		source.switchErr = &sidecarTeamError{code: SidecarTeamErrorOwnProvider, message: "This team signs in only through its IdP."}
+		source.closed = []sidecarTeamClosed{
+			{networkId: due, name: "Due", role: SidecarTeamRoleOwner, reason: SidecarTeamClosedSignInDue},
+			{networkId: waits, name: "Waits", role: SidecarTeamRoleOwner, reason: SidecarTeamClosedAwaitsAdmin},
+			{networkId: member, name: "Others", role: SidecarTeamRoleMember, reason: SidecarTeamClosedSignInDue},
+		}
+		view := openTestTeamView(t, ownerCtx, source)
+		view.OpenNetworks()
+		sidecarViewSettle()
+		rows := view.GetSnapshot().NetworksClosed.getAll()
+		if len(rows) != 3 || !rows[0].CanRepair || rows[1].CanRepair || rows[2].CanRepair || rows[1].ReasonId != SidecarTeamClosedAwaitsAdmin {
+			t.Fatalf("the closed Teams are %s", sidecarTestJson(t, view.GetSnapshot().NetworksClosed))
+		}
+		// a closed Team is no network to switch to, and a refusal that offers nothing asks nothing
+		view.SwitchNetwork(due)
+		view.SwitchNetwork(testTeamOtherId)
+		sidecarViewSettle()
+		for _, networkId := range []string{testTeamOtherId, testTeamNetworkId, waits, member, "not listed"} {
+			view.RepairSignIn(networkId)
+		}
+		sidecarViewSettle()
+		if len(source.switched) != 1 || len(source.repaired) != 0 {
+			t.Fatalf("switched %v, repaired %v", source.switched, source.repaired)
+		}
+
+		source.set(func(source *testTeamSource) { source.switchRepairs = true })
+		view.SwitchNetwork(testTeamOtherId)
+		sidecarViewSettle()
+		if switching := view.GetSnapshot().Switching; switching.StateId != SidecarTeamStepFailed || switching.ErrorId != SidecarTeamErrorOwnProvider || !switching.CanRepair {
+			t.Fatalf("an Owner's refusal: %+v", switching)
+		}
+		// an old sign-in is asked again first, after which the same press works
+		source.set(func(source *testTeamSource) { source.repairErr = &sidecarTeamError{code: SidecarTeamErrorSignInAgain} })
+		view.RepairSignIn(testTeamOtherId)
+		sidecarViewSettle()
+		if switching := view.GetSnapshot().Switching; switching.ErrorId != SidecarTeamErrorSignInAgain || !switching.CanRepair {
+			t.Fatalf("an old sign-in: %+v", switching)
+		}
+		source.set(func(source *testTeamSource) { source.repairErr = nil })
+		for _, networkId := range []string{testTeamOtherId, due} {
+			view.RepairSignIn(networkId)
+			sidecarViewSettle()
+			if switching := view.GetSnapshot().Switching; switching.NetworkId != networkId || switching.StateId != SidecarTeamStepRepair || switching.ByJwt != "" || switching.ErrorId != "" {
+				t.Fatalf("the repair of %q: %+v", networkId, switching)
+			}
+		}
+		if !slices.Equal(source.repaired, []string{testTeamOtherId, testTeamOtherId, due}) {
+			t.Fatalf("asked for %v", source.repaired)
 		}
 	})
 }

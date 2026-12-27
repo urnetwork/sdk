@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 // One agent as a test says it. Safe for concurrent use.
@@ -20,6 +22,8 @@ type testAgentSource struct {
 	cardErr   error
 	found     sidecarAgentRuns
 	runsErr   error
+	ending    *sidecar.AgentEnd
+	endErr    error
 	threads   map[string]*sidecarFeedThread
 	delays    map[string]time.Duration
 
@@ -65,6 +69,15 @@ func (self *testAgentSource) runs(ctx context.Context, name string) (*sidecarAge
 	defer self.stateLock.Unlock()
 	found := self.found
 	return &found, self.runsErr
+}
+
+func (self *testAgentSource) end(ctx context.Context, name string) (*sidecar.AgentEnd, error) {
+	if err := self.call(ctx, "end "+name); err != nil {
+		return nil, err
+	}
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.ending, self.endErr
 }
 
 func (self *testAgentSource) thread(ctx context.Context, threadId string) (*sidecarFeedThread, error) {
@@ -194,6 +207,66 @@ func TestSidecarAgentShowsTheNewestOfEach(t *testing.T) {
 		screen.Retry()
 		if snapshot = screen.asked("card fix", "runs fix"); snapshot.Read.State != SidecarReadEmpty || snapshot.Facts != nil || snapshot.CanMessage {
 			t.Errorf("gone: %s", sidecarTestJson(t, snapshot))
+		}
+		screen.Close()
+	})
+}
+
+// End agent is offered where the agent works on this device, and nowhere else. The page says how it goes, and what came of it.
+func TestSidecarAgentEndsOnThisDeviceAlone(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestAgentSource()
+		here := func(here bool) {
+			source.set(func(source *testAgentSource) {
+				card := *source.answer
+				card.here = here
+				source.answer = &card
+			})
+		}
+		screen := openTestAgent(t, ownerCtx, source)
+		snapshot := screen.asked("card fix", "runs fix")
+		if snapshot.CanEnd || snapshot.EndOutcome != SidecarAgentEndNone {
+			t.Errorf("another device's agent: %s", sidecarTestJson(t, snapshot))
+		}
+		screen.End()
+		if snapshot = screen.asked(); snapshot.EndOutcome != SidecarAgentEndNotHere || snapshot.Ending {
+			t.Errorf("the end of another device's agent: %s", sidecarTestJson(t, snapshot))
+		}
+
+		here(true)
+		screen.Retry()
+		if snapshot = screen.asked("card fix", "runs fix"); !snapshot.CanEnd {
+			t.Errorf("this device's agent: %s", sidecarTestJson(t, snapshot))
+		}
+		for err, outcome := range map[error]string{
+			errors.New("the disk is full"): SidecarAgentEndFailed, errors.Join(errSidecarAgentEndUnsure, context.DeadlineExceeded): SidecarAgentEndUnsure,
+		} {
+			source.set(func(source *testAgentSource) { source.endErr = err })
+			screen.End()
+			if snapshot = screen.asked("end fix", "card fix", "runs fix"); snapshot.EndOutcome != outcome || snapshot.Ending || !snapshot.CanEnd {
+				t.Errorf("after %v: %s", err, sidecarTestJson(t, snapshot))
+			}
+		}
+
+		source.set(func(source *testAgentSource) {
+			source.ending, source.endErr = &sidecar.AgentEnd{Name: "fix", Stopped: 2}, nil
+			source.delays["end fix"] = 2 * time.Minute
+		})
+		screen.End()
+		// a second press while it is under way ends nothing twice
+		screen.End()
+		if snapshot = screen.asked("end fix"); !snapshot.Ending || snapshot.CanEnd || snapshot.EndOutcome != SidecarAgentEndNone {
+			t.Errorf("while it ends: %s", sidecarTestJson(t, snapshot))
+		}
+		here(false)
+		time.Sleep(2 * time.Minute)
+		if snapshot = screen.asked("card fix", "runs fix"); snapshot.EndOutcome != SidecarAgentEndDone || snapshot.EndStoppedCount != 2 || snapshot.EndRetired ||
+			snapshot.CanEnd || snapshot.Ending {
+			t.Errorf("once it has ended: %s", sidecarTestJson(t, snapshot))
+		}
+		screen.End()
+		if snapshot = screen.asked(); snapshot.EndOutcome != SidecarAgentEndDone {
+			t.Errorf("an end after the end: %s", sidecarTestJson(t, snapshot))
 		}
 		screen.Close()
 	})

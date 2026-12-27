@@ -124,7 +124,8 @@ const (
 )
 
 // Why something was not done (SidecarProviderKeysSnapshot.ErrorId), or was not
-// taken as typed (SidecarProviderKeyStep.ErrorId).
+// taken as typed (SidecarProviderKeyStep.ErrorId). On ur.io SidecarSaveNoKey
+// and SidecarSaveNotConfirmed too: what was typed is kept, to be saved again.
 const (
 	SidecarProviderKeyErrorOffline = "offline"
 	SidecarProviderKeyErrorFailed  = "failed"
@@ -581,7 +582,12 @@ type SidecarProviderKeysViewController struct {
 
 // Opens the page of the person's own provider keys.
 func (self *Sidecar) OpenProviderKeysViewController(api *Api) *SidecarProviderKeysViewController {
-	return newSidecarProviderKeysViewController(self.ctx, newSidecarProviderKeysSource(self, api), defaultSidecarProviderKeysViewSettings())
+	return self.openProviderKeys(self.ctx, api)
+}
+
+// ctx is the one that its acts reach the core with.
+func (self *Sidecar) openProviderKeys(ctx context.Context, api *Api) *SidecarProviderKeysViewController {
+	return newSidecarProviderKeysViewController(ctx, newSidecarProviderKeysSource(self, api), defaultSidecarProviderKeysViewSettings())
 }
 
 func newSidecarProviderKeysViewController(ctx context.Context, source sidecarProviderKeysSource, settings *sidecarProviderKeysViewSettings) *SidecarProviderKeysViewController {
@@ -1182,7 +1188,7 @@ func (self *SidecarProviderKeysViewController) typedAgain(step *sidecarProviderK
 		// no key would be taken
 		self.finish(step, errorId)
 		return
-	case SidecarProviderKeyErrorOffline, SidecarProviderKeyErrorFailed:
+	case SidecarProviderKeyErrorOffline, SidecarProviderKeyErrorFailed, SidecarSaveNoKey, SidecarSaveNotConfirmed:
 		if step.saved {
 			// nothing is wrong with the key: it is still held, to save it again
 			self.setStep(step.with(func(step *sidecarProviderKeyStep) {
@@ -1278,6 +1284,10 @@ func (self *SidecarProviderKeysViewController) acceptTerms(step *sidecarProvider
 		if sidecarProviderKeyErrorOf(err) == SidecarProviderKeyErrorChanged {
 			// another text stands now: it is shown, and asked for again
 			self.openTerms(step)
+			return
+		}
+		if reason := sidecarSaveKeyReason(err); reason != "" {
+			self.setStep(step.with(func(step *sidecarProviderKeyStep) { step.errorId = reason }))
 			return
 		}
 		if err != nil {
@@ -1646,6 +1656,8 @@ func sidecarProviderKeyErrorOf(err error) string {
 		return keyError.id
 	case sidecarIsOffline(err):
 		return SidecarProviderKeyErrorOffline
+	case sidecarSaveKeyReason(err) != "":
+		return sidecarSaveKeyReason(err)
 	}
 	return SidecarProviderKeyErrorFailed
 }

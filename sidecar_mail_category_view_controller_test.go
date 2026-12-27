@@ -206,6 +206,7 @@ func (self *testMailVault) write(ctx context.Context, what string, change func()
 	var delay time.Duration
 	var wait chan struct{}
 	self.do(func() {
+		self.presses = append(self.presses, ctx)
 		self.writes = append(self.writes, what)
 		delay = self.flagDelay
 		wait = self.writeWait

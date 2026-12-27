@@ -41,7 +41,7 @@ func (self *SidecarTeam) Networks() (string, error) {
 			return refuse(teamReadMalformed())
 		}
 		encoded, err := sidecarTeamJson(&sidecarTeamNetworksAnswer{Version: 1, sidecarTeamRefusal: sidecarTeamRefusal{Ok: true},
-			Networks: &result.Networks, More: result.More})
+			Networks: &result.Networks, More: result.More, Closed: result.Closed})
 		if refusal := read.refusal(ctx, nil); refusal != nil {
 			return refuse(refusal)
 		}

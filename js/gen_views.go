@@ -26,7 +26,7 @@
 //     that doing it on a page that is behind does no harm.
 //   - One the page cannot or must not ask is listed under "left_out" with why.
 //   - One under "frame" is the key origin's own frame's, which draws what must not reach the page. It may answer a
-//     list of texts.
+//     list of texts, and take []byte: a secret that the person typed there, which crosses beside the request's JSON.
 //
 // "before_admission" opens a controller in a browser that is enrolled and not admitted, for what it needs to get there.
 // "after_deletion" opens one only in a browser whose network the server said is deleted, where nothing else opens.
@@ -347,7 +347,7 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 	if controller.FrameOnly && (0 < len(view.Unversioned) || controller.beforeAdmission || controller.afterDeletion) {
 		fail("one that the frame alone opens is an admitted browser's, and has no action of the page's")
 	}
-	params, err := paramsOf(open.Type.Params)
+	params, err := paramsOf(open.Type.Params, false)
 	if err != nil {
 		fail("%s: %v", opener, err)
 	}
@@ -409,13 +409,13 @@ func (self *sdkSource) controller(leg *viewsLeg, name string, view *pageView) (*
 			listed[action] = true
 			continue
 		}
-		params, err := paramsOf(method.Type.Params)
+		_, framed := view.Frame[action]
+		framed = framed || controller.FrameOnly
+		params, err := paramsOf(method.Type.Params, framed)
 		if err != nil {
 			fail("%s: %v: list it under left_out if the page does without it", action, err)
 			continue
 		}
-		_, framed := view.Frame[action]
-		framed = framed || controller.FrameOnly
 		answers, fails, err := resultOf(method.Type.Results, framed)
 		if err != nil || slices.ContainsFunc(params, func(param *viewParam) bool { return param.given != "" }) {
 			fail("%s: takes or answers what does not cross: list it under left_out if the page does without it", action)
@@ -457,13 +457,17 @@ var givenKinds = map[string]string{
 	"sidecar.SidecarPresenceCheck": "owner.PagePresenceCheck(ctx)",
 }
 
-func paramsOf(fields *ast.FieldList) ([]*viewParam, error) {
+// The parameters of an opener or an action. Bytes cross to the frame's own actions alone.
+func paramsOf(fields *ast.FieldList, framed bool) ([]*viewParam, error) {
 	params := []*viewParam{}
 	for _, field := range fields.List {
 		typed := typeName(field.Type)
 		_, pointer := field.Type.(*ast.StarExpr)
 		_, plain := field.Type.(*ast.Ident)
 		kind := paramKinds[typed]
+		if list, ok := field.Type.(*ast.ArrayType); ok && framed && list.Len == nil && typed == "byte" {
+			plain, kind = true, "bytes"
+		}
 		given := givenKinds[typed]
 		if given != "" && pointer != (typed == "Api") {
 			given = ""
