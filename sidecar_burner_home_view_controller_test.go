@@ -128,6 +128,7 @@ func (self *testMailHome) createAddress(ctx context.Context, localPart string, p
 		if pending != nil {
 			how = "create on approval "
 		}
+		self.presses = append(self.presses, ctx)
 		self.asked = append(self.asked, how+localPart)
 		return self.createErr, self.approvals
 	}()

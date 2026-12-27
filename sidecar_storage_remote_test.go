@@ -29,6 +29,7 @@ func TestSidecarStorageRemoteMethodsAreTheDaemons(t *testing.T) {
 		sidecarControlMethodStorageCache:         sidecar.DaemonMethodStorageCache,
 		sidecarControlMethodStorageCap:           sidecar.DaemonMethodStorageCap,
 		sidecarControlMethodStorageDesignate:     sidecar.DaemonMethodStorageDesignate,
+		sidecarControlMethodMailStoreAllowed:     sidecar.DaemonMethodMailStoreAllowed,
 		sidecarControlMethodStorageExport:        sidecar.DaemonMethodStorageExport,
 		sidecarControlMethodStorageImport:        sidecar.DaemonMethodStorageImport,
 		sidecarControlMethodStorageMigrations:    sidecar.DaemonMethodStorageMigrations,

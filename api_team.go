@@ -19,6 +19,8 @@ package sdk
 //	GET  /network/members                teamMembers(after)
 //	POST /network/member-invite          teamInvite
 //	POST /network/member-invite-accept   teamInviteAccept
+//	GET  /network/member-invites         teamOpenInvites(after, session)
+//	POST /network/member-invite-revoke   teamInviteRevoke(body, session)
 //	GET  /network/member-invite-joins    teamInviteJoins(after, session)
 //	POST /network/member-remove          teamMemberRemove
 //	POST /network/member-suspend         teamMemberSuspend
@@ -182,6 +184,11 @@ func (self *Api) teamSeats(ctx context.Context, requestBody []byte) ([]byte, err
 // POST /auth/network-switch {network_id}: the person's sign-in token for another network it signs in to.
 func (self *Api) teamNetworkSwitch(ctx context.Context, requestBody []byte) ([]byte, error) {
 	return self.teamPost(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
+}
+
+// The same route with {network_id, repair}, for the captured person alone: the repair of that network's sign-in.
+func (self *Api) teamNetworkSwitchFor(ctx context.Context, session *apiTeamMemberSession, requestBody []byte) ([]byte, error) {
+	return session.send(ctx, fmt.Sprintf("%s/auth/network-switch", self.apiUrl), requestBody)
 }
 
 // GET /account/networks lists only the captured person's own sign-ins.

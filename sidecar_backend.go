@@ -143,6 +143,8 @@ type sidecarControlNetworkStatus struct {
 	RecoveryKeyHash string `json:"recovery_key_hash,omitempty"`
 	// The hash of a newer one that others still have to sign, in hex, "" for none and from an older daemon.
 	RecoveryKeyWaiting string `json:"recovery_key_waiting,omitempty"`
+	// When the one that counts was made, in ms since the epoch, 0 for none, where that is not known and from an older daemon.
+	RecoveryKeyMadeMs int64 `json:"recovery_key_made_ms,omitempty"`
 	// Where the first record would go: hosted, own, or "" while that is not known.
 	NetworkStartStore string `json:"network_start_store,omitempty"`
 	// What is lost with this computer alone: access, store, or "" for nothing known.
@@ -410,6 +412,12 @@ type sidecarControlError struct {
 // The daemon's message, which it writes knowing a same-user agent may read it.
 func (self *sidecarControlError) Error() string {
 	return self.Message
+}
+
+// Whether err is told, or a daemon's answer in its words.
+func sidecarControlErrorIs(err error, told error) bool {
+	var control *sidecarControlError
+	return errors.Is(err, told) || errors.As(err, &control) && control.Message == told.Error()
 }
 
 var (

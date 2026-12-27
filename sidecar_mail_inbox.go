@@ -30,7 +30,9 @@
 //	                     parts per thousand). archive is the Archive folder of B4, B14 and B20 (QD-1477): the
 //	                     messages carrying the archive label, which inbox leaves out, trash and spam keeping their
 //	                     precedence over it; each message's "archived" says it carries the label. Answers {"ok": true,
-//	                     "messages", "next_cursor", "unreadable"}
+//	                     "messages", "next_cursor", "unreadable"}, and on the first page "waiting" and "waiting_more":
+//	                     the mail that has arrived while a downgrade's grace holds the mailbox read-only (D-MAIL-21),
+//	                     with no text and no code, which Read and Flag don't know until it was let in
 //	Read(id)             one message, its id as a list names it (B12): {"ok": true, "read": {...}} with its headers,
 //	                     its text alone, never an HTML part, so no remote image loads (Q-UI-21), its attachments as
 //	                     links, its label's stated basis ("tls_statement"), its code and "reply_from", the address a
@@ -146,6 +148,9 @@ type sidecarMailInboxPageAnswer struct {
 	NextCursor string `json:"next_cursor,omitempty"`
 	// Records the core passed over as unreadable, never shown.
 	Unreadable int `json:"unreadable"`
+	// sidecar.MailInboxPage's: what has arrived and is not let in yet, and whether more waits than it names.
+	Waiting     []*sidecar.MailInboxMessage `json:"waiting,omitempty"`
+	WaitingMore bool                        `json:"waiting_more,omitempty"`
 }
 
 // The answer to a read or an action that ended in err.
@@ -394,7 +399,10 @@ func (self *SidecarMailInbox) List(requestJson string) (string, error) {
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			answer := &sidecarMailInboxPageAnswer{Ok: true, Messages: page.Messages, NextCursor: page.NextCursor, Unreadable: page.Unreadable}
+			answer := &sidecarMailInboxPageAnswer{
+				Ok: true, Messages: page.Messages, NextCursor: page.NextCursor, Unreadable: page.Unreadable,
+				Waiting: page.Waiting, WaitingMore: page.WaitingMore,
+			}
 			if answer.Messages == nil {
 				answer.Messages = []*sidecar.MailInboxMessage{}
 			}

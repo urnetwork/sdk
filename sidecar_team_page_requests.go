@@ -2,9 +2,9 @@
 
 package sdk
 
-// sidecar_team_page_requests.go -- the two requests that change who is in a Team on ur.io. The server takes them from
+// sidecar_team_page_requests.go -- the requests that change who is in a Team, or has access to it, on ur.io. The server takes them from
 // the person's own sign-in alone, which stays in the page: the page makes them here by their names (SidecarPageNetwork),
-// after the person's key said yes (sidecar's RemoveMember and MakeMemberInvite). Nobody signed what it answers. A
+// after the person's key said yes (sidecar's RemoveMember, SuspendMember and MakeMemberInvite). Nobody signed what it answers. A
 // "denied" that isn't true leaves the person to the signature that follows, which is what every device goes by, and a
 // bearer that isn't one makes no invite.
 
@@ -23,8 +23,10 @@ import (
 
 // The names of the requests in the frame's closed list (networkAsks in sidecar.ur.io's loader.js).
 const (
-	sidecarPageNetworkTeamInvite = "team_invite"
-	sidecarPageNetworkTeamRemove = "team_remove"
+	sidecarPageNetworkTeamInvite  = "team_invite"
+	sidecarPageNetworkTeamRemove  = "team_remove"
+	sidecarPageNetworkTeamSuspend = "team_suspend"
+	sidecarPageNetworkTeamRestore = "team_restore"
 )
 
 const (
@@ -32,6 +34,8 @@ const (
 	// until the person signed in again, which the server asks for an invite where their sign-in is old and the page asks
 	// of them before it sends it once more (owner decision 1356)
 	sidecarTeamPageInviteTimeout = 10 * time.Minute
+	// the unsigned removals that a refusal names, at most
+	sidecarTeamPageUnsignedCount = 32
 )
 
 // Has the page send the request name, and reads into result what it says that the server answered. An error wraps
@@ -49,6 +53,8 @@ func (self *sidecarTeamAccessPageSource) askServer(ctx context.Context, name str
 	defer cancel()
 	status, reply, err := network.Ask(askCtx, name, body)
 	switch {
+	case errors.Is(err, ErrSidecarPageNetworkUnsent):
+		return &sidecarTeamError{code: SidecarTeamErrorFailed}
 	case err != nil:
 		return fmt.Errorf("%w: %w", sidecar.ErrMemberAnswerUnknown, err)
 	case http.StatusBadRequest <= status && status < http.StatusInternalServerError, status == http.StatusServiceUnavailable:
@@ -70,8 +76,17 @@ func sidecarTeamPageRouteError(refused *sidecarTeamRouteError) error {
 	switch refused.Code {
 	case "":
 		return &sidecarTeamError{code: SidecarTeamErrorFailed}
-	case SidecarTeamErrorRole, SidecarTeamErrorUpgrade, SidecarTeamErrorLimited, SidecarTeamErrorUnavailable, SidecarTeamErrorSignInAgain:
+	case SidecarTeamErrorRole, SidecarTeamErrorUpgrade, SidecarTeamErrorLimited, SidecarTeamErrorUnavailable, SidecarTeamErrorSignInAgain, SidecarTeamErrorLastOwner:
 		return &sidecarTeamError{code: refused.Code}
+	case SidecarTeamErrorAdminsUnsigned, SidecarTeamErrorTooFewAdmins, SidecarTeamErrorLogUnread:
+		// a removal that waits: ending the access in its place asks the person anew, as each of those removals does
+		waits := &sidecarTeamError{code: refused.Code, canSuspend: refused.CanSuspend}
+		for _, memberId := range refused.UnsignedMemberIds[:min(len(refused.UnsignedMemberIds), sidecarTeamPageUnsignedCount)] {
+			if memberId != nil {
+				waits.unsignedMemberIds = append(waits.unsignedMemberIds, memberId.String())
+			}
+		}
+		return waits
 	}
 	return &sidecarTeamError{code: SidecarTeamErrorFailed}
 }
@@ -97,6 +112,30 @@ func (self *sidecarTeamAccessPageSource) denyPerson(ctx context.Context, memberI
 		return nil, sidecarTeamPageRouteError(denial.Error)
 	}
 	return denial, nil
+}
+
+// Has the server end the person's access, or give it back. nil where it is so now, also where it was before.
+func (self *sidecarTeamAccessPageSource) setPersonSuspended(ctx context.Context, memberId string, suspends bool) error {
+	name := sidecarPageNetworkTeamRestore
+	if suspends {
+		name = sidecarPageNetworkTeamSuspend
+	}
+	answer := &struct {
+		Suspended bool                   `json:"suspended"`
+		Error     *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	if err := self.askServer(ctx, name, sidecarTeamPageRemoveTimeout, &struct {
+		MemberId string `json:"member_id"`
+	}{MemberId: memberId}, answer); err != nil {
+		return err
+	}
+	switch {
+	case answer.Error != nil:
+		return sidecarTeamPageRouteError(answer.Error)
+	case answer.Suspended != suspends:
+		return fmt.Errorf("%w: it says the other", sidecar.ErrMemberAnswerUnknown)
+	}
+	return nil
 }
 
 // Has the server make the invite: its bearer, and when it ends.

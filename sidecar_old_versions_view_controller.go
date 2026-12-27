@@ -688,7 +688,7 @@ func (self *sidecarOldVersionsChosen) snapshot() *SidecarOldVersionsChoice {
 	choice.FileCount, choice.VersionCount = int64(len(check.Files)), int64(check.VersionCount)
 	choice.OldestAtMillis, choice.NewestAtMillis = check.OldestMs, check.NewestMs
 	choice.FreedByteCount, choice.SharedByteCount = int64(check.FreedByteCount), int64(check.SharedByteCount)
-	choice.KeptByteCount = int64(check.SmallByteCount + check.PackedByteCount)
+	choice.KeptByteCount, choice.UnsentCount = int64(check.SmallByteCount+check.PackedByteCount), int64(check.UnsentCount)
 	choice.StayIds.addAll(check.Stays...)
 	return choice
 }

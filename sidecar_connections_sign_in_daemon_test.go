@@ -143,11 +143,9 @@ func TestSidecarConnectionsSignInOverADaemon(t *testing.T) {
 	} {
 		ask := newAsk()
 		ask.actId, ask.key, ask.serviceId = actId, repoId.String(), ""
-		if _, err := source.signIn(t.Context(), ask); err != nil {
-			t.Fatalf("%s: %v", actId, err)
+		if ended, err := source.signIn(t.Context(), ask); err != nil || ended.oldEnded {
+			t.Fatalf("%s: %+v, %v", actId, ended, err)
 		}
-		// the daemon gives a replacement's page once the old sign-ins have ended
-		connect.AssertEqual(t, ask.oldEnded.Load(), actId == SidecarConnectionActReplace)
 		asked, _ := daemon.taken()
 		last := asked[len(asked)-1]
 		if last.Purpose != purpose || last.RepoId == nil || *last.RepoId != repoId || last.Label != "" || last.Service != "" {
@@ -303,11 +301,10 @@ func TestSidecarConnectionsSignInEndsOverADaemon(t *testing.T) {
 		return nil, errors.New("its caller left")
 	})
 	ctx, cancel := context.WithCancel(t.Context())
-	waiting := *ask
-	waiting.paged = func(open func() bool, opened bool) { close(paged) }
+	waiting := &sidecarSignInAsk{actId: ask.actId, serviceId: ask.serviceId, featureIds: ask.featureIds, paged: func(open func() bool, opened bool) { close(paged) }}
 	ends := make(chan error, 1)
 	go func() {
-		_, err := source.signIn(ctx, &waiting)
+		_, err := source.signIn(ctx, waiting)
 		ends <- err
 	}()
 	<-paged
@@ -323,5 +320,69 @@ func TestSidecarConnectionsSignInEndsOverADaemon(t *testing.T) {
 	}
 	if err := <-ends; err == nil || strings.Contains(err.Error(), testConnectPageUrl) {
 		t.Fatalf("a sign-in that was left ended %v", err)
+	}
+}
+
+// A replacement over the daemon says that the old sign-ins ended as soon as the page or the answer does, however it goes
+// on: signed in, declined, failed or cut off. One that ur was asked for and nothing came back about isn't known.
+func TestSidecarConnectionsReplaceOverADaemonTellsWhatEnded(t *testing.T) {
+	daemon := &testConnectDaemon{}
+	owner, _ := newTestDaemonPair(t, newTestEnrolledSidecar(t).Core(), []*sidecar.DaemonMethod{daemon.method()})
+	owner.SetPageOpener(&testPageOpener{})
+	source := &sidecarConnectionsCoreSource{owner: owner, memberId: sidecar.NewId()}
+	repoId := sidecar.NewId()
+	connected := &sidecar.DaemonConnectionConnected{Connection: &sidecar.ConnectionView{RepoId: repoId}}
+	refusal := func(code string, oldEnded bool) any {
+		return &sidecar.DaemonConnectionRefusalReply{Refusal: &sidecar.DaemonConnectionRefusal{Code: code}, OldEnded: oldEnded}
+	}
+	const cut = "cut"
+	for _, c := range []struct {
+		name     string
+		keepsOld bool
+		// the page's word, "" for no page
+		page  string
+		reply any
+		want  sidecarConnectionEnd
+		known bool
+	}{
+		{name: "signed in again", page: "ended", reply: connected, want: sidecarConnectionEnd{oldEnded: true}, known: true},
+		{name: "declined on the page", page: "ended", reply: refusal(sidecar.DaemonConnectionCodeDeclined, true),
+			want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined, oldEnded: true}, known: true},
+		{name: "cut off at the page", page: "ended", reply: cut, want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable, oldEnded: true}, known: true},
+		{name: "failed before the page", reply: refusal(sidecar.DaemonConnectionCodeUnavailable, true),
+			want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable, oldEnded: true}, known: true},
+		{name: "one not ended", reply: refusal(sidecar.DaemonConnectionCodeNotRevoked, false), want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorNotRevoked}, known: true},
+		{name: "cut off before the page", reply: cut},
+		{name: "a service that keeps them", keepsOld: true, page: "kept", reply: connected, want: sidecarConnectionEnd{}, known: true},
+		{name: "one cut off before its page", keepsOld: true, reply: cut, want: sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}, known: true},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		daemon.set(func(callCtx context.Context, call *sidecar.DaemonCall) (any, error) {
+			if c.page != "" {
+				page := testConnectPage(testConnectPageUrl)
+				page.OldEnded = c.page == "ended"
+				if err := call.Notify(sidecar.DaemonNotifyConnectionsConnectBrowser, page); err != nil {
+					return nil, err
+				}
+			}
+			if c.reply == cut {
+				if c.page == "" {
+					cancel()
+				}
+				<-call.SessionDone
+				return nil, errors.New("its caller left")
+			}
+			return c.reply, nil
+		})
+		ask := &sidecarSignInAsk{actId: SidecarConnectionActReplace, key: repoId.String(), keepsOld: c.keepsOld, paged: func(open func() bool, opened bool) {
+			if c.reply == cut {
+				cancel()
+			}
+		}}
+		ended, err := source.signIn(ctx, ask)
+		cancel()
+		if c.known != (err == nil) || c.known && *ended != c.want {
+			t.Fatalf("%s: %+v, %v", c.name, ended, err)
+		}
 	}
 }

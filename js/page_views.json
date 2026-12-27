@@ -94,7 +94,7 @@
     "unversioned": [
       "refresh", "setAtStart", "setQuery", "setDevicesQuery", "loadMoreDevices", "loadEarlierDevices", "loadMoreEndpoints",
       "loadEarlierEndpoints", "openDevice", "openEndpoints", "closeEndpoints", "openEntry", "closeEntry", "closeUse", "retryRule",
-      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave"
+      "addRule", "cancelEnclave", "confirmStopEnclave", "cancelStopEnclave", "confirmDeleteEnclave", "cancelDeleteEnclave"
     ],
     "left_out": {
       "openDisclosure": "a browser tells the network nothing of itself",
@@ -127,6 +127,9 @@
       "getNameLink": "who has the link of a name for whoever has it opens that name, so the page never has it: the frame copies it at the person's tap"
     }
   },
+  "mailAllowed": {
+    "unversioned": ["allow", "end", "endMillis", "refresh", "showDomain"]
+  },
   "mailReceiving": {
     "unversioned": ["ask", "refresh", "stopReceiving"]
   },
@@ -138,20 +141,14 @@
     "lists": {"items.list": "items.rows"}
   },
   "git": {
-    "unversioned": ["cancelAsk", "dismissNotice", "refresh"],
+    "unversioned": [
+      "cancelAsk", "dismissNotice", "refresh", "setPerson", "addHost", "confirmHost", "addRepository", "chooseKey", "setRepositoryKey", "removeKey", "removeHost", "removeRepository"
+    ],
     "left_out": {
-      "addHost": "add keys in the app on a phone or computer",
-      "addRepository": "add keys in the app on a phone or computer",
-      "allowOwnConnection": "add keys in the app on a phone or computer",
-      "bringKey": "add keys in the app on a phone or computer",
-      "chooseKey": "add keys in the app on a phone or computer",
-      "confirmHost": "add keys in the app on a phone or computer",
-      "makeKey": "add keys in the app on a phone or computer",
-      "removeHost": "add keys in the app on a phone or computer",
-      "removeKey": "add keys in the app on a phone or computer",
-      "removeRepository": "add keys in the app on a phone or computer",
-      "setPerson": "add keys in the app on a phone or computer",
-      "setRepositoryKey": "add keys in the app on a phone or computer"
+      "allowOwnConnection": "a browser has no connection of its own, and the controller asks for none there",
+      "bringKey": "a page never has the key: it is taken in the key origin's own sheet (gitKeySheet)",
+      "canConfirm": "the key origin's own sheet asks it before a key is picked (gitKeySheet)",
+      "makeKey": "the key origin's own sheet makes it (gitKeySheet)"
     }
   },
   "providerKeys": {
@@ -160,11 +157,12 @@
       "addModel", "setModelPrice", "setModelWindow", "setLimit", "setNoLimit"
     ],
     "left_out": {
-      "submitKey": "a page never has the key: it is typed in the key origin's own frame",
-      "connect": "it leads to the key's field, which the key origin's frame doesn't have yet",
-      "replace": "it leads to the key's field, which the key origin's frame doesn't have yet",
-      "addAddress": "it leads to the key's field, which the key origin's frame doesn't have yet",
-      "submitAddress": "it leads to the key's field, which the key origin's frame doesn't have yet",
+      "submitKey": "a page never has the key: it is typed in the key origin's own sheet (providerKeySheet)",
+      "canConfirm": "the key origin's own sheet asks it before a key is typed (providerKeySheet)",
+      "connect": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "replace": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "addAddress": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
+      "submitAddress": "it leads to the key's field, which the key origin's own sheet has (providerKeySheet)",
       "setAllowed": "another program of a computer is allowed on that computer"
     }
   },
@@ -257,7 +255,7 @@
     }
   },
   "agent": {
-    "unversioned": ["retry", "openThread", "closeThread"]
+    "unversioned": ["retry", "openThread", "closeThread", "end"]
   },
   "agentInstructions": {
     "unversioned": ["retry", "setDraft", "discardDraft"]
@@ -373,7 +371,7 @@
     }
   },
   "storage": {
-    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap"],
+    "unversioned": ["dismissNotice", "dismissRepositoryAnswer", "makeRepository", "refresh", "saveCap", "setRepositoryKeptOffline"],
     "left_out": {
       "getCapEffect": "the page says it by the sizes in the snapshot, and the core keeps the cap",
       "setBackupOn": "a phone's backup of the store it holds",
@@ -386,6 +384,18 @@
       "refresh", "openPlace", "closePlace", "openFolder", "showMore", "choose", "clearChoice", "setWhen", "canDelete", "clearDone",
       "stopDeletion", "delete"
     ]
+  },
+  "storageConflicts": {
+    "unversioned": ["refresh", "compareConflict", "settleConflict", "clearConflictDone"],
+    "left_out": {
+      "saveVersions": "a page has no folder to write into: it shows a text, and a kept copy is a file that opens"
+    }
+  },
+  "unsentChanges": {
+    "unversioned": ["closePreview", "dismissAnswer", "loadMore", "preview", "refresh", "saveFile", "take"],
+    "left_out": {
+      "saveTo": "a page writes to no folder: saveFile"
+    }
   },
   "storageMove": {
     "unversioned": [
@@ -565,6 +575,26 @@
       "list": "matches"
     }
   },
+  "providerKeySheet": {
+    "opener": "OpenProviderKeySheetViewController",
+    "frame_only": "a provider's key is typed in the key origin's own sheet alone, with what it may spend and on what, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the keys as it opens", "clearError": "a sheet that failed is left", "openKey": "the page shows it", "readTerms": "the page shows it",
+      "choose": "the page does it, and the passkey confirms what the core saves", "remove": "the page does it", "checkAgain": "the page does it",
+      "answerChoices": "the page does it, and the passkey confirms what the core saves", "keepKey": "the page does it, and the passkey confirms what the core saves",
+      "setAllowed": "another program of a computer is allowed on that computer"
+    }
+  },
+  "gitKeySheet": {
+    "opener": "OpenGitKeySheetViewController",
+    "frame_only": "an SSH key's file and its passphrase are taken in the key origin's own sheet alone, which the passkey confirms",
+    "left_out": {
+      "refresh": "it reads the keys as it opens", "cancelAsk": "the page asks", "chooseKey": "the page asks", "confirmHost": "the page asks", "dismissNotice": "a sheet is left",
+      "allowOwnConnection": "a browser has no connection of its own", "addHost": "the page does it, and the passkey confirms what the core saves",
+      "addRepository": "the page does it, and the passkey confirms what the core saves", "setRepositoryKey": "the page does it, and the passkey confirms what the core saves",
+      "removeHost": "the page does it", "removeKey": "the page does it", "removeRepository": "the page does it", "setPerson": "the page does it"
+    }
+  },
   "loginSheet": {
     "opener": "OpenLoginSheetViewController",
     "frame_only": "a password, a key for codes and a login's notes are shown and changed in the key origin's own sheet alone, after the passkey",
@@ -706,6 +736,7 @@
       "retryOutcomes",
       "send",
       "sendAgain",
+      "sendToAllowed",
       "setFrom",
       "setQuoteLine",
       "setRecipientText",
@@ -755,6 +786,7 @@
       "openStep",
       "openedProvider",
       "protectDomain",
+      "receiveHere",
       "refresh",
       "replaceKey",
       "searchDomains",
@@ -776,6 +808,14 @@
   "mailTools": {
     "unversioned": ["countCleanup", "countRules", "loadMore", "refresh", "search", "show"],
     "lists": {"list": "inboxes"}
+  },
+  "removedDeletions": {
+    "unversioned": ["refresh", "dismissNotice"],
+    "left_out": {
+      "delete": "what goes for good goes in the app, once the person unlocked their device for it",
+      "unlocked": "what goes for good goes in the app, once the person unlocked their device for it",
+      "keep": "the person answers in the app, where they can also delete it"
+    }
   },
   "mailCleanup": {
     "unversioned": [
@@ -850,6 +890,27 @@
   },
   "computeSpend": {
     "unversioned": ["refresh", "setWindow"]
+  },
+  "cloudSetup": {
+    "unversioned": [
+      "refresh", "chooseCloud", "signIn", "openSignInPageAgain", "cancelSignIn", "searchProjects", "chooseProject", "chooseKind", "setStoreOn", "next", "back",
+      "chooseRegion", "chooseSize", "setDiskGib", "refreshPrice", "cancelCreate", "tryAgain", "deleteMade", "dismissNotice"
+    ],
+    "left_out": {
+      "compareRegions": "it reads every region's offers and distances for a table that ur.io has no room for: the region's own price is shown"
+    }
+  },
+  "cloudMachines": {
+    "unversioned": [
+      "refresh", "open", "closeMachine", "setSize", "signInHere", "cancelSignIn", "openSignInPageAgain", "startMachine", "cancelStart", "stopMachine", "delete",
+      "deleteRemoved", "forget", "dismissNotice"
+    ]
+  },
+  "cloudUnfinished": {
+    "unversioned": ["refresh"]
+  },
+  "cloudSignIn": {
+    "unversioned": ["leave"]
   },
   "enclaveLaunch": {
     "unversioned": [

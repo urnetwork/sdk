@@ -5,8 +5,8 @@
 // size and when it was used last, so the page can say what takes the space:
 //
 //	no name  the answer says neither whose it is nor of which network, and has no id
-//	no act   nobody deletes it from here. Its own person does after signing in (Sidecar.KeptStorage, or a sign-out that
-//	         deletes it). Clearing the app's data deletes everything on the phone, also what the person signed in now has
+//	no act   nobody who is signed in deletes it from here. Its own person does after signing in (Sidecar.KeptStorage, or a
+//	         sign-out that deletes it). With nobody signed in the app offers the erase of all that is left (EraseLeftData)
 //
 // Only the files' names and sizes and the core's sidecar.json are read: no key, and no Sidecar opens.
 
@@ -14,8 +14,6 @@ package sdk
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 
 	"github.com/urnetwork/sidecar"
 )
@@ -100,23 +98,15 @@ func (self sidecarLeftStorageAnswer) Result(storages *SidecarLeftStorageList, er
 }
 
 func (self *sidecarAppPhone) leftStorage(except string) (storages []sidecar.SidecarStateStorage, partial bool, err error) {
-	entries, err := os.ReadDir(self.settings.StateRoot)
+	instances, err := self.states()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, false, nil
-		}
 		return nil, false, err
 	}
-	for _, entry := range entries {
-		if !entry.IsDir() || entry.Name() == except {
+	for _, instance := range instances {
+		if instance == except {
 			continue
 		}
-		// asked first, for opening the files' store makes what is missing of it
-		if _, err := os.Lstat(filepath.Join(self.stateDir(entry.Name()), "sidecar.json")); err != nil {
-			partial = partial || !os.IsNotExist(err)
-			continue
-		}
-		args, err := self.instanceArgs(entry.Name())
+		args, err := self.instanceArgs(instance)
 		if err != nil {
 			partial = true
 			continue

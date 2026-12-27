@@ -27,6 +27,10 @@ import (
 func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 	local := newTestSidecarWorld(t).open(t)
 	core := local.Core()
+	// the way to a device that answers nothing
+	silent := &sidecarHarnessCaller{call: func(context.Context, *sidecarManagedHarness, string, any) (*sidecar.HarnessRemoteReply, error) {
+		return nil, sidecar.ErrRemoteHarnessUnavailable
+	}}
 	keeping := map[string]func(err error) error{
 		"sidecarAgentInstructionsCoreError":  sidecarAgentInstructionsCoreError,
 		"sidecarAgentInstructionsWriteError": func(err error) error { return sidecarAgentInstructionsWriteError(err, true) },
@@ -49,6 +53,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarGoAppsActErrorOf":             sidecarGoAppsActErrorOf,
 		"sidecarGoAppsReadErrorOf":            sidecarGoAppsReadErrorOf,
 		"sidecarHarnessLinkError":             sidecarHarnessLinkError,
+		"sidecarOldVersionsReadError":         sidecarOldVersionsReadError,
 		"sidecarStorageRepositoriesReadError": func(err error) error { return sidecarStorageRepositoriesReadError(nil, err) },
 		"sidecarHarnessMemoryError":           sidecarHarnessMemoryError,
 		"sidecarHarnessWorkError":             sidecarHarnessWorkError,
@@ -66,6 +71,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarMailPartError":                func(err error) error { return sidecarMailPartError(local.ctx, err) },
 		"sidecarMailRemoteErr":                func(err error) error { return sidecarMailRemoteErr(err, "list") },
 		"sidecarMailStoreError":               sidecarMailStoreError,
+		"sidecarNetworkShareFiled":            func(err error) error { return sidecarNetworkShareFiled(nil, err) },
 		"sidecarPersonalPlanActError":         sidecarPersonalPlanActError,
 		"sidecarPersonalPlansReadError":       sidecarPersonalPlansReadError,
 		"sidecarPlanControlError":             sidecarPlanControlError,
@@ -76,6 +82,7 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarProviderKeyDraftError":        sidecarProviderKeyDraftError,
 		"sidecarProviderKeysReadError":        sidecarProviderKeysReadError,
 		"sidecarPublishNameHereError":         sidecarPublishNameHereError,
+		"sidecarPublishNameUnavailable":       func(err error) error { return sidecarPublishNameUnavailable("", err) },
 		"sidecarRecoveryDaemonErr":            sidecarRecoveryDaemonErr,
 		"sidecarRemoteError":                  sidecarRemoteError,
 		"sidecarRemoteKnown":                  func(err error) error { return sidecarRemoteKnown(err, sidecar.ErrThreadVaultUnavailable) },
@@ -90,12 +97,14 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarSupportReadError":             sidecarSupportReadError,
 		"sidecarTeamAccessError":              sidecarTeamAccessError,
 		"sidecarTeamAskError":                 func(err error) error { return sidecarTeamAskError(err, SidecarTeamErrorUnknown) },
+		"sidecarTeamProjectActError":          func(err error) error { return sidecarTeamProjectActError(err, true) },
 		"sidecarTeamRoleError":                sidecarTeamRoleError,
 		"sidecarTeamRolesOnError":             sidecarTeamRolesOnError,
 		"sidecarTeamRulesError":               sidecarTeamRulesError,
 		"sidecarTeamRulesSaveError":           sidecarTeamRulesSaveError,
 		"sidecarTeamSignError":                sidecarTeamSignError,
 		"sidecarThreadLocalError":             func(err error) error { return sidecarThreadLocalError(core, err) },
+		"sidecarTlsSignInThereFailed":         func(err error) error { return sidecarTlsSignInThereFailed(t.Context(), silent, "", err) },
 		"sidecarTuningError":                  sidecarTuningError,
 		"sidecarTuningThereError":             func(err error) error { return sidecarTuningThereError(err, func() string { return "" }) },
 		"sidecarViewFailureOf":                func(err error) error { return sidecarViewFailureOf(local.ctx, err) },
@@ -106,13 +115,17 @@ func TestAScreensErrorKeepsWhatItWasMadeOf(t *testing.T) {
 		"sidecarComputeApiReadError":   server,
 		"sidecarComputeBarReadError":   server,
 		"sidecarComputeCreditsError":   server,
+		"sidecarComputePaygoError":     server,
 		"sidecarComputePlansActError":  server,
 		"sidecarComputePlansReadError": server,
 		"sidecarComputeReadJson":       server,
+		"sidecarComputeRefundError":    server,
 		"sidecarTeamAnswerOf":          server,
 		"sidecarTeamDeletionError":     server,
 		"sidecarTeamJoinError":         server,
 		"sidecarTeamReadError":         server,
+		"sidecarTeamRefuseError":       server,
+		"sidecarTeamWaitsError":        server,
 		"sidecarTeamWriteError":        server,
 		"sidecarMailNotStarted":        "it says that nothing was sent to the daemon, and what a daemon answered stays as it is",
 		"sidecarStorageFailureOfCore":  "it is what tells",

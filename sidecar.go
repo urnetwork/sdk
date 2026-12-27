@@ -413,6 +413,7 @@ func newSidecarLocal(
 	}()
 	self.removeEventCallback = local.AddEventCallback(self.events.offer)
 	self.serveTunings(local)
+	followSidecarFetchLanguage(cancelCtx, networkSpace, local)
 	if err := installSidecarModelExits(cancelCtx, local); err != nil {
 		return nil, fmt.Errorf("the model exit dialer: %w", err)
 	}
@@ -546,6 +547,9 @@ func (self *Sidecar) addDeferredComponents(local *sidecar.Sidecar) []string {
 	if replica, err := local.OpenMemberReplica(self.ctx); err == nil {
 		replica.SetPresenceCheck(sidecarPresenceCheckOf(self.presenceSigner))
 		hostSidecarMacSchedules(local, self.hostClass)
+		if self.settings.Components.Contains(SidecarComponentTls) {
+			serveSidecarShares(self.ctx, local, self.hostClass)
+		}
 	}
 	names := func() []string {
 		self.stateLock.Lock()

@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_http && !js
+//go:build !ios_extension && !sidecar_http && (!js || sidecar_page)
 
 package sdk
 
@@ -130,6 +130,7 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 		return nil, err
 	}
 	reading := &sidecarCloudSetupReading{unhosted: true}
+	takesStore := false
 	for _, offer := range offers {
 		if offer == nil {
 			return nil, errSidecarCloudListed
@@ -137,21 +138,18 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 		reading.listed = append(reading.listed, sidecarCloudListed{
 			cloudId: offer.Cloud, kindIds: offer.Kinds, kindRegionIds: offer.KindRegions, sizeIds: offer.Shapes, signsIn: offer.SignIn,
 		})
+		takesStore = takesStore || offer.Store
 	}
-	if storage := self.owner.Storage(); storage != nil {
-		view := storage.view()
-		if view.Status == nil {
-			if err := storage.refresh(ctx); err != nil && ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			view = storage.view()
-		}
-		// a store that does not say who holds it is given no other holder
-		if status := view.Status; status != nil {
-			reading.unhosted = status.Mode != sidecarStorageModeHosted
-			reading.canHoldStore = status.Mode == sidecarStorageModeIsland
-			reading.storeByteCount = status.StoreByteCount
-		}
+	// a store that does not say who holds it is given no other holder, nor is one whose files can't move there: the core says
+	// so with the clouds (sidecar.CloudOffer.Store), and one that doesn't know the question says no
+	status := self.owner.cloudStoreStatus(ctx)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if status != nil {
+		reading.unhosted = status.Mode != SidecarStorageStoreHosted
+		reading.canHoldStore = takesStore && status.Mode == SidecarStorageStoreIsland
+		reading.storeByteCount = status.StoreByteCount
 	}
 	return reading, nil
 }
@@ -162,7 +160,7 @@ func (self *sidecarCloudCoreSource) signInCloudIds() []string {
 	if _, _, ok := self.signInRemote(); ok {
 		return []string{SidecarCloudGoogle}
 	}
-	if host, _, _ := self.owner.computeHosts(); host != nil {
+	if self.owner.cloudSignInHost() != nil {
 		return []string{SidecarCloudAmazon, SidecarCloudGoogle}
 	}
 	return nil
@@ -197,7 +195,7 @@ func (self *sidecarCloudCoreSource) projects(ctx context.Context, paged func(ope
 		return nil, err
 	}
 	return sidecarCloudUntil(ctx, func() (*sidecarCloudProjects, error) {
-		projects, err := setup.projects()
+		projects, err := setup.projects(ctx)
 		if err == errSidecarCloudSignInLeft {
 			err = errSidecarCloudLeft
 		}
@@ -223,7 +221,7 @@ func (self *sidecarCloudCoreSource) result(ctx context.Context, act func(setup *
 		return "", err
 	}
 	answers := make(sidecarViewAnswers, 1)
-	act(setup, answers)
+	act(setup, &sidecarCloudViewAnswers{sidecarViewAnswers: answers, sent: ctx})
 	result, err := answers.wait(ctx)
 	switch {
 	case err != nil:
@@ -235,8 +233,20 @@ func (self *sidecarCloudCoreSource) result(ctx context.Context, act func(setup *
 	case strings.HasPrefix(result.Code, "CLOUD_"):
 		_, reason, _ := strings.Cut(result.Message, result.Code+": ")
 		return "", &sidecarCloudRefusal{id: result.Code, text: reason}
+	case result.Code == SidecarSaveNoKey || result.Code == SidecarSaveNotConfirmed:
+		return "", &sidecarCloudRefusal{id: result.Code}
 	}
 	return "", errors.New(result.Message)
+}
+
+// The answers to an act of a view's, with the context that it was sent on.
+type sidecarCloudViewAnswers struct {
+	sidecarViewAnswers
+	sent context.Context
+}
+
+func (self *sidecarCloudViewAnswers) sentOn() context.Context {
+	return self.sent
 }
 
 func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCloudSpec {
@@ -249,10 +259,10 @@ func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCl
 }
 
 // See sidecarCloudSetupViewSource. The core or the app's daemon compares AWS's
-// enclaves, each from the device it runs on.
+// enclaves, each from the device it runs on, which a browser's page can't.
 func (self *sidecarCloudCoreSource) compares(choice SidecarCloudChoice) bool {
 	core, remote := self.owner.viewBackends()
-	return (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
+	return sidecarCloudCompares && (core != nil || remote != nil) && choice.CloudId == SidecarCloudAmazon && sidecarCloudIsEnclave(choice.KindId) && choice.SizeId != ""
 }
 
 // See sidecarCloudSetupViewSource.
@@ -313,9 +323,15 @@ func (self *sidecarCloudCoreSource) price(ctx context.Context, choice SidecarClo
 
 // Hears one making, whose last machine closes ended.
 type sidecarCloudMaking struct {
+	// the context that the view sent it on
+	sent      context.Context
 	tell      func(machine *SidecarCloudMachine)
 	ended     chan struct{}
 	endedOnce sync.Once
+}
+
+func (self *sidecarCloudMaking) sentOn() context.Context {
+	return self.sent
 }
 
 func (self *sidecarCloudMaking) CloudProgress(resource *SidecarCloudResource) {
@@ -336,7 +352,7 @@ func (self *sidecarCloudCoreSource) making(ctx context.Context, key string, tell
 	if err != nil {
 		return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
 	}
-	making := &sidecarCloudMaking{tell: tell, ended: make(chan struct{})}
+	making := &sidecarCloudMaking{tell: tell, ended: make(chan struct{}), sent: ctx}
 	begin(setup, id, making)
 	select {
 	case <-ctx.Done():
@@ -502,7 +518,22 @@ func (self *sidecarCloudCoreSource) signInTo(ctx context.Context, key string, pa
 		}
 		return self.signInToRemote(ctx, remote, opener, stackId, paged)
 	}
-	return self.actOn(ctx, key, (*SidecarCloudSetup).SignInTo)
+	stackId, err := sidecar.ParseId(key)
+	if err != nil {
+		return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
+	}
+	setup, err := self.setup()
+	if err != nil {
+		return err
+	}
+	_, err = sidecarCloudUntil(ctx, func() (string, error) {
+		account, err := setup.signIn(ctx, &sidecar.CloudSignInBeginArgs{StackId: stackId})
+		if err == errSidecarCloudSignInLeft {
+			err = errSidecarCloudLeft
+		}
+		return account, err
+	})
+	return err
 }
 
 // See sidecarCloudMachinesViewSource.

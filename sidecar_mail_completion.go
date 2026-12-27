@@ -135,7 +135,7 @@ func (self *sidecarMailCoreBackend) sendOnApproval(ctx context.Context, draft *S
 
 // The same accepted-recipient check as Send.
 func (self *sidecarMailCoreCompletion) sendOnApproval(ctx context.Context, draft *SidecarDraft, pending func(sidecar.Id)) (string, error) {
-	result, err := self.client.SendOnApproval(ctx, sidecarMailSendArgsOf(draft), pending)
+	result, err := self.client.SendOnApproval(sidecarMailPersonActs(ctx), sidecarMailSendArgsOf(draft), pending)
 	if err != nil {
 		return "", err
 	}
@@ -155,7 +155,7 @@ func (self *sidecarMailCoreBackend) createAddressOnApproval(ctx context.Context,
 
 // The core constructs the alias request from this one local part and the current personal mailbox.
 func (self *sidecarMailCoreCompletion) createAddressOnApproval(ctx context.Context, localPart string, pending func(sidecar.Id)) (string, error) {
-	result, err := self.client.CreateAddressOnApproval(ctx, localPart, pending)
+	result, err := self.client.CreateAddressOnApproval(sidecarMailPersonActs(ctx), localPart, pending)
 	if err != nil {
 		return "", err
 	}

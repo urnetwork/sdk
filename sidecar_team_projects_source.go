@@ -293,7 +293,7 @@ func sidecarTeamProjectActError(err error, unanswered bool) error {
 	case unanswered, is(sidecar.ErrSidecarActPending, context.DeadlineExceeded):
 		id = SidecarTeamProjectErrorUnsure
 	}
-	return &sidecarTeamProjectError{id: id}
+	return &sidecarTeamProjectError{id: id, cause: err}
 }
 
 // See sidecarTeamProjectsSource. The question ends with the time it asks for, so a yes always gives some.

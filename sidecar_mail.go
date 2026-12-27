@@ -393,6 +393,10 @@ func sidecarMailCodeOf(err error) string {
 		return sidecarMailCodeGroupChanged
 	case errors.Is(err, sidecar.ErrMailDraftFileAbsent), errors.Is(err, sidecar.ErrMailRemoteSendFiles):
 		return sidecarMailCodeFiles
+	case errors.Is(err, sidecar.ErrMailReceiverChoice):
+		return SidecarMailErrorReceiveHere
+	case errors.Is(err, sidecar.ErrSmtpTlsAllowanceFull):
+		return SidecarMailErrorAllowedFull
 	case errors.Is(err, sidecar.ErrMailOnReceiver):
 		// the mail is on a receiver this device is not paired with (sidecar_mail_place.go)
 		return sidecarMailCodeOnReceiver
@@ -425,7 +429,8 @@ func sidecarMailCodeOf(err error) string {
 		errors.Is(err, sidecar.ErrMailConfigAddressAbsent), errors.Is(err, sidecar.ErrMailLocalPartInvalid),
 		errors.Is(err, sidecar.ErrMailLocalPartReserved), errors.Is(err, sidecar.ErrMailReposInvalid),
 		errors.Is(err, sidecar.ErrMailReposAbsent), errors.Is(err, sidecar.ErrMailViewEntryAbsent),
-		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid):
+		errors.Is(err, sidecar.ErrMailViewArgsInvalid), errors.Is(err, sidecar.ErrMailFlagChangeInvalid),
+		errors.Is(err, sidecar.ErrSmtpTlsRequest), errors.Is(err, sidecar.ErrSmtpTlsAllowanceEnded):
 		return sidecarMailCodeInvalid
 	case errors.Is(err, sidecar.ErrMailConfigNoGrant):
 		return SidecarMailErrorNotAllowed
@@ -464,6 +469,8 @@ func sidecarMailRemoteCodeOf(refusal *sidecarControlError) string {
 		err  error
 		code string
 	}{
+		{sidecar.ErrMailReceiverChoice, SidecarMailErrorReceiveHere},
+		{sidecar.ErrSmtpTlsAllowanceFull, SidecarMailErrorAllowedFull},
 		{sidecar.ErrMailConfigGroupChanged, sidecarMailCodeGroupChanged},
 		{sidecar.ErrMailTurnedOff, sidecarMailCodeTurnedOff},
 		{sidecar.ErrMailDraftFileAbsent, sidecarMailCodeFiles},
@@ -663,6 +670,8 @@ func sidecarMailAliasKind(kind protocol.MailAddressKind) string {
 // as before the mail component attached, answers ErrMailUnbound.
 type sidecarMailCoreBackend struct {
 	client *sidecar.MailClient
+	// whether this device may make another one the network's storage; nil: it never may, as a page
+	canSetUpStore func() bool
 }
 
 // The native core's preferences for the member's own mailbox.
@@ -702,7 +711,7 @@ func (self *sidecarMailCoreBackend) send(ctx context.Context, draft *SidecarDraf
 	if self.client == nil {
 		return "", sidecar.ErrMailUnbound
 	}
-	result, err := self.client.SubmitSend(ctx, sidecarMailSendArgsOf(draft))
+	result, err := self.client.SubmitSend(sidecarMailPersonActs(ctx), sidecarMailSendArgsOf(draft))
 	if err != nil {
 		return "", err
 	}

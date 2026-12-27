@@ -106,6 +106,14 @@ type SidecarSearchProgress struct {
 	FetchedByteCount int64 `json:"fetched_byte_count,omitempty"`
 	// Recent changes not yet searchable.
 	Uncovered int32 `json:"uncovered,omitempty"`
+	// What the search left out of the mail it was asked to search. While any of the three is set, an app never says that
+	// there are no matches, only that none was found in what was searched. Of mail without an index, each message's sender,
+	// address, subject and the start of its text were searched:
+	LeftOutText bool `json:"left_out_text,omitempty"`
+	// mail from before this time wasn't searched, or not all of it, in unix milliseconds; 0 for none:
+	LeftOutBeforeMillis int64 `json:"left_out_before_millis,omitempty"`
+	// some mail couldn't be read.
+	LeftOutUnread bool `json:"left_out_unread,omitempty"`
 	// "", metered, offline or update. metered waits until the app asks again with AllowMetered.
 	Waiting string `json:"waiting,omitempty"`
 	// The oldest time this search covered, in unix milliseconds; 0 for none yet.

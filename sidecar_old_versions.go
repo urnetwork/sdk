@@ -178,6 +178,9 @@ type SidecarOldVersionsChoice struct {
 	SharedByteCount int64 `json:"shared_byte_count"`
 	// and what stays in storage, unreadable: small files, and what is packed with others
 	KeptByteCount int64 `json:"kept_byte_count"`
+	// changes to deleted files that were made on this device and never got into the storage: they go too, and no other
+	// device has them. A sentence before the button while it is over 0
+	UnsentCount int64 `json:"unsent_count"`
 	// SidecarOldVersionsStay* values, each a sentence before the button
 	StayIds *StringList `json:"stay_ids"`
 	// a SidecarOldVersionsWhen* value

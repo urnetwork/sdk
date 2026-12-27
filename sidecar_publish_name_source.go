@@ -4,7 +4,8 @@ package sdk
 
 // sidecar_publish_name_source.go -- the public names of one computer of the
 // person's (the core's DESIGN.md, 13.10): of the one the app runs on, by its ur
-// daemon, or of another, by the link to its harness. That computer checks each
+// daemon or on a Mac by the app's own Sidecar (sidecar_names_own.go), or of
+// another, by the link to its harness. That computer checks each
 // request itself, files it for a person's approval, and opens and ends the names.
 // Nothing here approves.
 
@@ -79,6 +80,25 @@ func (self *sidecarPublishNameHere) deviceName(ctx context.Context) string {
 // Another computer's, by the link that manages the person's harness there.
 type sidecarPublishNameThere struct {
 	held *sidecarHarnessHeldLink
+}
+
+// The computer deviceId, for which nobody is asked and no link is opened before
+// the person's own list, by which their Bridge page offers this one, holds it: a
+// page of the browser can name any.
+func newSidecarPublishNameThere(deviceId string, callerOf func() (*sidecarHarnessCaller, error)) *sidecarPublishNameThere {
+	held := newSidecarHarnessHeldLink(SidecarHarnessDevice+":"+deviceId, callerOf)
+	held.admits = func(ctx context.Context, caller *sidecarHarnessCaller) error {
+		row, err := caller.rosterRow(ctx, held.device)
+		switch {
+		case err != nil && !sidecarHarnessErrorIs(err, sidecar.ErrRemoteHarnessUnavailable):
+			return err
+		case err != nil || row.Id != held.device:
+			// none of theirs, or the Sidecar in an enclave
+			return sidecarPublishNameUnavailable(SidecarPublishNameUnavailableNone, err)
+		}
+		return nil
+	}
+	return &sidecarPublishNameThere{held: held}
 }
 
 func (self *sidecarPublishNameThere) ask(ctx context.Context, method string, paramsOf func(network string) any, answer any) error {

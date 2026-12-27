@@ -44,6 +44,9 @@ type testBridgeHolds struct {
 	takenBack []string
 	stops     []string
 	stopErr   error
+	deletes   []string
+	// what the person's answer to a deletion comes to
+	deleteEnds func(ctx context.Context) (bool, error)
 }
 
 func newTestBridgeHolds() *testBridgeHolds {
@@ -186,6 +189,16 @@ func (self *testBridgeHolds) stopEnclave(ctx context.Context, enclaveId string, 
 	defer self.holdsLock.Unlock()
 	self.stops = append(self.stops, fmt.Sprintf("%s/%d", enclaveId, incarnation))
 	return self.stopErr
+}
+
+func (self *testBridgeHolds) deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error) {
+	ends := func() func(ctx context.Context) (bool, error) {
+		self.holdsLock.Lock()
+		defer self.holdsLock.Unlock()
+		self.deletes = append(self.deletes, fmt.Sprintf("%s/%d", enclaveId, incarnation))
+		return self.deleteEnds
+	}()
+	return ends(ctx)
 }
 
 // How many taps reached the core, how many were taken back, and how many reads the
@@ -716,6 +729,100 @@ func TestSidecarBridgeHarnessesOfTheirScreens(t *testing.T) {
 	}
 }
 
+// Delete asks first, and says what is lost with the one that was shown: a machine's
+// work, or its name and settings alone. It waits for the person's approval, nothing
+// changes where they deny it, and its page closes with it.
+func TestSidecarBridgeDeletesTheEnclaveThatWasShown(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		card sidecarBridgeCard
+		// what its agents haven't sent elsewhere is lost
+		losesWork bool
+	}{
+		{name: "running", losesWork: true, card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveRunning, canStop: true}},
+		{name: "doesn't answer", losesWork: true, card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveUnknown, canStop: true}},
+		{name: "stopped", card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveStopped}},
+		{name: "failed later", losesWork: true, card: sidecarBridgeCard{sidecarId: "box", stateId: SidecarBridgeEnclaveFailed}},
+		{name: "never started", card: sidecarBridgeCard{stateId: SidecarBridgeEnclaveFailed}},
+	} {
+		sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+			source := newTestBridgeSource(testBridgeList(testBridgeOwn("")))
+			card := test.card
+			card.id, card.incarnation, card.name, card.canDelete = "e1", 3, "build-box", true
+			source.parts.cards = []sidecarBridgeCard{card}
+			view := openTestBridgeView(t, ownerCtx, source)
+			view.OpenDevice("enclave:e1")
+			sidecarViewSettle()
+			shown := view.GetSnapshot().Enclave
+			if shown == nil || !shown.CanDelete || shown.DeleteLosesWork != test.losesWork || shown.DeleteStepId != "" {
+				t.Fatalf("%s: its page %+v", test.name, shown)
+			}
+			// nothing is deleted that was not asked about, and one question is no answer to the other
+			view.ConfirmDeleteEnclave("e1")
+			view.DeleteEnclave("e1", shown.Version+1)
+			view.ConfirmDeleteEnclave("e1")
+			view.DeleteEnclave("e1", shown.Version)
+			view.ConfirmStopEnclave("e1")
+			view.CancelStopEnclave("e1")
+			sidecarViewSettle()
+			asked := view.GetSnapshot().Enclave
+			if asked.DeleteStepId != SidecarBridgeStepConfirm || asked.StopStepId != "" || len(source.deletes)+len(source.stops) != 0 {
+				t.Fatalf("%s: asked %+v, %q, %q", test.name, asked, source.deletes, source.stops)
+			}
+			view.CancelDeleteEnclave("e1")
+			sidecarViewSettle()
+			closed := view.GetSnapshot().Enclave
+			if closed.DeleteStepId != "" || closed.Version <= asked.Version {
+				t.Fatalf("%s: closed %+v", test.name, closed)
+			}
+
+			answer := make(chan error, 1)
+			source.hold("", func(holds *testBridgeHolds) {
+				holds.deleteEnds = func(ctx context.Context) (bool, error) {
+					select {
+					case err := <-answer:
+						return false, err
+					case <-ctx.Done():
+						return false, ctx.Err()
+					}
+				}
+			})
+			tap := func() {
+				view.DeleteEnclave("e1", view.GetSnapshot().Enclave.Version)
+				view.ConfirmDeleteEnclave("e1")
+				sidecarViewSettle()
+			}
+			tap()
+			waits := view.GetSnapshot().Enclave
+			if waits.DeleteStepId != SidecarBridgeStepWorking || waits.CanDelete || waits.CanStop || !slices.Equal(source.deletes, []string{"e1/3"}) {
+				t.Fatalf("%s: as it waits %+v, %q", test.name, waits, source.deletes)
+			}
+			view.DeleteEnclave("e1", waits.Version)
+			view.ConfirmDeleteEnclave("e1")
+			view.CancelDeleteEnclave("e1")
+			// denied
+			answer <- nil
+			sidecarViewSettle()
+			if denied := view.GetSnapshot().Enclave; denied == nil || denied.DeleteStepId != "" || denied.ErrorId != "" || !denied.CanDelete || len(source.deletes) != 1 {
+				t.Fatalf("%s: denied %+v, %q", test.name, denied, source.deletes)
+			}
+			answer <- errors.New("nobody answers")
+			tap()
+			if failed := view.GetSnapshot().Enclave; failed.DeleteStepId != SidecarBridgeStepFailed || failed.StopStepId != "" || failed.ErrorId == "" || !failed.CanDelete {
+				t.Fatalf("%s: failed %+v", test.name, failed)
+			}
+			source.hold("", func(holds *testBridgeHolds) {
+				holds.deleteEnds = func(ctx context.Context) (bool, error) { return true, nil }
+				holds.parts.cards = nil
+			})
+			tap()
+			if after := view.GetSnapshot(); after.Enclave != nil || after.EndpointsDeviceId != "" || !slices.Equal(source.deletes, []string{"e1/3", "e1/3", "e1/3"}) {
+				t.Fatalf("%s: deleted, the page of %q with %+v, %q", test.name, after.EndpointsDeviceId, after.Enclave, source.deletes)
+			}
+		})
+	}
+}
+
 // Every state of the core's is one that an app has a word for, and an enclave that is
 // gone is in no list.
 func TestSidecarBridgeCardsOfTheCore(t *testing.T) {
@@ -741,8 +848,21 @@ func TestSidecarBridgeCardsOfTheCore(t *testing.T) {
 			cards[0].canStop != (want == SidecarBridgeEnclaveRunning || want == SidecarBridgeEnclaveStarting) {
 			t.Errorf("%s reads as %+v", state, cards)
 		}
-		if page := sidecarBridgeCardsOf([]*sidecar.EnclaveSummary{summary}, false); page[0].canStop {
-			t.Errorf("%s: a page stops it", state)
+		summary.Role = "agents"
+		moves := want == SidecarBridgeEnclaveStarting || want == SidecarBridgeEnclaveStopping
+		if agents := sidecarBridgeCardsOf([]*sidecar.EnclaveSummary{summary}, true); agents[0].canDelete == moves || cards[0].canDelete {
+			t.Errorf("%s: can be deleted %t, and the mail's %t", state, agents[0].canDelete, cards[0].canDelete)
+		}
+		if page := sidecarBridgeCardsOf([]*sidecar.EnclaveSummary{summary}, false); page[0].canStop || page[0].canDelete {
+			t.Errorf("%s: a page ends it", state)
+		}
+	}
+	// a hold is told as what it is, by the core's own word
+	for cause, want := range map[string]string{string(sidecar.EnclaveStopPerson): SidecarBridgeStopPerson, string(sidecar.EnclaveStopRun): SidecarBridgeStopRun,
+		string(sidecar.EnclaveStopBalance): SidecarBridgeStopBalance, string(sidecar.EnclaveStopLoss): SidecarBridgeStopLoss, "hold": SidecarBridgeStopHold, "": ""} {
+		cards := sidecarBridgeCardsOf([]*sidecar.EnclaveSummary{{EnclaveId: sidecar.Id{15: 1}, State: "stopped", StopCause: cause}}, true)
+		if len(cards) != 1 || cards[0].stopCause != want {
+			t.Errorf("stopped by %q reads as %+v", cause, cards)
 		}
 	}
 	// the machine is still there, and is still paid for

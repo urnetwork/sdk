@@ -161,10 +161,11 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
 		sidecarControlMethodMembersInviter: &sidecar.DaemonMembersInviterReply{GenesisSha256: inviter.GenesisSha256, PinVersion: inviter.Pin.GetVersion(),
 			PinChain: inviter.Pin.GetChain(), SidecarId: inviter.SidecarId, IdentityPublicKey: inviter.IdentityPublicKey},
-		sidecarControlMethodMembersInviteKeep: map[string]any{},
-		sidecarControlMethodMembersJoinsTake:  &sidecar.DaemonMembersJoinsTakeReply{},
-		sidecarControlMethodMembersJoinAsk:    map[string]any{},
-		sidecarControlMethodMembersJoinState:  &sidecar.DaemonMembersJoinStateReply{Waits: true, SafetyNumber: testSafetyNumber},
+		sidecarControlMethodMembersInviteKeep:   map[string]any{},
+		sidecarControlMethodMembersInviteForget: map[string]any{},
+		sidecarControlMethodMembersJoinsTake:    &sidecar.DaemonMembersJoinsTakeReply{},
+		sidecarControlMethodMembersJoinAsk:      map[string]any{},
+		sidecarControlMethodMembersJoinState:    &sidecar.DaemonMembersJoinStateReply{Waits: true, SafetyNumber: testSafetyNumber},
 	}}
 	core := &sidecarTeamRemoteCore{remote: daemon}
 	ctx := context.Background()
@@ -177,7 +178,7 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 	expireAt := time.UnixMilli(1_798_000_000_000)
 	if err := errors.Join(core.keepInvite(ctx, "a-secret-link", "priya@team-test.example", "network_admin", expireAt),
 		core.takeJoins(ctx, []*sidecar.SidecarMemberJoin{{SidecarId: sidecar.Id{1}, MemberId: memberId, InviteId: sidecar.Id{2}, Mac: mac}}),
-		core.askToJoin(ctx, "a-secret-link", memberId)); err != nil {
+		core.askToJoin(ctx, "a-secret-link", memberId), core.forgetInvite(ctx, sidecar.Id{2})); err != nil {
 		t.Fatal(err)
 	}
 	state, err := core.joinState(ctx)
@@ -194,8 +195,9 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 		}
 	}
 	calls := daemon.taken()
-	connect.AssertEqual(t, len(calls), 5)
+	connect.AssertEqual(t, len(calls), 6)
 	keep, take, ask := &sidecar.DaemonMembersInviteKeepParams{}, &sidecar.DaemonMembersJoinsTakeParams{}, &sidecar.DaemonMembersJoinAskParams{}
+	forget := &sidecar.DaemonMembersInviteForgetParams{}
 	for i, each := range []struct {
 		method    string
 		confirmed bool
@@ -205,6 +207,7 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 		{method: sidecar.DaemonMethodMembersInviteKeep, confirmed: true, params: keep},
 		{method: sidecar.DaemonMethodMembersJoinsTake, params: take},
 		{method: sidecar.DaemonMethodMembersJoinAsk, confirmed: true, params: ask},
+		{method: sidecar.DaemonMethodMembersInviteForget, confirmed: true, params: forget},
 		{method: sidecar.DaemonMethodMembersJoinState, params: &sidecar.DaemonMembersParams{}},
 	} {
 		if calls[i].method != each.method || calls[i].confirmed != each.confirmed {
@@ -219,6 +222,9 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 	if len(take.Joins) != 1 || take.Joins[0].SidecarId != (sidecar.Id{1}) || take.Joins[0].MemberId != memberId || take.Joins[0].InviteId != (sidecar.Id{2}) || !bytes.Equal(take.Joins[0].Mac, mac) {
 		t.Errorf("handed over %+v", take.Joins)
 	}
+	if forget.InviteId != (sidecar.Id{2}) || forget.Network != "the paired network" {
+		t.Errorf("forgot %+v", forget)
+	}
 	if ask.Link != "a-secret-link" || ask.MemberId != memberId {
 		t.Errorf("asked as %s", ask.MemberId)
 	}
@@ -227,6 +233,27 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 			if strings.Contains(fmt.Sprintf(format, params), "a-secret-link") {
 				t.Errorf("%T prints its link with %s", params, format)
 			}
+		}
+	}
+
+	// refusing a device that waits
+	for _, code := range []string{"", sidecar.SidecarRefuseSettled, sidecar.SidecarRefuseGone, sidecar.SidecarRefuseForbidden} {
+		reply := &sidecar.DaemonDevicesRefuseReply{}
+		if code != "" {
+			reply.Refusal = &sidecar.DaemonDeviceRefusal{Code: code}
+		}
+		daemon.replies = map[string]any{sidecarControlMethodDevicesRefuse: reply}
+		err := sidecarTeamRefuseError(core.refuseWaiting(ctx, sidecar.Id{1}))
+		if refusal := sidecarTeamErrorOf(err); (err == nil) != (code == "") || err != nil && refusal.code != code {
+			t.Errorf("%q: %v", code, err)
+		}
+		calls, params := daemon.taken(), &sidecar.DaemonDevicesRefuseParams{}
+		call := calls[len(calls)-1]
+		if call.method != sidecar.DaemonMethodDevicesRefuse || !call.confirmed {
+			t.Fatalf("called %+v", call)
+		}
+		if decoded(call, params); params.SidecarId != (sidecar.Id{1}) || params.Network != "the paired network" {
+			t.Errorf("refused %+v", params)
 		}
 	}
 
@@ -241,11 +268,12 @@ func TestSidecarTeamRemoteInviteMethods(t *testing.T) {
 func TestSidecarTeamRemoteInviteMethodsMatchUr(t *testing.T) {
 	root := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "daemon_member_invites.go"))
 	for own, name := range map[string]string{
-		sidecarControlMethodMembersInviter:    "DaemonMethodMembersInviter",
-		sidecarControlMethodMembersInviteKeep: "DaemonMethodMembersInviteKeep",
-		sidecarControlMethodMembersJoinsTake:  "DaemonMethodMembersJoinsTake",
-		sidecarControlMethodMembersJoinAsk:    "DaemonMethodMembersJoinAsk",
-		sidecarControlMethodMembersJoinState:  "DaemonMethodMembersJoinState",
+		sidecarControlMethodMembersInviter:      "DaemonMethodMembersInviter",
+		sidecarControlMethodMembersInviteKeep:   "DaemonMethodMembersInviteKeep",
+		sidecarControlMethodMembersInviteForget: "DaemonMethodMembersInviteForget",
+		sidecarControlMethodMembersJoinsTake:    "DaemonMethodMembersJoinsTake",
+		sidecarControlMethodMembersJoinAsk:      "DaemonMethodMembersJoinAsk",
+		sidecarControlMethodMembersJoinState:    "DaemonMethodMembersJoinState",
 	} {
 		if !strings.Contains(root[name], strconv.Quote(own)) {
 			t.Errorf("%s is not %q: %s", name, own, root[name])

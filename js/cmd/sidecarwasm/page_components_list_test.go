@@ -39,7 +39,7 @@ var pageComponentPlaces = map[string]pageComponentPlace{
 
 	// the core attaches these itself, on every host
 	"sidecar.SidecarConfigFollower": {core: "the member replica's follower"},
-	"sidecar.EvsComponent":          {core: "the member replica's"},
+	"sidecar.EvsComponent":          {core: "the member replica's, of a page that is a full device"},
 	"sidecar.storageComponent":      {core: "every host has it (§5.4)"},
 	"sidecar.recordComponent":       {core: "with the record's first use"},
 	"sidecar.directoryComponent":    {core: "with the directory's first use"},

@@ -20,6 +20,7 @@ import (
 type sidecarStoragePageSource struct {
 	owner *Sidecar
 	sidecarStorageRepositoriesSource
+	sidecarStorageKeptCoreSource
 }
 
 // Opens Account > Storage.
@@ -27,7 +28,10 @@ func (self *Sidecar) OpenStorageViewController(api *Api) *SidecarStorageViewCont
 	return newSidecarStorageViewController(
 		self.ctx,
 		newSidecarViewMember(self, api),
-		&sidecarStoragePageSource{owner: self, sidecarStorageRepositoriesSource: sidecarStorageRepositoriesSource{owner: self}},
+		&sidecarStoragePageSource{
+			owner: self, sidecarStorageRepositoriesSource: sidecarStorageRepositoriesSource{owner: self},
+			sidecarStorageKeptCoreSource: sidecarStorageKeptCoreSource{owner: self},
+		},
 		defaultSidecarViewSettings(),
 	)
 }
