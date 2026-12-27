@@ -35,6 +35,8 @@ type testTeamRoleCore struct {
 	rightsPlan *sidecar.SidecarRightsPlan
 	reply      *sidecarControlTeamRoleReply
 	asked      []string
+	// what each signature had left of its time, nil where nobody asks
+	bounds *testPresenceBounds
 }
 
 func (self *testTeamRoleCore) planRole(ctx context.Context, memberId sidecar.Id, role string, address string) (*sidecar.SidecarRolePlan, error) {
@@ -45,9 +47,12 @@ func (self *testTeamRoleCore) planRole(ctx context.Context, memberId sidecar.Id,
 	return self.rolePlan, self.err
 }
 
-func (self *testTeamRoleCore) signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string) (*sidecarControlTeamRoleReply, error) {
+func (self *testTeamRoleCore) signRole(ctx context.Context, memberId sidecar.Id, role string, address string, digest string, losesKeys bool) (*sidecarControlTeamRoleReply, error) {
 	if self.remote != nil {
-		return self.remote.signRole(ctx, memberId, role, address, digest)
+		return self.remote.signRole(ctx, memberId, role, address, digest, losesKeys)
+	}
+	if self.bounds != nil {
+		self.bounds.note(ctx, "role")
 	}
 	self.asked = append(self.asked, fmt.Sprintf("sign %s %s %s", role, address, digest))
 	return self.reply, self.err
@@ -70,6 +75,9 @@ func (self *testTeamRoleCore) signRoleRights(ctx context.Context, asked *sidecar
 func (self *testTeamRoleCore) signTeamChange(ctx context.Context, proposalId string, change string, addresses map[sidecar.Id]string, digest string) (*sidecarControlTeamRoleReply, error) {
 	if self.remote != nil {
 		return self.remote.signTeamChange(ctx, proposalId, change, addresses, digest)
+	}
+	if self.bounds != nil {
+		self.bounds.note(ctx, "cosign")
 	}
 	self.asked = append(self.asked, fmt.Sprintf("cosign %s %s %s", proposalId, change, digest))
 	return self.reply, self.err
@@ -123,7 +131,7 @@ func TestSidecarTeamRemoteRoleChange(t *testing.T) {
 	if one, err := source.oneOwner(t.Context()); err != nil || !one {
 		t.Errorf("one Owner: %t, %v", one, err)
 	}
-	signed, err := source.changeRole(t.Context(), asked, plan.digest)
+	signed, err := source.changeRole(t.Context(), asked, plan.digest, true)
 	if err != nil || signed.signature != SidecarTeamSignatureProposed || signed.endsMillis == 0 {
 		t.Fatalf("signed %+v, %v", signed, err)
 	}
@@ -149,7 +157,7 @@ func TestSidecarTeamRemoteRoleChange(t *testing.T) {
 			t.Errorf("asked %+v", params)
 		}
 	}
-	if planParams.Digest != "" || beginParams.Digest != "the plan" || finishParams.ActId != actId || !signer.verifies(finishParams.Evidence, countersigned) {
+	if planParams.Digest != "" || beginParams.Digest != "the plan" || planParams.LoseInboxes || !beginParams.LoseInboxes || finishParams.ActId != actId || !signer.verifies(finishParams.Evidence, countersigned) {
 		t.Errorf("the plan %+v, the first call %+v, the second %+v", planParams, beginParams, finishParams)
 	}
 }
@@ -242,6 +250,7 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 		{err: sidecar.ErrSidecarApprovalAuthority, want: SidecarTeamErrorRole},
 		{err: sidecar.ErrSidecarApprovalChanged, want: SidecarTeamErrorChanged},
 		{err: sidecar.ErrSidecarRoleSame, want: SidecarTeamErrorChanged},
+		{err: sidecar.ErrInboxKeysLost, want: SidecarTeamErrorInboxKeys},
 		{err: sidecar.ErrSidecarTeamProposalUnknown, want: SidecarTeamErrorChanged},
 		{err: errors.New("closed"), want: SidecarTeamErrorFailed},
 	} {
@@ -250,7 +259,7 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 		} {
 			core.err = err
 			_, planErr := source.planRole(t.Context(), testTeamRoleAsked())
-			_, changeErr := source.changeRole(t.Context(), testTeamRoleAsked(), "cd")
+			_, changeErr := source.changeRole(t.Context(), testTeamRoleAsked(), "cd", false)
 			_, signErr := source.signChange(t.Context(), proposal, map[string]string{})
 			_, rightsPlanErr := source.planRights(t.Context(), testTeamRightsAsked(t))
 			_, rightsErr := source.signRights(t.Context(), testTeamRightsAsked(t), "cd")
@@ -265,7 +274,7 @@ func TestSidecarTeamRoleRefusals(t *testing.T) {
 	// without an answer the signature may have been made, and a plan signs nothing
 	for _, err := range []error{errSidecarRemoteOffline, errSidecarRemoteClosed, context.DeadlineExceeded} {
 		core.err = fmt.Errorf("sign: %w", err)
-		_, changeErr := source.changeRole(t.Context(), testTeamRoleAsked(), "cd")
+		_, changeErr := source.changeRole(t.Context(), testTeamRoleAsked(), "cd", false)
 		_, planErr := source.planRole(t.Context(), testTeamRoleAsked())
 		if sidecarTeamErrorOf(changeErr).code != SidecarTeamErrorUnknown || planErr == nil || sidecarTeamErrorOf(planErr).code == SidecarTeamErrorUnknown {
 			t.Errorf("%v: %v and %v", err, changeErr, planErr)
@@ -288,7 +297,7 @@ func TestSidecarTeamRoleNeedsThePersonsKey(t *testing.T) {
 			sidecarControlMethodTeamRolesChangeFinish: &sidecar.DaemonTeamRoleReply{Position: 12},
 		}}
 		source, _ := newTestTeamRoleSource(t, &testTeamRoleCore{remote: &sidecarTeamRemoteCore{remote: daemon, presenceSigner: signer}})
-		_, err := source.changeRole(t.Context(), testTeamRoleAsked(), "cd")
+		_, err := source.changeRole(t.Context(), testTeamRoleAsked(), "cd", false)
 		if err == nil || sidecarTeamErrorOf(err).code != SidecarTeamErrorPresence {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -303,7 +312,7 @@ func TestSidecarTeamRoleNeedsThePersonsKey(t *testing.T) {
 			sidecarControlMethodTeamRolesChangeFinish: map[string]any{"refusal": map[string]any{"code": code}},
 		}}
 		source, _ := newTestTeamRoleSource(t, &testTeamRoleCore{remote: &sidecarTeamRemoteCore{remote: daemon}})
-		if _, err := source.changeRole(t.Context(), testTeamRoleAsked(), "cd"); err == nil || sidecarTeamErrorOf(err).code != want {
+		if _, err := source.changeRole(t.Context(), testTeamRoleAsked(), "cd", false); err == nil || sidecarTeamErrorOf(err).code != want {
 			t.Errorf("%s: %v, want %s", code, err, want)
 		}
 	}
@@ -321,6 +330,33 @@ func (testTeamRoleKeyFailure) Error() string {
 
 func (testTeamRoleKeyFailure) presenceId() string {
 	return SidecarPresenceKeyLost
+}
+
+// The keys that the core finds lost are on the plan of a removal and of a change of a
+// role, in one line each.
+func TestSidecarTeamPlansNameTheKeysThatGo(t *testing.T) {
+	memberId, repoId := teamTestSidecarId(t, teamTestOtherMemberId), sidecar.Id{4}
+	inboxes := []*sidecarTeamRevokeInbox{nil, {RepoId: newId([16]byte(repoId)), Inbox: SidecarInboxKindAdmin, Keys: SidecarInboxKeysNobody, Notice: "Nobody\nelse reads it.", Holds: true}}
+	want := sidecarInboxKeysLosses{{
+		KindId: SidecarInboxKindAdmin, RepoId: connect.Id(repoId).String(), KeysId: SidecarInboxKeysNobody, Notice: "Nobody else reads it.", Holds: true,
+	}}
+	core := &testTeamRoleCore{}
+	source, _ := newTestTeamRoleSource(t, core)
+	core.roles[memberId] = SidecarTeamRoleAdmin
+	core.testTeamCore.plan = &sidecarTeamRevokePlan{PlanId: "ab", Role: SidecarTeamRoleAdmin, Signatures: 1, Inboxes: inboxes}
+	if removal, err := source.planRemoval(t.Context(), teamTestOtherMemberId); err != nil || removal.planId != "ab" || !slices.Equal(removal.losses, want) {
+		t.Errorf("the removal: %+v, %v", removal, err)
+	}
+
+	core.access = &sidecar.TeamAccess{}
+	core.rolePlan = &sidecar.SidecarRolePlan{MemberId: memberId, Needed: 1, Digest: "cd",
+		Roles:   []*sidecar.TeamAccessRoleChange{{MemberId: memberId, Before: SidecarTeamRoleAdmin, After: SidecarTeamRoleMember}},
+		Inboxes: []*sidecar.InboxKeysAnswer{nil, {RepoId: repoId, Inbox: SidecarInboxKindAdmin, Keys: SidecarInboxKeysNobody, Notice: "Nobody\nelse reads it.", Holds: true}}}
+	asked := testTeamRoleAsked()
+	asked.role = SidecarTeamRoleMember
+	if change, err := source.planRole(t.Context(), asked); err != nil || !slices.Equal(change.losses, want) {
+		t.Errorf("the role: %+v, %v", change, err)
+	}
 }
 
 // A plan that does more than was asked, or something else, is not shown as what was
@@ -367,7 +403,7 @@ func TestSidecarTeamRoleSignatures(t *testing.T) {
 		{reply: &sidecarControlTeamRoleReply{Pending: true}, change: SidecarTeamSignaturePending, completed: SidecarTeamSignaturePending, waiting: SidecarTeamSignaturePending},
 	} {
 		core.reply = each.reply
-		changed, err := source.changeRole(t.Context(), testTeamRoleAsked(), "cd")
+		changed, err := source.changeRole(t.Context(), testTeamRoleAsked(), "cd", false)
 		if err != nil || changed.signature != each.change || (changed.endsMillis != 0) != (each.change == SidecarTeamSignatureProposed) {
 			t.Errorf("%+v: %+v, %v", each.reply, changed, err)
 		}

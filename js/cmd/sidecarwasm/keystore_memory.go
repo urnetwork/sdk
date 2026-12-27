@@ -52,7 +52,7 @@ func (self *pageWorker) openBurner(networkId sidecar.Id, settings *sidecar.Sidec
 		Search:    network.search,
 		Yield:     yieldToEventLoop,
 		TlsGroup:  network,
-	}, &sidecarworker.QuickBurnerArgs{SharedMailbox: network.sharedMailbox})
+	}, &sidecarworker.QuickBurnerArgs{SharedMailbox: network.sharedMailbox, JoinStore: network.joinStore()})
 	if err != nil {
 		local.Close()
 		instance.Close()
@@ -60,5 +60,6 @@ func (self *pageWorker) openBurner(networkId sidecar.Id, settings *sidecar.Sidec
 	}
 	network.Ready(self.ctx)
 	network.burner = burner
+	network.components = startPageBurnerComponents(pageComponentRegistrations, network)
 	return network, nil
 }

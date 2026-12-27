@@ -21,6 +21,7 @@ import (
 type sidecarBridgePageSource struct {
 	*sidecarBridgeHoldReads
 	*sidecarBridgeEnclaveActs
+	*sidecarBridgeKeyActs
 	owner *Sidecar
 }
 
@@ -28,6 +29,7 @@ func newSidecarBridgeViewSource(owner *Sidecar, api *Api) *sidecarBridgePageSour
 	self := &sidecarBridgePageSource{owner: owner}
 	self.sidecarBridgeHoldReads = newSidecarBridgeHoldReads(owner, api, self.deviceId, true)
 	self.sidecarBridgeEnclaveActs = newSidecarBridgePageEnclaveActs(owner)
+	self.sidecarBridgeKeyActs = newSidecarBridgeKeyActs(owner, api)
 	return self
 }
 

@@ -312,6 +312,12 @@ func sidecarPersonalPlanActError(err error) error {
 		{err: sidecar.ErrPlanOff, id: SidecarPersonalPlanErrorOff},
 		{err: sidecar.ErrPlanNotConnected, id: SidecarPersonalPlanErrorChanged},
 		{err: sidecar.ErrDisclosureChanged, id: SidecarPersonalPlanErrorChanged},
+		{err: sidecar.ErrPlanLoginStands, id: SidecarPersonalPlanErrorChanged},
+		{err: sidecar.ErrPlanLoginChanged, id: SidecarPersonalPlanErrorChanged},
+		{err: sidecar.ErrPlanSigninSpent, id: SidecarPersonalPlanErrorExpired},
+		{err: sidecar.ErrPlanAccountMismatch, id: SidecarPersonalPlanErrorRefused},
+		{err: sidecar.ErrPlanDiscovery, id: SidecarPersonalPlanErrorRefused},
+		{err: sidecar.ErrPlanSigninRedirect, id: SidecarPersonalPlanErrorRefused},
 		{err: sidecar.ErrPlanSigninRefused, id: SidecarPersonalPlanErrorRefused},
 	} {
 		if errors.Is(err, told.err) {

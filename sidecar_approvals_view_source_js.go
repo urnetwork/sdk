@@ -111,10 +111,13 @@ func (self *sidecarApprovalsPageSource) pending(ctx context.Context) ([]*sidecar
 		card.row = card.detail.row()
 		cards = append(cards, card)
 	}
-	claims := core.AdmissionClaims(ctx, items)
+	claims, signsOut := core.AdmissionClaims(ctx, items), core.AdmissionSignsOut(ctx, items)
+	signOuts := core.ApprovalSignOuts(ctx, items)
 	for _, item := range items {
 		if item != nil {
-			add(sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId]))
+			card := sidecarPendingPageAuthorityCard(item, names, claims[item.ApprovalId], signOuts[item.ApprovalId])
+			card.detail.addSignsOut(signsOut[item.ApprovalId], names)
+			add(card)
 		}
 	}
 	for _, request := range requests {
@@ -151,7 +154,7 @@ func sidecarPendingPageIdText(id *sidecar.Id) string {
 
 // What the network asks of an admin. The page decides an admission, the alarm of one and a recovery's, by its channel's
 // own card (sidecar's PageApprovalChannel), and lets a device in only by a number the person compared. An older browser devices' cleanup names no device here: its list is a preview of its own.
-func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims) *sidecarApprovalCard {
+func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names map[sidecar.Id]string, claims sidecar.SidecarAdmissionClaims, signOut string) *sidecarApprovalCard {
 	detail := newSidecarPendingPageDetail(item.Kind)
 	detail.ApprovalId = sidecarPendingPageIdText(&item.ApprovalId)
 	detail.Key = item.Kind + ":" + detail.ApprovalId
@@ -202,6 +205,9 @@ func sidecarPendingPageAuthorityCard(item *sidecar.SidecarApprovalItem, names ma
 		detail.CanDeny = offers(sidecarApprovalDeny)
 		detail.CanRevoke = offers(sidecarApprovalRevoke)
 	}
+	if detail.CanRevoke {
+		detail.SignOutHintId = signOut
+	}
 	return &sidecarApprovalCard{detail: detail}
 }
 
@@ -239,9 +245,11 @@ func sidecarPendingPageRequestCard(request *sidecar.SidecarRequestItem, names ma
 	}
 	detail.addPage(sidecarPageApprovalPageOf(request), names, request.Refused != "")
 	detail.showAgent(sidecarApprovalAgentOf(request.TeamAgent))
+	detail.showFiles(sidecarApprovalFilesOf(request.Files))
 	if events := detail.Events.getAll(); detail.Subject == "" && len(events) != 0 {
 		detail.Subject = events[0].Title
 	}
+	detail.showUnsent(request.AnswerUnsent)
 	card.detail = detail
 	return card
 }

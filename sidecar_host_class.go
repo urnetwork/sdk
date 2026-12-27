@@ -44,6 +44,8 @@ type sidecarHostClass struct {
 	memoryBudgetByteCount int64
 	// the sidecar role runs only while the app is open, OS-granted windows and wakes aside
 	foregroundOnly bool
+	// its device keeps the whole authorization log, from which it restarts with its store away (§7.9's retain row)
+	retainFullAuthLog bool
 	// how the class's search keeps the index
 	search *sidecarSearchHostClassSettings
 	// the class holds a phone's island and cache (§18.4's storage row, D-SDK-34): the core's app-host storage
@@ -132,6 +134,7 @@ func defaultSidecarHostClassSettings() *sidecarHostClassSettings {
 			name:                  SidecarHostClassDesktop,
 			memoryBudgetByteCount: 128 * 1024 * 1024,
 			foregroundOnly:        false,
+			retainFullAuthLog:     true,
 			search: &sidecarSearchHostClassSettings{
 				AllPolicy:             sidecar.SearchPolicyBackground,
 				SearchMemoryByteCount: 64 * 1024 * 1024,
@@ -182,6 +185,7 @@ func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.Side
 		return nil, err
 	}
 	coreSettings.MemoryBudgetByteCount = hostClass.memoryBudgetByteCount
+	coreSettings.RetainFullAuthLog = hostClass.retainFullAuthLog
 	if 0 < settings.MemoryBudgetByteCount {
 		coreSettings.MemoryBudgetByteCount = settings.MemoryBudgetByteCount
 	}
@@ -194,6 +198,8 @@ func applySidecarHostClass(settings *SidecarSettings, coreSettings *sidecar.Side
 		}
 		sidecar.ApplyAppHostStorageSettings(coreSettings.Storage)
 		coreSettings.Storage.OsBackup = hostClass.osBackup
+		// a phone's find names the repos whose names it does not hold (Q-FILE-8)
+		sidecar.ApplyNamesCacheEvsSettings(coreSettings.Evs, "on this phone")
 	}
 	return hostClass, nil
 }

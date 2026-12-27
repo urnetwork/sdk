@@ -62,6 +62,8 @@ type sidecarBridgeMade struct {
 // What is on the devices, and the person's acts on their enclaves. Its calls wait
 // on the core or the daemon.
 type sidecarBridgeHoldsSource interface {
+	sidecarBridgeKeysSource
+
 	harnesses(ctx context.Context) ([]sidecarBridgeHarness, error)
 	attached(ctx context.Context) ([]sidecarBridgeHarness, error)
 	goApps(ctx context.Context) ([]sidecarBridgeGoApp, error)
@@ -134,6 +136,7 @@ func (self *SidecarBridgeViewController) startHolds() {
 	sidecarViewFollow(self.sidecarView, &self.attached.news, self.source.watchAttached, self.readAttached)
 	sidecarViewFollow(self.sidecarView, &self.goApps.news, self.source.watchGoApps, self.readGoApps)
 	self.readHolds()
+	self.startKeys()
 	if making := self.current().making; making.needsTiers {
 		self.waitTiers()
 	} else if making.enclaveId != "" && making.step == SidecarBridgeMakeWaiting {
@@ -473,10 +476,11 @@ func (self *sidecarBridgeState) openCard() *sidecarBridgeCard {
 // The version of the enclave as it is shown, with what is asked about it. A question
 // that was closed keeps its version, so that this never falls.
 func (self *sidecarBridgeState) cardVersion(card *sidecarBridgeCard) int64 {
+	version := max(card.version, self.keys[card.id].version)
 	if self.end.enclaveId == card.id {
-		return max(card.version, self.end.version)
+		return max(version, self.end.version)
 	}
-	return card.version
+	return version
 }
 
 func (self *SidecarBridgeViewController) setEnd(end sidecarBridgeEnd) {
@@ -579,6 +583,7 @@ func (self *sidecarBridgeState) enclaveSnapshot() *SidecarBridgeEnclave {
 		StopCause: card.stopCause, TierId: card.tierId, TierOff: card.tierOff, HolderId: sidecarBridgeHolderOf(card.providerId), HourNanoUsd: card.hourNanoUsd,
 		CanStop:   card.canStop && self.end.step != SidecarBridgeStepWorking,
 		CanDelete: card.canDelete && self.end.step != SidecarBridgeStepWorking, DeleteLosesWork: card.hasMachine(),
+		ProviderKeys: self.keysSnapshot(),
 	}
 	if self.end.enclaveId == card.id {
 		enclave.ErrorId = self.end.errorId

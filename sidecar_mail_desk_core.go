@@ -329,7 +329,7 @@ func (self *sidecarMailOwnerSource) setFlags(ctx context.Context, id string, fla
 	if err != nil {
 		return 0, sidecarMailRefusalOf(err)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, mail.settings.CallTimeout)
 	defer cancel()
 	ref, err := sidecar.ParseMailMessageRef(id)
 	if err != nil {
@@ -524,12 +524,33 @@ func sidecarMailOwnerWrite[T any](
 	ctx context.Context,
 	write func(ctx context.Context, mail *SidecarMail) (T, error),
 ) (T, error) {
+	return sidecarMailOwnerAct(self, ctx, func(mail *SidecarMail) time.Duration { return mail.settings.CallTimeout }, write)
+}
+
+// sidecarMailOwnerWrite of an act that signs signatures statements, each of which
+// may stop for the person's presence check.
+func sidecarMailOwnerSign[T any](
+	self *sidecarMailOwnerSource,
+	ctx context.Context,
+	signatures int,
+	write func(ctx context.Context, mail *SidecarMail) (T, error),
+) (T, error) {
+	return sidecarMailOwnerAct(self, ctx, func(mail *SidecarMail) time.Duration { return mail.signTimeout(signatures) }, write)
+}
+
+// The bound stands still while the daemon waits for a repo's key or for the person.
+func sidecarMailOwnerAct[T any](
+	self *sidecarMailOwnerSource,
+	ctx context.Context,
+	timeout func(mail *SidecarMail) time.Duration,
+	write func(ctx context.Context, mail *SidecarMail) (T, error),
+) (T, error) {
 	var none T
 	mail, err := self.mail(ctx)
 	if err != nil {
 		return none, sidecarMailRefusalOf(err)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, timeout(mail))
 	defer cancel()
 	answer, err := write(callCtx, mail)
 	if err != nil {
@@ -619,7 +640,7 @@ func (self *sidecarMailOwnerSource) createAddress(ctx context.Context, localPart
 				pending(id.String())
 			})
 		}
-		callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+		callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, mail.settings.CallTimeout)
 		defer cancel()
 		alias, err := mail.backend.createAlias(callCtx, localPart)
 		if err != nil {
@@ -649,7 +670,7 @@ func (self *sidecarMailOwnerSource) setPreference(ctx context.Context, address s
 	if err != nil {
 		return sidecarMailRefusalOf(err)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, mail.settings.CallTimeout)
+	callCtx, cancel := sidecar.WithRequestTimeout(ctx, nil, mail.settings.CallTimeout)
 	defer cancel()
 	backend, ok := mail.backend.(sidecarMailInboxSettingsBackend)
 	if !ok {
@@ -701,6 +722,7 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 		spam:            message.Spam,
 		spamScore:       int(message.SpamScore),
 		verdict:         message.Verdict,
+		spamReported:    message.Reported,
 		tlsLabel:        message.TlsLabel,
 		code:            message.Code,
 	}
@@ -714,6 +736,9 @@ func sidecarDeskMailOf(message *sidecar.MailInboxMessage) *sidecarDeskMail {
 	case "":
 	case sidecar.MailInboxSpamReasonVerdict:
 		mail.spamReason = SidecarMailSpamVerdict
+	case sidecar.MailInboxSpamReasonModel:
+		mail.spamReason = SidecarMailSpamModel
+		mail.spamModel = sidecarModelShownName(nil, message.SpamModel)
 	case sidecar.MailInboxSpamReasonSenderCheck:
 		mail.spamReason = SidecarMailSpamSenderCheck
 	case sidecar.MailInboxSpamReasonFilter:

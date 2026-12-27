@@ -12,6 +12,10 @@
 //	           keeps no copy and puts it in no reply, so no page script ever holds it (D-SDK-17)
 //	admission  a consented device of its member admits it and signs the EvsShare that opens the mailbox to it by
 //	           ReaderWraps (§5.6, §8.8, §15.7); until one does the burner answers waiting and the page waits
+//	store      on Community the mailbox is in the store another device of the network holds, which a burner reaches over
+//	           C4's evs/store alone (D-SOCK-18). A waiting burner shows each store it found by its safety number, and
+//	           store_join (store_join.go) takes the person's word on one, given in the key origin's own sheet. The word
+//	           chooses the store and nothing else: that store's device admits the burner as above
 //	reap       30 to 36 min after its last poll the client is reaped (§7.10's ephemeral job, the lease); a resumed tab's
 //	           poll then gets 401 and the core reads unenrolled, which quick_burner answers reaped with reenroll set:
 //	           a memory-only keychain cannot rejoin, so the page offers a new burner
@@ -59,6 +63,8 @@ type QuickBurnerView struct {
 	// The public values the approver compares before signing.
 	SidecarId    string `json:"sidecar_id,omitempty"`
 	SafetyNumber string `json:"safety_number,omitempty"`
+	// While waiting on Community, the stores other devices of the network hold, each by the number the person compares.
+	Stores []*AdmissionStore `json:"stores,omitempty"`
 }
 
 // What a quick burner runs on beside its page Worker's args.
@@ -70,6 +76,9 @@ type QuickBurnerArgs struct {
 	HandClose func(closeCapability string)
 	// The mailbox the admitting device's EvsShare opens to this burner, false while none does. Nil reads none.
 	SharedMailbox func() (sidecar.Id, bool)
+	// The store that shows number, once it took the person's word on it: decision is StoreJoinSame, StoreJoinDifferent, or
+	// "" to only read it. Nil, as on a leg that reaches no store another device holds, answers unavailable.
+	JoinStore func(number string, decision string) (*StoreJoinView, error)
 }
 
 // A quick burner: a page Worker in ephemeral mode with quick_burner beside its operations.
@@ -109,12 +118,12 @@ func (self *QuickBurner) SetConditions(conditions *WorkerConditions) {
 	self.worker.SetConditions(conditions)
 }
 
-// Answers request: quick_burner here, every other operation its Worker's.
+// Answers request: quick_burner and store_join here, every other operation its Worker's.
 func (self *QuickBurner) Handle(ctx context.Context, request *Request) *Reply {
 	if request == nil {
 		return self.worker.Handle(ctx, request)
 	}
-	if request.Operation != OperationQuickBurner {
+	if request.Operation != OperationQuickBurner && request.Operation != OperationStoreJoin {
 		return self.readMailbox(ctx, request)
 	}
 	if err := checkRequest(request, self.worker.settings); err != nil {
@@ -124,10 +133,19 @@ func (self *QuickBurner) Handle(ctx context.Context, request *Request) *Reply {
 		request.Version != "" || request.History || request.After != "" || self.worker.settings.RequestCodeMaxByteCount < len(request.Code) {
 		return refusalReply(request.Id, CodeInvalid)
 	}
+	joins := request.Operation == OperationStoreJoin
+	if joins != (request.SafetyNumber != "") || !joins && request.Decision != "" || joins && request.Code != "" {
+		return refusalReply(request.Id, CodeInvalid)
+	}
 	if code := self.worker.tlsGroupCode(ctx, OperationQuickBurner); code != "" {
 		return refusalReply(request.Id, code)
 	}
-	reply := self.quickBurner(ctx, request.Code)
+	reply := func() *Reply {
+		if joins {
+			return self.joinStore(request)
+		}
+		return self.quickBurner(ctx, request.Code)
+	}()
 	reply.Id = request.Id
 	return reply
 }
@@ -209,6 +227,25 @@ func (self *QuickBurner) quickBurner(ctx context.Context, code string) *Reply {
 	return &Reply{Ok: true, QuickBurner: self.view()}
 }
 
+// store_join (store_join.go). Only a burner that enrolled and still waits for its admission has a store to join.
+func (self *QuickBurner) joinStore(request *Request) *Reply {
+	if self.worker.settings.RequestCodeMaxByteCount < len(request.SafetyNumber) ||
+		request.Decision != "" && request.Decision != StoreJoinSame && request.Decision != StoreJoinDifferent {
+		return refusalReply("", CodeInvalid)
+	}
+	if self.args.JoinStore == nil {
+		return refusalReply("", CodeUnavailable)
+	}
+	if !self.wasEnrolled() || self.view().State != QuickBurnerStateWaiting {
+		return refusalReply("", CodeRefused)
+	}
+	store, err := self.args.JoinStore(request.SafetyNumber, request.Decision)
+	if err != nil {
+		return refusalReply("", CodeInvalid)
+	}
+	return &Reply{Ok: true, Store: store}
+}
+
 // Enrolls once: the close capability goes to the document and nowhere else, and is dropped here.
 func (self *QuickBurner) enroll(ctx context.Context, code string) error {
 	self.enrollLock.Lock()
@@ -282,6 +319,7 @@ func (self *QuickBurner) view() *QuickBurnerView {
 		if admission := self.worker.args.Admission(); admission != nil {
 			view.SidecarId = admission.SidecarId
 			view.SafetyNumber = admission.SafetyNumber
+			view.Stores = admission.Stores
 		}
 	}
 	return view

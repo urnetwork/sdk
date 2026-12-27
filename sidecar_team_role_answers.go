@@ -31,7 +31,21 @@ func sidecarTeamRolePlanOf(read *sidecar.SidecarRolePlan, memberId sidecar.Id, r
 			plan.devices = append(plan.devices, sidecarTeamRoleDevice{id: sidecarTeamAccessIdOf(&device.SidecarId), name: device.Name})
 		}
 	}
+	plan.losses = sidecarTeamInboxLossesOf(read.Inboxes)
 	return plan, nil
+}
+
+// The shared inboxes and the like whose keys a change of a role or a removal may take along.
+func sidecarTeamInboxLossesOf(inboxes []*sidecar.InboxKeysAnswer) sidecarInboxKeysLosses {
+	var losses sidecarInboxKeysLosses
+	for _, inbox := range inboxes {
+		if inbox != nil {
+			losses = append(losses, SidecarInboxKeysLoss{
+				KindId: inbox.Inbox, RepoId: sidecarTeamAccessIdOf(&inbox.RepoId), KeysId: inbox.Keys, Holds: inbox.Holds, Notice: sidecarViewLine(inbox.Notice),
+			})
+		}
+	}
+	return losses
 }
 
 // What the signature on a change of a role did.
@@ -158,6 +172,8 @@ var sidecarTeamRoleErrors = []struct {
 	{err: sidecar.ErrSidecarRoleSuperseded, code: SidecarTeamChangeSuperseded},
 	{err: sidecar.ErrSidecarRoleThreshold, code: SidecarTeamChangeAllAdmins},
 	{err: sidecar.ErrSidecarApprovalAuthority, code: SidecarTeamErrorRole},
+	// keys would be lost that the person has not said to lose
+	{err: sidecar.ErrInboxKeysLost, code: SidecarTeamErrorInboxKeys},
 	// it does something else now, somebody did it already, or it ended
 	{err: sidecar.ErrSidecarApprovalChanged, code: SidecarTeamErrorChanged},
 	{err: sidecar.ErrSidecarRoleSame, code: SidecarTeamErrorChanged},

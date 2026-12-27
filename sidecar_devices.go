@@ -83,6 +83,11 @@ const (
 	SidecarApprovalKindAgentRequest = "agent_request"
 	// Another AdminSet member's device revocation proposal this device may cosign (§5.6).
 	SidecarApprovalKindRevocationProposal = "revocation_proposal"
+	// An act this device's person signed that waits for other Owners or Admins, or how it ended: a device's revocation, a
+	// member's removal or role, a recovery code (§5.6). Its Text says which, for whom it waits and until when; it takes no
+	// decision while it waits, and deny takes the notice away once it ended. Also a revocation, a removal or a change of
+	// the Owners and Admins that waited for nobody and was refused or lapsed after its act said that it goes again.
+	SidecarApprovalKindProposal = "proposal"
 	// An admin device's cleanup list near config_admissions' cap (§7.10's cleanup row).
 	SidecarApprovalKindAdmissionsNearCap = "admissions_near_cap"
 )
@@ -145,6 +150,8 @@ type SidecarDevice struct {
 	// because another removal of it came first. The second is told for 30 days.
 	KeepSaving bool `json:"keep_saving,omitempty"`
 	NotKept    bool `json:"not_kept,omitempty"`
+	// What let it in, nil where this device can't tell.
+	LetIn *SidecarDeviceLetIn `json:"let_in,omitempty"`
 }
 
 // This member's devices, this one first.
@@ -161,11 +168,15 @@ func NewSidecarDeviceList() *SidecarDeviceList {
 
 // One row of a plan (§5.4's DeviceRevokeItem). json in the C ABI and js.
 type SidecarRevokeItem struct {
-	// park, void, stands, reseal or key.
+	// park, void, stands, reseal, key or lose: what goes with the device for good, which holds no revocation.
 	Effect string `json:"effect"`
-	// What the row names: device, delegation, recovery_binding, key, evs_share, grant, confirmation and so on.
+	// What the row names: device, delegation, recovery_binding, key, evs_share, grant, confirmation and so on; of a lose
+	// row inbox, or moved, a repo the device moved something into, which another device now has to sign for.
 	Kind string `json:"kind"`
-	// A device's or key's name, or an EvsShare's repo.
+	// A device's or key's name, or an EvsShare's repo; of a moved row waiting, nobody, others or unread, then the repo's
+	// name. Of an inbox row group or admin, or record for the Team's record, then whose keys its mail, or what the record
+	// holds, is left with: nobody, none; waiting, unknown, since its keys have not reached this device or the key server did
+	// not answer; others, unknown, since this device doesn't read it.
 	Name string `json:"name,omitempty"`
 	// An id's 16 bytes, a recovery_binding's 32-byte key hash or a key's key_id.
 	Id []byte `json:"id,omitempty"`
@@ -197,7 +208,7 @@ type SidecarRevokePlan struct {
 	// compromise: where P starts, and its entry's time in unix milliseconds.
 	SinceN      int64 `json:"since_n,omitempty"`
 	SinceMillis int64 `json:"since_millis,omitempty"`
-	// §5.4's rows: park, void, stands, reseal, key.
+	// §5.4's rows: park, void, stands, reseal, key, and lose, a shared inbox the revoke may leave without its keys.
 	Items *SidecarRevokeItemList `json:"items,omitempty"`
 	// 1, or k for an AdminSet member's device.
 	Signatures int32 `json:"signatures,omitempty"`
@@ -213,6 +224,8 @@ type SidecarRevokePlan struct {
 	// for none known.
 	KeepsFromN      int64 `json:"keeps_from_n,omitempty"`
 	KeepsFromMillis int64 `json:"keeps_from_millis,omitempty"`
+	// What it does to the device's app: a SidecarSignOutHint* value.
+	SignOutHintId string `json:"sign_out_hint_id,omitempty"`
 	// A refusal: one of the REVOKE_ codes, FAILED_PRECONDITION, UNAVAILABLE or INVALID_ARGUMENT; empty on a plan.
 	Code string `json:"code,omitempty"`
 	// REVOKE_PARKS_SELF: the entry that puts this device in P.

@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -328,7 +329,7 @@ func newTestTwoCallDaemon(t *testing.T, signer *testPresenceSigner, presence boo
 				return map[string]any{"refusal": map[string]any{"code": SidecarCodeRevokeCancelled}}, nil, true
 			}
 			self.signed = true
-			return map[string]any{"position": 42, "kept": map[string]any{"memory": true, "config": true, "set_again": []string{"models.tiers"}}}, nil, true
+			return map[string]any{"position": 42, "still_signed_in": true, "kept": map[string]any{"memory": true, "config": true, "set_again": []string{"models.tiers"}}}, nil, true
 		case sidecarControlMethodDevicesRevoke:
 			if !request.UrConfirmed {
 				return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "confirmation required"}, true
@@ -493,10 +494,11 @@ func TestRemoteRevokeKeeps(t *testing.T) {
 		if err != nil || left == nil || left.notesAtMillis != 30 || left.settingsAtMillis != 0 {
 			t.Fatalf("what there is to keep: %+v, %v", left, err)
 		}
-		result, kept := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{isKept: isKept})
-		if !result.Ok || (kept != nil) != isKept {
-			t.Fatalf("kept %v: %+v, %+v", isKept, result, kept)
+		result, outcome := approvals.revoke(t.Context(), planId, &sidecarRevokeChoice{isKept: isKept})
+		if !result.Ok || outcome == nil || (outcome.kept != nil) != isKept || !outcome.stillSignedIn {
+			t.Fatalf("kept %v: %+v, %+v", isKept, result, outcome)
 		}
+		kept := outcome.kept
 		if isKept && (kept.id() != SidecarRevokeKeptAll || len(kept.setAgain) != 1 || kept.setAgain[0] != SidecarSettingModelsTiers) {
 			t.Errorf("what came of it: %+v", kept)
 		}
@@ -634,5 +636,62 @@ func TestRevokeCodesSurface(t *testing.T) {
 	})
 	if closed.Ok || closed.Code != SidecarCodeUnavailable {
 		t.Errorf("closed: %+v", closed)
+	}
+}
+
+// NameDevice's refusals, from the core and as a daemon's text: a name or a device the network does not take is the
+// call's, and a device that is no admin's may not name one. A device that names nothing calls nothing.
+func TestNameDeviceRefusals(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		code string
+	}{
+		{err: sidecar.ErrConfigClientNameInvalid, code: SidecarCodeInvalidArgument},
+		{err: sidecar.ErrConfigClientNameReserved, code: SidecarCodeInvalidArgument},
+		{err: sidecar.ErrConfigDeviceNameUnknown, code: SidecarCodeInvalidArgument},
+		{err: sidecar.ErrServiceSettingsSigner, code: SidecarCodeApprovalNotEligible},
+	} {
+		for _, err := range []error{fmt.Errorf("a device: %w", c.err), &sidecarControlError{Message: "a device: " + c.err.Error()}} {
+			if code := sidecarApprovalsCodeOf(err); code != c.code {
+				t.Errorf("%v: %s, not %s", err, code, c.code)
+			}
+		}
+	}
+	local, _, _ := newTestApprovalsSidecar(t, nil)
+	for _, c := range []struct {
+		sidecarId *Id
+		code      string
+	}{{code: SidecarCodeInvalidArgument}, {sidecarId: NewId(), code: SidecarCodeUnavailable}} {
+		result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) { local.GetApprovals().NameDevice(c.sidecarId, "phone", callback) })
+		if result.Ok || result.Code != c.code {
+			t.Errorf("naming %v: %+v", c.sidecarId, result)
+		}
+	}
+}
+
+// Over a daemon NameDevice is its confirmed devices.name call, and answers the name the network shows.
+func TestNameDeviceOverADaemon(t *testing.T) {
+	phoneId := NewId()
+	calls := make(chan *sidecar.DaemonDevicesNameParams, 1)
+	daemon := newTestRemoteDaemon(t, testRemoteSocketPath(t))
+	daemon.answer = func(request testRemoteDaemonRequest) (any, *sidecar.DaemonRpcError, bool) {
+		if request.Method != sidecar.DaemonMethodDevicesName {
+			return nil, nil, false
+		}
+		params := &sidecar.DaemonDevicesNameParams{}
+		if err := json.Unmarshal(request.Params, params); err != nil || !request.UrConfirmed {
+			return nil, &sidecar.DaemonRpcError{Code: sidecar.DaemonRpcConfirmationRequired, Message: "confirmation required"}, true
+		}
+		calls <- params
+		return &sidecar.DaemonDevicesNameReply{SidecarId: sidecar.Id(phoneId.Bytes()), Name: "phone-2"}, nil, true
+	}
+	daemon.start()
+	approvals := openTestRemoteApprovals(t, daemon.socketPath, nil)
+	result := awaitTestApprovalsResult(t, func(callback SidecarResultCallback) { approvals.NameDevice(phoneId, "phone", callback) })
+	if !result.Ok || result.Value != "phone-2" {
+		t.Fatalf("naming over the daemon: %+v", result)
+	}
+	if params := <-calls; params.Device != phoneId.String() || params.Name != "phone" {
+		t.Errorf("the daemon was asked %+v", params)
 	}
 }

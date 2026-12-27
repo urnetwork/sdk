@@ -24,14 +24,29 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 		resource.ResourceId = sidecarIdOfValue(stackId)
 		monthlyMicros = planned.monthlyMicros
 		request = &sidecar.CloudCreateParams{
-			NewStackId: &stackId, Plan: *planned.args, Services: slices.Clone(planned.services), Store: planned.store,
+			NewStackId: &stackId, Plan: *planned.args, Name: planned.name, Services: slices.Clone(planned.services), Store: planned.store,
 		}
 		tell(resource)
 	}
 	reattaching := planned == nil
+	// why a resumed stack's first read failed, until the wizard answered the resume
+	var unread error
 	lastStep := resource.Step
 	for ctx.Err() == nil {
 		status, signIn, err := self.createProgress(ctx, stackId, request)
+		if err != nil && reattaching && sidecarCloudCodeOf(err) == sidecar.CloudCodeSignIn {
+			// Another device's machine reads as one to sign in for, and no sign-in lets this device go on with a create that
+			// device began (DESIGN-COMPUTE 11.7). The wizard says which it is, before it asks the cloud anything.
+			reattaching, unread, request = false, err, &sidecar.CloudCreateParams{StackId: &stackId}
+			continue
+		}
+		if err == nil && unread != nil {
+			if status.Record.Step == sidecar.CloudStepDesignate {
+				// nothing was left to go on with, so the sign-in is what the machine needs
+				err = unread
+			}
+			unread = nil
+		}
 		if err != nil {
 			if request != nil && request.NewStackId != nil && sidecarCloudKeyReason(err) != "" {
 				// the person said no before there was a record: there is no machine to go on with
@@ -80,7 +95,7 @@ func (self *SidecarCloudSetup) runCreate(ctx context.Context, stackId sidecar.Id
 				return
 			}
 			if signIn != nil {
-				if err := self.consoleSignIn(ctx, signIn); err != nil {
+				if err := self.consoleSignIn(ctx, stackId, signIn); err != nil {
 					tell(sidecarCloudFailed(resource, err))
 					return
 				}
@@ -122,12 +137,12 @@ func (self *SidecarCloudSetup) createProgress(ctx context.Context, stackId sidec
 	if result == nil || result.Record == nil || result.Record.StackId != stackId {
 		return nil, nil, fmt.Errorf("%w: the wizard answered another stack", sidecar.ErrCloud)
 	}
-	status := &sidecar.CloudStackStatus{StackId: stackId, Record: result.Record, Running: result.Running, Pending: result.Pending}
+	status := &sidecar.CloudStackStatus{StackId: stackId, Record: result.Record, Label: result.Label, Holder: result.Holder, Running: result.Running, Pending: result.Pending}
 	return status, result.SignIn, nil
 }
 
 // Hands a paused AWS creation to the person's browser and returns its answer only to the wizard.
-func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, start *sidecar.CloudSignInStart) error {
+func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, stackId sidecar.Id, start *sidecar.CloudSignInStart) error {
 	if self.owner == nil {
 		return errSidecarCloudNoHost
 	}
@@ -138,7 +153,7 @@ func (self *SidecarCloudSetup) consoleSignIn(ctx context.Context, start *sidecar
 	if start.Cloud != sidecar.CloudAws || start.Url == "" || start.SignInId == (sidecar.Id{}) || start.ExpiresMs <= self.now().UnixMilli() {
 		return errSidecarCloudSignInLeft
 	}
-	answer, err := host.openCloudSignIn(ctx, start, false)
+	answer, err := self.openConsole(ctx, host, start, stackId, false)
 	if err != nil {
 		return err
 	}

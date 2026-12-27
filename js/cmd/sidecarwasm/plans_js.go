@@ -33,7 +33,7 @@ func startPagePlans(network *pageNetwork) (pageComponent, error) {
 		return nil, sidecar.ErrDeviceSealRefused
 	}
 	ctx, cancel := context.WithCancel(network.ctx)
-	if err := sidecar.InstallAppModelExits(ctx, network.local, sidecardevice.MobileBridgeSettings()); err != nil {
+	if err := sidecar.InstallAppModelExits(ctx, network.local, sidecardevice.AppLinkBridgeSettings()); err != nil {
 		cancel()
 		return nil, err
 	}

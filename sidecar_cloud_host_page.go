@@ -24,8 +24,11 @@ import (
 type SidecarPageCloudReturn func(key string, received func(address string)) (stop func())
 
 // Whether AWS's regions are compared here: their round trips can't be told through
-// the page's one way out.
+// the page's one way out, so a page reads the prices alone (regionPrices).
 const sidecarCloudCompares = false
+
+// The page has a way back of its own (ReturnToBrowser), so nobody hands in a link here.
+const sidecarCloudTakesLinks = false
 
 // A making that failed ends its sign-in at Google (sidecar's cloud_gcp_revoke.go).
 const sidecarCloudSignInEndsWithMaking = true
@@ -57,11 +60,17 @@ func (self *Sidecar) SetPageCloudReturn(returned SidecarPageCloudReturn) {
 	self.cloudSignIns.returned = returned
 }
 
+// How the answer of a sign-in in another tab gets to this Worker, nil where it has no way back. Connected services take
+// it too (sidecar_connections_view_source_js.go).
+func (self *sidecarCloudPageSignIns) wayBack() SidecarPageCloudReturn {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.returned
+}
+
 // Nil where the Worker has no way back.
 func (self *Sidecar) cloudSignInHost() sidecarCloudSignInHost {
-	self.cloudSignIns.stateLock.Lock()
-	defer self.cloudSignIns.stateLock.Unlock()
-	if self.cloudSignIns.returned == nil {
+	if self.cloudSignIns.wayBack() == nil {
 		return nil
 	}
 	return &self.cloudSignIns
@@ -98,9 +107,7 @@ func (self *sidecarCloudPageSignIns) set(before *sidecarCloudPageSignIn, signIn 
 // See sidecarCloudSignInHost. It ends with ctx, at the sign-in's lapse, when the person
 // leaves it, and when another one takes its place.
 func (self *sidecarCloudPageSignIns) openCloudSignIn(ctx context.Context, start *sidecar.CloudSignInStart, loopback bool) (string, error) {
-	self.stateLock.Lock()
-	returned := self.returned
-	self.stateLock.Unlock()
+	returned := self.wayBack()
 	key := start.ReturnKey()
 	if returned == nil || key == "" {
 		return "", errSidecarCloudNoHost

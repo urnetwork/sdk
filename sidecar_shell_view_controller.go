@@ -91,7 +91,9 @@ type SidecarShellAreaList struct {
 type SidecarShellBar struct {
 	// the snapshot's version: the skipped repos are a list
 	Version int64 `json:"version"`
-	// none, waiting, moving, skipped or countdown
+	// none, waiting, outside, moving, skipped, countdown, ends or plan_end. outside: how much isn't in the store, and not
+	// whose or where; ends: a countdown, and not on whose storage. An app has a sentence for each, and no other case; a
+	// plan_end has its own in Lines
 	KindId           string      `json:"kind_id"`
 	RepoCount        int64       `json:"repo_count"`
 	ByteCount        int64       `json:"byte_count"`
@@ -101,9 +103,13 @@ type SidecarShellBar struct {
 	SkippedRepoNames *StringList `json:"skipped_repo_names"`
 	// a countdown's or a grace's end, 0 for none
 	EndsAtMillis int64 `json:"ends_at_millis"`
+	// the days until then, of which a part counts as one, and 1 at the least; 0 for none
+	DaysLeft int64 `json:"days_left"`
 	// its button, a SidecarShellBarAction* value, and the screen that opens
 	ActionId string `json:"action_id"`
 	ScreenId string `json:"screen_id"`
+	// plan_end: what the bar says, in its order; a tap opens the storage's page. Empty for every other kind
+	Lines *SidecarStorageLineList `json:"lines"`
 }
 
 // The quiet status lines (ST2): at the foot of Burner's lists and Bot's run, in a sidebar's foot and in a menu. They open
@@ -142,6 +148,10 @@ type SidecarShellSnapshot struct {
 	// with how many of how many and what helps, which each app shows by the rules of its store. nil for not so. It ends
 	// by itself, within a minute once another device disconnects
 	DeviceLimit *SidecarLimitText `json:"device_limit"`
+	// Open "Bring this device's files in" by itself now, over what shows (OpenStorageJoinViewController): this device has
+	// files of its own, the network's storage is found, and nobody opened the page here since. False for good once its
+	// controller has started, also after a restart
+	OpensStorageJoin bool `json:"opens_storage_join"`
 }
 
 // Where a link lands.
@@ -156,6 +166,9 @@ type SidecarShellLanding struct {
 	Once bool `json:"once"`
 	// what the last screen shows, "" for a screen that is one: the program's id, the approval's, or the message's
 	ItemId string `json:"item_id"`
+	// SidecarShellScreenSession: what OpenHarnessThreadViewController takes beside ItemId, the agent. "" for another
+	HarnessId string `json:"harness_id"`
+	RunId     string `json:"run_id"`
 }
 
 // The bar as its source answers it; the zero value is no bar.
@@ -168,8 +181,6 @@ type sidecarShellBarState struct {
 	destinationName  string
 	skippedRepoNames []string
 	endsAtMillis     int64
-	// this device is a phone
-	phone bool
 }
 
 // What the snapshot is made of.
@@ -182,6 +193,7 @@ type sidecarShellState struct {
 	areas         []SidecarShellArea
 	bar           sidecarShellBarState
 	sync          SidecarShellSync
+	joinOpens     bool
 	warningId     string
 	// the network needs a newer version
 	standing      sidecarShellStanding
@@ -215,6 +227,8 @@ type sidecarShellOwner interface {
 	bar(ctx context.Context) (sidecarShellBarState, bool)
 	// the same of the status lines
 	sync(ctx context.Context) (SidecarShellSync, bool)
+	// whether the storage's join page is to open by itself, false while it isn't known
+	joinOpens() bool
 	// a SidecarShellWarning* value, none while it isn't known
 	warning() string
 	// what keeps the whole Sidecar from what is new
@@ -296,13 +310,11 @@ func (self *SidecarShellViewController) AddListener(listener SidecarShellListene
 	return self.listen(listener.ShellChanged)
 }
 
-// The build's own facts, once, before Start: whether it has the developer switch, and whether it is a test channel's,
-// where the shell opens for early access's members alone.
-func (self *SidecarShellViewController) SetBuild(developerSwitchAllowed bool, testChannel bool) {
+// The build's own fact, once, before Start: whether it has the developer switch.
+func (self *SidecarShellViewController) SetBuild(developerSwitchAllowed bool) {
 	self.do(func() {
 		self.change(func(state *sidecarShellState) {
-			state.gate.developerAllowed = developerSwitchAllowed && !testChannel
-			state.gate.testChannel = testChannel
+			state.gate.developerAllowed = developerSwitchAllowed
 		})
 		self.askAvailable()
 	})
@@ -317,35 +329,6 @@ func (self *SidecarShellViewController) SetDeveloperShell(on bool) {
 	})
 }
 
-// Names the sign-in held now, for SetBeta; 0 while signed out.
-func (self *SidecarShellViewController) GetSignInId() int64 {
-	return self.source.signInId()
-}
-
-// A test channel's account in early access, a SidecarShellBeta* value, as it was read for the sign-in signInId named
-// when that read began. The app says each one it reads and no other: none is an answer, which closes the shell, and
-// before the first the shell goes by what it remembers. An answer for another sign-in is dropped, so one account's
-// admission never opens another's. Each answer of a member asks again whether the server has the sidecar open for it.
-func (self *SidecarShellViewController) SetBeta(stateId string, signInId int64) {
-	self.do(func() {
-		if signInId == 0 || self.source.signInId() != signInId {
-			return
-		}
-		self.follow(signInId)
-		self.change(func(state *sidecarShellState) {
-			state.gate.beta = stateId
-			// what is no member's is not asked for
-			state.gate.settled = state.gate.settled || !state.gate.asksAvailable()
-		})
-		if gate := self.current().gate; gate.testChannel {
-			if !gate.asksAvailable() {
-				self.source.remember(signInId, false)
-			}
-			self.askAvailable()
-		}
-	})
-}
-
 // Asks whether the server has the sidecar open for the sign-in held now: at each sign-in and sign-out, and as the app
 // comes to the front. The answer in place stays while the same sign-in is asked for again, and one ask is out at a time,
 // so an app says each of its own changes without counting them.
@@ -356,13 +339,7 @@ func (self *SidecarShellViewController) RefreshAvailability() {
 func (self *SidecarShellViewController) askAvailable() {
 	signInId := self.source.signInId()
 	self.follow(signInId)
-	self.change(func(state *sidecarShellState) {
-		if !state.gate.asksAvailable() {
-			// an answer of an earlier admission opens nothing for the next
-			state.gate.available = false
-		}
-	})
-	if signInId == 0 || !self.current().gate.asksAvailable() {
+	if signInId == 0 {
 		self.availableAsks.drop()
 		return
 	}
@@ -394,7 +371,6 @@ func (self *SidecarShellViewController) IsOpen() bool {
 	gate := state.gate
 	if signInId := self.source.signInId(); signInId == 0 || signInId != state.signInId {
 		gate.available = false
-		gate.beta = SidecarShellBetaNone
 	}
 	return gate.open()
 }
@@ -450,6 +426,7 @@ func (self *SidecarShellViewController) attach(owner sidecarShellOwner) {
 			state.areas = nil
 			state.bar = sidecarShellBarState{}
 			state.sync = SidecarShellSync{}
+			state.joinOpens = false
 			state.warningId = SidecarShellWarningNone
 			state.standing = sidecarShellStanding{}
 		})
@@ -553,11 +530,14 @@ func (self *SidecarShellViewController) readBar() {
 
 // As the bar.
 func (self *SidecarShellViewController) readSync() {
-	if sync, ok := self.owner.sync(self.ctx); ok {
-		self.change(func(state *sidecarShellState) {
+	joinOpens := self.owner.joinOpens()
+	sync, ok := self.owner.sync(self.ctx)
+	self.change(func(state *sidecarShellState) {
+		state.joinOpens = joinOpens
+		if ok {
 			state.sync = sync
-		})
-	}
+		}
+	})
 }
 
 func (self *SidecarShellViewController) readWarning() {
@@ -627,6 +607,7 @@ func (self *sidecarShellState) snapshot(version int64) *SidecarShellSnapshot {
 		bar = self.bar
 		sync = self.sync
 		snapshot.WarningId = self.warningId
+		snapshot.OpensStorageJoin = self.joinOpens
 		snapshot.UpdateRequired, snapshot.DeviceLimit = self.standing.updateRequired, self.standing.deviceLimit
 	}
 	snapshot.Bar = bar.snapshot(version)
@@ -655,11 +636,10 @@ func (self *sidecarShellState) rows(rows []sidecarShellRow) *SidecarShellRowList
 }
 
 func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
-	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList()}
+	bar := &SidecarShellBar{Version: version, KindId: "none", SkippedRepoNames: NewStringList(), Lines: NewSidecarStorageLineList()}
 	if self.kindId == "" || self.kindId == "none" {
 		return bar
 	}
-	bar.KindId = self.kindId
 	bar.RepoCount = self.repoCount
 	bar.ByteCount = self.byteCount
 	bar.MovedByteCount = self.movedByteCount
@@ -667,9 +647,14 @@ func (self sidecarShellBarState) snapshot(version int64) *SidecarShellBar {
 	bar.DestinationName = self.destinationName
 	// shared between snapshots; clipped, so that an app's Add never writes to it
 	bar.SkippedRepoNames.values = slices.Clip(self.skippedRepoNames)
-	bar.EndsAtMillis = self.endsAtMillis
-	bar.ActionId = sidecarShellBarAction(self.kindId, self.phone)
-	if bar.ActionId != SidecarShellBarActionNone {
+	bar.EndsAtMillis, bar.DaysLeft = self.endsAtMillis, sidecarShellDaysLeft(self.endsAtMillis, time.Now().UnixMilli())
+	bar.KindId = self.saidKindId()
+	bar.ActionId = sidecarShellBarAction(self.kindId)
+	switch {
+	case bar.KindId == sidecarStorageBarPlanEnd:
+		bar.Lines.addAll(sidecarStoragePlanEndBarLines(bar.EndsAtMillis, bar.ByteCount)...)
+		bar.ScreenId = SidecarShellScreenStorage
+	case bar.ActionId != SidecarShellBarActionNone:
 		bar.ScreenId = SidecarShellScreenStorageMove
 	}
 	return bar
@@ -703,7 +688,7 @@ func (self *SidecarShellViewController) LandSurvey() *SidecarShellLanding {
 }
 
 func (self sidecarShellLanding) landing() *SidecarShellLanding {
-	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId}
+	landing := &SidecarShellLanding{TabId: self.tabId, Tap: self.tap, ScreenIds: NewStringList(), Once: self.once, ItemId: self.itemId, HarnessId: self.harnessId, RunId: self.runId}
 	landing.ScreenIds.addAll(self.screenIds...)
 	return landing
 }

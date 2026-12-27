@@ -15,8 +15,9 @@ import (
 // Keep the offered card and the order of actions sent to the local mail reader.
 type testMailBlockBackend struct {
 	*testMailReadBackend
-	calls []string
-	card  sidecar.MailBlockCard
+	calls    []string
+	contacts []string
+	card     sidecar.MailBlockCard
 }
 
 // Return fixed results for the requested operation and reject an unknown review.
@@ -28,6 +29,9 @@ func (self *testMailBlockBackend) blockRequest(ctx context.Context, request *sid
 			return nil, sidecar.ErrMailBlockChoice
 		}
 		return &sidecar.MailBlockResult{Batch: &sidecar.MailBlockBatch{Done: true}}, nil
+	case "contacts":
+		self.contacts = request.Contacts
+		return &sidecar.MailBlockResult{}, nil
 	case "count":
 		count := int32(1)
 		return &sidecar.MailBlockResult{Count: &count}, nil
@@ -96,6 +100,32 @@ func TestMailBlockWizardCallbackOrderAndLists(t *testing.T) {
 	mail.GetBlockBatch(closed)
 	if result, err := closed.await(t); err != nil || result.Ok || result.Code != sidecarMailCodeUnavailable || len(backend.calls) != 6 {
 		t.Fatalf("closed %+v %v", result, err)
+	}
+}
+
+// Hand the wizard the person's contacts, and none of them once she no longer lets the app read them.
+func TestMailBlockContactsCallback(t *testing.T) {
+	backend := &testMailBlockBackend{testMailReadBackend: newTestMailReadBackend()}
+	mail := newTestSidecarMail(t, backend)
+	contacts := NewStringList()
+	contacts.Add("Vera@Choir.example")
+	for _, test := range []struct {
+		addresses *StringList
+		want      []string
+	}{
+		{addresses: contacts, want: []string{"Vera@Choir.example"}},
+		{addresses: NewStringList()},
+		{addresses: contacts, want: []string{"Vera@Choir.example"}},
+		{},
+	} {
+		callback := newTestEvsCallback[*SidecarResult]()
+		mail.SetContactAddresses(test.addresses, callback)
+		if result, err := callback.await(t); err != nil || !result.Ok || !slices.Equal(backend.contacts, test.want) {
+			t.Fatalf("the wizard holds %q, not %q: %+v %v", backend.contacts, test.want, result, err)
+		}
+	}
+	if !slices.Equal(backend.calls, []string{"contacts", "contacts", "contacts", "contacts"}) {
+		t.Fatalf("calls %v", backend.calls)
 	}
 }
 

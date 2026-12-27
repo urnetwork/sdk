@@ -853,7 +853,7 @@ func TestProxyDeviceBuildsNoBridge(t *testing.T) {
 	}
 }
 
-// Which devices run the role: one asked for it, on any platform with raw sockets; never one off, hosted or a
+// Which devices run the role: every one, on any platform with raw sockets; never one off, hosted or a
 // browser's, whose extension worker and pages have no raw sockets (D-BRIDGE-11), in that order of reasons.
 func TestDeviceBridgeRefusals(t *testing.T) {
 	cases := []struct {

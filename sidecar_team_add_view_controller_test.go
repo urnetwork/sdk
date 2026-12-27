@@ -26,6 +26,13 @@ type testTeamAddSource struct {
 	tags     []*sidecarTeamKeyRole
 	tagsErr  error
 	tagReads int
+	notIn    string
+}
+
+func (self *testTeamAddSource) letsInReason(ctx context.Context) string {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return self.notIn
 }
 
 func (self *testTeamAddSource) keyRoles(ctx context.Context) ([]*sidecarTeamKeyRole, error) {
@@ -63,9 +70,12 @@ func (self *testTeamAddSource) add(ctx context.Context, asked *sidecarTeamAsked)
 	return self.made(), nil
 }
 
-func (self *testTeamAddSource) end(ctx context.Context, way string, id string) (bool, error) {
+func (self *testTeamAddSource) end(ctx context.Context, way string, id string, delegationId string) (bool, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
+	if delegationId != "" {
+		id += "+" + delegationId
+	}
 	self.ended = append(self.ended, way+"/"+id)
 	return self.stillIn, self.endErr
 }
@@ -228,7 +238,7 @@ func TestSidecarTeamAddKeys(t *testing.T) {
 		}
 		view.SetUses(id, 10)
 		view.SetExpireSeconds(id, 1)
-		if form := view.form(); form.ExpireSeconds != 300 || form.PreApprovedReasonId != SidecarViewNotBuilt {
+		if form := view.form(); form.ExpireSeconds != 300 || form.MaxExpireSeconds != 90*24*60*60 || form.PreApproved || form.PreApprovedReasonId != SidecarTeamKeyNeedsRole {
 			t.Fatalf("the shortest: %+v", form)
 		}
 		view.SetExpireSeconds(id, 1<<40)

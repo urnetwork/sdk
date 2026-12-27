@@ -33,6 +33,9 @@
       "storeSubscription": "a browser has no store"
     }
   },
+  "manageDevices": {
+    "unversioned": ["loadBefore", "loadMore", "refresh", "removeDevice", "setFilter", "setSearch"]
+  },
   "networkMail": {
     "unversioned": ["turnOff", "turnOn"]
   },
@@ -41,17 +44,45 @@
       "closeChange", "closeSite", "confirmChange", "loadEarlier", "loadMore", "openChange", "openSite", "refresh", "setAtStart", "setQuery"
     ]
   },
+  "applications": {
+    "unversioned": [
+      "closeApplication", "closeEnd", "confirmEnd", "loadEarlier", "loadMore", "openApplication", "openEnd", "refresh", "setAtStart", "setQuery"
+    ]
+  },
   "storageMove": {
-    "unversioned": ["choose", "dismissNotice", "loadNewer", "loadOlder", "lookForPro", "lookForTeam", "refresh"],
+    "unversioned": ["choose", "choosePlace", "dismissNotice", "loadNewer", "loadOlder", "lookForDevice", "lookForHome", "lookForPro", "lookForTeam", "refresh"],
     "left_out": {
       "answer": "only one of the network's devices holds storage to move, and this browser is none",
       "answerRemovedDevice": "it's done on the device that does the moving",
+      "cancel": "it's done on the device that does the moving",
       "goOnWithout": "a removal is signed by a device the network approved",
       "pause": "it's done on the device that does the moving",
       "pauseSession": "it's done on the device that does the moving",
       "resume": "it's done on the device that does the moving",
       "startMove": "only one of the network's devices holds storage to move, and this browser is none",
       "useMobileData": "it's done on the device that does the moving"
+    }
+  },
+  "nameCase": {
+    "unversioned": ["extend", "refresh", "send", "setQuery", "setText", "take", "withdraw"]
+  },
+  "namePage": {
+    "unversioned": [
+      "cancelClaim", "closeClaim", "closeHandOver", "closeObjection", "continueToX", "dismissError", "endAddress", "handleReturn", "openClaim",
+      "openHandOver", "openObjection", "publishAddress", "refresh", "restoreAttempt", "saveAttempt", "sendObjection", "setNewName", "setObjection",
+      "setShowsHandle"
+    ],
+    "left_out": {
+      "setNameChangedListener": "the page sees the name in the snapshot, and renews its own sign-in"
+    }
+  },
+  "nameReport": {
+    "unversioned": ["send", "setCategory", "setName", "setText"]
+  },
+  "nameRights": {
+    "unversioned": ["send", "setFieldValues"],
+    "left_out": {
+      "setFields": "a page passes no object: setFieldValues"
     }
   },
   "supportForm": {
@@ -114,22 +145,21 @@
       "chooseRole": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "confirmRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "openRoleChange": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
+      "setRoleChangeLosesKeys": "a role is signed by the page Worker's teamPeople, whose program holds the browser's key",
       "cancelRemoval": "a removal is signed by a device the network approved",
-      "cancelRoleChange": "a change of a role is signed by a device the network approved",
-      "chooseRole": "a change of a role is signed by a device the network approved",
       "closeSuspension": "the end of a person's access is offered by a removal, which a device the network approved signs",
       "confirmRemoval": "a removal is signed by a device the network approved",
-      "confirmRoleChange": "a change of a role is signed by a device the network approved",
       "openRemoval": "a removal is signed by a device the network approved",
-      "openRoleChange": "a change of a role is signed by a device the network approved",
       "restorePerson": "a person's access is given back where it can be ended",
+      "setRemovalLosesKeys": "a removal is signed by a device the network approved",
       "suspendPerson": "the end of a person's access is offered by a removal, which a device the network approved signs"
     }
   },
   "teamSignIn": {
     "unversioned": [
-      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "openConnect",
-      "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire", "openTurnOff", "refresh",
+      "chooseLate", "closeChange", "closeConnect", "closeSync", "confirmChange", "confirmSync", "connect", "leaveIssuer", "makeKey",
+      "openConnect", "openNewKey", "openNewToken", "openReadmitAll", "openReadmitChosen", "openRemove", "openRenew", "openRequire",
+      "openTurnOff", "openUseKey", "refresh",
       "setAuth", "setClientId", "setClientSecret", "setIssuer", "setNewSecret"
     ]
   },

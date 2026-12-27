@@ -16,7 +16,7 @@ import (
 
 // The removal of memberId as the log has it now. address is what the page has of them, "" for nothing: of one that was
 // begun here and not signed it is what stood in the question then.
-func sidecarTeamPageRemovalOf(core *sidecar.Sidecar, memberId string, address string) (*sidecar.MemberRemoval, error) {
+func sidecarTeamPageRemovalOf(ctx context.Context, core *sidecar.Sidecar, memberId string, address string) (*sidecar.MemberRemoval, error) {
 	id, err := sidecarTeamPageMemberId(memberId)
 	if err != nil {
 		return nil, err
@@ -32,7 +32,7 @@ func sidecarTeamPageRemovalOf(core *sidecar.Sidecar, memberId string, address st
 			}
 		}
 	}
-	return core.PlanMemberRemoval(id, address)
+	return core.PlanMemberRemoval(ctx, id, address)
 }
 
 func sidecarTeamPageMemberId(memberId string) (sidecar.Id, error) {
@@ -68,14 +68,15 @@ func (self *sidecarTeamAccessPageSource) suspendDecided(ctx context.Context, cor
 
 // Removes memberId as digest names it, which the person said yes to. The outcome says what the server did, also beside an
 // error: then the signature is owed.
-func (self *sidecarTeamAccessPageSource) removeDecided(ctx context.Context, core *sidecar.Sidecar, memberId string, address string, digest string) (*sidecarTeamRemovalOutcome, error) {
-	removal, err := sidecarTeamPageRemovalOf(core, memberId, address)
+func (self *sidecarTeamAccessPageSource) removeDecided(ctx context.Context, core *sidecar.Sidecar, memberId string, address string, digest string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
+	removal, err := sidecarTeamPageRemovalOf(ctx, core, memberId, address)
 	if err != nil {
 		return nil, err
 	}
 	if removal.Digest() != digest {
 		return nil, sidecar.ErrMemberPlanChanged
 	}
+	removal.LoseInboxes = losesKeys
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
 	defer cancel()
 	var denial *sidecarTeamPageDenial

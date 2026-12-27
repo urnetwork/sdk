@@ -9,6 +9,8 @@ import "github.com/urnetwork/sdk"
 // The listeners of the controllers below, each one function.
 type accountControllerListener func()
 
+func (self accountControllerListener) ApplicationsViewChanged() { self() }
+
 func (self accountControllerListener) ComputeBarChanged() { self() }
 
 func (self accountControllerListener) ComputePlansChanged() { self() }
@@ -47,6 +49,64 @@ func (self accountControllerListener) TeamSignInChanged() { self() }
 
 // Every controller the page may open.
 var accountControllerTable = []accountControllerOpener{
+	{
+		name:   "applications",
+		params: nil,
+		actions: accountControllerActions{
+			{"closeApplication", nil},
+			{"closeEnd", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"confirmEnd", accountControllerParams{{"id", accountControllerArgInteger}}},
+			{"loadEarlier", nil},
+			{"loadMore", nil},
+			{"openApplication", accountControllerParams{{"key", accountControllerArgText}}},
+			{"openEnd", nil},
+			{"refresh", nil},
+			{"setAtStart", accountControllerParams{{"at_start", accountControllerArgBool}}},
+			{"setQuery", accountControllerParams{{"query", accountControllerArgText}}},
+		},
+		open: func(owner *sdk.Api, args accountControllerArgs) *accountControllerCalls {
+			controller := owner.OpenSidecarApplicationsViewController()
+			if controller == nil {
+				return nil
+			}
+			return &accountControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(accountControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshotSince(version)
+					if snapshot == nil {
+						return nil, version
+					}
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args accountControllerArgs) (any, error) {
+					switch action {
+					case "closeApplication":
+						controller.CloseApplication()
+					case "closeEnd":
+						controller.CloseEnd(args.integer("id"))
+					case "confirmEnd":
+						controller.ConfirmEnd(args.integer("id"))
+					case "loadEarlier":
+						controller.LoadEarlier()
+					case "loadMore":
+						controller.LoadMore()
+					case "openApplication":
+						controller.OpenApplication(args.text("key"))
+					case "openEnd":
+						controller.OpenEnd()
+					case "refresh":
+						controller.Refresh()
+					case "setAtStart":
+						controller.SetAtStart(args.bool("at_start"))
+					case "setQuery":
+						controller.SetQuery(args.text("query"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
 	{
 		name:   "compute",
 		params: nil,

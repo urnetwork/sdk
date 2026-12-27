@@ -36,12 +36,35 @@
 //	Read(id)             one message, its id as a list names it (B12): {"ok": true, "read": {...}} with its headers,
 //	                     its text alone, never an HTML part, so no remote image loads (Q-UI-21), its attachments as
 //	                     links, its label's stated basis ("tls_statement"), its code and "reply_from", the address a
-//	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does
+//	                     reply goes out from. A read marks nothing seen: the app's Flag or MarkSeen does. Beside it
+//	                     "links", the web addresses of its text a tap may open once the person says so (QD-1745), as
+//	                     this device reads the text it shows: {"start", "end"} in UTF-16 units, "url" as written and
+//	                     "host" in ASCII; an address that hides whose it is has none and stays text
+//	Search(json)         {"text", "spam", "trash", "older", "limit"}: the messages a search finds (B3, B4, B5), spam and
+//	                     trash left out unless asked, over the latest months, or with "older" the whole mailbox. A
+//	                     device paired with the network's mail receiver searches there, and while that is away over
+//	                     what it kept. Answers {"ok": true, "hits", "limited", "left_out", "kept"}: each hit's "id" as
+//	                     a list names it with its sender, subject, snippet and state; limited, there may be more;
+//	                     left_out, what of the mail wasn't searched; kept, the receiver was away (GetMailPlace has its
+//	                     line). A blank text is MAIL_INVALID
+//	Sends(json)          {"open", "cursor", "limit"}: the person's sends and what became of each (QD-1749, QD-1750),
+//	                     newest first: the Sent folder's copies a page at a time, for the outcomes on the copy in Sent
+//	                     (B12), or with "open" the sends still on their way or needing the person alone, in one answer,
+//	                     for B1's row and the Outbox. Answers {"ok": true, "sends", "next_cursor", "more", "untold",
+//	                     "unreadable"}: each send's "send_id" as GetSendResult takes it, its "message" as a list's, and
+//	                     "domains", an outcome a recipient domain with §18.5's copy, as GetSendResult answers them. Its
+//	                     "state" is needs_attention, on_its_way or sent; unread where its record could not be read now,
+//	                     as "untold" says of the answer; and left out where the mailbox keeps no outcome, as for mail
+//	                     inside the network, a mail client's submission and a send past 30 days. The mail_send event is
+//	                     the cue to read again. No draft is in it: no device keeps one. A Sent copy that List or Read
+//	                     answers names its own "send_id"
 //	Flag(json)           {"ids", "seen", "flagged", "trash", "archive", "verdict"}: each field given changes on every
 //	                     message named, archive true moving it into the Archive folder (B12's Archive button) and
 //	                     false back to inbox (its undo), verdict spam, not_spam (B20's Not spam, which teaches the
 //	                     mailbox's filter) or none; {"ok": true, "taught", "teach_failed"}, each count left out at 0. A
 //	                     person's act: the remote backend sends it confirmed
+//	SaveAttachment(id, index, directory)
+//	                     one attachment Read listed, to a new file in a folder (sidecar_mail_attachment.go)
 //	Status()             {"ok": true, "status": {...}}: mail on, this device's receiver, whether a mail indexer stands
 //	                     and §15.6's prompt while none does
 //	Wake(callback)       the app's vendor wake of class evs, which a paired receiver's new mail sends while the app is
@@ -53,9 +76,9 @@
 // error is for a request that does not parse alone, and State's for a mail that has closed.
 //
 // What the screens still lack (sdk-mail-read's report, the Archive folder and B12's Archive button served since
-// QD-1477, a category's earlier addresses since sdk-ui-mail-rotate): a spam message's model and
-// whether it was reported (B20, the mail tools' model and spam reports are unbuilt), and an unsure call's "maybe",
-// which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
+// QD-1477, a category's earlier addresses since sdk-ui-mail-rotate, the person's own spam reports since QD-1819:
+// sidecar_mail_spam_report.go's ReportSpam, and "reported" on a message): a spam message's model (B20, the mail tools'
+// model is unbuilt, and with it a report no person made), and an unsure call's "maybe", which no threshold defines; a rendered HTML body and Load images (B12), since the core reads the text part alone;
 // the indexer's own status at B1's top (COMPUTE §7.6's enclave_status). Nothing here logs an
 // address, a subject or a code (I-13). Safe for concurrent use.
 
@@ -133,6 +156,8 @@ type sidecarMailInboxAnswer struct {
 	Message string `json:"message,omitempty"`
 	// Read's message.
 	Read *sidecar.MailInboxRead `json:"read,omitempty"`
+	// Read's addresses a tap may open, in the text's order.
+	Links []*sidecar.MailWebLink `json:"links,omitempty"`
 	// Flag's teaching of the mailbox's filter.
 	Taught      int `json:"taught,omitempty"`
 	TeachFailed int `json:"teach_failed,omitempty"`
@@ -153,6 +178,38 @@ type sidecarMailInboxPageAnswer struct {
 	WaitingMore bool                        `json:"waiting_more,omitempty"`
 }
 
+// Search's answer, its hits named even when there are none.
+type sidecarMailInboxSearchAnswer struct {
+	Ok      bool                   `json:"ok"`
+	Hits    []*sidecar.MailFindHit `json:"hits"`
+	Limited bool                   `json:"limited"`
+	LeftOut *sidecar.SearchLeftOut `json:"left_out,omitempty"`
+	Kept    bool                   `json:"kept,omitempty"`
+}
+
+// Sends' answer, its sends named even when there are none.
+type sidecarMailInboxSendsAnswer struct {
+	Ok    bool                    `json:"ok"`
+	Sends []*sidecarMailInboxSend `json:"sends"`
+	// What the next page's cursor is; "" after the last, and always with open.
+	NextCursor string `json:"next_cursor,omitempty"`
+	// With open: more are open than one answer holds, the newest kept.
+	More bool `json:"more,omitempty"`
+	// Some outcomes could not be read now.
+	Untold bool `json:"untold,omitempty"`
+	// Records the core passed over as unreadable, never shown.
+	Unreadable int `json:"unreadable"`
+}
+
+// One send of it (sidecar.MailSendEntry), each domain as GetSendResult answers one, its copy among it.
+type sidecarMailInboxSend struct {
+	SendId     *sidecar.Id               `json:"send_id,omitempty"`
+	State      string                    `json:"state,omitempty"`
+	TimeMillis uint64                    `json:"time_millis"`
+	Message    *sidecar.MailInboxMessage `json:"message,omitempty"`
+	Domains    []*SidecarSendDomain      `json:"domains"`
+}
+
 // The answer to a read or an action that ended in err.
 func sidecarMailInboxRefusal(err error) *sidecarMailInboxAnswer {
 	return &sidecarMailInboxAnswer{Code: sidecarMailCodeOf(err), Message: err.Error()}
@@ -166,7 +223,8 @@ func sidecarMailInboxDecode(requestJson string, request any) error {
 	return nil
 }
 
-// A call's context within CallTimeout of the mail's, and the read backend, or the error the call answers.
+// A call's context within CallTimeout of the call's own work (sidecar_config_save.go), and the read backend, or the error
+// the call answers.
 func (self *SidecarMailInbox) callCtx() (context.Context, context.CancelFunc, sidecarMailReadBackend, error) {
 	if err := self.mail.callErr(); err != nil {
 		return nil, nil, nil, err
@@ -175,7 +233,7 @@ func (self *SidecarMailInbox) callCtx() (context.Context, context.CancelFunc, si
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.mail.ctx, nil, self.mail.settings.CallTimeout)
 	return ctx, cancel, backend, nil
 }
 
@@ -423,7 +481,59 @@ func (self *SidecarMailInbox) Read(messageId string) (string, error) {
 			if err != nil {
 				return sidecarMailInboxRefusal(err), false
 			}
-			return &sidecarMailInboxAnswer{Ok: true, Read: read}, true
+			return &sidecarMailInboxAnswer{Ok: true, Read: read, Links: sidecar.MailWebLinks(read.Text, nil)}, true
+		})
+	})
+}
+
+// The messages a search finds (the file's comment). Changes nothing, so tells no listener.
+func (self *SidecarMailInbox) Search(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarMailSearchRequest{}
+		if err := sidecarMailInboxDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
+			result, err := backend.find(ctx, &sidecar.MailFindArgs{
+				Text: request.Text, Spam: request.Spam, Trash: request.Trash, Older: request.Older, Limit: request.Limit,
+			})
+			if err != nil {
+				return sidecarMailInboxRefusal(err), false
+			}
+			return &sidecarMailInboxSearchAnswer{
+				Ok: true, Hits: append([]*sidecar.MailFindHit{}, result.Hits...), Limited: result.Limited, LeftOut: result.LeftOut, Kept: result.Kept,
+			}, true
+		})
+	})
+}
+
+// The person's sends and what became of each (the file's comment). Changes nothing, so tells no listener.
+func (self *SidecarMailInbox) Sends(requestJson string) (string, error) {
+	return traceWithReturnError(func() (string, error) {
+		request := &sidecarMailSendsRequest{}
+		if err := sidecarMailInboxDecode(requestJson, request); err != nil {
+			return "", err
+		}
+		if _, err := request.parse(); err != nil {
+			return sidecarMailBookJson(sidecarMailInboxRefusal(err))
+		}
+		return self.answer(false, func(ctx context.Context, backend sidecarMailReadBackend) (any, bool) {
+			page, err := backend.listSends(ctx, request)
+			if err != nil {
+				return sidecarMailInboxRefusal(err), false
+			}
+			answer := &sidecarMailInboxSendsAnswer{
+				Ok: true, Sends: []*sidecarMailInboxSend{}, NextCursor: page.NextCursor, More: page.More, Untold: page.Untold, Unreadable: page.Unreadable,
+			}
+			now := time.Now()
+			for _, send := range page.Sends {
+				domains := sidecarSendResultDomainsOf(&sidecar.SmtpSendResult{Domains: send.Domains}, now).getAll()
+				answer.Sends = append(answer.Sends, &sidecarMailInboxSend{
+					SendId: send.SendId, State: send.State, TimeMillis: send.TimeMillis, Message: send.Message,
+					Domains: append([]*SidecarSendDomain{}, domains...),
+				})
+			}
+			return answer, true
 		})
 	})
 }

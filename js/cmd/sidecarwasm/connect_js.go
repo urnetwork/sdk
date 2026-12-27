@@ -32,7 +32,10 @@ func init() {
 	registerPageComponent(&pageComponentRegistration{
 		name:      pageConnectPartName,
 		configure: configurePageConnect,
-		start:     startPageConnect,
+		// a quick burner reads its mailbox on a client generation of its own, and takes no overlay. The core's follower
+		// attaches its head witness itself, as it does for any device with no page connect parts (I-16)
+		configureBurner: configurePageConnect,
+		start:           startPageConnect,
 	})
 }
 
@@ -49,7 +52,7 @@ func defaultPageConnectSettings() *pageConnectSettings {
 	return &pageConnectSettings{
 		carrier: connect.DefaultWebSocketCarrierSettings(),
 		parts:   sidecar.DefaultPageConnectSettings(),
-		bridge:  device.MobileBridgeSettings(),
+		bridge:  device.AppLinkBridgeSettings(),
 	}
 }
 
@@ -58,7 +61,7 @@ func configurePageConnect(settings *sidecar.SidecarSettings) error {
 	return sidecar.ApplyPageConnect(
 		settings,
 		connect.NewBrowserWebSocketCarrier(defaultPageConnectSettings().carrier),
-		pageFetchTransport{},
+		newPageFetchTransport(defaultPageFetchSettings()),
 	)
 }
 
@@ -83,7 +86,18 @@ func startPageConnect(network *pageNetwork) (pageComponent, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(network.ctx)
-	self := &pageConnect{network: network, parts: parts, remove: remove, cancel: cancel}
+	// a calendar or a service under a private name of the network: the browser runs no bridge, so the core opens a link
+	// to the running device that the name is of
+	removeNames, err := network.local.InstallAppServiceOverlay(ctx, &harnesslink.Links{Settings: settings.bridge})
+	if err != nil {
+		cancel()
+		remove()
+		return nil, err
+	}
+	self := &pageConnect{network: network, parts: parts, remove: func() {
+		removeNames()
+		remove()
+	}, cancel: cancel}
 	// an event only wakes the loop, since its goroutine must not block; capacity one, so events coalesce
 	wake := make(chan struct{}, 1)
 	wake <- struct{}{}
@@ -101,7 +115,8 @@ func startPageConnect(network *pageNetwork) (pageComponent, error) {
 				return
 			case <-wake:
 			}
-			self.openReplica()
+			// a panic ends this opening alone, and the next event asks again
+			connect.HandleError(self.openReplica)
 		}
 	}()
 	return self, nil

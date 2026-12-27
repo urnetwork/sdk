@@ -7,7 +7,7 @@
 //
 // Ids are strings each app maps to its own icons, words and screens. A tab's id is its place in the bar, and its
 // screen id the first screen it draws: Support is one tab whose screen is the survey while the shell is closed and the
-// conversation while it is open, and Burner and Bot draw the early access explainer in the preview.
+// conversation while it is open.
 
 package sdk
 
@@ -30,9 +30,7 @@ const (
 const (
 	SidecarShellScreenConnect           = "connect"
 	SidecarShellScreenBurner            = "burner"
-	SidecarShellScreenBurnerExplainer   = "burner_explainer"
 	SidecarShellScreenBot               = "bot"
-	SidecarShellScreenBotExplainer      = "bot_explainer"
 	SidecarShellScreenConversation      = "support_conversation"
 	SidecarShellScreenSurvey            = "survey"
 	SidecarShellScreenAccount           = "account"
@@ -49,9 +47,16 @@ const (
 	SidecarShellScreenStorage           = "storage"
 	SidecarShellScreenStorageMove       = "storage_move"
 	SidecarShellScreenApproval          = "approval"
-	SidecarShellScreenMailMessage       = "mail_message"
+	// Settings > Pending approvals
+	SidecarShellScreenApprovals = "approvals"
+	// a session of the person's on another of their devices, on Bot: HarnessId, ItemId (its agent) and RunId are what
+	// OpenHarnessThreadViewController takes
+	SidecarShellScreenSession     = "session"
+	SidecarShellScreenMailMessage = "mail_message"
 	// Account > Team > Repositories (SidecarTeamRowProjects)
 	SidecarShellScreenTeamProjects = "team_projects"
+	// Account > Profile > Name
+	SidecarShellScreenNetworkName = "network_name"
 )
 
 // What a tap on a tab does.
@@ -64,16 +69,6 @@ const (
 	SidecarShellTapFoldDrawer = "fold_drawer"
 	// changes nothing
 	SidecarShellTapNone = "none"
-)
-
-// The signed-in account's place in early access, in a test channel's build.
-const (
-	SidecarShellBetaNone = "none"
-	// it may ask, or waits: Burner and Bot draw the explainer
-	SidecarShellBetaOffered = "offered"
-	// it is admitted. The shell opens once the server has the sidecar open for it too, which Go reads: until then Burner
-	// and Bot explain
-	SidecarShellBetaMember = "member"
 )
 
 // The rows the sidecar adds at the top of Account's list, in their order (A1).
@@ -94,23 +89,26 @@ const (
 	SidecarShellRowLastingApprovals   = "lasting_approvals"
 	SidecarShellRowModelProviders     = "model_providers"
 	SidecarShellRowPrivacy            = "privacy"
-	SidecarShellRowDisclosures        = "disclosures"
-	SidecarShellRowOtherDevices       = "other_devices"
-	SidecarShellRowRecoveryCode       = "recovery_code"
-	SidecarShellRowConnectedServices  = "connected_services"
-	SidecarShellRowCalendars          = "calendars"
-	SidecarShellRowAgents             = "agents"
-	SidecarShellRowModels             = "models"
-	SidecarShellRowMemory             = "memory"
-	SidecarShellRowDefaultMentor      = "default_mentor"
-	SidecarShellRowProvider           = "provider"
-	SidecarShellRowBlockedLocations   = "blocked_locations"
-	SidecarShellRowBalanceCodes       = "balance_codes"
-	SidecarShellRowEmbed              = "embed"
-	SidecarShellRowWidgets            = "widgets"
-	SidecarShellRowExtenders          = "extenders"
-	SidecarShellRowCheckIp            = "check_ip"
-	SidecarShellRowReview             = "review"
+	// what this phone notifies of (SidecarAppHost.OpenNoticeSettingsViewController): the phones' alone
+	SidecarShellRowNotices           = "notices"
+	SidecarShellRowDisclosures       = "disclosures"
+	SidecarShellRowOtherDevices      = "other_devices"
+	SidecarShellRowRecoveryCode      = "recovery_code"
+	SidecarShellRowConnectedServices = "connected_services"
+	SidecarShellRowCalendars         = "calendars"
+	SidecarShellRowAgents            = "agents"
+	SidecarShellRowAssistants        = "assistants"
+	SidecarShellRowModels            = "models"
+	SidecarShellRowMemory            = "memory"
+	SidecarShellRowDefaultMentor     = "default_mentor"
+	SidecarShellRowProvider          = "provider"
+	SidecarShellRowBlockedLocations  = "blocked_locations"
+	SidecarShellRowBalanceCodes      = "balance_codes"
+	SidecarShellRowEmbed             = "embed"
+	SidecarShellRowWidgets           = "widgets"
+	SidecarShellRowExtenders         = "extenders"
+	SidecarShellRowCheckIp           = "check_ip"
+	SidecarShellRowReview            = "review"
 	// in no list: a desktop app's one switch is its own, which starts it at the person's sign-in (owner decision 1229)
 	SidecarShellRowKeepRunning = "keep_running"
 	SidecarShellRowSurvey      = "survey"
@@ -170,25 +168,33 @@ const sidecarShellLinkOnboardingPrefix = "onboarding_"
 // The notice of a program that finished opens it: this and the program's id.
 const sidecarShellLinkProgramPrefix = "program:"
 
-// The notices of a wake (SidecarWakeNotice), by their kind: this and the TargetId.
+// The notices of a wake, as SidecarWakeNotice.Link has them: a place, or this and what it is of.
 const (
+	sidecarShellLinkApprovals = "approvals"
+	sidecarShellLinkInbox     = "inbox"
+	sidecarShellLinkNeedsYou  = "needs_you"
+	sidecarShellLinkBot       = sidecarShellLinkOpenPrefix + SidecarShellTabBot
+	// the page Name, which an account has without a Sidecar too
+	sidecarShellLinkNetworkName = "network_name"
+	// then the device, the agent and the run, with / between them
+	sidecarShellLinkSessionPrefix  = "session:"
 	sidecarShellLinkApprovalPrefix = "approval:"
 	sidecarShellLinkMailPrefix     = "mail:"
 	sidecarShellLinkAnswerPrefix   = "answer:"
 )
 
+// A device as the holder of a session, before its id (SidecarSessionRow's holder).
+const sidecarShellDeviceHarnessPrefix = "device:"
+
 // A link to one of the four sections arrives as this and what SidecarShellSectionForAddress says it means.
 const sidecarShellLinkOpenPrefix = "open_"
 
-// Whether the build and the signed-in account show the sidecar's tabs (QD-1707, QD-2136). In a test channel's build
-// only an admitted member whose network the server has the sidecar open for opens them, whatever the switch says; in any
-// other the network's availability does, or the developer switch where the build has one.
+// Whether the build and the signed-in account show the sidecar's tabs (QD-1707): once the server has the sidecar open for
+// the network, as it has for everybody (1588), or by the developer switch where the build has one.
 type sidecarShellGate struct {
 	developerAllowed bool
-	testChannel      bool
 	developer        bool
 	available        bool
-	beta             string
 	// it was answered for the sign-in held now, or opened from the answer remembered for it. Until then a link to one of
 	// the sidecar's screens waits
 	settled bool
@@ -196,9 +202,6 @@ type sidecarShellGate struct {
 
 // Closed unless something opens it.
 func (self sidecarShellGate) open() bool {
-	if self.testChannel {
-		return self.beta == SidecarShellBetaMember && self.available
-	}
 	return self.available || self.developerAllowed && self.developer
 }
 
@@ -211,25 +214,10 @@ func (self *sidecarShellGate) answer(available bool, err error) {
 	}
 }
 
-// Starts a sign-in's answers from the one remembered for it. In a test channel only a member's yes is remembered.
+// Starts a sign-in's answers from the one remembered for it.
 func (self *sidecarShellGate) restart(remembered bool) {
 	self.available = remembered
 	self.settled = remembered
-	self.beta = SidecarShellBetaNone
-	if remembered {
-		self.beta = SidecarShellBetaMember
-	}
-}
-
-// A test channel's account that may ask or waits, or is admitted where the server is not open yet: the tabs show and
-// Burner and Bot explain.
-func (self sidecarShellGate) preview() bool {
-	return self.testChannel && !self.open() && (self.beta == SidecarShellBetaOffered || self.beta == SidecarShellBetaMember)
-}
-
-// Whether the server's answer counts: always but in a test channel, where it is asked for a member alone.
-func (self sidecarShellGate) asksAvailable() bool {
-	return !self.testChannel || self.beta == SidecarShellBetaMember
 }
 
 // A tab's place and the first screen it draws.
@@ -247,14 +235,6 @@ func (self sidecarShellGate) places() (places []sidecarShellPlace, titled bool) 
 			{SidecarShellTabBurner, SidecarShellScreenBurner},
 			{SidecarShellTabBot, SidecarShellScreenBot},
 			{SidecarShellTabSupport, SidecarShellScreenConversation},
-			{SidecarShellTabAccount, SidecarShellScreenAccount},
-		}, true
-	case self.preview():
-		return []sidecarShellPlace{
-			{SidecarShellTabConnect, SidecarShellScreenConnect},
-			{SidecarShellTabBurner, SidecarShellScreenBurnerExplainer},
-			{SidecarShellTabBot, SidecarShellScreenBotExplainer},
-			{SidecarShellTabSupport, SidecarShellScreenSurvey},
 			{SidecarShellTabAccount, SidecarShellScreenAccount},
 		}, true
 	default:
@@ -296,9 +276,9 @@ func sidecarShellTabForScreen(screenId string) string {
 	switch screenId {
 	case SidecarShellScreenConnect:
 		return SidecarShellTabConnect
-	case SidecarShellScreenBurner, SidecarShellScreenBurnerExplainer:
+	case SidecarShellScreenBurner:
 		return SidecarShellTabBurner
-	case SidecarShellScreenBot, SidecarShellScreenBotExplainer:
+	case SidecarShellScreenBot:
 		return SidecarShellTabBot
 	case SidecarShellScreenConversation, SidecarShellScreenSurvey:
 		return SidecarShellTabSupport
@@ -319,6 +299,9 @@ type sidecarShellLanding struct {
 	once bool
 	// what the last screen shows, "" for a screen that is one
 	itemId string
+	// of a session on another device: its holder as OpenHarnessThreadViewController has it, and its run
+	harnessId string
+	runId     string
 }
 
 // Where link lands: a home screen widget's, a notification's or a campaign email's name for a place, the same in every
@@ -352,8 +335,7 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 		if !sidecarShellIsSection(sectionId) {
 			return sidecarShellLanding{tabId: SidecarShellTabConnect}
 		}
-		// the section's tab in any bar that has it: the preview's Burner and Bot explain, and Support is the survey's tab
-		// until the shell opens
+		// the section's tab in a bar that has it: Support is the survey's tab until the shell opens
 		if self.tabAfterChange(sectionId) != sectionId {
 			return connect
 		}
@@ -366,6 +348,21 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 			return connect
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenProgram}, itemId: programId.String(), once: true}
+	}
+	if text, ok := strings.CutPrefix(link, sidecarShellLinkSessionPrefix); ok {
+		ids := []string{}
+		for part := range strings.SplitSeq(text, "/") {
+			if id, err := ParseId(part); err == nil {
+				ids = append(ids, id.String())
+			}
+		}
+		if !open || len(ids) != 3 || strings.Count(text, "/") != 2 {
+			return connect
+		}
+		return sidecarShellLanding{
+			tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenSession}, once: true,
+			harnessId: sidecarShellDeviceHarnessPrefix + ids[0], itemId: ids[1], runId: ids[2],
+		}
 	}
 	if id, ok := strings.CutPrefix(link, sidecarShellLinkApprovalPrefix); ok {
 		approvalId, err := ParseId(id)
@@ -399,11 +396,23 @@ func (self sidecarShellGate) landing(link string) sidecarShellLanding {
 	case "subscription":
 		// the trial's reminder: Settings, where the plan row shows the trial
 		return account(SidecarShellScreenSettings)
-	case "needs_you":
+	case sidecarShellLinkNetworkName:
+		return once(account(SidecarShellScreenNetworkName))
+	case sidecarShellLinkNeedsYou:
 		if !open {
 			return connect
 		}
 		return sidecarShellLanding{tabId: SidecarShellTabBot, screenIds: []string{SidecarShellScreenNeedsYou}, once: true}
+	case sidecarShellLinkApprovals:
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenApprovals}, once: true}
+	case sidecarShellLinkInbox:
+		if !open {
+			return connect
+		}
+		return sidecarShellLanding{tabId: SidecarShellTabBurner}
 	case "support":
 		if !open {
 			return connect
@@ -491,26 +500,20 @@ func (self sidecarShellGate) survey() sidecarShellLanding {
 	return sidecarShellLanding{tabId: SidecarShellTabAccount, screenIds: []string{SidecarShellScreenSettings, SidecarShellScreenSurvey}}
 }
 
-// Account's rows, each with the area whose state it shows; "" for a row no area gates. The preview's bar has no
-// Leaderboard, so Account keeps that row alone.
+// Account's rows, each with the area whose state it shows; "" for a row no area gates.
 func (self sidecarShellGate) accountRows() []sidecarShellRow {
-	leaderboard := sidecarShellRow{id: SidecarShellRowLeaderboard}
-	switch {
-	case self.open():
-		return []sidecarShellRow{
-			leaderboard,
-			{id: SidecarShellRowComputeBalance, areaId: "compute"},
-			{id: SidecarShellRowTeam, areaId: "team"},
-			{id: SidecarShellRowBridge, areaId: "bridge"},
-			{id: SidecarShellRowConnectedApps, areaId: "connected_apps"},
-			{id: SidecarShellRowPlans},
-			// it opens on its own screen: Areas answers not_built for storage, whose sdk calls the core doesn't know of
-			{id: SidecarShellRowStorage},
-		}
-	case self.preview():
-		return []sidecarShellRow{leaderboard}
-	default:
+	if !self.open() {
 		return nil
+	}
+	return []sidecarShellRow{
+		{id: SidecarShellRowLeaderboard},
+		{id: SidecarShellRowComputeBalance, areaId: "compute"},
+		{id: SidecarShellRowTeam, areaId: "team"},
+		{id: SidecarShellRowBridge, areaId: "bridge"},
+		{id: SidecarShellRowConnectedApps, areaId: "connected_apps"},
+		{id: SidecarShellRowPlans},
+		// it opens on its own screen: Areas answers not_built for storage, whose sdk calls the core doesn't know of
+		{id: SidecarShellRowStorage},
 	}
 }
 
@@ -527,11 +530,13 @@ func (self sidecarShellGate) settingsRows() []sidecarShellRow {
 		{id: SidecarShellRowModelProviders, groupId: SidecarShellGroupApprovals},
 		{id: SidecarShellRowPrivacy, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowDisclosures, groupId: SidecarShellGroupPrivacy},
+		{id: SidecarShellRowNotices, groupId: SidecarShellGroupPrivacy},
 		{id: SidecarShellRowOtherDevices, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowRecoveryCode, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowConnectedServices, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowCalendars, groupId: SidecarShellGroupDevices},
 		{id: SidecarShellRowAgents, groupId: SidecarShellGroupAgents},
+		{id: SidecarShellRowAssistants, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowModels, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowMemory, groupId: SidecarShellGroupAgents},
 		{id: SidecarShellRowDefaultMentor, groupId: SidecarShellGroupAgents},
@@ -575,21 +580,44 @@ func (self sidecarShellCount) badge() (count int64, over bool) {
 	}
 }
 
-// The migration bar's action for its kind (ST1): the design's Move, Open and Review. A phone's store can't be moved
-// yet, so there it opens the page that says so.
-func sidecarShellBarAction(kindId string, phone bool) string {
-	switch kindId {
-	case "waiting", "countdown":
-		if phone {
-			return SidecarShellBarActionOpen
+// The kind whose sentence has all that it names: a source may know neither the repos nor the holder.
+func (self *sidecarShellBarState) saidKindId() string {
+	switch self.kindId {
+	case "waiting":
+		if self.repoCount <= 0 || self.holderName == "" || self.destinationName == "" {
+			return "outside"
 		}
+	case "skipped":
+		if len(self.skippedRepoNames) == 0 || self.holderName == "" {
+			return "outside"
+		}
+	case "countdown":
+		if self.holderName == "" {
+			return "ends"
+		}
+	}
+	return self.kindId
+}
+
+// See SidecarShellBar.DaysLeft.
+func sidecarShellDaysLeft(endsAtMillis int64, nowMillis int64) int64 {
+	const dayMillis = 24 * 60 * 60 * 1000
+	if endsAtMillis <= 0 {
+		return 0
+	}
+	return max(1, (endsAtMillis-nowMillis+dayMillis-1)/dayMillis)
+}
+
+// The migration bar's action for its kind (ST1): the design's Move, Open and Review, on a phone too.
+func sidecarShellBarAction(kindId string) string {
+	switch kindId {
+	case sidecarStorageBarPlanEnd:
+		return SidecarShellBarActionOpen
+	case "waiting", "countdown":
 		return SidecarShellBarActionMove
 	case "moving":
 		return SidecarShellBarActionOpen
 	case "skipped":
-		if phone {
-			return SidecarShellBarActionOpen
-		}
 		return SidecarShellBarActionReview
 	default:
 		return SidecarShellBarActionNone

@@ -116,7 +116,7 @@ func TestSidecarCloudSourceRefusals(t *testing.T) {
 	}
 
 	refusal = "CLOUD_HOLDS_STORE: this machine holds the network's store"
-	err = source.delete(context.Background(), sidecar.NewId().String(), false)
+	_, err = source.erase(context.Background(), sidecar.NewId().String(), false, false)
 	var refused *sidecarCloudRefusal
 	if !errors.As(err, &refused) || refused.id != "CLOUD_HOLDS_STORE" || refused.text != "this machine holds the network's store" {
 		t.Fatalf("a refused delete: %#v", err)
@@ -162,7 +162,8 @@ func TestSidecarCloudSourceMachines(t *testing.T) {
 
 	connect.AssertEqual(t, source.start(ctx, first.Key), nil)
 	connect.AssertEqual(t, source.resize(ctx, first.Key, "cpu-4", 40), nil)
-	connect.AssertEqual(t, source.delete(ctx, first.Key, true), nil)
+	_, err = source.erase(ctx, first.Key, true, false)
+	connect.AssertEqual(t, err, nil)
 	calls := daemon.taken()[2:]
 	connect.AssertEqual(t, len(calls), 3)
 	if slices.ContainsFunc(calls, func(call testComputeDaemonCall) bool { return !call.confirmed }) {
@@ -178,7 +179,8 @@ func TestSidecarCloudSourceMachines(t *testing.T) {
 	connect.AssertEqual(t, remove.DeleteStore, true)
 	connect.AssertEqual(t, remove.Removed, false)
 
-	connect.AssertEqual(t, source.deleteRemoved(ctx, first.Key, false), nil)
+	_, err = source.erase(ctx, first.Key, false, true)
+	connect.AssertEqual(t, err, nil)
 	calls = daemon.taken()[5:]
 	connect.AssertEqual(t, len(calls), 1)
 	connect.AssertEqual(t, calls[0].confirmed, true)

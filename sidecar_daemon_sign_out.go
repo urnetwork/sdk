@@ -31,6 +31,7 @@ import (
 const (
 	sidecarControlMethodLogout        = "logout"
 	sidecarControlMethodLogoutStorage = "logout.storage"
+	sidecarControlMethodLogoutReview  = "logout.review"
 )
 
 // status's word for the only device that can open what the person has in the network.
@@ -46,12 +47,14 @@ var errSidecarSignOutWaits = errors.New("the ur services didn't answer yet")
 var sidecarSignOutDaemonErrs = []error{
 	sidecar.ErrSidecarErasePending, sidecar.ErrSidecarLogoutStorageOwn, sidecar.ErrSidecarLogoutStorageShared, sidecar.ErrSidecarLogoutStorageUnknown,
 	sidecar.ErrSidecarNoIdentity, sidecar.ErrSidecarStoreLocked, sidecar.ErrSidecarStartOverPending, sidecar.ErrSidecarLogoutPending,
-	sidecar.ErrSidecarLogoutUnverified,
+	sidecar.ErrSidecarLogoutUnverified, sidecar.ErrSidecarLogoutReviewStale,
 }
 
 // logout's params.
 type sidecarControlLogoutParams struct {
-	Network               string `json:"network"`
+	Network string `json:"network"`
+	// the review the person was shown, "" where it said that nothing can be told
+	ReviewSha256          string `json:"review_sha256,omitempty"`
 	DeleteStorage         bool   `json:"delete_storage,omitempty"`
 	KeepUnreadableStorage bool   `json:"keep_unreadable_storage,omitempty"`
 }
@@ -175,7 +178,7 @@ func (self *sidecarDaemonSignOutSource) read(ctx context.Context) (*sidecarSignO
 			return nil, sidecarDaemonSignOutErr(err)
 		}
 		return newSidecarSignOutStorage(held), nil
-	})
+	}, hold.losses)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +191,7 @@ func (self *sidecarDaemonSignOutSource) read(ctx context.Context) (*sidecarSignO
 
 // See sidecarSignOutSource. The services are asked again who they are for: since the question another person may have
 // signed in, and ur may have taken the place of the app's own.
-func (self *sidecarDaemonSignOutSource) signOut(ctx context.Context, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
+func (self *sidecarDaemonSignOutSource) signOut(ctx context.Context, shown *sidecarSignOutLosses, deleteStorage bool, keepUnreadableStorage bool) (*SidecarResult, error) {
 	person := func() sidecarPerson {
 		self.stateLock.Lock()
 		defer self.stateLock.Unlock()
@@ -198,9 +201,29 @@ func (self *sidecarDaemonSignOutSource) signOut(ctx context.Context, deleteStora
 		// nobody asked them
 		return newSidecarSignOutResult(sidecar.ErrSidecarLogoutStorageUnknown), nil
 	}
-	return newSidecarSignOutResult(self.leaveNetwork(ctx, person, &sidecarControlLogoutParams{
-		DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage,
-	})), nil
+	return sidecarSignOutAsShown(ctx, shown, func(ctx context.Context) (*sidecarSignOutLosses, error) {
+		hold, err := self.hold(ctx, person)
+		if err != nil {
+			return nil, err
+		}
+		defer hold.owner.Close()
+		return hold.losses(ctx)
+	}, func(ctx context.Context, review string) (*SidecarResult, error) {
+		return newSidecarSignOutResult(self.leaveNetwork(ctx, person, &sidecarControlLogoutParams{
+			ReviewSha256: review, DeleteStorage: deleteStorage, KeepUnreadableStorage: keepUnreadableStorage,
+		})), nil
+	})
+}
+
+// What the sign-out takes along beside the storage.
+func (self *sidecarDaemonSignOutHold) losses(ctx context.Context) (*sidecarSignOutLosses, error) {
+	session := newSidecarRemoteSession(self.backend)
+	defer session.close()
+	reply := &sidecarControlLogoutReviewReply{}
+	if err := session.call(ctx, sidecarControlMethodLogoutReview, &sidecarControlNetworkParams{Network: self.networkId}, false, reply); err != nil {
+		return nil, sidecarDaemonSignOutErr(err)
+	}
+	return reply.losses(), nil
 }
 
 func (self *sidecarDaemonSignOutSource) leaveNetwork(ctx context.Context, person sidecarPerson, params *sidecarControlLogoutParams) error {

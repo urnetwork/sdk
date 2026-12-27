@@ -253,6 +253,7 @@ var hostedDeviceRpcNoEffectMethodNames = []string{
 	"AddProvideSecretKeysListener",
 	"AllowHotspotProxyDevice",
 	"ApplyExtenderReset",
+	"DeviceLogText",
 	"DisconnectHotspotProxyDevice",
 	"FlushGlog",
 	"InitProvideSecretKeys",

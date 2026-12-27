@@ -80,7 +80,8 @@ type SidecarResult struct {
 	Value string `json:"value,omitempty"`
 	// The API or core's code for a refusal that has one.
 	Code string `json:"code,omitempty"`
-	// What went wrong, for a person. Never a token, a key or a secret (I-7).
+	// What went wrong, or, for an act that waits, what it waits for and until when, for a person. Never a token, a key or
+	// a secret (I-7).
 	Message string `json:"message,omitempty"`
 
 	// why the person's check did not pass, for the screens' controllers: a SidecarPresenceKey* value, "" for none

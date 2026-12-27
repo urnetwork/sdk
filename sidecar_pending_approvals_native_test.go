@@ -6,11 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urnetwork/sidecar"
+	"github.com/urnetwork/sidecar/protocol/bridge"
 )
 
 // The native entry point needs no Team API route and a same-credential relogin retires the review on the same handles.
@@ -78,6 +81,52 @@ func TestSidecarPendingApprovalsRefusesSignInChangedDuringEncoding(t *testing.T)
 	if data, err := encodeSidecarPendingApprovals(t.Context(), signIn.current, encoder); data != "" || !errors.Is(err, errSidecarPendingApprovalsChanged) {
 		t.Fatal("the old sign-in published encoded bytes")
 	}
+}
+
+// A card says of its row what the pending list says: that approving signs the device's person in to the Team, and as what,
+// that this device refuses a recovery, and how a proposal stands.
+func TestSidecarPendingApprovalsCardSaysWhatThePendingListSays(t *testing.T) {
+	sidecarId := sidecar.NewId()
+	rows := []*sidecar.SidecarApprovalItem{
+		{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalAdmission, SidecarId: &sidecarId, SafetyNumber: "1234567890",
+			Invite: &sidecar.SidecarApprovalInvite{SidecarMemberInvite: sidecar.SidecarMemberInvite{InviteId: sidecar.NewId(), Email: "ada@team.example", Role: bridge.MemberRole_MEMBER_ROLE_AUDITOR,
+				AdmitRole: bridge.MemberRole_MEMBER_ROLE_AUDITOR, MadeAt: time.UnixMilli(5), ExpireAt: time.UnixMilli(8)}},
+			Decisions: []string{SidecarDecisionApprove, SidecarDecisionDeny}},
+		{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalRecoveryUnseen, SidecarId: &sidecarId, Position: 9, Refused: true,
+			Decisions: []string{SidecarDecisionRevoke}},
+		{ApprovalId: sidecar.NewId(), Kind: sidecar.SidecarApprovalProposal, ProposalId: []byte{7}, RaisedAt: time.UnixMilli(5),
+			Proposal: &sidecar.SidecarProposalStanding{Text: "waits for one more", Outcome: sidecar.SidecarProposalWaiting, NotAfter: time.UnixMilli(8)}},
+	}
+	presentation := sidecarPendingApprovalsPresentationOf(&sidecar.MemberPendingApprovals{AuthorityStatus: sidecar.MemberPendingApprovalComplete, Authority: rows})
+	if len(presentation.Authority.Items) != len(rows) {
+		t.Fatalf("%d cards of %d rows", len(presentation.Authority.Items), len(rows))
+	}
+	for index, row := range rows {
+		card, err := json.Marshal(presentation.Authority.Items[index])
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, err := json.Marshal(sidecarApprovalItemOfCore(row))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !testSameJson(t, card, listed) {
+			t.Errorf("the card says %s, the pending list %s", card, listed)
+		}
+	}
+	if body, _ := json.Marshal(presentation); !strings.Contains(string(body), `"admit_role":"auditor"`) || !strings.Contains(string(body), `"recovery_refused":true`) {
+		t.Errorf("the cards say neither the role nor the refusal: %s", body)
+	}
+}
+
+// Whether two documents say the same, whatever the order of their fields.
+func testSameJson(t *testing.T, first []byte, second []byte) bool {
+	t.Helper()
+	var firstValue, secondValue any
+	if err := errors.Join(json.Unmarshal(first, &firstValue), json.Unmarshal(second, &secondValue)); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(firstValue, secondValue)
 }
 
 // Opened authority details and the coverage of the two unavailable sources survive JSON. A cleanup row has

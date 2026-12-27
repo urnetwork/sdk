@@ -79,6 +79,9 @@ type SidecarPresenceKeySnapshot struct {
 	// this device's key signs until then, 0 for none
 	ExpiresAtMillis int64 `json:"expires_at_millis"`
 	CanAdd          bool  `json:"can_add"`
+	// a key can be made, and the person is asked for a recovery code first: this is their only device and they have none.
+	// The page leads to the code, and AddWithoutRecoveryCode goes on without one
+	AsksRecoveryCode bool `json:"asks_recovery_code"`
 	// this device's key can be removed, and so can any of Others
 	CanRemove bool                       `json:"can_remove"`
 	Others    *SidecarPresenceKeyRowList `json:"others"`
@@ -99,6 +102,8 @@ type sidecarPresenceKeyStanding struct {
 	key             string
 	expiresAtMillis int64
 	others          []*SidecarPresenceKeyRow
+	// it is the person's only device, and they have no recovery code
+	asksRecoveryCode bool
 }
 
 // Where the page reads and changes. Safe for concurrent use.
@@ -125,6 +130,10 @@ type sidecarPresenceKeyViewState struct {
 
 func (self *sidecarPresenceKeyViewState) canAdd() bool {
 	return self.standing.stateId == SidecarPresenceKeyNone && self.changingId == ""
+}
+
+func (self *sidecarPresenceKeyViewState) asksRecoveryCode() bool {
+	return self.canAdd() && self.standing.asksRecoveryCode
 }
 
 func (self *sidecarPresenceKeyViewState) canRemove() bool {
@@ -191,10 +200,19 @@ func (self *SidecarPresenceKeyViewController) Refresh() {
 }
 
 // Makes this device's key and registers it, once the person confirmed that in
-// the app. The device then asks them itself.
+// the app. The device then asks them itself. Nothing while AsksRecoveryCode.
 func (self *SidecarPresenceKeyViewController) Add() {
+	self.add(false)
+}
+
+// Add for a person who was asked for a recovery code and goes on without one.
+func (self *SidecarPresenceKeyViewController) AddWithoutRecoveryCode() {
+	self.add(true)
+}
+
+func (self *SidecarPresenceKeyViewController) add(withoutCode bool) {
 	self.do(func() {
-		if self.current().canAdd() {
+		if state := self.current(); state.canAdd() && (withoutCode || !state.asksRecoveryCode()) {
 			self.run(SidecarPresenceActAddKey, "", SidecarPresenceKeyOutcomeAdded, self.source.add)
 		}
 	})
@@ -278,6 +296,7 @@ func (self *SidecarPresenceKeyViewController) GetSnapshot() *SidecarPresenceKeyS
 		StateId:           state.standing.stateId,
 		ExpiresAtMillis:   state.standing.expiresAtMillis,
 		CanAdd:            state.canAdd(),
+		AsksRecoveryCode:  state.asksRecoveryCode(),
 		CanRemove:         state.canRemove(),
 		Others:            NewSidecarPresenceKeyRowList(),
 		ChangingId:        state.changingId,
@@ -393,6 +412,7 @@ func (self *sidecarPresenceKeyCoreSource) standing(ctx context.Context) (sidecar
 			standing.stateId = readyId
 		}
 	}
+	standing.asksRecoveryCode = standing.stateId == SidecarPresenceKeyNone && local.AsksRecoveryCodeFirst()
 	return standing, nil
 }
 

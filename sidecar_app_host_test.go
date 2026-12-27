@@ -107,6 +107,8 @@ type testAppRole struct {
 	// each read of what waits, which the test answers, and what hears of it in the open app, nil once nothing does
 	reads []func(waiting *sidecarAppWaiting)
 	seen  func(waiting *sidecarAppWaiting)
+	// for each read, whether it was asked for the news about the network's name
+	namesAsked []bool
 }
 
 func (self *testAppRole) call(call string) {
@@ -176,9 +178,12 @@ func (self *testAppRole) unlock(answer func(*SidecarResult, error)) {
 	self.platform.set(func() { self.unlocks = append(self.unlocks, answer) })
 }
 
-func (self *testAppRole) signOut(networkId string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
+func (self *testAppRole) signOut(networkId string, review string, deleteStorage bool, keepUnreadableStorage bool, answer func(*SidecarResult, error)) {
 	if networkId != testAppNetworkId {
 		self.call("of " + networkId)
+	}
+	if review != testAppSignOutReview {
+		self.call("by " + review)
 	}
 	self.call(fmt.Sprintf("sign-out:%t:%t", deleteStorage, keepUnreadableStorage))
 	self.platform.set(func() { self.signOuts = append(self.signOuts, answer) })
@@ -234,12 +239,14 @@ func (self *testAppRole) setMetered(metered bool) {
 func (self *testAppRole) holdWakes(wanted sidecarAppNotifications, answer func(whole bool)) {
 	self.call(map[sidecarAppNotifications]string{
 		{approvals: true, mail: true}: "hold-wakes", {approvals: true}: "hold-approvals", {mail: true}: "hold-mail", {}: "end-wakes",
+		{finishes: true}: "hold-finishes", {security: true}: "hold-security",
 	}[wanted])
 	self.platform.set(func() { self.holds = append(self.holds, answer) })
 }
 
-func (self *testAppRole) waiting(ctx context.Context, answer func(waiting *sidecarAppWaiting)) {
+func (self *testAppRole) waiting(ctx context.Context, asksName bool, answer func(waiting *sidecarAppWaiting)) {
 	self.call("read")
+	self.platform.set(func() { self.namesAsked = append(self.namesAsked, asksName) })
 	self.platform.set(func() { self.reads = append(self.reads, answer) })
 }
 
@@ -267,6 +274,11 @@ func (self *testAppRole) freeModels() {
 func (self *testAppRole) grant(kindId string, budget time.Duration) func() {
 	self.call(fmt.Sprintf("%s:%v", kindId, budget))
 	return func() { self.call("end-" + kindId) }
+}
+
+func (self *testAppRole) workOn(budget time.Duration, ownModels bool) func() {
+	self.call(fmt.Sprintf("work:%v:%t", budget, ownModels))
+	return func() { self.call("end-work") }
 }
 
 func (self *testAppRole) listen(changed func()) {
@@ -480,6 +492,14 @@ func (self *testAppPlatform) told(instance string) *sidecarAppToldRecord {
 
 func (self *testAppPlatform) keepTold(instance string, record *sidecarAppToldRecord) error {
 	return self.phone.keepTold(instance, record)
+}
+
+func (self *testAppPlatform) noticeSettings(instance string) sidecarAppNoticeSettings {
+	return self.phone.noticeSettings(instance)
+}
+
+func (self *testAppPlatform) keepNoticeSettings(instance string, settings sidecarAppNoticeSettings) error {
+	return self.phone.keepNoticeSettings(instance, settings)
 }
 
 func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateStorage, bool, error) {

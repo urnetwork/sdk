@@ -103,7 +103,7 @@ func testAppNoticeTargets(result *SidecarWakeResult) []string {
 // goes once somebody has answered elsewhere.
 func TestSidecarAppHostTellsOfAnApprovalOnce(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		result := host.wokenTo(testAppApprovals("one"), true)
 		connect.AssertEqual(t, testAppNoticeTargets(result), []string{"approval one"})
 		connect.AssertEqual(t, result.EndId, SidecarWakeEndRead)
@@ -133,7 +133,7 @@ func TestSidecarAppHostTellsOfAnApprovalOnce(t *testing.T) {
 // What the person saw in the open app is no news as it closes, and what came since is.
 func TestSidecarAppHostTellsNothingThatTheOpenAppShowed(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		role := host.front("online", "")
 		role.held(true)
 		var seen func(waiting *sidecarAppWaiting)
@@ -175,7 +175,7 @@ func TestSidecarAppHostShowsNothingWhereNobodyMaySeeIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-				host.SetNotificationsAllowed(true, true)
+				host.SetNotificationsAllowed(testAppAllowed(true, true))
 				c.before(host)
 				classId := c.classId
 				if classId == "" {
@@ -200,7 +200,7 @@ func TestSidecarAppHostShowsNothingWhereNobodyMaySeeIt(t *testing.T) {
 	// a wake opens no keychain
 	for _, stateId := range []string{SidecarAppHostLocked, SidecarAppHostRevoked} {
 		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-			host.SetNotificationsAllowed(true, true)
+			host.SetNotificationsAllowed(testAppAllowed(true, true))
 			results, _ := host.wake(SidecarWakeClassEvs)
 			role := host.opened(stateId, "")
 			role.finishClose()
@@ -224,7 +224,7 @@ func TestSidecarAppHostDropsWhatAWakeFoundAsThePersonLeaves(t *testing.T) {
 		for _, read := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
 				testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-					host.SetNotificationsAllowed(true, true)
+					host.SetNotificationsAllowed(testAppAllowed(true, true))
 					results, _ := host.wake(SidecarWakeClassEvs)
 					role := host.opened("online", "")
 					role.held(true)
@@ -256,7 +256,7 @@ func TestSidecarAppHostDropsWhatAWakeFoundAsThePersonLeaves(t *testing.T) {
 	})
 	// the notice was on its way to the screen
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		key := host.wokenTo(testAppApprovals("one"), true).Notices.Get(0).Key
 		host.SetDevice(nil)
 		connect.AssertEqual(t, host.MayShowNotice(key), false)
@@ -267,7 +267,7 @@ func TestSidecarAppHostDropsWhatAWakeFoundAsThePersonLeaves(t *testing.T) {
 // latest, and one that the phone takes back at once.
 func TestSidecarAppHostEndsAWakeInItsTime(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		results, _ := host.wake(SidecarWakeClassEvs)
 		role := host.opened("offline", "")
 		connect.AssertEqual(t, role.called(), "wake:21s")
@@ -281,7 +281,7 @@ func TestSidecarAppHostEndsAWakeInItsTime(t *testing.T) {
 		connect.AssertEqual(t, testAppWakeResult(t, results).EndId, SidecarWakeEndLate)
 	})
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		results, sub := host.wake(SidecarWakeClassEvs)
 		role := host.opened("online", "")
 		sub.Close()
@@ -305,7 +305,7 @@ func TestSidecarAppHostEndsAWakeInItsTime(t *testing.T) {
 // A read that finds nothing new is made again, since a push can come before what it is about.
 func TestSidecarAppHostReadsAgainForAWake(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		results, _ := host.wake(SidecarWakeClassEvs)
 		role := host.opened("online", "")
 		role.held(true)
@@ -343,7 +343,7 @@ func TestSidecarAppHostReadsAgainPastMailThatWasToldAndRead(t *testing.T) {
 				testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 					key := sidecarAppNoticeKey(SidecarWakeNoticeMail, testAppInstance, "old")
 					host.platform.keepTold(testAppInstance, &sidecarAppToldRecord{MailKnown: true, Mail: map[bool][]string{false: {key}}[noticed]})
-					host.SetNotificationsAllowed(true, true)
+					host.SetNotificationsAllowed(testAppAllowed(true, true))
 					if noticed {
 						connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(inbox(old(false)), false)), []string{"mail old"})
 						// still unread: the notice stands
@@ -387,7 +387,7 @@ func TestSidecarAppHostTakesTheNoticeOfADeletedMailAway(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-				host.SetNotificationsAllowed(true, true)
+				host.SetNotificationsAllowed(testAppAllowed(true, true))
 				connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(&sidecarAppWaiting{approvalsWhole: true, mail: []sidecarAppWaitingMail{one}}, false)), []string{"mail one"})
 				without := &sidecarAppWaiting{approvalsWhole: true, mail: []sidecarAppWaitingMail{other}, mailFromMillis: test.fromMillis}
 				want := map[bool][]string{true: {key}, false: {}}[test.ends]
@@ -418,7 +418,7 @@ func TestSidecarAppMailFromMillis(t *testing.T) {
 func TestSidecarAppHostAWakeForMailLastsUntilItIsHere(t *testing.T) {
 	for _, wanted := range []bool{true, false} {
 		testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-			host.SetNotificationsAllowed(true, wanted)
+			host.SetNotificationsAllowed(testAppAllowed(true, wanted))
 			host.platform.keepTold(testAppInstance, &sidecarAppToldRecord{MailKnown: true})
 			results, _ := host.wake(SidecarWakeClassMail)
 			role := host.opened("online", "")
@@ -441,7 +441,7 @@ func TestSidecarAppHostAWakeForMailLastsUntilItIsHere(t *testing.T) {
 // Two pushes at once are two answers, and one notice.
 func TestSidecarAppHostTwoWakesAtOnceShowOneNotice(t *testing.T) {
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		first, _ := host.wake(SidecarWakeClassEvs)
 		role := host.opened("online", "")
 		connect.AssertEqual(t, role.called(), "wake:21s hold-wakes read")
@@ -487,13 +487,13 @@ func TestSidecarAppToldRecordOfMail(t *testing.T) {
 		return targets
 	}
 	known := &sidecarAppToldRecord{MailKnown: true}
-	notices, _, next := known.found(testAppInstance, &sidecarAppWaiting{mail: mail}, all)
+	notices, _, next := known.found(testAppInstance, &sidecarAppWaiting{mail: mail}, all, time.Now())
 	connect.AssertEqual(t, targets(notices), []string{"new"})
 	// it is told once it is shown
 	connect.AssertEqual(t, slices.Contains(next.Mail, notices[0].Key), false)
 	connect.AssertEqual(t, len(next.Mail), 2)
 	// the phone's own switch is off, so nothing is counted either
-	notices, _, next = known.found(testAppInstance, &sidecarAppWaiting{mail: mail}, sidecarAppNotifications{approvals: true})
+	notices, _, next = known.found(testAppInstance, &sidecarAppWaiting{mail: mail}, sidecarAppNotifications{approvals: true}, time.Now())
 	connect.AssertEqual(t, targets(notices), []string{})
 	connect.AssertEqual(t, next.equal(known), true)
 
@@ -502,14 +502,16 @@ func TestSidecarAppToldRecordOfMail(t *testing.T) {
 		page = append(page, sidecarAppWaitingMail{id: string(rune('a' + index)), timeMillis: int64(100 - index)})
 	}
 	// of an inbox that was never read here, the newest alone
-	notices, _, _ = (&sidecarAppToldRecord{}).found(testAppInstance, &sidecarAppWaiting{mail: page}, all)
+	notices, _, _ = (&sidecarAppToldRecord{}).found(testAppInstance, &sidecarAppWaiting{mail: page}, all, time.Now())
 	connect.AssertEqual(t, targets(notices), []string{"a"})
-	notices, _, next = known.found(testAppInstance, &sidecarAppWaiting{mail: page}, all)
-	connect.AssertEqual(t, targets(notices), []string{"a", "b", "c", "d", "e"})
+	notices, _, next = known.found(testAppInstance, &sidecarAppWaiting{mail: page}, all, time.Now())
+	// more than a few are one notice
+	connect.AssertEqual(t, targets(notices), []string{""})
+	connect.AssertEqual(t, notices[0].Count, sidecarAppWakeMailMax)
+	next.shown(notices[0].Key, sidecarAppOffer{kindId: SidecarWakeNoticeMail, many: true, members: notices[0].members})
 	// the page's newest went, and an older one came up in its place
 	page = append(page[1:], sidecarAppWaitingMail{id: "older", timeMillis: 1})
-	next.Mail = append(next.Mail, notices[1].Key, notices[2].Key, notices[3].Key, notices[4].Key)
-	notices, _, _ = next.found(testAppInstance, &sidecarAppWaiting{mail: page}, all)
+	notices, _, _ = next.found(testAppInstance, &sidecarAppWaiting{mail: page}, all, time.Now())
 	connect.AssertEqual(t, targets(notices), []string{})
 }
 
@@ -522,7 +524,7 @@ func TestSidecarAppHostTellsOfAnAnswerOnce(t *testing.T) {
 		return waiting
 	}
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
-		host.SetNotificationsAllowed(true, true)
+		host.SetNotificationsAllowed(testAppAllowed(true, true))
 		host.wokenTo(answered(), false)
 		connect.AssertEqual(t, testAppNoticeTargets(host.wokenTo(answered("one"), true)), []string{"answer one"})
 		// the phone took the app's time before it showed it
@@ -539,17 +541,17 @@ func TestSidecarAppHostTellsOfAnAnswerOnce(t *testing.T) {
 	record := &sidecarAppToldRecord{}
 	all := sidecarAppNotifications{approvals: true, mail: true}
 	// never looked at here: the newest alone
-	notices, _, next := record.found(testAppInstance, answered("c", "b", "a"), all)
+	notices, _, next := record.found(testAppInstance, answered("c", "b", "a"), all, time.Now())
 	connect.AssertEqual(t, len(notices), 1)
 	connect.AssertEqual(t, notices[0].TargetId, "c")
 	connect.AssertEqual(t, len(next.Answers), 2)
-	notices, _, next = record.found(testAppInstance, answered("c"), sidecarAppNotifications{mail: true})
+	notices, _, next = record.found(testAppInstance, answered("c"), sidecarAppNotifications{mail: true}, time.Now())
 	connect.AssertEqual(t, len(notices), 0)
 	connect.AssertEqual(t, next.AnswersKnown, false)
 	// the open app showed them, and what it reads of the rest leaves them
 	record.seen(testAppInstance, answered("c", "b", "a"))
 	record.seen(testAppInstance, testAppApprovals("one"))
-	notices, _, next = record.found(testAppInstance, answered("d", "c", "b", "a"), all)
+	notices, _, next = record.found(testAppInstance, answered("d", "c", "b", "a"), all, time.Now())
 	connect.AssertEqual(t, len(notices), 1)
 	connect.AssertEqual(t, notices[0].TargetId, "d")
 	connect.AssertEqual(t, len(next.Answers), 3)
@@ -567,17 +569,22 @@ func TestSidecarAppAnsweredOfIsTheNewestFirst(t *testing.T) {
 	connect.AssertEqual(t, sidecarAppAnsweredOf(nil) != nil, true)
 }
 
-// Nobody is woken for a held delivery, which only the device that holds it can let go, nor for a request that this phone
-// can't answer.
+// Each thing that waits is one kind of notice. Nobody is woken for a request that this phone can't answer, but for one that
+// is about a way into their account.
 func TestSidecarAppWaitingOfLeavesOutWhatThisPhoneCantAnswer(t *testing.T) {
 	item := func(actionId string, decisions ...string) *SidecarApprovalItem {
 		return &SidecarApprovalItem{ApprovalId: newId([16]byte(sidecar.NewId())), Action: actionId, Decisions: sidecarStringListOf(decisions)}
 	}
 	answers := item("alias_create", SidecarDecisionApprove, SidecarDecisionDeny)
 	list := NewSidecarApprovalList()
-	list.addAll(answers, item(sidecarDeliveryReview, SidecarDecisionApprove), item("alias_create"), &SidecarApprovalItem{Decisions: NewStringList()})
+	held := item(sidecarDeliveryReview, SidecarDecisionApprove)
+	alarm, admission, signed := item(""), item("", SidecarDecisionApprove), item("")
+	alarm.Kind, admission.Kind, signed.Kind = SidecarApprovalKindAdmissionAlarm, SidecarApprovalKindAdmission, SidecarApprovalKindAdmission
+	list.addAll(answers, held, item(sidecarDeliveryReview), item("alias_create"), &SidecarApprovalItem{Decisions: NewStringList()}, alarm, admission, signed)
 	waiting := sidecarAppWaitingOf(list)
 	connect.AssertEqual(t, waiting.approvalIds, []string{answers.ApprovalId.String()})
+	connect.AssertEqual(t, waiting.heldIds, []string{held.ApprovalId.String()})
+	connect.AssertEqual(t, waiting.securityIds, []string{alarm.ApprovalId.String(), admission.ApprovalId.String()})
 	connect.AssertEqual(t, waiting.approvalsWhole, true)
 	connect.AssertEqual(t, sidecarAppWaitingOf(nil).approvalsWhole, false)
 }

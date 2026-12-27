@@ -15,7 +15,12 @@
 //	         confirmed, sends the evidence back under that id, and only then does the daemon sign, each statement
 //	         carrying the countersignature. A first answer with no bytes is an act the log does not cover, which the
 //	         second call signs on the person's confirmation alone. An empty signature, or no signer, ends it after the
-//	         first call, so the daemon signs nothing and the act it built lapses
+//	         first call, so the daemon signs nothing and the act it built lapses. Both go on one session of their own
+//	         (sidecarCallsApart): the daemon ends the act with the session that began it, and the app's other calls go on
+//	         on the shared one while the person reaches for the key
+//	bound    an act that may stop for a presence check has the person's time beside a call's (a controller's
+//	         PresenceTimeout): the daemon's own prompt waits Ingest.PresencePromptTimeout, 60 s, and signs after it, so an
+//	         app that gave up at a call's 30 s would tell the person nothing was signed of an act that then is
 //	wire     for a revocation, devices.revoke.begin takes devices.revoke's params ({network, plan_id, revoke_key_ids})
 //	         and answers {act_id, countersigned, refusal}; devices.revoke.finish takes {network, act_id, evidence} and
 //	         answers devices.revoke's reply. CORE-M8-03 serves both (this is the shape the sdk calls); a daemon from
@@ -48,13 +53,18 @@ const (
 	SidecarPresenceActPrivateInput = "private_input"
 	SidecarPresenceActRevokeDevice = "revoke_device"
 	SidecarPresenceActRemoveMember = "remove_member"
-	SidecarPresenceActRecoveryCode = "recovery_code"
-	SidecarPresenceActStoreIndexer = "store_indexer"
-	SidecarPresenceActMailStore    = "mail_store"
-	SidecarPresenceActPairDevice   = "pair_device"
-	SidecarPresenceActUnpairDevice = "unpair_device"
-	SidecarPresenceActAddKey       = "add_key"
-	SidecarPresenceActRemoveKey    = "remove_key"
+	// what the server asks a device to sign before a person's access ends for now or comes back, or other people's devices
+	// and proxies go
+	SidecarPresenceActSuspendMember = "suspend_member"
+	SidecarPresenceActRestoreMember = "restore_member"
+	SidecarPresenceActRemoveClients = "remove_clients"
+	SidecarPresenceActRecoveryCode  = "recovery_code"
+	SidecarPresenceActStoreIndexer  = "store_indexer"
+	SidecarPresenceActMailStore     = "mail_store"
+	SidecarPresenceActPairDevice    = "pair_device"
+	SidecarPresenceActUnpairDevice  = "unpair_device"
+	SidecarPresenceActAddKey        = "add_key"
+	SidecarPresenceActRemoveKey     = "remove_key"
 	// subjectId is the role the person gets, a SidecarTeamRole* value
 	SidecarPresenceActChangeRole = "change_role"
 	// another admin's change: subjectId is what it does, a SidecarTeamChange* value
@@ -188,25 +198,35 @@ func sidecarRemotePresenceAct(
 	signer SidecarPresenceSigner,
 	result any,
 ) (refusal *sidecarControlDeviceRefusal, err error) {
-	finish, refusal, err := sidecarRemotePresenceBegin(ctx, remote, network, beginMethod, beginParams, signer)
-	if finish == nil {
-		return refusal, err
+	act := func(call sidecarControlCall) error {
+		finish, refused, err := sidecarRemotePresenceBegin(ctx, call, network, beginMethod, beginParams, signer)
+		if finish == nil {
+			refusal = refused
+			return err
+		}
+		return call(ctx, finishMethod, finish, true, result)
 	}
-	return nil, remote.call(ctx, finishMethod, finish, true, result)
+	if backend, ok := remote.(sidecarBackend); ok {
+		err = sidecarCallsApart(ctx, backend, act)
+	} else {
+		// a session of the caller's own
+		err = act(remote.call)
+	}
+	return refusal, err
 }
 
 // The first of the two calls and the signer's answer to it: what the second one sends, or nil with the refusal or the
-// error that ended the act with nothing signed.
+// error that ended the act with nothing signed. Both go on one session, which the daemon holds the act to.
 func sidecarRemotePresenceBegin(
 	ctx context.Context,
-	remote sidecarRemoteCaller,
+	call sidecarControlCall,
 	network string,
 	beginMethod string,
 	beginParams any,
 	signer SidecarPresenceSigner,
 ) (*sidecarControlPresenceFinishParams, *sidecarControlDeviceRefusal, error) {
 	begin := &sidecarControlPresenceBeginReply{}
-	if err := remote.call(ctx, beginMethod, beginParams, true, begin); err != nil {
+	if err := call(ctx, beginMethod, beginParams, true, begin); err != nil {
 		return nil, nil, err
 	}
 	if begin.Refusal != nil {

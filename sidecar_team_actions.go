@@ -29,37 +29,60 @@
 //	                          the corresponding actions bound to the configured sign-in for that member and this
 //	                          Sidecar's network, for work queued by the app
 //	AcceptInvite(json)        {"invite"}: the invitee's side, POST /network/member-invite-accept with the bearer alone,
-//	                          the client-only fragment split off and erased before anything is sent (§7.5); the answer
-//	                          names the team and the role the invite names, which an admitting device signs
+//	                          the client-only fragment split off before anything is sent (§7.5); the answer names the
+//	                          team and the role the invite names, which an admitting device signs. The link waits in
+//	                          the app's secret store for the person's first device in the Team, which asks by it to be
+//	                          let in, the app stopped in between or not; invite_kept false says it does not wait there,
+//	                          and the person opens it again (sidecar_team_join.go)
 //	PlanRemoveMember(json)    {"member_id"}: the MemberRevoke's plan from the verified log, for the app to show before the
 //	                          person confirms: the role, whether k of n sign, the devices it revokes, the agents that stay,
-//	                          the repos that rotate
-//	RemoveMember(json)        {"member_id", "plan_id"}, the person having confirmed that plan: POST
-//	                          /network/member-remove, the server's denial at once, with what it ended; then the
-//	                          MemberRevoke, which is the removal, signed by this device or proposed for the other admins'
-//	                          cosigns, and never one that does something else than the plan. A member the server denied
-//	                          already goes straight to the signature; a signature that fails answers signature_owed,
-//	                          since members still encrypt to the member's devices until one lands
+//	                          the repos that rotate, the shared inboxes and the Team's record whose keys may go with
+//	                          the devices, each with what to do first, and that the member's devices keep what they had
+//	                          downloaded
+//	RemoveMember(json)        {"member_id", "plan_id", "lose_inboxes"}, the person having confirmed that plan: refused as
+//	                          inbox_keys, with nothing done and the plan beside it, while a shared inbox or the Team's
+//	                          record would lose its keys with the member's devices, or a repo what they moved into it,
+//	                          unless lose_inboxes says the person read that and removes the member all the same. A plan
+//	                          that can't be read, as with ur daemon down, refuses it the same way with no plan, the
+//	                          message saying why, and lose_inboxes then goes without a plan_id. Then this device signs,
+//	                          for the server and for the log, by one presence check; one that fails did nothing. Then POST
+//	                          /network/member-remove with the server's statement, since it denies nobody by a sign-in
+//	                          alone: the denial at once, with what it ended. Then the log's, the MemberRevoke, which is the
+//	                          removal, or its proposal for the other admins' cosigns, and never one that does something
+//	                          else than the plan. A member the server denied already goes straight to it, and one the
+//	                          verified log does not hold, as an invited one no admin device admitted yet, is owed none; one
+//	                          that can't be filed answers signature_owed, since members still encrypt to the member's
+//	                          devices until one lands
 //	                          Of an Owner or Admin whose signature the team still needs it answers admins_unsigned,
 //	                          with unsigned_member_ids, too_few_admins or log_unread, and can_suspend
 //	SuspendMember(json)       {"member_id"}: POST /network/member-suspend, the member's access ended at once while they
-//	                          stay a member, with no signature
-//	RestoreMember(json)       {"member_id"}: POST /network/member-restore, the access back
-//	CreateAuthKey(json)       {"duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
+//	                          stay a member, with this device's statement for the server and nothing in the log
+//	RestoreMember(json)       {"member_id"}: POST /network/member-restore, the access back, with one too
+//	CreateAuthKey(json)       {"name", "duration_seconds", "max_uses", "tags", "ephemeral", "pre_approved"}: POST
 //	                          /network/auth-keys (TM2, TM4); the answer's auth_key is shown once, and is what a QR code
-//	                          or an MDM profile carries. pre_approved answers not_built: its bundle carries a
-//	                          Delegation's seeds this device must sign, which this sdk does not yet, and a key marked
-//	                          pre-approved without one would only wait as any other
-//	RevokeAuthKey(json)       {"auth_key_id"}: POST /network/auth-key-revoke, with whether a copy of a pre-approved key's
-//	                          bundle still admits until its Delegation ends
+//	                          or an MDM profile carries. pre_approved admits devices with nobody to approve them: this
+//	                          device signs a Delegation of exactly the key's tags, uses and expiry, and auth_key carries
+//	                          its seeds after the #, which no server is sent (D-TEAM-22). It takes a tag, and an Owner,
+//	                          Admin or Network admin who owns each; one that cannot sign makes no key, and a key whose
+//	                          Delegation then fails is revoked. Over ur daemon it answers not_built. name, optional, never leaves the
+//	                          team's devices: it is filed under the new key's id in the network's encrypted config
+//	                          (QD-1763), from which the state names the key on every device that reads the config; the
+//	                          key stands where filing it failed, name_unsaved saying so. Over a ur daemon from before
+//	                          the names a name answers not_built and makes no key
+//	RevokeAuthKey(json)       {"auth_key_id", "delegation_id"}, one at least: POST /network/auth-key-revoke, with whether a
+//	                          copy of a pre-approved key's bundle still admits until its Delegation ends; the key's name
+//	                          goes from the config too. delegation_id, which the state names beside the key, ends that
+//	                          Delegation as well, a DelegationRevoke this device signs (D-TEAM-31), so no copy admits
 //	CreateOauthClient(json)   {"scopes"}: POST /network/oauth-clients (TM2), its client_secret shown once
 //	RevokeOauthClient(json)   {"oauth_client_id"}: POST /network/oauth-client-revoke
 //	AddIdp(json)              {"issuer", "client_id", "client_auth", "client_secret"}: POST /network/idp (TM8), the
 //	                          Owner's; the state names the IdP from here on in this session, never its secret
-//	SetIdpSecret(json), RemoveIdp(json), SetSsoRequired(json), ReadmitMembers(json)
+//	SetIdpSecret(json), PlanRemoveIdp(json), RemoveIdp(json), SetSsoRequired(json), ReadmitMembers(json)
 //	                          the changes of a connected IdP (sidecar_team_idp_changes.go)
 //	SetScimToken(json)        {"remove"}: POST /network/scim-token (TM8), a new SCIM bearer shown once with the URL the
 //	                          IdP calls, or SCIM turned off; the Owner's
+//	SetSsoRequired(json)      {"required"}: POST /network/sso-required (TM8), whether the team refuses every sign-in but
+//	                          its IdP's, refused until the Owner has signed in through the IdP once; the Owner's
 //	ScimChanges(json)         {"after"}: a page of the team's queued SCIM changes after that change_id
 //	AddDomain(json)           {"domain"}: POST /network/domain-add (TM9), with the TXT record to publish
 //	VerifyDomain(json)        {"domain"}: POST /network/domain-verify, which looks the TXT record up
@@ -77,9 +100,11 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -89,6 +114,14 @@ import (
 
 // What RemoveMember answers when the server's denial stands and the MemberRevoke could not be signed.
 const sidecarTeamCodeSignatureOwed = "signature_owed"
+
+// What RemoveMember answers, nothing done, while a shared inbox or the Team's record would lose its keys with the member's
+// devices, or a repo what they moved into it.
+const sidecarTeamCodeInboxKeys = "inbox_keys"
+
+// What a removal answers where this device can't tell whether a shared inbox or the Team's record would lose its keys, or
+// a repo what the member's devices moved into it, the cause after it.
+const sidecarTeamInboxesUnreadMessage = "nothing was removed: this device can't tell now whether a shared inbox or the Team's record would lose its keys for good with the member's devices, or a repo what they moved into it. Try again later, or remove the member all the same. The cause: "
 
 // What every answer gives the action runner.
 type sidecarTeamAnswer interface {
@@ -113,9 +146,15 @@ func (self *SidecarTeam) routeRefusal(routeError *sidecarTeamRouteError) *sideca
 	return &sidecarTeamRefusal{Code: code, Message: self.boundedMessage(routeError.Message)}
 }
 
-// A context within CallTimeout of the team's.
+// A context within CallTimeout of the team's: of the action's own work, not of its save's wait for a base another device
+// is to sign first (sidecar_config_save.go).
 func (self *SidecarTeam) callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(self.ctx, self.settings.CallTimeout)
+	return sidecarTeamTimeoutCtx(self.ctx, self.settings.CallTimeout)
+}
+
+// callCtx for a signature that may stop for the person's presence check, whose time is beside the call's.
+func (self *SidecarTeam) signCtx() (context.Context, context.CancelFunc) {
+	return sidecarTeamTimeoutCtx(self.ctx, self.settings.CallTimeout+self.settings.PresenceTimeout)
 }
 
 // One route call with the Api the app set, its answer decoded into result: the refusal, nil once the route answered.
@@ -202,20 +241,19 @@ func sidecarTeamMemberRouteRefusal(err error) *sidecarTeamRefusal {
 		refusal.Code, refusal.Message = sidecarTeamCodeRequest, "the team route refused the request"
 	case http.StatusPaymentRequired, http.StatusTooManyRequests:
 		refusal.Code, refusal.Message = sidecarTeamCodeRateLimited, "the team route asked to wait"
-		quota := struct {
-			LimitKey     string `json:"limit_key"`
-			RetryAfterMs int64  `json:"retry_after_ms"`
-			Upgrade      bool   `json:"upgrade"`
-		}{}
-		validQuota := json.Unmarshal(status.Body, &quota) == nil
-		if validQuota {
-			if quota.LimitKey == "team" {
-				refusal.LimitKey = "team"
-			}
-			refusal.RetryAfterMs = max(quota.RetryAfterMs, 0)
-		}
-		if status.StatusCode == http.StatusPaymentRequired || validQuota && quota.Upgrade {
+		limit, ok := sidecarTeamLimitOf(status.Body)
+		if status.StatusCode == http.StatusPaymentRequired || ok && limit.upgrade {
 			refusal.Code, refusal.Message = sidecarTeamCodeUpgrade, "the team route requires an upgrade"
+		}
+		if ok {
+			refusal.RetryAfterMs = limit.retryAfterMs
+			if limit.known {
+				// a key of the table is no credential, and its sentence is this build's
+				refusal.LimitKey, refusal.Limit = limit.key, limit.limit
+				if limit.sentence != "" {
+					refusal.Message = limit.sentence
+				}
+			}
 		}
 	}
 	return refusal
@@ -332,33 +370,38 @@ func (self *SidecarTeam) Checkout(requestJson string) (string, error) {
 		if err := sidecarTeamDecode(requestJson, request); err != nil {
 			return "", err
 		}
-		body, err := sidecarTeamBody(request)
-		if err != nil {
-			return "", err
-		}
-		result := &struct {
-			UiMode         string                 `json:"ui_mode,omitempty"`
-			CheckoutUrl    string                 `json:"checkout_url,omitempty"`
-			ClientSecret   string                 `json:"client_secret,omitempty"`
-			PublishableKey string                 `json:"publishable_key,omitempty"`
-			SessionId      string                 `json:"session_id,omitempty"`
-			Error          *sidecarTeamRouteError `json:"error,omitempty"`
-		}{}
-		answer := &sidecarTeamCheckoutAnswer{}
-		ctx, cancel := self.callCtx()
-		defer cancel()
-		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
-			return api.teamCheckout(ctx, body)
-		}, result); refusal != nil {
-			return self.answer(answer, refusal)
-		}
-		if result.Error != nil {
-			return self.answer(answer, self.routeRefusal(result.Error))
-		}
-		answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
-		answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
-		return self.answer(answer, nil)
+		return self.openCheckout(request, (*Api).teamCheckout)
 	})
+}
+
+// Asks route for a Stripe Checkout and answers it.
+func (self *SidecarTeam) openCheckout(request any, route func(api *Api, ctx context.Context, requestBody []byte) ([]byte, error)) (string, error) {
+	body, err := sidecarTeamBody(request)
+	if err != nil {
+		return "", err
+	}
+	result := &struct {
+		UiMode         string                 `json:"ui_mode,omitempty"`
+		CheckoutUrl    string                 `json:"checkout_url,omitempty"`
+		ClientSecret   string                 `json:"client_secret,omitempty"`
+		PublishableKey string                 `json:"publishable_key,omitempty"`
+		SessionId      string                 `json:"session_id,omitempty"`
+		Error          *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	answer := &sidecarTeamCheckoutAnswer{}
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
+		return route(api, ctx, body)
+	}, result); refusal != nil {
+		return self.answer(answer, refusal)
+	}
+	if result.Error != nil {
+		return self.answer(answer, self.routeRefusal(result.Error))
+	}
+	answer.UiMode, answer.CheckoutUrl, answer.ClientSecret = result.UiMode, result.CheckoutUrl, result.ClientSecret
+	answer.PublishableKey, answer.SessionId = result.PublishableKey, result.SessionId
+	return self.answer(answer, nil)
 }
 
 // SwitchNetwork's answer: the sign-in token for the network switched to, once.
@@ -558,6 +601,9 @@ type sidecarTeamInviteAnswer struct {
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
 	// The invite carries the link's client-only fragment, as every one this device gives does.
 	Fragment bool `json:"fragment"`
+	// Every seat the team bought is taken, so the person will wait for one more, which these roles add (§20.9).
+	SeatsFull     bool     `json:"seats_full,omitempty"`
+	ApproverRoles []string `json:"approver_roles,omitempty"`
 }
 
 // An invitation to the team (sidecar_team_actions.go's comment).
@@ -603,10 +649,12 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return "", err
 		}
 		result := &struct {
-			InviteId     *Id                    `json:"invite_id,omitempty"`
-			InviteBearer string                 `json:"invite_bearer,omitempty"`
-			ExpireTime   *time.Time             `json:"expire_time,omitempty"`
-			Error        *sidecarTeamRouteError `json:"error,omitempty"`
+			InviteId      *Id                    `json:"invite_id,omitempty"`
+			InviteBearer  string                 `json:"invite_bearer,omitempty"`
+			ExpireTime    *time.Time             `json:"expire_time,omitempty"`
+			SeatsFull     bool                   `json:"seats_full,omitempty"`
+			ApproverRoles []string               `json:"approver_roles,omitempty"`
+			Error         *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
 		ctx, cancel := self.callCtx()
 		defer cancel()
@@ -644,6 +692,7 @@ func (self *SidecarTeam) invite(requestJson string, expectedMemberId *string) (s
 			return self.answer(answer, refusal)
 		}
 		answer.InviteId, answer.Invite, answer.ExpireMillis, answer.Fragment = result.InviteId, link, sidecarTeamMillis(result.ExpireTime), true
+		answer.SeatsFull, answer.ApproverRoles = result.SeatsFull, result.ApproverRoles
 		return self.answer(answer, nil)
 	})
 }
@@ -658,6 +707,8 @@ type sidecarTeamPlanAnswer struct {
 type sidecarTeamRemoveRequest struct {
 	MemberId *Id    `json:"member_id"`
 	PlanId   string `json:"plan_id,omitempty"`
+	// RemoveMember's: the person read which shared inboxes lose their keys and removes the member all the same.
+	LoseInboxes bool `json:"lose_inboxes,omitempty"`
 }
 
 // The request of a removal, or the refusal of one naming no member.
@@ -697,6 +748,9 @@ func (self *SidecarTeam) PlanRemoveMember(requestJson string) (string, error) {
 		if err != nil {
 			return self.answer(answer, self.coreRefusal(err))
 		}
+		if plan != nil {
+			plan.KeepsNote = sidecarTeamRemovedKeepsNote
+		}
 		answer.Plan = plan
 		// a plan changes nothing, so it tells no listener
 		answer.Ok = true
@@ -719,6 +773,8 @@ type sidecarTeamRemoveAnswer struct {
 	// A revoked key was pre-approved: a copy of its bundle admits devices until its Delegation ends.
 	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
 	Note              string `json:"note,omitempty"`
+	// The plan that holds the removal, beside the code inbox_keys.
+	Plan *sidecarTeamRevokePlan `json:"plan,omitempty"`
 	// What signing the MemberRevoke did; nil while it is owed.
 	Revocation *sidecarTeamRevocation `json:"revocation,omitempty"`
 	// The removal waits, nothing was done, and SuspendMember ends the access now; and whose removals come first.
@@ -738,17 +794,11 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			return self.answer(answer, refusal)
 		}
 		memberId := request.MemberId
-		if signed, ok := self.core.signedMembers(); ok && request.PlanId == "" {
+		if signed, ok := self.core.signedMembers(); ok && request.PlanId == "" && !request.LoseInboxes {
 			if _, held := signed.role(sidecarTeamId(memberId.id)); held {
 				// refused before the server denies anybody
 				return self.answer(answer, sidecarTeamRequestRefusal("a removal names the plan_id that the person was shown"))
 			}
-		}
-		body, err := sidecarTeamBody(&struct {
-			MemberId *Id `json:"member_id"`
-		}{MemberId: memberId})
-		if err != nil {
-			return "", err
 		}
 		result := &struct {
 			MemberId               *Id                    `json:"member_id,omitempty"`
@@ -760,6 +810,47 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			Note                   string                 `json:"note,omitempty"`
 			Error                  *sidecarTeamRouteError `json:"error,omitempty"`
 		}{}
+		planCtx, cancel := self.callCtx()
+		defer cancel()
+		if _, refusal := self.credentialOf(self.currentApi()); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		if !request.LoseInboxes {
+			// before the server ends the member's credentials: their devices hand no key on after it, so a look that comes
+			// later is too late, and a plan that can't be read holds the removal as a lost inbox does. A member the log does
+			// not hold has no device in it, so no keys go with them
+			plan, err := self.core.planMemberRevoke(planCtx, sidecarTeamId(memberId.id))
+			switch {
+			case errors.Is(err, errSidecarTeamPlanNoMember):
+			case err != nil:
+				refusal := self.coreRefusal(err)
+				if refusal.Code != sidecarTeamCodeClosed {
+					refusal = &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(sidecarTeamInboxesUnreadMessage + err.Error())}
+				}
+				answer.MemberId = memberId
+				return self.answer(answer, refusal)
+			case plan != nil && plan.heldBy() != "":
+				plan.KeepsNote = sidecarTeamRemovedKeepsNote
+				answer.MemberId, answer.Plan = memberId, plan
+				return self.answer(answer, &sidecarTeamRefusal{Code: sidecarTeamCodeInboxKeys, Message: self.boundedMessage(plan.heldBy())})
+			}
+		}
+		// signed before the server is asked, which denies nobody by a sign-in alone, in the person's own time
+		signCtx, signCancel := self.signCtx()
+		defer signCancel()
+		held, err := self.core.holdMemberRemoval(signCtx, sidecarTeamId(memberId.id), request.PlanId, request.LoseInboxes)
+		if errors.Is(err, errSidecarTeamPlanNoMember) && request.PlanId != "" {
+			// gone from the log since the plan was shown, so only the server is left to deny them
+			held, err = self.core.holdMemberRemoval(signCtx, sidecarTeamId(memberId.id), "", request.LoseInboxes)
+		}
+		if err != nil {
+			answer.MemberId = memberId
+			return self.answer(answer, self.coreRefusal(err))
+		}
+		body, err := sidecarTeamBody(&sidecarTeamMemberActBody{MemberId: memberId, Statement: held.statement})
+		if err != nil {
+			return "", err
+		}
 		ctx, cancel := self.callCtx()
 		defer cancel()
 		if refusal := self.call(ctx, func(ctx context.Context, api *Api) ([]byte, error) {
@@ -781,14 +872,20 @@ func (self *SidecarTeam) RemoveMember(requestJson string) (string, error) {
 			answer.DeletedApiKeyCount = result.DeletedApiKeyCount
 			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
 		}
-		if signed, ok := self.core.signedMembers(); ok {
-			if _, held := signed.role(sidecarTeamId(memberId.id)); !held {
-				// never admitted: the denial is all there is. Were the member added at a newer state than this one, State
-				// lists the removal as owed once it is read
-				return self.answer(answer, nil)
-			}
+		if held.file == nil {
+			// never admitted: the denial is all there is. Were the member added at a newer state than this device's, State
+			// lists the removal as owed once it is read
+			return self.answer(answer, nil)
 		}
-		revocation, err := self.core.signMemberRevoke(ctx, sidecarTeamId(memberId.id), request.PlanId)
+		// in its own time: the denial above has had the call's
+		fileCtx, fileCancel := self.signCtx()
+		defer fileCancel()
+		revocation, err := held.file(fileCtx)
+		if errors.Is(err, errSidecarTeamPlanNoMember) {
+			// the log has no row and no device of the member, so the denial was the whole removal. Should the log be behind,
+			// the state's owed removals name the member once it is not
+			return self.answer(answer, nil)
+		}
 		if err != nil {
 			// the denial stands; the removal is owed until a MemberRevoke lands
 			refusal := self.coreRefusal(err)
@@ -812,18 +909,25 @@ type sidecarTeamSuspendAnswer struct {
 	Suspended bool `json:"suspended"`
 }
 
+// The body of the routes that end a member's access or give it back.
+type sidecarTeamMemberActBody struct {
+	MemberId *Id `json:"member_id"`
+	// this device's, for this act alone
+	Statement []byte `json:"statement"`
+}
+
 // Ends the member's access at once, the person having confirmed it (sidecar_team_actions.go's comment). Asked again it
 // answers the same.
 func (self *SidecarTeam) SuspendMember(requestJson string) (string, error) {
-	return self.setMemberSuspended(requestJson, (*Api).teamMemberSuspend)
+	return self.setMemberSuspended(requestJson, sidecarTeamActSuspend, (*Api).teamMemberSuspend)
 }
 
 // Gives a suspended member their access back.
 func (self *SidecarTeam) RestoreMember(requestJson string) (string, error) {
-	return self.setMemberSuspended(requestJson, (*Api).teamMemberRestore)
+	return self.setMemberSuspended(requestJson, sidecarTeamActRestore, (*Api).teamMemberRestore)
 }
 
-func (self *SidecarTeam) setMemberSuspended(requestJson string, route func(api *Api, ctx context.Context, body []byte) ([]byte, error)) (string, error) {
+func (self *SidecarTeam) setMemberSuspended(requestJson string, act string, route func(api *Api, ctx context.Context, body []byte) ([]byte, error)) (string, error) {
 	return traceWithReturnError(func() (string, error) {
 		request := &struct {
 			MemberId *Id `json:"member_id"`
@@ -835,7 +939,16 @@ func (self *SidecarTeam) setMemberSuspended(requestJson string, route func(api *
 		if request.MemberId == nil {
 			return self.answer(answer, sidecarTeamRequestRefusal("the request names a member_id"))
 		}
-		body, err := sidecarTeamBody(request)
+		if _, refusal := self.credentialOf(self.currentApi()); refusal != nil {
+			return self.answer(answer, refusal)
+		}
+		signCtx, signCancel := self.signCtx()
+		defer signCancel()
+		statement, err := self.core.signMemberAct(signCtx, act, sidecarTeamId(request.MemberId.id), nil)
+		if err != nil {
+			return self.answer(answer, self.coreRefusal(err))
+		}
+		body, err := sidecarTeamBody(&sidecarTeamMemberActBody{MemberId: request.MemberId, Statement: statement})
 		if err != nil {
 			return "", err
 		}
@@ -859,6 +972,17 @@ func (self *SidecarTeam) setMemberSuspended(requestJson string, route func(api *
 	})
 }
 
+// See apiClientRemovalSigner: for the member that this Sidecar's device is of.
+func (self *SidecarTeam) signClientRemoval(ctx context.Context, clientIds []*Id) ([]byte, error) {
+	ctx, cancel := sidecarTeamTimeoutCtx(ctx, self.settings.CallTimeout+self.settings.PresenceTimeout)
+	defer cancel()
+	ids := []sidecarTeamId{}
+	for _, clientId := range clientIds {
+		ids = append(ids, sidecarTeamId(clientId.id))
+	}
+	return self.core.signMemberAct(ctx, sidecarTeamActRemoveClients, sidecarTeamId{}, ids)
+}
+
 // Whether tag is an opaque tag id: 32 lowercase hex characters, as POST /network/auth-keys takes them.
 func sidecarTeamTagIdValid(tag string) bool {
 	decoded, err := hex.DecodeString(tag)
@@ -869,34 +993,62 @@ func sidecarTeamTagIdValid(tag string) bool {
 type sidecarTeamAuthKeyAnswer struct {
 	sidecarTeamRefusal
 	AuthKeyId *Id `json:"auth_key_id,omitempty"`
-	// ur-authkey-<id>-<secret>, shown once.
+	// ur-authkey-<id>-<secret>, with a pre-approved key's #<bundle>, shown once.
 	AuthKey      string `json:"auth_key,omitempty"`
 	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// A pre-approved key's Delegation, 64 lowercase hex characters, which RevokeAuthKey ends.
+	DelegationId string `json:"delegation_id,omitempty"`
+	// Why the key has no name although the request gave one: the key was made and stands.
+	NameUnsaved string `json:"name_unsaved,omitempty"`
+}
+
+// POST /network/auth-keys' body, which has no name for the key (§7.5).
+type sidecarTeamAuthKeyRequest struct {
+	DurationSeconds int64    `json:"duration_seconds"`
+	MaxUses         int      `json:"max_uses"`
+	Tags            []string `json:"tags,omitempty"`
+	Ephemeral       bool     `json:"ephemeral,omitempty"`
+	PreApproved     bool     `json:"pre_approved,omitempty"`
 }
 
 // A new auth key (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		request := &struct {
-			DurationSeconds int64    `json:"duration_seconds"`
-			MaxUses         int      `json:"max_uses"`
-			Tags            []string `json:"tags,omitempty"`
-			Ephemeral       bool     `json:"ephemeral,omitempty"`
-			PreApproved     bool     `json:"pre_approved,omitempty"`
+		named := &struct {
+			Name string `json:"name,omitempty"`
+			sidecarTeamAuthKeyRequest
 		}{}
-		if err := sidecarTeamDecode(requestJson, request); err != nil {
+		if err := sidecarTeamDecode(requestJson, named); err != nil {
 			return "", err
 		}
+		// the route's body is the request without the name, which no server is sent
+		request := &named.sidecarTeamAuthKeyRequest
 		answer := &sidecarTeamAuthKeyAnswer{}
-		if request.PreApproved {
-			return self.answer(answer, &sidecarTeamRefusal{
-				Code:    sidecarTeamCodeNotBuilt,
-				Message: "a pre-approved key's bundle carries a Delegation this device signs, which this sdk does not yet: nothing was made",
-			})
-		}
+		tagIds := []sidecarTeamId{}
 		for _, tag := range request.Tags {
 			if !sidecarTeamTagIdValid(tag) {
 				return self.answer(answer, sidecarTeamRequestRefusal("a key's tags are tag ids, 32 lowercase hex characters each"))
+			}
+			tagBytes, _ := hex.DecodeString(tag)
+			tagIds = append(tagIds, sidecarTeamId(tagBytes))
+		}
+		if request.PreApproved {
+			if len(tagIds) == 0 {
+				return self.answer(answer, sidecarTeamRequestRefusal("a pre-approved key names a tag, which its devices carry"))
+			}
+			// a Delegation this device could not sign is refused before the key exists
+			if err := self.core.preApprovalRefusal(tagIds); err != nil {
+				return self.answer(answer, self.preApprovalRefusal(err))
+			}
+		}
+		// a name that could never be filed is refused before the key exists, whose secret is shown once
+		name, err := sidecarTeamAuthKeyNameOf(named.Name)
+		if err != nil {
+			return self.answer(answer, sidecarTeamRequestRefusal(err.Error()))
+		}
+		if name != "" {
+			if refusal := self.authKeyNameRefusal(); refusal != nil {
+				return self.answer(answer, refusal)
 			}
 		}
 		body, err := sidecarTeamBody(request)
@@ -920,8 +1072,87 @@ func (self *SidecarTeam) CreateAuthKey(requestJson string) (string, error) {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
 		answer.AuthKeyId, answer.AuthKey, answer.ExpireMillis = result.AuthKeyId, result.AuthKey, sidecarTeamMillis(result.ExpireTime)
+		if request.PreApproved {
+			authKey, delegationId, refusal := self.preApproveAuthKey(tagIds, request.MaxUses, result.AuthKeyId, result.AuthKey, result.ExpireTime)
+			if refusal != nil {
+				return self.answer(&sidecarTeamAuthKeyAnswer{}, refusal)
+			}
+			answer.AuthKey, answer.DelegationId = authKey, hex.EncodeToString(delegationId)
+		}
+		if name != "" && result.AuthKeyId != nil {
+			if err := self.nameAuthKey(result.AuthKeyId, name); err != nil {
+				answer.NameUnsaved = self.boundedMessage(err.Error())
+			}
+		}
 		return self.answer(answer, nil)
 	})
+}
+
+// The key the server made with the bundle this device's Delegation gives it, and the Delegation's id. One whose Delegation
+// failed is revoked, since nobody is given it, and so nothing usable is left.
+func (self *SidecarTeam) preApproveAuthKey(tagIds []sidecarTeamId, maxUses int, authKeyId *Id, bearer string, expireTime *time.Time) (string, []byte, *sidecarTeamRefusal) {
+	if authKeyId == nil || expireTime == nil {
+		return "", nil, &sidecarTeamRefusal{Code: sidecarTeamCodeError, Message: "the server's answer names no key to pre-approve"}
+	}
+	settings := self.settings.PreApproval
+	ctx, cancel := sidecarTeamTimeoutCtx(self.ctx, self.settings.CallTimeout+self.settings.PresenceTimeout+settings.LandTimeout+settings.DeliverTimeout)
+	defer cancel()
+	authKey, delegationId, err := self.core.preApproveAuthKey(ctx, &sidecarTeamPreApprovalArgs{
+		AuthKey:  bearer,
+		TagIds:   tagIds,
+		MaxUses:  maxUses,
+		NotAfter: *expireTime,
+		Settings: settings,
+	})
+	if err == nil {
+		return authKey, delegationId, nil
+	}
+	refusal := self.preApprovalRefusal(err)
+	if body, err := sidecarTeamBody(&struct {
+		AuthKeyId *Id `json:"auth_key_id"`
+	}{AuthKeyId: authKeyId}); err == nil {
+		revokeCtx, revokeCancel := self.callCtx()
+		defer revokeCancel()
+		// left standing it enrolls devices that wait for a person's approval, and nobody holds it
+		_ = self.call(revokeCtx, func(ctx context.Context, api *Api) ([]byte, error) {
+			return api.teamAuthKeyRevoke(ctx, body)
+		}, &struct{}{})
+	}
+	return "", nil, refusal
+}
+
+// The refusal of a pre-approved key this device did not sign.
+func (self *SidecarTeam) preApprovalRefusal(err error) *sidecarTeamRefusal {
+	refusal := self.coreRefusal(err)
+	switch {
+	case errors.Is(err, errSidecarTeamPreApproval):
+		refusal.Code = sidecarTeamCodeNotBuilt
+	case errors.Is(err, errSidecarTeamPreApprovalRefused):
+		refusal.Code = sidecarTeamCodeRefused
+	}
+	return refusal
+}
+
+// Why a new key's name could not be filed, nil where it could: the key is then not made, since its secret is shown once.
+func (self *SidecarTeam) authKeyNameRefusal() *sidecarTeamRefusal {
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	err := self.core.authKeyNameRefusal(ctx)
+	if err == nil {
+		return nil
+	}
+	refusal := self.coreRefusal(fmt.Errorf("%w: nothing was made", err))
+	if errors.Is(err, errSidecarTeamAuthKeyNames) {
+		refusal.Code = sidecarTeamCodeNotBuilt
+	}
+	return refusal
+}
+
+// Files authKeyId's name in the network's encrypted config, or removes it for an empty one, in a call's own time.
+func (self *SidecarTeam) nameAuthKey(authKeyId *Id, name string) error {
+	ctx, cancel := self.callCtx()
+	defer cancel()
+	return self.core.nameAuthKey(ctx, sidecarTeamId(authKeyId.id), name)
 }
 
 // RevokeAuthKey's answer.
@@ -929,21 +1160,45 @@ type sidecarTeamAuthKeyRevokeAnswer struct {
 	sidecarTeamRefusal
 	BundleStillAdmits bool   `json:"bundle_still_admits,omitempty"`
 	Note              string `json:"note,omitempty"`
+	// The Delegation's end is signed and kept, and goes to the log again.
+	Pending bool `json:"pending,omitempty"`
 }
 
-// Revokes an auth key's bearer (sidecar_team_actions.go's comment).
+// Revokes an auth key's bearer, and a pre-approved one's Delegation (sidecar_team_actions.go's comment).
 func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 	return traceWithReturnError(func() (string, error) {
-		request := &struct {
-			AuthKeyId *Id `json:"auth_key_id"`
+		named := &struct {
+			AuthKeyId    *Id    `json:"auth_key_id"`
+			DelegationId string `json:"delegation_id"`
 		}{}
-		if err := sidecarTeamDecode(requestJson, request); err != nil {
+		if err := sidecarTeamDecode(requestJson, named); err != nil {
 			return "", err
 		}
 		answer := &sidecarTeamAuthKeyRevokeAnswer{}
-		if request.AuthKeyId == nil {
+		delegationId, err := hex.DecodeString(named.DelegationId)
+		if err != nil || (len(delegationId) != 0 && len(delegationId) != sha256.Size) {
+			return self.answer(answer, sidecarTeamRequestRefusal("a delegation_id is 64 hex characters"))
+		}
+		if named.AuthKeyId == nil && len(delegationId) == 0 {
 			return self.answer(answer, sidecarTeamRequestRefusal("a revoke names its auth_key_id"))
 		}
+		if len(delegationId) != 0 {
+			// the authority every copy of the key carries ends first: the key's bearer alone admits nobody
+			ctx, cancel := self.signCtx()
+			defer cancel()
+			pending, err := self.core.endPreApproval(ctx, delegationId)
+			if err != nil {
+				return self.answer(answer, self.preApprovalRefusal(err))
+			}
+			if answer.Pending = pending; named.AuthKeyId == nil {
+				answer.BundleStillAdmits = pending
+				return self.answer(answer, nil)
+			}
+		}
+		// the route's body is the key's id alone
+		request := &struct {
+			AuthKeyId *Id `json:"auth_key_id"`
+		}{AuthKeyId: named.AuthKeyId}
 		body, err := sidecarTeamBody(request)
 		if err != nil {
 			return "", err
@@ -963,7 +1218,15 @@ func (self *SidecarTeam) RevokeAuthKey(requestJson string) (string, error) {
 		if result.Error != nil {
 			return self.answer(answer, self.routeRefusal(result.Error))
 		}
-		answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		if len(delegationId) == 0 {
+			answer.BundleStillAdmits, answer.Note = result.BundleStillAdmits, self.boundedMessage(result.Note)
+		} else {
+			answer.BundleStillAdmits = answer.Pending
+		}
+		if _, ok := self.core.authKeyNames(ctx)[sidecarTeamId(request.AuthKeyId.id)]; ok {
+			// the key is ended either way; a name left behind labels nothing, and the config's bound drops it in time
+			_ = self.nameAuthKey(request.AuthKeyId, "")
+		}
 		return self.answer(answer, nil)
 	})
 }

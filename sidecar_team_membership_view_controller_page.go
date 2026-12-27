@@ -53,6 +53,13 @@ type SidecarTeamMembershipSnapshot struct {
 	UnfinishedEmail      string `json:"unfinished_email"`
 	UnfinishedRoleId     string `json:"unfinished_role_id"`
 	UnfinishedExpireDays int64  `json:"unfinished_expire_days"`
+
+	// what an invite can be for, as SidecarTeamAddForm has it: the roles, the days it stands at first and at most, and those
+	// to choose from. Whether the Team has a free seat is the Team page's to say (SidecarTeamViewSnapshot.SeatsFull)
+	Roles             *StringList `json:"roles"`
+	ExpireDays        int64       `json:"expire_days"`
+	MaxExpireDays     int64       `json:"max_expire_days"`
+	ExpireDaysChoices *Int64List  `json:"expire_days_choices"`
 }
 
 type sidecarTeamMembershipState struct {
@@ -145,7 +152,13 @@ func (self *SidecarTeamMembershipViewController) EndUnfinished() {
 // The snapshot now.
 func (self *SidecarTeamMembershipViewController) GetSnapshot() *SidecarTeamMembershipSnapshot {
 	state, version, _ := self.since(0)
-	snapshot := &SidecarTeamMembershipSnapshot{Version: version, SignatureId: SidecarTeamSignatureNone, UnsignedMemberIds: NewStringList()}
+	settings := defaultSidecarTeamAddSettings()
+	snapshot := &SidecarTeamMembershipSnapshot{
+		Version: version, SignatureId: SidecarTeamSignatureNone, UnsignedMemberIds: NewStringList(),
+		Roles: NewStringList(), ExpireDays: settings.InviteDayCount, MaxExpireDays: settings.InviteMaxDayCount, ExpireDaysChoices: NewInt64List(),
+	}
+	snapshot.Roles.addAll(sidecarTeamInviteRoles...)
+	snapshot.ExpireDaysChoices.addAll(sidecarTeamInviteDayChoices(settings.InviteDayCount, settings.InviteMaxDayCount)...)
 	if last := state.last; last != nil {
 		snapshot.KindId, snapshot.StateId, snapshot.MemberId, snapshot.Email = last.kind, last.step, last.memberId, last.email
 		if outcome := last.outcome; outcome != nil {

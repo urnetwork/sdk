@@ -63,7 +63,7 @@ func (self *sidecarStorageLocalBackend) designateMailStoreReceiver(ctx context.C
 // Check the current Owner's eligibility for the store setup entry without contacting a peer. A daemon without the
 // setup answers the code SidecarErrorUnsupported, here and in the two calls below.
 func (self *SidecarStorage) CanSetUpMailStore(callback SidecarResultCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		_, err := self.mailSetup(ctx)
 		self.answer(callback, "", err)
 		return nil
@@ -73,7 +73,7 @@ func (self *SidecarStorage) CanSetUpMailStore(callback SidecarResultCallback) {
 // Return the current, verified daemon in Value as JSON with sidecar_id, optional name and free_bytes.
 // There is no cached or manually entered target.
 func (self *SidecarStorage) GetMailStoreReceiver(callback SidecarResultCallback) {
-	self.run1(func(ctx context.Context) error {
+	self.run1(self.faultOf(callback), func(ctx context.Context) error {
 		backend, err := self.mailSetup(ctx)
 		if err != nil {
 			self.answer(callback, "", err)
@@ -104,7 +104,7 @@ func (self *SidecarStorage) SetMailStoreReceiver(expected *Id, callback SidecarR
 		return
 	}
 	target := sidecar.Id(expected.id)
-	self.run1(func(ctx context.Context) error {
+	self.runSigned(self.faultOf(callback), func(ctx context.Context) error {
 		backend, err := self.mailSetup(ctx)
 		if err != nil {
 			self.answer(callback, "", err)

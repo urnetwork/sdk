@@ -38,7 +38,7 @@ type Config struct {
 	HostName    string `json:"host_name"`
 	ApiUrl      string `json:"api_url"`
 	PlatformUrl string `json:"platform_url"`
-	// the app's beta build (beta.go)
+	// the app as its store's test build (starts.go)
 	Testing bool `json:"testing"`
 	// started by the phone's system and not by the person, so nothing of it shows
 	Behind bool `json:"behind"`
@@ -100,6 +100,7 @@ type app struct {
 }
 
 func main() {
+	servesBrowser()
 	// the log's own flags: -v=2 says each attempt of a request
 	flag.Parse()
 	config := &Config{}
@@ -290,8 +291,6 @@ func (self *app) do(request *Request) (any, error) {
 		return self.apiKeys()
 	case "delete_api_key":
 		return self.deleteApiKey(request.Args)
-	case "beta":
-		return self.beta(request.Name)
 	case "buy_pro":
 		return self.buyPro()
 	case "report_purchase":
@@ -409,6 +408,16 @@ func (self *app) openView(request *Request) (any, error) {
 		}
 		if len(out) != 1 || out[0].IsNil() {
 			return nil, fmt.Errorf("%s has no screen %s now", place, request.Name)
+		}
+		if support, ok := out[0].Interface().(*sdk.SidecarSupportViewController); ok {
+			// android SupportViewModel.kt, apple SupportController.swift, windows and linux SupportScreen.cpp
+			support.SetDeviceLogsHost(ownLogs{})
+			if self.start.hostClass == "" {
+				self.stateLock.Lock()
+				device := self.device
+				self.stateLock.Unlock()
+				support.SetDeviceLogsDevice(device)
+			}
 		}
 		if plan, ok := out[0].Interface().(*sdk.SidecarTeamPlanViewController); ok {
 			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp

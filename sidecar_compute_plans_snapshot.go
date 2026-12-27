@@ -32,8 +32,13 @@ type SidecarComputePlansSnapshot struct {
 	// The compute plan being paid for: the market that renews it (stripe,
 	// app_store, google_play, or SidecarComputeMarketElsewhere) and when its month
 	// ends. "" and 0 for none.
-	PaidMarket    string `json:"paid_market"`
-	PaidEndMillis int64  `json:"paid_end_millis"`
+	PaidMarket string `json:"paid_market"`
+	// Where that market is a store: the device that the plan is changed on, by the
+	// name this device knows it by. "" where it can't name one.
+	PaidDeviceName string `json:"paid_device_name"`
+	PaidEndMillis  int64  `json:"paid_end_millis"`
+	// Its renewal is off: it ends then, and doesn't renew.
+	PaidEnding bool `json:"paid_ending"`
 
 	// UR Pro's renewals that go on beside the compute plan, which includes Pro.
 	// None before a compute plan is paid for. ManageRenewal opens where one is
@@ -445,7 +450,9 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	}
 	if paid := catalog.paid(); paid != nil {
 		snapshot.PaidMarket = self.build.marketShown(paid.market)
+		snapshot.PaidDeviceName = paid.storeDevice
 		snapshot.PaidEndMillis = paid.endMillis
+		snapshot.PaidEnding = paid.state == sidecarComputePeriodEnding
 	}
 	for _, renewal := range catalog.proRenewals(self.proRenewals) {
 		snapshot.ProRenewals.Add(&SidecarComputeProRenewal{Market: self.build.marketShown(renewal.market), RenewMillis: renewal.renewMillis})

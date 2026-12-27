@@ -47,15 +47,19 @@
 //	                         (the core's MailBurnerSettings.RotationKeep), or stops now, and then burns, its mail
 //	                         kept; answers the new address and label, previous_address and ends_at_ms. The same
 //	                         rotation asked again answers the one that stands
+//	CreateAdminInbox()       the network's admin@, made, finished, moved to a Team or repaired, a person's confirmed act
+//	                         (sidecar_mail_admin.go); State's admin_inbox says how far it is and whether it may be here
 //	Entry(entryId)           one vault entry with its password and notes, never its TOTP secret (B6's site card),
 //	                         and its passkey's public parts, {"credential_id", "rp_id", "user_handle", "user_name",
 //	                         "created_millis"}, never its private key. Where ur daemon holds the vault it says which of
 //	                         them the entry has, and one at a time comes after the computer's unlock
 //	                         (sidecar_mail_secret.go)
 //	PutEntry(json)           {"entry_id", "address", "title", "username", "password", "urls", "notes", "totp",
-//	                         "clear_totp"}: only the fields given change, an empty one included; no entry_id makes an
-//	                         entry (B6's edits, B8's login for an existing category). totp is {"secret_base32",
-//	                         "algorithm", "digits", "period"}, every field given (RFC 6238; the core defaults none)
+//	                         "clear_totp", "rotate"}: only the fields given change, an empty one included; no entry_id
+//	                         makes an entry (B6's edits, B8's login for an existing category). totp is
+//	                         {"secret_base32", "algorithm", "digits", "period"}, every field given (RFC 6238; the core
+//	                         defaults none). rotate says the password given replaces the site's (B7): the old one is
+//	                         also written into the entry's notes, on a line of its own under today's date
 //	DeleteEntry(entryId)     shreds the entry's every version (owner decision 61)
 //	Codes(sinceMillis)       the one-time codes, newest first (B1's and B6's live code); the app reads them again at
 //	                         each one's expires_millis, since State does not change with them. ur daemon answers
@@ -79,10 +83,9 @@
 //
 // What the screens still lack (sdk-mail-wiring's report): unread counts and every message list (sdk-mail-read);
 // people's names and invitations (the server's member routes, sdk-team-surface); and DESIGN-UI.md's newer Burner rules:
-// per-site cards with their notes and category notes, Rotate's password history and dated notes line
-// (sdk-ui-mail-cards), the dated line with the old address that B13 puts in a category's notes among them, which no
-// core record holds yet (address_history carries the address and its date meanwhile): State's categories and sites
-// keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
+// per-site cards with their notes and category notes and Rotate's password history (sdk-ui-mail-cards), the dated
+// line with the old address that B13 puts in a category's notes among them, which no core record holds yet
+// (address_history carries the address and its date meanwhile): State's categories and sites keep room for them. Passkeys are sidecar_mail_passkeys.go's. Nothing here logs an address, a password, a code or a
 // secret (I-7, I-13). Safe for concurrent use.
 
 package sdk
@@ -207,12 +210,14 @@ func sidecarMailBookPlaceOf(place *SidecarMailPlace, offersStore bool) *sidecarM
 // unavailable.
 type sidecarMailBookState struct {
 	// Where the mail lives; nil on a backend that cannot tell, which predates remote mail.
-	Place        *sidecarMailBookPlace      `json:"place,omitempty"`
-	Coverage     string                     `json:"coverage"`
-	CoverageCopy string                     `json:"coverage_copy,omitempty"`
-	Addresses    []*sidecarMailBookAddress  `json:"addresses"`
-	Groups       []*sidecarMailBookGroup    `json:"groups"`
-	Categories   []*sidecarMailBookCategory `json:"categories"`
+	Place        *sidecarMailBookPlace     `json:"place,omitempty"`
+	Coverage     string                    `json:"coverage"`
+	CoverageCopy string                    `json:"coverage_copy,omitempty"`
+	Addresses    []*sidecarMailBookAddress `json:"addresses"`
+	// The network's admin@ inbox (sidecar_mail_admin.go); nil on a backend that cannot tell and in a network without mail.
+	AdminInbox *sidecarMailBookAdminInbox `json:"admin_inbox,omitempty"`
+	Groups     []*sidecarMailBookGroup    `json:"groups"`
+	Categories []*sidecarMailBookCategory `json:"categories"`
 	// The vault entries under no burner: an id's or a group's (R-MAIL-4).
 	Entries     []*sidecarMailBookSite        `json:"entries"`
 	People      []*sidecarMailBookPerson      `json:"people"`
@@ -226,7 +231,8 @@ type sidecarMailBookAddress struct {
 	Kind string `json:"kind"`
 	// A receiver takes its mail: its creator's grant stands.
 	Known bool `json:"known"`
-	// It delivers to this device's member's mailbox, so it is one of the person's inboxes.
+	// It delivers to this device's member's mailbox, or it is a Team's admin@, which this device reads: it is one of the
+	// person's inboxes.
 	Mine bool `json:"mine"`
 	*sidecar.MailInboxPreference
 }
@@ -310,7 +316,7 @@ type sidecarMailBookPerson struct {
 
 // A part of the state that could not be read.
 type sidecarMailBookUnavailable struct {
-	// coverage, addresses, groups, categories, vault or people.
+	// coverage, addresses, admin_inbox, groups, categories, vault or people.
 	Part    string `json:"part"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
@@ -419,18 +425,33 @@ func sidecarMailBookDecode(requestJson string, request any) error {
 	return nil
 }
 
-// A call's context within CallTimeout of the mail's, or the mail's own error once it is closed.
+// A call's context within CallTimeout of the call's own work (sidecar_config_save.go), or the mail's own error once it is
+// closed.
 func (self *SidecarMailBook) callCtx() (context.Context, context.CancelFunc, error) {
+	return self.callCtxWithin(self.mail.settings.CallTimeout)
+}
+
+func (self *SidecarMailBook) callCtxWithin(timeout time.Duration) (context.Context, context.CancelFunc, error) {
 	if err := self.mail.callErr(); err != nil {
 		return nil, nil, err
 	}
-	ctx, cancel := context.WithTimeout(self.mail.ctx, self.mail.settings.CallTimeout)
+	ctx, cancel := sidecar.WithRequestTimeout(self.mail.ctx, nil, timeout)
 	return ctx, cancel, nil
 }
 
 // Runs an action and answers it as JSON, telling the listeners once it changed something.
 func (self *SidecarMailBook) act(action func(ctx context.Context) *sidecarMailBookAnswer) (string, error) {
-	ctx, cancel, err := self.callCtx()
+	return self.actWithin(self.mail.settings.CallTimeout, action)
+}
+
+// act for one that signs signatures statements, each of which may stop for the person's presence check: a group's many
+// members each keep their own time.
+func (self *SidecarMailBook) actSigned(signatures int, action func(ctx context.Context) *sidecarMailBookAnswer) (string, error) {
+	return self.actWithin(self.mail.signTimeout(signatures), action)
+}
+
+func (self *SidecarMailBook) actWithin(timeout time.Duration, action func(ctx context.Context) *sidecarMailBookAnswer) (string, error) {
+	ctx, cancel, err := self.callCtxWithin(timeout)
 	if err != nil {
 		return sidecarMailBookJson(sidecarMailBookAnswerOf(err))
 	}
@@ -568,6 +589,11 @@ func (self *SidecarMailBook) read(ctx context.Context) *sidecarMailBookState {
 			continue
 		}
 		state.Addresses = append(state.Addresses, &sidecarMailBookAddress{Address: alias.Address, Kind: alias.Kind, Known: alias.Known, Mine: mine[alias.Address]})
+	}
+	if err == nil {
+		if err := readSidecarMailBookAdminInbox(ctx, backend, state); err != nil {
+			unavailable("admin_inbox", err)
+		}
 	}
 
 	groups, err := backend.groups(ctx)
@@ -1012,7 +1038,7 @@ func (self *SidecarMailBook) CreateGroup(requestJson string) (string, error) {
 		if err := sidecarMailBookDecode(requestJson, request); err != nil || request.LocalPart == "" || slices.Contains(request.MemberIds, nil) {
 			return "", errSidecarMailBookRequest
 		}
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(1+len(request.MemberIds), func(ctx context.Context) *sidecarMailBookAnswer {
 			repoId, err := self.mail.backend.createGroup(ctx, request.LocalPart, request.DisplayName, request.Private)
 			if err != nil {
 				return sidecarMailBookAnswerOf(err)
@@ -1047,7 +1073,7 @@ func (self *SidecarMailBook) AddGroupMembers(requestJson string) (string, error)
 			slices.Contains(request.MemberIds, nil) {
 			return "", errSidecarMailBookRequest
 		}
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(len(request.MemberIds), func(ctx context.Context) *sidecarMailBookAnswer {
 			answer := sidecarMailBookAddMembers(request.MemberIds, func(memberId sidecar.Id) error {
 				return self.mail.backend.addGroupMember(ctx, request.Group, sidecar.Id(request.ExpectedRepoId), memberId)
 			})
@@ -1086,7 +1112,7 @@ func (self *SidecarMailBook) RemoveGroupMember(requestJson string) (string, erro
 		if !json.Valid([]byte(requestJson)) || sidecarMailBookDecode(requestJson, request) != nil || request.Group == "" || request.MemberId == nil {
 			return "", errSidecarMailBookRequest
 		}
-		return self.act(func(ctx context.Context) *sidecarMailBookAnswer {
+		return self.actSigned(1, func(ctx context.Context) *sidecarMailBookAnswer {
 			err := self.mail.backend.removeGroupMember(ctx, request.Group, sidecar.Id(request.ExpectedRepoId), sidecar.Id(request.MemberId.id))
 			return sidecarMailBookAnswerOf(err)
 		})
@@ -1220,6 +1246,7 @@ type sidecarMailBookPutRequest struct {
 	Title     *string                     `json:"title,omitempty"`
 	Username  *string                     `json:"username,omitempty"`
 	Password  *string                     `json:"password,omitempty"`
+	Rotate    bool                        `json:"rotate,omitempty"`
 	Urls      *[]string                   `json:"urls,omitempty"`
 	Notes     *string                     `json:"notes,omitempty"`
 	Totp      *sidecarMailBookTotpRequest `json:"totp,omitempty"`
@@ -1241,7 +1268,7 @@ type sidecarMailBookTotpRequest struct {
 // that does not decode or an algorithm no word names.
 func (self *sidecarMailBookPutRequest) update() (*sidecar.MailVaultEntryUpdate, error) {
 	update := &sidecar.MailVaultEntryUpdate{
-		Address: self.Address, Title: self.Title, Username: self.Username, Password: self.Password, Notes: self.Notes,
+		Address: self.Address, Title: self.Title, Username: self.Username, Password: self.Password, Rotate: self.Rotate, Notes: self.Notes,
 		Urls: self.Urls, ClearTotp: self.ClearTotp,
 	}
 	if self.EntryId != nil {

@@ -38,6 +38,13 @@ func opfsHoldsNone(err error) bool {
 	return errors.Is(err, sidecar.ErrStorageUnsupported) && (!errors.As(err, &refused) || refused.Name == "SecurityError")
 }
 
+// Whether this browser can hold no store at all, or not in this window, as it answers now. One whose private files only
+// can't be reached just now, or whose disk is full, is none.
+func HoldsNoDisk() bool {
+	_, err := opfsTop()
+	return err != nil && opfsHoldsNone(err)
+}
+
 // The names of the stores that this browser holds for the instance, whole or not: none where it can hold none.
 func (self *Disk) StorageRoots() ([]string, error) {
 	stores, err := self.stores()

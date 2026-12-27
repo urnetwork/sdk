@@ -8,27 +8,26 @@
 //	Start    the wizard's Move once every clash is answered, else STORAGE_CLASH_OPEN; destinationId one of the
 //	         migration's Choices where it lists several, else nil; a repeat Start resumes a stopped one and approves a
 //	         review the inventory asked for (storage.migrate, confirmed)
-//	Resolve  keep-both, merge or skip, one of the clash's Choices; retry or skip for a clash a repo's run raised
-//	         (storage.migrate's clash, confirmed)
+//	Resolve  keep-both, merge or skip, one of the clash's Choices; retry, skip or an offered take for a clash a repo's
+//	         run raised (storage.migrate's clash, confirmed)
 //	Pause    the run stopping at its next barrier (storage.pause, confirmed)
 //	Resume   where it stopped (storage.resume, confirmed)
 //
 // Each act's answer is a SidecarResult whose Value is the migration's state after it; the state's migrations are read
 // again. Progress comes as storage events, which the controller turns into a fresh List.
 //
-// A move to a plan's hosted storage runs in an app too, by the core's own runner (sidecar_storage_move_local.go).
-//
-// Incomplete: the local backend lists the core's own migrations (StorageMigrationEngine.List) and answers every act of
-// any other migration UNAVAILABLE. The acts run the migration as a job that outlives the call, which ur daemon's job layer does
-// (daemon_storage_migrate.go: the jobs, a held store's migrations driven on its holder, a whole move's refusal, a
-// review's approval); that layer links into no app host yet, and an app's own runner beside it would be a second
-// copy of its rules. A store held elsewhere lists only this device's records locally.
+// The local backend's acts are the core's (StorageMigrationJobs), which ur daemon answers by too: each runs the
+// migration as a job that outlives the call and ends with the Sidecar, a later Start or Resume going on from its record,
+// and a store another device holds has its migrations listed and driven on that holder. Before enrollment, or while the
+// store is locked, List is empty and an act answers UNAVAILABLE. A move to a plan's hosted storage runs by the core's
+// own runner instead (sidecar_storage_move_runner.go has both).
 
 package sdk
 
 import (
 	"context"
 	"math"
+	"strings"
 )
 
 // A Storage's migrations. Safe for concurrent use.
@@ -39,7 +38,7 @@ type SidecarMigrations struct {
 // The bar's and the wizard's migrations (storage.migrations). Its answer also takes the state's place.
 func (self *SidecarMigrations) List(callback SidecarMigrationListCallback) {
 	storage := self.storage
-	storage.run1(func(ctx context.Context) error {
+	storage.run1(sidecarStorageReadFaultOf[SidecarMigrationList](storage, callback), func(ctx context.Context) error {
 		migrations, err := storage.backend.migrations(ctx)
 		if err == nil {
 			storage.update(func(state *sidecarStorageState) {
@@ -66,7 +65,7 @@ func (self *SidecarMigrations) List(callback SidecarMigrationListCallback) {
 // Answers an act's callback with the migration's state, and reads the state's migrations again.
 func (self *SidecarMigrations) act(callback SidecarResultCallback, act func(ctx context.Context) (*SidecarMigration, error)) {
 	storage := self.storage
-	storage.run1(func(ctx context.Context) error {
+	storage.run1(storage.faultOf(callback), func(ctx context.Context) error {
 		migration, err := act(ctx)
 		value := ""
 		if err == nil && migration != nil {
@@ -93,17 +92,32 @@ func (self *SidecarMigrations) start(args *sidecarStorageMigrateArgs, callback S
 	})
 }
 
-// The person's answer to clashId: one of its Choices.
+// The person's answer to clashId: one of its Choices. While a migration waits for its review, a repo_id of its Repos
+// with skip leaves that repo out of the move, and with retry takes it in again.
 func (self *SidecarMigrations) Resolve(clashId *Id, choice string, callback SidecarResultCallback) {
 	if clashId == nil || choice == "" {
 		self.storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a clash and one of its choices are named"})
 		return
 	}
+	self.answerClash(callback, &sidecarStorageMigrateArgs{clashId: clashId, choice: choice})
+}
+
+// The person's answer to the review of clashId's settings (DESIGN-UI ST9), where its row says Review: the ids of its
+// ReviewItems to sign into the destination's settings, an empty list for none of them.
+func (self *SidecarMigrations) ApproveSettings(clashId *Id, itemIds *StringList, callback SidecarResultCallback) {
+	if clashId == nil || itemIds == nil {
+		self.storage.answer(callback, "", &sidecarStorageRefusal{code: SidecarCodeInvalidArgument, message: "a clash and the settings to bring over are named"})
+		return
+	}
+	self.answerClash(callback, &sidecarStorageMigrateArgs{clashId: clashId, approve: true, approved: itemIds.getAll()})
+}
+
+// One answer to a clash.
+func (self *SidecarMigrations) answerClash(callback SidecarResultCallback, args *sidecarStorageMigrateArgs) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
-		args := &sidecarStorageMigrateArgs{clashId: clashId, choice: choice}
 		// a clash a repo's run raised is named by its repo in its migration, which the last list knows
 		self.storage.stateLock.Lock()
-		if migrationId, ok := self.storage.clashMigrations[clashId.id]; ok {
+		if migrationId, ok := self.storage.clashMigrations[args.clashId.id]; ok {
 			args.migrationId = newId(migrationId)
 		}
 		self.storage.stateLock.Unlock()
@@ -137,6 +151,12 @@ func (self *SidecarMigrations) Resume(migrationId *Id, callback SidecarResultCal
 func (self *SidecarMigrations) useMobileData(migrationId *Id, callback SidecarResultCallback) {
 	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
 		return self.storage.backend.useMobileData(ctx, migrationId)
+	})
+}
+
+func (self *SidecarMigrations) cancelMove(migrationId *Id, callback SidecarResultCallback) {
+	self.act(callback, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.storage.backend.cancelMove(ctx, migrationId)
 	})
 }
 
@@ -197,28 +217,38 @@ type sidecarControlStorageMigrationRepo struct {
 	Vault         bool   `json:"vault,omitempty"`
 	Admin         bool   `json:"admin"`
 	AdminDeviceId *Id    `json:"admin_device_id,omitempty"`
+	JoinsAdmins   bool   `json:"joins_admins,omitempty"`
 	Step          string `json:"step"`
 	Finished      bool   `json:"finished,omitempty"`
 	Error         string `json:"error,omitempty"`
 	WholeArrival  bool   `json:"whole_arrival,omitempty"`
 }
 
+// One setting of a clash's review as the daemon names it.
+type sidecarControlStorageReviewItem struct {
+	Id    string `json:"id"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
 // One clash as the daemon names it.
 type sidecarControlStorageMigrationClash struct {
-	Clash        string   `json:"clash"`
-	Detected     bool     `json:"detected,omitempty"`
-	RepoId       *Id      `json:"repo_id"`
-	Reason       string   `json:"reason"`
-	WithRepoId   *Id      `json:"with_repo_id,omitempty"`
-	Name         string   `json:"name,omitempty"`
-	Kind         string   `json:"kind,omitempty"`
-	Choices      []string `json:"choices"`
-	KeepBothName string   `json:"keep_both_name,omitempty"`
-	Choice       string   `json:"choice,omitempty"`
-	Order        int      `json:"order,omitempty"`
-	Review       bool     `json:"review,omitempty"`
-	Open         bool     `json:"open"`
-	Error        string   `json:"error,omitempty"`
+	Clash        string                             `json:"clash"`
+	Detected     bool                               `json:"detected,omitempty"`
+	RepoId       *Id                                `json:"repo_id"`
+	Reason       string                             `json:"reason"`
+	WithRepoId   *Id                                `json:"with_repo_id,omitempty"`
+	Name         string                             `json:"name,omitempty"`
+	Kind         string                             `json:"kind,omitempty"`
+	Choices      []string                           `json:"choices"`
+	KeepBothName string                             `json:"keep_both_name,omitempty"`
+	KeepBothHeld bool                               `json:"keep_both_held,omitempty"`
+	Choice       string                             `json:"choice,omitempty"`
+	Order        int                                `json:"order,omitempty"`
+	Review       bool                               `json:"review,omitempty"`
+	ReviewItems  []*sidecarControlStorageReviewItem `json:"review_items,omitempty"`
+	Open         bool                               `json:"open"`
+	Error        string                             `json:"error,omitempty"`
 }
 
 // One migration as storage.migrations answers it.
@@ -230,6 +260,7 @@ type sidecarControlStorageMigration struct {
 	Choices           []sidecarControlStorageStore           `json:"choices"`
 	Destination       *sidecarControlStorageStore            `json:"destination,omitempty"`
 	Driver            *Id                                    `json:"driver,omitempty"`
+	Notice            []string                               `json:"notice,omitempty"`
 	Readmit           []*sidecarControlStorageReadmit        `json:"readmit,omitempty"`
 	Repos             []*sidecarControlStorageMigrationRepo  `json:"repos"`
 	Clashes           []*sidecarControlStorageMigrationClash `json:"clashes,omitempty"`
@@ -243,6 +274,11 @@ type sidecarControlStorageMigration struct {
 	Error             string                                 `json:"error,omitempty"`
 	JobError          string                                 `json:"job_error,omitempty"`
 	Holder            *Id                                    `json:"holder,omitempty"`
+
+	// a move that the person chose, home or to another device, alone
+	Direction string `json:"direction,omitempty"`
+	Phase     string `json:"phase,omitempty"`
+	CanCancel bool   `json:"can_cancel,omitempty"`
 
 	// a move to a plan's hosted storage alone
 	LogStep           string                    `json:"log_step,omitempty"`
@@ -274,6 +310,22 @@ type sidecarControlStorageMigration struct {
 // storage.look_for_team's reply.
 type sidecarControlStorageLookForTeamReply struct {
 	Migration     *sidecarControlStorageMigration `json:"migration,omitempty"`
+	Blocked       string                          `json:"blocked,omitempty"`
+	BlockedName   string                          `json:"blocked_name,omitempty"`
+	NeedByteCount int64                           `json:"need_byte_count,omitempty"`
+	NeedsSecond   bool                            `json:"needs_second,omitempty"`
+	Refusal       *sidecarControlStorageRefusal   `json:"refusal,omitempty"`
+}
+
+// storage.look_home's params and reply.
+type sidecarControlStorageLookHomeParams struct {
+	Network   string `json:"network,omitempty"`
+	Direction string `json:"direction"`
+}
+
+type sidecarControlStorageLookHomeReply struct {
+	Migration     *sidecarControlStorageMigration `json:"migration,omitempty"`
+	Places        []*sidecarMigrationPlace        `json:"places,omitempty"`
 	Blocked       string                          `json:"blocked,omitempty"`
 	BlockedName   string                          `json:"blocked_name,omitempty"`
 	NeedByteCount int64                           `json:"need_byte_count,omitempty"`
@@ -318,11 +370,13 @@ type sidecarControlStorageGoOnWithoutParams struct {
 
 // storage.migrate's params.
 type sidecarControlStorageMigrateParams struct {
-	Network     string `json:"network,omitempty"`
-	Migration   string `json:"migration,omitempty"`
-	Destination string `json:"destination,omitempty"`
-	Clash       string `json:"clash,omitempty"`
-	Choice      string `json:"choice,omitempty"`
+	Network     string   `json:"network,omitempty"`
+	Migration   string   `json:"migration,omitempty"`
+	Destination string   `json:"destination,omitempty"`
+	Clash       string   `json:"clash,omitempty"`
+	Choice      string   `json:"choice,omitempty"`
+	Approve     bool     `json:"approve,omitempty"`
+	Approved    []string `json:"approved,omitempty"`
 }
 
 // storage.pause's and storage.resume's params.
@@ -350,12 +404,20 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		EstimateMillis: self.EstimateMs,
 		NeedsReview:    self.NeedsReview,
 		Reviewed:       self.Reviewed,
+		Notice:         strings.Join(self.Notice, "\n"),
 		Running:        self.Running,
 		Readmit:        NewSidecarDeviceList(),
 		Message:        self.Error,
 	}
 	if migration.Message == "" {
 		migration.Message = self.JobError
+	}
+	if self.Direction != "" {
+		migration.Direction, migration.Phase, migration.CanCancel = self.Direction, self.Phase, self.CanCancel
+		migration.WaitsFor, migration.InApp = self.WaitsFor, self.InApp
+		migration.RepoCount, migration.MovedRepoCount = self.RepoCount, self.FinishedRepoCount
+	} else if self.Reason == sidecarMigrationUpgrade {
+		migration.Direction = SidecarStorageMoveDirectionUp
 	}
 	if self.Stage != "" || self.LogStep != "" || 0 < self.RepoCount || 0 < len(self.Devices) {
 		self.boundMove(migration)
@@ -380,14 +442,19 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		}
 		row := &SidecarMigrationClash{
 			Detected: clash.Detected, Reason: clash.Reason, RepoId: clash.RepoId, WithRepoId: clash.WithRepoId,
-			Name: clash.Name, Kind: clash.Kind, Choices: NewStringList(), KeepBothName: clash.KeepBothName,
-			Choice: clash.Choice, Order: int32(min(max(clash.Order, 0), math.MaxInt32)), Review: clash.Review,
+			Name: clash.Name, Kind: clash.Kind, Choices: NewStringList(), ReviewItems: NewSidecarMigrationReviewItemList(), KeepBothName: clash.KeepBothName,
+			KeepBothHeld: clash.KeepBothHeld, Choice: clash.Choice, Order: int32(min(max(clash.Order, 0), math.MaxInt32)), Review: clash.Review,
 			Open: clash.Open, Message: clash.Error,
 		}
 		if clashId, err := ParseId(clash.Clash); err == nil {
 			row.ClashId = clashId
 		}
 		row.Choices.addAll(clash.Choices...)
+		for _, item := range clash.ReviewItems {
+			if item != nil {
+				row.ReviewItems.Add(&SidecarMigrationReviewItem{ItemId: item.Id, Kind: item.Kind, Label: item.Label})
+			}
+		}
 		if row.ClashId != nil && row.RepoId != nil {
 			clashOfRepo[row.RepoId.id] = row.ClashId
 		}
@@ -399,7 +466,7 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 		}
 		row := &SidecarMigrationRepo{
 			RepoId: repo.RepoId, Name: repo.Name, Kind: repo.Kind, ObjectCount: repo.ObjectCount, ByteCount: repo.ByteCount,
-			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: repo.AdminDeviceId, Step: repo.Step,
+			Vault: repo.Vault, Admin: repo.Admin, AdminDeviceId: repo.AdminDeviceId, JoinsAdmins: repo.JoinsAdmins, Step: repo.Step,
 			Finished: repo.Finished, Message: repo.Error, WholeArrival: repo.WholeArrival,
 		}
 		if repo.RepoId != nil {
@@ -435,7 +502,10 @@ func (self *sidecarControlStorageMigration) boundMove(migration *SidecarMigratio
 }
 
 // See sidecarStorageBackend.
-func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*SidecarMigration, error) {
+func (self *sidecarStorageRemoteBackend) look(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	if sidecarMoveIsOwn(directionId) {
+		return self.lookForHome(ctx, directionId)
+	}
 	reply := &sidecarControlStorageLookForTeamReply{}
 	if err := self.remote.call(ctx, sidecarControlMethodStorageLookForTeam, &sidecarControlStorageParams{Network: self.network()}, false, reply); err != nil {
 		return nil, err
@@ -453,6 +523,44 @@ func (self *sidecarStorageRemoteBackend) lookForTeam(ctx context.Context) (*Side
 	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
 	offer.NeedByteCount, offer.NeedsSecond = reply.NeedByteCount, reply.NeedsSecond
 	return offer, nil
+}
+
+func (self *sidecarStorageRemoteBackend) lookForHome(ctx context.Context, directionId string) (*SidecarMigration, error) {
+	reply := &sidecarControlStorageLookHomeReply{}
+	params := &sidecarControlStorageLookHomeParams{Network: self.network(), Direction: directionId}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageLookHome, params, false, reply); err != nil {
+		return nil, err
+	}
+	if err := reply.Refusal.refusal(); err != nil {
+		return nil, err
+	}
+	if reply.Migration == nil && reply.Blocked == "" {
+		return nil, nil
+	}
+	offer := newSidecarMigrationOffer()
+	offer.Reason, offer.Direction = "", directionId
+	if look := reply.Migration; look != nil {
+		bound := look.bound()
+		offer.MigrationId, offer.Source, offer.SourceName = bound.MigrationId, bound.Source, bound.SourceName
+		offer.ByteCount, offer.EstimateMillis, offer.RepoCount = bound.ByteCount, bound.EstimateMillis, look.RepoCount
+	}
+	offer.Destination, offer.InApp, offer.places = SidecarStorageStoreNetwork, false, reply.Places
+	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
+	offer.NeedByteCount, offer.NeedsSecond = reply.NeedByteCount, reply.NeedsSecond
+	if places := sidecarMovePlacesOf(offer); len(places) == 1 {
+		offer = offer.withPlace(places[0].Key)
+	}
+	return offer, nil
+}
+
+// See sidecarStorageBackend.
+func (self *sidecarStorageRemoteBackend) cancelMove(ctx context.Context, migrationId *Id) (*SidecarMigration, error) {
+	params := &sidecarControlStorageMigrationParams{Network: self.network(), Migration: migrationId.String()}
+	reply := &sidecarControlStorageMigrateReply{}
+	if err := self.remote.call(ctx, sidecarControlMethodStorageCancelMove, params, true, reply); err != nil {
+		return nil, err
+	}
+	return nil, reply.Refusal.refusal()
 }
 
 // See sidecarStorageBackend: a daemon's move never waits for a connection that costs nothing.
@@ -569,7 +677,9 @@ func (self *sidecarStorageRemoteBackend) callMigrate(ctx context.Context, method
 
 // See sidecarStorageBackend.
 func (self *sidecarStorageRemoteBackend) migrate(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {
-	params := &sidecarControlStorageMigrateParams{Network: self.network(), Choice: args.choice}
+	params := &sidecarControlStorageMigrateParams{
+		Network: self.network(), Choice: args.choice, Approve: args.approve, Approved: args.approved,
+	}
 	if args.migrationId != nil {
 		params.Migration = args.migrationId.String()
 	}

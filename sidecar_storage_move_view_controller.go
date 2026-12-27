@@ -13,6 +13,7 @@ package sdk
 // was shown, and are dropped once that changed.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -205,6 +206,15 @@ type SidecarStorageMovePlace struct {
 	StoreId string `json:"store_id"`
 	// its device's name, "" for the hosted one
 	Name string `json:"name"`
+	// what the device is: this one, a phone, a browser, the person's cloud computer
+	ThisDevice bool `json:"this_device"`
+	Phone      bool `json:"phone"`
+	Browser    bool `json:"browser"`
+	Enclave    bool `json:"enclave"`
+	// why it can't be chosen now, a SidecarStorageMoveBlocked* value, "" for it can
+	BlockedId string `json:"blocked_id"`
+	// when our servers last heard from it, 0 for not known and for this device
+	HeardAtMillis int64 `json:"heard_at_millis"`
 }
 
 type SidecarStorageMovePlaceList struct {
@@ -278,8 +288,10 @@ type SidecarStorageMove struct {
 	StepId string `json:"step_id"`
 	// why there is a move: designated, upgrade, downgrade, lapse, store_moved,
 	// store_removed, holder_stopped, holder_lost or import
-	ReasonId string                   `json:"reason_id"`
-	From     *SidecarStorageMovePlace `json:"from"`
+	ReasonId string `json:"reason_id"`
+	// which way it goes, a SidecarStorageMoveDirection* value
+	DirectionId string                   `json:"direction_id"`
+	From        *SidecarStorageMovePlace `json:"from"`
 	// nil while the person has not chosen, from Places
 	To     *SidecarStorageMovePlace     `json:"to"`
 	Places *SidecarStorageMovePlaceList `json:"places"`
@@ -363,6 +375,9 @@ type SidecarStorageMove struct {
 	// let in, which the person connects again afterwards
 	TrashNames     *StringList `json:"trash_names"`
 	ReconnectNames *StringList `json:"reconnect_names"`
+	// before the yes: the repos that can only be read while they move, whose changes wait
+	// until all of each has arrived
+	WholeArrivalNames *StringList `json:"whole_arrival_names"`
 	// those of ReconnectNames that can't deliver into this device's folders until then
 	DepositingNames *StringList `json:"depositing_names"`
 	// step ask, which can come once more after a yes: who can read this device's folders
@@ -394,10 +409,18 @@ type SidecarStorageMove struct {
 	// it costs a month out of the credit, 0 for nothing or not known
 	IncludedByteCount int64 `json:"included_byte_count"`
 	MonthNanoUsd      int64 `json:"month_nano_usd"`
-	// the credit that is missing
+	// the credit that is missing, in whole cents and rounded up: to add what is said is enough
 	NeedNanoUsd int64 `json:"need_nano_usd"`
 	// lost: changes to the network could be missing too, and not files alone
 	LostChanges bool `json:"lost_changes"`
+
+	// home, device and enclave: Cancel takes it back, and nothing has changed
+	CanCancel bool `json:"can_cancel"`
+	// what the page says and offers, in its order, for every direction
+	// (sidecar_storage_move_words.go). A clash and a review of settings are drawn from
+	// Clash, and Devices, Rows, Left and TurnOn are lists under it
+	Lines   *SidecarStorageLineList   `json:"lines"`
+	Buttons *SidecarStorageButtonList `json:"buttons"`
 }
 
 // A repo that can't be kept without the device that brought it. Immutable.
@@ -540,6 +563,9 @@ type sidecarMovesReading struct {
 	// the network store's holder, which drives what this device does not hold
 	holderName      string
 	holderReachable bool
+	// ChoosePlace's of a move that offers several places, "" for none
+	chosenMoveKey  string
+	chosenPlaceKey string
 }
 
 func (self *sidecarMovesReading) migration(key string) *SidecarMigration {
@@ -565,9 +591,11 @@ type sidecarStorageMoveViewSource interface {
 	answer(ctx context.Context, clash *SidecarMigrationClash, choiceId string) (*SidecarResult, error)
 	pause(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	resume(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
-	// what would move to a plan's storage, or why it can't: a move at offer, which
-	// nothing records, or nil when nothing of the storage is outside it
-	look(ctx context.Context) (*SidecarMigration, error)
+	// what would move in a direction, or why it can't: a move at offer, which nothing
+	// records, or nil when nothing is to move that way
+	look(ctx context.Context, directionId string) (*SidecarMigration, error)
+	// takes back a move that hasn't changed anything, with what was copied
+	cancel(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	useMobileData(ctx context.Context, migration *SidecarMigration) (*SidecarResult, error)
 	goOnWithout(ctx context.Context, migration *SidecarMigration, leave []*Id) (*SidecarResult, error)
 	answerRemovedDevice(ctx context.Context, migration *SidecarMigration, remove bool) (*SidecarResult, error)
@@ -599,6 +627,8 @@ type sidecarMoveReading struct {
 	// the first clash that waits, nil for none, and it as it is shown
 	openClash *SidecarMigrationClash
 	clash     sidecarMoveClash
+	// the place in places that the person chose, "" for none
+	chosenKey string
 	// what the person says yes to
 	plan [sha256.Size]byte
 }
@@ -749,6 +779,7 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 			Key:               sidecarMoveKeyOf(migration),
 			StepId:            sidecarMoveStepOf(migration),
 			ReasonId:          migration.Reason,
+			DirectionId:       migration.Direction,
 			From:              sidecarMoveFromOf(migration),
 			To:                sidecarMoveToOf(migration),
 			RoomByteCount:     migration.RoomByteCount,
@@ -774,6 +805,17 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 			now.places = append(now.places, sidecarMovePlaceOf(storeId, choice.SidecarId, choice.Name))
 		}
 	}
+	if len(migration.places) != 0 {
+		now.places = sidecarMovePlacesOf(migration)
+	}
+	if move.To == nil && move.Key == reading.chosenMoveKey {
+		for _, place := range now.places {
+			if place.Key == reading.chosenPlaceKey {
+				move.To, now.chosenKey = place, place.Key
+			}
+		}
+	}
+	move.WholeArrivalNames = NewStringList()
 	if migration.Readmit != nil {
 		move.ReadmitCount = int64(migration.Readmit.Len())
 	}
@@ -818,6 +860,9 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 		}
 		repos[row.Key] = repo
 		now.rows = append(now.rows, row)
+		if row.WholeArrival {
+			move.WholeArrivalNames.Add(row.Name)
+		}
 		if row.StateId == SidecarStorageMoveRepoSkipped {
 			move.SkippedRepoCount += 1
 			move.SkippedByteCount += row.ByteCount
@@ -865,6 +910,9 @@ func newSidecarMoveReading(reading *sidecarMovesReading, migration *SidecarMigra
 	move.CanPause = drives && move.StepId == SidecarStorageMoveStepMoving &&
 		move.PhaseId != SidecarStorageMovePhaseSwitch && move.PhaseId != SidecarStorageMovePhaseTogether
 	move.CanResume = drives && (move.StepId == SidecarStorageMoveStepPaused || move.StepId == SidecarStorageMoveStepFailed)
+	if sidecarMoveIsOwn(move.DirectionId) {
+		now.setOwn()
+	}
 	now.setClash(repos, int64(len(clashes)))
 	now.setPlan()
 	return now
@@ -917,7 +965,7 @@ func (self *sidecarMoveReading) setTeam() {
 		}
 		self.devices = append(self.devices, row)
 	}
-	move.NeedNanoUsd = migration.NeedNanoUsd
+	move.NeedNanoUsd = sidecarNanoUsdInCents(migration.NeedNanoUsd)
 	move.LostChanges = migration.LostChanges
 	if migration.DriverName != "" {
 		move.DoneByName = sidecarShownName(migration.DriverName)
@@ -1043,6 +1091,7 @@ func (self *sidecarMoveReading) setPlan() {
 			}
 		}
 		count(self.move.HeardAtMillis)
+		add(self.move.DirectionId)
 		add(self.move.BlockedId)
 		add(self.move.DoneByName)
 		if self.move.LostChanges {
@@ -1130,13 +1179,18 @@ type SidecarStorageMoveViewController struct {
 	refreshes  sidecarViewAsks
 	acts       sidecarViewSends
 	answeredAt time.Time
-	// LookForTeam, LookForPro: the plan that what would move is asked for, "" for none,
-	// and what came of it. It ends once the move is recorded
+	// LookForTeam, LookForPro: the plan that what would move is asked for; LookForHome,
+	// LookForDevice: the direction; "" for none. And what came of it. It ends once the move
+	// is recorded
 	looksForId string
-	looks      sidecarViewAsks
-	looked     bool
-	look       *SidecarMigration
-	lookErr    error
+	// ChoosePlace's
+	placeKey string
+	// and the move that it is of, "" for what a LookFor... offers
+	placeMoveKey string
+	looks        sidecarViewAsks
+	looked       bool
+	look         *SidecarMigration
+	lookErr      error
 }
 
 func newSidecarStorageMoveViewController(
@@ -1225,9 +1279,15 @@ func (self *SidecarStorageMoveViewController) lookFor(planId string) {
 
 func (self *SidecarStorageMoveViewController) lookNow(asked bool) {
 	self.change(func(state *sidecarStorageMoveViewState) { state.read.begin(asked) })
-	sidecarViewAsk(self.sidecarView, &self.looks, self.source.look, func(look *SidecarMigration, err error) {
+	directionId, planId := sidecarMoveLooksFor(self.looksForId)
+	sidecarViewAsk(self.sidecarView, &self.looks, func(ctx context.Context) (*SidecarMigration, error) {
+		return self.source.look(ctx, directionId)
+	}, func(look *SidecarMigration, err error) {
 		if look != nil {
-			look.planId = self.looksForId
+			look.planId = planId
+			if look.Direction == "" {
+				look.Direction = directionId
+			}
 		}
 		self.looked, self.look, self.lookErr = true, look, err
 		self.take()
@@ -1238,12 +1298,17 @@ func (self *SidecarStorageMoveViewController) lookNow(asked bool) {
 // were not read yet.
 func (self *SidecarStorageMoveViewController) reading() (*sidecarMovesReading, error) {
 	reading, err := self.source.reading()
+	if reading != nil && self.placeMoveKey != "" {
+		chosen := *reading
+		chosen.chosenMoveKey, chosen.chosenPlaceKey = self.placeMoveKey, self.placeKey
+		reading = &chosen
+	}
 	if self.looksForId == "" {
 		return reading, err
 	}
 	if reading != nil {
 		for _, migration := range reading.migrations {
-			if migration.Reason == sidecarMigrationUpgrade && migration.State != "done" {
+			if sidecarMoveStartedFor(self.looksForId, migration) {
 				// it was started, here or before
 				self.looksForId, self.look = "", nil
 				return reading, err
@@ -1263,7 +1328,7 @@ func (self *SidecarStorageMoveViewController) reading() (*sidecarMovesReading, e
 	if reading != nil {
 		*offered = *reading
 	}
-	offered.migrations = append(slices.Clone(offered.migrations), self.look)
+	offered.migrations = append(slices.Clone(offered.migrations), self.look.withPlace(self.placeKey))
 	return offered, self.lookErr
 }
 
@@ -1466,7 +1531,7 @@ func (self *SidecarStorageMoveViewController) StartMove(planVersion int64, place
 			if now.move.StepId == SidecarStorageMoveStepAsk {
 				return self.source.approveSecond(ctx, now.migration)
 			}
-			return self.source.start(ctx, now.migration, placeKey)
+			return self.source.start(ctx, now.migration, cmp.Or(placeKey, now.chosenKey))
 		})
 	})
 }
@@ -1672,6 +1737,7 @@ func (self *SidecarStorageMoveViewController) GetSnapshotSince(version int64) *S
 			}
 			move.TurnOn.addAll(left.turnOn...)
 		}
+		move.setWords(len(state.clash.choiceIds) != 0)
 		snapshot.Move = &move
 	}
 	if len(state.clash.choiceIds) != 0 {

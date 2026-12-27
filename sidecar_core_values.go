@@ -29,6 +29,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		HolderCloud:     state.HolderCloud,
 		HolderAccount:   state.HolderAccount,
 		GraceKind:       state.GraceKind,
+		GraceReason:     state.GraceReason,
 		GraceEndMs:      sidecarMillisOf(state.GraceEnd),
 		GraceWarningMs:  sidecarMillisOf(state.GraceWarning),
 		Clearable:       state.Clearable,
@@ -44,8 +45,20 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		Queued:          state.Queued,
 		QueueWaits:      string(state.QueueWaits),
 		Conflicts:       state.Conflicts,
+		Left:            state.Left,
+		Refused:         state.Refused,
+		RefusedRepo:     state.RefusedRepo,
+		RefusedPath:     state.RefusedPath,
+		RefusedCode:     state.RefusedCode,
+		MovingRepo:      state.MovingRepo,
+		MovingWait:      state.MovingWait,
+		ImportExportMs:  sidecarMillisOf(state.ImportExport),
+		ImportKept:      state.ImportKept,
+		ImportUnkept:    state.ImportUnkept,
+		NotOpen:         state.NotOpen,
 		HolderReachable: state.HolderReachable,
 		HolderRestored:  state.HolderRestored,
+		HolderUnasked:   state.HolderUnasked,
 		MigrationBytes:  state.MigrationBytes,
 		Migrations:      state.Migrations,
 		Migration:       state.Migration,
@@ -57,8 +70,23 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		HostedBytes:     state.HostedBytes,
 		IncludedBytes:   state.IncludedBytes,
 		CanMoveToHosted: state.CanMoveToHosted,
+		CanMoveHome:     state.CanMoveHome,
 		MoveVersion:     state.MoveVersion,
 		Apart:           state.Apart,
+		JoinStage:       string(state.JoinStage),
+		JoinHolder:      state.JoinHolder,
+		JoinHolderKind:  state.JoinHolderKind,
+		JoinOpens:       state.JoinOpens,
+		JoinStays:       state.JoinStays,
+		CopiesOffered:   state.CopiesOffered,
+		Copies:          state.Copies,
+		Restored:        state.Restored,
+	}
+	if !state.RestoredExport.IsZero() {
+		storage.RestoredMs = state.RestoredExport.UnixMilli()
+	}
+	if end := state.PlanEnd; end != nil {
+		storage.PlanEnd = &sidecarControlPlanEnd{State: end.State, EndTime: end.EndTime, DeleteTime: end.DeleteTime, Chosen: end.Chosen, ByteCount: end.ByteCount}
 	}
 	return storage.boundStatus()
 }
@@ -134,7 +162,7 @@ func newSidecarEventOf(event *sidecar.SidecarEvent) *SidecarEvent {
 
 // The bound erasure of the core's.
 func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
-	return &SidecarErasure{
+	bound := &SidecarErasure{
 		ErasureId:       newId([16]byte(erasure.ErasureId)),
 		State:           erasure.State,
 		ObjectsLeft:     erasure.ObjectsLeft,
@@ -142,7 +170,31 @@ func sidecarErasureOf(erasure *sidecar.SidecarErasure) *SidecarErasure {
 		UnreachedMillis: sidecarMillisOf(erasure.Unreached),
 		NextTryMillis:   sidecarMillisOf(erasure.NextTry),
 		FinishMillis:    sidecarMillisOf(erasure.Finish),
+		Path:            erasure.Path,
+		ErasedAtMillis:  sidecarMillisOf(erasure.ErasedAt),
+		HoldersKnown:    erasure.HoldersKnown,
 	}
+	if erasure.EraserSidecarId != (sidecar.Id{}) {
+		bound.EraserSidecarId = newId([16]byte(erasure.EraserSidecarId))
+	}
+	if 0 < len(erasure.Holders) {
+		bound.Holders = sidecarErasureHoldersOf(erasure.Holders)
+	}
+	return bound
+}
+
+// The bound holders of the core's.
+func sidecarErasureHoldersOf(holders []*sidecar.SidecarErasureHolder) *SidecarErasureHolderList {
+	list := NewSidecarErasureHolderList()
+	for _, holder := range holders {
+		list.Add(&SidecarErasureHolder{
+			SidecarId:      newId([16]byte(holder.SidecarId)),
+			MemberId:       sidecarIdOf(holder.MemberId),
+			LastSyncMillis: sidecarMillisOf(holder.LastSync),
+			Removed:        holder.Removed,
+		})
+	}
+	return list
 }
 
 // The prefix of a result's Value while an outward action waits for a decision, before the approval's id (§18.5's

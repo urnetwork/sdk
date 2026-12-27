@@ -941,18 +941,21 @@ paths:
         - Devices
       summary: Summon another device of the caller's member
       description: |
-        A sidecar asks for another admitted device of its own member, an app
-        host that has gone silent, to be woken, so it can check the network's
-        state with its peers again. The server writes a content-free hint to
-        that device's current client, which wakes the app only if it holds a
-        wake token. One device is summoned at most once an hour, whoever
-        asks; past that the answer is 429.
+        A sidecar asks for another admitted device of its own member to be
+        woken: an app host that has gone silent, so it can check the
+        network's state with its peers again, or one with a result to show.
+        The server writes a content-free hint to that device's current
+        client, which wakes the app only if it holds a wake token. One device
+        is summoned at most once an hour, whoever asks and for whatever; past
+        that the answer is 429 with the time left.
 
         The caller must be a sidecar's client, and `sidecar_id` must name
         another device of the caller's member that the network's verified
-        state holds admitted, neither revoked nor parked. Any other
-        `sidecar_id` is refused with 403, which says nothing of the device.
-        503 with Retry-After while wakes are not enabled.
+        state holds admitted, neither revoked nor parked. For a network whose
+        own device holds its log, it must name another sidecar whose active
+        client signs in for the caller's member. Any other `sidecar_id` is
+        refused with 403, which says nothing of the device. 503 with
+        Retry-After while wakes are not enabled.
       operationId: sidecarWake
       security:
         - BearerAuth: []
@@ -981,7 +984,7 @@ paths:
             An agent key is refused with 403 too, with the plain text
             message of `AgentKeyRefused`.
         "429":
-          description: The device was summoned within the hour.
+          description: The device was summoned within the hour. The body gives `retry_after_ms`, how long until it may be summoned again, and Retry-After the same in whole seconds.
         "503":
           description: Wakes are not enabled, or the network's state is not available; see Retry-After.
 
@@ -1578,6 +1581,56 @@ paths:
             `move_unknown`; `move_ended`, it was given up; `move_writing`, the
             same adoption again finishes it; `config_tip_moved` with the
             reserved tip.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkConfigRefusal"
+        "503":
+          description: The store is unavailable; retry the same body.
+
+  /network/config/release:
+    post:
+      x-internal: true
+      tags: [Network]
+      summary: Stop the hosted authorization log for a store that takes it over
+      description: |
+        The hosted store of a network whose plan keeps its store on its own
+        devices, Community's or a Pro one's with no compute plan, moves down
+        whole into a store one of its Owner's devices holds. Before that store
+        continues the log, the
+        device has the server stop its own copy at `n` and `chain`, its tip.
+        From then on the server appends nothing, whatever the network pays,
+        until the log is handed back past that tip or at it
+        (`/network/config/adopt`). The caller is an untagged, lasting
+        top-level client whose sidecar the log admits as an Owner's at the
+        tip, neither read_only nor paired. The same call again answers the
+        same pin.
+      operationId: networkConfigRelease
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NetworkConfigPinResult"
+      responses:
+        "200":
+          description: The tip the hosted log stopped at.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkConfigPinResult"
+        "400":
+          description: A malformed pin.
+        "403":
+          description: A pin the hosted log does not end at, or a caller that is no Owner's device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NetworkConfigRefusal"
+        "409":
+          description: A network whose plan keeps its log at the server (`config_adopted`).
           content:
             application/json:
               schema:
@@ -5110,6 +5163,77 @@ paths:
   /gkm/repos/{repo_id}/migrate:
     servers:
       - url: https://gkm.bringyour.com
+    get:
+      x-internal: true
+      tags: [Other]
+      summary: Read a moving repo's gkm objects
+      description: |
+        The source's side of a store migration's copy, for a mover that does not
+        hold the source store. Needs `admin`, only while the repo is moving under
+        `migration`. With neither `prefix` nor `key` it answers an
+        `EvsRepoObject` holding the repo's id, state, migration and moved gkm
+        floor. With `prefix` it answers a page of that prefix, ascending, as an
+        `EvsObjectsReply` with each object's size and SHA-256. With `key` it
+        answers one object's bytes as stored. The prefixes and keys are the
+        repo's own: its GroupForms; a group's objects, where a form of the repo
+        and the group's owner marker both name it; and a member's recovery wraps
+        of such a group. A sidecar's KeyPackages, ReaderKey and welcomes are
+        never served.
+      operationId: gkmRepoMigrateSource
+      security:
+        - ServiceTokenAuth: []
+      parameters:
+        - name: repo_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: migration
+          in: query
+          required: true
+          description: The migration that stopped the repo.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{32}$"
+        - name: prefix
+          in: query
+          description: The prefix to list. Not with key.
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: The previous page's `after`; none for the first page.
+          schema:
+            type: string
+        - name: key
+          in: query
+          description: The object to read. Not with prefix.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repo's state, the page, or the object's bytes.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: A malformed query, or a key or prefix that is not the repo's.
+        "403":
+          description: >
+            Out of scope, the repo is not moving under this migration, or the
+            group is not the repo's.
+        "404":
+          description: The repo or the object is missing.
+        "503":
+          description: |
+            gkm cannot answer now, or a write admitted before the repo stopped
+            may still land. No body. The same request goes again after
+            `Retry-After`.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/GkmRetryAfter"
     post:
       tags:
         - Keys
@@ -8404,6 +8528,9 @@ paths:
         device's client JWT. The answer to an untagged device then has
         `buys_signed_in: true`: a person at it buys with their own account
         sign-in in place of the device's token.
+        `owner_sign_in` is told to a device alone, where the network's log
+        is on its own devices: `may_buy` is then false for the device, and
+        its owner's own sign-in reads, buys and refunds in its place.
       operationId: computeBalance
       security:
         - BearerAuth: []
@@ -8465,6 +8592,14 @@ paths:
         keeps its files on its own devices only the person's own account
         sign-in buys: no client JWT and no API key does. Send one JSON
         object of at most 64 KiB and no query parameters.
+
+        Where api knows no device of the network, on Community and on a Pro
+        network whose log is on its own devices, a purchase takes its owner's
+        own sign-in: signed in, or once by the one-command admin token `ur`
+        presents with the `all` scope, whose JSON body names `network` and the
+        act, as strings. A tier's body also names the price and the plan its
+        person confirmed, and `409` `plan_changed` answers it once either
+        differs.
       operationId: computeCheckout
       security:
         - BearerAuth: []
@@ -8764,6 +8899,12 @@ paths:
         and step count against the reviewed purchase. The only response
         fields are the display values below. No status token, payment
         status or refund code is sent to the device.
+
+        Where api knows no device of the network, on Community and on a Pro
+        network whose log is on its own devices, an invoice takes its owner's
+        own sign-in: signed in, or once by the one-command admin token `ur`
+        presents with the `all` scope, whose JSON body names `network` and the
+        act, as strings.
       operationId: computeCreditsCrypto
       security:
         - BearerAuth: []
@@ -8972,6 +9113,12 @@ paths:
         admin, IT admin or Auditor, and a Member only the charges whose
         stored member is theirs, from a person's surface (an untagged member
         device's sidecar or the network's credential).
+
+        On Community, where api knows no device of the network, a sidecar's
+        token is refused and the network's credential reads this, or its
+        owner's one-command admin token with the `all` scope, once (`ur`
+        presents it). An admin token takes no query: its JSON body names
+        `network` and the query's fields, as strings.
       operationId: computeCharges
       security:
         - BearerAuth: []
@@ -9197,6 +9344,12 @@ paths:
         one's `start_time_ms`, `end_time_ms` and `day_count`, the days the
         credit's end moved. They are those that ended in the month, or with
         `part=lots` in the months answered. Absent for none.
+
+        On Community, where api knows no device of the network, a sidecar's
+        token is refused and the network's credential reads this, or its
+        owner's one-command admin token with the `all` scope, once (`ur`
+        presents it). An admin token takes no query: its JSON body names
+        `network` and the query's fields, as strings.
       operationId: computeStatement
       security:
         - BearerAuth: []
@@ -9257,6 +9410,12 @@ paths:
         decision 126): refused to tagged sidecars, enclaves included, to
         ephemeral and Delegation-admitted ones and to the network's
         credential, and then to the callers `GET /compute/charges` refuses.
+
+        On Community, and on a Pro network whose log is on its own devices,
+        where api knows no device of the network, only its owner's own sign-in
+        reads this: signed in, or once by the one-command
+        admin token `ur` presents with the `all` scope, which takes no query;
+        its JSON body names `network` and the query's fields, as strings.
       operationId: computeSpend
       security:
         - BearerAuth: []
@@ -9308,6 +9467,12 @@ paths:
         available. With `amount_nano_usd`, the amount the person confirmed,
         it returns that or answers `409` `refund_changed`. A lot refunded
         before answers its first refund.
+
+        Where api knows no device of the network, on Community and on a Pro
+        network whose log is on its own devices, a refund takes its owner's
+        own sign-in: signed in, or once by the one-command admin token `ur`
+        presents with the `all` scope, whose JSON body names `network` and the
+        act, as strings.
       operationId: computeRefund
       security:
         - BearerAuth: []
@@ -9361,6 +9526,12 @@ paths:
         `429` `rate_limited` until the next UTC midnight. Takes a caller who
         may buy, as `POST /compute/checkout` does, and the code in a JSON
         body, never a query.
+
+        Where api knows no device of the network, on Community and on a Pro
+        network whose log is on its own devices, a redemption takes its owner's
+        own sign-in: signed in, or once by the one-command admin token `ur`
+        presents with the `all` scope, whose JSON body names `network` and a
+        commitment to the code, which the `Ur-Compute-Promo-Opening` header opens.
       operationId: computePromoRedeem
       security:
         - BearerAuth: []
@@ -9551,6 +9722,11 @@ paths:
         The compute terms' version and the clauses the network accepted, by
         whom and when (`compute_terms`, §21.9). Takes any member device's
         sidecar, untagged, or the network's credential.
+
+        On Community, and on a Pro network whose log is on its own devices,
+        where api knows no device of the network, only its owner's own sign-in
+        reads this: signed in, or once by the one-command admin token `ur`
+        presents with the `all` scope, whose JSON body names `network`.
       operationId: computeTerms
       security:
         - BearerAuth: []
@@ -9590,6 +9766,12 @@ paths:
         then carries; a checkout records the same with a first purchase. Takes
         an Owner or an Admin, from an untagged sidecar or the network's
         credential, and a JSON object of at most 64 KiB with no query.
+
+        On Community, and on a Pro network whose log is on its own devices,
+        where api knows no device of the network, only its owner's own sign-in
+        accepts: signed in, or once by the one-command admin token `ur`
+        presents with the `all` scope, whose JSON body names `network`
+        and the clause and its version, as strings.
       operationId: computeAcceptTerms
       security:
         - BearerAuth: []
@@ -9968,6 +10150,34 @@ paths:
           $ref: "#/components/responses/ComputeUnauthenticated"
         "403":
           $ref: "#/components/responses/ComputeScope"
+        "503":
+          $ref: "#/components/responses/ComputeUnavailable"
+
+  /v1/search/admission:
+    servers:
+      - url: https://compute.bringyour.com
+    get:
+      tags:
+        - Compute and models
+      summary: Whether the broker takes the device's web searches
+      description: |
+        Asked before a search's query leaves the device: the operator's
+        pause, the policy's search line, the network's compute policy, the
+        web search clause and a review (§21.5). It has no body, holds and
+        signs nothing and writes no log line, only metrics; each refusal is
+        the one that /v1/search/authorize gives for the same reason.
+      operationId: computeSearchAdmission
+      security:
+        - ServiceTokenAuth: []
+      responses:
+        "200":
+          description: The broker takes the device's searches.
+        "401":
+          $ref: "#/components/responses/ComputeUnauthenticated"
+        "403":
+          $ref: "#/components/responses/ComputeScope"
+        "451":
+          $ref: "#/components/responses/ComputeRegionRefused"
         "503":
           $ref: "#/components/responses/ComputeUnavailable"
 
@@ -12801,6 +13011,9 @@ components:
               requested_ms:
                 type: integer
                 format: int64
+        owner_sign_in:
+          type: boolean
+          description: Told to a device alone, where the network's log is on its own devices and its owner's own sign-in reads the charges and the terms, buys, redeems, refunds and accepts the web search clause.
 
     ComputePlan:
       type: object
@@ -13387,6 +13600,12 @@ components:
           type: integer
           format: int64
           minimum: 0
+        owner_sign_in:
+          description: |
+            Told to a client of the network bound to no sidecar, such as an
+            app's own, where the network's log is on its own devices: the
+            owner's own sign-in is taken in its place.
+          type: boolean
 
     ComputeRefusal:
       description: |
@@ -14686,7 +14905,8 @@ components:
           description: |
             What the network stores with URnetwork without credit, in bytes.
             What lies above it is paid from the credit. -1 is no end. Absent
-            where nothing of the network lies there.
+            where nothing of the network lies there, and where neither a plan
+            nor credit pays, so that no new file or mail is taken.
           type: integer
           format: int64
         storage_move_open:
@@ -17376,6 +17596,16 @@ components:
           items:
             type: string
             format: byte
+        quota_refusals:
+          description: |
+            One per entry, in the page's order, as `statuses`: the plan's limit
+            that denied the entry, null for any other status and for an entry
+            denied for another reason. Absent when no limit denied one.
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/QuotaRefusal"
+            nullable: true
         urnetwork_edge:
           description: udid. The `urnetwork-edge` network's id, which a listener compares a ticket's dialer network to.
           type: string

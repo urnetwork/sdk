@@ -25,9 +25,9 @@
 //	Map(sidecarId, port, proto)
 //	                        "map it" for an enclave container's socket (§26.4's Enclaves; LSTN-M14-01): `ur bridge expose`
 //	                        run on the enclave over the person's own root session, its expose then waiting for their
-//	                        approval, the person's act in the app's UI alone; the sdk installs no root session until SSH's
-//	                        client is in it (SSH-M14-07), so the local backend refuses it meanwhile; remote: the Confirm
-//	                        method listeners.map, sent confirmed
+//	                        approval, the person's act in the app's UI alone; it returns once that expose ended; the
+//	                        local backend refuses it where its bridge installed no SSH client; remote: the Confirm method
+//	                        listeners.map, sent confirmed on a session of its own while it waits
 //	AddListener(listener)   OnListenersChanged at each change of a list, this device's own included, and OnUiRequest with
 //	                        listeners:publish's request at the first start after the feature ships, the first listener a
 //	                        run adds (§26.6); local: an open view of the viewer, its lease and its live answers, and the
@@ -83,6 +83,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -509,9 +510,11 @@ func (self *SidecarListeners) Map(sidecarId string, port int64, proto string) er
 				Device:  enclaveId.String(),
 				Port:    sidecar.ListenersPortText(listenersProtocol, listenersPort),
 			}
-			return remote.call(self.ctx(), sidecarControlMethodListenersMap, params, true, nil)
+			// the daemon holds the call to its MapTimeout while the enclave's expose waits for the person, whose approval
+			// this app sends over the shared session meanwhile
+			return sidecarCallApart(self.ctx(), remote, sidecarControlMethodListenersMap, params, true, nil)
 		}
-		// no root session in the sdk yet: SSH's client is SSH-M14-07's, and until it is installed the core refuses
+		// the component's own root session, SSH's client, which refuses where this app's bridge installed none
 		_, err = component.Map(self.ctx(), sidecar.SidecarActConfirmed, false, enclaveId, listenersProtocol, listenersPort, nil)
 		return err
 	})
@@ -799,6 +802,8 @@ func (self *SidecarListeners) runAppHost(ctx context.Context, local *sidecar.Sid
 	}
 	unbindHarness := bindAppHarnessRoster(ctx, local, device)
 	defer unbindHarness()
+	unbindPrivateNames := bindAppPrivateNames(ctx, local)
+	defer unbindPrivateNames()
 	component, err := local.Listeners()
 	if err != nil {
 		return
@@ -856,38 +861,49 @@ func sidecarListenersOnlineClients(ctx context.Context, api *Api, networkId side
 	if id, ok := credentialNetworkId(credential); !ok || sidecar.Id(id) != networkId {
 		return nil, ErrNetworkCredentialRequired
 	}
-	data, err := api.teamClients(ctx)
-	if err != nil || api.networkCredential() != credential {
-		return nil, sidecar.ErrListenersIslandPeers
-	}
-	var list struct {
-		Clients []struct {
-			ClientId       sidecar.Id  `json:"client_id"`
-			NetworkId      sidecar.Id  `json:"network_id"`
-			SourceClientId *sidecar.Id `json:"source_client_id"`
-			Connections    []struct {
-				ClientId       sidecar.Id `json:"client_id"`
-				DisconnectTime *time.Time `json:"disconnect_time"`
-			} `json:"connections"`
-		} `json:"clients"`
-	}
-	if json.Unmarshal(data, &list) != nil || list.Clients == nil {
-		return nil, sidecar.ErrListenersIslandPeers
-	}
 	clients := []sidecar.Id{}
-	for _, client := range list.Clients {
-		if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil ||
-			(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
-			continue
+	cursor := ""
+	readCursors := map[string]bool{}
+	for {
+		data, err := api.teamConnectedClients(ctx, cursor)
+		if err != nil || api.networkCredential() != credential {
+			return nil, sidecar.ErrListenersIslandPeers
 		}
-		for _, connection := range client.Connections {
-			if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
-				clients = append(clients, client.ClientId)
-				break
+		var list struct {
+			Clients []struct {
+				ClientId       sidecar.Id  `json:"client_id"`
+				NetworkId      sidecar.Id  `json:"network_id"`
+				SourceClientId *sidecar.Id `json:"source_client_id"`
+				Connections    []struct {
+					ClientId       sidecar.Id `json:"client_id"`
+					DisconnectTime *time.Time `json:"disconnect_time"`
+				} `json:"connections"`
+			} `json:"clients"`
+			NextCursor string `json:"next_cursor"`
+		}
+		if json.Unmarshal(data, &list) != nil || list.Clients == nil {
+			return nil, sidecar.ErrListenersIslandPeers
+		}
+		for _, client := range list.Clients {
+			if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil || slices.Contains(clients, client.ClientId) ||
+				(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
+				continue
+			}
+			for _, connection := range client.Connections {
+				if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
+					clients = append(clients, client.ClientId)
+					break
+				}
 			}
 		}
+		if list.NextCursor == "" {
+			return clients, nil
+		}
+		if cursor = list.NextCursor; readCursors[cursor] {
+			return nil, sidecar.ErrListenersIslandPeers
+		}
+		readCursors[cursor] = true
 	}
-	return clients, nil
 }
 
 // Ends the app host and refuses a later device: the Sidecar's Close.

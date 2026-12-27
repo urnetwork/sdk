@@ -64,9 +64,7 @@ func (self *sidecarShellCoreOwner) bar(ctx context.Context) (sidecarShellBarStat
 	if storage == nil {
 		return sidecarShellBarState{}, false
 	}
-	bar, ok := sidecarShellBarOf(storage.Bar())
-	bar.phone = storage.phone
-	return bar, ok
+	return sidecarShellBarOf(storage.Bar())
 }
 
 // See sidecarShellOwner.
@@ -76,6 +74,16 @@ func (self *sidecarShellCoreOwner) sync(ctx context.Context) (SidecarShellSync, 
 		return SidecarShellSync{}, false
 	}
 	return sidecarShellSyncOf(storage.view().Status)
+}
+
+// See sidecarShellOwner.
+func (self *sidecarShellCoreOwner) joinOpens() bool {
+	storage := self.owner.Storage()
+	if storage == nil {
+		return false
+	}
+	status := storage.view().Status
+	return status != nil && status.JoinOpens
 }
 
 // See sidecarShellOwner. The remote backend's status doesn't say it yet.

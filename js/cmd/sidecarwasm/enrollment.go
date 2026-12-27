@@ -100,6 +100,36 @@ func (self *pageNetwork) isDeleted() bool {
 	return self.deleted.Load()
 }
 
+// The stores a waiting browser may join, where this leg reaches any (store_waiting_js.go); nil on the HTTP leg.
+var pageWaitingStores func(network *pageNetwork) []*sidecarworker.AdmissionStore
+
+// Whether a waiting browser can hold no island of its own (store_waiting_js.go); nil on the HTTP leg, which holds none.
+var pageKeepsNoIsland func(network *pageNetwork) bool
+
+// What a waiting browser shows beside its number: the stores it may join, and that it can hold none itself.
+func (self *pageNetwork) waiting(view *sidecarworker.AdmissionView) {
+	if pageWaitingStores != nil {
+		view.Stores = pageWaitingStores(self)
+	}
+	if pageKeepsNoIsland != nil {
+		view.NoIsland = pageKeepsNoIsland(self)
+	}
+}
+
+// A quick burner's store that another device holds, by its number, with the person's word on it; nil on a leg that reaches
+// none.
+var pageJoinStore func(network *pageNetwork, number string, decision string) (*sidecarworker.StoreJoinView, error)
+
+// The network's own pageJoinStore, nil where the leg has none.
+func (self *pageNetwork) joinStore() func(number string, decision string) (*sidecarworker.StoreJoinView, error) {
+	if pageJoinStore == nil {
+		return nil
+	}
+	return func(number string, decision string) (*sidecarworker.StoreJoinView, error) {
+		return pageJoinStore(self, number, decision)
+	}
+}
+
 func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 	status := self.local.Status()
 	view := &sidecarworker.AdmissionView{State: "unenrolled"}
@@ -145,6 +175,9 @@ func (self *pageNetwork) admission() *sidecarworker.AdmissionView {
 					view.VaultId = vault.String()
 				}
 			}
+		}
+		if view.State == "waiting" {
+			self.waiting(view)
 		}
 	}
 	return view

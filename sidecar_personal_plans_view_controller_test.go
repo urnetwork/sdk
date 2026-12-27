@@ -795,6 +795,16 @@ func TestSidecarPersonalPlansOfTheCoresAnswer(t *testing.T) {
 	}
 }
 
+// The errors that sidecar.PlanControlError passes on, less those that name
+// something of the call's.
+var sidecarPlanControlErrors = []error{
+	sidecar.ErrPlanNotConnected, sidecar.ErrPlanNotRevoked, sidecar.ErrPlanOff, sidecar.ErrPlanCompanyRefused, sidecar.ErrPlanNotEligible,
+	sidecar.ErrPlanNoPermission, sidecar.ErrPlanAnotherAtLimit, sidecar.ErrConnectDeclined, sidecar.ErrConnectReplaced, sidecar.ErrSidecarOtherMember,
+	sidecar.ErrPlanSigninExpired, sidecar.ErrPlanSigninPlatform, sidecar.ErrPlanSigninDenied, sidecar.ErrPlanSigninLapsed, sidecar.ErrPlanSigninFailed,
+	sidecar.ErrPlanLoginStands, sidecar.ErrPlanLoginChanged, sidecar.ErrPlanSigninSpent,
+	sidecar.ErrPlanDiscovery, sidecar.ErrPlanSigninRedirect, sidecar.ErrPlanAccountMismatch,
+}
+
 // Every error of the core is told by an id that the apps have words for, and
 // one that a daemon tells by its words is the same one.
 func TestSidecarPersonalPlansErrors(t *testing.T) {
