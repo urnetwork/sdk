@@ -274,6 +274,25 @@ func TestSidecarTeamJoinShowsWhatTheInvitationIsFor(t *testing.T) {
 	})
 }
 
+// An invitation that the page does not show joins nothing, and the one it shows still can.
+func TestSidecarTeamJoinJoinsTheTeamShown(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamJoinSource()
+		view := openTestTeamJoinView(t, ownerCtx, source)
+		shown, other := testTeamInvite(7), testTeamInvite(8)
+		view.SetInvite(shown)
+		view.Join(other)
+		view.Join("https://ur.io/c#" + other)
+		if snapshot := view.shown(); len(source.joined) != 0 || snapshot.StateId != SidecarTeamStepEdit || !snapshot.CanJoin {
+			t.Fatalf("another one joined %v: %s", source.joined, sidecarTestJson(t, snapshot))
+		}
+		view.Join("https://ur.io/c#" + shown)
+		if snapshot := view.shown(); !slices.Equal(source.joined, []string{shown}) || snapshot.StateId != SidecarTeamStepDone {
+			t.Fatalf("the one shown joined %v: %s", source.joined, sidecarTestJson(t, snapshot))
+		}
+	})
+}
+
 // A refusal has its words and a lost answer its own, and the person can press Join
 // again after either.
 func TestSidecarTeamJoinRefusals(t *testing.T) {
