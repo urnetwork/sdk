@@ -460,7 +460,7 @@ func (self *App) Pay(plan Plan) {
 	self.world.pay(self.t, self.NetworkId, plan)
 }
 
-// How the app itself stands: SidecarAppHostSnapshot or SidecarDaemonSnapshot.
+// How the app itself stands: SidecarAppHostSnapshot, SidecarDesktopHostSnapshot, or the browser's connection.js.
 func (self *App) awaitStanding(what string, is func(standing Snapshot) bool) Snapshot {
 	self.t.Helper()
 	return self.await(what, &request{Op: "standing"}, is)
@@ -473,6 +473,11 @@ func isSetUpDue(standing Snapshot) bool {
 func isOnline(standing Snapshot) bool {
 	return standing.Text("state_id") == "online" && standing.Text("reason_id") == "" ||
 		standing.Text("state") == "ready" && standing.Text("network_start") == "started" && !standing.Bool("waiting")
+}
+
+// The app is not in the network, and offers to be let in (SidecarDaemonReasonNotPaired).
+func isNotPaired(standing Snapshot) bool {
+	return standing.Text("reason_id") == "not_paired" && standing.Text("busy_id") == "" || standing.Text("reason") == "not_paired"
 }
 
 // Waits until the app is in the person's network and works.
@@ -489,9 +494,9 @@ func (self *App) AwaitOnline() {
 func (self *App) awaitSetUpDue() {
 	self.t.Helper()
 	standing := self.awaitStanding("to offer the set-up", func(standing Snapshot) bool {
-		return isSetUpDue(standing) || standing.Text("reason") == "not_paired" && standing.Text("busy") == ""
+		return isSetUpDue(standing) || isNotPaired(standing)
 	})
-	if standing.Text("reason") == "not_paired" {
+	if isNotPaired(standing) {
 		self.must(&request{Op: "act", On: "app", Name: "Pair"})
 		self.awaitStanding("to offer the set-up", isSetUpDue)
 	}
@@ -501,7 +506,7 @@ func (self *App) awaitSetUpDue() {
 func (self *App) OpenWords() (page *View, words []string) {
 	self.t.Helper()
 	standing := self.awaitStanding("to be set up, or to offer it", func(standing Snapshot) bool {
-		return isOnline(standing) || isSetUpDue(standing) || standing.Text("reason") == "not_paired"
+		return isOnline(standing) || isSetUpDue(standing) || isNotPaired(standing)
 	})
 	if !isOnline(standing) {
 		self.awaitSetUpDue()

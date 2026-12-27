@@ -90,23 +90,33 @@ var appStarts = []*appStart{
 	},
 	{
 		name: "linux", path: "linux/app/src/SdkHost.cpp",
-		from: "urnet::SidecarDaemon OpenDaemon(", to: "return api.openSidecarDaemon(local, {}, settings);",
-		setting: regexp.MustCompile(`(?m)^\s+settings\.(\w+) = (.*);$`),
-		// the folder of a packaged app's helpers, none in a build tree
-		settings: map[string]string{"in_app": "true", "helper_directory": "helpers"},
+		from: "void SdkHost::StartDesktopLocked() {", to: "desktop_ = std::move(host);",
+		setting: regexp.MustCompile(`(?m)^\s+settings\.([\w>-]+) = (.*);$`),
+		call:    regexp.MustCompile(`\bhost->(set\w+)\(`),
+		// the folder of a packaged app's helpers, none in a build tree, and the build for debugging
+		settings: map[string]string{"daemon->in_app": "true", "daemon->helper_directory": "helpers", "developer_switch_allowed": "true"},
+		calls:    map[string]string{"setPageOpener": "", "setLocale": "", "setNetworkSpace": ""},
 	},
+	{
+		name: "linux signs out", path: "linux/app/src/SdkHost.cpp",
+		from: "void SdkHost::LogoutNow() {", to: "\n}\n",
+		call:  regexp.MustCompile(`\b(?:desktop_->|localState_->|api_->)(\w+)\(`),
+		calls: map[string]string{"logout": "", "setByJwt": "", "signedOut": ""},
+	},
+	{
+		name: "linux is asked to sign out", path: "linux/app/src/MainWindow.cpp",
+		from: "std::exchange(signOutAsked_, said.signOut) != said.signOut) {", to: "\n  }\n",
+		call:  regexp.MustCompile(`\bhost_\.(\w+)\(\)`),
+		calls: map[string]string{"Logout": ""},
+	},
+
 	{
 		name: "windows' sign-in pages", path: "windows/app/src/App/Sidecar/Host/SidecarHost.cpp",
 		from: "urnet::Sidecar sidecar = daemon_->getSidecar();", to: "generation_ = view.generation;",
 		call:  regexp.MustCompile(`\bsidecar\.(set\w+)\(`),
 		calls: map[string]string{"setPageOpener": ""},
 	},
-	{
-		name: "linux's sign-in pages", path: "linux/app/src/sidecar/Host.cpp",
-		from: "void OpenSignInPagesOf(const urnet::Sidecar& sidecar) {", to: "\n}\n",
-		call:  regexp.MustCompile(`\b(urnet_sidecar_set_\w+)\(`),
-		calls: map[string]string{"urnet_sidecar_set_page_opener": ""},
-	},
+
 	{
 		name: "android's shell", path: "android/app/app/src/main/java/com/bringyour/network/sidecar/SdkSidecarShell.kt",
 		from: "    init {", to: "\n    }\n",
@@ -155,21 +165,14 @@ var appStarts = []*appStart{
 		call:  regexp.MustCompile(`\bshell\.(\w+)\(\)`),
 		calls: map[string]string{"refreshAvailability": ""},
 	},
+
 	{
-		name: "linux's shell", path: "linux/app/src/sidecar/Host.cpp",
-		from: "  bool Ready() {", to: "\n  }\n",
-		setting: regexp.MustCompile(`(?m)^\s+controller_\.(\w+)\((.*)\);$`),
-		settings: map[string]string{
-			"setBuild": "/*developer_switch_allowed=*/true, /*test_channel=*/false|false, false", "setDeveloperShell": "developer_",
-			"setForeground": "shown_", "start": "",
-		},
+		name: "linux in front", path: "linux/app/src/sidecar/Host.cpp",
+		from: "void Host::SetForeground(bool on) {", to: "\n}\n",
+		call:  regexp.MustCompile(`\bdesktop\(\)->(\w+)\(`),
+		calls: map[string]string{"setForeground": ""},
 	},
-	{
-		name: "linux in front", path: "linux/app/src/MainWindow.cpp",
-		from: "    sidecar_->SetShown(windowVisible_);\n", to: "\n    // ...records",
-		call:  regexp.MustCompile(`\bsidecar_->(\w+)\(\)`),
-		calls: map[string]string{"Retry": ""},
-	},
+
 	{
 		name: "android's space", path: "android/app/app/src/main/java/com/bringyour/network/ui/login/NetworkServerSelector.kt",
 		from: "managerLocal.updateNetworkSpace(key) { values ->", to: "\n                }\n",
@@ -475,9 +478,10 @@ var sdkNames = []string{
 	"Api", "AuthLoginArgs", "AuthLoginResult", "AuthLoginWithPasswordArgs", "AuthLoginWithPasswordResult", "AuthNetworkClientArgs",
 	"AuthNetworkClientResult", "AuthVerifyArgs", "AuthVerifyResult", "Device", "LocalState", "NetworkCreateArgs",
 	"NetworkCreateResult", "NetworkSpace", "NetworkSpaceValues", "NewDeviceLocalWithMemoryTarget", "NewDeviceRemoteWithDefaults",
-	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult", "Sub",
-	// what a person left on this device: android LeftData.kt, apple LeftData.swift, windows LeftDataPane.cpp
-	"SidecarLeftData", "SidecarLeftDataCallback",
+	"NewNetworkSpaceKey", "NewNetworkSpaceManager", "SessionSignOutResult",
+	// what a person left on this device: android LeftData.kt, apple LeftData.swift, windows LeftDataPane.cpp, linux account/LeftData.cpp
+	"SidecarLeftDataAsked", "SidecarLeftDataErased", "SidecarLeftDataFailed", "SidecarLeftDataOffer", "SidecarLeftDataOffersUrLogout",
+	"SidecarLeftDataSnapshot", "SidecarLeftDataViewController",
 	// what an app sets for its process and its api, and Android's device with its own store of keys for what it forwards
 	"DefaultDeviceLocalSettingsWithMemoryTarget", "NewClientInfoWithDistribution", "NewDeviceLocalWithForwardKeyStore", "SetCountryNamer",
 	"SetDnsPresetsHideAdBlocking", "SetExtenderStoreReadOnly", "SetMemoryLimit", "SetNetworkCountryCode",
@@ -488,8 +492,9 @@ var sdkNames = []string{
 	// the account's sign-in after a start: linux SdkHost.cpp, windows SdkHost.cpp
 	"AccountSignInKept",
 	// the Sidecar, as the app opens it
-	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDaemonSettings", "NewSidecarAppHost", "Sidecar", "SidecarAppHost",
-	"SidecarDaemon", "SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
+	"CloseSidecarInApp", "DefaultSidecarAppHostSettings", "DefaultSidecarDesktopHostSettings", "NewSidecarAppHost", "NewSidecarDesktopHost",
+	"Sidecar", "SidecarAppHost", "SidecarAppWindowBudgetMillis", "SidecarAppWindowSend", "SidecarDesktopHost", "SidecarSignOutNoticeNone",
+	"SidecarHostClassAndroid", "SidecarHostClassDesktop", "SidecarHostClassIos", "SidecarInAppCloseMillis", "SidecarResult",
 	"SidecarResultCallback", "SidecarShellViewController",
 	// the log's folder, the feedback form and its logs, and the account's end (rest.go names each app's file)
 	"DeviceLocal", "FeedbackLogUploadOutcomeFor", "FeedbackSendArgsForForm", "FeedbackSendResult", "NetworkDeleteResult",

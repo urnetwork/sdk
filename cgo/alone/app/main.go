@@ -49,7 +49,8 @@ type Config struct {
 type Request struct {
 	Id int64  `json:"id"`
 	Op string `json:"op"`
-	// what the call is on: sidecar, book, api, app (the app host or the daemon), shell, or a view's number
+	// what the call is on: sidecar, book, api, app (a phone's host or the desktop's daemon), host (the desktop's), shell, or a
+	// view's number
 	On   string            `json:"on"`
 	View int64             `json:"view"`
 	Name string            `json:"name"`
@@ -84,10 +85,16 @@ type app struct {
 
 	writeLock sync.Mutex
 
+	// Windows' or Linux's (desktop_host.go), from the app's start to its end, nil on the others
+	desktop *sdk.SidecarDesktopHost
+	// one sign-in or sign-out at a time
+	signInLock sync.Mutex
+	// the last sign-out that the desktop's host asked for
+	signOutAsked int64
+
 	stateLock sync.Mutex
 	space     *sdk.NetworkSpace
 	device    sdk.Device
-	shell     *sdk.SidecarShellViewController
 	running   runningSidecar
 	// a phone's or the Mac's, from its first sign-in to the app's end
 	host       *sdk.SidecarAppHost
@@ -345,13 +352,17 @@ func (self *app) target(request *Request) (reflect.Value, error) {
 		return reflect.Value{}, fmt.Errorf("no view %d", request.View)
 	}
 	self.stateLock.Lock()
-	space, shell, running := self.space, self.shell, self.running
+	space, running := self.space, self.running
 	self.stateLock.Unlock()
 	switch request.On {
 	case "api":
 		return reflect.ValueOf(space.GetApi()), nil
+	case "host":
+		if self.desktop != nil {
+			return reflect.ValueOf(self.desktop), nil
+		}
 	case "shell":
-		if shell != nil {
+		if shell := self.shell(); shell != nil {
 			return reflect.ValueOf(shell), nil
 		}
 	case "app":
@@ -388,7 +399,7 @@ func (self *app) openView(request *Request) (any, error) {
 		self.views[self.lastViewId] = reflect.ValueOf(menu)
 		return self.lastViewId, nil
 	}
-	places := []string{"sidecar", "app", "api"}
+	places := []string{"host", "sidecar", "app", "api"}
 	if request.On != "" {
 		places = []string{request.On}
 	}
@@ -505,7 +516,7 @@ func (self *app) invoke(method reflect.Value, args []json.RawMessage) ([]reflect
 			saved = make(fileCallback, 1)
 			in = append(in, reflect.ValueOf(saved))
 		case wants == reflect.TypeFor[sdk.SidecarTeamLeftListener](), wants == reflect.TypeFor[sdk.SidecarTeamDeletedListener]():
-			in = append(in, reflect.ValueOf(self.ended))
+			in = append(in, self.teamListener(wants))
 		case device != nil && wants.Kind() != reflect.String && reflect.TypeOf(device).AssignableTo(wants):
 			in = append(in, reflect.ValueOf(device))
 		default:

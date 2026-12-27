@@ -28,7 +28,7 @@ func (self *App) awaitKeysLost() {
 		return
 	}
 	self.awaitStanding("to say that its keys are lost", func(standing Snapshot) bool {
-		return standing.Text("reason_id") == "keystore_lost" || standing.Text("reason") == "keystore_lost"
+		return standing.Text("reason_id") == "keystore_lost" || standing.Text("reason") == "keystore_lost" // the browser's
 	})
 }
 

@@ -95,7 +95,7 @@ func (self *World) pass(t *testing.T, days int) (passed int) {
 }
 
 func isWaiting(standing Snapshot) bool {
-	return standing.Text("state_id") == "waiting" || standing.Bool("waiting") || standing.Text("state") == "waiting"
+	return standing.Text("state_id") == "waiting" || standing.Text("state") == "waiting"
 }
 
 // A device that signed in to a network with another device in it: it waits to be let in, and shows its number.
@@ -125,7 +125,7 @@ func (self *App) AwaitWaiting() (number string) {
 func (self *App) openWaiting() *View {
 	self.t.Helper()
 	standing := self.awaitStanding("to wait", func(standing Snapshot) bool {
-		return isWaiting(standing) || standing.Text("reason") == "not_paired" && standing.Text("busy") == ""
+		return isWaiting(standing) || isNotPaired(standing)
 	})
 	if !isWaiting(standing) {
 		self.must(&request{Op: "act", On: "app", Name: "Pair"})
@@ -434,7 +434,8 @@ func (self *App) AwaitRemoved() {
 		return
 	}
 	self.awaitStanding("to be removed", func(standing Snapshot) bool {
-		return standing.Text("state_id") == "revoked" || standing.Text("reason") == "revoked" || standing.Text("state") == "revoked"
+		return standing.Text("state_id") == "revoked" || standing.Text("reason_id") == "revoked" ||
+			standing.Text("reason") == "revoked" || standing.Text("state") == "revoked"
 	})
 }
 

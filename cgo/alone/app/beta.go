@@ -52,9 +52,7 @@ func (self *app) beta(act string) (*sdk.EarlyAccessSnapshot, error) {
 }
 
 func (self *app) readBeta() (*sdk.EarlyAccessSnapshot, error) {
-	self.stateLock.Lock()
-	shell := self.shell
-	self.stateLock.Unlock()
+	shell := self.shell()
 	if shell == nil {
 		return nil, errors.New("nobody is signed in")
 	}
@@ -89,8 +87,8 @@ func (self *app) ShellChanged() {
 func (self *app) followShell() {
 	self.followLock.Lock()
 	defer self.followLock.Unlock()
+	shell := self.shell()
 	self.stateLock.Lock()
-	shell, running := self.shell, self.running
 	pages := []shellPage{}
 	for _, view := range self.views {
 		if page, ok := view.Interface().(shellPage); ok {
@@ -98,11 +96,10 @@ func (self *app) followShell() {
 		}
 	}
 	self.stateLock.Unlock()
-	if running == nil {
+	if shell == nil {
 		return
 	}
 	open := shell.IsOpen()
-	running.shellIs(open)
 	for _, page := range pages {
 		page.SetOn(open)
 	}

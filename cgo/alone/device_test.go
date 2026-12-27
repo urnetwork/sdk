@@ -143,7 +143,8 @@ func (self *App) AwaitSignedOut() {
 		return
 	}
 	self.awaitStanding("to be signed out", func(standing Snapshot) bool {
-		return standing.Bool("signed_out") || standing.Text("reason") == "signed_out" || standing.Text("sign_in_act_id") == "sign_in_again"
+		// a desktop's host has the app sign out, and a phone's asks its person to sign in again
+		return standing.Bool("signed_out") || standing.Text("state_id") == "not_signed_in" || standing.Text("sign_in_act_id") == "sign_in_again"
 	})
 }
 

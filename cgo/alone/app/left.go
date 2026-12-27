@@ -2,99 +2,83 @@
 
 package main
 
-// left.go -- what earlier sign-ins left on this device, as each app asks for it on the screen where nobody is signed in and has it
-// erased (DESIGN.md, decision 1471). android SdkSidecarHost.kt, apple SidecarAppConnection.swift: leftData and eraseLeftData, over the
-// one host that the app has or opens for it. windows SdkHost.cpp: OpenSignedOutDaemon, linux SdkHost.cpp: OpenSignedOutSidecarDaemon.
+// left.go -- what earlier sign-ins left on this device, as each app offers to erase it on the screen where nobody is signed in
+// (DESIGN.md, decision 1471): the sdk's own page, over the one host that the app has or opens for it. android LeftData.kt, apple
+// LeftData.swift, windows LeftDataPane.cpp, linux account/LeftData.cpp.
 
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/urnetwork/sdk"
 )
 
-type leftAnswer struct {
-	left *sdk.SidecarLeftData
-	err  error
-}
+// How long the person looks for the offer, which has no sign for "nothing": it only reads this device.
+const leftLook = 10 * time.Second
 
-type leftCallback chan leftAnswer
-
-func (self leftCallback) Result(left *sdk.SidecarLeftData, err error) {
-	self <- leftAnswer{left: left, err: err}
-}
-
-// What asks for it, and closes it afterwards where it was opened for the one question.
-type leftAsker struct {
-	left  func(callback sdk.SidecarLeftDataCallback)
-	erase func(ids *sdk.StringList, callback sdk.SidecarResultCallback)
-	close func()
-}
-
-func (self *app) leftAsker() (*leftAsker, error) {
+func (self *app) openLeft() (*sdk.SidecarLeftDataViewController, error) {
 	self.stateLock.Lock()
 	running, space := self.running, self.space
 	self.stateLock.Unlock()
 	if running != nil {
 		return nil, errors.New("somebody is signed in, and the app doesn't ask")
 	}
-	if self.start.hostClass == "" {
-		daemon := space.GetApi().OpenSidecarDaemon(space.GetAsyncLocalState().GetLocalState(), nil, sdk.DefaultSidecarDaemonSettings())
-		return &leftAsker{left: daemon.LeftData, erase: daemon.EraseLeftData, close: daemon.Close}, nil
+	var page *sdk.SidecarLeftDataViewController
+	if self.desktop != nil {
+		page = self.desktop.OpenLeftDataViewController()
+	} else {
+		opened, err := self.openHost(nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		page = opened.(*hostSidecar).host.OpenLeftDataViewController(space)
 	}
-	opened, err := self.openHost(nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	host := opened.(*hostSidecar).host
-	return &leftAsker{
-		left: func(callback sdk.SidecarLeftDataCallback) { host.LeftData(space, callback) },
-		erase: func(ids *sdk.StringList, callback sdk.SidecarResultCallback) {
-			host.EraseLeftData(space, ids, callback)
-		},
-		close: func() {},
-	}, nil
+	page.Start()
+	return page, nil
 }
 
-// The rows of the question.
-func (self *app) leftData() (*sdk.SidecarLeftData, error) {
-	asker, err := self.leftAsker()
-	if err != nil {
-		return nil, err
-	}
-	defer asker.close()
-	read := make(leftCallback, 1)
-	asker.left(read)
-	select {
-	case answer := <-read:
-		return answer.left, answer.err
-	case <-time.After(callTimeout):
-		return nil, errors.New("what is left has not been told")
+func awaitLeft(page *sdk.SidecarLeftDataViewController, wait time.Duration, states ...string) *sdk.SidecarLeftDataSnapshot {
+	for end := time.Now().Add(wait); ; time.Sleep(50 * time.Millisecond) {
+		if shown := page.GetSnapshot(); slices.Contains(states, shown.StateId) || !time.Now().Before(end) {
+			return shown
+		}
 	}
 }
 
-// The red button, with the ids of the rows that the person left chosen.
-func (self *app) eraseLeftData(args []json.RawMessage) (*sdk.SidecarResult, error) {
+// The offer with its rows, or an empty one for nothing.
+func (self *app) leftData() (*sdk.SidecarLeftDataSnapshot, error) {
+	page, err := self.openLeft()
+	if err != nil {
+		return nil, err
+	}
+	defer page.Close()
+	return awaitLeft(page, leftLook, sdk.SidecarLeftDataOffer, sdk.SidecarLeftDataOffersUrLogout), nil
+}
+
+// The question, with the rows of these ids alone left chosen, and its red button: what the page says at the end.
+func (self *app) eraseLeftData(args []json.RawMessage) (*sdk.SidecarLeftDataSnapshot, error) {
 	chosen, err := argument[[]string](args)
 	if err != nil {
 		return nil, err
 	}
-	asker, err := self.leftAsker()
+	page, err := self.openLeft()
 	if err != nil {
 		return nil, err
 	}
-	defer asker.close()
-	ids := sdk.NewStringList()
-	for _, id := range *chosen {
-		ids.Add(id)
+	defer page.Close()
+	awaitLeft(page, leftLook, sdk.SidecarLeftDataOffer)
+	page.Ask()
+	asked := awaitLeft(page, leftLook, sdk.SidecarLeftDataAsked)
+	if asked.StateId != sdk.SidecarLeftDataAsked {
+		return nil, fmt.Errorf("the app doesn't ask what goes: %q", asked.StateId)
 	}
-	erased := make(resultCallback, 1)
-	asker.erase(ids, erased)
-	select {
-	case result := <-erased:
-		return result, nil
-	case <-time.After(callTimeout):
-		return nil, errors.New("the erase has not answered")
+	for i := range asked.Rows.Len() {
+		row := asked.Rows.Get(i)
+		page.Choose(row.Id, slices.Contains(*chosen, row.Id))
 	}
+	page.Erase()
+	return awaitLeft(page, callTimeout, sdk.SidecarLeftDataErased, sdk.SidecarLeftDataFailed), nil
 }

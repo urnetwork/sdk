@@ -300,7 +300,7 @@ func (self *App) Join(invitation string, team *App) {
 }
 
 func isWaitingToAsk(standing Snapshot) bool {
-	return isWaiting(standing) || slices.Contains([]string{"unenrolled", "set_up"}, standing.Text("state_id")) || standing.Text("reason") == "not_paired"
+	return isWaiting(standing) || slices.Contains([]string{"unenrolled", "set_up"}, standing.Text("state_id")) || isNotPaired(standing)
 }
 
 // The app goes to another network of the person's: it leaves this one as a sign-out does, and asks first where something
