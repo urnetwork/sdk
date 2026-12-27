@@ -155,6 +155,11 @@ const (
 	SidecarPublishNameDomainsReading = "reading"
 )
 
+// The last of SidecarPublishNameForm.DurationsMillis where a name may stay until the
+// person ends it, which the network's rules and its plan decide: there is none on
+// Community, nor in a network's first 7 days. It is no time to show in days.
+const SidecarPublishNameUntilEndedMillis int64 = 7_884_000_000_000
+
 // What a record is for (SidecarPublishNameRecord.UseId).
 const (
 	// leads visitors to the page: it opens at none before this one is there
@@ -234,8 +239,10 @@ type SidecarPublishedName struct {
 	AudienceId string `json:"audience_id"`
 	// people outside the network may open it
 	Strangers bool `json:"strangers"`
-	// when it ends, unix milliseconds, 0 for not known
+	// when it ends, unix milliseconds, 0 for not known, and with UntilEnded
 	UntilMillis int64 `json:"until_millis"`
+	// it has no end of its own, and stays until the person ends it. False for an ended one
+	UntilEnded bool `json:"until_ended"`
 	// a SidecarPublishNameState* and, for an ended one, a SidecarPublishNameEnded* value
 	StateId string `json:"state_id"`
 	EndedId string `json:"ended_id"`
@@ -325,10 +332,12 @@ type SidecarPublishNameForm struct {
 	Host        string `json:"host"`
 	NameErrorId string `json:"name_error_id"`
 	// the SidecarBridgeAudience* values that the network's rules allow, the nearest first
-	AudienceIds     *StringList `json:"audience_ids"`
-	AudienceId      string      `json:"audience_id"`
-	DurationsMillis *Int64List  `json:"durations_millis"`
-	DurationMillis  int64       `json:"duration_millis"`
+	AudienceIds *StringList `json:"audience_ids"`
+	AudienceId  string      `json:"audience_id"`
+	// how long it can be published for, the shortest first, and the one chosen, 0 for
+	// none yet. SidecarPublishNameUntilEndedMillis: until the person ends it
+	DurationsMillis *Int64List `json:"durations_millis"`
+	DurationMillis  int64      `json:"duration_millis"`
 	// people outside the network may open it with this choice
 	Strangers bool `json:"strangers"`
 	// its first certificate puts NetworkHost into the public lists of certificates for good
@@ -606,6 +615,7 @@ func (self *sidecarPublishNameState) nameOf(name *sidecar.TlsName) *SidecarPubli
 		}
 	}
 	ended := shown.StateId == SidecarPublishNameStateEnded
+	shown.UntilEnded = !ended && shown.UntilMillis == 0
 	shown.CanStop, shown.CanAgain, shown.CanForget = !ended && !shown.Working, ended && !shown.Working, ended && !shown.Working
 	return shown
 }

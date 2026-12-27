@@ -16257,6 +16257,7 @@
       "names.audience_id",
       "names.strangers",
       "names.until_millis",
+      "names.until_ended",
       "names.state_id",
       "names.ended_id",
       "names.limit",

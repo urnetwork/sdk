@@ -970,3 +970,72 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 		}
 	})
 }
+
+// Until I end it is offered last, only where the computer says that the rules and the
+// plan allow it, and is never chosen by itself. The name then says no time.
+func TestSidecarPublishNameUntilThePersonEndsIt(t *testing.T) {
+	if SidecarPublishNameUntilEndedMillis != sidecar.TlsNameNoEndMs {
+		t.Fatalf("the choice is %d, and a computer takes %d", SidecarPublishNameUntilEndedMillis, sidecar.TlsNameNoEndMs)
+	}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		day := (24 * time.Hour).Milliseconds()
+		computer := newTestPublishNameComputer()
+		view := openTestPublishNameView(t, ownerCtx, computer)
+		// Community, and a network's first days
+		for _, longest := range []time.Duration{7 * 24 * time.Hour, 24 * time.Hour} {
+			computer.set(func(computer *testPublishNameComputer) { computer.longest = longest })
+			view.OpenForm(5173)
+			view.form()
+			view.SetChoice(SidecarBridgeAudienceMembers, SidecarPublishNameUntilEndedMillis)
+			if form := view.form(); slices.Contains(form.DurationsMillis.getAll(), SidecarPublishNameUntilEndedMillis) || form.DurationMillis != day {
+				t.Fatalf("with %s at most: %d of %d", longest, form.DurationMillis, form.DurationsMillis.getAll())
+			}
+			view.CloseForm()
+		}
+
+		computer.set(func(computer *testPublishNameComputer) { computer.longest = sidecar.AclMaxExpiryNone })
+		view.OpenForm(5173)
+		form := view.form()
+		if durations := form.DurationsMillis.getAll(); !slices.Equal(durations, []int64{day / 24, day, 7 * day, 30 * day, SidecarPublishNameUntilEndedMillis}) || form.DurationMillis != day {
+			t.Fatalf("%d of %d", form.DurationMillis, durations)
+		}
+		view.SetChoice(SidecarBridgeAudienceMembers, SidecarPublishNameUntilEndedMillis)
+		if form = view.form(); form.DurationMillis != SidecarPublishNameUntilEndedMillis || !form.CanPublish {
+			t.Fatalf("%+v", form)
+		}
+		computer.take()
+		view.Publish(form.Digest)
+		name := view.name()
+		view.checkMade(fmt.Sprintf(`tls.name_publish {"port":5173,"service":"vite","name":"vite","audience":"members","expires_ms":%d}`, sidecar.TlsNameNoEndMs))
+		if !name.UntilEnded || name.UntilMillis != 0 {
+			t.Fatalf("%+v", name)
+		}
+		computer.become(sidecar.TlsNameOpen, "")
+		if name = view.name(); name.StateId != SidecarPublishNameStateOpen || !name.UntilEnded || name.UntilMillis != 0 {
+			t.Fatalf("%+v", name)
+		}
+		// one with an end says it
+		computer.set(func(computer *testPublishNameComputer) { computer.names[0].UntilMs = 1772600000000 })
+		view.Refresh()
+		if name = view.name(); name.UntilEnded || name.UntilMillis != 1772600000000 {
+			t.Fatalf("%+v", name)
+		}
+		computer.set(func(computer *testPublishNameComputer) { computer.names[0].UntilMs = 0 })
+		view.StopName(name.Key)
+		if name = view.name(); name.StateId != SidecarPublishNameStateEnded || name.UntilEnded {
+			t.Fatalf("%+v", name)
+		}
+
+		// once more: as before, and the longest there is where the plan ended meanwhile
+		view.OpenAgain(name.Key)
+		if form = view.form(); form.DurationMillis != SidecarPublishNameUntilEndedMillis {
+			t.Fatalf("%+v", form)
+		}
+		view.CloseForm()
+		computer.set(func(computer *testPublishNameComputer) { computer.longest = 7 * 24 * time.Hour })
+		view.OpenAgain(name.Key)
+		if form = view.form(); form.DurationMillis != 7*day {
+			t.Fatalf("%+v", form)
+		}
+	})
+}
