@@ -569,6 +569,8 @@ func sidecarSupportErasureOf(erasureJson string, err error) (*sidecarSupportEras
 		entryCount:   int64(erasure.EntryCount),
 		erasedCount:  int64(erasure.ErasedCount),
 		teamKeepsRow: erasure.TeamKeepsRow,
+		waits:        erasure.State == sidecar.SupportEraseStateWaiting,
+		unreadCount:  int64(erasure.UnreadCount),
 	}
 	switch erasure.State {
 	case sidecar.SupportEraseStateDone:
@@ -585,8 +587,8 @@ func (self *sidecarSupportCoreSource) markRead(ctx context.Context, entry string
 }
 
 // See sidecarSupportViewSource.
-func (self *sidecarSupportCoreSource) setAgents(ctx context.Context, mayWrite bool, mayAttach bool) error {
-	settings, err := json.Marshal(&sidecar.SupportPersonKey{Agents: mayWrite, AgentLogs: mayAttach})
+func (self *sidecarSupportCoreSource) setAgents(ctx context.Context, change sidecarSupportAgentsChange) error {
+	settings, err := json.Marshal(&sidecar.SupportPersonChange{Agents: change.mayWrite, AgentLogs: change.mayAttach})
 	if err != nil {
 		return err
 	}

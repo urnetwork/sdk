@@ -1261,6 +1261,12 @@ func TestSidecarTeamPlansAndRemovesAnIdp(t *testing.T) {
 			open.ReauthDeadlineMillis != time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC).UnixMilli() || over.Access != "over" || over.Email != "" {
 			t.Fatalf("the members: %s", answerJson)
 		}
+		// as the page of the sign-in shows it
+		shown := sidecarTeamProviderEffectOf(answer).snapshot()
+		if shown.OpenCount != 2 || shown.BoundedCount != 0 || shown.OverCount != 1 || !shown.HasMoreOpen || !shown.EndsSync || shown.Open.Len() != 1 ||
+			*shown.Open.Get(0) != (SidecarTeamOpenPerson{MemberId: teamTestOtherMemberId, Email: "priya@team-test.example", RoleId: SidecarTeamRoleMember}) {
+			t.Fatalf("shown as %+v", shown)
+		}
 	}
 	server.take()
 

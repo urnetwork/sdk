@@ -1053,6 +1053,9 @@ func (self *SidecarAgentsFeedViewController) threadsCame(state *sidecarAgentsFee
 	for i := range threads {
 		held := self.thread(threads[i].id)
 		held.closed = held.closed || threads[i].closed
+		for _, id := range threads[i].refusedIds {
+			held.refuse(id)
+		}
 		for _, message := range threads[i].messages {
 			held.add(message, self.settings.MessageCount)
 		}

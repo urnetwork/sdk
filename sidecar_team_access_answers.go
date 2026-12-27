@@ -144,6 +144,23 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 		conflict:  len(read.Conflicts) != 0, departed: read.Departed, effectCount: read.EffectCount, repoCount: int64(read.RepoCount),
 		addresses: sidecarTeamAddressMovesOf(read.AddressMoves),
 	}
+	for _, repo := range read.Repos {
+		if repo != nil {
+			plan.repos = append(plan.repos, &SidecarTeamRulesRepo{
+				RepoId: repo.RepoId.String(), AddedCount: int64(repo.AddedCount), RemovedCount: int64(repo.RemovedCount), UnseatedCount: int64(repo.UnseatedCount),
+			})
+		}
+	}
+	for _, check := range read.EnclaveChecks {
+		if check == nil {
+			continue
+		}
+		for _, name := range check.Dst {
+			if !slices.Contains(plan.closedEnclaves, name) {
+				plan.closedEnclaves = append(plan.closedEnclaves, name)
+			}
+		}
+	}
 	for _, change := range read.Changes {
 		if change == nil {
 			continue
