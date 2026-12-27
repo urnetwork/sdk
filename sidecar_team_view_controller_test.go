@@ -82,6 +82,8 @@ type testTeamSource struct {
 	// the projects that the Team's people show each other
 	projectsOn  bool
 	projectsNow int64
+	agentsOn    bool
+	agentsNow   int64
 
 	// the changes that wait for the person's signature
 	changesNow   int64
@@ -366,6 +368,16 @@ func (self *testTeamSource) projectCount(ctx context.Context) (int64, error) {
 		return 0, errSidecarViewUnavailable
 	}
 	return self.projectsNow, nil
+}
+
+// As projectCount.
+func (self *testTeamSource) agentCount(ctx context.Context) (int64, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	if !self.agentsOn {
+		return 0, errSidecarViewUnavailable
+	}
+	return self.agentsNow, nil
 }
 
 func (self *testTeamSource) waitingChanges(ctx context.Context) (int64, error) {
@@ -699,6 +711,30 @@ func TestSidecarTeamViewLeadsToTheProjects(t *testing.T) {
 		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleMember }, false)
 		sidecarViewSettle()
 		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowProjects); !row.Enabled || !row.HasCount || row.Count != 2 {
+			t.Fatalf("the row says %+v", *row)
+		}
+	})
+}
+
+// The sessions that people show each other have a row under the projects, for every member too.
+func TestSidecarTeamViewLeadsToTheSessions(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamSource()
+		view := openTestTeamView(t, ownerCtx, source)
+		row := SidecarTeamSectionPeople + "/" + SidecarTeamRowAgents
+		if rows := testTeamRows(view.GetSnapshot()); strings.Contains(rows, row) {
+			t.Fatalf("the rows are %q", rows)
+		}
+		source.stateLock.Lock()
+		source.projectsOn, source.agentsOn, source.agentsNow = true, true, 3
+		source.stateLock.Unlock()
+		source.move(func(facts *sidecarTeamFacts) { facts.standing.role = SidecarTeamRoleMember }, false)
+		sidecarViewSettle()
+		rows := testTeamRows(view.GetSnapshot())
+		if at := strings.Index(rows, row); at < strings.Index(rows, SidecarTeamRowProjects) {
+			t.Fatalf("the rows are %q", rows)
+		}
+		if row := testTeamRow(t, view.GetSnapshot(), SidecarTeamRowAgents); !row.Enabled || !row.HasCount || row.Count != 3 {
 			t.Fatalf("the row says %+v", *row)
 		}
 	})

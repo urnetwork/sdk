@@ -309,6 +309,16 @@ func (self *sidecarTeamCoreSource) projectCount(ctx context.Context) (int64, err
 }
 
 // See sidecarTeamOverviewSource.
+func (self *sidecarTeamCoreSource) agentCount(ctx context.Context) (int64, error) {
+	agents := &sidecarTeamAgentsCoreSource{owner: self.owner, settings: defaultSidecarTeamAgentsSourceSettings()}
+	reading, err := agents.read(ctx, "")
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(reading.agents)), nil
+}
+
+// See sidecarTeamOverviewSource.
 func (self *sidecarTeamCoreSource) waitingChanges(ctx context.Context) (int64, error) {
 	core, err := self.accessCore()
 	if err != nil {
