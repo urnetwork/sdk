@@ -86,7 +86,9 @@ type app struct {
 	shell     *sdk.SidecarShellViewController
 	running   runningSidecar
 	// a phone's or the Mac's, from its first sign-in to the app's end
-	host       *sdk.SidecarAppHost
+	host *sdk.SidecarAppHost
+	// what an iPhone and a Mac have for filling in other apps (fill.go)
+	autoFill   *fillHost
 	views      map[int64]reflect.Value
 	lastViewId int64
 	// one look at the shell at a time
@@ -306,6 +308,10 @@ func (self *app) do(request *Request) (any, error) {
 		return true, nil
 	case "wake":
 		return self.wake(request.Args)
+	case "fill":
+		return self.fill(request.Args)
+	case "fill_suggestions":
+		return self.fillSuggestions()
 	}
 	return nil, fmt.Errorf("no operation %q", request.Op)
 }

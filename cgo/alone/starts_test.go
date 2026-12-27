@@ -65,7 +65,7 @@ var appStarts = []*appStart{
 			"stateRoot": "root.path", "hostClass": "SdkSidecarHostClassIos|SdkSidecarHostClassDesktop", "keepRunning": "true",
 		},
 		calls: map[string]string{
-			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setCloudKey": "the system's cloud key",
+			"setLocale": "", "setPersonUnlock": "", "setConnect": "", "setFillHost": "", "setCloudKey": "the system's cloud key",
 			"setGoAppsHidden": "a build without Go apps", "setGoAppEngine": "the web view", "setLocalInference": "the engine for local models",
 			"setOffline": "the network's path", "setMetered": "the network's path",
 		},
@@ -344,6 +344,9 @@ func TestJourneysInstallNothing(t *testing.T) {
 			switch filepath.Base(path) {
 			case "in_app.go":
 				allowed = []string{"github.com/urnetwork/sidecar/cli"}
+			case "fill.go":
+				// the AutoFill extension's own library, which never has the sdk in it
+				allowed = append(allowed, "github.com/urnetwork/sdk/fillkit")
 			case "passed_days.go":
 				// the machine's clock, for the server and every app alike
 				allowed = []string{"github.com/urnetwork/sidecar/sidecartest/passeddays"}

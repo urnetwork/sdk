@@ -56,22 +56,22 @@ const (
 
 // The page now. Immutable. Version rises with every change.
 type SidecarFillSettingsSnapshot struct {
-	Version int64
+	Version int64 `json:"version"`
 	// a SidecarFill* state
-	StateId string
+	StateId string `json:"state_id"`
 	// a SidecarFillProblem* value
-	ProblemId string
+	ProblemId string `json:"problem_id"`
 	// how many logins and passkeys it fills, and when they were last found right,
 	// in ms since the epoch; both 0 where this run of the app hasn't looked
-	LoginCount      int
-	CheckedAtMillis int64
+	LoginCount      int   `json:"login_count"`
+	CheckedAtMillis int64 `json:"checked_at_millis"`
 	// the vault has more logins, and only those changed last are filled
-	MoreLogins bool
+	MoreLogins bool `json:"more_logins"`
 	// how many logins that the person saved while filling aren't in Burner. They
 	// can be filled all the same
-	WaitingCount int
+	WaitingCount int `json:"waiting_count"`
 	// TurnOn leads the person to the system's switch
-	CanTurnOn bool
+	CanTurnOn bool `json:"can_turn_on"`
 }
 
 type SidecarFillSettingsViewController struct {

@@ -53,6 +53,8 @@ type start struct {
 	menu string
 	// the system asks this app for the sign-in on a site's form, and for the site's passkey (desktop.go)
 	fills bool
+	// the system asks an extension beside the app for them (fill.go)
+	autoFill bool
 }
 
 var starts = map[string]*start{
@@ -62,10 +64,10 @@ var starts = map[string]*start{
 		distribution: sdk.ClientDistributionAndroidDirect, testDistribution: sdk.ClientDistributionPlay},
 	// apple app/network/Shared/Sidecar/Core/SidecarAppConnection.swift: open
 	// and ViewModels/DeviceManager.swift: prepare and applyNetworkSpace
-	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle",
+	"ios": {hostClass: sdk.SidecarHostClassIos, stateDirectory: "Library/Application Support/Sidecar", wallet: "circle", autoFill: true,
 		distribution: sdk.ClientDistributionAppStore, testDistribution: sdk.ClientDistributionAppStore},
 	"mac": {hostClass: sdk.SidecarHostClassDesktop, keepRunning: true, stateDirectory: "Library/Application Support/Sidecar",
-		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar",
+		adminRefused: true, personUnlock: true, sealed: true, wallet: "circle", distribution: sdk.ClientDistributionMacDirect, menu: "sidecar", autoFill: true,
 		testDistribution: sdk.ClientDistributionAppStore},
 	// windows app/src/App/SdkHost.cpp: OpenSidecarDaemon, and app/src/Common/NetworkSpaceStartup.h: ServerSpaceValuesOver
 	"windows": {adminRefused: true, sessionOnly: true, wallet: "circle", google: true, distribution: sdk.ClientDistributionWindows, menu: "sidecar"},
@@ -408,6 +410,13 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		host.SetPersonUnlock(presence)
 	}
 	host.SetConnectHost(&connectBrowser{app: self})
+	var autoFill *fillHost
+	if self.start.autoFill {
+		if autoFill, err = newFillHost(self.config.Directory, self.ask); err != nil {
+			return nil, err
+		}
+		host.SetFillHost(autoFill)
+	}
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
@@ -417,7 +426,7 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		host.SetNotificationsAllowed(true, true)
 	}
 	self.stateLock.Lock()
-	self.host = host
+	self.host, self.autoFill = host, autoFill
 	self.stateLock.Unlock()
 	return &hostSidecar{host: host}, nil
 }
