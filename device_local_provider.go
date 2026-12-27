@@ -911,7 +911,7 @@ func configureDeviceLocalProviderMemory(
 	receiveQueueBudget = deviceLocalTransferBudgetWithParent(max(byteCountFraction(pairTarget, 4, 7), 384*1024), parents...)
 	clientSettings.SendBufferSettings.ResendQueueBudget = resendQueueBudget
 	clientSettings.ReceiveBufferSettings.ReceiveQueueBudget = receiveQueueBudget
-	if !parented {
+	if parented := 0 < len(parents) && parents[0] != nil; !parented {
 		// This receive pool is a tree of its own. The device's budget for
 		// waiting messages would only limit them a second time here, on top
 		// of connect's limit for each connection, which the provider keeps.
