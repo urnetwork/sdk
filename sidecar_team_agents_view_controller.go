@@ -103,7 +103,8 @@ const SidecarTeamAgentRulesClosed = "closed"
 const (
 	// it is in another maker's harness, whose cost no limit can hold
 	SidecarAgentShowHarness = "harness"
-	SidecarAgentShowClosed  = "closed"
+	// the team's rules don't allow asking for sessions
+	SidecarAgentShowClosed = "closed"
 )
 
 // Why an act did nothing (an ErrorId here), beside the SidecarTeamProjectError*
@@ -443,13 +444,15 @@ type sidecarTeamAgentRequest struct {
 
 // An own session as its source has it. Immutable.
 type sidecarTeamAgentPageFact struct {
-	name         string
-	agentId      string
-	harnessName  string
-	here         bool
-	deviceName   string
-	offered      bool
-	shown        bool
+	name        string
+	agentId     string
+	harnessName string
+	here        bool
+	deviceName  string
+	offered     bool
+	shown       bool
+	// its harness doesn't have it open now: who has access and what waits stand all the same
+	notOpen      bool
 	showReasonId string
 	access       []*SidecarTeamAgentAccess
 	answers      []*SidecarTeamAgentWaitingAnswer
@@ -1230,7 +1233,7 @@ func (self *SidecarTeamAgentsViewController) SetShown(shown bool) {
 		state := self.current()
 		page := state.page
 		// one that is shown can always be hidden
-		if page == nil || !page.here || page.shown == shown || state.changing[page.agentId] || shown && !page.canShow() {
+		if page == nil || !page.here || page.shown == shown || state.changing[page.agentId] || shown && !page.canShow(state.closed) {
 			return
 		}
 		agentId := page.agentId
@@ -1250,9 +1253,9 @@ func (self *SidecarTeamAgentsViewController) SetShown(shown bool) {
 	})
 }
 
-// It can be shown, or is.
-func (self *sidecarTeamAgentPageFact) canShow() bool {
-	return self.here && self.offered && (self.shown || self.showReasonId == "")
+// It can be shown, or is. closed is whether the team's rules allow nobody to ask for one.
+func (self *sidecarTeamAgentPageFact) canShow(closed bool) bool {
+	return self.here && self.offered && (self.shown || !self.notOpen && self.showReasonId == "" && !closed)
 }
 
 // Asks before the access of accessKey, to the own session that is open, ends.
@@ -1487,8 +1490,13 @@ func (self *sidecarTeamAgentsState) pageSnapshot(now time.Time) *SidecarTeamAgen
 	default:
 		page.AgentId, page.IsChanging = self.page.agentId, self.changing[self.page.agentId]
 		page.HarnessName, page.CanManage, page.AnsweredOnName, page.Shown = self.page.harnessName, self.page.here, self.page.deviceName, self.page.shown
-		if page.CanShow = self.page.canShow(); self.page.here && self.page.offered && !page.CanShow {
-			page.ShowReasonId = self.page.showReasonId
+		if page.CanShow = self.page.canShow(self.closed); self.page.here && self.page.offered && !page.CanShow {
+			switch {
+			case self.page.showReasonId != "":
+				page.ShowReasonId = self.page.showReasonId
+			case self.closed:
+				page.ShowReasonId = SidecarAgentShowClosed
+			}
 		}
 		if self.page.here {
 			for _, access := range self.page.access {
