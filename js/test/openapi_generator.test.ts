@@ -63,7 +63,7 @@ const domain = `    Domain:
       schema:
         type: string`;
 
-function generate(t: { skip: (message: string) => void }, source: string) {
+function generate(t: { skip: (message: string) => void }, source: string, sidecar?: string) {
   if (goMissing) {
     t.skip("no go toolchain");
     return null;
@@ -71,7 +71,8 @@ function generate(t: { skip: (message: string) => void }, source: string) {
   const dir = mkdtempSync(join(root, "case-"));
   mkdirSync(join(dir, "src/generated"), { recursive: true });
   writeFileSync(join(dir, "spec.yml"), source);
-  const result = spawnSync(generator, ["-spec", "spec.yml"], { cwd: dir, env, encoding: "utf8", timeout: 10000 });
+  if (sidecar !== undefined) writeFileSync(join(dir, "sidecar.yml"), sidecar);
+  const result = spawnSync(generator, ["-spec", "spec.yml", "-sidecar-spec", sidecar === undefined ? "" : "sidecar.yml"], { cwd: dir, env, encoding: "utf8", timeout: 10000 });
   return { dir, result };
 }
 
@@ -514,5 +515,70 @@ for (const [name, option, message] of [
     if (!run) return;
     assert.notEqual(run.result.status, 0, "a marker the generator cannot honor must not change a signature");
     assert.match(run.result.stderr + run.result.stdout, message);
+  });
+}
+
+// the two specs of record as fixtures: one operation each that the client has,
+// one of the second that a sidecar calls at a host of its own, and a schema
+// both files hold
+function pairSpec({ path = "/things", id = "listThings", marks = "", shared = "string", extra = "" } = {}) {
+  return `openapi: "3.1.0"
+info:
+  title: fixture
+  version: "1.0.0"
+security: []
+paths:
+  ${path}:
+    get:
+      operationId: ${id}
+${marks}      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shared"
+${extra}components:
+  schemas:
+    Shared:
+      type: object
+      properties:
+        id:
+          type: ${shared}
+`;
+}
+const marked = "      x-js-client: true\n";
+const ownHost = `  /own-host:
+    servers:
+      - url: https://own.example
+    get:
+      operationId: readOwnHost
+      responses:
+        "200":
+          description: OK.
+`;
+
+test("of sidecar.yml the client has the operations marked x-js-client, after its own", t => {
+  const run = generate(t, pairSpec(), pairSpec({ path: "/keys", id: "listKeys", marks: marked, extra: ownHost }));
+  if (!run) return;
+  assert.equal(run.result.status, 0, run.result.stderr);
+  const client = readFileSync(join(run.dir, "src/generated/client.ts"), "utf8");
+  assert.deepEqual([...client.matchAll(/\{ id: "(\w+)"/g)].map(match => match[1]), ["listThings", "listKeys"]);
+  const types = readFileSync(join(run.dir, "src/generated/openapi.ts"), "utf8");
+  assert.equal([...types.matchAll(/^export interface Shared /gm)].length, 1);
+});
+
+for (const [name, sidecar, message] of [
+  ["a path both specs have", pairSpec({ id: "listKeys", marks: marked }), /\/things is in both specs/],
+  ["a shared schema that differs", pairSpec({ path: "/keys", id: "listKeys", marks: marked, shared: "integer" }), /components\/schemas\/Shared differs between the two specs/],
+  ["no operation for the client", pairSpec({ path: "/keys", id: "listKeys" }), /marks no operation x-js-client/],
+  ["a marker that is not a boolean", pairSpec({ path: "/keys", id: "listKeys", marks: `      x-js-client: "true"\n` }), /GET \/keys: x-js-client at line \d+ is not a boolean/],
+  ["the client's operation at another host", pairSpec({ path: "/keys", id: "listKeys", marks: marked, extra: ownHost.replace("readOwnHost\n", "readOwnHost\n" + marked) }), /\/own-host is x-js-client at a server of its own/],
+] as const) {
+  test(`the generator refuses ${name}`, t => {
+    const run = generate(t, pairSpec(), sidecar);
+    if (!run) return;
+    assert.notEqual(run.result.status, 0);
+    assert.match(run.result.stderr, message);
   });
 }
