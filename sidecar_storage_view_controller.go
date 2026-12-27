@@ -486,7 +486,7 @@ func (self *SidecarStorageViewController) GetSnapshotSince(version int64) *Sidec
 		snapshot.JoinStateId = sidecarStorageJoinStateOf(status.JoinStage, status.JoinStays)
 		snapshot.JoinHolderKindId, snapshot.JoinHolderName = status.JoinHolderKind, status.JoinHolderName
 		snapshot.CanBringBack = status.Mode != "" && !status.HolderRestored
-		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && state.owns, status.CopyCount
+		snapshot.CanKeepCopies, snapshot.CopyCount = status.CopiesOffered && (state.owns || status.CopyStays), status.CopyCount
 		snapshot.CanChooseIndexer = state.owns && status.Mode != "" && status.Mode != SidecarStorageStoreHosted
 		snapshot.CanMoveToDevice = snapshot.CanChooseIndexer
 	}

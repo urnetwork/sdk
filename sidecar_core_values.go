@@ -79,6 +79,7 @@ func sidecarStorageStatusOf(state *sidecar.SidecarStorageState) *SidecarStorageS
 		JoinStays:       state.JoinStays,
 		CopiesOffered:   state.CopiesOffered,
 		Copies:          state.Copies,
+		CopyStays:       state.CopyStays,
 		Restored:        state.Restored,
 	}
 	if !state.RestoredExport.IsZero() {

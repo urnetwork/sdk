@@ -111,6 +111,8 @@ type SidecarStorageStatus struct {
 	// further devices may keep full copies of the network's storage, and how many do
 	CopiesOffered bool  `json:"copies_offered,omitempty"`
 	CopyCount     int64 `json:"copy_count,omitempty"`
+	// this device has one with changes that the storage doesn't have: its page is this person's too, Owner or not
+	CopyStays bool `json:"copy_stays,omitempty"`
 	// the changes made here while the storage's device was away that it didn't take (SidecarStorageConflict)
 	ConflictCount int64 `json:"conflict_count,omitempty"`
 	// The store an export brought back beside the one in use: "unfinished", a restore that stopped, which the same Import
@@ -187,6 +189,7 @@ type sidecarControlEventStorage struct {
 	JoinStays      bool   `json:"join_stays,omitempty"`
 	CopiesOffered  bool   `json:"copies_offered,omitempty"`
 	Copies         int    `json:"copies,omitempty"`
+	CopyStays      bool   `json:"copy_stays,omitempty"`
 	Restored       string `json:"restored,omitempty"`
 	RestoredMs     int64  `json:"restored_export_ms,omitempty"`
 }
@@ -277,6 +280,7 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		JoinStays:          self.JoinStays,
 		CopiesOffered:      self.CopiesOffered,
 		CopyCount:          int64(self.Copies),
+		CopyStays:          self.CopyStays,
 		ConflictCount:      int64(self.Conflicts),
 
 		Restored: self.Restored, RestoredExportMillis: self.RestoredMs,
