@@ -59,6 +59,9 @@ type testComputePlansSource struct {
 	paygoDelay   time.Duration
 	paygoChanges []string
 
+	// this device holds no sign-in of the account's own
+	noAccountSignIn bool
+
 	// when set, each read of the plans waits for one value
 	tiersGate chan struct{}
 
@@ -151,11 +154,23 @@ func (self *testComputePlansSource) subscribe(ctx context.Context, shown *sideca
 	if !catalog.matchesReview(shown, plan) {
 		return nil, &sidecarComputeActError{id: SidecarComputeErrorOfferChanged, refused: true}
 	}
+	if catalog.buysSignedIn && !self.holdsAccountSignIn() {
+		return nil, errSidecarComputeAccountSignIn
+	}
 	return answer(plan)
 }
 
-func (self *testComputePlansSource) buyCredits(ctx context.Context, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
+func (self *testComputePlansSource) holdsAccountSignIn() bool {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	return !self.noAccountSignIn
+}
+
+func (self *testComputePlansSource) buyCredits(ctx context.Context, shown *sidecarComputeCatalog, credits int64, method string) (*sidecarComputePage, *sidecarComputeInvoiceAnswer, error) {
 	self.count("credits")
+	if shown.buysSignedIn && !self.holdsAccountSignIn() {
+		return nil, nil, errSidecarComputeAccountSignIn
+	}
 	return self.creditsAnswer(credits, method)
 }
 

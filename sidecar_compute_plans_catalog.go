@@ -143,8 +143,14 @@ type sidecarComputeCatalog struct {
 	salesOpen   bool
 	// why no plan is sold to this network where others can buy one, "" for none
 	notForSale string
-	mayBuy     bool
-	plans      []sidecarComputePlan
+	// whether whoever is at this device may buy. Where buysSignedIn, the service says
+	// it of the account's sign-in alone, once the person presses
+	mayBuy bool
+	// no device's token buys for this network: the account's own sign-in does
+	buysSignedIn bool
+	// and none was held here when this was read
+	accountFirst bool
+	plans        []sidecarComputePlan
 	// nil when the catalog sells none
 	credits     *sidecarComputeCreditPrices
 	sellers     []sidecarComputeSeller

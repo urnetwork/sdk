@@ -341,7 +341,8 @@ func (self *sidecarComputePlansState) snapshot(version int64) *SidecarComputePla
 	button := self.button()
 	purchase := self.purchase
 	purchaseState := purchase.state
-	if purchaseState == SidecarComputePurchaseSignIn && self.guest == SidecarComputeGuestNo {
+	if purchaseState == SidecarComputePurchaseSignIn && self.guest == SidecarComputeGuestNo ||
+		purchaseState == SidecarComputePurchaseAccountSignIn && purchase.signedIn {
 		// signed in: nothing more is asked of the person
 		purchaseState = SidecarComputePurchaseChecking
 	}
