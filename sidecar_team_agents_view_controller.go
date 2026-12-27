@@ -154,8 +154,8 @@ type SidecarTeamAgent struct {
 	PersonName string `json:"person_name"`
 	// a SidecarTeamAgent* value
 	StateId string `json:"state_id"`
-	// what the person may do there now, else what they ask for: a
-	// SidecarAgentLevel* value, "" for nothing
+	// what the person may do there now, also while a request for more waits; else
+	// what they ask for: a SidecarAgentLevel* value, "" for nothing
 	LevelId string `json:"level_id"`
 	// when that ends, in unix milliseconds, and at the prompt level the most it may
 	// cost, in dollars
@@ -430,7 +430,9 @@ type sidecarTeamAgentFact struct {
 type sidecarTeamAgentRequest struct {
 	id string
 	// pending, approved, denied or expired
-	state             string
+	state string
+	// when the person asked
+	atMillis          int64
 	levelId           string
 	limitNanoUsd      int64
 	answerUntilMillis int64
@@ -765,7 +767,8 @@ func (self *sidecarTeamAgentFact) stateId(now time.Time) string {
 		return SidecarTeamAgentApproved
 	case self.given.stands(now):
 		return SidecarTeamAgentAllowed
-	case self.given != nil:
+	case self.given != nil && (request == nil || request.atMillis <= self.given.untilMillis):
+		// a request that was made after it ended says what is newer
 		return SidecarTeamAgentEnded
 	case request == nil:
 		return SidecarTeamAgentNone
@@ -790,18 +793,18 @@ func (self *sidecarTeamAgentFact) row(state *sidecarTeamAgentsState, now time.Ti
 	if row.CanOpen {
 		row.WorkId = self.workId
 	}
-	switch row.StateId {
-	case SidecarTeamAgentWaiting, SidecarTeamAgentApproved:
-		row.LevelId, row.UntilMillis = self.request.levelId, self.request.accessUntilMillis
-		row.LimitText = sidecarTeamAgentLimitText(row.LevelId, self.request.limitNanoUsd)
-		if row.StateId == SidecarTeamAgentWaiting {
-			row.AnswerUntilMillis = self.request.answerUntilMillis
-			row.IsTakingBack = state.takingBack[self.key]
-			row.CanTakeBack = self.request.mine && !row.IsTakingBack
-		}
-	case SidecarTeamAgentAllowed:
+	switch {
+	case row.CanOpen:
 		row.LevelId, row.UntilMillis = self.given.levelId, self.given.untilMillis
 		row.LimitText = sidecarTeamAgentLimitText(row.LevelId, self.given.limitNanoUsd)
+	case row.StateId == SidecarTeamAgentWaiting, row.StateId == SidecarTeamAgentApproved:
+		row.LevelId, row.UntilMillis = self.request.levelId, self.request.accessUntilMillis
+		row.LimitText = sidecarTeamAgentLimitText(row.LevelId, self.request.limitNanoUsd)
+	}
+	if row.StateId == SidecarTeamAgentWaiting {
+		row.AnswerUntilMillis = self.request.answerUntilMillis
+		row.IsTakingBack = state.takingBack[self.key]
+		row.CanTakeBack = self.request.mine && !row.IsTakingBack
 	}
 	return row
 }

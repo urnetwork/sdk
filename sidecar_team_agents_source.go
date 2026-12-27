@@ -230,7 +230,7 @@ func sidecarTeamAgentFactOf(agent *sidecar.TeamAgent) *sidecarTeamAgentFact {
 	if request := agent.Request; request != nil {
 		fact.request = &sidecarTeamAgentRequest{
 			id: request.RequestId.String(), state: string(request.State), levelId: string(request.Level), limitNanoUsd: sidecarTeamAgentNanoUsd(request.LimitNanoUsd),
-			answerUntilMillis: request.NotAfterMillis, accessUntilMillis: request.AccessUntilMillis, landing: request.Landing, mine: request.Mine,
+			atMillis: request.AtMillis, answerUntilMillis: request.NotAfterMillis, accessUntilMillis: request.AccessUntilMillis, landing: request.Landing, mine: request.Mine,
 		}
 	}
 	return fact

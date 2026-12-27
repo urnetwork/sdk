@@ -336,6 +336,41 @@ func TestSidecarTeamAgentsOfferOnlyWhatCanBeAsked(t *testing.T) {
 	})
 }
 
+// While a request for more waits, the row and the open session say what was given, not what is asked for. A request that was
+// made after an earlier access ended says what became of it, and one from before is older than the end.
+func TestSidecarTeamAgentsSayWhatWasGivenWhileMoreIsAsked(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		now := time.Now()
+		given := testTeamAgent("a", "Ana").allowed(SidecarAgentLevelLook, now.Add(24*time.Hour))
+		asked := given.asked(sidecarTeamRequestPending, now.Add(48*time.Hour))
+		screen := openTestTeamAgents(t, ownerCtx, asked)
+		screen.source.set(func(source *testTeamAgentsSource) {
+			source.useNow = &sidecarTeamAgentUseFact{stateId: SidecarAgentUseWaits, canSend: true}
+		})
+		screen.shows("", "a waiting open")
+		screen.OpenUse("a")
+		snapshot := screen.shows("", "a waiting open")
+		for _, row := range []*SidecarTeamAgent{snapshot.Agents.Get(0), snapshot.Use.Agent} {
+			if row.LevelId != SidecarAgentLevelLook || row.LimitText != "" || row.UntilMillis != given.given.untilMillis || !row.CanTakeBack || row.AnswerUntilMillis == 0 {
+				t.Errorf("it says %+v", row)
+			}
+		}
+		if snapshot.Use.CanSend {
+			t.Error("who may only look can give tasks")
+		}
+		for _, c := range []struct {
+			askedAt time.Time
+			shown   string
+		}{{now.Add(-time.Hour), "a denied ask"}, {now.Add(-3 * time.Hour), "a ended ask"}} {
+			over := testTeamAgent("a", "Ana").allowed(SidecarAgentLevelLook, now.Add(-2*time.Hour)).asked(sidecarTeamRequestDenied, now.Add(time.Hour))
+			over.request.atMillis = c.askedAt.UnixMilli()
+			screen.source.set(func(source *testTeamAgentsSource) { source.agents = []*sidecarTeamAgentFact{over} })
+			screen.source.tell()
+			screen.shows("", c.shown)
+		}
+	})
+}
+
 // Every state that a request can come to while the screen is open, and access that ends while it is shown.
 func TestSidecarTeamAgentsSayWhatBecameOfARequest(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
