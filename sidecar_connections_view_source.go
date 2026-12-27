@@ -337,46 +337,6 @@ func (self *sidecarConnectionsCoreSource) replaceWith(ctx context.Context, core 
 	})
 }
 
-// How a replacement ended that the core began as replacing, or did not for err: with
-// the old sign-ins ended or not, whatever became of the new one, which signIn runs
-// where it has a page.
-func sidecarReplaceEnded(replacing *sidecar.ConnectionReplacing, err error, signIn func(flow *sidecar.ConnectFlow) (*sidecar.DaemonConnectionConnected, error)) (*sidecarConnectionEnd, error) {
-	if err != nil {
-		if ended, err := sidecarConnectionRefused(err); err == nil {
-			return ended, nil
-		}
-		// it says where an old sign-in ended, so none did
-		return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}, nil
-	}
-	ended, err := func() (*sidecarConnectionEnd, error) {
-		if replacing.Flow == nil {
-			if !replacing.Usable {
-				return &sidecarConnectionEnd{refusalId: SidecarConnectionErrorDeclined}, nil
-			}
-			return &sidecarConnectionEnd{}, nil
-		}
-		connected, err := signIn(replacing.Flow)
-		if err != nil {
-			return sidecarConnectionRefused(err)
-		}
-		return &sidecarConnectionEnd{featuresOff: len(connected.FeaturesOff) != 0}, nil
-	}()
-	if replacing.Ended {
-		return sidecarOldSignInsEnded(ended, err), nil
-	}
-	return ended, err
-}
-
-// How a sign-in ended whose old sign-ins had: ended with that said, and an err that
-// says no more than that it failed as unavailable.
-func sidecarOldSignInsEnded(ended *sidecarConnectionEnd, err error) *sidecarConnectionEnd {
-	if err != nil {
-		ended = &sidecarConnectionEnd{refusalId: SidecarConnectionErrorUnavailable}
-	}
-	ended.oldEnded = true
-	return ended
-}
-
 // This sign-in is not one an account picker answers.
 var errSidecarConnectNoPicker = errors.New("connections: no account picker signs in to this")
 
