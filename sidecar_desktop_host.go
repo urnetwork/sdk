@@ -14,7 +14,8 @@
 //	          state, then where this computer stands in its network
 //	return    SetForeground(true) asks the server again whether the network has the sidecar and, where there is no Sidecar,
 //	          looks again. A Team that wasn't paid for is tried again then, once in UnpaidTeamRest: each try makes a client
-//	          for this computer and removes it again
+//	          for this computer and removes it again. It is also tried once as soon as the Team's plan page reads that the
+//	          plan is on, since a payment may land after the person came back
 //	deleted   the end of an account or a Team, confirmed here or elsewhere: sidecar_desktop_host_deleted.go
 //	sign-out  what ends a sign-in, in one place: sidecar_desktop_host_sign_out.go
 //	account   which pages ask for the account's own sign-in, which such an app keeps for the session alone:
@@ -188,6 +189,7 @@ type SidecarDesktopHost struct {
 	locale       string
 	opener       SidecarPageOpener
 	unpaidTeamAt time.Time
+	teamPlan     sidecarDesktopTeamPlan
 
 	signOut      sidecarDesktopSignOut
 	signOutCount int64
@@ -331,6 +333,13 @@ func (self *SidecarDesktopHost) setSpace(api *Api, localState *LocalState) {
 		self.spaceEnd = cancel
 		self.quiet = self.platform.newDaemon(api, localState)
 		self.spaceSubs = append(self.spaceSubs, self.followSignOuts(api)...)
+		self.spaceSubs = append(self.spaceSubs, api.addTeamPlanListener(sidecarDesktopTeamPlanListener(func(networkId string, on bool) {
+			self.do(func() {
+				if self.api == api {
+					self.teamPlanRead(networkId, on)
+				}
+			})
+		})))
 		shell := self.platform.newShell(api)
 		self.setShell(shell)
 		self.spaceSubs = append(self.spaceSubs, shell.AddListener(sidecarDesktopShellListener(func() { self.do(func() {}) })))
@@ -411,6 +420,37 @@ func (self *SidecarDesktopHost) returned() {
 		self.daemon.Retry()
 	}
 }
+
+// What the Team's plan page read last, and whether this computer was tried since.
+type sidecarDesktopTeamPlan struct {
+	on    bool
+	tried bool
+}
+
+// Whether a Team that was unpaid as this computer was tried is tried again now, at its plan's word. Once for each time that the
+// plan turns on: a server that says on here and unpaid there isn't asked over and over. A try that runs is waited for, which
+// may have begun before the payment.
+func (self sidecarDesktopTeamPlan) pairs(said *SidecarDaemonSnapshot) bool {
+	return self.on && !self.tried && said.ActionError == SidecarDaemonErrorPairTeamUnpaid && said.Busy == ""
+}
+
+func (self *SidecarDesktopHost) teamPlanRead(networkId string, on bool) {
+	if self.signIn != nil && self.signIn.networkId.String() == networkId && on != self.teamPlan.on {
+		self.teamPlan = sidecarDesktopTeamPlan{on: on}
+	}
+}
+
+func (self *SidecarDesktopHost) pairPaidTeam() {
+	if self.daemon == nil || !self.isSignedIn() || !self.teamPlan.pairs(self.daemon.GetSnapshot()) {
+		return
+	}
+	self.teamPlan.tried, self.unpaidTeamAt = true, self.platform.now()
+	self.daemon.Pair()
+}
+
+type sidecarDesktopTeamPlanListener func(networkId string, on bool)
+
+func (self sidecarDesktopTeamPlanListener) teamPlanRead(networkId string, on bool) { self(networkId, on) }
 
 // The app's window, over which the system's password prompt opens while the app is in front: Windows' HWND, 0 for none.
 func (self *SidecarDesktopHost) SetWindow(handle int64) {
@@ -599,7 +639,7 @@ func (self *SidecarDesktopHost) readSignIn() {
 
 // Somebody signed in, or another person did, or the same one again under a new client.
 func (self *SidecarDesktopHost) signedIn(signIn *sidecarDesktopSignIn) {
-	self.unpaidTeamAt = time.Time{}
+	self.unpaidTeamAt, self.teamPlan = time.Time{}, sidecarDesktopTeamPlan{}
 	self.signOut, self.unknownDeletions = sidecarDesktopSignOut{}, nil
 	self.networkStands(signIn.networkId)
 }
@@ -623,6 +663,7 @@ func (self *SidecarDesktopHost) reconcile() {
 		self.closeDaemon()
 	}
 	self.takeSidecar()
+	self.pairPaidTeam()
 	self.publish(open)
 }
 

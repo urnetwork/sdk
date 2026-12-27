@@ -459,6 +459,60 @@ func TestSidecarDesktopHostTriesAgainAtTheReturn(t *testing.T) {
 	}
 }
 
+// The payment landed after the person had come back: the plan's page reads that the plan is on, and this computer is tried
+// once more, without the minute's rest and without another return. A server that goes on saying unpaid isn't asked again.
+func TestSidecarDesktopHostTriesAgainAsTheTeamsPlanIsOn(t *testing.T) {
+	unpaid := &SidecarDaemonSnapshot{ActionError: SidecarDaemonErrorPairTeamUnpaid}
+	for _, c := range []struct {
+		name string
+		plan sidecarDesktopTeamPlan
+		said *SidecarDaemonSnapshot
+		want bool
+	}{
+		{"still unpaid", sidecarDesktopTeamPlan{}, unpaid, false},
+		{"paid", sidecarDesktopTeamPlan{on: true}, unpaid, true},
+		{"tried since", sidecarDesktopTeamPlan{on: true, tried: true}, unpaid, false},
+		{"a try from before runs", sidecarDesktopTeamPlan{on: true}, &SidecarDaemonSnapshot{ActionError: SidecarDaemonErrorPairTeamUnpaid, Busy: SidecarDaemonActionPair}, false},
+		{"nothing was refused", sidecarDesktopTeamPlan{on: true}, &SidecarDaemonSnapshot{}, false},
+	} {
+		if pairs := c.plan.pairs(c.said); pairs != c.want {
+			t.Errorf("%s: %t", c.name, pairs)
+		}
+	}
+
+	test := newTestingDesktop(t, true, map[string]string{testingDesktopTeam: testingDesktopMember})
+	test.untilOnline()
+	plan := func() sidecarDesktopTeamPlan {
+		said := make(chan sidecarDesktopTeamPlan, 1)
+		test.host.do(func() { said <- test.host.teamPlan })
+		return <-said
+	}
+	reads := func(subscriptions string) {
+		t.Helper()
+		test.set(func() {
+			test.answers["/network/team-billing"] = func(w http.ResponseWriter) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"team":true,"subscriptions":[` + subscriptions + `],"seats":{"paid":3,"used":3,"next":3,"least":3,"most":1000}}`))
+			}
+		})
+		if _, err := newSidecarTeamPlanApiSource(test.api).billing(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reads("")
+	connect.AssertEqual(t, plan(), sidecarDesktopTeamPlan{})
+	on := `{"market":"stripe","term":"month","seats":3,"next_seats":3,"renews":true,"period_end_time":"2027-01-24T00:00:00Z"}`
+	reads(on)
+	connect.AssertEqual(t, plan(), sidecarDesktopTeamPlan{on: true})
+	// a second read of the same plan is no second try
+	test.host.do(func() { test.host.teamPlan.tried = true })
+	reads(on)
+	connect.AssertEqual(t, plan(), sidecarDesktopTeamPlan{on: true, tried: true})
+	// another network's plan says nothing of this one
+	test.api.teamPlanRead(testingDesktopOwn, false)
+	connect.AssertEqual(t, plan(), sidecarDesktopTeamPlan{on: true, tried: true})
+}
+
 // The person deletes their account, or their Team, here: this computer is cleared by the sign-in that asked, and the
 // sign-out follows. A member of a Team who deletes their own account is in another network than the one they are signed in
 // to: that one goes, and the Team's stays.
