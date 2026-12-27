@@ -44,6 +44,38 @@ func (self *App) BringStorageHome() {
 	}
 }
 
+// Moves the network's storage to the person's other device, to the end. That one fetches it by itself while its app is open.
+func (self *App) MoveStorageTo(other *App) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.UrAnswering(self.signs(), "storage", "move"); !strings.Contains(shown, "done: ") {
+			self.t.Fatalf("ur doesn't move the storage to the other device: %s", shown)
+		}
+		return
+	}
+	page := self.Open("StorageMove")
+	defer page.Close()
+	page.Act("LookForDevice")
+	offer := page.Await("the other device", func(page Snapshot) bool {
+		return len(page.List("move.places")) != 0 || page.Text("move.blocked_id") != ""
+	})
+	places := offer.List("move.places")
+	if len(places) != 1 || places[0].Text("blocked_id") != "" {
+		self.t.Fatalf("%s can't move the storage to %s: %s", self.Name, other.Name, offer)
+	}
+	page.Act("ChoosePlace", places[0].Text("key"))
+	offer = page.Await("the choice", func(page Snapshot) bool {
+		return page.Text("move.to.key") == places[0].Text("key") && page.Bool("move.can_start")
+	})
+	page.Act("StartMove", offer.Number("move.plan_version"), "")
+	end := page.Await("that it is there", func(page Snapshot) bool {
+		return slices.Contains([]string{"done", "failed"}, page.Text("move.step_id"))
+	})
+	if end.Text("move.step_id") != "done" {
+		self.t.Fatalf("%s doesn't move the storage to %s: %s", self.Name, other.Name, end)
+	}
+}
+
 // Waits until the page says that this device holds the network's storage, at least byteCount of it.
 func (self *App) AwaitStoredHere(byteCount int64) {
 	self.t.Helper()
