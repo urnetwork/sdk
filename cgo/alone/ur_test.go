@@ -339,7 +339,7 @@ func (self *App) siteSignIn() (credential string) {
 
 // The person signs in on the terminal, for the one command that asks.
 func (self *App) personSigningIn() []typed {
-	return []typed{{prompt: "or a seed phrase: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
+	return []typed{{prompt: "\nSign in: ", answer: self.Address}, {prompt: "Password: ", answer: self.password}}
 }
 
 // ur connects to network, one of the person's, with a key that it made for itself.
