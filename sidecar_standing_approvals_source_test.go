@@ -86,7 +86,7 @@ func TestSidecarStandingApprovalsOverTheDaemon(t *testing.T) {
 	connect.AssertEqual(t, calls[1], `approvals.take_back true "repository:git.example/a"`)
 	refused = &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 	var readError *sidecarReadError
-	if _, err := source.read(t.Context()); !errors.As(err, &readError) || readError.state != SidecarReadUnavailable || readError.id != SidecarViewNotBuilt {
+	if _, err := source.read(t.Context()); !errors.As(err, &readError) || readError.state != SidecarReadUnavailable || readError.id != SidecarViewUpdateRequired {
 		t.Errorf("an earlier daemon: %v", err)
 	}
 	unset := newSidecarStandingApprovalsCoreSource(&Sidecar{}, defaultSidecarStandingSourceSettings())

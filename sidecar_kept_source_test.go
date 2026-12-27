@@ -182,7 +182,7 @@ func TestSidecarKeptOverAnOlderDaemon(t *testing.T) {
 		return nil, &sidecar.DaemonRpcError{Code: sidecarControlCodeMethodNotFound, Message: "no such method"}
 	})
 	var readError *sidecarReadError
-	if _, err := source.folders(t.Context()); !errors.As(err, &readError) || *readError != (sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewNotBuilt}) {
+	if _, err := source.folders(t.Context()); !errors.As(err, &readError) || *readError != (sidecarReadError{state: SidecarReadUnavailable, id: SidecarViewUpdateRequired}) {
 		t.Errorf("%v", err)
 	}
 	if count, err := source.count(t.Context()); err == nil || (sidecarLeftOpenKept{failed: true}).after(count, err).id != SidecarLeftOpenKeptUnread {
