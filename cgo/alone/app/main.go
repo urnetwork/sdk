@@ -410,6 +410,16 @@ func (self *app) openView(request *Request) (any, error) {
 		if len(out) != 1 || out[0].IsNil() {
 			return nil, fmt.Errorf("%s has no screen %s now", place, request.Name)
 		}
+		if support, ok := out[0].Interface().(*sdk.SidecarSupportViewController); ok {
+			// android SupportViewModel.kt, apple SupportController.swift, windows and linux SupportScreen.cpp
+			support.SetDeviceLogsHost(ownLogs{})
+			if self.start.hostClass == "" {
+				self.stateLock.Lock()
+				device := self.device
+				self.stateLock.Unlock()
+				support.SetDeviceLogsDevice(device)
+			}
+		}
 		if plan, ok := out[0].Interface().(*sdk.SidecarTeamPlanViewController); ok {
 			// android TeamPlanUi.kt, apple TeamPlanController.swift, windows and linux TeamPlanScreen.cpp
 			plan.SetBuild(self.start.distribution, self.start.testChannel)
