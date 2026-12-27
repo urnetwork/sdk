@@ -518,6 +518,37 @@ var sdkNames = []string{
 // What a journey may import: it reaches an app through this package alone, never the sdk, the core or the server.
 var journeyImports = []string{"bytes", "encoding/json", "fmt", "os", "path/filepath", "slices", "strings", "testing", "time"}
 
+// Journeys share a server beside each other, all apps at once. One that changes something there for everybody has a server
+// of its own, and says what it changes.
+func TestEveryJourneySharesItsServerOrSaysWhyNot(t *testing.T) {
+	journeys, err := filepath.Glob("journey_*_test.go")
+	if err != nil || len(journeys) == 0 {
+		t.Fatalf("no journey is here: %v", err)
+	}
+	found := 0
+	for _, path := range journeys {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, journey := range strings.Split(string(source), "\nfunc TestJourney")[1:] {
+			found += 1
+			name, body, _ := strings.Cut(journey, "(t *testing.T) {\n")
+			body, _, _ = strings.Cut(body, "\n}\n")
+			shares, own := strings.HasPrefix(body, "\tt.Parallel()\n"), strings.HasPrefix(body, "\t// Alone on its server: ")
+			if !shares && !own {
+				t.Errorf("%s: TestJourney%s neither shares its server nor says why it can't", path, name)
+			}
+			if days := strings.Contains(body, "AfterDays("); days && !own {
+				t.Errorf("%s: TestJourney%s lets days pass for everybody", path, name)
+			}
+		}
+	}
+	if found < 100 {
+		t.Fatalf("found %d journeys", found)
+	}
+}
+
 func TestJourneysInstallNothing(t *testing.T) {
 	journeys, err := filepath.Glob("journey_*_test.go")
 	if err != nil || len(journeys) == 0 {

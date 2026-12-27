@@ -304,7 +304,7 @@ func TestEveryRowIsProvenInEveryApp(t *testing.T) {
 			t.Fatal(err)
 		}
 		outputs = append(outputs, string(content))
-		for _, name := range firstOf(regexp.MustCompile(`(?m)^\s*--- PASS: TestJourney(\w+/\w+) `).FindAllStringSubmatch(string(content), -1)) {
+		for _, name := range firstOf(regexp.MustCompile(`(?m)^\s*--- PASS: TestJourney(\w+/[\w-]+) `).FindAllStringSubmatch(string(content), -1)) {
 			passed[name] = true
 		}
 	}

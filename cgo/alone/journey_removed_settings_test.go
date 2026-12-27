@@ -55,7 +55,7 @@ func TestJourneyConfirmsWhatARemovedDeviceSet(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
+				t.Parallel()
 				second := startWithSettingsOfAnother(app)
 				if stolen {
 					app.RemoveOther(second, true)

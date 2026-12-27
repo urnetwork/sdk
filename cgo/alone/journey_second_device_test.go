@@ -96,7 +96,7 @@ func TestJourneyRemovesADevice(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
+				t.Parallel()
 				app.SignUp()
 				app.Pay(Compute)
 				app.SetUp()
