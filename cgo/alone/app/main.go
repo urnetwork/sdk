@@ -382,8 +382,8 @@ func (self *app) openView(request *Request) (any, error) {
 		if !method.IsValid() {
 			continue
 		}
-		if self.start.documents && (request.Name == "Storage" || request.Name == "StorageRestore") {
-			// android StorageViewModel.kt, export, and RestoreUi.kt
+		if self.start.documents && (request.Name == "Storage" || request.Name == "StorageRestore" || request.Name == "Takeout") {
+			// android StorageViewModel.kt, export, RestoreUi.kt and the page of a takeout
 			if owner, ok := target.Interface().(*sdk.Sidecar); ok {
 				owner.SetStorageFolders(documentFolders{})
 			}
