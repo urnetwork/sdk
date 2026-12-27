@@ -157,7 +157,45 @@ func (self *App) PickModel(model string) string {
 
 func (self *bot) Script(turns ...turn) {
 	self.app.t.Helper()
-	self.app.world.script(self.app.t, self.talk, turns...)
+	self.app.world.script(self.app.t, self.talk, plansFirst(turns)...)
+}
+
+// The tools that change nothing, of those that the journeys' models call.
+var readingTools = []string{"read", "ls", "ask_person", "agent_wait", "mentor_ask", "skill_read", "web_fetch", "calendar_list", "evs_read",
+	"evs_repos", "compute_balance", "compute_spend"}
+
+// turns, with what the model understood before the first change of each run: the harness takes no change without it
+// (DESIGN-COMPUTE 33.6). A script that has a plan of its own stays as it is.
+func plansFirst(turns []turn) []turn {
+	changes := func(run []turn) bool {
+		found := false
+		for _, next := range run {
+			for _, call := range next.Calls {
+				if call.Name == "work_plan" {
+					return false
+				}
+				found = found || !slices.Contains(readingTools, call.Name)
+			}
+		}
+		return found
+	}
+	planned := []turn{}
+	for i, next := range turns {
+		if next.After == "say" {
+			end := i + 1
+			for end < len(turns) && turns[end].After != "say" {
+				end++
+			}
+			if changes(turns[i:end]) {
+				planned = append(planned, turn{After: "say", Has: next.Has, Calls: []call{{Name: "work_plan", Arguments: map[string]any{
+					"goal": "What the person asks for", "done": "They have it", "deadline": "propose", "estimate": 5,
+					"first_pass": []string{"What they ask for"}, "steps": []any{}, "open_ended": true}}}})
+				next.After, next.Has = "result", ""
+			}
+		}
+		planned = append(planned, next)
+	}
+	return planned
 }
 
 // The app answers a call that needs the person's yes at once, and a question too: the agent goes on without them. What became
