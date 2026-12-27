@@ -23,6 +23,7 @@ type (
 	sidecarTeamDns          = sidecar.NetworkDns
 	sidecarTeamCustomDomain = sidecar.DnsCustomDomain
 	sidecarTeamDkimCname    = sidecar.DnsDkimCname
+	sidecarTeamDnsMailZone  = sidecar.DnsMailZone
 )
 
 // A pre-approved auth key's Delegation, and what it takes to make one.

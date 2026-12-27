@@ -322,7 +322,7 @@ func TestJourneyTurnsPayAsYouGoOnAndOff(t *testing.T) {
 
 		// the same app as its store has it
 		if app.Name == "android" || app.Name == "mac" {
-			app.AsBetaBuild()
+			app.AsTestBuild()
 			app.AwaitOnline()
 			app.walkPaygoInStore(paygoLimits{below: "5", billAt: "10", cap: "25"})
 			app.requireBalance(0)
@@ -427,7 +427,7 @@ func TestJourneySignsInToTheAccountBeforeAPayment(t *testing.T) {
 
 		// the same app as its store has it
 		if app.Name == "android" || app.Name == "mac" {
-			app.AsBetaBuild()
+			app.AsTestBuild()
 			app.AwaitOnline()
 			app.requireOnlyStoreSells()
 			app.requireCharged(1, 1000)

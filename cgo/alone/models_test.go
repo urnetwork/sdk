@@ -145,12 +145,37 @@ func (self *bot) SetMentor(model string) {
 // The name under which the picker and ur know the model of the person's own key.
 func (self *App) ownKeyModelName() string {
 	self.t.Helper()
+	return self.modelNameOf(ownKeyModel)
+}
+
+// The name under which the picker and ur know a model that the person has by a login of their own.
+func (self *App) modelNameOf(model string) string {
+	self.t.Helper()
 	if self.ur != nil {
 		for _, field := range strings.Fields(self.Ur("models", "--all")) {
-			if strings.HasSuffix(field, "/"+ownKeyModel) {
+			if strings.HasSuffix(field, "/"+model) {
 				return field
 			}
 		}
 	}
-	return ownKeyModel
+	return model
+}
+
+// The person can pick model no more.
+func (self *App) requireModelGone(model string) {
+	self.t.Helper()
+	if self.ur != nil {
+		if shown := self.Ur("models", "--all"); strings.Contains(shown, model) {
+			self.t.Fatalf("ur offers a model that its person has no login for: %s", shown)
+		}
+		return
+	}
+	picker := self.Open("ModelPicker", "choice", "", "", "", "")
+	defer picker.Close()
+	picker.Act("SetShowAll", true)
+	picker.Await("a list without "+model, func(page Snapshot) bool {
+		return len(page.List("rows")) != 0 && !slices.ContainsFunc(page.List("rows"), func(row Snapshot) bool {
+			return row.Bool("can_pick") && (row.Text("name") == model || slices.Contains(row.Texts("full_names"), model))
+		})
+	})
 }

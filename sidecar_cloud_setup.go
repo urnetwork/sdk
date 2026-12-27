@@ -88,6 +88,8 @@ type SidecarCloudSetup struct {
 	pickers map[sidecar.Id]*sidecarCloudProjects
 	// each running Create's end, closed with the Sidecar
 	creates map[*sidecarCloudCreate]bool
+	// the sign-in that waits for the link of AWS's console
+	console *sidecarCloudConsoleWait
 	closed  bool
 }
 
@@ -142,6 +144,11 @@ type SidecarCloudPlan struct {
 	MonthlyMicros int64 `json:"monthly_micros"`
 	ShapeMicros   int64 `json:"shape_micros"`
 	DiskMicros    int64 `json:"disk_micros"`
+	// The machine's own small disk, and its public address.
+	BootDiskMicros int64 `json:"boot_disk_micros"`
+	AddressMicros  int64 `json:"address_micros"`
+	// The day of the cloud's prices, as 2026-12-24; "" where the cloud was asked now.
+	PricesDate string `json:"prices_date,omitempty"`
 	// The engine prices no egress yet: 0, with EgressByteCount 0 (incomplete).
 	EgressMicros    int64 `json:"egress_micros"`
 	EgressByteCount int64 `json:"egress_byte_count"`
@@ -613,7 +620,7 @@ func (self *SidecarCloudSetup) openSignIn(ctx context.Context, args *sidecar.Clo
 		return nil, "", fmt.Errorf("%w: the wizard began no sign-in", sidecar.ErrCloud)
 	}
 	loopback = loopback || args.StackId != (sidecar.Id{}) && start.Cloud == sidecar.CloudGcp
-	answer, err := host.openCloudSignIn(ctx, start, loopback)
+	answer, err := self.openConsole(ctx, host, start, args.StackId, loopback)
 	if err != nil && remote == nil {
 		// nobody ends it any more
 		wizard.SignInLeave(start.SignInId)
@@ -704,7 +711,10 @@ func (self *SidecarCloudSetup) plan(spec *SidecarCloudSpec) (*SidecarCloudPlan, 
 		// nano-USD an hour to micro-USD a month
 		plan.ShapeMicros = price.VmNanoUsdPerHour * hours / 1000
 		plan.DiskMicros = price.DiskNanoUsdPerHour * hours / 1000
-		plan.MonthlyMicros = plan.ShapeMicros + plan.DiskMicros + plan.EgressMicros
+		plan.BootDiskMicros = price.BootDiskNanoUsdPerHour * hours / 1000
+		plan.AddressMicros = price.AddressNanoUsdPerHour * hours / 1000
+		plan.PricesDate = price.TableDate
+		plan.MonthlyMicros = plan.ShapeMicros + plan.DiskMicros + plan.BootDiskMicros + plan.AddressMicros + plan.EgressMicros
 		plan.Currency = "USD"
 		plan.PricedMillis = now.UnixMilli()
 	}

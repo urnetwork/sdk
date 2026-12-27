@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +43,11 @@ func testTeamPageSource(network SidecarPageNetwork) *sidecarTeamAccessPageSource
 	return newSidecarTeamViewSource(owner, nil)
 }
 
+// Whether the request is about id alone and carries what the test signed.
+func testTeamPageSigned(network *testTeamPageNetwork, field string, id string) bool {
+	return len(network.body) == 2 && network.body[field] == id && network.body["statement"] == base64.StdEncoding.EncodeToString([]byte("signed"))
+}
+
 // A denial counts only where the server says that the person has no access any more. What nobody knows is said as such, so
 // that it is neither signed nor called refused.
 func TestSidecarTeamPageDenial(t *testing.T) {
@@ -56,13 +62,15 @@ func TestSidecarTeamPageDenial(t *testing.T) {
 		"refused by a role":    {testTeamPageNetwork{status: 403, reply: `"Not allowed."`}, SidecarTeamErrorRole},
 		"an old sign-in":       {testTeamPageNetwork{status: 403, reply: `{"code":"sign_in_again"}`}, SidecarTeamErrorSignInAgain},
 		"no sign-in":           {testTeamPageNetwork{status: 401}, SidecarTeamErrorSignedOut},
+		"another's statement":  {testTeamPageNetwork{status: 200, reply: `{"error":{"code":"statement_other","message":"Your device confirmed something else."}}`}, SidecarTeamErrorChanged},
+		"a used statement":     {testTeamPageNetwork{status: 200, reply: `{"error":{"code":"statement_used","message":"Used already."}}`}, SidecarTeamErrorUnknown},
 		"no answer":            {testTeamPageNetwork{err: errors.New("closed")}, SidecarTeamErrorUnknown},
 		"never sent":           {testTeamPageNetwork{err: fmt.Errorf("%w: no such request", ErrSidecarPageNetworkUnsent)}, SidecarTeamErrorFailed},
 		"a failure":            {testTeamPageNetwork{status: 500}, SidecarTeamErrorUnknown},
 		"status 0":             {testTeamPageNetwork{status: 0}, SidecarTeamErrorUnknown},
 		"an answer that isn't": {testTeamPageNetwork{status: 200, reply: `<html>`}, SidecarTeamErrorUnknown},
 	} {
-		denial, err := testTeamPageSource(&test.network).denyPerson(t.Context(), memberId)
+		denial, err := testTeamPageSource(&test.network).denyPerson(t.Context(), memberId, []byte("signed"))
 		refusal := sidecarTeamPagePersonError(err)
 		if test.code == "" {
 			if refusal != nil || denial == nil {
@@ -74,15 +82,15 @@ func TestSidecarTeamPageDenial(t *testing.T) {
 		if refusal != nil && refusal.message != "" {
 			t.Errorf("%s: the page's words are said as the server's: %q", name, refusal.message)
 		}
-		if test.network.name != sidecarPageNetworkTeamRemove || len(test.network.body) != 1 || test.network.body["member_id"] != memberId {
+		if test.network.name != sidecarPageNetworkTeamRemove || !testTeamPageSigned(&test.network, "member_id", memberId) {
 			t.Errorf("%s: asked %s %v", name, test.network.name, test.network.body)
 		}
 	}
-	denial, _ := testTeamPageSource(&testTeamPageNetwork{status: 200, reply: `{"deactivated_client_count":2,"revoked_auth_key_count":1,"deleted_api_key_count":3,"bundle_still_admits":true}`}).denyPerson(t.Context(), memberId)
+	denial, _ := testTeamPageSource(&testTeamPageNetwork{status: 200, reply: `{"deactivated_client_count":2,"revoked_auth_key_count":1,"deleted_api_key_count":3,"bundle_still_admits":true}`}).denyPerson(t.Context(), memberId, []byte("signed"))
 	if denial.DeactivatedClientCount != 2 || denial.RevokedAuthKeyCount+denial.DeletedApiKeyCount != 4 || !denial.BundleStillAdmits {
 		t.Errorf("what the server ended: %+v", denial)
 	}
-	if _, err := testTeamPageSource(nil).denyPerson(t.Context(), memberId); sidecarTeamPagePersonError(err).code != SidecarTeamErrorUnavailable {
+	if _, err := testTeamPageSource(nil).denyPerson(t.Context(), memberId, []byte("signed")); sidecarTeamPagePersonError(err).code != SidecarTeamErrorUnavailable {
 		t.Errorf("without a page: %v", err)
 	}
 }
@@ -103,7 +111,7 @@ func TestSidecarTeamPageRemovalWaits(t *testing.T) {
 		"another":                {`{"error":{"code":"else","can_suspend":true,"unsigned_member_ids":["` + unsigned + `"]}}`, SidecarTeamErrorFailed, false, 0},
 		"far too many":           {`{"error":{"code":"admins_unsigned","unsigned_member_ids":["` + strings.Repeat(unsigned+`","`, 99) + unsigned + `"]}}`, SidecarTeamErrorAdminsUnsigned, false, sidecarTeamPageUnsignedCount},
 	} {
-		denial, err := testTeamPageSource(&testTeamPageNetwork{status: 200, reply: test.reply}).denyPerson(t.Context(), unsigned)
+		denial, err := testTeamPageSource(&testTeamPageNetwork{status: 200, reply: test.reply}).denyPerson(t.Context(), unsigned, []byte("signed"))
 		refusal := sidecarTeamPagePersonError(err)
 		if denial != nil || refusal == nil || refusal.code != test.code || refusal.canSuspend != test.canSuspend || len(refusal.unsignedMemberIds) != test.unsignedIds || refusal.message != "" {
 			t.Errorf("%s: %+v, %+v", name, denial, refusal)
@@ -129,13 +137,63 @@ func TestSidecarTeamPageSuspension(t *testing.T) {
 		"nobody let them": {true, `{"error":{"code":"not_admitted"}}`, "team_suspend", SidecarTeamErrorFailed},
 	} {
 		network := &testTeamPageNetwork{status: 200, reply: test.reply}
-		refusal := sidecarTeamPagePersonError(testTeamPageSource(network).setPersonSuspended(t.Context(), memberId, test.suspends))
+		refusal := sidecarTeamPagePersonError(testTeamPageSource(network).setPersonSuspended(t.Context(), memberId, test.suspends, []byte("signed")))
 		if (refusal == nil) != (test.code == "") || refusal != nil && refusal.code != test.code {
 			t.Errorf("%s: %+v", name, refusal)
 		}
-		if network.name != test.asked || len(network.body) != 1 || network.body["member_id"] != memberId {
+		if network.name != test.asked || !testTeamPageSigned(network, "member_id", memberId) {
 			t.Errorf("%s: asked %s %v", name, network.name, network.body)
 		}
+	}
+}
+
+// The end of another's device is a request about that device alone, and one that is gone already is no failure.
+func TestSidecarTeamPageEndsAnothersClient(t *testing.T) {
+	clientId := connect.NewId().String()
+	for name, test := range map[string]struct {
+		status int
+		reply  string
+		code   string
+	}{
+		"ended":                     {200, `{}`, ""},
+		"gone before":               {200, `{"error":{"message":"Client does not exist."}}`, ""},
+		"nobody signed":             {200, `{"error":{"code":"statement_needed","message":"Your sign-in alone can't do this."}}`, SidecarTeamErrorFailed},
+		"a browser nobody let in":   {200, `{"error":{"code":"statement_device","message":"Not let in."}}`, SidecarTeamNotHere},
+		"whose role doesn't let it": {403, `"Not allowed."`, SidecarTeamErrorRole},
+		"a failure":                 {500, ``, SidecarTeamErrorUnknown},
+	} {
+		network := &testTeamPageNetwork{status: test.status, reply: test.reply}
+		refusal := sidecarTeamPagePersonError(testTeamPageSource(network).endClient(t.Context(), clientId, []byte("signed")))
+		if (refusal == nil) != (test.code == "") || refusal != nil && refusal.code != test.code {
+			t.Errorf("%s: %+v", name, refusal)
+		}
+		if network.name != "team_client_remove" || !testTeamPageSigned(network, "client_id", clientId) {
+			t.Errorf("%s: asked %s %v", name, network.name, network.body)
+		}
+	}
+	_, one, err := sidecarTeamPageClientOf(clientId, "the hall's printer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, renamed, _ := sidecarTeamPageClientOf(clientId, "the owner's phone"); renamed == one {
+		t.Error("the yes to one name counts for another")
+	}
+	if _, _, err := sidecarTeamPageClientOf("no id", ""); err == nil {
+		t.Error("what is no device was asked about")
+	}
+}
+
+// What a removal takes along is said by the apps' own ids, and only what holds it asks for a yes of its own.
+func TestSidecarTeamPageRemovalSaysWhatItLoses(t *testing.T) {
+	repoId := sidecar.NewId()
+	plan := &sidecar.MemberRevokePlan{Inboxes: []*sidecar.InboxKeys{{RepoId: repoId, Keys: sidecar.InboxKeysOthers, Moved: true, Name: "a\nproject"}}}
+	losses := sidecarTeamPageLossesOf(plan)
+	if losses.holds() || len(losses) != 1 || losses[0].KindId != SidecarInboxKindMoved || losses[0].Name != "a project" || losses[0].RepoId != connect.Id(repoId).String() {
+		t.Errorf("what others go on holding: %+v", losses)
+	}
+	plan.Inboxes[0].Keys = sidecar.InboxKeysNobody
+	if losses := sidecarTeamPageLossesOf(plan); !losses.holds() || losses[0].KeysId != SidecarInboxKeysNobody {
+		t.Errorf("what nobody holds: %+v", losses)
 	}
 }
 
@@ -261,15 +319,15 @@ func TestSidecarTeamPageActsAreOneCores(t *testing.T) {
 // ur.io's page opens no such sheet.
 func TestSidecarTeamSheetOfNobody(t *testing.T) {
 	network := &testTeamPageNetwork{status: 200, reply: `{}`}
-	if sheet := NewSidecarOfPage(t.Context(), nil).OpenTeamSheetViewController(nil, SidecarTeamSheetLink, "", "", "", 0); sheet != nil {
+	if sheet := NewSidecarOfPage(t.Context(), nil).OpenTeamSheetViewController(nil, SidecarTeamSheetLink, "", "", "", 0, "", ""); sheet != nil {
 		t.Error("ur.io's page opens the key origin's sheet")
 	}
 	owner := NewSidecarOfPageFrame(t.Context(), nil)
 	owner.SetPageNetwork(network)
-	for _, kindId := range []string{SidecarTeamSheetRemove, SidecarTeamSheetSuspend, SidecarTeamSheetRestore, SidecarTeamSheetInvite, SidecarTeamSheetLink} {
-		sheet := owner.OpenTeamSheetViewController(nil, kindId, connect.NewId().String(), "kim@team.example", SidecarTeamRoleMember, 7)
+	for _, kindId := range []string{SidecarTeamSheetRemove, SidecarTeamSheetSuspend, SidecarTeamSheetRestore, SidecarTeamSheetClient, SidecarTeamSheetInvite, SidecarTeamSheetLink} {
+		sheet := owner.OpenTeamSheetViewController(nil, kindId, connect.NewId().String(), "kim@team.example", SidecarTeamRoleMember, 7, connect.NewId().String(), "the hall's printer")
 		for _, digest := range []string{"", "00"} {
-			if err := sheet.Confirm(digest); err == nil {
+			if err := sheet.Confirm(digest, true); err == nil {
 				t.Errorf("%s: confirmed %q", kindId, digest)
 			}
 		}

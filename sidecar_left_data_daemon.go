@@ -53,24 +53,26 @@ func (self *SidecarDaemon) leftData() (*SidecarLeftData, error) {
 // chosen. The same call goes on with one that left something of them.
 func (self *SidecarDaemon) EraseLeftData(ids *StringList, callback SidecarResultCallback) {
 	go func() {
-		_, err := traceWithReturnError(func() (any, error) {
-			chosen, err := sidecarLeftChosen(ids)
-			if err != nil {
-				return nil, err
-			}
-			networkIds, ok := chosen[self.instance()]
-			if !ok {
-				return nil, errSidecarLeftDataUnnamed
-			}
-			if self.asksItsUr() {
-				return nil, self.eraseLeftDataOfUr(networkIds)
-			}
-			return nil, self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
-		})
+		_, err := traceWithReturnError(func() (any, error) { return nil, self.eraseLeftData(ids) })
 		if callback != nil {
 			callback.Result(newSidecarLeftDataResult(err), nil)
 		}
 	}()
+}
+
+func (self *SidecarDaemon) eraseLeftData(ids *StringList) error {
+	chosen, err := sidecarLeftChosen(ids)
+	if err != nil {
+		return err
+	}
+	networkIds, ok := chosen[self.instance()]
+	if !ok {
+		return errSidecarLeftDataUnnamed
+	}
+	if self.asksItsUr() {
+		return self.eraseLeftDataOfUr(networkIds)
+	}
+	return self.withoutServices(func(ctx context.Context) error { return self.host.eraseLeft(ctx, self.instance(), networkIds) })
 }
 
 // Does act where nobody is signed in and nothing in this process has the state: errSidecarLeftDataInUse else.

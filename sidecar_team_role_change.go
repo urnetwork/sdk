@@ -93,7 +93,10 @@ type SidecarTeamRoleChange struct {
 	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
 	AsksLoseKeys bool                      `json:"asks_lose_keys"`
 	LosesKeys    bool                      `json:"loses_keys"`
-	CanConfirm   bool                      `json:"can_confirm"`
+	// the button that signs works: only once the page says what the change does and the
+	// person said yes to what is lost, and never for a role that gives more to somebody
+	// whose address isn't confirmed
+	CanConfirm bool `json:"can_confirm"`
 
 	// the outcome, a SidecarTeamSignature* value, and when a proposed change ends by
 	// itself

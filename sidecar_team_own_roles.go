@@ -460,7 +460,7 @@ func (self *sidecarTeamAccessBook) addOwnRoles() {
 		if own.builtIn != "" {
 			continue
 		}
-		role := &sidecarTeamAccessRole{key: sidecarTeamOwnRoleKey(own.id), kind: SidecarTeamAccessOwn, name: own.name, addressRange: own.addressRange}
+		role := &sidecarTeamAccessRole{key: sidecarTeamOwnRoleKey(own.id), kind: SidecarTeamAccessOwn, name: own.name, addressRange: own.addressRange, ofPeople: own.group != ""}
 		for _, key := range []string{own.group, own.tag} {
 			if part := self.roles[key]; part != nil {
 				self.made[key] = true

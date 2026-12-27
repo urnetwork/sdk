@@ -198,21 +198,30 @@ func (self *sidecarComputeLotAnswer) row(now time.Time) *SidecarComputeCreditRow
 // The credits added up to the end of the month cursor, "" for this one.
 func (self *sidecarComputePlansApiSource) credits(ctx context.Context, cursor string) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {
 	now := time.Now()
-	month := cursor
-	if month == "" {
-		month = now.UTC().Format(sidecarComputeMonthLayout)
-	}
+	month := sidecarComputeCreditsMonth(cursor, now)
 	reply := &sidecarComputeCreditsAnswer{}
 	if err := self.get(ctx, "/compute/statement?part=lots&month="+url.QueryEscape(month), reply); err != nil {
 		return nil, sidecarComputeCreditsError(err)
 	}
-	previous := reply.PreviousLotMonth
+	return reply.page(month, now)
+}
+
+func sidecarComputeCreditsMonth(cursor string, now time.Time) string {
+	if cursor == "" {
+		return now.UTC().Format(sidecarComputeMonthLayout)
+	}
+	return cursor
+}
+
+// The answer for month as a page of rows.
+func (self *sidecarComputeCreditsAnswer) page(month string, now time.Time) (*sidecarComputeAnswer[SidecarComputeCreditRow], error) {
+	previous := self.PreviousLotMonth
 	if previous == nil || month <= *previous {
 		// a month that isn't before this one would be read for ever
 		return nil, errSidecarComputeAnswer
 	}
 	answer := &sidecarComputeAnswer[SidecarComputeCreditRow]{nextCursor: *previous}
-	for _, lot := range reply.Lots {
+	for _, lot := range self.Lots {
 		if lot == nil {
 			return nil, errSidecarComputeAnswer
 		}
@@ -222,7 +231,7 @@ func (self *sidecarComputePlansApiSource) credits(ctx context.Context, cursor st
 		}
 		answer.rows = append(answer.rows, row)
 	}
-	for _, extension := range reply.Extensions {
+	for _, extension := range self.Extensions {
 		if extension == nil {
 			return nil, errSidecarComputeAnswer
 		}

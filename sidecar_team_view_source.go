@@ -209,6 +209,8 @@ func sidecarTeamFactsOf(state *sidecarTeamState) *sidecarTeamFacts {
 			ephemeral:    key.Ephemeral,
 			preApproved:  key.PreApproved,
 			tagCount:     int64(len(key.Tags)),
+
+			sidecarTeamKeyLetsIn: sidecarTeamKeyLetsIn{tagIds: key.Tags},
 		})
 	}
 	// the person's own first, then the newest
@@ -256,6 +258,7 @@ func sidecarTeamSignInFactsOf(state *sidecarTeamState) sidecarTeamSignInFacts {
 			facts.requiredKnown, facts.required = true, *idp.SsoRequired
 		}
 		facts.more, facts.accessDays = idp.More, idp.AccessDays
+		facts.keys, facts.keyUrl = sidecarTeamKeyFactsOf(idp.Keys), idp.KeyUrl
 		if idp.Providers != nil {
 			for _, provider := range *idp.Providers {
 				if provider != nil && provider.IdpId != nil {
@@ -304,7 +307,13 @@ func sidecarTeamDomainFactsOf(state *sidecarTeamState, zoneRead bool) sidecarTea
 			})
 		}
 		for _, cname := range domain.DkimCnames {
-			fact.records = append(fact.records, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailSigning, Type: "CNAME", Name: cname.Name, Value: cname.Target})
+			fact.mailNames = append(fact.mailNames, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailSigning, Type: "CNAME", Name: cname.Name, Value: cname.Target})
+		}
+		if zone := domain.MailZone; zone != nil {
+			fact.mailZoneSet = zone.Set
+			for _, nameServer := range zone.NameServers {
+				fact.mailZone = append(fact.mailZone, SidecarTeamDomainRecord{UseId: SidecarTeamRecordMailZone, Type: "NS", Name: zone.Name, Value: nameServer})
+			}
 		}
 		facts.domains = append(facts.domains, fact)
 	}
@@ -661,16 +670,27 @@ func (self *sidecarTeamCoreSource) add(ctx context.Context, asked *sidecarTeamAs
 	if err != nil {
 		return nil, err
 	}
-	answer := &sidecarTeamAuthKeyAnswer{}
+	answer := &sidecarTeamKeyMadeAnswer{}
 	if err := self.call(self.team.CreateAuthKey, &struct {
 		DurationSeconds int64    `json:"duration_seconds"`
 		MaxUses         int64    `json:"max_uses"`
 		Tags            []string `json:"tags,omitempty"`
 		Ephemeral       bool     `json:"ephemeral,omitempty"`
-	}{DurationSeconds: asked.expireSeconds, MaxUses: asked.uses, Tags: tagIds, Ephemeral: asked.ephemeral}, answer); err != nil {
+		PreApproved     bool     `json:"pre_approved,omitempty"`
+		Name            string   `json:"name,omitempty"`
+	}{DurationSeconds: asked.expireSeconds, MaxUses: asked.uses, Tags: tagIds, Ephemeral: asked.ephemeral, PreApproved: asked.preApproved, Name: asked.keyName}, answer); err != nil {
 		return nil, sidecarTeamWriteError(err)
 	}
-	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.AuthKey)), expireMillis: answer.ExpireMillis}, nil
+	return &sidecarTeamMade{secret: newSidecarTeamSecret([]byte(answer.AuthKey)), expireMillis: answer.ExpireMillis, nameUnsaved: answer.NameUnsaved != ""}, nil
+}
+
+// CreateAuthKey's answer, as the page reads it.
+type sidecarTeamKeyMadeAnswer struct {
+	sidecarTeamRefusal
+	AuthKey      string `json:"auth_key,omitempty"`
+	ExpireMillis int64  `json:"expire_millis,omitempty"`
+	// why the key has no name though one was asked for
+	NameUnsaved string `json:"name_unsaved,omitempty"`
 }
 
 // An invitation from the person's membership. It is sent once, whatever refused
@@ -697,7 +717,7 @@ func (self *sidecarTeamCoreSource) addInvite(ctx context.Context, asked *sidecar
 }
 
 // See sidecarTeamAddSource.
-func (self *sidecarTeamCoreSource) end(ctx context.Context, way string, id string) (bool, error) {
+func (self *sidecarTeamCoreSource) end(ctx context.Context, way string, id string, delegationId string) (bool, error) {
 	if err := self.bound(); err != nil {
 		return false, err
 	}
@@ -708,8 +728,9 @@ func (self *sidecarTeamCoreSource) end(ctx context.Context, way string, id strin
 	}
 	answer := &sidecarTeamAuthKeyRevokeAnswer{}
 	err := self.call(self.team.RevokeAuthKey, &struct {
-		AuthKeyId string `json:"auth_key_id"`
-	}{AuthKeyId: id}, answer)
+		AuthKeyId    string `json:"auth_key_id,omitempty"`
+		DelegationId string `json:"delegation_id,omitempty"`
+	}{AuthKeyId: id, DelegationId: delegationId}, answer)
 	return answer.BundleStillAdmits, sidecarTeamWriteError(err)
 }
 

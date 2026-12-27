@@ -219,8 +219,8 @@ func sidecarMailDraftOf(send *sidecarMailSend) (*sidecar.MailDraft, error) {
 	}
 	form := send.form.enter()
 	return &sidecar.MailDraft{
-		Id: id, Kind: send.kind, About: send.about, MaybeSent: send.mayHaveGone(), LeavesFiles: send.leavesFiles,
-		From: form.from, To: form.to.entered, Cc: form.cc.entered, Bcc: form.bcc.entered, Subject: form.subject, Text: form.text,
+		Id: id, Kind: send.kind, About: send.about, MaybeSent: send.mayHaveGone(),
+		From: form.from, Category: form.category, To: form.to.entered, Cc: form.cc.entered, Bcc: form.bcc.entered, Subject: form.subject, Text: form.text,
 		InReplyTo: form.inReplyTo, References: form.references, ReplySubject: form.replySubject, Files: form.files, MissingFiles: form.missing,
 	}, nil
 }
@@ -232,9 +232,9 @@ func sidecarMailSendOf(draft *sidecar.MailDraft) *sidecarMailSend {
 		kind = SidecarMailComposeNew
 	}
 	return &sidecarMailSend{
-		key: draft.Id.String(), kind: kind, about: draft.About, leavesFiles: draft.LeavesFiles, stage: SidecarMailOutboxDraft, maybeSent: draft.MaybeSent,
+		key: draft.Id.String(), kind: kind, about: draft.About, stage: SidecarMailOutboxDraft, maybeSent: draft.MaybeSent,
 		form: &sidecarMailForm{
-			from: draft.From, to: sidecarMailRecipients{entered: draft.To}, cc: sidecarMailRecipients{entered: draft.Cc},
+			from: draft.From, category: draft.Category, to: sidecarMailRecipients{entered: draft.To}, cc: sidecarMailRecipients{entered: draft.Cc},
 			bcc: sidecarMailRecipients{entered: draft.Bcc}, subject: draft.Subject, text: draft.Text,
 			inReplyTo: draft.InReplyTo, references: draft.References, replySubject: draft.ReplySubject, files: draft.Files, missing: draft.MissingFiles,
 		},

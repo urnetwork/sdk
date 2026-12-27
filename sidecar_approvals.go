@@ -271,6 +271,8 @@ type SidecarApprovalItem struct {
 
 	// where the backend found it, which Decide dispatches by; never crosses
 	source sidecarApprovalSource
+	// an admission's: which browsers approving it signs out, nil for none and where only a decision is made
+	signsOut *sidecar.SidecarSignsOut
 	// an access request that is decided: when the access ends, 0 for as it was asked
 	accessUntilMillis int64
 	// with AsksUnlock, what was shown, which the approval names; never crosses
@@ -1214,16 +1216,17 @@ func (self *sidecarApprovalsCoreBackend) pending(ctx context.Context, preview bo
 	if err != nil {
 		return nil, err
 	}
-	claims := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}
+	claims, signsOut := map[sidecar.Id]sidecar.SidecarAdmissionClaims{}, map[sidecar.Id]*sidecar.SidecarSignsOut{}
 	if preview {
 		// what is only shown isn't waited for by a decision
-		claims = self.local.AdmissionClaims(ctx, coreItems)
+		claims, signsOut = self.local.AdmissionClaims(ctx, coreItems), self.local.AdmissionSignsOut(ctx, coreItems)
 	}
 	unread := []sidecarApprovalSource{}
 	items := []*SidecarApprovalItem{}
 	for _, coreItem := range coreItems {
 		item, claimed := sidecarApprovalItemOfCore(coreItem), claims[coreItem.ApprovalId]
 		item.ClaimedDeviceName, item.ClaimedMemberEmail, item.ClaimedMemberMine = claimed.DeviceName, claimed.MemberEmail, claimed.MemberMine
+		item.signsOut = signsOut[coreItem.ApprovalId]
 		if preview && coreItem.Kind == sidecar.SidecarApprovalCleanup {
 			// the list a revoke signs, kept by the core as the one shown; a list that cannot be read now leaves the
 			// item without one, and its revoke refuses until it is shown
@@ -1510,6 +1513,8 @@ type sidecarControlApprovalItem struct {
 	ClaimedDeviceName  string `json:"claimed_device_name,omitempty"`
 	ClaimedMemberEmail string `json:"claimed_member_email,omitempty"`
 	ClaimedMemberMine  bool   `json:"claimed_member_mine,omitempty"`
+
+	SignsOut *sidecar.SidecarSignsOut `json:"signs_out,omitempty"`
 }
 
 // approvals.list's invite, as the daemon's members methods name one (sidecar/daemon_member_invites.go).
@@ -1544,6 +1549,8 @@ type sidecarControlDecideParams struct {
 	Network    string `json:"network,omitempty"`
 	ApprovalId *Id    `json:"approval_id"`
 	Decision   string `json:"decision,omitempty"`
+	// the browsers that the person was shown as signed out by it, empty for none; absent, it signs out nobody
+	SignsOut *[]sidecar.Id `json:"signs_out,omitempty"`
 }
 
 // approvals.decide.begin's params: one item, one decision, on the pairing's network.
@@ -1551,6 +1558,8 @@ type sidecarControlApprovalsDecideBeginParams struct {
 	Network    string `json:"network,omitempty"`
 	ApprovalId *Id    `json:"approval_id"`
 	Decision   string `json:"decision"`
+	// as sidecarControlDecideParams'
+	SignsOut *[]sidecar.Id `json:"signs_out,omitempty"`
 }
 
 // approvals.decide.finish's reply.
@@ -1857,6 +1866,8 @@ func (self *sidecarApprovalsRemoteBackend) pending(ctx context.Context, preview 
 			ClaimedDeviceName:  replyItem.ClaimedDeviceName,
 			ClaimedMemberEmail: replyItem.ClaimedMemberEmail,
 			ClaimedMemberMine:  replyItem.ClaimedMemberMine,
+
+			signsOut: replyItem.SignsOut,
 		}
 		if proposalId, err := hex.DecodeString(replyItem.ProposalId); err == nil && 0 < len(proposalId) {
 			item.ProposalId = proposalId
@@ -1990,7 +2001,7 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 	switch item.source {
 	case sidecarApprovalSourceAuthority:
 		network := self.network()
-		begin := &sidecarControlApprovalsDecideBeginParams{Network: network, ApprovalId: item.ApprovalId, Decision: decision}
+		begin := &sidecarControlApprovalsDecideBeginParams{Network: network, ApprovalId: item.ApprovalId, Decision: decision, SignsOut: sidecarControlSignsOut(ctx)}
 		reply := &sidecarControlApprovalsDecideReply{}
 		// the daemon may ask the person to unlock the computer before the first call answers (approveUnlocking)
 		session := newSidecarRemoteSession(self.remote)
@@ -1998,7 +2009,7 @@ func (self *sidecarApprovalsRemoteBackend) decide(ctx context.Context, item *Sid
 		refusal, err := sidecarRemotePresenceAct(ctx, session, network, sidecarControlMethodApprovalsDecideBegin, begin,
 			sidecarControlMethodApprovalsDecideFinish, signer, reply)
 		if errors.Is(sidecarRemoteError(err), errSidecarRemoteNoMethod) {
-			params := &sidecarControlDecideParams{ApprovalId: item.ApprovalId, Decision: decision}
+			params := &sidecarControlDecideParams{ApprovalId: item.ApprovalId, Decision: decision, SignsOut: sidecarControlSignsOut(ctx)}
 			return "", sidecarCallsApart(ctx, self.remote, func(call sidecarControlCall) error {
 				status := &sidecarControlStatus{}
 				if err := call(ctx, sidecarControlMethodStatus, nil, false, status); err != nil {

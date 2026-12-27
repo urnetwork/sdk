@@ -889,23 +889,35 @@ func TestSidecarListenersCommunityOnlineTopLevelClients(t *testing.T) {
 		{"network_id": foreign, "client_id": wrong, "connections": []any{connection(wrong)}},
 		{"client_id": inconsistent, "connections": []any{connection(online)}},
 	}
+	third := sidecar.NewId()
 	login := credentialTestNetworkJwt(t, network.String())
 	var calls atomic.Int32
 	ctx, api := newTestApi(t, http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		calls.Add(1)
+		if query := request.URL.Query(); query.Get("order") != "recent" || query.Get("show") != "connected" {
+			t.Errorf("the listeners read more than the connected devices: %s", request.URL)
+		}
 		if request.URL.Path != "/network/clients" || request.Method != http.MethodGet || request.Header.Get("Authorization") != "Bearer "+login {
 			t.Error("unexpected online clients request")
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(map[string]any{"clients": rows}); err != nil {
+		answer := map[string]any{"clients": rows, "next_cursor": "after-the-first"}
+		if request.URL.Query().Get("cursor") == "after-the-first" {
+			// one that signed in between the two pages is read again
+			answer = map[string]any{"clients": []map[string]any{
+				{"client_id": online, "connections": []any{connection(online)}},
+				{"client_id": third, "connections": []any{connection(third)}},
+			}}
+		}
+		if err := json.NewEncoder(w).Encode(answer); err != nil {
 			t.Error(err)
 		}
 	}))
 	api.SetByJwt(login)
 	ids, err := sidecarListenersOnlineClients(ctx, api, network)
-	if err != nil || !slices.Equal(ids, []sidecar.Id{online, second}) {
+	if err != nil || !slices.Equal(ids, []sidecar.Id{online, second, third}) {
 		t.Fatalf("online clients: %v, %v", ids, err)
 	}
 	if _, err := sidecarListenersOnlineClients(ctx, api, foreign); !errors.Is(err, ErrNetworkCredentialRequired) {
@@ -915,7 +927,7 @@ func TestSidecarListenersCommunityOnlineTopLevelClients(t *testing.T) {
 	if _, err := sidecarListenersOnlineClients(ctx, api, network); !errors.Is(err, ErrNetworkCredentialRequired) {
 		t.Errorf("client token alone: %v", err)
 	}
-	if calls.Load() != 1 {
-		t.Errorf("got %d requests, want one", calls.Load())
+	if calls.Load() != 2 {
+		t.Errorf("got %d requests, want one of each page", calls.Load())
 	}
 }

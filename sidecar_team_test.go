@@ -981,6 +981,8 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 	server.set("POST /network/oauth-client-revoke", 0, `{"oauth_client_id":"`+teamTestOauthId+`"}`)
 	server.set("POST /network/scim-token", 0, `{"scim_bearer":"ur-scim-testbearer","scim_url":"https://api.example/scim/v2/test/","scim_on":true}`)
 	server.set("POST /network/idp-secret", 0, `{"idp":{"connected":true}}`)
+	server.set("POST /network/idp-key", 0, `{"idp":{"connected":true}}`)
+	server.set("POST /network/idp-key-use", 0, `{"idp":{"connected":true}}`)
 	server.set("POST /network/idp-remove", 0, `{"idp":{"connected":false,"providers":[]},"late_members":[{"member_id":"`+teamTestOtherMemberId+`"}]}`)
 	server.set("POST /network/sso-required", 0, `{"idp":{"connected":true,"sso_required":true}}`)
 	server.set("POST /network/member-readmit", 0, `{"member_ids":["`+teamTestOtherMemberId+`"]}`)
@@ -1069,6 +1071,12 @@ func TestSidecarTeamActionsReachTheirRoutes(t *testing.T) {
 			run: func() (string, error) {
 				return team.SetIdpSecret(`{"idp_id":"` + teamTestIdpId + `","client_secret":"idp-new-secret"}`)
 			},
+			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
+		{route: "POST /network/idp-key", body: `{"next":true}`,
+			run:   func() (string, error) { return team.MakeIdpKey(`{"next":true}`) },
+			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
+		{route: "POST /network/idp-key-use", body: `{"key_id":"` + teamTestIdpId + `"}`,
+			run:   func() (string, error) { return team.UseIdpKey(`{"key_id":"` + teamTestIdpId + `"}`) },
 			check: func(answer map[string]any) { connect.AssertEqual(t, len(answer), 1) }},
 		{route: "POST /network/idp-remove", body: `{"idp_id":"` + teamTestIdpId + `"}`,
 			run:   func() (string, error) { return team.RemoveIdp(`{"idp_id":"` + teamTestIdpId + `"}`) },

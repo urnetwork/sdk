@@ -464,6 +464,10 @@ func newSidecarLocal(
 	if _, err := local.AddComponent(local.NewNetworkLabelRefreshComponent(nil)); err != nil {
 		return nil, fmt.Errorf("the network's label: %w", err)
 	}
+	// an Owner's or Admin's app takes a role from somebody who left the group that it follows, as ur daemon does
+	if _, err := local.AddComponent(local.NewDirectoryRolesComponent(nil)); err != nil {
+		return nil, fmt.Errorf("the roles that follow a group: %w", err)
+	}
 	// D-TRUST-9's zone watch on a host class that stays up, as ur daemon adds it beside the dns component and as that
 	// class runs the CT watch (sidecar_dns_watch.go; QD-1384); a foreground-only class leaves it to the network's daemons
 	if watch := newSidecarDnsWatchComponent(local, hostClass, options.dnsWatchSettings); watch != nil {

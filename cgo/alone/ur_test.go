@@ -348,16 +348,6 @@ func (self *App) connectUr(network string) {
 	self.ur.network = ""
 }
 
-// ur tells a person outside the beta so, and holds no network.
-func (self *App) requireUrOutside() {
-	self.t.Helper()
-	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.ur.network))
-	if err == nil || !strings.Contains(shown, "not in the preview") {
-		self.t.Fatalf("ur connects for an account outside the beta (%v): %s", err, shown)
-	}
-	self.ur.awaitStatus(self.t, "no network", func(status *urStatus) bool { return len(status.Networks) == 0 })
-}
-
 var (
 	urKeyPattern  = regexp.MustCompile(`(?m)Use it with ur connect --token on the device:\n(\S+)$`)
 	urMadePattern = regexp.MustCompile(`(?m)^made (\S+)$`)
@@ -389,6 +379,16 @@ func (self *App) UrAsPerson(more []typed, args ...string) (shown string) {
 		self.t.Fatalf("ur %s: %v: %s", strings.Join(args, " "), err, shown)
 	}
 	return shown
+}
+
+// Waits for what one command shows, for which the person signs in each time. The server takes a few sign-ins a minute.
+func (self *App) awaitUrAsPerson(what string, is func(shown string) bool, args ...string) {
+	self.t.Helper()
+	for end := time.Now().Add(waitTimeout); !is(self.UrAsPerson(nil, args...)); time.Sleep(20 * time.Second) {
+		if !time.Now().Before(end) {
+			self.t.Fatalf("ur waited for %s", what)
+		}
+	}
 }
 
 // UrAsPerson, for a command that may refuse.

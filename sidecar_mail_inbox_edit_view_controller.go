@@ -6,8 +6,9 @@ package sdk
 // UI-90): what the person calls one of their inboxes, whether All inboxes takes
 // its mail, and Delete address.
 //
-//   - Only an address of the person's own is deleted here: admin@ and an agent's
-//     stay, and a group is deleted on its own page (B16).
+//   - Only an address of the person's own is deleted here, their agent's too, whose
+//     page may be gone (sidecar_agent_mail_address_view_controller.go): admin@
+//     stays, and a group is deleted on its own page (B16).
 //   - Delete is confirmed for the address that was shown, and is made for that one
 //     alone. It passes the approval gate, is asked once, and only the person asks
 //     again.
@@ -436,9 +437,9 @@ func (self *sidecarMailInboxEditState) canDelete() bool {
 	return self.free() && self.inbox.deletable()
 }
 
-// It is an address of the person's own.
+// It is an address of the person's own, or of their agent.
 func (self *sidecarDeskOwnInbox) deletable() bool {
-	return self != nil && (self.kind == SidecarMailInboxMain || self.kind == SidecarMailInboxOwn)
+	return self != nil && (self.kind == SidecarMailInboxMain || self.kind == SidecarMailInboxOwn || self.kind == SidecarMailInboxAgent)
 }
 
 // What the person changed of the inbox, nil for nothing.

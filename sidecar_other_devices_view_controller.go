@@ -158,6 +158,8 @@ type SidecarOtherDeviceRow struct {
 	// first
 	KeepSaving bool `json:"keep_saving"`
 	NotKept    bool `json:"not_kept"`
+	// what let it in, nil where this device can't tell
+	LetIn *SidecarDeviceLetIn `json:"let_in"`
 }
 
 type SidecarOtherDeviceRowList struct {
@@ -328,6 +330,8 @@ type SidecarOtherDevicesSnapshot struct {
 	Read    *SidecarReadState          `json:"read"`
 	List    *SidecarListWindow         `json:"list"`
 	Rows    *SidecarOtherDeviceRowList `json:"rows"`
+	// what let this device in, for a line over the others, nil where it can't tell
+	ThisLetIn *SidecarDeviceLetIn `json:"this_let_in"`
 	// the device that is being taken away, nil for none
 	Revocation *SidecarDeviceRevocation `json:"revocation"`
 	// a SidecarRevokeOutcome* value, and the device it is about

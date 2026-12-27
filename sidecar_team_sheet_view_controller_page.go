@@ -7,16 +7,19 @@ package sdk
 // nor act on it.
 //
 //	remove   whose access ends: their role, what the removal signs and ends, by the log that this device verified. The
-//	         address is the policy's where it has one (EmailKnown); else ur.io said it, and the sheet says so
+//	         address is the policy's where it has one (EmailKnown); else ur.io said it, and the sheet says so. A shared
+//	         inbox or a project that it takes along is named, and that takes a yes of its own (AsksLoseKeys)
 //	suspend  whose access ends at once while they stay in the Team, which a removal that waits offers
 //	restore  who gets their access back
+//	client   another person's device or proxy, or one of the Team's servers, that is ended. No log has it, so its name is
+//	         ur.io's word, and the sheet says so; its id is what is signed
 //	invite   whom the person invites, as what, for how long
 //	link     the link of the invite made last, a secret: shown and copied here, and gone once the person has it
 //
 // The page names whom it means and what the person wants, which is a proposal: the core reads the log and refuses what
 // this person may not do. Confirm names the digest of all that the sheet showed. It asks for the browser's passkey over
-// that, plans it again, and only then has the page send the one request with its sign-in, which never comes here
-// (sidecar_team_page_requests.go; sidecar's RemoveMember, SuspendMember and MakeMemberInvite). What the server or the page answers lets
+// that, plans it again, signs, and only then has the page send the one request with its sign-in, which never comes here
+// (sidecar_team_page_requests.go; sidecar's RemoveMember, SuspendMember, SignMemberAct and MakeMemberInvite). What the server or the page answers lets
 // nobody in: that takes the link's secret and an approval (DESIGN §7.5). And every device goes by the signature.
 //
 // The Team's name is the one in this device's own token. What came of the act is kept for the page
@@ -38,6 +41,7 @@ const (
 	SidecarTeamSheetRemove  = "remove"
 	SidecarTeamSheetSuspend = "suspend"
 	SidecarTeamSheetRestore = "restore"
+	SidecarTeamSheetClient  = "client"
 	SidecarTeamSheetInvite  = "invite"
 	SidecarTeamSheetLink    = "link"
 )
@@ -78,6 +82,13 @@ type SidecarTeamSheetSnapshot struct {
 	DeviceCount      int64 `json:"device_count"`
 	AgentCount       int64 `json:"agent_count"`
 	ProjectCount     int64 `json:"project_count"`
+	// what it may take along for good, and whether that holds it: then Confirm takes losesKeys as well
+	InboxKeys    *SidecarInboxKeysLossList `json:"inbox_keys"`
+	AsksLoseKeys bool                      `json:"asks_lose_keys"`
+
+	// of a client: the id that is signed, and what ur.io calls it, "" for nothing
+	ClientId   string `json:"client_id"`
+	ClientName string `json:"client_name"`
 
 	// what Confirm names, "" where there is nothing to decide
 	Digest string `json:"digest"`
@@ -94,10 +105,12 @@ type SidecarTeamSheetViewController struct {
 	*sidecarView[sidecarTeamSheetState]
 	source *sidecarTeamAccessPageSource
 
-	kindId   string
-	memberId string
-	email    string
-	ask      *sidecar.MemberInviteAsk
+	kindId     string
+	memberId   string
+	email      string
+	ask        *sidecar.MemberInviteAsk
+	clientId   string
+	clientName string
 	// what the sheet shows stays while it is done: the log changes under it
 	confirming atomic.Bool
 
@@ -107,15 +120,16 @@ type SidecarTeamSheetViewController struct {
 }
 
 // Opens the sheet of kindId: remove, suspend and restore take the person's memberId and the address that the page has of
-// them, "" for none;
-// invite takes email, roleId and expireDays; link takes nothing. Close it with the sheet. nil for ur.io's page, which
-// reads no invite's link and answers no question of the sheet's.
-func (self *Sidecar) OpenTeamSheetViewController(api *Api, kindId string, memberId string, email string, roleId string, expireDays int64) *SidecarTeamSheetViewController {
+// them, "" for none; invite takes email, roleId and expireDays; client takes clientId and clientName; link takes nothing.
+// Close it with the sheet. nil for ur.io's page, which reads no invite's link and answers no question of the sheet's.
+func (self *Sidecar) OpenTeamSheetViewController(
+	api *Api, kindId string, memberId string, email string, roleId string, expireDays int64, clientId string, clientName string,
+) *SidecarTeamSheetViewController {
 	if !self.framed {
 		return nil
 	}
 	view := &SidecarTeamSheetViewController{
-		source: newSidecarTeamViewSource(self, api), kindId: kindId, memberId: memberId, email: email,
+		source: newSidecarTeamViewSource(self, api), kindId: kindId, memberId: memberId, email: email, clientId: clientId, clientName: sidecarViewLine(clientName),
 		ask: &sidecar.MemberInviteAsk{Email: email, Role: sidecar.TeamAccessRoleOf(roleId), ExpireDays: int(min(max(expireDays, 0), 1000))},
 	}
 	view.sidecarView = newSidecarView(self.ctx, defaultSidecarViewSettings(), sidecarTeamSheetState{}, sidecarViewHooks[sidecarTeamSheetState]{
@@ -142,7 +156,7 @@ func (self *SidecarTeamSheetViewController) look() {
 		return
 	}
 	sidecarViewAsk(self.sidecarView, &self.reads, func(ctx context.Context) (*SidecarTeamSheetSnapshot, error) {
-		return self.read()
+		return self.read(ctx)
 	}, func(shown *SidecarTeamSheetSnapshot, err error) {
 		if self.confirming.Load() {
 			return
@@ -159,9 +173,9 @@ func (self *SidecarTeamSheetViewController) look() {
 	})
 }
 
-// Has the page say where the act of this sheet stands.
+// Has the page say where the act of this sheet stands. A client's end is said by the list that it leaves.
 func (self *SidecarTeamSheetViewController) tell(step string, outcome *sidecarTeamRemovalOutcome, refusal *sidecarTeamError) {
-	if core, err := self.source.core(); err == nil && self.kindId != SidecarTeamSheetLink {
+	if core, err := self.source.core(); err == nil && self.kindId != SidecarTeamSheetLink && self.kindId != SidecarTeamSheetClient {
 		sidecarTeamActsOfPage.say(core, &sidecarTeamPageAct{
 			kind: self.kindId, step: step, asked: self.current().shown != nil, memberId: self.memberId, email: self.email, outcome: outcome, err: refusal,
 		})
@@ -169,7 +183,7 @@ func (self *SidecarTeamSheetViewController) tell(step string, outcome *sidecarTe
 }
 
 // What the sheet says now, from what this device verified and what the person asked for.
-func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, error) {
+func (self *SidecarTeamSheetViewController) read(ctx context.Context) (*SidecarTeamSheetSnapshot, error) {
 	core, err := self.source.core()
 	if err != nil {
 		return nil, err
@@ -178,13 +192,15 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 	if identity == nil {
 		return nil, &sidecarTeamError{code: SidecarTeamErrorSignedOut}
 	}
-	sheet := &SidecarTeamSheetSnapshot{Ready: true, NetworkName: core.TokenNetworkName(), NetworkId: connect.Id(identity.NetworkId).String()}
+	sheet := &SidecarTeamSheetSnapshot{
+		Ready: true, NetworkName: core.TokenNetworkName(), NetworkId: connect.Id(identity.NetworkId).String(), InboxKeys: NewSidecarInboxKeysLossList(),
+	}
 	invited := func(ask *sidecar.MemberInviteAsk) {
 		sheet.KindId, sheet.Email, sheet.RoleId, sheet.ExpireDays = self.kindId, ask.Email, sidecarMailRoleWord(ask.Role), int64(ask.ExpireDays)
 	}
 	switch self.kindId {
 	case SidecarTeamSheetRemove:
-		removal, err := sidecarTeamPageRemovalOf(core, self.memberId, self.email)
+		removal, err := sidecarTeamPageRemovalOf(ctx, core, self.memberId, self.email)
 		if err != nil {
 			return nil, err
 		}
@@ -194,6 +210,8 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 			sheet.LetIn, sheet.RoleId = true, sidecarMailRoleWord(plan.Role)
 			sheet.SignaturesNeeded, sheet.NeedsOwner = int64(plan.Signatures), plan.NeedsOwner
 			sheet.DeviceCount, sheet.AgentCount, sheet.ProjectCount = int64(len(plan.DeviceIds)), int64(len(plan.AgentIds)), int64(len(plan.ReposRotating))
+			losses := sidecarTeamPageLossesOf(plan)
+			sheet.InboxKeys, sheet.AsksLoseKeys = losses.list(), losses.holds()
 		}
 	case SidecarTeamSheetSuspend, SidecarTeamSheetRestore:
 		suspension, err := sidecarTeamPageSuspensionOf(core, self.memberId, self.email, self.kindId == SidecarTeamSheetSuspend)
@@ -203,6 +221,15 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 		sheet.KindId, sheet.MemberId, sheet.Digest = self.kindId, self.memberId, suspension.Digest()
 		sheet.Email, sheet.EmailKnown = suspension.Address, suspension.AddressHeld
 		sheet.LetIn, sheet.RoleId = true, sidecarMailRoleWord(suspension.Role)
+	case SidecarTeamSheetClient:
+		subject, digest, err := sidecarTeamPageClientOf(self.clientId, self.clientName)
+		if err != nil {
+			return nil, err
+		}
+		if err := core.CheckMemberAct(subject); err != nil {
+			return nil, err
+		}
+		sheet.KindId, sheet.ClientId, sheet.ClientName, sheet.Digest = self.kindId, self.clientId, self.clientName, digest
 	case SidecarTeamSheetInvite:
 		if err := core.CheckMemberInvite(self.ask); err != nil {
 			return nil, err
@@ -226,11 +253,16 @@ func (self *SidecarTeamSheetViewController) read() (*SidecarTeamSheetSnapshot, e
 	return sheet, nil
 }
 
-// Does what the sheet shows, which digest names, once the browser's passkey says yes. It answers when that is over: an
-// error where nothing was done, or a part of it is missing.
-func (self *SidecarTeamSheetViewController) Confirm(digest string) error {
-	if shown := self.GetSnapshot(); digest == "" || shown.Digest != digest {
+// Does what the sheet shows, which digest names, once the browser's passkey says yes. losesKeys is the person's yes to
+// what a removal takes along, without which one that AsksLoseKeys does nothing. It answers when that is over: an error
+// where nothing was done, or a part of it is missing.
+func (self *SidecarTeamSheetViewController) Confirm(digest string, losesKeys bool) error {
+	shown := self.GetSnapshot()
+	if digest == "" || shown.Digest != digest {
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
+	}
+	if shown.AsksLoseKeys && !losesKeys {
+		return &sidecarTeamError{code: SidecarTeamErrorInboxKeys}
 	}
 	if !self.confirming.CompareAndSwap(false, true) {
 		return &sidecarTeamError{code: SidecarTeamErrorChanged}
@@ -239,7 +271,7 @@ func (self *SidecarTeamSheetViewController) Confirm(digest string) error {
 	done := make(chan error, 1)
 	// once it began it ends with the Worker, and not with the sheet
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (struct{}, error) {
-		outcome, err := self.confirm(withSidecarFramePresence(ctx, self.source.owner.pagePresence()), digest)
+		outcome, err := self.confirm(withSidecarFramePresence(ctx, self.source.owner.pagePresence()), digest, losesKeys && shown.AsksLoseKeys)
 		if err == nil {
 			self.tell(SidecarTeamStepDone, outcome, nil)
 			done <- nil
@@ -268,16 +300,18 @@ func (self *SidecarTeamSheetViewController) Confirm(digest string) error {
 	}
 }
 
-func (self *SidecarTeamSheetViewController) confirm(ctx context.Context, digest string) (*sidecarTeamRemovalOutcome, error) {
+func (self *SidecarTeamSheetViewController) confirm(ctx context.Context, digest string, losesKeys bool) (*sidecarTeamRemovalOutcome, error) {
 	core, err := self.source.core()
 	if err != nil {
 		return nil, err
 	}
 	switch self.kindId {
 	case SidecarTeamSheetRemove:
-		return self.source.removeDecided(ctx, core, self.memberId, self.email, digest)
+		return self.source.removeDecided(ctx, core, self.memberId, self.email, digest, losesKeys)
 	case SidecarTeamSheetSuspend, SidecarTeamSheetRestore:
 		return nil, self.source.suspendDecided(ctx, core, self.memberId, self.email, self.kindId == SidecarTeamSheetSuspend, digest)
+	case SidecarTeamSheetClient:
+		return nil, self.source.endClientDecided(ctx, core, self.clientId, self.clientName, digest)
 	}
 	link, err := core.MakeMemberInvite(ctx, self.ask, func(ctx context.Context) (string, time.Time, error) {
 		return self.source.requestInvite(ctx, self.ask)
@@ -311,6 +345,9 @@ func (self *SidecarTeamSheetViewController) GetSnapshot() *SidecarTeamSheetSnaps
 	snapshot := SidecarTeamSheetSnapshot{}
 	if state.shown != nil {
 		snapshot = *state.shown
+	}
+	if snapshot.InboxKeys == nil {
+		snapshot.InboxKeys = NewSidecarInboxKeysLossList()
 	}
 	snapshot.Version = version
 	return &snapshot

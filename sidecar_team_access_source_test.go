@@ -484,7 +484,7 @@ func TestSidecarTeamAccessNamesPeopleOfEveryPage(t *testing.T) {
 func TestSidecarTeamAccessChangeWithoutWords(t *testing.T) {
 	for change, words := range map[string]bool{
 		sidecar.TeamAccessChangeMemberRemove: true, sidecar.TeamAccessChangeRoleRights: true,
-		sidecar.TeamAccessChangeRecoveryCode: true, "a later kind": false,
+		sidecar.TeamAccessChangeRecoveryCode: true, sidecar.TeamAccessChangeRoleFollow: true, "a later kind": false,
 	} {
 		access := sidecarTeamAccessOf(&sidecar.TeamAccess{Proposals: []*sidecar.TeamAccessProposal{{ProposalId: "ab", Change: change, Shown: true, MaySign: true, Digest: "cd"}}})
 		if proposal := access.proposals[0]; proposal.shown != words || !words && proposal.notSignable(true) != SidecarTeamChangeNotShown {

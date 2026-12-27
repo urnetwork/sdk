@@ -51,6 +51,8 @@ type Api struct {
 	// the versions of the reliability windows it answers (GetNetworkReliability)
 	reliabilityWindowVersions snapshotVersions
 
+	peersOffRead atomic.Pointer[networkPeersOffRead]
+
 	// Serializes credential mutations and non-streaming transport publications
 	// without holding mutex across I/O. Never held during callback delivery or joins.
 	// Lock order: authMutationLock -> LocalState.authStateLock -> mutex.
@@ -129,6 +131,8 @@ type Api struct {
 	jwtRefreshListeners             *connect.CallbackList[JwtRefreshListener]
 	authLogoutListeners             *connect.CallbackList[AuthLogoutListener]
 	authLogoutEventListeners        *connect.CallbackList[AuthLogoutEventListener]
+	networkEndListeners             *connect.CallbackList[apiNetworkEndListener]
+	teamPlanListeners               *connect.CallbackList[apiTeamPlanListener]
 	clientRefreshIntegrityListeners *connect.CallbackList[ClientRefreshIntegrityListener]
 	tokenManager                    *apiTokenManager
 	networkRenewer                  *apiNetworkCredentialRenewer
@@ -250,6 +254,8 @@ func newApi(
 		jwtRefreshListeners:             connect.NewCallbackList[JwtRefreshListener](),
 		authLogoutListeners:             connect.NewCallbackList[AuthLogoutListener](),
 		authLogoutEventListeners:        connect.NewCallbackList[AuthLogoutEventListener](),
+		networkEndListeners:             connect.NewCallbackList[apiNetworkEndListener](),
+		teamPlanListeners:               connect.NewCallbackList[apiTeamPlanListener](),
 		networkSessionsListeners:        connect.NewCallbackList[NetworkSessionsChangeListener](),
 		accountSignInRequiredListeners:  connect.NewCallbackList[AccountSignInRequiredListener](),
 		clientRefreshIntegrityListeners: connect.NewCallbackList[ClientRefreshIntegrityListener](),
@@ -1674,22 +1680,26 @@ func (self *Api) GetNetworkClient(clientId *Id, callback GetNetworkClientsCallba
 			callback.Result(nil, errors.New("missing client id"))
 			return
 		}
-		query := url.Values{}
-		query.Set("client_id", clientId.String())
-		result, err := connect.HttpGetWithRawFunction(
-			self.ctx,
-			self.getHttpGetRaw(),
-			fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
-			self.GetByJwt(),
-			&NetworkClientsResult{},
-			connect.NewNoopApiCallback[*NetworkClientsResult](),
-		)
-		if err != nil {
-			callback.Result(nil, err)
-			return
-		}
-		callback.Result(networkClientsResultFor(result, clientId), nil)
+		callback.Result(self.readNetworkClient(self.ctx, clientId, self.GetByJwt()))
 	})
+}
+
+// GetNetworkClient's read, with byJwt.
+func (self *Api) readNetworkClient(ctx context.Context, clientId *Id, byJwt string) (*NetworkClientsResult, error) {
+	query := url.Values{}
+	query.Set("client_id", clientId.String())
+	result, err := connect.HttpGetWithRawFunction(
+		ctx,
+		self.getHttpGetRaw(),
+		fmt.Sprintf("%s/network/clients?%s", self.apiUrl, query.Encode()),
+		byJwt,
+		&NetworkClientsResult{},
+		connect.NewNoopApiCallback[*NetworkClientsResult](),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return networkClientsResultFor(result, clientId), nil
 }
 
 type DeviceSetNameCallback connect.ApiCallback[*DeviceSetNameResult]
@@ -2471,12 +2481,6 @@ type SubscriptionBalanceResult struct {
 	// platform each reached, for the in-app re-engagement copy
 	// (ReengageInApp.SetPlan); nil from an older server.
 	ReengageHighlights *ReengageHighlightList `json:"reengage_highlights,omitempty"`
-
-	// ----- the beta's early access (early_access.go) -----
-	// the caller's entry per early access program (state, place in line,
-	// pause, a member's links); nil when no program is open and from an
-	// older server. Read it through GetEarlyAccess or NewEarlyAccessSnapshot
-	EarlyAccess *EarlyAccessProgramList `json:"early_access,omitempty"`
 
 	// ----- crypto payments (crypto_pay_api.go) -----
 	// CryptoAssets are the coins the network can pay in now and what each

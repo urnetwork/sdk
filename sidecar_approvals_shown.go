@@ -35,6 +35,8 @@ func sidecarApprovalSameShown(shown *SidecarApprovalItem, now *SidecarApprovalIt
 		item.accessUntilMillis = 0
 		// the request is the same one, and the core refuses its approval by itself
 		item.Retired = false
+		// which browsers it signs out goes with the decision, and the core compares it with those of now
+		item.signsOut = nil
 	}
 	return reflect.DeepEqual(&a, &b)
 }
@@ -53,6 +55,9 @@ func (self *SidecarApprovals) decideShown(ctx context.Context, shown *SidecarApp
 		card := *shown.delivery
 		card.issued = nil
 		delivery = &card
+	}
+	if shown.source == sidecarApprovalSourceAuthority {
+		ctx = sidecar.WithSignsOutShown(ctx, shown.signsOut.Ids())
 	}
 	decided, err := self.decideItem(ctx, sidecar.Id(shown.ApprovalId.id), decision, selected, delivery, func(item *SidecarApprovalItem) error {
 		if !sidecarApprovalSameShown(shown, item) {
