@@ -43,6 +43,10 @@ func (self *testAssistantsSource) read(ctx context.Context) (*sidecarAssistantsR
 	for _, assistant := range self.reading.assistants {
 		read.assistants = append(read.assistants, assistant.copied())
 	}
+	read.clouds = nil
+	for _, cloud := range self.reading.clouds {
+		read.clouds = append(read.clouds, cloud.copied())
+	}
 	return &read, nil
 }
 
@@ -59,6 +63,33 @@ func (self *testAssistantsSource) turn(ctx context.Context, actId string) (strin
 			WindowEndMillis: time.Now().Add(15 * time.Minute).UnixMilli(), CanTurnOff: true, CanConnect: true}
 	case SidecarAssistantsActTurnOff:
 		self.reading.here, self.reading.assistants = testAssistantsOff(), nil
+	}
+	return "", nil
+}
+
+// Of a cloud computer: its switch asks the person, whose yes the test gives (testAssistantsCloud).
+func (self *testAssistantsSource) turnCloud(ctx context.Context, key string, actId string) (string, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.calls = append(self.calls, actId+" "+key)
+	if self.turnErr != nil || self.noticeId != "" {
+		return self.noticeId, self.turnErr
+	}
+	clouds := []*SidecarAssistantsCloud{}
+	for _, cloud := range self.reading.clouds {
+		if cloud = cloud.copied(); cloud.Key == key {
+			switch actId {
+			case SidecarAssistantsActTurnOn:
+				cloud.Status = &SidecarAssistantsHere{StateId: SidecarAssistantsAsked, CanTurnOff: true}
+			case SidecarAssistantsActTurnOff:
+				cloud.Status = &SidecarAssistantsHere{StateId: SidecarAssistantsOff, CanTurnOn: true}
+			}
+		}
+		clouds = append(clouds, cloud)
+	}
+	self.reading.clouds = clouds
+	if actId == SidecarAssistantsActTurnOn {
+		return SidecarAssistantsNoticeAsked, nil
 	}
 	return "", nil
 }

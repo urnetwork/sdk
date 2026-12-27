@@ -314,10 +314,9 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 	without := func(names []string, left ...string) []string {
 		return slices.DeleteFunc(names, func(name string) bool { return slices.Contains(left, name) })
 	}
-	// a run's card knows its run, the page's names are of one kind, a browser holds no harness's own files, and the page
-	// says how many entries of the Team's record are flagged without naming them
+	// a run's card knows its run, the page's names are of one kind, and a browser holds no harness's own files
 	snapshot := append(without(fields(SidecarPrivacySnapshot{}), "Run", "Questions", "Stores", "StoresRemaining", "StoresIncomplete", "StoresUnsearched",
-		"StoreTools", "StoresOfferedCount", "StoresBackups", "StoresNoteId", "StoresSearchId", "TeamFlags", "TeamFlagMoreCount"), "QuestionCount")
+		"StoreTools", "StoresOfferedCount", "StoresBackups", "StoresNoteId", "StoresSearchId"), "QuestionCount")
 	slices.Sort(snapshot)
 	connect.AssertEqual(t, fields(sidecarPrivacyPageSnapshot{}), snapshot)
 	// the snapshot's version is every row's, and an app's own rule has no name to show
@@ -340,6 +339,21 @@ func TestSidecarPrivacyPageShape(t *testing.T) {
 	}
 	connect.AssertEqual(t, []sidecarPrivacyPageCaveat{*first.Caveats[0]}, []sidecarPrivacyPageCaveat{{Provider: "demo", AtMs: 5, Rotate: true}})
 	connect.AssertEqual(t, page.Preview == nil, true)
+	connect.AssertEqual(t, page.TeamFlags != nil, true)
+
+	// a flagged entry is named by what opens its erasure, with the command that `ur` has for it left out
+	flags := &SidecarPrivacyTeamFlagList{}
+	flagFields := NewStringList()
+	flagFields.Add("ContextBody.title")
+	flags.Add(&SidecarPrivacyTeamFlag{EntryId: "entry", LogId: "log", Fields: flagFields, CanErase: true, EraseCommand: "ur record erase"})
+	flags.Add(&SidecarPrivacyTeamFlag{EntryId: "other", LogId: "log"})
+	flagged := newSidecarPrivacyPageSnapshot(&SidecarPrivacySnapshot{Version: 5, TeamFlags: flags, TeamFlagMoreCount: 2})
+	flagText, err := json.Marshal(flagged.TeamFlags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connect.AssertEqual(t, string(flagText), `[{"entry_id":"entry","log_id":"log","fields":["ContextBody.title"],"can_erase":true},{"entry_id":"other","log_id":"log","fields":[],"can_erase":false}]`)
+	connect.AssertEqual(t, flagged.TeamFlagMoreCount, 2)
 
 	// of a selection: how much there is and what a redaction doesn't reach, and no place of it
 	places := &SidecarPrivacyRowList{}
@@ -463,7 +477,7 @@ func TestSidecarPrivacyNamesTeamFlags(t *testing.T) {
 		t.Fatalf("the flagged entries read %+v", snapshot)
 	}
 	own, other := snapshot.TeamFlags.Get(0), snapshot.TeamFlags.Get(1)
-	if own.EntryId != flags[0].EntryId.String() || strings.Join(own.Fields.getAll(), " ") != "ContextBody.project ContextBody.title" || !own.CanErase ||
+	if own.EntryId != flags[0].EntryId.String() || own.LogId != flags[0].LogId.String() || strings.Join(own.Fields.getAll(), " ") != "ContextBody.project ContextBody.title" || !own.CanErase ||
 		!strings.Contains(flags[0].Text(), own.EraseCommand) || own.EraseCommand == "" {
 		t.Fatalf("an entry to erase reads %+v", own)
 	}
