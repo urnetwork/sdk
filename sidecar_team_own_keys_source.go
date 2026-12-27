@@ -54,15 +54,7 @@ func sidecarTeamOwnKeysOf(members *sidecar.MemberProviderKeys, err error) (*side
 	default:
 		return nil, err
 	}
-	now := &sidecarTeamOwnKeysNow{allowed: members.Allowed != sidecar.MemberProviderKeysNone, some: members.Allowed == sidecar.MemberProviderKeysSome}
-	switch members.Reason {
-	case "":
-	case sidecar.MemberProviderKeysNotDevice:
-		now.reason = SidecarTeamNotHere
-	default:
-		now.reason = SidecarTeamNotRole
-	}
-	return now, nil
+	return sidecarTeamOwnKeysRead(members), nil
 }
 
 // See sidecarTeamOverviewSource.

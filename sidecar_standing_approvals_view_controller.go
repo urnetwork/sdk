@@ -51,6 +51,8 @@ const (
 	SidecarStandingKindGroupAddress = "group_address"
 	// a higher spending limit of the agent ForAgentId, for a PeriodId; Name is the limit
 	SidecarStandingKindSpendingLimit = "spending_limit"
+	// one device's mail to a domain whose mail server can't be authenticated; Name is the domain
+	SidecarStandingKindMailServer = "mail_server"
 )
 
 // How a device reaches the internet by an approval (SidecarStandingApproval.EgressModeId).

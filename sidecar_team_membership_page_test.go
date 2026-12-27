@@ -299,6 +299,11 @@ func (self *testTeamPagePresence) Held() bool { return true }
 
 func (self *testTeamPagePresence) Unlock(ctx context.Context) error { return nil }
 
+func (self *testTeamPagePresence) Press(ctx context.Context, save string, facts []*sidecar.ApprovalLine) error {
+	self.asked = append(self.asked, save)
+	return nil
+}
+
 func (self *testTeamPagePresence) Check(ctx context.Context, save string, accepts string) sidecar.SidecarPresenceCheck {
 	self.asked = append(self.asked, save)
 	return func(message []byte) (*bridge.WebAuthnEvidence, error) { return &bridge.WebAuthnEvidence{}, nil }

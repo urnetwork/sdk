@@ -5,11 +5,14 @@ package sdk
 // sidecar_team_own_keys.go -- the Team page's switch "Members' own keys": whether
 // the Team's rules let its members use provider keys of their own (owner decision
 // 1210). It is in the rules that every device verifies, so an Owner, an Admin or
-// a Network admin changes it on a device that signs them, and ur.io's page has no
-// such row. Nothing here says who has a key.
+// a Network admin changes it on a device that signs them. Nothing here says who
+// has a key.
 //
 // Turning it off asks first: a run that uses a key stops at its next call. Each
 // change is sent once, and one whose answer was lost is read again.
+//
+// On ur.io the row is the page Worker's, which has the rules, and the key origin's
+// sheet asks for either way (sidecar_team_own_keys_view_controller_page.go).
 
 import (
 	"context"
@@ -80,12 +83,7 @@ func (self *SidecarTeamViewController) newOwnKeysReader() *sidecarReader[sidecar
 			return *now, nil
 		},
 		set: func(state *sidecarTeamViewState, now sidecarTeamOwnKeysNow) bool {
-			state.ownKeys.now = now
-			if change := state.ownKeys.change; change != nil && change.step == SidecarTeamStepFailed &&
-				change.err.code == SidecarTeamErrorUnknown && change.allowed == now.allowed {
-				state.ownKeys.change = nil
-			}
-			return now.absent
+			return state.ownKeys.set(now)
 		},
 	}
 }
@@ -104,34 +102,63 @@ func (self *SidecarTeamViewController) readOwnKeys(asked bool) {
 }
 
 // Why the switch cannot be changed now, "" where it can.
-func (self *sidecarTeamViewState) ownKeysReason() string {
-	keys := &self.ownKeys
+func (self *sidecarTeamOwnKeysState) reason(offline bool) string {
 	switch {
-	case !keys.read.answered:
+	case !self.read.answered:
 		return SidecarTeamNotUnread
-	case keys.now.reason != "":
-		return keys.now.reason
-	case keys.sending():
+	case self.now.reason != "":
+		return self.now.reason
+	case self.sending():
 		return SidecarTeamNotBusy
-	case self.facts.standing.offline:
+	case offline:
 		return SidecarTeamNotOffline
 	}
 	return ""
 }
 
-// The switch as the app draws it, nil where there is none: outside a Team, in one
-// that takes no such rules, and until the first read answered or failed.
-func (self *sidecarTeamViewState) ownKeysSnapshot() *SidecarTeamOwnKeys {
-	read := &self.ownKeys.read
-	if self.chargesMemberId() == "" || self.ownKeys.now.absent || !read.answered && !read.failed {
+// The switch as it is drawn, nil in a Team that takes no such rules, and until the
+// first read answered or failed.
+func (self *sidecarTeamOwnKeysState) snapshot(offline bool) *SidecarTeamOwnKeys {
+	if self.now.absent || !self.read.answered && !self.read.failed {
 		return nil
 	}
-	snapshot := &SidecarTeamOwnKeys{Allowed: self.ownKeys.now.allowed, Some: self.ownKeys.now.some, ReasonId: self.ownKeysReason()}
-	if change := self.ownKeys.change; change != nil {
+	snapshot := &SidecarTeamOwnKeys{Allowed: self.now.allowed, Some: self.now.some, ReasonId: self.reason(offline)}
+	if change := self.change; change != nil {
 		snapshot.Change = &SidecarTeamOwnKeysChange{Id: change.id, Allowed: change.allowed, StateId: change.step}
 		snapshot.Change.ErrorId, _ = change.err.snapshot()
 	}
 	return snapshot
+}
+
+// The answer of a read. A change of which nobody knew whether it was made is known
+// by it. Says whether there is no switch.
+func (self *sidecarTeamOwnKeysState) set(now sidecarTeamOwnKeysNow) (absent bool) {
+	self.now = now
+	if change := self.change; change != nil && change.step == SidecarTeamStepFailed &&
+		change.err.code == SidecarTeamErrorUnknown && change.allowed == now.allowed {
+		self.change = nil
+	}
+	return now.absent
+}
+
+// A change that is in the rules. Those that this device follows catch up a little
+// later, and say then whether it is some alone.
+func (self *sidecarTeamOwnKeysState) made(allowed bool) {
+	self.now.allowed, self.now.some = allowed, false
+	self.read.updatedAtMillis = time.Now().UnixMilli()
+	self.change = nil
+}
+
+func (self *sidecarTeamViewState) ownKeysReason() string {
+	return self.ownKeys.reason(self.facts.standing.offline)
+}
+
+// The switch as the app draws it, nil outside a Team too.
+func (self *sidecarTeamViewState) ownKeysSnapshot() *SidecarTeamOwnKeys {
+	if self.chargesMemberId() == "" {
+		return nil
+	}
+	return self.ownKeys.snapshot(self.facts.standing.offline)
 }
 
 func (self *SidecarTeamViewController) setOwnKeysChange(change *sidecarTeamOwnKeysChange) {
@@ -199,11 +226,6 @@ func (self *SidecarTeamViewController) sendOwnKeys(change *sidecarTeamOwnKeysCha
 			self.readOwnKeys(false)
 			return
 		}
-		// the rules that this device follows catch up a little later, and say then whether it is some alone
-		self.change(func(state *sidecarTeamViewState) {
-			state.ownKeys.now.allowed, state.ownKeys.now.some = allowed, false
-			state.ownKeys.read.updatedAtMillis = time.Now().UnixMilli()
-			state.ownKeys.change = nil
-		})
+		self.change(func(state *sidecarTeamViewState) { state.ownKeys.made(allowed) })
 	})
 }

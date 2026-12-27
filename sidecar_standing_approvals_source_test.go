@@ -128,6 +128,7 @@ func TestSidecarStandingKindsAreTheCores(t *testing.T) {
 		SidecarStandingKindNetwork: sidecar.StandingApprovalNetwork, SidecarStandingKindAccess: sidecar.StandingApprovalAccess,
 		SidecarStandingKindExpose: sidecar.StandingApprovalExpose, SidecarStandingKindEgress: sidecar.StandingApprovalEgress,
 		SidecarStandingKindGroupAddress: sidecar.StandingApprovalGroupAddress, SidecarStandingKindSpendingLimit: sidecar.StandingApprovalSpendingLimit,
+		SidecarStandingKindMailServer: sidecar.StandingApprovalMailServer,
 	} {
 		connect.AssertEqual(t, kindId, string(kind))
 	}

@@ -17,6 +17,9 @@ package sdk
 
 import (
 	"context"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/urnetwork/connect"
@@ -71,6 +74,27 @@ func (self *Api) OpenSidecarTeamAuditViewController() *SidecarTeamAuditViewContr
 // Opens Team > Billing.
 func (self *Api) OpenSidecarTeamBillingViewController() *SidecarTeamBillingViewController {
 	return newSidecarTeamBillingViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
+}
+
+// Whom the server lists in the Team, for the page's Worker to tell whose removal nobody signed yet: when the read of the list
+// began, in Unix milliseconds, and the ids, parted by spaces. The page passes it on (SidecarTeamPeopleViewController.SayListed).
+// "" for a Team of more than one page, as in the apps, and while the list is not known.
+func (self *SidecarTeamViewController) ListedMembers() string {
+	source, ok := self.source.(*sidecarTeamCoreSource)
+	if !ok {
+		return ""
+	}
+	state := source.team.viewStateOf(source.api)
+	if state == nil || !state.Team || !state.SignedIn || state.MembersMore || slices.ContainsFunc(state.Unavailable, func(unavailable *sidecarTeamUnavailable) bool {
+		return unavailable.Part == sidecarTeamPartMembers || unavailable.Part == sidecarTeamPartNetwork
+	}) {
+		return ""
+	}
+	listed := []string{strconv.FormatInt(state.ReadMillis, 10)}
+	for _, member := range state.Members {
+		listed = append(listed, member.MemberId.String())
+	}
+	return strings.Join(listed, " ")
 }
 
 func errSidecarTeamNotBuilt() error {

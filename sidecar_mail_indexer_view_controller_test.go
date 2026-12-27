@@ -13,6 +13,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/urnetwork/sidecar"
 )
 
 const (
@@ -132,7 +134,7 @@ func (self *testMailIndexer) reviewIndexer(ctx context.Context, act sidecarDeskI
 	self.lock.Lock()
 	defer self.lock.Unlock()
 	self.reviews += 1
-	review := &sidecarDeskIndexerReview{act: act, name: act.name, provider: "hippius", eligible: true, origin: fmt.Sprintf("review %d", self.reviews)}
+	review := &sidecarDeskIndexerReview{act: act, name: act.name, provider: sidecar.EnclaveProviderCathedral, eligible: true, origin: fmt.Sprintf("review %d", self.reviews)}
 	if self.reviewed != nil {
 		self.reviewed(review)
 	}
@@ -443,7 +445,10 @@ func TestMailIndexerReviewsThatCannotBeConfirmed(t *testing.T) {
 			{"a disclosure not accepted", func(review *sidecarDeskIndexerReview) { review.needsDisclosure = true }, func() {
 				view.ReviewMailbox(true)
 			}, SidecarMailErrorIndexerDisclosure},
-			{"a computer at nobody that is known", func(review *sidecarDeskIndexerReview) { review.provider = "" }, func() {
+			{"a computer at nobody", func(review *sidecarDeskIndexerReview) { review.provider = "" }, func() {
+				view.ReviewMailbox(true)
+			}, SidecarMailErrorIndexerChanged},
+			{"a computer at a seller that the app can't name", func(review *sidecarDeskIndexerReview) { review.provider = "another" }, func() {
 				view.ReviewMailbox(true)
 			}, SidecarMailErrorIndexerChanged},
 			{"another enclave's", func(review *sidecarDeskIndexerReview) { review.act.enclaveId = testIndexerDevice }, func() {

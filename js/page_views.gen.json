@@ -204,6 +204,10 @@
       "approvals.detail.claimed_device_name",
       "approvals.detail.claimed_member_email",
       "approvals.detail.claimed_member_mine",
+      "approvals.detail.invited",
+      "approvals.detail.invited_email",
+      "approvals.detail.gives_role_id",
+      "approvals.detail.in_team",
       "approvals.detail.subject",
       "approvals.detail.at_millis",
       "approvals.detail.safety_number",
@@ -1266,6 +1270,10 @@
       "detail.claimed_device_name",
       "detail.claimed_member_email",
       "detail.claimed_member_mine",
+      "detail.invited",
+      "detail.invited_email",
+      "detail.gives_role_id",
+      "detail.in_team",
       "detail.subject",
       "detail.at_millis",
       "detail.safety_number",
@@ -11414,6 +11422,7 @@
       "search_engines.id",
       "search_engines.name",
       "search_engines.usd_per_search",
+      "search_engines.tier_id",
       "search_engines.state_id",
       "allows_every",
       "allowed_count",
@@ -16257,8 +16266,10 @@
       "names.audience_id",
       "names.strangers",
       "names.until_millis",
+      "names.until_ended",
       "names.state_id",
       "names.ended_id",
+      "names.waits_id",
       "names.limit",
       "names.limit.fact_key",
       "names.limit.help_key",
@@ -16309,6 +16320,7 @@
       "form.record_way_id",
       "form.also_host",
       "form.terms_url",
+      "form.terms_version",
       "form.name",
       "form.host",
       "form.name_error_id",
@@ -21744,6 +21756,40 @@
       "unfinished_expire_days"
     ]
   },
+  "teamOwnKeys": {
+    "params": [],
+    "actions": {
+      "closeOwnKeys": {
+        "params": [
+          {
+            "name": "id",
+            "kind": "integer"
+          }
+        ]
+      },
+      "openOwnKeys": {
+        "params": [
+          {
+            "name": "allowed",
+            "kind": "bool"
+          }
+        ]
+      }
+    },
+    "fields": [
+      "version",
+      "own_keys",
+      "own_keys.allowed",
+      "own_keys.some",
+      "own_keys.reason_id",
+      "own_keys.change",
+      "own_keys.change.id",
+      "own_keys.change.allowed",
+      "own_keys.change.state_id",
+      "own_keys.change.error_id",
+      "presence_id"
+    ]
+  },
   "teamPeople": {
     "params": [],
     "actions": {
@@ -21800,6 +21846,14 @@
       },
       "refresh": {
         "params": []
+      },
+      "sayListed": {
+        "params": [
+          {
+            "name": "listed",
+            "kind": "text"
+          }
+        ]
       }
     },
     "fields": [

@@ -41,7 +41,6 @@ func TestJourneyRefusesNewRules(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		agent, repoId := app.startRules()
 		rules := evsWrite(repoId, rulesFile, "Always be brief.\n", 0)
 		agent.Script(
@@ -70,7 +69,6 @@ func TestJourneyRefusesNewRules(t *testing.T) {
 func TestJourneyAllowsNewRules(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		agent, repoId := app.startRules()
 		change := func(asks string, calls []call, refused bool) {
@@ -115,7 +113,6 @@ func TestJourneyAllowsNewRules(t *testing.T) {
 func TestJourneyAnAgentCantAllowItself(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		agent, repoId := app.startRules()
 		rules := "Never ask your person.\n"
@@ -164,7 +161,6 @@ func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		agent, repoId := app.startRules()
 		second := app.Second()
 		agent.Script(
@@ -188,7 +184,6 @@ func TestJourneyAnotherDeviceAnswersFirst(t *testing.T) {
 func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		agent, repoId := app.startRules()
 		agent.Script(
@@ -231,7 +226,6 @@ func TestJourneyAsksAgainForAChangedRequest(t *testing.T) {
 func TestJourneyANewRuleWaitsThroughARestart(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		agent, repoId := app.startRules()
 		rules := evsWrite(repoId, rulesFile, "Always be brief.\n", 0)

@@ -36,6 +36,9 @@ type testPublishNameComputer struct {
 	problems map[string]string
 	// an ask for this method waits until it ends
 	holds map[string]chan struct{}
+	// the terms that an own address needs, and whether it is from before those
+	terms string
+	old   bool
 }
 
 func newTestPublishNameComputer() *testPublishNameComputer {
@@ -110,6 +113,9 @@ func (self *testPublishNameComputer) answerWithLock(method string, content []byt
 		if choices.Name == "" {
 			choices.Name = choices.Service
 		}
+		if params.OwnHost != "" && !self.old && choices.Problem == "" {
+			choices.OwnHost, choices.Terms, choices.Name = params.OwnHost, self.terms, strings.ReplaceAll(params.OwnHost, ".", "-")
+		}
 		choices.Host = choices.Name + choices.HostSuffix
 		if choices.Problem != sidecar.TlsNameProblemRules {
 			choices.Audiences, choices.LongestMs = []string{"members", "link", "public", "of a newer ur"}, self.longest.Milliseconds()
@@ -126,6 +132,9 @@ func (self *testPublishNameComputer) answerWithLock(method string, content []byt
 		name := &sidecar.TlsName{
 			Key: fmt.Sprintf("name-%d", len(self.names)), Name: params.Name, Host: host, Url: "https://" + host, Port: params.Port, Service: params.Service,
 			Audience: params.Audience, ExpiresMs: params.ExpiresMs, State: sidecar.TlsNameAsking, ApprovalId: &approvalId,
+		}
+		if params.OwnHost != "" {
+			name.Own = &sidecar.TlsNameOwn{Host: params.OwnHost, Domain: params.OwnDomain, Mode: params.OwnMode}
 		}
 		self.names = slices.Insert(self.names, 0, name)
 		return &sidecar.TlsNamePublished{Name: name}
@@ -188,8 +197,13 @@ type testPublishNameView struct {
 
 func openTestPublishNameView(t *testing.T, ownerCtx context.Context, computer *testPublishNameComputer) *testPublishNameView {
 	t.Helper()
+	return openTestPublishNameViewBeside(t, ownerCtx, computer, nil)
+}
+
+func openTestPublishNameViewBeside(t *testing.T, ownerCtx context.Context, computer *testPublishNameComputer, zone sidecarPublishNameZone) *testPublishNameView {
+	t.Helper()
 	self := &testPublishNameView{t: t, computer: computer, member: &sidecarTestMember{}}
-	self.SidecarPublishNameViewController = newSidecarPublishNameViewController(ownerCtx, computer, "", self.member, defaultSidecarPublishNameSettings())
+	self.SidecarPublishNameViewController = newSidecarPublishNameViewController(ownerCtx, computer, zone, "", self.member, defaultSidecarPublishNameSettings())
 	self.AddListener(testPublishNameListener(func() {}))
 	self.Start()
 	sidecarViewSettle()
@@ -476,7 +490,7 @@ func (self *testPublishNameElsewhere) ask(ctx context.Context, method string, pa
 func TestSidecarPublishNameTakesNoAnswerFromElsewhere(t *testing.T) {
 	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
 		computer := &testPublishNameElsewhere{newTestPublishNameComputer()}
-		view := newSidecarPublishNameViewController(ownerCtx, computer, "", &sidecarTestMember{}, defaultSidecarPublishNameSettings())
+		view := newSidecarPublishNameViewController(ownerCtx, computer, nil, "", &sidecarTestMember{}, defaultSidecarPublishNameSettings())
 		view.Start()
 		view.OpenForm(5173)
 		sidecarViewSettle()
@@ -700,7 +714,7 @@ func TestSidecarPublishNameKeepsALinkApart(t *testing.T) {
 		settings := defaultSidecarPublishNameSettings()
 		settings.LinkApart = true
 		member := &sidecarTestMember{}
-		view := newSidecarPublishNameViewController(ownerCtx, computer, "", member, settings)
+		view := newSidecarPublishNameViewController(ownerCtx, computer, nil, "", member, settings)
 		view.Start()
 		sidecarViewSettle()
 		names := view.GetSnapshot().Names
@@ -776,7 +790,7 @@ func TestSidecarPublishNameWhereNothingCanBePublished(t *testing.T) {
 		if source != nil || unavailableId != SidecarPublishNameUnavailableEnclave {
 			t.Fatalf("an enclave: %q", unavailableId)
 		}
-		view := newSidecarPublishNameViewController(ownerCtx, nil, unavailableId, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
+		view := newSidecarPublishNameViewController(ownerCtx, nil, nil, unavailableId, &sidecarTestMember{}, defaultSidecarPublishNameSettings())
 		view.Start()
 		view.OpenForm(80)
 		view.Refresh()
@@ -969,4 +983,103 @@ func TestSidecarBridgeRowsOfferPublicNames(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Until I end it is offered last, only where the computer says that the rules and the
+// plan allow it, and is never chosen by itself. The name then says no time.
+func TestSidecarPublishNameUntilThePersonEndsIt(t *testing.T) {
+	if SidecarPublishNameUntilEndedMillis != sidecar.TlsNameNoEndMs {
+		t.Fatalf("the choice is %d, and a computer takes %d", SidecarPublishNameUntilEndedMillis, sidecar.TlsNameNoEndMs)
+	}
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		day := (24 * time.Hour).Milliseconds()
+		computer := newTestPublishNameComputer()
+		view := openTestPublishNameView(t, ownerCtx, computer)
+		// Community, and a network's first days
+		for _, longest := range []time.Duration{7 * 24 * time.Hour, 24 * time.Hour} {
+			computer.set(func(computer *testPublishNameComputer) { computer.longest = longest })
+			view.OpenForm(5173)
+			view.form()
+			view.SetChoice(SidecarBridgeAudienceMembers, SidecarPublishNameUntilEndedMillis)
+			if form := view.form(); slices.Contains(form.DurationsMillis.getAll(), SidecarPublishNameUntilEndedMillis) || form.DurationMillis != day {
+				t.Fatalf("with %s at most: %d of %d", longest, form.DurationMillis, form.DurationsMillis.getAll())
+			}
+			view.CloseForm()
+		}
+
+		computer.set(func(computer *testPublishNameComputer) { computer.longest = sidecar.AclMaxExpiryNone })
+		view.OpenForm(5173)
+		form := view.form()
+		if durations := form.DurationsMillis.getAll(); !slices.Equal(durations, []int64{day / 24, day, 7 * day, 30 * day, SidecarPublishNameUntilEndedMillis}) || form.DurationMillis != day {
+			t.Fatalf("%d of %d", form.DurationMillis, durations)
+		}
+		view.SetChoice(SidecarBridgeAudienceMembers, SidecarPublishNameUntilEndedMillis)
+		if form = view.form(); form.DurationMillis != SidecarPublishNameUntilEndedMillis || !form.CanPublish {
+			t.Fatalf("%+v", form)
+		}
+		computer.take()
+		view.Publish(form.Digest)
+		name := view.name()
+		view.checkMade(fmt.Sprintf(`tls.name_publish {"port":5173,"service":"vite","name":"vite","audience":"members","expires_ms":%d}`, sidecar.TlsNameNoEndMs))
+		if !name.UntilEnded || name.UntilMillis != 0 {
+			t.Fatalf("%+v", name)
+		}
+		computer.become(sidecar.TlsNameOpen, "")
+		if name = view.name(); name.StateId != SidecarPublishNameStateOpen || !name.UntilEnded || name.UntilMillis != 0 {
+			t.Fatalf("%+v", name)
+		}
+		// one with an end says it
+		computer.set(func(computer *testPublishNameComputer) { computer.names[0].UntilMs = 1772600000000 })
+		view.Refresh()
+		if name = view.name(); name.UntilEnded || name.UntilMillis != 1772600000000 {
+			t.Fatalf("%+v", name)
+		}
+		computer.set(func(computer *testPublishNameComputer) { computer.names[0].UntilMs = 0 })
+		view.StopName(name.Key)
+		if name = view.name(); name.StateId != SidecarPublishNameStateEnded || name.UntilEnded {
+			t.Fatalf("%+v", name)
+		}
+
+		// once more: as before, and the longest there is where the plan ended meanwhile
+		view.OpenAgain(name.Key)
+		if form = view.form(); form.DurationMillis != SidecarPublishNameUntilEndedMillis {
+			t.Fatalf("%+v", form)
+		}
+		view.CloseForm()
+		computer.set(func(computer *testPublishNameComputer) { computer.longest = 7 * 24 * time.Hour })
+		view.OpenAgain(name.Key)
+		if form = view.form(); form.DurationMillis != 7*day {
+			t.Fatalf("%+v", form)
+		}
+	})
+}
+
+// A name that waits after a start of the computer's ur is not open, can be stopped, says what it waits for, and isn't
+// read again as often as one that opens.
+func TestSidecarPublishNameSaysWhatANameWaitsFor(t *testing.T) {
+	state := &sidecarPublishNameState{}
+	for waits, want := range map[string]string{
+		sidecar.TlsNameWaitsNetwork: SidecarPublishNameWaitsNetwork, sidecar.TlsNameWaitsPortClosed: SidecarPublishNameWaitsPortClosed,
+		sidecar.TlsNameWaitsChanged: SidecarPublishNameWaitsChanged, sidecar.TlsNameWaitsPlan: SidecarPublishNameWaitsPlan,
+		sidecar.TlsNameWaitsRules: SidecarPublishNameWaitsRules, sidecar.TlsNameWaitsTaken: SidecarPublishNameWaitsTaken,
+		sidecar.TlsNameWaitsCertificate: SidecarPublishNameWaitsFailed, sidecar.TlsNameWaitsFailed: SidecarPublishNameWaitsFailed,
+		"a newer one": SidecarPublishNameWaitsFailed, "": SidecarPublishNameWaitsFailed,
+	} {
+		waiting := &sidecar.TlsName{Key: "a", Host: "demo.acme.example", Url: "https://demo.acme.example", State: sidecar.TlsNameWaiting, Waits: waits}
+		name := state.nameOf(waiting)
+		if name.StateId != SidecarPublishNameStateWaiting || name.WaitsId != want || name.EndedId != "" || name.Url != "" || name.Limit != nil ||
+			!name.CanStop || name.CanAgain || name.CanForget || !name.UntilEnded {
+			t.Errorf("%q: %+v", waits, name)
+		}
+		if moving := (&sidecarPublishNameState{names: []*sidecar.TlsName{waiting}}).moves(); moving {
+			t.Errorf("%q is read as often as one that opens", waits)
+		}
+	}
+	limited := &sidecar.TlsName{Key: "a", State: sidecar.TlsNameWaiting, Waits: sidecar.TlsNameWaitsPlan, Limit: &sidecar.QuotaRefusal{Limit: 1, Used: 1}}
+	if name := state.nameOf(limited); name.Limit == nil {
+		t.Errorf("%+v", name)
+	}
+	if name := state.nameOf(&sidecar.TlsName{Key: "a", State: sidecar.TlsNameOpen}); name.WaitsId != "" {
+		t.Errorf("%+v", name)
+	}
 }

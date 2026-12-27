@@ -1268,6 +1268,10 @@
           }
         ]
       },
+      "listedMembers": {
+        "params": [],
+        "answers": true
+      },
       "openCharges": {
         "params": [
           {

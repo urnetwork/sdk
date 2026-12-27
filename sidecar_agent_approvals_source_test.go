@@ -27,8 +27,12 @@ func TestSidecarAgentApprovalOfTheCore(t *testing.T) {
 		t.Fatalf("a device's own is %+v", *card)
 	}
 	teammates := &SidecarApprovalItem{Kind: SidecarApprovalKindRequest, ApprovalId: newId(approvalId), Agent: &SidecarApprovalAgent{AgentName: "build", PersonName: "Ana"}}
-	if card := sidecarAgentApprovalCardOf(sidecarApprovalCardOf(teammates, nil)); card != nil {
+	pending := sidecarApprovalCardOf(teammates, nil)
+	if card := sidecarAgentApprovalCardOf(pending); card != nil {
 		t.Fatalf("a teammate's is %+v", *card)
+	}
+	if pending.detail.Agent == nil || pending.detail.KindId != SidecarApprovalKindAgentRequest {
+		t.Fatalf("Pending approvals has %+v", pending.detail)
 	}
 }
 

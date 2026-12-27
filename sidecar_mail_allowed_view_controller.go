@@ -273,12 +273,13 @@ func (self *SidecarMailAllowedViewController) End(domain string) {
 
 func (self *SidecarMailAllowedViewController) act(key string, act string, write func(ctx context.Context) error) {
 	state := self.current()
-	if last := state.tasks[key]; state.read.hidden != "" || last.task.running() {
+	before := state.tasks[key].task
+	if state.read.hidden != "" || before.running() {
 		return
 	}
 	self.setTask(key, act, sidecarMailTask{state: SidecarMailTaskRunning})
 	sidecarViewSend(self.sidecarView, &self.sends, func(ctx context.Context) (bool, error) {
-		return true, write(ctx)
+		return true, write(before.pressed(ctx))
 	}, func(_ bool, err error) {
 		if errors.Is(err, errSidecarViewLeft) {
 			return

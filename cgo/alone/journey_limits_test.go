@@ -6,6 +6,7 @@ package alone
 // (owner decisions 1496, 1509, 1511 and 1515). Rows limit-devices and limit-address of plan/w8/EVERY-APP.md.
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,43 +24,67 @@ func TestJourneyIsToldTheLimitOfDevices(t *testing.T) {
 		t.Parallel()
 		app.SignUp()
 		app.SetUp()
-		count := communityDeviceCount - 1
-		if app.Name == "browser" {
-			// a page holds no connection of its own, so it is none of the four and is never held off
-			count = communityDeviceCount
-		}
-		computers := []*App{}
-		for len(computers) < count {
-			computer := app.Beside("ur")
-			computer.SignIn(app)
-			app.LetIn(computer, computer.AwaitWaiting())
-			computer.AwaitOnline()
-			computers = append(computers, computer)
-		}
-		app.AwaitOnline()
+		computers := app.connectAllDevices()
 		app.requireNoDeviceLimit()
 
 		last := app.Beside("ur")
-		last.refusedAtDeviceLimit(app)
+		last.refusedAtDeviceLimit(app, communityDeviceCount)
 
 		if app.Name == "browser" {
 			computers[0].Quit()
-			last.SignIn(app)
-			app.LetIn(last, last.AwaitWaiting())
-			last.AwaitOnline()
+			last.connectOnceThereIsRoom(app)
 			app.requireNoDeviceLimit()
 			return
 		}
 		app.Quit()
-		last.SignIn(app)
-		computers[0].LetIn(last, last.AwaitWaiting())
-		last.AwaitOnline()
+		last.connectOnceThereIsRoom(app)
 		app.start()
 		app.awaitDeviceLimit()
 		computers[1].Quit()
 		app.AwaitOnline()
 		app.requireNoDeviceLimit()
 	})
+}
+
+// One computer holds the network's storage for the other devices. Another takes its place while it restarts, and it connects
+// all the same, as the fifth of four, or nobody would reach the storage. No other device does.
+func TestJourneyReachesTheStorageAtTheLimitOfDevices(t *testing.T) {
+	t.Parallel()
+	forEachApp(t, func(t *testing.T, app *App) {
+		t.Parallel()
+		app.SignUp()
+		app.SetUp()
+		holder := app.connectAllDevices()[0]
+		holder.UrAnswering(holder.signs(), "indexer", "add", "--store")
+		holder.Until("holding the network's storage", func() bool { return strings.Contains(holder.Ur("indexer", "ls"), "  store") })
+
+		holder.Quit()
+		app.Beside("ur").connectOnceThereIsRoom(app)
+		holder.start()
+		holder.AwaitOnline()
+		holder.requireNoDeviceLimit()
+		app.AwaitOnline()
+		app.Beside("ur").refusedAtDeviceLimit(app, communityDeviceCount+1)
+	})
+}
+
+// Connects computers of the person's until the network has as many devices connected as Community allows. On Community each
+// device begins with a storage and a log of its own, so none of them waits to be let in by another.
+func (self *App) connectAllDevices() (computers []*App) {
+	self.t.Helper()
+	count := communityDeviceCount - 1
+	if self.Name == "browser" {
+		// a page holds no connection of its own, so it is none of the four and is never held off
+		count = communityDeviceCount
+	}
+	for len(computers) < count {
+		computer := self.Beside("ur")
+		computer.SignIn(self)
+		computer.AwaitOnline()
+		computers = append(computers, computer)
+	}
+	self.AwaitOnline()
+	return computers
 }
 
 // Community has one public address, and in a network's first days no plan has more. One more is refused after the person's yes,
@@ -152,13 +177,26 @@ func (self *App) requireLimit(what string, page Snapshot, at string, want Limit)
 }
 
 // Refused as the person sets it up: how many of how many devices are connected, and what helps.
-func (self *App) refusedAtDeviceLimit(made *App) {
+func (self *App) refusedAtDeviceLimit(made *App, connected int) {
 	self.t.Helper()
 	self.NetworkId, self.Address, self.password = made.NetworkId, made.Address, made.password
 	shown, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+self.keyForUr(self.NetworkId))
-	if err == nil || !strings.Contains(shown, "Devices connected: 4 of 4. Disconnect URnetwork on another device") || strings.Contains(shown, "concurrent_clients") {
+	says := fmt.Sprintf("Devices connected: %d of %d. Disconnect URnetwork on another device", connected, communityDeviceCount)
+	if err == nil || !strings.Contains(shown, says) || strings.Contains(shown, "concurrent_clients") {
 		self.t.Fatalf("ur doesn't say the limit of devices (%v): %s", err, shown)
 	}
+}
+
+// Connects this computer to the account that the person of made made, once the server knows that another device is gone.
+func (self *App) connectOnceThereIsRoom(made *App) {
+	self.t.Helper()
+	self.NetworkId, self.Address, self.password = made.NetworkId, made.Address, made.password
+	key := self.keyForUr(self.NetworkId)
+	self.Until("connecting in the other device's place", func() bool {
+		_, err := self.ur.enter(self.t.Context(), nil, "connect", "--token-file="+key)
+		return err == nil
+	})
+	self.AwaitOnline()
 }
 
 // Waits until the device says that the network's limit of connected devices holds it off.

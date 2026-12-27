@@ -26,7 +26,6 @@ func TestJourneyRefusesAnAddress(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		agent := app.StartBot()
 		agent.HearAStranger()
 		app.AddApprovalKey()
@@ -52,7 +51,6 @@ func TestJourneyRefusesAnAddress(t *testing.T) {
 func TestJourneyReadsAPageAndOpensAnAddress(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		app.world.openWeb(t)
 		agent := app.StartBot()
@@ -103,7 +101,6 @@ func TestJourneyARefusedAddressStaysRefused(t *testing.T) {
 	t.Parallel()
 	const address = "https://cakes.example/order?door=4711"
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		agent := app.StartBot()
 		agent.HearAStranger()

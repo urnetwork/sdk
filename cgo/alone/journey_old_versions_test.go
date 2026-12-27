@@ -31,7 +31,6 @@ func TestJourneyDeletesOldVersions(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		agent := app.StartBot()
 		app.AddApprovalKey()
 		app.MakeRepository("kitchen")
@@ -77,7 +76,6 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		other := app.Beside(app.next())
 		agent := other.StartBot()
 		other.AddApprovalKey()
@@ -108,7 +106,6 @@ func TestJourneyStopsADeletionFromAnotherDevice(t *testing.T) {
 func TestJourneyDecidesWhereTwoDevicesChangedAFile(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		holder := app.Beside(app.next())
 		holder.SignUp()
@@ -170,7 +167,6 @@ func TestJourneyDecidesWhereTwoDevicesChangedAFile(t *testing.T) {
 func TestJourneyKeepsARepositoryOffline(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		holder := app.Beside(app.next())
 		holder.SignUp()

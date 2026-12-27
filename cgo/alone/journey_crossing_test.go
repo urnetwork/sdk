@@ -19,7 +19,6 @@ func TestJourneyAnAgentTellsTheTeam(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())
 		app.TakeIn(member, "member")
@@ -73,7 +72,6 @@ func TestJourneyAnAgentTellsTheTeam(t *testing.T) {
 func TestJourneyAStoppedAgentsRequestIsOver(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		app.StartTeam()
 		member := app.Beside(app.colleague())

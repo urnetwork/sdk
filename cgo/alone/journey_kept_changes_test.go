@@ -22,7 +22,6 @@ func TestJourneySendsARefusedChangeAgain(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		t.Parallel()
 		holder := app.Beside(app.next())
 		holder.SignUp()
 		holder.SetUpWithCode()
@@ -74,7 +73,6 @@ func TestJourneySendsARefusedChangeAgain(t *testing.T) {
 func TestJourneyKeepsAMessageThatWasRefused(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
-		t.Parallel()
 		t.Parallel()
 		// ur alone deletes the repository of a group (ur evs delete)
 		holder := app.Beside("ur")
