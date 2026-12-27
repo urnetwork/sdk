@@ -5,6 +5,7 @@ package sdk
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -130,6 +131,62 @@ func TestSidecarDaemonPairsAgainAfterAStart(t *testing.T) {
 	if minted := test.device.minted(); len(minted) != 1 || !slices.Equal(test.daemon.paired(), minted) {
 		t.Fatalf("minted %d, paired %d", len(minted), len(test.daemon.paired()))
 	}
+}
+
+// The Sidecar of the page that starts the network stays while the daemon's client is replaced, which the daemon tells as
+// not paired for a moment, and also where the start's end is told before the new client runs. It doesn't stay over a
+// daemon that keeps saying so.
+func TestSidecarDaemonStaysWhileAStartReplacesTheClient(t *testing.T) {
+	test := newTestingStartingDaemon(t, SidecarDaemonNetworkStartAbsent)
+	defer test.close()
+	now := time.Now()
+	clock := sync.Mutex{}
+	test.hold.now = func() time.Time {
+		clock.Lock()
+		defer clock.Unlock()
+		return now
+	}
+	// no pairing of the hold's own ends the start here
+	test.hold.tuning.ReturnMaxCount = 0
+	test.daemon.start()
+	test.hold.start()
+	before := test.untilNetworkStart(SidecarDaemonNetworkStartAbsent)
+	owner := test.hold.GetSidecar()
+	stays := func(moment string) {
+		t.Helper()
+		if snapshot := test.hold.GetSnapshot(); test.hold.GetSidecar() != owner || snapshot.Generation != before.Generation || snapshot.State != SidecarDaemonStateReady {
+			t.Fatalf("%s: %+v", moment, snapshot)
+		}
+	}
+	for _, step := range []struct{ during, after string }{
+		{SidecarDaemonNetworkStartAsked, SidecarDaemonNetworkStartAsked},
+		{SidecarDaemonNetworkStartReturn, SidecarDaemonNetworkStartReturn},
+		{SidecarDaemonNetworkStartStarted, SidecarDaemonNetworkStartStarted},
+	} {
+		test.setNetworkStart(step.during)
+		test.daemon.set("unenrolled", "refused", 1)
+		test.looks(2)
+		stays("not paired at " + step.during)
+		test.daemon.set("online", "", 2)
+		test.setNetworkStart(step.after)
+		test.hold.lookNow()
+		test.untilNetworkStart(step.after)
+		stays("paired at " + step.after)
+	}
+
+	test.setNetworkStart(SidecarDaemonNetworkStartAsked)
+	test.hold.lookNow()
+	test.untilNetworkStart(SidecarDaemonNetworkStartAsked)
+	test.daemon.set("unenrolled", "refused", 2)
+	test.looks(2)
+	stays("not paired at last")
+	func() {
+		clock.Lock()
+		defer clock.Unlock()
+		now = now.Add(test.hold.tuning.IdentityTimeout)
+	}()
+	test.hold.lookNow()
+	test.untilReason(SidecarDaemonReasonNotPaired, SidecarDaemonActionPair)
 }
 
 // Each start that the server refuses ends with a pairing of its own, however often the person asks again.
