@@ -687,6 +687,8 @@ var skipMethods = map[string]string{
 	"RenderIdenticonPng":                                     "manual export urnet_render_identicon_png",
 	"Device.GetPublicIdentityKey":                            "manual export urnet_device_get_public_identity_key",
 	"PostQuantumIdentityViewController.GetPublicIdentityKey": "device-level key; manual export urnet_device_get_public_identity_key",
+	"FileEditorViewController.GetFile":                       "manual export urnet_file_editor_view_controller_get_file",
+	"FileEditorViewController.GetPicture":                    "manual export urnet_file_editor_view_controller_get_picture",
 	"PostQuantumIdentityViewController.GetIdenticonPng":      "manual export urnet_post_quantum_identity_view_controller_get_identicon_png",
 
 	// the hotspot package attaches its proxy in go; a desktop device process
@@ -2643,6 +2645,12 @@ bool urnet_device_get_public_identity_key(uint64_t self, uint8_t* out, int32_t* 
  * caller's thread: empty (*inout_len 0) until rendered. The first ask queues
  * the render, and the controller's listener is told once it is ready. */
 bool urnet_post_quantum_identity_view_controller_get_identicon_png(uint64_t self, const uint8_t* public_key, int32_t public_key_len, int32_t size, uint8_t* out, int32_t* inout_len);
+
+/* the file editor's open picture or PDF file as it is drawn from, and a picture
+ * of a page by its row's key: empty (*inout_len 0) where there is none. Ask for
+ * them again when the view's file revision rises. */
+bool urnet_file_editor_view_controller_get_file(uint64_t self, uint8_t* out, int32_t* inout_len);
+bool urnet_file_editor_view_controller_get_picture(uint64_t self, const char* key, uint8_t* out, int32_t* inout_len);
 
 /* one borrowed packet from a receive batch */
 bool urnet_packet_batch_get(uint64_t self, int64_t index, uint8_t* out, int32_t* inout_len);

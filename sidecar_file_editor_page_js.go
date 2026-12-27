@@ -56,3 +56,46 @@ func (self *FileEditorViewController) GetSnapshotSince(version int64) *fileEdito
 func (self *FileEditorViewController) Copied(file string, kind string) {
 	self.pageCopied(file, kind)
 }
+
+// GetPageRows for the page, as JSON.
+func (self *FileEditorViewController) ReadPageRows(from int, count int) string {
+	return filePageJson(self.GetPageRows(from, count))
+}
+
+// GetGridRows for the page, as JSON.
+func (self *FileEditorViewController) ReadGridRows(from int, count int, fromColumn int, columnCount int) string {
+	return filePageJson(self.GetGridRows(from, count, fromColumn, columnCount))
+}
+
+// GetPicture as a file for the page to take, once. "" for none.
+func (self *FileEditorViewController) TakePicture(key string) string {
+	return self.pageFileOf(self.GetPicture(key))
+}
+
+// GetFile as a file for the page to take, once. "" for none.
+func (self *FileEditorViewController) TakeFile() string {
+	return self.pageFileOf(self.GetFile())
+}
+
+// PutPicture with a file of the page, "" where the browser can't open the picture.
+func (self *FileEditorViewController) PutPagePicture(file string) {
+	if file == "" {
+		self.PutPicture(nil)
+		return
+	}
+	self.usePageFile(file, self.PutPicture)
+}
+
+// PutWords with a file of the page, "" where it couldn't paint them.
+func (self *FileEditorViewController) PutPageWords(file string) {
+	if file == "" {
+		self.PutWords(nil)
+		return
+	}
+	self.usePageFile(file, self.PutWords)
+}
+
+// BringBack with the changed file that the person picked in the page.
+func (self *FileEditorViewController) BringBackPageFile(file string) {
+	self.bringBackPageFile(file)
+}

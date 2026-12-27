@@ -73,6 +73,11 @@ var hppExtraClassDecls = map[string]string{
 	std::vector<uint8_t> getProvideTlsPrivateKeyPem() const;
 	std::vector<uint8_t> getExtenderKeySeed() const;
 `,
+	"FileEditorViewController": `	/* the open picture or PDF file as it is drawn from, and a picture of a
+	 * page by its row's key: empty where there is none */
+	std::vector<uint8_t> getFile() const;
+	std::vector<uint8_t> getPicture(const std::string& key) const;
+`,
 	"PacketBatch": `	/* one borrowed packet copied into c++-owned storage */
 	std::vector<uint8_t> get(int64_t index) const;
 `,
@@ -151,6 +156,12 @@ URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceLocal::getPublicIdentityKey() co
 }
 URNETWORK_SDK_INLINE std::vector<uint8_t> DeviceRemote::getPublicIdentityKey() const {
 	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_device_get_public_identity_key(h, out, len); });
+}
+URNETWORK_SDK_INLINE std::vector<uint8_t> FileEditorViewController::getFile() const {
+	return detail::bufferOut([h = handle()](uint8_t* out, int32_t* len) { return urnet_file_editor_view_controller_get_file(h, out, len); });
+}
+URNETWORK_SDK_INLINE std::vector<uint8_t> FileEditorViewController::getPicture(const std::string& key) const {
+	return detail::bufferOut([h = handle(), &key](uint8_t* out, int32_t* len) { return urnet_file_editor_view_controller_get_picture(h, key.c_str(), out, len); });
 }
 URNETWORK_SDK_INLINE std::vector<uint8_t> PacketBatch::get(int64_t index) const {
 	return detail::bufferOut([h = handle(), index](uint8_t* out, int32_t* len) { return urnet_packet_batch_get(h, index, out, len); });
