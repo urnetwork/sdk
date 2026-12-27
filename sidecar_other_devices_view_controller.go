@@ -158,6 +158,8 @@ type SidecarOtherDeviceRow struct {
 	// first
 	KeepSaving bool `json:"keep_saving"`
 	NotKept    bool `json:"not_kept"`
+	// what let it in, nil where this device can't tell
+	LetIn *SidecarDeviceLetIn `json:"let_in"`
 }
 
 type SidecarOtherDeviceRowList struct {

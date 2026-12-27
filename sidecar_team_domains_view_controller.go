@@ -97,6 +97,13 @@ type SidecarTeamDomainRow struct {
 	Records *SidecarTeamDomainRecordList `json:"records"`
 	// the records could not be read now, though the domain is listed
 	RecordsUnread bool `json:"records_unread"`
+	// how the names that sign the Team's mail are set: SidecarTeamMailNames or
+	// SidecarTeamMailZone, "" where the domain has no such choice. Records has the ones
+	// of the way chosen, and SetMailWay changes only what is shown here
+	MailWayId  string      `json:"mail_way_id"`
+	MailWayIds *StringList `json:"mail_way_ids"`
+	// the zone is ours at the domain's own name servers, as last looked
+	ZoneSet bool `json:"zone_set"`
 }
 
 type SidecarTeamDomainRowList struct {

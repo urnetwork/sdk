@@ -117,6 +117,16 @@ type SidecarTeamAuthKeyRow struct {
 	Ephemeral   bool  `json:"ephemeral"`
 	PreApproved bool  `json:"pre_approved"`
 	TagCount    int64 `json:"tag_count"`
+	// what the Team calls it, "" for none, and the role its devices take, nil for none
+	Name string                   `json:"name"`
+	Role *SidecarTeamAccessChoice `json:"role"`
+	// it lets devices in without a question until AdmitsUntilMillis, LetInLeft more of
+	// them; 0 for one that lets nobody in by itself
+	AdmitsUntilMillis int64 `json:"admits_until_millis"`
+	LetInLeft         int64 `json:"let_in_left"`
+	// the key is ended at the server and a copy of it still lets devices in: only
+	// ending it here stops that
+	OnlyAdmits bool `json:"only_admits"`
 	// why ending it is not offered, "" where it is
 	RevokeReasonId string `json:"revoke_reason_id"`
 }
@@ -174,8 +184,21 @@ type SidecarTeamAddForm struct {
 	KeyRole         *SidecarTeamAccessChoice     `json:"key_role"`
 	KeyRoles        *SidecarTeamAccessChoiceList `json:"key_roles"`
 	KeyRoleReasonId string                       `json:"key_role_reason_id"`
-	// why a key cannot be approved beforehand
+	// the key lets its devices in without a question to anybody, and why it can't be
+	// chosen: SidecarTeamKeyNeedsRole, a SidecarTeamNot* value, SidecarTeamKeyNoStorage
+	// or a reason of the access pages, "" where it can. While PreApproved is on, the
+	// form says what that means (team_key_lets_in_note) and that MaxExpireSeconds is the
+	// longest it can
+	PreApproved         bool   `json:"pre_approved"`
 	PreApprovedReasonId string `json:"pre_approved_reason_id"`
+	MaxExpireSeconds    int64  `json:"max_expire_seconds"`
+	// what the Team calls the key, "" for none; why it can't have that name, a
+	// SidecarTeamRoleName* value; and why a name can't be given here
+	KeyName         string `json:"key_name"`
+	KeyNameErrorId  string `json:"key_name_error_id"`
+	KeyNameReasonId string `json:"key_name_reason_id"`
+	// once done: the key works and its name could not be kept
+	NameUnsaved bool `json:"name_unsaved"`
 
 	// an OAuth client's
 	Scopes       *StringList `json:"scopes"`
@@ -548,6 +571,12 @@ func (self *SidecarTeamAddViewController) SetEphemeral(id int64, ephemeral bool)
 		form.asked.ephemeral = ephemeral
 	})
 }
+
+// Whether the key lets its devices in without a question to anybody.
+func (self *SidecarTeamAddViewController) SetPreApproved(id int64, preApproved bool) {}
+
+// What the Team calls the key, "" for nothing.
+func (self *SidecarTeamAddViewController) SetKeyName(id int64, name string) {}
 
 // Whether a way's key can give its devices a role. A code is for one device of the
 // person's own.
