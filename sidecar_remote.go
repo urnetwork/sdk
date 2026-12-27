@@ -301,6 +301,7 @@ func sidecarCoreEventOf(event *sidecarControlEvent) sidecar.SidecarEvent {
 			JoinStays:       storage.JoinStays,
 			CopiesOffered:   storage.CopiesOffered,
 			Copies:          storage.Copies,
+			CopyStays:       storage.CopyStays,
 			Conflicts:       int(storage.Conflicts),
 			Restored:        storage.Restored,
 			RestoredExport:  timeOf(storage.RestoredMs),

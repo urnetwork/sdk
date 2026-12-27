@@ -273,3 +273,38 @@ func TestSidecarStorageJoinAllowsTheReadersShown(t *testing.T) {
 		connect.AssertEqual(t, source.allowed, []string{"b"})
 	})
 }
+
+type testBringBackSource struct {
+	sidecarStorageBringBackSource
+	value  *sidecar.StorageBringBackPage
+	copies int
+}
+
+func (self *testBringBackSource) follow(ctx context.Context, changed func()) {
+	changed()
+}
+
+func (self *testBringBackSource) reading(ctx context.Context) (*sidecar.StorageBringBackPage, error) {
+	return self.value, nil
+}
+
+func (self *testBringBackSource) checkCopy(ctx context.Context) (*SidecarResult, error) {
+	self.copies += 1
+	return &SidecarResult{Ok: true}, nil
+}
+
+// This device's full copy is picked only where it has something the storage doesn't have.
+func TestSidecarStorageBringBackPicksTheCopy(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		for _, has := range []bool{false, true} {
+			source := &testBringBackSource{value: &sidecar.StorageBringBackPage{Stage: sidecar.StorageBringBackPick, CanPickCopy: has}}
+			page := newSidecarStorageBringBackViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+			page.Start()
+			sidecarViewSettle()
+			connect.AssertEqual(t, page.GetSnapshot().CanPickCopy, has)
+			page.CheckCopy()
+			sidecarViewSettle()
+			connect.AssertEqual(t, source.copies == 1, has)
+		}
+	})
+}
