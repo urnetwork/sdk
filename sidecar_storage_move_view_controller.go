@@ -1529,11 +1529,16 @@ func (self *SidecarStorageMoveViewController) StartMove(planVersion int64, place
 			self.take()
 			return
 		}
+		toKey := cmp.Or(placeKey, now.chosenKey)
+		if toKey == "" && sidecarMoveIsOwn(now.move.DirectionId) && now.move.To != nil {
+			// the offer lists several devices, and the core has to hear which one was chosen
+			toKey = now.move.To.Key
+		}
 		self.act(SidecarStorageMoveActStart, func(ctx context.Context) (*SidecarResult, error) {
 			if now.move.StepId == SidecarStorageMoveStepAsk {
 				return self.source.approveSecond(ctx, now.migration)
 			}
-			return self.source.start(ctx, now.migration, cmp.Or(placeKey, now.chosenKey))
+			return self.source.start(ctx, now.migration, toKey)
 		})
 	})
 }
