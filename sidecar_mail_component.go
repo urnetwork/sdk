@@ -51,7 +51,7 @@ func (self *Sidecar) GetMail() *SidecarMail {
 				if !ok || client == nil {
 					return nil
 				}
-				backend = &sidecarMailCoreBackend{client: client}
+				backend = &sidecarMailCoreBackend{client: client, canSetUpStore: local.CanSetUpMailStore}
 			case remote != nil:
 				backend = &sidecarMailRemoteBackend{remote: remote}
 			default:

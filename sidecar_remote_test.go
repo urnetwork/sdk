@@ -40,6 +40,7 @@ type testRemoteDaemonRequest struct {
 	Params      json.RawMessage `json:"params"`
 	UrConfirmed bool            `json:"ur_confirmed"`
 	UrQuiet     bool            `json:"ur_quiet"`
+	UrWaits     *[]sidecar.Id   `json:"ur_waits"`
 	// the line as it arrived
 	line []byte
 }

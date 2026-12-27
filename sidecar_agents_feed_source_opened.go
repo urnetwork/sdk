@@ -139,6 +139,19 @@ func (self *sidecarOpenedAgentsCalls) send(ctx context.Context, toName string, b
 	return errors.Join(errSidecarFeedSendUnsure, err)
 }
 
+// See sidecarAgentsCalls.
+func (self *sidecarOpenedAgentsCalls) end(ctx context.Context, name string) (*sidecar.AgentEnd, error) {
+	agents := sidecarAgentsWithin(ctx, self.owner)
+	if agents == nil {
+		return nil, errSidecarAgentsNoCore
+	}
+	end, err := agents.end(name)
+	if err == nil || agents.args.local != nil || errors.Is(err, errSidecarRemoteNotSent) || !sidecarRemoteUnanswered(err) {
+		return end, err
+	}
+	return nil, errors.Join(errSidecarAgentEndUnsure, err)
+}
+
 func sidecarFeedRequest(request any, call func(requestJson string) (string, error)) error {
 	requestJson, err := json.Marshal(request)
 	if err != nil {

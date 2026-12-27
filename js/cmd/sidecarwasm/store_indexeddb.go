@@ -304,6 +304,24 @@ func (self *indexedDb) list(store string, prefix string) ([]indexedDbListed, err
 	}
 }
 
+// At most limit keys that start with prefix and come after `after`, in key order, and no value of theirs.
+func (self *indexedDb) keysAfter(store string, prefix string, after string, limit int) ([]string, error) {
+	transaction, err := self.transaction(store, false)
+	if err != nil {
+		return nil, err
+	}
+	keyRange := js.Global().Get("IDBKeyRange").Call("bound", after, prefix+indexedDbKeyRangeEnd, true, false)
+	found, err := awaitRequest(transaction.Call("objectStore", store).Call("getAllKeys", keyRange, limit))
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, found.Length())
+	for i := range keys {
+		keys[i] = found.Index(i).String()
+	}
+	return keys, nil
+}
+
 // The core's SidecarStoreBackend over the files object store, and the search store for the index cache's paths
 // (indexedDbStoreOf). Temp files live in Go memory until their Rename, which is the one transaction that writes them,
 // so nothing torn or temporary ever reaches IndexedDB.
@@ -369,6 +387,37 @@ func (self *indexedDbStoreBackend) List(prefix string) ([]sidecar.SidecarStoreEn
 		entries = append(entries, sidecar.SidecarStoreEntry{Name: item.key, ByteCount: item.byteCount})
 	}
 	return entries, nil
+}
+
+// Counts the files of a directory that has only files, holding at most pageCount names: how the storage's mover knows
+// that it accounted for each ref (the core's sidecarFlatFileCounter). A missing directory has none.
+func (self *indexedDbStoreBackend) CountFlatFiles(ctx context.Context, directory string, pageCount int) (int, error) {
+	if pageCount <= 0 {
+		return 0, fmt.Errorf("%w: a count with no page", sidecar.ErrSidecarStoreFailed)
+	}
+	prefix, count := directory+"/", 0
+	for _, store := range indexedDbStoresListing(prefix) {
+		for after := prefix; ; {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+			keys, err := self.database.keysAfter(store, prefix, after, pageCount)
+			if err != nil {
+				return 0, indexedDbFault(err)
+			}
+			for _, key := range keys {
+				if name, ok := strings.CutPrefix(key, prefix); !ok || strings.Contains(name, "/") {
+					return 0, fmt.Errorf("%w: a directory that has more than files", sidecar.ErrSidecarStoreFailed)
+				}
+			}
+			count += len(keys)
+			if len(keys) < pageCount {
+				break
+			}
+			after = keys[len(keys)-1]
+		}
+	}
+	return count, nil
 }
 
 // Temp files never reach IndexedDB, so a kill leaves none.

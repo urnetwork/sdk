@@ -1037,6 +1037,10 @@ func apiCredentialCases() []apiCredentialCase {
 			_, err := api.teamNetworkSwitch(ctx, []byte("{}"))
 			return err
 		}},
+		{"teamNetworkSwitchFor", "POST /auth/network-switch", "/auth/network-switch", sendsNetwork, func(ctx context.Context, api *Api) error {
+			_, err := api.teamNetworkSwitchFor(ctx, api.captureTeamMemberSession(), []byte("{}"))
+			return err
+		}},
 		// AN-12's two Network only reads (server api/route_authz.go): the person's own networks for A3's switcher and
 		// the team's settings, which SidecarTeam reads with the network credential its call captured
 		// (apiTeamMemberSession) and never the client token

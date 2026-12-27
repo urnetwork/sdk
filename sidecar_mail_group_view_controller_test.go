@@ -100,6 +100,7 @@ func (self *testMailTeam) readTeam(ctx context.Context, memberIds []string) (*si
 func (self *testMailTeam) write(ctx context.Context, what string, change func()) error {
 	var delay time.Duration
 	self.do(func() {
+		self.presses = append(self.presses, ctx)
 		self.writes = append(self.writes, what)
 		delay = self.flagDelay
 	})

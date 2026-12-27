@@ -386,6 +386,7 @@ func (self *SidecarMailCategoryViewController) RotateAddress(label string) {
 		}
 		address := rotation.address
 		stopNow := rotation.stopNow
+		before := rotation.task
 		var rotated *sidecarDeskRotated
 		self.ask(func(state *sidecarMailCategoryState, task sidecarMailTask) {
 			if state.addressRotation != nil {
@@ -397,7 +398,7 @@ func (self *SidecarMailCategoryViewController) RotateAddress(label string) {
 				state.addressRotation = &next
 			}
 		}, func(ctx context.Context) error {
-			answer, err := self.source.rotateAddress(ctx, address, stopNow)
+			answer, err := self.source.rotateAddress(before.pressed(ctx), address, stopNow)
 			if err == nil && answer == nil {
 				return &sidecarMailRefusal{unknown: true}
 			}

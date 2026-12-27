@@ -885,6 +885,9 @@ func sidecarSearchProgressOf(progress *sidecar.SearchProgress, indexerOf func(si
 	if !progress.CoveredFrom.IsZero() {
 		bound.CoveredFromMillis = progress.CoveredFrom.UnixMilli()
 	}
+	if left := progress.LeftOut; left != nil {
+		bound.LeftOutText, bound.LeftOutBeforeMillis, bound.LeftOutUnread = left.Text, left.BeforeMillis, left.Unread
+	}
 	if progress.RemoteBy != nil && indexerOf != nil {
 		bound.RemoteBy = indexerOf(*progress.RemoteBy)
 	}

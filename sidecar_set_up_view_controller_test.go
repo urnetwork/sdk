@@ -621,6 +621,10 @@ func (self *testSetUpCore) recoveryKeyWaits() bool {
 	return self.waits
 }
 
+func (self *testSetUpCore) recoveryKeyMadeMs() int64 {
+	return 0
+}
+
 func (self *testSetUpCore) recoveryKey() ([]byte, bool) {
 	return self.keySha256, true
 }

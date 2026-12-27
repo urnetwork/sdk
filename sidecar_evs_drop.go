@@ -240,6 +240,9 @@ type SidecarDropPreview struct {
 	InlineBytes int64 `json:"inline_bytes,omitempty"`
 	PackedBytes int64 `json:"packed_bytes,omitempty"`
 	YoungBytes  int64 `json:"young_bytes,omitempty"`
+	// Changes to the deleted files among them that were made on this device and never stored: the drop takes them too, and
+	// nobody else has them.
+	UnsentCount int64 `json:"unsent_count,omitempty"`
 	// The oldest and the newest listed version's signed times over every lineage, in unix milliseconds.
 	OldestMillis int64                   `json:"oldest_millis,omitempty"`
 	NewestMillis int64                   `json:"newest_millis,omitempty"`
@@ -364,6 +367,7 @@ func sidecarDropPreviewOf(preview *sidecar.EvsDropPreview) (*SidecarDropPreview,
 		InlineBytes:  sidecarDropInt64Of(preview.InlineBytes),
 		PackedBytes:  sidecarDropInt64Of(preview.PackedBytes),
 		YoungBytes:   sidecarDropInt64Of(preview.YoungBytes),
+		UnsentCount:  int64(preview.UnsentCount),
 		Lineages:     NewSidecarDropLineageList(),
 		PushCount:    int32(min(len(preview.Batches), math.MaxInt32)),
 	}

@@ -104,7 +104,7 @@ func (self *sidecarMailCoreBackend) createAlias(ctx context.Context, localPart s
 	if self.client == nil {
 		return nil, sidecar.ErrMailUnbound
 	}
-	lookup, err := self.client.CreateAlias(ctx, &sidecar.MailAliasCreateArgs{LocalPart: localPart})
+	lookup, err := self.client.CreateAlias(sidecarMailPersonActs(ctx), &sidecar.MailAliasCreateArgs{LocalPart: localPart})
 	if err != nil {
 		return nil, err
 	}
@@ -117,9 +117,9 @@ func (self *sidecarMailCoreBackend) deleteAddress(ctx context.Context, localPart
 		return sidecar.ErrMailUnbound
 	}
 	if expectedRepoId != (sidecar.Id{}) {
-		return self.client.DeleteGroupAddress(ctx, localPart, expectedRepoId, sidecar.MailConfigActionArgs{})
+		return self.client.DeleteGroupAddress(sidecarMailPersonActs(ctx), localPart, expectedRepoId, sidecar.MailConfigActionArgs{})
 	}
-	return self.client.DeleteAlias(ctx, localPart, sidecar.MailConfigActionArgs{})
+	return self.client.DeleteAlias(sidecarMailPersonActs(ctx), localPart, sidecar.MailConfigActionArgs{})
 }
 
 // See sidecarMailBackend: MailClient.CreateGroup, confirmed, the call being the person's act in the app's UI.
@@ -130,7 +130,7 @@ func (self *sidecarMailCoreBackend) createGroup(ctx context.Context, localPart s
 	if displayName == "" {
 		displayName = localPart
 	}
-	repo, err := self.client.CreateGroup(ctx, &sidecar.MailCreateGroupArgs{LocalPart: localPart, DisplayName: displayName, Private: private, Confirmed: true})
+	repo, err := self.client.CreateGroup(sidecarMailPersonActs(ctx), &sidecar.MailCreateGroupArgs{LocalPart: localPart, DisplayName: displayName, Private: private, Confirmed: true})
 	if err != nil || repo == nil {
 		return sidecar.Id{}, err
 	}

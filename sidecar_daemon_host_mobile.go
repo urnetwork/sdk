@@ -61,6 +61,16 @@ func (self *sidecarDaemonPhone) keepsNetwork(instance string, networkId sidecar.
 	return false, nil
 }
 
+// See sidecarDaemonHost. A phone's is its SidecarAppHost's.
+func (self *sidecarDaemonPhone) left(instance string) (sidecar.SidecarStateLeft, error) {
+	return sidecar.SidecarStateLeft{}, nil
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonPhone) eraseLeft(ctx context.Context, instance string) error {
+	return nil
+}
+
 // See sidecarDaemonHost.
 func (self *sidecarDaemonPhone) findUr(urPath string) (string, string) {
 	return "", ""

@@ -66,6 +66,7 @@
       "confirmOwnKeys": "a device the network approved signs the Team's rules",
       "openDeletion": "a Team is deleted by an Owner whose role an approved device has verified",
       "openOwnKeys": "a device the network approved signs the Team's rules",
+      "repairSignIn": "the page asks for the repair itself, which its sign-in dialog shows alone",
       "setDeletionName": "a Team is deleted by an Owner whose role an approved device has verified"
     }
   },

@@ -1370,12 +1370,19 @@
       "networks.tier_id",
       "networks.current",
       "networks_more",
+      "networks_closed",
+      "networks_closed.network_id",
+      "networks_closed.name",
+      "networks_closed.role_id",
+      "networks_closed.reason_id",
+      "networks_closed.can_repair",
       "switching",
       "switching.network_id",
       "switching.state_id",
       "switching.by_jwt",
       "switching.error_id",
-      "switching.error_message"
+      "switching.error_message",
+      "switching.can_repair"
     ]
   },
   "teamAdd": {

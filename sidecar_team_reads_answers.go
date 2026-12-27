@@ -25,15 +25,27 @@ type sidecarTeamNetworksAnswer struct {
 	sidecarTeamRefusal
 	Networks *[]*sidecarTeamNetwork `json:"networks,omitempty"`
 	More     bool                   `json:"more,omitempty"`
+	// the Teams the person belongs to and does not sign in to now
+	Closed []*sidecarTeamClosedNetwork `json:"closed,omitempty"`
+}
+
+// One of GET /account/networks' closed Teams.
+type sidecarTeamClosedNetwork struct {
+	NetworkId   *Id     `json:"network_id"`
+	NetworkName *string `json:"network_name"`
+	Role        string  `json:"role"`
+	Reason      string  `json:"reason"`
 }
 
 // GET /account/networks.
 type teamReadNetworks struct {
-	Networks []*sidecarTeamNetwork `json:"networks"`
-	More     bool                  `json:"more"`
+	Networks []*sidecarTeamNetwork       `json:"networks"`
+	More     bool                        `json:"more"`
+	Closed   []*sidecarTeamClosedNetwork `json:"closed"`
 }
 
-// Whether each network is named once, with a role and a plan there is.
+// Whether each network is named once, with a role and a plan there is, and each
+// closed Team with a role.
 func (self *teamReadNetworks) whole() bool {
 	if self.Networks == nil {
 		return false
@@ -42,6 +54,13 @@ func (self *teamReadNetworks) whole() bool {
 	for _, network := range self.Networks {
 		if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
 			!sidecarTeamRoleValid(network.Role) || (network.Tier != "free" && network.Tier != "pro" && network.Tier != "team") {
+			return false
+		}
+		seen[network.NetworkId.id] = true
+	}
+	for _, network := range self.Closed {
+		if network == nil || network.NetworkName == nil || !teamReadId(network.NetworkId) || seen[network.NetworkId.id] ||
+			!sidecarTeamRoleValid(network.Role) {
 			return false
 		}
 		seen[network.NetworkId.id] = true

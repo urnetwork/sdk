@@ -24,6 +24,8 @@ type sidecarAgentsCalls interface {
 	watch(ctx context.Context, heard func(message *sidecar.AgentThreadMessage), changed func()) (Sub, error)
 	// as the person: they confirmed it on the screen. toName "" for every agent
 	send(ctx context.Context, toName string, body string) error
+	// as the person too. sidecar.ErrAgentNotHere for an agent that isn't on this device
+	end(ctx context.Context, name string) (*sidecar.AgentEnd, error)
 }
 
 // See sidecarAgentsFeedSource.
@@ -103,7 +105,9 @@ func sidecarFeedAgentEntryOf(entry *sidecar.AgentListEntry, now time.Time) sidec
 		startedMillis: sidecarFeedMillisOf(entry.Started),
 		updatedMillis: sidecarFeedMillisOf(entry.Updated),
 		retired:       entry.Retired != "",
+		stopped:       entry.Stopped && entry.Retired == "",
 		trusted:       entry.Trusted,
+		here:          entry.Here && !entry.Person && entry.Retired == "",
 	}
 	switch entry.State {
 	case SidecarAgentStateWorking, SidecarAgentStateWaiting, SidecarAgentStateIdle, SidecarAgentStateBlocked, SidecarAgentStateOffline:

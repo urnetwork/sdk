@@ -53,3 +53,20 @@ func (self *Sidecar) pageSavePresence(ctx context.Context, step *sidecar.Harness
 		return check(message)
 	}
 }
+
+// Asks for the person's press alone, on the screen whose act it is: closing it ends the question.
+func (self *Sidecar) pageSavePress(ctx context.Context, step *sidecar.HarnessSaveStep) error {
+	presence := self.pagePresence()
+	if framed, _ := ctx.Value(sidecarFramePresenceKey{}).(*sidecarFramePresence); framed != nil {
+		presence = framed.presence
+	}
+	if presence == nil {
+		return errSidecarPresenceNoSigner
+	}
+	openCtx, cancel := sidecarViewOpenCtx(ctx)
+	defer cancel()
+	if err := openCtx.Err(); err != nil {
+		return err
+	}
+	return presence.Press(openCtx, string(step.Save), step.Facts)
+}

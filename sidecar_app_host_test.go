@@ -486,6 +486,14 @@ func (self *testAppPlatform) leftStorage(except string) ([]sidecar.SidecarStateS
 	return self.phone.leftStorage(except)
 }
 
+func (self *testAppPlatform) states() ([]string, error) { return self.phone.states() }
+
+func (self *testAppPlatform) left(instance string) (sidecar.SidecarStateLeft, error) {
+	return self.phone.left(instance)
+}
+
+func (self *testAppPlatform) eraseLeft(instance string) error { return self.phone.eraseLeft(instance) }
+
 // How often it went on with a sign-out.
 func (self *testAppPlatform) finished() (count int) {
 	self.settledSet(func() { count = self.finishedCount })

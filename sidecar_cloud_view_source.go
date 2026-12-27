@@ -130,6 +130,7 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 		return nil, err
 	}
 	reading := &sidecarCloudSetupReading{unhosted: true}
+	takesStore := false
 	for _, offer := range offers {
 		if offer == nil {
 			return nil, errSidecarCloudListed
@@ -137,15 +138,17 @@ func (self *sidecarCloudCoreSource) reading(ctx context.Context) (*sidecarCloudS
 		reading.listed = append(reading.listed, sidecarCloudListed{
 			cloudId: offer.Cloud, kindIds: offer.Kinds, kindRegionIds: offer.KindRegions, sizeIds: offer.Shapes, signsIn: offer.SignIn,
 		})
+		takesStore = takesStore || offer.Store
 	}
-	// a store that does not say who holds it is given no other holder
+	// a store that does not say who holds it is given no other holder, nor is one whose files can't move there: the core says
+	// so with the clouds (sidecar.CloudOffer.Store), and one that doesn't know the question says no
 	status := self.owner.cloudStoreStatus(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if status != nil {
 		reading.unhosted = status.Mode != SidecarStorageStoreHosted
-		reading.canHoldStore = status.Mode == SidecarStorageStoreIsland
+		reading.canHoldStore = takesStore && status.Mode == SidecarStorageStoreIsland
 		reading.storeByteCount = status.StoreByteCount
 	}
 	return reading, nil
@@ -218,7 +221,7 @@ func (self *sidecarCloudCoreSource) result(ctx context.Context, act func(setup *
 		return "", err
 	}
 	answers := make(sidecarViewAnswers, 1)
-	act(setup, answers)
+	act(setup, &sidecarCloudViewAnswers{sidecarViewAnswers: answers, sent: ctx})
 	result, err := answers.wait(ctx)
 	switch {
 	case err != nil:
@@ -230,8 +233,20 @@ func (self *sidecarCloudCoreSource) result(ctx context.Context, act func(setup *
 	case strings.HasPrefix(result.Code, "CLOUD_"):
 		_, reason, _ := strings.Cut(result.Message, result.Code+": ")
 		return "", &sidecarCloudRefusal{id: result.Code, text: reason}
+	case result.Code == SidecarSaveNoKey || result.Code == SidecarSaveNotConfirmed:
+		return "", &sidecarCloudRefusal{id: result.Code}
 	}
 	return "", errors.New(result.Message)
+}
+
+// The answers to an act of a view's, with the context that it was sent on.
+type sidecarCloudViewAnswers struct {
+	sidecarViewAnswers
+	sent context.Context
+}
+
+func (self *sidecarCloudViewAnswers) sentOn() context.Context {
+	return self.sent
 }
 
 func sidecarCloudSpecOf(choice SidecarCloudChoice, services []string) *SidecarCloudSpec {
@@ -308,9 +323,15 @@ func (self *sidecarCloudCoreSource) price(ctx context.Context, choice SidecarClo
 
 // Hears one making, whose last machine closes ended.
 type sidecarCloudMaking struct {
+	// the context that the view sent it on
+	sent      context.Context
 	tell      func(machine *SidecarCloudMachine)
 	ended     chan struct{}
 	endedOnce sync.Once
+}
+
+func (self *sidecarCloudMaking) sentOn() context.Context {
+	return self.sent
 }
 
 func (self *sidecarCloudMaking) CloudProgress(resource *SidecarCloudResource) {
@@ -331,7 +352,7 @@ func (self *sidecarCloudCoreSource) making(ctx context.Context, key string, tell
 	if err != nil {
 		return &sidecarCloudRefusal{id: sidecar.CloudCodeInvalid}
 	}
-	making := &sidecarCloudMaking{tell: tell, ended: make(chan struct{})}
+	making := &sidecarCloudMaking{tell: tell, ended: make(chan struct{}), sent: ctx}
 	begin(setup, id, making)
 	select {
 	case <-ctx.Done():

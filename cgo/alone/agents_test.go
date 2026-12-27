@@ -24,6 +24,23 @@ func (self *bot) runId() string {
 	return page.Text("session.run_id")
 }
 
+// The bot starts a helper, which has done its work and waits. talk is the helper's own, with a word more than its parent's.
+func (self *bot) LaunchHelper() (name string, talk string) {
+	self.app.t.Helper()
+	talk = newTalk() + "helper"
+	name = "counter-" + strings.ToLower(talk[4:10])
+	self.Script(
+		turn{After: "say", Has: "the leaves", Calls: []call{{Name: "agent_launch", Arguments: map[string]any{"name": name, "model": privateModel, "instructions": "Count the leaves (" + talk + ")"}}}},
+		turn{After: "result", Calls: []call{{Name: "agent_wait", Arguments: map[string]any{"agent": name}}}},
+		turn{After: "result", Has: "There are seven leaves.", Text: "My helper counted seven."},
+	)
+	self.app.world.script(self.app.t, talk, turn{After: "say", Text: "There are seven leaves."})
+	self.Say("How many are the leaves?")
+	self.AwaitReply("My helper counted seven.")
+	self.AwaitIdle()
+	return name, talk
+}
+
 // The run's plan, opened from its bar.
 func (self *bot) OpenPlan() *View {
 	self.app.t.Helper()
@@ -170,6 +187,54 @@ func (self *feed) Tell(name string, text string) {
 	if end.Text("send_outcome") != "" {
 		self.app.t.Fatalf("%s's message doesn't reach %s: %s", self.app.Name, name, end)
 	}
+}
+
+// The agent of the feed's strip called name.
+func agentOf(page Snapshot, name string) Snapshot {
+	for _, agent := range page.List("agents") {
+		if agent.Text("key") == name {
+			return agent
+		}
+	}
+	return nil
+}
+
+// The person ends the agent called name, as the button on its page does once they said yes.
+func (self *feed) End(name string) {
+	app := self.app
+	app.t.Helper()
+	if self.page == nil {
+		app.UrAnswering([]typed{{prompt: "[y/N] ", answer: "y"}}, "agents", "revoke", name)
+		self.AwaitGone(name)
+		return
+	}
+	self.page.Await("the end of "+name+" to choose", func(page Snapshot) bool { return agentOf(page, name).Bool("can_end") })
+	page := app.Open("Agent", name)
+	defer page.Close()
+	page.Await("End agent", func(page Snapshot) bool { return page.Bool("can_end") })
+	page.Act("End")
+	end := page.Await("what came of the end", func(page Snapshot) bool { return page.Text("end_outcome") != "" })
+	if end.Text("end_outcome") != "done" {
+		app.t.Fatalf("%s doesn't end %s: %s", app.Name, name, end)
+	}
+	page.Await("an agent that has ended", func(page Snapshot) bool {
+		return page.Bool("facts.retired") && !page.Bool("can_end") && !page.Bool("can_message")
+	})
+	self.AwaitGone(name)
+}
+
+// Waits until no agent called name is among the person's.
+func (self *feed) AwaitGone(name string) {
+	self.app.t.Helper()
+	if self.page == nil {
+		self.app.awaitShown("no agent "+name, func(shown string) bool {
+			return !slices.ContainsFunc(strings.Split(shown, "\n"), func(line string) bool { return strings.HasPrefix(line, name) })
+		}, "agents", "ls")
+		return
+	}
+	self.page.Await("no agent "+name, func(page Snapshot) bool {
+		return slices.Contains([]string{"content", "empty"}, page.Text("agents_read.state")) && agentOf(page, name) == nil
+	})
 }
 
 func (self *feed) Close() {

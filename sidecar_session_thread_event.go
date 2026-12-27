@@ -389,9 +389,10 @@ func sidecarThreadToolOf(callId string, name string, commandTool string, argumen
 	return tool
 }
 
-// What a finished call's result shows beside its text: an edit's diff, or what a
-// web search found.
+// What a finished call's result shows beside its text: an edit's diff, what a web
+// search found, or the events that no calendar took.
 func sidecarThreadSetDetails(tool *SidecarThreadToolView, details json.RawMessage) {
+	sidecarThreadSetCalendar(tool, details)
 	value := struct {
 		Kind       string                       `json:"kind"`
 		Need       string                       `json:"need"`
