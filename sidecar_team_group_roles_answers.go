@@ -60,7 +60,7 @@ func sidecarTeamGroupPeopleOf(people []*sidecar.DirectoryRolePerson, keys map[st
 		if person != nil {
 			made = append(made, &sidecarTeamGroupPerson{
 				memberId: sidecarTeamAccessIdOf(&person.MemberId), email: person.Email, group: person.Group, groupName: person.GroupName, roleKey: keys[person.RoleKey],
-				since: person.SinceMillis, reason: person.Reason,
+				since: person.SinceMillis, reason: person.Reason, keysUntil: person.KeysUntilMillis,
 			})
 		}
 	}
