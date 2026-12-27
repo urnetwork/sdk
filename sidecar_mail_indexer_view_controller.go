@@ -219,6 +219,15 @@ type SidecarMailIndexerSnapshot struct {
 	// paired computer that has the mail and answers. A SidecarBurnerAsk* value: SidecarBurnerAskSetUp for an Owner, SidecarBurnerAskOwner for anybody
 	// else, whom the page tells that an Owner can set it up, in place of Ask
 	ComputerAsk string `json:"computer_ask"`
+	// Mail is off for the whole network, which is why nothing of a mail computer can be
+	// read: said in place of everything below, and of what Read says. Who can turn it
+	// on, a SidecarBurnerAsk* value: SidecarBurnerAskSetUp for an Owner or an Admin,
+	// whose button opens OpenMailRecordsViewController, SidecarBurnerAskAdmin for
+	// anybody else, "" while the role isn't known. MailTurnedOff where an Owner or
+	// Admin had turned it off, and it was on before
+	MailOff       bool   `json:"mail_off"`
+	MailOffAsk    string `json:"mail_off_ask"`
+	MailTurnedOff bool   `json:"mail_turned_off"`
 
 	// the ways, all known at once so none moves: with OptionsRead content alone
 	OptionsRead *SidecarReadState             `json:"options_read"`
@@ -981,6 +990,23 @@ func (self *sidecarMailIndexerState) ask() string {
 	return self.book.indexerAsk()
 }
 
+// Mail is off for the network, by the last word there is of it. A mailbox that the network
+// has not is the same word, whatever read met it.
+func (self *sidecarMailIndexerState) mailOff() bool {
+	if self.read.hidden == SidecarReadNotAllowed || self.placeMode() == sidecarDeskPlaceElsewhere {
+		return false
+	}
+	if self.status != nil && self.status.off || self.placeMode() == sidecarDeskPlaceOff {
+		return true
+	}
+	return self.book != nil && self.book.unavailable[sidecarDeskPartAddresses] == sidecarMailErrorNoMailbox
+}
+
+// See SidecarMailIndexerSnapshot.MailOffAsk.
+func (self *sidecarMailIndexerState) mailOffAsk() string {
+	return self.book.indexerAsk()
+}
+
 func (self *sidecarMailIndexerState) owner() bool {
 	return slices.ContainsFunc(self.book.people, func(person *sidecarDeskPerson) bool {
 		return person.me && person.role == "owner"
@@ -1095,6 +1121,10 @@ func (self *SidecarMailIndexerViewController) GetSnapshot() *SidecarMailIndexerS
 		CanChange:   state.canChange(),
 		SearchRead:  state.searchSnapshot(),
 		Search:      NewSidecarMailIndexerSearchList(),
+	}
+	if state.mailOff() {
+		snapshot.MailOff, snapshot.MailOffAsk = true, state.mailOffAsk()
+		snapshot.MailTurnedOff = state.status != nil && state.status.turnedOff
 	}
 	if state.read.hidden != "" {
 		return snapshot

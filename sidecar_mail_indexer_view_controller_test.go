@@ -216,6 +216,50 @@ func TestMailIndexerIsOfferedOnlyWhereNoneStands(t *testing.T) {
 	})
 }
 
+// While mail is off for the network the sheet says so, and who can turn it on, whatever else could not be read.
+func TestMailIndexerSaysThatMailIsOff(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailIndexer(SidecarMailIndexerUnknown)
+		source.status = &sidecarDeskStatus{off: true, turnedOff: true, indexer: SidecarMailIndexerUnknown}
+		view := source.start(ctx)
+		snapshot := view.GetSnapshot()
+		if !snapshot.MailOff || snapshot.MailOffAsk != SidecarBurnerAskSetUp || !snapshot.MailTurnedOff || snapshot.Options.Len() != 0 {
+			t.Fatalf("with mail off an Owner reads %+v", snapshot)
+		}
+
+		// a mailbox the network has not says the same, though the status could not be read
+		book := *source.book
+		book.unavailable = map[string]string{sidecarDeskPartAddresses: sidecarMailErrorNoMailbox}
+		people := []*sidecarDeskPerson{}
+		for _, person := range book.people {
+			own := *person
+			if own.me {
+				own.role = "member"
+			}
+			people = append(people, &own)
+		}
+		book.people = people
+		source.do(func() {
+			source.book = &book
+			source.status, source.statusErr = nil, &sidecarReadError{id: sidecarMailErrorNoMailbox}
+		})
+		view.Close()
+		view = source.start(ctx)
+		if snapshot := view.GetSnapshot(); !snapshot.MailOff || snapshot.MailOffAsk != SidecarBurnerAskAdmin || snapshot.MailTurnedOff {
+			t.Fatalf("with mail off a member reads %+v", snapshot)
+		}
+		view.Close()
+
+		source = newTestMailIndexer(SidecarMailIndexerUnknown)
+		source.statusErr = &sidecarReadError{id: "MAIL_UNAVAILABLE"}
+		view = source.start(ctx)
+		if snapshot := view.GetSnapshot(); snapshot.MailOff {
+			t.Fatalf("a status that can't be read says that mail is off: %+v", snapshot)
+		}
+		view.Close()
+	})
+}
+
 // The ways a member, an Admin and a Community network's Owner have. Where the devices' files can't move to a computer yet,
 // the core allows none, and a network that keeps its own storage is still told from one whose storage is URnetwork's: it's
 // shown no seller, whose enclave has no disk for it.
