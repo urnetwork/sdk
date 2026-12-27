@@ -176,7 +176,7 @@ func TestJourneyOwnCloudSealedSearchAtAws(t *testing.T) {
 			made.Type("y")
 			made.Await("it waits for your approval")
 			app.Approve("enclave_create")
-			made.Await("Make it in the AWS console:\n\n  ")
+			made.Await("Make it in the AWS console:")
 			address := made.AwaitText("When it finishes, open its Outputs")
 			for _, part := range []string{"https://console.aws.amazon.com/cloudformation/home?region=us-east-2", "alone-templates-example.s3.us-east-2.amazonaws.com"} {
 				if !strings.Contains(address, part) {
