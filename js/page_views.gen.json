@@ -21841,7 +21841,7 @@
       "sayListed": {
         "params": [
           {
-            "name": "member_ids",
+            "name": "listed",
             "kind": "text"
           }
         ]
