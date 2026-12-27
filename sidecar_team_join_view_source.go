@@ -128,6 +128,9 @@ func (self *sidecarTeamJoinApiSource) join(ctx context.Context, inviteBearer str
 		return nil, &sidecarTeamError{code: SidecarTeamErrorUnknown}
 	}
 	joined := &sidecarTeamJoined{networkId: result.NetworkId.String(), role: SidecarTeamRoleMember, waitingForSeat: result.WaitingForSeat}
+	if signedIn, ok := credentialNetworkId(self.api.GetByJwt()); ok {
+		joined.here = signedIn == connect.Id(result.NetworkId.id)
+	}
 	if sidecarTeamRoleKnown(result.InvitedRole) {
 		joined.role = result.InvitedRole
 	}

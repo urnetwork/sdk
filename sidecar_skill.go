@@ -13,6 +13,7 @@ package sdk
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"maps"
@@ -230,9 +231,11 @@ type SidecarSkillValues struct {
 	Env          *SidecarSkillFactList `json:"env"`
 	Repository   string                `json:"repository"`
 	// how many of its items are on, and off
-	OnCount            int                      `json:"on_count"`
-	OffCount           int                      `json:"off_count"`
-	IdleStopMinutes    int                      `json:"idle_stop_minutes"`
+	OnCount         int `json:"on_count"`
+	OffCount        int `json:"off_count"`
+	IdleStopMinutes int `json:"idle_stop_minutes"`
+	// how long its setup may take
+	SetupMinutes       int                      `json:"setup_minutes"`
 	BudgetMonthNanoUsd int64                    `json:"budget_month_nano_usd"`
 	Licences           *SidecarSkillLicenceList `json:"licences"`
 	// it is of the signed release
@@ -307,10 +310,12 @@ func newSidecarSkillReference(object sidecarJsonObject, installed bool) (*sideca
 	licences, licencesRead := fields.wholeObjects("licences")
 	idleStop, _ := fields.count("idle_stop")
 	values.IdleStopMinutes = int(idleStop)
+	setupMinutes, setupMinutesRead := fields.countOrNone("setup_minutes")
+	values.SetupMinutes = int(cmp.Or(setupMinutes, sidecarSkillSetupMinutes))
 	values.BudgetMonthNanoUsd, _ = fields.count("budget_month")
 	if values.Name == "" || !strings.HasPrefix(values.Source, "https://") || values.Commit == "" || values.Harness == "" || values.Model == "" ||
 		values.Size == "" || values.Egress == "" || values.Repository == "" || idleStop == 0 || values.BudgetMonthNanoUsd == 0 ||
-		!setupRead || !runtimeRead || !onRead || !offRead || !formatsRead || formats.Len() == 0 || !envRead || !licencesRead {
+		!setupMinutesRead || !setupRead || !runtimeRead || !onRead || !offRead || !formatsRead || formats.Len() == 0 || !envRead || !licencesRead {
 		return nil, false
 	}
 	for _, one := range env {

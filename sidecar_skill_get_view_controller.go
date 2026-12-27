@@ -68,9 +68,13 @@ const (
 	SidecarSkillFieldEnv        = "env"
 	SidecarSkillFieldRepository = "repo"
 	// minutes, and USD a month
-	SidecarSkillFieldIdleStop = "idle_stop"
-	SidecarSkillFieldBudget   = "budget_month"
+	SidecarSkillFieldIdleStop     = "idle_stop"
+	SidecarSkillFieldSetupMinutes = "setup_minutes"
+	SidecarSkillFieldBudget       = "budget_month"
 )
+
+// How long the setup of an import may take whose values don't say.
+const sidecarSkillSetupMinutes = 20
 
 const (
 	// the most of a link, or of a field, that is read
@@ -378,6 +382,7 @@ func (self *SidecarSkillGetViewController) fieldsOfCopy(values *SidecarSkillValu
 		{SidecarSkillFieldEnv, ""},
 		{SidecarSkillFieldRepository, "ask"},
 		{SidecarSkillFieldIdleStop, strconv.Itoa(values.IdleStopMinutes)},
+		{SidecarSkillFieldSetupMinutes, strconv.Itoa(values.SetupMinutes)},
 		{SidecarSkillFieldBudget, sidecarUsdText(values.BudgetMonthNanoUsd)},
 	})
 }
@@ -398,6 +403,7 @@ func (self *SidecarSkillGetViewController) fieldsOfPreview(values *SidecarSkillV
 		{SidecarSkillFieldEnv, strings.Join(env, "\n")},
 		{SidecarSkillFieldRepository, values.Repository},
 		{SidecarSkillFieldIdleStop, strconv.Itoa(values.IdleStopMinutes)},
+		{SidecarSkillFieldSetupMinutes, strconv.Itoa(values.SetupMinutes)},
 		{SidecarSkillFieldBudget, sidecarUsdText(values.BudgetMonthNanoUsd)},
 	})
 }
@@ -451,7 +457,7 @@ func (self *SidecarSkillGetViewController) optionOf(key string, text string) (an
 			env[name] = value
 		}
 		return env, true
-	case SidecarSkillFieldIdleStop:
+	case SidecarSkillFieldIdleStop, SidecarSkillFieldSetupMinutes:
 		minutes, err := strconv.ParseUint(strings.TrimSpace(text), 10, 31)
 		return minutes, err == nil && 0 < minutes
 	case SidecarSkillFieldBudget:

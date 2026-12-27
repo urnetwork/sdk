@@ -148,7 +148,7 @@ func TestSidecarStoragePartAndCaps(t *testing.T) {
 	cache := sidecarStoragePartOf(testNetworkStatus(func(status *SidecarStorageStatus) {
 		status.StoreByteCount, status.CacheByteCount, status.CacheCapByteCount = 10, 5, 2048
 	}))
-	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048, CapChoices: cache.CapChoices})
+	connect.AssertEqual(t, *cache, SidecarStoragePart{Id: SidecarStoragePartCache, UsedByteCount: 5, CapByteCount: 2048, CapChoices: cache.CapChoices, OffersDefault: true})
 	connect.AssertEqual(t, cache.CapChoices.getAll()[:3], []int64{0, 2048, 1_000_000_000})
 	connect.AssertEqual(t, cache.capEffect(5), SidecarStorageCapLetsGo)
 

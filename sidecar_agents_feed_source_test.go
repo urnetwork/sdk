@@ -4,6 +4,7 @@ package sdk
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,7 +83,7 @@ func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 	inbox := &sidecar.AgentPersonInbox{Threads: []*sidecar.AgentPersonThread{{Thread: "t", Latest: "1970-01-01T00:00:09Z", Messages: []*sidecar.AgentInboxMessage{
 		{Id: "1", Seq: 1, Kind: "message", From: "person", Trust: "person", FromVerified: true, To: "*", Subject: "pay\u200cpal", Body: "hello\u200b\n\tyou"},
 		{Id: "2", Seq: 2, Kind: "ack", From: "fix", Trust: "member_run", FromVerified: true, To: "me"},
-		{Id: "3", Seq: 3, Kind: "message", From: "0f", Trust: "untrusted", To: "me", Withheld: true, Body: "never shown"},
+		{Id: "3", Seq: 3, Kind: "message", From: "0f", Trust: "untrusted", SenderUnread: true, To: "me", Withheld: true, Body: "never shown"},
 		{Id: "4", Seq: 4, Kind: "message", From: "x", Trust: "refused", To: "me"},
 		{Id: "5", Seq: 5, Kind: "message", From: "fix", Trust: "a later one", FromVerified: true, To: "me", Created: "1970-01-01T00:00:05Z"},
 	}}}}
@@ -99,6 +100,9 @@ func TestSidecarFeedThreadsOfKeepWhoWroteWhat(t *testing.T) {
 	}
 	if second.body != "" || !second.withheld || second.verified || second.trust != SidecarAgentTrustUntrusted {
 		t.Errorf("a withheld one: %+v", second)
+	}
+	if first.senderUnread || !second.senderUnread || strings.Join(threads[0].refusedIds, " ") != "4" {
+		t.Errorf("whose sender is known: %+v", threads[0])
 	}
 	if third.trust != SidecarAgentTrustUntrusted || third.createdMillis != 5000 {
 		t.Errorf("one of a trust this build does not know: %+v", third)

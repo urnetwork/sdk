@@ -396,6 +396,22 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
 }
 
+// The repos that a save moves readers of, and the enclaves that its ssh rules let nobody into yet, reach the page.
+func TestSidecarTeamRulesPlanHasTheReposAndTheClosedEnclaves(t *testing.T) {
+	plan := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{
+		RepoCount: 1, Repos: []*sidecar.AclPolicyEditRepo{{RepoId: sidecar.Id{1}, AddedCount: 2, RemovedCount: 3}, nil, {RepoId: sidecar.Id{2}, UnseatedCount: 4}},
+		EnclaveChecks: []*sidecar.AclEnclaveCheckAnswer{{Dst: []string{"tag:prod", "tag:db"}, Users: []string{"root"}}, nil, {Dst: []string{"tag:db"}}},
+	}, nil)
+	change := (&sidecarTeamRulesChangeState{plan: plan}).draw(newSidecarTeamAccessBook(newTestTeamAccessSource().policy, nil))
+	connect.AssertEqual(t, change.RepoCount, int64(1))
+	connect.AssertEqual(t, change.Repos.getAll(), []*SidecarTeamRulesRepo{{RepoId: sidecar.Id{1}.String(), AddedCount: 2, RemovedCount: 3}, {RepoId: sidecar.Id{2}.String(), UnseatedCount: 4}})
+	names := []string{}
+	for _, part := range change.ClosedEnclaves.getAll() {
+		names = append(names, part.Text)
+	}
+	connect.AssertEqual(t, names, []string{"tag:prod", "tag:db"})
+}
+
 // What a save does to the addresses of the Team's devices reaches the page: a role by its id, a built-in one by its name,
 // and a save that changes no role says nothing of them.
 func TestSidecarTeamRulesPlanHasTheAddressMoves(t *testing.T) {

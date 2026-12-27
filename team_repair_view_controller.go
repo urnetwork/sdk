@@ -362,7 +362,7 @@ func (self *TeamRepairViewController) ConfirmChange(id int64) {
 					sentErr = sidecarTeamWriteErrorOf(refusal)
 				}
 			}
-			self.setChange(sending.sent(0, sentErr))
+			self.setChange(sending.sent(sidecarTeamSignInDid{}, sentErr))
 			if refusal != nil {
 				self.read()
 			}

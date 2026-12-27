@@ -90,7 +90,7 @@ const (
 	sidecarStorageChoiceNone    = "none"
 	sidecarStorageChoiceDefault = "default"
 	// SetCacheCap's count for the host class's default.
-	sidecarStorageCacheDefaultCount = -1
+	sidecarStorageCacheDefaultCount = SidecarStorageCapDefault
 )
 
 // The parts of the state, as its unavailable list names them.

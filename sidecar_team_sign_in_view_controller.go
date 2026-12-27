@@ -227,9 +227,10 @@ type SidecarTeamSignInViewController struct {
 	settings *sidecarTeamSignInSettings
 
 	// the goroutine's own
-	reading *sidecarTeamReading[sidecarTeamSignInState]
-	sends   sidecarViewSends
-	nextId  int64
+	reading  *sidecarTeamReading[sidecarTeamSignInState]
+	sends    sidecarViewSends
+	planAsks sidecarViewAsks
+	nextId   int64
 }
 
 // The sign-in of the Team of the person signed in to api. Close it with the
@@ -257,6 +258,10 @@ func newSidecarTeamSignInViewController(ctx context.Context, source sidecarTeamS
 			}
 			if state.change != nil && state.change.step != SidecarTeamStepSending {
 				state.change = state.change.withoutSecret()
+				if state.change.step == SidecarTeamStepChecking {
+					// what it does is read no more
+					state.change = nil
+				}
 			}
 		},
 	})

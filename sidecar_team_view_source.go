@@ -772,13 +772,46 @@ func (self *sidecarTeamCoreSource) renewSecret(ctx context.Context, providerId s
 }
 
 // See sidecarTeamSignInChanger.
-func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) error {
+func (self *sidecarTeamCoreSource) planProviderRemoval(ctx context.Context, providerId string) (*SidecarTeamProviderRemoval, error) {
+	return self.providerRemoval(self.team.PlanRemoveIdp, providerId)
+}
+
+// See sidecarTeamSignInChanger.
+func (self *sidecarTeamCoreSource) removeProvider(ctx context.Context, providerId string) (*SidecarTeamProviderRemoval, error) {
+	removal, err := self.providerRemoval(self.team.RemoveIdp, providerId)
+	return removal, sidecarTeamWriteError(err)
+}
+
+// The answer of run, a removal's plan or the removal, of the provider.
+func (self *sidecarTeamCoreSource) providerRemoval(run func(requestJson string) (string, error), providerId string) (*SidecarTeamProviderRemoval, error) {
 	if err := self.bound(); err != nil {
-		return err
+		return nil, err
 	}
-	return sidecarTeamWriteError(self.call(self.team.RemoveIdp, &struct {
+	answer := &sidecarTeamIdpRemoveAnswer{}
+	if err := self.call(run, &struct {
 		IdpId string `json:"idp_id"`
-	}{IdpId: providerId}, &sidecarTeamIdpChangeAnswer{}))
+	}{IdpId: providerId}, answer); err != nil {
+		return nil, err
+	}
+	return sidecarTeamProviderRemovalOf(answer), nil
+}
+
+// The removal as the page shows it.
+func sidecarTeamProviderRemovalOf(answer *sidecarTeamIdpRemoveAnswer) *SidecarTeamProviderRemoval {
+	removal := &SidecarTeamProviderRemoval{
+		OpenCount: int64(answer.OpenCount), BoundedCount: int64(answer.BoundedCount), OverCount: int64(answer.OverCount),
+		People: &SidecarTeamProviderPersonList{}, HasMore: answer.MoreMembers, EndsSync: answer.ScimRemoved,
+	}
+	for _, member := range answer.Members {
+		person := &SidecarTeamProviderPerson{
+			Email: sidecarViewLine(member.Email), RoleId: member.Role, AccessId: member.Access, EndMillis: member.ReauthDeadlineMillis,
+		}
+		if member.MemberId != nil {
+			person.MemberId = member.MemberId.String()
+		}
+		removal.People.Add(person)
+	}
+	return removal
 }
 
 // See sidecarTeamSignInChanger.

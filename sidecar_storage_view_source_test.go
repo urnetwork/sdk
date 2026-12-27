@@ -55,6 +55,10 @@ func TestSidecarStorageViewReadsTheBackup(t *testing.T) {
 	reading = sidecarStorageReadingOf(storage.view())
 	connect.AssertEqual(t, reading.backup == nil, true)
 	connect.AssertEqual(t, reading.canPair, false)
+
+	// the phone gives its island to the store that the network named, and holds it still
+	storage.applyStatus(&SidecarStorageStatus{Mode: SidecarStorageStoreNetwork, HolderThis: true, Backup: true})
+	connect.AssertEqual(t, sidecarStorageReadingOf(storage.view()).backup != nil, true)
 }
 
 // A part that does not read is named, and what it said before stays.

@@ -54,7 +54,7 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","invited_role":"admin"}`)
 	joined, err := source.join(ctx, invite)
-	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin || joined.waitingForSeat {
+	if err != nil || joined.networkId != credentialTestOtherNetworkId || joined.role != SidecarTeamRoleAdmin || joined.waitingForSeat || joined.here {
 		t.Fatalf("joined %+v, %v", joined, err)
 	}
 	server.set("POST /auth/network-switch", 0, `{"by_jwt":"`+switchedJwt+`","network_id":"`+credentialTestOtherNetworkId+`"}`)
@@ -80,6 +80,12 @@ func TestSidecarTeamJoinReachesItsRoutes(t *testing.T) {
 	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestOtherNetworkId+`","member_id":"`+teamTestMemberId+`","waiting_for_seat":true}`)
 	if joined, err := source.join(ctx, invite); err != nil || !joined.waitingForSeat || joined.role != SidecarTeamRoleMember {
 		t.Fatalf("waits as %+v, %v", joined, err)
+	}
+
+	// the Team that this sign-in is in already
+	server.set("POST /network/member-invite-accept", 0, `{"network_id":"`+credentialTestNetworkId+`","member_id":"`+teamTestMemberId+`"}`)
+	if joined, err := source.join(ctx, invite); err != nil || !joined.here {
+		t.Fatalf("this Team is %+v, %v", joined, err)
 	}
 }
 
