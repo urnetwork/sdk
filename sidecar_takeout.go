@@ -48,6 +48,10 @@ const (
 	SidecarTakeoutLeftTeam = "team"
 	// what others in the Team keep to themselves, and this member could open
 	SidecarTakeoutLeftMembers = "members"
+	// what of the Team its Owner can't open: whoever made it has it in their copy
+	SidecarTakeoutLeftTeamClosed = "team_closed"
+	// the mail of a Team's groups that this person isn't in
+	SidecarTakeoutLeftGroups = "groups"
 	// branches that single devices keep to themselves
 	SidecarTakeoutLeftDrafts = "drafts"
 	// what couldn't be read
@@ -95,6 +99,8 @@ type SidecarTakeoutPart struct {
 	About bool `json:"about"`
 	// the copy that runs or stopped has it whole
 	Done bool `json:"done"`
+	// it can't be read whole now: Count and ByteCount are of what could be, and Missing has the rest
+	Unread bool `json:"unread"`
 }
 
 type SidecarTakeoutPartList struct {
@@ -121,6 +127,25 @@ func NewSidecarTakeoutLeftList() *SidecarTakeoutLeftList {
 	return &SidecarTakeoutLeftList{exportedList: *newExportedList[*SidecarTakeoutLeft]()}
 }
 
+// What was looked for and can't be read whole: a part, or a folder or a repository in one.
+type SidecarTakeoutMissing struct {
+	// a SidecarTakeoutPart* value
+	PartId string `json:"part_id"`
+	// as the person knows it, "" for the part itself
+	Name string `json:"name"`
+	// about how much of it isn't there, 0 for not known
+	Count     int64 `json:"count"`
+	ByteCount int64 `json:"byte_count"`
+}
+
+type SidecarTakeoutMissingList struct {
+	exportedList[*SidecarTakeoutMissing]
+}
+
+func NewSidecarTakeoutMissingList() *SidecarTakeoutMissingList {
+	return &SidecarTakeoutMissingList{exportedList: *newExportedList[*SidecarTakeoutMissing]()}
+}
+
 // ur.io's page alone: a file of the copy that waits to be saved.
 type SidecarTakeoutFile struct {
 	// what the page takes the file by, and FileSaved
@@ -132,7 +157,7 @@ type SidecarTakeoutFile struct {
 	ByteCount int64 `json:"byte_count"`
 }
 
-// A copy that is whole, until ClearDone.
+// A copy that has ended, until ClearDone. It is whole only where the snapshot's MissingCount is 0.
 type SidecarTakeoutDone struct {
 	// "" for ur.io's downloads
 	PlaceName string `json:"place_name"`
@@ -160,6 +185,10 @@ type SidecarTakeoutSnapshot struct {
 	About     bool  `json:"about"`
 	// what isn't in it
 	Left *SidecarTakeoutLeftList `json:"left"`
+	// what a copy made now goes without, though it belongs in it, and with Done what that copy went without. The list has the
+	// first ones, whole parts before the rest, and MissingCount is of all
+	Missing      *SidecarTakeoutMissingList `json:"missing"`
+	MissingCount int64                      `json:"missing_count"`
 
 	// whether a copy made here can have the saved logins, whether the next one will, and how many there are
 	CanLogins  bool  `json:"can_logins"`

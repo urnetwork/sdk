@@ -32,7 +32,8 @@ type SidecarUpdateSnapshot struct {
 // The core's word, or that of the daemon that holds it. Safe for concurrent use.
 type sidecarUpdateSource interface {
 	required(ctx context.Context) (bool, error)
-	// Calls changed at each event that may have moved the answer.
+	// Calls changed at each event that may have moved the answer, or what holds this
+	// device off (sidecarUpdateOwnerSource.standing).
 	follow(changed func()) Sub
 }
 
@@ -45,31 +46,50 @@ type sidecarUpdateStatus struct {
 type sidecarUpdateNetworkStatus struct {
 	NetworkId      *Id  `json:"network_id"`
 	UpdateRequired bool `json:"update_required"`
+	// nil from an older daemon
+	DeviceLimit *sidecar.QuotaRefusal `json:"device_limit"`
 }
 
 // The answer for network, one of those the daemon hosts; the daemon's own where it
 // names none.
-func (self *sidecarUpdateStatus) requiredFor(network string) bool {
+func (self *sidecarUpdateStatus) standingFor(network string) *sidecarUpdateStanding {
 	for _, row := range self.Networks {
 		if row != nil && row.NetworkId != nil && row.NetworkId.String() == network {
-			return row.UpdateRequired
+			return &sidecarUpdateStanding{updateRequired: row.UpdateRequired, deviceLimit: row.DeviceLimit}
 		}
 	}
-	return self.UpdateRequired
+	return &sidecarUpdateStanding{updateRequired: self.UpdateRequired}
+}
+
+// What keeps the whole Sidecar of this device from what is new.
+type sidecarUpdateStanding struct {
+	updateRequired bool
+	// the network has as many devices connected as its plan allows, so this one isn't;
+	// nil where it isn't held off so
+	deviceLimit *sidecar.QuotaRefusal
 }
 
 type sidecarUpdateOwnerSource struct {
 	owner *Sidecar
 }
 
-// See sidecarUpdateSource. Nobody asked for it, so it opens no keychain.
+// See sidecarUpdateSource.
 func (self *sidecarUpdateOwnerSource) required(ctx context.Context) (bool, error) {
+	standing, err := self.standing(ctx)
+	if err != nil {
+		return false, err
+	}
+	return standing.updateRequired, nil
+}
+
+// Nobody asked for it, so it opens no keychain.
+func (self *sidecarUpdateOwnerSource) standing(ctx context.Context) (*sidecarUpdateStanding, error) {
 	core, remote := self.owner.viewBackends()
 	if core != nil {
-		return core.UpdateRequired(), nil
+		return &sidecarUpdateStanding{updateRequired: core.UpdateRequired(), deviceLimit: core.Status().DeviceLimit}, nil
 	}
 	if remote == nil {
-		return false, &sidecarReadError{state: SidecarReadUnavailable}
+		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
 	network := ""
 	status, err := sidecarDaemonCall[sidecarUpdateStatus](sidecarQuiet(ctx), remote, sidecarControlMethodStatus, false, func(paired string) any {
@@ -77,9 +97,9 @@ func (self *sidecarUpdateOwnerSource) required(ctx context.Context) (bool, error
 		return nil
 	})
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return status.requiredFor(network), nil
+	return status.standingFor(network), nil
 }
 
 // See sidecarUpdateSource.
@@ -94,7 +114,11 @@ type sidecarUpdateHears struct {
 // See SidecarEventListener. The state starts with an event of its own, and ends
 // with one of the core's state.
 func (self *sidecarUpdateHears) SidecarEventReceived(event *SidecarEvent) {
-	if event != nil && (event.Kind == string(sidecar.SidecarEventUpgradeRequired) || event.Kind == string(sidecar.SidecarEventState)) {
+	if event == nil {
+		return
+	}
+	switch event.Kind {
+	case string(sidecar.SidecarEventUpgradeRequired), string(sidecar.SidecarEventState), string(sidecar.SidecarEventDeviceLimit):
 		self.changed()
 	}
 }

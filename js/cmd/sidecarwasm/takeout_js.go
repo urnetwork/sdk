@@ -10,7 +10,8 @@
 //	        it. The core writes on only then
 //	sealed  as long as it is here, with a key that nothing but this Worker's memory has (takeout_seal_js.go)
 //	room    for one file, and what the core is making beside it. It is there from a copy's first file until the copy ends
-//	own     another tab's Worker has another room, and nobody takes this one's files. A lock file says that its Worker lives
+//	own     another tab's Worker has another room, and nobody takes this one's files. A Web Lock of its name says that its
+//	        Worker lives
 //	ends    with the copy, however that ends: whole, cancelled, at a sign-out or a lock, which the core tells the folder
 //	        (sidecar's TakeoutFolderEnder), and with the Worker. What a Worker left that ended without a word, as with its
 //	        tab, goes at the next start of ur.io's frame, whoever is signed in (loader.js's clearLeftCopies)
@@ -35,13 +36,14 @@ import (
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/sdk/js/pageworker"
 )
 
 const pageTakeoutComponentName = "takeout"
 
-// The file of a room that its Worker has open for as long as the room is there. loader.js's clearLeftCopies knows it by this
-// name. The core's files have names of stagedName's.
-const pageTakeoutLockName = "lock"
+// The Web Lock that a Worker holds for as long as its room is there, before the room's name. loader.js's clearLeftCopies knows
+// it by this.
+const pageTakeoutLockPrefix = "urnetwork-takeout-"
 
 // How the frame has the name of a file that leaves (the loader's fileNamePattern).
 const pageTakeoutKeyPrefix = "page-file-"
@@ -75,8 +77,8 @@ type pageTakeout struct {
 	roomLock sync.Mutex
 	// nil where no copy runs, or none has a file yet
 	room *opfsRoot
-	// the room's lock, nil for one that is on its way out
-	held io.Closer
+	// lets go of the room's lock, nil once the room is gone
+	release func()
 
 	stateLock sync.Mutex
 	// the copy's folder, nil before the first one
@@ -110,24 +112,30 @@ func (self *pageTakeout) openRoom() (*opfsRoot, error) {
 	if err := self.ctx.Err(); err != nil {
 		return nil, err
 	}
-	if self.held != nil {
+	if self.room != nil {
 		return self.room, nil
+	}
+	if self.release == nil {
+		// before the room is there: another tab's start may look at any time
+		release, held, err := pageworker.HoldLock(pageTakeoutLockPrefix + self.prefix + self.id)
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			return nil, sidecar.ErrStorageHeld
+		}
+		self.release = release
 	}
 	root, err := self.disk.OpenStorageRoot(self.prefix + self.id)
 	if err != nil {
 		return nil, err
 	}
 	room := root.(*opfsRoot)
-	held, err := room.Lock(pageTakeoutLockName)
-	if err != nil {
-		return nil, err
-	}
 	// of a copy whose room couldn't go
-	if err := clearPageStorageExportParts(room, pageTakeoutLockName); err != nil {
-		held.Close()
+	if err := clearPageStorageExportParts(room); err != nil {
 		return nil, err
 	}
-	self.room, self.held = room, held
+	self.room = room
 	return room, nil
 }
 
@@ -135,12 +143,10 @@ func (self *pageTakeout) openRoom() (*opfsRoot, error) {
 func (self *pageTakeout) closeRoom() {
 	self.roomLock.Lock()
 	defer self.roomLock.Unlock()
-	if self.held != nil {
-		self.held.Close()
-		self.held = nil
-	}
-	if self.room != nil && self.disk.RemoveStorageRoot(self.prefix+self.id) == nil {
-		self.room = nil
+	self.room = nil
+	if self.release != nil && self.disk.RemoveStorageRoot(self.prefix+self.id) == nil {
+		self.release()
+		self.release = nil
 	}
 }
 

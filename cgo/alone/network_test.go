@@ -69,7 +69,8 @@ func (self *App) openBridge() *View {
 	start := page.Await("the network's devices", func(page Snapshot) bool {
 		return page.Text("read.state") == "content" || page.at("live.disclosure") != nil
 	})
-	if self.Name != "browser" && start.at("live.disclosure") != nil {
+	// the text stays on the page once the person has said yes to it, and asks nothing more
+	if self.Name != "browser" && start.at("live.disclosure") != nil && !start.Bool("live.disclosure.acknowledged") {
 		version := start.Number("live.disclosure.version")
 		page.Act("OpenDisclosure", version)
 		page.Await("that the text is open", func(page Snapshot) bool { return page.Bool("live.can_acknowledge") })

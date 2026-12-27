@@ -48,6 +48,6 @@ func (self sidecarShellNoOwner) warning() string {
 }
 
 // See sidecarShellOwner: the core is in the page's Worker, which answers it (sidecar_update.go).
-func (self sidecarShellNoOwner) updateRequired(ctx context.Context) (bool, error) {
-	return false, nil
+func (self sidecarShellNoOwner) standing(ctx context.Context) (sidecarShellStanding, error) {
+	return sidecarShellStanding{}, nil
 }

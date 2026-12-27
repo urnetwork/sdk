@@ -64,10 +64,25 @@ func (state *persistedLocalAuthState) setAccountSignInRequired(required bool, ca
 }
 
 // Whether the state is a device signed in on its client while its account's
-// sign-in is required: the requirement, a client credential and no account
-// credential.
+// sign-in is required: a client credential, and no account credential, because
+// the server rejected it (AccountSignInRequired) or because a client token was
+// stored over it (accountSignInOverwritten).
 func (state persistedLocalAuthState) accountSignInRequired() bool {
-	return state.AccountSignInRequired && state.ByClientJwt != "" && state.ByJwt == ""
+	if state.ByClientJwt == "" {
+		return false
+	}
+	return state.AccountSignInRequired && state.ByJwt == "" || state.accountSignInOverwritten()
+}
+
+// Whether a client token is stored in the account credential's place. An sdk
+// before replaceRefreshedByJwt stored each refreshed client token as by_jwt
+// too, over the account's sign-in token. That token cannot be recovered from a
+// client token, and an API never takes a client token for the account's
+// (keepNetworkByJwtForDeviceWithLock), so only a sign-in brings it back. A
+// network extension's own LocalState has always stored its client token there:
+// it reads the same, and nothing in an extension shows the notice.
+func (state persistedLocalAuthState) accountSignInOverwritten() bool {
+	return credentialNamesClient(state.ByJwt)
 }
 
 // Whether two states are the same sign-in: equal but for the dismissal of the
