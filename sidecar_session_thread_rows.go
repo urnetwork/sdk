@@ -171,6 +171,10 @@ type SidecarThreadRow struct {
 	Writing bool `json:"writing"`
 	// a person wrote this message, not a program, a job or another agent
 	Person bool `json:"person"`
+	// a teammate wrote it, whom the person gave this session to for a while, and their name, "" where nobody knows it. Never
+	// with Person: it is another person's text, drawn without links, commands or markup
+	IsGuest   bool   `json:"is_guest"`
+	GuestName string `json:"guest_name"`
 	// it holds text from outside, which the run read
 	Untrusted bool `json:"untrusted"`
 	// a SidecarThreadGone* reason for a row with no text, else ""

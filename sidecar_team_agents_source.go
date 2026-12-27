@@ -268,7 +268,7 @@ func sidecarTeamAgentAnswersOf(answers []*sidecar.TeamAgentWaitingAnswer) []*Sid
 		}
 		text := sidecarShownText(answer.Text)
 		row := &SidecarTeamAgentWaitingAnswer{
-			Id: answer.AnswerId.String(), AgentName: sidecarViewLine(answer.AgentName), PersonName: sidecarViewLine(answer.MemberName),
+			Id: answer.AnswerId.String() + "." + answer.Digest, answerId: answer.AnswerId.String(), AgentName: sidecarViewLine(answer.AgentName), PersonName: sidecarViewLine(answer.MemberName),
 			TaskText: sidecarShownText(answer.Task), Text: text, UntilMillis: answer.UntilMillis, BlockedId: answer.Blocked, digest: answer.Digest,
 			// what can't be shown to the letter isn't sent either
 			CanSend: answer.Blocked == "" && text == answer.Text && answer.Digest != "",

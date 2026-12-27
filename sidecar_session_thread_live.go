@@ -665,11 +665,10 @@ func (self *sidecarThreadLive) messageStartedWithLock(event *sidecarThreadEvent)
 }
 
 func (self *sidecarThreadLive) setUserWithLock(group *sidecarThreadGroup, message *sidecarThreadMessage) {
-	for i, piece := range sidecarThreadPieces(sidecarThreadTextOf(message.Content)) {
+	for i, piece := range sidecarThreadPieces(message.writtenText(sidecarThreadTextOf(message.Content))) {
 		row := self.addRowWithLock(group, SidecarThreadUser, sidecarThreadPieceKey(0, i), sidecarThreadSubOf(0, i))
 		row.Continues = 0 < i
-		row.Person = message.PersonMessage
-		row.Untrusted = !message.PersonMessage
+		message.setWriter(row)
 		row.TimeMillis = message.Timestamp
 		row.text = sidecarTextOf(piece)
 	}

@@ -250,6 +250,8 @@ type SidecarTeamAgentAccess struct {
 
 // What an own session answered a teammate, which waits for the person's word.
 type SidecarTeamAgentWaitingAnswer struct {
+	// of this very text: once the session adds to it, SendAnswer with the earlier
+	// Id sends nothing
 	Id        string `json:"id"`
 	AgentName string `json:"agent_name"`
 	// who asked; their device where the network has no address
@@ -264,8 +266,9 @@ type SidecarTeamAgentWaitingAnswer struct {
 	IsKeeping   bool  `json:"is_keeping"`
 	// a SidecarAgentBlocked* value, "" for one that can be sent
 	BlockedId string `json:"blocked_id"`
-	// of Text, as the source names it
-	digest string
+	// the answer whatever its text, and the text's own, as the source names them
+	answerId string
+	digest   string
 }
 
 // The own session whose page is open.
@@ -1071,12 +1074,17 @@ func (self *sidecarTeamAgentUse) over(now time.Time) bool {
 	return !self.agent.given.stands(now) || self.fact != nil && self.fact.stateId == SidecarAgentUseEnded
 }
 
-func (self *sidecarTeamAgentUse) canSend(now time.Time) bool {
-	return self.fact != nil && self.fact.canSend && !self.over(now) && self.agent.given.levelId == SidecarAgentLevelPrompt && !self.sending
+// Whether the open session's device answered last, and the person may give tasks there.
+func (self *sidecarTeamAgentsState) prompts(now time.Time) bool {
+	return self.use != nil && self.use.fact != nil && !self.useRead.failed && !self.use.over(now) && self.use.agent.given.levelId == SidecarAgentLevelPrompt
 }
 
-func (self *sidecarTeamAgentUse) canStop(now time.Time) bool {
-	return self.fact != nil && self.fact.canStop && !self.over(now) && self.agent.given.levelId == SidecarAgentLevelPrompt && !self.stopping
+func (self *sidecarTeamAgentsState) canSendTask(now time.Time) bool {
+	return self.prompts(now) && self.use.fact.canSend && !self.use.sending
+}
+
+func (self *sidecarTeamAgentsState) canStopTask(now time.Time) bool {
+	return self.prompts(now) && self.use.fact.canStop && !self.use.stopping
 }
 
 // Changes the open session of useId, which is another one once the person left it.
@@ -1094,9 +1102,9 @@ func (self *SidecarTeamAgentsViewController) changeUse(useId int64, change func(
 // Gives the open session of useId a task, once. SentCount says that it was taken.
 func (self *SidecarTeamAgentsViewController) SendTask(useId int64, text string) {
 	self.do(func() {
-		use := self.current().use
-		text := strings.TrimSpace(text)
-		if use == nil || use.id != useId || !use.canSend(self.now()) || text == "" || !utf8.ValidString(text) {
+		state := self.current()
+		use, text := state.use, strings.TrimSpace(text)
+		if use == nil || use.id != useId || !state.canSendTask(self.now()) || text == "" || !utf8.ValidString(text) {
 			return
 		}
 		key, notice := use.key, self.noticeOf(SidecarTeamAgentActTask, use.key)
@@ -1117,8 +1125,9 @@ func (self *SidecarTeamAgentsViewController) SendTask(useId int64, text string) 
 // Stops what the open session of useId does for the person.
 func (self *SidecarTeamAgentsViewController) StopTask(useId int64) {
 	self.do(func() {
-		use := self.current().use
-		if use == nil || use.id != useId || !use.canStop(self.now()) {
+		state := self.current()
+		use := state.use
+		if use == nil || use.id != useId || !state.canStopTask(self.now()) {
 			return
 		}
 		key, notice := use.key, self.noticeOf(SidecarTeamAgentActStop, use.key)
@@ -1134,28 +1143,37 @@ func (self *SidecarTeamAgentsViewController) StopTask(useId int64) {
 	})
 }
 
-// Sends the answer of answerId to who asked for it, as it is on the page.
-func (self *SidecarTeamAgentsViewController) SendAnswer(answerId string) {
-	self.decideAnswer(answerId, true)
+// Sends the answer whose Id is id to who asked for it, as it was on the page when
+// the person pressed.
+func (self *SidecarTeamAgentsViewController) SendAnswer(id string) {
+	self.decideAnswer(id, true)
 }
 
-// Keeps the answer of answerId from who asked for it, for good.
-func (self *SidecarTeamAgentsViewController) KeepAnswer(answerId string) {
-	self.decideAnswer(answerId, false)
+// Keeps the answer whose Id is id from who asked for it, for good.
+func (self *SidecarTeamAgentsViewController) KeepAnswer(id string) {
+	self.decideAnswer(id, false)
 }
 
-func (self *SidecarTeamAgentsViewController) decideAnswer(answerId string, send bool) {
+func (self *SidecarTeamAgentsViewController) decideAnswer(id string, send bool) {
 	self.do(func() {
 		state := self.current()
-		answer := state.answerOf(answerId)
-		if answer == nil || state.sending[answerId] || state.keeping[answerId] || send && !answer.copied(state, self.now()).CanSend {
-			return
-		}
-		digest := answer.digest
-		notice := &SidecarTeamAgentNotice{ActId: SidecarTeamAgentActAnswerKeep, Name: answer.AgentName, PersonName: answer.PersonName}
+		notice := &SidecarTeamAgentNotice{ActId: SidecarTeamAgentActAnswerKeep}
 		if send {
 			notice.ActId = SidecarTeamAgentActAnswerSend
 		}
+		answer := state.answerOf(id)
+		if answer == nil {
+			if state.page != nil && state.page.here {
+				// decided elsewhere, over, or its text is another one now: the page has what is there
+				self.change(func(state *sidecarTeamAgentsState) { state.notice = notice.with(SidecarTeamProjectErrorGone) })
+			}
+			return
+		}
+		answerId, digest := answer.answerId, answer.digest
+		if state.sending[answerId] || state.keeping[answerId] || send && !answer.copied(state, self.now()).CanSend {
+			return
+		}
+		notice.Name, notice.PersonName = answer.AgentName, answer.PersonName
 		runs := func(state *sidecarTeamAgentsState, runs bool) {
 			if send {
 				state.sending = sidecarTeamProjectsWith(state.sending, answerId, runs)
@@ -1174,7 +1192,7 @@ func (self *SidecarTeamAgentsViewController) decideAnswer(answerId string, send 
 				if errorId == "" && state.page != nil {
 					// it is decided, and isn't offered again before the next reading
 					page := *state.page
-					page.answers = slices.DeleteFunc(slices.Clone(page.answers), func(answer *SidecarTeamAgentWaitingAnswer) bool { return answer.Id == answerId })
+					page.answers = slices.DeleteFunc(slices.Clone(page.answers), func(answer *SidecarTeamAgentWaitingAnswer) bool { return answer.answerId == answerId })
 					state.page = &page
 				}
 			})
@@ -1424,7 +1442,7 @@ func (self *sidecarTeamAgentsState) useSnapshot(now time.Time) *SidecarTeamAgent
 	}
 	use := &SidecarTeamAgentUse{
 		Id: self.use.id, Agent: self.use.agent.row(self, now), StateId: SidecarAgentUseLoading, SentCount: self.use.sentCount,
-		IsSending: self.use.sending, IsStopping: self.use.stopping, CanSend: self.use.canSend(now), CanStop: self.use.canStop(now),
+		IsSending: self.use.sending, IsStopping: self.use.stopping, CanSend: self.canSendTask(now), CanStop: self.canStopTask(now),
 	}
 	if fact := self.use.fact; fact != nil {
 		use.StateId, use.HeldId = fact.stateId, fact.heldId
@@ -1438,7 +1456,7 @@ func (self *sidecarTeamAgentsState) useSnapshot(now time.Time) *SidecarTeamAgent
 		use.StateId = SidecarAgentUseEnded
 	case self.useRead.failed && use.StateId != SidecarAgentUseEnded:
 		// nobody knows what it does now
-		use.StateId, use.CanSend, use.CanStop = SidecarAgentUseAway, false, false
+		use.StateId = SidecarAgentUseAway
 	}
 	return use
 }
@@ -1492,7 +1510,7 @@ func (self *SidecarTeamAgentAccess) copied(ending map[string]bool) *SidecarTeamA
 // A value of its own for an app, with what can be done with it at now.
 func (self *SidecarTeamAgentWaitingAnswer) copied(state *sidecarTeamAgentsState, now time.Time) *SidecarTeamAgentWaitingAnswer {
 	copied := *self
-	copied.IsSending, copied.IsKeeping = state.sending[self.Id], state.keeping[self.Id]
+	copied.IsSending, copied.IsKeeping = state.sending[self.answerId], state.keeping[self.answerId]
 	if copied.BlockedId == "" && sidecarTeamProjectOver(self.UntilMillis, now) {
 		copied.BlockedId = SidecarAgentBlockedEnded
 	}

@@ -96,6 +96,33 @@ func TestSidecarThreadOneAnswerIsItsTextAndItsStatus(t *testing.T) {
 	}
 }
 
+// A teammate's text is told from the person's own by its name, without the lines that the core sets around it for the model.
+// One that says of itself to be both, or that isn't fenced, stays another person's text.
+func TestSidecarThreadATeammatesTextIsTheirs(t *testing.T) {
+	fenced, err := json.Marshal(sidecar.HarnessUntrustedText("member device d", "Fix the build\nand the docs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := foldSidecarThread(
+		fmt.Sprintf(`{"type":"message_start","message":{"role":"user","content":%s,"guestMessage":{"device":"d","name":"ana@example.com\u202e"}}}`, fenced),
+		`{"type":"message_start","message":{"role":"user","content":"bare","personMessage":true,"guestMessage":{"device":"d"}}}`,
+		fmt.Sprintf(`{"type":"message_start","message":{"role":"user","content":%s}}`, fenced),
+	)
+	rows := sidecarThreadRowsOf(live, SidecarThreadUser)
+	if len(rows) != 3 {
+		t.Fatalf("%d texts", len(rows))
+	}
+	for i, wanted := range []struct {
+		text  string
+		guest bool
+		name  string
+	}{{"Fix the build\nand the docs", true, "ana@example.com"}, {"bare", true, ""}, {sidecar.HarnessUntrustedText("member device d", "Fix the build\nand the docs"), false, ""}} {
+		if row := rows[i]; row.text.from(0) != wanted.text || row.IsGuest != wanted.guest || row.GuestName != wanted.name || row.Person || !row.Untrusted {
+			t.Errorf("text %d: %q, %+v", i, row.text.from(0), *row)
+		}
+	}
+}
+
 func TestSidecarThreadUsageAfterTheAnswerIsItsOwn(t *testing.T) {
 	live := foldSidecarThread(
 		`{"type":"message_end","message":{"role":"assistant","model":"m","content":[{"type":"text","text":"done"}]}}`,

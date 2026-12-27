@@ -68,6 +68,9 @@ func (self *sidecarApprovalsCoreSource) follow(ctx context.Context, changed func
 	if approvals := self.owner.GetApprovals(); approvals != nil {
 		context.AfterFunc(ctx, approvals.AddPendingListener(&sidecarApprovalsHears{source: self, changed: changed}).Close)
 	}
+	// no event tells of an answer that waits for the person's word
+	ticks := (&sidecarTeamAgentsCoreSource{owner: self.owner}).every(defaultSidecarTeamAgentsSourceSettings().RefreshInterval, changed)
+	context.AfterFunc(ctx, ticks.Close)
 }
 
 // See sidecarApprovalsViewSource. What was decided here is left out while the
