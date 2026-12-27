@@ -86,7 +86,7 @@ func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidec
 	}
 	settings := sidecarAutoApprovalSettings{autoElsewhere: true, todayCount: -1}
 	if overview, err := core.SafetyApprovalOverview(ctx); err == nil {
-		settings.modeId = sidecarAutoApprovalModeOf(overview.Preference, overview.Acknowledged)
+		settings.modeId, settings.keptId = sidecarAutoApprovalModeOf(overview.Preference, overview.Acknowledged), overview.Preference
 		settings.autoOffered = overview.DisclosureVersion != 0
 		settings.acknowledged = overview.Acknowledged
 		settings.networkRefuses = overview.NetworkAllows != nil && !*overview.NetworkAllows
@@ -96,7 +96,7 @@ func (self *sidecarAutoApprovalsPageSource) settings(ctx context.Context) (sidec
 	if err != nil {
 		return sidecarAutoApprovalSettings{}, err
 	}
-	settings.modeId = proposal.priorId
+	settings.modeId, settings.keptId = proposal.priorId, proposal.keptId
 	return settings, nil
 }
 
@@ -122,7 +122,7 @@ func (self *sidecarAutoApprovalsPageSource) prepare(ctx context.Context, modeId 
 		return nil, err
 	}
 	view := review.View()
-	proposal := &sidecarAutoApprovalProposal{priorId: view.Preference, targetId: view.TargetMode, proof: review}
+	proposal := &sidecarAutoApprovalProposal{priorId: view.Preference, keptId: view.Preference, targetId: view.TargetMode, proof: review}
 	if view.Disclosure != nil {
 		proposal.priorId = sidecarAutoApprovalModeOf(view.Preference, view.Acknowledged)
 		proposal.disclosure = sidecarDisclosureTextOf(view.Disclosure)

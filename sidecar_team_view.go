@@ -291,6 +291,8 @@ func (self *sidecarTeamFacts) keeping(last *sidecarTeamFacts) *sidecarTeamFacts 
 	if keeps(sidecarTeamViewUsage) {
 		kept.tier = last.tier
 		kept.team = kept.team || last.team
+		// the plan came with the usage, and says whether the network is a team
+		kept.standing.personal, kept.standing.planRead = last.standing.personal, last.standing.planRead
 	}
 	if keeps(sidecarTeamViewMembers) {
 		kept.people = last.people

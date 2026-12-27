@@ -41,6 +41,7 @@ func TestSidecarAutoApprovalProposal(t *testing.T) {
 	proposal, err = sidecarAutoApprovalProposalOf(stored(auto("approvals:auto", "person", 7, false, false, "May it?")), SidecarAutoApprovalAuto)
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, proposal.priorId, SidecarAutoApprovalAsk)
+	connect.AssertEqual(t, proposal.keptId, SidecarAutoApprovalAuto)
 	connect.AssertEqual(t, proposal.canSave(), false)
 	proposal, err = sidecarAutoApprovalProposalOf(stored(auto("approvals:auto", "person", 7, true, true, "May it?")), SidecarAutoApprovalAuto)
 	connect.AssertEqual(t, err, nil)
@@ -65,6 +66,7 @@ func TestSidecarAutoApprovalProposal(t *testing.T) {
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, proposal.canSave(), true)
 	connect.AssertEqual(t, proposal.priorId, SidecarAutoApprovalAuto)
+	connect.AssertEqual(t, proposal.keptId, SidecarAutoApprovalAuto)
 }
 
 func TestSidecarAutoApprovalRows(t *testing.T) {

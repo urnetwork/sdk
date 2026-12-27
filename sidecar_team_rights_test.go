@@ -45,6 +45,38 @@ func TestSidecarTeamRightsByRole(t *testing.T) {
 	}
 }
 
+// The person of a network that is no team changes its own domains, which every
+// plan has, and does nothing else of a team's.
+func TestSidecarTeamRightsOfAPersonalNetwork(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		standing sidecarTeamStanding
+		not      string
+	}{
+		{"read", sidecarTeamStanding{personal: true, planRead: true}, ""},
+		{"on a device that reads a config", sidecarTeamStanding{personal: true, planRead: true, readsConfig: true}, ""},
+		{"in a browser", sidecarTeamStanding{personal: true, planRead: true, signsNothing: true}, ""},
+		{"offline", sidecarTeamStanding{personal: true, planRead: true, offline: true}, SidecarTeamNotOffline},
+		{"before its plan was read", sidecarTeamStanding{personal: true, offline: true}, SidecarTeamNotUnread},
+		{"a team whose sign-in names no membership", sidecarTeamStanding{planRead: true}, SidecarTeamNotTeam},
+	} {
+		for act := range sidecarTeamAct(sidecarTeamActCount) {
+			want := SidecarTeamNotTeam
+			if act == sidecarTeamActManageDomains {
+				want = test.not
+			}
+			if not := test.standing.not(act); not != want {
+				t.Errorf("%s, act %d: %q, want %q", test.name, act, not, want)
+			}
+		}
+	}
+	// a member's role decides, whatever else is known
+	member := &sidecarTeamStanding{member: true, role: SidecarTeamRoleAdmin, roleSigned: true, personal: true, planRead: true}
+	if not := member.not(sidecarTeamActManageDomains); not != SidecarTeamNotRole {
+		t.Errorf("an Admin's own domains: %q", not)
+	}
+}
+
 // What is not known, not signed or not reachable is never offered, and says why.
 func TestSidecarTeamRightsSayWhyNot(t *testing.T) {
 	owner := sidecarTeamStanding{member: true, role: SidecarTeamRoleOwner, roleSigned: true, readsConfig: true}

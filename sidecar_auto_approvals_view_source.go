@@ -70,7 +70,7 @@ func sidecarAutoApprovalProposalOf(settingsJson string, modeId string) (*sidecar
 	if err := json.Unmarshal([]byte(settingsJson), view); err != nil {
 		return nil, errSidecarAutoApprovalsReview
 	}
-	proposal := &sidecarAutoApprovalProposal{priorId: view.Preference, targetId: view.TargetMode}
+	proposal := &sidecarAutoApprovalProposal{priorId: view.Preference, keptId: view.Preference, targetId: view.TargetMode}
 	if view.TargetMode != modeId || view.Preference != SidecarAutoApprovalAsk && view.Preference != SidecarAutoApprovalAuto {
 		return nil, errSidecarAutoApprovalsReview
 	}
@@ -102,7 +102,7 @@ func (self *sidecarAutoApprovalsCoreSource) settings(ctx context.Context) (sidec
 	defer approvals.saveLock.RUnlock()
 	settings := sidecarAutoApprovalSettings{todayCount: -1}
 	if proposal, err := self.review(SidecarAutoApprovalAuto); err == nil {
-		settings.modeId = proposal.priorId
+		settings.modeId, settings.keptId = proposal.priorId, proposal.keptId
 		settings.autoOffered = true
 		settings.acknowledged = proposal.canSave()
 	} else {
@@ -110,7 +110,7 @@ func (self *sidecarAutoApprovalsCoreSource) settings(ctx context.Context) (sidec
 		if err != nil {
 			return sidecarAutoApprovalSettings{}, err
 		}
-		settings.modeId = proposal.priorId
+		settings.modeId, settings.keptId = proposal.priorId, proposal.keptId
 	}
 	// what stands beside the mode is left out where it does not read
 	overview := &sidecar.SafetyApprovalOverview{}
