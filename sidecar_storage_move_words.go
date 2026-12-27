@@ -463,6 +463,7 @@ func (self *sidecarMoveWriter) upOffer() {
 	} else {
 		self.line(word("storage_move_offer_files"), SidecarStorageLineToneNone)
 	}
+	self.names("storage_move_whole_arrival", move.WholeArrivalNames)
 	self.keep()
 	if !pro && 0 < move.IncludedByteCount {
 		self.line("storage_move_offer_included", SidecarStorageLineToneNone).TotalByteCount = move.IncludedByteCount
