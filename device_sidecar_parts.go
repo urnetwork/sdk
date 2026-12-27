@@ -1,3 +1,5 @@
+//go:build !sidecar_page
+
 package sdk
 
 // The parts of the device role (device_sidecar.go). Every device that can run them does, from its first start: an app

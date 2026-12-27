@@ -190,8 +190,11 @@ type sidecarDirectLinksCoreSource struct {
 }
 
 // The daemon's two methods, as `ur admin settings` names them (sidecar/cli/admin_settings_cmd.go), which the sdk cannot
-// import; the first is sidecar_auth_features.go's.
-const sidecarControlMethodAdminSettings = "admin.settings"
+// import.
+const (
+	sidecarControlMethodDirectLinksShow = "admin.settings.show"
+	sidecarControlMethodDirectLinksSet  = "admin.settings"
+)
 
 type sidecarControlDirectLinksParams struct {
 	Network     string `json:"network,omitempty"`
@@ -211,7 +214,7 @@ func (self *sidecarDirectLinksCoreSource) status(ctx context.Context) (*sidecar.
 	if self.remote == nil {
 		return nil, &sidecarReadError{state: SidecarReadUnavailable}
 	}
-	reply, err := sidecarDaemonCall[sidecarControlDirectLinksReply](ctx, self.remote, sidecarControlMethodAdminSettingsShow, false, func(network string) any {
+	reply, err := sidecarDaemonCall[sidecarControlDirectLinksReply](ctx, self.remote, sidecarControlMethodDirectLinksShow, false, func(network string) any {
 		return &sidecarControlDirectLinksParams{Network: network}
 	})
 	if err != nil {
@@ -241,7 +244,7 @@ func (self *sidecarDirectLinksCoreSource) set(ctx context.Context, on bool) erro
 	if on {
 		word = "on"
 	}
-	_, err := sidecarDaemonCall[sidecarControlDirectLinksReply](ctx, self.remote, sidecarControlMethodAdminSettings, true, func(network string) any {
+	_, err := sidecarDaemonCall[sidecarControlDirectLinksReply](ctx, self.remote, sidecarControlMethodDirectLinksSet, true, func(network string) any {
 		return &sidecarControlDirectLinksParams{Network: network, DirectLinks: word}
 	})
 	return err
