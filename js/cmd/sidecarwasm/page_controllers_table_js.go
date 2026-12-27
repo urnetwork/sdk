@@ -1568,6 +1568,8 @@ var pageControllerTable = []pageControllerOpener{
 		params: pageControllerParams{{"kind_id", pageControllerArgText}, {"network_name", pageControllerArgText}},
 		actions: pageControllerActions{
 			{"dismiss", pageControllerParams{{"key", pageControllerArgText}}},
+		},
+		frame: pageControllerActions{
 			{"erase", pageControllerParams{{"key", pageControllerArgText}}},
 		},
 		afterDeletion: true,

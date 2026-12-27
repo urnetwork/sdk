@@ -454,8 +454,11 @@
     }
   },
   "deletedNetwork": {
-    "unversioned": ["erase", "dismiss"],
-    "after_deletion": "it erases what this browser keeps of a network that is gone"
+    "unversioned": ["dismiss", "erase"],
+    "after_deletion": "it erases what this browser keeps of a network that is gone",
+    "frame": {
+      "erase": "the yes to losing what may be the last copy is the person's, in the key origin's own sheet: a page's word erases nothing"
+    }
   },
   "calendars": {
     "unversioned": ["back", "check", "chooseAccount", "chooseForm", "chooseFound", "closeAdd", "confirmKey", "dismissNotice", "openAdd", "refresh", "remove", "save", "setAddDefault", "setAgain", "setDefault", "setName", "setTimeZone", "showLater"],
