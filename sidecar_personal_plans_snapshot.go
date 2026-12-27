@@ -5,6 +5,10 @@ package sdk
 // sidecar_personal_plans_snapshot.go -- what the page of the person's own plans
 // draws.
 
+import (
+	"github.com/urnetwork/sidecar"
+)
+
 // Another app of this computer that may use a plan.
 type SidecarPersonalPlanAppRow struct {
 	Key     string `json:"key"`
@@ -140,6 +144,15 @@ func sidecarPersonalPlanNames(plan string) (name string, company string) {
 		return "Grok", "xAI"
 	}
 	return plan, plan
+}
+
+// The plan's name where a listed model answers by the person's own plan, "" where it doesn't.
+func sidecarPlanNameOf(listed *sidecar.InferModelsEntry) string {
+	if listed == nil || listed.Kind != sidecar.InferCatalogKindPlan {
+		return ""
+	}
+	name, _ := sidecarPersonalPlanNames(listed.Provider)
+	return sidecarShownText(name)
 }
 
 func sidecarPersonalPlanCompany(plan string) string {

@@ -191,6 +191,9 @@ type SidecarBotRunModel struct {
 	Seen string `json:"seen"`
 	// its pill (a SidecarModelTier* value), "" where the list says none, such as a model on this device
 	TierId string `json:"tier_id"`
+	// the company whose plan of the person's own answers, such as "ChatGPT", "" where none does. The app says so beside
+	// the model's name (plans_using)
+	PlanName string `json:"plan_name"`
 	// a SidecarBotHold* value, and the model on this device that can be used instead, "" for none
 	HoldReason string `json:"hold_reason"`
 	LocalModel string `json:"local_model"`
@@ -809,6 +812,7 @@ func (self *sidecarBotRunState) shownModel() *SidecarBotRunModel {
 		if entry.listed != nil {
 			shown.TierId = sidecarModelTierIdOf(entry.listed.Tier)
 			shown.StopCharged = entry.listed.Kind == sidecar.InferCatalogKindTee
+			shown.PlanName = sidecarPlanNameOf(entry.listed)
 		}
 	}
 	if shown.HoldReason != SidecarBotHoldNone && self.modelsCurrent {
