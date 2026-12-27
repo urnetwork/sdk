@@ -168,6 +168,9 @@ func (self *Api) requestDeletion(target networkRenewalTarget, confirmation *team
 					if networkId, ok := result.endedNetwork(target.byJwt, confirmation); ok {
 						self.noteSelfDeletion(networkId)
 					}
+					if result.Error == nil {
+						self.endKeptPurchases(target.byJwt, confirmation == nil)
+					}
 				}
 				callback.Result(result, err)
 			}),
