@@ -267,6 +267,16 @@ type SidecarApprovalDetail struct {
 	ClaimedDeviceName  string `json:"claimed_device_name"`
 	ClaimedMemberEmail string `json:"claimed_member_email"`
 	ClaimedMemberMine  bool   `json:"claimed_member_mine"`
+	// the first device of a person whom this device invited, which proved that it has their invite: approving it lets the
+	// person in too. The app says so over Approve ("This also lets <InvitedEmail> into the Team as <GivesRoleId>"),
+	// unless InTeam. By this device's own record of the invite, never by what the request says; false for any other device
+	Invited bool `json:"invited"`
+	// the address as the inviting person typed it
+	InvitedEmail string `json:"invited_email"`
+	// a SidecarTeamRole* value: the role that approving gives, member for an admin role, which is given afterwards
+	GivesRoleId string `json:"gives_role_id"`
+	// they are in the Team already, and approving changes no role
+	InTeam bool `json:"in_team"`
 	// the row's
 	Subject  string `json:"subject"`
 	AtMillis int64  `json:"at_millis"`
@@ -529,6 +539,12 @@ type sidecarApprovalsViewState struct {
 	outcomeUnlockId   string
 	outcomeAlarmId    string
 	outcomeDeviceKey  string
+}
+
+// Whom approving the item lets into the Team, by the invite that this device keeps. They are part of what is decided: an
+// item where one of them changed closes, and no decision on what was shown before is taken.
+func (self *SidecarApprovalDetail) setInvited(email string, givesRoleId string, inTeam bool) {
+	self.Invited, self.InvitedEmail, self.GivesRoleId, self.InTeam = true, sidecarShownText(email), givesRoleId, inTeam
 }
 
 // Without what the request says of its device, which no decision is about, and whether anybody still waits for it: it
