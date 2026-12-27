@@ -172,8 +172,10 @@ func (self *sidecarOwnDeletedSource) eraseNow(id string) error {
 		}
 		return core.EraseDeletedNetwork(self.owner.ctx, networkId, sidecar.SidecarActConfirmed, false)
 	case remote != nil:
-		// the network named is the one shown: the daemon refuses it unless it heard itself that its account is gone
-		return callSidecarErase(self.owner.ctx, remote, sidecarControlMethodNetworkErase, &sidecarDeletedNetworkParams{Network: id})
+		return withSidecarEraseCalls(self.owner.ctx, remote, func(ctx context.Context, call sidecarEraseCall) error {
+			// the network named is the one shown: the daemon refuses it unless it heard itself that its account is gone
+			return call(ctx, sidecarControlMethodNetworkErase, &sidecarDeletedNetworkParams{Network: id}, true, nil)
+		})
 	}
 	return errSidecarNoDeletedNetwork
 }
@@ -181,12 +183,32 @@ func (self *sidecarOwnDeletedSource) eraseNow(id string) error {
 // How long ur daemon may take: it ends all it runs of the network first. One that takes longer goes on by itself.
 const sidecarDeletedNetworkEraseTimeout = 2 * time.Minute
 
-// An erase that a person confirmed, asked of ur daemon.
-func callSidecarErase(ctx context.Context, remote sidecarBackend, method string, params any) error {
-	if backend, ok := remote.(*sidecarRemoteBackend); ok {
-		return backend.callBounded(ctx, sidecarDeletedNetworkEraseTimeout, method, params, true, nil)
+// See sidecarControlChannel's call.
+type sidecarEraseCall func(ctx context.Context, method string, params any, confirmed bool, result any) error
+
+// Runs erase, which asks ur daemon for what a person confirmed, over a session of its own that this Sidecar's close
+// doesn't end: the hold on the daemon closes the Sidecar as soon as it hears that the network ended
+// (SidecarDaemon.apply), which is before the daemon answers that the network is erased.
+func withSidecarEraseCalls(ctx context.Context, remote sidecarBackend, erase func(ctx context.Context, call sidecarEraseCall) error) error {
+	backend, ok := remote.(*sidecarRemoteBackend)
+	if !ok {
+		return erase(ctx, remote.call)
 	}
-	return remote.call(ctx, method, params, true, nil)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sidecarDeletedNetworkEraseTimeout)
+	defer cancel()
+	channel, err := backend.dial(ctx)
+	if err != nil {
+		return errors.Join(errSidecarRemoteNotSent, err)
+	}
+	defer channel.close()
+	return erase(ctx, func(ctx context.Context, method string, params any, confirmed bool, result any) error {
+		err := channel.call(ctx, method, params, confirmed, result)
+		var refusal *sidecarControlError
+		if err != nil && !errors.As(err, &refusal) {
+			return errors.Join(errSidecarRemoteOffline, err)
+		}
+		return err
+	})
 }
 
 // See sidecarDeletedNetworkSource.

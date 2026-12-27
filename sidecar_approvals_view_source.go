@@ -324,6 +324,9 @@ func sidecarApprovalCardOf(item *SidecarApprovalItem, names map[sidecar.Id]strin
 		// a device is let in only by a number the person compared
 		detail.CanApprove = false
 	}
+	if invite := item.Invite; invite != nil {
+		detail.setInvited(invite.Email, invite.AdmitRole, invite.MemberStands)
+	}
 	meanings := []*sidecar.ApprovalNote{}
 	if item.Kind == SidecarApprovalKindAdmission {
 		meanings = append(meanings, sidecar.ApprovalAdmissionMeaning())

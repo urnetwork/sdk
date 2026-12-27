@@ -175,6 +175,39 @@ func (self *App) TurnOffInDirectory(of companyDirectory, member *App) {
 	}
 }
 
+// The page of the Team's people that says whose removals wait for a signature, once what it says of them is as is means. ur.io's
+// (react Team.jsx, useListed) reads the server's list anew and hands it to the Worker, which holds it to the log; an app has
+// both.
+func (self *App) awaitOwed(page *View, what string, is func(owedMemberIds []string) bool) {
+	self.t.Helper()
+	if self.Name != "browser" {
+		page.Await(what, func(page Snapshot) bool {
+			return page.Text("read.state") == "content" && is(page.Texts("owed_member_ids"))
+		})
+		return
+	}
+	team := self.openOn("site", "Team")
+	defer team.Close()
+	said, listCount := "", 0
+	self.Until(what, func() bool {
+		// a list counts for those alone whom the Worker saw in the log before the list was read, which the second is sure of. What
+		// the page says is of the list that it was given a round ago.
+		if 2 <= listCount {
+			if snapshot := page.Await("its people", func(page Snapshot) bool { return true }); is(snapshot.Texts("owed_member_ids")) {
+				return true
+			}
+		}
+		team.Act("Refresh")
+		listed := ""
+		if team.Read("ListedMembers", &listed); listed != "" && listed != said {
+			page.Act("SayListed", listed)
+			said = listed
+			listCount += 1
+		}
+		return false
+	})
+}
+
 // Somebody whom the directory turned off is still in the Team's signed log until a person who may signs it: the app tells them
 // so, and they do. key is the Team's id of that person.
 func (self *App) SignOwedRemoval(key string) {
@@ -194,8 +227,8 @@ func (self *App) SignOwedRemoval(key string) {
 	}
 	page := self.Open("TeamPeople")
 	defer page.Close()
-	owes := func(page Snapshot) bool { return slices.Contains(page.Texts("owed_member_ids"), key) }
-	page.Await("whose removal waits for a signature", owes)
+	owes := func(owedMemberIds []string) bool { return slices.Contains(owedMemberIds, key) }
+	self.awaitOwed(page, "whose removal waits for a signature", owes)
 	if self.Name == "browser" {
 		result := self.Open("TeamMembership")
 		defer result.Close()
@@ -220,7 +253,7 @@ func (self *App) SignOwedRemoval(key string) {
 			self.t.Fatalf("%s doesn't sign the removal: %s", self.Name, end.Text("removal.error_id"))
 		}
 	}
-	page.Await("that no removal waits", func(page Snapshot) bool { return page.Text("read.state") == "content" && !owes(page) })
+	self.awaitOwed(page, "that no removal waits", func(owedMemberIds []string) bool { return !owes(owedMemberIds) })
 }
 
 // No removal waits for a signature.
@@ -231,7 +264,5 @@ func (self *App) requireNothingOwed() {
 	}
 	page := self.Open("TeamPeople")
 	defer page.Close()
-	page.Await("that no removal waits", func(page Snapshot) bool {
-		return page.Text("read.state") == "content" && len(page.Texts("owed_member_ids")) == 0
-	})
+	self.awaitOwed(page, "that no removal waits", func(owedMemberIds []string) bool { return len(owedMemberIds) == 0 })
 }

@@ -29,6 +29,7 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 		sidecarControlMethodComputeCharges:       sidecar.DaemonMethodComputeCharges,
 		sidecarControlMethodComputeStatement:     sidecar.DaemonMethodComputeStatement,
 		sidecarControlMethodComputeSpend:         sidecar.DaemonMethodComputeSpend,
+		sidecarControlMethodComputeStatement:     sidecar.DaemonMethodComputeStatement,
 		sidecarControlMethodComputeBudgetRaise:   sidecar.DaemonMethodComputeBudgetRaise,
 		sidecarControlMethodComputeTerms:         sidecar.DaemonMethodComputeTerms,
 		sidecarControlMethodComputeTermsAccept:   sidecar.DaemonMethodComputeTermsAccept,
@@ -92,6 +93,11 @@ func TestComputeControlWireMatchesTheDaemon(t *testing.T) {
 	strict("spend", &sidecarControlComputeSpendParams{Network: "n", By: "agent"}, spend)
 	if invoice.Asset != "btc" || invoice.Usd != 10 || redeem.Code != "TESTCODE0001" || charges.Cursor != "c" || spend.By != "agent" || spend.Network != "n" {
 		t.Errorf("the daemon reads %+v %+v %+v %+v", invoice, redeem, charges, spend)
+	}
+	statement := &sidecar.DaemonComputeStatementParams{}
+	strict("statement", &sidecarControlComputeStatementParams{Network: "n", Month: "2026-12", Lots: true}, statement)
+	if statement.Network != "n" || statement.Month != "2026-12" || !statement.Lots {
+		t.Errorf("the daemon reads the credits' request %+v", statement)
 	}
 	checkout := &sidecar.DaemonComputeCheckoutParams{}
 	strict("checkout", &struct {
