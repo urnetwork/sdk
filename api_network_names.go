@@ -115,8 +115,6 @@ type nameApiStatus struct {
 
 type nameApiXStartArgs struct {
 	Platform string `json:"platform"`
-	// `ur` alone: the port on this computer that the browser comes back to
-	ReturnPort int64 `json:"return_port,omitempty"`
 	// SHA-256 of the attempt's secret, which stays with the app
 	SecretSha256 string `json:"secret_sha256"`
 	// the person read what X learns and what is kept
