@@ -826,6 +826,7 @@
       "paygo.can_turn_off",
       "paygo.web_id",
       "paygo.reason_id",
+      "paygo.setup_refused_id",
       "paygo.can_open_billing",
       "paygo.page_state",
       "paygo.page_error_id",

@@ -396,6 +396,52 @@ func TestSidecarComputePaygoTurnsOn(t *testing.T) {
 	})
 }
 
+// A setup that was finished and never counts ends the question that waits for it, with the reason, which stays beside
+// the state wherever it can be set up again, and nowhere else.
+func TestSidecarComputePaygoSetupIsntUsed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestPaygoSource(SidecarComputePaygoOff)
+		holder := openTestPaygo(ownerCtx, t, ClientDistributionLinux, true, source)
+		holder.vc.AskPaygo(SidecarComputePaygoOn)
+		sidecarViewSettle()
+		holder.vc.SendPaygo(holder.paygo().Ask.Revision)
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{holder.paygo().Ask.State, holder.paygo().SetupRefusedId}, []any{SidecarComputeActionOpened, ""})
+		source.set(func(source *testComputePlansSource) { source.paygoMeter.setupRefusedId = SidecarComputePaygoSetupCard })
+		holder.vc.Refresh()
+		sidecarViewSettle()
+		ask := holder.paygo().Ask
+		connect.AssertEqual(t, []any{ask.State, ask.ErrorId, holder.paygo().SetupRefusedId, ask.Revision != ""},
+			[]any{SidecarComputeActionFailed, SidecarComputePaygoSetupCard, SidecarComputePaygoSetupCard, true})
+		// the next page answers for itself: the service took the reason back when it opened
+		source.set(func(source *testComputePlansSource) { source.paygoMeter.setupRefusedId = "" })
+		holder.vc.SendPaygo(ask.Revision)
+		sidecarViewSettle()
+		holder.vc.Refresh()
+		sidecarViewSettle()
+		connect.AssertEqual(t, []any{holder.paygo().Ask.State, holder.paygo().SetupRefusedId}, []any{SidecarComputeActionOpened, ""})
+
+		refused := func(distribution string, inApps bool, change func(*sidecarComputePaygoMeter)) string {
+			source := newTestPaygoSource(SidecarComputePaygoOff)
+			source.paygoMeter.setupRefusedId = SidecarComputePaygoSetupChanged
+			change(&source.paygoMeter)
+			return openTestPaygo(ownerCtx, t, distribution, inApps, source).paygo().SetupRefusedId
+		}
+		as := func(*sidecarComputePaygoMeter) {}
+		for distribution, direct := range testComputeBuilds {
+			for _, inApps := range []bool{false, true} {
+				want := ""
+				if direct {
+					want = SidecarComputePaygoSetupChanged
+				}
+				connect.AssertEqual(t, []any{distribution, inApps, refused(distribution, inApps, as)}, []any{distribution, inApps, want})
+			}
+		}
+		connect.AssertEqual(t, refused(ClientDistributionLinux, true, func(meter *sidecarComputePaygoMeter) { meter.mayManage = false }), "")
+		connect.AssertEqual(t, refused(ClientDistributionLinux, true, func(meter *sidecarComputePaygoMeter) { meter.salesOpen = false }), "")
+	})
+}
+
 // What a form shows is what is sent: one that is made anew while the person types, or while it is sent, has what was
 // typed, and one that is asked for again, also of a new controller, begins with the limits as they are.
 func TestSidecarComputePaygoTextsAreWhatIsSent(t *testing.T) {
@@ -572,6 +618,12 @@ func TestSidecarComputeApiPaygo(t *testing.T) {
 		state: SidecarComputePaygoOn, limits: limits, blockNanoUsd: 5_000_000_000, addedNanoUsd: 10_000_000_000, firstPaid: true, mayManage: true, salesOpen: true,
 		firstBillAtNanoUsd: 50_000_000_000, thresholdMaxNanoUsd: 500_000_000_000,
 	})
+	for word, want := range map[string]string{"": "", "changed": SidecarComputePaygoSetupChanged, "card": SidecarComputePaygoSetupCard, "a later one": SidecarComputePaygoSetupChanged} {
+		service.set(read, 0, `{"state":"off",`+row+`,"setup_refused":"`+word+`"}`)
+		meter, err := source.paygo(t.Context())
+		connect.AssertEqual(t, err, nil)
+		connect.AssertEqual(t, []any{word, meter.setupRefusedId}, []any{word, want})
+	}
 	for _, answer := range []string{`{}`, `{"state":"later",` + row + `}`, `{"state":"on"}`} {
 		service.set(read, 0, answer)
 		if _, err := source.paygo(t.Context()); err == nil {

@@ -5032,6 +5032,7 @@ export interface SidecarComputePaygo {
   can_turn_off: boolean;
   web_id: string;
   reason_id: string;
+  setup_refused_id: string;
   can_open_billing: boolean;
   page_state: string;
   page_error_id: string;
