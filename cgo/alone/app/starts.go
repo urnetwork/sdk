@@ -417,6 +417,11 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 	}
 	self.serveBrowsers(host)
 	host.SetConnectHost(&connectBrowser{app: self})
+	check, err := openSafetyCheck()
+	if err != nil {
+		return nil, err
+	}
+	host.SetSafetyClassifierHost(check)
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)
