@@ -102,9 +102,9 @@ func TestPageControllersTakeTheAnswerOfAnOpenAsk(t *testing.T) {
 }
 
 // What a sheet of the key origin's shows or takes never passes ur.io's page, whose requests its controllers therefore
-// don't have, but for the five that change who is in a Team, or has access to it, or which devices it has: each says why it holds no secret, and goes to the
+// don't have, but for the seven that change who is in a Team, or has access to it, or which devices it has: each says why it holds no secret, and goes to the
 // page under its own name, with its own body, and back with the server's answer.
-func TestPageFrameAsksThePageForFiveRequestsAlone(t *testing.T) {
+func TestPageFrameAsksThePageForSevenRequestsAlone(t *testing.T) {
 	names := []string{}
 	for name, why := range pageFrameNetworkNames {
 		names = append(names, name)
@@ -113,7 +113,7 @@ func TestPageFrameAsksThePageForFiveRequestsAlone(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"team_client_remove", "team_invite", "team_remove", "team_restore", "team_suspend"}) {
+	if !slices.Equal(names, []string{"team_client_remove", "team_invite", "team_key", "team_key_end", "team_remove", "team_restore", "team_suspend"}) {
 		t.Fatalf("let through: %q", names)
 	}
 	page, posted := newAnsweredPageNetworkAsks(t, func(asks *pageNetworkAsks, ask *pageNetworkAsk) {

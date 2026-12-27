@@ -11,6 +11,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ const (
 	sidecarPageNetworkTeamRestore = "team_restore"
 	// another person's device, a proxy or one of the Team's servers
 	sidecarPageNetworkTeamClientRemove = "team_client_remove"
+	sidecarPageNetworkTeamKey          = "team_key"
+	sidecarPageNetworkTeamKeyEnd       = "team_key_end"
 )
 
 const (
@@ -192,6 +195,66 @@ func (self *sidecarTeamAccessPageSource) requestInvite(ctx context.Context, ask 
 		expireAt = *made.ExpireTime
 	}
 	return made.InviteBearer, expireAt, nil
+}
+
+// Has the server make the auth key of ask, whose devices wait for a person's yes until this device signed what lets them in: the
+// name goes to no server.
+func (self *sidecarTeamAccessPageSource) requestAuthKey(ctx context.Context, ask *sidecar.AuthKeyAsk) (*sidecar.AuthKeyMinted, error) {
+	made := &struct {
+		AuthKeyId  *Id                    `json:"auth_key_id,omitempty"`
+		AuthKey    string                 `json:"auth_key,omitempty"`
+		ExpireTime *time.Time             `json:"expire_time,omitempty"`
+		Error      *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	if err := self.askServer(ctx, sidecarPageNetworkTeamKey, sidecarTeamPageInviteTimeout, &struct {
+		Tag        string `json:"tag"`
+		MaxUses    int    `json:"max_uses"`
+		ExpireDays int    `json:"expire_days"`
+	}{Tag: hex.EncodeToString(ask.TagId.Bytes()), MaxUses: ask.MaxUses, ExpireDays: ask.ExpireDays}, made); err != nil {
+		return nil, err
+	}
+	if made.Error != nil {
+		return nil, sidecarTeamPageRouteError(made.Error)
+	}
+	if made.AuthKeyId == nil || made.AuthKey == "" {
+		return nil, fmt.Errorf("%w: it names no key", sidecar.ErrMemberAnswerUnknown)
+	}
+	minted := &sidecar.AuthKeyMinted{AuthKeyId: sidecar.Id(made.AuthKeyId.toConnectId()), AuthKey: made.AuthKey}
+	if made.ExpireTime != nil {
+		minted.NotAfter = *made.ExpireTime
+	}
+	return minted, nil
+}
+
+// Ends, by this device's signature, that an auth key lets devices in without a question. nil where it had ended already.
+func (self *sidecarTeamAccessPageSource) endLettingIn(ctx context.Context, delegationId []byte) error {
+	core, err := self.core()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, sidecarTeamPageSignTimeout)
+	defer cancel()
+	_, err = core.SignDelegationRevoke(ctx, delegationId, false, 0, time.Time{}, sidecar.SidecarActConfirmed, self.presence(ctx))
+	if err == nil || errors.Is(err, sidecar.ErrSidecarActPending) || errors.Is(err, sidecar.ErrAgentPlanNothing) {
+		return nil
+	}
+	return sidecarTeamPageError(err, sidecarTeamSignError)
+}
+
+// Has the server end a key that nobody was given.
+func (self *sidecarTeamAccessPageSource) endAuthKey(ctx context.Context, authKeyId sidecar.Id) error {
+	ended := &struct {
+		Error *sidecarTeamRouteError `json:"error,omitempty"`
+	}{}
+	if err := self.askServer(ctx, sidecarPageNetworkTeamKeyEnd, sidecarTeamPageRemoveTimeout, &struct {
+		AuthKeyId string `json:"auth_key_id"`
+	}{AuthKeyId: connect.Id(authKeyId).String()}, ended); err != nil {
+		return err
+	}
+	if ended.Error != nil {
+		return sidecarTeamPageRouteError(ended.Error)
+	}
+	return nil
 }
 
 // What the core says of an invite or a removal, by the page's ids, nil for no error.
