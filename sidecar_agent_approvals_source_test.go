@@ -11,7 +11,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// Only an agent's request is shown beside a run, with who asks and what its run read. A device's own is Settings'.
+// Only an agent's request is shown beside a run, with who asks and what its run read. A device's own is Settings', and a
+// teammate's request for a session is Pending approvals'.
 func TestSidecarAgentApprovalOfTheCore(t *testing.T) {
 	agentId, runId, approvalId := sidecar.Id{15: 1}, sidecar.Id{15: 2}, sidecar.Id{15: 3}
 	item := &SidecarApprovalItem{
@@ -25,6 +26,32 @@ func TestSidecarAgentApprovalOfTheCore(t *testing.T) {
 	if card := sidecarAgentApprovalCardOf(sidecarApprovalCardOf(device, nil)); card != nil {
 		t.Fatalf("a device's own is %+v", *card)
 	}
+	teammates := &SidecarApprovalItem{Kind: SidecarApprovalKindRequest, ApprovalId: newId(approvalId), Agent: &SidecarApprovalAgent{AgentName: "build", PersonName: "Ana"}}
+	if card := sidecarAgentApprovalCardOf(sidecarApprovalCardOf(teammates, nil)); card != nil {
+		t.Fatalf("a teammate's is %+v", *card)
+	}
+}
+
+// A teammate's request for a session is no card of the agents' and isn't counted among theirs, whether or not an agent is
+// chosen: only Pending approvals says what a yes to it gives. One that came without what it asks can still be refused.
+func TestSidecarAgentApprovalsLeaveOutATeammatesRequest(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		asked, teammates, untold := testApprovalRequest("send one"), testApprovalRequest("use it"), testApprovalRequest("use another")
+		teammates.Agent = &SidecarApprovalAgent{AgentName: "build", PersonName: "Ana", LevelId: SidecarAgentLevelPrompt}
+		untold.Decisions = newSidecarDecisionList([]string{SidecarDecisionDeny})
+		screen := openTestAgentApprovals(t, ownerCtx, sidecarAgentApprovalCardsOf(sidecarApprovalCardsOf([]*SidecarApprovalItem{asked, teammates, untold}, nil))...)
+		sidecarViewSettle()
+		snapshot := screen.GetSnapshot()
+		if snapshot.WaitingCount != 2 || snapshot.DecidableCount != 2 || snapshot.Approvals.Len() != 2 {
+			t.Fatalf("it is %+v", *snapshot)
+		}
+		for _, approval := range snapshot.Approvals.getAll() {
+			detail := approval.Detail
+			if detail.ApprovalId == teammates.ApprovalId.String() || detail.Agent != nil || !detail.CanDeny || detail.CanApprove != (detail.ApprovalId == asked.ApprovalId.String()) {
+				t.Errorf("a card is %+v", *detail)
+			}
+		}
+	})
 }
 
 // A run's thread names a request by its bare id, and so does its card's key. A request without an id keeps a key of its

@@ -84,7 +84,8 @@ func (self *sidecarAgentApprovalsPageSource) pending(ctx context.Context) ([]*si
 	cards := []*sidecarAgentApprovalCard{}
 	keyCounts := map[string]int{}
 	for _, request := range requests {
-		if request == nil {
+		if request == nil || request.TeamAgent != nil {
+			// a teammate's request for a session is Pending approvals', as in the apps
 			continue
 		}
 		card := sidecarPageAgentApprovalCardOf(request, names)
