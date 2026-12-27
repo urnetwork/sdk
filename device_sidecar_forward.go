@@ -206,6 +206,8 @@ type deviceLocalForwardingHost struct {
 	links sync.WaitGroup
 	// the pool the links' direct connections share (device_sidecar_link_memory.go)
 	linkWebRtc deviceBridgeLinkWebRtc
+	// under stateLock: the links open for every network together, where the process bounds them (admitLink)
+	linkCount int
 	// the wipes running, which close joins
 	wipes sync.WaitGroup
 }

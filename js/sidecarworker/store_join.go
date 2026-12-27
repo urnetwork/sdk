@@ -8,10 +8,6 @@
 
 package sidecarworker
 
-import (
-	"github.com/urnetwork/sidecar"
-)
-
 // The operation, as requests name it.
 const OperationStoreJoin = "store_join"
 
@@ -38,9 +34,4 @@ type StoreJoinView struct {
 	// The network's hosted storage.
 	Hosted bool   `json:"hosted,omitempty"`
 	Opens  string `json:"opens"`
-}
-
-// candidate as the person is asked about it, on a browser to which a yes opens opens.
-func NewStoreJoinView(candidate *sidecar.StorageJoinCandidate, opens string) *StoreJoinView {
-	return &StoreJoinView{Number: candidate.SafetyNumber, HolderId: candidate.HolderId.String(), Hosted: candidate.Hosted, Opens: opens}
 }

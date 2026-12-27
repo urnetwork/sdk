@@ -427,6 +427,24 @@ const operations = {
     });
     return link;
   },
+  // the key origin's sheet for an auth key whose devices nobody is asked about: the person fills it in there, and copies the key
+  team_key: async ({args: [{name, role, uses, days}]}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin: keyOrigin});
+    let key = "";
+    await overPage("showSheet", {sheet: "team_key"}, async (dialog, ended) => {
+      await dialog.getByLabel("Role of its devices", {exact: true}).selectOption({label: role});
+      await dialog.getByLabel("Name", {exact: true}).fill(name);
+      await dialog.getByLabel("Devices it lets in", {exact: true}).fill(String(uses));
+      await dialog.getByLabel("Expires", {exact: true}).fill(String(days));
+      await pressIn(dialog.getByRole("button", {name: "Make the key", exact: true}), ended);
+      const made = dialog.locator("code");
+      await made.waitFor();
+      key = await made.textContent();
+      await pressIn(dialog.getByRole("button", {name: "Copy", exact: true}), ended);
+      await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
+    });
+    return key;
+  },
   // bridge/PublishNames.jsx: the secret address of a public name, which the page never has and the person copies there
   name_link: async ({view, args: [key]}) => {
     for (const origin of [keyOrigin, new URL(page.url()).origin]) await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin});

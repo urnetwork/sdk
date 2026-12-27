@@ -128,9 +128,9 @@ func TestApiAdminRoutesMatchTheServer(t *testing.T) {
 			serverRoutes[route] = apiRouteAccessAppAdmin
 		case "Network":
 			serverRoutes[route] = apiRouteAccessNetwork
-		case "Public", "Client", "OwnClient", "OwnClientPayout":
-			// the current credential. OwnClientPayout refuses only an Embed
-			// network's client token, which its backend never sends there.
+		case "Public", "Client", "OwnClient", "OwnClientPayout", "OwnDevice":
+			// the current credential. OwnClientPayout and OwnDevice refuse only an
+			// Embed network's client token, which its backend never sends there.
 			if _, ok := apiAdminRouteAccess[route]; ok {
 				t.Errorf("%q is routeAccess%s on the pinned server %.10s but an admin route in the sdk", route, class, pin.commit)
 			}

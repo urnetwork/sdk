@@ -27,6 +27,8 @@ type sidecarControlApprovalsUnlockParams struct {
 	ApprovalId *Id       `json:"approval_id"`
 	Review     string    `json:"review"`
 	Selected   *[]uint32 `json:"selected,omitempty"`
+	// Each file of a message that the person was shown whole (DaemonApprovalsUnlockParams.FilesShown).
+	FilesShown []string `json:"files_shown,omitempty"`
 }
 
 // approvals.unlock's reply.
@@ -113,7 +115,7 @@ type sidecarApprovalUnlocker interface {
 	// the core's side that lists and denies for it
 	host(approver *sidecar.ApprovalApprover) *sidecar.ApprovalApprover
 	// approves one request once the person unlocked the computer, or confirmed with its key
-	approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32) error
+	approve(ctx context.Context, approvalId sidecar.Id, review string, selected []uint32, filesShown []string) error
 	// ctx for a yes that lets in a device: the person unlocks this computer before anything is signed, unless the log asks
 	// for their key, whose answer is the yes then (owner decision 1489)
 	lettingIn(ctx context.Context) context.Context
@@ -212,7 +214,7 @@ func sidecarApprovalUnlockErrOf(approved bool, refused string, sameNetwork bool)
 // call has a session of its own: the app's other calls go on meanwhile, and one that is
 // given up closes the session, which takes the prompt off the screen.
 func (self *sidecarApprovalsRemoteBackend) approveUnlocking(ctx context.Context, item *SidecarApprovalItem, selected []uint32) error {
-	params := &sidecarControlApprovalsUnlockParams{Network: self.network(), ApprovalId: item.ApprovalId, Review: item.review}
+	params := &sidecarControlApprovalsUnlockParams{Network: self.network(), ApprovalId: item.ApprovalId, Review: item.review, FilesShown: item.filesShown}
 	if selected != nil {
 		params.Selected = &selected
 	}

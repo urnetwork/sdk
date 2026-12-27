@@ -147,7 +147,7 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 	for _, repo := range read.Repos {
 		if repo != nil {
 			plan.repos = append(plan.repos, &SidecarTeamRulesRepo{
-				RepoId: repo.RepoId.String(), AddedCount: int64(repo.AddedCount), RemovedCount: int64(repo.RemovedCount), UnseatedCount: int64(repo.UnseatedCount),
+				RepoId: repo.RepoId.String(), AddedCount: int64(repo.AddedCount), RemovedCount: int64(repo.RemovedCount),
 			})
 		}
 	}
@@ -175,7 +175,7 @@ func sidecarTeamRulesPlanOf(read *sidecar.AclPolicyEditPlan, edits []*sidecarTea
 			Group: sidecarViewLine(change.Group), Email: sidecarViewLine(change.Email),
 		}
 		if change.Role != "" {
-			item.KindId, item.Group = SidecarTeamAccessOwn, sidecarViewLine(change.Role)
+			item.KindId, item.Group, item.FollowsGroup = SidecarTeamAccessOwn, sidecarViewLine(change.Role), sidecarViewLine(change.FollowsGroup)
 		}
 		switch change.Act {
 		case sidecar.AclPolicyEditRuleAdd, sidecar.AclPolicyEditGroupAdd, sidecar.AclPolicyEditPersonAdd, sidecar.AclPolicyEditStart, sidecar.AclPolicyEditRoleAdd:
@@ -371,7 +371,7 @@ func sidecarTeamAccessOf(read *sidecar.TeamAccess) *sidecarTeamAccess {
 	for _, own := range read.OwnRoles {
 		if own != nil {
 			access.ownRoles = append(access.ownRoles, &sidecarTeamOwnRole{
-				id: sidecarTeamAccessIdOf(&own.Id), name: own.Name, group: own.Group, tag: own.Tag, addressRange: own.Range, directory: own.Directory, builtIn: own.BuiltIn,
+				id: sidecarTeamAccessIdOf(&own.Id), name: own.Name, group: own.Group, tag: own.Tag, addressRange: own.Range, directory: own.Directory, follows: sidecar.DirectoryGroupShown(own.Directory), builtIn: own.BuiltIn,
 			})
 		}
 	}

@@ -156,9 +156,6 @@ type Sidecar struct {
 	// The device's IANA zone, as the app last told the network space's Api: "" while it has not. Nil on the remote
 	// backend, whose daemon reads its own.
 	timeZone func() string
-	// Through which an indexer enclave's launch asks this app for its key (sidecar_enclave_key.go); nil on the remote
-	// backend, whose daemon has its own.
-	enclaveKeys *sidecar.EnclaveKeyRelay
 	// the components the factories built, by name, each attached to the core
 	components map[string]sidecar.SidecarComponent
 	// the names whose factories wait for the core's enrollment, in the settings' order
@@ -324,10 +321,6 @@ func newSidecarLocal(
 	// the app's launches, once the signed policy pins a Cathedral room; no_enclave_provider until then (DESIGN-COMPUTE
 	// §11.7's "The device's source")
 	coreSettings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
-	// an indexer's key is made with the person's sign-in, which this app's Api holds and the core never does
-	// (sidecar_enclave_key.go)
-	enclaveKeys := sidecar.NewEnclaveKeyRelay(coreSettings.Clock, nil)
-	coreSettings.Enclave.Client.IndexerKeys = enclaveKeys
 	if options.adjustCoreSettings != nil {
 		options.adjustCoreSettings(coreSettings)
 	}
@@ -435,7 +428,6 @@ func newSidecarLocal(
 		evsSettings:        evsSettings,
 		socketsSettings:    socketsSettings,
 		supportLog:         supportLog,
-		enclaveKeys:        enclaveKeys,
 	}
 	if api := networkSpace.GetApi(); api != nil {
 		self.timeZone = api.GetMailLocaleTimeZone
@@ -956,17 +948,13 @@ type sidecarComputeArgs struct {
 	harnessWorkClosed func() bool
 	// See Sidecar.timeZone.
 	timeZone func() string
-	// The person's sign-in, and in a local app the relay an indexer's launch asks for its key through
-	// (sidecar_enclave_key.go).
-	team        func() *SidecarTeam
-	enclaveKeys *sidecar.EnclaveKeyRelay
 }
 
 // This Sidecar's args, read under stateLock.
 func (self *Sidecar) computeArgs() *sidecarComputeArgs {
 	local, remote := self.backends()
 	return &sidecarComputeArgs{ctx: self.ctx, local: local, remote: remote, support: self.supportLog,
-		presence: sidecarPresenceCheckOf(self.presenceSigner), timeZone: self.timeZone, team: self.Team, enclaveKeys: self.enclaveKeys}
+		presence: sidecarPresenceCheckOf(self.presenceSigner), timeZone: self.timeZone}
 }
 
 // What a compute wrapper implements, in its area's file, to end what it holds at the Sidecar's Close.

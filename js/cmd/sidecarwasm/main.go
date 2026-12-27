@@ -33,7 +33,7 @@
 // become available once this browser's own read-only admission and authorization are published.
 //
 // worker.js opens a person's sidecar only while it holds their Web Lock, urnetwork-sidecar-<network_id>-<member_id>
-// (SDK-M4-05), so one Worker a person ever loads their keychain, token and MLS state, and, each person having their own
+// (SDK-M4-05), so one Worker a person ever loads their keychain, token and repo keys, and, each person having their own
 // database and instance, that lock covers everything the Worker writes (owner decision 217). Who it is comes from the
 // frame, which read it from a sign-in the API accepted, never from the page. The lock is named by the ids worker.js was
 // given, so open takes an id only in its canonical text: a Worker under a lock that names one another way could open the

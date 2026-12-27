@@ -109,6 +109,11 @@ func (self *Controller) Start() {
 		if self.GetSnapshot().StateId != StateStarting {
 			return
 		}
+		if self.isForApprovalKey() {
+			// nobody is asked to unlock for what Burner never has
+			self.change(func(next *Snapshot) { next.StateId = StateApprovalKey })
+			return
+		}
 		switch self.request.kindId {
 		case RequestSetup:
 			if self.ready() {
@@ -262,7 +267,7 @@ func (self *Controller) Cancel() {
 	self.do(func() {
 		reasonId := CancelPerson
 		switch now := self.GetSnapshot(); {
-		case now.StateId == StateUnsupported:
+		case now.StateId == StateUnsupported, now.StateId == StateApprovalKey:
 			reasonId = CancelUnsupported
 		case now.StateId == StateNotSetUp, now.StateId == StateNoSite, now.EmptyId == EmptyNothing, now.ProblemId == ProblemLoginGone:
 			reasonId = CancelNotFound
@@ -509,10 +514,16 @@ func (self *Controller) isForSite(login *fill.Login) bool {
 	return slices.ContainsFunc(self.origins, func(origin string) bool { return slices.Contains(login.Origins, origin) })
 }
 
+// Whether the request is for an approval key alone. ur.io's list still has the passwords that are kept for it.
+func (self *Controller) isForApprovalKey() bool {
+	return fill.Approves(self.request.rpId) &&
+		(self.request.kindId == RequestPasskey || self.request.fillId == FillPasskey || len(self.origins) == 0)
+}
+
 // Whether the login's passkey answers the request.
 func (self *Controller) passkeyAnswers(login *fill.Login) bool {
 	passkey := login.Passkey
-	if passkey == nil || self.request.rpId == "" || passkey.RpId != self.request.rpId || len(self.request.clientDataHash) == 0 {
+	if passkey == nil || fill.Approves(self.request.rpId) || self.request.rpId == "" || passkey.RpId != self.request.rpId || len(self.request.clientDataHash) == 0 {
 		return false
 	}
 	return len(self.request.allowedIds) == 0 ||

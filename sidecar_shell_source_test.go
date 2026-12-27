@@ -111,7 +111,7 @@ func TestSidecarShellKeepsItsAnswerWithTheAccount(t *testing.T) {
 }
 
 // A desktop app keeps no sign-in to the account over a restart, only its device's client: the shell stays as it was for
-// that account, and the server is asked once the person signs in.
+// that account, and the server is asked by that client, and by the account's sign-in once the person signs in.
 func TestSidecarShellGoesByTheDevicesClient(t *testing.T) {
 	storageDir := t.TempDir()
 	started := func(networkId string) (*sidecarShellApiSource, *LocalState) {
@@ -126,10 +126,11 @@ func TestSidecarShellGoesByTheDevicesClient(t *testing.T) {
 	}
 	networkJwt := credentialTestNetworkJwt(t, credentialTestNetworkId)
 	source, localState := started(credentialTestNetworkId)
-	asked := 0
-	source.api.setHttpGetRaw(func(_ context.Context, _ string, byJwt string) ([]byte, error) {
-		asked += 1
-		connect.AssertEqual(t, byJwt, networkJwt)
+	clientJwt := source.api.signedIn().byJwt
+	var asked []string
+	source.api.setHttpGetRaw(func(_ context.Context, requestUrl string, byJwt string) ([]byte, error) {
+		connect.AssertEqual(t, requestUrl, "https://api.example/sidecar/availability")
+		asked = append(asked, byJwt)
 		return []byte(testSidecarAvailabilityOpen), nil
 	})
 	signInId := source.signInId()
@@ -137,16 +138,17 @@ func TestSidecarShellGoesByTheDevicesClient(t *testing.T) {
 		t.Fatal("a device's client names no sign-in")
 	}
 	connect.AssertEqual(t, source.remembered(signInId), false)
-	if _, err := source.available(t.Context(), signInId); err == nil {
-		t.Fatal("the server was asked with a client")
-	}
-	connect.AssertEqual(t, asked, 0)
-
-	connect.AssertEqual(t, source.api.keepAccountSignIn(networkJwt, localState), AccountSignInKept)
-	connect.AssertEqual(t, source.signInId(), signInId)
 	available, err := source.available(t.Context(), signInId)
 	connect.AssertEqual(t, err, nil)
 	connect.AssertEqual(t, available, true)
+	connect.AssertEqual(t, asked, []string{clientJwt})
+
+	connect.AssertEqual(t, source.api.keepAccountSignIn(networkJwt, localState), AccountSignInKept)
+	connect.AssertEqual(t, source.signInId(), signInId)
+	available, err = source.available(t.Context(), signInId)
+	connect.AssertEqual(t, err, nil)
+	connect.AssertEqual(t, available, true)
+	connect.AssertEqual(t, asked, []string{clientJwt, networkJwt})
 	source.remember(signInId, available)
 
 	restarted, _ := started(credentialTestNetworkId)
@@ -155,6 +157,16 @@ func TestSidecarShellGoesByTheDevicesClient(t *testing.T) {
 	connect.AssertEqual(t, restarted.signInId(), int64(0))
 	other, _ := started(credentialTestOtherNetworkId)
 	connect.AssertEqual(t, other.remembered(other.signInId()), false)
+
+	// a person who signs out while the server answers their client gets no answer
+	source, _ = started(credentialTestNetworkId)
+	source.api.setHttpGetRaw(func(context.Context, string, string) ([]byte, error) {
+		source.api.SetByJwt("")
+		return []byte(testSidecarAvailabilityOpen), nil
+	})
+	if available, err := source.available(t.Context(), source.signInId()); err == nil || available {
+		t.Fatalf("available = %t after the sign-in ended", available)
+	}
 }
 
 // The one line of ur.io's page, in place of a local state.

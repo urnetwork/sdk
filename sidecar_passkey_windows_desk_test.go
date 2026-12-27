@@ -159,6 +159,35 @@ func TestSidecarWindowsPasskeyCreateLeavesNothingBehind(t *testing.T) {
 	})
 }
 
+// The prompt opens over the window that asks, and over the app's own again after it, whatever became of the question.
+func TestSidecarWindowsPasskeyAsksOverItsWindow(t *testing.T) {
+	SetSidecarInAppPromptWindow(7)
+	t.Cleanup(func() { SetSidecarInAppPromptWindow(0) })
+	passkeys, source := newTestWindowsPasskeys()
+	for _, test := range []struct {
+		window int64
+		over   uint64
+		err    error
+	}{{window: 9, over: 9}, {window: 9, over: 9, err: &sidecarReadError{id: SidecarUnlockDeclined}}, {over: 7}} {
+		over := uint64(0)
+		source.unlock = func(ctx context.Context) error {
+			over = sidecarInAppPromptOver()
+			// the app comes to the front meanwhile
+			SetSidecarInAppPromptWindow(8)
+			return test.err
+		}
+		request := testWindowsPasskeyCreate("example.net", "mo")
+		if test.window != 0 {
+			request.SetWindow(test.window)
+		}
+		passkeys.Create(request, "one")
+		if over != test.over || sidecarInAppPromptOver() != 8 {
+			t.Fatalf("%+v: the prompt was over %d, and the next is over %d", test, over, sidecarInAppPromptOver())
+		}
+		SetSidecarInAppPromptWindow(7)
+	}
+}
+
 // Nothing is asked of the person, and nothing made, for what Burner doesn't answer.
 func TestSidecarWindowsPasskeyRefusesBeforeThePrompt(t *testing.T) {
 	excluded := testWindowsPasskeyCreate("shop.example.org", "mo")

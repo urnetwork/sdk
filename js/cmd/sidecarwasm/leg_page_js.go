@@ -66,6 +66,8 @@ func newPageSettings() *sidecar.SidecarSettings {
 	infer := *settings.Infer
 	infer.BrowserTab = true
 	settings.Infer = &infer
+	// the page's launches, as every app's: once the server sells a cloud computer and the signed policy pins its image
+	settings.Enclave.Client.Provision = sidecar.EnclaveBrokerProvision
 	applyPageComputePolicyOrigin(settings, pageWorkerOrigin())
 	return settings
 }

@@ -107,11 +107,16 @@ func (self *DeviceLocal) NewBridgeLink(ctx context.Context, target connect.Id, s
 		return nil, err
 	}
 	self.applyBridgeLinkMemory(multiClientSettings)
+	releaseLink, err := forwarding.admitLink(self.memoryBrake)
+	if err != nil {
+		return nil, errors.Join(sidecardevice.ErrBridgeLinkRefused, err)
+	}
 	linkCtx, cancel := context.WithCancel(ctx)
 	stopRole := context.AfterFunc(role.linkCtx, cancel)
 	if role.linkCtx.Err() != nil {
 		stopRole()
 		cancel()
+		releaseLink()
 		return nil, errors.Join(sidecardevice.ErrBridgeLinkRefused, errDeviceBridgeClosed)
 	}
 	credentials := &deviceForwardLinkCredentials{client: source.client, forwardClientId: source.forwardClientId}
@@ -126,6 +131,7 @@ func (self *DeviceLocal) NewBridgeLink(ctx context.Context, target connect.Id, s
 	context.AfterFunc(linkCtx, func() {
 		defer forwarding.links.Done()
 		defer close(client.done)
+		defer releaseLink()
 		defer credentials.closeAndWait()
 		stopRole()
 		client.Close()
