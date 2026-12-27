@@ -124,10 +124,15 @@ func (self *App) startReceiving() (address string) {
 	self.t.Helper()
 	self.startMail()
 	address = self.MakeAddress("dana")
+	self.takeFirstMail(address)
+	return address
+}
+
+func (self *App) takeFirstMail(address string) {
+	self.t.Helper()
 	self.AllowReceiving()
 	self.world.deliver(self.t, &letter{From: "orders", To: address, Subject: "Before all this", Text: "Your table is ready."})
 	self.AwaitMail("Before all this")
-	return address
 }
 
 // Burner settings' switch for this device, whose page says before it what becomes of the mail.

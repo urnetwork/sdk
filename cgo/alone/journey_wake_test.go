@@ -15,8 +15,9 @@ func TestJourneyHearsOfWhatCameWhileItWasClosed(t *testing.T) {
 	t.Parallel()
 	forEachApp(t, func(t *testing.T, app *App) {
 		t.Parallel()
-		address := app.startReceiving()
-		app.AwaitOnline()
+		// the computer is in the network beside the app, so the network's storage is with us
+		address := app.startHostedMail()
+		app.takeFirstMail(address)
 		computer := app.Beside("linux")
 		computer.SignIn(app)
 		app.LetIn(computer, computer.AwaitWaiting())
