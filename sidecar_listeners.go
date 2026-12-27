@@ -83,6 +83,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -858,38 +859,49 @@ func sidecarListenersOnlineClients(ctx context.Context, api *Api, networkId side
 	if id, ok := credentialNetworkId(credential); !ok || sidecar.Id(id) != networkId {
 		return nil, ErrNetworkCredentialRequired
 	}
-	data, err := api.teamClients(ctx)
-	if err != nil || api.networkCredential() != credential {
-		return nil, sidecar.ErrListenersIslandPeers
-	}
-	var list struct {
-		Clients []struct {
-			ClientId       sidecar.Id  `json:"client_id"`
-			NetworkId      sidecar.Id  `json:"network_id"`
-			SourceClientId *sidecar.Id `json:"source_client_id"`
-			Connections    []struct {
-				ClientId       sidecar.Id `json:"client_id"`
-				DisconnectTime *time.Time `json:"disconnect_time"`
-			} `json:"connections"`
-		} `json:"clients"`
-	}
-	if json.Unmarshal(data, &list) != nil || list.Clients == nil {
-		return nil, sidecar.ErrListenersIslandPeers
-	}
 	clients := []sidecar.Id{}
-	for _, client := range list.Clients {
-		if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil ||
-			(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
-			continue
+	cursor := ""
+	readCursors := map[string]bool{}
+	for {
+		data, err := api.teamConnectedClients(ctx, cursor)
+		if err != nil || api.networkCredential() != credential {
+			return nil, sidecar.ErrListenersIslandPeers
 		}
-		for _, connection := range client.Connections {
-			if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
-				clients = append(clients, client.ClientId)
-				break
+		var list struct {
+			Clients []struct {
+				ClientId       sidecar.Id  `json:"client_id"`
+				NetworkId      sidecar.Id  `json:"network_id"`
+				SourceClientId *sidecar.Id `json:"source_client_id"`
+				Connections    []struct {
+					ClientId       sidecar.Id `json:"client_id"`
+					DisconnectTime *time.Time `json:"disconnect_time"`
+				} `json:"connections"`
+			} `json:"clients"`
+			NextCursor string `json:"next_cursor"`
+		}
+		if json.Unmarshal(data, &list) != nil || list.Clients == nil {
+			return nil, sidecar.ErrListenersIslandPeers
+		}
+		for _, client := range list.Clients {
+			if client.ClientId == (sidecar.Id{}) || client.SourceClientId != nil || slices.Contains(clients, client.ClientId) ||
+				(client.NetworkId != (sidecar.Id{}) && client.NetworkId != networkId) {
+				continue
+			}
+			for _, connection := range client.Connections {
+				if connection.ClientId == client.ClientId && connection.DisconnectTime == nil {
+					clients = append(clients, client.ClientId)
+					break
+				}
 			}
 		}
+		if list.NextCursor == "" {
+			return clients, nil
+		}
+		if cursor = list.NextCursor; readCursors[cursor] {
+			return nil, sidecar.ErrListenersIslandPeers
+		}
+		readCursors[cursor] = true
 	}
-	return clients, nil
 }
 
 // Ends the app host and refuses a later device: the Sidecar's Close.

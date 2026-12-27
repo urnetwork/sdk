@@ -38,8 +38,11 @@ type PeerViewController struct {
 	peers     *NetworkPeerList
 	// count of ALL connected peers, before the provide filter
 	connectedCount int
-	// the platform lists no peers of a network of this size
-	listOff bool
+	// the platform lists no peers of a network of this size (peer_list_off.go)
+	listOff         bool
+	listOffSettings *peerListOffSettings
+	// connectedCount changed
+	connectedMonitor *connect.Monitor
 	// the device handed over its peers, so the opening read is no longer current
 	networkPeersHeard bool
 	// the listeners heard of the peers at least once
@@ -50,14 +53,20 @@ type PeerViewController struct {
 }
 
 func newPeerViewController(ctx context.Context, device Device) *PeerViewController {
+	return newPeerViewControllerWithSettings(ctx, device, defaultPeerListOffSettings())
+}
+
+func newPeerViewControllerWithSettings(ctx context.Context, device Device, listOffSettings *peerListOffSettings) *PeerViewController {
 	cancelCtx, cancel := context.WithCancel(ctx)
 
 	vc := &PeerViewController{
-		ctx:            cancelCtx,
-		cancel:         cancel,
-		device:         device,
-		peers:          NewNetworkPeerList(),
-		peersListeners: connect.NewCallbackList[PeersListener](),
+		ctx:              cancelCtx,
+		cancel:           cancel,
+		device:           device,
+		peers:            NewNetworkPeerList(),
+		listOffSettings:  listOffSettings,
+		connectedMonitor: connect.NewMonitor(),
+		peersListeners:   connect.NewCallbackList[PeersListener](),
 	}
 	return vc
 }
@@ -67,6 +76,7 @@ func (self *PeerViewController) Start() {
 	// then outranks the read
 	self.networkPeersSub = self.device.AddNetworkPeersChangeListener(&peerViewControllerNetworkPeersListener{self})
 	self.update(self.device.GetNetworkPeers(), false)
+	self.startListOff()
 }
 
 func (self *PeerViewController) Stop() {}
@@ -119,7 +129,13 @@ func (self *PeerViewController) update(networkPeers *NetworkPeers, heard bool) {
 		}
 		self.peers = NewNetworkPeerList()
 		self.peers.addAll(connectablePeers...)
-		self.connectedCount = connectedCount
+		if self.connectedCount != connectedCount {
+			self.connectedCount = connectedCount
+			self.connectedMonitor.NotifyAll()
+		}
+		if 0 < connectedCount {
+			self.listOff = false
+		}
 		self.peersTold = true
 		changed = true
 	}()
