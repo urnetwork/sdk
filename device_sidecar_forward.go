@@ -204,6 +204,8 @@ type deviceLocalForwardingHost struct {
 	work sync.WaitGroup
 	// Link shutdown includes generated clients that carry the role's credentials.
 	links sync.WaitGroup
+	// the pool the links' direct connections share (device_sidecar_link_memory.go)
+	linkWebRtc deviceBridgeLinkWebRtc
 	// the wipes running, which close joins
 	wipes sync.WaitGroup
 }

@@ -9,6 +9,7 @@
 //	           with the link's aliases as C18's source half; its generator is connect's, wrapped by
 //	           device.NewBridgeLinkGenerator, so every window client is signed for and held to the target's key before
 //	           it can send, and a client whose signing fails is retired before it opens a contract
+//	memory     a link's clients draw from the device's own pools (device_sidecar_link_memory.go)
 //	parent     the generator mints each window client through F (ForwardingClient.AuthWindowClient), F's token as
 //	           bearer with F's proof and F's client as parent, so the child inherits forward_only and strict_exp and C13
 //	           seals S's client as its subject (D-ACL-3). An answer that does not confirm all three marks, or a reissue
@@ -106,6 +107,7 @@ func (self *DeviceLocal) NewBridgeLink(ctx context.Context, target connect.Id, s
 	if err != nil {
 		return nil, err
 	}
+	self.applyBridgeLinkMemory(multiClientSettings)
 	linkCtx, cancel := context.WithCancel(ctx)
 	stopRole := context.AfterFunc(role.linkCtx, cancel)
 	if role.linkCtx.Err() != nil {
@@ -227,6 +229,8 @@ func (self *deviceLocalForwardingHost) linkGenerator(ctx context.Context, device
 	}
 	settings := sidecardevice.BridgeLinkApiMultiClientGeneratorSettings(nil)
 	settings.ClientCredentials = credentials
+	settings.PlatformTransportSettingsGenerator = device.windowPlatformTransportSettings
+	webRtcReceiveBufferByteCount, webRtcBudget := self.linkWebRtcBudget(device.settings)
 	forwardClientId := source.forwardClientId
 	clientStrategy := device.clientStrategy
 	return connect.NewApiMultiClientGenerator(
@@ -242,7 +246,7 @@ func (self *deviceLocalForwardingHost) linkGenerator(ctx context.Context, device
 		device.appVersion,
 		&forwardClientId,
 		func() *connect.ClientSettings {
-			return newDeviceClientSettings(connect.DefaultClientSettings(), apiUrl, clientStrategy)
+			return device.bridgeLinkClientSettings(apiUrl, clientStrategy, target, webRtcReceiveBufferByteCount, webRtcBudget)
 		},
 		settings,
 	)
