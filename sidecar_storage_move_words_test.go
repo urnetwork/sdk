@@ -199,6 +199,14 @@ func TestStorageMoveWordsUnderWay(t *testing.T) {
 			[]string{"title storage_move_changing_over", progress, kept}, nil},
 		{"the old copy goes", own(func(move *SidecarStorageMove) { move.PhaseId = SidecarStorageMovePhaseClear }),
 			[]string{"title storage_move_clearing"}, nil},
+		{"its new place is silent", own(func(move *SidecarStorageMove) {
+			move.To, move.DirectionId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMoveDirectionDevice
+			move.PhaseId, move.WaitsForId, move.NotHere = SidecarStorageMovePhaseArrive, SidecarStorageMoveWaitsForDevice, true
+		}), []string{"waiting storage_device_wait", progress, kept, "quiet storage_move_place_lost"}, []string{"open_copies"}},
+		{"its new place is silent before anything went over", own(func(move *SidecarStorageMove) {
+			move.To, move.DirectionId = &SidecarStorageMovePlace{Name: "nas"}, SidecarStorageMoveDirectionDevice
+			move.PhaseId, move.WaitsForId, move.NotHere = SidecarStorageMovePhaseFetch, SidecarStorageMoveWaitsForDevice, true
+		}), []string{"waiting storage_device_wait", progress, kept}, nil},
 		{"a full disk", own(func(move *SidecarStorageMove) { move.WaitsForId = SidecarStorageMoveWaitsForRoom }),
 			[]string{"waiting storage_move_wait_room", progress, kept}, nil},
 		{"stopped", own(func(move *SidecarStorageMove) {

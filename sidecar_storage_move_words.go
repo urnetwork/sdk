@@ -351,6 +351,10 @@ func (self *sidecarMoveWriter) runs() {
 	if self.there() && 0 < move.HeardAtMillis {
 		self.line("storage_move_heard", SidecarStorageLineToneQuiet).AtMillis = move.HeardAtMillis
 	}
+	lost := self.placeMayBeLost()
+	if lost {
+		self.device("storage_move_place_lost", SidecarStorageLineToneQuiet, self.holderName())
+	}
 	switch move.WaitsForId {
 	case SidecarStorageMoveWaitsForPayment:
 		self.button(SidecarStorageActionOpenPayment, "storage_move_unpaid_action", true, true)
@@ -363,6 +367,9 @@ func (self *sidecarMoveWriter) runs() {
 	case SidecarStorageMoveWaitsForRemovedDevice:
 		self.button(SidecarStorageActionRemoveDevice, "storage_move_removed_remove", false, true)
 		self.button(SidecarStorageActionKeepDevice, "storage_move_removed_keep", false, true)
+	}
+	if lost {
+		self.button(SidecarStorageActionOpenCopies, "storage_copy_title", false, true)
 	}
 	if move.CanUseMobileData {
 		self.button(SidecarStorageActionMobileData, "storage_move_use_mobile_data", true, true)
@@ -384,6 +391,16 @@ func (self *sidecarMoveWriter) runs() {
 		)
 	}
 	self.support()
+}
+
+// Whether the move waits for its new place, which has the storage's log already: only a device that still has files can go on
+// without it.
+func (self *sidecarMoveWriter) placeMayBeLost() bool {
+	move := self.move
+	if self.holderName() == "" || move.WaitsForId != SidecarStorageMoveWaitsForDevice && move.WaitsForId != SidecarStorageMoveWaitsForEnclave {
+		return false
+	}
+	return move.PhaseId == SidecarStorageMovePhaseArrive || move.PhaseId == SidecarStorageMovePhaseCheck || move.PhaseId == SidecarStorageMovePhaseClear
 }
 
 func (self *sidecarMoveWriter) support() {

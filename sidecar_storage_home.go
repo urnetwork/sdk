@@ -154,6 +154,8 @@ const (
 	SidecarStorageActionOpenExport = "open_export"
 	// the page of the person's devices, which says how another one is added
 	SidecarStorageActionOpenDevices = "open_devices"
+	// Full copies, on the storage's page
+	SidecarStorageActionOpenCopies = "open_copies"
 	// Compute balance
 	SidecarStorageActionOpenCredit = "open_credit"
 	// the page that the plan is paid on: the Team's purchase page, or Account, Plan where
