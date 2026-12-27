@@ -697,6 +697,7 @@ func TestSidecarDesktopHostGoesOnAtTheNextStart(t *testing.T) {
 
 	// signed in to it again, it stands
 	test.signIn(true)
+	test.untilOnline()
 	test.eventually("the Team stands", func() bool { return len(test.records()) == 0 })
 	if !test.keeps(testingDesktopTeam) {
 		t.Fatal("the Team's storage went")
