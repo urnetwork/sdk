@@ -40,7 +40,7 @@ func testingOptimizeStatusRemote(t *testing.T) (*deviceOptimize, *testingOptimiz
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	networkSpace, _, err := testing_newNetworkSpace(ctx)
+	networkSpace, _, err := testing_newNetworkSpace(t, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestDeviceRemoteOptimizeWithAnOlderProcess(t *testing.T) {
 func TestOptimizeHistoryIsStored(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	networkSpace, _, err := testing_newNetworkSpace(ctx)
+	networkSpace, _, err := testing_newNetworkSpace(t, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
