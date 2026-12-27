@@ -145,6 +145,7 @@ var behavioralTypes = map[string]bool{
 	"ContractViewController":              true,
 	"CryptoInvoiceViewController":         true,
 	"PlanChangeViewController":            true,
+	"TrialQuestionViewController":         true,
 	"SnFleetClaimViewController":          true,
 	"SplitRulesViewController":            true,
 	"SplitTunnelEnforcement":              true,
@@ -161,6 +162,7 @@ var behavioralTypes = map[string]bool{
 	"LoginViewController":                 true,
 	"NetworkNameValidationViewController": true,
 	"NetworkUserViewController":           true,
+	"OptimizeViewController":              true,
 	"PeerViewController":                  true,
 	"PostQuantumIdentityViewController":   true,
 	"ProvideViewController":               true,
@@ -173,6 +175,8 @@ var behavioralTypes = map[string]bool{
 	"ProFeaturesViewController":           true,
 	"ProxyViewController":                 true,
 	"WalletViewController":                true,
+	// the sign-in screen's buttons (sign_in_methods_view_controller.go)
+	"SignInMethodsViewController": true,
 	// the crash report prompt and its store (crash_reports.go)
 	"CrashReportViewController": true,
 	"CrashReportStore":          true,

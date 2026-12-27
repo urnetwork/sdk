@@ -673,6 +673,14 @@ void urnet_invoke_onboarding_offer_issue(urnet_onboarding_offer_issue_cb cb, voi
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_optimize(urnet_optimize_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
+void urnet_invoke_optimize_status_change(urnet_optimize_status_change_cb cb, void* user_data, const char* status_json) {
+	cb(user_data, status_json);
+}
+
 void urnet_invoke_packet_stats_change(urnet_packet_stats_change_cb cb, void* user_data, const char* packet_stats_json) {
 	cb(user_data, packet_stats_json);
 }
@@ -909,6 +917,10 @@ bool urnet_invoke_setup_new_device(urnet_setup_new_device_cb cb, void* user_data
 	return cb(user_data, device, proxy_config_result_json);
 }
 
+void urnet_invoke_sign_in_methods(urnet_sign_in_methods_cb cb, void* user_data, const char* snapshot_json) {
+	cb(user_data, snapshot_json);
+}
+
 void urnet_invoke_sn_claim_confirmed(urnet_sn_claim_confirmed_cb cb, void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao) {
 	cb(user_data, epoch, tx_hash, amount_rao);
 }
@@ -1101,6 +1113,10 @@ void urnet_invoke_stripe_prices(urnet_stripe_prices_cb cb, void* user_data, cons
 	cb(user_data, result_json, err_param);
 }
 
+void urnet_invoke_stripe_trial_answer(urnet_stripe_trial_answer_cb cb, void* user_data, const char* result_json, const char* err_param) {
+	cb(user_data, result_json, err_param);
+}
+
 void urnet_invoke_subprotocol(urnet_subprotocol_cb cb, void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len) {
 	cb(user_data, subprotocol_id, source_client_id, message_bytes, message_bytes_len);
 }
@@ -1169,8 +1185,16 @@ void urnet_invoke_transport_status_change(urnet_transport_status_change_cb cb, v
 	cb(user_data, transport_status_json);
 }
 
+void urnet_invoke_trial_question(urnet_trial_question_cb cb, void* user_data) {
+	cb(user_data);
+}
+
 void urnet_invoke_tunnel_change(urnet_tunnel_change_cb cb, void* user_data, bool tunnel_started) {
 	cb(user_data, tunnel_started);
+}
+
+void urnet_invoke_unique_ip_rotation_state_change(urnet_unique_ip_rotation_state_change_cb cb, void* user_data, const char* unique_ip_rotation_state) {
+	cb(user_data, unique_ip_rotation_state);
 }
 
 void urnet_invoke_unlink_referral_network(urnet_unlink_referral_network_cb cb, void* user_data, const char* result_json, const char* err_param) {

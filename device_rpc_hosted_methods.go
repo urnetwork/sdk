@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"reflect"
+	"slices"
 	"sync"
 )
 
@@ -34,6 +35,7 @@ var hostedDeviceRpcSessionMethodNames = []string{
 // What a page or an app controls the device with.
 var hostedDeviceRpcControlMethodNames = []string{
 	"AddBlockActionOverride",
+	"Optimize",
 	"Reconnect",
 	"RemoveBlockActionOverride",
 	"RemoveConnectedProvider",
@@ -42,6 +44,7 @@ var hostedDeviceRpcControlMethodNames = []string{
 	"RetryClientLimitAfterChange",
 	"RotateUniqueIp",
 	"SetAllowForeground",
+	"SetAutomaticOptimize",
 	"SetBlockActionOverrides",
 	"SetBlockerEnabled",
 	"SetCanPromptIntroFunnel",
@@ -64,6 +67,7 @@ var hostedDeviceRpcReadMethodNames = []string{
 	"EgressSecurityPolicyStats",
 	"GetAllowForeground",
 	"GetAlwaysUseExtenders",
+	"GetAutomaticOptimize",
 	"GetBlockActionOverrides",
 	"GetBlockActions",
 	"GetBlockStats",
@@ -96,6 +100,7 @@ var hostedDeviceRpcReadMethodNames = []string{
 	"GetMeasurementsEnabled",
 	"GetNetworkPeers",
 	"GetOffline",
+	"GetOptimizeStatus",
 	"GetPacketStats",
 	"GetPerformanceProfile",
 	"GetPostQuantumUnavailable",
@@ -126,6 +131,7 @@ var hostedDeviceRpcReadMethodNames = []string{
 	"GetTransportDelay",
 	"GetTransportSettings",
 	"GetTunnelStarted",
+	"GetUniqueIpRotationState",
 	"GetVpnInterfaceWhileOffline",
 	"GetWindowStatus",
 	"IngressSecurityPolicyReasons",
@@ -163,6 +169,7 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"AddIngressContractStatsChangeListener",
 	"AddNetworkPeersChangeListener",
 	"AddOfflineChangeListener",
+	"AddOptimizeStatusChangeListener",
 	"AddPacketStatsChangeListener",
 	"AddPerformanceProfileChangeListener",
 	"AddPostQuantumUnavailableChangeListener",
@@ -183,6 +190,7 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"AddTransportDelayChangeListener",
 	"AddTransportSettingsChangeListener",
 	"AddTunnelChangeListener",
+	"AddUniqueIpRotationStateChangeListener",
 	"AddVpnInterfaceWhileOfflineChangeListener",
 	"AddWindowMonitorEventListener",
 	"AddWindowStatusChangeListener",
@@ -214,6 +222,7 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"RemoveIngressContractStatsChangeListener",
 	"RemoveNetworkPeersChangeListener",
 	"RemoveOfflineChangeListener",
+	"RemoveOptimizeStatusChangeListener",
 	"RemovePacketStatsChangeListener",
 	"RemovePerformanceProfileChangeListener",
 	"RemovePostQuantumUnavailableChangeListener",
@@ -234,6 +243,7 @@ var hostedDeviceRpcListenerMethodNames = []string{
 	"RemoveTransportDelayChangeListener",
 	"RemoveTransportSettingsChangeListener",
 	"RemoveTunnelChangeListener",
+	"RemoveUniqueIpRotationStateChangeListener",
 	"RemoveVpnInterfaceWhileOfflineChangeListener",
 	"RemoveWindowMonitorEventListener",
 	"RemoveWindowStatusChangeListener",
@@ -306,68 +316,70 @@ var hostedDeviceLocalRpcMethods = sync.OnceValue(func() map[string]*deviceRpcMet
 
 // The state of a sync that a hosted device applies, by its field in
 // DeviceRemoteState. The rest of the state is dropped.
-var hostedDeviceRemoteStateFieldNames = map[string]bool{
-	"AllowForeground":                 true,
-	"BlockActionOverrides":            true,
-	"BlockerEnabled":                  true,
-	"CanPromptIntroFunnel":            true,
-	"CanRefer":                        true,
-	"CanShowRatingDialog":             true,
-	"DefaultLocation":                 true,
-	"Destination":                     true,
-	"Location":                        true,
-	"Offline":                         true,
-	"PerformanceProfile":              true,
-	"RemoveDestination":               true,
-	"ResetEgressSecurityPolicyStats":  true,
-	"ResetIngressSecurityPolicyStats": true,
-	"Shuffle":                         true,
+var hostedDeviceRemoteStateFieldNames = []string{
+	"AllowForeground",
+	"AutomaticOptimize",
+	"BlockActionOverrides",
+	"BlockerEnabled",
+	"CanPromptIntroFunnel",
+	"CanRefer",
+	"CanShowRatingDialog",
+	"DefaultLocation",
+	"Destination",
+	"Location",
+	"Offline",
+	"PerformanceProfile",
+	"RemoveDestination",
+	"ResetEgressSecurityPolicyStats",
+	"ResetIngressSecurityPolicyStats",
+	"Shuffle",
 }
 
 // The state a hosted device answers a sync with, by its field in
 // DeviceRemoteState. A remote keeps what it knew of a field that is left out.
-var hostedDeviceToldStateFieldNames = map[string]bool{
-	"AllowForeground":            true,
-	"AlwaysUseExtenders":         true,
-	"BlockActionOverrides":       true,
-	"BlockerEnabled":             true,
-	"CanPromptIntroFunnel":       true,
-	"CanRefer":                   true,
-	"CanShowRatingDialog":        true,
-	"ConnectEnabled":             true,
-	"ContractStatus":             true,
-	"DefaultLocation":            true,
-	"DnsResolverSettings":        true,
-	"EgressSecurityPolicyStats":  true,
-	"IngressSecurityPolicyStats": true,
-	"Location":                   true,
-	"MeasurementsEnabled":        true,
-	"Offline":                    true,
-	"PerformanceProfile":         true,
-	"ProvideControlMode":         true,
-	"ProvideEnabled":             true,
-	"ProvideExtender":            true,
-	"ProvideExtenderPortMapping": true,
-	"ProvideMode":                true,
-	"ProvideNetworkMode":         true,
-	"ProvidePaused":              true,
-	"ProvideShareLimits":         true,
-	"ProviderTransportSettings":  true,
-	"ProviderTransportStatus":    true,
-	"ReliabilitySettings":        true,
-	"RouteLocal":                 true,
-	"TransportSettings":          true,
-	"TransportStatus":            true,
-	"TunnelStarted":              true,
-	"VpnInterfaceWhileOffline":   true,
-	"WindowStatus":               true,
+var hostedDeviceToldStateFieldNames = []string{
+	"AllowForeground",
+	"AlwaysUseExtenders",
+	"AutomaticOptimize",
+	"BlockActionOverrides",
+	"BlockerEnabled",
+	"CanPromptIntroFunnel",
+	"CanRefer",
+	"CanShowRatingDialog",
+	"ConnectEnabled",
+	"ContractStatus",
+	"DefaultLocation",
+	"DnsResolverSettings",
+	"EgressSecurityPolicyStats",
+	"IngressSecurityPolicyStats",
+	"Location",
+	"MeasurementsEnabled",
+	"Offline",
+	"PerformanceProfile",
+	"ProvideControlMode",
+	"ProvideEnabled",
+	"ProvideExtender",
+	"ProvideExtenderPortMapping",
+	"ProvideMode",
+	"ProvideNetworkMode",
+	"ProvidePaused",
+	"ProvideShareLimits",
+	"ProviderTransportSettings",
+	"ProviderTransportStatus",
+	"ReliabilitySettings",
+	"RouteLocal",
+	"TransportSettings",
+	"TransportStatus",
+	"TunnelStarted",
+	"VpnInterfaceWhileOffline",
+	"WindowStatus",
 }
 
 // state with every field unset that isn't in fieldNames.
-func deviceRemoteStateOfFields(state DeviceRemoteState, fieldNames map[string]bool) DeviceRemoteState {
+func deviceRemoteStateOfFields(state DeviceRemoteState, fieldNames []string) DeviceRemoteState {
 	stateValue := reflect.ValueOf(&state).Elem()
 	for i := range stateValue.NumField() {
-		if !fieldNames[stateValue.Type().Field(i).Name] {
+		if !slices.Contains(fieldNames, stateValue.Type().Field(i).Name) {
 			stateValue.Field(i).SetZero()
 		}
 	}

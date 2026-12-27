@@ -341,6 +341,10 @@ typedef void (*urnet_onboarding_feedback_token_cb)(void* user_data, const char* 
 void urnet_invoke_onboarding_feedback_token(urnet_onboarding_feedback_token_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_onboarding_offer_issue_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_onboarding_offer_issue(urnet_onboarding_offer_issue_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_optimize_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_optimize(urnet_optimize_cb cb, void* user_data, const char* snapshot_json);
+typedef void (*urnet_optimize_status_change_cb)(void* user_data, const char* status_json);
+void urnet_invoke_optimize_status_change(urnet_optimize_status_change_cb cb, void* user_data, const char* status_json);
 typedef void (*urnet_packet_stats_change_cb)(void* user_data, const char* packet_stats_json);
 void urnet_invoke_packet_stats_change(urnet_packet_stats_change_cb cb, void* user_data, const char* packet_stats_json);
 typedef void (*urnet_parse_by_jwt_cb)(void* user_data, const char* result_json, bool ok_param);
@@ -459,6 +463,8 @@ typedef void (*urnet_set_points_leaderboard_public_cb)(void* user_data, const ch
 void urnet_invoke_set_points_leaderboard_public(urnet_set_points_leaderboard_public_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef bool (*urnet_setup_new_device_cb)(void* user_data, uint64_t device, const char* proxy_config_result_json);
 bool urnet_invoke_setup_new_device(urnet_setup_new_device_cb cb, void* user_data, uint64_t device, const char* proxy_config_result_json);
+typedef void (*urnet_sign_in_methods_cb)(void* user_data, const char* snapshot_json);
+void urnet_invoke_sign_in_methods(urnet_sign_in_methods_cb cb, void* user_data, const char* snapshot_json);
 typedef void (*urnet_sn_claim_confirmed_cb)(void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 void urnet_invoke_sn_claim_confirmed(urnet_sn_claim_confirmed_cb cb, void* user_data, int64_t epoch, const char* tx_hash, int64_t amount_rao);
 typedef void (*urnet_sn_claim_done_cb)(void* user_data);
@@ -555,6 +561,8 @@ typedef void (*urnet_stripe_payment_sheet_cb)(void* user_data, const char* resul
 void urnet_invoke_stripe_payment_sheet(urnet_stripe_payment_sheet_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_stripe_prices_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_stripe_prices(urnet_stripe_prices_cb cb, void* user_data, const char* result_json, const char* err_param);
+typedef void (*urnet_stripe_trial_answer_cb)(void* user_data, const char* result_json, const char* err_param);
+void urnet_invoke_stripe_trial_answer(urnet_stripe_trial_answer_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_subprotocol_cb)(void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len);
 void urnet_invoke_subprotocol(urnet_subprotocol_cb cb, void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len);
 typedef void (*urnet_subprotocols_query_cb)(void* user_data, const char* subprotocol_ids_json, bool ok_param);
@@ -589,8 +597,12 @@ typedef void (*urnet_transport_settings_change_cb)(void* user_data, const char* 
 void urnet_invoke_transport_settings_change(urnet_transport_settings_change_cb cb, void* user_data, const char* transport_settings_json);
 typedef void (*urnet_transport_status_change_cb)(void* user_data, const char* transport_status_json);
 void urnet_invoke_transport_status_change(urnet_transport_status_change_cb cb, void* user_data, const char* transport_status_json);
+typedef void (*urnet_trial_question_cb)(void* user_data);
+void urnet_invoke_trial_question(urnet_trial_question_cb cb, void* user_data);
 typedef void (*urnet_tunnel_change_cb)(void* user_data, bool tunnel_started);
 void urnet_invoke_tunnel_change(urnet_tunnel_change_cb cb, void* user_data, bool tunnel_started);
+typedef void (*urnet_unique_ip_rotation_state_change_cb)(void* user_data, const char* unique_ip_rotation_state);
+void urnet_invoke_unique_ip_rotation_state_change(urnet_unique_ip_rotation_state_change_cb cb, void* user_data, const char* unique_ip_rotation_state);
 typedef void (*urnet_unlink_referral_network_cb)(void* user_data, const char* result_json, const char* err_param);
 void urnet_invoke_unlink_referral_network(urnet_unlink_referral_network_cb cb, void* user_data, const char* result_json, const char* err_param);
 typedef void (*urnet_unpaid_byte_count_cb)(void* user_data, int64_t p0);

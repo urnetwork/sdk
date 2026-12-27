@@ -81,20 +81,20 @@ func TestSlowProvidersRemovalKeepsTheFewest(t *testing.T) {
 	}
 	results := providerSpeedResults(exits, 1000, nil, settings)
 	// the median is 60: c (400) and d (300) are slow, c the slowest
-	if ids := slowProvidersToRemove(results, 2, settings); len(ids) != 2 || ids[0].Cmp(c) != 0 || ids[1].Cmp(d) != 0 {
+	if ids := slowProvidersToRemove(results, 2, nil); len(ids) != 2 || ids[0].Cmp(c) != 0 || ids[1].Cmp(d) != 0 {
 		t.Fatalf("removed %v", ids)
 	}
-	if ids := slowProvidersToRemove(results, 4, settings); len(ids) != 1 || ids[0].Cmp(c) != 0 {
+	if ids := slowProvidersToRemove(results, 4, nil); len(ids) != 1 || ids[0].Cmp(c) != 0 {
 		t.Fatalf("with four kept, removed %v", ids)
 	}
-	if ids := slowProvidersToRemove(results, 5, settings); len(ids) != 0 {
+	if ids := slowProvidersToRemove(results, 5, nil); len(ids) != 0 {
 		t.Fatalf("with all kept, removed %v", ids)
 	}
 	// Fixed IP's one exit is never removed
 	fixed := providerSpeedResults([]*Exit{testingSpeedExit(a, 2000, 900, 0)}, 1000, nil, settings)
 	if ids := slowProvidersToRemove(fixed, speedCheckMinKeep(&PerformanceProfile{
 		WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 1, WindowSizeMax: 1},
-	}), settings); len(ids) != 0 {
+	}), nil); len(ids) != 0 {
 		t.Fatalf("removed the fixed exit: %v", ids)
 	}
 }
@@ -539,6 +539,60 @@ func TestRemoveSlowProvidersKeepsTheFloorForMerelySlow(t *testing.T) {
 	}
 	if got := testingResultIds(vc.GetResults().getAll()); !slices.Equal(got, []string{a.String(), b.String(), c.String(), slower.String()}) {
 		t.Fatalf("rows %v", got)
+	}
+}
+
+// Three providers in the window of the profile, two of them slow, and four in
+// the other one, one of them slow. The device's removals with the profile.
+func testingRemoveSlowBesideAnotherWindow(t *testing.T, profile *PerformanceProfile) (removedIds []string, want map[string]string) {
+	t.Helper()
+	fast, slower, slowest := NewId(), NewId(), NewId()
+	other1, other2, other3, otherSlow := NewId(), NewId(), NewId(), NewId()
+	device := newTestingSpeedCheckDevice(fast, slower, slowest, other1, other2, other3, otherSlow)
+	device.profile = profile
+	exit := func(windowType string, providerId *Id, latencyMillis float64) *Exit {
+		exit := testingProgressExit(providerId, 200, ProviderSpeedStateDone, latencyMillis, 5_000_000)
+		exit.WindowType = windowType
+		return exit
+	}
+	vc := testingCompletedSpeedCheck(t, device, []*Exit{
+		exit(WindowTypeQuality, fast, 30),
+		exit(WindowTypeQuality, slower, 400),
+		exit(WindowTypeQuality, slowest, 410),
+		exit(WindowTypeSpeed, other1, 31),
+		exit(WindowTypeSpeed, other2, 32),
+		exit(WindowTypeSpeed, other3, 33),
+		exit(WindowTypeSpeed, otherSlow, 500),
+		// a provider in both windows is in the profile's
+		exit(WindowTypeSpeed, fast, 30),
+	})
+	removed := vc.RemoveSlowProviders()
+	if got := device.removedIds(); int(removed) != len(got) {
+		t.Fatalf("removed %d, the device was asked to remove %v", removed, got)
+	}
+	return device.removedIds(), map[string]string{
+		"slower": slower.String(), "slowest": slowest.String(), "otherSlow": otherSlow.String(),
+	}
+}
+
+// With Web chosen the other window's providers take no new connection, so they
+// are none of the fewest that stay: the profile's own window keeps two. Its
+// slowest goes, and so does the slow one of the other window.
+func TestRemoveSlowProvidersCountsTheWindowInUse(t *testing.T) {
+	got, providers := testingRemoveSlowBesideAnotherWindow(t, &PerformanceProfile{
+		WindowType: WindowTypeQuality, WindowSize: &WindowSizeSettings{WindowSizeMin: 2, WindowSizeMax: 4},
+	})
+	if want := []string{providers["otherSlow"], providers["slowest"]}; !slices.Equal(got, want) {
+		t.Fatalf("the device was asked to remove %v, not %v", got, want)
+	}
+}
+
+// Without such a profile connections use both windows, and all of their
+// providers count.
+func TestRemoveSlowProvidersCountsBothWindowsInUse(t *testing.T) {
+	got, providers := testingRemoveSlowBesideAnotherWindow(t, nil)
+	if want := []string{providers["otherSlow"], providers["slowest"], providers["slower"]}; !slices.Equal(got, want) {
+		t.Fatalf("the device was asked to remove %v, not %v", got, want)
 	}
 }
 
@@ -990,7 +1044,7 @@ func TestProviderSpeedComparesDownloadsOnly(t *testing.T) {
 	if !results[2].HasSpeed || results[2].SpeedBytesPerSecond != 50_000 {
 		t.Fatalf("the goodput is not shown: %+v", results[2])
 	}
-	removed := slowProvidersToRemove(results, 1, settings)
+	removed := slowProvidersToRemove(results, 1, nil)
 	if len(removed) != 1 || removed[0].toConnectId() != d.toConnectId() {
 		t.Fatalf("removed %v", removed)
 	}

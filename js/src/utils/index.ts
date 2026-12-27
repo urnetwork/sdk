@@ -5,6 +5,7 @@ export * from "./crypto_pay";
 export * from "./crypto_invoice";
 export * from "./hosted_proxies";
 export * from "./pro_step";
+export * from "./skip_trial";
 export * from "./pro_features";
 export * from "./plan_account";
 export * from "./subscription_state";
