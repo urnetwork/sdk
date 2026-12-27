@@ -133,6 +133,14 @@ func TestSidecarTeamRemoteCoreMakesAKeyThatLetsDevicesIn(t *testing.T) {
 			t.Errorf("%s says %v", c.reply.Reason, err)
 		}
 	}
+	// the person closed the computer's prompt, which the first call waits for
+	begins := daemon.replies[sidecarControlMethodAdminAuthKeyApproveBegin]
+	daemon.replies[sidecarControlMethodAdminAuthKeyApproveBegin] = map[string]any{"refusal": &sidecar.DaemonDeviceRefusal{Code: sidecar.DaemonRecoveryUnlockPrefix + string(sidecar.PersonUnlockDeclined)}}
+	var refused *sidecarTeamError
+	if text, _, err := core.preApproveAuthKey(t.Context(), args); text != "" || !errors.As(err, &refused) || refused.code != sidecarTeamViewNotUnlocked {
+		t.Errorf("a prompt that was closed: %v", err)
+	}
+	daemon.replies[sidecarControlMethodAdminAuthKeyApproveBegin] = begins
 	landed.HeadChain = ""
 	if text, _, err := core.preApproveAuthKey(t.Context(), args); text != "" || !errors.Is(err, sidecar.ErrPreApprovalUnavailable) {
 		t.Errorf("an answer without a head made a key: %v", err)
