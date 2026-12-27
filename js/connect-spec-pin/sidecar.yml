@@ -6440,8 +6440,8 @@ paths:
         - Names and certificates
       summary: List the sites the person signed in to, with their charge grants
       description: |
-        Account › Connected apps (sidecar DESIGN.md §7.8, §13.7; owner
-        decisions 812 and 813). The sites the caller signed in to with
+        Account › Connected apps (sidecar DESIGN.md §7.8,
+        §13.7). The sites the caller signed in to with
         "Sign in with URnetwork", newest first, in the caller's network:
         each one's origin, when it was first and last signed in to, the
         client that signed in where there was one, and whether the next
@@ -6537,7 +6537,7 @@ paths:
       description: |
         Stops every visitor paying for one of the caller's network's public
         names (sidecar DESIGN.md §7.8, §13.7): the last step of turning a
-        published name's visitors-pay switch off (DESIGN-UI.md's BR5), once
+        published name's visitors-pay switch off, once
         the publishing device's approved re-file is current. `host` is the
         name the visitors' browsers reach, and `port` its port.
 
@@ -6803,7 +6803,7 @@ paths:
         - Names and certificates
       summary: Release the network's alias
       description: |
-        The live alias retires (D-DNS-10): it keeps answering for 90 days,
+        The live alias retires: it keeps answering for 90 days,
         outlasting senders' mail retries, under a CAA record that refuses
         every new certificate for it, every issued certificate naming it is
         revoked, and then it is tombstoned for good. Releasing an alias already
@@ -7080,7 +7080,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DnsApiErrorBody"
         "409":
-          description: A stale `expect_version`, or every use of the decision is spent.
+          description: "A stale `expect_version` (`version_conflict`), every use of the decision is spent (`spent`), or the use may have been written before and the server keeps none of the network's uses (`use_not_kept`). Nothing was written."
           content:
             application/json:
               schema:
@@ -8174,7 +8174,7 @@ paths:
       summary: A local model file's chunk index
       description: |
         The chunk index of a local model file the api mirrors (DESIGN-COMPUTE
-        §14.3, §6.5, CO-49), byte for byte as the release tooling computed it
+        §14.3, §6.5), byte for byte as the release tooling computed it
         from the mirrored file: the RFC 8785 canonical JSON of the file's
         `byte_count`, its `chunk_byte_count` (16 MiB, the last chunk shorter),
         each chunk's lowercase hex SHA-256 in order (`chunks`), the file's
@@ -8273,7 +8273,7 @@ paths:
       summary: A chunk of a local model file
       description: |
         Chunk `n` of a local model file the api mirrors (DESIGN-COMPUTE
-        §14.3, §6.5, CO-49): the file's bytes from `n` times its index's
+        §14.3, §6.5): the file's bytes from `n` times its index's
         `chunk_byte_count` to the next chunk or the file's end, whole; a
         `Range` header is ignored. A device fetches a file's chunks up to four
         at a time, checks each against the index before it writes it at its
@@ -8638,8 +8638,9 @@ paths:
         - Compute and models
       summary: Compare plans and read the current compute catalog
       description: |
-        Without Authorization, this returns just the six plans and the
-        public price list. Send no query or body. An empty, duplicated,
+        Without Authorization, this returns the six plans, the public
+        price list, and whether the compute plans and credits are on sale
+        for a network that is not made yet. Send no query or body. An empty, duplicated,
         malformed or inadmissible credential never falls back to the
         anonymous response.
 
@@ -8648,8 +8649,11 @@ paths:
         metered usage and verified enclave offers. Only the current
         Owner and Billing admins see outstanding plan requests. A tagged
         or delegated device, enclave or agent cannot use this read.
-        `sales_open` is false for a network that no plan can be sold to,
-        with the reason in `not_for_sale`.
+        `sales_open` is about the compute plans. It is false while no
+        enclave can run yet, which every plan includes, and for a network
+        that no plan can be sold to, with the reason in `not_for_sale`.
+        `credit_open` is about credits, which may be on sale before the
+        plans are. A plan already in force goes on and renews either way.
         Private responses must never be cached.
       operationId: computeTiers
       security:
@@ -11839,8 +11843,8 @@ components:
             $ref: "#/components/schemas/ComputeApiRefusal"
     ComputeApiConflict:
       description: |
-        The ledger's refusal, its code the route's own: `sales_closed`,
-        `own_storage` for a plan (`POST /compute/checkout`),
+        The ledger's refusal, its code the route's own: `sales_closed`
+        for credits, `plans_closed` or `own_storage` for a plan (`POST /compute/checkout`),
         `balance_cap`, `daily_limit`, `card_required`, `not_refundable`, or a
         promotion code's `code_unknown`, `code_ended`, `code_redeemed`,
         `redeemed_recently` or `paid_lot_required` (§9.5, §9.8, §9.11, §9.12).
@@ -12419,7 +12423,10 @@ components:
           description: Why remote models can't be used now.
     GatewayCatalogEntry:
       type: object
-      description: One model. A field that says nothing of a model is left out.
+      description: |
+        One model. A field that says nothing of a model is left out. An entry
+        also has the signed settings and measurements that `ur` picks a model
+        by, which aren't described here and can change.
       required:
         - provider
         - kind
@@ -12432,6 +12439,12 @@ components:
           type: string
         model:
           type: string
+        family:
+          type: string
+          description: The maker's model line, the same for every provider of it.
+        plan_name:
+          type: string
+          description: The person's own subscription that this model comes with.
         kind:
           type: string
         label:
@@ -12461,18 +12474,29 @@ components:
           type: array
           items:
             type: string
+        default_effort:
+          type: string
+          description: The effort used when a request names none.
         context_window:
           type: integer
           format: int64
         max_output:
           type: integer
           format: int64
+        modalities:
+          type: array
+          description: What it takes in.
+          items:
+            type: string
         tools:
           type: boolean
         structured_output:
           type: boolean
         license:
           type: string
+        needs_connection:
+          type: boolean
+          description: It can't be used only because this device is offline.
         unavailable:
           type: string
           description: Why it can't be used now.
@@ -12697,6 +12721,10 @@ components:
           type: string
           enum: [community, network_pro, team]
         sales_open:
+          description: Whether a compute plan can be bought now.
+          type: boolean
+        credit_open:
+          description: Whether credits can be bought now.
           type: boolean
         not_for_sale:
           description: |
@@ -12807,6 +12835,13 @@ components:
           format: int64
         transfer_tib_nano_usd:
           description: For `team` paid by the month, a TiB of transfer past its pool. Absent where it has no price.
+          type: integer
+          format: int64
+        storage_byte_count:
+          description: |
+            The bytes the plan stores on URnetwork's servers without credit; for
+            `team`, for each paid seat. Absent for none. What lies on a person's own
+            devices counts nothing.
           type: integer
           format: int64
         tier:
@@ -12923,6 +12958,11 @@ components:
           type: string
         provider:
           type: string
+        tier:
+          description: |
+            How private the seller is, at most: `enterprise`, `light` or
+            `not_private`. Absent where the signed policy doesn't say.
+          type: string
         hour_nano_usd:
           type: integer
           format: int64
@@ -12968,6 +13008,11 @@ components:
           type: string
         name:
           description: The model's name as the apps show it, such as "Qwen4 35B A3B".
+          type: string
+        tier:
+          description: |
+            How private the seller is, at most: `enterprise`, `light` or
+            `not_private`. Absent where the signed policy doesn't say.
           type: string
         community_build:
           type: boolean
@@ -13435,6 +13480,15 @@ components:
           type: string
         mimeType:
           type: string
+        iconUrl:
+          description: The service's icon, a PNG.
+          type: string
+        serviceName:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
 
     X402AcceptV2:
       type: object
@@ -13487,6 +13541,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/X402AcceptV2"
+        extensions:
+          description: x402 extensions, such as the Bazaar's `bazaar`, which a client echoes in its payment.
+          type: object
+          additionalProperties: true
 
     ComputeDeviceCreditsArgs:
       type: object
@@ -13528,31 +13586,42 @@ components:
         x402_version:
           description: The x402 protocol version the payment was made in.
           type: integer
+        kind:
+          description: What the sku bought, as `kind` of `GET /x402/skus`.
+          type: string
 
     Jwk:
       type: object
+      description: |
+        A public RSA key, `n` and `e` in base64url. A key pair also has its
+        ML-DSA-65 key in `pub`, and a verifier checks both signatures.
       required:
         - kty
-        - crv
         - kid
         - alg
         - use
-        - x
-        - y
+        - n
+        - e
       properties:
         kty:
-          type: string
-        crv:
+          description: "`RSA`."
           type: string
         kid:
           type: string
         alg:
+          description: "`RS256`, or `PS256+ML-DSA-65` for a pair."
           type: string
         use:
+          description: "`sig`."
           type: string
-        x:
+        n:
+          description: The RSA modulus.
           type: string
-        "y":
+        e:
+          description: The RSA public exponent.
+          type: string
+        pub:
+          description: A pair's ML-DSA-65 public key, in base64url.
           type: string
 
     JwkSet:
@@ -14075,7 +14144,61 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MailRecord"
+        departed:
+          description: When a domain the network removed left, in Unix milliseconds. Absent for one that is still its own.
+          type: integer
+          format: int64
+        management:
+          description: "`managed` while URnetwork manages the domain's DMARC policy, `leaving` while that ends. Absent otherwise."
+          type: string
+        stage:
+          description: "The managed DMARC policy as published: `none`, `quarantine` or `reject`."
+          type: string
+        since:
+          description: Since when the managed policy is at this stage, in Unix milliseconds.
+          type: integer
+          format: int64
+        hold:
+          description: |
+            Why the managed policy doesn't go on to the next stage:
+            `waiting_for_reports`, `removed`, `cache`, or `unsigned`, a count and an
+            address range, for mail from there that wasn't signed.
+          type: string
+        observations:
+          description: What the last checks of the records found.
+          type: array
+          items:
+            $ref: "#/components/schemas/MailRecordChange"
+        history:
+          description: The changes made to the domain's managed records.
+          type: array
+          items:
+            $ref: "#/components/schemas/MailRecordChange"
+        verified_since:
+          description: |
+            Since when the domain's ownership has been verified without a break, in
+            Unix milliseconds. Only an admin sees it, for a domain whose DMARC policy
+            isn't managed.
+          type: integer
+          format: int64
 
+    MailRecordChange:
+      type: object
+      required: [owner, type, action, time]
+      properties:
+        owner:
+          description: The record's name.
+          type: string
+        type:
+          description: The record's type.
+          type: string
+        action:
+          description: What was done or found, such as `repair` or `check.` with the state found.
+          type: string
+        time:
+          description: When, in Unix milliseconds.
+          type: integer
+          format: int64
     MailRecord:
       type: object
       required: [owner, type, state, reason, want, have]
@@ -14179,6 +14302,13 @@ components:
         enabled:
           description: Mail is on for the network.
           type: boolean
+        turned_off_time:
+          description: |
+            When an Owner or Admin turned mail off for the network, in Unix
+            milliseconds. Absent while it is on, and where nobody turned it off.
+            `POST /mail/enable` is refused until an Owner or Admin takes it back.
+          type: integer
+          format: int64
         storage_full:
           description: The network is at or past its storage limit, so its receivers defer new mail.
           type: boolean
@@ -14502,8 +14632,8 @@ components:
           type: boolean
         grace_kind:
           description: |
-            Why the network's hosted copies end (§20.7; owner decisions 816 and
-            1188): `lapse` (a payment lapsed and the network fell to Community:
+            Why the network's hosted copies end (§20.7):
+            `lapse` (a payment lapsed and the network fell to Community:
             90 days, its mail deposits landing within the paid limit), `chosen`
             (a chosen downgrade to Community: 30 days) or `change` (a Pro
             network that now keeps its own storage: 90 days). The hosted store
@@ -14554,6 +14684,28 @@ components:
             where nothing of the network lies there.
           type: integer
           format: int64
+        storage_move_open:
+          description: Whether the network can move the storage of its own devices to URnetwork's servers now. Absent reads false.
+          type: boolean
+        billed_outside_eea_uk:
+          description: |
+            Whether every payment of the network's last 400 days whose country is
+            known came from outside the EEA and the UK, and at least one is known.
+            It never says which country. Absent reads false.
+          type: boolean
+        devices_connected:
+          description: |
+            From `GET /sidecar/limits` alone: how many of the network's devices count
+            now against the limit `concurrent_clients`. Absent when the count isn't
+            known, and then nothing is refused by it.
+          type: integer
+          format: int64
+        first_days_end_time:
+          description: |
+            From `GET /sidecar/limits` alone: when the network's first seven days end,
+            whose lower limits no plan lifts. Absent once they are over.
+          type: string
+          format: date-time
         move:
           description: |
             On a network whose log a device moved to the server: whether its
@@ -14621,6 +14773,13 @@ components:
           description: A multi-use decision's template, base64, when the decisions hash it.
           type: string
           format: byte
+        again:
+          description: |
+            The use may have been written before: a retry, or a use that a restart
+            cut off. A server that keeps the network's uses answers with what the
+            use wrote. One that keeps none writes nothing and answers 409
+            `use_not_kept`.
+          type: boolean
     DnsRecordsRequest:
       type: object
       properties:
@@ -14744,6 +14903,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DnsZoneRecordSet"
+        custom_hosts:
+          description: |
+            The custom hosts mapped to the network's names that the caller may
+            see. Absent while there is none.
+          type: array
+          items:
+            $ref: "#/components/schemas/DnsCustomHost"
     NetworkDns:
       type: object
       required: [network_id, root, label, version, record_sets, entry_count, entry_limit]
@@ -14871,6 +15037,25 @@ components:
           type: array
           items:
             type: string
+        mail_policy:
+          description: |
+            The mail policy (MTA-STS) to publish for the host. Only the mail
+            receiver that serves the host reads it.
+          type: object
+          required: [id]
+          properties:
+            id:
+              description: The policy's id in the network's `_mta-sts` TXT record.
+              type: string
+            mx:
+              description: The mail servers the policy enforces, with no preference and no final dot. Absent for a domain that is leaving.
+              type: array
+              items:
+                type: string
+            departed:
+              description: When the domain was removed or lost its verification, in Unix milliseconds. Absent for one that is not leaving.
+              type: integer
+              format: int64
     DnsCustomHostAnswer:
       type: object
       properties:
@@ -15001,6 +15186,12 @@ components:
             every other limit.
           type: string
           format: uuid
+        until_ms:
+          description: |
+            When the limit ends by itself, in Unix milliseconds: the end of the
+            network's first seven days. Absent for a limit with no such end.
+          type: integer
+          format: int64
     InternalGateNetworkRefusal:
       type: object
       required: [network_id, refusal]
@@ -15027,7 +15218,7 @@ components:
         grace:
           description: |
             The networks in a downgrade's grace, whatever
-            `enforce_sidecar_limits` says (§20.7; owner decision 816): their
+            `enforce_sidecar_limits` says (§20.7): their
             hosted stores are read-only. A network that has not moved its
             storage to its own devices is never among them, nor one charged for
             it on credits. Absent from an older answer, which reads as none.
@@ -17092,6 +17283,42 @@ components:
             dialer beside the ticket.
           type: string
           format: byte
+        certified_names:
+          description: |
+            For `tls/`, the custom hosts and aliases mapped to this name for
+            which the listener has an unexpired certificate installed. The
+            service keeps those that the network's own records bear out.
+          type: array
+          items:
+            type: string
+        acme_names:
+          description: For `tls/`, the names the listener holds a pending TLS-ALPN-01 challenge for.
+          type: array
+          items:
+            type: object
+            required: [name, claim_seq]
+            properties:
+              name:
+                type: string
+              claim_seq:
+                description: The sequence of the claim on the name's certificate order that it answers under.
+                type: integer
+                format: int64
+        store_genesis:
+          description: For `evs/store`, the SHA-256 of the store's signed `Genesis`. Absent for any other name.
+          type: string
+          format: byte
+        grant_expire_millis:
+          description: |
+            For `tls/`, when the publish ends, in Unix milliseconds: the end of
+            the listener's own publish grant, or 7258118400000 for one that never
+            ends. A network that keeps its own log must state it with each call:
+            an entry without it, one that is past, or one beyond what the plan
+            allows is refused. For a network whose log is on URnetwork's servers
+            the grant itself is read, and this is ignored. Refused for any other
+            name.
+          type: integer
+          format: int64
 
     SocketRegistrationStatus:
       description: |
@@ -17128,7 +17355,7 @@ components:
           description: |
             Every service key a ticket's evidence signature may verify under.
             The signature is reach evidence only and admits nothing (sidecar
-            DESIGN.md §9.6; owner decision 821, D-SOCK-23).
+            DESIGN.md §9.6).
           type: array
           items:
             $ref: "#/components/schemas/SocketTicketKey"
@@ -17139,8 +17366,7 @@ components:
             keeps in the lease and gives again at each heartbeat, a fresh one
             once the lease was lost; an empty string for any other status.
             Empty when `error` refused the page. A ticket's MAC under its
-            lease's key is what admits it (sidecar DESIGN.md §9.6; owner
-            decision 821, D-SOCK-23).
+            lease's key is what admits it (sidecar DESIGN.md §9.6).
           type: array
           items:
             type: string
@@ -17198,9 +17424,10 @@ components:
 
     SocketFindArgs:
       description: |
-        Exactly one of `name` and `name_token` names the group. A dial's
-        protocol, version and ALPN are not sent until the metadata list names
-        them for Find, so meanwhile a dialer checks them in the listener's claim.
+        Exactly one of `name` and `name_token` names the group. `protocol`,
+        `min_version` and `alpn` narrow the answer to listeners that match. One
+        that is left out asks nothing, and the dialer still checks each
+        listener's claim.
       type: object
       required:
         - network_id
@@ -17214,6 +17441,25 @@ components:
           format: byte
         network_id:
           description: udid. The network the name is in, resolved per call; for a `ur/` name, `urnetwork-edge`.
+          type: string
+        protocol:
+          description: The protocol the listener must serve.
+          type: string
+        min_version:
+          description: The lowest version the listener may have.
+          type: integer
+        alpn:
+          description: |
+            The ALPN ids the dialer offers. Without any, every listener matches but
+            one that answers TLS-ALPN-01 alone.
+          type: array
+          items:
+            type: string
+        server_name:
+          description: |
+            The server name of the visitor's TLS hello, sent only when it is a custom
+            host or an alias of the network. Only a listener with a certificate for
+            it matches or, for `acme-tls/1`, the one with the newest claim on it.
           type: string
         affinity_key:
           description: tlsedge's keyed hash of the visitor's /24 or /48, never stored.
@@ -17229,6 +17475,9 @@ components:
           type: array
           items:
             type: string
+        holder:
+          description: udid. For `evs/store` alone, the sidecar id of the holder to reach, so no other listener is given.
+          type: string
 
     SocketFailedReason:
       description: |
