@@ -57,8 +57,8 @@ type SidecarComputeViewSnapshot struct {
 	Plan        string            `json:"plan"`
 	PlanName    string            `json:"plan_name"`
 	PlanCredits int64             `json:"plan_credits"`
-	// Who renews it (stripe, app_store, google_play) and when, for a compute plan
-	// that is paid.
+	// Who renews it (stripe, app_store, google_play, or
+	// SidecarComputeMarketElsewhere) and when, for a compute plan that is paid.
 	PlanMarket      string `json:"plan_market"`
 	PlanRenewMillis int64  `json:"plan_renew_millis"`
 	// Pay as you go: its state, what it adds at a time, and how much it added of
@@ -188,7 +188,7 @@ func (self *sidecarComputeViewState) snapshot(version int64) *SidecarComputeView
 		self.addAccount(snapshot, account)
 	}
 	if catalog := self.catalog; catalog != nil {
-		snapshot.addPlan(catalog)
+		snapshot.addPlan(catalog, self.build)
 	}
 	if spend := self.modelSpend; spend != nil {
 		snapshot.addSpend(spend, self.window)
@@ -256,17 +256,17 @@ func (self *sidecarComputeViewState) addAccount(snapshot *SidecarComputeViewSnap
 	}
 }
 
-func (self *SidecarComputeViewSnapshot) addPlan(catalog *sidecarComputeCatalog) {
+func (self *SidecarComputeViewSnapshot) addPlan(catalog *sidecarComputeCatalog, build sidecarComputeBuild) {
 	self.Plan = catalog.currentPlan()
 	if plan := catalog.plan(self.Plan); plan != nil {
 		self.PlanName = plan.name
 		self.PlanCredits = plan.computeCredits
 	}
 	if paid := catalog.paid(); paid != nil {
-		self.PlanMarket = sidecarComputeMarketOf(paid.market)
+		self.PlanMarket = build.marketShown(paid.market)
 		self.PlanRenewMillis = paid.endMillis
 	}
-	if paygo := catalog.paygo; paygo != nil {
+	if paygo := catalog.paygo; paygo != nil && build.showsPaygo() {
 		self.PaygoState = paygo.state
 		self.PaygoBlockNanoUsd = paygo.blockNanoUsd
 		self.PaygoAddedNanoUsd = paygo.periodAddedNanoUsd
