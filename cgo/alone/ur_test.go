@@ -452,11 +452,16 @@ func (self *App) siteAnswerTo(method string, path string, credential string, arg
 	self.t.Helper()
 	site := self.siteClient()
 	defer site.CloseIdleConnections()
-	body, err := json.Marshal(args)
-	if err != nil {
-		self.t.Fatal(err)
+	// a browser's GET has no body, and our server refuses one
+	sent := io.Reader(nil)
+	if args != nil {
+		body, err := json.Marshal(args)
+		if err != nil {
+			self.t.Fatal(err)
+		}
+		sent = bytes.NewReader(body)
 	}
-	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(self.t.Context(), method, self.world.ApiUrl+path, sent)
 	if err != nil {
 		self.t.Fatal(err)
 	}

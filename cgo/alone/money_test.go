@@ -148,8 +148,21 @@ func (self *App) finishInAppStore(id string) {
 func (self *App) StopSales() {
 	self.t.Helper()
 	self.t.Cleanup(self.StartSales)
-	self.world.ask(self.t, "/provider", url.Values{"on": {"no"}})
-	self.world.ask(self.t, "/provider", url.Values{"on": {"no"}, "of": {"computers"}})
+	for _, sold := range []string{"", "models", "search", "computers"} {
+		self.world.ask(self.t, "/provider", url.Values{"on": {"no"}, "of": {sold}})
+	}
+	// our server's answer stands for a few seconds, and is renewed by who asks for it
+	credential := self.siteSignIn()
+	for end := time.Now().Add(waitTimeout); ; time.Sleep(2 * time.Second) {
+		sales := Snapshot{}
+		self.siteCall(http.MethodGet, "/compute/tiers", credential, nil, &sales)
+		if !sales.Bool("sales_open") && !sales.Bool("credit_open") {
+			return
+		}
+		if !time.Now().Before(end) {
+			self.t.Fatalf("our server still sells: plans %v, credit %v", sales.Bool("sales_open"), sales.Bool("credit_open"))
+		}
+	}
 }
 
 // Private models alone: credit has something to pay for.
@@ -161,7 +174,9 @@ func (self *App) StartCredit() {
 func (self *App) StartSales() {
 	self.t.Helper()
 	self.StartCredit()
-	self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}, "of": {"computers"}})
+	for _, sold := range []string{"models", "search", "computers"} {
+		self.world.ask(self.t, "/provider", url.Values{"on": {"yes"}, "of": {sold}})
+	}
 }
 
 // Others in the network spend this much of its balance.

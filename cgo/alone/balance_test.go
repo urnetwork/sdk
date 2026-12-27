@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,8 @@ func (self *balance) Await(what string, is func(now Snapshot) bool) Snapshot {
 		} else {
 			self.page.Act("Refresh")
 			last = self.page.Await("the balance", func(page Snapshot) bool {
-				return page.Text("read.state") == "content" && !page.Bool("read.refreshing")
+				// a balance of nothing is read too
+				return slices.Contains([]string{"content", "empty"}, page.Text("read.state")) && !page.Bool("read.refreshing")
 			})
 		}
 		if is(last) {
