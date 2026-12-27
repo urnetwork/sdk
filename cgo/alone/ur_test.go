@@ -38,6 +38,8 @@ type urApp struct {
 	network string
 	// all that its commands showed
 	shown string
+	// the last of them, with what it showed
+	last string
 	// its person let this computer receive the network's mail, which ur asks with the first address (MakeAddress)
 	receives bool
 }
@@ -201,7 +203,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 			command.Process.Kill()
 			command.Wait()
 			text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
-			self.shown += text
+			self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
 			return text, fmt.Errorf("it asks %q, and the journey has no answer to that", asked)
 		}
 		if err != nil {
@@ -213,7 +215,7 @@ func (self *urApp) enter(ctx context.Context, answers []typed, args ...string) (
 		err = fmt.Errorf("it never asked %q", answers[0].prompt)
 	}
 	text := strings.ReplaceAll(shown.String(), "\r\n", "\n")
-	self.shown += text
+	self.shown, self.last = self.shown+text, strings.Join(args, " ")+": "+text
 	return text, err
 }
 
