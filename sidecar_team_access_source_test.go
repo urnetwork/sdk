@@ -392,6 +392,14 @@ func TestSidecarTeamRulesPlanHasTheWrittenTexts(t *testing.T) {
 		{Act: sidecar.AclPolicyEditRuleSet, Edit: 3, Before: "{ theirs }", After: "{ }"},
 	}, Pending: []*sidecar.ConfigLeftOutRecord{{Record: SidecarTeamRecordBridge, SignerId: sidecar.Id{4}}}}, edits)
 	connect.AssertEqual(t, plan.texts, map[int64]string{7: "{ set }", 8: "{ added }"})
+	// a role's row names the provider's group that it follows, and a rule's none
+	followed := sidecarTeamRulesPlanOf(&sidecar.AclPolicyEditPlan{Changes: []*sidecar.AclPolicyEditChange{
+		{Act: sidecar.AclPolicyEditRoleDirectory, Role: "Night shift", Before: "{ role }", After: "{ follows }", FollowsGroup: "night-crew"},
+	}}, nil)
+	connect.AssertEqual(t, len(followed.items), 1)
+	connect.AssertEqual(t, *followed.items[0], SidecarTeamRulesChangeItem{MarkId: SidecarTeamRulesMarkChanged, KindId: SidecarTeamAccessOwn,
+		Before: "{ role }", After: "{ follows }", Group: "Night shift", FollowsGroup: "night-crew"})
+	connect.AssertEqual(t, plan.items[0].FollowsGroup, "")
 	// what others changed and the save puts in force too
 	connect.AssertEqual(t, plan.pending, []sidecarTeamLeftOut{{record: SidecarTeamRecordBridge, deviceId: sidecar.Id{4}.String()}})
 }

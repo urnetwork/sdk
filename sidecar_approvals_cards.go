@@ -63,6 +63,9 @@ type SidecarApprovalFileCard struct {
 	Sha256 string `json:"sha256"`
 	// The item's Text holds it whole.
 	InText bool `json:"in_text,omitempty"`
+	// The person has seen it whole: it is InText, or the app said that it drew it (SidecarApprovals.SayFileShown). An approval
+	// of the message waits until each is.
+	Shown bool `json:"shown"`
 }
 
 // A message's files, in its order.
@@ -92,7 +95,7 @@ func sidecarApprovalFilesOf(cards *sidecar.SupportFileCards) *SidecarApprovalFil
 	bound := &SidecarApprovalFiles{Files: NewSidecarApprovalFileCardList(), Withheld: cards.Withheld}
 	for _, card := range cards.Files {
 		bound.Files.Add(&SidecarApprovalFileCard{
-			Index: int64(card.Index), Name: card.Name, Type: card.Type, ByteCount: card.Bytes, Sha256: card.Sha256, InText: card.InText,
+			Index: int64(card.Index), Name: card.Name, Type: card.Type, ByteCount: card.Bytes, Sha256: card.Sha256, InText: card.InText, Shown: card.InText,
 		})
 	}
 	return bound
@@ -109,6 +112,22 @@ func (self *SidecarApprovalFiles) copied() *SidecarApprovalFiles {
 		copied.Files.Add(&shown)
 	}
 	return copied
+}
+
+// Whether an approval waits for a file that the person hasn't seen yet.
+func (self *SidecarApprovalFiles) waits() bool {
+	return self != nil && slices.ContainsFunc(self.Files.getAll(), func(file *SidecarApprovalFileCard) bool { return !file.Shown })
+}
+
+// The files with none said to be seen but by the message's text: the same request before and after.
+func (self *SidecarApprovalFiles) unseen() *SidecarApprovalFiles {
+	files := self.copied()
+	if files != nil {
+		for _, file := range files.Files.getAll() {
+			file.Shown = file.InText
+		}
+	}
+	return files
 }
 
 // Shows the files that the message names. Where this device can't show one, it takes no approval of the message.

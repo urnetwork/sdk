@@ -129,6 +129,10 @@ func (self *sidecarAgentApprovalCard) same(other *sidecarAgentApprovalCard) bool
 	detail := other.detail
 	// that nobody waits any more is said beside the same request
 	detail.Retired = self.detail.Retired
+	if reflect.DeepEqual(self.detail.Files.unseen(), detail.Files.unseen()) {
+		// and which of its files the person has seen since
+		detail.Files = self.detail.Files
+	}
 	if detail.AnswerUnsent != self.detail.AnswerUnsent {
 		// and so is that the person answered it on this device
 		detail.AnswerUnsent, detail.CanApprove, detail.CanDeny, detail.CanRevoke =
@@ -301,12 +305,13 @@ func (self *sidecarAgentApprovalEntry) shown() *SidecarAgentApproval {
 	}
 	detail.OnCount = int64(detail.Events.Len())
 	detail.Files = self.card.detail.Files.copied()
+	detail.OffersApprove = detail.CanApprove
 	detail.Instead = nil
-	if !detail.CanApprove {
+	if !detail.OffersApprove {
 		detail.Instead = self.card.detail.Instead.copied()
 	}
 	isFree := self.decidingId == "" && self.card.reviewRunId == ""
-	detail.CanApprove = detail.CanApprove && isFree
+	detail.CanApprove = detail.CanApprove && isFree && !detail.Files.waits()
 	detail.CanDeny = detail.CanDeny && isFree
 	detail.CanRevoke, detail.SignOutHintId = false, SidecarSignOutHintNone
 	if detail.AnswerUnsent {
@@ -497,7 +502,8 @@ func (self *SidecarAgentApprovalsViewController) merged(held []*sidecarAgentAppr
 			entry = &next
 		default:
 			next := *entry
-			if next.card.detail.Retired != card.detail.Retired || next.card.detail.AnswerUnsent != card.detail.AnswerUnsent {
+			if next.card.detail.Retired != card.detail.Retired || next.card.detail.AnswerUnsent != card.detail.AnswerUnsent ||
+				next.card.detail.Files.waits() != card.detail.Files.waits() {
 				next.version = self.nextVersion()
 			}
 			next.card = card
