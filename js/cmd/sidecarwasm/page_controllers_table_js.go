@@ -191,6 +191,8 @@ func (self pageControllerListener) StorageViewChanged() { self() }
 
 func (self pageControllerListener) SupportChanged() { self() }
 
+func (self pageControllerListener) TakeoutChanged() { self() }
+
 func (self pageControllerListener) TeamAskChanged() { self() }
 
 func (self pageControllerListener) TeamDeletionChanged() { self() }
@@ -6136,6 +6138,58 @@ var pageControllerTable = []pageControllerOpener{
 						controller.ShowNewest()
 					case "showUnread":
 						controller.ShowUnread()
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
+		name:   "takeout",
+		params: nil,
+		actions: pageControllerActions{
+			{"begin", pageControllerParams{{"word", pageControllerArgText}}},
+			{"cancel", nil},
+			{"choosePlace", pageControllerParams{{"dir", pageControllerArgText}, {"name", pageControllerArgText}}},
+			{"clearDone", nil},
+			{"clearStopped", nil},
+			{"fileSaved", pageControllerParams{{"key", pageControllerArgText}}},
+			{"goOn", pageControllerParams{{"dir", pageControllerArgText}, {"name", pageControllerArgText}, {"word", pageControllerArgText}}},
+			{"measure", nil},
+			{"refresh", nil},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTakeoutViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "begin":
+						controller.Begin(args.text("word"))
+					case "cancel":
+						controller.Cancel()
+					case "choosePlace":
+						controller.ChoosePlace(args.text("dir"), args.text("name"))
+					case "clearDone":
+						controller.ClearDone()
+					case "clearStopped":
+						controller.ClearStopped()
+					case "fileSaved":
+						controller.FileSaved(args.text("key"))
+					case "goOn":
+						controller.GoOn(args.text("dir"), args.text("name"), args.text("word"))
+					case "measure":
+						controller.Measure()
+					case "refresh":
+						controller.Refresh()
 					}
 					return nil, nil
 				},

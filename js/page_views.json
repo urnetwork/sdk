@@ -405,6 +405,13 @@
       "refresh", "resume", "useMobileData"
     ]
   },
+  "takeout": {
+    "unversioned": ["begin", "cancel", "choosePlace", "clearDone", "clearStopped", "fileSaved", "goOn", "measure", "refresh"],
+    "left_out": {
+      "cannotUnlock": "the key origin's own sheet asks for the yes",
+      "setLogins": "ur.io's page may not have a password"
+    }
+  },
   "storageRestore": {
     "unversioned": [
       "cancel",
