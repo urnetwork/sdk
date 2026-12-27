@@ -477,6 +477,8 @@ def bind(lib):
     lib.urnet_advanced_settings_view_controller_set_max_providers.restype = None
     lib.urnet_advanced_settings_view_controller_set_min_providers.argtypes = [c_uint64, c_int64]
     lib.urnet_advanced_settings_view_controller_set_min_providers.restype = None
+    lib.urnet_advanced_settings_view_controller_set_post_quantum_encryption.argtypes = [c_uint64, c_bool]
+    lib.urnet_advanced_settings_view_controller_set_post_quantum_encryption.restype = None
     lib.urnet_advanced_settings_view_controller_set_residential_only.argtypes = [c_uint64, c_bool]
     lib.urnet_advanced_settings_view_controller_set_residential_only.restype = None
     lib.urnet_advanced_settings_view_controller_set_unique_ip.argtypes = [c_uint64, c_bool]
@@ -695,6 +697,8 @@ def bind(lib):
     lib.urnet_api_open_account_points_view_controller.restype = c_uint64
     lib.urnet_api_open_account_preferences_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_account_preferences_view_controller.restype = c_uint64
+    lib.urnet_api_open_advanced_settings_view_controller.argtypes = [c_uint64, c_uint64]
+    lib.urnet_api_open_advanced_settings_view_controller.restype = c_uint64
     lib.urnet_api_open_blocked_locations_view_controller.argtypes = [c_uint64]
     lib.urnet_api_open_blocked_locations_view_controller.restype = c_uint64
     lib.urnet_api_open_client_session_view_controller.argtypes = [c_uint64]
@@ -1947,6 +1951,8 @@ def bind(lib):
     lib.urnet_device_local_get_tunnel_dns_interceptor_active.restype = c_bool
     lib.urnet_device_local_load.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_device_local_load.restype = c_uint64
+    lib.urnet_device_local_load_performance_profile.argtypes = [c_uint64, POINTER(c_void_p)]
+    lib.urnet_device_local_load_performance_profile.restype = c_bool
     lib.urnet_device_local_memory_used.argtypes = [c_uint64]
     lib.urnet_device_local_memory_used.restype = c_void_p
     lib.urnet_device_local_migrate_exit.argtypes = [c_uint64, c_char_p]
@@ -2635,6 +2641,8 @@ def bind(lib):
     lib.urnet_local_state_get_min_providers_upper_bound.restype = c_int64
     lib.urnet_local_state_get_performance_profile.argtypes = [c_uint64]
     lib.urnet_local_state_get_performance_profile.restype = c_void_p
+    lib.urnet_local_state_get_post_quantum_encryption.argtypes = [c_uint64]
+    lib.urnet_local_state_get_post_quantum_encryption.restype = c_bool
     lib.urnet_local_state_get_provide_control_mode.argtypes = [c_uint64]
     lib.urnet_local_state_get_provide_control_mode.restype = c_void_p
     lib.urnet_local_state_get_provide_extender.argtypes = [c_uint64]
@@ -2699,6 +2707,8 @@ def bind(lib):
     lib.urnet_local_state_remove_favorite_location.restype = c_bool
     lib.urnet_local_state_reset_advanced_to_defaults.argtypes = [c_uint64, POINTER(c_void_p)]
     lib.urnet_local_state_reset_advanced_to_defaults.restype = c_bool
+    lib.urnet_local_state_save_connect_options_performance_profile.argtypes = [c_uint64, c_char_p, c_bool, c_bool, POINTER(c_void_p)]
+    lib.urnet_local_state_save_connect_options_performance_profile.restype = c_void_p
     lib.urnet_local_state_select_client_jwt_for_instance.argtypes = [c_uint64, c_char_p, c_char_p, POINTER(c_void_p)]
     lib.urnet_local_state_select_client_jwt_for_instance.restype = c_void_p
     lib.urnet_local_state_set_allow_foreground.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
@@ -2757,6 +2767,8 @@ def bind(lib):
     lib.urnet_local_state_set_min_providers.restype = c_bool
     lib.urnet_local_state_set_performance_profile.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_local_state_set_performance_profile.restype = c_bool
+    lib.urnet_local_state_set_post_quantum_encryption.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]
+    lib.urnet_local_state_set_post_quantum_encryption.restype = c_bool
     lib.urnet_local_state_set_provide_control_mode.argtypes = [c_uint64, c_char_p, POINTER(c_void_p)]
     lib.urnet_local_state_set_provide_control_mode.restype = c_bool
     lib.urnet_local_state_set_provide_extender.argtypes = [c_uint64, c_bool, POINTER(c_void_p)]

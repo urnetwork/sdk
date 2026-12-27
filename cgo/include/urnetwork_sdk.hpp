@@ -182,6 +182,7 @@ inline constexpr const char* AdvancedRowReasonUniqueIp = "unique_ip";
 inline constexpr const char* AdvancedSummaryKindCarrier = "carrier";
 inline constexpr const char* AdvancedSummaryKindExcludedLocations = "excluded_locations";
 inline constexpr const char* AdvancedSummaryKindFixedIpBackup = "fixed_ip_backup";
+inline constexpr const char* AdvancedSummaryKindPostQuantumOff = "post_quantum_off";
 inline constexpr const char* AdvancedSummaryKindProviders = "providers";
 inline constexpr const char* AdvancedSummaryKindResidentialOnly = "residential_only";
 inline constexpr const char* AdvancedSummaryKindUniqueIp = "unique_ip";
@@ -2587,6 +2588,8 @@ struct AdvancedSettingsSnapshot {
 	bool FixedIpBackupAvailable{};
 	bool FixedIpBackupEnabled{};
 	std::string FixedIpBackupReason{};
+	bool PostQuantumEncryption{};
+	bool PostQuantumEncryptionAvailable{};
 	std::string ExitFilterStatus{};
 	bool SpeedConnected{};
 	bool SpeedRunning{};
@@ -10015,6 +10018,8 @@ inline void to_json(nlohmann::json& j, const AdvancedSettingsSnapshot& v) {
 	j["FixedIpBackupAvailable"] = v.FixedIpBackupAvailable;
 	j["FixedIpBackupEnabled"] = v.FixedIpBackupEnabled;
 	j["FixedIpBackupReason"] = v.FixedIpBackupReason;
+	j["PostQuantumEncryption"] = v.PostQuantumEncryption;
+	j["PostQuantumEncryptionAvailable"] = v.PostQuantumEncryptionAvailable;
 	j["ExitFilterStatus"] = v.ExitFilterStatus;
 	j["SpeedConnected"] = v.SpeedConnected;
 	j["SpeedRunning"] = v.SpeedRunning;
@@ -10100,6 +10105,12 @@ inline void from_json(const nlohmann::json& j, AdvancedSettingsSnapshot& v) {
 	}
 	if (auto it = j.find("FixedIpBackupReason"); it != j.end() && !it->is_null()) {
 		it->get_to(v.FixedIpBackupReason);
+	}
+	if (auto it = j.find("PostQuantumEncryption"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumEncryption);
+	}
+	if (auto it = j.find("PostQuantumEncryptionAvailable"); it != j.end() && !it->is_null()) {
+		it->get_to(v.PostQuantumEncryptionAvailable);
 	}
 	if (auto it = j.find("ExitFilterStatus"); it != j.end() && !it->is_null()) {
 		it->get_to(v.ExitFilterStatus);
@@ -33905,6 +33916,7 @@ public:
 	void setFixedIpBackup(const std::optional<ConnectLocation>& location) const;
 	void setMaxProviders(int64_t max_providers) const;
 	void setMinProviders(int64_t min_providers) const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void setResidentialOnly(bool residential_only) const;
 	void setUniqueIp(bool unique_ip) const;
 	void start() const;
@@ -34020,6 +34032,7 @@ public:
 	AccountDeletionViewController openAccountDeletionViewController() const;
 	AccountPointsViewController openAccountPointsViewController() const;
 	AccountPreferencesViewController openAccountPreferencesViewController() const;
+	AdvancedSettingsViewController openAdvancedSettingsViewController(const LocalState& local_state) const;
 	BlockedLocationsViewController openBlockedLocationsViewController() const;
 	ClientSessionViewController openClientSessionViewController() const;
 	CrashReportViewController openCrashReportViewController(const CrashReportStore& store) const;
@@ -34620,6 +34633,7 @@ public:
 	bool getTunnelDnsClaimed() const;
 	bool getTunnelDnsInterceptorActive() const;
 	DeviceLocalLoadResult load() const;
+	void loadPerformanceProfile() const;
 	std::optional<DeviceLocalMemoryUsage> memoryUsed() const;
 	int64_t migrateExit(const std::string& client_id) const;
 	void networkChanged() const;
@@ -35067,6 +35081,7 @@ public:
 	int64_t getMinProvidersLowerBound() const;
 	int64_t getMinProvidersUpperBound() const;
 	std::optional<PerformanceProfile> getPerformanceProfile() const;
+	bool getPostQuantumEncryption() const;
 	std::string getProvideControlMode() const;
 	bool getProvideExtender() const;
 	bool getProvideExtenderPortMapping() const;
@@ -35099,6 +35114,7 @@ public:
 	void removeExcludedExitLocation(const std::optional<ConnectLocation>& location) const;
 	void removeFavoriteLocation(const std::optional<ConnectLocation>& location) const;
 	void resetAdvancedToDefaults() const;
+	std::optional<PerformanceProfile> saveConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const;
 	std::string selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const;
 	void setAllowForeground(bool allow_foreground) const;
 	void setAlwaysUseExtenders(bool always_use_extenders) const;
@@ -35128,6 +35144,7 @@ public:
 	void setMeasurementsEnabled(bool measurements_enabled) const;
 	void setMinProviders(int64_t min_providers) const;
 	void setPerformanceProfile(const std::optional<PerformanceProfile>& profile) const;
+	void setPostQuantumEncryption(bool post_quantum_encryption) const;
 	void setProvideControlMode(const std::string& mode) const;
 	void setProvideExtender(bool provide_extender) const;
 	void setProvideExtenderPortMapping(bool port_mapping) const;
@@ -46512,6 +46529,9 @@ inline void AdvancedSettingsViewController::setMaxProviders(int64_t max_provider
 inline void AdvancedSettingsViewController::setMinProviders(int64_t min_providers) const {
 	urnet_advanced_settings_view_controller_set_min_providers(handle(), min_providers);
 }
+inline void AdvancedSettingsViewController::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	urnet_advanced_settings_view_controller_set_post_quantum_encryption(handle(), post_quantum_encryption);
+}
 inline void AdvancedSettingsViewController::setResidentialOnly(bool residential_only) const {
 	urnet_advanced_settings_view_controller_set_residential_only(handle(), residential_only);
 }
@@ -47340,6 +47360,10 @@ inline AccountPointsViewController Api::openAccountPointsViewController() const 
 }
 inline AccountPreferencesViewController Api::openAccountPreferencesViewController() const {
 	AccountPreferencesViewController r(urnet_api_open_account_preferences_view_controller(handle()));
+	return r;
+}
+inline AdvancedSettingsViewController Api::openAdvancedSettingsViewController(const LocalState& local_state) const {
+	AdvancedSettingsViewController r(urnet_api_open_advanced_settings_view_controller(handle(), local_state.handle()));
 	return r;
 }
 inline BlockedLocationsViewController Api::openBlockedLocationsViewController() const {
@@ -49900,6 +49924,16 @@ inline DeviceLocalLoadResult DeviceLocal::load() const {
 	}
 	return r;
 }
+inline void DeviceLocal::loadPerformanceProfile() const {
+	char* err_c = nullptr;
+	bool ok = urnet_device_local_load_performance_profile(handle(), &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_device_local_load_performance_profile failed");
+	}
+}
 inline std::optional<DeviceLocalMemoryUsage> DeviceLocal::memoryUsed() const {
 	char* r_c = urnet_device_local_memory_used(handle());
 	auto r_s = detail::takeStringOpt(r_c);
@@ -51824,6 +51858,10 @@ inline std::optional<PerformanceProfile> LocalState::getPerformanceProfile() con
 	}
 	return detail::parseJson<PerformanceProfile>(r_s->c_str());
 }
+inline bool LocalState::getPostQuantumEncryption() const {
+	bool r = urnet_local_state_get_post_quantum_encryption(handle());
+	return r;
+}
 inline std::string LocalState::getProvideControlMode() const {
 	char* r_c = urnet_local_state_get_provide_control_mode(handle());
 	return detail::takeString(r_c);
@@ -52085,6 +52123,18 @@ inline void LocalState::resetAdvancedToDefaults() const {
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_reset_advanced_to_defaults failed");
 	}
+}
+inline std::optional<PerformanceProfile> LocalState::saveConnectOptionsPerformanceProfile(const std::string& window_type, bool fixed_ip, bool allow_direct) const {
+	char* err_c = nullptr;
+	char* r_c = urnet_local_state_save_connect_options_performance_profile(handle(), window_type.c_str(), fixed_ip, allow_direct, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	auto r_s = detail::takeStringOpt(r_c);
+	if (!r_s) {
+		return std::nullopt;
+	}
+	return detail::parseJson<PerformanceProfile>(r_s->c_str());
 }
 inline std::string LocalState::selectClientJwtForInstance(const std::string& by_client_jwt, const std::string& instance_id) const {
 	char* err_c = nullptr;
@@ -52420,6 +52470,16 @@ inline void LocalState::setPerformanceProfile(const std::optional<PerformancePro
 	}
 	if (!ok) {
 		throw Error("urnet: urnet_local_state_set_performance_profile failed");
+	}
+}
+inline void LocalState::setPostQuantumEncryption(bool post_quantum_encryption) const {
+	char* err_c = nullptr;
+	bool ok = urnet_local_state_set_post_quantum_encryption(handle(), post_quantum_encryption, &err_c);
+	if (err_c) {
+		detail::throwError(err_c);
+	}
+	if (!ok) {
+		throw Error("urnet: urnet_local_state_set_post_quantum_encryption failed");
 	}
 }
 inline void LocalState::setProvideControlMode(const std::string& mode) const {

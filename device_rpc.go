@@ -1844,6 +1844,11 @@ func (self *DeviceRemote) syncSpacePostQuantumEncryption() {
 	self.networkSpace.setDevicePostQuantumEncryption(self, performanceProfile != nil && performanceProfile.PostQuantumEncryption)
 }
 
+// As the device answers: not on a hosted one.
+func (self *DeviceRemote) postQuantumEncryptionAvailable() bool {
+	return !self.settings.DisableHostedIncompatible
+}
+
 // The profile the remote holds without asking the device: a pending write,
 // else the last the device answered or reported, which its syncs and its
 // profile reports keep current. known is false before either. For a reader on

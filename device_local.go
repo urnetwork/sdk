@@ -4010,6 +4010,12 @@ func (self *DeviceLocal) hostedSafePerformanceProfile(performanceProfile *Perfor
 	return &limited
 }
 
+// Whether post-quantum encryption is a choice on this device: not on a hosted
+// one, which always runs without it (hostedSafePerformanceProfile).
+func (self *DeviceLocal) postQuantumEncryptionAvailable() bool {
+	return !self.settings.HostedIncompatible
+}
+
 // The profile the device stores for one a caller sets, never the caller's
 // pointer. On an app device no profile is the default profile
 // (DefaultPerformanceProfile), so a caller that passes nil for "the default"
