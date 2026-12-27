@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -152,6 +153,65 @@ func TestAMemberWithoutTheMachineDecidesAboutTheirSavedMail(t *testing.T) {
 		sidecarViewWaitABit()
 		if snapshot := view.GetSnapshot(); snapshot.SavedMail != "" || snapshot.CanShareMail {
 			t.Errorf("not known: %q, %t", snapshot.SavedMail, snapshot.CanShareMail)
+		}
+		view.Close()
+	})
+}
+
+// Whoever set the computer up gives it their saved mail only once the screen can say who
+// reads it there, and the review says it by itself.
+func TestNobodySharesSavedMailBeforeItIsKnownWhoReadsIt(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ctx context.Context) {
+		source := newTestMailIndexer(SidecarMailIndexerStanding)
+		source.reviewed = func(review *sidecarDeskIndexerReview) { review.provider = source.machines[0].provider }
+		source.do(func() {
+			source.machines[0].provider = sidecar.EnclaveProviderCathedral
+			source.indexerNotice.err = errors.New("no answer")
+		})
+		view := source.start(ctx)
+		requireNone := func(when string) {
+			t.Helper()
+			view.ReviewMailbox(true)
+			sidecarViewWaitABit()
+			if snapshot := view.GetSnapshot(); !snapshot.CanChange || snapshot.CanShareMail || snapshot.Review != nil {
+				t.Fatalf("%s: change %t, share %t, review %+v", when, snapshot.CanChange, snapshot.CanShareMail, snapshot.Review)
+			}
+		}
+		requireNone("the notice's read failed")
+		source.do(func() { source.indexerNotice.err = nil })
+		view.Refresh()
+		sidecarViewWaitABit()
+		requireNone("there is no notice")
+		// what was given before can be taken back all the same
+		view.ReviewMailbox(false)
+		sidecarViewWaitABit()
+		if review := view.GetSnapshot().Review; review == nil || review.On || !review.CanConfirm {
+			t.Fatalf("the end without a notice: %+v", review)
+		}
+		view.CloseReview()
+
+		source.do(func() { source.indexerNotice.notice = testNoticeOf(nil) })
+		view.Refresh()
+		sidecarViewWaitABit()
+		view.ReviewMailbox(true)
+		sidecarViewWaitABit()
+		if review := view.GetSnapshot().Review; review == nil || !review.CanConfirm || review.Readers != SidecarMailReadersCathedral {
+			t.Fatalf("the review: %+v", review)
+		}
+		// what ends it has nothing to warn of
+		view.ReviewMailbox(false)
+		sidecarViewWaitABit()
+		if review := view.GetSnapshot().Review; review == nil || !review.CanConfirm || review.Readers != "" {
+			t.Fatalf("the end: %+v", review)
+		}
+		view.Close()
+
+		// nobody sells a computer in a cloud of the network's own
+		own := newTestMailIndexer(SidecarMailIndexerStanding)
+		own.machines[0].provider = sidecar.EnclaveProviderGcp
+		view = own.start(ctx)
+		if !view.GetSnapshot().CanShareMail {
+			t.Error("a computer in the network's own cloud can't be given the saved mail")
 		}
 		view.Close()
 	})
