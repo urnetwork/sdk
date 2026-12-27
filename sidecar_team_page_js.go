@@ -17,7 +17,10 @@ package sdk
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/urnetwork/connect"
 )
@@ -71,6 +74,34 @@ func (self *Api) OpenSidecarTeamAuditViewController() *SidecarTeamAuditViewContr
 // Opens Team > Billing.
 func (self *Api) OpenSidecarTeamBillingViewController() *SidecarTeamBillingViewController {
 	return newSidecarTeamBillingViewController(self.ctx, newSidecarTeamViewSource(nil, self), newSidecarViewPersonMember(nil, self))
+}
+
+// How old the Team's list may be that the page's Worker holds to the log.
+const sidecarTeamListedMembersAge = 10 * time.Second
+
+// Whom the server lists in the Team, as ids parted by spaces, for the page's Worker to tell whose removal nobody signed
+// yet: the page passes it on (SidecarTeamPeopleViewController.SayListed). "" for a Team of more than one page, as in the
+// apps, and while the list is not known. One that was read a while ago is read again, and is given once it was.
+func (self *SidecarTeamViewController) ListedMembers() string {
+	source, ok := self.source.(*sidecarTeamCoreSource)
+	if !ok {
+		return ""
+	}
+	state := source.team.viewStateOf(source.api)
+	if state == nil || !state.Team || !state.SignedIn || state.MembersMore || slices.ContainsFunc(state.Unavailable, func(unavailable *sidecarTeamUnavailable) bool {
+		return unavailable.Part == sidecarTeamPartMembers || unavailable.Part == sidecarTeamPartNetwork
+	}) {
+		return ""
+	}
+	if age := time.Since(time.UnixMilli(state.ReadMillis)); age < 0 || sidecarTeamListedMembersAge < age {
+		source.refresh()
+		return ""
+	}
+	memberIds := []string{}
+	for _, member := range state.Members {
+		memberIds = append(memberIds, member.MemberId.String())
+	}
+	return strings.Join(memberIds, " ")
 }
 
 func errSidecarTeamNotBuilt() error {

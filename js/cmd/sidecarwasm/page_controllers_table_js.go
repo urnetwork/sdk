@@ -203,6 +203,8 @@ func (self pageControllerListener) TeamGroupChanged() { self() }
 
 func (self pageControllerListener) TeamMembershipChanged() { self() }
 
+func (self pageControllerListener) TeamOwnKeysChanged() { self() }
+
 func (self pageControllerListener) TeamPeopleChanged() { self() }
 
 func (self pageControllerListener) TeamProjectsChanged() { self() }
@@ -6660,6 +6662,37 @@ var pageControllerTable = []pageControllerOpener{
 		},
 	},
 	{
+		name:   "teamOwnKeys",
+		params: nil,
+		actions: pageControllerActions{
+			{"closeOwnKeys", pageControllerParams{{"id", pageControllerArgInteger}}},
+			{"openOwnKeys", pageControllerParams{{"allowed", pageControllerArgBool}}},
+		},
+		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
+			controller := owner.OpenTeamOwnKeysViewController(nil)
+			if controller == nil {
+				return nil
+			}
+			return &pageControllerCalls{
+				lifecycle: controller,
+				listen:    func(changed func()) sdk.Sub { return controller.AddListener(pageControllerListener(changed)) },
+				since: func(version int64) (any, int64) {
+					snapshot := controller.GetSnapshot()
+					return snapshot, snapshot.Version
+				},
+				act: func(action string, args pageControllerArgs) (any, error) {
+					switch action {
+					case "closeOwnKeys":
+						controller.CloseOwnKeys(args.integer("id"))
+					case "openOwnKeys":
+						controller.OpenOwnKeys(args.bool("allowed"))
+					}
+					return nil, nil
+				},
+			}
+		},
+	},
+	{
 		name:   "teamPeople",
 		params: nil,
 		actions: pageControllerActions{
@@ -6670,6 +6703,7 @@ var pageControllerTable = []pageControllerOpener{
 			{"openNamedPerson", pageControllerParams{{"member_id", pageControllerArgText}, {"email", pageControllerArgText}}},
 			{"openRoleChange", pageControllerParams{{"member_id", pageControllerArgText}}},
 			{"refresh", nil},
+			{"sayListed", pageControllerParams{{"member_ids", pageControllerArgText}}},
 		},
 		open: func(ctx context.Context, owner *sdk.Sidecar, args pageControllerArgs) *pageControllerCalls {
 			controller := owner.OpenTeamPeopleViewController(nil)
@@ -6702,6 +6736,8 @@ var pageControllerTable = []pageControllerOpener{
 						controller.OpenRoleChange(args.text("member_id"))
 					case "refresh":
 						controller.Refresh()
+					case "sayListed":
+						controller.SayListed(args.text("member_ids"))
 					}
 					return nil, nil
 				},
