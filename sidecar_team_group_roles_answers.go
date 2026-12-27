@@ -109,7 +109,7 @@ func sidecarTeamPlanGroups(ctx context.Context, actor sidecar.DirectoryRolesActo
 		keys[sidecarTeamCoreRoleKey(person.roleKey)] = person.roleKey
 	}
 	plan.people = sidecarTeamGroupPeopleOf(planned.People, keys)
-	plan.losses = sidecarTeamRoleLossesOf(planned.Inboxes)
+	plan.losses = sidecarTeamInboxLossesOf(planned.Inboxes)
 	plan.losing, plan.bySignIn = sidecarTeamGroupPeopleOf(planned.Losing, map[string]string{change.RoleKey: asked.roleKey}), planned.BySignIn
 	if planned.Policy != nil && (len(planned.Policy.Warnings) != 0 || planned.Policy.AddressMoves != nil) {
 		policy := sidecarTeamRulesPlanOf(planned.Policy, nil)
