@@ -194,8 +194,9 @@ type FilePage struct {
 	FocusRow      int   `json:"focus_row"`
 	FocusAt       int   `json:"focus_at"`
 	FocusRevision int64 `json:"focus_revision"`
-	// what stands where the person is (SelectRow): the row, FileMark styles and link, and a heading's level
+	// what stands where the person is (SelectRow): the row and its place from 0, -1 for none, FileMark styles and link, and a heading's level
 	SelectedRowId  int64       `json:"selected_row_id"`
+	SelectedRow    int         `json:"selected_row"`
 	SelectedKindId string      `json:"selected_kind_id"`
 	SelectedLevel  int         `json:"selected_level"`
 	StyleIds       *StringList `json:"style_ids"`
