@@ -979,12 +979,16 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_PURCHASE_CONFIRMATION_STATE_IDLE "idle"
 #define URNET_PURCHASE_CONFIRMATION_STATE_WAITING_FOR_CONFIRMATION "waiting_for_confirmation"
 #define URNET_PURCHASE_ERROR_CLASS_ABANDONED "abandoned"
+#define URNET_PURCHASE_ERROR_CODE_ALREADY_SUBSCRIBED "already_subscribed"
 #define URNET_PURCHASE_ERROR_CODE_ASSET_UNAVAILABLE "asset_unavailable"
 #define URNET_PURCHASE_ERROR_CODE_CARD_DECLINED "card_declined"
 #define URNET_PURCHASE_ERROR_CODE_GUEST_SIGN_IN_REQUIRED "guest_sign_in_required"
 #define URNET_PURCHASE_ERROR_CODE_INCORRECT_CVC "incorrect_cvc"
+#define URNET_PURCHASE_ERROR_CODE_PAYMENT_UNKNOWN "payment_unknown"
 #define URNET_PURCHASE_ERROR_CODE_QUOTE_EXPIRED "quote_expired"
 #define URNET_PURCHASE_ERROR_CODE_SANDBOX_PURCHASE "sandbox_purchase"
+#define URNET_PURCHASE_ERROR_CODE_TRIAL_NEEDS_CARD "trial_needs_card"
+#define URNET_PURCHASE_ERROR_CODE_TRIAL_USED "trial_used"
 #define URNET_PURCHASE_ERROR_CODE_UNDERPAID "underpaid"
 #define URNET_PURCHASE_REPORT_GENERATION 2
 #define URNET_PURCHASE_REPORT_OUTCOME_CREDITED "credited"
@@ -1349,6 +1353,15 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_STRIPE_ITEM_PRO_MONTHLY "pro_monthly"
 #define URNET_STRIPE_ITEM_PRO_YEARLY "pro_yearly"
 #define URNET_STRIPE_REDIRECT_ON_COMPLETION_NEVER "never"
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_NONE ""
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_ROOM "room"
+#define URNET_STRIPE_SKIP_TRIAL_BUTTON_SHOWN "shown"
+#define URNET_STRIPE_TRIAL_ANSWER_STATUS_CLOSED "closed"
+#define URNET_STRIPE_TRIAL_ANSWER_STATUS_CONFIRM "confirm"
+#define URNET_STRIPE_TRIAL_ANSWER_STATUS_SUBSCRIBED "subscribed"
+#define URNET_STRIPE_TRIAL_QUESTION_REASON_ACCOUNT "account"
+#define URNET_STRIPE_TRIAL_QUESTION_REASON_CARD "card"
+#define URNET_STRIPE_TRIAL_QUESTION_REASON_NO_CARD "no_card"
 #define URNET_STRIPE_UI_MODE_EMBEDDED "embedded"
 #define URNET_STRIPE_UI_MODE_HOSTED "hosted"
 #define URNET_SUBPROTOCOL_RESERVED_LIMIT 1024
@@ -1381,6 +1394,14 @@ void urnet_device_local_start_hotspot_proxy(uint64_t self);
 #define URNET_TRANSPORT_TYPE_H3 "h3"
 #define URNET_TRANSPORT_TYPE_P2P "p2p"
 #define URNET_TRANSPORT_TYPE_UNKNOWN "unknown"
+#define URNET_TRIAL_QUESTION_PHASE_ANSWERING "answering"
+#define URNET_TRIAL_QUESTION_PHASE_ASKING "asking"
+#define URNET_TRIAL_QUESTION_PHASE_CHECKOUT "checkout"
+#define URNET_TRIAL_QUESTION_PHASE_CLOSED "closed"
+#define URNET_TRIAL_QUESTION_PHASE_CONFIRM "confirm"
+#define URNET_TRIAL_QUESTION_PHASE_NONE "none"
+#define URNET_TRIAL_QUESTION_PHASE_OTHER_PLAN "other_plan"
+#define URNET_TRIAL_QUESTION_PHASE_SUBSCRIBED "subscribed"
 #define URNET_TRIAL_REMINDER_ACTION_CANCEL "cancel"
 #define URNET_TRIAL_REMINDER_ACTION_NONE "none"
 #define URNET_TRIAL_REMINDER_ACTION_SCHEDULE "schedule"
@@ -1972,6 +1993,8 @@ typedef void (*urnet_stripe_payment_intent_cb)(void* user_data, const char* resu
 typedef void (*urnet_stripe_payment_sheet_cb)(void* user_data, const char* result_json, const char* err_param);
 /* StripePricesCallback */
 typedef void (*urnet_stripe_prices_cb)(void* user_data, const char* result_json, const char* err_param);
+/* StripeTrialAnswerCallback */
+typedef void (*urnet_stripe_trial_answer_cb)(void* user_data, const char* result_json, const char* err_param);
 /* SubprotocolListener */
 typedef void (*urnet_subprotocol_cb)(void* user_data, int64_t subprotocol_id, const char* source_client_id, const uint8_t* message_bytes, int32_t message_bytes_len);
 /* SubprotocolsQueryCallback */
@@ -2006,6 +2029,8 @@ typedef void (*urnet_transport_delay_change_cb)(void* user_data, const char* del
 typedef void (*urnet_transport_settings_change_cb)(void* user_data, const char* transport_settings_json);
 /* TransportStatusChangeListener */
 typedef void (*urnet_transport_status_change_cb)(void* user_data, const char* transport_status_json);
+/* TrialQuestionListener */
+typedef void (*urnet_trial_question_cb)(void* user_data);
 /* TunnelChangeListener */
 typedef void (*urnet_tunnel_change_cb)(void* user_data, bool tunnel_started);
 /* UnlinkReferralNetworkCallback */
@@ -2284,6 +2309,7 @@ void urnet_api_start_jwt_refresh(uint64_t self);
 void urnet_api_stripe_create_customer_portal(uint64_t self, const char* args_json, urnet_stripe_create_customer_portal_cb callback_result, void* callback_user_data);
 void urnet_api_stripe_payment_sheet(uint64_t self, const char* args_json, urnet_stripe_payment_sheet_cb callback_result, void* callback_user_data);
 void urnet_api_stripe_prices(uint64_t self, const char* storefront_country, urnet_stripe_prices_cb callback_result, void* callback_user_data);
+void urnet_api_stripe_trial_answer(uint64_t self, const char* args_json, urnet_stripe_trial_answer_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_balance(uint64_t self, urnet_subscription_balance_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_balance_for_storefront(uint64_t self, const char* storefront_country, urnet_subscription_balance_cb callback_result, void* callback_user_data);
 void urnet_api_subscription_create_payment_id(uint64_t self, const char* create_payment_id_json, urnet_subscription_create_payment_id_cb callback_result, void* callback_user_data);
@@ -2889,6 +2915,7 @@ void urnet_device_local_close_provider_status_view_controller(uint64_t self, uin
 void urnet_device_local_close_proxy_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_referral_code_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_rpc_server(uint64_t self);
+void urnet_device_local_close_trial_question_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_local_close_view_controller(uint64_t self, urnet_view_controller_close_cb vc_close, urnet_view_controller_start_cb vc_start, urnet_view_controller_stop_cb vc_stop, void* vc_user_data);
 void urnet_device_local_connect_sn_wallet(uint64_t self, const char* coldkey_ss58, const char* signature, const char* message, urnet_sn_connect_wallet_cb callback_result, void* callback_user_data);
 void urnet_device_local_disable_subprotocol(uint64_t self, int64_t subprotocol_id);
@@ -2959,6 +2986,7 @@ uint64_t urnet_device_local_open_referral_code_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_split_rules_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_split_tunnel_enforcement(uint64_t self);
 uint64_t urnet_device_local_open_subscription_balance_view_controller(uint64_t self);
+uint64_t urnet_device_local_open_trial_question_view_controller(uint64_t self);
 uint64_t urnet_device_local_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_local_probe_all_exits(uint64_t self);
 bool urnet_device_local_probe_suite_running(uint64_t self);
@@ -3078,6 +3106,7 @@ void urnet_device_remote_close_provider_locations_view_controller(uint64_t self,
 void urnet_device_remote_close_provider_status_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_proxy_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_referral_code_view_controller(uint64_t self, uint64_t vc);
+void urnet_device_remote_close_trial_question_view_controller(uint64_t self, uint64_t vc);
 void urnet_device_remote_close_view_controller(uint64_t self, urnet_view_controller_close_cb vc_close, urnet_view_controller_start_cb vc_start, urnet_view_controller_stop_cb vc_stop, void* vc_user_data);
 void urnet_device_remote_connect_sn_wallet(uint64_t self, const char* coldkey_ss58, const char* signature, const char* message, urnet_sn_connect_wallet_cb callback_result, void* callback_user_data);
 bool urnet_device_remote_drop_exit(uint64_t self, const char* exit_client_id);
@@ -3130,6 +3159,7 @@ uint64_t urnet_device_remote_open_referral_code_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_split_rules_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_split_tunnel_enforcement(uint64_t self);
 uint64_t urnet_device_remote_open_subscription_balance_view_controller(uint64_t self);
+uint64_t urnet_device_remote_open_trial_question_view_controller(uint64_t self);
 uint64_t urnet_device_remote_open_wallet_view_controller(uint64_t self);
 int64_t urnet_device_remote_probe_all_exits(uint64_t self);
 bool urnet_device_remote_probe_suite_running(uint64_t self);
@@ -4010,6 +4040,18 @@ void urnet_subscription_state_tracker_refresh(uint64_t self);
 char* urnet_subscription_state_tracker_trial_reminder_plan(uint64_t self, bool enabled, const char* scheduled_reminder_id);
 void urnet_subscription_state_tracker_update_balance(uint64_t self, const char* balance_json);
 
+/* ----- TrialQuestionViewController ----- */
+
+uint64_t urnet_trial_question_view_controller_add_trial_question_listener(uint64_t self, urnet_trial_question_cb listener_trial_question_changed, void* listener_user_data);
+void urnet_trial_question_view_controller_close(uint64_t self);
+char* urnet_trial_question_view_controller_get_state(uint64_t self);
+void urnet_trial_question_view_controller_not_now(uint64_t self);
+bool urnet_trial_question_view_controller_open(uint64_t self, const char* report_json);
+void urnet_trial_question_view_controller_start(uint64_t self);
+void urnet_trial_question_view_controller_stop(uint64_t self);
+void urnet_trial_question_view_controller_subscribe(uint64_t self);
+void urnet_trial_question_view_controller_take_other_way(uint64_t self);
+
 /* ----- Tunnel ----- */
 
 void urnet_tunnel_cancel(uint64_t self);
@@ -4356,6 +4398,7 @@ uint64_t urnet_new_subscription_pro_tracker(void);
 uint64_t urnet_new_subscription_state_tracker(uint64_t api, bool crypto_pay_supported);
 int64_t urnet_new_time_unix_milli(int64_t unix_milli);
 char* urnet_new_transfer_path(const char* source_id, const char* destination_id, const char* stream_id);
+uint64_t urnet_new_trial_question_view_controller(uint64_t api);
 uint64_t urnet_new_tunnel(void);
 uint64_t urnet_new_tunnel_start_backoff(const char* settings_json);
 uint64_t urnet_new_tunnel_start_backoff_with_defaults(void);
@@ -4477,6 +4520,9 @@ bool urnet_split_tunnel_app_outside(const char* plan_json, const char* app_id);
 bool urnet_split_tunnel_app_resolves_natively(const char* plan_json, const char* app_id);
 char* urnet_split_tunnel_default_bypass_apps(const char* app_id_kind);
 char* urnet_store_paywall_for(bool billing_unavailable, bool product_unavailable, const char* billing_country);
+char* urnet_stripe_skip_trial_button(const char* prices_json, const char* plan, bool pay_by_card);
+char* urnet_stripe_trial_note_key(const char* prices_json);
+char* urnet_stripe_trial_refusal_key(const char* report_json);
 int64_t urnet_stripe_yearly_trial_days(const char* prices_json);
 char* urnet_subscription_state_for(const char* balance_json, const char* details_json, bool crypto_pay_supported, int64_t now_millis);
 char* urnet_suggest_emoji_tag(int64_t count);
@@ -9565,6 +9611,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   ui_mode?: string
  *   redirect_on_completion?: string
  *   storefront_country?: string
+ *   skip_trial?: boolean
  */
 
 /* StripeCreateCheckoutSessionError (json):
@@ -9624,6 +9671,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   plan: string
  *   storefront_country?: string
  *   stripe_version?: string
+ *   skip_trial?: boolean
  */
 
 /* StripePaymentSheetResult (json):
@@ -9654,9 +9702,32 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   monthly_usd: number
  *   publishable_key: string
  *   yearly_trial_days: number
+ *   yearly_trial_used: boolean
+ *   yearly_skip_trial: boolean
  *   onboarding_coupon_id?: string
  *   offer_eligible: boolean
  *   error?: OnboardingError | null
+ */
+
+/* StripeTrialAnswerArgs (json):
+ *   subscription_id: string
+ *   subscribe: boolean
+ *   amount_due?: SubscriptionPrice | null
+ */
+
+/* StripeTrialAnswerResult (json):
+ *   status?: string
+ *   confirm_url?: string
+ *   error?: OnboardingError | null
+ */
+
+/* StripeTrialQuestion (json):
+ *   subscription_id: string
+ *   reason: string
+ *   plan: string
+ *   amount_due: SubscriptionPrice | null
+ *   renew_price: SubscriptionPrice | null
+ *   answer_before: string
  */
 
 /* SubprotocolStats (json):
@@ -9921,6 +9992,18 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   auto_constraint: string
  */
 
+/* TrialQuestionState (json):
+ *   phase: string
+ *   title_key: string
+ *   text_key: string
+ *   terms_key: string
+ *   amount_due: SubscriptionPrice | null
+ *   renew_price: SubscriptionPrice | null
+ *   other_way_key: string
+ *   confirm_url: string
+ *   skip_trial: boolean
+ */
+
 /* TrialReminder (json):
  *   Id: string
  *   FireTimeMillis: number
@@ -10093,6 +10176,7 @@ uint64_t urnet_new_io_loop(uint64_t device_local, int64_t fd, urnet_io_loop_done
  *   status: string
  *   expiry_time?: string (rfc3339) | null
  *   error?: OnboardingError | null
+ *   trial_question?: StripeTrialQuestion | null
  *   invoice_id?: string
  */
 

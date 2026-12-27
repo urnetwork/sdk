@@ -72,6 +72,10 @@ type LocalState struct {
 	// Changes on committed auth mutations, including explicit equality no-ops.
 	// Unlike durable Generation, logout must not reset this in-process epoch.
 	deviceAuthGeneration uint64
+	// How many of those changes were renewals of the network credential
+	// (replaceNetworkByJwt). A renewal continues the sign-in, so a device start
+	// that read the sign-in before it goes on (deviceAuthStartup).
+	networkRenewalCount uint64
 	// The sign-in fence (local_state_sign_in.go), guarded by authStateLock.
 	// Every sign-out advances the generation and sets signedOut; a stored
 	// credential clears it. Credential renewal changes neither.
@@ -349,7 +353,10 @@ func (self *LocalState) replaceNetworkByJwt(previousByJwt string, byJwt string) 
 	if previousByJwt == "" || byJwt == "" {
 		return "", false, nil
 	}
-	returnErr = self.updateAuthState(func(state *persistedLocalAuthState) (bool, error) {
+	self.authStateLock.Lock()
+	defer self.authStateLock.Unlock()
+	replaced := false
+	returnErr = self.updateAuthStateWithLock(func(state *persistedLocalAuthState) (bool, error) {
 		storedByJwt = state.ByJwt
 		if state.ByJwt == byJwt {
 			accepted = true
@@ -361,8 +368,12 @@ func (self *LocalState) replaceNetworkByJwt(previousByJwt string, byJwt string) 
 		state.ByJwt = byJwt
 		storedByJwt = byJwt
 		accepted = true
+		replaced = true
 		return true, nil
 	})
+	if returnErr == nil && replaced {
+		self.networkRenewalCount += 1
+	}
 	return
 }
 
