@@ -20,6 +20,8 @@ type testCopiesSource struct {
 	changed   func()
 	value     *sidecar.StorageCopies
 	marks     []string
+	removed   []sidecar.Id
+	deleted   []sidecar.Id
 }
 
 func (self *testCopiesSource) follow(ctx context.Context, changed func()) {
@@ -46,6 +48,16 @@ func (self *testCopiesSource) show(copy sidecar.StorageCopy) {
 }
 
 func (self *testCopiesSource) setCopy(ctx context.Context, sidecarId sidecar.Id, on bool) (*SidecarResult, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.removed = append(self.removed, sidecarId)
+	return &SidecarResult{Ok: true}, nil
+}
+
+func (self *testCopiesSource) deleteCopy(ctx context.Context, sidecarId sidecar.Id) (*SidecarResult, error) {
+	self.stateLock.Lock()
+	defer self.stateLock.Unlock()
+	self.deleted = append(self.deleted, sidecarId)
 	return &SidecarResult{Ok: true}, nil
 }
 
@@ -115,6 +127,38 @@ func TestSidecarStorageCopiesTakeOverNamesWhatIsLost(t *testing.T) {
 		copy.CanTakeOver = false
 		source.show(copy)
 		connect.AssertEqual(t, settled().TakeOverQuestion == nil, true)
+	})
+}
+
+// A copy that has what the storage doesn't is deleted by an action of its own, and "Remove copy" never does it.
+func TestSidecarStorageCopiesDeleteIsItsOwnAction(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		copy := sidecar.StorageCopy{
+			SidecarId: sidecar.NewId(), Name: "attic", ThisDevice: true, State: sidecar.StorageCopyCurrent, CurrentAtMs: 1000, CanRemove: true,
+		}
+		key := copy.SidecarId.String()
+		source := &testCopiesSource{}
+		source.show(copy)
+		page := newSidecarStorageCopiesViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+		page.Start()
+		row := func() *SidecarStorageCopyRow {
+			sidecarViewSettle()
+			return page.GetSnapshot().Rows.Get(0)
+		}
+		connect.AssertEqual(t, row().ActionId, SidecarStorageCopyActionRemove)
+		page.Delete(key)
+		row()
+		connect.AssertEqual(t, len(source.deleted), 0)
+
+		copy.State, copy.CanDelete = sidecar.StorageCopyAhead, true
+		source.show(copy)
+		connect.AssertEqual(t, row().StateId, SidecarStorageCopyAhead)
+		connect.AssertEqual(t, row().ActionId, SidecarStorageCopyActionDelete)
+		connect.AssertEqual(t, row().CanRemove, true)
+		page.Delete(key)
+		row()
+		connect.AssertEqual(t, source.deleted, []sidecar.Id{copy.SidecarId})
+		connect.AssertEqual(t, len(source.removed), 0)
 	})
 }
 
