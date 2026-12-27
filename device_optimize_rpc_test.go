@@ -40,16 +40,19 @@ func TestDeviceRemoteOptimizeStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 64)}
-	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemoteWithSettings(t, networkSpace, nil, func(deviceRemote *DeviceRemote) {
-		sub := deviceRemote.AddOptimizeStatusChangeListener(listener)
-		t.Cleanup(sub.Close)
-	})
-	deviceRemote.Sync()
-	if !deviceRemote.waitForSync(15 * time.Second) {
-		t.Fatal("the remote did not sync")
-	}
+	deviceLocal, deviceRemote := testExtenderStatusSyncedDeviceLocalRemoteWithSettings(t, networkSpace, nil)
 	optimize := deviceLocal.optimize.need()
+	// Its goroutine never starts. It would tell the device's own status right
+	// after the one below, and of two reports in a row the rpc may send the
+	// later one alone.
+	func() {
+		optimize.runLock.Lock()
+		defer optimize.runLock.Unlock()
+		optimize.running = true
+	}()
+	listener := &testingOptimizeStatusListener{statuses: make(chan OptimizeStatus, 64)}
+	sub := deviceRemote.AddOptimizeStatusChangeListener(listener)
+	defer sub.Close()
 	if len(optimize.listeners.Get()) != 1 {
 		t.Fatal("the remote's listener did not reach the device")
 	}
