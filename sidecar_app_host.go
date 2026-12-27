@@ -643,7 +643,10 @@ type SidecarAppHost struct {
 	closeCalls []SidecarResultCallback
 
 	// the networks that were deleted, by the instance of the state this phone keeps of them, once their files were read
-	deletions         map[string]*sidecarAppDeletion
+	deletions map[string]*sidecarAppDeletion
+	// where the app keeps purchases, nil until it named its network space
+	// (sidecar_kept_purchases_erase.go)
+	keptPurchases     keptPurchaseStore
 	deletionsRead     bool
 	deletionListeners *connect.CallbackList[func()]
 	// the sign-outs, by the instance of the state (sidecar_app_host_sign_out.go)
@@ -782,6 +785,9 @@ func (self *SidecarAppHost) SetDevice(device Device) {
 		}
 		self.device = device
 	}()
+	if device != nil {
+		go trace(func() { self.followKeptPurchases(device.GetNetworkSpace()) })
+	}
 	self.SignInChanged()
 }
 

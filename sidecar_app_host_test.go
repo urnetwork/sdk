@@ -59,7 +59,11 @@ type testAppDevice struct {
 	// a team member's sign-in, and what the network is called
 	team        bool
 	networkName string
+	// the app's, nil for none
+	space *NetworkSpace
 }
+
+func (self *testAppDevice) GetNetworkSpace() *NetworkSpace { return self.space }
 
 func newTestAppDevice() *testAppDevice {
 	return &testAppDevice{networkId: testAppNetworkId, memberId: testAppMemberId, clientId: testAppClientId}

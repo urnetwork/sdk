@@ -420,9 +420,10 @@ func TestSidecarComputePlansOverTheAccount(t *testing.T) {
 	service, api := newTestComputeApi(t)
 	service.set("GET /compute/balance", 0, `{"available_nano_usd":0,"balance_nano_usd":0,"state":"active","version":1}`)
 	service.set("POST /compute/checkout", 0, testComputeApiPage)
+	api.setKeptPurchaseStore(newTestKeptPurchases(t, ""))
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	vc := newSidecarComputePlansViewController(ctx, newSidecarComputePlansApiSource(ctx, api), defaultSidecarComputePlansSettings())
+	vc := newSidecarComputePlansViewController(ctx, newSidecarComputePlansApiSource(ctx, api), newSidecarKeptPurchases(api), defaultSidecarComputePlansSettings())
 	defer vc.Close()
 	await := func(what string, wanted func(snapshot *SidecarComputePlansSnapshot) bool) *SidecarComputePlansSnapshot {
 		t.Helper()

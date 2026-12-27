@@ -43,6 +43,10 @@ const (
 	// whether the network is a guest's could not be read
 	SidecarComputeErrorGuestUnknown = "guest_unknown"
 
+	// this device couldn't write the payment down, so nothing opened and nothing was
+	// charged: its storage is full, or can't be written
+	SidecarComputeErrorNotKept = "not_kept"
+
 	// no browser opened. The page's address is there to copy
 	SidecarComputeErrorNoBrowser = "no_browser"
 

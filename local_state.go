@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -163,6 +164,9 @@ type LocalState struct {
 	measurementsEnabledLoaded bool
 	measurementsEnabledStored bool
 	measurementsEnabled       bool
+	// whose purchases are kept no more, since their network was deleted; guarded by
+	// authStateLock (local_state_kept_purchases.go)
+	keptPurchasesEnded []keptPurchaseOwner
 }
 
 // One immutable read generation of the persisted
@@ -1891,7 +1895,14 @@ const sidecarLeftFileName = ".sidecar_left"
 // And that this app once held an ur of its own on a Mac (.sidecar_left,
 // sidecar_left_data_ur.go), which says neither whose nor of what network: the
 // signed-out app asks that ur what is left only where it ever had one.
+//
+// And the purchases that are under way (.kept_purchase.*,
+// local_state_kept_purchases.go): one that may have charged is not sold again
+// after the next sign-in. Each is its person's alone.
 func keptAcrossSignOut(name string) bool {
+	if strings.HasPrefix(name, keptPurchaseFilePrefix) {
+		return true
+	}
 	switch name {
 	case appearanceFileName,
 		extenderStoreFileName,

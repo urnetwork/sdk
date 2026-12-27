@@ -419,13 +419,6 @@ func (self *app) openView(request *Request) (any, error) {
 			// android PlansViewModel.kt, apple ComputePlansController.swift, windows and linux Plans.cpp
 			plans.SetBuild(self.start.distribution, self.start.testChannel)
 			plans.SetGuest(sdk.SidecarComputeGuestNo)
-			owner, ok := target.Interface().(*sdk.Sidecar)
-			if !ok {
-				return nil, fmt.Errorf("%s opens the plans, and has no Sidecar", place)
-			}
-			if err := self.keepPlans(owner, plans); err != nil {
-				return nil, err
-			}
 		}
 		if compute, ok := out[0].Interface().(*sdk.SidecarComputeViewController); ok {
 			// android BalanceViewModel.kt, apple ComputeBalanceController.swift, windows BalanceScreen.cpp, linux ComputeScreen.cpp
