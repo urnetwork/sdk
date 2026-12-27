@@ -840,6 +840,11 @@ func (self *sidecarTeamCoreSource) providerRemoval(call func(requestJson string)
 	}{IdpId: providerId}, answer); err != nil {
 		return nil, err
 	}
+	return sidecarTeamProviderEffectOf(answer), nil
+}
+
+// What a provider's removal does, as the page of the sign-in has it.
+func sidecarTeamProviderEffectOf(answer *sidecarTeamIdpRemoveAnswer) *sidecarTeamProviderEffect {
 	effect := &sidecarTeamProviderEffect{
 		openCount: int64(answer.OpenCount), boundedCount: int64(answer.BoundedCount), overCount: int64(answer.OverCount), endsSync: answer.ScimRemoved,
 	}
@@ -848,7 +853,7 @@ func (self *sidecarTeamCoreSource) providerRemoval(call func(requestJson string)
 			effect.open = append(effect.open, SidecarTeamOpenPerson{MemberId: member.MemberId.String(), Email: sidecarViewLine(member.Email), RoleId: member.Role})
 		}
 	}
-	return effect, nil
+	return effect
 }
 
 // See sidecarTeamSignInChanger.

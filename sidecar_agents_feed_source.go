@@ -193,6 +193,8 @@ func sidecarFeedThreadsOf(inbox *sidecar.AgentPersonInbox) ([]sidecarFeedThread,
 		for _, message := range read.Messages {
 			if shown, ok := sidecarFeedInboxMessageOf(read, message); ok {
 				thread.messages = append(thread.messages, shown)
+			} else if message != nil && string(message.Trust) == string(sidecar.AgentMessageTrustRefused) {
+				thread.refusedIds = append(thread.refusedIds, message.Id)
 			}
 		}
 		threads = append(threads, thread)

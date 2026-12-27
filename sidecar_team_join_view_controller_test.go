@@ -300,6 +300,25 @@ func TestSidecarTeamJoinJoinsTheTeamShown(t *testing.T) {
 	})
 }
 
+// An invitation of the Team that the person is in already opens nothing: they would only be signed out and in again.
+func TestSidecarTeamJoinOfThisTeam(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestTeamJoinSource()
+		source.here = testTeamNetworkId
+		view := openTestTeamJoinView(t, ownerCtx, source)
+		view.SetInvite(testTeamInvite(7))
+		view.shown()
+		view.Join(testTeamInvite(7))
+		if snapshot := view.shown(); snapshot.StateId != SidecarTeamStepFailed || snapshot.ErrorId != SidecarTeamErrorInviteHere {
+			t.Fatalf("joined this Team: %s", sidecarTestJson(t, snapshot))
+		}
+		view.OpenTeam()
+		if snapshot := view.shown(); len(source.opened) != 0 || snapshot.Opening != nil {
+			t.Fatalf("opened %v: %s", source.opened, sidecarTestJson(t, snapshot))
+		}
+	})
+}
+
 // A refusal has its words and a lost answer its own, and the person can press Join
 // again after either.
 func TestSidecarTeamJoinRefusals(t *testing.T) {

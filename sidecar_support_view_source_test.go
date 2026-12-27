@@ -137,10 +137,11 @@ func TestSidecarSupportViewSourceReadsAnErasure(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		stateId string
+		waits   bool
 	}{
-		{"erase-record.json", SidecarSupportErasureRuns},
-		{"erase-record-progress-waiting.json", SidecarSupportErasureRuns},
-		{"erase-record-progress.json", SidecarSupportErasureDone},
+		{"erase-record.json", SidecarSupportErasureRuns, false},
+		{"erase-record-progress-waiting.json", SidecarSupportErasureRuns, true},
+		{"erase-record-progress.json", SidecarSupportErasureDone, false},
 	} {
 		erasure, err := sidecarSupportErasureOf(testSupportGolden(t, test.name), nil)
 		connect.AssertEqual(t, err, nil)
@@ -148,6 +149,18 @@ func TestSidecarSupportViewSourceReadsAnErasure(t *testing.T) {
 		connect.AssertEqual(t, erasure.entryCount, int64(3))
 		connect.AssertEqual(t, erasure.erasureId, "0e010000-0000-0000-0000-000000000000")
 		connect.AssertEqual(t, erasure.teamKeepsRow, true)
+		connect.AssertEqual(t, erasure.waits, test.waits)
+	}
+	// what is left is said, and a state that this app doesn't know is never taken for done
+	for state, stateId := range map[string]string{sidecar.SupportEraseStateDone: SidecarSupportErasureDone, "a later state": SidecarSupportErasureRuns} {
+		encoded, err := json.Marshal(&sidecar.SupportRecordErasure{State: state, EntryCount: 3, ErasedCount: 2, UnreadCount: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		erasure, err := sidecarSupportErasureOf(string(encoded), nil)
+		if err != nil || erasure.stateId != stateId || erasure.waits || erasure.unreadCount != 1 {
+			t.Errorf("%s reads as %+v, %v", state, erasure, err)
+		}
 	}
 }
 

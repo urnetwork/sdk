@@ -55,6 +55,8 @@ type testSupportSource struct {
 	actErr   error
 	erased   []string
 	progress []sidecarSupportErasureState
+	// what was written of the agents' switches
+	agentChanges []sidecarSupportAgentsChange
 	// how often an erasure was asked for, the act that begins it counted
 	looks     int
 	readMarks []string
@@ -340,11 +342,17 @@ func (self *testSupportSource) markRead(ctx context.Context, entry string, seq i
 	return
 }
 
-func (self *testSupportSource) setAgents(ctx context.Context, mayWrite bool, mayAttach bool) (err error) {
+func (self *testSupportSource) setAgents(ctx context.Context, change sidecarSupportAgentsChange) (err error) {
 	self.set(func() {
-		if err = self.actErr; err == nil {
-			self.state.agents.MayWrite = mayWrite
-			self.state.agents.MayAttach = mayAttach
+		self.agentChanges = append(self.agentChanges, change)
+		if err = self.actErr; err != nil {
+			return
+		}
+		if change.mayWrite != nil {
+			self.state.agents.MayWrite = *change.mayWrite
+		}
+		if change.mayAttach != nil {
+			self.state.agents.MayAttach = *change.mayAttach
 		}
 	})
 	return
@@ -1345,6 +1353,26 @@ func TestSidecarSupportViewAgents(t *testing.T) {
 		snapshot = tab.settled()
 		connect.AssertEqual(t, snapshot.Agents.MayWrite, true)
 		connect.AssertEqual(t, snapshot.FailedActId, SidecarSupportActAgents)
+	})
+}
+
+// A switch that the person didn't move isn't written: what is shown of it may be older than what they set elsewhere.
+func TestSidecarSupportViewWritesTheMovedSwitchAlone(t *testing.T) {
+	source := newTestSupportSource()
+	testSupportShown(t, source, func(t *testing.T, tab *testSupport) {
+		shown := tab.settled().Agents
+		tab.SetAgents(shown.MayWrite, shown.MayAttach)
+		tab.settled()
+		connect.AssertEqual(t, len(source.agentChanges), 0)
+		// the other one changed on another device, which this page hasn't read yet
+		source.set(func() { source.state.agents.MayWrite = !shown.MayWrite })
+		tab.SetAgents(shown.MayWrite, !shown.MayAttach)
+		snapshot := tab.settled()
+		connect.AssertEqual(t, len(source.agentChanges), 1)
+		connect.AssertEqual(t, source.agentChanges[0].mayWrite == nil, true)
+		connect.AssertEqual(t, *source.agentChanges[0].mayAttach, !shown.MayAttach)
+		connect.AssertEqual(t, snapshot.Agents.MayWrite, !shown.MayWrite)
+		connect.AssertEqual(t, snapshot.Agents.MayAttach, !shown.MayAttach)
 	})
 }
 

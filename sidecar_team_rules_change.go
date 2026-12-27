@@ -228,6 +228,20 @@ type SidecarTeamRulesEffectList struct {
 	exportedList[*SidecarTeamRulesEffect]
 }
 
+// A repo whose readers the change moves, or that has more of them than seats.
+type SidecarTeamRulesRepo struct {
+	RepoId string `json:"repo_id"`
+	// how many devices may read it from then on, and how many may no longer
+	AddedCount   int64 `json:"added_count"`
+	RemovedCount int64 `json:"removed_count"`
+	// how many may read it and wait without a key, for all its seats are taken
+	UnseatedCount int64 `json:"unseated_count"`
+}
+
+type SidecarTeamRulesRepoList struct {
+	exportedList[*SidecarTeamRulesRepo]
+}
+
 type SidecarTeamRulesWarning struct {
 	// a SidecarTeamRulesWarn* value
 	WarningId string `json:"warning_id"`
@@ -351,6 +365,10 @@ type SidecarTeamRulesChange struct {
 	People *SidecarTeamRulesPersonList `json:"people"`
 	// how many repos other devices may read afterwards
 	RepoCount int64 `json:"repo_count"`
+	// the first of those repos, then the ones that can't seat a device
+	Repos *SidecarTeamRulesRepoList `json:"repos"`
+	// enclaves that an SSH rule names and lets nobody into yet
+	ClosedEnclaves *SidecarTeamRulePartList `json:"closed_enclaves"`
 	// what it does to the addresses of the Team's devices, nil where it changes no role
 	Addresses *SidecarTeamAddressMoves `json:"addresses"`
 	// why it can't be saved as it is
@@ -391,7 +409,10 @@ type sidecarTeamRulesPlan struct {
 	effectCount int
 	warnings    []*sidecarTeamRulesPlanWarning
 	repoCount   int64
-	addresses   *sidecarTeamAddressMoves
+	repos       []*SidecarTeamRulesRepo
+	// what the ssh rules that let nobody in yet name
+	closedEnclaves []string
+	addresses      *sidecarTeamAddressMoves
 	// the exact text of each rule that the edits add or change, once it is saved, by
 	// the edit's serial
 	texts map[int64]string
@@ -636,6 +657,7 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 		Added: NewStringList(), Removed: NewStringList(), LeftOut: &SidecarTeamLeftOutList{}, Pending: &SidecarTeamLeftOutList{}, Items: &SidecarTeamRulesChangeItemList{},
 		Gains: &SidecarTeamRulesEffectList{}, Loses: &SidecarTeamRulesEffectList{}, Warnings: &SidecarTeamRulesWarningList{}, People: &SidecarTeamRulesPersonList{},
 		Problems: &SidecarTeamRuleProblemList{}, Failed: &SidecarTeamRulesFailedCheckList{}, Departed: NewStringList(),
+		Repos: &SidecarTeamRulesRepoList{}, ClosedEnclaves: &SidecarTeamRulePartList{},
 	}
 	plan := self.plan
 	if plan == nil {
@@ -672,7 +694,10 @@ func (self *sidecarTeamRulesChangeState) draw(book *sidecarTeamAccessBook) *Side
 	for _, person := range plan.people {
 		shown.People.Add(person)
 	}
-	shown.RepoCount, shown.Addresses = plan.repoCount, self.drawAddresses(book)
+	shown.RepoCount, shown.Addresses, shown.ClosedEnclaves = plan.repoCount, self.drawAddresses(book), book.parts(plan.closedEnclaves)
+	for _, repo := range plan.repos {
+		shown.Repos.Add(repo)
+	}
 	entries := []*sidecarTeamRuleEntry{}
 	if len(plan.problems) != 0 {
 		entries, _ = self.draft.lay(book.sidecarTeamAccess.rules)

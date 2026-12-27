@@ -218,6 +218,8 @@ type sidecarFeedThread struct {
 	id       string
 	closed   bool
 	messages []sidecarFeedMessage
+	// of a read: the messages that aren't of the sender they name
+	refusedIds []string
 	// how many after the first one were let go of
 	droppedCount int
 }
@@ -248,6 +250,11 @@ func (self *sidecarFeedThread) add(message sidecarFeedMessage, messageCount int)
 		self.droppedCount += 1
 	}
 	return true
+}
+
+// Takes the message of id away, once what verifies its sender was read and says that it isn't theirs.
+func (self *sidecarFeedThread) refuse(id string) {
+	self.messages = slices.DeleteFunc(self.messages, func(held sidecarFeedMessage) bool { return held.id == id && held.senderUnread })
 }
 
 func (self *sidecarFeedThread) atMillis() int64 {
