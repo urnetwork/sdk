@@ -3,6 +3,8 @@
 package sdk
 
 import (
+	"fmt"
+	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -142,6 +144,60 @@ func TestSidecarTeamChangeRoleIsHeldForTheAdminInboxsKeys(t *testing.T) {
 	}
 }
 
+// A role that takes a paid seat where the Team has none free is refused as an invitation past the seats is, by the plan and
+// by the change alike, with the limit for an app that words it itself; nothing is signed, whatever the person read of the
+// inboxes. The open changes name it for the admin who is asked.
+func TestSidecarTeamRoleNeedsAFreeSeat(t *testing.T) {
+	refusal := &sidecar.QuotaRefusal{LimitKey: sidecar.QuotaLimitKeyTeamSeats, Limit: 3, Used: 3, Upgrade: true}
+	seats := map[string]any{"limit_key": refusal.LimitKey, "limit": 3, "used": 3, "notice": sidecar.LimitSentence(refusal)}
+	daemon := &testAuthFeaturesDaemon{replies: map[string]any{
+		sidecarControlMethodAdminMemberRolePlan: map[string]any{
+			"member_id": teamTestOtherMemberId, "role": "auditor", "new_role": "member", "signatures": 1, "admin_count": 1, "admin_threshold": 1, "seats": seats,
+		},
+		sidecarControlMethodAdminMemberProposals: map[string]any{"proposals": []map[string]any{{
+			"proposal_id": strings.Repeat("ab", 32), "moves": []map[string]any{{"member_id": teamTestOtherMemberId, "role": "auditor", "new_role": "admin"}},
+			"admin_count": 4, "admin_threshold": 2, "signed_by": []string{teamTestMemberId}, "signatures": 2,
+			"proposed_at": 9, "not_after_ms": 1800000000000, "may_sign": true, "effect": "synthetic-effect", "seats": seats,
+		}}},
+	}}
+	team := newTestTeam(t, &sidecarTeamRemoteCore{remote: daemon})
+	answerOf := teamTestAnswerOf(t)
+	role := `{"member_id":"` + teamTestOtherMemberId + `","role":"member"}`
+	for name, answer := range map[string]map[string]any{"the plan": answerOf(team.PlanChangeRole(role)), "the change": answerOf(team.ChangeRole(role))} {
+		plan, _ := answer["plan"].(map[string]any)
+		if answer["ok"] == true || answer["code"] != sidecarTeamCodeUpgrade || answer["limit_key"] != refusal.LimitKey || answer["limit"] != float64(3) ||
+			answer["message"] != sidecar.LimitSentence(refusal) || plan["role"] != "auditor" {
+			t.Errorf("%s: %v", name, answer)
+		}
+	}
+	proposals, _ := answerOf(team.MemberProposals())["proposals"].([]any)
+	if len(proposals) != 1 {
+		t.Fatalf("the open changes: %v", proposals)
+	}
+	proposal, _ := proposals[0].(map[string]any)
+	if named, _ := proposal["seats"].(map[string]any); named["notice"] != sidecar.LimitSentence(refusal) {
+		t.Errorf("the open change names %v", named)
+	}
+	for _, call := range daemon.taken() {
+		if call.confirmed {
+			t.Errorf("%s was signed", call.method)
+		}
+	}
+
+	// a core on this device, a phone's: its own refusal and api's read alike
+	for _, err := range []error{
+		&sidecar.TeamSeatsError{Refusal: refusal},
+		fmt.Errorf("%w: %w", sidecar.ErrSidecarActRefused, &sidecar.SidecarApiError{Status: http.StatusPaymentRequired, QuotaRefusal: refusal}),
+	} {
+		if answer := team.coreRefusal(err); answer.Code != sidecarTeamCodeUpgrade || answer.LimitKey != refusal.LimitKey || answer.Limit != 3 || answer.Message != sidecar.LimitSentence(refusal) {
+			t.Errorf("%v: %+v", err, answer)
+		}
+	}
+	if bound := sidecarTeamProposalOf(&sidecar.MemberProposal{Seats: refusal}); bound.Seats == nil || bound.Seats.Notice != sidecar.LimitSentence(refusal) {
+		t.Errorf("a phone's open change names %+v", bound.Seats)
+	}
+}
+
 // The daemon's role methods and their bodies are ur's.
 func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 	cli := testSidecarDeclarations(t, filepath.Join("..", "sidecar", "cli", "cmd_admin_member_role.go"))
@@ -157,12 +213,13 @@ func TestSidecarTeamRemoteRoleMethodsMatchUr(t *testing.T) {
 	}
 	for declaration, fields := range map[string][]string{
 		"urMemberRoleParams":    {`json:"network,omitempty"`, `json:"member_id"`, `json:"role"`},
-		"urMemberRolePlanReply": {`json:"member_id"`, `json:"role"`, `json:"new_role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"admin_count"`, `json:"admin_threshold"`},
+		"urMemberRolePlanReply": {`json:"member_id"`, `json:"role"`, `json:"new_role"`, `json:"admin_set,omitempty"`, `json:"signatures"`, `json:"admin_count"`, `json:"admin_threshold"`, `json:"seats,omitempty"`},
 		"urMemberRoleMove":      {`json:"member_id"`, `json:"role"`, `json:"new_role,omitempty"`},
 		"urMemberProposalReply": {
 			`json:"proposal_id"`, `json:"moves"`, `json:"admin_count"`, `json:"admin_threshold"`, `json:"signed_by"`, `json:"signatures"`,
-			`json:"windowed,omitempty"`, `json:"proposed_at"`, `json:"not_after_ms"`, `json:"may_sign,omitempty"`, `json:"presence,omitempty"`, `json:"inboxes,omitempty"`, `json:"effect"`,
+			`json:"windowed,omitempty"`, `json:"proposed_at"`, `json:"not_after_ms"`, `json:"may_sign,omitempty"`, `json:"presence,omitempty"`, `json:"inboxes,omitempty"`, `json:"seats,omitempty"`, `json:"effect"`,
 		},
+		"urMemberSeats":           {`json:"limit_key"`, `json:"limit"`, `json:"used"`, `json:"notice"`},
 		"urMemberProposalsParams": {`json:"network,omitempty"`},
 		"urMemberProposalsReply":  {`json:"proposals"`},
 		"urMemberCosignParams":    {`json:"network,omitempty"`, `json:"proposal_id"`, `json:"effect"`},
