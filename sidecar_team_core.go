@@ -79,7 +79,7 @@ func sidecarTeamRevokePlanOf(plan *sidecar.MemberRevokePlan) *sidecarTeamRevokeP
 func sidecarTeamCoreOfWithLock(self *Sidecar) sidecarTeamCore {
 	switch {
 	case self.local != nil:
-		return &sidecarTeamLocalCore{local: self.local, presenceSigner: self.presenceSigner}
+		return &sidecarTeamLocalCore{local: self.local, presenceSigner: self.presenceSigner, unlocker: self.approvalUnlocker}
 	case self.remote != nil:
 		return &sidecarTeamRemoteCore{remote: self.remote, presenceSigner: self.presenceSigner}
 	}
@@ -90,6 +90,8 @@ func sidecarTeamCoreOfWithLock(self *Sidecar) sidecarTeamCore {
 type sidecarTeamLocalCore struct {
 	local          *sidecar.Sidecar
 	presenceSigner SidecarPresenceSigner
+	// how a computer's app has its person unlock it; answers nil on a phone, whose key asks
+	unlocker func() sidecarApprovalUnlocker
 }
 
 // See sidecarTeamCore.
@@ -375,11 +377,17 @@ func (self *sidecarTeamLocalCore) preApprovalRefusal(ctx context.Context, tagIds
 	return self.local.PreApprovalRefusal(tagIds)
 }
 
-// See sidecarTeamCore: confirmed, as holdMemberRemoval is, with the app's presence signer where the log covers the act.
+// See sidecarTeamCore: confirmed, as holdMemberRemoval is, and the person unlocks this computer for it or, on a phone, the
+// app's presence signer asks them (sidecar_team_key_unlock.go).
 func (self *sidecarTeamLocalCore) preApproveAuthKey(ctx context.Context, args *sidecar.PreApprovalArgs) (string, []byte, error) {
-	authKey, err := self.local.PreApproveAuthKey(ctx, args, sidecar.SidecarActConfirmed, sidecarPresenceCheckOf(self.presenceSigner))
+	if self.unlocker != nil {
+		if unlocker := self.unlocker(); unlocker != nil {
+			ctx = unlocker.lettingIn(ctx)
+		}
+	}
+	authKey, err := self.local.PreApproveAuthKey(ctx, args, sidecar.SidecarActConfirmed, sidecarActCheckOf(self.presenceSigner, SidecarPresenceActAuthKey, ""))
 	if err != nil {
-		return "", nil, err
+		return "", nil, sidecarTeamKeyUnlockErr(err)
 	}
 	parsed, err := sidecar.ParseAuthKey(authKey, nil)
 	if err != nil {

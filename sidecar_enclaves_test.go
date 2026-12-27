@@ -511,23 +511,30 @@ func TestSidecarEnclavesActWhileTheAppApproves(t *testing.T) {
 	}
 }
 
-// The app's own core gets the shipped provisioning source, and with no policy that pins a room its launcher still
-// refuses with no provider, naming the gates a provider waits on (DESIGN-COMPUTE §11.7's "The device's source").
+// The app's own core gets the shipped provisioning source. Its launcher stands before the device joins a network, so that
+// the look-ups of its kinds do too, and offers no machine to a device that is in none (DESIGN-COMPUTE §11.7's "The device's
+// source").
 func TestSidecarEnclaveSourceIsAssignedAndClosed(t *testing.T) {
 	assigned := false
 	local := newTestSidecarWorld(t).openWith(t, DefaultSidecarSettings(), &sidecarLocalOptions{
 		adjustCoreSettings: func(settings *sidecar.SidecarSettings) {
-			assigned = settings.Enclave.Client.Provision != nil && settings.Enclave.Client.IndexerKeys != nil
+			assigned = settings.Enclave.Client.Provision != nil
 			settings.ApiUrl, settings.PlatformUrl = "http://127.0.0.1:1", "wss://127.0.0.1:1"
 		},
 		hostCredentialStores: func() []sidecar.SidecarHostCredentialStore { return nil },
 	})
 	if !assigned {
-		t.Fatal("the sdk gives its core no enclave source, or no way to an indexer's key")
+		t.Fatal("the sdk gives its core no enclave source")
 	}
 	awaitTestSidecarState(t, local, sidecar.SidecarStateUnenrolled, "")
-	refused := &sidecar.EnclaveNoProviderError{}
-	if launch, err := local.Core().EnclaveLauncher(); launch != nil || !errors.As(err, &refused) || len(refused.Gates) == 0 {
-		t.Fatalf("a launcher with no pinned room: %v", err)
+	launch, err := local.Core().EnclaveLauncher()
+	if err != nil {
+		t.Fatalf("a device's launcher: %v", err)
+	}
+	if machines, err := launch.Machines(t.Context()); err == nil || len(machines) != 0 {
+		t.Fatalf("a device in no network is offered %d machines, %v", len(machines), err)
+	}
+	if answer := local.Core().EnclaveProvider(); answer.None || !answer.Templates || answer.Imports {
+		t.Fatalf("the app is told %+v", answer)
 	}
 }

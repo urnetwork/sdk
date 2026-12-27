@@ -38,6 +38,8 @@ type sidecarSkillGetSource interface {
 	get(ctx context.Context, request []byte) ([]byte, error)
 	disclosures(ctx context.Context, ids []string) []*SidecarDisclosureText
 	acknowledge(ctx context.Context, disclosureId string, version int64) error
+	// the page closed, and needs its file no more
+	close()
 }
 
 type SidecarSkillGetListener interface {
@@ -210,7 +212,8 @@ func (self *Sidecar) OpenSkillCopyViewController(api *Api, name string, isFeatur
 }
 
 // Opens a file that SidecarProgramImportViewController found to be a skill or a
-// pack: at the same path, with the digest it gave (PackSha256).
+// pack: at the same path, with the digest it gave (PackSha256). A page gives the file
+// to its Worker again and opens that name, since a file there is one view's alone.
 func (self *Sidecar) OpenSkillFileViewController(api *Api, path string, sha256 string) *SidecarSkillGetViewController {
 	return self.openSkillGet(api, sidecarSkillGetTarget{path: path, sha256: sha256})
 }
@@ -258,6 +261,7 @@ func newSidecarSkillGetViewController(
 		reviewed:    self.reviewed,
 		disclosures: source.disclosures,
 	})
+	context.AfterFunc(self.ctx, source.close)
 	return self
 }
 

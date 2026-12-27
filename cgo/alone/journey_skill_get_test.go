@@ -5,8 +5,8 @@ package alone
 // journey_skill_get_test.go -- somebody else's skill (T54 to T59; COMPUTE 43): got from the release's list and from a link, used,
 // updated and removed.
 //
-// A skill runs in a cloud computer of its own, which nobody provides yet: every app and ur say "This isn't available yet." where
-// its review would stand (D-UI-131), and the release lists no skill until its reviews are in. These journeys are red until then.
+// A skill runs in a cloud computer of its own, and none gets to run in the server of these journeys (world_computers_test.go). The
+// release lists no skill until its reviews are in, and the journeys from its list are red until then.
 
 import (
 	"strings"

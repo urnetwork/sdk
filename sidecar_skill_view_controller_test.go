@@ -244,6 +244,8 @@ func testSkillChoice(request sidecarJsonObject, path string) (enabled bool, ok b
 	return items.flag(path), items.has(path)
 }
 
+func (self *testSkillSource) close() {}
+
 func (self *testSkillSource) file(ctx context.Context, path string) ([]byte, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -368,11 +370,11 @@ func (self *testSkillSource) control(ctx context.Context, request []byte) ([]byt
 	return answer, err
 }
 
-func (self *testSkillSource) talk(ctx context.Context, request []byte) (string, error) {
+func (self *testSkillSource) talk(ctx context.Context, request []byte) (*sidecarSkillTalk, error) {
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
 	self.talks = append(self.talks, newSidecarJsonObject(request))
-	return testSkillAgent, nil
+	return &sidecarSkillTalk{agentId: testSkillAgent, harnessId: "enclave:check", runId: "run"}, nil
 }
 
 // The source as each controller asks for the imports.
@@ -987,11 +989,15 @@ func TestSkillImportTalkOpensItsOwnSessionAndSendsNothing(t *testing.T) {
 		source.set(func(source *testSkillSource) { source.spent = 44 })
 		app.vc.Talk()
 		app.vc.Talk()
-		connect.AssertEqual(t, testSkillAgent, app.settle().TalkAgentId)
+		opened := app.settle()
+		connect.AssertEqual(t, testSkillAgent, opened.TalkAgentId)
+		connect.AssertEqual(t, "enclave:check", opened.TalkHarnessId)
+		connect.AssertEqual(t, "run", opened.TalkRunId)
 		connect.AssertEqual(t, 1, len(source.talks))
 		connect.AssertEqual(t, true, source.talks[0].only("input", "session", "review"))
 		connect.AssertEqual(t, 0, len(source.written()))
 		app.vc.CloseTalk()
+		connect.AssertEqual(t, "", app.settle().TalkRunId)
 
 		// another review of the session: the one shown opens nothing
 		source.set(func(source *testSkillSource) { source.live["talk_review"] = strings.Repeat("f", 64) })
