@@ -97,6 +97,8 @@ var sidecarEvsFormat2Codes = []struct {
 	{err: sidecar.ErrEvsDropList, code: sidecarEvsCodeDropList},
 	{err: sidecar.ErrEvsDropped, code: sidecarEvsCodeDropped},
 	{err: sidecar.ErrEvsCollected, code: sidecarEvsCodeCollected},
+	{err: sidecar.ErrEvsContentLost, code: sidecarEvsCodeLost},
+	{err: sidecar.ErrEvsContentProvisional, code: sidecarEvsCodeProvisional},
 	{err: sidecar.ErrEvsVersioningSetting, code: sidecarEvsCodeVersioning},
 }
 

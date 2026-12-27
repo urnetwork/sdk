@@ -21,6 +21,10 @@
 //	EVS_DROPPED             ReadVersion of a version a drop took: from its drop's not_before by this device's clock,
 //	                        unless the drop is cancelled or refused, nothing fetched (§11.7's states row)
 //	EVS_COLLECTED           ReadVersion of a replaced versionless version, whose content evs no longer keeps (§11.9)
+//	EVS_LOST                a version whose content was lost with the store that held it: no device that sent the
+//	                        repo's history back held it (§11.13's re-seed row)
+//	EVS_PROVISIONAL         a version whose content has not come back yet, the history still returning to a store that
+//	                        lost it: the call may go again
 //	EVS_FORMAT_UNSUPPORTED  a format 2 construct the core refuses, versioning "off" outside the network's format 2 gate
 //	                        among them
 //	EVS_INVALID             a call the core cannot run: a path that splits into no names, a kind apps do not create,
@@ -108,6 +112,8 @@ const (
 	sidecarEvsCodeNotFound          = "EVS_NOT_FOUND"
 	sidecarEvsCodeDropped           = "EVS_DROPPED"
 	sidecarEvsCodeCollected         = "EVS_COLLECTED"
+	sidecarEvsCodeLost              = "EVS_LOST"
+	sidecarEvsCodeProvisional       = "EVS_PROVISIONAL"
 	sidecarEvsCodeErased            = "EVS_ERASED"
 	sidecarEvsCodeFormatUnsupported = "EVS_FORMAT_UNSUPPORTED"
 	sidecarEvsCodeInvalid           = "EVS_INVALID"
@@ -345,7 +351,9 @@ type SidecarHistoryVersion struct {
 	Versioning string `json:"versioning"`
 	// kept; collected, a replaced versionless version evs no longer keeps; drop_pending, a version a drop lists,
 	// readable until DropNotBeforeMillis; dropped, from then on, nothing of it fetched (§11.7's states row, §11.9). A
-	// drop never takes the head, and a drop a hold defers reads dropped like any other (owner decision 184).
+	// drop never takes the head, and a drop a hold defers reads dropped like any other (owner decision 184). After a
+	// store was lost: lost, no device that sent the history back held the version's content; provisional, it may still
+	// come, the history not all back.
 	State string `json:"state"`
 	// For drop_pending and dropped: the drop that lists the version, and its window's end in unix milliseconds, which
 	// an app shows as "drop pending until <time>" and CancelDrop names.
@@ -647,6 +655,12 @@ func sidecarEvsMessageOf(err error) string {
 	if errors.Is(err, sidecar.ErrEvsErased) {
 		return "this version was erased"
 	}
+	if errors.Is(err, sidecar.ErrEvsContentLost) {
+		return "this version was lost with the server that kept it, and no device had a copy"
+	}
+	if errors.Is(err, sidecar.ErrEvsContentProvisional) {
+		return "this version is still being brought back: try again later"
+	}
 	if errors.Is(err, sidecar.ErrEvsFirstKeyWaits) {
 		return "this device has no key of the repo yet, and waits for another of your network's devices to give it one; try again in a moment"
 	}
@@ -741,7 +755,7 @@ func sidecarEvsResultOf(value string, err error) *SidecarResult {
 	if err != nil && result.Code == "" {
 		result.Code = sidecarEvsCodeOf(err)
 	}
-	if result.Code == sidecarEvsCodeErased || result.Code == sidecarEvsCodeHolderOffline || errors.Is(err, sidecar.ErrEvsFirstKeyWaits) {
+	if result.Code == sidecarEvsCodeErased || result.Code == sidecarEvsCodeLost || result.Code == sidecarEvsCodeProvisional || result.Code == sidecarEvsCodeHolderOffline || errors.Is(err, sidecar.ErrEvsFirstKeyWaits) {
 		result.Message = sidecarEvsMessageOf(err)
 	}
 	if err != nil && result.Code == sidecarEvsCodePrefixRule {
@@ -846,7 +860,7 @@ func (self *SidecarEvs) read(
 }
 
 // Each version of path on repoId's main ref, newest first (§11.7, §11.9): its time, signer, versioning and state,
-// kept, collected, drop_pending or dropped, the core judging a listed version against its drop's not_before on this
+// kept, collected, drop_pending, dropped, lost or provisional, the core judging a listed version against its drop's not_before on this
 // device's clock; a dropped version keeps its row, its content gone.
 func (self *SidecarEvs) History(repoId *Id, path string, callback SidecarHistoryCallback) {
 	trace(func() {
