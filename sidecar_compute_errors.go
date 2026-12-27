@@ -34,6 +34,9 @@ const (
 	SidecarComputeErrorOwnStorage  = "own_storage"
 	SidecarComputeErrorOtherStore  = "other_store"
 	SidecarComputeErrorCurrentPlan = "current_plan"
+	// a plan was just paid for on another page, another device's or another member's,
+	// so this one was not sold. It shows once its payment is recorded
+	SidecarComputeErrorPlanPaid = "plan_paid"
 	// the network may hold no more credits, or buy no more today
 	SidecarComputeErrorBalanceCap = "balance_cap"
 	SidecarComputeErrorDailyLimit = "daily_limit"
@@ -114,7 +117,7 @@ func sidecarComputeErrorIdOf(code string) string {
 		return SidecarComputeErrorCurrentPlan
 	case "may_not_buy", "role_required", "credential_refused":
 		return SidecarComputeErrorMayNotBuy
-	case SidecarComputeErrorSalesClosed, SidecarComputeErrorPlansClosed, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
+	case SidecarComputeErrorSalesClosed, SidecarComputeErrorPlansClosed, SidecarComputeErrorPlanPaid, SidecarComputeErrorOwnStorage, SidecarComputeErrorBalanceCap, SidecarComputeErrorDailyLimit,
 		SidecarComputeErrorBusy, SidecarComputeErrorGuest, SidecarComputeErrorInvoiceUnpaid,
 		SidecarComputeErrorSignInAgain, SidecarComputeErrorPlanPayer:
 		return code
