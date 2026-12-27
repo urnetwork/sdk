@@ -55,6 +55,8 @@ func (self *SidecarStorageMove) setWords(asks bool) {
 	case asks, self.StepId == SidecarStorageMoveStepClash, self.StepId == SidecarStorageMoveStepSettings:
 	case sidecarMoveIsOwn(self.DirectionId):
 		writer.own()
+	case self.DirectionId == SidecarStorageMoveDirectionPart:
+		writer.part()
 	case self.ReasonId == sidecarMigrationUpgrade:
 		writer.up()
 	default:
@@ -81,6 +83,7 @@ func (self *sidecarMoveWriter) own() {
 		} else {
 			self.device("storage_home_done_there", SidecarStorageLineToneGood, self.holderName())
 		}
+		self.stays()
 		if move.DirectionId != SidecarStorageMoveDirectionEnclave {
 			self.line("storage_home_second_title", SidecarStorageLineToneTitle)
 			self.line("storage_home_second_copy", SidecarStorageLineToneNone)
@@ -169,6 +172,7 @@ func (self *sidecarMoveWriter) ownOffer() {
 		}
 	}
 	self.admins(!here)
+	self.stays()
 	self.line("storage_home_offer_proof", SidecarStorageLineToneNone)
 	if move.NeedsSecond {
 		self.line("storage_move_offer_second", SidecarStorageLineToneNone)
@@ -374,8 +378,6 @@ func (self *sidecarMoveWriter) blocked() {
 		self.device("storage_move_blocked_update", SidecarStorageLineToneNone, move.BlockedName)
 	case SidecarStorageMoveBlockedLetIn:
 		self.device("storage_move_blocked_let_in", SidecarStorageLineToneNone, move.BlockedName)
-	case SidecarStorageMoveBlockedRepoAdmin:
-		self.device("storage_move_blocked_repo_admin", SidecarStorageLineToneNone, move.BlockedName)
 	case SidecarStorageMoveBlockedBusy:
 		self.line("storage_move_blocked_busy", SidecarStorageLineToneNone)
 	case SidecarStorageMoveBlockedRoom:
@@ -437,6 +439,7 @@ func (self *sidecarMoveWriter) up() {
 		if 0 < move.KeptByteCount {
 			self.line("storage_move_kept", SidecarStorageLineToneCaution).ByteCount = move.KeptByteCount
 		}
+		self.stays()
 		self.names("storage_move_reconnect", move.ReconnectNames)
 	}
 }
@@ -498,6 +501,8 @@ func (self *sidecarMoveWriter) upOffer() {
 			self.device("storage_move_offer_follows", SidecarStorageLineToneNone, device.Name)
 		}
 	}
+	self.admins(false)
+	self.stays()
 	// the yes gives exactly these devices full access
 	for _, device := range move.Devices.getAll() {
 		if !device.LetsIn {

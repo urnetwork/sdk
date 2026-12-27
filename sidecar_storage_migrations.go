@@ -28,6 +28,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"time"
 )
 
 // A Storage's migrations. Safe for concurrent use.
@@ -294,6 +295,9 @@ type sidecarControlStorageMigration struct {
 	Stage             string                    `json:"stage,omitempty"`
 	KeptByteCount     int64                     `json:"kept_byte_count,omitempty"`
 	KeptCount         int64                     `json:"kept_count,omitempty"`
+	Stays             []*sidecarMigrationStay   `json:"stays,omitempty"`
+	StaysDeleteTime   *time.Time                `json:"stays_delete_time,omitempty"`
+	JoinsAdmins       bool                      `json:"joins_admins,omitempty"`
 	NeedNanoUsd       int64                     `json:"need_nano_usd,omitempty"`
 	IncludedByteCount int64                     `json:"included_byte_count,omitempty"`
 	MonthNanoUsd      int64                     `json:"month_nano_usd,omitempty"`
@@ -413,6 +417,8 @@ func (self *sidecarControlStorageMigration) bound() *SidecarMigration {
 	if migration.Message == "" {
 		migration.Message = self.JobError
 	}
+	migration.setStays(self.Stays, self.StaysDeleteTime)
+	migration.joinsAdmins = self.JoinsAdmins
 	if self.Direction != "" {
 		migration.Direction, migration.Phase, migration.CanCancel = self.Direction, self.Phase, self.CanCancel
 		migration.WaitsFor, migration.InApp = self.WaitsFor, self.InApp
@@ -545,6 +551,7 @@ func (self *sidecarStorageRemoteBackend) lookForHome(ctx context.Context, direct
 		bound := look.bound()
 		offer.MigrationId, offer.Source, offer.SourceName = bound.MigrationId, bound.Source, bound.SourceName
 		offer.ByteCount, offer.EstimateMillis, offer.RepoCount = bound.ByteCount, bound.EstimateMillis, look.RepoCount
+		offer.staysDeletesAtMillis = bound.staysDeletesAtMillis
 	}
 	offer.Destination, offer.InApp, offer.places = SidecarStorageStoreNetwork, false, reply.Places
 	offer.Blocked, offer.BlockedName = reply.Blocked, reply.BlockedName
