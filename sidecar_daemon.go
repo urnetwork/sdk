@@ -164,6 +164,8 @@ type SidecarDaemonSnapshot struct {
 	Busy string `json:"busy"`
 	// Why the last action failed. Another action clears it.
 	ActionError string `json:"action_error"`
+	// With pair_limit: which limit, and what helps; nil where the network didn't say
+	ActionLimit *SidecarLimitText `json:"action_limit"`
 	// Another device of the person's is kept here beside the one in place and can come back: with its recovery code, with the
 	// pass it had, and by their yes alone (OpenTakeBackViewController). In whatever State; as of the last look.
 	TakeBackCode  bool `json:"take_back_code"`
@@ -422,6 +424,8 @@ type SidecarDaemon struct {
 	// how many sign-outs were answered. Unlike leaving it outlasts the sign-in, so a slow start still sees its own
 	leaveCount int
 
+	// the limit that the last pairing met, nil for none
+	pairLimit *sidecar.QuotaRefusal
 	// who pressed the action that Busy or ActionError tells of
 	actionPerson sidecarPerson
 	// the pairing refused because the daemon's sidecar is another member's
@@ -595,6 +599,11 @@ func (self *SidecarDaemon) pair(ctx context.Context, person sidecarPerson) strin
 		self.refusedPairing = &sidecarDaemonRefusedPairing{identity: identity, enrollment: enrollment}
 		return ""
 	}
+	if limited := (*sidecarChildMintRefusal)(nil); errors.As(err, &limited) {
+		self.stateLock.Lock()
+		defer self.stateLock.Unlock()
+		self.pairLimit = limited.limit
+	}
 	return sidecarDaemonPairErrorOf(err)
 }
 
@@ -655,7 +664,8 @@ func (self *SidecarDaemon) actWhere(is func(snapshot *SidecarDaemonSnapshot) boo
 		}
 		person = self.person()
 		self.actionPerson = person
-		snapshot.Busy, snapshot.ActionError = action, ""
+		self.pairLimit = nil
+		snapshot.Busy, snapshot.ActionError, snapshot.ActionLimit = action, "", nil
 		return true
 	})
 	if !begun {
@@ -675,7 +685,10 @@ func (self *SidecarDaemon) actWhere(is func(snapshot *SidecarDaemonSnapshot) boo
 				// it ended on another person's page
 				errorId = ""
 			}
-			snapshot.Busy, snapshot.ActionError = "", errorId
+			snapshot.Busy, snapshot.ActionError, snapshot.ActionLimit = "", errorId, nil
+			if errorId == SidecarDaemonErrorPairLimit {
+				snapshot.ActionLimit = sidecarLimitTextOf(self.pairLimit, time.Now())
+			}
 			return true
 		})
 		self.touch()
@@ -785,7 +798,7 @@ func (self *SidecarDaemon) forgetOtherAction() {
 		if self.actionPerson == self.person() {
 			return false
 		}
-		snapshot.ActionError = ""
+		snapshot.ActionError, snapshot.ActionLimit = "", nil
 		switch snapshot.Busy {
 		case "", SidecarDaemonActionStart:
 			// nobody pressed anything
@@ -799,6 +812,7 @@ func (self *SidecarDaemon) forgetOtherAction() {
 // Drops what the daemon said of the person whose it is.
 func (self *SidecarDaemonSnapshot) forget() {
 	self.Background, self.BackgroundError, self.ActionError, self.NetworkStart = SidecarDaemonBackgroundNone, "", "", ""
+	self.ActionLimit = nil
 	self.Waiting, self.WaitingBy, self.LogUnread = false, "", false
 }
 

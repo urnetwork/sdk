@@ -110,6 +110,8 @@ type sidecarDeskOutcome struct {
 	uploadByteCount int64
 	// deferred: when it is tried again
 	retryAtMillis int64
+	// deferred: the plan's limit it waits for, nil for any other wait
+	limit *SidecarLimitText
 	// refused: the mail server's code, 0 where it gave none
 	replyCode int
 	// sent: it went where an active URnetwork edge could read it (I-11)
@@ -241,6 +243,8 @@ type sidecarMailSend struct {
 	approvalId string
 	// of a refusal, "" for none
 	errorId string
+	// of a refusal: the limit that kept it inside the network, nil for none
+	limit *SidecarLimitText
 	// an earlier try may have sent it
 	maybeSent bool
 	// it was written from one whose answer was lost (againForm), so it could arrive
@@ -852,6 +856,7 @@ func (self *sidecarMailOutbox) end(key string, attempt *sidecarMailAttempt, send
 	default:
 		next.stage = SidecarMailOutboxNotSent
 		next.errorId = sidecarMailSendErrorIdOf(err)
+		next.limit = sidecarMailLimitOf(err)
 		next.maybeSent = held.maybeSent || sidecarMailMayHaveSent(err)
 		// where this very try may have gone, that is what the person looks for first
 		next.again = held.again && !sidecarMailMayHaveSent(err)

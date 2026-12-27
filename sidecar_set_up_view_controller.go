@@ -101,6 +101,8 @@ type SidecarSetUpSnapshot struct {
 	StateId string `json:"state_id"`
 	CodeId  string `json:"code_id"`
 	ErrorId string `json:"error_id"`
+	// with SidecarSetUpErrorFailed: the limit that refused this device, to be shown in place of ErrorId; nil for none
+	Limit *SidecarLimitText `json:"limit"`
 	// the phone has no network, or the server didn't answer: it goes on by itself
 	Offline bool `json:"offline"`
 	// the words are to be drawn: ask Words
@@ -168,6 +170,8 @@ type sidecarSetUpState struct {
 	step    string
 	code    string
 	failure string
+	// the limit that the last press met, nil for none
+	limit *SidecarLimitText
 
 	offline bool
 	// the last ask got no answer
@@ -352,7 +356,7 @@ func (self *SidecarSetUpViewController) showWords(codeOnly bool) {
 	words, err := self.source.newWords()
 	self.change(func(state *sidecarSetUpState) {
 		state.words.clear()
-		state.words, state.codeOnly, state.failure = nil, codeOnly, ""
+		state.words, state.codeOnly, state.failure, state.limit = nil, codeOnly, "", nil
 		if err != nil || len(words) != 12 {
 			state.failure = SidecarSetUpErrorFailed
 			return
@@ -428,6 +432,7 @@ func (self *SidecarSetUpViewController) goOn(withCode bool) {
 func (self *SidecarSetUpViewController) begin(words *sidecarTeamSecret, codeOnly bool) {
 	self.change(func(state *sidecarSetUpState) {
 		state.step, state.words, state.failure, state.foundWaiting, state.codeMadeMs = SidecarSetUpWorking, words, "", false, 0
+		state.limit = nil
 	})
 	self.run(func(ctx context.Context, words *sidecarTeamSecret) error {
 		if codeOnly {
@@ -492,6 +497,9 @@ func (self *SidecarSetUpViewController) run(begin func(ctx context.Context, word
 		if end.refusal != nil {
 			self.change(func(state *sidecarSetUpState) {
 				state.step, state.failure = SidecarSetUpWords, sidecarSetUpFailureOf(end.refusal)
+				if limited := (*sidecarChildMintRefusal)(nil); errors.As(end.refusal, &limited) {
+					state.limit = sidecarLimitTextOf(limited.limit, time.Now())
+				}
 				if state.words == nil {
 					// "Later" cleared them, and another press starts over
 					state.step = SidecarSetUpIntro
@@ -581,6 +589,9 @@ func (self *SidecarSetUpViewController) GetSnapshot() *SidecarSetUpSnapshot {
 		CanCreateCode: state.canCreateCode(),
 		OwnStore:      state.ownStore,
 		CodeMadeMs:    state.codeMadeMs,
+	}
+	if state.failure == SidecarSetUpErrorFailed {
+		snapshot.Limit = state.limit
 	}
 	switch state.step {
 	case SidecarSetUpDone:
