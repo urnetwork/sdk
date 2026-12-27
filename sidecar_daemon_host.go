@@ -128,7 +128,7 @@ func (self *sidecarDaemonDesktop) startInApp(ctx context.Context, instance strin
 		Log:             sidecarInAppLog{},
 		UrPath:          urPath,
 		HelperDirectory: helperDirectory,
-		PromptWindow:    func() uint64 { return uint64(sidecarInAppPromptWindow.Load()) },
+		PromptWindow:    sidecarInAppPromptOver,
 	})
 }
 
