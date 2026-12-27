@@ -135,8 +135,8 @@ func TestSidecarTeamSignInForEachRole(t *testing.T) {
 			view.OpenConnect()
 			view.OpenNewToken()
 			snapshot := view.settled()
-			if snapshot.Read.State != want.state || snapshot.ChangeReasonId != want.reason || snapshot.GroupsReasonId != SidecarViewNotBuilt {
-				t.Fatalf("%s: %+v, %q", role, snapshot.Read, snapshot.ChangeReasonId)
+			if snapshot.Read.State != want.state || snapshot.ChangeReasonId != want.reason || (snapshot.GroupsReasonId == "") != (want.state == SidecarReadContent) {
+				t.Fatalf("%s: %+v, %q, %q", role, snapshot.Read, snapshot.ChangeReasonId, snapshot.GroupsReasonId)
 			}
 			if (snapshot.Providers.Len() == 1) != (want.state == SidecarReadContent) || (snapshot.Form != nil) != (want.reason == "") || (snapshot.Sync != nil) != (want.reason == "") {
 				t.Fatalf("%s sees %+v", role, snapshot)

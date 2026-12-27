@@ -24,19 +24,19 @@ func (self *sidecarTeamTimedActor) SaveDirectoryPolicy(ctx context.Context, edit
 	return self.DirectoryRolesActor.SaveDirectoryPolicy(ctx, editing, digest)
 }
 
-func (self *sidecarTeamTimedActor) SignDirectoryFollow(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (bool, error) {
+func (self *sidecarTeamTimedActor) SignDirectoryFollow(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.timeout)
 	defer cancel()
 	return self.DirectoryRolesActor.SignDirectoryFollow(ctx, step, digest)
 }
 
-func (self *sidecarTeamTimedActor) SignDirectoryRights(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (bool, error) {
+func (self *sidecarTeamTimedActor) SignDirectoryRights(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.timeout)
 	defer cancel()
 	return self.DirectoryRolesActor.SignDirectoryRights(ctx, step, digest)
 }
 
-func (self *sidecarTeamTimedActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (bool, error) {
+func (self *sidecarTeamTimedActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
 	ctx, cancel := context.WithTimeout(ctx, self.timeout)
 	defer cancel()
 	return self.DirectoryRolesActor.SignDirectoryRole(ctx, step, digest)

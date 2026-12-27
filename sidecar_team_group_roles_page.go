@@ -44,15 +44,15 @@ func (self *sidecarTeamAccessPageSource) planGroups(ctx context.Context, asked *
 	if err != nil {
 		return nil, err
 	}
-	return sidecarTeamPlanGroups(ctx, actor, asked)
+	return sidecarTeamPlanGroups(ctx, actor, asked, self.access)
 }
 
 // See sidecarTeamGroupsSource.
-func (self *sidecarTeamAccessPageSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (bool, error) {
+func (self *sidecarTeamAccessPageSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
 	actor, err := self.directoryActor(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	waits, err := sidecarTeamSignGroups(ctx, &sidecarTeamTimedActor{DirectoryRolesActor: actor, timeout: sidecarTeamPageSignTimeout}, plan)
-	return waits, sidecarTeamPageError(err, sidecarTeamGroupsSignError)
+	signed, err := sidecarTeamSignGroups(ctx, &sidecarTeamTimedActor{DirectoryRolesActor: actor, timeout: sidecarTeamPageSignTimeout}, plan)
+	return signed, sidecarTeamPageError(err, sidecarTeamGroupsSignError)
 }

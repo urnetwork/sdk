@@ -79,9 +79,9 @@ func (self *sidecarTeamRemoteDirectoryActor) PlanDirectoryFollow(ctx context.Con
 	return plan, nil
 }
 
-func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryFollow(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (bool, error) {
+func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryFollow(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
 	params := self.params(step, digest)
-	return sidecarTeamReplyWaits(self.core.presenceAct(ctx, params.Network, sidecarControlMethodTeamDirectoryFollowBegin, params, sidecarControlMethodTeamDirectoryFollowFinish))
+	return sidecarTeamReplySigned(self.core.presenceAct(ctx, params.Network, sidecarControlMethodTeamDirectoryFollowBegin, params, sidecarControlMethodTeamDirectoryFollowFinish))
 }
 
 func sidecarTeamStepRights(step *sidecar.DirectoryRolesStep) *sidecarTeamCoreRights {
@@ -92,21 +92,24 @@ func (self *sidecarTeamRemoteDirectoryActor) PlanDirectoryRights(ctx context.Con
 	return self.core.planRoleRights(ctx, sidecarTeamStepRights(step))
 }
 
-func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryRights(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (bool, error) {
-	return sidecarTeamReplyWaits(self.core.signRoleRights(ctx, sidecarTeamStepRights(step), digest))
+func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryRights(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
+	return sidecarTeamReplySigned(self.core.signRoleRights(ctx, sidecarTeamStepRights(step), digest))
 }
 
 func (self *sidecarTeamRemoteDirectoryActor) PlanDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep) (*sidecar.SidecarRolePlan, error) {
 	return self.core.planRole(ctx, step.MemberIds[0], step.Role, step.Addresses[step.MemberIds[0]])
 }
 
-func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (bool, error) {
-	return sidecarTeamReplyWaits(self.core.signRole(ctx, step.MemberIds[0], step.Role, step.Addresses[step.MemberIds[0]], digest))
+func (self *sidecarTeamRemoteDirectoryActor) SignDirectoryRole(ctx context.Context, step *sidecar.DirectoryRolesStep, digest string) (*sidecar.DirectoryRolesStepSigned, error) {
+	return sidecarTeamReplySigned(self.core.signRole(ctx, step.MemberIds[0], step.Role, step.Addresses[step.MemberIds[0]], digest))
 }
 
-// Whether what was signed waits for others.
-func sidecarTeamReplyWaits(reply *sidecarControlTeamRoleReply, err error) (bool, error) {
-	return reply != nil && reply.ProposalId != "", err
+// What the signature did. A refusal is presenceAct's error.
+func sidecarTeamReplySigned(reply *sidecarControlTeamRoleReply, err error) (*sidecar.DirectoryRolesStepSigned, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &sidecar.DirectoryRolesStepSigned{Waits: reply.ProposalId != "", Pending: reply.Pending}, nil
 }
 
 // The maker of the steps, for the sign-in that this view is of.
@@ -145,16 +148,16 @@ func (self *sidecarTeamCoreSource) planGroups(ctx context.Context, asked *sideca
 	}
 	ctx, cancel := context.WithTimeout(ctx, sidecarTeamRulesTimeout)
 	defer cancel()
-	return sidecarTeamPlanGroups(ctx, actor, asked)
+	return sidecarTeamPlanGroups(ctx, actor, asked, self.access)
 }
 
 // See sidecarTeamGroupsSource. Each step may ask for the person's unlock, so the time is
 // each step's.
-func (self *sidecarTeamCoreSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (bool, error) {
+func (self *sidecarTeamCoreSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
 	actor, err := self.directoryActor()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	waits, err := sidecarTeamSignGroups(ctx, &sidecarTeamTimedActor{DirectoryRolesActor: actor, timeout: sidecarTeamSignTimeout}, plan)
-	return waits, sidecarTeamGroupsSignError(err)
+	signed, err := sidecarTeamSignGroups(ctx, &sidecarTeamTimedActor{DirectoryRolesActor: actor, timeout: sidecarTeamSignTimeout}, plan)
+	return signed, sidecarTeamGroupsSignError(err)
 }

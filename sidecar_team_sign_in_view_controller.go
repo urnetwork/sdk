@@ -220,6 +220,10 @@ type sidecarTeamSignInState struct {
 	change *sidecarTeamSignInChange
 	// the people outside who are chosen, by member id
 	chosen map[string]bool
+
+	// how many people wait for the role of their group, 0 while that isn't known
+	groupsRead    sidecarRead
+	groupsWaiting int64
 }
 
 // The controller. Safe for concurrent use.
@@ -229,9 +233,11 @@ type SidecarTeamSignInViewController struct {
 	settings *sidecarTeamSignInSettings
 
 	// the goroutine's own
-	reading *sidecarTeamReading[sidecarTeamSignInState]
-	sends   sidecarViewSends
-	nextId  int64
+	reading      *sidecarTeamReading[sidecarTeamSignInState]
+	sends        sidecarViewSends
+	nextId       int64
+	groupsReader *sidecarReader[sidecarTeamSignInState, int64]
+	groupsPace   sidecarViewPace
 }
 
 // The sign-in of the Team of the person signed in to api. Close it with the
@@ -268,6 +274,9 @@ func newSidecarTeamSignInViewController(ctx context.Context, source sidecarTeamS
 		readOf:  func(state *sidecarTeamSignInState) *sidecarRead { return &state.read },
 		factsOf: func(state *sidecarTeamSignInState) **sidecarTeamFacts { return &state.facts },
 		moved:   self.factsMoved,
+	}
+	if groups, held := source.(sidecarTeamGroupsSource); held {
+		self.groupsReader = newSidecarTeamGroupsWaitingReader(self.sidecarView, groups)
 	}
 	return self
 }
@@ -309,6 +318,7 @@ func (self *SidecarTeamSignInViewController) factsMoved(facts *sidecarTeamFacts)
 			state.change = nil
 		}
 	})
+	self.countGroups(facts.refused == nil && facts.standing.sees(sidecarTeamGroupRolesActRead))
 }
 
 // Why the sign-in cannot be changed now, "" where it can.
@@ -562,7 +572,7 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		Read:           state.signInRead(),
 		Providers:      &SidecarTeamProviderRowList{},
 		ChangeReasonId: state.notChangeable(),
-		GroupsReasonId: SidecarViewNotBuilt,
+		GroupsReasonId: state.groupsReason(),
 		Late:           sidecarTeamLatePersonListOf(state.latePeople()),
 		LateReasonId:   state.notReadmittable(),
 	}
@@ -575,6 +585,7 @@ func (self *SidecarTeamSignInViewController) GetSnapshotSince(version int64) *Si
 		snapshot.HasMore = facts.more
 		snapshot.RequiredKnown, snapshot.Required = facts.requiredKnown, facts.required
 		snapshot.SyncKnown, snapshot.SyncOn, snapshot.SyncUrl = facts.syncKnown, facts.syncOn, facts.syncUrl
+		snapshot.GroupsWaitingCount = state.groupsWaiting
 		snapshot.HasMoreLate = facts.moreLate
 		snapshot.AccessDays = facts.accessDays
 		snapshot.TellsDays = 0 < facts.accessDays && 0 < len(facts.providers) && facts.syncKnown && !facts.syncOn

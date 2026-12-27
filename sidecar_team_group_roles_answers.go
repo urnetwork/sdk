@@ -81,7 +81,9 @@ func sidecarTeamGroupsChangeOf(asked *sidecarTeamGroupsAsked) (*sidecar.Director
 }
 
 // See sidecarTeamGroupsSource.
-func sidecarTeamPlanGroups(ctx context.Context, actor sidecar.DirectoryRolesActor, asked *sidecarTeamGroupsAsked) (*sidecarTeamGroupsPlan, error) {
+// access reads the policy, whose people a warning names.
+func sidecarTeamPlanGroups(ctx context.Context, actor sidecar.DirectoryRolesActor, asked *sidecarTeamGroupsAsked,
+	access func(ctx context.Context) (*sidecarTeamAccess, error)) (*sidecarTeamGroupsPlan, error) {
 	change, err := sidecarTeamGroupsChangeOf(asked)
 	if err != nil {
 		return nil, err
@@ -101,17 +103,23 @@ func sidecarTeamPlanGroups(ctx context.Context, actor sidecar.DirectoryRolesActo
 		keys[sidecarTeamCoreRoleKey(person.roleKey)] = person.roleKey
 	}
 	plan.people = sidecarTeamGroupPeopleOf(planned.People, keys)
+	if planned.Policy != nil && len(planned.Policy.Warnings) != 0 {
+		plan.warnings = sidecarTeamRulesPlanOf(planned.Policy, nil).warnings
+		if plan.access, err = access(ctx); err != nil {
+			return nil, err
+		}
+	}
 	return plan, nil
 }
 
 // See sidecarTeamGroupsSource.
-func sidecarTeamSignGroups(ctx context.Context, actor sidecar.DirectoryRolesActor, plan *sidecarTeamGroupsPlan) (bool, error) {
+func sidecarTeamSignGroups(ctx context.Context, actor sidecar.DirectoryRolesActor, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
 	planned, ok := plan.planned.(*sidecar.DirectoryRolesPlan)
 	if !ok {
-		return false, &sidecarTeamError{code: SidecarTeamErrorFailed}
+		return nil, &sidecarTeamError{code: SidecarTeamErrorFailed}
 	}
 	signed, err := sidecar.SignDirectoryRoles(ctx, actor, planned)
-	return signed.Waits, err
+	return &sidecarTeamGroupsSigned{waits: signed.Waits, pending: signed.Pending}, err
 }
 
 // What a change that the core doesn't plan or make says.

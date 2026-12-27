@@ -16,6 +16,6 @@ func (self *sidecarTeamCoreSource) planGroups(ctx context.Context, asked *sideca
 	return nil, errSidecarTeamNotBuilt()
 }
 
-func (self *sidecarTeamCoreSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (bool, error) {
-	return false, errSidecarTeamNotBuilt()
+func (self *sidecarTeamCoreSource) signGroups(ctx context.Context, plan *sidecarTeamGroupsPlan) (*sidecarTeamGroupsSigned, error) {
+	return nil, errSidecarTeamNotBuilt()
 }
