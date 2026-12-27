@@ -83,3 +83,22 @@ func TestBridgeRoutesAreToldOncePerChange(t *testing.T) {
 		connect.AssertEqual(t, 0, len(settle()))
 	})
 }
+
+// No address, or none that can be read, is not known, where a device exports no whole block: nil to the bridge, for which
+// an empty list says that there are none to leave out.
+func TestNoLocalAddressIsNotKnown(t *testing.T) {
+	list := func(addresses ...string) *StringList {
+		list := NewStringList()
+		list.addAll(addresses...)
+		return list
+	}
+	for _, unknown := range []*StringList{nil, list(), list("", "eth0", "192.168.1.300")} {
+		if addresses := bridgeLocalAddressesOf(unknown); addresses != nil {
+			t.Errorf("%v reads as known: %v", unknown, addresses)
+		}
+	}
+	addresses := bridgeLocalAddressesOf(list("192.168.1.1", "nothing", "::ffff:192.168.1.7"))
+	if len(addresses) != 2 || addresses[0] != netip.MustParseAddr("192.168.1.1") || addresses[1] != netip.MustParseAddr("192.168.1.7") {
+		t.Errorf("read as %v", addresses)
+	}
+}
