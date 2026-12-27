@@ -275,10 +275,15 @@ func (self *sidecarStorageMoveRunner) moveOfCore(ctx context.Context, record *si
 // The network's move where this device has no part in it, nil for none.
 func (self *sidecarStorageMoveRunner) moveElsewhere(ctx context.Context) *SidecarMigration {
 	moves := self.local.StorageMoves()
-	if moves.ElsewhereShown() == nil {
+	move := moves.ElsewhereShown()
+	if move == nil {
 		return nil
 	}
-	return sidecarMigrationElsewhereOf(moves.Elsewhere(), moves.Devices(ctx, nil), moves.Plan(), time.Now())
+	migration := sidecarMigrationElsewhereOf(moves.Elsewhere(), moves.Devices(ctx, nil), moves.Plan(), time.Now())
+	if migration != nil {
+		migration.SignOutHintId = moves.LostSignOut(ctx, move)
+	}
+	return migration
 }
 
 func (self *sidecarStorageMoveRunner) startMove(ctx context.Context, args *sidecarStorageMigrateArgs) (*SidecarMigration, error) {

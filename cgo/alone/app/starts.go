@@ -544,6 +544,11 @@ func (self *app) openHost(shell *sdk.SidecarShellViewController, device sdk.Devi
 		return nil, err
 	}
 	host.SetSafetyClassifierHost(check)
+	engine, err := openLocalEngine()
+	if err != nil {
+		return nil, err
+	}
+	host.SetLocalInferenceHost(engine)
 	host.SetShell(shell)
 	host.SetDevice(device)
 	host.SetUserUnlocked(true)

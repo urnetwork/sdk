@@ -35,7 +35,7 @@ func (self *plans) ChangeAtRenewal(plan string, line string, cents int) Snapshot
 	self.page.Act("SendChange", asked.Text("change.ask.revision"))
 	inStore := self.sellsInStore()
 	if inStore {
-		self.changeInGooglePlay(plan, plan == before.Text("change.plan.plan"))
+		self.changeInGooglePlay(before.Text("change.plan.plan"), plan)
 	}
 	answered := self.Await("the change's answer", func(page Snapshot) bool {
 		state := page.Text("change.ask.state")
@@ -48,9 +48,9 @@ func (self *plans) ChangeAtRenewal(plan string, line string, cents int) Snapshot
 	return answered
 }
 
-// Google Play's sheet for plan, in the place of what the person has there. keeps for the plan in force itself, which takes a
-// change back and leaves the paid month as it is.
-func (self *plans) changeInGooglePlay(plan string, keeps bool) {
+// Google Play's sheet for plan, in the place of current, the plan in force: its account names that one until the renewal, also
+// while another waits. current itself takes a change back and leaves the paid month as it is.
+func (self *plans) changeInGooglePlay(current string, plan string) {
 	self.app.t.Helper()
 	opens := Snapshot(nil)
 	end := self.page.Await("Google Play's sheet", func(page Snapshot) bool {
@@ -62,8 +62,8 @@ func (self *plans) changeInGooglePlay(plan string, keeps bool) {
 	}
 	order := &computeOrder{productId: opens.Text("product_id"), account: opens.Text("account_id"), handoffId: opens.Number("handoff_id"),
 		replaces: opens.Text("replace_product_id"), replaceMode: opens.Text("replace_mode")}
-	mode := map[bool]string{true: "keep_date", false: "at_renewal"}[keeps]
-	if opens.Text("kind") != "buy_in_store" || order.productId != "compute."+plan+".monthly" || order.account != self.app.NetworkId || order.replaces == "" || order.replaceMode != mode {
+	mode := map[bool]string{true: "keep_date", false: "at_renewal"}[plan == current]
+	if opens.Text("kind") != "buy_in_store" || order.productId != "compute."+plan+".monthly" || order.account != self.app.NetworkId || order.replaces != "compute."+current+".monthly" || order.replaceMode != mode {
 		self.app.t.Fatalf("%s asks Google Play for something else than %s from the renewal: %s", self.app.Name, plan, opens)
 	}
 	self.Pay(order)
