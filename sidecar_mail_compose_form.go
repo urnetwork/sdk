@@ -134,12 +134,15 @@ func (self sidecarMailRecipients) equal(other sidecarMailRecipients) bool {
 // What the person wrote. Immutable.
 type sidecarMailForm struct {
 	// "" while none is chosen
-	from    string
-	to      sidecarMailRecipients
-	cc      sidecarMailRecipients
-	bcc     sidecarMailRecipients
-	subject string
-	text    string
+	from string
+	// from is the category's the message it answers came to, and no other can be
+	// chosen
+	category bool
+	to       sidecarMailRecipients
+	cc       sidecarMailRecipients
+	bcc      sidecarMailRecipients
+	subject  string
+	text     string
 	// of an answer: the message it answers and the thread before that, for the
 	// mail programs that show a thread together
 	inReplyTo  string
@@ -189,12 +192,14 @@ func (self *sidecarMailForm) writtenSince(start *sidecarMailForm) bool {
 
 // A message as the core is asked to send it.
 type sidecarDeskDraft struct {
-	from    string
-	to      []string
-	cc      []string
-	bcc     []string
-	subject string
-	text    string
+	from string
+	// from is a category's address
+	category bool
+	to       []string
+	cc       []string
+	bcc      []string
+	subject  string
+	text     string
 	// as sidecarMailForm's
 	inReplyTo    string
 	references   []string
@@ -205,7 +210,7 @@ type sidecarDeskDraft struct {
 }
 
 func (self *sidecarDeskDraft) equal(other *sidecarDeskDraft) bool {
-	return self != nil && other != nil && self.from == other.from && self.subject == other.subject && self.text == other.text &&
+	return self != nil && other != nil && self.from == other.from && self.category == other.category && self.subject == other.subject && self.text == other.text &&
 		slices.Equal(self.to, other.to) && slices.Equal(self.cc, other.cc) && slices.Equal(self.bcc, other.bcc) &&
 		self.inReplyTo == other.inReplyTo && self.replySubject == other.replySubject && slices.Equal(self.references, other.references) && sidecarMailFilesEqual(self.files, other.files)
 }
@@ -218,7 +223,7 @@ func (self *sidecarMailForm) draft(limits *sidecarMailComposeLimits) *sidecarDes
 		return nil
 	}
 	return &sidecarDeskDraft{
-		from: self.from, to: self.to.all(), cc: self.cc.all(), bcc: self.bcc.all(), subject: self.subject, text: self.text,
+		from: self.from, category: self.category, to: self.to.all(), cc: self.cc.all(), bcc: self.bcc.all(), subject: self.subject, text: self.text,
 		inReplyTo: self.inReplyTo, references: self.references, replySubject: self.replySubject, files: self.files,
 	}
 }
@@ -464,7 +469,7 @@ func (self *sidecarMailComposeLimits) replyForm(message *sidecarDeskMessage, lin
 		}
 	}
 	form := &sidecarMailForm{
-		from:    message.replyFrom,
+		from: message.replyFrom, category: message.mail.category() != "",
 		to:      sidecarMailRecipients{entered: sidecarMailAddressesJoined(to, nil)},
 		subject: self.markedSubject("Re:", message.mail.subject),
 		text:    "\n\n" + line + "\n" + strings.Join(quoted, "\n"),
