@@ -114,6 +114,9 @@ type SidecarCloudMachinesSnapshot struct {
 	// the network still names the deleted machine as its mail computer: an Owner or
 	// Admin takes that back before another one can be set up
 	LeftIndexer bool `json:"left_indexer"`
+	// the cloud that Left, LeftIndexer and a delete refused with CLOUD_LEFT speak of,
+	// "" without one of them: the deleted machine is in no list any more
+	LeftCloudId string `json:"left_cloud_id"`
 	// the machine that is open costs nothing any more and its delete waits:
 	// FinishDelete
 	CanFinishDelete bool `json:"can_finish_delete"`
@@ -182,12 +185,14 @@ type sidecarCloudMachinesViewState struct {
 	deleteShutOut bool
 	// what the last delete left, until the notice is gone
 	erased *sidecarCloudErased
+	// the cloud of the machine that the last delete was for, until the notice is gone
+	erasedCloudId string
 	// the link handed in was another one
 	linkErrorId string
 }
 
 func (self *sidecarCloudMachinesViewState) dropNotice() {
-	self.noticeId, self.noticeErrorId, self.noticeText, self.erased, self.linkErrorId = "", "", "", nil, ""
+	self.noticeId, self.noticeErrorId, self.noticeText, self.erased, self.erasedCloudId, self.linkErrorId = "", "", "", nil, "", ""
 }
 
 func (self *sidecarCloudMachinesViewState) dropPrice() {
@@ -742,6 +747,7 @@ func (self *SidecarCloudMachinesViewController) GetSnapshotSince(heldVersion int
 		snapshot.Left.addAll(state.erased.parts...)
 		snapshot.LeftIndexer = state.erased.indexerStands
 	}
+	snapshot.LeftCloudId = sidecarCloudLeftIn(state.erasedCloudId, state.erased, state.noticeErrorId)
 	snapshot.Machines.addAll(state.machines...)
 	for _, machine := range state.machines {
 		if machine.IsUnfinished {
