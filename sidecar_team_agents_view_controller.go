@@ -297,8 +297,12 @@ type SidecarTeamAgentPage struct {
 	// the session is in another maker's harness: what a teammate asks for is worked
 	// on in a copy of it, by our own
 	IsCopied bool `json:"is_copied"`
-	// while such a one is shown: how many files the copy got, and how many it didn't
-	// because they are too large
+	// for such a one, on its own device alone: the folder whose tracked files a copy
+	// gets, "" where none is known and no file is copied. Its person reads which it is
+	// before they show the session
+	Folder string `json:"folder"`
+	// while such a one is shown: how many files the copy got, and how many were left
+	// out: too large, too many or with a secret that this device knows
 	CopiedFileCount  int64 `json:"copied_file_count"`
 	LeftOutFileCount int64 `json:"left_out_file_count"`
 	// for CanManage alone
@@ -460,8 +464,9 @@ type sidecarTeamAgentPageFact struct {
 	deviceName  string
 	offered     bool
 	shown       bool
-	// what is worked on for others is a copy of it, and what that got
+	// what is worked on for others is a copy of it, whose files it gets, and what that got
 	copied       bool
+	folder       string
 	copiedCount  int64
 	leftOutCount int64
 	// its harness doesn't have it open now: who has access and what waits stand all the same
@@ -1509,6 +1514,7 @@ func (self *sidecarTeamAgentsState) pageSnapshot(now time.Time) *SidecarTeamAgen
 			page.CopiedFileCount, page.LeftOutFileCount = self.page.copiedCount, self.page.leftOutCount
 		}
 		if self.page.here {
+			page.Folder = self.page.folder
 			for _, access := range self.page.access {
 				page.Access.Add(access.copied(self.ending))
 			}
