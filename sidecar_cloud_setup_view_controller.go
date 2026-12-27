@@ -505,7 +505,7 @@ func (self *SidecarCloudSetupViewController) choose(choose func(state *sidecarCl
 		state.tiersPlanId, state.tiersResumeKey = "", ""
 		choose(state)
 		choice := &state.choice
-		choice.StoreOn = choice.StoreOn && state.canHoldStore && choice.KindId != SidecarCloudKindAgentsEnclave && choice.KindId != ""
+		choice.StoreOn = choice.StoreOn && state.canHoldStore && choice.KindId == SidecarCloudKindIndexer
 		if !state.diskChosen {
 			choice.DiskGib = SidecarCloudDiskMinGib
 			if choice.StoreOn {
@@ -1166,13 +1166,14 @@ func (self *SidecarCloudSetupViewController) GetSnapshotSince(heldVersion int64)
 	state, version, _ := self.since(heldVersion)
 	choice := state.choice
 	snapshot := &SidecarCloudSetupSnapshot{
-		Version:       version,
-		Read:          state.read.snapshot(),
-		StepId:        state.stepId,
-		CanGoBack:     state.backId() != "",
-		Offers:        NewSidecarCloudOfferList(),
-		Choice:        &choice,
-		CanHoldStore:  state.canHoldStore,
+		Version:   version,
+		Read:      state.read.snapshot(),
+		StepId:    state.stepId,
+		CanGoBack: state.backId() != "",
+		Offers:    NewSidecarCloudOfferList(),
+		Choice:    &choice,
+		// an enclave administers no folder, so it can't take the storage over
+		CanHoldStore:  state.canHoldStore && (choice.KindId == "" || choice.KindId == SidecarCloudKindIndexer),
 		CanSignIn:     slices.Contains(state.signInCloudIds, SidecarCloudGoogle),
 		SignInPageId:  state.signInPageId,
 		AccountName:   state.accountName,
