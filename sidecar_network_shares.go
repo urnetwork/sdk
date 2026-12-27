@@ -45,8 +45,6 @@ const (
 	SidecarNetworkShareReasonTooLarge = "too_large"
 	// paused: this network's plan doesn't have it now
 	SidecarNetworkShareReasonOwnPlan = "own_plan"
-	// paused: this network's own devices hold its storage, and sharing needs it with us for now
-	SidecarNetworkShareReasonOwnStorage = "own_storage"
 	// paused: this network may not share now
 	SidecarNetworkShareReasonOwnStanding = "own_standing"
 	// paused by something in the other network, which isn't told
@@ -55,6 +53,9 @@ const (
 	SidecarNetworkShareReasonRenewal    = "renewal"
 	SidecarNetworkShareReasonTime       = "time"
 	SidecarNetworkShareReasonEndedThere = "ended_there"
+	// ended by this network, while the device that holds its storage was offline: it is over for everybody, and leaves the
+	// list by itself once StorageDeviceName is online
+	SidecarNetworkShareReasonEndedHere = "ended_here"
 	// ended: the person who made or accepted it left the network. paused: they are no admin now, and it goes on once they
 	// are again
 	SidecarNetworkShareReasonMakerLeft        = "maker_left"
@@ -79,14 +80,21 @@ const (
 	SidecarNetworkShareLifetimeMonth = "month"
 )
 
+// What URnetwork's servers learn by an act (SidecarNetworkShareReview.ServersLearnId): a line of the question, under what
+// starts. Never what is shared, its addresses or its ports.
+const (
+	// that the two networks share, by which devices of this one, and until when
+	SidecarNetworkShareServersLearnTurnOn = "turn_on"
+	// that this device uses what the other network shares, and until when
+	SidecarNetworkShareServersLearnUse = "use"
+)
+
 // Why the person can't give and take here (SidecarNetworkSharesSnapshot.BlockedId), "" where MayShare.
 const (
 	SidecarNetworkSharesBlockedNotAdmin = "not_admin"
 	// this device only reads
 	SidecarNetworkSharesBlockedDevice = "device"
 	SidecarNetworkSharesBlockedPlan   = "plan"
-	// this network's own devices hold its storage, and sharing needs it with us for now
-	SidecarNetworkSharesBlockedOwnStorage = "own_storage"
 )
 
 // What a target is (SidecarNetworkShareTarget.KindId).
@@ -127,10 +135,12 @@ const (
 	SidecarNetworkShareOutcomeNotAllowed = "not_allowed"
 	SidecarNetworkShareOutcomePlan       = "plan"
 	SidecarNetworkShareOutcomeStanding   = "standing"
-	SidecarNetworkShareOutcomeOwnStorage = "own_storage"
 	SidecarNetworkShareOutcomeNoRoom     = "no_room"
 	SidecarNetworkShareOutcomeTooLarge   = "too_large"
 	SidecarNetworkShareOutcomeNoCode     = "no_code"
+	// the device that holds this network's storage is offline, and what was asked is kept there; nothing was done. Ending a
+	// share never needs it
+	SidecarNetworkShareOutcomeStorageOffline = "storage_offline"
 	// there was no connection; nothing was done
 	SidecarNetworkShareOutcomeOffline = "offline"
 	// no answer came: the next read shows what became of it
@@ -190,10 +200,14 @@ type SidecarNetworkShare struct {
 	// for one taken: the device that keeps it going, and when it pauses unless that comes online, 0 while that is far off
 	KeyDeviceName string `json:"key_device_name"`
 	DueAtMillis   int64  `json:"due_at_millis"`
+	// with ended_here: the device that holds this network's storage, "" where its name isn't known
+	StorageDeviceName string `json:"storage_device_name"`
 	// SidecarNetworkShareAct* values to offer, in this order
 	ActIds *StringList `json:"act_ids"`
 	// one of them runs
 	IsActing bool `json:"is_acting"`
+	// with ended_here: what is left of its end asks for the person once more, so the end is offered again
+	needsPerson bool
 }
 
 type SidecarNetworkShareList struct {
@@ -255,6 +269,8 @@ type SidecarNetworkShareReview struct {
 	LifetimeId string      `json:"lifetime_id"`
 	// what turn_on is about is still read: Confirm does nothing yet
 	IsReading bool `json:"is_reading"`
+	// what URnetwork's servers learn by it, a SidecarNetworkShareServersLearn* value, "" for nothing new
+	ServersLearnId string `json:"servers_learn_id"`
 }
 
 // An act that waits for an approval: open that one as any other. After a yes the page goes on by itself.
