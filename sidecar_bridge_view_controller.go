@@ -1555,8 +1555,8 @@ func (self *SidecarBridgeViewController) addAnswer(snapshot *SidecarBridgeSnapsh
 		snapshot.Device = device.row()
 		snapshot.EndpointsSizeId = sidecarSizeOf(len(device.shown))
 		snapshot.Enclave = state.enclaveSnapshot()
-		for i := range device.harnesses {
-			snapshot.Harnesses.Add(device.harnesses[i].row())
+		for _, row := range sidecarBridgeHarnessRowsOf(device.harnesses) {
+			snapshot.Harnesses.Add(row)
 		}
 		if device.Whose == sidecarBridgeThisDevice {
 			snapshot.Local = self.local(answer).snapshot()

@@ -31,12 +31,16 @@ type sidecarAgentsCalls interface {
 // See sidecarAgentsFeedSource.
 type sidecarAgentsFeedCoreSource struct {
 	calls sidecarAgentsCalls
+	// the agents open here, nil for none
+	states func(ctx context.Context) []*sidecar.HarnessAgentState
 }
 
 // The feed of the member's agents. It ends with Close, or with the Sidecar.
 func (self *Sidecar) OpenAgentsFeedViewController(api *Api) *SidecarAgentsFeedViewController {
-	return newSidecarAgentsFeedViewController(self.ctx, &sidecarAgentsFeedCoreSource{calls: newSidecarAgentsCalls(self)}, newSidecarViewMember(self, api),
-		defaultSidecarAgentsFeedSettings())
+	source := &sidecarAgentsFeedCoreSource{calls: newSidecarAgentsCalls(self), states: func(ctx context.Context) []*sidecar.HarnessAgentState {
+		return sidecarOpenAgentStates(ctx, self)
+	}}
+	return newSidecarAgentsFeedViewController(self.ctx, source, newSidecarViewMember(self, api), defaultSidecarAgentsFeedSettings())
 }
 
 // The agents answered something this build cannot place, so none of it is shown.
@@ -64,7 +68,16 @@ func (self *sidecarAgentsFeedCoreSource) agents(ctx context.Context) (*sidecarFe
 	if err != nil {
 		return nil, err
 	}
-	return sidecarFeedAgentsOf(answer.Agents, answer.More, time.Now())
+	agents, err := sidecarFeedAgentsOf(answer.Agents, answer.More, time.Now())
+	if err != nil || self.states == nil {
+		return agents, err
+	}
+	elsewhere := sidecarSubagentNamesOf(self.states(ctx))
+	for i := range agents.agents {
+		agent := &agents.agents[i]
+		agent.subagent = agent.parentName == "" && elsewhere[agent.name]
+	}
+	return agents, nil
 }
 
 // The agents a list names, the person's own name apart. One without a name, or two with the same, fails the whole of it.

@@ -283,14 +283,18 @@ func TestSidecarBridgeRowsNameWhatIsOnTheDevices(t *testing.T) {
 			t.Fatalf("a device that makes no enclave: %+v", snapshot)
 		}
 
-		// its page has each session by itself, the one that works first
+		// its page has a row for each harness, the one that works first, and the sessions of one that has several in its row
 		view.OpenDevice(testBridgeDeviceId)
 		sidecarViewSettle()
 		names := []string{}
 		for _, harness := range view.GetSnapshot().Harnesses.getAll() {
-			names = append(names, cmp.Or(harness.Name, "own")+"/"+harness.StatusId)
+			sessions := ""
+			for _, session := range harness.Sessions.getAll() {
+				sessions += " " + session.Key + "/" + session.StatusId
+			}
+			names = append(names, fmt.Sprintf("%s/%s %d%s", cmp.Or(harness.Name, "own"), harness.StatusId, harness.AgentCount, sessions))
 		}
-		if !slices.Equal(names, []string{"Codex/working", "Claude Code/ready", "Codex/ready", "own/ready"}) {
+		if !slices.Equal(names, []string{"Codex/working 2 c/working a/ready", "Claude Code/ready 1", "own/ready 2"}) {
 			t.Fatalf("on its page %q", names)
 		}
 		view.app.checkGiven()
@@ -336,6 +340,59 @@ func TestSidecarBridgeKeepsWhatItCouldNotReadAgain(t *testing.T) {
 		if harness.StatusId != SidecarBridgeHarnessWaiting || harness.Version <= after.Harnesses.Get(0).Version || view.devices.rows[1].Version != home {
 			t.Fatalf("a harness that asks: %+v, the other device at %d after %d", harness, view.devices.rows[1].Version, home)
 		}
+	})
+}
+
+// The row of a connected harness is one from its first session to its last. It opens the only one, and shows several.
+func TestSidecarBridgeHarnessRowFollowsItsSessions(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		source := newTestBridgeSource(testBridgeList(testBridgeOwn("")))
+		session := func(key string, status string, change func(harness *sidecarBridgeHarness)) sidecarBridgeHarness {
+			harness := sidecarBridgeHarness{deviceKey: testBridgeDeviceId, key: key, name: "Codex", text: "project " + key, statusId: status,
+				tierId: "not_private", openId: SidecarBridgeOpenAttached, attachedRunId: "run " + key}
+			if change != nil {
+				change(&harness)
+			}
+			return harness
+		}
+		first, second := session("a", SidecarHarnessNotAnswering, nil), session("b", SidecarHarnessReady, nil)
+		source.parts.attached = []sidecarBridgeHarness{first}
+		view := openTestBridgeView(t, ownerCtx, source)
+		view.OpenDevice(testBridgeDeviceId)
+		sidecarViewSettle()
+		row := func(attached ...sidecarBridgeHarness) *SidecarBridgeHarness {
+			t.Helper()
+			source.hold("attached", func(holds *testBridgeHolds) { holds.parts.attached = attached })
+			sidecarViewSettle()
+			rows := view.GetSnapshot().Harnesses.getAll()
+			if len(rows) != 1 || rows[0].Name != "Codex" || rows[0].AgentCount != len(attached) {
+				t.Fatalf("%d sessions are the rows %+v", len(attached), rows)
+			}
+			return rows[0]
+		}
+		one := row(first)
+		if one.Text != "project a" || one.OpenId != SidecarBridgeOpenAttached || one.AttachedRunId != "run a" || one.Sessions.Len() != 0 {
+			t.Fatalf("one session: %+v", one)
+		}
+		two := row(first, second)
+		if two.Key != one.Key || two.Version <= one.Version || two.Text != "" || two.OpenId != SidecarBridgeOpenSessions || two.AttachedRunId != "" ||
+			two.StatusId != SidecarHarnessReady || two.TierId != "not_private" || two.Sessions.Len() != 2 {
+			t.Fatalf("two sessions: %+v", two)
+		}
+		if session := two.Sessions.Get(0); session.OpenId != SidecarBridgeOpenAttached || session.Text == "" || session.AttachedRunId == "" {
+			t.Fatalf("a session's own row: %+v", session)
+		}
+		if again := row(second, first); again.Version != two.Version {
+			t.Fatalf("the same sessions in another order are another row: %d after %d", again.Version, two.Version)
+		}
+		other := row(first, session("b", SidecarHarnessReady, func(harness *sidecarBridgeHarness) { harness.tierId = "" }))
+		if other.Version <= two.Version || other.TierId != "" {
+			t.Fatalf("sessions of two tiers: %+v", other)
+		}
+		if left := row(first); left.Key != one.Key || left.Version <= other.Version || left.OpenId != SidecarBridgeOpenAttached {
+			t.Fatalf("one of two went: %+v", left)
+		}
+		view.app.checkGiven()
 	})
 }
 

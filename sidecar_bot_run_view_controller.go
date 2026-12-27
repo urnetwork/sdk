@@ -285,7 +285,7 @@ type SidecarBotRunSnapshot struct {
 	NoModel *SidecarNoModel    `json:"no_model"`
 	Next    *SidecarBotRunNext `json:"next"`
 
-	// the member's agents that are there, and whether one waits for the person
+	// the member's sessions with an agent that is there, and whether one waits for the person
 	HasAgentCount bool  `json:"has_agent_count"`
 	AgentCount    int64 `json:"agent_count"`
 	AgentsWait    bool  `json:"agents_wait"`

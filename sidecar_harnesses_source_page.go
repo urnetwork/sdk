@@ -26,10 +26,10 @@ func (self *sidecarHarnessesPageSource) here(ctx context.Context) (*SidecarHarne
 	if err != nil {
 		return &SidecarHarnessHere{Status: SidecarHarnessNotOpen}, nil
 	}
-	agents := page.harness.Agents()
-	here := &SidecarHarnessHere{Status: SidecarHarnessReady, AgentCount: len(agents)}
+	agents := page.harness.AgentStates(ctx)
+	here := &SidecarHarnessHere{Status: SidecarHarnessReady, AgentCount: sidecar.HarnessSessionCount(agents)}
 	for _, agent := range agents {
-		if agent.Running() {
+		if agent.Running {
 			here.Status = SidecarHarnessWorking
 		}
 	}
