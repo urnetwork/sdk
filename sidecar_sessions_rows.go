@@ -64,6 +64,8 @@ type sidecarSessionRun struct {
 	claimKnown bool
 	// the harness that holds it, "device:" and its id, "" for none
 	holder string
+	// a helper's: it stands in the session of the agent that started it, and has no row of its own in the list
+	helper bool
 }
 
 // An agent of this device's harness.
@@ -75,6 +77,8 @@ type sidecarSessionAgent struct {
 	cutOff        bool
 	contextTokens int64
 	contextWindow int64
+	// see sidecarSessionRun
+	helper bool
 }
 
 // An agent that is open on another harness of the member, as that harness lists it. The texts are cleaned by the source.
@@ -115,11 +119,19 @@ type sidecarSessionRuns struct {
 	sessions map[string]int32
 	// how many of listed last ran on each device
 	deviceCounts map[string]int
+	// the helpers' runs have rows too
+	helpers bool
 }
 
 // Every session once: a run the answer names twice counts once, and who holds it is not known.
 func newSidecarSessionRuns(answered []sidecarSessionRun) *sidecarSessionRuns {
+	return newSidecarSessionRunsOf(answered, false)
+}
+
+// See newSidecarSessionRuns. helpers is whether the helpers' runs have rows of their own.
+func newSidecarSessionRunsOf(answered []sidecarSessionRun, helpers bool) *sidecarSessionRuns {
 	self := &sidecarSessionRuns{
+		helpers:  helpers,
 		runs:     make([]sidecarSessionRun, 0, len(answered)),
 		places:   make(map[string]int, len(answered)),
 		sessions: map[string]int32{},
@@ -149,7 +161,7 @@ func newSidecarSessionRuns(answered []sidecarSessionRun) *sidecarSessionRuns {
 	}
 	for i := range self.runs {
 		run := &self.runs[i]
-		if !continued[run.runId] || run.claimKnown && run.holder != "" {
+		if (helpers || !run.helper) && (!continued[run.runId] || run.claimKnown && run.holder != "") {
 			self.listed = append(self.listed, int32(i))
 			self.deviceCounts[run.deviceId] += 1
 		}
@@ -248,7 +260,7 @@ func newSidecarSessions(scope *sidecarSessionsScope, runs *sidecarSessionRuns, s
 		}
 	}
 	for i := range scope.agents {
-		if runId := scope.agents[i].runId; runId != "" && self.agentPlaces[runId] == i {
+		if runId := scope.agents[i].runId; runId != "" && self.agentPlaces[runId] == i && (runs.helpers || !scope.agents[i].helper) {
 			add(runId, scope.deviceId)
 		}
 	}
@@ -297,6 +309,9 @@ func (self *sidecarSessions) matching(matches []sidecarSessionMatch, shownDevice
 		run := match.run
 		if index := self.sessionIndexOf(run.runId); 0 <= index {
 			run = self.run(index)
+		} else if place, ok := self.runs.places[run.runId]; ok && self.runs.runs[place].helper {
+			// what a helper said is found too, and opens as its own
+			run = self.runs.runs[place]
 		} else {
 			run.claimKnown = false
 			run.holder = ""
@@ -314,7 +329,7 @@ func (self *sidecarSessions) matching(matches []sidecarSessionMatch, shownDevice
 		}
 		files[run.runId] = found
 	}
-	found := newSidecarSessionRuns(runs)
+	found := newSidecarSessionRunsOf(runs, true)
 	if shownDeviceId != "" {
 		found = found.on(shownDeviceId)
 	}
