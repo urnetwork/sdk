@@ -7,8 +7,8 @@ package sdk
 // yes: the person compares a number, sees what comes along, and everything follows by itself, over restarts too. Nothing
 // here or there is overwritten. Two things of one name are both kept, and the page names both.
 //
-// The page opens from Account > Storage while SidecarStorageSnapshot.JoinStateId isn't "", and by itself after the first
-// set-up on a device that holds files already (SidecarStorageSnapshot.JoinFirst). "They don't match" and "Not now" join
+// The page opens from Account > Storage while SidecarStorageSnapshot.JoinStateId isn't "", and by itself while
+// SidecarShellSnapshot.OpensStorageJoin. "They don't match" and "Not now" join
 // nothing.
 
 import (
@@ -128,11 +128,6 @@ func newSidecarStorageJoinViewController(
 		sidecarStorageAskedPage: newSidecarStorageAskedPage(ownerCtx, member, sidecarStorageAskedSource[sidecar.StorageJoinPage](source), settings, sidecarStorageJoinLooksAfter, sidecarStorageJoinShownOf),
 		source:                  source,
 	}
-}
-
-// Whether the page opens by itself after the set-up: the person can answer now, and hasn't yet.
-func sidecarStorageJoinFirst(status *SidecarStorageStatus) bool {
-	return status.JoinStage == SidecarStorageJoinCompare || status.JoinStage == SidecarStorageJoinAsk
 }
 
 func sidecarStorageJoinLooksAfter(reading *sidecar.StorageJoinPage) time.Duration {

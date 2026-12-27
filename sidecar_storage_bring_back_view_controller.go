@@ -173,6 +173,8 @@ type SidecarStorageBringBackSnapshot struct {
 	DoneByteCount  int64  `json:"done_byte_count"`
 	TotalByteCount int64  `json:"total_byte_count"`
 	WaitsId        string `json:"waits_id"`
+	// the device that holds the network's storage, which a wait names, "" for our servers
+	HolderName string `json:"holder_name"`
 
 	// a SidecarStorageBringBackAct* value and the row it is for
 	ActId  string `json:"act_id"`
@@ -409,6 +411,7 @@ func (self *SidecarStorageBringBackViewController) GetSnapshotSince(version int6
 		DoneByteCount:  min(reading.Progress.DoneByteCount, reading.Progress.ByteCount),
 		TotalByteCount: reading.Progress.ByteCount,
 		WaitsId:        reading.Progress.Waits,
+		HolderName:     sidecarShownName(reading.HolderName),
 		ActId:          state.actId,
 		ActKey:         state.actKey,
 		ErrorId:        reading.Error,

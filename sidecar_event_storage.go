@@ -60,6 +60,12 @@ type SidecarStorageStatus struct {
 	Apart string `json:"apart,omitempty"`
 	// where bringing this device's own storage into its network's stands, a SidecarStorageJoin* value, "" for none of its own
 	JoinStage string `json:"join_stage,omitempty"`
+	// what holds the network's storage meanwhile, a SidecarStorageHolder* value for the kind, and whether the page is to
+	// open by itself
+	JoinHolderName string `json:"join_holder_name,omitempty"`
+	JoinHolderKind string `json:"join_holder_kind,omitempty"`
+	JoinOpens      bool   `json:"join_opens,omitempty"`
+	JoinStays      bool   `json:"join_stays,omitempty"`
 	// further devices may keep full copies of the network's storage, and how many do
 	CopiesOffered bool  `json:"copies_offered,omitempty"`
 	CopyCount     int64 `json:"copy_count,omitempty"`
@@ -111,6 +117,10 @@ type sidecarControlEventStorage struct {
 	MoveVersion     int64  `json:"move_version,omitempty"`
 	Apart           string `json:"apart,omitempty"`
 	JoinStage       string `json:"join_stage,omitempty"`
+	JoinHolder      string `json:"join_holder,omitempty"`
+	JoinHolderKind  string `json:"join_holder_kind,omitempty"`
+	JoinOpens       bool   `json:"join_opens,omitempty"`
+	JoinStays       bool   `json:"join_stays,omitempty"`
 	CopiesOffered   bool   `json:"copies_offered,omitempty"`
 	Copies          int    `json:"copies,omitempty"`
 }
@@ -161,6 +171,10 @@ func (self *sidecarControlEventStorage) boundStatus() *SidecarStorageStatus {
 		MoveVersion:        self.MoveVersion,
 		Apart:              self.Apart,
 		JoinStage:          self.JoinStage,
+		JoinHolderName:     sidecarShownName(self.JoinHolder),
+		JoinHolderKind:     self.JoinHolderKind,
+		JoinOpens:          self.JoinOpens,
+		JoinStays:          self.JoinStays,
 		CopiesOffered:      self.CopiesOffered,
 		CopyCount:          int64(self.Copies),
 		ConflictCount:      int64(self.Conflicts),

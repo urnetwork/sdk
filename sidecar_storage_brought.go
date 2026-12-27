@@ -15,23 +15,21 @@ import (
 const (
 	// "3 repositories"
 	SidecarStorageBroughtRepositories = "repositories"
-	// "214 messages"
+	// "Mail", with no count, as every line below
 	SidecarStorageBroughtMail = "mail"
-	// "4 mail addresses"
+	// "Mail addresses"
 	SidecarStorageBroughtAddresses = "addresses"
-	// "Logins, secrets and sessions", with no count
+	// "Logins, secrets and sessions"
 	SidecarStorageBroughtVault = "vault"
-	// "2 agents"
+	// "Agents"
 	SidecarStorageBroughtAgents = "agents"
-	// "1 program"
-	SidecarStorageBroughtPrograms = "programs"
-	// "Device names and rules"
+	// "Device names"
 	SidecarStorageBroughtSettings = "settings"
 )
 
 var sidecarStorageBroughtOrder = []string{
 	SidecarStorageBroughtRepositories, SidecarStorageBroughtVault, SidecarStorageBroughtMail, SidecarStorageBroughtAddresses,
-	SidecarStorageBroughtAgents, SidecarStorageBroughtPrograms, SidecarStorageBroughtSettings,
+	SidecarStorageBroughtAgents, SidecarStorageBroughtSettings,
 }
 
 // Why something stayed where it is (SidecarStorageStayedRow.ReasonId).
@@ -46,6 +44,8 @@ const (
 	SidecarStorageStaysRules = "rules"
 	// "It couldn't be put together with the one that is there."
 	SidecarStorageStaysDiffers = "differs"
+	// a rule or tag of this device's own: "It says who may do what. Add it in your network's rules if you want it there."
+	SidecarStorageStaysAccess = "access"
 	// "You left it out."
 	SidecarStorageStaysLeftOut = "left_out"
 )

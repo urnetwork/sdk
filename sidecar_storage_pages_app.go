@@ -12,7 +12,19 @@ import (
 )
 
 func (self *Sidecar) storagePageFiles() *sidecarStoragePageFiles {
-	return &sidecarStoragePageFiles{open: self.pickedStorageFolder}
+	return &sidecarStoragePageFiles{open: self.pickedStorageFiles}
+}
+
+// What the person picked to bring back: through the app's folder seam where it set one, else a folder or one file at an
+// absolute path.
+func (self *Sidecar) pickedStorageFiles(file string) (sidecar.StorageFolder, error) {
+	self.stateLock.Lock()
+	folders := self.storageFolders
+	self.stateLock.Unlock()
+	if folders != nil {
+		return newSidecarStorageSeamFolder(folders, file), nil
+	}
+	return sidecar.OpenStoragePicked(file)
 }
 
 func (self *Sidecar) storagePages(files *sidecarStoragePageFiles) sidecarStoragePagesBackend {
