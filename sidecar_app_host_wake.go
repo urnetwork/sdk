@@ -304,7 +304,8 @@ type sidecarAppWakeAsk struct {
 
 // The app was woken: classId and version are the payload's t and v, and budgetMillis is how long the phone lets the app run
 // for it. The answer comes in that time, once. Closing the answer ends the wake at once, for a phone that takes the time
-// back. An app calls it with its sign-in, its shell and its first unlock reported as always.
+// back. An app calls it with its sign-in, its shell and its first unlock reported as always, and says what it may show first
+// (SetNotificationsAllowed): an app that a push started hasn't yet, and what may not show isn't told.
 func (self *SidecarAppHost) Wake(classId string, version string, budgetMillis int64, callback SidecarWakeCallback) Sub {
 	budget := time.Duration(budgetMillis) * time.Millisecond
 	ask := &sidecarAppWakeAsk{classId: classId, callback: callback}

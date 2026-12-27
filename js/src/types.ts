@@ -1311,6 +1311,17 @@ export interface AccountDeletionSubscription {
   cancel_url: string;
 }
 
+/** A Team that the person's deletion would leave with too few admins (AccountDeletionSnapshot.teams). */
+export interface AccountDeletionTeam {
+  network_id: string;
+  /** written by a person: shown as it is */
+  name: string;
+  /** what to do first: "admins_unsigned" sign the removals that wait, "too_few_admins" make somebody else an Owner or Admin, "log_unread" not known now */
+  reason_id: string;
+  /** with "admins_unsigned", how many removals wait */
+  removal_count: number;
+}
+
 /** The delete-account sheet's warning. At most one of checking, check_failed and show_warning is true. */
 export interface AccountDeletionSnapshot {
   /** no check has ended yet: the sheet says it is checking and keeps its delete button disabled */
@@ -1321,6 +1332,10 @@ export interface AccountDeletionSnapshot {
   show_warning: boolean;
   /** the App Store's first, then Google Play's, then Stripe's */
   subscriptions: AccountDeletionSubscription[];
+  /** the Teams that still need the person's signature: the sheet names each before the delete button */
+  teams: AccountDeletionTeam[];
+  /** whether a Team does couldn't be read: the sheet says that an Owner or Admin of a Team looks there first */
+  teams_unread: boolean;
 }
 
 /** AccountDeletionViewController — the delete-account sheet's warning about store subscriptions. */
@@ -1496,6 +1511,13 @@ export interface FeedbackViewController {
    * never free text); a sent feedback clears it, a failed one keeps it.
    */
   setEmailReason(why: string): void;
+  /**
+   * The page's own log for the next feedback: it answers the masked text, which
+   * is what goes, for the person to read first. "" takes it back.
+   */
+  setLog(text: string): string;
+  /** "uploading", then "uploaded", "rate_limited", "failed" or "unconfirmed". */
+  addLogListener(cb: (state: string) => void): Unsubscribe;
   addIsSendingFeedbackListener(cb: (sending: boolean) => void): Unsubscribe;
   /** One result per send, delivered before the sending state returns to false. */
   addFeedbackSendErrorListener(cb: (message: string) => void): Unsubscribe;

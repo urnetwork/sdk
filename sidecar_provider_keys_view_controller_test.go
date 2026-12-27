@@ -521,7 +521,7 @@ func TestSidecarProviderKeysTellWhatTheProviderSaid(t *testing.T) {
 		step := testProviderKeyStep(t, vc, SidecarProviderKeyStepKey)
 		connect.AssertEqual(t, []any{step.ErrorId, step.OtherName, len(source.typed)}, []any{SidecarProviderKeyErrorKeyOther, "OpenRouter", 0})
 
-		source.refusal = sidecar.ProviderKeyAnswer{Refused: "not taken", Fault: sidecar.ProviderKeyFaultRefused, ProviderText: testProviderKeyWords}
+		source.refusal = sidecar.ProviderKeyAnswer{Refused: "not taken", Fault: sidecar.ProviderKeyFaultRefused, ProviderText: sidecar.NewProviderWords(testProviderKeyWords)}
 		testProviderKeySubmit(vc)
 		step = testProviderKeyStep(t, vc, SidecarProviderKeyStepKey)
 		connect.AssertEqual(t, []any{step.ErrorId, step.ProviderText, step.NeedsWorkspace}, []any{SidecarProviderKeyErrorRefused, testProviderKeyWords, false})
@@ -847,7 +847,7 @@ func TestSidecarProviderKeysRemoveCheckAndAnswer(t *testing.T) {
 		connect.AssertEqual(t, source.taken(), []string{"answer anthropickey 44 false", "keep anthropickey 1"})
 
 		source.update(func() {
-			source.refusal = sidecar.ProviderKeyAnswer{Refused: "not taken", Fault: sidecar.ProviderKeyFaultLimit, ProviderText: testProviderKeyWords}
+			source.refusal = sidecar.ProviderKeyAnswer{Refused: "not taken", Fault: sidecar.ProviderKeyFaultLimit, ProviderText: sidecar.NewProviderWords(testProviderKeyWords)}
 		})
 		vc.CheckAgain("anthropickey")
 		sidecarViewSettle()

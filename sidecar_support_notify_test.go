@@ -90,11 +90,10 @@ func TestSidecarSupportNotifyOnNoCoreAnswersAnError(t *testing.T) {
 	}
 }
 
-// Until G-SUP-service passes the release's switch is off, and an app's support wake answers that support is reached
-// through the app's form, having read nothing. The class an app's push handler compares is §18.7's support.
+// With the release's switch off an app's support wake answers that support is reached through the app's form, having
+// read nothing. The class an app's push handler compares is §18.7's support.
 func TestSidecarSupportWakeAnswersUnavailableWhileTheSwitchIsOff(t *testing.T) {
-	world := newTestSidecarWorld(t)
-	support := world.open(t).Support()
+	support := newTestSupportSwitchedSidecar(t, false).Support()
 	callback := &testSupportWakeCallback{answered: make(chan *SidecarResult, 1)}
 	support.Wake(callback)
 	if result := callback.await(t); result.Ok || result.Message != sidecar.ErrSupportUnavailable.Error() {

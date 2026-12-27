@@ -481,6 +481,10 @@ func (self *sidecarTeamMemberRead) signedRole(memberId sidecar.Id) (string, bool
 
 // Applies a confirmed rejection while the captured credential and route installation are current.
 func (self *sidecarTeamMemberRead) endRejectedCredential(ctx context.Context, cause string) (networkCredentialEndStamp, bool) {
+	api, target := self.session.api, self.session.target
+	if api.signInHold.keeps(&api.signInHold.network, func() { api.rejectNetworkCredential(target, cause) }) {
+		return networkCredentialEndStamp{}, false
+	}
 	return self.session.api.endNetworkCredentialWithCheck(self.session.target, cause, false, &networkCredentialEndAdmission{
 		store: self.storeStamp,
 		currentWithApiLock: func() bool {

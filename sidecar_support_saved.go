@@ -5,7 +5,10 @@ package sdk
 // sidecar_support_saved.go -- a message to support that isn't sent yet, as the conversation and the form hand it to each
 // other. The form also runs in a page's sdk.wasm, where there is no conversation.
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // What Save keeps of a message not sent yet, in the conversation and in the form without a Sidecar, which keeps
 // what it doesn't show.
@@ -56,4 +59,15 @@ type SidecarSupportFile struct {
 	// its copy
 	Key  string `json:"key"`
 	Path string `json:"path"`
+	// a page's, which keeps it nowhere else: nil for one with a Path
+	held *sidecarSupportHeldFile
+}
+
+type sidecarSupportHeldFile struct {
+	data []byte
+}
+
+// The files that outlive the screen: one in a page's memory does not.
+func sidecarSupportKeptFiles(files []SidecarSupportFile) []SidecarSupportFile {
+	return slices.DeleteFunc(slices.Clone(files), func(file SidecarSupportFile) bool { return file.held != nil })
 }

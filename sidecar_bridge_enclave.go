@@ -2,8 +2,8 @@
 
 package sdk
 
-// sidecar_bridge_enclave.go -- what is on the devices, New enclave and Stop, as a
-// part of the Bridge controller.
+// sidecar_bridge_enclave.go -- what is on the devices, New enclave, Stop and Delete,
+// as a part of the Bridge controller.
 //
 //   - The core decides both acts. It checks every condition as the person taps and
 //     once more after their approval, and nothing here acts on a condition of its
@@ -84,6 +84,9 @@ type sidecarBridgeHoldsSource interface {
 	waitModelTiers(ctx context.Context) (bool, error)
 	// Stops the incarnation that was shown, and no other.
 	stopEnclave(ctx context.Context, enclaveId string, incarnation int64) error
+	// Deletes the enclave that was shown, with its machine and settings, once the
+	// person approved that as they approve any request. False where they didn't.
+	deleteEnclave(ctx context.Context, enclaveId string, incarnation int64) (bool, error)
 }
 
 // New enclave in the state. Immutable.
@@ -102,11 +105,12 @@ type sidecarBridgeMake struct {
 	errorId   string
 }
 
-// A stop of an enclave in the state. Immutable.
-type sidecarBridgeStop struct {
+// A stop or the deletion of an enclave in the state. Immutable.
+type sidecarBridgeEnd struct {
 	version     int64
 	enclaveId   string
 	incarnation int64
+	deletes     bool
 	// a SidecarBridgeStep* value
 	step    string
 	errorId string
@@ -469,60 +473,96 @@ func (self *sidecarBridgeState) openCard() *sidecarBridgeCard {
 // The version of the enclave as it is shown, with what is asked about it. A question
 // that was closed keeps its version, so that this never falls.
 func (self *sidecarBridgeState) cardVersion(card *sidecarBridgeCard) int64 {
-	if self.stop.enclaveId == card.id {
-		return max(card.version, self.stop.version)
+	if self.end.enclaveId == card.id {
+		return max(card.version, self.end.version)
 	}
 	return card.version
 }
 
-func (self *SidecarBridgeViewController) setStop(stop sidecarBridgeStop) {
+func (self *SidecarBridgeViewController) setEnd(end sidecarBridgeEnd) {
 	self.nextId += 1
-	stop.version = self.nextId
+	end.version = self.nextId
 	self.change(func(state *sidecarBridgeState) {
-		state.stop = stop
+		state.end = end
 	})
 }
 
 // Asks whether to stop the enclave of id, as it was shown at version.
 func (self *SidecarBridgeViewController) StopEnclave(id string, version int64) {
-	self.do(func() {
-		state := self.current()
-		card := state.openCard()
-		if card == nil || card.id != id || !card.canStop || state.cardVersion(card) != version || state.stop.step == SidecarBridgeStepWorking {
-			return
-		}
-		self.setStop(sidecarBridgeStop{enclaveId: id, incarnation: card.incarnation, step: SidecarBridgeStepConfirm})
-	})
+	self.askEnd(id, version, false)
 }
 
 // Stops the enclave that was asked about.
 func (self *SidecarBridgeViewController) ConfirmStopEnclave(id string) {
+	self.confirmEnd(id, false)
+}
+
+// Closes that question, or a stop that failed.
+func (self *SidecarBridgeViewController) CancelStopEnclave(id string) {
+	self.cancelEnd(id, false)
+}
+
+// Asks whether to delete the enclave of id, as it was shown at version, with its
+// machine where one is left. What is lost with it is DeleteLosesWork's.
+func (self *SidecarBridgeViewController) DeleteEnclave(id string, version int64) {
+	self.askEnd(id, version, true)
+}
+
+// Deletes the enclave that was asked about, once the person approved the request that
+// this files. Its row leaves the list then. Where they deny it, nothing changes and the
+// question is closed.
+func (self *SidecarBridgeViewController) ConfirmDeleteEnclave(id string) {
+	self.confirmEnd(id, true)
+}
+
+// Closes that question, or a deletion that failed.
+func (self *SidecarBridgeViewController) CancelDeleteEnclave(id string) {
+	self.cancelEnd(id, true)
+}
+
+func (self *SidecarBridgeViewController) askEnd(id string, version int64, deletes bool) {
 	self.do(func() {
-		stop := self.current().stop
-		if stop.enclaveId != id || stop.step != SidecarBridgeStepConfirm {
+		state := self.current()
+		card := state.openCard()
+		if card == nil || card.id != id || state.cardVersion(card) != version || state.end.step == SidecarBridgeStepWorking {
 			return
 		}
-		stop.step = SidecarBridgeStepWorking
-		self.setStop(stop)
-		sidecarViewSend(self.sidecarView, &self.stops, func(ctx context.Context) (bool, error) {
-			return true, self.source.stopEnclave(ctx, stop.enclaveId, stop.incarnation)
+		if deletes && !card.canDelete || !deletes && !card.canStop {
+			return
+		}
+		self.setEnd(sidecarBridgeEnd{enclaveId: id, incarnation: card.incarnation, deletes: deletes, step: SidecarBridgeStepConfirm})
+	})
+}
+
+func (self *SidecarBridgeViewController) confirmEnd(id string, deletes bool) {
+	self.do(func() {
+		end := self.current().end
+		if end.enclaveId != id || end.deletes != deletes || end.step != SidecarBridgeStepConfirm {
+			return
+		}
+		end.step = SidecarBridgeStepWorking
+		self.setEnd(end)
+		sidecarViewSend(self.sidecarView, &self.ends, func(ctx context.Context) (bool, error) {
+			if deletes {
+				return self.source.deleteEnclave(ctx, end.enclaveId, end.incarnation)
+			}
+			return true, self.source.stopEnclave(ctx, end.enclaveId, end.incarnation)
 		}, func(_ bool, err error) {
-			next := sidecarBridgeStop{enclaveId: stop.enclaveId}
+			next := sidecarBridgeEnd{enclaveId: end.enclaveId, deletes: deletes}
 			if err != nil {
 				next.step = SidecarBridgeStepFailed
 				next.errorId, _ = sidecarComputeActErrorOf(err)
 			}
-			self.setStop(next)
+			self.setEnd(next)
 			self.readCards()
 		})
 	})
 }
 
-// Closes that question, or a stop that failed.
-func (self *SidecarBridgeViewController) CancelStopEnclave(id string) {
+func (self *SidecarBridgeViewController) cancelEnd(id string, deletes bool) {
 	self.do(func() {
-		if stop := self.current().stop; stop.enclaveId == id && stop.step != SidecarBridgeStepWorking {
-			self.setStop(sidecarBridgeStop{enclaveId: id})
+		if end := self.current().end; end.enclaveId == id && end.deletes == deletes && end.step != SidecarBridgeStepWorking {
+			self.setEnd(sidecarBridgeEnd{enclaveId: id})
 		}
 	})
 }
@@ -536,11 +576,17 @@ func (self *sidecarBridgeState) enclaveSnapshot() *SidecarBridgeEnclave {
 	enclave := &SidecarBridgeEnclave{
 		Id: card.id, Version: self.cardVersion(card), Name: sidecarViewLine(card.name), StateId: card.stateId,
 		Machine: sidecarViewLine(card.machine), SellerName: sidecarViewLine(sidecarModelProviderName(card.providerId)), ProviderId: card.providerId,
-		TierId: card.tierId, TierOff: card.tierOff, HolderId: sidecarBridgeHolderOf(card.providerId), HourNanoUsd: card.hourNanoUsd,
-		CanStop: card.canStop && self.stop.step != SidecarBridgeStepWorking,
+		StopCause: card.stopCause, TierId: card.tierId, TierOff: card.tierOff, HolderId: sidecarBridgeHolderOf(card.providerId), HourNanoUsd: card.hourNanoUsd,
+		CanStop:   card.canStop && self.end.step != SidecarBridgeStepWorking,
+		CanDelete: card.canDelete && self.end.step != SidecarBridgeStepWorking, DeleteLosesWork: card.hasMachine(),
 	}
-	if self.stop.enclaveId == card.id {
-		enclave.StopStepId, enclave.ErrorId = self.stop.step, self.stop.errorId
+	if self.end.enclaveId == card.id {
+		enclave.ErrorId = self.end.errorId
+		if self.end.deletes {
+			enclave.DeleteStepId = self.end.step
+		} else {
+			enclave.StopStepId = self.end.step
+		}
 	}
 	return enclave
 }

@@ -13,6 +13,8 @@
 // role only while the app is open (owner decision 197), so their component runs no watch and leaves it to the
 // network's other listening devices; a desktop class's runs it while it listens.
 //
+// A Mac's app gives ports of its Mac public names through the component too (sidecar_names_own.go); a phone's never does.
+//
 // SidecarSockets.Listen on a tls/ name is served here: the core's ListenTls registers the name through §5.4's gate and
 // runs §13.7's front on it, so the visitor's TLS ends on this device's key and Accept answers a visitor's connection
 // only after its audience check (FI-11), as plain HTTP/1.1 requests for the app's own server, the visitor's Host kept.
@@ -47,11 +49,19 @@ func init() {
 // The tls component's factory: the core's TlsComponent on its host class's args, or errSidecarComponentNotEnrolled
 // while the core has no network or identity to make one for.
 func newSidecarTlsComponent(ctx context.Context, local *sidecar.Sidecar, settings *SidecarSettings) (sidecar.SidecarComponent, error) {
+	hostClass, err := sidecarHostClassOf(settings.HostClass)
+	if err != nil {
+		return nil, err
+	}
 	return newSidecarTlsComponentWith(ctx, settings, func(foreground bool) (*sidecar.TlsComponentArgs, error) {
 		if foreground {
 			return local.TlsForegroundComponentArgs()
 		}
-		return local.TlsComponentArgs()
+		args, err := local.TlsComponentArgs()
+		if err == nil {
+			publishSidecarNames(ctx, local, hostClass, args)
+		}
+		return args, err
 	})
 }
 

@@ -243,9 +243,18 @@ func (self *sidecarHarnessCaller) stoppedErrorId(ctx context.Context, harnessId 
 		return SidecarThreadLinkStopped
 	}
 	enclaves, err := self.enclaves(ctx)
-	if err == nil && slices.ContainsFunc(enclaves, func(enclave *sidecar.EnclaveSummary) bool {
-		return enclave != nil && enclave.Name == name && enclave.StopCause == string(sidecar.EnclaveStopBalance)
-	}) {
+	if err != nil {
+		return SidecarThreadLinkStopped
+	}
+	stoppedBy := func(cause string) bool {
+		return slices.ContainsFunc(enclaves, func(enclave *sidecar.EnclaveSummary) bool {
+			return enclave != nil && enclave.Name == name && enclave.StopCause == cause
+		})
+	}
+	switch {
+	case stoppedBy(SidecarBridgeStopHold):
+		return SidecarThreadLinkStoppedHold
+	case stoppedBy(string(sidecar.EnclaveStopBalance)):
 		return SidecarThreadLinkStoppedCredit
 	}
 	return SidecarThreadLinkStopped

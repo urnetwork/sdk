@@ -44,6 +44,9 @@ const (
 	SidecarTeamAuditPersonRemoved  = "person_removed"
 	// the person left by themselves
 	SidecarTeamAuditPersonLeft = "person_left"
+	// the person's access was ended while they stay in the Team, and given back
+	SidecarTeamAuditPersonSuspended = "person_suspended"
+	SidecarTeamAuditPersonRestored  = "person_restored"
 	// the directory asks for a person, and for one no more
 	SidecarTeamAuditPersonAsked     = "person_asked"
 	SidecarTeamAuditPersonWithdrawn = "person_withdrawn"
@@ -70,7 +73,17 @@ const (
 	SidecarTeamAuditOauthClientCreated = "oauth_client_created"
 	SidecarTeamAuditOauthClientRevoked = "oauth_client_revoked"
 
-	SidecarTeamAuditProviderAdded    = "provider_added"
+	SidecarTeamAuditProviderAdded         = "provider_added"
+	SidecarTeamAuditProviderSecretChanged = "provider_secret_changed"
+	SidecarTeamAuditProviderRemoved       = "provider_removed"
+	// only the provider's sign-in is taken, and other ways are taken again
+	SidecarTeamAuditSignInRequired    = "sign_in_required"
+	SidecarTeamAuditSignInNotRequired = "sign_in_not_required"
+	// an Owner whom the provider kept out opened its page alone
+	SidecarTeamAuditSignInRepaired = "sign_in_repaired"
+	// their access had ended
+	SidecarTeamAuditPersonLetBackIn = "person_let_back_in"
+
 	SidecarTeamAuditSyncTokenCreated = "sync_token_created"
 	SidecarTeamAuditSyncTurnedOff    = "sync_turned_off"
 	SidecarTeamAuditWebhookAdded     = "webhook_added"
@@ -155,6 +168,8 @@ var sidecarTeamAuditWords = map[string]string{
 	"member.add":           SidecarTeamAuditPersonAdded,
 	"member.remove":        SidecarTeamAuditPersonRemoved,
 	"member.leave":         SidecarTeamAuditPersonLeft,
+	"member.suspend":       SidecarTeamAuditPersonSuspended,
+	"member.restore":       SidecarTeamAuditPersonRestored,
 	"scim.deactivate":      SidecarTeamAuditPersonRemoved,
 	"scim.user_create":     SidecarTeamAuditPersonAsked,
 	"scim.user_withdraw":   SidecarTeamAuditPersonWithdrawn,
@@ -180,6 +195,12 @@ var sidecarTeamAuditWords = map[string]string{
 	"oauth_client.revoke": SidecarTeamAuditOauthClientRevoked,
 
 	"idp.add":              SidecarTeamAuditProviderAdded,
+	"idp.secret":           SidecarTeamAuditProviderSecretChanged,
+	"idp.remove":           SidecarTeamAuditProviderRemoved,
+	"sso_required.on":      SidecarTeamAuditSignInRequired,
+	"sso_required.off":     SidecarTeamAuditSignInNotRequired,
+	"idp.repair_sign_in":   SidecarTeamAuditSignInRepaired,
+	"member.readmit":       SidecarTeamAuditPersonLetBackIn,
 	"scim_token.issue":     SidecarTeamAuditSyncTokenCreated,
 	"scim_token.remove":    SidecarTeamAuditSyncTurnedOff,
 	"audit_webhook.add":    SidecarTeamAuditWebhookAdded,

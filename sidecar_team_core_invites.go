@@ -26,6 +26,8 @@ type sidecarTeamInviteCore interface {
 	inviter(ctx context.Context) (*sidecar.SidecarInviter, error)
 	// Keeps the invite of link for email with role, until expireAt. The link is shown only once it is kept.
 	keepInvite(ctx context.Context, link string, email string, role string, expireAt time.Time) error
+	// Erases what this device kept of an invite, which the server ended. One it doesn't have is no error.
+	forgetInvite(ctx context.Context, inviteId sidecar.Id) error
 	// Checks every join the server lists now. What waits for this device moves as Approvals tells it.
 	takeJoins(ctx context.Context, joins []*sidecar.SidecarMemberJoin) error
 	// Asks to be let in as memberId, with the link the person was sent.
@@ -33,6 +35,9 @@ type sidecarTeamInviteCore interface {
 	// Whether the network let this device in, whether it asked and waits, and its own safety number, which the inviting
 	// person compares.
 	joinState(ctx context.Context) (*sidecar.SidecarJoinState, error)
+	// Takes a device that waits off the network's list, the person having confirmed it in the app's UI. A
+	// *sidecar.SidecarRefuseError where it was not refused.
+	refuseWaiting(ctx context.Context, sidecarId sidecar.Id) error
 }
 
 // The backend is older than invites are.
@@ -59,6 +64,11 @@ func (self *sidecarTeamLocalCore) keepInvite(ctx context.Context, link string, e
 }
 
 // See sidecarTeamInviteCore.
+func (self *sidecarTeamLocalCore) forgetInvite(ctx context.Context, inviteId sidecar.Id) error {
+	return self.local.ForgetMemberInvite(inviteId)
+}
+
+// See sidecarTeamInviteCore.
 func (self *sidecarTeamLocalCore) takeJoins(ctx context.Context, joins []*sidecar.SidecarMemberJoin) error {
 	_, err := self.local.TakeMemberJoins(ctx, joins)
 	return err
@@ -78,13 +88,20 @@ func (self *sidecarTeamLocalCore) joinState(ctx context.Context) (*sidecar.Sidec
 	return self.local.JoinState(ctx)
 }
 
+// See sidecarTeamInviteCore.
+func (self *sidecarTeamLocalCore) refuseWaiting(ctx context.Context, sidecarId sidecar.Id) error {
+	return self.local.RefuseWaitingDevice(ctx, sidecarId, sidecar.SidecarActConfirmed)
+}
+
 // The daemon's members methods; TestSidecarTeamRemoteInviteMethodsMatchUr holds them and their params to its source.
 const (
-	sidecarControlMethodMembersInviter    = "members.invite.inviter"
-	sidecarControlMethodMembersInviteKeep = "members.invite.keep"
-	sidecarControlMethodMembersJoinsTake  = "members.joins.take"
-	sidecarControlMethodMembersJoinAsk    = "members.join.ask"
-	sidecarControlMethodMembersJoinState  = "members.join.state"
+	sidecarControlMethodMembersInviter      = "members.invite.inviter"
+	sidecarControlMethodMembersInviteKeep   = "members.invite.keep"
+	sidecarControlMethodMembersInviteForget = "members.invite.forget"
+	sidecarControlMethodMembersJoinsTake    = "members.joins.take"
+	sidecarControlMethodMembersJoinAsk      = "members.join.ask"
+	sidecarControlMethodMembersJoinState    = "members.join.state"
+	sidecarControlMethodDevicesRefuse       = "devices.refuse"
 )
 
 type sidecarControlMembersParams struct {
@@ -114,6 +131,11 @@ func (self *sidecarControlMembersInviteKeepParams) String() string {
 
 func (self *sidecarControlMembersInviteKeepParams) GoString() string {
 	return self.String()
+}
+
+type sidecarControlMembersInviteForgetParams struct {
+	Network  string     `json:"network,omitempty"`
+	InviteId sidecar.Id `json:"invite_id"`
 }
 
 type sidecarControlMemberJoin struct {
@@ -186,6 +208,11 @@ func (self *sidecarTeamRemoteCore) keepInvite(ctx context.Context, link string, 
 	}, true, nil)
 }
 
+// See sidecarTeamInviteCore: confirmed, the person having taken the invite back in the app's UI.
+func (self *sidecarTeamRemoteCore) forgetInvite(ctx context.Context, inviteId sidecar.Id) error {
+	return self.callMembers(ctx, sidecarControlMethodMembersInviteForget, &sidecarControlMembersInviteForgetParams{Network: self.network(), InviteId: inviteId}, true, nil)
+}
+
 // See sidecarTeamInviteCore: a read of the app's own, so it goes unconfirmed.
 func (self *sidecarTeamRemoteCore) takeJoins(ctx context.Context, joins []*sidecar.SidecarMemberJoin) error {
 	params := &sidecarControlMembersJoinsTakeParams{Network: self.network(), Joins: []*sidecarControlMemberJoin{}}
@@ -209,6 +236,28 @@ func (self *sidecarTeamRemoteCore) joinState(ctx context.Context) (*sidecar.Side
 	return &sidecar.SidecarJoinState{LetIn: reply.LetIn, Waits: reply.Waits, SafetyNumber: reply.SafetyNumber}, nil
 }
 
+// devices.refuse's params, and its reply: no Refusal is a device that was refused.
+type sidecarControlDevicesRefuseParams struct {
+	Network   string     `json:"network,omitempty"`
+	SidecarId sidecar.Id `json:"sidecar_id"`
+}
+
+type sidecarControlDevicesRefuseReply struct {
+	Refusal *sidecarControlDeviceRefusal `json:"refusal,omitempty"`
+}
+
+// See sidecarTeamInviteCore: confirmed, the person having refused the device in the app's UI.
+func (self *sidecarTeamRemoteCore) refuseWaiting(ctx context.Context, sidecarId sidecar.Id) error {
+	reply := &sidecarControlDevicesRefuseReply{}
+	if err := self.callMembers(ctx, sidecarControlMethodDevicesRefuse, &sidecarControlDevicesRefuseParams{Network: self.network(), SidecarId: sidecarId}, true, reply); err != nil {
+		return err
+	}
+	if reply.Refusal != nil {
+		return &sidecar.SidecarRefuseError{Code: reply.Refusal.Code}
+	}
+	return nil
+}
+
 // See sidecarTeamInviteCore.
 func (self *sidecarTeamNoCore) inviter(ctx context.Context) (*sidecar.SidecarInviter, error) {
 	return nil, errSidecarTeamNoCore
@@ -216,6 +265,11 @@ func (self *sidecarTeamNoCore) inviter(ctx context.Context) (*sidecar.SidecarInv
 
 // See sidecarTeamInviteCore.
 func (self *sidecarTeamNoCore) keepInvite(ctx context.Context, link string, email string, role string, expireAt time.Time) error {
+	return errSidecarTeamNoCore
+}
+
+// See sidecarTeamInviteCore.
+func (self *sidecarTeamNoCore) forgetInvite(ctx context.Context, inviteId sidecar.Id) error {
 	return errSidecarTeamNoCore
 }
 
@@ -232,4 +286,9 @@ func (self *sidecarTeamNoCore) askToJoin(ctx context.Context, link string, membe
 // See sidecarTeamInviteCore.
 func (self *sidecarTeamNoCore) joinState(ctx context.Context) (*sidecar.SidecarJoinState, error) {
 	return nil, errSidecarTeamNoCore
+}
+
+// See sidecarTeamInviteCore.
+func (self *sidecarTeamNoCore) refuseWaiting(ctx context.Context, sidecarId sidecar.Id) error {
+	return errSidecarTeamNoCore
 }

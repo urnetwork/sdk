@@ -15,7 +15,7 @@ import (
 func TestJourneyGivesAPortAName(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
@@ -46,7 +46,7 @@ func TestJourneyGivesAPortAName(t *testing.T) {
 func TestJourneySignsPeopleInToAName(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		app.AddApprovalKey()
 		computer := app.computerOfTheirs()
@@ -74,6 +74,90 @@ func TestJourneySignsPeopleInToAName(t *testing.T) {
 			seen, _ := guest.Visit(address)
 			return seen.Refused != "" || seen.Status != 200
 		})
+	})
+}
+
+// The rules of a name that is up are changed from any app (BR5). Whoever is invited no more is out, and the others still get in.
+// One path is opened to everybody by a yes of its own, a no leaves it shut, and the rest of the name asks as before.
+func TestJourneyChangesANamesRules(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Compute)
+		app.SetUp()
+		app.AddApprovalKey()
+		computer := app.computerOfTheirs()
+		guest, other, stranger := app.Beside(app.colleague()), app.Beside(app.colleague()), app.Beside(app.colleague())
+		guest.SignUp()
+		other.SignUp()
+		getsIn := func(visitor *App, address string) bool {
+			seen, refused := visitor.Visit(address)
+			return refused == "" && strings.Contains(seen.Body, "the person's page")
+		}
+		isOpen := func(address string) bool { return stranger.visit(address, "none").Status == 200 }
+
+		port := computer.StartServer()
+		address := app.PublishPort(computer, port, "garden", "invited")
+		app.InviteToName("garden", guest.Address, other.Address)
+		app.Until("letting both guests in", func() bool { return getsIn(guest, address) && getsIn(other, address) })
+		app.WithdrawFromName("garden", guest.Address, other.Address)
+		app.Until("keeping the one out who is invited no more", func() bool { return !getsIn(guest, address) })
+		if !getsIn(other, address) {
+			t.Fatalf("%s took one invitation back, and the other guest is out too", app.Name)
+		}
+
+		app.OpenPathOfName(computer, port, address, "/open", false)
+		if isOpen(address + "/open") {
+			t.Fatalf("%s opened a path on a no", app.Name)
+		}
+		app.OpenPathOfName(computer, port, address, "/open", true)
+		app.Until("opening the path", func() bool { return isOpen(address + "/open") })
+		if isOpen(address) || isOpen(address+"/opened") || getsIn(guest, address) {
+			t.Fatalf("%s opened more of %s than its one path", app.Name, address)
+		}
+		app.ClosePathOfName(address, "/open")
+		app.Until("closing the path", func() bool { return !isOpen(address + "/open") })
+	})
+}
+
+// A name for whoever has the link: the address alone lets nobody in, the link does, a new link ends the one before with whoever
+// came by it, and with the name's end none is worth anything.
+func TestJourneyGivesALinkToAName(t *testing.T) {
+	forEachApp(t, func(t *testing.T, app *App) {
+		app.SignUp()
+		app.Pay(Compute)
+		app.SetUp()
+		app.AddApprovalKey()
+		computer := app.computerOfTheirs()
+		friend, stranger := app.Beside(app.colleague()), app.Beside(app.colleague())
+		getsIn := func(visitor *App, address string) bool {
+			seen := visitor.visit(address, "none")
+			if seen.Status == 302 || seen.Status == 303 {
+				seen = visitor.visit("https://"+strings.Split(address, "/")[2]+"/", "none")
+			}
+			return seen.Status == 200 && strings.Contains(seen.Body, "the person's page")
+		}
+
+		address, link := app.PublishByLink(computer, computer.StartServer(), "garden")
+		if !strings.HasPrefix(link, address+"/.well-known/ur/link?t=") {
+			t.Fatalf("%s's link isn't one of %s", app.Name, address)
+		}
+		if getsIn(stranger, address) {
+			t.Fatalf("a stranger gets in to %s without the link", address)
+		}
+		if !getsIn(friend, link) {
+			t.Fatalf("%s's link lets nobody in", app.Name)
+		}
+
+		next := app.NewNameLink(computer, address, link)
+		if getsIn(friend, address) || getsIn(stranger, link) {
+			t.Fatalf("%s's old link is worth something after a new one", app.Name)
+		}
+		if !getsIn(friend, next) {
+			t.Fatalf("%s's new link lets nobody in", app.Name)
+		}
+
+		app.StopName(computer, address)
+		app.Until("closing the name", func() bool { return !getsIn(friend, next) && !getsIn(friend, address) })
 	})
 }
 

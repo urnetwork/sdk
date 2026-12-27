@@ -1,4 +1,4 @@
-//go:build !ios_extension && !js
+//go:build !ios_extension && (!js || sidecar_page)
 
 // Calendar().List (DESIGN-COMPUTE §15.3, §23.8; MAILCAL-M13-10): the person's events for the apps' agenda, as
 // calendar_list reads them (the root's CalendarTools.PersonList), never a link's address, user name or secret, nor an
@@ -40,32 +40,37 @@ func (self *SidecarCalendar) List(requestJson string) (string, error) {
 		if err := sidecarCalendarDecodeStrict(requestJson, request); err != nil || request.Start == "" || request.End == "" {
 			return "", errSidecarCalendarRequest
 		}
-		local, remote, err := self.backend()
-		if err != nil {
-			return "", err
-		}
-		if remote != nil {
-			params := &sidecar.DaemonCalendarListParams{Network: sidecarCalendarNetwork(remote), CalendarListRequest: *request}
-			return self.remoteJson(remote, sidecarControlMethodCalendarList, params, false)
-		}
-		tools, err := local.CalendarTools()
-		if err != nil {
-			return "", err
-		}
-		return sidecarCalendarJson(tools.PersonList(self.ctx(), &sidecar.CalendarPersonListArgs{
-			Request: request,
-			// the app's own process, which no harness starts: no run's ancestry binds it (the file header)
-			Taint: func(ctx context.Context) error { return nil },
-			Disclosure: func(ctx context.Context, id string) error {
-				check, err := local.ComputeDisclosureCheck()
-				if err != nil {
-					return err
-				}
-				return check.Require(ctx, id, sidecarCalendarDisclosureLocale)
-			},
-			// what the app lists reaches the person's own screen, no model and no run: a limited_use connection's
-			// calendar marks nothing here (§25.10's mark is a run's)
-			MarkRead: func(ctx context.Context) error { return nil },
-		}))
+		return self.list(self.ctx(), request)
 	})
+}
+
+// See List: request's, until ctx ends.
+func (self *SidecarCalendar) list(ctx context.Context, request *sidecar.CalendarListRequest) (string, error) {
+	local, remote, err := self.backend()
+	if err != nil {
+		return "", err
+	}
+	if remote != nil {
+		params := &sidecar.DaemonCalendarListParams{Network: sidecarCalendarNetwork(remote), CalendarListRequest: *request}
+		return self.remoteJson(ctx, remote, sidecarControlMethodCalendarList, params, false)
+	}
+	tools, err := local.CalendarTools()
+	if err != nil {
+		return "", err
+	}
+	return sidecarCalendarJson(tools.PersonList(ctx, &sidecar.CalendarPersonListArgs{
+		Request: request,
+		// the app's own process, which no harness starts: no run's ancestry binds it (the file header)
+		Taint: func(ctx context.Context) error { return nil },
+		Disclosure: func(ctx context.Context, id string) error {
+			check, err := local.ComputeDisclosureCheck()
+			if err != nil {
+				return err
+			}
+			return check.Require(ctx, id, sidecarCalendarDisclosureLocale)
+		},
+		// what the app lists reaches the person's own screen, no model and no run: a limited_use connection's
+		// calendar marks nothing here (§25.10's mark is a run's)
+		MarkRead: func(ctx context.Context) error { return nil },
+	}))
 }

@@ -203,19 +203,47 @@ func (self *app) signIn(args []json.RawMessage) error {
 	if known.Error != nil {
 		return errors.New(known.Error.Message)
 	}
-	signedIn, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthLoginWithPasswordResult]) {
-		api.AuthLoginWithPassword(&sdk.AuthLoginWithPasswordArgs{UserAuth: form.Address, Password: form.Password, VerifyOtpNumeric: true}, callback)
-	})
+	byJwt, err := self.passwordSignsIn(form)
 	if err != nil {
 		return err
 	}
+	return self.enter(byJwt)
+}
+
+func (self *app) passwordSignsIn(form *signInArgs) (byJwt string, err error) {
+	signedIn, err := awaitApi(func(callback connect.ApiCallback[*sdk.AuthLoginWithPasswordResult]) {
+		self.space.GetApi().AuthLoginWithPassword(&sdk.AuthLoginWithPasswordArgs{UserAuth: form.Address, Password: form.Password, VerifyOtpNumeric: true}, callback)
+	})
+	if err != nil {
+		return "", err
+	}
 	if signedIn.Error != nil {
-		return errors.New(signedIn.Error.Message)
+		return "", errors.New(signedIn.Error.Message)
 	}
 	if signedIn.Network == nil || signedIn.Network.ByJwt == "" {
-		return errors.New("the password signs nobody in")
+		return "", errors.New("the password signs nobody in")
 	}
-	return self.enter(signedIn.Network.ByJwt)
+	return signedIn.Network.ByJwt, nil
+}
+
+// Where the app keeps no sign-in to the account on disk, it asks for it once per start, before the first page that needs it.
+// linux MainWindow.cpp: WithAccountSignIn, windows MainWindow.xaml.cpp
+func (self *app) signInToAccount(args []json.RawMessage) (asked bool, err error) {
+	if !self.start.sessionOnly || self.space.GetApi().HasNetworkCredential() {
+		return false, nil
+	}
+	form, err := argument[signInArgs](args)
+	if err != nil {
+		return false, err
+	}
+	byJwt, err := self.passwordSignsIn(form)
+	if err != nil {
+		return true, err
+	}
+	if kept := self.space.KeepAccountSignIn(byJwt); kept != sdk.AccountSignInKept {
+		return true, fmt.Errorf("the sign-in to the account isn't kept: %s", kept)
+	}
+	return true, nil
 }
 
 // The person's sign-in to one of their networks: it is kept, the app has a client of its own there, and the device and

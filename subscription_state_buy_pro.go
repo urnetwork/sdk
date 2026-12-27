@@ -6,6 +6,10 @@ package sdk
 // one rule for every app and ur.io (owner, 2026-12-22: a user is never kept
 // from paying; people who have Pro can buy more, on the Account screen only).
 //
+//   - The network is a Team: no button. The Team's own plan takes the place of
+//     Pro, and the server refuses to start a payment for it. A store's sheet
+//     takes the money before the server hears of it, so an app also asks
+//     CanBuyPro right before it opens one, wherever the tap came from.
 //   - The plan is Free, or not known (its read is on its way, or failed): Get
 //     Pro, the button there always was. A read that failed never hides it.
 //   - The plan is Pro: one quiet button on the Account screen, and nowhere
@@ -109,6 +113,9 @@ func buyProOfferFor(
 	appStore string,
 	nowMillis int64,
 ) *BuyProOffer {
+	if balance != nil && balance.Team {
+		return nil
+	}
 	if shownPlan != ShownPlanPro {
 		return &BuyProOffer{Kind: BuyProKindGetPro, LabelKey: BuyProLabelGetPro}
 	}

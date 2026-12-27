@@ -1,4 +1,4 @@
-//go:build !ios_extension && !sidecar_page
+//go:build !ios_extension
 
 package sdk
 
@@ -41,15 +41,6 @@ const (
 
 // The compute plans, the smallest first.
 var sidecarComputeTiers = []string{"mini", "pro", "ultra"}
-
-// The coins an invoice can ask for, in the order they are offered.
-var sidecarComputeCoins = []string{
-	CryptoAssetUsdcSolana, CryptoAssetZec, CryptoAssetXmr, CryptoAssetTao, CryptoAssetBtc, CryptoAssetEth, CryptoAssetSol,
-}
-
-// The actions that can need compute (§48.15). An action's kind is all that is
-// ever sent or shown of it, never the work.
-var sidecarComputeActions = []string{"model", "enclave", "search", "storage"}
 
 // One plan of the catalog, a network's or a compute plan.
 type sidecarComputePlan struct {
@@ -335,39 +326,6 @@ func (self *sidecarComputeCatalog) creditsOpen() bool {
 	return self.salesOpen || self.notForSale == SidecarComputeReasonOwnStorage
 }
 
-// What a card, or the coin, can buy here; nil for nothing.
-func (self *sidecarComputeCatalog) creditRange(build sidecarComputeBuild, method string) *sidecarComputeCreditRange {
-	prices := self.credits
-	if !self.mayBuy || !self.creditsOpen() || !build.direct || prices == nil {
-		return nil
-	}
-	step := prices.stepNanoUsd
-	if step <= 0 || step%sidecarComputeNanoUsd != 0 ||
-		prices.cardMinNanoUsd < step || prices.cardMinNanoUsd%step != 0 ||
-		prices.cardMaxNanoUsd < prices.cardMinNanoUsd || prices.cardMaxNanoUsd%step != 0 ||
-		sidecarComputeCreditStepMaxCount < prices.cardMaxNanoUsd/step {
-		return nil
-	}
-	least, most := prices.cardMinNanoUsd, prices.cardMaxNanoUsd
-	if method != sidecarComputeMethodCard {
-		if !slices.Contains(sidecarComputeCoins, method) || prices.cryptoMinNanoUsd <= 0 ||
-			prices.cryptoMaxNanoUsd < prices.cryptoMinNanoUsd || most < prices.cryptoMinNanoUsd {
-			return nil
-		}
-		// a coin sells the card's amounts that are inside its own range
-		least = max(least, (prices.cryptoMinNanoUsd+step-1)/step*step)
-		most = min(most, prices.cryptoMaxNanoUsd/step*step)
-		if most < least {
-			return nil
-		}
-	}
-	return &sidecarComputeCreditRange{
-		min:  least / sidecarComputeNanoUsd,
-		max:  most / sidecarComputeNanoUsd,
-		step: step / sidecarComputeNanoUsd,
-	}
-}
-
 // What this build may sell. It is decided from how the build reached the
 // device, never from what an app says it may do.
 type sidecarComputeBuild struct {
@@ -376,27 +334,23 @@ type sidecarComputeBuild struct {
 	// a card checkout, a coin and a link to the web are allowed. A store build
 	// has none of them
 	direct bool
+	// it is ur.io's own page
+	page bool
+	// the service takes pay as you go's change from an app too
+	paygoInApps bool
 	// a store's test build, in which nothing can be bought
 	beta bool
-}
-
-func sidecarComputeBuildOf(distribution string, beta bool) sidecarComputeBuild {
-	switch distribution {
-	case ClientDistributionPlay:
-		return sidecarComputeBuild{market: sidecarComputeMarketGoogle, beta: beta}
-	case ClientDistributionAppStore:
-		return sidecarComputeBuild{market: sidecarComputeMarketApple, beta: beta}
-	case ClientDistributionMacDirect, ClientDistributionAndroidDirect, ClientDistributionSolanaDapp, ClientDistributionEthosDapp,
-		ClientDistributionWindows, ClientDistributionLinux, ClientDistributionLinuxAppimage, ClientDistributionLinuxFlatpak,
-		ClientDistributionWeb:
-		return sidecarComputeBuild{market: sidecarComputeMarketStripe, direct: true}
-	}
-	return sidecarComputeBuild{}
 }
 
 // Whether a store sells for this build.
 func (self sidecarComputeBuild) store() bool {
 	return self.market == sidecarComputeMarketGoogle || self.market == sidecarComputeMarketApple
+}
+
+// Whether the card company's own page may open from here. A store's build has no
+// link to it, and what a card pays for is managed on ur.io, as Account does it.
+func (self sidecarComputeBuild) opensCardPage() bool {
+	return self.direct
 }
 
 // Whether a plan of market is changed where this build buys.
@@ -625,99 +579,41 @@ const (
 	SidecarComputeSheetTask    = "task"
 )
 
-// What a sheet opens with.
-type sidecarComputePrompt struct {
-	sheet string
-	// the plan it suggests, "credits" where the largest plan is in force
-	plan string
-	// pay as you go reached its cap, which is raised on the web
-	raiseCap bool
-}
-
-// Which sheet the action needs, where no core is linked to say it: the core's
-// own rule (ComputeTiers.Upsell), which a test holds this to. asked is whether
-// the person opened it: something then always opens, also while pay as you go
-// covers it.
-func (self *sidecarComputeCatalog) actionPrompt(build sidecarComputeBuild, action string, asked bool) sidecarComputePrompt {
-	if !slices.Contains(sidecarComputeActions, action) {
-		return sidecarComputePrompt{}
-	}
-	raiseCap := false
-	if paygo := self.paygo; paygo != nil && paygo.state == "on" {
-		covered := 0 < paygo.blockNanoUsd && paygo.blockNanoUsd <= paygo.capNanoUsd-paygo.periodAddedNanoUsd
-		if covered && !asked {
-			return sidecarComputePrompt{}
-		}
-		raiseCap = !covered && self.mayBuy && build.direct
-	}
-	paid := self.paid()
-	next := ""
-	switch {
-	case paid == nil && action == "model":
-		next = "pro"
-	case paid == nil:
-		next = "mini"
-	case paid.tier == "mini":
-		next = "pro"
-	case paid.tier == "pro":
-		next = "ultra"
-	case paid.tier == "ultra":
-		next = "credits"
-	default:
-		return sidecarComputePrompt{}
-	}
-	prompt := sidecarComputePrompt{plan: next, raiseCap: raiseCap}
-	switch {
-	case !self.mayBuy:
-		prompt.sheet = SidecarComputeSheetRequest
-	case paid == nil:
-		prompt.sheet = SidecarComputeSheetPlans
-	case next != "credits":
-		prompt.sheet = SidecarComputeSheetUpgrade
-	case self.creditRange(build, sidecarComputeMethodCard) != nil:
-		prompt.sheet = SidecarComputeSheetCredits
-	default:
-		prompt.sheet, prompt.plan = SidecarComputeSheetRenewal, paid.tier
-	}
-	return prompt
-}
-
-// What a member's request opens for one who may buy. It shows a plan and
-// confirms nothing. Sheet is empty for a request that no longer stands or that
-// the network's plan covers now.
-func (self *sidecarComputeCatalog) requestPrompt(build sidecarComputeBuild, request sidecarComputeRequest) sidecarComputePrompt {
-	none := sidecarComputePrompt{}
-	if !self.mayBuy || !slices.Contains(self.requests, request) || request.requestedMillis <= 0 || request.memberId == "" ||
-		!slices.Contains(sidecarComputeActions, request.action) {
-		return none
-	}
-	paid := self.paid()
-	if request.plan == "credits" {
-		switch {
-		case paid == nil || paid.tier != "ultra":
-			return none
-		case self.creditRange(build, sidecarComputeMethodCard) != nil:
-			return sidecarComputePrompt{sheet: SidecarComputeSheetCredits}
-		}
-		return sidecarComputePrompt{sheet: SidecarComputeSheetRenewal, plan: paid.tier}
-	}
-	plan := self.plan(request.plan)
-	switch {
-	case plan == nil || plan.tier == "":
-		return none
-	case paid == nil:
-		return sidecarComputePrompt{sheet: SidecarComputeSheetPlans, plan: plan.tier}
-	}
-	if current := self.plan(paid.tier); current == nil || plan.monthNanoUsd != 0 && plan.monthNanoUsd <= current.monthNanoUsd {
-		return none
-	}
-	return sidecarComputePrompt{sheet: SidecarComputeSheetUpgrade, plan: plan.tier}
-}
-
 // Dollars as nano-USD, the most there is when they do not fit.
 func sidecarComputeCreditsNanoUsd(credits int64) int64 {
 	if math.MaxInt64/sidecarComputeNanoUsd < credits {
 		return math.MaxInt64
 	}
 	return credits * sidecarComputeNanoUsd
+}
+
+// The balance as the plan sheets read it: to know whether a month can be set
+// aside, and whether credits came.
+type sidecarComputeAmounts struct {
+	availableNanoUsd int64
+	balanceNanoUsd   int64
+	// a year after the last credits were added, 0 when the rule is not in force
+	creditExpireMillis int64
+	reserves           []sidecarComputeReserve
+}
+
+// Whether credits were added between before and this. Work goes on meanwhile and
+// takes from the balance, so a rise smaller than what was bought proves nothing
+// by itself, while the credits' one expiry moves only when some are added. Who
+// bought them it can't tell, nor how many: another member may have.
+func (self *sidecarComputeAmounts) credited(before *sidecarComputeAmounts, credits int64) bool {
+	if self == nil || before == nil {
+		return false
+	}
+	if before.creditExpireMillis < self.creditExpireMillis {
+		return true
+	}
+	return sidecarComputeCreditsNanoUsd(credits) <= self.balanceNanoUsd-before.balanceNanoUsd
+}
+
+// How far what the balance rose by since before is from the credits, in nano
+// dollars: work goes on meanwhile and takes from it.
+func (self *sidecarComputeAmounts) off(before *sidecarComputeAmounts, credits int64) int64 {
+	off := self.balanceNanoUsd - before.balanceNanoUsd - sidecarComputeCreditsNanoUsd(credits)
+	return max(off, -off)
 }

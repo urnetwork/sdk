@@ -86,7 +86,7 @@ func startPageViews(network *pageNetwork) (pageComponent, error) {
 				return sidecar.Id{}, err
 			}
 			own := network.admittedMember(replica.State())
-			if own == nil || (write && own.Row.GetCapabilities() != 0) {
+			if own == nil || (write && !pageActsAsMember(own)) {
 				return sidecar.Id{}, errPageView
 			}
 			return own.MemberId, nil

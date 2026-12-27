@@ -17,8 +17,12 @@ import (
 // Bound to the network the Sidecar was enrolled in when the sheets opened.
 type sidecarComputePlansCoreSource struct {
 	*sidecarNetworkMember
+	*sidecarEnclaveLaunchCore
 	compute *SidecarCompute
 	api     *Api
+	// what the person's own sign-in reads and changes, and no device is needed
+	// for: the credits and pay as you go. nil without an Api
+	added *sidecarComputePlansApiSource
 }
 
 func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansSource {
@@ -26,7 +30,19 @@ func newSidecarComputePlansSource(owner *Sidecar, api *Api) sidecarComputePlansS
 }
 
 func newSidecarComputePlansCoreSource(owner *Sidecar, api *Api) *sidecarComputePlansCoreSource {
-	return &sidecarComputePlansCoreSource{sidecarNetworkMember: newSidecarNetworkMember(owner, api), compute: owner.Compute(), api: api}
+	member := newSidecarNetworkMember(owner, api)
+	self := &sidecarComputePlansCoreSource{
+		sidecarNetworkMember: member,
+		sidecarEnclaveLaunchCore: &sidecarEnclaveLaunchCore{
+			enclaveCalls: func(ctx context.Context) *SidecarEnclaves { return owner.Enclaves() },
+			here:         member.core != nil,
+		},
+		compute: owner.Compute(), api: api,
+	}
+	if api != nil {
+		self.added = newSidecarComputePlansApiSource(owner.ctx, api)
+	}
+	return self
 }
 
 func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarComputeCatalog, error) {
@@ -44,49 +60,6 @@ func (self *sidecarComputePlansCoreSource) tiers(ctx context.Context) (*sidecarC
 		return nil, err
 	}
 	catalog.tierIds = self.modelTierIds(ctx)
-	return catalog, nil
-}
-
-func sidecarComputeCatalogOf(plans *sidecar.ComputeTiers) (*sidecarComputeCatalog, error) {
-	if plans == nil || plans.NetworkId == nil {
-		return nil, errSidecarComputeRequest
-	}
-	catalog := &sidecarComputeCatalog{
-		networkId: plans.NetworkId.String(), networkPlan: plans.NetworkPlan, salesOpen: plans.SalesOpen, notForSale: plans.NotForSale, mayBuy: plans.MayBuy,
-		origin: plans,
-	}
-	if err := catalog.setPrices(plans.PriceList); err != nil {
-		return nil, err
-	}
-	for _, plan := range plans.Plans {
-		if plan != nil {
-			catalog.plans = append(catalog.plans, sidecarComputePlan{
-				plan: plan.Plan, tier: plan.Tier, name: plan.Name, monthNanoUsd: plan.MonthNanoUsd, computeCredits: plan.ComputeCredits,
-				storageByteCount: max(0, plan.StorageByteCount), appleProductId: plan.AppStoreProductId, playProductId: plan.PlayProductId,
-			})
-		}
-	}
-	if period := plans.Period; period != nil {
-		catalog.period = &sidecarComputePeriod{
-			tier: period.Tier, state: period.State, market: period.Market, startMillis: period.StartMs, endMillis: period.EndMs,
-		}
-	}
-	if other := plans.OtherPlan; other != nil {
-		catalog.other = &sidecarComputeOtherPlan{tier: other.Tier, market: other.Market, renewal: other.Renewal, endMillis: other.EndMs}
-	}
-	if paygo := plans.Paygo; paygo != nil {
-		catalog.paygo = &sidecarComputePaygo{
-			state: paygo.State, capNanoUsd: paygo.CapNanoUsd, blockNanoUsd: paygo.BlockNanoUsd, periodAddedNanoUsd: paygo.PeriodBlocksNanoUsd,
-		}
-	}
-	for _, request := range plans.Requests {
-		if request != nil {
-			// this device has no name for a member yet, and the id is not one
-			catalog.requests = append(catalog.requests, sidecarComputeRequest{
-				memberId: request.MemberId, action: request.Action, plan: request.Plan, requestedMillis: request.RequestedMs,
-			})
-		}
-	}
 	return catalog, nil
 }
 
@@ -112,18 +85,7 @@ func (self *sidecarComputePlansCoreSource) balance(ctx context.Context) (*sideca
 	if err != nil {
 		return nil, sidecarComputePlansReadError(err)
 	}
-	amounts := &sidecarComputeAmounts{availableNanoUsd: balance.AvailableNanoUsd, balanceNanoUsd: balance.BalanceNanoUsd}
-	if balance.CreditExpireTime != nil {
-		amounts.creditExpireMillis = balance.CreditExpireTime.UnixMilli()
-	}
-	for _, reserve := range balance.Reserves {
-		if reserve != nil {
-			amounts.reserves = append(amounts.reserves, sidecarComputeReserve{
-				enclaveId: reserve.EnclaveId.String(), endMillis: reserve.PeriodEndMs, leftNanoUsd: reserve.LeftNanoUsd, open: reserve.Open,
-			})
-		}
-	}
-	return amounts, nil
+	return sidecarComputeAmountsOf(balance), nil
 }
 
 // The core's own rule of which sheet an action needs, on the catalog held.
@@ -228,6 +190,24 @@ func (self *sidecarComputePlansCoreSource) request(ctx context.Context, action s
 
 func (self *sidecarComputePlansCoreSource) managePage(ctx context.Context) (string, error) {
 	return sidecarComputeStripePage(ctx, self.api)
+}
+
+func (self *sidecarComputePlansCoreSource) paygo(ctx context.Context) (*sidecarComputePaygoMeter, error) {
+	if self.added == nil {
+		return nil, errSidecarComputeNoDevice
+	}
+	return self.added.paygo(ctx)
+}
+
+func (self *sidecarComputePlansCoreSource) setPaygo(ctx context.Context, limits *sidecarComputePaygoLimits) (string, error) {
+	if self.added == nil {
+		return "", &sidecarComputeActError{id: SidecarComputeErrorFailed, refused: true}
+	}
+	return self.added.setPaygo(ctx, limits)
+}
+
+func (self *sidecarComputePlansCoreSource) paygoMoved() {
+	self.compute.beginChange()(true)
 }
 
 func (self *sidecarComputePlansCoreSource) notNow(ctx context.Context, action string) error {

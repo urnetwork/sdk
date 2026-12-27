@@ -8,8 +8,8 @@ import (
 	"github.com/urnetwork/sidecar"
 )
 
-// The person's check for taking a device's access back, which the network's log keeps: the browser's passkey, asked while
-// the page that asked is shown.
+// The person's check for an act that the network's log keeps, such as taking a device's access back or stopping an
+// enclave: the browser's passkey, asked while the page that asked is shown.
 func sidecarStandingCheckOf(ctx context.Context, owner *Sidecar) sidecar.SidecarPresenceCheck {
 	openCtx, cancel := sidecarViewOpenCtx(ctx)
 	context.AfterFunc(ctx, cancel)

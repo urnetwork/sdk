@@ -11,12 +11,13 @@
 //                            program and what it needs here, the staged sidecar.ur.io, the folder of its client, and the sdk's
 //                            js/page_views.gen.json. account has the site's own sdk.wasm and what goes with it (account.mjs)
 
-import {existsSync, mkdirSync, readFileSync} from "node:fs";
+import {existsSync, mkdirSync, mkdtempSync, readFileSync} from "node:fs";
 import {extname, join} from "node:path";
 import {createInterface} from "node:readline";
 import {rest} from "./rest.mjs";
 import {accountPages} from "./account.mjs";
 import {keyOriginSheets} from "./sheets.mjs";
+import {serveFiles} from "./served.mjs";
 
 const config = JSON.parse(process.env.URNETWORK_ALONE_APP);
 const parts = JSON.parse(process.env.URNETWORK_ALONE_BROWSER);
@@ -40,8 +41,12 @@ const ask = (kind, act, subject) => new Promise((resolve) => {
 });
 
 mkdirSync(join(config.directory, "profile"), {recursive: true});
+// Chromium has a socket in its folder for passing files, whose path the system takes only up to 108 bytes: a journey's name fills them
+const passing = mkdtempSync("/tmp/page-");
+const browserArguments = await serveFiles({directory: passing, origins: [pageOrigin, keyOrigin], servers: [config.platform_url, config.api_url], given: parts.arguments ?? [],
+  pathOf: (origin, path) => origin === keyOrigin ? join(parts.key_origin, path) : path === "/sdk.wasm" ? parts.account?.sdk : undefined});
 const context = await chromium.launchPersistentContext(join(config.directory, "profile"), {acceptDownloads: true, executablePath: parts.chromium,
-  ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...(parts.arguments ?? [])]});
+  env: {...process.env, TMPDIR: passing}, ignoreHTTPSErrors: true, args: ["--disable-background-networking", "--no-first-run", ...browserArguments]});
 
 const file = (route, path, headers = {}) => route.fulfill({body: readFileSync(path), contentType: types[extname(path)] ?? "text/plain", headers});
 await context.route(/^https?:\/\/([^/]+\.)?ur\.io[:/]/, (route) => route.abort());
@@ -60,6 +65,7 @@ await context.route(pageOrigin + "/**", (route) => {
 });
 await context.route(keyOrigin + "/**", (route) => {
   const path = join(parts.key_origin, new URL(route.request().url()).pathname.replace(/\/$/, "/index.html"));
+  if (extname(path) === ".wasm") return route.continue();
   return existsSync(path) ? file(route, path) : route.fulfill({status: 404});
 });
 for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]) {
@@ -88,6 +94,9 @@ for (const service of ["api", "auth", "evs", "gkm", "sockets", "dns", "compute"]
 const page = await context.newPage();
 page.on("console", (message) => console.error("page:", message.text()));
 page.on("pageerror", (error) => console.error("page:", error.message));
+// what the page asked for and didn't get, without what stands behind the ?
+context.on("requestfailed", (request) => console.error("page: no answer:", request.method(), request.url().split("?")[0], request.failure()?.errorText));
+context.on("response", (response) => { if (response.status() >= 400) console.error("page:", response.status(), response.request().method(), response.url().split("?")[0]); });
 // The person's passkeys are this computer's, and used only once the person said yes.
 const {frame, overPage, pressIn, follow, addKey, login, keepPasskeys} = await keyOriginSheets({context, page, keyOrigin, ask,
   passkeys: join(config.directory, "passkeys.json")});
@@ -166,16 +175,19 @@ const layWords = async (view, purpose) => {
   }, [view, purpose]);
   sheet = await frame();
 };
+// What the page's sheet ended with. A press in the first second after a sheet changed isn't taken, so one is pressed until it has moved on.
+const sheetEnd = () => page.evaluate(() => window.sheet).then((reply) => reply?.sheet?.outcome ?? "");
+const press = (within, name) => pressIn(within.getByRole("button", {name, exact: true}), sheetEnd());
 const setUpNow = async (view) => (await request("view_read", {view})).view.snapshot;
 const inSheet = {
   SetUp: async (view) => {
     const {own_store: ownStore} = await setUpNow(view);
     await layWords(view, ownStore ? "start_store" : "start");
-    await sheet.getByRole("button", {name: "Set up", exact: true}).click();
+    await press(sheet, "Set up");
     if (ownStore) {
-      const {sheet: end} = await page.evaluate(() => window.sheet);
+      const end = await sheetEnd();
       sheet = null;
-      if (end?.outcome !== "started") throw new Error("the sheet ended with " + end?.outcome);
+      if (end !== "started") throw new Error("the sheet ended with " + end);
     }
     return null;
   },
@@ -184,7 +196,7 @@ const inSheet = {
       const {own_store: ownStore, code_id: code, code_only: only, replaces} = await setUpNow(view);
       const store = ownStore ? "_store" : "";
       await layWords(view, code === "unknown" ? "unsure" + store : only ? (replaces ? "replace" : "new") + "_code" + store : "set_up");
-      await sheet.getByRole("button", {name: "Show the words", exact: true}).click();
+      await press(sheet, "Show the words");
     }
     await sheet.locator("ol li").nth(11).waitFor();
     return sheet.locator("ol li").allTextContents();
@@ -212,12 +224,12 @@ async function enterWords(view, purpose, words) {
   }, [view, purpose]);
   const entry = await frame();
   await entry.locator("textarea").fill(words);
-  await entry.getByRole("button", {name: "Continue", exact: true}).click();
-  const ended = page.evaluate(() => window.sheet).then(({sheet}) => sheet?.outcome ?? "");
+  const ended = sheetEnd();
   const wrong = entry.locator("#failed:not(:empty)").waitFor({timeout: 60000}).then(() => "wrong", () => "wrong");
+  await pressIn(entry.getByRole("button", {name: "Continue", exact: true}), Promise.race([ended, wrong]));
   const outcome = await Promise.race([ended, wrong]);
   if (outcome === "wrong") {
-    await entry.getByRole("button", {name: "Cancel", exact: true}).click();
+    await press(entry, "Cancel");
     await ended;
     return false;
   }
@@ -232,9 +244,9 @@ async function enterCalendar(view, address, username, password) {
   for (const [name, text] of [["Server", address], ["Username", username], ["App password", password]]) {
     await entry.getByRole("textbox", {name, exact: true}).fill(text);
   }
-  await entry.getByRole("button", {name: "Continue", exact: true}).click();
-  const {sheet: end} = await page.evaluate(() => window.sheet);
-  if (end?.outcome !== "sent") throw new Error("the sheet ended with " + end?.outcome);
+  await press(entry, "Continue");
+  const end = await sheetEnd();
+  if (end !== "sent") throw new Error("the sheet ended with " + end);
   return null;
 }
 
@@ -248,6 +260,7 @@ async function enter(credential) {
 }
 
 const views = new Map();
+const screens = [];
 let away = null;
 const operations = {
   answer: ({view, yes = false}) => {
@@ -307,7 +320,9 @@ const operations = {
     const given = controller === "setUp" && args.length === 0 ? [true] : args;
     const {view} = await request("view_open", {controller, args: named(controllers[controller].params, given, name)});
     views.set(view.id, controller);
-    return view.id;
+    // the Worker names a screen by a text of its own, the journeys by a number
+    screens.push(view.id);
+    return screens.length;
   },
   read: async ({view}) => accountViews.has(view) ? account.read(view) : (await request("view_read", {view})).view.snapshot,
   act: async ({on, view, name, args = []}) => {
@@ -351,6 +366,20 @@ const operations = {
     await overPage("showSheet", {sheet: "team_link"}, async (dialog, ended) => {
       link = await dialog.locator("code").textContent();
       await pressIn(dialog.getByRole("button", {name: "Copy", exact: true}), ended);
+      await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
+    });
+    return link;
+  },
+  // bridge/PublishNames.jsx: the secret address of a public name, which the page never has and the person copies there
+  name_link: async ({view, args: [key]}) => {
+    for (const origin of [keyOrigin, new URL(page.url()).origin]) await context.grantPermissions(["clipboard-read", "clipboard-write"], {origin});
+    let link = "";
+    await overPage("copyNameLink", {view, key}, async (dialog, ended) => {
+      const copy = dialog.getByRole("button", {name: "Copy link", exact: true});
+      await copy.and(dialog.locator("button:enabled")).waitFor();
+      await copy.click();
+      await dialog.getByRole("status").filter({hasText: "Copied"}).waitFor();
+      link = await page.evaluate(() => navigator.clipboard.readText());
       await pressIn(dialog.getByRole("button", {name: "Done", exact: true}), ended);
     });
     return link;
@@ -492,6 +521,8 @@ account = await accountPages({context, page, parts, config, pageOrigin, signIn, 
 await open();
 for await (const line of createInterface({input: process.stdin})) {
   const request = JSON.parse(line);
+  // an answer's number is that of what was asked, not of a screen
+  if (request.op !== "answer") request.view = screens[request.view - 1] ?? request.view;
   const done = run(request).then((value) => say({id: request.id, value: value ?? null}), (error) => say({id: request.id, error: error.message}));
   if (request.op === "quit") {
     await done;

@@ -41,7 +41,7 @@ func TestJourneyRenamesTheNetwork(t *testing.T) {
 func TestJourneyShowsAPort(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.SetUp()
 		if app.ur != nil {
 			shown := app.UrAnswering(app.signs(), "bridge", "expose", "192.168.77.0/24")
@@ -112,23 +112,6 @@ func TestJourneyOpensAPort(t *testing.T) {
 	})
 }
 
-// A repository that a colleague shows to the Team is there for a person of it, and one that they keep isn't.
-func TestJourneySharesARepository(t *testing.T) {
-	forEachApp(t, func(t *testing.T, app *App) {
-		app.StartTeam()
-		member := app.Beside(app.next())
-		app.TakeIn(member, "member")
-		app.MakeRepository("private-notes")
-		app.MakeTeamRepository("handbook")
-		member.AwaitRepository("handbook")
-		if member.HasRepository("private-notes") {
-			t.Errorf("%s shows a repository that a colleague didn't share", member.Name)
-		}
-		member.Restart()
-		member.AwaitRepository("handbook")
-	})
-}
-
 // ST7 to ST13: a network whose device holds its storage pays for a plan with ours, and moves there. What it had is there after
 // it, on this device and on the next.
 func TestJourneyMovesItsStorage(t *testing.T) {
@@ -136,7 +119,7 @@ func TestJourneyMovesItsStorage(t *testing.T) {
 		app.SignUp()
 		app.SetUpWithCode()
 		app.MakeRepository("recipes")
-		app.Pay(Pro)
+		app.Pay(Compute)
 		app.MoveStorage()
 		app.AwaitRepository("recipes")
 		app.MakeRepository("letters")

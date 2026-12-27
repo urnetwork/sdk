@@ -143,6 +143,24 @@ func (self *sidecarDaemonDesktop) keepsNetwork(instance string, networkId sideca
 }
 
 // See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) left(instance string) (sidecar.SidecarStateLeft, error) {
+	left, err := sidecar.SidecarInstanceLeft(instance)
+	if errors.Is(err, sidecar.ErrDaemonRunning) {
+		err = errSidecarLeftDataInUse
+	}
+	return left, err
+}
+
+// See sidecarDaemonHost.
+func (self *sidecarDaemonDesktop) eraseLeft(ctx context.Context, instance string) error {
+	err := sidecar.EraseSidecarInstanceLeft(ctx, instance, sidecar.SidecarActConfirmed)
+	if errors.Is(err, sidecar.ErrDaemonRunning) {
+		return errSidecarLeftDataInUse
+	}
+	return err
+}
+
+// See sidecarDaemonHost.
 func (self *sidecarDaemonDesktop) findUr(urPath string) (string, string) {
 	if urPath != "" {
 		stamp := ""

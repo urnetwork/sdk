@@ -50,7 +50,7 @@ func (self *View) unlock(words []string) {
 func TestJourneyOpensLostKeysWithTheWords(t *testing.T) {
 	forEachApp(t, func(t *testing.T, app *App) {
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		words := app.SetUp()
 		app.MakeRepository("recipes")
 		if app.Name == "browser" {
@@ -119,7 +119,7 @@ func TestJourneyStartsNewAfterLostKeys(t *testing.T) {
 			return
 		}
 		app.SignUp()
-		app.Pay(Pro)
+		app.Pay(Compute)
 		words := app.SetUp()
 		app.MakeRepository("recipes")
 		other := app.Beside(app.next())
@@ -147,7 +147,7 @@ func TestJourneyStartsNewAfterLostKeys(t *testing.T) {
 
 func startsNewInTheBrowser(t *testing.T, app *App) {
 	app.SignUp()
-	app.Pay(Pro)
+	app.Pay(Compute)
 	app.SetUp()
 	app.MakeRepository("recipes")
 	other := app.Beside(app.next())

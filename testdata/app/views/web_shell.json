@@ -418,7 +418,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "account",
@@ -426,7 +427,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "leaderboard",
@@ -434,7 +436,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "support",
@@ -442,7 +445,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       }
     ],
     "account_rows": [],
@@ -482,7 +486,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "burner",
@@ -490,7 +495,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "bot",
@@ -498,7 +504,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "support",
@@ -506,7 +513,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       },
       {
         "id": "account",
@@ -514,7 +522,8 @@
         "has_badge": false,
         "badge_count": 0,
         "badge_over": false,
-        "working": false
+        "working": false,
+        "needs_you": false
       }
     ],
     "account_rows": [
