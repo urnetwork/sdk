@@ -987,6 +987,8 @@ func (self *sidecarMoveReading) setTeam() {
 	move.Waits = move.WaitsForId == SidecarStorageMoveWaitsForDevice
 	move.CanUseMobileData = !move.NotHere && move.WaitsForId == SidecarStorageMoveWaitsForUnmetered
 	if migration.Reason == sidecarMigrationUpgrade {
+		// only while it waits for a plan, with nothing moved
+		move.CanCancel = !move.NotHere && !move.Waits && migration.CanCancel && move.WaitsForId == SidecarStorageMoveWaitsForPayment
 		switch {
 		case move.BlockedId == SidecarStorageMoveBlockedRefused:
 			move.SupportId = SidecarStorageMoveBlockedRefused
