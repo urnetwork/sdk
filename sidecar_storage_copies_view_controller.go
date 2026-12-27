@@ -156,9 +156,12 @@ type SidecarStorageCopiesSnapshot struct {
 	TakeOverName string `json:"take_over_name"`
 	// within waits, the lost device's name
 	TakeOverOldName string `json:"take_over_old_name"`
-	DoneByteCount   int64  `json:"done_byte_count"`
-	TotalByteCount  int64  `json:"total_byte_count"`
-	WaitsId         string `json:"waits_id"`
+	// a SidecarSignOutHint* value: what the lost device's removal does to its app. It stands in the question, under what
+	// the device loses, and within waits beside RemoveLost
+	SignOutHintId  string `json:"sign_out_hint_id"`
+	DoneByteCount  int64  `json:"done_byte_count"`
+	TotalByteCount int64  `json:"total_byte_count"`
+	WaitsId        string `json:"waits_id"`
 
 	// the SidecarStorageCopyAction* that is under way, and its row
 	ActId      string `json:"act_id"`
@@ -208,7 +211,8 @@ func sidecarStorageCopiesLooksAfter(reading *sidecar.StorageCopies) time.Duratio
 	return 0
 }
 
-// The question of the row asked: another mark, or none known, is another question. "" once that copy can't take over.
+// The question of the row asked: another mark, or none known, is another question, and so is another word on what the lost
+// device's app loses. "" once that copy can't take over.
 func sidecarStorageCopiesShownOf(reading *sidecar.StorageCopies, asked string) string {
 	copy := sidecarStorageCopyToTakeOver(reading, asked)
 	switch {
@@ -217,7 +221,7 @@ func sidecarStorageCopiesShownOf(reading *sidecar.StorageCopies, asked string) s
 	case !sidecarStorageCopyMissingKnown(copy):
 		return asked + " ?"
 	}
-	return asked + " " + copy.MissingMark
+	return asked + " " + copy.MissingMark + " " + reading.OldSignOut
 }
 
 // The copy of the row key, where it can take the holder's place, else nil.
@@ -362,6 +366,7 @@ func (self *SidecarStorageCopiesViewController) GetSnapshotSince(version int64) 
 		Rows:            NewSidecarStorageCopyRowList(),
 		TakeOverId:      reading.TakeOver,
 		TakeOverOldName: sidecarShownName(reading.TakeOverOldName),
+		SignOutHintId:   reading.OldSignOut,
 		DoneByteCount:   min(reading.Progress.DoneByteCount, reading.Progress.ByteCount),
 		TotalByteCount:  reading.Progress.ByteCount,
 		WaitsId:         reading.Progress.Waits,
