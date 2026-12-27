@@ -284,7 +284,7 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 	if err != nil {
 		return nil, err
 	}
-	if err := clearPageStorageExportParts(staging, ""); err != nil {
+	if err := clearPageStorageExportParts(staging); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(self.ctx)
@@ -306,7 +306,7 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 		}
 		folder.abandon()
 		// the last part went when the page asked for one more, and what a failure left goes here
-		run.err = errors.Join(err, clearPageStorageExportParts(staging, ""))
+		run.err = errors.Join(err, clearPageStorageExportParts(staging))
 	}()
 	self.stateLock.Lock()
 	defer self.stateLock.Unlock()
@@ -314,8 +314,8 @@ func (self *pageStorageExports) start(identity pageRunIdentity) (*pageStorageExp
 	return run, nil
 }
 
-// Removes every file of a directory of parts but keep, "" for none to keep.
-func clearPageStorageExportParts(staging *opfsRoot, keep string) error {
+// Removes every file of a directory of parts.
+func clearPageStorageExportParts(staging *opfsRoot) error {
 	names := []string{}
 	directory, err := staging.OpenDirectory(".")
 	if err != nil {
@@ -331,9 +331,7 @@ func clearPageStorageExportParts(staging *opfsRoot, keep string) error {
 			return err
 		}
 		for _, entry := range entries {
-			if entry.Name != keep {
-				names = append(names, entry.Name)
-			}
+			names = append(names, entry.Name)
 		}
 	}
 	for _, name := range names {

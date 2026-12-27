@@ -20,6 +20,7 @@ import (
 	"github.com/urnetwork/sidecar"
 
 	"github.com/urnetwork/sdk"
+	"github.com/urnetwork/sdk/js/pageworker"
 )
 
 type testPageTakeout struct {
@@ -38,14 +39,12 @@ func newTestPageTakeout(t *testing.T, disk *opfsFs) *testPageTakeout {
 	return self
 }
 
-// The files that are in the room, but its lock.
+// The files that are in the room.
 func (self *testPageTakeout) left() string {
 	files := testFakeOpfs(self.t).Call("files", "store/"+self.disk.Instance+"/"+self.prefix+self.id)
 	left := []string{}
 	for i := range files.Length() {
-		if name := files.Index(i).String(); name != pageTakeoutLockName {
-			left = append(left, name)
-		}
+		left = append(left, files.Index(i).String())
 	}
 	return strings.Join(left, ",")
 }
@@ -295,6 +294,20 @@ func TestPageTakeoutRoomsAreEachWorkersOwn(t *testing.T) {
 	if names, err := disk.StorageRoots(); err != nil || len(names) != 2 || !slices.Contains(names, "network") || !slices.Contains(names, first.prefix+first.id) {
 		t.Fatalf("there are %q, %v", names, err)
 	}
+	// what a start of ur.io in another tab asks before it removes a room
+	isLocked := func() bool {
+		release, held, err := pageworker.HoldLock(pageTakeoutLockPrefix + first.prefix + first.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if held {
+			release()
+		}
+		return !held
+	}
+	if !isLocked() {
+		t.Error("another tab may take the room of a copy that runs")
+	}
 
 	second := newTestPageTakeout(t, newOpfsFs(disk.Instance, defaultOpfsSettings()))
 	if _, err := second.Folder(true); err != nil {
@@ -312,6 +325,9 @@ func TestPageTakeoutRoomsAreEachWorkersOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.Close()
+	if isLocked() {
+		t.Error("the lock stays without its room")
+	}
 	if names, err := disk.StorageRoots(); err != nil || !slices.Equal(names, []string{"network"}) {
 		t.Errorf("left %q, %v", names, err)
 	}
