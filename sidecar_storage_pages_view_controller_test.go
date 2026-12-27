@@ -121,6 +121,7 @@ func TestSidecarStorageCopiesTakeOverNamesWhatIsLost(t *testing.T) {
 type testJoinSource struct {
 	value   *sidecar.StorageJoinPage
 	allowed []string
+	brought []sidecar.Id
 }
 
 func (self *testJoinSource) follow(ctx context.Context, changed func()) {
@@ -146,6 +147,42 @@ func (self *testJoinSource) readers(ctx context.Context, reader *sidecar.Storage
 
 func (self *testJoinSource) seen(ctx context.Context) (*SidecarResult, error) {
 	return &SidecarResult{Ok: true}, nil
+}
+
+func (self *testJoinSource) bring(ctx context.Context, repoId *sidecar.Id) (*SidecarResult, error) {
+	self.brought = append(self.brought, *repoId)
+	return &SidecarResult{Ok: true}, nil
+}
+
+// What stayed can be brought from its row, a rule of the device's own can't, and the page closes once its end was read though
+// something stayed: the next one shows it again.
+func TestSidecarStorageJoinBringsWhatStayed(t *testing.T) {
+	sidecarViewTest(t, func(t *testing.T, ownerCtx context.Context) {
+		repoId := sidecar.NewId()
+		source := &testJoinSource{value: &sidecar.StorageJoinPage{Stage: sidecar.StorageJoinPageDone, SomeStays: true, Stays: []*sidecar.StorageStayed{
+			{RepoId: &repoId, Kind: sidecar.StorageBroughtAddresses, Reason: sidecar.StorageStaysReaders},
+			{Kind: sidecar.StorageBroughtSettings, Name: "a rule", Reason: sidecar.StorageStaysAccess},
+		}}}
+		page := newSidecarStorageJoinViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+		page.Start()
+		sidecarViewSettle()
+		stays := page.GetSnapshot().Stays
+		connect.AssertEqual(t, stays.Len(), 2)
+		connect.AssertEqual(t, []bool{stays.Get(0).CanBring, stays.Get(1).CanBring}, []bool{true, false})
+		connect.AssertEqual(t, stays.Get(0).KindId, SidecarStorageBroughtAddresses)
+		page.BringStayed(stays.Get(1).Key)
+		sidecarViewSettle()
+		page.BringStayed(stays.Get(0).Key)
+		sidecarViewSettle()
+		connect.AssertEqual(t, source.brought, []sidecar.Id{repoId})
+		page.Done()
+		sidecarViewSettle()
+		connect.AssertEqual(t, page.GetSnapshot().StateId, SidecarStorageJoinNone)
+		again := newSidecarStorageJoinViewController(ownerCtx, &testShownMember{}, source, defaultSidecarViewSettings())
+		again.Start()
+		sidecarViewSettle()
+		connect.AssertEqual(t, again.GetSnapshot().StateId, SidecarStorageJoinDoneSome)
+	})
 }
 
 // The page and the row of Account > Storage say that everything came by the core's one answer, and not while something stayed.

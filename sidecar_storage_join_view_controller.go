@@ -13,6 +13,7 @@ package sdk
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/urnetwork/sidecar"
@@ -61,6 +62,7 @@ const (
 	SidecarStorageJoinActAskAgain = "ask_again"
 	SidecarStorageJoinActReaders  = "readers"
 	SidecarStorageJoinActDone     = "done"
+	SidecarStorageJoinActBring    = "bring"
 )
 
 // The page as it is now.
@@ -85,7 +87,7 @@ type SidecarStorageJoinSnapshot struct {
 	Names *SidecarStorageBroughtNameList `json:"names"`
 	// each waits for AllowReaders or LeaveOut
 	Readers *SidecarStorageReaderRowList `json:"readers"`
-	// what stays on this device
+	// what stays on this device. BringStayed tries a row's again while its CanBring
 	Stays *SidecarStorageStayedRowList `json:"stays"`
 
 	// while it comes over, and what it waits for, a SidecarStorageBringWaits* value
@@ -94,7 +96,7 @@ type SidecarStorageJoinSnapshot struct {
 	WaitsId        string `json:"waits_id"`
 	DoneAtMillis   int64  `json:"done_at_millis"`
 
-	// a SidecarStorageJoinAct* value, and the row of Readers it is for
+	// a SidecarStorageJoinAct* value, and the row of Readers or Stays it is for
 	ActId  string `json:"act_id"`
 	ActKey string `json:"act_key"`
 	// a SidecarStorageNotice* value, and the core's words
@@ -113,11 +115,15 @@ type sidecarStorageJoinSource interface {
 	readers(ctx context.Context, reader *sidecar.StorageBroughtReader, allow bool) (*SidecarResult, error)
 	// the person has read the end
 	seen(ctx context.Context) (*SidecarResult, error)
+	// what stayed is tried again
+	bring(ctx context.Context, repoId *sidecar.Id) (*SidecarResult, error)
 }
 
 type SidecarStorageJoinViewController struct {
 	*sidecarStorageAskedPage[sidecar.StorageJoinPage]
 	source sidecarStorageJoinSource
+	// Done was taken: this page closes, also where something stayed, which the next page shows
+	closed atomic.Bool
 }
 
 func newSidecarStorageJoinViewController(
@@ -238,12 +244,35 @@ func (self *SidecarStorageJoinViewController) answerReaders(key string, allow bo
 	})
 }
 
-// The person has read that it is done: Account > Storage says no more of it.
+// What stayed is tried again, the row of Stays with that key: who could read it there is asked anew.
+func (self *SidecarStorageJoinViewController) BringStayed(key string) {
+	self.do(func() {
+		var repoId *sidecar.Id
+		self.act(SidecarStorageJoinActBring, key, func(reading *sidecar.StorageJoinPage) bool {
+			for _, stayed := range reading.Stays {
+				if reading.Stage == sidecar.StorageJoinPageDone && stayed != nil && stayed.RepoId != nil && stayed.RepoId.String() == key {
+					repoId = stayed.RepoId
+				}
+			}
+			return repoId != nil
+		}, func(ctx context.Context) (*SidecarResult, error) {
+			return self.source.bring(ctx, repoId)
+		})
+	})
+}
+
+// The person has read that it is done, and the page closes. Account > Storage says no more of it, unless something stayed.
 func (self *SidecarStorageJoinViewController) Done() {
 	self.do(func() {
 		self.act(SidecarStorageJoinActDone, "", func(reading *sidecar.StorageJoinPage) bool {
 			return reading.Stage == sidecar.StorageJoinPageDone
-		}, self.source.seen)
+		}, func(ctx context.Context) (*SidecarResult, error) {
+			result, err := self.source.seen(ctx)
+			if err == nil && result != nil && result.Ok {
+				self.closed.Store(true)
+			}
+			return result, err
+		})
 	})
 }
 
@@ -261,7 +290,7 @@ func (self *SidecarStorageJoinViewController) GetSnapshot() *SidecarStorageJoinS
 func (self *SidecarStorageJoinViewController) GetSnapshotSince(version int64) *SidecarStorageJoinSnapshot {
 	state, nowVersion, _ := self.since(version)
 	reading := state.reading
-	if reading == nil {
+	if reading == nil || self.closed.Load() {
 		reading = &sidecar.StorageJoinPage{}
 	}
 	return &SidecarStorageJoinSnapshot{
@@ -278,7 +307,7 @@ func (self *SidecarStorageJoinViewController) GetSnapshotSince(version int64) *S
 		ByteCount: reading.ByteCount,
 		Names:     sidecarStorageBroughtNamesOf(reading.Names),
 		Readers:   sidecarStorageReadersOf(reading.Readers),
-		Stays:     sidecarStorageStayedOf(reading.Stays),
+		Stays:     sidecarStorageStayedOf(reading.Stays, reading.Stage == sidecar.StorageJoinPageDone),
 
 		DoneByteCount:  min(reading.Progress.DoneByteCount, reading.Progress.ByteCount),
 		TotalByteCount: reading.Progress.ByteCount,

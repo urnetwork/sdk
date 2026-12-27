@@ -189,6 +189,10 @@ func (self *sidecarStorageJoinCoreSource) seen(ctx context.Context) (*SidecarRes
 	return sidecarStoragePageResult(self.backend.joinAct(ctx, &sidecar.StorageJoinAct{Act: sidecar.StorageJoinActSeen}))
 }
 
+func (self *sidecarStorageJoinCoreSource) bring(ctx context.Context, repoId *sidecar.Id) (*SidecarResult, error) {
+	return sidecarStoragePageResult(self.backend.joinAct(ctx, &sidecar.StorageJoinAct{Act: sidecar.StorageJoinActBring, RepoId: repoId}))
+}
+
 // See sidecarStorageBringBackSource.
 type sidecarStorageBringBackCoreSource struct {
 	backend sidecarStoragePagesBackend

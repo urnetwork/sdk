@@ -48,6 +48,8 @@ const (
 	SidecarStorageStaysAccess = "access"
 	// "You left it out."
 	SidecarStorageStaysLeftOut = "left_out"
+	// "Another device never finished it here."
+	SidecarStorageStaysUnfinished = "unfinished"
 )
 
 // What the bringing waits for (WaitsId). It goes on by itself.
@@ -101,10 +103,15 @@ func NewSidecarStorageBroughtNameList() *SidecarStorageBroughtNameList {
 
 // Something that didn't come along. It is whole where it was.
 type SidecarStorageStayedRow struct {
+	// what BringStayed names, on the page of the join
+	Key    string `json:"key"`
 	KindId string `json:"kind_id"`
-	Name   string `json:"name"`
+	// "" for what has no name: its kind says what it is, as KindId of a SidecarStorageBroughtPart does
+	Name string `json:"name"`
 	// a SidecarStorageStays* value
 	ReasonId string `json:"reason_id"`
+	// "Bring it too": BringStayed(Key)
+	CanBring bool `json:"can_bring"`
 }
 
 type SidecarStorageStayedRowList struct {
@@ -115,10 +122,12 @@ func NewSidecarStorageStayedRowList() *SidecarStorageStayedRowList {
 	return &SidecarStorageStayedRowList{exportedList: *newExportedList[*SidecarStorageStayedRow]()}
 }
 
-// A repository that people could read there who can't here. It waits for the person's answer.
+// Something that people could read there who can't here. It waits for the person's answer.
 type SidecarStorageReaderRow struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+	Key string `json:"key"`
+	// a SidecarStorageBrought* value, which says what it is where Name is ""
+	KindId string `json:"kind_id"`
+	Name   string `json:"name"`
 	// "Ann, Ben and 3 more could read it": the names shown, and how many more there are
 	PeopleNames *StringList `json:"people_names"`
 	MoreCount   int64       `json:"more_count"`
@@ -160,11 +169,16 @@ func sidecarStorageBroughtNamesOf(names []*sidecar.StorageBroughtName) *SidecarS
 	return list
 }
 
-func sidecarStorageStayedOf(stays []*sidecar.StorageStayed) *SidecarStorageStayedRowList {
+// The rows of what stayed. canBring: each repository among them can be brought after all.
+func sidecarStorageStayedOf(stays []*sidecar.StorageStayed, canBring bool) *SidecarStorageStayedRowList {
 	list := NewSidecarStorageStayedRowList()
 	for _, stayed := range stays {
 		if stayed != nil {
-			list.Add(&SidecarStorageStayedRow{KindId: stayed.Kind, Name: sidecarShownName(stayed.Name), ReasonId: stayed.Reason})
+			row := &SidecarStorageStayedRow{KindId: stayed.Kind, Name: sidecarShownName(stayed.Name), ReasonId: stayed.Reason}
+			if stayed.RepoId != nil {
+				row.Key, row.CanBring = stayed.RepoId.String(), canBring
+			}
+			list.Add(row)
 		}
 	}
 	return list
@@ -181,7 +195,7 @@ func sidecarStorageReadersOf(readers []*sidecar.StorageBroughtReader) *SidecarSt
 		if reader == nil {
 			continue
 		}
-		row := &SidecarStorageReaderRow{Key: sidecarStorageReaderKey(reader), Name: sidecarShownName(reader.Name), PeopleNames: NewStringList()}
+		row := &SidecarStorageReaderRow{Key: sidecarStorageReaderKey(reader), KindId: reader.Kind, Name: sidecarShownName(reader.Name), PeopleNames: NewStringList()}
 		for _, person := range reader.People {
 			if row.PeopleNames.Len() < sidecarStorageReaderNameCount {
 				row.PeopleNames.Add(sidecarShownName(person))
