@@ -412,6 +412,9 @@ func (self *sidecarAppLocal) serve(services sidecarAppServices) {
 	if services.goAppEngines != served.goAppEngines {
 		self.owner.SetGoAppEngineHost(services.goAppEngines)
 	}
+	if services.givenFolders != served.givenFolders {
+		self.owner.SetGivenFolderHost(services.givenFolders)
+	}
 	if services.localEngine != served.localEngine {
 		self.owner.SetLocalInferenceHost(services.localEngine)
 	}

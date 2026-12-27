@@ -345,6 +345,7 @@ type sidecarAppServices struct {
 	cloudKeyHost SidecarCloudKeyHost
 	goAppEngines GoAppEngineHost
 	goAppsHidden bool
+	givenFolders SidecarGivenFolderHost
 	localEngine  SidecarLocalInferenceHost
 	locale       string
 }
@@ -1094,6 +1095,11 @@ func (self *SidecarAppHost) SetGoAppEngineHost(engineHost GoAppEngineHost) {
 	self.serve(func(services *sidecarAppServices) { services.goAppEngines = engineHost })
 }
 
+// What opens the folders of the phone that the person gives to their agents, nil for none (SidecarGivenFolderHost).
+func (self *SidecarAppHost) SetGivenFolderHost(folderHost SidecarGivenFolderHost) {
+	self.serve(func(services *sidecarAppServices) { services.givenFolders = folderHost })
+}
+
 // Shows nothing of Go apps in this app, also of those on the person's other devices: the pages of Go apps, their logs and
 // what the compiler keeps read as unavailable, none can be made, FileEditorView.CanBuildGoApp stays false, and an engine that
 // SetGoAppEngineHost gives is not used. For a build that comes without them, which calls it once, as it starts: a page that
@@ -1752,6 +1758,10 @@ func (self *SidecarAppHost) grantWithLock(session *sidecarAppSession, kindId str
 	budget := until.Sub(self.platform.now())
 	if budget <= 0 {
 		return
+	}
+	if kindId == sidecarAppWindowWork {
+		// the host ends it, since the app may still give more time (BeginWork)
+		budget = self.work.began.Add(sidecarAppWorkMax).Sub(self.platform.now())
 	}
 	role, grant, ownModels := session.role, &sidecarAppGrant{until: until}, self.work.ownModels
 	session.grants[kindId] = grant

@@ -52,7 +52,11 @@ func TestSidecarAppHostWorksOnAfterThePersonLeft(t *testing.T) {
 		connect.AssertEqual(t, role.called(), "work:6h0m0s:true")
 		testAppAfter(time.Second)
 		role.works(1, 1, 0, 200)
-		connect.AssertEqual(t, host.GetSnapshot().Work.ProgressPercent, 50)
+		connect.AssertEqual(t, host.GetSnapshot().Work.Progress, SidecarAppWorkProgressWhole/2)
+		// also while a session waits long for its model
+		testAppAfter(time.Minute)
+		host.SetPower(NewSidecarAppPower())
+		connect.AssertEqual(t, SidecarAppWorkProgressWhole/2 < host.GetSnapshot().Work.Progress, true)
 		// past the time after which a paused Sidecar closes, and past a search of the OS's
 		testAppAfter(time.Hour)
 		host.SetWindow(SidecarAppWindowSearch, 60000)
@@ -68,6 +72,24 @@ func TestSidecarAppHostWorksOnAfterThePersonLeft(t *testing.T) {
 		connect.AssertEqual(t, strings.HasPrefix(role.called(), "end-work"), true)
 		host.SetForeground(true)
 		connect.AssertEqual(t, host.atWork(), "")
+	})
+}
+
+// An iPhone gives some seconds at once and more a moment later: the sessions go on without a stop, up to the end of the longer.
+func TestSidecarAppHostTakesMoreTimeForTheWork(t *testing.T) {
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		role := host.frontAtWork(1, 0)
+		host.SetForeground(false)
+		host.BeginWork(20000, false)
+		testAppAfter(time.Second)
+		host.BeginWork(time.Hour.Milliseconds(), false)
+		host.BeginWork(1000, false)
+		connect.AssertEqual(t, role.called(), "back work:6h0m0s:false")
+		testAppAfter(time.Minute)
+		connect.AssertEqual(t, host.atWork(), "running")
+		testAppAfter(time.Hour)
+		connect.AssertEqual(t, host.atWork(), "paused time")
+		connect.AssertEqual(t, role.called(), "end-work")
 	})
 }
 
@@ -88,7 +110,7 @@ func TestSidecarAppHostPausesTheWork(t *testing.T) {
 			role := host.frontAtWork(2, 0)
 			host.SetForeground(false)
 			host.BeginWork(60000, false)
-			connect.AssertEqual(t, role.called(), "back work:1m0s:false")
+			connect.AssertEqual(t, role.called(), "back work:6h0m0s:false")
 			// enough for a session that isn't on the phone's own model
 			host.SetPower(&SidecarAppPower{BatteryPercent: 10})
 			connect.AssertEqual(t, host.atWork(), "running")
@@ -116,6 +138,13 @@ func TestSidecarAppHostSaysThatTheWorkCantGoOn(t *testing.T) {
 		host.SetForeground(false)
 		connect.AssertEqual(t, host.atWork(), "paused battery")
 		connect.AssertEqual(t, role.called(), "back")
+	})
+	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
+		// an app that says how the phone stands just after the person left
+		host.frontAtWork(1, 0)
+		host.SetForeground(false)
+		host.SetPower(&SidecarAppPower{BatteryPercent: 50, PowerSave: true})
+		connect.AssertEqual(t, host.atWork(), "paused power_save")
 	})
 	testSidecarAppHost(t, func(t *testing.T, host *testAppHost) {
 		host.frontAtWork(1, 0)

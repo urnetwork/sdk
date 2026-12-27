@@ -66,13 +66,18 @@ const (
 	// the least charge, in percent, with which sessions go on, and with which a model of the phone's own does
 	sidecarAppWorkBatteryMin      = 10
 	sidecarAppWorkModelBatteryMin = 20
-	// the longest that sessions go on after the person left, whatever the OS gives
-	sidecarAppWorkMax = 6 * time.Hour
+	// the longest that sessions go on after the person left, whatever the OS gives, and what is kept of its time to pause in
+	sidecarAppWorkMax    = 6 * time.Hour
+	sidecarAppWorkMargin = 2 * time.Second
 	// how long nothing is at work before that counts as the end: a session that pauses as the app leaves takes itself up
 	// again, and one that ends may wake the one that launched it
 	sidecarAppWorkSettle = 3 * time.Second
-	// the events after which half of the progress has passed. Nobody knows how long a session takes
+	// The steps after which half of the progress has passed: an event of a session is one, and so is each
+	// sidecarAppWorkStepTime. Nobody knows how long a session takes
 	sidecarAppWorkHalfStepCount = 200
+	sidecarAppWorkStepTime      = 5 * time.Second
+	// what the whole progress is
+	SidecarAppWorkProgressWhole = 10_000
 )
 
 // How the phone stands, for SetPower.
@@ -100,8 +105,9 @@ type SidecarAppWork struct {
 	OnModel bool `json:"on_model"`
 	// they would go on without the person: the app asks its OS for the time as they leave
 	MayGoOn bool `json:"may_go_on"`
-	// how far the running ones are, 0 to 100, for an OS that wants to be told. It always grows, and is no promise
-	ProgressPercent int `json:"progress_percent"`
+	// How far the running ones are, of SidecarAppWorkProgressWhole, for an OS that ends what seems to stand still. It always
+	// grows, with each report of the app's too (SetPower), and is no promise.
+	Progress int `json:"progress"`
 	// the app shows a notice of the end, where the OS lets it, and without a sound
 	Notify bool `json:"notify"`
 	Quiet  bool `json:"quiet"`
@@ -118,6 +124,7 @@ type sidecarAppWorkState struct {
 
 	stateId  string
 	reasonId string
+	began    time.Time
 	// the phone's own models go on too
 	ownModels bool
 	// counts the begins and ends, so that a timer acts on its own alone
@@ -138,26 +145,38 @@ func (self *SidecarAppHost) SetPower(power *SidecarAppPower) {
 }
 
 // The OS lets the app run on for limitMillis, and with ownModels it lets the phone's own models run too. After
-// SetForeground(false), for sessions that MayGoOn; else it changes nothing.
+// SetForeground(false), for sessions that MayGoOn; else it changes nothing. Where the OS then gives more time than it gave at
+// first, the app says so with another BeginWork, which changes how long they go on and nothing else, and never makes it shorter.
 func (self *SidecarAppHost) BeginWork(limitMillis int64, ownModels bool) {
 	self.update(func() {
 		// what the report before this one changed
 		self.followWorkWithLock()
 		work := &self.work
-		if !work.left || work.stateId != SidecarAppWorkNone || work.leftWith.Count == 0 || limitMillis <= 0 {
+		isMore := work.stateId == SidecarAppWorkRunning
+		if !work.left || work.stateId != SidecarAppWorkNone && !isMore || work.leftWith.Count == 0 || limitMillis <= 0 {
 			return
 		}
-		if !ownModels && work.leftWith.OwnModelCount == work.leftWith.Count {
+		if !isMore && !ownModels && work.leftWith.OwnModelCount == work.leftWith.Count {
 			self.pauseWorkWithLock(SidecarAppWorkModel)
 			return
 		}
 		limit := sidecarAppWorkMax
-		if limitMillis < sidecarAppWorkMax.Milliseconds() {
-			limit = time.Duration(limitMillis) * time.Millisecond
+		if limitMillis < (sidecarAppWorkMax + sidecarAppWorkMargin).Milliseconds() {
+			limit = max(0, time.Duration(limitMillis)*time.Millisecond-sidecarAppWorkMargin)
 		}
-		work.stateId, work.ownModels, work.resting = SidecarAppWorkRunning, ownModels, false
+		now := self.platform.now()
+		if isMore {
+			// from the start of the work on, so that no number of them makes it longer than sidecarAppWorkMax
+			limit = min(limit, work.began.Add(sidecarAppWorkMax).Sub(now))
+			if !now.Add(limit).After(self.windows[sidecarAppWindowWork]) {
+				return
+			}
+		} else {
+			work.began, work.ownModels = now, ownModels
+		}
+		work.stateId, work.resting = SidecarAppWorkRunning, false
 		work.turn += 1
-		self.windows[sidecarAppWindowWork] = self.platform.now().Add(limit)
+		self.windows[sidecarAppWindowWork] = now.Add(limit)
 		self.workLaterWithLock(limit, func() { self.pauseWorkWithLock(SidecarAppWorkTime) })
 	})
 }
@@ -243,6 +262,8 @@ func (self *SidecarAppHost) followWorkWithLock() {
 	}
 	if !work.left {
 		work.left, work.leftWith = true, work.now
+	}
+	if work.stateId == SidecarAppWorkNone {
 		if reasonId := work.powerReason(0 < work.leftWith.OwnModelCount); reasonId != "" {
 			self.pauseWorkWithLock(reasonId)
 		}
@@ -293,8 +314,8 @@ func (self *SidecarAppHost) workSnapshotWithLock() *SidecarAppWork {
 		snapshot.MayGoOn = 0 < sessions.Count && !self.keepRunning && work.powerReason(snapshot.OnModel) == ""
 	case SidecarAppWorkRunning:
 		snapshot.MayGoOn = true
-		steps := max(0, work.now.StepCount-work.leftWith.StepCount)
-		snapshot.ProgressPercent = int(100 * steps / (steps + sidecarAppWorkHalfStepCount))
+		steps := max(0, int64(work.now.StepCount-work.leftWith.StepCount)) + int64(self.platform.now().Sub(work.began)/sidecarAppWorkStepTime)
+		snapshot.Progress = int(SidecarAppWorkProgressWhole * steps / (steps + sidecarAppWorkHalfStepCount))
 	default:
 		instance := self.place.instance
 		wanted, _ := self.wantedNoticesWithLock(instance)
